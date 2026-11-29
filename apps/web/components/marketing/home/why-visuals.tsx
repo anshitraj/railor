@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Bell, Check, FileText, Landmark, Mail, X } from "lucide-react";
+import { Bell, Check, FileText, Landmark, Mail, TrendingDown, X } from "lucide-react";
+import { Flag } from "@railor/ui";
 import { ProviderLogo } from "../../app/provider-logo";
 import { RailorMark } from "../../brand";
 import styles from "./why-rows.module.css";
@@ -141,26 +142,44 @@ export function CompareVisual() {
   );
 }
 
-/** 2. The real cost, not just the fee. */
+/** 2. The real cost, not just the fee. Two quotes for the same 1,000 USD: what actually lands, and where the rest went. */
 export function CostVisual() {
   return (
-    <Scene tint="linear-gradient(160deg, #f6e6dc, #efcdb8)" label="Example figures">
-      <div className={styles.card}>
-        <div className={styles.cardHead}><strong>Sending 1,000 USD</strong><span>Fair rate 90.00</span></div>
-        <div className={`${styles.cost} ${styles.item}`} style={at(1)}>
-          <div className={styles.costHead}><strong>No-fee app</strong><small>No fee</small></div>
-          <div className={styles.track}><i className={styles.seg} data-kind="rate" style={{ "--w": 1, "--i": 2 } as CSSProperties} /></div>
-          <p>You lose <b><CountUp to={2000} suffix=" INR" /></b> <small>2.2%</small></p>
-        </div>
-        <div className={`${styles.cost} ${styles.item}`} style={at(3)}>
-          <div className={styles.costHead}><strong>Low-fee app</strong><small>5 USD fee</small></div>
-          <div className={styles.track}>
-            <i className={styles.seg} data-kind="fee" style={{ "--w": 0.225, "--i": 4 } as CSSProperties} />
-            <i className={styles.seg} data-kind="rate" style={{ "--w": 0.199, "--i": 5 } as CSSProperties} />
+    <Scene tint="#f4e5d9" label="Illustrative figures">
+      <div className={styles.stage}>
+        <div className={styles.card}>
+          <div className={styles.cardTop}>
+            <span className={styles.pair}><span className={styles.flags}><Flag code="US" size={22} round /><Flag code="IN" size={22} round /></span>USD to INR</span>
+            <span className={styles.pill}>Sending $1,000</span>
           </div>
-          <p>You lose <b><CountUp to={848} suffix=" INR" /></b> <small>0.9%</small></p>
+          <div className={styles.meta}><span>Mid-market rate</span><b>90.00</b></div>
+          <ul className={styles.quotes}>
+            <li className={`${styles.quote} ${styles.item}`} style={at(1)}>
+              <div className={styles.quoteRow}>
+                <span className={styles.tile} data-tone="grey">A</span>
+                <span className={styles.rowText}><strong>No-fee app</strong><small>No fee · rate 88.00</small></span>
+                <span className={styles.amount}><b>₹<CountUp to={88000} /></b><small data-tone="down">−₹2,000</small></span>
+              </div>
+              <div className={styles.track}><i className={styles.seg} data-kind="rate" style={{ "--w": 1, "--i": 2 } as CSSProperties} /></div>
+            </li>
+            <li className={`${styles.quote} ${styles.item}`} style={at(3)} data-best>
+              <div className={styles.quoteRow}>
+                <span className={styles.tile} data-tone="ink">B</span>
+                <span className={styles.rowText}><strong>Low-fee app <em className={styles.best}>Best</em></strong><small>$5 fee · rate 89.60</small></span>
+                <span className={styles.amount}><b>₹<CountUp to={89152} /></b><small data-tone="down">−₹848</small></span>
+              </div>
+              <div className={styles.track}>
+                <i className={styles.seg} data-kind="fee" style={{ "--w": 0.225, "--i": 4 } as CSSProperties} />
+                <i className={styles.seg} data-kind="rate" style={{ "--w": 0.199, "--i": 5 } as CSSProperties} />
+              </div>
+            </li>
+          </ul>
+          <div className={`${styles.legend} ${styles.item}`} style={at(6)}><span data-kind="fee">Fee</span><span data-kind="rate">Hidden in the exchange rate</span></div>
         </div>
-        <div className={`${styles.legend} ${styles.item}`} style={at(6)}><span data-kind="fee">Fee</span><span data-kind="rate">Exchange-rate markup</span></div>
+        <div className={`${styles.toast} ${styles.item}`} style={at(7)} data-tone="ink">
+          <span className={styles.toastIcon}><TrendingDown size={15} /></span>
+          <span><strong>₹1,152 more lost</strong><small>with the “no fee” app</small></span>
+        </div>
       </div>
     </Scene>
   );
@@ -202,21 +221,37 @@ export function EligibilityVisual() {
   );
 }
 
-/** 4. Know when it is worth sending. */
+/** 4. Know when it is worth sending. A saved pair, its target, and the email that arrives when the rate gets there. */
 export function AlertVisual() {
   return (
-    <Scene tint="linear-gradient(160deg, #dcecff, #bcd6f3)" label="Example figures">
-      <div className={styles.card}>
-        <div className={styles.cardHead}><strong>USD to INR</strong><span>Target 93.00</span></div>
-        <svg className={`${styles.chart} ${styles.item}`} style={at(1)} viewBox="0 0 300 120">
-          <line className={styles.target} x1="0" y1="34" x2="300" y2="34" />
-          <path className={styles.line} pathLength="1" d="M4 92 C28 88 40 96 62 84 S98 70 120 76 S160 58 184 52 S226 36 252 30 S282 22 296 20" />
-          <circle className={styles.hit} cx="252" cy="30" r="5" />
-          <circle className={styles.pulse} cx="252" cy="30" r="5" />
-        </svg>
-        <div className={`${styles.notice} ${styles.item}`} style={at(6)}>
-          <span className={styles.bell}><Bell size={16} /></span>
-          <span><strong>Your target rate was reached</strong><small><Mail size={12} />Email sent just now</small></span>
+    <Scene tint="#dde8f6" label="Illustrative figures">
+      <div className={styles.stage}>
+        <div className={styles.card}>
+          <div className={styles.cardTop}>
+            <span className={styles.pair}><span className={styles.flags}><Flag code="US" size={22} round /><Flag code="IN" size={22} round /></span>USD to INR</span>
+            <span className={styles.pill} data-tone="blue"><Bell size={12} aria-hidden />Alert at 93.00</span>
+          </div>
+          <div className={styles.rateRow}><b>93.04</b><span className={styles.up}>+0.9% this week</span></div>
+          <svg className={`${styles.chart} ${styles.item}`} style={at(1)} viewBox="0 0 340 152" role="presentation">
+            <defs><linearGradient id="alert-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2f6fd6" stopOpacity=".2" /><stop offset="1" stopColor="#2f6fd6" stopOpacity="0" /></linearGradient></defs>
+            {[130, 100, 70, 40].map((y) => <line key={y} className={styles.grid} x1="34" y1={y} x2="334" y2={y} />)}
+            {[["92.0", 130], ["92.5", 100], ["93.0", 70], ["93.5", 40]].map(([label, y]) => <text key={label} className={styles.axis} x="0" y={Number(y) + 3.5}>{label}</text>)}
+            <line className={styles.target} x1="34" y1="70" x2="334" y2="70" />
+            <path className={styles.area} d="M34 112 C56 110 62 104 78 106 S98 116 110 114 S134 94 150 94 S176 102 190 100 S212 84 226 82 S248 78 262 76 S280 66 292 64 S316 54 334 52 L334 130 L34 130 Z" fill="url(#alert-fill)" />
+            <path className={styles.line} pathLength="1" d="M34 112 C56 110 62 104 78 106 S98 116 110 114 S134 94 150 94 S176 102 190 100 S212 84 226 82 S248 78 262 76 S280 66 292 64 S316 54 334 52" />
+            <circle className={styles.hit} cx="277" cy="70" r="5" />
+            <circle className={styles.pulse} cx="277" cy="70" r="5" />
+            <text className={styles.axis} x="34" y="148">7 days ago</text>
+            <text className={styles.axis} x="334" y="148" textAnchor="end">Today</text>
+          </svg>
+        </div>
+        <div className={`${styles.toast} ${styles.push} ${styles.item}`} style={at(6)}>
+          <span className={styles.pushMark}><RailorMark size={22} /></span>
+          <span className={styles.pushText}>
+            <span className={styles.pushMeta}><b>Railor</b><Mail size={11} aria-hidden />Email · just now</span>
+            <strong>USD to INR reached 93.00</strong>
+            <small>1,000 USD would be ₹93,000 today.</small>
+          </span>
         </div>
       </div>
     </Scene>
@@ -226,16 +261,23 @@ export function AlertVisual() {
 /** 5. Get paid, then check the money arrived. */
 export function MatchVisual() {
   return (
-    <Scene tint="linear-gradient(160deg, #ece7f6, #d7cdea)" label="Example figures">
-      <div className={styles.card}>
-        <div className={styles.cardHead}><strong><FileText size={14} aria-hidden />Invoice 1042</strong><span>1,000 USD</span></div>
-        <ul className={styles.ledger}>
-          <li className={styles.item} style={at(1)}><span>Expected when you chose the route</span><b>₹<CountUp to={89152} /></b></li>
-          <li className={styles.item} data-tone="up" style={at(2)}><span>Exchange rate moved</span><b>+₹<CountUp to={310} /></b></li>
-          <li className={styles.item} data-tone="down" style={at(3)}><span>Provider fee</span><b>−₹<CountUp to={150} /></b></li>
-          <li className={`${styles.total} ${styles.item}`} style={at(4)}><span>Arrived</span><b>₹<CountUp to={89312} /></b></li>
-        </ul>
-        <div className={`${styles.verdict} ${styles.item}`} style={at(5)}><span className={styles.mark} data-ok><Check size={15} strokeWidth={3} /></span>Every rupee explained. Nothing unexplained.</div>
+    <Scene tint="#e8e2f4" label="Illustrative figures">
+      <div className={styles.stage}>
+        <div className={styles.ghost} data-n="2" aria-hidden />
+        <div className={styles.ghost} data-n="1" aria-hidden />
+        <div className={styles.card}>
+          <div className={styles.cardTop}>
+            <span className={styles.invoice}><span className={styles.tile} data-tone="lilac"><FileText size={15} aria-hidden /></span><span><strong>Invoice 1042</strong><small>Acme Studio · $1,000</small></span></span>
+            <span className={styles.pill} data-tone="green"><Check size={12} strokeWidth={3} aria-hidden />Matched</span>
+          </div>
+          <ul className={styles.ledger}>
+            <li className={styles.item} style={at(1)}><span>Expected when you chose the route</span><b>₹<CountUp to={89152} /></b></li>
+            <li className={styles.item} data-tone="up" style={at(2)}><span>Exchange rate moved</span><b>+₹<CountUp to={310} /></b></li>
+            <li className={styles.item} data-tone="down" style={at(3)}><span>Provider fee</span><b>−₹<CountUp to={150} /></b></li>
+            <li className={`${styles.total} ${styles.item}`} style={at(4)}><span>Arrived in your bank</span><b>₹<CountUp to={89312} /></b></li>
+          </ul>
+          <div className={`${styles.verdict} ${styles.item}`} style={at(5)}><span className={styles.mark} data-ok><Check size={13} strokeWidth={3} /></span>₹0 unexplained</div>
+        </div>
       </div>
     </Scene>
   );
