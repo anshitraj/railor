@@ -50,6 +50,19 @@ const evidence: Record<string, ProductEvidence | undefined> = {
         : profile === "sole_proprietor" ? "Use the sole proprietorship checklist for business and GST evidence." : "Follow the Individual/Freelancer identity verification checklist.",
     ] },
   },
+  zendt: {
+    delivery: { label: "INR the next working day", detail: "Zendt says INR reaches your own bank account the next working day after the payment converts. Your client's own transfer (ACH, wire, SEPA or Faster Payments) comes first.", url: "https://www.zendtpayments.com/global-accounts" },
+    receipt: { label: "FIRA available", detail: "Every international payment comes with a FIRA at no extra cost, filed in Zendt's FIRA vault by client and month.", url: "https://www.zendtpayments.com/pricing" },
+    feeTax: { detail: "Zendt adds 18% GST to its fee, never to your payment. The Railor estimate already includes that GST.", url: "https://www.zendtpayments.com/pricing" },
+    verification: { url: "https://www.zendtpayments.com/pricing", details: () => [
+      "Sign up with your PAN and bank details; GST registration isn't required.",
+      "Complete a short video KYC before your first international payment.",
+    ] },
+    invoice: ["Zendt matches each payment to an invoice by its reference. With no invoice yet, the app asks for one and the payment settles once you add it."],
+  },
+  "dodo-payments": {
+    delivery: { label: "Paid out in USD, GBP or EUR, not INR", detail: "Dodo Payments says INR-denominated payouts have been discontinued: revenue goes to your USD, GBP or EUR wallet and is withdrawn to your bank, which converts it to rupees.", url: "https://dodopayments.com/currency/inr" },
+  },
   payglocal: {
     delivery: { label: "Advertised under 24h to settle", detail: "PayGlocal advertises INR settlement in under 24 hours for multi-currency collection accounts. Check when your settlement window starts in your agreement.", url: payglocal },
     receipt: { label: "FIRA available", detail: "PayGlocal lists automatic FIRA on bank collections at no additional charge.", url: payglocal },

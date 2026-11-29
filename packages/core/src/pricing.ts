@@ -296,6 +296,23 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Published standard bank-transfer estimate at Railor's reference FX rate, not a locked Infinity quote.", "Card (QuickLinks) payments are priced differently. Sender-bank, platform or intermediary charges are separate from Infinity's fee.", "Above USD 50,000, request custom pricing. Account, payer and transaction eligibility still apply.", "GST included and free automatic FIRA: https://www.infinityapp.in/blog/international-payments-india-startup-founders (2026-09-10)."],
   },
   {
+    slug: "zendt", product: "Zendt · global account (local bank details or SWIFT)", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "FIRA (free, every payment)", name: "Zendt",
+    sourceUrl: "https://www.zendtpayments.com/pricing", observedAt: "2026-11-29",
+    appliesTo: commercialIntoIndia,
+    fee: input => ({ amount: round(input.amount * .005 * 1.18), currency: input.sourceCurrency, parts: ["0.5% fee on every currency, local or SWIFT, with no markup on the exchange rate", "18% GST on the fee only, not on the payment"] }),
+    taxNote: "GST at 18% is charged on Zendt's fee only, never on the payment. Railor includes it in the fee shown.",
+    notes: ["Published bank-transfer model at Railor's reference FX rate, not a locked Zendt quote. Zendt says it converts at the live rate on the day your payment converts, with no markup.", "Card payments through a payment link are 2.9% plus GST and are priced separately; domestic links for clients in India start at 0.2% on UPI.", "Zendt is built for Indian freelancers: sign-up uses PAN and bank details, with a short video KYC before the first international payment. Local details are USD, GBP, EUR, CAD and AUD; SWIFT covers 33+ currencies at the same fee.", "INR reaches your own bank account the next working day. Sender-bank or intermediary charges are separate."],
+  },
+  {
+    slug: "dodo-payments", product: "Dodo Payments · card checkout (merchant of record)", payMethods: ["card"], taxIncluded: null, receipt: null, name: "Dodo Payments",
+    sourceUrl: "https://dodopayments.com/pricing", observedAt: "2026-11-29",
+    appliesTo: input => input.sourceCurrency === "USD" ? commercialIntoIndia(input) : "Dodo's fee depends on the payer's card country; only US cards paid in USD have been modelled.",
+    fee: input => ({ amount: round(input.amount * .04 + .4), currency: "USD", parts: ["4% + USD 0.40 on US cards and wallets (Dodo's Standard plan)", "Not included: +1.5% on cards from outside the US, +0.5% on subscriptions, refunds, disputes"] }),
+    partial: true,
+    missing: ["USD 25 per SWIFT payout to an Indian bank, and your bank's USD to INR conversion (Dodo has discontinued INR payouts)."],
+    notes: ["Dodo is a merchant of record for software and digital products: it handles sales tax and VAT on your sales. It is a card checkout, not a bank-transfer receiving account.", "Revenue is paid out in USD, GBP or EUR, so the rupee amount depends on what your bank converts at. Payouts under USD 1,000 cost USD 5.", "Fee read from Dodo's pricing page on 2026-11-29; the INR settlement terms are on its INR currency page."],
+  },
+  {
     slug: "payglocal", product: "PayGlocal · bank collections", payMethods: ["local_bank"], taxIncluded: false, receipt: null, name: "PayGlocal · bank collections",
     sourceUrl: "https://payglocal.in/compare/payglocal-vs-skydo", observedAt: "2026-10-29",
     appliesTo: commercialIntoIndia,

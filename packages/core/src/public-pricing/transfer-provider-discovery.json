@@ -362,6 +362,7 @@
     { "slug": "walutomat", "name": "Walutomat", "website": "https://www.walutomat.pl", "category": "Money transfer" },
     { "slug": "fin-do", "name": "Fin.do", "website": "https://www.fin.do", "category": "Money transfer" },
     { "slug": "mercury", "name": "Mercury", "website": "https://mercury.com", "category": "Business payments" },
-    { "slug": "relay", "name": "Relay", "website": "https://relayfi.com", "category": "Business payments" }
+    { "slug": "relay", "name": "Relay", "website": "https://relayfi.com", "category": "Business payments" },
+    { "slug": "zoltmoney", "name": "ZoltMoney", "website": "https://zoltmoney.com", "category": "Money transfer" }
   ]
 }
