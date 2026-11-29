@@ -11,6 +11,7 @@ import {
   Building2,
   Bot,
   ArrowLeftRight,
+  BarChart3,
   Bookmark,
   Calculator,
   ChevronsLeft,
@@ -23,7 +24,7 @@ import {
   Globe2,
   History,
   LayoutDashboard,
-  Link2,
+  KeyRound,
   ListChecks,
   LogOut,
   Menu,
@@ -35,6 +36,7 @@ import {
   Settings,
   LifeBuoy,
   Shuffle,
+  Sparkles,
   Users,
   Wallet,
   Warehouse,
@@ -94,9 +96,10 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
     { href: "/app/routing", label: "Routing", icon: Shuffle },
   ] },
   { title: "Developers", icon: Code2, items: [
-    { href: "/app/developers", label: "API & AI tools", icon: Code2 },
+    { href: "/app/developers", label: "API keys", icon: KeyRound },
+    { href: "/app/developers/usage", label: "Usage", icon: BarChart3 },
+    { href: "/app/developers/ai", label: "Connect via AI", icon: Sparkles },
     { href: "/app/connectors", label: "Connectors", icon: Plug },
-    { href: "/app/settings/connections", label: "Provider accounts", icon: Link2 },
   ] },
 ];
 

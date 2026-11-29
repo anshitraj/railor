@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, ArrowUpRight, BellRing, Building2, Clock, KeyRound, LogOut, Mail, PlugZap, RotateCcw, ShieldCheck, Sparkles, Users, Wallet } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BellRing, Building2, KeyRound, LogOut, Mail, PlugZap, RotateCcw, ShieldCheck, Sparkles, Users, Wallet } from "lucide-react";
 import { getSession } from "../../../lib/auth";
 import { getOrgMembers } from "../../../lib/org";
 import { WorkspaceNameForm } from "../../../components/app/workspace-name-form";
 import { TeamPanel, WorkspaceSwitcher } from "../../../components/app/team-panel";
 import { ProfileNameForm, ProfilePhoto, SettingsNav } from "../../../components/app/settings/settings-sections";
-import { ConnectionsGrid } from "../../../components/app/settings/connections-grid";
 import { inviteUrl, listPendingInvites, listUserWorkspaces } from "../../../lib/invites";
 import { getEntitlement } from "../../../lib/entitlements";
 import { planName } from "../../../lib/plans";
@@ -139,16 +138,20 @@ export default async function SettingsPage() {
           </section>
 
           <section id="connections" className={styles.section} aria-labelledby="connections-title">
-            <div className={styles.sectionHead}><h2 id="connections-title">Connections</h2><span className={styles.badge} data-tone="soon"><Clock size={13} aria-hidden />Coming soon</span></div>
-            <p className={styles.sectionNote}>Connect the accounts you already use to see your own balances and exact quotes next to every comparison. Signing in with these is on the way.</p>
-            <ConnectionsGrid />
+            <h2 id="connections-title">Connections</h2>
+            <div className={styles.moved}>
+              <span className={styles.linkIcon}><PlugZap size={16} aria-hidden /></span>
+              <div><strong>Connections have moved to Developers</strong><small>Browse and connect payment providers from Developers → Connectors.</small></div>
+              <Link href="/app/connectors" className={styles.movedLink}>Open Connectors<ArrowRight size={14} aria-hidden /></Link>
+            </div>
           </section>
 
           <section id="developers" className={styles.section} aria-labelledby="developers-title">
             <h2 id="developers-title">Developers</h2>
             <div className={styles.links}>
               <LinkRow href="/app/developers" icon={KeyRound} label="API keys and usage" hint="One key for the API and AI tools." />
-              <LinkRow href="/app/settings/connections" icon={PlugZap} label="Provider accounts" hint="Connect accounts for your own exact quotes." />
+              <LinkRow href="/app/developers/ai" icon={Sparkles} label="Connect via AI" hint="Set up Railor in your AI tools with one prompt." />
+              <LinkRow href="/app/connectors" icon={PlugZap} label="Connectors" hint="Browse payment providers you can connect." />
               {company ? <LinkRow href="/app/policies" icon={ShieldCheck} label="Company rules" hint="Limits and requirements for your team." /> : null}
             </div>
           </section>

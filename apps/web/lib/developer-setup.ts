@@ -67,3 +67,21 @@ export function setupSnippet(client: SetupClient, baseUrl: string, key: string, 
   if (client === "Codex") return `${powershell ? `$env:RAILOR_KEY = '${key}'` : `export RAILOR_KEY='${key}'`}\ncodex mcp add railor --url "${url}" --bearer-token-env-var RAILOR_KEY`;
   return JSON.stringify(client === "VS Code" ? { servers: { railor: { type: "http", url, headers: { Authorization: `Bearer ${key}` } } } } : { mcpServers: { railor: { url, headers: { Authorization: `Bearer ${key}` } } } }, null, 2);
 }
+
+/** One prompt that works in any agent that can edit its own MCP settings: it detects the client and wires Railor up. */
+export function universalAgentPrompt(baseUrl: string, key: string = AGENT_KEY_PLACEHOLDER) {
+  const endpoint = mcpEndpoint(baseUrl);
+  return `Connect Railor to this AI tool so I can compare cross-border transfer prices and provider coverage from here.
+
+Railor is a remote MCP server (Streamable HTTP):
+- URL: ${endpoint}
+- Authentication: HTTP header "Authorization: Bearer ${key}"
+
+Please do the following:
+1. Work out which client you are running in (for example Claude Code, Codex, Cursor or VS Code) and add Railor to that client's MCP configuration. Merge it with any servers already configured; do not overwrite them.
+2. Keep the key out of source control. Put it in an environment variable or a user-level config file, never in a file that is committed.
+3. Reload or restart MCP servers if your client needs it, then confirm the Railor tools are listed.
+4. Run one read-only check with compare_prices: 1,000 USD to INR as a personal transfer from the United States, funded by local bank transfer. Show the source for each price and flag any fee that still needs confirmation.
+
+If you cannot edit configuration yourself, give me the exact steps for my client instead.`;
+}

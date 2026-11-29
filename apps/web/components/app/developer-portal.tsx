@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Check, Copy, Eye, EyeOff, KeyRound, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Copy, Eye, EyeOff, KeyRound, Plus, RefreshCw, Rocket, Trash2, X } from "lucide-react";
 import { CodeSample } from "@railor/ui";
 import { createKey, regenerateKey, revokeKey } from "../../app/app/developers/actions";
 import { AGENT_SETUP_PATH, PRICE_EXAMPLE } from "../../lib/developer-setup";
 import { toast } from "../toast";
+import { DeveloperHeading } from "./developer-heading";
 import styles from "./developer-portal.module.css";
-import { McpClientGallery } from "./mcp-client-gallery";
 
 export interface KeyRow { id: string; label: string; mode: "test" | "live"; prefix: string; secret: string | null; lastUsedAt: string | null; createdAt: string; revoked: boolean; monthlyUsed: number | null; monthlyCap: number | null }
 export interface UsageRow { endpoint: string; count: number; errors: number; p95: number }
@@ -19,12 +19,12 @@ const ROLE_ERROR = "Only workspace owners and admins can manage API keys.";
 const why = (error: unknown, fallback: string) => (error === "insufficient_role" ? ROLE_ERROR : error === "key_unavailable" ? "That key was already replaced or revoked. Refresh the page." : fallback);
 
 /**
- * Everything a developer needs on one page: the key (reveal, copy, rotate),
- * a first request that works as pasted, AI-tool setup, usage, and every key
- * the workspace has. Every action confirms with a toast or explains why not.
+ * The API keys page: the key (reveal, copy, rotate), a first request that works
+ * as pasted, and every key the workspace has. Every action confirms with a
+ * toast or explains why not.
  */
-export function DeveloperPortal({ keys, usage, dailySeries, quota, baseUrl, canManage = false }: {
-  keys: KeyRow[]; usage: UsageRow[]; dailySeries: DailyUsagePoint[]; quota: QuotaInfo | null; baseUrl: string; canManage?: boolean;
+export function DeveloperPortal({ keys, quota, baseUrl, canManage = false }: {
+  keys: KeyRow[]; quota: QuotaInfo | null; baseUrl: string; canManage?: boolean;
 }) {
   const router = useRouter();
   const [fresh, setFresh] = useState<KeyRow | null>(null);
@@ -92,24 +92,16 @@ export function DeveloperPortal({ keys, usage, dailySeries, quota, baseUrl, canM
     });
   }
 
-  const usedPct = quota ? Math.min(100, (quota.used / Math.max(1, quota.cap)) * 100) : 0;
+  const percent = (used: number | null, cap: number | null) => (cap ? Math.min(100, ((used ?? 0) / Math.max(1, cap)) * 100) : 0);
+  const number = (value: number | null) => (value ?? 0).toLocaleString("en-US");
 
   return (
     <div className={styles.portal}>
-      <header className={styles.heading}>
-        <div>
-          <h1>Developers</h1>
-          <p>Use Railor’s prices and routes from your own code or AI tools — one key for both.</p>
-        </div>
-        <nav aria-label="Developer docs" className={styles.headLinks}>
-          <Link href="/docs/api">API reference<ArrowUpRight size={14} aria-hidden /></Link>
-          <Link href="/docs">Docs<ArrowUpRight size={14} aria-hidden /></Link>
-        </nav>
-      </header>
+      <DeveloperHeading title="API keys" description="Authenticate requests to Railor from your own code. The same key also connects your AI tools." />
 
       <section className={styles.card} aria-labelledby="primary-api-key">
         <div className={styles.cardHeading}>
-          <h2 id="primary-api-key"><KeyRound size={18} aria-hidden />Your API key</h2>
+          <h2 id="primary-api-key"><KeyRound size={18} aria-hidden />Secret key</h2>
           {primary ? <span className={styles.mode} data-mode={primary.mode}>{primary.mode === "live" ? "Live" : "Test"} key</span> : null}
         </div>
         {primary ? (
@@ -125,12 +117,18 @@ export function DeveloperPortal({ keys, usage, dailySeries, quota, baseUrl, canM
             </div>
             {!secret ? <p className={styles.note}>{canManage ? "Live keys are shown once when created. Use your saved copy, or regenerate it." : "Ask a workspace owner or admin for the key."}</p> : null}
             {fresh?.mode === "live" && primary.id === fresh.id ? <p className={styles.warn}>Save this live key now — it won’t be shown again after you leave this page.</p> : null}
-            <div className={styles.status} data-connected={Boolean(primary.lastUsedAt) || undefined}>
-              <span aria-hidden />
-              {primary.lastUsedAt ? `Connected — last request ${stamp(primary.lastUsedAt)}` : "Ready — run the request below to check your connection"}
-            </div>
+            <dl className={styles.facts}>
+              <div><dt>Status</dt><dd className={styles.state} data-connected={Boolean(primary.lastUsedAt) || undefined}><span aria-hidden />{primary.lastUsedAt ? "Connected" : "Not used yet"}</dd></div>
+              <div><dt>Last request</dt><dd>{stamp(primary.lastUsedAt)}</dd></div>
+              <div><dt>Created</dt><dd>{stamp(primary.createdAt)}</dd></div>
+              <div className={styles.factUsage}>
+                <dt>Requests this month</dt>
+                <dd>{number(primary.monthlyUsed)}{primary.monthlyCap ? <span> / {number(primary.monthlyCap)}</span> : null}</dd>
+                {primary.monthlyCap ? <div className={styles.miniMeter} role="meter" aria-valuemin={0} aria-valuemax={primary.monthlyCap} aria-valuenow={primary.monthlyUsed ?? 0} aria-label="Requests used this month"><span style={{ width: `${percent(primary.monthlyUsed, primary.monthlyCap)}%` }} /></div> : null}
+              </div>
+            </dl>
             <div className={styles.keyFooter}>
-              <span>Created {stamp(primary.createdAt)}</span>
+              <Link href="/app/developers/usage" className={styles.textButton}>View usage<ArrowRight size={13} aria-hidden /></Link>
               {canManage ? (
                 confirm === "rotate" ? (
                   <span className={styles.inlineConfirm} role="alert">
@@ -150,10 +148,15 @@ export function DeveloperPortal({ keys, usage, dailySeries, quota, baseUrl, canM
             {canManage ? <Link href={AGENT_SETUP_PATH} className={`${styles.primary} press`}><Plus size={15} aria-hidden />Create a test key</Link> : <p className={styles.note}>Ask your workspace admin for access.</p>}
           </div>
         )}
+      </section>
 
-        <div className={styles.firstRequest}>
-          <h3>Your first request</h3>
-          <p>{revealed && secret ? "Copy and run this example with your key." : "Replace the placeholder with your API key, or reveal your key above to fill it in."}</p>
+      <section className={styles.card} aria-labelledby="quick-start">
+        <div className={styles.cardHeading}>
+          <h2 id="quick-start"><Rocket size={18} aria-hidden />Quick start</h2>
+          <Link href="/docs/api" className={styles.textButton}>API reference<ArrowUpRight size={13} aria-hidden /></Link>
+        </div>
+        <p className={styles.note}>{revealed && secret ? "Copy and run this example with your key." : "Replace the placeholder with your API key, or reveal your key above to fill it in."}</p>
+        <div className={styles.sample}>
           <CodeSample apiKey={revealed ? secret : undefined} variants={[
             { language: "curl", label: "cURL", code: `curl "${baseUrl}/v1/prices" \\\n  -H "Authorization: Bearer RAILOR_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(PRICE_EXAMPLE)}'` },
             { language: "ts", label: "TypeScript", code: `const response = await fetch("${baseUrl}/v1/prices", {
@@ -172,29 +175,6 @@ response = requests.post(
 print(response.json())` },
           ]} />
         </div>
-      </section>
-
-      <McpClientGallery baseUrl={baseUrl} />
-
-      <section className={styles.card} aria-labelledby="usage-title">
-        <div className={styles.cardHeading}>
-          <h2 id="usage-title">Usage this month</h2>
-          {quota ? <span className={styles.usageNumbers}>{quota.used.toLocaleString()} / {quota.cap.toLocaleString()} requests</span> : null}
-        </div>
-        {quota ? <div className={styles.meter} role="meter" aria-valuemin={0} aria-valuemax={quota.cap} aria-valuenow={quota.used} aria-label="Requests used this month"><span style={{ width: `${usedPct}%` }} /></div> : <p className={styles.note}>Usage appears once you have an active key.</p>}
-        {dailySeries.some((point) => point.count > 0) ? (
-          <div className={styles.usageChart} aria-label="Daily API requests, last 30 days">
-            {dailySeries.map((point) => <span key={point.day} title={`${point.day}: ${point.count} requests, ${point.errors} errors`} style={{ height: `${Math.max(4, (point.count / Math.max(1, ...dailySeries.map((item) => item.count))) * 56)}px` }} />)}
-          </div>
-        ) : null}
-        {usage.length ? (
-          <div className={styles.scroll}>
-            <table>
-              <thead><tr><th>Endpoint</th><th>Requests</th><th>Errors</th><th>p95</th></tr></thead>
-              <tbody>{usage.map((row) => <tr key={row.endpoint}><td><code>{row.endpoint}</code></td><td>{row.count}</td><td>{row.errors}</td><td>{row.p95} ms</td></tr>)}</tbody>
-            </table>
-          </div>
-        ) : <p className={styles.note}>No requests yet this month.</p>}
       </section>
 
       <section className={styles.card} aria-labelledby="keys-title">
@@ -223,13 +203,20 @@ print(response.json())` },
           </form>
         ) : null}
         <ul className={styles.keyList}>
+          {keys.length ? <li className={styles.keyListHead} aria-hidden><span>Name</span><span>Type</span><span>Usage this month</span><span /></li> : null}
           {keys.map((key) => (
             <li key={key.id} data-revoked={key.revoked || undefined}>
               <div className={styles.keyMeta}>
                 <strong>{key.label}</strong>
-                <small><code>{key.prefix}…</code> · {key.revoked ? "Revoked" : `${key.monthlyUsed ?? 0} requests this month`}</small>
+                <small><code>{key.prefix}…</code> · {key.revoked ? "Revoked" : `Last used ${stamp(key.lastUsedAt)}`}</small>
               </div>
               <span className={styles.mode} data-mode={key.mode}>{key.mode === "live" ? "Live" : "Test"}</span>
+              <div className={styles.keyUsage}>
+                {key.revoked ? <small>—</small> : <>
+                  <small>{number(key.monthlyUsed)}{key.monthlyCap ? ` / ${number(key.monthlyCap)}` : ""}</small>
+                  {key.monthlyCap ? <div className={styles.miniMeter} aria-hidden><span style={{ width: `${percent(key.monthlyUsed, key.monthlyCap)}%` }} /></div> : null}
+                </>}
+              </div>
               {canManage && !key.revoked ? (
                 confirm === key.id ? (
                   <span className={styles.inlineConfirm} role="alert">
@@ -248,6 +235,7 @@ print(response.json())` },
       </section>
 
       <p className={styles.footerLinks}>
+        <Link href="/app/developers/ai">Connect your AI tools</Link>
         <Link href="/docs/pricing#routing">How routing and pricing work</Link>
       </p>
     </div>

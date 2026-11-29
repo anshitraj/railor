@@ -4,22 +4,33 @@
 .header h1 { font-size: clamp(27px, 3vw, 36px); font-weight: 660; letter-spacing: -.04em; line-height: 1.1; }
 .header p { margin-top: 4px; color: var(--color-muted); font-size: 14px; }
 .header a { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; margin-inline-start: auto; padding: 0 14px; border: 1px solid var(--color-line); border-radius: 99px; background: var(--color-surface); font-size: 13px; font-weight: 600; }
-.header a:hover, .more button:hover { border-color: var(--color-line-strong); }
+.header a:hover { border-color: var(--color-line-strong); }
 .card { overflow: hidden; border: 1px solid var(--color-line); border-radius: 20px; background: var(--color-surface); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; padding: 14px 18px; color: var(--color-muted); font-size: 13px; }
 .search { display: flex; width: min(100%, 350px); align-items: center; gap: 10px; padding-inline: 12px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-canvas); }
 .search:focus-within { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }
 .search input { width: 100%; min-height: 42px; outline: none; background: transparent; color: var(--color-ink); }
-.rows li { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 18px; border-top: 1px solid var(--color-line); }
-.provider { flex: 1; min-width: 0; }
-.provider strong { display: block; color: var(--color-ink); font-size: 15px; font-weight: 650; }
-.provider p { margin-top: 2px; color: var(--color-muted); font-size: 13px; overflow-wrap: anywhere; }
-.soon { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid var(--color-line); border-radius: 99px; background: var(--color-canvas); color: var(--color-muted); font-size: 12px; }
-.more, .empty { padding: 16px 18px; border-top: 1px solid var(--color-line); color: var(--color-muted); font-size: 14px; }
-.more button { min-height: 42px; padding-inline: 14px; border: 1px solid var(--color-line); border-radius: 99px; color: var(--color-ink); font-weight: 600; }
+.group { padding: 8px 18px 6px; border-top: 1px solid var(--color-line); }
+.group h2 { display: flex; align-items: center; gap: 8px; padding: 14px 0 6px; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.group h2 span { color: var(--color-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+.grid li { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 0; }
+.logo { width: 44px !important; height: 44px !important; border-radius: 12px !important; }
+.text { flex: 1; min-width: 0; }
+.text strong { display: block; overflow: hidden; color: var(--color-ink); font-size: 14.5px; font-weight: 650; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.text small { display: block; overflow: hidden; margin-top: 1px; color: var(--color-muted); font-size: 13px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.add { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 99px; color: var(--color-ink-soft); transition: background .15s, color .15s; }
+.add:hover { background: var(--color-paper); color: var(--color-ink); }
+.add:focus-visible, .toggle:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 12px; padding: 6px 2px; color: var(--color-muted); font-size: 13px; font-weight: 600; }
+.toggle:hover { color: var(--color-ink); }
+.toggle svg { transition: transform .2s; }
+.toggle svg[data-open=true] { transform: rotate(180deg); }
+.empty { padding: 16px 18px; border-top: 1px solid var(--color-line); color: var(--color-muted); font-size: 14px; }
+@media (max-width: 760px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 560px) {
   .header a { margin-inline-start: 0; }
-  .rows li, .toolbar { gap: 10px; padding-inline: 12px; }
-  .rows li { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .soon { justify-self: start; }
+  .toolbar, .group { padding-inline: 12px; }
 }

@@ -72,7 +72,7 @@ export function PaymentHistory({ mode, status, rows, summary, filters, paused, p
 
     <div className={styles.mainGrid}>
       <section className={styles.records} aria-label="Payment history records">
-        <nav className={styles.filters} aria-label="Filter history by status"><Link href={href()} aria-current={!status ? "page" : undefined}>All<span>{number(summary.total)}</span></Link>{filters.map((filter) => <Link key={filter.value} href={href(mode, filter.value)} aria-current={status === filter.value ? "page" : undefined}>{filter.label}<span>{number(filter.count)}</span></Link>)}</nav>
+        <nav className={styles.filters} aria-label="Filter history by status"><Link href={href()} aria-current={!status ? "page" : undefined}>All<span>{number(summary.total)}</span></Link>{filters.map((filter) => <Link key={filter.value} href={href(mode, filter.value)} data-empty={filter.count === 0} aria-current={status === filter.value ? "page" : undefined}>{filter.label}<span>{number(filter.count)}</span></Link>)}</nav>
         <div className={styles.searchbar}><label><Search size={15} /><input type="search" aria-label="Search loaded history" placeholder="Search recipient, provider or reference" value={query} onChange={(event) => setQuery(event.target.value)} /></label>{query && <button type="button" onClick={() => setQuery("")} aria-label="Clear history search"><X size={14} /></button>}</div>
         <div className={styles.listHeading}><h2>{activeFilter ? `${activeFilter.label} records` : "Recent activity"}</h2><span aria-live="polite">{number(visible.length)} {visible.length === 1 ? "record" : "records"}{rows.length === 100 ? " · latest 100 loaded" : ""}</span></div>
         {visible.length ? <div className={styles.table}>

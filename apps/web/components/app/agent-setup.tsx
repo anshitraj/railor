@@ -78,7 +78,7 @@ export function AgentSetup({ baseUrl, canManage, initialClient }: { baseUrl: str
 
   return (
     <div className={styles.shell}>
-      <Link className={styles.back} href="/app/developers#setup-railor"><ArrowLeft size={16} aria-hidden /> Developers</Link>
+      <Link className={styles.back} href="/app/developers/ai"><ArrowLeft size={16} aria-hidden /> Developers</Link>
       <div className={styles.layout}>
         <div className={styles.wizard}>
           <ol className={styles.progress} aria-label="Setup progress" role="list">
