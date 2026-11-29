@@ -36,6 +36,9 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
   const [pending, start] = useTransition();
   const first = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  // The dialog is drawn into <body>, which only exists in the browser: wait until mounted so server rendering never touches it.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const alert = pair?.alert;
   const allowed = plan ? allowedFrequencies(plan) : [...ALERT_FREQUENCIES];
 
@@ -77,7 +80,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
         {pending ? <Loader2 size={14} className={styles.spin} aria-hidden /> : alert ? <BellRing size={14} aria-hidden /> : <BellPlus size={14} aria-hidden />}
         {label}
       </button>
-      {createPortal(
+      {mounted ? createPortal(
         <AnimatePresence>
           {open ? (
             <motion.div key="layer" className={styles.layer} initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} transition={{ duration: 0.18 }}>
@@ -110,7 +113,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
           ) : null}
         </AnimatePresence>,
         document.body,
-      )}
+      ) : null}
     </div>
   );
 }
