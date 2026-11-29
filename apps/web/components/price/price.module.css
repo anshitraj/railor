@@ -139,12 +139,13 @@
 @keyframes methodPanelIn { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .methodPanel { animation: none; } }
 .methodPanelHead { margin: 4px 10px 6px; color: var(--color-faint); font: 600 10.5px/1.2 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
-.methodOption { display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; align-items: start; gap: 12px; padding: 10px 12px 11px 10px; border-radius: 11px; cursor: pointer; transition: background-color .12s ease; }
+.methodOption { display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 12px; cursor: pointer; transition: background-color .12s ease; }
 .methodOption[data-active] { background: var(--color-paper); }
 .methodOption[data-active] .methodMark[data-size="lg"] { transform: rotate(0deg) scale(1.04); }
 .methodOption[aria-selected="true"] { background: var(--color-lavender); }
-.methodText { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding-top: 1px; }
-.methodText strong { color: var(--color-ink); font-size: 13.5px; font-weight: 650; line-height: 1.25; }
+.methodText { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.methodText strong { color: var(--color-ink); font-size: 15px; font-weight: 650; line-height: 1.25; letter-spacing: -.01em; }
+.methodSoon { padding: 2px 8px; border-radius: 999px; background: var(--color-canvas); color: var(--color-muted); font-size: 11px; font-style: normal; font-weight: 650; }
 .methodText small { color: var(--color-muted); font-size: 12px; line-height: 1.4; text-wrap: pretty; }
 .methodRails { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .methodRails span { padding: 2px 6px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-surface); color: var(--color-ink-soft); font: 600 9.5px/1.3 var(--font-mono); letter-spacing: .02em; }

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appOrigin } from "./lib/security";
+import { isPrivatePath } from "./lib/seo";
 
 /**
  * A cookie-authenticated API call must come from this site: the canonical origin, or the origin the request
@@ -23,6 +24,12 @@ function originAllowed(request: NextRequest): boolean {
 
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  // Trailing-slash redirects are off so the analytics proxy can use paths like /ingest/e/. Everything else keeps one URL per page.
+  if (path.length > 1 && path.endsWith("/") && !path.startsWith("/ingest/") && request.method === "GET") {
+    const clean = request.nextUrl.clone();
+    clean.pathname = path.replace(/\/+$/, "") || "/";
+    return NextResponse.redirect(clean, 308);
+  }
   const mutating = !["GET", "HEAD", "OPTIONS"].includes(request.method);
   // OAuth discovery, registration and token exchange are called by other servers, so like the API they stay on the host they were sent to.
   const api = path.startsWith("/api/") || path.startsWith("/v1/") || path.startsWith("/.well-known/") || path === "/oauth/token" || path === "/oauth/register";
@@ -73,6 +80,9 @@ export function middleware(request: NextRequest) {
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
   // Browsers must never downgrade a Railor session to plain HTTP (production only: localhost is http).
   if (process.env.NODE_ENV === "production") response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  // The product itself is never search content. A header covers pages and route handlers alike, and
+  // robots.txt leaves sign-in, setup, invites and shared comparisons crawlable so this header can be read.
+  if (isPrivatePath(path)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   if (api || path.startsWith("/app") || path.startsWith("/admin") || path.startsWith("/auth")) {
     response.headers.set("Cache-Control", "private, no-store");
   }

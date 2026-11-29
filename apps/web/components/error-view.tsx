@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { RailorBrand } from "./brand";
+import { reportError } from "../lib/telemetry/track";
 
 /** Shared body for route error boundaries: says what failed, offers a retry, never guesses. */
 export function ErrorView({
@@ -18,6 +19,7 @@ export function ErrorView({
 }) {
   useEffect(() => {
     console.error(error);
+    reportError(error, { digest: error.digest });
   }, [error]);
 
   return (

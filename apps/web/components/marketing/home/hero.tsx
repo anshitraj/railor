@@ -62,7 +62,7 @@ export function HomeHero({
               </h1>
 
               <p className={styles.lead}>
-                Compare exchange rates, fees and what actually arrives across banks, transfer apps and stablecoin rails — all from one place.
+                Compare USD to INR and other routes: exchange rates, fees and what actually arrives across banks, transfer apps and stablecoin rails, all from one place.
               </p>
 
               <div className={styles.actions}>

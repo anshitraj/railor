@@ -25,8 +25,13 @@ import { loadGuideDestinations } from "../lib/guides/load";
 import { QuickQuote, QuickQuoteSkeleton } from "../components/price/quick-quote";
 import { loadPricePage } from "../lib/pricing";
 import { getSession } from "../lib/auth";
+import { JsonLd } from "../components/seo/json-ld";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMetadata } from "../lib/seo";
+import { organizationJsonLd, webApplicationJsonLd, websiteJsonLd } from "../lib/seo-schema";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = pageMetadata({ title: `${SITE_NAME} | ${SITE_TAGLINE}`, absoluteTitle: true, description: SITE_DESCRIPTION, path: "/" });
 
 const PROFILES = new Set(["personal", "freelancer", "business"]);
 
@@ -34,13 +39,16 @@ const PROFILES = new Set(["personal", "freelancer", "business"]);
 async function HeroQuote({ params }: { params: Record<string, string | undefined> }) {
   const profile = PROFILES.has(params.profile ?? "") ? (params.profile as "personal" | "freelancer" | "business") : "personal";
   const page = await loadPricePage({ from: params.from, to: params.to, amount: params.amount ?? "1000" }, null, null, profile);
+  // The hero calculator never reads market coverage or the historical survey, which together were about
+  // half a megabyte of the page. They load on /prices, where they are used.
+  const { marketCoverage: _coverage, historicalPricing: _history, ...result } = page.result ?? {};
   return (
     <QuickQuote
       variant="hero"
       compareBase="/prices"
       currencies={page.currencies}
       initial={{ from: page.initial.from, to: page.initial.to, amount: page.initial.amount, context: page.initial.context }}
-      initialResult={page.result}
+      initialResult={page.result ? (result as typeof page.result) : null}
       initialError={page.error}
     />
   );
@@ -53,6 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <>
+      <JsonLd data={[organizationJsonLd(), websiteJsonLd(), webApplicationJsonLd()]} />
       <MarketingNav overHero signedIn={Boolean(session)} guideCountries={destinations.popular} />
       <main id="main" className={homeStyles.motionPage} data-curtain>
         <SmoothScroll />

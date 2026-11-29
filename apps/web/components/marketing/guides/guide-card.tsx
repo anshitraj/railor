@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { Flag } from "@railor/ui";
 import { GUIDE_TOPICS, guideHref, type GuideMeta } from "../../../lib/guides/catalog";
 import styles from "./guides.module.css";
@@ -26,6 +25,16 @@ export function GuideArt({ guide }: { guide: GuideMeta }) {
   );
 }
 
+/** 2026-11-25 -> 25.11.26, the way the card dates itself. */
+function cardDate(iso: string): string {
+  const [year, month, day] = iso.split("-");
+  return year && month && day ? `${day}.${month}.${year.slice(2)}` : iso;
+}
+
+/**
+ * An article card: a rounded picture, the topic, the title, a short summary and who
+ * wrote it with the date and reading time. Plain and flat, so a row of three reads like a magazine.
+ */
 export function GuideCard({ guide }: { guide: GuideMeta }) {
   const topic = GUIDE_TOPICS.find((item) => item.id === guide.topic);
   return (
@@ -35,7 +44,19 @@ export function GuideCard({ guide }: { guide: GuideMeta }) {
         {topic ? <span className={styles.topic}>{topic.label}</span> : null}
         <span className={styles.cardTitle}>{guide.title}</span>
         <span className={styles.cardSummary}>{guide.summary}</span>
-        <span className={styles.cardMeta}>{guide.live ? "Live ranking" : `${guide.minutes} min read`}<ArrowRight size={16} aria-hidden /></span>
+        <span className={styles.byline}>
+          <span className={styles.avatar} aria-hidden>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the small static brand mark */}
+            <img src="/brand/railor-r.png" alt="" width={20} height={26} loading="lazy" decoding="async" />
+          </span>
+          <span className={styles.bylineText}>
+            <strong>Railor</strong>
+            <small>
+              <time dateTime={guide.updated}>{cardDate(guide.updated)}</time>
+              <span>{guide.live ? "Live ranking" : `Read time ${guide.minutes} ${guide.minutes === 1 ? "minute" : "minutes"}`}</span>
+            </small>
+          </span>
+        </span>
       </span>
     </Link>
   );

@@ -171,6 +171,8 @@ export function PriceProviderBrowser(props: Props) {
             const cost = quote ? benchmarkCost(quote, amount, props.reference?.rate, to) : null;
             const status = quote ? priceStatus(quote) : null;
             const fee = quote ? feeLevel(quote.feeAmount, quote.feeCurrency, from, amount) : null;
+            // When the footer chip already shows the fee in dollars, the Fee line carries only the bps.
+            const feeChip = Boolean(status && fee && quote?.feeAmount != null && status.kind === "confirm");
             const source = quote ? pricingSourceLabel(quote) : candidate?.pricingStatus?.label ?? "Check provider";
             const key = quote ? priceRowKey(quote) : providerSlug;
             const offer = offerFor(providerSlug);
@@ -222,8 +224,8 @@ export function PriceProviderBrowser(props: Props) {
                     <span className={styles.cardTerms}>
                       <span className={styles.cardTermLine}>
                         <span className={styles.metricLabel}>Fee</span>
-                        <strong data-fee={fee?.level}>{quote?.feeAmount != null ? <><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</> : candidate?.feeHighlight ?? "Check fee"}</strong>
-                        {fee && <span className={styles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the amount sent`}>{fee.bps} bps</span>}
+                        {feeChip && fee ? null : <strong data-fee={fee?.level}>{quote?.feeAmount != null ? <><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</> : candidate?.feeHighlight ?? "Check fee"}</strong>}
+                        {fee && <span className={styles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the amount sent`}>bps = {fee.bps}</span>}
                       </span>
                       {quote?.rate != null && (
                         <span className={styles.cardTermRate}>
@@ -255,7 +257,7 @@ export function PriceProviderBrowser(props: Props) {
                     <span className={styles.rowSource}><i data-basis={quote?.basis ?? "unavailable"} aria-hidden />{source}</span>
                     {quote && <><span className={styles.metaDot} aria-hidden>·</span><span className={styles.rowCollected}>{priceCollectedLabel(quote)}</span></>}
                   </span>
-                  {status && fee && quote?.feeAmount != null && status.kind === "confirm"
+                  {feeChip && status && fee && quote?.feeAmount != null
                     ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)})</span>
                     : status ? <span className={styles.statusChip} data-status={status.kind} title={status.reason}>{status.label}</span> : <span className={styles.statusChip} data-status="confirm">Confirm at provider</span>}
                 </span>

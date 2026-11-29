@@ -8,7 +8,9 @@ const COLLECTED: Array<[string, string]> = [
   ["Workspace", "What you create: corridors, monitors, alerts, policies, decisions, readiness answers, invitations and provider-connection metadata. Provider credentials, if you add any, are encrypted at rest (AES-256-GCM)."],
   ["API usage", "Per-key request counts, endpoints, status codes and latency — used for quotas, the usage dashboard and abuse prevention."],
   ["Security", "Rate-limit counters keyed by a one-way hash of your IP or email. Raw IP addresses are not stored."],
-  ["Cookies", "Two strictly necessary cookies: a session cookie and the id of the workspace you last opened. No advertising or cross-site tracking cookies."],
+  ["Cookies", "Two strictly necessary cookies: a session cookie and the id of the workspace you last opened. No advertising or cross-site tracking cookies. Analytics and error monitoring (below) set no cookies and store nothing in your browser."],
+  ["Analytics", "Page views and a few product events (for example, that a provider link was opened or an alert was created) are counted with PostHog, in a mode that writes no cookies and no browser storage, records no sessions and honours Do Not Track. Events carry the page path, the provider and the currency pair, never amounts, names or email addresses. Because nothing is stored, a reload counts as a new visit, so we measure page views, not individual people."],
+  ["Error monitoring", "When Railor crashes, the error message and the page path are sent to Sentry so we can fix it. Cookies, request headers and request bodies are removed first. Reports travel through Railor's own servers."],
 ];
 
 export default function PrivacyPage() {

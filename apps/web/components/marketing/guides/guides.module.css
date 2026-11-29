@@ -1,22 +1,25 @@
 /* Guide cards: each carries a small picture of the route it is about, like the audience cards on the home page. */
 .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-line); border-radius: 24px; background: var(--color-surface); color: inherit; transition: transform .2s var(--ease-out), box-shadow .2s var(--ease-out); }
-.card:hover { transform: translateY(-2px); box-shadow: var(--shadow-panel); }
+.card { display: flex; flex-direction: column; color: inherit; border-radius: 28px; transition: transform .2s var(--ease-out); }
+.card:hover .cardTitle { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .card:focus-visible { outline: 2px solid var(--color-orange); outline-offset: 3px; }
-.art { position: relative; height: 150px; overflow: hidden; background: linear-gradient(180deg, #fbefd9, #f6e3c3); }
+.art { position: relative; aspect-ratio: 2.1 / 1; overflow: hidden; border-radius: 28px; background: linear-gradient(180deg, #fbefd9, #f6e3c3); }
 .art[data-topic="ways"] { background: linear-gradient(180deg, #f6e6dc, #efd3c1); }
 .art[data-topic="bank"] { background: linear-gradient(180deg, #e9ebe3, #d9ded0); }
 .art[data-topic="india"] { background: linear-gradient(180deg, #fde9d6, #f8d4b4); }
 .art[data-topic="rates"] { background: linear-gradient(180deg, #dcecff, #c6dcf5); }
 .art :global(.coin) { position: absolute; }
 .artFlag { position: absolute; }
-.cardBody { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 20px 20px 22px; }
-.topic { color: var(--color-orange-deep); font-size: 13px; font-weight: 650; }
-.cardTitle { color: var(--color-ink); font-size: 19px; font-weight: 650; letter-spacing: -.02em; line-height: 1.25; }
-.cardSummary { color: var(--color-muted); font-size: 15px; line-height: 1.55; }
-.cardMeta { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 10px; color: var(--color-muted); font-size: 13.5px; }
-.cardMeta svg { color: var(--color-ink); transition: transform .2s var(--ease-out); }
-.card:hover .cardMeta svg { transform: translateX(3px); }
+.cardBody { display: flex; flex: 1; flex-direction: column; gap: 12px; padding: 20px 2px 4px; }
+.topic { width: fit-content; color: var(--color-orange-deep); font-size: 14px; font-weight: 650; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.cardTitle { color: var(--color-ink); font-size: clamp(20px, 1.9vw, 26px); font-weight: 650; letter-spacing: -.025em; line-height: 1.22; text-wrap: balance; }
+.cardSummary { display: -webkit-box; overflow: hidden; color: var(--color-muted); font-size: 16px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.byline { display: flex; align-items: center; gap: 14px; margin-top: auto; padding-top: 14px; }
+.avatar { display: grid; flex: none; width: 52px; height: 52px; place-items: center; border-radius: 50%; background: var(--color-brand); }
+.avatar img { width: auto; height: 22px; }
+.bylineText { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.bylineText strong { color: var(--color-ink); font-size: 16px; font-weight: 650; }
+.bylineText small { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--color-muted); font-size: 14px; }
 
 /* "Send money to …": every row is a link into Convert currencies with the country already chosen. */
 .countries { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 2px 20px; }
@@ -222,4 +225,4 @@
 .relatedPrices { width: 100%; max-width: 1100px; margin: 44px auto 0; padding: 0 16px 8px; }
 .relatedPrices h2 { margin: 0 0 4px; color: var(--color-ink); font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
 .relatedPrices > p { margin: 0 0 18px; color: var(--color-muted); font-size: 14.5px; }
-.relatedPrices .grid { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+.relatedPrices .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 32px 28px; }

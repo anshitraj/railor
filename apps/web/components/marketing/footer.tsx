@@ -2,13 +2,14 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { RailorMark } from "../brand";
 import { HORIZON_ARCS, HORIZON_NODES, HORIZON_SIZE } from "./footer-horizon-data";
+import { SOCIAL_LINKS } from "../../lib/social";
 import styles from "./footer.module.css";
 
 const GROUPS: Array<{ title: string; links: Array<[string, string]> }> = [
   { title: "Product", links: [["Compare prices", "/prices"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
   { title: "Developers", links: [["Documentation", "/docs"], ["API reference", "/docs/api"], ["SDKs", "/docs/sdks"], ["MCP for AI tools", "/docs/mcp"], ["Changelog", "/docs/changelog"]] },
-  { title: "Company", links: [["About", "/company"], ["Trust", "/company/trust"], ["Help centre", "/help"], ["Roadmap", "/company/roadmap"], ["Status", "/status"]] },
-  { title: "Legal", links: [["Terms", "/legal/terms"], ["Privacy", "/legal/privacy"]] },
+  { title: "Company", links: [["About", "/company"], ["Trust", "/company/trust"], ["Help centre", "/help"], ["Roadmap", "/company/roadmap"], ["Status", "/status"], ["Terms", "/legal/terms"], ["Privacy", "/legal/privacy"]] },
+  { title: "Compare", links: [["USD to INR", "/usd-to-inr"], ["USD to INR fees", "/usd-to-inr-fees"], ["Compare providers", "/compare-payment-providers"], ["Freelancers in India", "/freelancer-payments-india"], ["Business payouts", "/business-payouts-india"], ["Stablecoin to INR", "/stablecoin-to-inr"]] },
 ];
 
 /** One footer for every public page: where to go next, and the plain-language caveat on prices. */
@@ -43,7 +44,21 @@ export function MarketingFooter(_props: { counts?: unknown } = {}) {
         </div>
         <div className={styles.bottom}>
           <p>© {new Date().getFullYear()} Railor. Prices are public quotes, published fees or dated estimates — confirm the final amount with the provider before you send.</p>
-          <Link href="/status" className={styles.status}><span aria-hidden />Service status<ArrowUpRight size={13} aria-hidden /></Link>
+          <div className={styles.bottomLinks}>
+            <ul className={styles.social} aria-label="Railor on social media">
+              <li>
+                <a href={SOCIAL_LINKS.x} target="_blank" rel="noopener noreferrer" aria-label="Railor on X">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
+                </a>
+              </li>
+              <li>
+                <a href={SOCIAL_LINKS.linkedin} target="_blank" rel="noopener noreferrer" aria-label="Railor on LinkedIn">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zM7.119 20.452H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" /></svg>
+                </a>
+              </li>
+            </ul>
+            <Link href="/status" className={styles.status}><span aria-hidden />Service status<ArrowUpRight size={13} aria-hidden /></Link>
+          </div>
         </div>
       </div>
       {/* The sign-off: the dotted Earth rising under the page, money moving along Railor's busiest corridors, and the name set large over it. Decorative only. */}

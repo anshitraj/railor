@@ -54,3 +54,9 @@
 @keyframes cityPulse { 0% { opacity: .45; transform: scale(.6); } 100% { opacity: 0; transform: scale(2.4); } }
 @keyframes planetRise { from { transform: translateY(16%) scale(1.06); opacity: .4; } to { transform: none; opacity: 1; } }
 @keyframes letterRise { from { opacity: 0; transform: translateY(55%) rotate(6deg); } to { opacity: 1; transform: none; } }
+
+.bottomLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
+.social { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.social a { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--color-line); border-radius: 999px; color: var(--color-ink-soft); transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
+.social a:hover { border-color: var(--color-ink); color: var(--color-ink); }
+.social a:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }

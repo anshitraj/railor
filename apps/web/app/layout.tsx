@@ -3,17 +3,24 @@ import { headers } from "next/headers";
 import { Suspense } from "react";
 import { MobileViewportManager } from "../components/mobile-viewport";
 import { PageMotion } from "../components/page-motion";
+import { Telemetry } from "../components/telemetry";
 import { Toaster } from "../components/toast";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, siteOrigin } from "../lib/seo";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Railor — Financial infrastructure, mapped.",
-    template: "%s · Railor",
+    default: `${SITE_NAME} | ${SITE_TAGLINE}`,
+    template: `%s · ${SITE_NAME}`,
   },
-  description:
-    "Discover, compare and monitor the stablecoin, banking, card and compliance infrastructure powering global money movement — backed by verifiable sources.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  metadataBase: new URL(siteOrigin()),
+  // "./" resolves against each page's own path on the canonical host, so every page that doesn't set
+  // its own canonical still gets one, with query strings and trailing slashes stripped.
+  alternates: { canonical: "./" },
+  openGraph: { siteName: SITE_NAME, type: "website", locale: "en_US", title: `${SITE_NAME} | ${SITE_TAGLINE}`, description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: `${SITE_NAME} | ${SITE_TAGLINE}`, description: SITE_DESCRIPTION },
 };
 
 export const viewport: Viewport = {
@@ -42,6 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {children}
         <MobileViewportManager />
         <Suspense fallback={null}><PageMotion /></Suspense>
+        <Telemetry />
         <Toaster />
       </body>
     </html>

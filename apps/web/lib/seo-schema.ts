@@ -1,0 +1,83 @@
+import { SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
+import { socialProfiles } from "./social";
+
+const CONTEXT = "https://schema.org";
+
+/**
+ * Only facts Railor can stand behind: its name, address on the web, logo and what
+ * the product does. No ratings, reviews, prices, addresses, credentials or partner
+ * claims, and no social profiles until real ones exist to link.
+ */
+export function organizationJsonLd() {
+  return {
+    "@context": CONTEXT,
+    "@type": "Organization",
+    "@id": `${siteOrigin()}/#organization`,
+    name: SITE_NAME,
+    url: siteOrigin(),
+    logo: absoluteUrl("/icon.png"),
+    description: "Railor compares international payment routes: exchange rates, fees, payout speeds and the rails behind them. Railor is a comparison platform, not a bank or a payment provider.",
+    ...(socialProfiles().length ? { sameAs: socialProfiles() } : {}),
+  };
+}
+
+/** No SearchAction: public site search doesn't exist (search lives inside the signed-in app). */
+export function websiteJsonLd() {
+  return {
+    "@context": CONTEXT,
+    "@type": "WebSite",
+    "@id": `${siteOrigin()}/#website`,
+    name: SITE_NAME,
+    url: siteOrigin(),
+    description: SITE_DESCRIPTION,
+    inLanguage: "en",
+    publisher: { "@id": `${siteOrigin()}/#organization` },
+  };
+}
+
+/** The comparison tool itself. No `offers`, ratings or review data: none are published. */
+export function webApplicationJsonLd() {
+  return {
+    "@context": CONTEXT,
+    "@type": "WebApplication",
+    name: `${SITE_NAME} price comparison`,
+    url: siteOrigin(),
+    applicationCategory: "FinanceApplication",
+    operatingSystem: "Any (web browser)",
+    description: "Compare exchange rates, fees and what actually arrives across banks, transfer apps and stablecoin rails.",
+    publisher: { "@id": `${siteOrigin()}/#organization` },
+  };
+}
+
+export interface Crumb { name: string; path: string }
+
+export function breadcrumbJsonLd(crumbs: readonly Crumb[]) {
+  return {
+    "@context": CONTEXT,
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((crumb, index) => ({ "@type": "ListItem", position: index + 1, name: crumb.name, item: absoluteUrl(crumb.path) })),
+  };
+}
+
+export interface Faq { q: string; a: string }
+
+/** Mark up only questions that are visible on the page, word for word. */
+export function faqJsonLd(items: readonly Faq[]) {
+  return {
+    "@context": CONTEXT,
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })),
+  };
+}
+
+export function webPageJsonLd({ name, description, path }: { name: string; description: string; path: string }) {
+  return {
+    "@context": CONTEXT,
+    "@type": "WebPage",
+    name,
+    description,
+    url: absoluteUrl(path),
+    isPartOf: { "@id": `${siteOrigin()}/#website` },
+    inLanguage: "en",
+  };
+}

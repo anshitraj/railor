@@ -33,6 +33,16 @@ const config: NextConfig = {
       { source: "/images/:path*", headers: longLived },
     ];
   },
+  // Analytics goes through our own origin (see lib/telemetry/client.ts), so the Content Security Policy
+  // needs no extra host. EU projects: set POSTHOG_REGION=eu.
+  async rewrites() {
+    const region = process.env.POSTHOG_REGION === "eu" ? "eu" : "us";
+    return [
+      { source: "/ingest/static/:path*", destination: `https://${region}-assets.i.posthog.com/static/:path*` },
+      { source: "/ingest/:path*", destination: `https://${region}.i.posthog.com/:path*` },
+    ];
+  },
+  skipTrailingSlashRedirect: true,
   async redirects() {
     return [
       { source: "/privacy", destination: "/legal/privacy", permanent: true },

@@ -11,6 +11,7 @@ import { ALERT_FREQUENCIES, FREQUENCY_LABEL, FREQUENCY_PLAN, PLAN_PRICES, allowe
 import { PRICE_CHANGE_PCT } from "../../lib/rate-alert-rules";
 import { RailorBrand } from "../brand";
 import { toast } from "../toast";
+import { track } from "../../lib/telemetry/track";
 import styles from "./rate-alert.module.css";
 
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -52,6 +53,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
     const result = await setPriceAlert(target.id, frequency);
     if (!result.ok) { toast.error("Couldn’t turn updates on", result.error); return; }
     onChange(target.id, result.alert);
+    track("alert_created", { frequency });
     setOpen(false);
     toast.success(`${FREQUENCY_LABEL[frequency]} updates are on`, `We’ll email you updates for ${target.from} → ${target.to}.`);
   });

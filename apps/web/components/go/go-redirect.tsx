@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { ProviderLogo } from "../app/provider-logo";
+import { track } from "../../lib/telemetry/track";
 import styles from "./go-redirect.module.css";
 
 /** How long the page shows before sending the visitor on. Long enough to read, short enough not to get in the way. */
@@ -14,9 +15,11 @@ const DELAY_MS = 1600;
  */
 export function GoRedirect({ slug, name, href }: { slug: string; name: string; href: string }) {
   useEffect(() => {
+    // Provider and page only: no amounts, no account details.
+    track("provider_click", { provider: slug });
     const timer = window.setTimeout(() => window.location.replace(href), DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [href]);
+  }, [href, slug]);
 
   return (
     <main className={styles.page} aria-live="polite">

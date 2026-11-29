@@ -8,19 +8,20 @@ import styles from "./price.module.css";
 
 export type PayMethod = NonNullable<CustomerContext["paymentMethod"]>;
 
-export const PAY_METHODS: Array<{ value: PayMethod; label: string; hint: string }> = [
-  { value: "local_bank", label: "Local bank transfer", hint: "e.g. a US ACH transfer into your receiving account" },
-  { value: "wire", label: "International wire (SWIFT)", hint: "Intermediary banks may deduct extra" },
-  { value: "card", label: "Card", hint: "Card fees are usually different" },
-  { value: "transfer_service", label: "Transfer app (Wise, Remitly…)", hint: "Your client sends with their own app" },
+/** `short` is the one name shown in the picker; `hint` is only a tooltip. */
+export const PAY_METHODS: Array<{ value: PayMethod; label: string; short: string; hint: string }> = [
+  { value: "local_bank", label: "Local bank transfer", short: "Bank transfer", hint: "A local bank transfer such as ACH, SEPA or FPS into your receiving account" },
+  { value: "wire", label: "International wire (SWIFT)", short: "Wire transfer", hint: "An international SWIFT wire. Intermediary banks may deduct extra" },
+  { value: "card", label: "Card", short: "Card", hint: "Card fees are usually different" },
+  { value: "transfer_service", label: "Transfer app (Wise, Remitly…)", short: "Transfer app", hint: "Sent with a transfer app such as Wise or Remitly" },
 ];
 
 /** Icon and tint per method, so each option reads at a glance. */
-const METHOD_LOOK: Record<PayMethod, { icon: LucideIcon; tint: string; ink: string; rails: string[] }> = {
-  local_bank: { icon: Landmark, tint: "#fff1ea", ink: "#b83d1c", rails: ["ACH", "SEPA", "FPS"] },
-  wire: { icon: Globe2, tint: "#eaf0fb", ink: "#2c5597", rails: ["SWIFT"] },
-  card: { icon: CreditCard, tint: "#fdf5e4", ink: "#8a5c17", rails: ["Visa", "Mastercard"] },
-  transfer_service: { icon: ArrowLeftRight, tint: "#ecf8f0", ink: "#1d6f3b", rails: ["Wise", "Remitly"] },
+const METHOD_LOOK: Record<PayMethod, { icon: LucideIcon; tint: string; ink: string }> = {
+  local_bank: { icon: Landmark, tint: "#fff1ea", ink: "#b83d1c" },
+  wire: { icon: Globe2, tint: "#eaf0fb", ink: "#2c5597" },
+  card: { icon: CreditCard, tint: "#fdf5e4", ink: "#8a5c17" },
+  transfer_service: { icon: ArrowLeftRight, tint: "#ecf8f0", ink: "#1d6f3b" },
 };
 
 function MethodMark({ method, size }: { method: PayMethod; size: "sm" | "lg" }) {
@@ -42,7 +43,7 @@ export function PayMethodSelect({ value, onChange, label = "Client pays by", car
   const [cursor, setCursor] = useState(0);
   const currentIndex = Math.max(0, PAY_METHODS.findIndex((option) => option.value === value));
   const current = PAY_METHODS[currentIndex]!;
-  const currentLabel = cardComingSoon && value === "card" ? "Card · Coming soon" : current.label;
+  const currentLabel = cardComingSoon && value === "card" ? "Card · Soon" : current.short;
 
   function close(focus = false) { setPosition(null); if (focus) trigger.current?.focus(); }
   function choose(next: PayMethod) { if (next !== value) onChange(next); close(true); }
@@ -50,7 +51,7 @@ export function PayMethodSelect({ value, onChange, label = "Client pays by", car
     const rect = trigger.current!.getBoundingClientRect();
     const vh = window.visualViewport?.height ?? window.innerHeight;
     const width = Math.min(Math.max(rect.width, 320), window.innerWidth - 24);
-    const desiredHeight = Math.min(4 * 96 + 44, vh - 24);
+    const desiredHeight = Math.min(4 * 56 + 16, vh - 24);
     const spaceBelow = vh - rect.bottom - 16;
     const spaceAbove = rect.top - 16;
     const above = spaceBelow < desiredHeight && spaceAbove > spaceBelow;
@@ -83,7 +84,7 @@ export function PayMethodSelect({ value, onChange, label = "Client pays by", car
       ref={trigger}
       type="button"
       className={styles.payMethod}
-      title={currentLabel === current.label ? current.hint : "Card pricing is coming soon"}
+      title={current.value === "card" && cardComingSoon ? "Card pricing is coming soon" : current.hint}
       aria-haspopup="listbox"
       aria-expanded={Boolean(position)}
       aria-controls={position ? `${id}-list` : undefined}
@@ -121,7 +122,6 @@ export function PayMethodSelect({ value, onChange, label = "Client pays by", car
             else if (event.key === "Tab") close();
           }}
         >
-          <p className={styles.methodPanelHead}>{label}</p>
           {PAY_METHODS.map((option, index) => (
             <div
               key={option.value}
@@ -133,14 +133,12 @@ export function PayMethodSelect({ value, onChange, label = "Client pays by", car
               onMouseEnter={() => setCursor(index)}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(option.value)}
+              title={option.hint}
             >
               <MethodMark method={option.value} size="lg" />
               <span className={styles.methodText}>
-                <strong>{cardComingSoon && option.value === "card" ? "Card · Coming soon" : option.label.replace(/\s*\(.*\)$/, "")}</strong>
-                <small>{cardComingSoon && option.value === "card" ? "Card price comparisons are in development." : option.hint}</small>
-                <span className={styles.methodRails} aria-hidden>
-                  {METHOD_LOOK[option.value].rails.map((rail) => <span key={rail}>{rail}</span>)}
-                </span>
+                <strong>{option.short}</strong>
+                {cardComingSoon && option.value === "card" ? <em className={styles.methodSoon}>Soon</em> : null}
               </span>
               <span className={styles.methodCheck} aria-hidden>{option.value === value ? <Check size={14} strokeWidth={2.6} /> : null}</span>
             </div>

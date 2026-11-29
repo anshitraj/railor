@@ -12,7 +12,7 @@ import { goHref } from "../../lib/provider-go";
 import type { SavedPair } from "../../lib/saved-pairs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, ChevronDown, FileUp, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, Building2, ChevronDown, FileUp, Info, Laptop, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck, WebCheckSummary } from "@railor/core";
 import { Flag, cn, type PickerOption } from "@railor/ui";
 import { fallbackFill } from "../marketing/logo-fallback";
@@ -49,6 +49,62 @@ const PRESETS = [
   { value: 1_000, label: "1K" },
   { value: 10_000, label: "10K" },
   { value: 50_000, label: "50K" },
+];
+
+const SENDER_COUNTRIES: Array<{ code: string; name: string }> = [
+  { code: "US", name: "United States" },
+  { code: "GB", name: "United Kingdom" },
+  { code: "DE", name: "Germany" },
+  { code: "FR", name: "France" },
+  { code: "ES", name: "Spain" },
+  { code: "IT", name: "Italy" },
+  { code: "NL", name: "Netherlands" },
+  { code: "IE", name: "Ireland" },
+  { code: "BE", name: "Belgium" },
+  { code: "PT", name: "Portugal" },
+  { code: "AT", name: "Austria" },
+  { code: "FI", name: "Finland" },
+  { code: "CA", name: "Canada" },
+  { code: "AU", name: "Australia" },
+  { code: "NZ", name: "New Zealand" },
+  { code: "AE", name: "UAE" },
+  { code: "SA", name: "Saudi Arabia" },
+  { code: "QA", name: "Qatar" },
+  { code: "KW", name: "Kuwait" },
+  { code: "BH", name: "Bahrain" },
+  { code: "OM", name: "Oman" },
+  { code: "SG", name: "Singapore" },
+  { code: "HK", name: "Hong Kong" },
+  { code: "CH", name: "Switzerland" },
+  { code: "PL", name: "Poland" },
+  { code: "CZ", name: "Czechia" },
+  { code: "HU", name: "Hungary" },
+  { code: "RO", name: "Romania" },
+  { code: "GR", name: "Greece" },
+  { code: "SE", name: "Sweden" },
+  { code: "NO", name: "Norway" },
+  { code: "DK", name: "Denmark" },
+  { code: "JP", name: "Japan" },
+  { code: "KR", name: "South Korea" },
+  { code: "IN", name: "India" },
+  { code: "MY", name: "Malaysia" },
+  { code: "TH", name: "Thailand" },
+  { code: "ID", name: "Indonesia" },
+  { code: "PH", name: "Philippines" },
+  { code: "VN", name: "Vietnam" },
+  { code: "IL", name: "Israel" },
+  { code: "TR", name: "Turkey" },
+  { code: "ZA", name: "South Africa" },
+  { code: "NG", name: "Nigeria" },
+  { code: "KE", name: "Kenya" },
+  { code: "GH", name: "Ghana" },
+  { code: "EG", name: "Egypt" },
+  { code: "BR", name: "Brazil" },
+  { code: "MX", name: "Mexico" },
+  { code: "PE", name: "Peru" },
+  { code: "CO", name: "Colombia" },
+  { code: "CL", name: "Chile" },
+  { code: "AR", name: "Argentina" },
 ];
 
 const BASIS: Record<PriceBasis, { label: string; cls: string; hint: string }> = {
@@ -321,13 +377,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
       <section className="price-surface p-3 sm:p-4" aria-label="Price comparison">
         <div className="relative z-10 flex flex-col gap-2">
           {savedPairs ? <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} /> : null}
-          {!cardComingSoon && <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[var(--color-canvas)] px-3 py-1 text-[12px] font-semibold text-[var(--color-ink-soft)]">
-              <span className="relative flex size-2">
-                <span className="relative inline-flex size-2 rounded-full bg-[#22a35a]" />
-              </span>
-              Price observations
-            </span>
+          {!cardComingSoon && <div className="flex flex-wrap items-center justify-end gap-2 px-1">
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
@@ -342,21 +392,40 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             </div>
           </div>}
 
-          <div role="group" aria-label="Account type" className="flex flex-wrap items-center justify-between gap-2 px-1 py-1">
-            <span className="text-[12px] font-medium text-[var(--color-muted)]">I’m {context.direction === "receive" ? "receiving" : "sending"} as</span>
-            <div className="inline-flex rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] p-1">
-              {([{ value: "business", label: "Business" }, { value: "freelancer", label: "Freelancer" }, { value: "personal", label: "Personal" }] as const).map((option) => {
+          <div role="group" aria-label={context.direction === "receive" ? "I’m receiving as" : "I’m sending as"} className="px-1 py-1">
+            <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] p-1">
+              {([{ value: "personal", label: "Personal", icon: UserRound }, { value: "freelancer", label: "Freelancer", icon: Laptop }, { value: "business", label: "Business", icon: Building2 }] as const).map((option) => {
                 const active = context.profile === option.value || (option.value === "freelancer" && context.profile === "sole_proprietor");
                 return <button key={option.value} type="button" aria-pressed={active}
                   onClick={() => setContext((c) => ({ ...c, profile: option.value, purpose: option.value === "personal" ? "personal" : c.purpose === "personal" ? "services" : c.purpose,
                     paymentMethod: c.direction === "receive" ? (option.value === "personal" ? "transfer_service" : c.paymentMethod && c.paymentMethod !== "transfer_service" ? c.paymentMethod : "local_bank") : undefined }))}
-                  className={cn("rounded-full px-3 py-1.5 text-[12px] font-semibold transition", active ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}>
-                  {option.label}
+                  className={cn("inline-flex min-w-0 items-center justify-center gap-1 rounded-full px-1.5 py-2 text-[12px] font-semibold transition sm:gap-1.5 sm:px-2 sm:text-[13px]", active ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}>
+                  <option.icon size={14} aria-hidden className="shrink-0" />
+                  <span className="truncate">{option.label}</span>
                 </button>;
               })}
             </div>
             {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
           </div>
+          {context.direction === "send" ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
+              <label htmlFor="swap-sender-country" className="text-[12px] font-medium text-[var(--color-muted)]">Sending from</label>
+              <select
+                id="swap-sender-country"
+                aria-label="Sender country"
+                value={context.country}
+                onChange={(event) => setContext((c) => ({ ...c, country: event.target.value }))}
+                className="rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 py-1 text-[12px] font-semibold text-[var(--color-ink)] outline-none transition hover:border-[var(--color-line-strong)] focus:border-[var(--color-ink)]"
+              >
+                {!SENDER_COUNTRIES.some((item) => item.code === context.country) ? (
+                  <option value={context.country}>{context.country}</option>
+                ) : null}
+                {SENDER_COUNTRIES.map((item) => (
+                  <option key={item.code} value={item.code}>{item.name}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           {context.direction === "receive" ? (
             <div className="px-1 pb-1">
               <div className="flex flex-wrap items-center gap-2">

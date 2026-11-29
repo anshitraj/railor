@@ -8,7 +8,10 @@ import { getSession } from "../../../../lib/auth";
 import { GUIDES, GUIDE_TOPICS, guideBySlug, guideHref } from "../../../../lib/guides/catalog";
 import { GUIDE_CONTENT } from "../../../../lib/guides/content";
 import { convertHref } from "../../../../lib/guides/destinations";
-import { guideJsonLd, jsonLdScript } from "../../../../lib/guides/schema";
+import { guideJsonLd } from "../../../../lib/guides/schema";
+import { JsonLd } from "../../../../components/seo/json-ld";
+import { breadcrumbJsonLd } from "../../../../lib/seo-schema";
+import { siteOrigin } from "../../../../lib/seo";
 import { ArticleFaq, ArticleSections } from "../../../../components/marketing/guides/article-body";
 import { GuideCard } from "../../../../components/marketing/guides/guide-card";
 import { WaysToSendSection, WaysToSendSkeleton } from "../../../../components/marketing/guides/ways-section";
@@ -48,7 +51,7 @@ export default async function GuidePage({ params, searchParams }: Props) {
 
   return (
     <article>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(guideJsonLd(guide, content, process.env.NEXT_PUBLIC_APP_URL)) }} />
+      <JsonLd data={[...guideJsonLd(guide, content, siteOrigin()), breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: "Guides", path: "/guides" }, { name: guide.title, path: guideHref(guide.slug) }])]} />
       <header className={styles.articleHead}>
         <nav className={styles.crumbs} aria-label="Breadcrumb">
           <Link href="/guides">Guides</Link>

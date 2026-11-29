@@ -84,19 +84,26 @@ describe("guide catalogue", () => {
 });
 
 describe("guides for a currency pair", () => {
-  it("puts the guides for the pair first, in either direction, and always returns a full row", () => {
+  it("puts the guides for the pair first, in either direction, in a row of three", () => {
     const usdInr = relatedGuides("USD", "INR").map((guide) => guide.slug);
-    expect(usdInr).toHaveLength(4);
+    expect(usdInr).toHaveLength(3);
     expect(usdInr).toContain("usd-to-inr");
     expect(usdInr).toContain("send-money-to-india");
     const inrUsd = relatedGuides("INR", "USD").map((guide) => guide.slug);
-    expect(inrUsd).toHaveLength(4);
-    expect(inrUsd.every((slug) => ["send-money-from-india-to-usa", "best-money-transfer-app-in-india", "lrs-limit-and-tcs-explained", "cheapest-way-to-send-money-abroad-from-india", "send-money-abroad-for-study-from-india", "swift-charges-our-sha-ben-explained", "is-this-money-transfer-service-safe-in-india", "best-money-transfer-services"].includes(slug) || slug.startsWith("send-money") || slug.startsWith("how-to"))).toBe(true);
-    // A pair nobody has written about still gets guides: the general ones.
+    expect(inrUsd).toHaveLength(3);
+    expect(inrUsd).toContain("send-money-from-india-to-usa");
+  });
+
+  it("never shows a guide about a different route", () => {
+    // USD to AED has no guide of its own, so only general guides appear: not the USD to INR one.
+    const usdAed = relatedGuides("USD", "AED").map((guide) => guide.slug);
+    expect(usdAed).toHaveLength(3);
+    expect(usdAed).not.toContain("usd-to-inr");
+    expect(usdAed).not.toContain("send-money-to-india");
     const unusual = relatedGuides("NZD", "PLN");
-    expect(unusual).toHaveLength(4);
-    expect(new Set(unusual.map((guide) => guide.slug)).size).toBe(4);
-    expect(relatedGuides("USD", "INR", 3)).toHaveLength(3);
+    expect(unusual).toHaveLength(3);
+    expect(new Set(unusual.map((guide) => guide.slug)).size).toBe(3);
+    expect(relatedGuides("USD", "INR", 2)).toHaveLength(2);
   });
 });
 

@@ -301,26 +301,34 @@ export function guidesInTopic(topic: GuideTopic): GuideMeta[] {
 
 export const guideHref = (slug: string) => `/guides/${slug}`;
 
+/** Guides that are true for any route. They fill a row only when nothing is written about the pair itself. */
+const GENERAL_GUIDES = ["how-to-send-money-abroad", "real-cost-of-sending-money", "debit-card-vs-bank-transfer", "best-money-transfer-services", "iban-swift-bic-explained"];
+
 /**
  * Guides about a currency pair, best match first: the same pair in either
- * direction, then guides that end in or start from one of its currencies, and
- * general guides to fill the row, so the calculator always has several to show.
+ * direction. When fewer than `limit` are written about the pair, general guides
+ * that are true for any route fill the row. A guide about a different route is
+ * never shown: USD to AED must not offer the USD to INR article.
  */
-export function relatedGuides(from: string, to: string, limit = 4): GuideMeta[] {
+/** Guides written about this exact pair, in either direction, best match first. */
+export function pairGuides(from: string, to: string, limit = 3): GuideMeta[] {
   const a = from.toUpperCase();
   const b = to.toUpperCase();
-  const score = (guide: GuideMeta) => {
+  return GUIDES.map((guide, index) => {
     const routes = [guide.route, ...(guide.compare ?? [])];
-    let points = 0;
-    if (routes.some((route) => route.from === a && route.to === b)) points += 6;
-    else if (routes.some((route) => route.from === b && route.to === a)) points += 4;
-    if (routes.some((route) => route.to === b)) points += 2;
-    if (routes.some((route) => route.from === a)) points += 1;
-    if (routes.some((route) => route.to === a || route.from === b)) points += 1;
-    return points;
-  };
-  const ranked = GUIDES.map((guide, index) => ({ guide, index, points: score(guide) })).sort((x, y) => y.points - x.points || x.index - y.index);
-  const matched = ranked.filter((item) => item.points >= 4).slice(0, limit).map((item) => item.guide);
-  const general = GUIDES.filter((guide) => guide.topic === "start" && !matched.includes(guide));
-  return [...matched, ...general, ...ranked.map((item) => item.guide).filter((guide) => !matched.includes(guide) && !general.includes(guide))].slice(0, limit);
+    const points = routes.some((route) => route.from === a && route.to === b) ? 6 : routes.some((route) => route.from === b && route.to === a) ? 4 : 0;
+    return { guide, index, points };
+  })
+    .filter((item) => item.points > 0)
+    .sort((x, y) => y.points - x.points || x.index - y.index)
+    .slice(0, limit)
+    .map((item) => item.guide);
+}
+
+export function relatedGuides(from: string, to: string, limit = 3): GuideMeta[] {
+  const a = from.toUpperCase();
+  const b = to.toUpperCase();
+  const matched = pairGuides(a, b, limit);
+  const general = GENERAL_GUIDES.map((slug) => GUIDES.find((guide) => guide.slug === slug)).filter((guide): guide is GuideMeta => Boolean(guide) && !matched.includes(guide!));
+  return [...matched, ...general].slice(0, limit);
 }
