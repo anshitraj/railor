@@ -1708,6 +1708,141 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["Israeli fintech regulated by the Capital Market Authority; per-transfer and monthly caps depend on passport/ID verification tier."],
     delivery: { label: "Minutes to 1 business day", detail: "Transfers from Israel to Philippines, India, Thailand, Sri Lanka and 100+ destinations typically arrive within minutes to 1 business day." },
   }),
+  "max-maicoin": entry("MAX Exchange (MaiCoin) · Fees", "https://max.maicoin.com/docs/fees", {
+    fees: ["0.15% entry-level spot taker fee (0.05% maker, lower with MAX token / volume tiers); NT$15 flat TWD bank withdrawal."],
+    limits: ["Taiwan FSC AML-registered exchange; TWD funds held in Far Eastern International Bank trust custody."],
+    delivery: { label: "Minutes to 1 business day", detail: "TWD withdrawals to bound local Taiwanese bank accounts settle within minutes to 1 business day." },
+  }),
+  quidax: entry("Quidax · Fees", "https://support.quidax.com/hc/en-us/articles/360004386614-Quidax-Fees", {
+    fees: ["0.10% order-book spot taker fee (0.00% maker on select pairs); ~NGN 100 flat local Nigerian bank withdrawal fee."],
+    limits: ["SEC Nigeria provisionally licensed exchange; daily NGN withdrawal caps scale with KYC tier."],
+    delivery: { label: "Minutes to same day", detail: "NGN bank payouts to Nigerian accounts typically settle within minutes to same day." },
+  }),
+  bybit: entry("Bybit · Spot Trading Fees", "https://www.bybit.com/en/help-center/article/Trading-Fee-Structure", {
+    fees: ["0.10% entry-level spot maker/taker fee (lower on VIP tiers); EUR SEPA €1, BRL PIX R$0, PLN bank withdrawal 0–low flat fee."],
+    limits: ["Availability and supported stablecoins vary by jurisdiction (EEA uses MiCA-compliant USDC)."],
+    delivery: { label: "Minutes to 1 business day", detail: "PIX and SEPA Instant / ZEN payouts typically arrive within minutes to 1 business day." },
+  }),
+  foxbit: entry("Foxbit · Taxas", "https://foxbit.com.br/taxas/", {
+    fees: ["0.50% entry-level spot taker fee (0.25% maker); R$0 PIX deposit and withdrawal fee."],
+    limits: ["One of Brazil’s oldest regulated exchanges; PIX withdrawals require matching CPF."],
+    delivery: { label: "Seconds to minutes", detail: "BRL PIX withdrawals settle 24/7 within seconds to minutes." },
+  }),
+  ndax: entry("NDAX · Fees", "https://ndax.io/en/fees", {
+    fees: ["0.20% flat spot buy/sell trading fee; CAD 1.50 Interac e-Transfer / CAD 4.99 EFT withdrawal fee."],
+    limits: ["FINTRAC & CSA registered Canadian exchange; CAD/USDC supported (USDT restricted in Canada)."],
+    delivery: { label: "Minutes (Interac) to 1–2 business days", detail: "Interac e-Transfer withdrawals arrive in minutes; EFT settles in 1–2 business days." },
+  }),
+  "ctbc-bank": entry("CTBC Bank Taiwan · Outward Remittance", "https://www.ctbcbank.com/", {
+    fees: ["From TWD 600 online outward wire + telegraph fee (discounted vs branch); CTBC FX selling rate applies."],
+    limits: ["Individual annual TWD FX settlement quota USD 5,000,000 under Central Bank of China (Taiwan) rules; declarations apply ≥ TWD 500,000."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "International SWIFT wires from Taiwan typically credit beneficiary banks in 1–3 business days." },
+  }),
+  "esun-bank": entry("E.SUN Bank Taiwan · Outward FX", "https://www.esunbank.com/", {
+    fees: ["From TWD 500 online outward SWIFT wire fee plus E.SUN spot selling rate."],
+    limits: ["Follows Taiwan CBC FX settlement caps; supports digital outward wires and PayPal Taiwan withdrawals."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward SWIFT transfers settle in 1–3 business days." },
+  }),
+  "cathay-united-bank": entry("Cathay United Bank · Outward FX", "https://www.cathaybk.com.tw/", {
+    fees: ["From TWD 600 online outward wire + cable charge plus Cathay FX board selling rate."],
+    limits: ["CBC FX reporting applies for daily FX settlements ≥ TWD 500,000."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "International SWIFT wires typically settle within 1–3 business days." },
+  }),
+  "bank-of-taiwan": entry("Bank of Taiwan · Outward FX", "https://www.bot.com.tw/", {
+    fees: ["From TWD 400 online outward wire + telegraph charge at Bank of Taiwan benchmark spot selling rates."],
+    limits: ["CBC FX settlement quota USD 5,000,000/yr for Taiwan resident individuals."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward SWIFT wire remittances typically arrive in 1–3 business days." },
+  }),
+  "cib-egypt": entry("CIB Egypt · Outward SWIFT", "https://www.cibeg.com/", {
+    fees: ["0.20%–0.30% outward transfer commission (min ~$15–$20 eq.) + SWIFT cable charge."],
+    limits: ["Subject to Central Bank of Egypt outward FX rules and supporting purpose documents."],
+    delivery: { label: "2–4 business days (SWIFT)", detail: "CBE-approved international SWIFT transfers settle in 2–4 business days." },
+  }),
+  "nbe-egypt": entry("National Bank of Egypt · Outward SWIFT", "https://www.nbe.com.eg/", {
+    fees: ["0.15%–0.25% transfer commission + SWIFT cable charge; NBE daily FX selling rate applies."],
+    limits: ["Outward transfers require CBE-compliant purpose proof (tuition, medical, trade)."],
+    delivery: { label: "2–5 business days (SWIFT)", detail: "International SWIFT wires typically settle within 2–5 business days." },
+  }),
+  "banque-misr": entry("Banque Misr · Outward Wire", "https://www.banquemisr.com/", {
+    fees: ["0.20% outward wire commission + SWIFT cable fee plus Banque Misr FX selling rate."],
+    limits: ["Subject to Central Bank of Egypt outward remittance eligibility and documentation."],
+    delivery: { label: "2–5 business days (SWIFT)", detail: "International SWIFT transfers settle within 2–5 business days." },
+  }),
+  "attijariwafa-bank": entry("Attijariwafa Bank · Morocco Outward Transfer", "https://www.attijariwafabank.com/", {
+    fees: ["From MAD 150 + VAT outward wire and SWIFT commission plus BAM-referenced FX selling rate."],
+    limits: ["Governed by Morocco Office des Changes outward dotation and tuition/family assistance caps."],
+    delivery: { label: "1–4 business days (SWIFT)", detail: "Outward international wires to Europe and global banks settle in 1–4 business days." },
+  }),
+  "cih-bank": entry("CIH Bank · Morocco Outward FX", "https://www.cihbank.ma/", {
+    fees: ["From MAD 120 + VAT international transfer commission plus CIH FX selling rate."],
+    limits: ["Follows Office des Changes personal dotation and student/family transfer caps."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward international wires settle within 1–3 business days." },
+  }),
+  wafacash: entry("Wafacash · Morocco Remittance", "https://www.wafacash.com/", {
+    fees: ["From MAD 80 tiered money-transfer fee plus corridor FX spread."],
+    limits: ["Subject to Office des Changes outward personal transfer caps."],
+    delivery: { label: "Minutes to 1 business day", detail: "Cash pickup and wallet remittances arrive in minutes; bank deposits in 1 business day." },
+  }),
+  "cash-plus-ma": entry("Cash Plus · Morocco Remittance", "https://www.cashplus.ma/", {
+    fees: ["From MAD 80 tiered transfer fee plus corridor FX spread."],
+    limits: ["Bank Al-Maghrib licensed payment institution; Office des Changes outward limits apply."],
+    delivery: { label: "Minutes to 1 business day", detail: "Partner cash pickup and wallet payouts settle within minutes." },
+  }),
+  vietcombank: entry("Vietcombank · Outward Wire", "https://www.vietcombank.com.vn/", {
+    fees: ["0.20% outward SWIFT commission (min ~$5 eq.) + cable fee; Vietcombank FX selling rate applies."],
+    limits: ["Subject to State Bank of Vietnam (SBV) outward remittance purpose rules."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "SWIFT outward wires settle within 1–3 business days once SBV documents are verified." },
+  }),
+  techcombank: entry("Techcombank · Outward Wire", "https://techcombank.com/", {
+    fees: ["0.15%–0.20% outward wire fee (waived on Priority tiers) plus Techcombank selling rate."],
+    limits: ["SBV-approved purposes (tuition, medical, family support, trade) apply."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "SWIFT outward wires settle within 1–3 business days." },
+  }),
+  "bank-of-china": entry("Bank of China · Cross-Border Wire", "https://www.boc.cn/en/", {
+    fees: ["0.10% (CNY 50–260) wire commission + CNY 150 cable fee plus BOC selling rate."],
+    limits: ["SAFE individual annual FX conversion quota of USD 50,000 equivalent."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward international SWIFT wires typically credit in 1–3 business days." },
+  }),
+  "icbc-china": entry("ICBC · China Outward SWIFT", "https://www.icbc.com.cn/en/", {
+    fees: ["0.10% (CNY 50–260) wire commission + CNY 150 cable fee plus ICBC selling rate."],
+    limits: ["SAFE individual annual FX quota of USD 50,000 equivalent."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Mobile and branch SWIFT transfers typically settle in 1–3 business days." },
+  }),
+  "alipay-cn": entry("Alipay · Shangyin Cross-Border Remit", "https://global.alipay.com/", {
+    fees: ["CNY 50 flat per-transfer remittance fee plus partner-bank FX selling rate."],
+    limits: ["Mainland Chinese residents within SAFE USD 50,000 annual FX quota; per-transfer caps apply."],
+    delivery: { label: "1–3 business days", detail: "Overseas bank deposits typically arrive within 1–3 business days." },
+  }),
+  "bdo-unibank": entry("BDO Unibank · Outward Wire", "https://www.bdo.com.ph/", {
+    fees: ["From USD 15 (~PHP 850) outward SWIFT wire fee + Philippine Documentary Stamp Tax (DST)."],
+    limits: ["BSP FX rules allow up to USD 500,000/day without supporting docs for non-trade personal transfers."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward telegraphic transfers typically arrive in 1–3 business days." },
+  }),
+  "bpi-ph": entry("BPI · Outward Wire", "https://www.bpi.com.ph/", {
+    fees: ["From USD 15 (~PHP 850) outward SWIFT wire fee + DST; BPI FX selling rate applies."],
+    limits: ["Subject to Bangko Sentral ng Pilipinas (BSP) outward FX guidelines."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward SWIFT wires typically credit within 1–3 business days." },
+  }),
+  papara: entry("Papara · International Transfers", "https://www.papara.com/", {
+    fees: ["From EUR 1 / ~TRY 35 flat international transfer fee plus upfront FX spread."],
+    limits: ["CBRT-licensed Turkish e-money institution; monthly limits scale with verified NFC ID tier."],
+    delivery: { label: "Minutes to 1 business day", detail: "European SEPA and UK FPS payouts typically settle within minutes to 1 business day." },
+  }),
+  "garanti-bbva": entry("Garanti BBVA · Turkey SWIFT", "https://www.garantibbva.com.tr/", {
+    fees: ["From ~EUR/USD 18 mobile SWIFT fee + BSMV banking tax plus Garanti BBVA FX selling rate."],
+    limits: ["Daily online SWIFT transfer caps configurable in Garanti BBVA Mobile."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward SWIFT wires settle within 1–3 business days." },
+  }),
+  "kbank-th": entry("Kasikornbank K PLUS · International Transfer", "https://www.kasikornbank.com/", {
+    fees: ["THB 250 flat K PLUS international transfer fee (frequent promotional discounts) plus KBank selling rate."],
+    limits: ["Up to USD 49,999 equivalent per transaction/day on K PLUS for eligible BoT purposes."],
+    delivery: { label: "Minutes to 1 business day", detail: "Most K PLUS international transfers arrive within minutes to 1 business day." },
+  }),
+  kakaobank: entry("KakaoBank · Overseas Remittance", "https://www.kakaobank.com/", {
+    fees: ["KRW 5,000 up to USD 5,000 eq. (KRW 10,000 above) with zero telegraph/intermediary fee on supported corridors."],
+    limits: ["Subject to Korean Foreign Exchange Transactions Act annual USD 100,000 undocumented remittance cap."],
+    delivery: { label: "1–3 business days (minutes via WU)", detail: "Bank transfers settle in 1–3 business days; WU Fast Remittance arrives in minutes." },
+  }),
 };
 
 /** Published delivery windows for existing providers (each sourced from the provider's own site). */

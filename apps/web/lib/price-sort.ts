@@ -70,6 +70,9 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
   const list = [...entries];
 
   const hasPayout = (e: T) => (e.quote?.recipientAmount != null ? 0 : 1);
+  // Partial published fee schedules use Railor's mid-market reference because the provider's
+  // FX spread isn't quoted, so they must never outrank live or complete quotes.
+  const isPartialReference = (e: T) => (e.quote?.basis === "published" && Boolean(e.quote.partial) ? 1 : 0);
   const payout = (e: T) => e.quote?.recipientAmount ?? Number.NEGATIVE_INFINITY;
   const fee = (e: T) => (e.quote?.feeAmount != null && Number.isFinite(e.quote.feeAmount) ? e.quote.feeAmount : Number.POSITIVE_INFINITY);
   const speed = (e: T) => deliveryMinutes(deliveryFor ? deliveryFor(e) : e.quote?.delivery);
@@ -78,6 +81,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
   if (sort === "cheapest") {
     list.sort((a, b) =>
       hasPayout(a) - hasPayout(b)
+      || isPartialReference(a) - isPartialReference(b)
       || payout(b) - payout(a)
       || fee(a) - fee(b)
       || speed(a) - speed(b)
@@ -85,6 +89,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
   } else if (sort === "fastest") {
     list.sort((a, b) =>
       hasPayout(a) - hasPayout(b)
+      || isPartialReference(a) - isPartialReference(b)
       || speed(a) - speed(b)
       || payout(b) - payout(a)
       || fee(a) - fee(b)
@@ -92,6 +97,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
   } else if (sort === "lowest_fee") {
     list.sort((a, b) =>
       hasPayout(a) - hasPayout(b)
+      || isPartialReference(a) - isPartialReference(b)
       || fee(a) - fee(b)
       || payout(b) - payout(a)
       || speed(a) - speed(b)

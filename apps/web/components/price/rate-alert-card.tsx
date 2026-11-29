@@ -104,7 +104,7 @@ export function RateAlertCard({ transfer, email, plan = "free", saved, onSaved }
           <span className={styles.check}><Check size={20} aria-hidden /></span>
           <div>
             <h3 id="rate-alert-title">{done ? "You’re all set." : "Rate updates are on"}</h3>
-            <p>We’ll email <strong>{email}</strong> {FREQUENCY_LABEL[active].toLowerCase()} updates for {sent}. {WHEN[active]}</p>
+            <p>{alert && !alert.digest ? <>We’ll email <strong>{email}</strong> once when the best rate for {sent} reaches {alert.targetRate}.</> : <>We’ll email <strong>{email}</strong> {FREQUENCY_LABEL[active].toLowerCase()} updates for {sent}. {WHEN[active]}{alert?.targetRate ? ` We’ll also email you when the rate reaches ${alert.targetRate}.` : ""}</>}</p>
           </div>
         </div>
         <div className={styles.actions}>

@@ -33,3 +33,17 @@ describe("rate alert rules", () => {
     expect(formatMoney(10, "USDT")).toBe("USDT 10");
   });
 });
+
+describe("alert modes", () => {
+  it("keeps the digest and the rate target in one stored value", async () => {
+    const { parseAlertMode, formatAlertMode, targetMet } = await import("./rate-alert-rules");
+    expect(parseAlertMode("weekly")).toEqual({ digest: "weekly", target: false });
+    expect(parseAlertMode("daily:target")).toEqual({ digest: "daily", target: true });
+    expect(parseAlertMode("none:target")).toEqual({ digest: "none", target: true });
+    expect(parseAlertMode("nonsense")).toEqual({ digest: "weekly", target: false });
+    expect(formatAlertMode("smart", true)).toBe("smart:target");
+    expect(formatAlertMode("none", false)).toBe("none");
+    expect(targetMet(94_000, 94_000)).toBe(true);
+    expect(targetMet(93_999.99, 94_000)).toBe(false);
+  });
+});

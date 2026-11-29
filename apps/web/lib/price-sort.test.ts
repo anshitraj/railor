@@ -47,4 +47,18 @@ describe("sortPriceEntries", () => {
     expect(effectiveCostPct(ria.quote, 1000, 92.91)).toBeLessThan(0);
     expect(effectiveCostPct(wise.quote, 1000, 92.91)).toBeCloseTo(1.13, 2);
   });
+
+  it("never lets a partial published reference schedule at mid-market outrank live quotes", () => {
+    const partialRef = make("currencies-direct", "Currencies Direct", {
+      basis: "published",
+      partial: true,
+      recipientAmount: 92910.0,
+      feeAmount: 0,
+      delivery: "Seconds to 3 working days",
+    });
+    const out = sortPriceEntries([partialRef, wise, sendwave], { sort: "cheapest", amount: 1000, referenceRate: 92.91 });
+    expect(out.map((e) => e.providerSlug)).toEqual(["sendwave", "wise", "currencies-direct"]);
+    const fast = sortPriceEntries([partialRef, wise, sendwave], { sort: "fastest", amount: 1000, referenceRate: 92.91 });
+    expect(fast.map((e) => e.providerSlug)).toEqual(["sendwave", "wise", "currencies-direct"]);
+  });
 });

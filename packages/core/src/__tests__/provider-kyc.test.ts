@@ -97,6 +97,14 @@ const OWN_DOMAINS: Record<string, string[]> = {
   buda: ["buda.com"], luno: ["luno.com"], indodax: ["indodax.com"], bitkub: ["bitkub.com"],
   "independent-reserve": ["independentreserve.com"], "btc-markets": ["btcmarkets.net"], coinjar: ["coinjar.com"],
   upbit: ["upbit.com"], bithumb: ["bithumb.com"], coinone: ["coinone.co.kr"], bitoasis: ["bitoasis.net"],
+  "max-maicoin": ["maicoin.com"], quidax: ["quidax.com"], bybit: ["bybit.com"], foxbit: ["foxbit.com.br"], ndax: ["ndax.io"],
+  "ctbc-bank": ["ctbcbank.com"], "esun-bank": ["esunbank.com"], "cathay-united-bank": ["cathaybk.com.tw"], "bank-of-taiwan": ["bot.com.tw"],
+  "cib-egypt": ["cibeg.com"], "nbe-egypt": ["nbe.com.eg"], "banque-misr": ["banquemisr.com"],
+  "attijariwafa-bank": ["attijariwafabank.com"], "cih-bank": ["cihbank.ma"], wafacash: ["wafacash.com"], "cash-plus-ma": ["cashplus.ma"],
+  vietcombank: ["vietcombank.com.vn"], techcombank: ["techcombank.com"],
+  "bank-of-china": ["boc.cn"], "icbc-china": ["icbc.com.cn"], "alipay-cn": ["alipay.com"],
+  "bdo-unibank": ["bdo.com.ph"], "bpi-ph": ["bpi.com.ph"],
+  papara: ["papara.com"], "garanti-bbva": ["garantibbva.com.tr"], "kbank-th": ["kasikornbank.com"], kakaobank: ["kakaobank.com"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);

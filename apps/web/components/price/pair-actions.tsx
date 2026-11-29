@@ -41,7 +41,7 @@ export function TransferBookmarkButton({ transfer, saved, onSaved }: SavedContro
   </button>;
 }
 
-export function PairActions({ transfer, saved, onSaved, plan }: SavedControls & { transfer: TransferBookmark; plan?: Plan }) {
+export function PairActions({ transfer, saved, onSaved, plan, email, bestRate }: SavedControls & { transfer: TransferBookmark; plan?: Plan; email?: string | null; bestRate?: number | null }) {
   const key = transferBookmarkKey(transfer);
   const current = saved.find(pair => transferBookmarkKey(pair) === key) ?? null;
   // An alert lives on a saved pair, so setting one saves the pair first.
@@ -53,7 +53,7 @@ export function PairActions({ transfer, saved, onSaved, plan }: SavedControls & 
   };
   return (
     <div className={styles.actions}>
-      <RateAlertButton pair={current} ensurePair={ensurePair} plan={plan} disabled={transfer.from === transfer.to || transfer.amount < 1}
+      <RateAlertButton pair={current} ensurePair={ensurePair} plan={plan} email={email} bestRate={bestRate} route={{ from: transfer.from, to: transfer.to }} disabled={transfer.from === transfer.to || transfer.amount < 1}
         onChange={(id, alert) => onSaved(previous => previous.map(pair => pair.id === id ? { ...pair, alert } : pair))} />
     </div>
   );

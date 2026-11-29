@@ -110,18 +110,22 @@ export function PriceProviderBrowser(props: Props) {
       activePromotions,
     });
   }, [rows, best, query, sort, activePromotions, amount, props.reference?.rate, from, to]);
+  const liveOrCompleteRows = useMemo(() => {
+    const live = rows.filter((row) => row.recipientAmount != null && !(row.basis === "published" && row.partial));
+    return live.length ? live : rows;
+  }, [rows]);
   const topPayoutKey = useMemo(() => {
     let winner: { key: string; amount: number } | null = null;
-    for (const row of rows) {
+    for (const row of liveOrCompleteRows) {
       if (row.recipientAmount != null && (!winner || row.recipientAmount > winner.amount)) {
         winner = { key: priceRowKey(row), amount: row.recipientAmount };
       }
     }
     return winner?.key ?? null;
-  }, [rows]);
+  }, [liveOrCompleteRows]);
   const fastestKey = useMemo(() => {
     let winner: { key: string; mins: number; amount: number } | null = null;
-    for (const row of rows) {
+    for (const row of liveOrCompleteRows) {
       if (row.recipientAmount == null) continue;
       const mins = deliveryMinutes(deliveryLabelFor(row.providerSlug, row));
       if (!Number.isFinite(mins) || mins >= 1440) continue;
@@ -130,7 +134,7 @@ export function PriceProviderBrowser(props: Props) {
       }
     }
     return winner?.key ?? null;
-  }, [rows, from, to]);
+  }, [liveOrCompleteRows, from, to]);
   const priceCount = filtered.filter(({ quote }) => quote?.recipientAmount != null).length;
   function choose(slug: string, rowKey?: string) {
     onSelect(slug, rowKey);
@@ -171,8 +175,10 @@ export function PriceProviderBrowser(props: Props) {
             const cost = quote ? benchmarkCost(quote, amount, props.reference?.rate, to) : null;
             const status = quote ? priceStatus(quote) : null;
             const fee = quote ? feeLevel(quote.feeAmount, quote.feeCurrency, from, amount) : null;
-            // When the footer chip already shows the fee in dollars, the Fee line carries only the bps.
-            const feeChip = Boolean(status && fee && quote?.feeAmount != null && status.kind === "confirm");
+            const isPartialReference = Boolean(quote?.basis === "published" && quote.partial);
+            const unquotedFxSpread = Boolean(isPartialReference && quote?.feeAmount === 0);
+            // Every row with a stated fee displays the dollar fee in the footer chip and only the bps pill above the rate.
+            const feeChip = Boolean(status && fee && quote?.feeAmount != null && !unquotedFxSpread);
             const source = quote ? pricingSourceLabel(quote) : candidate?.pricingStatus?.label ?? "Check provider";
             const key = quote ? priceRowKey(quote) : providerSlug;
             const offer = offerFor(providerSlug);
@@ -222,17 +228,27 @@ export function PriceProviderBrowser(props: Props) {
                 <span className={styles.cardBody}>
                   {showMetrics ? (
                     <span className={styles.cardTerms}>
-                      <span className={styles.cardTermLine}>
-                        <span className={styles.metricLabel}>Fee</span>
-                        {feeChip && fee ? null : <strong data-fee={fee?.level}>{quote?.feeAmount != null ? <><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</> : candidate?.feeHighlight ?? "Check fee"}</strong>}
-                        {fee && <span className={styles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the amount sent`}>bps = {fee.bps}</span>}
-                      </span>
+                      {unquotedFxSpread ? null : (
+                        <span className={styles.cardTermLine}>
+                          {fee ? (
+                            <span className={styles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the amount sent`}>bps = {fee.bps}</span>
+                          ) : quote?.feeAmount != null ? (
+                            <strong><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</strong>
+                          ) : (
+                            <strong>{candidate?.feeHighlight ?? "Check fee"}</strong>
+                          )}
+                        </span>
+                      )}
                       {quote?.rate != null && (
                         <span className={styles.cardTermRate}>
                           1 {from} = <strong><RollingRate value={quote.rate} /> {to}</strong>
                         </span>
                       )}
-                      {difference?.kind === "cost" && (
+                      {isPartialReference && difference?.kind === "cost" && difference.costMinor === 0 ? (
+                        <span className={styles.quoteRowDifference}>
+                          <span>Reference rate · FX spread extra</span>
+                        </span>
+                      ) : difference?.kind === "cost" && (
                         <span className={styles.quoteRowDifference} data-favorable={difference.costMinor < 0 || undefined}>
                           <b title={cost?.kind === "gap" ? "Payout difference. Total cost still needs confirmation." : "Cost compared with mid-market"}><RollingPercent bps={difference.bps} /></b>
                           <span aria-hidden>·</span>
@@ -257,9 +273,11 @@ export function PriceProviderBrowser(props: Props) {
                     <span className={styles.rowSource}><i data-basis={quote?.basis ?? "unavailable"} aria-hidden />{source}</span>
                     {quote && <><span className={styles.metaDot} aria-hidden>·</span><span className={styles.rowCollected}>{priceCollectedLabel(quote)}</span></>}
                   </span>
-                  {feeChip && status && fee && quote?.feeAmount != null
-                    ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)})</span>
-                    : status ? <span className={styles.statusChip} data-status={status.kind} title={status.reason}>{status.label}</span> : <span className={styles.statusChip} data-status="confirm">Confirm at provider</span>}
+                  {unquotedFxSpread && status
+                    ? <span className={styles.statusChip} data-status="confirm" title={status.reason}>{feeMoney(0, from)} transfer fee + FX spread</span>
+                    : feeChip && status && fee && quote?.feeAmount != null
+                      ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)})</span>
+                      : status ? <span className={styles.statusChip} data-status={status.kind} title={status.reason}>{status.label}</span> : <span className={styles.statusChip} data-status="confirm">Confirm at provider</span>}
                 </span>
               </button>
             </li>;

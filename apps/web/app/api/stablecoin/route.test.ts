@@ -8,6 +8,8 @@ vi.mock("../../../lib/rate-limit", () => ({ consumeLimit: mocks.limit, requestId
 
 const { GET } = await import("./route");
 const { liveEurcSwapQuote } = await import("../../../lib/stablecoin-swap-quotes");
+const { stablecoinPartnerQuotes } = await import("../../../lib/stablecoin-partner-quotes");
+const { loadRateHistory } = await import("../../../lib/rate-history");
 
 const support = { status: "yes", note: "Listed by WazirX" };
 const priced = { slug: "wazirx", name: "WazirX", support, status: "priced", checkedAt: "2026-11-18T13:58:10.000Z", breakdown: { inBank: 101330.9 }, live: { bid: 102.85, gapPct: 10.07, depth: "book" } };
@@ -157,18 +159,100 @@ describe("GET /api/stablecoin", () => {
     expect(jpy.quote.payout).toBeGreaterThan(150_000);
   });
 
-  it("quotes live Solana USDC->EURC swaps via Jupiter and skips non-Solana networks", async () => {
-    const jupFetch = vi.fn(async () => Response.json({
-      inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      outputMint: "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr",
-      inAmount: "1000000000",
-      outAmount: "925400000",
-      priceImpactPct: "0.00012",
-      routePlan: [{ swapInfo: { label: "Whirlpool" } }],
-    }));
-    const quote = await liveEurcSwapQuote("USDC", "solana", 1000, jupFetch as unknown as typeof fetch);
-    expect(quote).toMatchObject({ dex: "Jupiter", outAmount: 925.4, effectiveRate: 0.9254, routeLabels: ["Whirlpool"] });
-    expect(quote?.priceImpactPct).toBeCloseTo(0.012, 4);
-    expect(await liveEurcSwapQuote("USDC", "ethereum", 1000, jupFetch as unknown as typeof fetch)).toBeNull();
+  it("quotes live Solana (Jupiter) and Ethereum/Base (KyberSwap) EURC swaps and skips unsupported networks", async () => {
+    const jupFetch = vi.fn(async (url: string | URL) => {
+      const s = String(url);
+      if (s.includes("lite-api.jup.ag")) {
+        return Response.json({
+          inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          outputMint: "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr",
+          inAmount: "1000000000",
+          outAmount: "925400000",
+          priceImpactPct: "0.00012",
+          routePlan: [{ swapInfo: { label: "Whirlpool" } }],
+        });
+      }
+      if (s.includes("aggregator-api.kyberswap.com/ethereum")) {
+        return Response.json({
+          code: 0,
+          data: {
+            routeSummary: {
+              tokenIn: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+              tokenOut: "0x1aBaEA1f7C830bD89Acc67eC4af516284b1bC33c",
+              amountOut: "914650000",
+              amountInUsd: "1000",
+              amountOutUsd: "999.2",
+              gasUsd: "0.18",
+              route: [[{ exchange: "uniswapv3" }]],
+            },
+          },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const solQuote = await liveEurcSwapQuote("USDC", "solana", 1000, jupFetch as unknown as typeof fetch);
+    expect(solQuote).toMatchObject({ dex: "Jupiter", outAmount: 925.4, effectiveRate: 0.9254, routeLabels: ["Whirlpool"] });
+    expect(solQuote?.priceImpactPct).toBeCloseTo(0.012, 4);
+
+    const ethQuote = await liveEurcSwapQuote("USDC", "ethereum", 1000, jupFetch as unknown as typeof fetch);
+    expect(ethQuote).toMatchObject({ dex: "KyberSwap", outAmount: 914.65, gasUsd: 0.18, routeLabels: ["uniswapv3"] });
+    expect(await liveEurcSwapQuote("USDC", "tron", 1000, jupFetch as unknown as typeof fetch)).toBeNull();
+  });
+
+  it("supports TWD (MAX), NGN (Quidax+Luno), optional MoonPay/Transak partner keys, and global stablecoin history", async () => {
+    mocks.session.mockResolvedValue({ user: { id: "U" } });
+    const mockFetch = vi.fn(async (url: string | URL) => {
+      const s = String(url);
+      if (s.includes("max-api.maicoin.com")) return Response.json({ timestamp: 1795974447, bids: [["33.10", "5000"]] });
+      if (s.includes("app.quidax.io")) return Response.json({ status: "success", data: { timestamp: 1795974448, bids: [["1455", "5000"]] } });
+      if (s.includes("api.luno.com")) return Response.json({ timestamp: 1795974447978, bids: [{ price: "1445", volume: "5000" }] });
+      if (s.includes("api.moonpay.com")) return Response.json({ quoteCurrencyAmount: 912.5, quoteCurrencyPrice: 0.92, feeAmount: 7.5, networkFeeAmount: 0 });
+      if (s.includes("data-api.binance.vision/api/v3/klines")) return Response.json([[Date.parse("2026-11-28T00:00:00Z"), "1.09", "1.10", "1.08", "1.092"], [Date.parse("2026-11-29T00:00:00Z"), "1.092", "1.10", "1.08", "1.094"]]);
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const twd = await (await GET(request("asset=USDT&network=tron&amount=1000&dest=TWD"))).json();
+    expect(twd.venues.map((v: { slug: string }) => v.slug)).toEqual(["max-maicoin"]);
+    expect(twd.quote.payout).toBeGreaterThan(33_000);
+
+    const ngn = await (await GET(request("asset=USDT&network=tron&amount=1000&dest=NGN"))).json();
+    expect(ngn.venues.filter((v: { quote: unknown }) => v.quote !== null).map((v: { slug: string }) => v.slug)).toEqual(["quidax", "luno"]);
+
+    expect(await stablecoinPartnerQuotes("USDC", "solana", "EUR", 1000, "sell", mockFetch as unknown as typeof fetch)).toEqual([]);
+    process.env.MOONPAY_API_KEY = "pk_test_123";
+    try {
+      const partners = await stablecoinPartnerQuotes("USDC", "solana", "EUR", 1000, "sell", mockFetch as unknown as typeof fetch);
+      expect(partners.map((p) => p.slug)).toEqual(["moonpay"]);
+      expect(partners[0]?.quote?.payout).toBe(912.5);
+    } finally {
+      delete process.env.MOONPAY_API_KEY;
+    }
+
+    const hist = await loadRateHistory({ mode: "stablecoin", from: "USDC", to: "EUR", provider: "binance", days: 7 }, mockFetch as unknown as typeof fetch, new Date("2026-11-29T18:00:00Z"));
+    expect(hist.source).toBe("Binance daily candles");
+    expect(hist.points.some((p) => p.rate !== null && p.rate > 0.9 && p.rate < 0.95)).toBe(true);
+  });
+
+  it("supports PLN (Bybit), BRL (Foxbit) and CAD (NDAX) live order books", async () => {
+    mocks.session.mockResolvedValue({ user: { id: "U" } });
+    const mockFetch = vi.fn(async (url: string | URL) => {
+      const s = String(url);
+      if (s.includes("api.bybit.com") && s.includes("USDTPLN")) return Response.json({ retCode: 0, result: { ts: 1795977963000, b: [["4.08", "5000"]] } });
+      if (s.includes("api.foxbit.com.br")) return Response.json({ timestamp: 1795977963000, bids: [["5.65", "5000"]] });
+      if (s.includes("api.ndax.io")) return Response.json([[1, 1, 1795978013104, 0, 1.4214, 1, 1.4213, 90, 5000, 0]]);
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const pln = await (await GET(request("asset=USDT&network=tron&amount=1000&dest=PLN"))).json();
+    expect(pln.venues.filter((v: { quote: unknown }) => v.quote !== null).map((v: { slug: string }) => v.slug)).toEqual(["bybit"]);
+    expect(pln.quote.payout).toBeGreaterThan(4000);
+
+    const brl = await (await GET(request("asset=USDC&network=solana&amount=1000&dest=BRL"))).json();
+    expect(brl.venues.filter((v: { quote: unknown }) => v.quote !== null).map((v: { slug: string }) => v.slug)).toEqual(["foxbit"]);
+
+    const cad = await (await GET(request("asset=USDC&network=solana&amount=1000&dest=CAD"))).json();
+    expect(cad.venues.filter((v: { quote: unknown }) => v.quote !== null).map((v: { slug: string }) => v.slug)).toEqual(["ndax"]);
   });
 });

@@ -26,6 +26,8 @@ export interface RateUpdateEmailInput {
   amount: number;
   frequency: AlertFrequency;
   reason: DigestReason;
+  /** For a rate-target email: the rate the person asked to be told about (destination per 1 unit sent). */
+  targetRate?: number;
   /** The cheapest provider first, then the others, best first. At most three are shown. */
   offers: OfferLine[];
   /** How many providers had a complete price in this check. */
@@ -88,7 +90,10 @@ export function createRateUpdateEmail(input: RateUpdateEmailInput): MailMessage 
   const pct = delta === null || !input.previousAmount ? null : delta / input.previousAmount * 100;
   const move = delta === null || pct === null ? null : `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${formatMoney(Math.abs(delta), toCurrency)} (${delta > 0 ? "+" : delta < 0 ? "−" : ""}${Math.abs(pct).toFixed(2)}%) since your last update`;
   const note = planLine(input.plan, input.frequency);
-  const subject = input.reason === "change" && pct !== null
+  const targetText = input.targetRate === undefined ? null : `1 ${from} = ${input.targetRate.toLocaleString("en-US", { maximumFractionDigits: input.targetRate >= 10 ? 2 : 4 })} ${toCurrency}`;
+  const subject = input.reason === "target" && targetText
+    ? `${pair}: your rate of ${targetText} is here · ${receives} for ${sent}`
+    : input.reason === "change" && pct !== null
     ? `${pair}: best price ${pct > 0 ? "up" : "down"} ${Math.abs(pct).toFixed(2)}% · ${receives} for ${sent}`
     : `Get ${receives} for a ${sent} ${pair} transfer today`;
 
@@ -111,8 +116,9 @@ export function createRateUpdateEmail(input: RateUpdateEmailInput): MailMessage 
     subject,
     headers: unsubscribeHeaders(input.unsubscribeUrl),
     text: [
-      `${FREQUENCY_LABEL[input.frequency].toUpperCase()} RATE UPDATE · ${pair}`,
+      input.reason === "target" ? `RATE ALERT · ${pair}` : `${FREQUENCY_LABEL[input.frequency].toUpperCase()} RATE UPDATE · ${pair}`,
       "",
+      ...(targetText && input.reason === "target" ? [`The rate you asked for is here: ${targetText}.`, ""] : []),
       `Get ${receives} for a ${sent} transfer today. ${via} is the cheapest provider of the ${input.compared} compared (${BASIS[best.basis]}).`,
       ...(move ? [move] : []),
       ...(input.reference ? ["", `Today's mid-market rate: 1 ${from} = ${input.reference.toLocaleString("en-US", { maximumSignificantDigits: 6 })} ${toCurrency}`] : []),
@@ -136,7 +142,7 @@ export function createRateUpdateEmail(input: RateUpdateEmailInput): MailMessage 
     ],
     html: emailDocument({
       preheader: `${via} is the cheapest of ${input.compared} providers for ${pair}. ${move ?? ""}`.trim(),
-      badge: input.reason === "change" ? "Price moved" : `${FREQUENCY_LABEL[input.frequency]} update`,
+      badge: input.reason === "target" ? "Rate reached" : input.reason === "change" ? "Price moved" : `${FREQUENCY_LABEL[input.frequency]} update`,
       eyebrow: pair,
       hero: escapeHtml(receives),
       lead: `for a <strong style="color:${INK};">${escapeHtml(sent)}</strong> transfer today. <strong style="color:${INK};">${escapeHtml(via)}</strong> is the cheapest provider Railor found (${escapeHtml(BASIS[best.basis])}).`,

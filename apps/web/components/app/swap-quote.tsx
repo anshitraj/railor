@@ -334,7 +334,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     ?? visibleRows.find(row => row.providerSlug === picked)
     ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked)) : null;
   const selectedCandidate = picked && !pickedPrice ? candidates.find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
-  const topPayout = quotes.reduce<PriceRow | null>((winner, row) => (row.recipientAmount != null && (!winner || row.recipientAmount > (winner.recipientAmount ?? -Infinity)) ? row : winner), null);
+  const liveOrCompleteQuotes = quotes.filter((row) => !(row.basis === "published" && row.partial));
+  const payoutPool = liveOrCompleteQuotes.length ? liveOrCompleteQuotes : quotes;
+  const topPayout = payoutPool.reduce<PriceRow | null>((winner, row) => (row.recipientAmount != null && (!winner || row.recipientAmount > (winner.recipientAmount ?? -Infinity)) ? row : winner), null);
   const selected = picked ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null;
   const midValue = result?.reference ? amount * result.reference.rate : null;
   const rate = selected?.rate ?? result?.reference?.rate ?? null;
@@ -560,7 +562,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
               {cta.secondary.label}
             </Link>
           ) : null}
-          {savedPairs ? <PairActions transfer={{ ...transfer, profile: context.profile }} saved={saved} onSaved={setSaved} plan={alertPlan} /> : null}
+          {savedPairs ? <PairActions transfer={{ ...transfer, profile: context.profile }} saved={saved} onSaved={setSaved} plan={alertPlan} email={accountEmail} bestRate={best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} /> : null}
           {error ? (
             <p role="alert" className="rounded-xl bg-[var(--color-bad-bg)] px-3 py-2 text-[12.5px] text-[var(--color-bad)]">
               {error}

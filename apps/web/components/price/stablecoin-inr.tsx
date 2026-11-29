@@ -8,7 +8,7 @@ import type { SettleInrReference } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
 import { EXCHANGES_CHECKED, TAX_TOOLS, depositSupport, exchangeBySlug, exchangesFor, vdaTax, type DepositSupport, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
 import { ALL_NETWORKS, NETWORKS, TOKENS, type ExchangeCashOutCurrency, type Network, type Stablecoin } from "../../lib/stablecoin-routes";
-import type { CashOutResponse } from "../../lib/stablecoin-cash-out";
+import type { CashOutResponse, CashOutSide } from "../../lib/stablecoin-cash-out";
 import styles from "./stablecoin.module.css";
 
 export type LockedExchange = Pick<ExchangeQuote, "slug" | "name" | "support" | "status">;
@@ -24,12 +24,12 @@ export function useExchangeQuotes(asset: Stablecoin, network: Network, amount: n
   return useStablecoinRequest<ExchangeResponse>(asset, network, amount, enabled, "INR");
 }
 
-export function useCashOutQuote(asset: Stablecoin, network: Network, amount: number, destination: ExchangeCashOutCurrency | null, enabled: boolean) {
-  return useStablecoinRequest<CashOutResponse>(asset, network, amount, enabled && destination !== null, destination ?? "INR");
+export function useCashOutQuote(asset: Stablecoin, network: Network, amount: number, destination: ExchangeCashOutCurrency | null, enabled: boolean, side: CashOutSide = "sell") {
+  return useStablecoinRequest<CashOutResponse>(asset, network, amount, enabled && destination !== null, destination ?? "INR", side);
 }
 
-function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asset: Stablecoin, network: Network, amount: number, enabled: boolean, destination: "INR" | ExchangeCashOutCurrency) {
-  const key = `${asset}:${network}:${amount}:${destination}`;
+function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asset: Stablecoin, network: Network, amount: number, enabled: boolean, destination: "INR" | ExchangeCashOutCurrency, side: CashOutSide = "sell") {
+  const key = `${asset}:${network}:${amount}:${destination}:${side}`;
   const active = enabled && amount > 0 && amount <= 10_000_000;
   const [response, setResponse] = useState<{ key: string; data: T | null; error: string; loading: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -48,7 +48,9 @@ function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asse
       controller.current = ctl;
       setResponse({ key, data: null, error: "", loading: true });
       try {
-        const res = await fetch(`/api/stablecoin?${new URLSearchParams({ asset, network, amount: String(amount), dest: destination })}`, { signal: ctl.signal, cache: "no-store" });
+        const query = new URLSearchParams({ asset, network, amount: String(amount), dest: destination });
+        if (side === "buy") query.set("side", "buy");
+        const res = await fetch(`/api/stablecoin?${query}`, { signal: ctl.signal, cache: "no-store" });
         const body = (await res.json().catch(() => ({}))) as (ExchangeResponse | CashOutResponse) & { error?: string };
         if (ctl.signal.aborted) return;
         if (!res.ok) throw new Error(body.error ?? "Exchange prices couldn’t load right now.");
@@ -65,7 +67,7 @@ function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asse
       window.clearInterval(timer);
       controller.current?.abort();
     };
-  }, [asset, network, amount, active, key, destination, attempt]);
+  }, [asset, network, amount, active, key, destination, side, attempt]);
 
   const current = active && response?.key === key ? response : null;
   return { data: current?.data ?? null, error: current?.error ?? "", loading: active && (!current || current.loading), retry: active ? () => setAttempt(value => value + 1) : undefined };

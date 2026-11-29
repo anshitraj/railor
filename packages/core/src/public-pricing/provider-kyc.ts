@@ -3607,6 +3607,249 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       approvalTime: { label: "Minutes to 1 business day", detail: "Automated ID verification typically clears within minutes to 1 business day.", url: "https://bitoasis.net/en/fees" },
     },
   ],
+  "max-maicoin": [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["TW"],
+      scope: "MAX Exchange Taiwan (MaiCoin Group, FSC AML-registered) accounts.",
+      documents: ["Taiwan National ID Card (or ARC + passport for eligible residents), secondary ID, selfie with handwritten verification note and bound local TWD bank account."],
+      documentsUrl: "https://max.maicoin.com/docs/fees",
+      approvalTime: { label: "1–3 business days", detail: "MAX Exchange reviews identity documents and completes local TWD bank-account binding within 1–3 business days.", url: "https://max.maicoin.com/docs/fees" },
+    },
+  ],
+  quidax: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["NG"],
+      scope: "Quidax Nigeria accounts (SEC Nigeria provisionally licensed).",
+      documents: ["BVN (Bank Verification Number), valid Nigerian government photo ID (NIN, international passport, driver’s licence or voter’s card) and selfie verification."],
+      documentsUrl: "https://support.quidax.com/hc/en-us/articles/360004386614-Quidax-Fees",
+      approvalTime: { label: "Minutes to 24 hours", detail: "BVN and ID verification typically completes within minutes to 24 hours.", url: "https://support.quidax.com/hc/en-us/articles/360004386614-Quidax-Fees" },
+    },
+  ],
+  bybit: [
+    {
+      for: "account_holder", profiles: ANYONE,
+      scope: "Bybit spot & fiat gateway accounts (MiCA/regional eligibility applies).",
+      documents: ["Government-issued photo ID (passport, national ID card or driver’s licence), facial verification and proof of residential address for Level 2 fiat withdrawal tiers."],
+      documentsUrl: "https://www.bybit.com/en/help-center/article/Trading-Fee-Structure",
+      approvalTime: { label: "15 minutes to 48 hours", detail: "Automated Bybit Standard KYC usually clears within 15 minutes; enhanced address review takes up to 48 hours.", url: "https://www.bybit.com/en/help-center/article/Trading-Fee-Structure" },
+    },
+  ],
+  foxbit: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["BR"],
+      scope: "Foxbit Brazil accounts (Central Bank of Brazil regulated).",
+      documents: ["Valid Brazilian CPF, government photo ID (RG, CNH or RNE), selfie verification and matching-CPF Brazilian bank account for PIX withdrawals."],
+      documentsUrl: "https://foxbit.com.br/taxas/",
+      approvalTime: { label: "Minutes to 1 business day", detail: "Automated CPF and document checks typically complete within minutes.", url: "https://foxbit.com.br/taxas/" },
+    },
+  ],
+  ndax: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CA"],
+      scope: "NDAX Canada accounts (FINTRAC & CSA registered).",
+      documents: ["Valid Canadian government photo ID (driver’s licence, passport or PR card), facial check, SIN/occupation details and proof of Canadian address."],
+      documentsUrl: "https://ndax.io/en/fees",
+      approvalTime: { label: "Minutes to 1 business day", detail: "Automated Canadian identity verification typically completes within minutes.", url: "https://ndax.io/en/fees" },
+    },
+  ],
+  "ctbc-bank": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["TW"],
+      scope: "CTBC Bank Taiwan outward international remittances.",
+      documents: ["Taiwan National ID Card (or ARC + passport), secondary ID, CTBC foreign-currency account and CBC FX declaration for transfers ≥ TWD 500,000."],
+      documentsUrl: "https://www.ctbcbank.com/",
+      approvalTime: null,
+    },
+  ],
+  "esun-bank": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["TW"],
+      scope: "E.SUN Bank Taiwan digital outward FX transfers.",
+      documents: ["Taiwan National ID Card (or ARC + passport), secondary photo ID and E.SUN Bank account with online FX remittance enabled."],
+      documentsUrl: "https://www.esunbank.com/",
+      approvalTime: null,
+    },
+  ],
+  "cathay-united-bank": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["TW"],
+      scope: "Cathay United Bank Taiwan outward international wires.",
+      documents: ["Taiwan National ID Card (or ARC + passport), secondary ID and Central Bank of China (Taiwan) FX purpose declaration."],
+      documentsUrl: "https://www.cathaybk.com.tw/",
+      approvalTime: null,
+    },
+  ],
+  "bank-of-taiwan": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["TW"],
+      scope: "Bank of Taiwan outward international remittances.",
+      documents: ["Taiwan National ID Card (or ARC + passport), secondary ID and CBC FX purpose declaration for amounts ≥ TWD 500,000."],
+      documentsUrl: "https://www.bot.com.tw/",
+      approvalTime: null,
+    },
+  ],
+  "cib-egypt": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["EG"],
+      scope: "CIB Egypt CBE-compliant international SWIFT remittances.",
+      documents: ["Valid Egyptian National ID or passport, CIB account and supporting CBE purpose documents (tuition invoice, medical bill or trade contract)."],
+      documentsUrl: "https://www.cibeg.com/",
+      approvalTime: null,
+    },
+  ],
+  "nbe-egypt": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["EG"],
+      scope: "National Bank of Egypt outward SWIFT remittances.",
+      documents: ["Valid Egyptian National ID or passport, NBE bank account and CBE-compliant purpose documentation."],
+      documentsUrl: "https://www.nbe.com.eg/",
+      approvalTime: null,
+    },
+  ],
+  "banque-misr": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["EG"],
+      scope: "Banque Misr outward international wire transfers.",
+      documents: ["Valid Egyptian National ID or passport, Banque Misr account and supporting transfer purpose documents under CBE rules."],
+      documentsUrl: "https://www.banquemisr.com/",
+      approvalTime: null,
+    },
+  ],
+  "attijariwafa-bank": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["MA"],
+      scope: "Attijariwafa Bank Morocco Office des Changes outward transfers.",
+      documents: ["Moroccan CIN (Carte Nationale d’Identité) or Carte de Séjour, passport and Office des Changes supporting documentation (tuition, family assistance or trade invoice)."],
+      documentsUrl: "https://www.attijariwafabank.com/",
+      approvalTime: null,
+    },
+  ],
+  "cih-bank": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["MA"],
+      scope: "CIH Bank Morocco outward transfers and dotation allowances.",
+      documents: ["Moroccan CIN or residence card, valid passport and Office des Changes justification documents."],
+      documentsUrl: "https://www.cihbank.ma/",
+      approvalTime: null,
+    },
+  ],
+  wafacash: [
+    {
+      for: "sender", profiles: PERSON, countries: ["MA"],
+      scope: "Wafacash Morocco licensed personal money transfers.",
+      documents: ["Valid Moroccan CIN, residence card or passport and compliance with Office des Changes outward transfer rules."],
+      documentsUrl: "https://www.wafacash.com/",
+      approvalTime: null,
+    },
+  ],
+  "cash-plus-ma": [
+    {
+      for: "sender", profiles: PERSON, countries: ["MA"],
+      scope: "Cash Plus Morocco licensed personal money transfers.",
+      documents: ["Valid Moroccan CIN, Carte de Séjour or passport for in-branch or Cash Plus Mobile verification."],
+      documentsUrl: "https://www.cashplus.ma/",
+      approvalTime: null,
+    },
+  ],
+  vietcombank: [
+    {
+      for: "sender", profiles: ANYONE, countries: ["VN"],
+      scope: "Vietcombank SBV-compliant outward international wires.",
+      documents: ["Vietnamese CCCD (Citizen ID) or passport plus SBV-required purpose proof (university invoice, family relationship proof or trade contract)."],
+      documentsUrl: "https://www.vietcombank.com.vn/",
+      approvalTime: null,
+    },
+  ],
+  techcombank: [
+    {
+      for: "sender", profiles: ANYONE, countries: ["VN"],
+      scope: "Techcombank SBV-compliant outward international transfers.",
+      documents: ["Vietnamese CCCD or passport and supporting SBV transfer purpose documentation."],
+      documentsUrl: "https://techcombank.com/",
+      approvalTime: null,
+    },
+  ],
+  "bank-of-china": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["CN"],
+      scope: "Bank of China SAFE-compliant cross-border outward wires.",
+      documents: ["Chinese Resident ID Card (or passport + tax/employment proof for foreign residents) within SAFE USD 50,000/yr personal FX quota."],
+      documentsUrl: "https://www.boc.cn/en/",
+      approvalTime: null,
+    },
+  ],
+  "icbc-china": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["CN"],
+      scope: "ICBC China SAFE-compliant outward international transfers.",
+      documents: ["Chinese Resident ID Card (or passport + income tax record for expats) and SAFE FX declaration."],
+      documentsUrl: "https://www.icbc.com.cn/en/",
+      approvalTime: null,
+    },
+  ],
+  "alipay-cn": [
+    {
+      for: "sender", profiles: PERSON, countries: ["CN"],
+      scope: "Alipay Shangyin Cross-Border Remit for mainland China residents.",
+      documents: ["Real-name verified mainland Chinese Resident ID Card linked to a mainland bank card within the SAFE annual FX quota."],
+      documentsUrl: "https://global.alipay.com/",
+      approvalTime: { label: "Instant (existing verified Alipay)", detail: "Mainland residents with real-name verified Alipay accounts can submit remittances digitally without branch visits.", url: "https://global.alipay.com/" },
+    },
+  ],
+  "bdo-unibank": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["PH"],
+      scope: "BDO Unibank Philippines outward telegraphic transfers.",
+      documents: ["Valid Philippine government photo ID (PhilSys, passport, driver’s licence or UMID), BDO account and BSP FX application form."],
+      documentsUrl: "https://www.bdo.com.ph/",
+      approvalTime: null,
+    },
+  ],
+  "bpi-ph": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["PH"],
+      scope: "BPI Philippines outward international wire remittances.",
+      documents: ["Valid Philippine government ID, BPI account and BSP foreign-exchange purpose declaration."],
+      documentsUrl: "https://www.bpi.com.ph/",
+      approvalTime: null,
+    },
+  ],
+  papara: [
+    {
+      for: "sender", profiles: PERSON, countries: ["TR"],
+      scope: "Papara Turkey international money transfer accounts.",
+      documents: ["Turkish TC Kimlik National ID card (NFC chip scan) and live facial verification in the Papara app."],
+      documentsUrl: "https://www.papara.com/",
+      approvalTime: { label: "Minutes", detail: "NFC Turkish ID verification in the Papara app typically completes within minutes.", url: "https://www.papara.com/" },
+    },
+  ],
+  "garanti-bbva": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["TR"],
+      scope: "Garanti BBVA Turkey outward SWIFT remittances.",
+      documents: ["Turkish National ID (TC Kimlik) or Foreigner ID/passport and verified Garanti BBVA customer profile."],
+      documentsUrl: "https://www.garantibbva.com.tr/",
+      approvalTime: null,
+    },
+  ],
+  "kbank-th": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["TH"],
+      scope: "Kasikornbank K PLUS Thailand outward international transfers.",
+      documents: ["Thai National ID card (or passport + work permit/visa for foreigners) and verified K PLUS mobile banking profile."],
+      documentsUrl: "https://www.kasikornbank.com/",
+      approvalTime: null,
+    },
+  ],
+  kakaobank: [
+    {
+      for: "sender", profiles: PERSON, countries: ["KR"],
+      scope: "KakaoBank South Korea overseas remittances.",
+      documents: ["South Korean Resident Registration Card or driver’s licence (or ARC for eligible foreign residents) and KakaoBank real-name deposit account."],
+      documentsUrl: "https://www.kakaobank.com/",
+      approvalTime: { label: "Minutes", detail: "Digital ID and real-name bank verification inside KakaoBank typically completes in minutes.", url: "https://www.kakaobank.com/" },
+    },
+  ],
 };
 
 const ALIASES: Record<string, string> = {

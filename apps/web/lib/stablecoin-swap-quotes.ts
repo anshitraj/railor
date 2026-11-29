@@ -2,72 +2,139 @@ import "server-only";
 import { TOKENS, type Network, type Stablecoin } from "./stablecoin-routes";
 
 export interface SwapQuote {
-  dex: "Jupiter";
-  network: "solana";
+  dex: "Jupiter" | "KyberSwap";
+  network: Network;
   fromAsset: Stablecoin;
   toAsset: "EURC";
   inAmount: number;
   outAmount: number;
   effectiveRate: number;
   priceImpactPct: number | null;
+  gasUsd?: number | null;
   routeLabels: string[];
   observedAt: string;
   sourceUrl: string;
 }
 
-const DECIMALS = 1_000_000; // USDC, USDT and EURC on Solana all use 6 decimals.
+const DECIMALS = 1_000_000; // USDC, USDT and EURC on Solana, Ethereum, Base and Avalanche all use 6 decimals.
+const KYBERSWAP_CHAINS: Partial<Record<Network, string>> = {
+  ethereum: "ethereum",
+  base: "base",
+  avalanche: "avalanche",
+};
 
 /**
- * Live on-chain Solana swap quote via Jupiter's public quote API for USDC/USDT -> EURC.
- * Verified live HTTP 200 on 2026-11-29.
+ * Live on-chain swap quotes for USDC/USDT -> EURC:
+ *   - Solana via Jupiter public quote API (verified HTTP 200)
+ *   - Ethereum, Base & Avalanche via KyberSwap public aggregator API (verified HTTP 200)
  */
 export async function liveEurcSwapQuote(asset: Stablecoin, network: Network, amount: number, fetcher: typeof fetch = fetch): Promise<SwapQuote | null> {
-  if (network !== "solana" || !(amount > 0) || !Number.isFinite(amount)) return null;
-  const inputMint = TOKENS[asset].addresses.solana;
-  const outputMint = TOKENS.EURC.addresses.solana;
-  if (!inputMint || !outputMint) return null;
+  if (!(amount > 0) || !Number.isFinite(amount)) return null;
+  const inputAddr = TOKENS[asset].addresses[network];
+  const outputAddr = TOKENS.EURC.addresses[network];
+  if (!inputAddr || !outputAddr) return null;
   const rawIn = Math.round(amount * DECIMALS);
   if (!(rawIn > 0)) return null;
 
+  if (network === "solana") {
+    try {
+      const params = new URLSearchParams({
+        inputMint: inputAddr,
+        outputMint: outputAddr,
+        amount: String(rawIn),
+        slippageBps: "50",
+      });
+      const res = await fetcher(`https://lite-api.jup.ag/swap/v1/quote?${params}`, {
+        signal: AbortSignal.timeout(4_500),
+        headers: { Accept: "application/json", "User-Agent": "RailorBot/1.0 (+https://railor.dev)" },
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const data = await res.json() as {
+        inputMint?: string;
+        outputMint?: string;
+        outAmount?: string;
+        priceImpactPct?: string;
+        routePlan?: Array<{ swapInfo?: { label?: string } }>;
+      };
+      if (data.inputMint !== inputAddr || data.outputMint !== outputAddr) return null;
+      const outRaw = Number(data.outAmount);
+      if (!Number.isFinite(outRaw) || !(outRaw > 0)) return null;
+      const outAmount = Math.round((outRaw / DECIMALS) * 10_000) / 10_000;
+      const impact = data.priceImpactPct !== undefined ? Number(data.priceImpactPct) : Number.NaN;
+      const routeLabels = [...new Set((data.routePlan ?? []).map((step) => step.swapInfo?.label).filter((v): v is string => Boolean(v)))];
+      return {
+        dex: "Jupiter",
+        network: "solana",
+        fromAsset: asset,
+        toAsset: "EURC",
+        inAmount: amount,
+        outAmount,
+        effectiveRate: outAmount / amount,
+        priceImpactPct: Number.isFinite(impact) ? impact * 100 : null,
+        routeLabels,
+        observedAt: new Date().toISOString(),
+        sourceUrl: "https://jup.ag/",
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  const kyberChain = KYBERSWAP_CHAINS[network];
+  if (!kyberChain) return null;
   try {
     const params = new URLSearchParams({
-      inputMint,
-      outputMint,
-      amount: String(rawIn),
-      slippageBps: "50",
+      tokenIn: inputAddr,
+      tokenOut: outputAddr,
+      amountIn: String(rawIn),
     });
-    const res = await fetcher(`https://lite-api.jup.ag/swap/v1/quote?${params}`, {
+    const res = await fetcher(`https://aggregator-api.kyberswap.com/${kyberChain}/api/v1/routes?${params}`, {
       signal: AbortSignal.timeout(4_500),
       headers: { Accept: "application/json", "User-Agent": "RailorBot/1.0 (+https://railor.dev)" },
       cache: "no-store",
     });
     if (!res.ok) return null;
-    const data = await res.json() as {
-      inputMint?: string;
-      outputMint?: string;
-      inAmount?: string;
-      outAmount?: string;
-      priceImpactPct?: string;
-      routePlan?: Array<{ swapInfo?: { label?: string } }>;
+    const body = await res.json() as {
+      code?: number;
+      data?: {
+        routeSummary?: {
+          tokenIn?: string;
+          tokenOut?: string;
+          amountOut?: string;
+          amountInUsd?: string;
+          amountOutUsd?: string;
+          gasUsd?: string;
+          route?: Array<Array<{ exchange?: string }>>;
+        };
+      };
     };
-    if (data.inputMint !== inputMint || data.outputMint !== outputMint) return null;
-    const outRaw = Number(data.outAmount);
+    const summary = body.data?.routeSummary;
+    if (body.code !== 0 || !summary) return null;
+    if (summary.tokenIn?.toLowerCase() !== inputAddr.toLowerCase() || summary.tokenOut?.toLowerCase() !== outputAddr.toLowerCase()) return null;
+    const outRaw = Number(summary.amountOut);
     if (!Number.isFinite(outRaw) || !(outRaw > 0)) return null;
     const outAmount = Math.round((outRaw / DECIMALS) * 10_000) / 10_000;
-    const impact = data.priceImpactPct !== undefined ? Number(data.priceImpactPct) : Number.NaN;
-    const routeLabels = [...new Set((data.routePlan ?? []).map((step) => step.swapInfo?.label).filter((v): v is string => Boolean(v)))];
+    const inUsd = Number(summary.amountInUsd);
+    const outUsd = Number(summary.amountOutUsd);
+    const gasUsd = summary.gasUsd !== undefined && Number.isFinite(Number(summary.gasUsd)) ? Math.round(Number(summary.gasUsd) * 100) / 100 : null;
+    const priceImpactPct = Number.isFinite(inUsd) && inUsd > 0 && Number.isFinite(outUsd) && outUsd > 0
+      ? Math.max(0, Math.round(((1 - outUsd / inUsd) * 100) * 10_000) / 10_000)
+      : null;
+    const routeLabels = [...new Set((summary.route ?? []).flatMap((leg) => leg.map((hop) => hop.exchange)).filter((v): v is string => Boolean(v)))];
     return {
-      dex: "Jupiter",
-      network: "solana",
+      dex: "KyberSwap",
+      network,
       fromAsset: asset,
       toAsset: "EURC",
       inAmount: amount,
       outAmount,
       effectiveRate: outAmount / amount,
-      priceImpactPct: Number.isFinite(impact) ? impact * 100 : null,
+      priceImpactPct,
+      gasUsd,
       routeLabels,
       observedAt: new Date().toISOString(),
-      sourceUrl: "https://jup.ag/",
+      sourceUrl: `https://kyberswap.com/swap/${kyberChain}`,
     };
   } catch {
     return null;

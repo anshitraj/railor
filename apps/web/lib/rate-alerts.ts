@@ -8,7 +8,7 @@ import { resolvePriceInput, runPriceCheck } from "./pricing";
 import { listSavedPairs, parsePairInput, type SavedPair } from "./saved-pairs";
 import { savedTransferHref, type TransferBookmark } from "./saved-transfer";
 import { appOrigin } from "./security";
-import { completePrices, updateDecision, type BestPrice } from "./rate-alert-rules";
+import { completePrices, formatAlertMode, parseAlertMode, targetMet, updateDecision, type AlertDigest, type BestPrice } from "./rate-alert-rules";
 import { sendMail, smtpConfigured } from "./mail";
 import { composeRateUpdate } from "./rate-update-compose";
 import { getEntitlement, withOrgLock } from "./entitlements";
@@ -16,7 +16,12 @@ import { ALERT_FREQUENCIES, FREQUENCY_LABEL, FREQUENCY_PLAN, allowedFrequencies,
 
 /** What a saved pair shows about its alert. Only active alerts are listed. */
 export interface RateAlertSummary {
+  /** How often the digest goes out. When `digest` is false this is only a placeholder. */
   frequency: AlertFrequency;
+  /** Whether a scheduled digest is on. A rate-target-only alert has none. */
+  digest: boolean;
+  /** The rate the person wants (destination currency per 1 unit of the source currency), or null for no target. */
+  targetRate: number | null;
   baselineAmount: number | null;
   currency: string;
   lastBestAmount: number | null;
@@ -27,8 +32,12 @@ export interface RateAlertSummary {
 const PRICE_PAIR = sql`${savedSearches.query}->>'kind' = 'price_pair'`;
 
 function summary(row: typeof rateAlerts.$inferSelect, currency: string): RateAlertSummary {
+  const mode = parseAlertMode(row.frequency);
+  const sent = Number((row.input as { amount?: unknown }).amount);
   return {
-    frequency: (ALERT_FREQUENCIES as readonly string[]).includes(row.frequency) ? row.frequency as AlertFrequency : "weekly",
+    frequency: mode.digest === "none" ? "weekly" : mode.digest,
+    digest: mode.digest !== "none",
+    targetRate: mode.target && sent > 0 ? Math.round(row.targetAmount / sent * 1e6) / 1e6 : null,
     baselineAmount: row.baselineAmount === null ? null : Number(row.baselineAmount), currency,
     lastBestAmount: row.lastBestAmount === null ? null : Number(row.lastBestAmount), lastBestProvider: row.lastBestProvider,
     lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
@@ -65,6 +74,11 @@ async function otherActiveAlerts(db: Reader, organizationId: string, savedSearch
   return Number(row?.n ?? 0);
 }
 
+/** 94.5 for a rate of 94.5 rupees to the dollar: enough decimals to tell two nearby targets apart. */
+function formatRate(rate: number): string {
+  return rate.toLocaleString("en-US", { maximumFractionDigits: rate >= 10 ? 2 : 4 });
+}
+
 export function alertLimitMessage(plan: Plan, limit: number) {
   const next = nextPlanFor(plan, "rateAlerts");
   const own = `Your plan includes ${limit} rate ${limit === 1 ? "alert" : "alerts"}.`;
@@ -84,8 +98,19 @@ export function frequencyLockMessage(frequency: AlertFrequency): string {
  * gives the baseline, so a "smart" update later means a real move from what the
  * person just saw, and the first scheduled update comes after a full interval.
  */
-export async function setRateAlert(workspace: Workspace, savedSearchId: string, frequency: AlertFrequency): Promise<{ ok: true; alert: RateAlertSummary; best: BestPrice } | { ok: false; error: string; limit?: true }> {
-  if (!ALERT_FREQUENCIES.includes(frequency)) return { ok: false, error: "Choose daily, weekly or smart updates." };
+export interface AlertSettings {
+  /** The digest to send, or null for none. */
+  frequency: AlertFrequency | null;
+  /** Email when the best price delivers at least this much of the destination currency per 1 unit sent, or null for no target. */
+  targetRate: number | null;
+}
+
+export async function setRateAlert(workspace: Workspace, savedSearchId: string, choice: AlertFrequency | AlertSettings): Promise<{ ok: true; alert: RateAlertSummary; best: BestPrice } | { ok: false; error: string; limit?: true }> {
+  const settings: AlertSettings = typeof choice === "string" ? { frequency: choice, targetRate: null } : choice;
+  const { frequency, targetRate } = settings;
+  if (frequency !== null && !ALERT_FREQUENCIES.includes(frequency)) return { ok: false, error: "Choose daily, weekly or smart updates." };
+  if (targetRate !== null && !(Number.isFinite(targetRate) && targetRate > 0)) return { ok: false, error: "Enter the rate you want." };
+  if (frequency === null && targetRate === null) return { ok: false, error: "Turn on daily updates, a rate alert, or both." };
   const db = await getDb();
   const [saved] = await db.select().from(savedSearches)
     .where(and(eq(savedSearches.id, savedSearchId), eq(savedSearches.organizationId, workspace.organizationId), PRICE_PAIR)).limit(1);
@@ -93,7 +118,7 @@ export async function setRateAlert(workspace: Workspace, savedSearchId: string, 
   if (!saved || !pair) return { ok: false, error: "Save this transfer first." };
   // Fail fast before the price check; the insert re-checks under the workspace lock.
   const entitlement = await getEntitlement(workspace.organizationId);
-  if (!allowedFrequencies(entitlement.plan).includes(frequency)) return { ok: false, error: frequencyLockMessage(frequency) };
+  if (frequency !== null && !allowedFrequencies(entitlement.plan).includes(frequency)) return { ok: false, error: frequencyLockMessage(frequency) };
   if (await otherActiveAlerts(db, workspace.organizationId, savedSearchId) >= entitlement.limits.rateAlerts) {
     return { ok: false, error: alertLimitMessage(entitlement.plan, entitlement.limits.rateAlerts), limit: true };
   }
@@ -103,11 +128,15 @@ export async function setRateAlert(workspace: Workspace, savedSearchId: string, 
   catch { return { ok: false, error: "Prices are unavailable right now. Try again in a moment." }; }
   const best = completePrices(rows, pair.provider?.slug)[0];
   if (!best) return { ok: false, error: pair.provider ? `${pair.provider.name} has no complete price for this transfer yet, so there’s nothing to measure from.` : "No provider has a complete price for this transfer yet, so there’s nothing to measure from." };
+  // A target the best price already beats would only email once, tomorrow, about something the person can see now.
+  if (targetRate !== null && best.amount / input.amount >= targetRate) {
+    return { ok: false, error: `The best rate right now is already ${formatRate(best.amount / input.amount)}. Pick a higher rate to be told when it arrives.` };
+  }
   const now = new Date();
   const values = {
-    input: input as unknown as Record<string, unknown>, frequency,
-    // The percentage-target model is gone; the column keeps the baseline so the row stays valid.
-    targetAmount: best.amount, baselineAmount: best.amount, active: true,
+    input: input as unknown as Record<string, unknown>, frequency: formatAlertMode(frequency ?? "none", targetRate !== null),
+    // With a rate target this is the amount that must arrive; without one it keeps the baseline so the row stays valid.
+    targetAmount: targetRate !== null ? Math.round(targetRate * input.amount * 1e4) / 1e4 : best.amount, baselineAmount: best.amount, active: true,
     lastCheckedAt: now, lastBestAmount: best.amount, lastBestProvider: best.providerName, lastMet: false, updatedAt: now,
     lastDigestAt: now, lastDigestAmount: best.amount,
   };
@@ -193,9 +222,28 @@ export async function checkRateAlerts(options: { limit?: number; budgetMs?: numb
       const pair = parsePairInput(query);
       const best = completePrices(result.rows, pair?.provider?.slug)[0] ?? null;
       const now = clock();
-      const frequency = (ALERT_FREQUENCIES as readonly string[]).includes(alert.frequency) ? alert.frequency as AlertFrequency : "weekly";
-      const update = updateDecision(frequency, { lastDigestAt: alert.lastDigestAt, lastDigestAmount: alert.lastDigestAmount }, best, now);
+      const mode = parseAlertMode(alert.frequency);
+      const frequency: AlertFrequency = mode.digest === "none" ? "weekly" : mode.digest;
+      const update = mode.digest === "none" ? { send: false } as ReturnType<typeof updateDecision> : updateDecision(frequency, { lastDigestAt: alert.lastDigestAt, lastDigestAmount: alert.lastDigestAmount }, best, now);
       let updated = false;
+      // A rate target emails once when the best price first reaches it, and is armed again when the price falls back below.
+      const met = mode.target && best ? targetMet(best.amount, alert.targetAmount) : alert.lastMet;
+      if (mode.target && best && pair && mail && met && !alert.lastMet) {
+        const message = await composeRateUpdate({
+          to: email, priceInput: input, result, providerSlug: pair.provider?.slug, frequency, reason: "target", previousAmount: null,
+          targetRate: alert.targetAmount / input.amount,
+          plan: plans.get(alert.organizationId) ?? "free", origin,
+          compareUrl: `${origin}${savedTransferHref(pair)}`, manageUrl: `${origin}/app/saved`,
+          unsubscribeUrl: `${origin}/api/alerts/unsubscribe?token=${encodeURIComponent(alert.unsubscribeToken)}`,
+        });
+        if (message) {
+          const sent = await sendMail(message);
+          if (sent.sent) { run.updates += 1; await db.update(rateAlerts).set({ lastMet: true, lastNotifiedAt: now }).where(eq(rateAlerts.id, alert.id)); }
+          else run.failedEmails += 1;
+        }
+      } else if (mode.target && best && met !== alert.lastMet) {
+        await db.update(rateAlerts).set({ lastMet: met }).where(eq(rateAlerts.id, alert.id));
+      }
       if (update.send && best && pair && mail && update.reason) {
         const message = await composeRateUpdate({
           to: email, priceInput: input, result, providerSlug: pair.provider?.slug, frequency, reason: update.reason, previousAmount: alert.lastDigestAmount,

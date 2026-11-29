@@ -316,3 +316,56 @@ describe("sending updates to confirmed addresses", () => {
   });
 });
 });
+
+describe("rate target alerts", () => {
+  it("needs at least one thing turned on, and a rate the best price has not already reached", async () => {
+    const { workspace, savedId } = await savedPair();
+    state.rows = [row("infinity", 93_000)];
+    expect(await alerts.setRateAlert(workspace, savedId, { frequency: null, targetRate: null })).toMatchObject({ ok: false, error: expect.stringContaining("Turn on") });
+    expect(await alerts.setRateAlert(workspace, savedId, { frequency: null, targetRate: -2 })).toMatchObject({ ok: false });
+    // The best price is 93.00 INR per USD already: a target of 92 would never be news.
+    expect(await alerts.setRateAlert(workspace, savedId, { frequency: null, targetRate: 92 })).toMatchObject({ ok: false, error: expect.stringContaining("already 93") });
+    expect(await alertRow(savedId)).toBeUndefined();
+  });
+
+  it("keeps a target alone, or beside updates, and shows the rate back", async () => {
+    const { workspace, savedId } = await savedPair();
+    state.rows = [row("infinity", 93_000)];
+    const only = await alerts.setRateAlert(workspace, savedId, { frequency: null, targetRate: 94 });
+    expect(only).toMatchObject({ ok: true, alert: { digest: false, targetRate: 94 } });
+    expect((await alertRow(savedId)).frequency).toBe("none:target");
+    const both = await alerts.setRateAlert(workspace, savedId, { frequency: "weekly", targetRate: 95 });
+    expect(both).toMatchObject({ ok: true, alert: { digest: true, frequency: "weekly", targetRate: 95 } });
+    const plain = await alerts.setRateAlert(workspace, savedId, "weekly");
+    expect(plain).toMatchObject({ ok: true, alert: { digest: true, targetRate: null } });
+    expect((await alertRow(savedId)).frequency).toBe("weekly");
+  });
+
+  it("emails once when the best price reaches the target, and again only after it fell back below", async () => {
+    const { workspace, savedId, email } = await savedPair();
+    state.rows = [row("infinity", 93_000)];
+    await alerts.setRateAlert(workspace, savedId, { frequency: null, targetRate: 94 });
+    expect(await alerts.checkRateAlerts({ now: at(1) })).toMatchObject({ updates: 0 });
+    state.rows = [row("infinity", 94_200)];
+    expect(await alerts.checkRateAlerts({ now: at(2) })).toMatchObject({ updates: 1 });
+    expect(state.sent[0]).toMatchObject({ to: email, subject: expect.stringContaining("your rate of 1 USD = 94 INR is here") });
+    // Still above the target: no second email.
+    expect(await alerts.checkRateAlerts({ now: at(3) })).toMatchObject({ updates: 0 });
+    // Fell back below, then rose again: armed again.
+    state.rows = [row("infinity", 93_500)];
+    await alerts.checkRateAlerts({ now: at(4) });
+    state.rows = [row("infinity", 94_300)];
+    expect(await alerts.checkRateAlerts({ now: at(5) })).toMatchObject({ updates: 1 });
+  });
+
+  it("does not mark the target as met when the email could not be sent", async () => {
+    const { workspace, savedId } = await savedPair();
+    state.rows = [row("infinity", 93_000)];
+    await alerts.setRateAlert(workspace, savedId, { frequency: null, targetRate: 94 });
+    state.rows = [row("infinity", 94_200)];
+    state.mailOk = false;
+    expect(await alerts.checkRateAlerts({ now: at(1) })).toMatchObject({ updates: 0, failedEmails: 1 });
+    state.mailOk = true;
+    expect(await alerts.checkRateAlerts({ now: at(2) })).toMatchObject({ updates: 1 });
+  });
+});

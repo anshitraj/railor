@@ -12,7 +12,8 @@ import { ProviderLogo } from "./provider-logo";
 import { CurrencyLogo } from "../marketing/currency-logo";
 import { toast } from "../toast";
 import { RateAlertButton } from "../price/rate-alert-button";
-import { FREQUENCY_LABEL, type Plan } from "../../lib/plans";
+import type { Plan } from "../../lib/plans";
+import { describeAlert } from "../../lib/rate-alert-label";
 import styles from "./saved.module.css";
 
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -66,7 +67,7 @@ export function SavedPairsList({ initial, compact = false, plan }: { initial: Sa
                 <span className={styles.text}>
                   <strong>{pair.provider ? `${pair.provider.name} · ` : ""}{pair.from} <span aria-hidden>→</span><span className="sr-only">to</span> {pair.to}</strong>
                   <small>{pair.amount.toLocaleString("en-US")} {pair.from}{compact ? "" : ` · ${ago(pair.createdAt)}`}</small>
-                  {pair.alert ? <small className={styles.alertNote}><BellRing size={11} aria-hidden />{FREQUENCY_LABEL[pair.alert.frequency]} updates by email</small> : null}
+                  {pair.alert ? <small className={styles.alertNote}><BellRing size={11} aria-hidden />{describeAlert(pair.alert)} by email</small> : null}
                 </span>
                 <ArrowRight size={16} aria-hidden className={styles.go} />
               </Link>

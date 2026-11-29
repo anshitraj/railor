@@ -64,13 +64,49 @@ export async function loadRateHistory(request: HistoryRequest, fetcher: typeof f
     exchangeUnavailable = true;
   }
 
-  if (!COINS[request.from] || (request.to !== "INR" && request.to !== "EURC")) throw new Error("Historical rates are not available for this pair.");
+  if (request.provider === "binance" && request.to !== "INR" && request.to !== "EURC") {
+    try {
+      const inverse = request.to === "EUR";
+      const symbol = inverse ? `EUR${request.from}` : `${request.from}${request.to}`;
+      const rows = await json(`https://data-api.binance.vision/api/v3/klines?${new URLSearchParams({ symbol, interval: "1d", limit: String(days) })}`);
+      const prices: Array<[number, number]> = Array.isArray(rows) ? rows.flatMap((row) => {
+        if (!Array.isArray(row)) return [];
+        const time = Number(row[0]);
+        const close = Number(row[4]);
+        const rate = inverse && positive(close) ? 1 / close : close;
+        return Number.isFinite(time) && positive(rate) ? [[time, rate] as [number, number]] : [];
+      }) : [];
+      const values = daily(prices);
+      if (values.size) return finish(values, "Binance daily candles", "https://www.binance.com/en/markets/overview", "Daily spot close before fees and tax; today’s candle may change.");
+    } catch { /* fall back to CoinGecko market reference */ }
+    exchangeUnavailable = true;
+  }
+
+  if (request.provider === "kraken" && request.to !== "INR" && request.to !== "EURC") {
+    try {
+      const since = Math.floor(startMs / 1000);
+      const body = await json(`https://api.kraken.com/0/public/OHLC?${new URLSearchParams({ pair: `${request.from}${request.to}`, interval: "1440", since: String(since) })}`) as { error?: unknown[]; result?: Record<string, unknown> };
+      const series = !body.error?.length && body.result ? Object.entries(body.result).find(([k]) => k !== "last")?.[1] : null;
+      const prices: Array<[number, number]> = Array.isArray(series) ? series.flatMap((row) => {
+        if (!Array.isArray(row)) return [];
+        const time = Number(row[0]) * 1000;
+        const rate = Number(row[4]);
+        return Number.isFinite(time) && positive(rate) ? [[time, rate] as [number, number]] : [];
+      }) : [];
+      const values = daily(prices);
+      if (values.size) return finish(values, "Kraken daily candles", "https://www.kraken.com/prices", "Daily spot close before fees and tax; today’s candle may change.");
+    } catch { /* fall back to CoinGecko market reference */ }
+    exchangeUnavailable = true;
+  }
+
+  if (!COINS[request.from] || !/^[A-Z]{3,4}$/.test(request.to)) throw new Error("Historical rates are not available for this pair.");
   const market = async (coin: string, currency: string) => {
     const body = await json(`https://api.coingecko.com/api/v3/coins/${COINS[coin]}/market_chart?${new URLSearchParams({ vs_currency: currency, days: String(days) })}`);
     const rows = body && typeof body === "object" && "prices" in body ? body.prices : [];
     return Array.isArray(rows) ? rows.filter((row): row is [number, number] => Array.isArray(row) && typeof row[0] === "number" && positive(row[1])) : [];
   };
-  const [fromPrices, toPrices] = await Promise.all([market(request.from, request.to === "EURC" ? "eur" : "inr"), request.to === "EURC" ? market("EURC", "eur") : Promise.resolve(null)]);
+  const targetVs = request.to === "EURC" ? "eur" : request.to.toLowerCase();
+  const [fromPrices, toPrices] = await Promise.all([market(request.from, targetVs), request.to === "EURC" ? market("EURC", "eur") : Promise.resolve(null)]);
   // Match hourly observation buckets; never divide prices observed on different days/hours.
   const eurc = new Map(toPrices?.map(([time, rate]) => [Math.floor(time / 3_600_000), rate]));
   const prices: Array<[number, number]> = fromPrices.flatMap(([time, rate]) => {

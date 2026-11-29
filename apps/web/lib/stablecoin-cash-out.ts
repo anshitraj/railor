@@ -30,6 +30,7 @@ export const CASH_OUT_RAILS: Record<CashOutCurrency, CashOutRail> = {
     taxGuide: { label: "Australian cryptoasset tax guidance", url: "https://www.ato.gov.au/individuals-and-families/investments-and-assets/crypto-asset-investments/how-to-work-out-and-report-cgt-on-crypto" } },
   CHF: { method: "SIC (Bank Frick)", availability: "Eligible Kraken accounts in Switzerland and Liechtenstein", timing: "Usually same business day", minimum: 2, flatFee: 1,
     taxGuide: { label: "Swiss cryptoasset tax guidance", url: "https://www.estv.admin.ch/de/kryptowaehrungen-besteuerung" } },
+  PLN: { method: "Polish bank transfer (ELIXIR / BLIK)", availability: "Verified Polish accounts with a local PLN bank account", timing: "Minutes to 1 business day", minimum: 50, flatFee: 0 },
   JPY: { method: "Japanese domestic wire", availability: "Eligible Kraken accounts with a JPY bank account", timing: "1–3 business days", minimum: 1000, flatFee: 0 },
   SGD: { method: "FAST bank transfer", availability: "Verified Singapore accounts with a local SGD bank account", timing: "Minutes to 1 business day", minimum: 10, flatFee: 0 },
   NZD: { method: "NZ bank transfer", availability: "Verified New Zealand accounts with a local NZD bank account", timing: "1–2 business days", minimum: 10, flatFee: 0 },
@@ -39,6 +40,7 @@ export const CASH_OUT_RAILS: Record<CashOutCurrency, CashOutRail> = {
   NGN: { method: "Nigerian bank transfer", availability: "Verified Nigerian accounts with a local NGN bank account", timing: "Minutes to same day", minimum: 1000, flatFee: 100 },
   TRY: { method: "Turkish EFT / FAST", availability: "Verified Turkish accounts with a local TRY bank account", timing: "Minutes to same day", minimum: 100, flatFee: 0 },
   KRW: { method: "Korean real-name bank account", availability: "Verified Korean residents with a linked real-name bank account", timing: "Minutes", minimum: 5000, flatFee: 1000 },
+  TWD: { method: "Taiwanese local bank transfer", availability: "Verified Taiwan residents with a bound TWD bank account", timing: "Minutes to 1 business day", minimum: 100, flatFee: 15 },
   IDR: { method: "Indonesian bank transfer", availability: "Verified Indonesian accounts with a local IDR bank account", timing: "Minutes to same day", minimum: 100000, flatFee: 12500 },
   THB: { method: "Thai bank transfer", availability: "Verified Thai accounts with a linked local THB bank account", timing: "Minutes to same day", minimum: 20, flatFee: 20 },
   ARS: { method: "CVU / CBU bank transfer", availability: "Verified Argentine accounts with a local ARS bank/fintech account", timing: "Minutes", minimum: 1000, flatFee: 0 },
@@ -77,7 +79,14 @@ export type CashOutVenueSlug =
   | "upbit"
   | "bithumb"
   | "coinone"
-  | "bitoasis";
+  | "bitoasis"
+  | "max-maicoin"
+  | "quidax"
+  | "bybit"
+  | "foxbit"
+  | "ndax"
+  | "moonpay"
+  | "transak";
 
 export interface CashOutVenueSpec {
   slug: CashOutVenueSlug;
@@ -258,7 +267,7 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
   {
     slug: "luno",
     name: "Luno",
-    currencies: ["ZAR", "NGN"],
+    currencies: ["ZAR", "NGN", "IDR"],
     assets: ["USDC", "USDT"],
     networks: { USDC: ["ethereum", "solana"], USDT: ["ethereum", "tron", "solana"] },
     takerRate: 0.006,
@@ -269,7 +278,9 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
     rails: {
       ZAR: { method: "South African EFT", availability: "Verified South African Luno accounts (FSCA-licensed)", timing: "Same day to 1 business day", minimum: 20, flatFee: 0 },
       NGN: { method: "Nigerian bank transfer", availability: "Verified Nigerian Luno accounts", timing: "Minutes to same day", minimum: 1000, flatFee: 200 },
+      IDR: { method: "Indonesian bank transfer", availability: "Verified Indonesian Luno accounts (Bappebti-registered)", timing: "Minutes to same day", minimum: 50000, flatFee: 6500 },
     },
+    restriction: (asset, _network, currency) => currency === "IDR" && asset === "USDC" ? "Luno Indonesia lists USDT/IDR; switch to USDT for Luno IDR payouts." : null,
   },
   {
     slug: "coins-ph",
@@ -420,14 +431,98 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
     networks: { USDC: ["ethereum", "polygon", "solana"], USDT: ["ethereum", "tron", "solana"] },
     takerRate: 0.005,
     minTrade: 10,
-    depthKind: "top",
+    depthKind: "book",
     feesUrl: "https://bitoasis.net/en/fees",
     tradeUrl: (asset, currency) => `https://bitoasis.net/en/trade/${asset}-${currency}`,
     rails: {
       AED: { method: "UAE local bank transfer", availability: "Verified UAE BitOasis accounts (VARA-licensed)", timing: "1–2 business days", minimum: 100, flatFee: 0 },
       SAR: { method: "Saudi bank transfer", availability: "Verified Saudi BitOasis accounts", timing: "1–2 business days", minimum: 100, flatFee: 0 },
     },
-    restriction: (asset, _network, currency) => currency === "SAR" && asset === "USDC" ? "BitOasis SAR market is listed on USDT; switch to USDT." : null,
+  },
+  {
+    slug: "max-maicoin",
+    name: "MAX Exchange",
+    currencies: ["TWD"],
+    assets: ["USDT", "USDC"],
+    networks: { USDC: ["ethereum", "polygon", "arbitrum", "solana", "base"], USDT: ["ethereum", "tron", "solana"] },
+    takerRate: 0.0015,
+    minTrade: 5,
+    depthKind: "book",
+    feesUrl: "https://max.maicoin.com/docs/fees",
+    tradeUrl: (asset) => `https://max.maicoin.com/markets/${asset.toLowerCase()}twd`,
+    rails: {
+      TWD: { method: "Taiwanese bank transfer (trust account)", availability: "Verified Taiwan residents with a bound TWD bank account (FSC AML-registered)", timing: "Minutes to 1 business day", minimum: 100, flatFee: 15 },
+    },
+  },
+  {
+    slug: "quidax",
+    name: "Quidax",
+    currencies: ["NGN"],
+    assets: ["USDT"],
+    networks: { USDC: [], USDT: ["ethereum", "tron", "solana"] },
+    takerRate: 0.001,
+    minTrade: 5,
+    depthKind: "book",
+    feesUrl: "https://support.quidax.com/hc/en-us/articles/360004386614-Quidax-Fees",
+    tradeUrl: () => "https://www.quidax.com/c/markets/usdtngn",
+    rails: {
+      NGN: { method: "Nigerian bank transfer", availability: "Verified Nigerian Quidax accounts (SEC Nigeria provisionally licensed)", timing: "Minutes to same day", minimum: 1000, flatFee: 100 },
+    },
+  },
+  {
+    slug: "bybit",
+    name: "Bybit",
+    currencies: ["EUR", "BRL", "PLN"],
+    assets: ["USDT", "USDC"],
+    networks: {
+      USDC: ["ethereum", "base", "arbitrum", "optimism", "polygon", "avalanche", "solana", "aptos"],
+      USDT: ["ethereum", "avalanche", "solana", "tron", "ton", "aptos"],
+    },
+    takerRate: 0.001,
+    minTrade: 5,
+    depthKind: "book",
+    feesUrl: "https://www.bybit.com/en/help-center/article/Trading-Fee-Structure",
+    tradeUrl: (asset, currency) => `https://www.bybit.com/en/trade/spot/${asset}/${currency}`,
+    rails: {
+      EUR: { method: "SEPA bank transfer", availability: "Verified eligible Bybit accounts with a SEPA bank account", timing: "Minutes to 1 business day", minimum: 10, flatFee: 1 },
+      BRL: { method: "PIX instant bank transfer", availability: "Verified Brazilian Bybit accounts", timing: "Minutes", minimum: 10, flatFee: 0 },
+      PLN: { method: "Polish bank transfer (ZEN / ELIXIR)", availability: "Verified Polish Bybit accounts", timing: "Minutes to 1 business day", minimum: 50, flatFee: 0 },
+    },
+    restriction: (asset, _network, currency) => {
+      if (currency === "EUR" && asset === "USDT") return "Bybit EEA clients use USDC for EUR SEPA cash-out under MiCA; switch to USDC.";
+      if ((currency === "BRL" || currency === "PLN") && asset === "USDC") return `Bybit spot depth for ${currency} is listed on USDT; switch to USDT.`;
+      return null;
+    },
+  },
+  {
+    slug: "foxbit",
+    name: "Foxbit",
+    currencies: ["BRL"],
+    assets: ["USDT", "USDC"],
+    networks: { USDC: ["ethereum", "polygon", "solana", "base"], USDT: ["ethereum", "tron", "solana"] },
+    takerRate: 0.005,
+    minTrade: 5,
+    depthKind: "book",
+    feesUrl: "https://foxbit.com.br/taxas/",
+    tradeUrl: (asset) => `https://app.foxbit.com.br/exchange/${asset}-BRL`,
+    rails: {
+      BRL: { method: "PIX instant bank transfer", availability: "Verified Brazilian Foxbit accounts (Central Bank of Brazil regulated)", timing: "Seconds to minutes", minimum: 10, flatFee: 0 },
+    },
+  },
+  {
+    slug: "ndax",
+    name: "NDAX",
+    currencies: ["CAD"],
+    assets: ["USDC"],
+    networks: { USDC: ["ethereum", "polygon", "solana", "base", "arbitrum"], USDT: [] },
+    takerRate: 0.002,
+    minTrade: 10,
+    depthKind: "book",
+    feesUrl: "https://ndax.io/en/fees",
+    tradeUrl: () => "https://ndax.io/markets/usdc-cad",
+    rails: {
+      CAD: { method: "Interac e-Transfer / EFT", availability: "Verified Canadian NDAX accounts (FINTRAC & CSA registered)", timing: "Minutes (Interac) to 1–2 business days (EFT)", minimum: 20, flatFee: 1.5 },
+    },
   },
 ];
 

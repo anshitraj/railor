@@ -23,13 +23,13 @@ export async function removePricePair(id: string): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-export async function setPriceAlert(savedSearchId: string, frequency: AlertFrequency): Promise<{ ok: true; alert: RateAlertSummary } | { ok: false; error: string }> {
+export async function setPriceAlert(savedSearchId: string, frequency: AlertFrequency | null, targetRate: number | null = null): Promise<{ ok: true; alert: RateAlertSummary } | { ok: false; error: string }> {
   const session = await requireSession();
   const org = session.organization;
   if (!org) return { ok: false, error: "Open your dashboard first." };
   const id = z.string().uuid().safeParse(savedSearchId);
   if (!id.success) return { ok: false, error: "Save this transfer first." };
-  const result = await setRateAlert({ organizationId: org.id, userId: session.user.id, entityCountry: org.entityCountry, building: org.building }, id.data, frequency);
+  const result = await setRateAlert({ organizationId: org.id, userId: session.user.id, entityCountry: org.entityCountry, building: org.building }, id.data, { frequency, targetRate });
   return result.ok ? { ok: true, alert: result.alert } : result;
 }
 

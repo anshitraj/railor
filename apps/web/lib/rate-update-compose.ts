@@ -16,6 +16,8 @@ export interface ComposeInput {
   providerSlug?: string;
   frequency: AlertFrequency;
   reason: DigestReason;
+  /** For a rate-target email: the rate the person asked to be told about. */
+  targetRate?: number;
   previousAmount: number | null;
   plan: Plan | null;
   origin: string;
@@ -51,6 +53,7 @@ export async function composeRateUpdate(input: ComposeInput): Promise<MailMessag
   });
   return createRateUpdateEmail({
     to: input.to, from, toCurrency: to, amount, frequency: input.frequency, reason: input.reason,
+    ...(input.targetRate !== undefined ? { targetRate: input.targetRate } : {}),
     offers, compared: prices.length, reference: input.result.reference?.rate ?? null,
     chart: await thirtyDayChart(from, to), previousAmount: input.previousAmount, plan: input.plan,
     compareUrl: input.compareUrl, manageUrl: input.manageUrl, unsubscribeUrl: input.unsubscribeUrl, plansUrl: `${input.origin}/pricing`,

@@ -475,6 +475,14 @@ const OFX_ORIGINS: Record<string, { currency: string; minAmount: number; site: s
   OM: { currency: "OMR", minAmount: 50, site: "https://www.ofx.com/en-gb/", label: "OFX · Oman transfer" },
   KR: { currency: "KRW", minAmount: 200000, site: "https://www.ofx.com/en-au/", label: "OFX · South Korea transfer" },
   IN: { currency: "INR", minAmount: 10000, site: "https://www.ofx.com/en-sg/", label: "OFX · India transfer" },
+  CN: { currency: "CNY", minAmount: 1000, site: "https://www.ofx.com/en-hk/", label: "OFX · China transfer" },
+  VN: { currency: "VND", minAmount: 3000000, site: "https://www.ofx.com/en-sg/", label: "OFX · Vietnam transfer" },
+  ID: { currency: "IDR", minAmount: 2000000, site: "https://www.ofx.com/en-sg/", label: "OFX · Indonesia transfer" },
+  PH: { currency: "PHP", minAmount: 10000, site: "https://www.ofx.com/en-sg/", label: "OFX · Philippines transfer" },
+  EG: { currency: "EGP", minAmount: 10000, site: "https://www.ofx.com/en-gb/", label: "OFX · Egypt transfer" },
+  MA: { currency: "MAD", minAmount: 2000, site: "https://www.ofx.com/en-gb/", label: "OFX · Morocco transfer" },
+  PE: { currency: "PEN", minAmount: 500, site: "https://www.ofx.com/en-us/", label: "OFX · Peru transfer" },
+  PK: { currency: "PKR", minAmount: 50000, site: "https://www.ofx.com/en-gb/", label: "OFX · Pakistan transfer" },
 };
 const OFX_TARGETS = new Set([
   "USD", "EUR", "GBP", "INR", "AUD", "CAD", "NZD", "SGD", "HKD", "JPY", "CHF",

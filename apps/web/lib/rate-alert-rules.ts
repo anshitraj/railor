@@ -39,7 +39,33 @@ const SLACK_MS = 2 * HOUR_MS;
 /** How far the best price must move since the last update before a smart update is sent. */
 export const PRICE_CHANGE_PCT = 0.5;
 
-export type DigestReason = "scheduled" | "change";
+export type DigestReason = "scheduled" | "change" | "target";
+
+/** What an alert does: send a digest (daily, weekly or smart), watch for a rate target, or both. */
+export type AlertDigest = AlertFrequency | "none";
+
+const DIGESTS: readonly AlertDigest[] = ["daily", "weekly", "smart", "none"];
+
+/**
+ * An alert keeps both choices in the one text column it already has, so turning on
+ * rate targets needs no database change: "daily", "weekly" or "smart" for a digest only,
+ * and the same with ":target" (or "none:target") when a rate target is also set.
+ * The target itself lives in `targetAmount`: the amount that must arrive for the alert's transfer.
+ */
+export function parseAlertMode(stored: string): { digest: AlertDigest; target: boolean } {
+  const [head = "", flag] = stored.split(":");
+  const digest = (DIGESTS as readonly string[]).includes(head) ? head as AlertDigest : "weekly";
+  return { digest, target: flag === "target" };
+}
+
+export function formatAlertMode(digest: AlertDigest, target: boolean): string {
+  return target ? `${digest}:target` : digest;
+}
+
+/** The target is met once the best complete price delivers at least the wanted amount. */
+export function targetMet(bestAmount: number, targetAmount: number): boolean {
+  return bestAmount >= targetAmount;
+}
 
 /**
  * Whether to email an update for this subscription now.

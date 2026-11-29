@@ -10,6 +10,7 @@ import {
   type CashOutVenueSpec,
 } from "./stablecoin-cash-out";
 import type { ExchangeCashOutCurrency, Network, Stablecoin } from "./stablecoin-routes";
+import { stablecoinPartnerQuotes } from "./stablecoin-partner-quotes";
 
 type Result = Extract<CashOutResponse, { locked: false }>;
 const cents = (value: number) => Math.round(value * 100) / 100;
@@ -294,12 +295,71 @@ async function fetchVenueBook(venue: CashOutVenueSpec, asset: Stablecoin, curren
   }
 
   if (venue.slug === "bitoasis") {
-    const res = await fetch(`https://api.bitoasis.net/v1/exchange/ticker/${a}-${c}`, init);
+    const res = await fetch(`https://api.bitoasis.net/v1/exchange/order-book/${a}-${c}`, init);
     if (!res.ok) return null;
-    const ticker = rec(rec(await res.json())?.ticker);
-    const price = Number(wantAsks ? ticker?.ask : ticker?.bid);
-    if (!(price > 0) || !Number.isFinite(price)) return null;
-    return { levels: [[price, 1e12]], topOnly: true, observedAt: res.headers.get("date") ?? new Date().toISOString() };
+    const payload = rec(await res.json());
+    const levels = objLevels(wantAsks ? payload?.asks : payload?.bids, "price", ["amount"], dir);
+    if (!levels.length) return null;
+    return { levels, observedAt: res.headers.get("date") ?? new Date().toISOString() };
+  }
+
+  if (venue.slug === "max-maicoin") {
+    const res = await fetch(`https://max-api.maicoin.com/api/v2/depth?market=${al}${cl}&limit=50`, init);
+    if (!res.ok) return null;
+    const payload = rec(await res.json());
+    const raw = wantAsks ? payload?.asks : payload?.bids;
+    if (!Array.isArray(raw)) return null;
+    return { levels: tupleLevels(raw, dir), observedAt: isoFrom(payload?.timestamp, res.headers.get("date")) };
+  }
+
+  if (venue.slug === "quidax") {
+    const res = await fetch(`https://app.quidax.io/api/v1/markets/${al}${cl}/depth`, init);
+    if (!res.ok) return null;
+    const data = rec(rec(await res.json())?.data);
+    const raw = wantAsks ? data?.asks : data?.bids;
+    if (!Array.isArray(raw)) return null;
+    return { levels: tupleLevels(raw, dir), observedAt: isoFrom(data?.timestamp, res.headers.get("date")) };
+  }
+
+  if (venue.slug === "bybit") {
+    const res = await fetch(`https://api.bybit.com/v5/market/orderbook?category=spot&symbol=${a}${c}&limit=50`, init);
+    if (!res.ok) return null;
+    const payload = rec(await res.json());
+    const result = rec(payload?.result);
+    const raw = wantAsks ? result?.a : result?.b;
+    if (payload?.retCode !== 0 || !Array.isArray(raw)) return null;
+    return { levels: tupleLevels(raw, dir), observedAt: isoFrom(result?.ts, res.headers.get("date")) };
+  }
+
+  if (venue.slug === "foxbit") {
+    const res = await fetch(`https://api.foxbit.com.br/rest/v3/markets/${al}${cl}/orderbook`, init);
+    if (!res.ok) return null;
+    const payload = rec(await res.json());
+    const raw = wantAsks ? payload?.asks : payload?.bids;
+    if (!Array.isArray(raw)) return null;
+    return { levels: tupleLevels(raw, dir), observedAt: isoFrom(payload?.timestamp, res.headers.get("date")) };
+  }
+
+  if (venue.slug === "ndax") {
+    if (a !== "USDC" || c !== "CAD") return null;
+    const res = await fetch("https://api.ndax.io:8443/AP/GetL2Snapshot?OMSId=1&InstrumentId=90&Depth=50", init);
+    if (!res.ok) return null;
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return null;
+    const targetSide = wantAsks ? 1 : 0;
+    const levels: Array<[number, number]> = [];
+    let ts: unknown;
+    for (const row of rows) {
+      if (!Array.isArray(row) || row[9] !== targetSide) continue;
+      const p = Number(row[6]), q = Number(row[8]);
+      if (p > 0 && q > 0 && Number.isFinite(p) && Number.isFinite(q)) {
+        levels.push([p, q]);
+        if (ts === undefined) ts = row[2];
+      }
+    }
+    if (!levels.length) return null;
+    levels.sort((x, y) => (dir === "desc" ? y[0] - x[0] : x[0] - y[0]));
+    return { levels, observedAt: isoFrom(ts, res.headers.get("date")) };
   }
 
   return null;
@@ -384,8 +444,11 @@ export async function stablecoinCashOutQuote(asset: Stablecoin, network: Network
   const specs = cashOutVenuesFor(destination);
   if (!specs.length) return { locked: false, side, quote: null, reason: `No live exchange venues configured for ${destination}.`, venues: [] };
 
-  const settled = await Promise.all(specs.map((spec) => quoteVenue(spec, asset, network, destination, amount, side)));
-  const venues = [...settled].sort((a, b) => {
+  const [settled, partnerVenues] = await Promise.all([
+    Promise.all(specs.map((spec) => quoteVenue(spec, asset, network, destination, amount, side))),
+    stablecoinPartnerQuotes(asset, network, destination, amount, side),
+  ]);
+  const venues = [...settled, ...partnerVenues].sort((a, b) => {
     if (a.quote && !b.quote) return -1;
     if (!a.quote && b.quote) return 1;
     if (a.quote && b.quote) return b.quote.payout - a.quote.payout;
