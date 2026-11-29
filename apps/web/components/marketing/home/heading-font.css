@@ -1,11 +1,11 @@
 /*
- * Homepage display type: Bricolage Grotesque (SIL OFL, files in /public/fonts)
- * for headlines and the numbers in the currency converter. Body copy stays Inter.
+ * Display type for all of Railor: Bricolage Grotesque (SIL OFL, files in /public/fonts)
+ * for headlines and the big numbers (amounts you send and what arrives).
+ * Body copy, labels and small print stay Inter.
  *
- * Scoped to the homepage with body:has(#calculator): the hero converter is the
- * only element with that id. Loaded from a component only the homepage renders.
- * The attribute selectors match the CSS-module class names ("price_amount__hash"),
- * so these rules sit here instead of inside shared files other work is editing.
+ * Loaded once from the root layout. The attribute selectors match the CSS-module
+ * class names ("price_amount__hash"), so the number styling sits here instead of
+ * inside every module.
  */
 @font-face {
   font-family: "Bricolage Grotesque";
@@ -26,17 +26,21 @@
 
 :root {
   --font-heading: "Bricolage Grotesque", "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* The app's own display token (page titles, card titles, section heads) follows the same face. */
+  --font-display: var(--font-heading);
 }
 
-body:has(#calculator) :is(h1, h2, h3) {
+:is(h1, h2, h3) {
   font-family: var(--font-heading);
   font-weight: 700;
   letter-spacing: -0.028em;
 }
 
-/* The converter: the amount you send and the amount that arrives. */
-body:has(#calculator) :is(
+/* The big numbers: the amount you send and the amount that arrives. */
+:is(
   [class*="_amount__"],
+  [class*="_cardAmount__"],
+  [class*="_receiveAmount__"],
   [class*="_rowAmount__"] strong,
   [class*="_heroAmount__"],
   [class*="_amountRow__"] input,
@@ -44,7 +48,9 @@ body:has(#calculator) :is(
   [class*="_miniAmount__"],
   [class*="_number__"] strong,
   [class*="_rateRow__"] b,
-  [class*="_ledger__"] b
+  [class*="_ledger__"] b,
+  output,
+  input[inputmode="decimal"]
 ) {
   font-family: var(--font-heading);
   font-weight: 700;

@@ -6,8 +6,6 @@ import { Flag } from "@railor/ui";
 import { ProviderLogo } from "../../app/provider-logo";
 import { RailorMark } from "../../brand";
 import styles from "./why-rows.module.css";
-// Homepage display type (scoped to the homepage inside the file).
-import "./heading-font.css";
 
 /**
  * The moving pictures beside each "Why Railor" row. Each one plays when it is

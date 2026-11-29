@@ -7,6 +7,7 @@ import { Telemetry } from "../components/telemetry";
 import { Toaster } from "../components/toast";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, siteOrigin } from "../lib/seo";
 import "./globals.css";
+import "../components/marketing/home/heading-font.css";
 
 export const metadata: Metadata = {
   title: {
