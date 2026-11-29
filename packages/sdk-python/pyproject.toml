@@ -1,16 +1,49 @@
 [project]
 name = "railor"
-version = "0.1.0"
-description = "Python client for the Railor API — financial infrastructure, mapped."
+dynamic = ["version"]
+description = "Python client for the Railor API: compare what arrives, check routes and eligibility, decide payments under policy, verify webhooks."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Railor" }]
 requires-python = ">=3.9"
-dependencies = ["httpx>=0.27"]
+dependencies = ["httpx>=0.27,<1"]
+keywords = ["railor", "payments", "cross-border", "fx", "remittance", "stablecoin", "api-client", "sdk"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Office/Business :: Financial",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://www.railor.xyz"
+Documentation = "https://www.railor.xyz/docs"
+Source = "https://github.com/anshitraj/railor/tree/main/packages/sdk-python"
+Issues = "https://github.com/anshitraj/railor/issues"
+Changelog = "https://github.com/anshitraj/railor/blob/main/packages/sdk-python/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.2"]
+dev = ["pytest>=8.2", "build>=1.2"]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "src/railor/_version.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/railor"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/railor", "tests", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -2,11 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from .._http import Transport
 
 
 class Changes:
-    def __init__(self, transport: Transport) -> None:
+    def __init__(self, transport: Any) -> None:
         self._transport = transport
 
     def list(

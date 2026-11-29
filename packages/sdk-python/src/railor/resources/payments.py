@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from .._http import Transport
 from .._util import drop_none
 
 
 class Beneficiaries:
-    def __init__(self, transport: Transport) -> None:
+    def __init__(self, transport: Any) -> None:
         self._transport = transport
 
     def list(self) -> dict[str, Any]:
@@ -48,7 +47,7 @@ class Beneficiaries:
 
 
 class Routes:
-    def __init__(self, transport: Transport) -> None:
+    def __init__(self, transport: Any) -> None:
         self._transport = transport
 
     def plan(self, *, intent: dict[str, Any], provider: str | None = None) -> dict[str, Any]:
@@ -57,7 +56,7 @@ class Routes:
 
 
 class Prices:
-    def __init__(self, transport: Transport) -> None:
+    def __init__(self, transport: Any) -> None:
         self._transport = transport
 
     def check(
@@ -87,7 +86,7 @@ class Prices:
 
 
 class Payments:
-    def __init__(self, transport: Transport) -> None:
+    def __init__(self, transport: Any) -> None:
         self._transport = transport
 
     def list(self, *, status: str | None = None, limit: int | None = None) -> dict[str, Any]:

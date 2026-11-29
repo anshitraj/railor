@@ -1,0 +1,86 @@
+name: Release SDKs
+
+# Publish one SDK by pushing its tag:
+#   sdk-npm-v0.2.0     -> @railor/sdk on npm
+#   sdk-python-v0.2.0  -> railor on PyPI
+#   sdk-dart-v0.1.0    -> railor on pub.dev
+#
+# One-time setup, outside this repo:
+#   npm   : create the "railor" org, add an automation token as the NPM_TOKEN secret.
+#   PyPI  : add this workflow as a trusted publisher for the "railor" project (no token needed).
+#   pub.dev: enable automated publishing from GitHub Actions on the package's Admin tab, tag pattern sdk-dart-v{{version}}.
+
+on:
+  push:
+    tags:
+      - "sdk-npm-v*"
+      - "sdk-python-v*"
+      - "sdk-dart-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    if: startsWith(github.ref_name, 'sdk-npm-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - name: Tag must match package.json
+        run: test "sdk-npm-v$(node -p "require('./packages/sdk/package.json').version")" = "${GITHUB_REF_NAME}"
+      - run: pnpm --filter @railor/sdk publish --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  python:
+    if: startsWith(github.ref_name, 'sdk-python-v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag must match _version.py
+        run: |
+          version=$(python -c "import re;print(re.search(r'\"(.+)\"', open('packages/sdk-python/src/railor/_version.py').read()).group(1))")
+          test "sdk-python-v${version}" = "${GITHUB_REF_NAME}"
+      - run: pip install build pytest httpx
+      - run: python -m pytest packages/sdk-python/tests -q
+      - run: python -m build packages/sdk-python
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: packages/sdk-python/dist
+
+  dart:
+    if: startsWith(github.ref_name, 'sdk-dart-v')
+    runs-on: ubuntu-latest
+    environment: pub.dev
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/sdk-dart
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      - run: dart pub publish --force

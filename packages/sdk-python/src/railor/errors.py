@@ -1,6 +1,6 @@
-"""Everything this client raises. Two failure modes only: the request never
-reached Railor, or Railor answered with an error — never a bare httpx/JSON
-exception leaking through to caller code.
+"""Everything this client raises. Three failure modes only: the request never
+reached Railor, Railor answered with an error, or a webhook delivery failed
+verification — never a bare httpx/JSON exception leaking through to caller code.
 """
 
 from __future__ import annotations
@@ -17,8 +17,13 @@ class RailorConnectionError(RailorError):
 class RailorAPIError(RailorError):
     """Railor received the request and answered with an error."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(self, status: int, code: str, message: str, request_id: str | None = None) -> None:
         super().__init__(f"{code}: {message}")
         self.status = status
         self.code = code
         self.message = message
+        self.request_id = request_id
+
+
+class RailorSignatureError(RailorError):
+    """A webhook delivery is not authentic, is too old, or is not valid JSON."""

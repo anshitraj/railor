@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from typing import Any, Iterator
-
-from .._http import Transport
+from typing import Any, AsyncIterator, Iterator
 
 
 class Capabilities:
-    def __init__(self, transport: Transport) -> None:
+    def __init__(self, transport: Any) -> None:
         self._transport = transport
 
     def list(
@@ -51,6 +49,19 @@ class Capabilities:
             page = self.list(starting_after=cursor, **filters)
             data = page.get("data", [])
             yield from data
+            if not page.get("has_more") or not data:
+                return
+            cursor = data[-1]["id"]
+
+    async def alist_all(self, **filters: Any) -> AsyncIterator[dict[str, Any]]:
+        """``list_all`` for ``AsyncRailor``: ``async for row in railor.capabilities.alist_all(): ...``"""
+        filters.pop("starting_after", None)
+        cursor: str | None = None
+        while True:
+            page = await self.list(starting_after=cursor, **filters)
+            data = page.get("data", [])
+            for row in data:
+                yield row
             if not page.get("has_more") or not data:
                 return
             cursor = data[-1]["id"]

@@ -169,3 +169,29 @@ export interface PriceCheckParams {
 
 /** exact = your connected account's live quote; live_public = a live public quote; published = the provider's fee schedule; market_estimate = collected consumer pricing. */
 export type PriceBasis = "exact" | "live_public" | "published" | "market_estimate";
+
+export interface QuoteParams {
+  sourceAsset: string;
+  sourceNetwork?: string;
+  destinationCurrency: string;
+  destinationCountry?: string;
+  amount: number;
+  preset?: RankingPreset;
+}
+
+export interface SearchParams {
+  intent: PaymentIntent;
+  /** Defaults to the organization's active policy. */
+  policyId?: string;
+  preference?: RankingPreset;
+}
+
+export interface PolicySimulateParams {
+  intent: PaymentIntent;
+  /** Side A: a saved version id. Defaults to the policy's active version. */
+  versionId?: string;
+  /** Side B: another saved version... */
+  versionIdB?: string;
+  /** ...or raw rules to try before saving them. */
+  rulesB?: Record<string, unknown>;
+}

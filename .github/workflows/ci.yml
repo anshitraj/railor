@@ -29,7 +29,20 @@ jobs:
           python-version: '3.12'
       - run: pip install uv==0.11.25
       - run: uv run --project apps/worker --frozen --extra dev --extra gcs --extra discovery python -m pytest apps/worker/tests -q
-      - run: uv run --project apps/worker --frozen --extra dev python -m unittest discover -s packages/sdk-python/tests -v
+      - run: uv run --project apps/worker --frozen --extra dev python -m pytest packages/sdk-python/tests -q
+  sdk-dart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/sdk-dart
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      - run: dart pub publish --dry-run
   postgres-migration:
     runs-on: ubuntu-latest
     services:

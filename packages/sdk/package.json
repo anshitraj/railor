@@ -1,8 +1,17 @@
 {
   "name": "@railor/sdk",
-  "version": "0.1.0",
-  "description": "TypeScript client for the Railor API — financial infrastructure, mapped.",
+  "version": "0.2.0",
+  "description": "TypeScript client for the Railor API — compare what arrives, check routes and eligibility, evaluate payments under policy, and verify webhooks.",
   "license": "MIT",
+  "author": "Railor",
+  "homepage": "https://www.railor.xyz/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anshitraj/railor.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": "https://github.com/anshitraj/railor/issues",
+  "keywords": ["railor", "payments", "cross-border", "fx", "remittance", "stablecoin", "api-client", "sdk"],
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -10,6 +19,8 @@
     ".": "./src/index.ts"
   },
   "publishConfig": {
+    "access": "public",
+    "provenance": true,
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "exports": {
@@ -19,15 +30,17 @@
       }
     }
   },
-  "files": ["dist"],
+  "files": ["dist", "README.md", "LICENSE", "CHANGELOG.md"],
   "sideEffects": false,
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "pnpm run clean && pnpm run build && pnpm run test"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

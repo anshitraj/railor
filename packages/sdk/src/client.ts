@@ -9,6 +9,9 @@ import type {
   EligibilityParams,
   ListResponse,
   PolicyCreateParams,
+  PolicySimulateParams,
+  QuoteParams,
+  SearchParams,
   BeneficiaryCreateParams,
   PaymentCreateParams,
   PaymentIntent,
@@ -171,6 +174,21 @@ export class Railor {
     return this.request("POST", "/v1/compare", { body: toWire(params) });
   }
 
+  /** POST /v1/search — preview a payment intent against policy and providers. Persists nothing. */
+  search(params: SearchParams) {
+    return this.request("POST", "/v1/search", { body: toWire(params) });
+  }
+
+  /** POST /v1/quote — live quotes from every connected provider, ranked. Needs the Pro plan. */
+  quote(params: QuoteParams) {
+    return this.request("POST", "/v1/quote", { body: toWire(params) });
+  }
+
+  readonly connections = {
+    /** GET /v1/connections — live status of every connected provider. */
+    list: () => this.request<ListResponse>("GET", "/v1/connections"),
+  };
+
   readonly capabilities = {
     /** GET /v1/capabilities — one page of raw capability rows with evidence. */
     list: (params: CapabilityListParams = {}) =>
@@ -222,6 +240,9 @@ export class Railor {
     /** POST /v1/policies/{id}/versions — save new rules as a draft version. */
     createVersion: (id: string, params: { rules: Record<string, unknown> }) =>
       this.request("POST", `/v1/policies/${encodeURIComponent(id)}/versions`, { body: params }),
+    /** POST /v1/policies/{id}/simulate — diff one intent across two versions. Read-only. */
+    simulate: (id: string, params: PolicySimulateParams) =>
+      this.request("POST", `/v1/policies/${encodeURIComponent(id)}/simulate`, { body: toWire(params) }),
     /** POST /v1/policies/{id}/activate */
     activate: (id: string, params: { versionId?: string } = {}) =>
       this.request("POST", `/v1/policies/${encodeURIComponent(id)}/activate`, { body: toWire(params) }),

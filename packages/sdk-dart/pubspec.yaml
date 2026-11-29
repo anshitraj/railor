@@ -1,0 +1,22 @@
+name: railor
+description: Dart and Flutter client for the Railor API. Compare what arrives through each provider, check routes and eligibility, decide payments under policy, and verify webhooks.
+version: 0.1.0
+homepage: https://www.railor.xyz
+documentation: https://www.railor.xyz/docs
+repository: https://github.com/anshitraj/railor/tree/main/packages/sdk-dart
+issue_tracker: https://github.com/anshitraj/railor/issues
+topics:
+  - payments
+  - fintech
+  - api-client
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  http: ^1.2.0
+  crypto: ^3.0.3
+
+dev_dependencies:
+  test: ^1.25.0
+  lints: ">=4.0.0 <7.0.0"
