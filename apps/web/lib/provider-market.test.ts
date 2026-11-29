@@ -26,7 +26,7 @@ describe("providerMarketCoverage", () => {
     expect(coverage.allProviders).toEqual(expect.arrayContaining([expect.objectContaining({ providerSlug: "razorpay" }), expect.objectContaining({ providerSlug: "dashx" }), expect.objectContaining({ providerSlug: "briskpe", currencyMatch: "unverified" })]));
     const discovered = new Set(transferProviderDiscovery.providers.map(provider => provider.slug));
     for (const provider of (coverage.allProviders ?? []).filter(provider => !discovered.has(provider.providerSlug))) {
-      expect(provider.pricingReviewedAt).toMatch(/^2026-11-(?:19|25|26)$/);
+      expect(provider.pricingReviewedAt).toMatch(/^2026-11-(?:19|25|26|29)$/);
       expect(provider.pricingStatus?.reason).toBeTruthy();
       expect(provider.discoverySources?.length).toBeGreaterThan(0);
       expect(provider).not.toHaveProperty("recipientAmount");

@@ -2194,6 +2194,38 @@
         "reason": "Zero Hash documents stablecoin issuer fees and partner-facing programme pricing. The specific asset, funding rail and agreement determine the end-user fee.",
         "url": "https://docs.zerohash.com/docs/issuer-fees"
       }
+    },
+    {
+      "slug": "zendt",
+      "name": "Zendt",
+      "sourceUrl": "https://www.zendtpayments.com/pricing",
+      "checkedAt": "2026-11-29",
+      "status": "readable",
+      "method": "official_pricing_review",
+      "summary": "Zendt publishes 0.5% on every currency, local bank details or SWIFT, with no FX markup, plus 18% GST on the fee only.",
+      "pricingReview": {
+        "reviewedOn": "2026-11-29",
+        "label": "India receiving tariff",
+        "reason": "The tariff is for Indian freelancers and exporters receiving international bank payments. Card payment links are 2.9% plus GST and are priced separately.",
+        "url": "https://www.zendtpayments.com/pricing",
+        "feeHighlight": "0.5% + 18% GST on the fee"
+      }
+    },
+    {
+      "slug": "dodo-payments",
+      "name": "Dodo Payments",
+      "sourceUrl": "https://dodopayments.com/pricing",
+      "checkedAt": "2026-11-29",
+      "status": "readable",
+      "method": "official_pricing_review",
+      "summary": "Dodo Payments publishes 4% + USD 0.40 per transaction on its Standard plan, with extra charges for non-US cards and subscriptions. INR payouts are discontinued.",
+      "pricingReview": {
+        "reviewedOn": "2026-11-29",
+        "label": "Card checkout (merchant of record)",
+        "reason": "Dodo is a merchant of record for software sales, not a bank-transfer receiving account. Revenue is paid out in USD, GBP or EUR, so the rupee amount depends on your bank.",
+        "url": "https://dodopayments.com/pricing",
+        "feeHighlight": "4% + $0.40 per card sale"
+      }
     }
   ]
 }

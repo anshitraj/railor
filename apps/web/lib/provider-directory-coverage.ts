@@ -598,6 +598,16 @@ export const VERIFIED_PROVIDER_COVERAGE: Record<string, MappedProviderCoverage> 
     summary: "FDIC-insured Utah industrial sponsor bank powering US credit, debit, prepaid card programs and fintech lending.",
     sourceUrl: "https://www.webbank.com",
   },
+  zoltmoney: {
+    countries: ["US", "GB", "IN", "VN", "PH"],
+    currencies: ["USD", "GBP", "EUR", "INR", "VND", "PHP"],
+    products: ["remittance"],
+    customerTypes: ["individual"],
+    hasApi: false,
+    hasSandbox: false,
+    summary: "App-based remittance from the US, UK and Europe to India, Vietnam and the Philippines. Shows no fee and says it uses the Google FX rate; Railor has no confirmed quote.",
+    sourceUrl: "https://zoltmoney.com",
+  },
   // --- Researched Transfer-Discovery Providers Not Yet in corridor-discovery.json ---
   "aussie-forex": { countries: ["AU", "IN", "PK", "BD", "PH", "LK", "NP"], currencies: ["AUD", "INR", "PKR", "BDT", "PHP", "LKR", "NPR"], products: ["payout"], customerTypes: ["individual", "business"], sourceUrl: "https://aussieforex.com.au" },
   bancoli: { countries: ["US", "MX", "CO", "BR", "GB", "DE", "IN"], currencies: ["USD", "MXN", "COP", "BRL", "GBP", "EUR", "INR", "USDC", "USDT"], products: ["virtual_account", "payout", "collection"], customerTypes: ["business"], hasApi: true, sourceUrl: "https://bancoli.com" },
