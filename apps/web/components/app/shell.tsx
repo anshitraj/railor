@@ -39,7 +39,6 @@ import {
   Sparkles,
   Users,
   Wallet,
-  Warehouse,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -77,7 +76,6 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
   ] },
   { title: "Routes", icon: Route, items: [
     { href: "/app/search", label: "Find a route", icon: ScanSearch },
-    { href: "/app/providers", label: "Providers", icon: Warehouse },
     { href: "/app/compare", label: "Compare providers", icon: GitCompare },
     { href: "/app/map", label: "Route map", icon: Globe2 },
   ] },

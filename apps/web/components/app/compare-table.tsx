@@ -172,8 +172,8 @@ export function CompareBoard({
         <EmptyState
           what="Pick at least two providers"
           why="A comparison needs two to four providers. Railor lines them up on the same capability rows so a difference is a difference, not a formatting artefact."
-          actionLabel="Open the directory"
-          href="/app/providers"
+          actionLabel="Find a route"
+          href="/app/search"
         />
       )}
     </div>
