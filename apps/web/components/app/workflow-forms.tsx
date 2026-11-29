@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button, Card } from "@railor/ui";
 import { FieldBlock, PresetChip, ResultNotice, Segmented } from "./form-kit";
-import { PolicyEditor, useCommand } from "./control-forms";
+import { useCommand } from "./control-forms";
+import { RulesBuilder } from "./rules/rules-builder";
 import { IntentBuilder, draftFromPartial, intentFromDraft, missingIntentFields, type IntentDraft, type IntentOptions } from "./intent-builder";
 
 const field = "product-field";
@@ -501,10 +502,10 @@ export function AgentWorkbench({
       ) : null}
 
       {kind === "policy" && policyDraft ? (
-        <PolicyEditor
+        <RulesBuilder
           key={policyDraft.stamp}
           canEdit={canEditPolicies}
-          initialName="Agent policy draft"
+          initialName="Agent rules draft"
           initialRules={policyDraft.rules}
           providers={providers}
           options={options}

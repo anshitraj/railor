@@ -21,7 +21,9 @@ Below 768px the same destinations appear in a fixed bottom navigation bar, with 
 
 Without an active company policy, the route builder and Agent open read-only corridor exploration. Structured intent fields and ranking preference are preserved. This does not create a decision, approve a payment, or pretend that the route passed a policy.
 
-With an active policy, the existing search-preview and decision paths continue to enforce its rules. Company rules, rule checks and team reviews retain their policy/decision/approval API names and permissions.
+With an active policy, the existing search-preview and decision paths continue to enforce its rules. Company rules, rule checks and team reviews retain their policy/decision/approval API names, URLs and permissions.
+
+In the workspace they are one place, "Rules & approvals", with three tabs: Rules (`/app/policies`), Needs review (`/app/approvals`) and History (`/app/decisions`). Rules are edited on one page and can be saved and turned on in a single step; saving as a draft is still available. Reviewers approve or reject from the Needs review list.
 
 ## Onboarding
 

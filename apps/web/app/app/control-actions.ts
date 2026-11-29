@@ -11,8 +11,8 @@ import { buildFetchQuote } from "../../lib/decisions";
 import { platformQuoteProviders } from "../../lib/platform-pricing";
 
 const Command = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("create_policy"), name: z.string().trim().min(1).max(120), rules: PolicyRules }),
-  z.object({ action: z.literal("version_policy"), policyId: z.string().uuid(), rules: PolicyRules }),
+  z.object({ action: z.literal("create_policy"), name: z.string().trim().min(1).max(120), rules: PolicyRules, activate: z.boolean().optional() }),
+  z.object({ action: z.literal("version_policy"), policyId: z.string().uuid(), rules: PolicyRules, activate: z.boolean().optional() }),
   z.object({ action: z.literal("activate_policy"), policyId: z.string().uuid(), versionId: z.string().uuid() }),
   z.object({ action: z.literal("simulate"), intent: PaymentIntent, rules: PolicyRules, baseline: PolicyRules }),
   z.object({ action: z.literal("decision"), intent: PaymentIntent, policyId: z.string().uuid(), mode: z.enum(["enforce", "optimize"]), provider: z.string().max(100).optional() }),
@@ -75,12 +75,21 @@ export async function controlCommand(raw: unknown): Promise<{ ok: boolean; error
       }
       case "create_policy": {
         const result = await createPolicy(org, input.name, input.rules);
+        if (input.activate) {
+          const activated = await activatePolicyVersion(org, result.policy.id, result.version.id);
+          if (!activated.ok) throw new Error(activated.error);
+        }
         href = `/app/policies/${result.policy.id}`;
         break;
       }
       case "version_policy": {
-        data = await createPolicyVersion(org, input.policyId, input.rules);
-        if (!data) throw new Error("policy_not_found");
+        const version = await createPolicyVersion(org, input.policyId, input.rules);
+        if (!version) throw new Error("policy_not_found");
+        if (input.activate) {
+          const activated = await activatePolicyVersion(org, input.policyId, version.id);
+          if (!activated.ok) throw new Error(activated.error);
+        }
+        data = version;
         break;
       }
       case "activate_policy": {

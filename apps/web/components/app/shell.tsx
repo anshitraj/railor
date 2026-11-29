@@ -85,8 +85,8 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
     { href: "/app/audit", label: "Payment audit", icon: FileSearch },
     { href: "/app/payroll", label: "Payroll pricing", icon: Users },
     { href: "/app/policies", label: "Company rules", icon: ListChecks },
-    { href: "/app/decisions", label: "Rule checks", icon: Scale },
-    { href: "/app/approvals", label: "Team reviews", icon: BadgeCheck },
+    { href: "/app/approvals", label: "Needs review", icon: BadgeCheck },
+    { href: "/app/decisions", label: "Check history", icon: Scale },
   ] },
   { title: "Activity", icon: Activity, items: [
     { href: "/app/payments", label: "Payments", icon: History },

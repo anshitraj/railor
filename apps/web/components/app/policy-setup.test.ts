@@ -1,39 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { applyGuardrailProfile, clearRules, guardrailProfile, hasPolicyLimits, hasPolicyScope, parsePolicyRules, policySteps, SCOPE_RULES } from "./policy-setup";
+import { PolicyRules } from "@railor/types";
+import { RULE_TEMPLATES, applyRuleTemplate, formatBps, formatHours, formatMinutes, matchingTemplate, parsePolicyRules, ruleSentences } from "./policy-setup";
 
-describe("guided policy setup", () => {
-  it("keeps an existing custom policy custom without upgrading or weakening its checks", () => {
-    const existing = { requireExactRouteEvidence: false, requireLiveQuote: true, denyDuringActiveIncident: false, humanApprovalAboveAmount: 4500 };
-    expect(guardrailProfile(existing)).toBe("custom");
-    expect(applyGuardrailProfile(existing, "custom")).toEqual(existing);
+describe("company rules setup", () => {
+  it("offers templates that are valid rules and recognises each one", () => {
+    for (const template of RULE_TEMPLATES) {
+      expect(PolicyRules.strict().safeParse(template.rules).success).toBe(true);
+      expect(matchingTemplate(PolicyRules.parse(template.rules))).toBe(template.id);
+    }
   });
-  it("changes only the requested checks when a preset is chosen", () => {
-    const existing = { maximumEvidenceAgeHours: 72, maximumKnownCostBps: 0, providerDenylist: ["circle"], deniedAssets: ["USDT"], minimumObservedReliability: 0.9 };
-    const updated = applyGuardrailProfile(existing, "strict");
-    expect(updated).toMatchObject(existing);
-    expect(guardrailProfile(updated)).toBe("strict");
-    expect(guardrailProfile(applyGuardrailProfile(updated, "verified"))).toBe("verified");
+  it("changes only switches and amounts when a template is chosen", () => {
+    const existing = { maximumEtaMinutes: 60, humanApprovalAboveAmount: 4500, providerDenylist: ["circle"], deniedAssets: ["USDT"], minimumObservedReliability: 0.9 };
+    const updated = applyRuleTemplate(existing, "starter");
+    expect(updated).toMatchObject({ providerDenylist: ["circle"], deniedAssets: ["USDT"], minimumObservedReliability: 0.9 });
+    expect(updated.humanApprovalAboveAmount).toBeUndefined();
+    expect(updated.maximumEtaMinutes).toBeUndefined();
+    expect(matchingTemplate(updated)).toBe("starter");
+    expect(applyRuleTemplate(updated, "strict")).toMatchObject({ requireLiveQuote: true, humanApprovalAboveAmount: 1000, providerDenylist: ["circle"] });
   });
-  it("keeps the default path short and asks custom questions only when chosen", () => {
-    const short = policySteps("verified", false, false);
-    expect(short).toEqual(["name", "checks", "evidence", "approval", "limits", "scope", "review"]);
-    const custom = policySteps("custom", true, true, true);
-    expect(custom).not.toContain("name");
-    expect(custom).toContain("requireLiveQuote");
-    expect(custom).toContain("cost");
-    expect(custom).toContain("providerDenylist");
-    expect(custom.at(-1)).toBe("review");
+  it("does not call edited rules a template", () => {
+    expect(matchingTemplate({ ...applyRuleTemplate({}, "approver"), humanApprovalAboveAmount: 4500 })).toBeNull();
+    expect(matchingTemplate({})).toBeNull();
   });
-  it("reopens zero-cost limits and saved allowlists on their custom paths", () => {
-    expect(hasPolicyLimits({ maximumKnownCostBps: 0 })).toBe(true);
-    expect(hasPolicyLimits({})).toBe(false);
-    expect(hasPolicyScope({ providerDenylist: ["wise"] })).toBe(true);
-    expect(hasPolicyScope({ allowedAssets: [] })).toBe(false);
+  it("describes rules in plain sentences", () => {
+    const sentences = ruleSentences({ humanApprovalAboveAmount: 10000, requireExactRouteEvidence: true, maximumEvidenceAgeHours: 168, maximumKnownCostBps: 50, maximumEtaMinutes: 90, providerDenylist: ["wise"], allowAggregators: true },
+      (slug) => slug === "wise" ? "Wise" : slug);
+    expect(sentences).toEqual([
+      "Payments above 10,000 need a teammate's approval",
+      "Only routes Railor has verified",
+      "Route information must be newer than 7 days",
+      "Fees can't be more than 0.5%",
+      "Delivery can't take longer than 90 minutes",
+      "Never these providers: Wise",
+    ]);
+    expect(ruleSentences({})).toEqual([]);
   });
-  it("clears only the choices the user explicitly removes", () => {
-    const existing = { providerAllowlist: ["wise"], providerDenylist: ["circle"], deniedAssets: ["USDT"], maximumEvidenceAgeHours: 168 };
-    expect(clearRules(existing, SCOPE_RULES)).toEqual({ deniedAssets: ["USDT"], maximumEvidenceAgeHours: 168 });
-    expect(existing.providerDenylist).toEqual(["circle"]);
+  it("formats limits in the largest whole unit", () => {
+    expect([formatHours(24), formatHours(36), formatMinutes(15), formatMinutes(60), formatMinutes(2880), formatBps(0), formatBps(25)])
+      .toEqual(["1 day", "36 hours", "15 minutes", "1 hour", "2 days", "0%", "0.25%"]);
   });
   it("validates advanced JSON against the same rule types as saving", () => {
     for (const input of ['[]', '{"requireLiveQuote":"yes"}', '{"maximumKnownCostBps":-5}', '{"maximumEvidenceAgeHours":1.5}', '{"maximumEtaMinutes":0}', '{"madeUpRule":true}', '{']) {

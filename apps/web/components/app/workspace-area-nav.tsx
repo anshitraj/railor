@@ -4,11 +4,11 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { matchesPath, workspaceArea, type WorkspaceArea } from "../../lib/workspace-navigation";
 
-/** The tabs inside each workspace area: everything that lives there, one tap away. */
-const AREAS: Partial<Record<WorkspaceArea, Array<[label: string, href: string]>>> = {
+/** The tabs inside each workspace area: everything that lives there, one tap away. A tab can also cover other paths. */
+const AREAS: Partial<Record<WorkspaceArea, Array<[label: string, href: string, also?: string[]]>>> = {
   Transfer: [["Compare & send", "/app/prices"], ["Get paid · invoices", "/app/freelancer"]],
   Routes: [["Find a route", "/app/search"], ["Providers", "/app/providers"], ["Compare providers", "/app/compare"], ["Route map", "/app/map"]],
-  Company: [["Payment audit", "/app/audit"], ["Payroll pricing", "/app/payroll"], ["Company rules", "/app/policies"], ["Rule checks", "/app/decisions"], ["Team reviews", "/app/approvals"]],
+  Company: [["Payment audit", "/app/audit"], ["Payroll pricing", "/app/payroll"], ["Rules & approvals", "/app/policies", ["/app/approvals", "/app/decisions"]]],
   Activity: [["Payments", "/app/payments"], ["Changes", "/app/changes"], ["Monitoring", "/app/monitoring"], ["Evidence", "/app/evidence"]],
   Developers: [["API keys", "/app/developers"], ["Usage", "/app/developers/usage"], ["Connect via AI", "/app/developers/ai"], ["Connectors", "/app/connectors"]],
 };
@@ -19,7 +19,7 @@ export function WorkspaceAreaNav() {
   const tabs = AREAS[area];
   const nav = useRef<HTMLElement>(null);
   // The most specific tab wins (e.g. /app/settings/connections over /app/settings).
-  const active = tabs?.filter(([, href]) => matchesPath(pathname, href)).sort((a, b) => b[1].length - a[1].length)[0]?.[1];
+  const active = tabs?.filter(([, href, also = []]) => [href, ...also].some((path) => matchesPath(pathname, path))).sort((a, b) => b[1].length - a[1].length)[0]?.[1];
   useEffect(() => {
     const list = nav.current;
     const current = list?.querySelector('[aria-current="page"]');
