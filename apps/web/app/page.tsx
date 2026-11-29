@@ -8,7 +8,7 @@ import { ProviderMarquee } from "../components/marketing/home/provider-marquee";
 import { HowItWorks } from "../components/marketing/home/how-it-works";
 import { ProvidersSection } from "../components/marketing/home/providers";
 import { RouteMapSection } from "../components/marketing/home/route-map";
-import { AudiencesSection, DevelopersSection, FaqSection, FinalCta, TrustSection } from "../components/marketing/home/sections";
+import { AudiencesSection, DevelopersSection, FaqSection, FinalCta } from "../components/marketing/home/sections";
 import { WhyRailor } from "../components/marketing/home/why-railor";
 import { OnePlaceSection } from "../components/marketing/home/one-place";
 import { MathsSection } from "../components/marketing/home/maths-section";
@@ -89,7 +89,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <AudiencesSection />
         <TestimonialsSection />
         <DevelopersSection />
-        <TrustSection />
         <FaqSection />
         <GuidesSection />
         <FinalCta />

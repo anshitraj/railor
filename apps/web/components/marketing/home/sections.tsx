@@ -4,7 +4,6 @@ import { BandVideo } from "../motion/band-video";
 import { ArrowRight, Bot, Check, Code2, Package } from "lucide-react";
 import { DeveloperDemo } from "./developer-demo";
 import { MobileCardSlider } from "./mobile-card-slider";
-import { TrustBases } from "./trust-basis";
 import styles from "./home.module.css";
 
 const AUDIENCES = [
@@ -89,26 +88,6 @@ export function DevelopersSection() {
           <div className={styles.devCode}>
             <DeveloperDemo />
           </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export function TrustSection() {
-  return (
-    <section className={styles.section} aria-labelledby="trust-title">
-      <div className={styles.container}>
-        <div className={styles.trust}>
-          <div>
-            <p className={styles.eyebrow}>Every number, explained</p>
-            <h2 id="trust-title" className={styles.title}>No mystery prices.</h2>
-            <p className={styles.lead}>Each price carries a label that says where it came from and how fresh it is. If Railor can’t confirm something, it says so instead of guessing.</p>
-            <div style={{ marginTop: 28 }}>
-              <Link href="/company/trust" className={styles.textLink}>How Railor checks prices<ArrowRight size={16} aria-hidden /></Link>
-            </div>
-          </div>
-          <TrustBases />
         </div>
       </div>
     </section>
