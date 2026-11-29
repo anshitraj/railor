@@ -41,8 +41,23 @@ export function coverageCounts(inputs: readonly Pick<ProviderInput, "isDemo" | "
 const TTL_MS = 10 * 60_000;
 let cached: { at: number; value: SiteStats } | null = null;
 
+let refreshing: Promise<SiteStats> | null = null;
+
+/**
+ * Fresh for ten minutes. After that the last figures are served at once while one
+ * refresh runs behind them, so a visitor never waits on the database count.
+ */
 export async function siteStats(now = Date.now()): Promise<SiteStats> {
   if (cached && now - cached.at < TTL_MS) return cached.value;
+  if (cached) {
+    refreshing ??= computeSiteStats(now).finally(() => { refreshing = null; });
+    refreshing.catch(() => undefined);
+    return cached.value;
+  }
+  return (refreshing ??= computeSiteStats(now).finally(() => { refreshing = null; }));
+}
+
+async function computeSiteStats(now: number): Promise<SiteStats> {
   const providers = remittanceProviderCatalog().length;
   const [coverage, prices] = await Promise.all([
     loadProviderInputs().then(coverageCounts).catch(() => null),

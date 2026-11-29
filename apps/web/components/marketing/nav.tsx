@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   Activity,
@@ -18,7 +18,6 @@ import {
   Map as MapIcon,
   Menu,
   Package,
-  Search,
   ShieldCheck,
   Terminal,
   X,
@@ -61,12 +60,6 @@ const LINKS: NavLink[] = [
   },
 ];
 
-/** Where a search from the public site goes: sign in first, then the question opens in the workspace. */
-export function searchSignInHref(query: string) {
-  const q = query.trim();
-  return q ? `/login?intent=start&q=${encodeURIComponent(q)}` : "/login?intent=start";
-}
-
 /** The featured card in the Developers menu. */
 function DevelopersFeature({ signedIn, onPick }: { signedIn: boolean; onPick: () => void }) {
   return (
@@ -95,7 +88,6 @@ export function MarketingNav({
   const [hover, setHover] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const header = useRef<HTMLElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
@@ -116,9 +108,9 @@ export function MarketingNav({
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  // The mobile sheet and search overlay own the screen while open (lock both html & body to prevent double scrollbars).
+  // The mobile sheet owns the screen while open (lock both html & body to prevent double scrollbars).
   useEffect(() => {
-    if (!mobileOpen && !searchOpen) return;
+    if (!mobileOpen) return;
     const prevBody = document.body.style.overflow;
     const prevHtml = document.documentElement.style.overflow;
     document.body.style.overflow = "hidden";
@@ -127,7 +119,7 @@ export function MarketingNav({
       document.body.style.overflow = prevBody;
       document.documentElement.style.overflow = prevHtml;
     };
-  }, [mobileOpen, searchOpen]);
+  }, [mobileOpen]);
 
   const openMenu = (label: string) => { window.clearTimeout(closeTimer.current); setOpen(label); };
   const closeSoon = () => { window.clearTimeout(closeTimer.current); closeTimer.current = window.setTimeout(() => setOpen(null), 120); };
@@ -205,9 +197,6 @@ export function MarketingNav({
         </ul>
 
         <div className={styles.actions}>
-          <button type="button" className={styles.iconButton} aria-label="Search Railor" onClick={() => setSearchOpen(true)}>
-            <Search size={18} aria-hidden />
-          </button>
           {signedIn ? (
             <Link href="/app" className={`${styles.cta} press`} aria-label="Open dashboard"><LayoutDashboard size={15} aria-hidden /><span className={styles.ctaLong}>Open dashboard</span><span className={styles.ctaShort}>Dashboard</span></Link>
           ) : (
@@ -234,16 +223,6 @@ export function MarketingNav({
       <div id="mobile-menu" className={styles.sheet} data-open={mobileOpen || undefined} inert={!mobileOpen}>
         <div className={styles.sheetInner}>
           <ul className={styles.sheetLinks}>
-            <li>
-              <button
-                type="button"
-                className={styles.sheetSearch}
-                onClick={() => { setMobileOpen(false); setSearchOpen(true); }}
-              >
-                <span className="inline-flex items-center gap-2"><Search size={17} aria-hidden />Search Railor</span>
-                <ArrowRight size={18} aria-hidden />
-              </button>
-            </li>
             {LINKS.filter((link): link is { label: string; href: string } => "href" in link).map((link) => (
               <li key={link.href}><Link href={link.href} onClick={() => setMobileOpen(false)}>{link.label}<ArrowRight size={18} aria-hidden /></Link></li>
             ))}
@@ -274,65 +253,6 @@ export function MarketingNav({
         </div>
       </div>
 
-      <NavSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
     </header>
-  );
-}
-
-const SEARCH_EXAMPLES = ["USD to INR for a freelancer", "Stablecoin payouts to Nigeria", "Business account in the UAE"];
-
-/** Search is a signed-in feature: a public search sends the question to sign-in and opens it in the workspace. */
-function NavSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const router = useRouter();
-  const [value, setValue] = useState("");
-  const [hint, setHint] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    setHint(false);
-    const frame = window.requestAnimationFrame(() => input.current?.focus());
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => { window.cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); };
-  }, [open, onClose]);
-
-  if (!open) return null;
-  const go = (query: string) => {
-    if (!query.trim()) { setHint(true); input.current?.focus(); return; }
-    onClose();
-    router.push(searchSignInHref(query));
-  };
-
-  return (
-    <div className={styles.searchLayer}>
-      <button type="button" className={styles.searchBackdrop} aria-label="Close search" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={styles.searchPanel}>
-        <p id={titleId} className="sr-only">Search Railor</p>
-        <form onSubmit={(event) => { event.preventDefault(); go(value); }} className={styles.searchForm}>
-          <Search size={18} aria-hidden />
-          <input
-            ref={input}
-            value={value}
-            onChange={(event) => { setValue(event.target.value); setHint(false); }}
-            placeholder="Search providers, countries or routes"
-            aria-label="Search providers, countries or routes"
-            aria-describedby={`${titleId}-note`}
-          />
-          <button type="submit" className={`${styles.searchGo} press`}>Search</button>
-        </form>
-        <div className={styles.searchBody}>
-          {hint ? <p role="status" className={styles.searchHint}>Type what you are looking for, or pick an example.</p> : null}
-          <p className={styles.searchLabel}>Try</p>
-          <div className={styles.searchExamples}>
-            {SEARCH_EXAMPLES.map((example) => (
-              <button key={example} type="button" className="press" onClick={() => go(example)}>{example}</button>
-            ))}
-          </div>
-          <p id={`${titleId}-note`} className={styles.searchNote}>Search results open in your free Railor account after you sign in.</p>
-        </div>
-      </div>
-    </div>
   );
 }

@@ -17,6 +17,7 @@ import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
 import { priceCollectedLabel, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity } from "../../lib/price-display";
+import { feeGaugePosition, feeLevel, feeMoney, feePercent, type FeeLevel } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 
@@ -169,6 +170,7 @@ export function PriceProviderBrowser(props: Props) {
             const difference = quote ? benchmarkPayoutDifference(quote.recipientAmount, amount, props.reference?.rate, to) : null;
             const cost = quote ? benchmarkCost(quote, amount, props.reference?.rate, to) : null;
             const status = quote ? priceStatus(quote) : null;
+            const fee = quote ? feeLevel(quote.feeAmount, quote.feeCurrency, from, amount) : null;
             const source = quote ? pricingSourceLabel(quote) : candidate?.pricingStatus?.label ?? "Check provider";
             const key = quote ? priceRowKey(quote) : providerSlug;
             const offer = offerFor(providerSlug);
@@ -220,7 +222,8 @@ export function PriceProviderBrowser(props: Props) {
                     <span className={styles.cardTerms}>
                       <span className={styles.cardTermLine}>
                         <span className={styles.metricLabel}>Fee</span>
-                        <strong>{quote?.feeAmount != null ? <><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</> : candidate?.feeHighlight ?? "Check fee"}</strong>
+                        <strong data-fee={fee?.level}>{quote?.feeAmount != null ? <><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</> : candidate?.feeHighlight ?? "Check fee"}</strong>
+                        {fee && <span className={styles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the amount sent`}>{fee.bps} bps</span>}
                       </span>
                       {quote?.rate != null && (
                         <span className={styles.cardTermRate}>
@@ -252,7 +255,9 @@ export function PriceProviderBrowser(props: Props) {
                     <span className={styles.rowSource}><i data-basis={quote?.basis ?? "unavailable"} aria-hidden />{source}</span>
                     {quote && <><span className={styles.metaDot} aria-hidden>·</span><span className={styles.rowCollected}>{priceCollectedLabel(quote)}</span></>}
                   </span>
-                  {status ? <span className={styles.statusChip} data-status={status.kind} title={status.reason}>{status.label}</span> : <span className={styles.statusChip} data-status="confirm">Confirm at provider</span>}
+                  {status && fee && quote?.feeAmount != null && status.kind === "confirm"
+                    ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)})</span>
+                    : status ? <span className={styles.statusChip} data-status={status.kind} title={status.reason}>{status.label}</span> : <span className={styles.statusChip} data-status="confirm">Confirm at provider</span>}
                 </span>
               </button>
             </li>;
@@ -413,6 +418,17 @@ function signedPercent(bps: number) {
   return `${sign}${(Math.abs(bps) / 100).toFixed(2)}%`;
 }
 
+/** A compass-style bar: green for a low fee, yellow for a moderate one, red for a high one, with a pin where this fee lands. */
+function FeeGauge({ fee, money }: { fee: FeeLevel; money: string }) {
+  return (
+    <div className={styles.feeGauge} data-fee={fee.level} role="img" aria-label={`${fee.label}: ${money}, ${fee.bps} basis points of the amount sent`}>
+      <div className={styles.feeGaugeHead}><strong>{fee.label}</strong><span>{money} · {fee.bps} bps ({feePercent(fee.share)})</span></div>
+      <div className={styles.feeGaugeTrack}><span className={styles.feeGaugePin} style={{ left: `${feeGaugePosition(fee.bps)}%` }} /></div>
+      <div className={styles.feeGaugeScale} aria-hidden="true"><span>Low</span><span>Moderate</span><span>High</span></div>
+    </div>
+  );
+}
+
 function QuoteFacts({ items }: { items: Array<[string, ReactNode]> }) {
   return <dl className={styles.factList}>{items.map(([label, value]) => (
     <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
@@ -453,6 +469,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
   const deliveryLabel = row.delivery ?? payment?.delivery?.label ?? facts?.delivery?.label;
   const cost = benchmarkCost(row, amount, reference?.rate, to);
   const difference = benchmarkPayoutDifference(row.recipientAmount, amount, reference?.rate, to);
+  const sendFee = feeLevel(row.feeAmount, row.feeCurrency, from, amount);
   const percent = difference.kind === "cost" ? `${(Math.abs(difference.bps) / 100).toFixed(2)}%` : null;
   const receiveLabel = row.partial || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
   const sourceLabel = pricingSourceLabel(row);
@@ -540,9 +557,11 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
                 <QuoteFacts items={[
                   ["You send", <><RollingNumber value={amount} /> {from}</>],
                   ["Known provider fee", row.feeAmount === null ? (row.feeBreakdown ? "See Notes" : "Confirm at checkout") : <><RollingNumber value={row.feeAmount} /> {row.feeCurrency ?? ""}</>],
+                  ...(sendFee ? [["Fee as share of amount", <span key="share" className={styles.feeShare} data-fee={sendFee.level}>{sendFee.bps} bps ({feePercent(sendFee.share)})</span>] as [string, ReactNode]] : []),
                   ["Exchange rate used", row.rate === null ? "Not supplied" : <>1 {from} = <RollingRate value={row.rate} /> {to}</>],
                   [receiveLabel, row.recipientAmount === null ? "Unavailable" : <><RollingNumber value={row.recipientAmount} /> {to}</>],
                 ]} />
+                {sendFee && row.feeAmount !== null && <FeeGauge fee={sendFee} money={feeMoney(row.feeAmount, from)} />}
               </section>
               <section>
                 <h3><span><Banknote size={16} aria-hidden /></span>Benchmark vs. mid-market</h3>

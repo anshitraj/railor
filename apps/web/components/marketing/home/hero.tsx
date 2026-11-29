@@ -39,10 +39,10 @@ export function HomeHero({
   return (
     <section className={styles.hero} aria-labelledby="home-title" data-home-hero>
       <div className={styles.stage}>
-        <div className={styles.film}>
+        <div className={styles.film} data-settle>
           <HeroVideo />
           <div className={styles.content}>
-            <div className={styles.copy}>
+            <div className={styles.copy} data-settle>
               <Link href="/providers" className={`${styles.badge} press`}>
                 <span className={styles.logoStack} aria-hidden="true">
                   {BADGE_LOGOS.map(([slug, name]) => (
@@ -89,7 +89,7 @@ export function HomeHero({
               )}
             </div>
 
-            <div id="calculator" className={styles.calcStage}>
+            <div id="calculator" className={styles.calcStage} data-settle>
               {calculator}
             </div>
           </div>

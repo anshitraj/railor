@@ -24,6 +24,15 @@ const config: NextConfig = {
   // Railor never uses next/image (logos are served by /api/logos), so the
   // image-optimization endpoint is pure attack surface: keep it off.
   images: { unoptimized: true },
+  // Photos, posters and the hero film never change under the same name: let browsers and the CDN
+  // keep them instead of revalidating (Next's default for /public is max-age=0) on every visit.
+  async headers() {
+    const longLived = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
+    return [
+      { source: "/video/:path*", headers: longLived },
+      { source: "/images/:path*", headers: longLived },
+    ];
+  },
   async redirects() {
     return [
       { source: "/privacy", destination: "/legal/privacy", permanent: true },

@@ -1,6 +1,14 @@
 /* Full-bleed cinema hero with split headline + translucent frosted-glass calculator and sticky settle into a rounded cinema card on desktop. */
+
+/* Each [data-settle] element is given its own --settle while scrolling. Not inheriting means the
+   calculator and copy inside them are not re-styled on every scroll tick. */
+@property --settle {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 .hero {
-  --settle: 0;
   position: relative;
   isolation: isolate;
   min-height: 100svh;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { BellPlus, BellRing, Loader2, Lock, X } from "lucide-react";
 import { removePriceAlert, setPriceAlert } from "../../app/app/prices/actions";
@@ -8,6 +9,7 @@ import type { SavedPair } from "../../lib/saved-pairs";
 import type { RateAlertSummary } from "../../lib/rate-alerts";
 import { ALERT_FREQUENCIES, FREQUENCY_LABEL, FREQUENCY_PLAN, PLAN_PRICES, allowedFrequencies, type AlertFrequency, type Plan } from "../../lib/plans";
 import { PRICE_CHANGE_PCT } from "../../lib/rate-alert-rules";
+import { RailorBrand } from "../brand";
 import { toast } from "../toast";
 import styles from "./rate-alert.module.css";
 
@@ -15,8 +17,8 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 const LINE: Record<AlertFrequency, string> = { daily: "Every morning", weekly: "Once a week", smart: `When it moves ${PRICE_CHANGE_PCT}%+` };
 
 /**
- * Email me updates for this pair: three click-only choices (daily, weekly,
- * smart) and a way to unsubscribe. A pair that isn't saved yet is saved first
+ * Email me updates for this pair: a glass dialog with click-only choices (daily,
+ * weekly) and a way to unsubscribe. A pair that isn't saved yet is saved first
  * (ensurePair). Choices the plan doesn't include are shown locked.
  */
 export function RateAlertButton({ pair, ensurePair, onChange, compact = false, disabled = false, plan }: {
@@ -31,19 +33,17 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const root = useRef<HTMLDivElement>(null);
-  const menuId = useId();
+  const first = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   const alert = pair?.alert;
   const allowed = plan ? allowedFrequencies(plan) : [...ALERT_FREQUENCIES];
 
   useEffect(() => {
     if (!open) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
     document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+    const frame = requestAnimationFrame(() => first.current?.focus());
+    return () => { document.removeEventListener("keydown", close); cancelAnimationFrame(frame); };
   }, [open]);
 
   const choose = (frequency: AlertFrequency) => start(async () => {
@@ -66,39 +66,49 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
   });
 
   const label = alert ? `${FREQUENCY_LABEL[alert.frequency]} updates` : compact ? "Updates" : "Email me updates";
+  // Daily and weekly are the choice on offer; "smart" only shows for a pair that already has it, so it can be seen and changed.
+  const offered = ALERT_FREQUENCIES.filter((frequency) => frequency !== "smart" || alert?.frequency === "smart");
   return (
-    <div ref={root} className={styles.root}>
+    <div className={styles.root}>
       <button type="button" className={`${styles.trigger} press`} data-on={alert ? "" : undefined} data-compact={compact || undefined}
-        disabled={disabled || pending} aria-expanded={open} aria-controls={menuId} onClick={() => setOpen((value) => !value)}>
+        disabled={disabled || pending} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
         {pending ? <Loader2 size={14} className={styles.spin} aria-hidden /> : alert ? <BellRing size={14} aria-hidden /> : <BellPlus size={14} aria-hidden />}
         {label}
       </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.div id={menuId} role="group" aria-label="Rate updates" className={styles.menu}
-            initial={reduce ? false : { opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }} transition={{ duration: 0.18, ease: EASE }}>
-            <p className={styles.title}>{alert ? "How often should we email you?" : "Email me updates"}</p>
-            <p className={styles.hint}>The cheapest providers for this transfer, with a chart of the rate. Sent to your account email.</p>
-            <div className={styles.choices}>
-              {ALERT_FREQUENCIES.map((frequency) => {
-                const locked = !allowed.includes(frequency);
-                const needs = FREQUENCY_PLAN[frequency];
-                return (
-                  <button key={frequency} type="button" className={`${styles.choice} press`} aria-pressed={alert?.frequency === frequency} disabled={pending || locked}
-                    title={locked && needs ? `${FREQUENCY_LABEL[frequency]} updates are on ${PLAN_PRICES[needs].name} and above` : undefined} onClick={() => choose(frequency)}>
-                    <strong>{FREQUENCY_LABEL[frequency]}{locked ? <Lock size={11} aria-hidden /> : null}</strong>
-                    <small>{LINE[frequency]}</small>
-                  </button>
-                );
-              })}
-            </div>
-            {alert ? (
-              <button type="button" className={styles.remove} disabled={pending} onClick={remove}><X size={13} aria-hidden />Unsubscribe</button>
-            ) : null}
-            {pending ? <p className={styles.status} role="status">Setting it up…</p> : null}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      {createPortal(
+        <AnimatePresence>
+          {open ? (
+            <motion.div key="layer" className={styles.layer} initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} transition={{ duration: 0.18 }}>
+              <button type="button" className={styles.backdrop} aria-label="Close" tabIndex={-1} onClick={() => setOpen(false)} />
+              <motion.div role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={`${titleId}-hint`} className={styles.dialog}
+                initial={reduce ? false : { opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.12 } }} transition={{ duration: 0.22, ease: EASE }}>
+                <button type="button" className={styles.close} aria-label="Close" onClick={() => setOpen(false)}><X size={16} aria-hidden /></button>
+                <div className={styles.brand}><RailorBrand size={30} /></div>
+                <p id={titleId} className={styles.title}>{alert ? "How often should we email you?" : "Get Railor updates by email"}</p>
+                <p id={`${titleId}-hint`} className={styles.hint}>The cheapest providers for this transfer, with a chart of the rate. Sent to your account email.</p>
+                <div className={styles.choices} data-count={offered.length}>
+                  {offered.map((frequency, index) => {
+                    const locked = !allowed.includes(frequency);
+                    const needs = FREQUENCY_PLAN[frequency];
+                    return (
+                      <button key={frequency} ref={index === 0 ? first : undefined} type="button" className={`${styles.choice} press`} aria-pressed={alert?.frequency === frequency} disabled={pending || locked}
+                        title={locked && needs ? `${FREQUENCY_LABEL[frequency]} updates are on ${PLAN_PRICES[needs].name} and above` : undefined} onClick={() => choose(frequency)}>
+                        <strong>{FREQUENCY_LABEL[frequency]}{locked ? <Lock size={12} aria-hidden /> : null}</strong>
+                        <small>{LINE[frequency]}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                {alert ? (
+                  <button type="button" className={styles.remove} disabled={pending} onClick={remove}><X size={13} aria-hidden />Unsubscribe</button>
+                ) : null}
+                {pending ? <p className={styles.status} role="status">Setting it up…</p> : null}
+              </motion.div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        document.body,
+      )}
     </div>
   );
 }

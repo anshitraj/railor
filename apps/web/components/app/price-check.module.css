@@ -561,3 +561,29 @@
 .docText { margin: 3px 0 0; color: var(--color-ink-soft); font-size: 12.5px; line-height: 1.5; text-wrap: pretty; }
 .docNote { display: block; margin-top: 10px; color: var(--color-muted); font-size: 12.5px; line-height: 1.5; }
 @media (max-width: 420px) { .docRow { grid-template-columns: minmax(0, 1fr); } }
+
+/* Fee level: green is a low fee, amber moderate, red high (see lib/fee-level.ts). */
+.cardTermLine > strong[data-fee="low"], .feeBps[data-fee="low"], .feeShare[data-fee="low"] { color: var(--color-ok); }
+.cardTermLine > strong[data-fee="moderate"], .feeBps[data-fee="moderate"], .feeShare[data-fee="moderate"] { color: #9a6a0a; }
+.cardTermLine > strong[data-fee="high"], .feeBps[data-fee="high"], .feeShare[data-fee="high"] { color: var(--color-bad); }
+.feeShare { font-weight: 700; }
+.feeBps { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--color-canvas); box-shadow: inset 0 0 0 1px currentColor; white-space: nowrap; }
+.feeChip { display: inline-flex; width: fit-content; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.feeChip[data-fee="low"] { background: var(--color-ok-bg); color: var(--color-ok); }
+.feeChip[data-fee="moderate"] { background: #fff1d6; color: #7a4f0e; }
+.feeChip[data-fee="high"] { background: var(--color-bad-bg); color: var(--color-bad); }
+@media (max-width: 420px) { .feeChip { padding: 2px 7px; font-size: 10px; } }
+
+.feeGauge { display: grid; gap: 7px; margin-top: 12px; padding: 12px 12px 10px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-canvas); font-variant-numeric: tabular-nums; }
+.feeGaugeHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; font-size: 12.5px; }
+.feeGaugeHead strong { font-weight: 700; }
+.feeGaugeHead span { color: var(--color-ink-soft); font-size: 12px; }
+.feeGauge[data-fee="low"] .feeGaugeHead strong { color: var(--color-ok); }
+.feeGauge[data-fee="moderate"] .feeGaugeHead strong { color: #9a6a0a; }
+.feeGauge[data-fee="high"] .feeGaugeHead strong { color: var(--color-bad); }
+.feeGaugeTrack { position: relative; height: 10px; margin-inline: 7px; border-radius: 999px; background: linear-gradient(90deg, #2fb26a 0%, #2fb26a 14%, #f4b92a 26%, #f4b92a 52%, #e5533d 66%, #e5533d 100%); box-shadow: inset 0 0 0 1px rgb(21 19 16 / .06); }
+.feeGaugePin { position: absolute; top: 50%; width: 18px; height: 18px; border: 3px solid var(--color-ink); border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(21 19 16 / .35); transform: translate(-50%, -50%); transition: left .35s cubic-bezier(.2, .7, .2, 1); }
+.feeGaugeScale { display: grid; grid-template-columns: 1fr 2fr 2fr; margin-inline: 7px; color: var(--color-muted); font-size: 10.5px; font-weight: 600; }
+.feeGaugeScale span:nth-child(2) { padding-left: 4px; }
+.feeGaugeScale span:nth-child(3) { text-align: right; }
+@media (prefers-reduced-motion: reduce) { .feeGaugePin { transition: none; } }
