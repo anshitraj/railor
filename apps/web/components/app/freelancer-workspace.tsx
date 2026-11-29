@@ -120,7 +120,7 @@ export function FreelancerWorkspace({ initialInvoices, countries, currencies, co
   function newInvoice() { setSelected(null); setRouting(null); setProvider(""); setError(""); setDraft(fresh()); setView(null); setUploadKey((value) => value + 1); requestAnimationFrame(() => form.current?.scrollIntoView({ block: "start" })); }
   return <div className={styles.workspace}>
     <header className={styles.header}>
-      <div className={styles.intro}><h1>Get paid</h1><p>Add an invoice, see the cheapest way to receive it, and track what reaches your bank.</p><button type="button" disabled={working || !canWrite} className={styles.newInvoice} onClick={newInvoice}><Plus size={15} />New invoice</button></div>
+      <div className={styles.intro}><h1>Receive money</h1><p>Add an invoice, see the cheapest way to receive it, and track what reaches your bank.</p><button type="button" disabled={working || !canWrite} className={styles.newInvoice} onClick={newInvoice}><Plus size={15} />New invoice</button></div>
       {invoices.length ? <div className={styles.stats} aria-label="Invoice overview">
         <div><span className={styles.statIcon}><FileText size={18} /></span><p><strong>{invoices.length}</strong><span>Saved invoices</span><small>In this workspace</small></p></div>
         <div><span className={styles.statIcon}><Users size={18} /></span><p><strong>{clientCount}</strong><span>Invoice clients</span><small>{clientCountries} {clientCountries === 1 ? "country" : "countries"}</small></p></div>

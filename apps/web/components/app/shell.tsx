@@ -73,7 +73,7 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
   ] },
   { title: "Transfer", icon: ArrowLeftRight, items: [
     { href: "/app/prices", label: "Compare & send", icon: ArrowLeftRight },
-    { href: "/app/freelancer", label: "Get paid · invoices", icon: FileText, stage: "beta" },
+    { href: "/app/freelancer", label: "Receive money", icon: FileText, stage: "beta" },
   ] },
   { title: "Routes", icon: Route, items: [
     { href: "/app/search", label: "Find a route", icon: ScanSearch },
@@ -107,6 +107,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Dashboard", items: [
     { href: "/app", label: "Home", icon: LayoutDashboard },
     { href: "/app/prices", label: "Convert currencies", icon: ArrowLeftRight },
+    { href: "/app/freelancer", label: "Receive money", icon: FileText },
     { href: "/app/search", label: "Find my route", icon: Route },
     { href: "/app/compare", label: "Compare providers", icon: GitCompare },
     { href: "/app/saved", label: "Saved routes", icon: Bookmark },

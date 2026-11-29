@@ -4,7 +4,7 @@ import { listInvoices } from "../../../lib/freelancer";
 import { getReferenceOptions } from "../../../lib/reference";
 import { FreelancerWorkspace } from "../../../components/app/freelancer-workspace";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Freelancer · Get paid" };
+export const metadata = { title: "Freelancer · Receive money" };
 const METHODS = new Set(["local_bank", "wire", "card", "transfer_service"]);
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
