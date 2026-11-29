@@ -457,6 +457,16 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       documentsUrl: "https://help.paysend.com/hc/en-us/articles/19780970552861-How-to-verify-my-identity",
       approvalTime: { label: "Moments, up to about 24 hours", detail: "Paysend says automated verification usually takes a few moments, and manual document review can take about 24 hours.", url: "https://help.paysend.com/hc/en-us/articles/6061236616349-How-long-will-it-take-to-review-my-documents" },
     },
+    {
+      for: "sender", profiles: PERSON,
+      scope: "Paysend’s general identity check rules. Accepted IDs depend on your sending country.",
+      documents: [
+        "A valid government-issued photo ID (passport, national ID card or local driving licence) plus a live selfie or short video check in the app.",
+        "Proof of address or source-of-funds documents when raising sending limits, if asked.",
+      ],
+      documentsUrl: "https://help.paysend.com/hc/en-us/articles/19780970552861-How-to-verify-my-identity",
+      approvalTime: { label: "Moments, up to about 24 hours", detail: "Paysend says automated verification usually takes a few moments, and manual document review can take about 24 hours.", url: "https://help.paysend.com/hc/en-us/articles/6061236616349-How-long-will-it-take-to-review-my-documents" },
+    },
   ],
   instarem: [
     {
@@ -3131,6 +3141,470 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       documentsNote: "VFX Financial conducts mandatory KYC/KYB compliance screening covering legal identity, corporate ownership structure, financials and Authorised Persons.",
       documentsUrl: "https://www.vfxfinancial.com",
       approvalTime: { label: "A few days", detail: "VFX Financial says compliance review and account activation typically complete within a few business days.", url: "https://www.vfxfinancial.com" },
+    },
+  ],
+  singx: [
+    {
+      for: "sender", profiles: PERSON, countries: ["SG"],
+      scope: "SingX personal accounts in Singapore.",
+      documents: [
+        "Instant digital verification via Singpass MyInfo — or manual upload of NRIC/FIN/passport and proof of residential address (utility bill or bank statement within 3 months).",
+      ],
+      documentsUrl: "https://www.singx.co/",
+      approvalTime: { label: "Instant via Singpass, up to 1 business day", detail: "SingX says Singapore personal accounts verified via Singpass MyInfo activate almost immediately; manual document checks usually clear within 1 business day.", url: "https://www.singx.co/" },
+    },
+    {
+      for: "sender", profiles: PERSON, countries: ["AU", "HK"],
+      scope: "SingX personal accounts in Australia and Hong Kong.",
+      documents: [
+        "A valid government-issued photo ID (passport, HKID or Australian driver’s licence) plus a selfie verification check.",
+        "Proof of residential address issued within the last 3 months, if asked.",
+      ],
+      documentsUrl: "https://www.singx.co/",
+      approvalTime: { label: "Within 1 business day", detail: "SingX says digital KYC verification typically completes within a few minutes to 1 business day once clear documents are submitted.", url: "https://www.singx.co/" },
+    },
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["SG", "AU", "HK"],
+      scope: "SingX Business accounts in Singapore, Australia and Hong Kong.",
+      documents: [
+        "Company registration details (ACRA BizFile in Singapore, ASIC details in Australia or HK Business Registration Certificate).",
+        "Identity documents for directors, authorised signatories and ultimate beneficial owners.",
+      ],
+      documentsUrl: "https://www.singx.co/",
+      approvalTime: { label: "1–3 business days", detail: "SingX says corporate KYB onboarding typically completes within 1–3 business days after required company and director documents are received.", url: "https://www.singx.co/" },
+    },
+  ],
+  koronapay: [
+    {
+      for: "sender", profiles: PERSON, countries: ["GB", "PL", "CZ", "SE", "NO", "DK", ...EEA],
+      scope: "KoronaPay Europe personal transfers from the UK and EEA.",
+      documents: ["Government-issued photo ID (passport, EU/EEA national ID card or residence permit) plus a selfie check when unlocking higher transfer limits."],
+      documentsUrl: "https://koronapay.com/transfers/europe/en/",
+      approvalTime: { label: "Minutes", detail: "Automated mobile ID verification in the KoronaPay app typically completes within minutes.", url: "https://koronapay.com/transfers/europe/en/" },
+    },
+  ],
+  kambista: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["PE"],
+      scope: "Kambista Peru personal and business accounts (SBS-registered).",
+      documents: ["Individuals: Peruvian DNI, Carné de Extranjería or passport plus a Peruvian bank account in your own name.", "Businesses: RUC registration, Vigencia de Poder and legal representative ID."],
+      documentsUrl: "https://kambista.com/",
+      approvalTime: { label: "Minutes to 1 business day", detail: "Personal accounts verify in minutes; business accounts typically clear within 1 business day.", url: "https://kambista.com/" },
+    },
+  ],
+  brex: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["US"],
+      scope: "Brex US business accounts (C-corps, S-corps, LLCs and LLPs).",
+      documents: ["US EIN confirmation, formation documents, business address and government ID / SSN for beneficial owners (25%+ equity) and control persons."],
+      documentsUrl: "https://www.brex.com/pricing",
+      approvalTime: { label: "Minutes to 2 business days", detail: "Automated underwriting clears eligible US entities quickly; manual KYB reviews typically complete in 1–2 business days.", url: "https://www.brex.com/pricing" },
+    },
+  ],
+  ramp: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["US"],
+      scope: "Ramp US business accounts and Bill Pay.",
+      documents: ["US business registration and EIN, connected US business bank account, and beneficial owner / authorised officer identity verification."],
+      documentsUrl: "https://ramp.com/bill-pay",
+      approvalTime: { label: "1–2 business days", detail: "Most US business applications are reviewed within 1–2 business days.", url: "https://ramp.com/bill-pay" },
+    },
+  ],
+  rho: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["US"],
+      scope: "Rho US business banking and FX wire accounts.",
+      documents: ["US incorporation certificate, EIN letter, ownership structure and government-issued ID for beneficial owners and authorised signers."],
+      documentsUrl: "https://www.rho.co/pricing",
+      approvalTime: { label: "1–3 business days", detail: "Rho reviews US entity KYB documents typically within 1–3 business days.", url: "https://www.rho.co/pricing" },
+    },
+  ],
+  corpay: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Corpay Cross-Border corporate FX accounts.",
+      documents: ["Certificate of incorporation, ownership chart, director/UBO identity and address verification, and expected cross-border FX volume details."],
+      documentsUrl: "https://www.corpay.com/cross-border",
+      approvalTime: null,
+    },
+  ],
+  convera: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Convera corporate B2B cross-border accounts.",
+      documents: ["Company registration and tax filings, beneficial ownership disclosure, authorised trader IDs and proof of business bank account."],
+      documentsUrl: "https://convera.com/",
+      approvalTime: null,
+    },
+  ],
+  ebury: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Ebury business FX and international payment accounts.",
+      documents: ["Corporate registration documents, ownership structure, director and UBO photo IDs plus proof of address and trading activity."],
+      documentsUrl: "https://ebury.com/",
+      approvalTime: null,
+    },
+  ],
+  ibanfirst: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["GB", "CH", "PL", "RO", "HU", "CZ", "BG", "SE", "NO", "DK", ...EEA],
+      scope: "iBanFirst European and UK business accounts.",
+      documents: ["Company registry extract (e.g. Kbis, Handelsregister or Companies House), articles of association, UBO declaration and director photo IDs."],
+      documentsUrl: "https://www.ibanfirst.com/pricing",
+      approvalTime: null,
+    },
+  ],
+  sunrate: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Sunrate global B2B payment accounts.",
+      documents: ["Certificate of incorporation, business registration, shareholding structure, director/UBO passports and business verification documents."],
+      documentsUrl: "https://www.sunrate.com/",
+      approvalTime: null,
+    },
+  ],
+  starling: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["GB"],
+      scope: "Starling Bank UK personal and business accounts.",
+      documents: ["Individuals: UK residency plus passport, UK driving licence or BRP and a short video selfie.", "Businesses: UK Companies House registration and director/PSC identity checks."],
+      documentsUrl: "https://www.starlingbank.com/send-money-abroad/",
+      approvalTime: { label: "Minutes to 2 business days", detail: "Personal UK accounts often approve within minutes; UK business accounts typically clear within 1–2 business days.", url: "https://www.starlingbank.com/send-money-abroad/" },
+    },
+  ],
+  tide: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["GB"],
+      scope: "Tide UK business accounts.",
+      documents: ["UK Companies House registration (or sole-trader details), valid photo ID (passport or UK driving licence) and live selfie."],
+      documentsUrl: "https://www.tide.co/features/international-payments/",
+      approvalTime: { label: "Minutes to 2 business days", detail: "Most UK SME applications are approved in minutes; complex structures take 1–2 business days.", url: "https://www.tide.co/features/international-payments/" },
+    },
+  ],
+  paysera: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["GB", "CH", ...EEA],
+      scope: "Paysera personal and business accounts.",
+      documents: ["Individuals: valid passport or EU/EEA national ID card and live video/photo verification.", "Businesses: company registry extract, beneficial owner details and authorised representative ID."],
+      documentsUrl: "https://www.paysera.com/v2/en-GB/fees/transfer-fees",
+      approvalTime: { label: "Within 1 business day", detail: "Standard personal identification typically clears within a few hours to 1 business day.", url: "https://www.paysera.com/v2/en-GB/fees/transfer-fees" },
+    },
+  ],
+  enjaz: [
+    {
+      for: "sender", profiles: PERSON, countries: ["SA"],
+      scope: "Enjaz (Bank Albilad) accounts in Saudi Arabia.",
+      documents: ["Valid Saudi National ID or Iqama, Nafath (Absher) digital identity verification and National Address."],
+      documentsUrl: "https://www.bankalbilad.com/en/personal/enjaz/",
+      approvalTime: { label: "Instant via Nafath", detail: "Digital onboarding in the Enjaz app verifies instantly through Saudi Arabia’s Nafath platform.", url: "https://www.bankalbilad.com/en/personal/enjaz/" },
+    },
+  ],
+  "al-fardan-exchange": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["AE"],
+      scope: "Al Fardan Exchange (AlfaPay) UAE accounts.",
+      documents: ["Valid Emirates ID (via UAE PASS or card scan) for UAE residents, or passport for eligible branch transfers."],
+      documentsUrl: "https://alfardanexchange.com/",
+      approvalTime: { label: "Minutes via UAE PASS", detail: "AlfaPay digital verification via Emirates ID / UAE PASS typically completes in minutes.", url: "https://alfardanexchange.com/" },
+    },
+  ],
+  "gme-remit": [
+    {
+      for: "sender", profiles: PERSON, countries: ["KR"],
+      scope: "GME Remittance personal accounts in South Korea.",
+      documents: ["South Korean Resident Registration Card (RRC) or Alien Registration Card (ARC) plus a Korean bank account in your own name (1-won verification)."],
+      documentsUrl: "https://www.gmeremit.com/",
+      approvalTime: { label: "Within 1 business day", detail: "ID and 1-won bank account verification in the GME app usually complete within minutes to 1 business day.", url: "https://www.gmeremit.com/" },
+    },
+  ],
+  bigpay: [
+    {
+      for: "sender", profiles: PERSON, countries: ["MY", "SG"],
+      scope: "BigPay personal accounts in Malaysia and Singapore.",
+      documents: ["Malaysia: MyKad (citizens) or passport with valid Malaysian visa/pass and selfie.", "Singapore: Singpass MyInfo or NRIC/FIN/passport and proof of residential address."],
+      documentsUrl: "https://www.bigpayme.com/",
+      approvalTime: { label: "Minutes to 1 business day", detail: "In-app eKYC verification usually clears within minutes to 1 business day.", url: "https://www.bigpayme.com/" },
+    },
+  ],
+  pesa: [
+    {
+      for: "sender", profiles: PERSON, countries: ["CA", "GB", "US", ...EEA],
+      scope: "Pesa personal accounts in Canada, UK, US and Europe.",
+      documents: ["Valid government-issued photo ID (passport, driver’s licence or national ID) plus a live selfie check.", "Proof of address if requested for higher limits."],
+      documentsUrl: "https://www.pesa.co/",
+      approvalTime: { label: "Minutes", detail: "Automated identity checks in the Pesa app typically complete within minutes.", url: "https://www.pesa.co/" },
+    },
+  ],
+  deel: [
+    {
+      for: "account_holder", profiles: ANYONE,
+      scope: "Deel global companies and contractors.",
+      documents: ["Companies: entity registration details, tax ID and authorised signer verification.", "Contractors: government-issued photo ID, selfie check and local tax form (e.g. W-8BEN / W-9)."],
+      documentsUrl: "https://www.deel.com/pricing/",
+      approvalTime: { label: "Minutes to 2 business days", detail: "Contractor KYC usually clears in minutes; employer KYB reviews typically take 1–2 business days.", url: "https://www.deel.com/pricing/" },
+    },
+  ],
+  extravelmoney: [
+    {
+      for: "sender", profiles: ANYONE, countries: ["IN"],
+      scope: "ExTravelMoney India outward LRS remittances (RBI-regulated partner banks/AD-IIs).",
+      documents: ["Sender’s PAN card, valid Indian passport (or Aadhaar/voter ID), signed FEMA Form A2 / LRS declaration and purpose proof (e.g. university admission letter, relationship proof)."],
+      documentsUrl: "https://www.extravelmoney.com/send-money-abroad/",
+      approvalTime: { label: "Same day to 1 business day", detail: "Partner bank/AD-II KYC checks usually complete within a few hours to 1 business day after document upload.", url: "https://www.extravelmoney.com/send-money-abroad/" },
+    },
+  ],
+  "orient-exchange": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["IN"],
+      scope: "Orient Exchange (RBI AD-II) outward LRS remittances from India.",
+      documents: ["PAN card, valid passport or Aadhaar, signed LRS Form A2 and remittance purpose documents."],
+      documentsUrl: "https://www.orientexchange.in/send-money-abroad",
+      approvalTime: { label: "Same day", detail: "Digital LRS document checks typically complete the same business day.", url: "https://www.orientexchange.in/send-money-abroad" },
+    },
+  ],
+  "thomas-cook-india": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["IN"],
+      scope: "Thomas Cook India (RBI AD-II) Send Money Abroad LRS transfers.",
+      documents: ["PAN card, valid Indian passport or Aadhaar, LRS Form A2 declaration and purpose proof (education invoice, family maintenance or medical document)."],
+      documentsUrl: "https://www.thomascook.in/foreign-exchange/send-money-abroad",
+      approvalTime: { label: "Same day to 1 business day", detail: "Online/video KYC and LRS verification typically complete within 1 business day.", url: "https://www.thomascook.in/foreign-exchange/send-money-abroad" },
+    },
+  ],
+  "unimoni-india": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["IN"],
+      scope: "Unimoni India (RBI AD-II) outward LRS remittances.",
+      documents: ["PAN card, valid passport or Aadhaar, signed LRS Form A2 and supporting purpose document."],
+      documentsUrl: "https://www.unimoni.in/send-money-abroad.php",
+      approvalTime: { label: "Same day to 1 business day", detail: "KYC verification via online portal or branch typically clears within 1 business day.", url: "https://www.unimoni.in/send-money-abroad.php" },
+    },
+  ],
+  "axis-bank": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["IN"],
+      scope: "Axis Bank India outward LRS wire transfers.",
+      documents: ["Existing KYC-verified Axis Bank account linked to PAN, plus digital LRS Form A2 declaration and RBI purpose code."],
+      documentsUrl: "https://www.axisbank.com/retail/forex/outward-remittance",
+      approvalTime: { label: "Instant for existing account holders", detail: "Existing KYC-verified Axis Bank customers submit Form A2 online without repeating KYC.", url: "https://www.axisbank.com/retail/forex/outward-remittance" },
+    },
+  ],
+  "indusind-bank": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["IN"],
+      scope: "IndusInd Bank IndusFastRemit outward LRS remittances from India.",
+      documents: ["PAN card, Aadhaar/passport eKYC, source bank account details and digital LRS Form A2 declaration."],
+      documentsUrl: "https://www.indusind.com/in/en/personal/remittances/indus-fast-remit.html",
+      approvalTime: { label: "Same day to 1 business day", detail: "IndusFastRemit online eKYC typically completes within hours to 1 business day.", url: "https://www.indusind.com/in/en/personal/remittances/indus-fast-remit.html" },
+    },
+  ],
+  flywire: [
+    {
+      for: "sender", profiles: ANYONE,
+      scope: "Flywire international education, healthcare and B2B payments.",
+      documents: ["Payer identity details and institutional student/invoice ID; for Indian LRS senders, PAN card and digital Form A2 declaration."],
+      documentsUrl: "https://www.flywire.com/",
+      approvalTime: { label: "Same day to 2 business days", detail: "Payment verification clears alongside local bank receipt and LRS/compliance review.", url: "https://www.flywire.com/" },
+    },
+  ],
+  "ace-money-transfer": [
+    {
+      for: "sender", profiles: PERSON, countries: ["GB", "CA", "AU", "CH", "SE", "NO", "DK", "PL", ...EEA],
+      scope: "ACE Money Transfer personal accounts in the UK, Europe, Switzerland, Canada and Australia.",
+      documents: ["Valid government-issued photo ID (passport, driving licence, national ID or residence permit) plus a live selfie check.", "Proof of address and source-of-funds documents for higher limits, if asked."],
+      documentsUrl: "https://acemoneytransfer.com/",
+      approvalTime: { label: "Minutes", detail: "Automated biometric ID checks in the ACE app usually verify within minutes.", url: "https://acemoneytransfer.com/" },
+    },
+  ],
+  "lianlian-global": [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "LianLian Global cross-border business and marketplace accounts.",
+      documents: ["Certificate of incorporation, business licence, ownership structure, director/UBO photo IDs and marketplace/store verification."],
+      documentsUrl: "https://www.lianlianglobal.com/",
+      approvalTime: { label: "1–3 business days", detail: "LianLian Global reviews corporate KYB submissions typically within 1–3 business days.", url: "https://www.lianlianglobal.com/" },
+    },
+  ],
+  urpay: [
+    {
+      for: "sender", profiles: PERSON, countries: ["SA"],
+      scope: "urpay (Al Rajhi Bank) digital wallet accounts in Saudi Arabia.",
+      documents: ["Valid Saudi National ID or Iqama verified digitally via Nafath (Absher) and Saudi mobile number."],
+      documentsUrl: "https://urpay.com.sa/",
+      approvalTime: { label: "Instant via Nafath", detail: "Verification completes in seconds via Saudi Arabia’s Nafath identity platform.", url: "https://urpay.com.sa/" },
+    },
+  ],
+  barq: [
+    {
+      for: "sender", profiles: PERSON, countries: ["SA"],
+      scope: "barq SAMA-regulated digital wallet accounts in Saudi Arabia.",
+      documents: ["Valid Saudi National ID or Iqama verified digitally via Nafath and National Address."],
+      documentsUrl: "https://barq.com/",
+      approvalTime: { label: "Instant via Nafath", detail: "In-app Nafath verification activates accounts within minutes.", url: "https://barq.com/" },
+    },
+  ],
+  tiqmo: [
+    {
+      for: "sender", profiles: PERSON, countries: ["SA"],
+      scope: "tiqmo SAMA-regulated digital wallet accounts in Saudi Arabia.",
+      documents: ["Valid Saudi National ID or Iqama verified digitally via Nafath and Saudi mobile number."],
+      documentsUrl: "https://tiqmo.com/",
+      approvalTime: { label: "Instant via Nafath", detail: "Digital onboarding completes in minutes via Nafath.", url: "https://tiqmo.com/" },
+    },
+  ],
+  zendt: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Zendt business cross-border accounts.",
+      documents: ["Company registration documents, tax ID, business address proof and director/UBO identity verification."],
+      documentsUrl: "https://zendt.com/",
+      approvalTime: null,
+    },
+  ],
+  "dodo-payments": [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Dodo Payments Merchant of Record accounts.",
+      documents: ["Business registration / sole-proprietor details, PAN/GST (in India) or local tax ID, bank account proof and founder photo ID."],
+      documentsUrl: "https://dodopayments.com/",
+      approvalTime: { label: "1–3 business days", detail: "Merchant KYB and product review typically completes within 1–3 business days.", url: "https://dodopayments.com/" },
+    },
+  ],
+  // --- Global Stablecoin Cash-Out Crypto Exchanges ---
+  kraken: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["US", "GB", "CA", "AU", "CH", ...EEA],
+      scope: "Kraken Pro personal and institutional accounts.",
+      documents: ["Individuals: government-issued photo ID (passport, driver’s licence or national ID), selfie check and proof of address (and SSN in the US).", "Businesses: incorporation documents, ownership chart, UBO IDs and source-of-funds verification."],
+      documentsUrl: "https://support.kraken.com/articles/360000672203-document-requirements-for-verification",
+      approvalTime: { label: "Minutes (personal) to 5+ days (Pro/business)", detail: "Automated personal verification clears in minutes; institutional/Pro reviews take several business days.", url: "https://support.kraken.com/articles/360000672203-document-requirements-for-verification" },
+    },
+  ],
+  bitvavo: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: [...EEA],
+      scope: "Bitvavo EEA personal and business accounts (DNB/MiCA-regulated).",
+      documents: ["Valid passport, EU/EEA national ID card or residence permit, live selfie and a verification SEPA deposit from a bank account in your own name."],
+      documentsUrl: "https://bitvavo.com/en/fees",
+      approvalTime: { label: "Minutes", detail: "Automated identity and SEPA bank-account verification typically complete within minutes.", url: "https://bitvavo.com/en/fees" },
+    },
+  ],
+  gemini: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["US", "GB", "SG", ...EEA],
+      scope: "Gemini personal and institutional exchange accounts.",
+      documents: ["Government-issued photo ID (driver’s licence, passport or national ID), SSN (US), proof of address and bank-account ownership check."],
+      documentsUrl: "https://www.gemini.com/fees/activetrader-fee-schedule",
+      approvalTime: { label: "Minutes to 2 business days", detail: "Automated US/UK personal verification clears quickly; manual or institutional reviews take 1–3 business days.", url: "https://www.gemini.com/fees/activetrader-fee-schedule" },
+    },
+  ],
+  binance: [
+    {
+      for: "account_holder", profiles: ANYONE,
+      scope: "Binance personal and entity exchange accounts (jurisdiction-dependent).",
+      documents: ["Government-issued photo ID (passport, national ID or driver’s licence), facial liveness check and proof of residential address (utility bill or bank statement)."],
+      documentsUrl: "https://www.binance.com/en/fee/trading",
+      approvalTime: { label: "Minutes to 24 hours", detail: "Standard KYC checks typically complete within minutes to 24 hours.", url: "https://www.binance.com/en/fee/trading" },
+    },
+  ],
+  buda: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CL", "CO", "PE", "AR"],
+      scope: "Buda.com accounts in Chile, Colombia, Peru and Argentina.",
+      documents: ["Local national ID (RUT/Cédula/DNI) plus selfie verification and a local bank account in your own name."],
+      documentsUrl: "https://www.buda.com/comisiones",
+      approvalTime: { label: "Minutes to 1 business day", detail: "Automated local ID verification typically clears within minutes to 1 business day.", url: "https://www.buda.com/comisiones" },
+    },
+  ],
+  luno: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["ZA", "NG", "MY", "ID", "GB", "AU"],
+      scope: "Luno accounts across South Africa, Nigeria, Malaysia, Indonesia, UK and Australia.",
+      documents: ["Government-issued photo ID (national ID, passport or driver’s licence), live selfie and proof of address for higher fiat limits."],
+      documentsUrl: "https://www.luno.com/en/countries",
+      approvalTime: { label: "Minutes to 1 business day", detail: "Automated eKYC verification typically completes in minutes; manual reviews take up to 1 business day.", url: "https://www.luno.com/en/countries" },
+    },
+  ],
+  indodax: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["ID"],
+      scope: "Indodax Indonesian accounts (OJK/Bappebti-regulated).",
+      documents: ["Indonesian e-KTP (citizens) or KITAS/KITAP + passport (foreign residents), live selfie and local Indonesian bank account in your own name."],
+      documentsUrl: "https://indodax.com/fees",
+      approvalTime: { label: "Minutes to 24 hours", detail: "Indodax e-KTP verification typically completes within minutes to 24 hours.", url: "https://indodax.com/fees" },
+    },
+  ],
+  bitkub: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["TH"],
+      scope: "Bitkub Thai exchange accounts (Thai SEC-licensed).",
+      documents: ["Thai National ID (citizens via NDID/Dipchip) or passport + work permit/visa (foreign residents), selfie and linked Thai bank account."],
+      documentsUrl: "https://www.bitkub.com/fee/cryptocurrency",
+      approvalTime: { label: "Minutes (NDID) to 1–3 business days", detail: "Thai citizens using NDID verify in minutes; manual/foreign-resident reviews take 1–3 business days.", url: "https://www.bitkub.com/fee/cryptocurrency" },
+    },
+  ],
+  "independent-reserve": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AU", "SG", "NZ"],
+      scope: "Independent Reserve accounts in Australia, Singapore (MAS-licensed) and New Zealand.",
+      documents: ["Singapore: Singpass MyInfo or NRIC/FIN/passport + proof of address.", "Australia/NZ: passport or driver’s licence + proof of address; companies submit ASIC/ACRA and UBO details."],
+      documentsUrl: "https://www.independentreserve.com/fees",
+      approvalTime: { label: "Minutes to 1 business day", detail: "Automated electronic checks (Singpass/Australia ID) clear within minutes; manual reviews take 1 business day.", url: "https://www.independentreserve.com/fees" },
+    },
+  ],
+  "btc-markets": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AU"],
+      scope: "BTC Markets Australian accounts (AUSTRAC-registered).",
+      documents: ["Australian driver’s licence, passport or Medicare card for electronic ID check; SMSF/company accounts submit trust deed or ASIC extract."],
+      documentsUrl: "https://www.btcmarkets.net/fees",
+      approvalTime: { label: "Minutes to 1 business day", detail: "Automated personal ID verification usually clears in minutes.", url: "https://www.btcmarkets.net/fees" },
+    },
+  ],
+  coinjar: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AU", "GB", "US", "IE"],
+      scope: "CoinJar Exchange accounts in Australia, UK, US and Ireland.",
+      documents: ["Valid passport or national driver’s licence plus live selfie verification and proof of address if requested."],
+      documentsUrl: "https://support.coinjar.com/hc/en-us/articles/202964015-CoinJar-Exchange-Fees",
+      approvalTime: { label: "Minutes", detail: "Automated identity checks in CoinJar typically complete within minutes.", url: "https://support.coinjar.com/hc/en-us/articles/202964015-CoinJar-Exchange-Fees" },
+    },
+  ],
+  upbit: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["KR"],
+      scope: "Upbit Korea KRW market accounts.",
+      documents: ["South Korean Resident Registration Card (RRC) or driver’s licence (foreign ARC for eligible residents), Korean mobile verification and linked Kbank real-name account."],
+      documentsUrl: "https://upbit.com/service_center/guide",
+      approvalTime: { label: "Minutes", detail: "Real-name Kbank and Korean ID verification complete digitally within minutes.", url: "https://upbit.com/service_center/guide" },
+    },
+  ],
+  bithumb: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["KR"],
+      scope: "Bithumb Korea KRW market accounts.",
+      documents: ["South Korean Resident Registration Card, driver’s licence or eligible ARC, Korean mobile PASS verification and linked KB Kookmin real-name account."],
+      documentsUrl: "https://www.bithumb.com/react/info/fee-info",
+      approvalTime: { label: "Minutes", detail: "Mobile ID and real-name bank account linking complete within minutes.", url: "https://www.bithumb.com/react/info/fee-info" },
+    },
+  ],
+  coinone: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["KR"],
+      scope: "Coinone Korea KRW market accounts.",
+      documents: ["South Korean Resident Registration Card or driver’s licence, Korean mobile PASS check and linked KakaoBank real-name account."],
+      documentsUrl: "https://coinone.co.kr/info/fee",
+      approvalTime: { label: "Minutes", detail: "KakaoBank and ID verification complete digitally within minutes.", url: "https://coinone.co.kr/info/fee" },
+    },
+  ],
+  bitoasis: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AE", "SA", "BH", "KW", "OM", "QA", "JO", "EG"],
+      scope: "BitOasis MENA accounts (VARA-licensed in Dubai).",
+      documents: ["Valid Emirates ID (UAE residents), National ID/Iqama or passport, selfie verification and proof of address / source of funds for higher tiers."],
+      documentsUrl: "https://bitoasis.net/en/fees",
+      approvalTime: { label: "Minutes to 1 business day", detail: "Automated ID verification typically clears within minutes to 1 business day.", url: "https://bitoasis.net/en/fees" },
     },
   ],
 };

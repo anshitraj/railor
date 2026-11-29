@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, Copy, Info, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -9,10 +9,10 @@ import { CurrencyLogo } from "../marketing/currency-logo";
 import { ProviderLogo } from "../app/provider-logo";
 import { ProviderWordmark } from "../app/provider-wordmark";
 import { toast } from "../toast";
-import { NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, notIssuedReason, stablecoinRoutes, swapOption, type CashOutCurrency, type Destination, type Network, type RouteCard, type Stablecoin } from "../../lib/stablecoin-routes";
+import { NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin } from "../../lib/stablecoin-routes";
 import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, type LockedExchange } from "./stablecoin-inr";
 import { depositSupport, exchangeBySlug, exchangesFor, isBankPayoutEstimate, type ExchangeQuote } from "../../lib/india-exchanges";
-import { CASH_OUT_RAILS, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_TAKER_RATE, KRAKEN_WITHDRAWALS, cashOutRestriction, fiat, type CashOutQuote } from "../../lib/stablecoin-cash-out";
+import { CASH_OUT_RAILS, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
 import { QuoteAmount } from "./animated-amount";
 import { StablecoinPicker } from "./stablecoin-picker";
 import { RateHistoryChart } from "./rate-history-chart";
@@ -45,14 +45,34 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   const [amountText, setAmountText] = useState(String(initial.amount));
   const amount = Number(amountText) || 0;
   const cashPickup = isCashPickupCurrency(destination);
-  const pickupHint = cashPickup && (asset !== "USDC" || network !== "solana") ? "Choose USDC on Solana to see the MoneyGram cash pickup route." : null;
-  const cashCurrency = isCashOutCurrency(destination) ? destination : null;
-  const cashRestriction = cashCurrency ? cashOutRestriction(asset, network, cashCurrency) : null;
-  const cash = useCashOutQuote(asset, network, amount, cashCurrency, issued && !locked && !cashRestriction);
-  const cashQuote = !locked && cash.data?.locked === false ? cash.data.quote : null;
-  const cashReason = cashRestriction ?? (cash.data?.locked === false ? cash.data.reason : cash.error);
-  const cashOutLabel = cashCurrency && cashQuote ? fiat(cashQuote.payout, cashCurrency) : null;
-  const krakenUrl = "https://pro.kraken.com/app/trade/" + asset.toLowerCase() + "-" + destination.toLowerCase();
+  const cashCurrency: ExchangeCashOutCurrency | null = isExchangeCashOutCurrency(destination) ? destination : null;
+  const venueSpecs = useMemo(() => (cashCurrency && issued ? cashOutVenuesFor(cashCurrency) : []), [cashCurrency, issued]);
+  const anyVenueUnrestricted = venueSpecs.some((spec) => !venueDepositRestriction(spec, asset, network, cashCurrency!));
+  const cash = useCashOutQuote(asset, network, amount, cashCurrency, issued && !locked && anyVenueUnrestricted);
+  const liveVenues: CashOutVenueQuote[] = useMemo(() => {
+    if (!cashCurrency || !issued) return [];
+    if (!locked && cash.data?.locked === false && cash.data.venues?.length) return cash.data.venues;
+    return venueSpecs.map((spec) => {
+      const rail = spec.rails[cashCurrency]!;
+      const restriction = venueDepositRestriction(spec, asset, network, cashCurrency);
+      return {
+        slug: spec.slug,
+        name: spec.name,
+        method: rail.method,
+        availability: rail.availability,
+        timing: rail.timing,
+        minimum: rail.minimum,
+        takerRate: spec.takerRate,
+        depthKind: spec.depthKind,
+        feesUrl: spec.feesUrl,
+        tradeUrl: spec.tradeUrl(asset, cashCurrency),
+        quote: !locked && cash.data?.locked === false && spec.slug === "kraken" ? cash.data.quote : null,
+        ...(restriction ? { reason: restriction } : !locked && cash.error ? { reason: cash.error } : {}),
+      };
+    });
+  }, [cashCurrency, issued, locked, cash.data, cash.error, venueSpecs, asset, network]);
+  const bestCashVenue = !locked ? liveVenues.find((v) => v.quote !== null) : undefined;
+  const pickupHint = cashPickup && !liveVenues.length && (asset !== "USDC" || network !== "solana") ? "Choose USDC on Solana to see the MoneyGram cash pickup route." : null;
   const quotes = useExchangeQuotes(asset, network, amount, destination === "INR" && issued);
   const recommended = quotes.data && !quotes.data.locked && !locked
     ? quotes.data.exchanges.find(isBankPayoutEstimate)
@@ -62,23 +82,44 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   const [costText, setCostText] = useState("");
   const cost = costText.trim() === "" ? null : Number(costText);
   const context = `${asset}:${network}:${destination}`;
-  const showLocked = (destination === "INR" && (locked || quotes.data?.locked === true)) || (cashCurrency !== null && issued && !cashRestriction && (locked || cash.data?.locked === true));
+  const showLocked = (destination === "INR" && (locked || quotes.data?.locked === true)) || (cashCurrency !== null && issued && anyVenueUnrestricted && (locked || cash.data?.locked === true));
   const pending = destination === "INR" ? quotes.loading : cash.loading;
   const routes = useMemo(() => (issued ? stablecoinRoutes(asset, network, destination, amount) : []), [issued, asset, network, destination, amount]);
   const swap = useMemo(() => (destination === "EURC" && issued ? swapOption(asset, network, amount) : null), [issued, asset, network, destination, amount]);
+  const [jupiterQuote, setJupiterQuote] = useState<{ outAmount: number; effectiveRate: number; priceImpactPct: number | null; routeLabels: string[]; observedAt: string } | null>(null);
+  useEffect(() => {
+    if (destination !== "EURC" || network !== "solana" || !issued || !(amount > 0)) {
+      setJupiterQuote(null);
+      return;
+    }
+    const ctl = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/stablecoin/swap?${new URLSearchParams({ asset, network, dest: "EURC", amount: String(amount) })}`, { signal: ctl.signal, cache: "no-store" });
+        if (!res.ok) return;
+        const body = await res.json() as { quote?: { outAmount: number; effectiveRate: number; priceImpactPct: number | null; routeLabels: string[]; observedAt: string } | null };
+        if (!ctl.signal.aborted) setJupiterQuote(body.quote ?? null);
+      } catch { /* keep static DEX link fallback */ }
+    }, 250);
+    return () => { window.clearTimeout(timer); ctl.abort(); };
+  }, [destination, network, issued, asset, amount]);
   const query = new URLSearchParams({ mode: "stablecoin", asset, network, dest: destination, amount: String(amount || 1000) });
   const signInHref = `/login?intent=start&next=${encodeURIComponent(`/app/prices?${query}`)}`;
   const exchanges: Array<LockedExchange | ExchangeQuote> = destination === "INR" && issued
     ? quotes.data?.exchanges ?? exchangesFor(asset).map((exchange) => ({ slug: exchange.slug, name: exchange.name, support: depositSupport(exchange, asset, network), status: "unavailable" as const }))
     : [];
   const entries = [
-    ...(cashCurrency && issued ? [{ id: "kraken", slug: "kraken", name: "Kraken Pro", hint: CASH_OUT_RAILS[cashCurrency].method, quote: undefined, route: undefined, dex: false }] : []),
-    ...exchanges.map((quote) => ({ id: quote.slug, slug: quote.slug, name: quote.name, hint: `${asset} on ${NETWORKS[network].label} → INR`, quote, route: undefined as RouteCard | undefined, dex: false })),
-    ...(swap && swap.kind !== "none" ? [{ id: swap.kind, slug: swap.kind, name: swap.name, hint: `${asset} → EURC on ${NETWORKS[network].label}`, quote: undefined, route: undefined, dex: true }] : []),
-    ...routes.map((route) => ({ id: route.id, slug: route.slug, name: route.provider, hint: route.title, quote: undefined, route, dex: false })),
+    ...liveVenues.map((venue) => ({ id: venue.slug, slug: venue.slug, name: venue.name, hint: venue.method, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue, route: undefined as RouteCard | undefined, dex: false })),
+    ...exchanges.map((quote) => ({ id: quote.slug, slug: quote.slug, name: quote.name, hint: `${asset} on ${NETWORKS[network].label} → INR`, quote, venue: undefined as CashOutVenueQuote | undefined, route: undefined as RouteCard | undefined, dex: false })),
+    ...(swap && swap.kind !== "none" ? [{ id: swap.kind, slug: swap.kind, name: swap.name, hint: `${asset} → EURC on ${NETWORKS[network].label}`, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue: undefined as CashOutVenueQuote | undefined, route: undefined as RouteCard | undefined, dex: false, dexOption: true }] : []).map(({ dexOption: _d, ...rest }) => ({ ...rest, dex: true })),
+    ...routes.map((route) => ({ id: route.id, slug: route.slug, name: route.provider, hint: route.title, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue: undefined as CashOutVenueQuote | undefined, route, dex: false })),
   ];
   const count = entries.length;
-  const selected = entries.find((entry) => entry.id === (picked?.context === context ? picked.id : recommended?.slug)) ?? entries[0];
+  const defaultId = recommended?.slug ?? bestCashVenue?.slug;
+  const selected = entries.find((entry) => entry.id === (picked?.context === context ? picked.id : defaultId)) ?? entries[0];
+  const selectedVenue = selected?.venue;
+  const cashOutLabel = cashCurrency && selectedVenue?.quote ? fiat(selectedVenue.quote.payout, cashCurrency) : null;
+  const jupiterLabel = destination === "EURC" && network === "solana" && jupiterQuote ? `${jupiterQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EURC` : null;
   const selectedQuote = selected?.quote && "checkedAt" in selected.quote ? selected.quote : undefined;
   const pricedSelection = !showLocked && selectedQuote && isBankPayoutEstimate(selectedQuote) ? selectedQuote : undefined;
   const settle = !showLocked && quotes.data?.locked === false && asset === "USDT" ? quotes.data.settle : undefined;
@@ -120,15 +161,15 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           <div className={`${priceStyles.field} ${styles.swapField}`} data-output>
             <span className={priceStyles.fieldLabel}>{receiveLabel}</span>
             <div className={priceStyles.fieldRow}>
-              <output className={`${priceStyles.amount} ${styles.receiveAmount}`} data-status={(!cashOutLabel && receiveAmount === undefined) || undefined} aria-live="polite" aria-busy={pending}>
-                {showLocked ? "Sign in to see" : cashOutLabel && !pending ? cashOutLabel : (
+              <output className={`${priceStyles.amount} ${styles.receiveAmount}`} data-status={(!cashOutLabel && !jupiterLabel && receiveAmount === undefined) || undefined} aria-live="polite" aria-busy={pending}>
+                {showLocked ? "Sign in to see" : cashOutLabel && !pending ? cashOutLabel : jupiterLabel ? jupiterLabel : (
                   <QuoteAmount key={context} value={pending ? null : receiveAmount ?? null} identity={selected?.id}
                     locale="en-IN" placeholder={pending ? "Refreshing…" : "Quote unavailable"} />
                 )}
               </output>
               <StablecoinPicker side="to" value={destination} network={network} onChange={setDestination} />
             </div>
-            <p className={styles.rowHint}>{showLocked ? "Free account · see exchange prices" : pricedSelection ? <>via <strong>{pricedSelection.name}</strong> · after fees and estimated TDS</> : selectedEstimate !== undefined ? "SETTLE’s USD/INR reference · before wallet fees and taxes" : selectedTrade ? `INR per ${asset} · latest reported trade` : selectedGross !== undefined ? "Order book estimate before fees and taxes" : cashOutLabel ? <>via <strong>Kraken Pro</strong> · after known fees, before personal tax</> : selected?.route && destination === "INR" ? "Open the provider for the amount and fees for your account." : pickupHint ?? cashRestriction ?? (cashPickup ? "Check the FX rate and fees in a MoneyGram-enabled wallet." : destination === "EURC" ? "Check the live rate on the DEX before confirming." : pending ? "Checking this amount, token and network…" : "No usable price for this selection.")}</p>
+            <p className={styles.rowHint}>{showLocked ? "Free account · see exchange prices" : pricedSelection ? <>via <strong>{pricedSelection.name}</strong> · after fees and estimated TDS</> : selectedEstimate !== undefined ? "SETTLE’s USD/INR reference · before wallet fees and taxes" : selectedTrade ? `INR per ${asset} · latest reported trade` : selectedGross !== undefined ? "Order book estimate before fees and taxes" : cashOutLabel && selectedVenue ? <>via <strong>{selectedVenue.name}</strong> · after known fees, before personal tax</> : jupiterLabel && jupiterQuote ? <>via <strong>Jupiter</strong> · live Solana DEX quote{jupiterQuote.routeLabels.length ? ` (${jupiterQuote.routeLabels.slice(0, 2).join(" → ")})` : ""}</> : selected?.route && destination === "INR" ? "Open the provider for the amount and fees for your account." : pickupHint ?? selectedVenue?.reason ?? (cashPickup ? "Check the FX rate and fees in a MoneyGram-enabled wallet." : destination === "EURC" ? "Check the live rate on the DEX before confirming." : pending ? "Checking this amount, token and network…" : "No usable price for this selection.")}</p>
           </div>
         </div>
 
@@ -139,8 +180,8 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           : <button type="button" disabled={pending || !quotes.retry} className={PRICE_CTA} onClick={quotes.retry}>{pending ? "Checking exchange prices…" : quotes.retry ? "Get quote" : "Quote unavailable"}</button>
         ) : cashCurrency && showLocked ? (
           <Link href={signInHref} className={PRICE_CTA}>Sign in to see prices<ArrowRight size={16} aria-hidden /></Link>
-        ) : cashCurrency && issued && !cashRestriction ? (
-          <a className={PRICE_CTA} href={krakenUrl} target="_blank" rel="noreferrer noopener">Open Kraken Pro<ArrowUpRight size={16} aria-hidden /></a>
+        ) : selectedVenue && issued && !selectedVenue.reason ? (
+          <a className={PRICE_CTA} href={selectedVenue.tradeUrl} target="_blank" rel="noreferrer noopener">Open {selectedVenue.name}<ArrowUpRight size={16} aria-hidden /></a>
         ) : selected?.route ? (
           <a className={`${priceStyles.compare} ${styles.cardCta} press`} href={selected.route.sourceUrl} target="_blank" rel="noreferrer noopener">Open {selected.name}<ArrowUpRight size={16} aria-hidden /></a>
         ) : swap && swap.kind !== "none" ? (
@@ -187,13 +228,20 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               } else if (calculator !== undefined) {
                 value = inr(calculator);
                 basis = "Calculator estimate";
-              } else if (entry.id === "kraken") {
-                value = pending ? "Refreshing…" : showLocked ? "Sign in to see" : cashOutLabel ?? value;
+              } else if (entry.venue && cashCurrency) {
+                if (pending) value = "Refreshing…";
+                else if (showLocked && !entry.venue.reason) value = "Sign in to see";
+                else if (entry.venue.quote) {
+                  value = fiat(entry.venue.quote.payout, cashCurrency);
+                  basis = entry.venue.depthKind === "top" ? "Best-bid estimate" : "Estimated bank payout";
+                }
               } else if (entry.dex) {
-                value = "Live rate on DEX";
+                value = jupiterQuote && network === "solana" ? `${jupiterQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EURC` : "Live rate on DEX";
+                basis = jupiterQuote && network === "solana" ? "Live Jupiter DEX quote" : undefined;
               }
+              const isBest = entry.id === recommended?.slug || (bestCashVenue !== undefined && entry.id === bestCashVenue.slug);
               return <li key={entry.id}><button type="button" className={`${comparisonStyles.providerRow} ${styles.quoteRow}`} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
-                <span className={comparisonStyles.providerName}><span><strong><ProviderWordmark slug={entry.slug} name={entry.name} /></strong>{entry.id === recommended?.slug ? <small>Most in your bank</small> : null}</span></span>
+                <span className={comparisonStyles.providerName}><span><strong><ProviderWordmark slug={entry.slug} name={entry.name} /></strong>{isBest ? <small>Most in your bank</small> : null}</span></span>
                 <span className={comparisonStyles.rowAmount}><strong>{value}</strong>{basis ? <small>{basis}</small> : null}</span>
                 <span className={styles.rowDescription}>{entry.hint}{entry.quote ? ` · ${entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support"}` : ""}</span>
               </button></li>;
@@ -203,17 +251,17 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           <p className={comparisonStyles.tableNote}>Select a provider to see its fees, network support and handoff details.</p>
         </div>
         <div id="stablecoin-panel-history" role="tabpanel" aria-labelledby="stablecoin-tab-history" hidden={tab !== "history"} className={comparisonStyles.contextPanel}>
-          {tab === "history" && (cashCurrency || cashPickup) ? <p className={comparisonStyles.contextEmpty}>Historical payout estimates are unavailable for this currency.</p> : tab === "history" ? <RateHistoryChart key={`${context}:${selected?.slug}`} mode="stablecoin" from={asset} to={destination} network={network} provider={selected?.slug} amount={amount} /> : null}
+          {tab === "history" && destination === "EURC" ? <p className={comparisonStyles.contextEmpty}>Historical payout estimates are unavailable for on-chain EURC swaps.</p> : tab === "history" ? <RateHistoryChart key={`${context}:${selected?.slug}`} mode="stablecoin" from={asset} to={destination} network={network} provider={selected?.slug} amount={amount} /> : null}
         </div>
       </section>
 
       <aside id="stablecoin-selected-provider" tabIndex={-1} className={`${comparisonStyles.selectedPanel} ${styles.selectedDetails}`} aria-label="Selected stablecoin provider">
         {selected ? <>
-          <p className={styles.detailSelection}>{asset} on {NETWORKS[network].label} → {destination === "EURC" ? `EURC on ${NETWORKS[network].label}` : `${destination} · ${cashPickup || selected.id === "moneygram-ramps" ? "Cash pickup" : "Bank account"}`}</p>
-          {cashCurrency ? <CashOutDetails asset={asset} currency={cashCurrency} quote={cashQuote} reason={cashReason} /> : selected.quote ? <>
+          <p className={styles.detailSelection}>{asset} on {NETWORKS[network].label} → {destination === "EURC" ? `EURC on ${NETWORKS[network].label}` : `${destination} · ${selected.id === "moneygram-ramps" ? "Cash pickup" : "Bank account"}`}</p>
+          {selectedVenue && cashCurrency ? <CashOutDetails asset={asset} currency={cashCurrency} venue={selectedVenue} /> : selected.quote ? <>
             {!showLocked && selectedQuote?.breakdown ? <label className={`${styles.cost} ${styles.detailCost}`}><span>What it cost you (₹, total)</span><input inputMode="decimal" placeholder="Optional" value={costText} onChange={(event) => setCostText(event.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 14))} /><small>Optional acquisition cost for the income-tax breakdown.</small></label> : null}
             <ExchangeCard key={selected.id} quote={selected.quote} asset={asset} network={network} amount={amount} cost={cost} locked={showLocked} loading={pending} best={selected.id === recommended?.slug} signInHref={signInHref} />
-          </> : selected.dex && swap && swap.kind !== "none" ? <SwapCard key={selected.id} asset={asset} network={network} amount={amount} option={swap} /> : selected.route ? <Route key={selected.id} route={selected.route} reference={selectedEstimate === undefined ? undefined : settle} estimate={selectedEstimate} /> : null}
+          </> : selected.dex && swap && swap.kind !== "none" ? <SwapCard key={selected.id} asset={asset} network={network} amount={amount} option={swap} jupiter={network === "solana" ? jupiterQuote : null} /> : selected.route ? <Route key={selected.id} route={selected.route} reference={selectedEstimate === undefined ? undefined : settle} estimate={selectedEstimate} /> : null}
         </> : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
       </aside>
       <div className={comparisonStyles.moreContext}>
@@ -225,30 +273,31 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   );
 }
 
-function CashOutDetails({ asset, currency, quote, reason }: { asset: Stablecoin; currency: CashOutCurrency; quote: CashOutQuote | null; reason?: string | null }) {
-  const rail = CASH_OUT_RAILS[currency];
+function CashOutDetails({ asset, currency, venue }: { asset: Stablecoin; currency: ExchangeCashOutCurrency; venue: CashOutVenueQuote }) {
+  const { quote, reason } = venue;
+  const isKraken = venue.slug === "kraken";
+  const taxGuide = isCashOutCurrency(currency) ? CASH_OUT_RAILS[currency].taxGuide : undefined;
   return <article className={styles.card}>
-    <h3 className={styles.cardTitle}>Kraken Pro · {rail.method}</h3>
+    <h3 className={styles.cardTitle}>{venue.name} · {venue.method}</h3>
     <dl className={styles.breakdown}>
-      <div><dt>Account eligibility<small>{rail.availability}. {currency === "CHF" && asset === "USDT" ? "USDT trading is restricted for Liechtenstein accounts. " : ""}Check your account’s deposit and withdrawal options.</small></dt></div>
-      <div><dt>Withdrawal minimum</dt><dd>{fiat(rail.minimum, currency)}</dd></div>
-      <div><dt>Bank delivery estimate</dt><dd>{rail.timing}</dd></div>
-      {quote ? <div><dt>Gross sale<small>{quote.averagePrice.toLocaleString("en", { maximumFractionDigits: 6 })} {currency} per {asset} from the order book</small></dt><dd>{fiat(quote.gross, currency)}</dd></div> : null}
-      <div><dt>Trading fee<small>Kraken Pro entry-level taker rate</small></dt><dd>{quote ? fiat(quote.tradingFee, currency) : (KRAKEN_TAKER_RATE * 100).toFixed(2) + "%"}</dd></div>
-      <div><dt>Bank withdrawal fee</dt><dd>{quote ? fiat(quote.withdrawalFee, currency) : rail.feeRate ? (rail.feeRate * 100).toFixed(2) + "%" : fiat(rail.flatFee, currency)}</dd></div>
+      <div><dt>Account eligibility<small>{venue.availability}. {isKraken && currency === "CHF" && asset === "USDT" ? "USDT trading is restricted for Liechtenstein accounts. " : ""}Check your account’s deposit and withdrawal options.</small></dt></div>
+      <div><dt>Withdrawal minimum</dt><dd>{fiat(venue.minimum, currency)}</dd></div>
+      <div><dt>Bank delivery estimate</dt><dd>{venue.timing}</dd></div>
+      {quote ? <div><dt>Gross sale<small>{quote.averagePrice.toLocaleString("en", { maximumFractionDigits: 6 })} {currency} per {asset} {venue.depthKind === "top" ? "from the best bid" : "from the order book"}</small></dt><dd>{fiat(quote.gross, currency)}</dd></div> : null}
+      <div><dt>Trading fee<small>{venue.name} entry-level taker rate</small></dt><dd>{quote ? fiat(quote.tradingFee, currency) : (venue.takerRate * 100).toFixed(2) + "%"}</dd></div>
+      <div><dt>Bank withdrawal fee</dt><dd>{quote ? fiat(quote.withdrawalFee, currency) : "See provider"}</dd></div>
       <div><dt>Wallet network fee<small>Depends on the sender’s wallet and network. Excluded from the estimate.</small></dt></div>
       <div><dt>Personal tax<small>Depends on tax residence, cost basis and how you acquired and held the token. Excluded from the estimate.</small></dt></div>
       {quote ? <div><dt>Estimated bank payout<small>After known charges, before personal tax</small></dt><dd>{fiat(quote.payout, currency)}</dd></div> : null}
     </dl>
     {reason ? <p className={styles.caution}><TriangleAlert size={14} aria-hidden />{reason}</p> : null}
-    {quote ? <p className={styles.footnote}>Order book checked {new Date(quote.observedAt).toLocaleString()}.</p> : null}
+    {quote ? <p className={styles.footnote}>{venue.depthKind === "top" ? "Best bid" : "Order book"} checked {new Date(quote.observedAt).toLocaleString()}.</p> : null}
     <p className={styles.footnote}>
-      <a href={KRAKEN_FEES} target="_blank" rel="noreferrer noopener">Trading fees</a>{" · "}
-      <a href={KRAKEN_WITHDRAWALS} target="_blank" rel="noreferrer noopener">Bank fees and delivery</a>{" · "}
-      <a href={KRAKEN_NETWORKS} target="_blank" rel="noreferrer noopener">Deposit networks</a>
-      {currency === "EUR" || currency === "CHF" ? <>{" · "}<a href={KRAKEN_EEA} target="_blank" rel="noreferrer noopener">EEA restrictions</a></> : null}
-      {currency === "CAD" ? <>{" · "}<a href={KRAKEN_CANADA} target="_blank" rel="noreferrer noopener">Canadian account restrictions</a></> : null}
-      {rail.taxGuide ? <>{" · "}<a href={rail.taxGuide.url} target="_blank" rel="noreferrer noopener">{rail.taxGuide.label}</a></> : null}
+      <a href={venue.feesUrl} target="_blank" rel="noreferrer noopener">Trading fees</a>
+      {isKraken ? <>{" · "}<a href={KRAKEN_WITHDRAWALS} target="_blank" rel="noreferrer noopener">Bank fees and delivery</a>{" · "}<a href={KRAKEN_NETWORKS} target="_blank" rel="noreferrer noopener">Deposit networks</a></> : null}
+      {isKraken && (currency === "EUR" || currency === "CHF") ? <>{" · "}<a href={KRAKEN_EEA} target="_blank" rel="noreferrer noopener">EEA restrictions</a></> : null}
+      {isKraken && currency === "CAD" ? <>{" · "}<a href={KRAKEN_CANADA} target="_blank" rel="noreferrer noopener">Canadian account restrictions</a></> : null}
+      {taxGuide ? <>{" · "}<a href={taxGuide.url} target="_blank" rel="noreferrer noopener">{taxGuide.label}</a></> : null}
     </p>
   </article>;
 }
@@ -274,15 +323,24 @@ function Route({ route, reference, estimate }: { route: RouteCard; reference?: S
   );
 }
 
-function SwapCard({ asset, network, amount, option }: { asset: Stablecoin; network: Network; amount: number; option: Exclude<ReturnType<typeof swapOption>, { kind: "none" }> }) {
+function SwapCard({ asset, network, amount, option, jupiter }: { asset: Stablecoin; network: Network; amount: number; option: Exclude<ReturnType<typeof swapOption>, { kind: "none" }>; jupiter?: { outAmount: number; effectiveRate: number; priceImpactPct: number | null; routeLabels: string[]; observedAt: string } | null }) {
   const label = NETWORKS[network].label;
   return (
     <article className={styles.route} data-kind="dex">
       <header>
         <ProviderLogo slug={option.kind} name={option.name} size={34} />
         <div><h3>{option.name}</h3><p>Swap {asset} → EURC on {label}{option.kind === "titan" ? " (DEX aggregator)" : ""}</p></div>
-        <span className={styles.price} data-request>Live rate on the DEX</span>
+        <span className={styles.price} data-request={!jupiter || undefined}>
+          {jupiter ? `${jupiter.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EURC` : "Live rate on the DEX"}
+        </span>
       </header>
+      {jupiter ? (
+        <dl className={styles.breakdown}>
+          <div><dt>Live Jupiter rate</dt><dd>1 {asset} = {jupiter.effectiveRate.toFixed(6)} EURC</dd></div>
+          {jupiter.routeLabels.length ? <div><dt>Liquidity route</dt><dd>{jupiter.routeLabels.join(" → ")}</dd></div> : null}
+          {jupiter.priceImpactPct !== null ? <div><dt>Estimated price impact</dt><dd>{jupiter.priceImpactPct.toFixed(3)}%</dd></div> : null}
+        </dl>
+      ) : null}
       <ul className={styles.points}>
         {option.kind === "uniswap"
           ? <li><Check size={13} aria-hidden />Opens Uniswap with {asset} → EURC on {label}{amount > 0 ? ` and ${amount.toLocaleString("en-US")} ${asset} filled in` : ""}.</li>

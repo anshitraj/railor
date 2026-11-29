@@ -82,6 +82,21 @@ const OWN_DOMAINS: Record<string, string[]> = {
   "currency-transfer": ["currencytransfer.com"], currencyflow: ["currencyflow.com"],
   fiberpay: ["fiberpay.pl"], honeycoin: ["honeycoin.app"], juicyway: ["juicyway.com"],
   kora: ["korahq.com", "korapay.com"], "vfx-financial": ["vfxfinancial.com", "vfxplc.com"],
+  singx: ["singx.co"],
+  koronapay: ["koronapay.com"], kambista: ["kambista.com"], brex: ["brex.com"], ramp: ["ramp.com"], rho: ["rho.co"],
+  corpay: ["corpay.com"], convera: ["convera.com"], ebury: ["ebury.com"], ibanfirst: ["ibanfirst.com"], sunrate: ["sunrate.com"],
+  starling: ["starlingbank.com"], tide: ["tide.co"], paysera: ["paysera.com"], enjaz: ["bankalbilad.com"],
+  "al-fardan-exchange": ["alfardanexchange.com"], "gme-remit": ["gmeremit.com"], bigpay: ["bigpayme.com"],
+  pesa: ["pesa.co"], deel: ["deel.com"],
+  extravelmoney: ["extravelmoney.com"], "orient-exchange": ["orientexchange.in"], "thomas-cook-india": ["thomascook.in"],
+  "unimoni-india": ["unimoni.in"], "axis-bank": ["axisbank.com"], "indusind-bank": ["indusind.com"],
+  flywire: ["flywire.com"], "ace-money-transfer": ["acemoneytransfer.com"],
+  "lianlian-global": ["lianlianglobal.com"], urpay: ["urpay.com.sa"], barq: ["barq.com"], tiqmo: ["tiqmo.com"],
+  zendt: ["zendt.com"], "dodo-payments": ["dodopayments.com"],
+  kraken: ["kraken.com"], bitvavo: ["bitvavo.com"], gemini: ["gemini.com"], binance: ["binance.com"],
+  buda: ["buda.com"], luno: ["luno.com"], indodax: ["indodax.com"], bitkub: ["bitkub.com"],
+  "independent-reserve": ["independentreserve.com"], "btc-markets": ["btcmarkets.net"], coinjar: ["coinjar.com"],
+  upbit: ["upbit.com"], bithumb: ["bithumb.com"], coinone: ["coinone.co.kr"], bitoasis: ["bitoasis.net"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);

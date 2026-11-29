@@ -20,6 +20,20 @@ export const CASH_OUT_CURRENCIES = {
   CAD: { name: "Canadian dollar", flag: "CA" },
   AUD: { name: "Australian dollar", flag: "AU" },
   CHF: { name: "Swiss franc", flag: "CH" },
+  JPY: { name: "Japanese yen", flag: "JP" },
+  SGD: { name: "Singapore dollar", flag: "SG" },
+  NZD: { name: "New Zealand dollar", flag: "NZ" },
+  AED: { name: "UAE dirham", flag: "AE" },
+  SAR: { name: "Saudi riyal", flag: "SA" },
+  ZAR: { name: "South African rand", flag: "ZA" },
+  NGN: { name: "Nigerian naira", flag: "NG" },
+  TRY: { name: "Turkish lira", flag: "TR" },
+  KRW: { name: "South Korean won", flag: "KR" },
+  IDR: { name: "Indonesian rupiah", flag: "ID" },
+  THB: { name: "Thai baht", flag: "TH" },
+  ARS: { name: "Argentine peso", flag: "AR" },
+  PEN: { name: "Peruvian sol", flag: "PE" },
+  CLP: { name: "Chilean peso", flag: "CL" },
 } as const;
 export type CashOutCurrency = keyof typeof CASH_OUT_CURRENCIES;
 export const CASH_PICKUP_CURRENCIES = {
@@ -29,6 +43,7 @@ export const CASH_PICKUP_CURRENCIES = {
   PHP: { name: "Philippine peso", flag: "PH" },
 } as const;
 export type CashPickupCurrency = keyof typeof CASH_PICKUP_CURRENCIES;
+export type ExchangeCashOutCurrency = CashOutCurrency | CashPickupCurrency;
 export type Destination = "INR" | CashOutCurrency | CashPickupCurrency | "EURC";
 export const DESTINATIONS: Destination[] = ["INR", ...Object.keys(CASH_OUT_CURRENCIES) as CashOutCurrency[], ...Object.keys(CASH_PICKUP_CURRENCIES) as CashPickupCurrency[], "EURC"];
 
@@ -38,6 +53,10 @@ export function isCashOutCurrency(value: string): value is CashOutCurrency {
 
 export function isCashPickupCurrency(value: string): value is CashPickupCurrency {
   return Object.hasOwn(CASH_PICKUP_CURRENCIES, value);
+}
+
+export function isExchangeCashOutCurrency(value: string): value is ExchangeCashOutCurrency {
+  return isCashOutCurrency(value) || isCashPickupCurrency(value);
 }
 
 export const STABLECOIN_CHECKED = "2026-11-19";

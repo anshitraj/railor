@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, instaremPublicPrice, lemfiPublicPrice, nalaPublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "../public-pricing/retail-calculators.js";
+import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "../public-pricing/retail-calculators.js";
 
 const now = new Date("2026-11-19T13:00:00Z");
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "GHS", destinationCountry: "GH", amount: 1000,
@@ -311,6 +311,122 @@ describe("retail publisher calculators", () => {
     };
     expect(await bitsoPublicPrice(usMx, bitsoFetcher, now, false)).toMatchObject({
       providerSlug: "bitso", rate: 19.712, recipientAmount: 19712, feeAmount: null, partial: true,
+    });
+  });
+
+  it("reads Atlantic Money, Send by Flutterwave, and SingX live public APIs across personal and business corridors", async () => {
+    const atlanticFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      payload: {
+        results: [{
+          deliveryOption: { type: "standard", isInstant: false, deliveryDate: "2026-11-21T16:00:00Z" },
+          sourceMoney: { amount: "1000", currency: { code: "GBP" } },
+          destinationMoney: { amount: "1193.37", currency: { code: "EUR" } },
+          totalFee: { amount: "3", currency: { code: "GBP" } },
+          quote: { rate: "1.19696", expiresAt: "2026-11-19T13:15:00Z", type: "live" },
+        }],
+      },
+    }));
+    const gbEur: PriceCheckInput = {
+      sourceCurrency: "GBP", destinationCurrency: "EUR", destinationCountry: "DE", amount: 1000,
+      context: { profile: "business", purpose: "services", direction: "send", country: "GB", paymentMethod: "local_bank" },
+    };
+    expect(await atlanticMoneyPublicPrice(gbEur, atlanticFetcher, now)).toMatchObject({
+      providerSlug: "atlantic-money", recipientAmount: 1193.37, feeAmount: 3, feeCurrency: "GBP", rate: 1.19696, partial: true,
+    });
+
+    const flwFetcher = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes("/config/countrypairs/")) {
+        return Response.json({
+          data: [{ fromCountryIso: "GB", toCountryIso: "NG", fromCurrencyCode: "GBP", toCurrencyCode: "NGN", fees: [{ feetype: "Flat", fee: 0 }] }],
+        });
+      }
+      return Response.json({
+        succeeded: true,
+        servertime: "2026-11-19T13:00:00Z",
+        data: { fromCurrency: "GBP", toCurrency: "NGN", fromAmount: 1000, toAmount: 1869782.68, minAmount: 1, rate: 1869.782683 },
+      });
+    });
+    const gbNg: PriceCheckInput = {
+      sourceCurrency: "GBP", destinationCurrency: "NGN", destinationCountry: "NG", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "GB", paymentMethod: "transfer_service" },
+    };
+    expect(await flutterwaveSendPublicPrice(gbNg, flwFetcher, now, false)).toMatchObject({
+      providerSlug: "flutterwave", recipientAmount: 1869782.68, feeAmount: 0, rate: 1869.782683, partial: true,
+    });
+
+    const singxFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      exchangeRate: 72.029, singxFee: 4, totalPayable: 1004, errors: [],
+    }));
+    const sgIn: PriceCheckInput = {
+      sourceCurrency: "SGD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000,
+      context: { profile: "business", purpose: "services", direction: "send", country: "SG", paymentMethod: "local_bank" },
+    };
+    expect(await singxPublicPrice(sgIn, singxFetcher, now)).toMatchObject({
+      providerSlug: "singx", providerName: "SingX Business", recipientAmount: 72029, feeAmount: 4, rate: 72.029, partial: true,
+    });
+  });
+
+  it("preserves Sendwave intro-rate campaigns as first-transfer offers and reads LemFi threshold zero-fee corridors (Pakistan)", async () => {
+    const swPromoFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      baseExchangeRate: "276.05", baseFeeAmount: "0.00",
+      effectiveExchangeRate: "277.43", effectiveFeeAmount: "0.00",
+      effectiveSendAmount: "1000.00", payAmount: "1000.00", receiveAmount: "277430.00",
+      sendBonusAmount: "0", campaignsApplied: [{ code: "NEW", description: "Intro Rate Discount" }],
+    }));
+    const usPk: PriceCheckInput = {
+      sourceCurrency: "USD", destinationCurrency: "PKR", destinationCountry: "PK", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "US", paymentMethod: "transfer_service" },
+    };
+    const swRow = await sendwavePublicPrice(usPk, swPromoFetcher, now);
+    expect(swRow).toMatchObject({ providerSlug: "sendwave", recipientAmount: 277430, feeAmount: 0, publicOffer: { kind: "first_transfer" } });
+
+    const lemPkPayload = [null, { data: 2 }, ["ShallowReactive", 3], { "currency-converter-v-0-0-0": 4 },
+      { failure: 5, ageMs: 6, quote: 7 }, null, 0, { baseRate: 8, rate: 8, stale: 9, promotion: 5, fee: 10 },
+      "276.07", false, { min: 11, max: 6, minTransactionAmount: 12 }, 1.99, 200];
+    const lemPkFetcher = vi.fn<typeof fetch>(async () => new Response(`1 USD = 276.07 PKR<script id="__NUXT_DATA__">${JSON.stringify(lemPkPayload)}</script>`));
+    expect(await lemfiPublicPrice(usPk, lemPkFetcher, now)).toMatchObject({ providerSlug: "lemfi", recipientAmount: 276070, feeAmount: 0 });
+    expect(await lemfiPublicPrice({ ...usPk, amount: 100 }, lemPkFetcher, now)).toMatchObject({ providerSlug: "lemfi", recipientAmount: 27607, feeAmount: 1.99 });
+  });
+
+  it("reads PandaRemit live FX rates, KoronaPay live European tariffs, and Kambista Peru USD/PEN quotes", async () => {
+    const pandaFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      code: 0, suc: true,
+      model: { code: "USD", target: "INR", pandaRate: "92.26400000", huiOut: "92.26400000", batchId: "FX20261129223012" },
+    }));
+    const usIn: PriceCheckInput = {
+      sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "US", paymentMethod: "local_bank" },
+    };
+    expect(await pandaRemitPublicPrice(usIn, pandaFetcher, now)).toMatchObject({
+      providerSlug: "pandaremit", basis: "live_public", recipientAmount: 92264, feeAmount: null, rate: 92.264, partial: true,
+    });
+
+    const kpFetcher = vi.fn<typeof fetch>(async () => Response.json([{
+      sendingCurrency: { code: "GBP" },
+      receivingCurrency: { code: "TRY" },
+      sendingAmount: 100000,
+      sendingAmountWithoutCommission: 99905,
+      sendingCommission: 95,
+      receivingAmount: 6015021,
+      exchangeRate: 60.2074,
+    }]));
+    const gbTr: PriceCheckInput = {
+      sourceCurrency: "GBP", destinationCurrency: "TRY", destinationCountry: "TR", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "GB", paymentMethod: "transfer_service" },
+    };
+    expect(await koronaPayPublicPrice(gbTr, kpFetcher, now)).toMatchObject({
+      providerSlug: "koronapay", basis: "live_public", recipientAmount: 60150.21, feeAmount: 0.95, feeCurrency: "GBP", partial: true,
+    });
+
+    const kambistaFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      rate: 3.436, exchange: 3436, data: { operate: true },
+    }));
+    const usPe: PriceCheckInput = {
+      sourceCurrency: "USD", destinationCurrency: "PEN", destinationCountry: "PE", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "US", paymentMethod: "local_bank" },
+    };
+    expect(await kambistaPublicPrice(usPe, kambistaFetcher, now)).toMatchObject({
+      providerSlug: "kambista", basis: "live_public", recipientAmount: 3436, feeAmount: 0, rate: 3.436, partial: true,
     });
   });
 });

@@ -9,6 +9,9 @@ const euroCountries = new Set(["AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "
 const AIRWALLEX_CURRENCIES = new Set([
   "USD", "EUR", "GBP", "AUD", "CAD", "SGD", "HKD", "JPY", "CHF", "NZD",
   "INR", "PHP", "MXN", "IDR", "MYR", "VND", "THB", "KRW", "PLN", "SEK", "NOK", "DKK", "AED", "CNY", "ZAR",
+  // Verified live HTTP 200 on airwallex.com/api/fx/fxRate/indicativeQuote (2026-11-29)
+  "PKR", "NGN", "BDT", "KES", "BRL", "COP", "TRY", "GHS", "EGP", "LKR", "NPR", "PEN", "SAR",
+  "CLP", "TWD", "CZK", "HUF", "RON", "ILS", "QAR", "OMR", "BHD", "KWD",
 ]);
 const quote = z.object({
   ccyPair: z.string().regex(/^[A-Z]{6}$/),
@@ -31,7 +34,7 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
   if (sell === "USD" && buy === "INR") {
     return context.country === "US" && context.direction === "send" && context.profile === "business"
       && (!context.paymentMethod || context.paymentMethod === "local_bank")
-      && input.destinationCountry === "IN";
+      && (!input.destinationCountry || input.destinationCountry === "IN");
   }
   if (sell === "USD" && buy === "SGD") {
     const usSender = context.country === "US" && context.direction === "send" && context.profile === "business"
@@ -45,7 +48,7 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
     return (!input.destinationCountry || euroCountries.has(input.destinationCountry))
       && (usSender || (context.direction === "receive" && context.paymentMethod === "transfer_service"));
   }
-  return context.direction === "send" && context.profile === "business"
+  return context.direction === "send" && ["business", "sole_proprietor", "freelancer"].includes(context.profile)
     && (!context.paymentMethod || context.paymentMethod === "local_bank");
 }
 

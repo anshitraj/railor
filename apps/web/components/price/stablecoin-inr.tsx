@@ -7,7 +7,7 @@ import { ArrowUpRight, Check, CircleHelp, Landmark, LockKeyhole, Minus, Receipt,
 import type { SettleInrReference } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
 import { EXCHANGES_CHECKED, TAX_TOOLS, depositSupport, exchangeBySlug, exchangesFor, vdaTax, type DepositSupport, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
-import { ALL_NETWORKS, NETWORKS, TOKENS, type CashOutCurrency, type Network, type Stablecoin } from "../../lib/stablecoin-routes";
+import { ALL_NETWORKS, NETWORKS, TOKENS, type ExchangeCashOutCurrency, type Network, type Stablecoin } from "../../lib/stablecoin-routes";
 import type { CashOutResponse } from "../../lib/stablecoin-cash-out";
 import styles from "./stablecoin.module.css";
 
@@ -24,11 +24,11 @@ export function useExchangeQuotes(asset: Stablecoin, network: Network, amount: n
   return useStablecoinRequest<ExchangeResponse>(asset, network, amount, enabled, "INR");
 }
 
-export function useCashOutQuote(asset: Stablecoin, network: Network, amount: number, destination: CashOutCurrency | null, enabled: boolean) {
+export function useCashOutQuote(asset: Stablecoin, network: Network, amount: number, destination: ExchangeCashOutCurrency | null, enabled: boolean) {
   return useStablecoinRequest<CashOutResponse>(asset, network, amount, enabled && destination !== null, destination ?? "INR");
 }
 
-function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asset: Stablecoin, network: Network, amount: number, enabled: boolean, destination: "INR" | CashOutCurrency) {
+function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asset: Stablecoin, network: Network, amount: number, enabled: boolean, destination: "INR" | ExchangeCashOutCurrency) {
   const key = `${asset}:${network}:${amount}:${destination}`;
   const active = enabled && amount > 0 && amount <= 10_000_000;
   const [response, setResponse] = useState<{ key: string; data: T | null; error: string; loading: boolean } | null>(null);

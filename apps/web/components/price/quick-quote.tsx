@@ -59,10 +59,12 @@ function contextFor(from: string, to: string, profile: Profile, entityCountry: s
   const direction = (!entity || entity === "IN") && to === "INR" ? "receive" : "send";
   // Personal money usually comes through the sender's transfer app; a client invoice by bank transfer.
   const keepMethod = profile !== "personal" && previous.paymentMethod && previous.paymentMethod !== "transfer_service" ? previous.paymentMethod : undefined;
+  const rawCountry = defaultPriceCountry(entity, from, direction);
+  const country = direction === "send" && rawCountry === "IN" && from !== "INR" ? defaultPriceCountry(null, from, "send") : rawCountry;
   return {
     ...previous,
     profile,
-    country: defaultPriceCountry(entity, from, direction),
+    country,
     direction,
     purpose: profile === "personal" ? "personal" : previous.purpose === "personal" ? "services" : previous.purpose,
     paymentMethod: direction === "receive" ? (profile === "personal" ? "transfer_service" : keepMethod ?? "local_bank") : undefined,

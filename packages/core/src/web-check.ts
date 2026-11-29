@@ -172,7 +172,7 @@ export function priceCheckClaims(input: PriceCheckInput, rows: PriceRow[]): WebC
       const euroReference = dst === "EUR" && src === "USD" && row.basis === "live_public"
         && (row.providerSlug === "wise" || row.providerSlug === "revolut" || airwallexCalculator);
       const sender = airwallexCalculator ? "a US business"
-        : row.providerSlug === "revolut" ? "someone with a Revolut personal account in the United Kingdom"
+        : row.providerSlug === "revolut" ? `someone with a Revolut personal account in ${countryName(row.senderCountry ?? "GB")}`
         : context?.direction === "send" ? `${PROFILE_SENDER[context.profile]} based in ${countryName(context.country)}`
         : "a customer";
       const destination = euroReference ? input.destinationCountry : country;

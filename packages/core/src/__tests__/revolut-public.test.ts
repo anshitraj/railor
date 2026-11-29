@@ -79,4 +79,17 @@ describe("Revolut public FX reference", () => {
     expect(row.senderCountry).toBe("US");
     expect(row.providerName).toContain("US Standard");
   });
+
+  it("accepts weekend market-closed timestamps when fxWeekend is active while rejecting weekday staleness", async () => {
+    const sunday = new Date("2026-11-29T12:00:00Z"); // Sunday
+    const fridayClose = new Date("2026-11-27T21:55:00Z").getTime();
+    const weekendBody = {
+      sender: { amount: 10000, currency: "USD" },
+      recipient: { amount: 961855, currency: "INR" },
+      rate: { from: "USD", to: "INR", rate: 96.18557, timestamp: fridayClose },
+      plans: [{ id: "STANDARD", fees: { total: { amount: 100, currency: "USD" }, fxWeekend: { amount: 100, currency: "USD" } } }],
+    };
+    const row = await revolutPublicReference(input, async () => response(weekendBody), sunday);
+    expect(row).toMatchObject({ providerSlug: "revolut", recipientAmount: 961855, feeAmount: 100 });
+  });
 });

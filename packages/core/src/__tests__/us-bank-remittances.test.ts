@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { ofxPublicPrice, remitlyPublicPrice, usBankRemittanceRows, worldRemitPublicPrice } from "../public-pricing/us-bank-remittances.js";
+import { ofxPublicPrice, remitlyPublicPrice, usBankRemittanceRows, worldRemitPublicPrice, xoomPublicPrice } from "../public-pricing/us-bank-remittances.js";
 
 const now = new Date("2026-11-19T20:00:00Z");
 const input: PriceCheckInput = {
@@ -207,6 +207,68 @@ describe("US bank-funded remittances", () => {
     };
     expect(await remitlyPublicPrice(gbIn, remitlyFetcher, now)).toMatchObject({
       providerSlug: "remitly", recipientAmount: 120500, feeAmount: 0, feeCurrency: "GBP", rate: 120.5, partial: true,
+    });
+  });
+
+  it("handles Remitly null fee_discount_amount + first-transfer send discount (USD->PKR)", async () => {
+    const fetcher: typeof fetch = async (url) => String(url).includes("remitly.com")
+      ? Response.json({
+        estimate: {
+          conduit: { source_country: "USA", target_country: "PAK", source_currency: { alpha3: "USD" }, target_currency: { alpha3: "PKR" } },
+          pay_in_method: "BANK", pay_out_method: "BANK_DEPOSIT",
+          send_amount: "1000.00", receive_amount: "279500.00", total_charge_amount: "980.00",
+          exchange_rate: { base_rate: "279.50", promotional_exchange_rate: null, capped_promotional_exchange_rate_amount: null },
+          fee: { total_fee_amount: "0.00" },
+          discount: { fee_discount_amount: null, send_discount_amount: "20.00" },
+          tax_details: null,
+        },
+      })
+      : new Response(null, { status: 404 });
+    const rows = await usBankRemittanceRows("PKR", 1000, fetcher, now);
+    expect(rows).toEqual([expect.objectContaining({
+      providerSlug: "remitly", recipientAmount: 279500, feeAmount: 0, rate: 279.5, partial: true,
+      publicOffer: expect.objectContaining({ kind: "first_transfer" }),
+    })]);
+  });
+
+  it("queries OFX Corporate endpoint for business profiles", async () => {
+    const ofxFetcher = vi.fn<typeof fetch>(async (url) => String(url) === "https://api.ofx.com/PublicSite.ApiService/OFX/spotrate/Corporate/USD/INR/5000"
+      ? Response.json({ CustomerRate: 91.8, CustomerAmount: 459000, Fee: 0, DeliveryCountry: "India", DeliveryTime: 2 })
+      : new Response(null, { status: 404 }));
+    const bizIn: PriceCheckInput = {
+      sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 5000,
+      context: { profile: "business", purpose: "services", direction: "send", country: "US", paymentMethod: "local_bank" },
+    };
+    const row = await ofxPublicPrice(bizIn, ofxFetcher, now);
+    expect(row).toMatchObject({ providerSlug: "ofx", recipientAmount: 459000, feeAmount: 0, delivery: "1–2 business days", partial: true });
+    expect(row?.providerName).toContain("Business");
+  });
+
+  it("reads multi-origin Xoom quotes for non-US senders (GB->PK bank deposit)", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (url, options) => {
+      if (String(url).startsWith("https://www.xoom.com/pakistan/send-money?locale=en-gb")) {
+        return new Response(null, { headers: { "set-cookie": "CSRF=gb-session; Secure; Path=/" } });
+      }
+      if (String(url).endsWith("/wapi/guest-app/remittance")) {
+        const body = JSON.parse(String(options?.body));
+        expect(body.variables).toMatchObject({ sourceCurrency: "GBP", destinationCountry: "PK", destinationCurrency: "PKR" });
+        return Response.json({
+          sourceCurrency: "GBP", destinationCurrency: "PKR", destinationCountry: "PK",
+          quote: { pricing: [{
+            paymentType: { type: "DEBIT_CARD" }, disbursementType: "DEPOSIT",
+            sendAmount: money("1000.00", "GBP"), receiveAmount: money("366000.00", "PKR"),
+            feeAmount: money("0.00", "GBP"), fxRate: { rate: "366.00" }, tags: [],
+          }] },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const gbPk: PriceCheckInput = {
+      sourceCurrency: "GBP", destinationCurrency: "PKR", destinationCountry: "PK", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "GB", paymentMethod: "local_bank" },
+    };
+    expect(await xoomPublicPrice(gbPk, fetcher, now)).toMatchObject({
+      providerSlug: "xoom", recipientAmount: 366000, feeAmount: 0, feeCurrency: "GBP", partial: true,
     });
   });
 });

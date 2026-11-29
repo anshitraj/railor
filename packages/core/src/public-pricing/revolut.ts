@@ -6,14 +6,22 @@ const publicQuote = z.object({
   sender: money,
   recipient: money,
   rate: z.object({ from: z.string(), to: z.string(), rate: z.number().finite().positive(), timestamp: z.number().finite() }),
-  plans: z.array(z.object({ id: z.string(), fees: z.object({ total: money }) })),
+  plans: z.array(z.object({
+    id: z.string(),
+    fees: z.object({
+      total: money,
+      fxWeekend: z.unknown().optional(),
+    }),
+  })),
 });
 
 /** Countries where Revolut's public exchange quote endpoint returns local Standard-plan rates (verified live 2026-11-26). */
 const REVOLUT_COUNTRIES: Record<string, string> = {
-  GB: "UK", US: "US", AU: "Australia", SG: "Singapore", CH: "Switzerland", JP: "Japan", NZ: "New Zealand",
-  AT: "Austria", BE: "Belgium", DE: "Germany", DK: "Denmark", ES: "Spain", FR: "France",
-  IE: "Ireland", IT: "Italy", NL: "Netherlands", NO: "Norway", PL: "Poland", PT: "Portugal", SE: "Sweden",
+  GB: "UK", US: "US", AU: "Australia", SG: "Singapore", CH: "Switzerland", JP: "Japan", NZ: "New Zealand", BR: "Brazil", MX: "Mexico",
+  AT: "Austria", BE: "Belgium", BG: "Bulgaria", CY: "Cyprus", CZ: "Czechia", DE: "Germany", DK: "Denmark",
+  EE: "Estonia", ES: "Spain", FI: "Finland", FR: "France", GR: "Greece", HR: "Croatia", HU: "Hungary",
+  IE: "Ireland", IT: "Italy", LT: "Lithuania", LU: "Luxembourg", LV: "Latvia", MT: "Malta",
+  NL: "Netherlands", NO: "Norway", PL: "Poland", PT: "Portugal", RO: "Romania", SE: "Sweden", SI: "Slovenia", SK: "Slovakia",
 };
 
 /**
@@ -43,9 +51,12 @@ export async function revolutPublicReference(input: PriceCheckInput, fetcher: ty
   const quote = publicQuote.parse(await response.json());
   const standard = quote.plans.find((plan) => plan.id === "STANDARD");
   const age = now.getTime() - quote.rate.timestamp;
+  const day = now.getUTCDay();
+  const weekendPricing = Boolean(standard?.fees.fxWeekend) || day === 0 || day === 6;
+  const maxAgeMs = weekendPricing ? 72 * 3_600_000 : 5 * 60_000;
   if (!standard || quote.sender.currency !== source || quote.recipient.currency !== destination || quote.rate.from !== source || quote.rate.to !== destination
     || Math.abs(quote.sender.amount - input.amount) > 0.000001 || quote.recipient.amount <= 0 || standard.fees.total.currency !== source
-    || age > 5 * 60_000 || age < -60_000) {
+    || age > maxAgeMs || age < -60_000) {
     throw new Error("Public reference did not match this request or was out of date.");
   }
   return {
@@ -76,9 +87,11 @@ export async function revolutPublicReference(input: PriceCheckInput, fetcher: ty
         "Revolut transfer confirmations: https://help.revolut.com/help/transfers/outbound-transfers/how-to-send-money-to-another-bank/how-do-i-download-my-transfer-confirmation/",
       ] : []),
       ...(destination === "INR" || source === "INR"
-        ? ["Revolut can send INR to Indian bank accounts, but standard Revolut accounts can't hold or receive INR, and Revolut India receives domestic UPI only."]
-        : []),
-      "This observation does not establish eligibility for an India-registered business. Confirm pricing and eligibility with Revolut.",
+        ? [
+            "Revolut can send INR to Indian bank accounts, but standard Revolut accounts can't hold or receive INR, and Revolut India receives domestic UPI only.",
+            "This observation does not establish eligibility for an India-registered business. Confirm pricing and eligibility with Revolut.",
+          ]
+        : ["Confirm account eligibility, plan allowance and payout rail fees with Revolut."]),
     ],
   };
 }

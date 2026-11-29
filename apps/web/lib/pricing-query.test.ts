@@ -40,8 +40,11 @@ describe("onboarding price defaults", () => {
   it("uses the saved profile and lets an explicit comparison override it", async () => {
     mocks.options.mockResolvedValue({ currencies: [{ value: "USD", label: "USD" }], currencyByCountry: { IN: "INR" } });
     // Equal currencies avoid a provider request while testing page initialization.
+    // Sending USD from an India-defaulted workspace resolves to the USD home market ("US") unless ?country=IN is explicit.
     const personal = await loadPricePage({ from: "USD", to: "USD" }, null, "IN", "personal");
-    expect(personal.initial.context).toEqual({ profile: "personal", country: "IN", direction: "send", purpose: "personal" });
+    expect(personal.initial.context).toEqual({ profile: "personal", country: "US", direction: "send", purpose: "personal" });
+    const explicitCountry = await loadPricePage({ from: "USD", to: "USD", country: "IN" }, null, "IN", "personal");
+    expect(explicitCountry.initial.context.country).toBe("IN");
     const freelance = await loadPricePage({ from: "USD", to: "USD" }, null, "IN", "freelancer");
     expect(freelance.initial.context.profile).toBe("freelancer");
     const shared = await loadPricePage({ from: "USD", to: "USD", profile: "business", purpose: "services" }, null, "IN", "personal");

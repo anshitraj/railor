@@ -13,28 +13,60 @@ const sendwaveTargets: Record<string, [currency: string, page: string]> = {
   CO: ["COP", "colombia"], VN: ["VND", "vietnam"], ID: ["IDR", "indonesia"], CI: ["XOF", "ivory-coast"],
   RW: ["RWF", "rwanda"], MA: ["MAD", "morocco"], PE: ["PEN", "peru"], EG: ["EGP", "egypt"],
   TH: ["THB", "thailand"], ET: ["ETB", "ethiopia"], NP: ["NPR", "nepal"], ZA: ["ZAR", "south-africa"],
+  CM: ["XAF", "cameroon"], DO: ["DOP", "dominican-republic"], GT: ["GTQ", "guatemala"],
+  HN: ["HNL", "honduras"], JM: ["JMD", "jamaica"], MW: ["MWK", "malawi"], ZM: ["ZMW", "zambia"],
+  TN: ["TND", "tunisia"],
 };
 const lemfiTargets: ReadonlyArray<{ country: string; from: string; origin: string; to: string; path: string }> = [
   { country: "KE", from: "USD", origin: "US", to: "KES", path: "/en-us/international-money-transfer/kenya" },
   { country: "GH", from: "USD", origin: "US", to: "GHS", path: "/en-us/international-money-transfer/ghana" },
   { country: "NG", from: "USD", origin: "US", to: "NGN", path: "/en-us/international-money-transfer/nigeria" },
   { country: "NP", from: "GBP", origin: "GB", to: "NPR", path: "/en-gb/international-money-transfer/nepal" },
-  // Expanded fixed-fee (0..0) corridors verified live HTTP 200 on lemfi.com (2026-11-26)
+  // Expanded corridors verified live HTTP 200 on lemfi.com (2026-11-26 & 2026-11-29)
+  { country: "PK", from: "USD", origin: "US", to: "PKR", path: "/en-us/international-money-transfer/pakistan" },
   { country: "BD", from: "USD", origin: "US", to: "BDT", path: "/en-us/international-money-transfer/bangladesh" },
   { country: "PH", from: "USD", origin: "US", to: "PHP", path: "/en-us/international-money-transfer/philippines" },
   { country: "BR", from: "USD", origin: "US", to: "BRL", path: "/en-us/international-money-transfer/brazil" },
   { country: "UG", from: "USD", origin: "US", to: "UGX", path: "/en-us/international-money-transfer/uganda" },
   { country: "EG", from: "USD", origin: "US", to: "EGP", path: "/en-us/international-money-transfer/egypt" },
   { country: "SN", from: "USD", origin: "US", to: "XOF", path: "/en-us/international-money-transfer/senegal" },
+  { country: "CI", from: "USD", origin: "US", to: "XOF", path: "/en-us/international-money-transfer/ivory-coast" },
+  { country: "CM", from: "USD", origin: "US", to: "XAF", path: "/en-us/international-money-transfer/cameroon" },
   { country: "TZ", from: "USD", origin: "US", to: "TZS", path: "/en-us/international-money-transfer/tanzania" },
+  { country: "ET", from: "USD", origin: "US", to: "ETB", path: "/en-us/international-money-transfer/ethiopia" },
+  { country: "RW", from: "USD", origin: "US", to: "RWF", path: "/en-us/international-money-transfer/rwanda" },
+  { country: "VN", from: "USD", origin: "US", to: "VND", path: "/en-us/international-money-transfer/vietnam" },
   { country: "NG", from: "GBP", origin: "GB", to: "NGN", path: "/en-gb/international-money-transfer/nigeria" },
   { country: "GH", from: "GBP", origin: "GB", to: "GHS", path: "/en-gb/international-money-transfer/ghana" },
   { country: "KE", from: "GBP", origin: "GB", to: "KES", path: "/en-gb/international-money-transfer/kenya" },
+  { country: "PK", from: "GBP", origin: "GB", to: "PKR", path: "/en-gb/international-money-transfer/pakistan" },
   { country: "BD", from: "GBP", origin: "GB", to: "BDT", path: "/en-gb/international-money-transfer/bangladesh" },
+  { country: "PH", from: "GBP", origin: "GB", to: "PHP", path: "/en-gb/international-money-transfer/philippines" },
+  { country: "UG", from: "GBP", origin: "GB", to: "UGX", path: "/en-gb/international-money-transfer/uganda" },
+  { country: "TZ", from: "GBP", origin: "GB", to: "TZS", path: "/en-gb/international-money-transfer/tanzania" },
+  { country: "EG", from: "GBP", origin: "GB", to: "EGP", path: "/en-gb/international-money-transfer/egypt" },
+  { country: "SN", from: "GBP", origin: "GB", to: "XOF", path: "/en-gb/international-money-transfer/senegal" },
+  { country: "BR", from: "GBP", origin: "GB", to: "BRL", path: "/en-gb/international-money-transfer/brazil" },
+  { country: "CM", from: "GBP", origin: "GB", to: "XAF", path: "/en-gb/international-money-transfer/cameroon" },
   { country: "NG", from: "CAD", origin: "CA", to: "NGN", path: "/en-ca/international-money-transfer/nigeria" },
   { country: "GH", from: "CAD", origin: "CA", to: "GHS", path: "/en-ca/international-money-transfer/ghana" },
   { country: "KE", from: "CAD", origin: "CA", to: "KES", path: "/en-ca/international-money-transfer/kenya" },
+  { country: "PK", from: "CAD", origin: "CA", to: "PKR", path: "/en-ca/international-money-transfer/pakistan" },
   { country: "PH", from: "CAD", origin: "CA", to: "PHP", path: "/en-ca/international-money-transfer/philippines" },
+  { country: "BD", from: "CAD", origin: "CA", to: "BDT", path: "/en-ca/international-money-transfer/bangladesh" },
+  { country: "UG", from: "CAD", origin: "CA", to: "UGX", path: "/en-ca/international-money-transfer/uganda" },
+  // EU origins verified live HTTP 200 on lemfi.com (2026-11-29)
+  { country: "NG", from: "EUR", origin: "DE", to: "NGN", path: "/en-de/international-money-transfer/nigeria" },
+  { country: "NG", from: "EUR", origin: "FR", to: "NGN", path: "/en-fr/international-money-transfer/nigeria" },
+  { country: "NG", from: "EUR", origin: "IE", to: "NGN", path: "/en-ie/international-money-transfer/nigeria" },
+  { country: "NG", from: "EUR", origin: "ES", to: "NGN", path: "/en-es/international-money-transfer/nigeria" },
+  { country: "NG", from: "EUR", origin: "IT", to: "NGN", path: "/en-it/international-money-transfer/nigeria" },
+  { country: "NG", from: "EUR", origin: "NL", to: "NGN", path: "/en-nl/international-money-transfer/nigeria" },
+  { country: "PK", from: "EUR", origin: "DE", to: "PKR", path: "/en-de/international-money-transfer/pakistan" },
+  { country: "PK", from: "EUR", origin: "FR", to: "PKR", path: "/en-fr/international-money-transfer/pakistan" },
+  { country: "PK", from: "EUR", origin: "IE", to: "PKR", path: "/en-ie/international-money-transfer/pakistan" },
+  { country: "GH", from: "EUR", origin: "DE", to: "GHS", path: "/en-de/international-money-transfer/ghana" },
+  { country: "KE", from: "EUR", origin: "DE", to: "KES", path: "/en-de/international-money-transfer/kenya" },
 ];
 const careemCountries = new Set(["GB", "IN", "PK", "PH", "SA", "BD", "TR", "LB", "EG", "JO", "CA",
   "AT", "BE", "HR", "CY", "EE", "FI", "IT", "DE", "GR", "IE", "FR", "LV", "LI", "LU", "LT", "MC", "MT", "NL", "PT", "SM", "SK", "SI", "ES"]);
@@ -58,6 +90,8 @@ function publicPrice(now: Date): Pick<PriceRow, "basis" | "partial" | "totalCost
 
 const decimal = z.string().regex(/^\d+(?:\.\d+)?$/).transform(Number).pipe(z.number().finite());
 const sendwaveQuote = z.object({
+  baseExchangeRate: decimal.optional(),
+  baseFeeAmount: decimal.optional(),
   effectiveExchangeRate: decimal,
   effectiveFeeAmount: decimal,
   effectiveSendAmount: decimal,
@@ -94,18 +128,24 @@ export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeo
   const parsed = sendwaveQuote.safeParse(await response.json());
   if (!parsed.success) return null;
   const amount = parsed.data;
-  if (amount.effectiveSendAmount !== input.amount || amount.sendBonusAmount || amount.campaignsApplied.length
+  if (amount.effectiveSendAmount !== input.amount || amount.sendBonusAmount
     || amount.effectiveExchangeRate <= 0 || amount.receiveAmount <= 0
     || Math.abs(amount.payAmount - amount.effectiveSendAmount - amount.effectiveFeeAmount) > .011
-    || Math.abs(amount.receiveAmount - input.amount * amount.effectiveExchangeRate) > .51) return null;
+    || Math.abs(amount.receiveAmount - input.amount * amount.effectiveExchangeRate) > Math.max(0.51, amount.receiveAmount * 0.002)) return null;
+  const isPromo = amount.campaignsApplied.length > 0;
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
   return {
-    ...publicPrice(now), providerSlug: "sendwave", providerName: "Sendwave", senderCountry: origin,
-    product: { id: "sendwave:public-calculator", label: "Sendwave · public transfer calculator" },
+    ...publicPrice(now), expiresAt, providerSlug: "sendwave", providerName: "Sendwave", senderCountry: origin,
+    product: { id: "sendwave:public-calculator", label: isPromo ? "Sendwave · intro welcome offer" : "Sendwave · public transfer calculator" },
     recipientAmount: amount.receiveAmount, feeAmount: amount.effectiveFeeAmount, feeCurrency: input.sourceCurrency, rate: amount.effectiveExchangeRate,
     paymentMethods: ["transfer_service"], delivery: null,
     source: { label: "Sendwave public calculator", url: `https://www.sendwave.com/en/countries/${target[1]}` },
+    ...(isPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "Debit card / bank", payoutMethod: "Bank or mobile wallet", displayUntil: expiresAt } } : {}),
     missing: ["Confirm funding and delivery method in Sendwave."],
-    notes: ["Sendwave’s website gives the amount, exchange rate and transfer fee for this route. Check the app for the funding and payout method at checkout."],
+    notes: [
+      "Sendwave’s website gives the amount, exchange rate and transfer fee for this route. Check the app for the funding and payout method at checkout.",
+      ...(isPromo ? [`Includes Sendwave’s new-customer introductory rate${amount.baseExchangeRate ? ` (standard rate shown is ${amount.baseExchangeRate})` : ""}.`] : []),
+    ],
   };
 }
 
@@ -148,19 +188,33 @@ export async function lemfiPublicPrice(input: PriceCheckInput, fetcher: typeof f
   const shownRate = htmlToText(html).match(new RegExp(`\\b1\\s+${route.from}\\s*=\\s*([\\d,.]+)\\s+${route.to}\\b`));
   if (!shownRate || Number(shownRate[1]?.replaceAll(",", "")) !== rate.data) return null;
   // The site's calculator prices the principal and displays a separate fee.
-  // A fee band cannot be used until the website identifies the applied fee.
-  const fixedFee = z.number().finite().nonnegative().safeParse(data[fee.data.min]);
+  // Support fixed fees (min === max) and threshold free-transfer corridors (max === 0 at/above minTransactionAmount, e.g. Pakistan).
+  const minFee = z.number().finite().nonnegative().safeParse(data[fee.data.min]);
+  const maxFee = z.number().finite().nonnegative().safeParse(data[fee.data.max]);
   const minAmount = z.number().finite().nonnegative().safeParse(data[fee.data.minTransactionAmount]);
-  if (!fixedFee.success || data[fee.data.max] !== fixedFee.data || !minAmount.success || input.amount < minAmount.data) return null;
+  if (!minFee.success || !maxFee.success || !minAmount.success) return null;
+  let appliedFee: number;
+  if (minFee.data === maxFee.data) {
+    if (input.amount < minAmount.data) return null;
+    appliedFee = minFee.data;
+  } else if (maxFee.data === 0 && minAmount.data > 0) {
+    appliedFee = input.amount >= minAmount.data ? 0 : minFee.data;
+  } else {
+    return null;
+  }
   const observed = new Date(now.getTime() - age - httpAge);
   return {
     ...publicPrice(observed), providerSlug: "lemfi", providerName: "LemFi", senderCountry: route.origin,
     product: { id: "lemfi:public-calculator", label: "LemFi · website calculator" },
-    recipientAmount: Math.round(input.amount * rate.data * 100) / 100, feeAmount: fixedFee.data, feeCurrency: route.from, rate: rate.data,
+    recipientAmount: Math.round(input.amount * rate.data * 100) / 100, feeAmount: appliedFee, feeCurrency: route.from, rate: rate.data,
     paymentMethods: ["transfer_service"], delivery: null,
     source: { label: "LemFi public calculator", url },
     missing: ["Confirm the rate, payment method and transfer limit at checkout."],
-    notes: ["The website gives a standard rate and fixed fee for this currency pair. Signup bonuses are excluded."],
+    notes: [
+      minFee.data !== maxFee.data && maxFee.data === 0
+        ? `LemFi waives its ${route.from} ${minFee.data} fee on transfers of ${route.from} ${minAmount.data} or more for this corridor. Signup bonuses are excluded.`
+        : "The website gives a standard rate and fixed fee for this currency pair. Signup bonuses are excluded.",
+    ],
   };
 }
 
@@ -281,6 +335,7 @@ const instaremOrigins: Record<string, { currency: string; sitePath: string }> = 
   CA: { currency: "CAD", sitePath: "en-ca" },
   MY: { currency: "MYR", sitePath: "en-my" },
   HK: { currency: "HKD", sitePath: "en-hk" },
+  IN: { currency: "INR", sitePath: "en-in" },
   DE: { currency: "EUR", sitePath: "en-eu" },
   FR: { currency: "EUR", sitePath: "en-eu" },
   ES: { currency: "EUR", sitePath: "en-eu" },
@@ -289,10 +344,30 @@ const instaremOrigins: Record<string, { currency: string; sitePath: string }> = 
   IE: { currency: "EUR", sitePath: "en-eu" },
   BE: { currency: "EUR", sitePath: "en-eu" },
   PT: { currency: "EUR", sitePath: "en-eu" },
+  AT: { currency: "EUR", sitePath: "en-eu" },
+  FI: { currency: "EUR", sitePath: "en-eu" },
+  GR: { currency: "EUR", sitePath: "en-eu" },
+  LU: { currency: "EUR", sitePath: "en-eu" },
+  SK: { currency: "EUR", sitePath: "en-eu" },
+  SI: { currency: "EUR", sitePath: "en-eu" },
+  LT: { currency: "EUR", sitePath: "en-eu" },
+  LV: { currency: "EUR", sitePath: "en-eu" },
+  EE: { currency: "EUR", sitePath: "en-eu" },
+  CY: { currency: "EUR", sitePath: "en-eu" },
+  MT: { currency: "EUR", sitePath: "en-eu" },
+  PL: { currency: "PLN", sitePath: "en-eu" },
+  SE: { currency: "SEK", sitePath: "en-eu" },
+  NO: { currency: "NOK", sitePath: "en-eu" },
+  DK: { currency: "DKK", sitePath: "en-eu" },
+  CZ: { currency: "CZK", sitePath: "en-eu" },
+  HU: { currency: "HUF", sitePath: "en-eu" },
+  RO: { currency: "RON", sitePath: "en-eu" },
 };
 const instaremDestinations = new Set([
   "INR", "PHP", "EUR", "GBP", "USD", "AUD", "SGD", "CAD", "MYR", "HKD", "MXN", "BRL",
   "BDT", "PKR", "LKR", "NPR", "VND", "IDR", "THB", "CNY", "JPY", "KRW", "NZD", "CHF", "PLN", "ZAR",
+  // Verified live HTTP 200 on instarem.com/api/v1/public/transaction/computed-value (2026-11-29)
+  "NGN", "KES", "GHS", "UGX", "COP", "PEN", "CLP", "ARS", "AED", "SAR", "TRY", "DOP", "GTQ",
 ]);
 const instaremResponse = z.object({
   success: z.literal(true),
@@ -323,7 +398,7 @@ const instaremResponse = z.object({
  * transfer fee without requiring an account or browser automation.
  */
 export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
-  const context = personalTransfer(input);
+  const context = input.context;
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
   if (!instaremDestinations.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
   const origins = Object.entries(instaremOrigins).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
@@ -338,6 +413,7 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
     source_currency: input.sourceCurrency,
     destination_currency: input.destinationCurrency,
     source_amount: String(input.amount),
+    country_code: origin,
   }).toString();
   const response = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(4_500), headers: { Accept: "application/json" }, cache: "no-store" });
   if (!response.ok) return null;
@@ -386,15 +462,18 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
 /* -------------------------------------------------------------------------- */
 
 const riaOrigins: Record<string, string> = {
-  US: "USD", GB: "GBP", AU: "AUD", CA: "CAD", NZ: "NZD", CH: "CHF", MY: "MYR",
-  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR",
-  SE: "SEK", NO: "NOK", DK: "DKK",
+  US: "USD", GB: "GBP", AU: "AUD", CA: "CAD", NZ: "NZD", CH: "CHF", MY: "MYR", SG: "SGD",
+  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR",
+  SE: "SEK", NO: "NOK", DK: "DKK", PL: "PLN",
 };
 const riaDestinations: Record<string, string> = {
   IN: "INR", MX: "MXN", PH: "PHP", CO: "COP", NG: "NGN", PK: "PKR", BD: "BDT", NP: "NPR", LK: "LKR",
-  BR: "BRL", PE: "PEN", CL: "CLP", AR: "ARS", VN: "VND", ID: "IDR", TH: "THB", MY: "MYR", CN: "CNY",
-  KE: "KES", GH: "GHS", UG: "UGX", TZ: "TZS", RW: "RWF", SN: "XOF", CI: "XOF", ET: "ETB", ZA: "ZAR",
-  EG: "EGP", MA: "MAD", TR: "TRY", GB: "GBP", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", PL: "PLN",
+  BR: "BRL", PE: "PEN", CL: "CLP", AR: "ARS", DO: "DOP", GT: "GTQ", HN: "HNL", JM: "JMD",
+  VN: "VND", ID: "IDR", TH: "THB", MY: "MYR", CN: "CNY",
+  KE: "KES", GH: "GHS", UG: "UGX", TZ: "TZS", RW: "RWF", SN: "XOF", CI: "XOF", CM: "XAF", ET: "ETB", ZA: "ZAR", ZM: "ZMW",
+  EG: "EGP", MA: "MAD", JO: "JOD", TR: "TRY", AE: "AED", SA: "SAR",
+  GB: "GBP", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", IE: "EUR", PT: "EUR",
+  PL: "PLN", RO: "RON", CZ: "CZK", HU: "HUF", UA: "UAH", GE: "GEL",
   AU: "AUD", CA: "CAD", US: "USD", SG: "SGD", JP: "JPY", KR: "KRW",
 };
 const RIA_APP_ID = "399AB2A7-F002-4069-BD24-960255517896";
@@ -538,18 +617,23 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
 /* -------------------------------------------------------------------------- */
 
 const wuOrigins: Record<string, string> = {
-  US: "USD", GB: "GBP", CA: "CAD", AU: "AUD", NZ: "NZD", SG: "SGD", AE: "AED", CH: "CHF",
-  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR",
-  SE: "SEK", NO: "NOK", DK: "DKK",
+  US: "USD", GB: "GBP", CA: "CAD", AU: "AUD", NZ: "NZD", SG: "SGD", HK: "HKD", JP: "JPY",
+  IN: "INR", MY: "MYR",
+  AE: "AED", SA: "SAR", QA: "QAR", KW: "KWD", BH: "BHD", OM: "OMR", CH: "CHF", MX: "MXN",
+  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR",
+  SE: "SEK", NO: "NOK", DK: "DKK", PL: "PLN",
 };
 const wuDestinations: Record<string, string> = {
   IN: "INR", MX: "MXN", PH: "PHP", CO: "COP", NG: "NGN", PK: "PKR", BD: "BDT", NP: "NPR", LK: "LKR",
-  BR: "BRL", PE: "PEN", CL: "CLP", AR: "ARS", VN: "VND", ID: "IDR", TH: "THB", MY: "MYR", CN: "CNY",
-  KE: "KES", GH: "GHS", UG: "UGX", TZ: "TZS", RW: "RWF", SN: "XOF", CI: "XOF", ET: "ETB", ZA: "ZAR",
-  EG: "EGP", MA: "MAD", TR: "TRY", GB: "GBP", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR",
-  PL: "PLN", AU: "AUD", CA: "CAD", US: "USD", SG: "SGD", JP: "JPY", KR: "KRW", AE: "AED", SA: "SAR",
+  BR: "BRL", PE: "PEN", CL: "CLP", AR: "ARS", DO: "DOP", GT: "GTQ", HN: "HNL", JM: "JMD", UY: "UYU",
+  VN: "VND", ID: "IDR", TH: "THB", MY: "MYR", CN: "CNY", KH: "KHR", KZ: "KZT",
+  KE: "KES", GH: "GHS", UG: "UGX", TZ: "TZS", RW: "RWF", SN: "XOF", CI: "XOF", CM: "XAF", ET: "ETB", ZA: "ZAR", ZM: "ZMW", MW: "MWK",
+  EG: "EGP", MA: "MAD", TN: "TND", JO: "JOD", TR: "TRY",
+  GB: "GBP", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", IE: "EUR", PT: "EUR",
+  PL: "PLN", RO: "RON", CZ: "CZK", HU: "HUF", UA: "UAH", GE: "GEL",
+  AU: "AUD", CA: "CAD", US: "USD", SG: "SGD", JP: "JPY", KR: "KRW", AE: "AED", SA: "SAR",
 };
-const WU_BANK_FUND_IN = new Set(["AC", "EB", "PB", "IR", "BB", "IB", "BT", "GP", "PA"]);
+const WU_BANK_FUND_IN = new Set(["AC", "EB", "PB", "IR", "BB", "IB", "BT", "GP", "PA", "PF", "FP"]);
 const wuPayGroup = z.object({
   fund_in: z.string(),
   fx_rate: z.number().finite().positive(),
@@ -670,14 +754,17 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
 
 const tgOrigins: Record<string, string> = {
   GB: "GBP", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR",
-  PT: "EUR", AT: "EUR", FI: "EUR", PL: "PLN", NO: "NOK", SE: "SEK", DK: "DKK", CH: "CHF",
+  PT: "EUR", AT: "EUR", FI: "EUR", GR: "EUR", CY: "EUR", LU: "EUR", MT: "EUR", SK: "EUR", SI: "EUR", LT: "EUR", LV: "EUR", EE: "EUR",
+  PL: "PLN", NO: "NOK", SE: "SEK", DK: "DKK", CH: "CHF", RO: "RON", HU: "HUF", CZ: "CZK", BG: "BGN", HR: "EUR", TR: "TRY",
 };
 const tgDestinations: Record<string, string> = {
-  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR",
-  GB: "GBP", PL: "PLN", RO: "RON", TR: "TRY", UA: "UAH", IN: "INR", PK: "PKR", BD: "BDT", PH: "PHP",
-  NP: "NPR", LK: "LKR", NG: "NGN", GH: "GHS", KE: "KES", UG: "UGX", ZA: "ZAR", MA: "MAD", MX: "MXN",
-  BR: "BRL", CO: "COP", PE: "PEN", AU: "AUD", CA: "CAD", US: "USD", SG: "SGD", TH: "THB", VN: "VND",
-  ID: "IDR", CN: "CNY", CH: "CHF", SE: "SEK", NO: "NOK", DK: "DKK",
+  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR", GR: "EUR", CY: "EUR", SK: "EUR", SI: "EUR", LT: "EUR", LV: "EUR", EE: "EUR", HR: "EUR",
+  GB: "GBP", PL: "PLN", RO: "RON", HU: "HUF", CZ: "CZK", BG: "BGN", TR: "TRY", UA: "UAH", GE: "GEL", MD: "MDL",
+  IN: "INR", PK: "PKR", BD: "BDT", PH: "PHP", NP: "NPR", LK: "LKR",
+  NG: "NGN", GH: "GHS", KE: "KES", UG: "UGX", ZA: "ZAR", MA: "MAD", EG: "EGP", CM: "XAF", SN: "XOF",
+  MX: "MXN", BR: "BRL", CO: "COP", PE: "PEN", CL: "CLP",
+  AU: "AUD", NZ: "NZD", CA: "CAD", US: "USD", SG: "SGD", MY: "MYR", TH: "THB", VN: "VND", ID: "IDR", CN: "CNY", AE: "AED",
+  CH: "CHF", SE: "SEK", NO: "NOK", DK: "DKK",
 };
 const tgNumber = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]).transform(Number).pipe(z.number().finite());
 const tgQuoteShape = z.object({
@@ -782,6 +869,7 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
 
 const nalaOrigins: Record<string, string> = {
   US: "USD", GB: "GBP", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR",
+  GR: "EUR", LU: "EUR", SK: "EUR", SI: "EUR", LT: "EUR", LV: "EUR", EE: "EUR", CY: "EUR", MT: "EUR", HR: "EUR",
 };
 const nalaFeedShape = z.object({
   data: z.array(z.object({
@@ -1128,6 +1216,573 @@ export async function bitsoPublicPrice(input: PriceCheckInput, fetcher: typeof f
     notes: [
       `Uses Bitso’s live ${bookName.toUpperCase()} best-${isUsdToLatam ? "bid" : "ask"} orderbook price (${isUsdToLatam ? ticker.bid : ticker.ask}).`,
       "MXN SPEI deposits and withdrawals are free; confirm volume-tiered trading fee and business/personal eligibility in Bitso.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Atlantic Money (verified live HTTP 200 public estimate API on 2026-11-29)  */
+/* -------------------------------------------------------------------------- */
+
+const ATLANTIC_ORIGINS: Record<string, string> = {
+  GB: "GBP", AT: "EUR", BE: "EUR", DE: "EUR", ES: "EUR", FI: "EUR", FR: "EUR",
+  IE: "EUR", IT: "EUR", NL: "EUR", PT: "EUR", LU: "EUR", GR: "EUR", SK: "EUR", SI: "EUR",
+  EE: "EUR", LV: "EUR", LT: "EUR", CY: "EUR", MT: "EUR",
+};
+const ATLANTIC_TARGETS = new Set(["AUD", "CAD", "DKK", "EUR", "GBP", "NOK", "PLN", "SEK", "USD"]);
+const atlanticMoneyValue = z.object({ amount: tgNumber, currency: z.object({ code: z.string().length(3) }) });
+const atlanticEstimateShape = z.object({
+  payload: z.object({
+    results: z.array(z.object({
+      deliveryOption: z.object({ type: z.string(), deliveryDate: z.string().optional(), isInstant: z.boolean().optional() }),
+      sourceMoney: atlanticMoneyValue,
+      destinationMoney: atlanticMoneyValue,
+      totalFee: atlanticMoneyValue,
+      quote: z.object({ rate: tgNumber, expiresAt: z.string().optional(), type: z.string().optional() }),
+    })),
+  }),
+});
+
+/**
+ * Atlantic Money's live public transfer estimate API (UK + EEA sending GBP/EUR
+ * to 9 major payout currencies with flat £3/€3 fee at mid-market FX). Supports
+ * both personal and business transfers. Verified live HTTP 200 on 2026-11-29.
+ */
+export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = input.context;
+  if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  if (!ATLANTIC_TARGETS.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
+  if (input.amount > 1_000_000) return null;
+  const originEntries = Object.entries(ATLANTIC_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const originEntry = context.direction === "send"
+    ? originEntries.find(([code]) => code === context.country)
+    : originEntries.length === 1 ? originEntries[0] : undefined;
+  if (!originEntry) return null;
+  const [origin] = originEntry;
+
+  const url = new URL("https://api.atlantic.money/gw/transfer/public/v2/estimate");
+  url.search = new URLSearchParams({
+    sourceCurrencyCode: input.sourceCurrency,
+    destinationCurrencyCode: input.destinationCurrency,
+    amount: String(input.amount),
+    entryMode: "source",
+  }).toString();
+  const response = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(4_500), headers: { Accept: "application/json" }, cache: "no-store" });
+  if (!response.ok) return null;
+  const parsed = atlanticEstimateShape.safeParse(await response.json());
+  if (!parsed.success) return null;
+  const standard = parsed.data.payload.results.find((r) => r.deliveryOption.type === "standard") ?? parsed.data.payload.results[0];
+  if (!standard) return null;
+  if (standard.sourceMoney.currency.code !== input.sourceCurrency || standard.destinationMoney.currency.code !== input.destinationCurrency
+    || Math.abs(standard.sourceMoney.amount - input.amount) > 0.011 || !(standard.quote.rate > 0) || !(standard.destinationMoney.amount > 0)) return null;
+  // Reject abandoned/stale frozen rates older than 72 hours (handles weekend market close honestly).
+  const expMs = standard.quote.expiresAt ? Date.parse(standard.quote.expiresAt) : NaN;
+  if (Number.isFinite(expMs) && now.getTime() - expMs > 72 * 3_600_000) return null;
+  const fee = standard.totalFee.amount;
+  const expected = (input.amount - fee) * standard.quote.rate;
+  if (Math.abs(standard.destinationMoney.amount - expected) > Math.max(0.5, standard.destinationMoney.amount * 0.005)) return null;
+
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "atlantic-money",
+    providerName: "Atlantic Money",
+    senderCountry: origin,
+    fundingLabel: "Bank transfer",
+    product: { id: `atlantic-money:${origin.toLowerCase()}-standard`, label: "Atlantic Money · standard transfer" },
+    recipientAmount: Math.round(standard.destinationMoney.amount * 100) / 100,
+    feeAmount: Math.round(fee * 100) / 100,
+    feeCurrency: standard.totalFee.currency.code,
+    rate: standard.quote.rate,
+    paymentMethods: ["local_bank"],
+    delivery: standard.deliveryOption.isInstant ? "Instant" : "2 business days (standard)",
+    source: { label: "Atlantic Money public estimate API", url: origin === "GB" ? "https://atlantic.money/gb/en/" : "https://atlantic.money/eu/en/" },
+    missing: ["Account verification eligibility and optional express delivery fee."],
+    notes: [
+      `Read directly from Atlantic Money’s live estimate API (${origin} → ${input.destinationCurrency}, flat ${standard.totalFee.currency.code} ${fee} standard fee, 0% FX markup).`,
+      ...(standard.quote.type === "frozen" ? ["FX markets are currently closed; Atlantic Money displays its frozen interbank rate until markets reopen."] : []),
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Send by Flutterwave (verified live HTTP 200 public rate API on 2026-11-29) */
+/* -------------------------------------------------------------------------- */
+
+const FLW_ORIGINS: Record<string, string> = {
+  GB: "GBP", US: "USD",
+  AT: "EUR", BE: "EUR", CY: "EUR", DE: "EUR", EE: "EUR", ES: "EUR", FI: "EUR", FR: "EUR",
+  GR: "EUR", IE: "EUR", IT: "EUR", LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", NL: "EUR",
+  PT: "EUR", SI: "EUR", SK: "EUR",
+};
+const FLW_TARGETS: Record<string, string> = {
+  NG: "NGN", KE: "KES", ZA: "ZAR", EG: "EGP", RW: "RWF", CM: "XAF", CI: "XOF", SN: "XOF", MW: "MWK",
+  GB: "GBP", US: "USD", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", IE: "EUR",
+};
+const flwPairShape = z.object({
+  data: z.array(z.object({
+    fromCountryIso: z.string(),
+    toCountryIso: z.string(),
+    fromCurrencyCode: z.string(),
+    toCurrencyCode: z.string(),
+    fees: z.array(z.object({ feetype: z.string().optional(), fee: z.number().finite().nonnegative() })).optional(),
+  })),
+});
+const flwRateShape = z.object({
+  succeeded: z.literal(true),
+  servertime: z.string().optional(),
+  data: z.object({
+    fromCurrency: z.string().length(3),
+    toCurrency: z.string().length(3),
+    fromAmount: z.number().finite().positive(),
+    toAmount: z.number().finite().positive(),
+    minAmount: z.number().finite().nonnegative().optional(),
+    rate: z.number().finite().positive(),
+  }),
+});
+
+async function loadFlwPair(origin: string, dest: string, fetcher: typeof fetch) {
+  const res = await fetcher(`https://sendgateway.myflutterwave.com/api/v1/config/countrypairs/${origin}?to=${dest}`, {
+    redirect: "error", signal: AbortSignal.timeout(4_000), headers: { Accept: "application/json" }, cache: "no-store",
+  });
+  if (!res.ok) return null;
+  const parsed = flwPairShape.safeParse(await res.json());
+  return parsed.success ? parsed.data.data : null;
+}
+
+/**
+ * Send by Flutterwave live public exchange-rate API (UK, US & EU -> Nigeria,
+ * Kenya, South Africa, Egypt, Rwanda, Cameroon, Senegal, Côte d'Ivoire, etc.).
+ * Verified live HTTP 200 on 2026-11-29.
+ */
+export async function flutterwaveSendPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache = true): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  const originEntries = Object.entries(FLW_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const originEntry = context.direction === "send"
+    ? originEntries.find(([code]) => code === context.country)
+    : originEntries.length === 1 ? originEntries[0] : undefined;
+  if (!originEntry) return null;
+  const [origin] = originEntry;
+
+  const targetMatches = Object.entries(FLW_TARGETS).filter(([, ccy]) => ccy === input.destinationCurrency);
+  const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  const targetEntry = wantedDest
+    ? targetMatches.find(([code]) => code === wantedDest)
+    : targetMatches.length === 1 ? targetMatches[0] : undefined;
+  if (!targetEntry || targetEntry[0] === origin) return null;
+  const [destCountry] = targetEntry;
+
+  const pairs = await (cache ? shared(`flw-send:pair:${origin}:${destCountry}`, 10 * 60_000, () => loadFlwPair(origin, destCountry, fetcher)) : loadFlwPair(origin, destCountry, fetcher)).catch(() => null);
+  const pair = pairs?.find((p) => p.fromCountryIso === origin && p.toCountryIso === destCountry
+    && p.fromCurrencyCode === input.sourceCurrency && p.toCurrencyCode === input.destinationCurrency);
+  if (!pair) return null;
+
+  const rateRes = await fetcher("https://sendgateway.myflutterwave.com/v3/integration-service/currencyrate/get-exchange-rate", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", Accept: "application/json", XTenantId: "Send" },
+    body: JSON.stringify({ fromCurrency: input.sourceCurrency, toCurrency: input.destinationCurrency, amount: input.amount }),
+  });
+  if (!rateRes.ok) return null;
+  const parsed = flwRateShape.safeParse(await rateRes.json());
+  if (!parsed.success) return null;
+  const d = parsed.data.data;
+  if (d.fromCurrency !== input.sourceCurrency || d.toCurrency !== input.destinationCurrency
+    || Math.abs(d.fromAmount - input.amount) > 0.011 || (d.minAmount != null && input.amount < d.minAmount)) return null;
+  const expected = input.amount * d.rate;
+  if (Math.abs(d.toAmount - expected) > Math.max(1, d.toAmount * 0.005)) return null;
+
+  const flatFees = (pair.fees ?? []).filter((f) => (f.feetype ?? "").toLowerCase() === "flat");
+  const feeAmount = flatFees.length === (pair.fees ?? []).length ? flatFees.reduce((sum, f) => sum + f.fee, 0) : null;
+  const ts = parsed.data.servertime ? Date.parse(parsed.data.servertime) : NaN;
+  const observed = Number.isFinite(ts) && Math.abs(now.getTime() - ts) < 600_000 ? new Date(ts) : now;
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(observed),
+    expiresAt,
+    providerSlug: "flutterwave",
+    providerName: "Send by Flutterwave",
+    senderCountry: origin,
+    product: { id: `flutterwave-send:${origin.toLowerCase()}-${destCountry.toLowerCase()}`, label: "Send by Flutterwave · online transfer" },
+    recipientAmount: Math.round(d.toAmount * 100) / 100,
+    feeAmount: feeAmount !== null ? Math.round(feeAmount * 100) / 100 : null,
+    feeCurrency: input.sourceCurrency,
+    rate: d.rate,
+    paymentMethods: ["local_bank", "transfer_service"],
+    delivery: "Minutes",
+    source: { label: "Send by Flutterwave public rate API", url: "https://send.flutterwave.com/" },
+    missing: ["Payment-method processing fee (card vs bank transfer) confirmed at checkout."],
+    notes: [
+      `Read directly from Send by Flutterwave’s public rate engine for ${origin} → ${destCountry} (${input.sourceCurrency} → ${input.destinationCurrency}).`,
+      "Confirm funding method (bank transfer, Apple Pay, debit/credit card) and payout delivery option in the Send App.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* SingX (verified live HTTP 200 SG/AU/HK personal & business API 2026-11-29) */
+/* -------------------------------------------------------------------------- */
+
+const SINGX_ORIGINS: Record<string, { currency: string; site: string }> = {
+  SG: { currency: "SGD", site: "https://www.singx.co/" },
+  AU: { currency: "AUD", site: "https://www.singx.co/au" },
+  HK: { currency: "HKD", site: "https://www.singx.co/hk" },
+};
+const SINGX_TARGETS = new Set([
+  "INR", "PKR", "BDT", "LKR", "NPR", "PHP", "MYR", "IDR", "VND", "THB", "CNY", "KRW", "JPY", "TWD",
+  "USD", "GBP", "EUR", "AUD", "SGD", "HKD", "CAD", "NZD", "CHF", "DKK", "NOK", "SEK", "PLN",
+  "AED", "SAR", "BHD", "OMR", "QAR", "NGN", "KES", "GHS", "ZAR", "RWF", "UGX", "TZS", "ETB", "EGP",
+  "MXN", "BRL", "COP", "PEN", "TRY", "ILS",
+]);
+const singxResponseShape = z.object({
+  exchangeRate: z.number().finite().positive(),
+  singxFee: z.number().finite().nonnegative(),
+  totalPayable: z.number().finite().positive(),
+  sendAmount: z.number().finite().positive().optional(),
+  receiveAmount: z.number().finite().positive().optional(),
+  errors: z.array(z.unknown()).optional(),
+});
+
+/**
+ * SingX live public calculator API across Singapore (SGD), Australia (AUD) and
+ * Hong Kong (HKD) origins for both personal and business transfers. Verified
+ * live HTTP 200 on 2026-11-29.
+ */
+export async function singxPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = input.context;
+  if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  if (!SINGX_TARGETS.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
+  const originEntries = Object.entries(SINGX_ORIGINS).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
+  const originEntry = context.direction === "send"
+    ? originEntries.find(([code]) => code === context.country)
+    : originEntries.length === 1 ? originEntries[0] : undefined;
+  if (!originEntry) return null;
+  const [origin, cfg] = originEntry;
+  const isBusiness = context.profile !== "personal" || context.purpose !== "personal";
+
+  const response = await fetcher(`https://api.singx.co/central/landing/fx/${origin}/exchange`, {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      fromCurrency: input.sourceCurrency,
+      toCurrency: input.destinationCurrency,
+      amount: input.amount,
+      type: "Send",
+      swift: false,
+      cashPickup: false,
+      wallet: false,
+      business: isBusiness,
+    }),
+  });
+  if (!response.ok) return null;
+  const parsed = singxResponseShape.safeParse(await response.json());
+  if (!parsed.success || (parsed.data.errors && parsed.data.errors.length > 0)) return null;
+  const d = parsed.data;
+  if (Math.abs(d.totalPayable - (input.amount + d.singxFee)) > 0.05) return null;
+  const recipientAmount = d.receiveAmount ?? Math.round(input.amount * d.exchangeRate * 100) / 100;
+  if (!(recipientAmount > 0) || Math.abs(recipientAmount - input.amount * d.exchangeRate) > Math.max(1, recipientAmount * 0.005)) return null;
+
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "singx",
+    providerName: isBusiness ? "SingX Business" : "SingX",
+    senderCountry: origin,
+    fundingLabel: "Bank transfer",
+    product: { id: `singx:${origin.toLowerCase()}-${isBusiness ? "business" : "personal"}`, label: isBusiness ? "SingX Business · bank transfer" : "SingX · bank transfer" },
+    recipientAmount: Math.round(recipientAmount * 100) / 100,
+    feeAmount: Math.round(d.singxFee * 100) / 100,
+    feeCurrency: input.sourceCurrency,
+    rate: d.exchangeRate,
+    paymentMethods: ["local_bank", "transfer_service"],
+    delivery: "Same day to 1 business day",
+    source: { label: "SingX public exchange API", url: cfg.site },
+    missing: ["Final account eligibility and any receiving-bank charges."],
+    notes: [
+      `Read directly from SingX’s live ${origin} ${isBusiness ? "business" : "personal"} calculator (transfer fee ${input.sourceCurrency} ${d.singxFee.toFixed(2)} added on top of ${input.amount} ${input.sourceCurrency}, total payable ${d.totalPayable.toFixed(2)} ${input.sourceCurrency}).`,
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* PandaRemit (verified live HTTP 200 public FX rate API on 2026-11-29)       */
+/* -------------------------------------------------------------------------- */
+
+const PANDAREMIT_ORIGINS: Record<string, string> = {
+  US: "USD", GB: "GBP", AU: "AUD", SG: "SGD", HK: "HKD", CA: "CAD", JP: "JPY", NZ: "NZD", AE: "AED",
+  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR", GR: "EUR",
+};
+const PANDAREMIT_TARGETS = new Set([
+  "CNY", "INR", "PKR", "PHP", "BDT", "NPR", "LKR", "VND", "IDR", "THB", "MYR", "KRW",
+  "GHS", "MXN", "BRL", "USD", "GBP", "EUR", "AUD", "CAD", "SGD", "HKD", "JPY",
+]);
+const pandaRateShape = z.object({
+  code: z.number(),
+  suc: z.boolean().optional(),
+  model: z.object({
+    code: z.string().length(3),
+    target: z.string().length(3),
+    pandaRate: tgNumber.optional(),
+    huiOut: tgNumber.optional(),
+    huiIn: tgNumber.optional(),
+    batchId: z.string().optional(),
+  }),
+});
+
+/**
+ * PandaRemit live public FX rate API across 10 sending currencies and 23
+ * destination currencies (verified HTTP 200 on 2026-11-29). Returns PandaRemit's
+ * live exchange rate without fabricating corridor-specific transfer fees.
+ */
+export async function pandaRemitPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || (context.paymentMethod && !["local_bank", "transfer_service", "card"].includes(context.paymentMethod))) return null;
+  if (!PANDAREMIT_TARGETS.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
+  const originEntries = Object.entries(PANDAREMIT_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const originEntry = context.direction === "send"
+    ? originEntries.find(([code]) => code === context.country)
+    : originEntries.length === 1 ? originEntries[0] : undefined;
+  if (!originEntry) return null;
+  const [origin] = originEntry;
+
+  const response = await fetcher(`https://prod.pandaremit.com/pricing/rate/${input.sourceCurrency}/${input.destinationCurrency}`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) return null;
+  const parsed = pandaRateShape.safeParse(await response.json());
+  if (!parsed.success || parsed.data.code !== 0) return null;
+  const m = parsed.data.model;
+  const rate = m.pandaRate ?? m.huiOut;
+  if (m.code !== input.sourceCurrency || m.target !== input.destinationCurrency || !rate || !(rate > 0)) return null;
+
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "pandaremit",
+    providerName: "PandaRemit",
+    senderCountry: origin,
+    fundingLabel: "Bank or card",
+    product: { id: `pandaremit:${origin.toLowerCase()}-live-fx`, label: "PandaRemit · live FX rate" },
+    recipientAmount: Math.round(input.amount * rate * 100) / 100,
+    feeAmount: null,
+    feeCurrency: input.sourceCurrency,
+    rate,
+    paymentMethods: ["local_bank", "card", "transfer_service"],
+    delivery: "Minutes to 1 business day",
+    source: { label: "PandaRemit live rate feed", url: "https://www.pandaremit.com/en/" },
+    missing: ["PandaRemit per-transfer fee (typically 1.99–3.99 in source currency; first transfer often waived)."],
+    notes: [
+      `Read directly from PandaRemit’s live FX pricing API for ${input.sourceCurrency} → ${input.destinationCurrency} (batch ${m.batchId ?? "live"}).`,
+      "Exchange rate only; confirm the exact corridor transfer fee and any first-transfer waiver in PandaRemit.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* KoronaPay (verified live HTTP 200 public tariffs API on 2026-11-29)        */
+/* -------------------------------------------------------------------------- */
+
+const KORONAPAY_ORIGINS: Record<string, { iso3: string; currency: string; numCode: string }> = {
+  GB: { iso3: "GBR", currency: "GBP", numCode: "826" },
+  DE: { iso3: "DEU", currency: "EUR", numCode: "978" },
+  FR: { iso3: "FRA", currency: "EUR", numCode: "978" },
+  ES: { iso3: "ESP", currency: "EUR", numCode: "978" },
+  IT: { iso3: "ITA", currency: "EUR", numCode: "978" },
+  NL: { iso3: "NLD", currency: "EUR", numCode: "978" },
+  AT: { iso3: "AUT", currency: "EUR", numCode: "978" },
+  BE: { iso3: "BEL", currency: "EUR", numCode: "978" },
+  FI: { iso3: "FIN", currency: "EUR", numCode: "978" },
+  IE: { iso3: "IRL", currency: "EUR", numCode: "978" },
+  PT: { iso3: "PRT", currency: "EUR", numCode: "978" },
+  GR: { iso3: "GRC", currency: "EUR", numCode: "978" },
+  CY: { iso3: "CYP", currency: "EUR", numCode: "978" },
+  LT: { iso3: "LTU", currency: "EUR", numCode: "978" },
+  LV: { iso3: "LVA", currency: "EUR", numCode: "978" },
+  EE: { iso3: "EST", currency: "EUR", numCode: "978" },
+  SK: { iso3: "SVK", currency: "EUR", numCode: "978" },
+  SI: { iso3: "SVN", currency: "EUR", numCode: "978" },
+  PL: { iso3: "POL", currency: "PLN", numCode: "985" },
+  CZ: { iso3: "CZE", currency: "CZK", numCode: "203" },
+  SE: { iso3: "SWE", currency: "SEK", numCode: "752" },
+  NO: { iso3: "NOR", currency: "NOK", numCode: "578" },
+  DK: { iso3: "DNK", currency: "DKK", numCode: "208" },
+};
+const KORONAPAY_TARGETS: Record<string, { iso3: string; currency: string; numCode: string; methods: ("card" | "cash")[] }> = {
+  TR: { iso3: "TUR", currency: "TRY", numCode: "949", methods: ["card", "cash"] },
+  GE: { iso3: "GEO", currency: "GEL", numCode: "981", methods: ["card", "cash"] },
+  AZ: { iso3: "AZE", currency: "AZN", numCode: "944", methods: ["cash", "card"] },
+  KZ: { iso3: "KAZ", currency: "KZT", numCode: "398", methods: ["card", "cash"] },
+  MD: { iso3: "MDA", currency: "MDL", numCode: "498", methods: ["card", "cash"] },
+  AM: { iso3: "ARM", currency: "AMD", numCode: "051", methods: ["card", "cash"] },
+  TJ: { iso3: "TJK", currency: "TJS", numCode: "972", methods: ["card", "cash"] },
+  PH: { iso3: "PHL", currency: "PHP", numCode: "608", methods: ["card", "cash"] },
+  VN: { iso3: "VNM", currency: "VND", numCode: "704", methods: ["card", "cash"] },
+  MY: { iso3: "MYS", currency: "MYR", numCode: "458", methods: ["card", "cash"] },
+  PL: { iso3: "POL", currency: "PLN", numCode: "985", methods: ["card", "cash"] },
+  CY: { iso3: "CYP", currency: "EUR", numCode: "978", methods: ["cash"] },
+};
+const koronaTariffShape = z.array(z.object({
+  sendingCurrency: z.object({ code: z.string().length(3) }),
+  receivingCurrency: z.object({ code: z.string().length(3) }),
+  sendingAmount: z.number().finite().positive(),
+  sendingAmountWithoutCommission: z.number().finite().positive(),
+  sendingCommission: z.number().finite().nonnegative(),
+  receivingAmount: z.number().finite().positive(),
+  exchangeRate: z.number().finite().positive().optional(),
+}));
+
+/**
+ * KoronaPay live public tariffs API across 23 UK/European/Nordic origins ->
+ * Turkey, Georgia, Azerbaijan, Kazakhstan, Moldova, Armenia, Tajikistan,
+ * Philippines, Vietnam, Malaysia and Poland. Verified HTTP 200 on 2026-11-29.
+ */
+export async function koronaPayPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || (context.paymentMethod && !["local_bank", "card", "transfer_service"].includes(context.paymentMethod))) return null;
+  const originEntries = Object.entries(KORONAPAY_ORIGINS).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
+  const originEntry = context.direction === "send"
+    ? originEntries.find(([code]) => code === context.country)
+    : originEntries.length === 1 ? originEntries[0] : undefined;
+  if (!originEntry) return null;
+  const [origin, oCfg] = originEntry;
+
+  const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  const targetMatches = Object.entries(KORONAPAY_TARGETS).filter(([, cfg]) => cfg.currency === input.destinationCurrency);
+  const targetEntry = wantedDest
+    ? targetMatches.find(([code]) => code === wantedDest)
+    : targetMatches.length === 1 ? targetMatches[0] : undefined;
+  if (!targetEntry || targetEntry[0] === origin) return null;
+  const [destCountry, tCfg] = targetEntry;
+
+  const minorAmount = Math.round(input.amount * 100);
+  if (!(minorAmount > 0)) return null;
+
+  for (const method of tCfg.methods) {
+    const params = new URLSearchParams({
+      sendingCountryId: oCfg.iso3,
+      sendingCurrencyId: oCfg.numCode,
+      receivingCountryId: tCfg.iso3,
+      receivingCurrencyId: tCfg.numCode,
+      paymentMethod: "debitCard",
+      sendingAmount: String(minorAmount),
+      receivingMethod: method,
+      paidNotificationEnabled: "false",
+    });
+    const response = await fetcher(`https://koronapay.com/transfers/online/api/transfers/tariffs?${params}`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(4_500),
+      cache: "no-store",
+      headers: { Accept: "*/*" },
+    }).catch(() => null);
+    if (!response?.ok) continue;
+    const parsed = koronaTariffShape.safeParse(await response.json().catch(() => null));
+    if (!parsed.success || !parsed.data.length) continue;
+    const t = parsed.data[0]!;
+    if (t.sendingCurrency.code !== input.sourceCurrency || t.receivingCurrency.code !== input.destinationCurrency) continue;
+    const sendMajor = t.sendingAmount / 100;
+    const netSendMajor = t.sendingAmountWithoutCommission / 100;
+    const feeMajor = Math.round(t.sendingCommission) / 100;
+    const recvMajor = Math.round(t.receivingAmount) / 100;
+    if (Math.abs(sendMajor - input.amount) > 0.05 || !(recvMajor > 0) || !(netSendMajor > 0)) continue;
+    const effectiveRate = recvMajor / netSendMajor;
+    const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+    const payoutLabel = method === "card" ? "Card deposit" : "Cash pickup";
+    return {
+      ...publicPrice(now),
+      expiresAt,
+      providerSlug: "koronapay",
+      providerName: "KoronaPay",
+      senderCountry: origin,
+      fundingLabel: "Debit card",
+      product: { id: `koronapay:${origin.toLowerCase()}-${destCountry.toLowerCase()}-${method}`, label: `KoronaPay · ${payoutLabel}` },
+      recipientAmount: recvMajor,
+      feeAmount: feeMajor,
+      feeCurrency: input.sourceCurrency,
+      rate: effectiveRate,
+      paymentMethods: ["card", "transfer_service"],
+      delivery: "Instant to minutes",
+      source: { label: "KoronaPay live tariffs API", url: "https://koronapay.com/transfers/europe/en/" },
+      missing: ["Confirm card-issuer charges and exact recipient payout method in KoronaPay."],
+      notes: [
+        `Read directly from KoronaPay’s live European tariffs API for ${origin} → ${destCountry} (${payoutLabel}, fee ${input.sourceCurrency} ${feeMajor.toFixed(2)} deducted from ${input.amount} ${input.sourceCurrency}).`,
+      ],
+    };
+  }
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Kambista (verified live HTTP 200 Peru USD<->PEN calculator on 2026-11-29)   */
+/* -------------------------------------------------------------------------- */
+
+const kambistaShape = z.object({
+  rate: z.number().finite().positive(),
+  exchange: z.number().finite().positive(),
+  data: z.object({ operate: z.boolean().optional() }).optional(),
+});
+
+/**
+ * Kambista live public calculator API for Peru USD <-> PEN (personal & business).
+ * Verified live HTTP 200 on 2026-11-29.
+ */
+export async function kambistaPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = input.context;
+  if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  const pairOk = (input.sourceCurrency === "USD" && input.destinationCurrency === "PEN")
+    || (input.sourceCurrency === "PEN" && input.destinationCurrency === "USD");
+  if (!pairOk) return null;
+  if (input.destinationCountry && input.destinationCurrency === "PEN" && input.destinationCountry !== "PE") return null;
+
+  const params = new URLSearchParams({
+    originCurrency: input.sourceCurrency,
+    destinationCurrency: input.destinationCurrency,
+    amount: String(input.amount),
+    active: "S",
+  });
+  const response = await fetcher(`https://api.kambista.com/v1/exchange/calculates?${params}`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) return null;
+  const parsed = kambistaShape.safeParse(await response.json());
+  if (!parsed.success || parsed.data.data?.operate === false) return null;
+  const { exchange, rate: quotedRate } = parsed.data;
+  const effectiveRate = input.sourceCurrency === "USD" ? quotedRate : 1 / quotedRate;
+  if (Math.abs(exchange - input.amount * effectiveRate) > Math.max(1, exchange * 0.01)) return null;
+
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "kambista",
+    providerName: "Kambista",
+    senderCountry: "PE",
+    fundingLabel: "Local bank transfer (Peru)",
+    product: { id: `kambista:${input.sourceCurrency.toLowerCase()}-${input.destinationCurrency.toLowerCase()}`, label: "Kambista · Peru bank FX" },
+    recipientAmount: Math.round(exchange * 100) / 100,
+    feeAmount: 0,
+    feeCurrency: input.sourceCurrency,
+    rate: effectiveRate,
+    paymentMethods: ["local_bank"],
+    delivery: "15–25 minutes (BCP/Interbank)",
+    source: { label: "Kambista live exchange API", url: "https://kambista.com/" },
+    missing: ["Requires Peruvian bank accounts (BCP, Interbank, BBVA, Scotiabank or BanBif); interbank transfers outside BCP/Interbank may carry bank fees."],
+    notes: [
+      `Read directly from Kambista’s live Peru exchange API for ${input.amount} ${input.sourceCurrency} → ${input.destinationCurrency}.`,
     ],
   };
 }

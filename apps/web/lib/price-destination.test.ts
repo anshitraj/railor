@@ -19,8 +19,15 @@ describe("price comparison destination", () => {
     expect(priceDestination({ ...input, destinationCurrency: "EUR", context }, currencies)).toBe("FR");
     expect(priceDestination({ ...input, destinationCurrency: "EUR", context: { ...context, direction: "send" } }, currencies)).toBeUndefined();
   });
-  it("defaults anonymous USD sending to the US and retains explicit account countries", () => {
+  it("defaults anonymous sending to the currency's primary market and retains explicit account countries", () => {
     expect(defaultPriceCountry(null, "USD", "send")).toBe("US");
+    expect(defaultPriceCountry(null, "GBP", "send")).toBe("GB");
+    expect(defaultPriceCountry(null, "EUR", "send")).toBe("DE");
+    expect(defaultPriceCountry(null, "AED", "send")).toBe("AE");
+    expect(defaultPriceCountry(null, "CAD", "send")).toBe("CA");
+    expect(defaultPriceCountry(null, "AUD", "send")).toBe("AU");
+    expect(defaultPriceCountry(null, "SGD", "send")).toBe("SG");
+    expect(defaultPriceCountry(null, "INR", "send")).toBe("IN");
     expect(defaultPriceCountry(null, "USD", "receive")).toBe("IN");
     expect(defaultPriceCountry("CA", "USD", "send")).toBe("CA");
   });

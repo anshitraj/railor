@@ -14,8 +14,13 @@ describe("contextForPair", () => {
     expect(contextForPair(sending, null, "USD", "INR")).toMatchObject({ direction: "receive", country: "IN", paymentMethod: "transfer_service" });
   });
 
-  it("uses the US sender market for anonymous USD sends and the account's own country otherwise", () => {
+  it("uses the currency's native sender market for foreign-currency sends instead of assuming India", () => {
     expect(contextForPair(receiving, null, "USD", "EUR")).toMatchObject({ direction: "send", country: "US" });
+    expect(contextForPair(receiving, null, "GBP", "NGN")).toMatchObject({ direction: "send", country: "GB" });
+    expect(contextForPair(receiving, "IN", "GBP", "NGN")).toMatchObject({ direction: "send", country: "GB" });
+    expect(contextForPair(receiving, "IN", "USD", "PKR")).toMatchObject({ direction: "send", country: "US" });
+    expect(contextForPair(receiving, null, "EUR", "NGN")).toMatchObject({ direction: "send", country: "DE" });
+    expect(contextForPair(receiving, null, "AED", "PKR")).toMatchObject({ direction: "send", country: "AE" });
     expect(contextForPair(receiving, "AE", "AED", "INR")).toMatchObject({ direction: "send", country: "AE" });
     expect(pairDirection("AE", "INR")).toBe("send");
   });

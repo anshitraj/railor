@@ -21,7 +21,7 @@ const ACCOUNT_PRICED = [
   { slug: "xflow", name: "Xflow" },
   { slug: "dlocal", name: "dLocal" },
 ];
-const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", "world-remit", "sendwave", "lemfi", "careem-pay", "taptap-send", "instarem", "ria", "western-union", "transfergo", "nala", "bookmyforex", "rextie", "walutomat", "bitso", "airwallex", "al-ansari-exchange"]);
+const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", "world-remit", "sendwave", "lemfi", "careem-pay", "taptap-send", "instarem", "ria", "western-union", "transfergo", "nala", "bookmyforex", "rextie", "walutomat", "bitso", "airwallex", "al-ansari-exchange", "atlantic-money", "flutterwave", "singx", "pandaremit", "koronapay", "kambista"]);
 
 /**
  * Price check for a workspace: its own connected accounts first (production
@@ -171,8 +171,12 @@ export async function resolvePriceInput(params: Record<string, string | undefine
   const direction = (!entity || entity === "IN") && to === "INR" ? "receive" : "send";
   const directionForCountry = params.direction === "send" || params.direction === "receive" ? params.direction : direction;
   const destinationCountry = /^[A-Z]{2}$/.test(params.destinationCountry ?? "") ? params.destinationCountry : undefined;
+  const rawCountry = defaultPriceCountry(entity, from, directionForCountry);
+  const resolvedCountry = directionForCountry === "send" && rawCountry === "IN" && from !== "INR"
+    ? defaultPriceCountry(null, from, "send")
+    : rawCountry;
   const context = readCustomerContext((key) => params[key], {
-    profile, country: defaultPriceCountry(entity, from, directionForCountry), direction, purpose: profile === "personal" ? "personal" : "services",
+    profile, country: resolvedCountry, direction, purpose: profile === "personal" ? "personal" : "services",
   });
   return { currencies, from, to, amount, market, context, destinationCountry };
 }

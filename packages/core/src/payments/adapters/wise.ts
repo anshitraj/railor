@@ -139,12 +139,12 @@ const PUBLIC_FUNDING_LABELS: Record<string, string> = {
 };
 
 /** Wise's public price for anyone — not the customer's own pricing, and it cannot be used to send. */
-export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fetch = fetch, preferBankTransfer = false, allowIndiaBankReference = false): Promise<UnifiedQuote & { payInLabel: string; payInMethod?: string; fundingLabel?: string; deliveryLabel?: string }> {
+export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fetch = fetch, preferBankTransfer = false, allowIndiaBankReference = false, profileType?: "PERSONAL" | "BUSINESS"): Promise<UnifiedQuote & { payInLabel: string; payInMethod?: string; fundingLabel?: string; deliveryLabel?: string }> {
   const sourceCurrency = assertFiat(request.sourceAsset);
   const response = await fetcher(`${PUBLIC_BASE}/v3/quotes`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sourceCurrency, targetCurrency: assertFiat(request.destinationCurrency), sourceAmount: request.amount }),
+    body: JSON.stringify({ sourceCurrency, targetCurrency: assertFiat(request.destinationCurrency), sourceAmount: request.amount, ...(profileType ? { profileType } : {}) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`Wise public quote failed (HTTP ${response.status}).`);

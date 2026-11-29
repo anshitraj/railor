@@ -586,6 +586,14 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     fees: ["Business local payouts follow country-specific rail tariffs (e.g. Ghana bank 10 GHS, mobile money 1.50%); Send App consumer transfers show corridor flat/promo fees plus FX margin upfront."],
     limits: ["Send App verified tiers reach up to 20,000 USD upper cap (subject to local wallet caps); Business API limits depend on merchant KYB tier."],
   }),
+  singx: entry("SingX · Personal & business international transfers", "https://www.singx.co/", {
+    fees: [
+      "SingX publishes live interbank-linked exchange rates with a transparent upfront transfer fee (e.g. SGD 0–4 or AUD 0–4.50 depending on corridor and amount).",
+      "Supports both Personal and SingX Business transfers from Singapore, Australia and Hong Kong to 40+ destination currencies.",
+    ],
+    limits: ["Per-transaction and annual limits depend on sender country (MAS, AUSTRAC, HK Customs) and verification tier."],
+    paperwork: ["Downloadable payment confirmation and remittance advice available for business and personal transfers."],
+  }),
   "yellow-card": entry("Yellow Card · B2B API", "https://help.yellowcard.io/articles/8999093541-api-documentation", {
     fees: ["B2B only (retail app shut down Dec 31, 2025). Zero API setup fee; per-corridor collection, payout and stablecoin/FX pricing is custom-quoted via API."],
   }),
@@ -1453,6 +1461,253 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["SEPA Instant up to 100,000 EUR per transfer; UK CHAPS uncapped."],
     delivery: { label: "Same business day (before 12:00 PM) or next day", detail: "VFX Financial says funded orders instructed before 12:00 PM settle same business day, otherwise on the next business day." },
   }),
+  // --- Global B2B Treasury, Regional Remittance & India LRS Leaders ---
+  brex: entry("Brex · Business Accounts & Pricing", "https://www.brex.com/pricing", {
+    fees: ["$0 outgoing domestic and international wire fees across 60+ currencies; FX conversion spread disclosed prior to confirmation."],
+    limits: ["High corporate daily wire limits tailored to verified US business account balances and underwriting."],
+    delivery: { label: "Same day to 2 business days", detail: "Local-rail payouts often arrive same day or next business day; international SWIFT wires take 1–3 business days." },
+  }),
+  ramp: entry("Ramp · Global Bill Pay", "https://ramp.com/bill-pay", {
+    fees: ["$0 transfer fee on local-currency international vendor payments in 40+ currencies; USD SWIFT wires carry a flat $20 fee where applicable."],
+    limits: ["Enterprise invoice payment limits configured by account administrators and balance availability."],
+    delivery: { label: "1–3 business days", detail: "Local-rail vendor payouts typically arrive in 1–2 business days; SWIFT wires settle in 1–3 business days." },
+  }),
+  rho: entry("Rho · Pricing", "https://www.rho.co/pricing", {
+    fees: ["$0 international wire fee with a published 1.00% FX conversion fee on non-USD wires."],
+    limits: ["Corporate treasury wire limits set per US business account."],
+    delivery: { label: "1–3 business days", detail: "International FX wires typically settle within 1–3 business days." },
+  }),
+  corpay: entry("Corpay Cross-Border · Solutions", "https://www.corpay.com/cross-border", {
+    fees: ["Zero platform wire fee on standard corporate tiers with negotiated bespoke FX spreads across 145+ currencies."],
+    limits: ["Built for mid-market and enterprise cross-border payment volumes with no rigid retail cap."],
+    delivery: { label: "Same day to 2 business days", detail: "Local clearing rail payments settle same day to 1 business day; SWIFT payouts settle in 1–2 business days." },
+  }),
+  convera: entry("Convera · Global Business Payments", "https://convera.com/", {
+    fees: ["B2B cross-border payouts across 140+ currencies and 200+ countries; pricing combines local/SWIFT rail fee and contracted FX spread."],
+    limits: ["Supports commercial, payroll, supplier and institutional tuition transfers."],
+    delivery: { label: "Same day to 2 business days", detail: "Local-rail payouts clear same day to 1 business day; SWIFT wires settle in 1–3 business days." },
+  }),
+  ebury: entry("Ebury · Business FX & Trade", "https://ebury.com/", {
+    fees: ["0 standard online local payout fee; negotiated B2B FX spread across 130+ currencies including emerging markets."],
+    limits: ["High corporate payment limits subject to KYB and credit/compliance review."],
+    delivery: { label: "Same day to 2 business days", detail: "Local clearing payouts settle same day to 1 business day; emerging-market wires take 1–3 business days." },
+  }),
+  ibanfirst: entry("iBanFirst · Pricing", "https://www.ibanfirst.com/pricing", {
+    fees: ["Free SEPA EUR transfers; non-SEPA international wires typically carry a fixed wire fee plus a transparent FX spread."],
+    limits: ["Designed for European SME cross-border trade with multi-currency IBANs."],
+    delivery: { label: "Same day to 2 business days", detail: "SEPA transfers settle same day; international SWIFT payments with Payment Tracker typically arrive in 1–2 business days." },
+  }),
+  sunrate: entry("Sunrate · Global B2B Payments", "https://www.sunrate.com/", {
+    fees: ["Transparent B2B FX markups across 130+ currencies with local-rail payout options across APAC, Europe, UK and Americas."],
+    limits: ["Commercial payment volumes subject to KYB underwriting."],
+    delivery: { label: "Same day to 1–2 business days", detail: "Local-rail payouts settle within minutes to 1 business day; SWIFT wires take 1–2 business days." },
+  }),
+  starling: entry("Starling Bank · Send Money Abroad", "https://www.starlingbank.com/send-money-abroad/", {
+    fees: ["0.40% published FX conversion fee plus £0.30 local delivery fee (or £5.50 for SWIFT transfers)."],
+    limits: ["Available to UK personal and business GBP account holders across 35+ countries."],
+    delivery: { label: "Same day to 3 business days", detail: "Local-network payouts typically arrive same day or next business day; SWIFT transfers take 1–3 business days." },
+  }),
+  tide: entry("Tide · International Payments", "https://www.tide.co/features/international-payments/", {
+    fees: ["Transparent FX margin plus plan-dependent transfer fee for UK small businesses paying 150+ countries."],
+    limits: ["Subject to Tide UK business account verification and daily Faster Payments / international limits."],
+    delivery: { label: "Same day to 2 business days", detail: "Major-currency local payouts settle same day to 1 business day; SWIFT payouts take 1–3 business days." },
+  }),
+  paysera: entry("Paysera · Transfer Fees", "https://www.paysera.com/v2/en-GB/fees/transfer-fees", {
+    fees: ["Free SEPA Instant EUR transfers for personal accounts; international non-SEPA transfers start from €7 plus FX conversion spread."],
+    limits: ["Tiered limits based on KYC level across 30+ currencies in Europe, Baltics and CEE."],
+    delivery: { label: "Seconds (SEPA Instant) to 1–3 business days", detail: "SEPA Instant settles in seconds; non-SEPA international transfers take 1–3 business days." },
+  }),
+  koronapay: entry("KoronaPay Europe · Tariffs", "https://koronapay.com/transfers/europe/en/", {
+    fees: ["Low fixed card/cash transfer commission (often €0.95 / £0.95 or zero-fee promotional corridors) plus live exchange-rate spread."],
+    limits: ["Limit tiers expand after mobile photo-ID verification (up to €5,000–€15,000 per period depending on country)."],
+    delivery: { label: "Instant to minutes", detail: "Card deposits and cash pickup across Europe, Turkey, CIS and Asia typically arrive within minutes." },
+  }),
+  kambista: entry("Kambista · Peru FX", "https://kambista.com/", {
+    fees: ["$0 platform transfer fee; revenue is built into the live USD↔PEN bid/ask spread (SBS-registered in Peru)."],
+    limits: ["Supports both personal and RUC business transfers between Peruvian bank accounts (BCP, Interbank, BBVA, Scotiabank, BanBif)."],
+    delivery: { label: "15–25 minutes (BCP/Interbank)", detail: "Transfers via BCP and Interbank typically credit in 15–25 minutes; other Peruvian banks settle via interbank CCI within 1 business day." },
+  }),
+  enjaz: entry("Enjaz · Bank Albilad Remittance", "https://www.bankalbilad.com/en/personal/enjaz/", {
+    fees: ["SAR 15 + 15% VAT standard Enjaz Easy online transfer fee plus SAR exchange-rate spread."],
+    tax: ["15% Saudi VAT applies to the remittance transfer fee."],
+    delivery: { label: "Minutes to 1 business day", detail: "Direct bank deposits and Western Union cash pickup from Saudi Arabia typically arrive within minutes to 1 business day." },
+  }),
+  "al-fardan-exchange": entry("Al Fardan Exchange · AlfaPay", "https://alfardanexchange.com/", {
+    fees: ["AED 15 + 5% VAT standard AlfaPay app transfer fee in the UAE (QAR 15 in Qatar) plus exchange-rate spread."],
+    tax: ["5% UAE VAT applies to the transfer service fee."],
+    delivery: { label: "Minutes to 1–2 business days", detail: "Instant corridors credit within minutes; standard international bank deposits settle in 1–2 business days." },
+  }),
+  "gme-remit": entry("GME Remittance · Korea", "https://www.gmeremit.com/", {
+    fees: ["From KRW 5,000 flat transfer fee plus KRW exchange-rate spread across 200+ destination countries."],
+    limits: ["Follows South Korean MOEF small-sum overseas remittance caps (up to USD 5,000 per transfer / USD 50,000 per year per provider)."],
+    delivery: { label: "Minutes to 1 business day", detail: "Most Asian bank and cash-pickup corridors credit within minutes to same day." },
+  }),
+  bigpay: entry("BigPay · International Transfers", "https://www.bigpayme.com/", {
+    fees: ["Corridor flat fee starting from MYR 5 (Malaysia) or SGD 3 (Singapore) plus live exchange-rate spread."],
+    limits: ["Subject to BNM/MAS e-wallet daily and monthly remittance caps."],
+    delivery: { label: "Minutes to 1 business day", detail: "Major Asian corridors (INR, IDR, PHP, BDT, NPR, SGD) often arrive within minutes to same day." },
+  }),
+  pesa: entry("Pesa · Zero-Fee Transfers", "https://www.pesa.co/", {
+    fees: ["0 upfront transfer fee across supported Canada, UK, US and European corridors; margin is built into the live exchange rate."],
+    limits: ["Verification tiers unlock higher daily and monthly remittance limits."],
+    delivery: { label: "Minutes", detail: "Pesa says transfers to Nigeria, Kenya, Ghana, India, Pakistan and major banks typically settle within minutes." },
+  }),
+  deel: entry("Deel · Pricing", "https://www.deel.com/pricing/", {
+    fees: ["Monthly seat fee per contractor/EOR employee plus FX conversion spread (~1.5% typical) when withdrawing in local currency."],
+    limits: ["Designed for global company payroll and contractor payouts across 150+ countries."],
+    delivery: { label: "Instant to 1–2 business days", detail: "Withdrawals to Wise, Revolut or local instant rails settle quickly; standard local bank payouts take 1–2 business days." },
+  }),
+  barq: entry("barq · Saudi Remittance", "https://barq.com/", {
+    fees: ["Promotional SAR 0 transfer fee on select major corridors plus SAR exchange-rate spread."],
+    tax: ["15% Saudi VAT applies whenever a remittance fee is charged."],
+    delivery: { label: "Minutes to 1 business day", detail: "Instant partner bank and wallet corridors settle in minutes." },
+  }),
+  "chipper-cash": entry("Chipper Cash · Transfers", "https://chippercash.com/", {
+    fees: ["0 upfront transfer fee on standard peer/cross-border transfers; exchange-rate spread applies on currency conversion."],
+    limits: ["Verification tiers determine daily/monthly send and receive caps across Africa, US and UK."],
+    delivery: { label: "Instant to minutes", detail: "Wallet transfers settle instantly; local bank and mobile-money cash-outs arrive within minutes." },
+  }),
+  extravelmoney: entry("ExTravelMoney · Send Money Abroad", "https://www.extravelmoney.com/send-money-abroad/", {
+    fees: ["From INR 500 + 18% GST bank/wire transfer fee; aggregates competing live quotes from RBI-authorised banks and AD-II exchange houses."],
+    limits: ["Subject to India’s RBI Liberalised Remittance Scheme (LRS) cap of USD 250,000 per financial year per resident individual."],
+    tax: ["GST on currency conversion (RBI slab) and LRS Tax Collected at Source (TCS: 0% up to ₹10 lakh; 5%/20% above depending on purpose) apply."],
+    delivery: { label: "12–48 working hours", detail: "SWIFT outward remittances typically credit overseas bank accounts within 1–2 business days." },
+  }),
+  "orient-exchange": entry("Orient Exchange · Outward Remittance", "https://www.orientexchange.in/send-money-abroad", {
+    fees: ["INR 500 + 18% GST flat outward wire fee plus wholesale TT selling margin."],
+    limits: ["Up to USD 250,000 per financial year under RBI LRS."],
+    tax: ["Indian GST on forex conversion and applicable LRS TCS apply."],
+    delivery: { label: "1–2 business days", detail: "Verified outward SWIFT transfers typically settle within 24–48 working hours." },
+  }),
+  "thomas-cook-india": entry("Thomas Cook India · Send Money Abroad", "https://www.thomascook.in/foreign-exchange/send-money-abroad", {
+    fees: ["From INR 750 + 18% GST outward wire fee plus Thomas Cook TT selling exchange rate."],
+    limits: ["Up to USD 250,000 per financial year under RBI LRS."],
+    tax: ["Indian GST on forex conversion and applicable LRS TCS apply."],
+    delivery: { label: "1–3 business days", detail: "International wire transfers settle in 1–3 business days after KYC and funding." },
+  }),
+  "unimoni-india": entry("Unimoni India · Send Money Abroad", "https://www.unimoni.in/send-money-abroad.php", {
+    fees: ["From INR 500 + 18% GST outward wire fee plus Unimoni TT selling exchange rate."],
+    limits: ["Up to USD 250,000 per financial year under RBI LRS."],
+    tax: ["Indian GST on forex conversion and applicable LRS TCS apply."],
+    delivery: { label: "1–2 business days", detail: "Outward wire remittances typically settle within 1–2 business days." },
+  }),
+  "axis-bank": entry("Axis Bank · Outward Remittance", "https://www.axisbank.com/retail/forex/outward-remittance", {
+    fees: ["From INR 500 + 18% GST online outward SWIFT wire fee plus Axis Bank TT selling rate and optional OUR correspondent fee."],
+    limits: ["Up to USD 250,000 per financial year under RBI LRS (online daily cap varies by account tier)."],
+    tax: ["Indian GST on forex conversion and applicable LRS TCS apply."],
+    delivery: { label: "1–3 business days", detail: "International SWIFT remittances settle within 1–3 business days." },
+  }),
+  "indusind-bank": entry("IndusInd Bank · IndusFastRemit", "https://www.indusind.com/in/en/personal/remittances/indus-fast-remit.html", {
+    fees: ["From INR 500 + 18% GST outward wire fee plus IndusFastRemit FX rate."],
+    limits: ["Open to resident individuals from any Indian bank under RBI LRS (up to USD 250,000/FY)."],
+    tax: ["Indian GST on forex conversion and applicable LRS TCS apply."],
+    delivery: { label: "1–2 business days", detail: "Verified outward wire transfers settle within 1–2 business days." },
+  }),
+  flywire: entry("Flywire · Global Payments", "https://www.flywire.com/", {
+    fees: ["0 Flywire transfer fee on local-currency bank transfers; FX margin is embedded in the guaranteed institutional rate."],
+    limits: ["Supports full university tuition, healthcare and B2B invoice amounts across 240+ countries."],
+    tax: ["For Indian LRS education senders, applicable TCS (0% up to ₹10 lakh; 0.5% education loan / 5% self-funded above) is collected via the Indian partner bank."],
+    delivery: { label: "2–3 business days", detail: "Funds are tracked end-to-end and typically delivered to the receiving institution within 2–3 business days." },
+  }),
+  remit2any: entry("Remit2Any (Xpat) · US to India", "https://www.remit2any.com/", {
+    fees: ["$0 transfer fee on standard US ACH transfers to India; pricing is reflected in the live USD/INR rate."],
+    limits: ["Tiered US sending limits after identity and bank verification."],
+    delivery: { label: "1–3 business days", detail: "US ACH transfers typically credit Indian bank accounts within 1–3 business days." },
+  }),
+  "ace-money-transfer": entry("ACE Money Transfer · International Remittance", "https://acemoneytransfer.com/", {
+    fees: ["Often £0/€0 on eligible Pakistan transfers (and first-transfer promos); standard corridors start from £1.99/€1.99 plus FX spread."],
+    limits: ["FCA-regulated limits expand with ID and source-of-funds verification."],
+    delivery: { label: "Minutes to 1 business day", detail: "Bank deposits and cash pickups to Pakistan, India, Nigeria, Bangladesh, Ghana and Philippines often arrive within minutes." },
+  }),
+  zendt: entry("Zendt · Cross-Border Business Payments", "https://zendt.com/", {
+    fees: ["Transparent B2B FX and payout pricing quoted per corridor."],
+    delivery: { label: "1–2 business days", detail: "Cross-border business payouts typically settle within 1–2 business days." },
+  }),
+  "dodo-payments": entry("Dodo Payments · Pricing", "https://dodopayments.com/", {
+    fees: ["Merchant-of-Record transaction fee + international payout settlement fee."],
+    delivery: { label: "Scheduled payouts (1–3 business days)", detail: "Merchant payouts settle to local bank accounts on scheduled payout cycles." },
+  }),
+  // --- Global Stablecoin Cash-Out Exchanges ---
+  kraken: entry("Kraken Pro · Fees & Cash Withdrawals", "https://www.kraken.com/pro/fees", {
+    fees: ["Entry-level Kraken Pro spot taker fee 0.20% (volume-tiered lower); local bank withdrawals: $0 ACH, €1 SEPA, £1.95 FPS, A$0 NPP, CHF 1 SIC, 0.35% CAD EFT."],
+    limits: ["Intermediate/Pro verification supports up to $100,000–$10,000,000/day in fiat withdrawals."],
+    delivery: { label: "Minutes (FPS/SEPA Instant) to 1–3 business days", detail: "UK Faster Payments and AUD transfers settle quickly; SEPA/ACH/EFT take 0–5 business days." },
+  }),
+  bitvavo: entry("Bitvavo · Fees", "https://bitvavo.com/en/fees", {
+    fees: ["Entry-level spot taker fee 0.25% (maker 0.15%, volume-tiered lower); €0 SEPA EUR bank withdrawal fee."],
+    limits: ["MiCA-compliant EEA exchange supporting USDC/EUR spot liquidity (USDT delisted for EEA)."],
+    delivery: { label: "Minutes (SEPA Instant) to 1 business day", detail: "EUR withdrawals to SEPA Instant banks arrive in minutes; standard SEPA arrives within 1 business day." },
+  }),
+  gemini: entry("Gemini ActiveTrader · Fees", "https://www.gemini.com/fees/activetrader-fee-schedule", {
+    fees: ["ActiveTrader entry-level taker fee 0.40% (maker 0.20%); $0 standard US ACH bank withdrawal fee."],
+    limits: ["Available across all 50 US states (including New York) with high verified ACH/wire limits."],
+    delivery: { label: "1–3 business days (ACH)", detail: "US ACH withdrawals settle in 1–3 business days; US domestic wires settle same/next business day." },
+  }),
+  binance: entry("Binance · Spot Trading & Fiat Fees", "https://www.binance.com/en/fee/trading", {
+    fees: ["0.10% standard spot taker fee (lower with BNB/VIP tiers); local fiat rail fees vary (€1 SEPA, R$3.50 PIX, 0 TRY/MXN/COP/ARS)."],
+    limits: ["High global fiat withdrawal limits; EUR spot availability follows MiCA (USDC)."],
+    delivery: { label: "Minutes (PIX/SPEI/FAST) to 1–2 business days", detail: "PIX, SPEI, TRY FAST and ARS CVU withdrawals typically arrive in minutes." },
+  }),
+  buda: entry("Buda.com · Commissions", "https://www.buda.com/comisiones", {
+    fees: ["0.80% entry-level taker fee (0.40% maker, tiered lower by 30-day volume); 0 local bank withdrawal fee in CLP, COP and PEN."],
+    limits: ["Verified local accounts across Chile, Colombia, Peru and Argentina."],
+    delivery: { label: "Minutes to 1 business day", detail: "Local bank withdrawals settle same day or within 1 business day." },
+  }),
+  luno: entry("Luno · Fees & Markets", "https://www.luno.com/en/countries", {
+    fees: ["0.60% entry-level Exchange taker fee (volume-tiered down to 0.03%); R0 ZAR EFT withdrawal, NGN 200 Nigerian bank withdrawal."],
+    limits: ["FSCA-licensed in South Africa; tiered KYC levels determine fiat withdrawal caps."],
+    delivery: { label: "Minutes to 1 business day", detail: "South African EFT and Nigerian local bank payouts settle same day to 1 business day." },
+  }),
+  indodax: entry("Indodax · Fees", "https://indodax.com/fees", {
+    fees: ["~0.31% all-in spot taker fee (includes Indonesian crypto VAT/PPh taxes) plus IDR 12,500–25,000 local bank withdrawal fee."],
+    tax: ["Indonesian final crypto income tax (PPh) and VAT are collected directly on Indodax trades."],
+    delivery: { label: "Minutes to same day", detail: "BI-FAST / local Indonesian bank withdrawals typically arrive within minutes to same day." },
+  }),
+  bitkub: entry("Bitkub · Trading & Withdrawal Fees", "https://www.bitkub.com/fee/cryptocurrency", {
+    fees: ["0.25% flat spot trading fee plus THB 20 flat local Thai bank withdrawal fee."],
+    limits: ["Thai SEC-licensed exchange; KYC tiers up to THB 2,000,000+ per day."],
+    delivery: { label: "Minutes to same day", detail: "Withdrawals to linked Thai bank accounts typically arrive within minutes." },
+  }),
+  "independent-reserve": entry("Independent Reserve · Fees", "https://www.independentreserve.com/fees", {
+    fees: ["0.50% entry-level brokerage fee (tiered down to 0.02%); $0 AUD NPP, $0 SGD FAST, $0 NZD bank withdrawal."],
+    limits: ["MAS-licensed in Singapore and AUSTRAC-registered in Australia; high personal & institutional limits."],
+    delivery: { label: "Minutes (NPP/FAST) to 1–2 business days", detail: "AUD NPP and SGD FAST withdrawals typically arrive within minutes to 1 business day." },
+  }),
+  "btc-markets": entry("BTC Markets · Fees", "https://www.btcmarkets.net/fees", {
+    fees: ["0.85% entry-level spot taker fee (volume-tiered down to 0.10%); A$0 Osko/NPP bank withdrawal fee."],
+    limits: ["AUSTRAC-registered Australian exchange supporting individuals, companies and SMSFs."],
+    delivery: { label: "Minutes (Osko/NPP) to 1 business day", detail: "Osko/NPP withdrawals to Australian banks settle in minutes to 1 business day." },
+  }),
+  coinjar: entry("CoinJar Exchange · Fees", "https://support.coinjar.com/hc/en-us/articles/202964015-CoinJar-Exchange-Fees", {
+    fees: ["0.10% entry-level Exchange taker fee (0.00% maker); A$0 NPP and £0 UK Faster Payments withdrawal."],
+    limits: ["FCA-registered in the UK and AUSTRAC-registered in Australia."],
+    delivery: { label: "Minutes", detail: "AUD NPP and UK Faster Payments withdrawals typically arrive within minutes." },
+  }),
+  upbit: entry("Upbit · Fee Guide", "https://upbit.com/service_center/guide", {
+    fees: ["0.05% KRW market spot trading fee plus KRW 1,000 flat Kbank withdrawal fee."],
+    limits: ["Requires a Korean real-name Kbank account; high verified daily KRW withdrawal limits."],
+    delivery: { label: "Minutes", detail: "KRW withdrawals to linked Kbank accounts typically arrive within minutes." },
+  }),
+  bithumb: entry("Bithumb · Fee Information", "https://www.bithumb.com/react/info/fee-info", {
+    fees: ["0.04% KRW market spot trading fee plus KRW 1,000 flat bank withdrawal fee."],
+    limits: ["Requires a verified Korean real-name bank account."],
+    delivery: { label: "Minutes", detail: "KRW withdrawals to linked Korean bank accounts typically arrive within minutes." },
+  }),
+  coinone: entry("Coinone · Fees", "https://coinone.co.kr/info/fee", {
+    fees: ["0.20% KRW market spot trading fee plus KRW 1,000 flat KakaoBank withdrawal fee."],
+    limits: ["Requires a verified Korean real-name KakaoBank account."],
+    delivery: { label: "Minutes", detail: "KRW withdrawals to KakaoBank typically arrive within minutes." },
+  }),
+  bitoasis: entry("BitOasis · Fees", "https://bitoasis.net/en/fees", {
+    fees: ["0.50% Pro entry-level taker fee (0.25% maker, volume-tiered lower); AED 0 / SAR 0 bank withdrawal on eligible tiers."],
+    limits: ["VARA-licensed in Dubai; serves UAE, Saudi Arabia and MENA residents."],
+    delivery: { label: "1–2 business days", detail: "AED and SAR local bank withdrawals typically settle in 1–2 business days." },
+  }),
+  neema: entry("Neema · Israel International Transfers", "https://www.getneema.com", {
+    fees: ["Flat ILS transfer fee starting around 20 ILS (~0–25 ILS by corridor) plus upfront FX rate locked in-app before sending."],
+    limits: ["Israeli fintech regulated by the Capital Market Authority; per-transfer and monthly caps depend on passport/ID verification tier."],
+    delivery: { label: "Minutes to 1 business day", detail: "Transfers from Israel to Philippines, India, Thailand, Sri Lanka and 100+ destinations typically arrive within minutes to 1 business day." },
+  }),
 };
 
 /** Published delivery windows for existing providers (each sourced from the provider's own site). */
@@ -1522,6 +1777,8 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   techfx: { label: "Same day to 1 business day", detail: "TechFX says PJ export wire receipts settled before cut-off credit your Brazilian bank account same day or next business day.", sources: [src("TechFX", "https://www.techfx.com.br/taxas-de-cambio-para-receber-do-exterior/")] },
   bitso: { label: "Instant (SPEI / PIX) to 1–2 business days", detail: "Bitso settles MXN via SPEI and BRL via PIX instantly 24/7; US wire deposits and withdrawals clear in 1–2 business days.", sources: [src("Bitso", "https://bitso.com")] },
   bookmyforex: { label: "12–48 working hours (SWIFT wire)", detail: "BookMyForex says verified Indian LRS outward wire remittances typically credit overseas bank accounts within 12–48 working hours.", sources: [src("BookMyForex", "https://www.bookmyforex.com/money-transfer/")] },
+  singx: { label: "Same day to 1 business day", detail: "SingX says bank-funded transfers from Singapore, Australia and Hong Kong to major Asian and global corridors typically settle same day or within 1 business day.", sources: [src("SingX", "https://www.singx.co/")] },
+  flutterwave: { label: "Minutes to 1 business day", detail: "Send by Flutterwave says supported transfers to African bank accounts and mobile wallets typically arrive within minutes.", sources: [src("Send by Flutterwave", "https://send.flutterwave.com/")] },
 };
 
 const FACT_ALIASES: Record<string, string> = {
