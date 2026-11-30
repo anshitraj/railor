@@ -11,7 +11,8 @@
     "./connector-protocol": "./src/connector-protocol.ts",
     "./adapters": "./src/adapters.ts",
     "./route-map": "./src/route-map.ts",
-    "./payments-view": "./src/payments/routing.ts"
+    "./payments-view": "./src/payments/routing.ts",
+    "./compliance": "./src/public-pricing/provider-compliance.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

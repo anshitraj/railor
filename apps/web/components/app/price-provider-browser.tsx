@@ -7,7 +7,9 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, ChevronDown, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Wallet, X, Zap } from "lucide-react";
-import { complianceFor, type MarketCoverageProvider, type PricePromotions, type PriceRow } from "@railor/core";
+import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
+// The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
+import { complianceFor } from "@railor/core/compliance";
 import { ComplianceBadge, ComplianceNotice } from "./compliance-badge";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
