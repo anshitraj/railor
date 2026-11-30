@@ -5,7 +5,15 @@ import type { Faq } from "./seo-schema";
  * other with swapped keywords. Facts are limited to what Railor's own product does;
  * anything that depends on a person's tax or legal position says to check with a professional.
  */
-export type SeoPageId = "usd-to-inr" | "usd-to-inr-fees" | "compare-payment-providers" | "freelancer-payments-india" | "business-payouts-india" | "stablecoin-to-inr";
+export type SeoPageId =
+  | "usd-to-inr"
+  | "usd-to-inr-fees"
+  | "compare-payment-providers"
+  | "freelancer-payments-india"
+  | "business-payouts-india"
+  | "stablecoin-to-inr"
+  | "send-money-abroad"
+  | "stablecoin-cash-out";
 
 export interface SeoSection {
   id: string;
@@ -348,6 +356,86 @@ export const SEO_PAGES: readonly SeoPage[] = [
       { href: "/freelancer-payments-india", label: "Freelancer payments in India", note: "Ways to receive USD." },
       { href: "/compare-payment-providers", label: "How to compare providers", note: "What to check, and how prices are labelled." },
       { href: "/docs/pricing", label: "Pricing and sources", note: "How every route is sourced." },
+    ],
+  },
+  {
+    id: "send-money-abroad",
+    path: "/send-money-abroad",
+    title: "Send Money Abroad: Live Rates Across 100+ Countries",
+    description: "Compare live international money transfer rates, stated fees and payout speeds across 100+ countries, with every price labelled by its source.",
+    eyebrow: "Global transfers",
+    h1: "Send money abroad across 100+ countries with live rate & fee comparisons",
+    intro: [
+      "Sending money internationally shouldn't mean guessing how much the bank or app keeps in the exchange rate. Railor tracks live transfer calculators, bank FX quotes and published fee schedules across 109 countries and 86 currencies.",
+    ],
+    updated: "2026-11-30",
+    cta: { label: "Compare international rates", href: "/prices", hint: "Pick any of 100+ countries and see what arrives." },
+    sections: [
+      {
+        id: "global-coverage",
+        heading: "One comparison across local rails, transfer apps and SWIFT banks",
+        items: [
+          "109 destination countries across Europe, Asia Pacific, the Middle East, Africa and the Americas.",
+          "Real-time calculators plus 240+ regional and global provider fee schedules labelled by data strength.",
+          "Honest separation of live quotes, published schedules (with FX spread noted when unquoted) and consumer market references.",
+          "Upfront KYC, delivery speed and payment-rail requirements before you start a transfer.",
+        ],
+      },
+      {
+        id: "how-to-pick",
+        heading: "How to pick the strongest route for any corridor",
+        paragraphs: [
+          "Compare the net amount that lands in the recipient's local currency rather than looking at a '$0 fee' banner alone. A zero-fee transfer with a 2.5% exchange-rate markup costs more than a small flat fee paired with a near-mid-market rate.",
+        ],
+      },
+    ],
+    faq: [
+      { q: "How many countries can Railor compare?", a: "Railor maps 109 destination countries across 86 currencies, combining live public transfer calculators, multi-exchange stablecoin books and published regional bank and MTO fee schedules." },
+      { q: "Why do some zero-fee providers cost more?", a: "Providers often move their charge into the exchange-rate spread. Comparing the final recipient payout against the mid-market rate exposes the real cost." },
+      { q: "Does Railor mark incomplete fee schedules?", a: "Yes. Where a provider publishes its transfer fee without its live FX spread, Railor labels the estimate partial and ranks verified live quotes first." },
+      { q: "Does Railor require an account to compare international transfers?", a: "No. Public transfer rate and fee comparison is free without signing in. Creating an account adds saved corridors, rate alerts and API/invoice tools." },
+    ],
+    related: [
+      { href: "/guides/countries", label: "Browse all 109 countries", note: "Open country-by-country rate pages." },
+      { href: "/compare-payment-providers", label: "How to compare providers", note: "What makes prices comparable." },
+      { href: "/coverage", label: "Global market coverage", note: "Provider depth by country." },
+      { href: "/stablecoin-cash-out", label: "Stablecoin cash-out routes", note: "USDC & USDT across 27 currencies." },
+    ],
+  },
+  {
+    id: "stablecoin-cash-out",
+    path: "/stablecoin-cash-out",
+    title: "Cash Out USDC & USDT Across 27 Fiat Currencies",
+    description: "Compare live USDC and USDT off-ramp payouts, trading fees and network support across 27 fiat currencies and multi-chain DEX quotes.",
+    eyebrow: "Stablecoin rails",
+    h1: "Cash out USDC and USDT across 27 fiat currencies — never assuming 1:1 parity",
+    intro: [
+      "Turning digital dollars into local bank money involves network deposit support, live order-book liquidity, taker trading fees, withdrawal fees and local tax rules. Railor reads 32 live crypto exchanges alongside DEX swap routes and fiat payouts without assuming 1 USDC equals 1 USD.",
+    ],
+    updated: "2026-11-30",
+    cta: { label: "Compare stablecoin cash-out", href: "/prices?mode=stablecoin", hint: "Filter by token, blockchain network and payout currency." },
+    sections: [
+      {
+        id: "global-venues",
+        heading: "Global fiat off-ramps and on-ramps in one live view",
+        items: [
+          "Live order-book depth across 27 fiat currencies including USD, EUR, GBP, INR, AED, SAR, SGD, AUD, CAD, JPY, KRW, BRL, MXN, PLN, NGN, IDR, THB, TWD, ZAR and CLP.",
+          "Clear trading taker fees, local bank rail withdrawal charges and statutory tax items (including India 1% TDS and GST) on every quote row.",
+          "First-party blockchain network support matrix covering Ethereum, Solana, Base, Arbitrum, Polygon and Tron so you never send funds over an unsupported chain.",
+          "Live EURC DEX swap quotes on Solana (Jupiter) and EVM chains (KyberSwap).",
+        ],
+      },
+    ],
+    faq: [
+      { q: "Which fiat currencies does Railor price for stablecoin cash-out?", a: "Railor reads live public order books across 27 fiat currencies through regulated exchanges in North America, Europe, the UK, India, the Gulf, APAC, Latin America and Africa." },
+      { q: "Does Railor assume 1 USDC or 1 USDT equals 1 USD?", a: "No. Railor reads real bid/ask order books on every venue and prices the actual fiat amount that reaches your bank after taker trading and withdrawal fees." },
+      { q: "Can I compare buying stablecoins (on-ramps) too?", a: "Yes. Switch between Cash out and Buy (On-ramp) in the stablecoin comparison to compare token acquisition cost across live ask books." },
+    ],
+    related: [
+      { href: "/stablecoin-to-inr", label: "USDC & USDT to INR", note: "Detailed guide for Indian payouts." },
+      { href: "/send-money-abroad", label: "Global fiat transfers", note: "Compare bank & app corridors." },
+      { href: "/guides/countries", label: "All supported countries", note: "Explore 109 country pages." },
+      { href: "/docs/pricing", label: "How prices are sourced", note: "Methodology and transparency." },
     ],
   },
 ];

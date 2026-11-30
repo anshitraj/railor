@@ -3,8 +3,13 @@ import { ArrowRight } from "lucide-react";
 import { SectionLabel } from "@railor/ui";
 import { ChangeFeed } from "../../../components/app/change-feed";
 import { loadFeedItems } from "../../../lib/change-feed";
+import { pageMetadata } from "../../../lib/seo";
 
-export const metadata = { title: "Change feed" };
+export const metadata = pageMetadata({
+  title: "Provider & Corridor Change Feed",
+  description: "Track verified changes to cross-border payment providers, corridors, FX capabilities, fees and compliance requirements.",
+  path: "/changes",
+});
 export const dynamic = "force-dynamic";
 
 export default async function PublicChangesPage() {

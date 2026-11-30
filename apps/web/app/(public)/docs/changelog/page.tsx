@@ -2,8 +2,13 @@ import { Card } from "@railor/ui";
 import { Bullet, Bullets } from "../../../../components/docs/bullets";
 import { DocsHeader } from "../../../../components/docs/docs-header";
 import { InlineCode } from "../../../../components/docs/inline-code";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "Changelog" };
+export const metadata = pageMetadata({
+  title: "Platform Changelog",
+  description: "Product, pricing adapter, API, CLI and global corridor updates shipped in Railor.",
+  path: "/docs/changelog",
+});
 
 const ENTRIES: Array<{ version: string; date: string; items: string[] }> = [
   {

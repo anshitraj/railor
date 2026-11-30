@@ -15,7 +15,7 @@ export function rankAmount(value: string | undefined): number {
   return (RANK_AMOUNTS as readonly number[]).includes(amount) ? amount : DEFAULT_RANK_AMOUNT;
 }
 
-const money = (value: number, currency: string) => `${currency === "INR" ? "₹" : ""}${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (value: number, currency: string) => `${currency === "INR" ? "₹" : ""}${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency === "INR" ? "" : ` ${currency}`}`;
 
 /** How far the delivered amount sits from the mid-market rate; an offer can land above it. */
 const costText = (fraction: number) => `${(Math.abs(fraction) * 100).toFixed(2)}% ${fraction >= 0 ? "below" : "above"} mid-market`;
@@ -29,29 +29,43 @@ export function RankingSkeleton() {
 }
 
 /**
- * Today's ranking for USD to INR from Railor's own price check, open to
- * everyone: the order and the rupees that arrive, each labelled with where its
- * price comes from.
+ * Today's live ranking for any supported corridor from Railor's own price check, open to
+ * everyone: the order and what arrives, each labelled with where its price comes from.
  */
-export async function LiveRanking({ amount, signedIn }: { amount: number; signedIn: boolean }) {
+export async function LiveRanking({
+  amount,
+  signedIn,
+  from = "USD",
+  to = "INR",
+  destinationCountry = "IN",
+  destinationName = "India",
+}: {
+  amount: number;
+  signedIn: boolean;
+  from?: string;
+  to?: string;
+  destinationCountry?: string;
+  destinationName?: string;
+}) {
+  const originCountry = from === "GBP" ? "GB" : from === "EUR" ? "DE" : "US";
   const page = await loadPricePage(
-    { from: "USD", to: "INR", amount: String(amount), destinationCountry: "IN", direction: "send", country: "US", profile: "personal", purpose: "personal", market: "1" },
+    { from, to, amount: String(amount), destinationCountry, direction: "send", country: originCountry, profile: "personal", purpose: "personal", market: "1" },
     null, null, "personal",
   );
   const generatedAt = page.result?.generatedAt ?? new Date().toISOString();
   const ranked = rankProviders(page.result, Date.parse(generatedAt) || Date.now());
   const stamp = new Date(generatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
-  const compare = convertHref({ code: "IN", currency: "INR" }, { signedIn, amount });
+  const compare = convertHref({ code: destinationCountry, currency: to }, { signedIn, from, amount });
 
   return (
     <div className={styles.live}>
       <div className={styles.liveHead}>
-        <h2>{`Sending ${amount.toLocaleString("en-US")} USD to India`}</h2>
+        <h2>{`Sending ${amount.toLocaleString("en-US")} ${from} to ${destinationName}`}</h2>
         <span className={styles.liveStamp}>{ranked.length ? `Checked ${stamp} UTC` : ""}</span>
       </div>
       <nav className={styles.amounts} aria-label="Amount to send">
         {RANK_AMOUNTS.map((option) => (
-          <Link key={option} href={`?amount=${option}`} scroll={false} aria-current={option === amount ? "true" : undefined}>{option.toLocaleString("en-US")} USD</Link>
+          <Link key={option} href={`?amount=${option}`} scroll={false} aria-current={option === amount ? "true" : undefined}>{option.toLocaleString("en-US")} {from}</Link>
         ))}
       </nav>
 
@@ -70,7 +84,7 @@ export async function LiveRanking({ amount, signedIn }: { amount: number; signed
                   {provider.costPct !== null ? <span>{costText(provider.costPct)}</span> : null}
                 </small>
               </span>
-              <span className={styles.rankAmount}>{money(provider.amount, "INR")}<small>arrives</small></span>
+              <span className={styles.rankAmount}>{money(provider.amount, to)}<small>arrives</small></span>
             </li>
           ))}
         </ol>

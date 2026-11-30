@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { SectionLabel } from "@railor/ui";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "Terms of Service" };
+export const metadata = pageMetadata({
+  title: "Terms of Service",
+  description: "Terms governing use of Railor's cross-border pricing comparison, corridor research and API platform.",
+  path: "/legal/terms",
+});
 
 const SECTIONS: Array<[string, string[]]> = [
   [

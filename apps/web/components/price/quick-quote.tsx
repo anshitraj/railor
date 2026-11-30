@@ -10,6 +10,8 @@ import { ProviderLogo } from "../app/provider-logo";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { priceView } from "../../lib/price-view";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
+import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
+import { isPartialPublishedReference } from "../../lib/price-sort";
 import { priceRowKey, pricingSourceLabel } from "../../lib/price-display";
 import { AmountInput, QuoteAmount, RollingPrice } from "./animated-amount";
 import { defaultPriceCountry } from "../../lib/price-destination";
@@ -110,7 +112,9 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
   const { quotes, estimates, excluded, best } = priceView(result, now);
   // Live and published prices rank first; consumer estimates are listed after them and never called "best".
   const priced = [...quotes, ...estimates].filter((row) => row.recipientAmount !== null);
-  const ranked = priced.filter((row) => row.basis !== "market_estimate").sort((a, b) => (b.recipientAmount ?? -Infinity) - (a.recipientAmount ?? -Infinity));
+  const ranked = priced
+    .filter((row) => row.basis !== "market_estimate")
+    .sort((a, b) => Number(isPartialPublishedReference(a)) - Number(isPartialPublishedReference(b)) || (b.recipientAmount ?? -Infinity) - (a.recipientAmount ?? -Infinity));
   const dated = priced.filter((row) => row.basis === "market_estimate").sort((a, b) => b.recipientAmount! - a.recipientAmount!);
   const options: PriceRow[] = [...ranked, ...dated];
   const top = ranked[0] ?? best ?? dated[0] ?? null;
@@ -271,8 +275,8 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
               {top ? (
                 <>
                   via <strong>{top.providerName.split(" · ")[0]}</strong>
-                  {top.feeAmount !== null ? <> · fee {money(top.feeAmount)} {top.feeCurrency ?? ""}</> : null}
-                  {(() => { const cost = benchmarkCost(top, amount, midRate, to); return cost.kind === "cost" ? <> · cost {formatBenchmarkCost(cost, "percent")}</> : null; })()}
+                  {(() => { const f = formatProviderFee(top, from); return f ? <> · fee {f}</> : <> · fee: confirm at provider</>; })()}
+                  {(() => { const cost = benchmarkCost(top, amount, midRate, to); return isUnquotedFxSpread(top) && cost.kind === "cost" && cost.costMinor === 0 ? <> · reference rate (FX spread extra)</> : cost.kind === "cost" ? <> · cost {formatBenchmarkCost(cost, "percent")}</> : null; })()}
                   {top.delivery ? <> · arrives {top.delivery}</> : null}
                 </>
               ) : midRate ? <>Mid-market rate 1 {from} = {midRate.toLocaleString("en-US", { maximumSignificantDigits: 6 })} {to}</> : <>&nbsp;</>}
@@ -300,7 +304,7 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
                       ? <em className={styles.heroBestTag} title={`Highest ${to} among comparable live prices`}>{estimateBeatsBest ? "Best live price" : "Best rate"}</em>
                       : topIsEstimate ? <em className={styles.heroEstimateTag}>Estimate</em> : null}
                   </span>
-                  <small>{[top.basis === "market_estimate" ? collected(top.observedAt, now) : top.delivery ? `Arrives ${top.delivery}` : pricingSourceLabel(top), top.feeAmount != null && top.feeCurrency ? `Fee ${money(top.feeAmount)} ${top.feeCurrency}` : null].filter(Boolean).join(" · ")}</small>
+                  <small>{[top.basis === "market_estimate" ? collected(top.observedAt, now) : top.delivery ? `Arrives ${top.delivery}` : pricingSourceLabel(top), (() => { const f = formatProviderFee(top, from); return f ? `Fee ${f}` : "Fee: confirm at provider"; })()].filter(Boolean).join(" · ")}</small>
                 </span>
                 <span className={styles.heroBestAmount}><strong>{top.recipientAmount !== null ? <RollingPrice value={top.recipientAmount} /> : "—"}</strong><small>{to}</small></span>
                 <ChevronRight size={18} aria-hidden className={styles.heroBestChevron} />
@@ -313,7 +317,11 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
             <div className={styles.heroTrust}>
               <span className={styles.heroTrustCost}>
                 <CircleCheck size={15} aria-hidden />
-                {topCost?.kind === "cost" ? (topCost.costMinor >= 0 ? `${percent(topCost.bps)} total cost vs mid-market` : `${percent(topCost.bps)} above mid-market`) : "Source and time on every price"}
+                {isUnquotedFxSpread(top) && topCost?.kind === "cost" && topCost.costMinor === 0
+                  ? "Reference rate · FX spread extra"
+                  : topCost?.kind === "cost"
+                    ? (topCost.costMinor >= 0 ? `${percent(topCost.bps)} total cost vs mid-market` : `${percent(topCost.bps)} above mid-market`)
+                    : "Source and time on every price"}
               </span>
               <span className={styles.live} title={`Prices refresh every ${REFRESH_SECONDS} seconds`}>
                 {pending ? <PriceLoadingMark size={14} /> : fetchedAt ? <span aria-hidden className={styles.liveDot} /> : null}
@@ -352,7 +360,11 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
                         <span className={styles.rowName}>
                           <strong>{row.providerName.split(" · ")[0]}</strong>
                           <small>{row.basis === "market_estimate" ? collected(row.observedAt, now) : `${pricingSourceLabel(row)}${row.delivery ? ` · ${row.delivery}` : ""}`}</small>
-                          {row.feeAmount != null && row.feeCurrency ? <small>Quoted fee {money(row.feeAmount)} {row.feeCurrency}</small> : null}
+                          {(() => {
+                            const f = formatProviderFee(row, from);
+                            if (!f) return <small>Fee: confirm at provider</small>;
+                            return <small>{row.feeAmount != null ? `Quoted fee ${f}` : `Fee: ${f}`}</small>;
+                          })()}
                         </span>
                         <span className={styles.rowAmount}>
                           <strong>{row.recipientAmount !== null ? <RollingPrice value={row.recipientAmount} /> : "—"}</strong>

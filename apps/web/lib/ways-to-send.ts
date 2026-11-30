@@ -1,5 +1,7 @@
 import type { MarketCoverageProvider, PriceRow } from "@railor/core";
+import { formatProviderFee } from "./fee-level";
 import { priceStatus, providerIdentity, type PriceStatusKind } from "./price-display";
+import { isPartialPublishedReference } from "./price-sort";
 
 /**
  * "Ways to send": the providers found for a pair, grouped by how the money
@@ -127,18 +129,27 @@ export interface WayProvider {
   name: string;
   logoUrl?: string;
   recipientAmount: number | null;
+  feeLabel?: string | null;
+  partialReference?: boolean;
   status: PriceStatusKind | null;
   statusLabel: string | null;
 }
 
 export interface WayGroup extends MethodInfo {
   providers: WayProvider[];
-  /** The most that arrives in this group, preferring prices that are comparable or a labelled offer. */
+  /** The most that arrives in this group, preferring live/complete prices that are comparable or a labelled offer. */
   best: WayProvider | null;
   rules: CorridorRule[];
 }
 
-const firmness = (provider: WayProvider) => provider.status === "comparable" || provider.status === "offer" ? 2 : provider.status === "confirm" ? 1 : 0;
+const firmness = (provider: WayProvider) =>
+  provider.partialReference
+    ? 1
+    : provider.status === "comparable" || provider.status === "offer"
+      ? 3
+      : provider.status === "confirm"
+        ? 2
+        : 0;
 
 /** Groups the pair's priced rows and its other known providers by how the money moves. Empty groups are left out. */
 export function waysToSend(input: { rows: PriceRow[]; candidates?: MarketCoverageProvider[]; from: string; to: string; receiving?: boolean }): WayGroup[] {
@@ -147,7 +158,7 @@ export function waysToSend(input: { rows: PriceRow[]; candidates?: MarketCoverag
     const group = byMethod.get(method) ?? new Map<string, WayProvider>();
     const key = providerIdentity(provider.slug);
     const existing = group.get(key);
-    // One entry per provider: a firm price beats an estimate; between equals, the one where more arrives.
+    // One entry per provider: a firm price beats a partial reference or estimate; between equals, the one where more arrives.
     if (!existing || firmness(provider) > firmness(existing) || (firmness(provider) === firmness(existing) && (provider.recipientAmount ?? -1) > (existing.recipientAmount ?? -1))) group.set(key, provider);
     byMethod.set(method, group);
   };
@@ -155,22 +166,34 @@ export function waysToSend(input: { rows: PriceRow[]; candidates?: MarketCoverag
     if (row.profileAssessment?.status === "not_supported") continue;
     const name = row.providerName.split(" · ")[0] ?? row.providerName;
     const status = row.recipientAmount !== null ? priceStatus(row) : null;
-    const provider: WayProvider = { slug: providerIdentity(row.providerSlug), name, logoUrl: row.logoUrl, recipientAmount: row.recipientAmount, status: status?.kind ?? null, statusLabel: status?.label ?? null };
+    const partialReference = isPartialPublishedReference(row);
+    const provider: WayProvider = {
+      slug: providerIdentity(row.providerSlug),
+      name,
+      logoUrl: row.logoUrl,
+      recipientAmount: row.recipientAmount,
+      feeLabel: row.recipientAmount !== null ? formatProviderFee(row, input.from) : null,
+      partialReference,
+      status: status?.kind ?? null,
+      statusLabel: status?.label ?? null,
+    };
     for (const method of methodsFor(row.providerSlug, name)) add(method, provider);
   }
   for (const candidate of input.candidates ?? []) {
     if (candidate.routeMatch === false) continue;
     if (candidate.routeMatch !== true && candidate.currencyMatch === "destination") continue;
-    const provider: WayProvider = { slug: providerIdentity(candidate.providerSlug), name: candidate.providerName, recipientAmount: null, status: null, statusLabel: null };
+    const provider: WayProvider = { slug: providerIdentity(candidate.providerSlug), name: candidate.providerName, recipientAmount: null, feeLabel: candidate.feeHighlight ?? null, partialReference: false, status: null, statusLabel: null };
     for (const method of methodsFor(candidate.providerSlug, candidate.providerName)) add(method, provider);
   }
   const rules = corridorRules(input.from, input.to);
   return SEND_METHODS.flatMap((method) => {
-    const providers = [...(byMethod.get(method.id)?.values() ?? [])].sort((a, b) => (b.recipientAmount ?? -1) - (a.recipientAmount ?? -1) || a.name.localeCompare(b.name));
+    const providers = [...(byMethod.get(method.id)?.values() ?? [])].sort(
+      (a, b) => Number(Boolean(a.partialReference)) - Number(Boolean(b.partialReference)) || (b.recipientAmount ?? -1) - (a.recipientAmount ?? -1) || a.name.localeCompare(b.name),
+    );
     // Accounts for getting paid by clients don't help a personal sender.
     if (!providers.length || (method.id === "get_paid" && input.receiving === false)) return [];
     const priced = providers.filter((provider) => provider.recipientAmount !== null);
-    const firm = priced.filter((provider) => provider.status === "comparable" || provider.status === "offer");
+    const firm = priced.filter((provider) => !provider.partialReference && (provider.status === "comparable" || provider.status === "offer"));
     return [{ ...method, providers, best: firm[0] ?? priced[0] ?? null, rules: rules.filter((rule) => rule.method === method.id) }];
   });
 }

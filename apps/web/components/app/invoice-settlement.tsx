@@ -9,6 +9,7 @@ import type { FreelancerInvoice, InvoiceRouting, InvoiceSettlementView } from ".
 import { findCredits, type CreditCandidate } from "../../lib/credit-match";
 import { readTable } from "../../lib/spreadsheet";
 import { currencyDecimals, money, niceDate, signed } from "../../lib/format-money";
+import { formatProviderFee } from "../../lib/fee-level";
 import { Investigation } from "./invoice-investigation";
 import { ProviderLogo } from "./provider-logo";
 import { CurrencyLogo } from "../marketing/currency-logo";
@@ -404,7 +405,7 @@ function QuoteCard({ quote, chosen, expected, reduce, waiting, onChoose, disable
             {waiting ? <span className={styles.waiting}><i aria-hidden />Waiting for the credit</span> : null}
           </div>
           <dl className={styles.quoteFacts}>
-            {chosen.feeAmount !== null && chosen.feeCurrency ? <div><dt>Fee</dt><dd>{money(chosen.feeAmount, chosen.feeCurrency)}</dd></div> : null}
+            <div><dt>Fee</dt><dd>{formatProviderFee(chosen, quote.currency) ?? "Confirm at provider"}</dd></div>
             {chosen.rate ? <div><dt>Rate</dt><dd>1 {quote.currency} = {chosen.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} {quote.settlementCurrency}</dd></div> : null}
             <div><dt>Locked</dt><dd>{new Date(quote.quotedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</dd></div>
             {chosen.delivery ? <div><dt>Arrives</dt><dd>{chosen.delivery}</dd></div> : null}

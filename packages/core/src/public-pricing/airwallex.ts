@@ -91,6 +91,13 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     recipientAmount: fx.buyAmount,
     feeCurrency: null,
     feeAmount: null,
+    feeBreakdown: euro
+      ? "0.50% FX margin + $1 local EUR fee (0 on Grow+)"
+      : singapore
+        ? "0.50% FX margin + $1 local SGD fee (0 on Grow+)"
+        : buy === "INR" && isUs
+          ? "FX margin + $2 local INR fee (0 on Grow+)"
+          : "0.50%–1.00% FX margin + payout fee",
     rate,
     totalCostPct: null,
     partial: true,

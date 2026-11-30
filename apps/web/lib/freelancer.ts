@@ -157,7 +157,7 @@ function snapshot(row: RankedRow): QuoteSnapshot | null {
   if (row.recipientAmount === null || !Number.isFinite(row.recipientAmount) || row.recipientAmount <= 0) return null;
   return {
     providerSlug: row.providerSlug, providerName: row.providerName, product: row.product?.label ?? null, basis: row.basis, expected: row.recipientAmount,
-    feeAmount: row.feeAmount, feeCurrency: row.feeCurrency, rate: row.rate, partial: row.partial, missing: row.missing ?? [],
+    feeAmount: row.feeAmount, feeCurrency: row.feeCurrency, feeBreakdown: row.feeBreakdown ?? null, rate: row.rate, partial: row.partial, missing: row.missing ?? [],
     sourceLabel: row.source.label, sourceUrl: row.source.url ?? null, observedAt: row.observedAt || null, delivery: row.delivery, taxIncluded: row.taxIncluded ?? null,
   };
 }

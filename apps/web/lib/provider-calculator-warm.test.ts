@@ -106,4 +106,19 @@ describe("reading provider calculators for a price check", () => {
     await warmProviderCalculators({ ...input, amount: 2500 }, MID, new Set());
     expect(fetcher).not.toHaveBeenCalled();
   });
+
+  it("uses Firecrawl + Gemini in warmProviderCalculators even when TINYFISH_API_KEY is absent", async () => {
+    vi.stubEnv("TINYFISH_API_KEY", "");
+    vi.stubEnv("FIRECRAWL_API_KEY", "fc-test-key");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
+    const firecrawlCalls: string[] = [];
+    const fetcher = vi.fn(async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target.startsWith("https://api.firecrawl.dev/")) firecrawlCalls.push(target);
+      return Response.json({ success: false });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    await warmProviderCalculators({ ...input, amount: 3500 }, MID, new Set(["instarem", "western-union", "ria", "paysend", "world-remit"]));
+    expect(firecrawlCalls).toContain("https://api.firecrawl.dev/v2/scrape");
+  });
 });

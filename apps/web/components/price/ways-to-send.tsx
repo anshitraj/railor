@@ -106,7 +106,13 @@ function ProviderRow({ provider, from, to, onPick, hrefFor, featured = false }: 
       {provider.recipientAmount !== null ? (
         <span className={styles.amount}>
           <strong>{money(provider.recipientAmount)} <small>{to}</small></strong>
-          {provider.statusLabel ? <em data-status={provider.status ?? undefined}>{provider.statusLabel}</em> : null}
+          {provider.feeLabel ? (
+            <em data-status={provider.status ?? undefined}>
+              {provider.status === "offer" && provider.statusLabel ? `Fee: ${provider.feeLabel} · ${provider.statusLabel}` : `Fee: ${provider.feeLabel}`}
+            </em>
+          ) : (
+            <em data-status={provider.status ?? undefined}>{provider.statusLabel ?? "Confirm fee"}</em>
+          )}
         </span>
       ) : <span className={styles.noPrice}>{facts ? "Published fees & KYC" : "Check provider"}</span>}
       <ArrowRight size={14} aria-hidden className={styles.go} />

@@ -1843,6 +1843,171 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["Subject to Korean Foreign Exchange Transactions Act annual USD 100,000 undocumented remittance cap."],
     delivery: { label: "1–3 business days (minutes via WU)", detail: "Bank transfers settle in 1–3 business days; WU Fast Remittance arrives in minutes." },
   }),
+  landsbankinn: entry("Landsbankinn · International Transfer", "https://www.landsbankinn.is/en", {
+    fees: ["From ISK 1,000 online foreign payment tariff (ISK) or ~EUR/USD 8 incoming/cross-border tariff plus Landsbankinn FX spread."],
+    limits: ["Online daily foreign payment caps apply by verified Icelandic Kennitala customer tier."],
+    delivery: { label: "1–3 business days", detail: "SEPA and international SWIFT payments typically settle in 1–3 business days." },
+  }),
+  "arion-banki": entry("Arion Bank · Foreign Payments", "https://www.arionbanki.is/english/", {
+    fees: ["From ISK 950 digital foreign payment tariff plus Arion Bank ISK exchange-rate margin."],
+    limits: ["Configurable daily online transfer limits in Arion App / online banking."],
+    delivery: { label: "1–3 business days", detail: "SEPA/SWIFT payments typically credit in 1–3 business days." },
+  }),
+  "bank-of-georgia": entry("Bank of Georgia · International & SWIFT", "https://bankofgeorgia.ge/en", {
+    fees: ["0.2% (min ~USD/EUR 12 / GEL 35) outward SWIFT tariff; instant inbound remittance credits via partners."],
+    limits: ["Standard National Bank of Georgia FX and daily mBank digital caps apply."],
+    delivery: { label: "Minutes (remit) to 1–3 days (SWIFT)", detail: "Partner remittances credit instantly in mBank; SWIFT wires take 1–3 business days." },
+  }),
+  "tbc-bank": entry("TBC Bank · Georgia SWIFT & Remit", "https://www.tbcbank.ge/web/en", {
+    fees: ["0.2% (min ~USD/EUR 12 / GEL 35) outward SWIFT tariff plus TBC GEL FX rate."],
+    limits: ["Per-transaction and daily limits configurable in TBC Mobile Bank."],
+    delivery: { label: "Minutes (remit) to 1–3 days (SWIFT)", detail: "Inbound remittance codes convert instantly in app; SWIFT settles in 1–3 business days." },
+  }),
+  "rico-express": entry("Rico Express · Caucasus Remittances", "https://www.rico.ge/en", {
+    fees: ["From ~0.5%–1.0% Ricogram transfer tariff across Georgia, Armenia and Azerbaijan."],
+    limits: ["Branch and corridor remittance limits apply per National Bank rules."],
+    delivery: { label: "Instant to same day", detail: "Cash pickup and wallet/bank credits across Rico Express branches are typically available within minutes." },
+  }),
+  inecobank: entry("Inecobank · Armenia International Transfers", "https://www.inecobank.am/en", {
+    fees: ["From ~AMD 5,000 (~USD 12) InecoMobile SWIFT transfer tariff plus AMD FX conversion rate."],
+    limits: ["Account-tier limits apply under Central Bank of Armenia regulations."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "International SWIFT wires settle in 1–3 business days; partner remittances faster." },
+  }),
+  idram: entry("Idram · Armenia Wallet & Remit Payout", "https://www.idram.am/en/", {
+    fees: ["0 AMD incoming wallet credit fee; partner sender charges and AMD FX conversion apply."],
+    limits: ["Wallet tier caps scale with Bank of Armenia / Idram linked bank verification."],
+    delivery: { label: "Instant", detail: "Credited instantly into verified Armenian Idram wallets." },
+  }),
+  "kapital-bank": entry("Kapital Bank · Birbank International", "https://www.kapitalbank.az/en", {
+    fees: ["From ~0.3% (min ~AZN 25 / USD 15) Birbank international transfer fee plus AZN FX rate."],
+    limits: ["Subject to Central Bank of Azerbaijan personal outward FX ceilings."],
+    delivery: { label: "1–3 business days (minutes card-to-card)", detail: "Card-to-card remittances settle in minutes; SWIFT wires take 1–3 business days." },
+  }),
+  privatbank: entry("PrivatBank · Privat24 Remittances", "https://privatbank.ua/en", {
+    fees: ["From 0.5%–1.0% Privat24 international card/remittance tariff plus UAH FX rate."],
+    limits: ["Subject to NBU wartime/currency control caps on UAH outward vs unrestricted inbound credits."],
+    delivery: { label: "Minutes to 1–2 business days", detail: "Inbound SWIFT/SEPA and instant remittance partners credit rapidly in Privat24." },
+  }),
+  monobank: entry("monobank · SEPA, SWIFT & Card", "https://www.monobank.ua", {
+    fees: ["0 UAH incoming SEPA/SWIFT credit tariff; card P2P and UAH conversion spreads vary by rail."],
+    limits: ["Inbound transfers supported across USD/EUR/PLN/UAH accounts under NBU regulations."],
+    delivery: { label: "Minutes to 2 business days", detail: "Card P2P and partner remittances arrive in minutes; SEPA/SWIFT takes 1–2 business days." },
+  }),
+  "easypay-bg": entry("EasyPay Bulgaria · Money Transfers", "https://www.easypay.bg/site/?lang=en", {
+    fees: ["From ~BGN 2–1% international partner transfer fee plus BGN FX conversion rate."],
+    limits: ["Per-transaction cash and ePay digital limits apply."],
+    delivery: { label: "Minutes to 1 business day", detail: "Counter cash pickups and partner transfers complete within minutes to 1 business day." },
+  }),
+  "bkt-albania": entry("BKT Albania · International Wires", "https://www.bkt.com.al/en", {
+    fees: ["From ~ALL 1,200 / EUR 12 online international wire tariff plus BKT ALL FX spread."],
+    limits: ["Bank of Albania FX reporting applies to large transfers."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward and inward SWIFT transfers typically settle in 1–3 business days." },
+  }),
+  "otp-banka-rs": entry("OTP banka Serbia · m-bank FX Transfers", "https://www.otpbanka.rs/en/", {
+    fees: ["From ~0.4% (min RSD 1,500 / EUR 12) m-bank international transfer tariff plus OTP RSD FX rate."],
+    limits: ["National Bank of Serbia supporting-document rules apply by transfer purpose."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "International FX wires settle within 1–3 business days." },
+  }),
+  kaspi: entry("Kaspi.kz · Kazakhstan Transfers", "https://kaspi.kz", {
+    fees: ["0.95% (min KZT 200) Kaspi international transfer fee plus in-app KZT conversion rate."],
+    limits: ["Daily/monthly Kaspi Gold card and National Bank of Kazakhstan limits apply."],
+    delivery: { label: "Instant to minutes", detail: "Most Kaspi international card/partner transfers settle in minutes." },
+  }),
+  "freedom-bank-kz": entry("Freedom Bank KZ · Multi-Currency FX", "https://bankffin.kz/en", {
+    fees: ["0%–0.3% SWIFT or instant card transfer fee plus Freedom Bank app FX spread."],
+    limits: ["Multi-currency caps follow Kazakhstan AML/FX reporting tiers."],
+    delivery: { label: "Minutes (card) to 1–3 days (SWIFT)", detail: "Instant card/CIS transfers settle in minutes; SWIFT wires take 1–3 business days." },
+  }),
+  "payme-uz": entry("Payme Uzbekistan · Card & Wallet Payout", "https://payme.uz", {
+    fees: ["0 UZS incoming credit tariff on Payme; partner sender fee and UZS FX conversion apply."],
+    limits: ["Linked Uzcard/Humo and MyID KYC tier limits apply."],
+    delivery: { label: "Instant", detail: "Inbound partner transfers credit to linked Uzcard/Humo cards within minutes." },
+  }),
+  "uzum-bank": entry("Uzum Bank · International Transfers", "https://uzumbank.uz/en", {
+    fees: ["0%–1.0% international card/remittance fee plus Uzum Bank UZS conversion rate."],
+    limits: ["Central Bank of Uzbekistan card/FX limits apply by verification tier."],
+    delivery: { label: "Minutes to 1 business day", detail: "Visa/Mastercard and remittance partner payouts arrive within minutes to 1 business day." },
+  }),
+  "aba-bank": entry("ABA Bank · Cambodia Remittance & SWIFT", "https://www.ababank.com", {
+    fees: ["0 KHR inbound Ria/MoneyGram/partner credit or ~USD 10–15 outward SWIFT/RIA tariff (FX spread additional)."],
+    limits: ["Per-transaction caps vary by RIA, MoneyGram and SWIFT channels in ABA Mobile."],
+    delivery: { label: "Instant (remit) to 1–3 days (SWIFT)", detail: "Ria, MoneyGram and MoneyGram-partner credits arrive in minutes; SWIFT takes 1–3 business days." },
+  }),
+  "wing-bank": entry("Wing Bank · Cambodia Remittances", "https://www.wingbank.com.kh/en/", {
+    fees: ["From USD 5 / KHR 20,000 ASEAN/global remittance tariff plus Wing FX conversion rate."],
+    limits: ["Account and Wing agent cash-pickup ceilings apply per NBC KYC tier."],
+    delivery: { label: "Minutes", detail: "Inbound/outbound Wing Money and ASEAN partner transfers typically arrive in minutes." },
+  }),
+  flouci: entry("Flouci · Tunisia Mobile Remittance", "https://flouci.com", {
+    fees: ["0 TND wallet credit on partner remittances; sender transfer fee and TND conversion rate apply."],
+    limits: ["Subject to Central Bank of Tunisia wallet balance and monthly limits."],
+    delivery: { label: "Instant to minutes", detail: "Remittances settle instantly into verified Flouci mobile wallets." },
+  }),
+  "whish-money": entry("Whish Money · Lebanon Transfers", "https://whish.money", {
+    fees: ["Indicative ~1%–2% payout/service tariff depending on sender corridor and cash vs wallet collection."],
+    limits: ["Transaction and monthly limits apply at Whish mobile app and 1,000+ outlets."],
+    delivery: { label: "Minutes", detail: "Digital wallet credits and cash pickup across Lebanon are available within minutes." },
+  }),
+  "omt-lebanon": entry("OMT Lebanon · Remittance Payouts", "https://www.omt.com.lb", {
+    fees: ["0 OMT collection fee; sender pays Western Union / partner transfer tariff and exchange spread."],
+    limits: ["BDL cash payout caps apply per sender ID and transaction."],
+    delivery: { label: "Minutes", detail: "Cash pickup is typically ready in minutes across 1,400+ OMT branches." },
+  }),
+  "arab-bank": entry("Arab Bank · MENA Cross-Border", "https://www.arabbank.com", {
+    fees: ["From JOD 5 / USD 10 Arabi Cross-Border transfer tariff plus Arab Bank FX selling rate."],
+    limits: ["Digital online limits vary by Arab Bank country entity (Jordan, UAE, Egypt, KSA, Qatar)."],
+    delivery: { label: "Instant (intragroup) to 1–2 days (SWIFT)", detail: "Intragroup Arab Bank transfers often settle same day; SWIFT wires take 1–2 business days." },
+  }),
+  "sg-algerie": entry("Société Générale Algérie · DZD Wires", "https://particuliers.societegenerale.dz", {
+    fees: ["Published bank SWIFT transfer commission (Bank of Algeria FX rate and correspondent fees apply)."],
+    limits: ["Requires Bank of Algeria FX allocation and justification documents for outward wires."],
+    delivery: { label: "2–5 business days (SWIFT)", detail: "International SWIFT wires settle within 2–5 business days subject to FX clearance." },
+  }),
+  "mcb-mauritius": entry("MCB Mauritius · Juice & SWIFT FX", "https://mcb.mu", {
+    fees: ["From MUR 200 online/Juice SWIFT transfer fee plus MCB Mauritius FX conversion rate."],
+    limits: ["Daily MCB Juice and Internet Banking limits scale by account verification."],
+    delivery: { label: "1–3 business days", detail: "International SWIFT wires typically settle within 1–3 business days." },
+  }),
+  "hello-paisa": entry("Hello Paisa · South Africa Remittance", "https://www.hellopaisa.co.za", {
+    fees: ["Indicative ~4.5% ZAR outbound corridor service fee (cash, wallet and bank payout; FX spread additional)."],
+    limits: ["SARB FICA single-transaction (ZAR 5,000–25,000+) and monthly caps apply."],
+    delivery: { label: "Minutes to 1 business day", detail: "Mobile wallets and cash pickup settle in minutes; bank deposits take up to 1 business day." },
+  }),
+  ecocash: entry("EcoCash · Zimbabwe Wallet Payout", "https://www.ecocash.co.zw", {
+    fees: ["0 EcoCash inbound credit fee; standard cash-out (~1.7%–2%) and sender partner fees apply."],
+    limits: ["RBZ mobile money wallet and cash-out daily/monthly limits apply."],
+    delivery: { label: "Instant", detail: "International partner remittances arrive instantly into Zimbabwe EcoCash USD wallets." },
+  }),
+  "dashen-bank": entry("Dashen Bank · Ethiopia Remittance", "https://dashenbanksc.com", {
+    fees: ["0 ETB recipient credit fee via Dashen/Amole partners; sender MTO fee and bank FX rate apply."],
+    limits: ["National Bank of Ethiopia inward remittance rules apply."],
+    delivery: { label: "Minutes to 1 business day", detail: "Partner MTO payouts credit to Dashen accounts or Amole wallets within minutes." },
+  }),
+  "chapa-et": entry("Chapa · Ethiopia Diaspora Payout", "https://chapa.co", {
+    fees: ["Indicative 2.5%–3.5% international card/checkout tariff plus ETB FX settlement rate."],
+    limits: ["Merchant/verified diaspora corridor caps apply under NBE rules."],
+    delivery: { label: "Instant to 1 business day", detail: "Local Ethiopian bank and wallet payouts settle within hours to 1 business day." },
+  }),
+  "airtel-money": entry("Airtel Money Africa · Mobile Wallet", "https://www.airtel.africa", {
+    fees: ["0 inbound credit fee; partner sender fee, FX margin and cash-out withdrawal fees apply."],
+    limits: ["Country mobile-money regulator limits apply (MWK, ZMW, CDF, UGX, TZS, KES, RWF, XAF, NGN)."],
+    delivery: { label: "Instant", detail: "International wallet transfers credit instantly to verified Airtel Money numbers." },
+  }),
+  "jn-money": entry("JN Money · Jamaica & Caribbean Transfers", "https://www.jnmoneyonline.com", {
+    fees: ["From USD/CAD 4.99 (GBP 3) online transfer fee plus JN Money exchange-rate spread."],
+    limits: ["Per-transaction and 30-day online tiers scale after full ID verification."],
+    delivery: { label: "Minutes to 1–2 business days", detail: "JN Bank direct credits and cash pickups arrive within minutes; other banks take 1–2 days." },
+  }),
+  "bac-credomatic": entry("BAC Credomatic · Central America FX", "https://www.baccredomatic.com", {
+    fees: ["From ~USD 15–30 AmeriTransfer / SWIFT tariff plus country BAC exchange rate."],
+    limits: ["Online regional limits vary by Costa Rica, Guatemala, Honduras and Panama banking tier."],
+    delivery: { label: "Same day (AmeriTransfer) to 2–3 days (SWIFT)", detail: "Regional BAC transfers arrive same day; external SWIFT wires take 1–3 business days." },
+  }),
+  "banesco-panama": entry("Banesco Panamá · International Wire", "https://www.banesco.com.pa", {
+    fees: ["From ~USD 25–35 outward SWIFT wire fee + ITBMS plus FX conversion if non-USD/PAB."],
+    limits: ["Online token transfer limits configurable per Banesco Panamá customer segment."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Domestic ACH settles same/next business day; SWIFT wires settle in 1–3 business days." },
+  }),
 };
 
 /** Published delivery windows for existing providers (each sourced from the provider's own site). */

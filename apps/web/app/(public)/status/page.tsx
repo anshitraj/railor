@@ -2,8 +2,13 @@ import Link from "next/link";
 import { and, desc, eq, isNull, max, ne, sql } from "drizzle-orm";
 import { changeEvents, evidence, getDb, incidents, providers, sourceDocuments } from "@railor/database";
 import { SectionLabel } from "@railor/ui";
+import { pageMetadata } from "../../../lib/seo";
 
-export const metadata = { title: "Status" };
+export const metadata = pageMetadata({
+  title: "System & Provider Status",
+  description: "Live health of Railor's pricing comparison platform and active payment provider incidents.",
+  path: "/status",
+});
 export const dynamic = "force-dynamic";
 
 type Health = "operational" | "degraded" | "down" | "unknown";

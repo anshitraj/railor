@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckInput, PriceRow } from "@railor/core";
-import { freshComparison, providerIdentity } from "./price-display";
+import { freshComparison, providerIdentity, specialOfferInfo } from "./price-display";
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000, context: { profile: "personal", direction: "receive", country: "IN", purpose: "personal" } };
 const now = Date.parse("2026-10-30T00:00:00Z");
 const row = { providerSlug: "market:remitly", basis: "market_estimate", partial: false, costComplete: true, observedAt: "2026-10-29T21:00:00Z", publicComparison: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", sourceCountry: "US", destinationCountry: "IN", freshUntil: "2026-10-30T21:00:00Z" } } as PriceRow;
@@ -29,5 +29,47 @@ describe("fresh public comparison display", () => {
   it("keeps partial costs and contradicted sources out of fresh provider prices", () => {
     expect(freshComparison({ ...row, partial: true }, input, now)).toBe(false);
     expect(freshComparison({ ...row, webChecks: [{ state: "contradicted" }] as PriceRow["webChecks"] }, input, now)).toBe(false);
+  });
+});
+
+describe("specialOfferInfo", () => {
+  it("extracts one-time special offer details from Ria and Instarem promo quotes", () => {
+    const riaOffer = specialOfferInfo({
+      publicOffer: { kind: "first_transfer", fundingMethod: "Bank account", payoutMethod: "Bank deposit", displayUntil: "2026-11-30T00:00:00Z" },
+      notes: [
+        "Read directly from Ria’s public calculator for US → IN (bank account to bank deposit).",
+        "Includes Ria’s new-customer promotional rate (93.6277); standard bank-deposit rate shown is 92.64.",
+      ],
+    });
+    expect(riaOffer).toMatchObject({
+      badge: "Special offer",
+      title: "One-time special offer",
+      detail: "Includes Ria’s new-customer promotional rate (93.6277); standard bank-deposit rate shown is 92.64.",
+      extra: "Applies to a one-time first transfer (Bank account → Bank deposit).",
+    });
+  });
+
+  it("falls back to funding/payout details when publicOffer has no promo note", () => {
+    const generic = specialOfferInfo({
+      publicOffer: { kind: "first_transfer", fundingMethod: "US bank account", payoutMethod: "Bank deposit", displayUntil: "2026-11-30T00:00:00Z" },
+      notes: ["Public quote from provider calculator."],
+    });
+    expect(generic?.detail).toContain("One-time first-transfer offer for US bank account → Bank deposit");
+  });
+
+  it("formats corridor offers and returns null for standard quotes", () => {
+    const promo = specialOfferInfo({ publicOffer: undefined, notes: [] }, {
+      headline: "$0 fee on first transfer",
+      terms: "Applies to bank-funded transfers up to $1,000.",
+      newCustomersOnly: true,
+      endsAt: "2026-12-31T00:00:00Z",
+    });
+    expect(promo).toMatchObject({
+      badge: "Special offer",
+      title: "$0 fee on first transfer",
+      detail: "Applies to bank-funded transfers up to $1,000.",
+      extra: "Ends 31 Dec 2026",
+    });
+    expect(specialOfferInfo({ publicOffer: undefined, notes: [] }, null)).toBeNull();
   });
 });

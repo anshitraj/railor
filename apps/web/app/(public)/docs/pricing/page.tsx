@@ -8,8 +8,13 @@ import { PricingSourceDirectory } from "../../../../components/docs/pricing-sour
 import { BenchmarkIllustration, DataStatusLegend } from "../../../../components/docs/docs-visuals";
 import { ProviderFeatureComparison } from "../../../../components/app/provider-feature-comparison";
 import { INDIA_EXCHANGES } from "../../../../lib/india-exchanges";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "Pricing, sources & provider coverage", description: "How Railor compares account quotes, published fee models and public FX observations, with an official-source provider audit." };
+export const metadata = pageMetadata({
+  title: "Pricing, Sources & Provider Coverage",
+  description: "How Railor compares account quotes, live public calculators, 240+ published fee schedules and crypto order books with official source verification.",
+  path: "/docs/pricing",
+});
 
 export default function PricingDocsPage() {
   const entries = audit.providers.map((provider) => {

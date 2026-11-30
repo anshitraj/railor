@@ -1,8 +1,13 @@
 import { CodeSample, StageBadge } from "@railor/ui";
 import { Bullet, Bullets } from "../../../../components/docs/bullets";
 import { DocsHeader } from "../../../../components/docs/docs-header";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "CLI" };
+export const metadata = pageMetadata({
+  title: "CLI Reference",
+  description: "Query corridor eligibility, provider lists, pricing comparisons and watchlists directly from your terminal with JSON output.",
+  path: "/docs/cli",
+});
 
 export default function CliDocs() {
   return (

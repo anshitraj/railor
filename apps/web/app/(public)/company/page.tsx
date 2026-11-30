@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { Card } from "@railor/ui";
 import { PageHeader } from "../../../components/marketing/page-header";
+import { pageMetadata } from "../../../lib/seo";
 
-export const metadata = { title: "Company" };
+export const metadata = pageMetadata({
+  title: "About Railor",
+  description: "Railor normalizes global payment infrastructure, exchange rates, fees and compliance requirements across 109 countries with verifiable sources.",
+  path: "/company",
+});
 
 export default function CompanyPage() {
   return (

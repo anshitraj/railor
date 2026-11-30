@@ -23,6 +23,7 @@ export interface QuoteSnapshot {
   expected: number;
   feeAmount: number | null;
   feeCurrency: string | null;
+  feeBreakdown?: string | null;
   /** The provider's own rate, settlement currency per invoice currency. */
   rate: number | null;
   /** The source leaves out a cost; the expected amount is before it. */

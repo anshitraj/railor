@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { COUNTRY_SEO_PAGES, countrySeoPath } from "../lib/country-seo";
 import { GUIDES } from "../lib/guides/catalog";
 import { HELP_ARTICLES, HELP_TOPICS, helpHref } from "../lib/help/catalog";
 import { SEO_PAGES } from "../lib/seo-pages";
@@ -6,7 +7,7 @@ import { absoluteUrl } from "../lib/seo";
 
 /** Public pages with no dated content: listed without a lastmod rather than with an invented one. */
 const STATIC_PAGES = [
-  "/", "/prices", "/coverage", "/pricing", "/guides", "/guides/countries", "/company", "/company/trust", "/company/roadmap",
+  "/", "/prices", "/prices/providers", "/coverage", "/pricing", "/guides", "/guides/countries", "/company", "/company/trust", "/company/roadmap",
   "/docs", "/docs/api", "/docs/sdks", "/docs/mcp", "/docs/cli", "/docs/guides", "/docs/payments", "/docs/pricing", "/docs/changelog",
   "/help", "/legal/privacy", "/legal/terms",
 ];
@@ -19,6 +20,7 @@ const STATIC_PAGES = [
 export function sitemapEntries(): MetadataRoute.Sitemap {
   return [
     ...SEO_PAGES.map((page) => ({ url: absoluteUrl(page.path), lastModified: page.updated })),
+    ...COUNTRY_SEO_PAGES.map((country) => ({ url: absoluteUrl(countrySeoPath(country.slug)), lastModified: country.updated })),
     ...STATIC_PAGES.map((path) => ({ url: absoluteUrl(path) })),
     ...HELP_TOPICS.map((topic) => ({ url: absoluteUrl(`/help/${topic.slug}`) })),
     ...HELP_ARTICLES.map((article) => ({ url: absoluteUrl(helpHref(article)) })),

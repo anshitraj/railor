@@ -31,6 +31,7 @@ import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { priceRowKey, providerIdentity } from "../../lib/price-display";
 import { priceView } from "../../lib/price-view";
 import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
+import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import styles from "./price-check.module.css";
 import priceStyles from "../price/price.module.css";
 
@@ -514,7 +515,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
               </div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--color-muted)]">
                 <span>
-                  {selectedCost?.kind === "cost" ? (
+                  {isUnquotedFxSpread(selected) && selectedCost?.kind === "cost" && selectedCost.costMinor === 0 ? (
+                    "Reference rate · FX spread extra"
+                  ) : selectedCost?.kind === "cost" ? (
                     <>
                       Cost <span className={cn("font-semibold", selectedCost.bps <= 50 ? "text-[var(--color-ok)]" : selectedCost.bps <= 150 ? "text-[var(--color-ink-soft)]" : "text-[var(--color-bad)]")}><RollingCost cost={selectedCost} unit="percent" /></span> vs mid-market
                     </>
@@ -524,7 +527,12 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
                     " "
                   )}
                 </span>
-                {selected?.delivery ? <span>Arrives {selected.delivery}</span> : null}
+                <span className="flex flex-wrap items-center gap-2">
+                  {selected ? (
+                    <span>Fee: <strong className="font-semibold text-[var(--color-ink-soft)]">{formatProviderFee(selected, from) ?? "Confirm at provider"}</strong></span>
+                  ) : null}
+                  {selected?.delivery ? <span>· Arrives {selected.delivery}</span> : null}
+                </span>
               </div>
             </div>
           </div>
@@ -709,7 +717,10 @@ function QuoteRow({ row, best, selected, flash, onPick, mode, connected }: { row
             <WebCheckBadge checks={row.webChecks} />
           </span>
           <span className="truncate text-[13px] text-[var(--color-muted)]">
-            fee {row.feeAmount === null ? "—" : `${money(row.feeAmount)} ${row.feeCurrency ?? ""}`}
+            {(() => {
+              const f = formatProviderFee(row);
+              return f ? `fee ${f}` : "fee: confirm at provider";
+            })()}
             {row.delivery ? ` · ${row.delivery}` : ""}
             {row.totalCostPct !== null ? ` · ${row.totalCostPct.toFixed(2)}% all-in` : ""}
           </span>

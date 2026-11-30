@@ -112,6 +112,9 @@ export async function alAnsariPublicReference(input: PriceCheckInput, fetcher: t
     recipientAmount: Math.round(amount * 100) / 100,
     feeAmount: null,
     feeCurrency: null,
+    feeBreakdown: target.southAsiaFeeBand
+      ? "AED 0–25.24 + 5% VAT (official fee sheet)"
+      : "Service fee + 5% UAE VAT (confirm in app)",
     rate,
     totalCostPct: null,
     partial: true,

@@ -154,7 +154,7 @@ export async function attemptProviderCalculator(slug: string, input: PriceCheckI
  * without a browser-agent key.
  */
 export async function warmProviderCalculators(input: PriceCheckInput, referenceRate: number | null, present: ReadonlySet<string>) {
-  if (!tinyFishApiKey()) return;
+  if (!tinyFishApiKey() && !webExtractFallbackConfigured()) return;
   const wanted = calculatorSlugsFor(input).filter((slug) => !present.has(slug));
   const queue: string[] = [];
   for (const slug of wanted) {

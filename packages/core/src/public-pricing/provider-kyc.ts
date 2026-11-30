@@ -3850,6 +3850,108 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       approvalTime: { label: "Minutes", detail: "Digital ID and real-name bank verification inside KakaoBank typically completes in minutes.", url: "https://www.kakaobank.com/" },
     },
   ],
+  landsbankinn: [
+    { for: "sender", profiles: ANYONE, countries: ["IS"], scope: "Landsbankinn Iceland international transfers.", documents: ["Icelandic Kennitala (national ID number) and electronic ID (Rafræn skilríki / Auðkenni)."], documentsUrl: "https://www.landsbankinn.is/en", approvalTime: null },
+  ],
+  "arion-banki": [
+    { for: "sender", profiles: ANYONE, countries: ["IS"], scope: "Arion Bank Iceland international transfers.", documents: ["Icelandic Kennitala and Rafræn skilríki electronic ID verification."], documentsUrl: "https://www.arionbanki.is/english/", approvalTime: null },
+  ],
+  "bank-of-georgia": [
+    { for: "sender", profiles: ANYONE, countries: ["GE"], scope: "Bank of Georgia international transfers.", documents: ["Georgian National ID card or passport and verified mBank / sCool / Solo customer profile."], documentsUrl: "https://bankofgeorgia.ge/en", approvalTime: null },
+  ],
+  "tbc-bank": [
+    { for: "sender", profiles: ANYONE, countries: ["GE"], scope: "TBC Bank Georgia international transfers.", documents: ["Georgian National ID or foreign passport and verified TBC Bank account."], documentsUrl: "https://www.tbcbank.ge/web/en", approvalTime: null },
+  ],
+  "rico-express": [
+    { for: "sender", profiles: PERSON, countries: ["GE", "AM", "AZ"], scope: "Rico Express Caucasus remittances.", documents: ["Valid National ID card or passport for Rico Express / Ricogram sender or cash pickup verification."], documentsUrl: "https://www.rico.ge/en", approvalTime: null },
+  ],
+  inecobank: [
+    { for: "sender", profiles: ANYONE, countries: ["AM"], scope: "Inecobank Armenia international transfers.", documents: ["Armenian ID card / Social Card or passport with remote biometric verification in InecoMobile."], documentsUrl: "https://www.inecobank.am/en", approvalTime: null },
+  ],
+  idram: [
+    { for: "account_holder", profiles: PERSON, countries: ["AM"], scope: "Idram Armenia wallet & inbound payouts.", documents: ["Armenian ID card and Social Security number (PSN) or Bank of Armenia partner bank link for full wallet limits."], documentsUrl: "https://www.idram.am/en/", approvalTime: null },
+  ],
+  "kapital-bank": [
+    { for: "sender", profiles: ANYONE, countries: ["AZ"], scope: "Kapital Bank Azerbaijan international transfers.", documents: ["Azerbaijani National ID (FIN code) or passport and ASAN / Birbank verification."], documentsUrl: "https://www.kapitalbank.az/en", approvalTime: null },
+  ],
+  privatbank: [
+    { for: "sender", profiles: ANYONE, countries: ["UA"], scope: "PrivatBank Ukraine international transfers.", documents: ["Ukrainian ID / passport + RNOKPP tax number (or Diia digital ID) and verified Privat24 profile."], documentsUrl: "https://privatbank.ua/en", approvalTime: null },
+  ],
+  monobank: [
+    { for: "sender", profiles: PERSON, countries: ["UA"], scope: "monobank Ukraine international card & SEPA/SWIFT transfers.", documents: ["Ukrainian ID card or passport + tax ID (or Diia sharing) in the monobank app."], documentsUrl: "https://www.monobank.ua", approvalTime: { label: "Minutes", detail: "Diia and digital document verification in monobank typically completes within minutes.", url: "https://www.monobank.ua" } },
+  ],
+  "easypay-bg": [
+    { for: "sender", profiles: PERSON, countries: ["BG"], scope: "EasyPay Bulgaria money transfers.", documents: ["Bulgarian National ID card or EU passport at an EasyPay counter or ePay.bg profile."], documentsUrl: "https://www.easypay.bg/site/?lang=en", approvalTime: null },
+  ],
+  "bkt-albania": [
+    { for: "sender", profiles: ANYONE, countries: ["AL"], scope: "BKT Albania international SWIFT transfers.", documents: ["Albanian National ID card (Letërnjoftim) or passport and active BKT Smart profile."], documentsUrl: "https://www.bkt.com.al/en", approvalTime: null },
+  ],
+  "otp-banka-rs": [
+    { for: "sender", profiles: ANYONE, countries: ["RS"], scope: "OTP banka Serbia international FX wires.", documents: ["Serbian ID card or foreign residence passport plus verified OTP m-bank profile."], documentsUrl: "https://www.otpbanka.rs/en/", approvalTime: null },
+  ],
+  kaspi: [
+    { for: "sender", profiles: ANYONE, countries: ["KZ"], scope: "Kaspi.kz Kazakhstan international transfers.", documents: ["Kazakhstan IIN and National ID / biometric check via eGov Mobile in the Kaspi app."], documentsUrl: "https://kaspi.kz", approvalTime: { label: "Minutes", detail: "Kaspi.kz verifies Kazakh ID and biometrics digitally in minutes.", url: "https://kaspi.kz" } },
+  ],
+  "freedom-bank-kz": [
+    { for: "sender", profiles: ANYONE, countries: ["KZ"], scope: "Freedom Bank Kazakhstan multi-currency transfers.", documents: ["Kazakhstan IIN (or non-resident IIN) and passport + remote biometric verification."], documentsUrl: "https://bankffin.kz/en", approvalTime: null },
+  ],
+  "payme-uz": [
+    { for: "account_holder", profiles: PERSON, countries: ["UZ"], scope: "Payme Uzbekistan wallet and inbound card payouts.", documents: ["Uzbekistan ID/passport (OneID / MyID biometric check) and active Uzcard or Humo bank card."], documentsUrl: "https://payme.uz", approvalTime: null },
+  ],
+  "uzum-bank": [
+    { for: "sender", profiles: PERSON, countries: ["UZ"], scope: "Uzum Bank Uzbekistan international transfers.", documents: ["Uzbekistan national ID or passport verified via MyID in the Uzum Bank app."], documentsUrl: "https://uzumbank.uz/en", approvalTime: null },
+  ],
+  "aba-bank": [
+    { for: "sender", profiles: ANYONE, countries: ["KH"], scope: "ABA Bank Cambodia SWIFT and remittance transfers.", documents: ["Cambodian National ID or valid passport with long-term visa for ABA Mobile onboarding."], documentsUrl: "https://www.ababank.com", approvalTime: null },
+  ],
+  "wing-bank": [
+    { for: "sender", profiles: ANYONE, countries: ["KH"], scope: "Wing Bank Cambodia cross-border remittances.", documents: ["Cambodian National ID card or passport and verified Wing Bank app profile."], documentsUrl: "https://www.wingbank.com.kh/en/", approvalTime: null },
+  ],
+  flouci: [
+    { for: "account_holder", profiles: PERSON, countries: ["TN"], scope: "Flouci Tunisia digital wallet and inbound remittance.", documents: ["Tunisian National ID (CIN) or passport and live selfie in the Flouci app."], documentsUrl: "https://flouci.com", approvalTime: null },
+  ],
+  "whish-money": [
+    { for: "sender", profiles: PERSON, countries: ["LB"], scope: "Whish Money Lebanon digital & cash remittance.", documents: ["Lebanese National ID / passport and selfie KYC in the Whish app or valid ID at agent branch."], documentsUrl: "https://whish.money", approvalTime: null },
+  ],
+  "omt-lebanon": [
+    { for: "account_holder", profiles: PERSON, countries: ["LB"], scope: "OMT Lebanon remittance payout network.", documents: ["Original Lebanese ID, passport or valid residency card and MTCN at an OMT outlet."], documentsUrl: "https://www.omt.com.lb", approvalTime: null },
+  ],
+  "arab-bank": [
+    { for: "sender", profiles: ANYONE, countries: ["JO", "AE", "SA", "EG"], scope: "Arab Bank MENA cross-border transfers.", documents: ["National ID or passport, proof of address and Arab Bank customer profile (company docs for business accounts)."], documentsUrl: "https://www.arabbank.com", approvalTime: null },
+  ],
+  "sg-algerie": [
+    { for: "sender", profiles: ANYONE, countries: ["DZ"], scope: "Société Générale Algérie international SWIFT transfers.", documents: ["Algerian National ID / passport, currency account supporting docs and Bank of Algeria FX justification."], documentsUrl: "https://particuliers.societegenerale.dz", approvalTime: null },
+  ],
+  "mcb-mauritius": [
+    { for: "sender", profiles: ANYONE, countries: ["MU"], scope: "MCB Mauritius international transfers.", documents: ["Mauritian National ID or passport, proof of address and MCB Juice / Internet Banking verification."], documentsUrl: "https://mcb.mu", approvalTime: null },
+  ],
+  "hello-paisa": [
+    { for: "sender", profiles: PERSON, countries: ["ZA"], scope: "Hello Paisa South Africa FICA KYC.", documents: ["South African ID / Smart ID or valid passport with permit/asylum paper and proof of residence under FICA."], documentsUrl: "https://www.hellopaisa.co.za", approvalTime: null },
+  ],
+  ecocash: [
+    { for: "account_holder", profiles: PERSON, countries: ["ZW"], scope: "EcoCash Zimbabwe mobile wallet & diaspora payout.", documents: ["Zimbabwean National ID or passport linked to a registered Econet / EcoCash SIM."], documentsUrl: "https://www.ecocash.co.zw", approvalTime: null },
+  ],
+  "dashen-bank": [
+    { for: "account_holder", profiles: PERSON, countries: ["ET"], scope: "Dashen Bank Ethiopia inward remittance payouts.", documents: ["Ethiopian National ID / Kebele ID or Ethiopian Origin ID / passport + Dashen account or Amole wallet."], documentsUrl: "https://dashenbanksc.com", approvalTime: null },
+  ],
+  "chapa-et": [
+    { for: "account_holder", profiles: BUSINESS, countries: ["ET"], scope: "Chapa Ethiopia payment & diaspora checkout.", documents: ["Ethiopian Business Licence, TIN certificate and National Bank / KYC representative ID."], documentsUrl: "https://chapa.co", approvalTime: null },
+  ],
+  "airtel-money": [
+    { for: "account_holder", profiles: PERSON, countries: ["MW", "ZM", "CD", "UG", "TZ", "KE", "RW", "GA", "NG"], scope: "Airtel Money Africa inbound mobile remittance.", documents: ["SIM-registered National ID or passport matching your Airtel Money mobile wallet."], documentsUrl: "https://www.airtel.africa", approvalTime: null },
+  ],
+  "jn-money": [
+    { for: "sender", profiles: PERSON, countries: ["US", "GB", "CA"], scope: "JN Money Online remittance.", documents: ["Government-issued photo ID (passport or driver’s licence) and address verification for online tier limits."], documentsUrl: "https://www.jnmoneyonline.com", approvalTime: null },
+  ],
+  "bac-credomatic": [
+    { for: "sender", profiles: ANYONE, countries: ["CR", "GT", "HN", "SV", "PA", "NI"], scope: "BAC Credomatic Central America international transfers.", documents: ["Local ID (Cédula / DPI / DNI) or passport and active BAC Credomatic account."], documentsUrl: "https://www.baccredomatic.com", approvalTime: null },
+  ],
+  meru: [
+    { for: "account_holder", profiles: PERSON, countries: ["BO", "PY", "CR", "PA", "UY", "DO", "GT", "HN", "PE", "CO", "MX", "AR"], scope: "Meru multi-currency LatAm wallet.", documents: ["National ID card or valid passport plus liveness selfie inside the Meru mobile app."], documentsUrl: "https://www.getmeru.com", approvalTime: { label: "Minutes", detail: "Automated passport/national ID verification in Meru typically finishes within minutes.", url: "https://www.getmeru.com" } },
+  ],
+  "banesco-panama": [
+    { for: "sender", profiles: ANYONE, countries: ["PA"], scope: "Banesco Panamá international transfers.", documents: ["Panamanian Cédula or passport, proof of income/funds and Banesco Panamá token verification."], documentsUrl: "https://www.banesco.com.pa", approvalTime: null },
+  ],
 };
 
 const ALIASES: Record<string, string> = {

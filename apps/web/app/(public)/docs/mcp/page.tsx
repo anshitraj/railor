@@ -2,8 +2,13 @@ import { Card, CodeSample, TechnologyLogo } from "@railor/ui";
 import { DocsHeader } from "../../../../components/docs/docs-header";
 import { getSession } from "../../../../lib/auth";
 import { getOrgTestKey } from "../../../../lib/org";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "MCP server" };
+export const metadata = pageMetadata({
+  title: "MCP Server for Payment & FX Agents",
+  description: "Connect AI agents to Railor's live currency price comparisons, stablecoin off-ramps, corridor eligibility and KYC documentation over MCP.",
+  path: "/docs/mcp",
+});
 export const dynamic = "force-dynamic";
 
 const TOOLS: Array<[string, string]> = [

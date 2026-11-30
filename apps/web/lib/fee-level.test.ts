@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feeGaugePosition, feeLevel, feeMoney, feePercent } from "./fee-level";
+import { feeGaugePosition, feeLevel, feeMoney, feePercent, formatProviderFee, isUnquotedFxSpread } from "./fee-level";
 
 describe("feeLevel", () => {
   it("rates a fee by its share of the amount sent", () => {
@@ -35,5 +35,20 @@ describe("fee formatting", () => {
     expect(feeGaugePosition(0)).toBe(0);
     expect(feeGaugePosition(250)).toBe(50);
     expect(feeGaugePosition(5000)).toBe(100);
+  });
+});
+
+describe("formatProviderFee & isUnquotedFxSpread", () => {
+  it("flags partial published $0 schedules and appends + FX spread", () => {
+    const partialSchedule = { basis: "published", partial: true, feeAmount: 0, feeCurrency: "USD" };
+    expect(isUnquotedFxSpread(partialSchedule)).toBe(true);
+    expect(formatProviderFee(partialSchedule, "USD")).toBe("$0.00 + FX spread");
+  });
+
+  it("formats same-currency, cross-currency, feeBreakdown, and missing fees honestly", () => {
+    expect(formatProviderFee({ basis: "live_public", partial: false, feeAmount: 9.87, feeCurrency: "USD" }, "USD")).toBe("$9.87");
+    expect(formatProviderFee({ basis: "live_public", partial: false, feeAmount: 22.42, feeCurrency: "USD" }, "GBP")).toBe("$22.42");
+    expect(formatProviderFee({ basis: "live_public", partial: true, feeAmount: null, feeCurrency: null, feeBreakdown: "0.50% FX margin + $1 local EUR fee" }, "USD")).toBe("0.50% FX margin + $1 local EUR fee");
+    expect(formatProviderFee({ basis: "live_public", partial: true, feeAmount: null, feeCurrency: null }, "USD")).toBeNull();
   });
 });

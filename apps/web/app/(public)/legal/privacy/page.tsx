@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { SectionLabel } from "@railor/ui";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "Privacy Policy" };
+export const metadata = pageMetadata({
+  title: "Privacy Policy",
+  description: "What Railor collects, how credentials are encrypted, zero-cookie analytics and your privacy controls.",
+  path: "/legal/privacy",
+});
 
 const COLLECTED: Array<[string, string]> = [
   ["Account", "Your email address and, if you sign in with Google or GitHub, the display name they return. No passwords — sign-in is by magic link or OAuth."],

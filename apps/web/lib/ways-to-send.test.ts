@@ -36,4 +36,21 @@ describe("waysToSend", () => {
     expect(methodsFor("market:state-bank-of-india", "State Bank of India")).toEqual(["bank"]);
     expect(methodsFor("market:unknown", "Some App")).toEqual([]);
   });
+
+  it("populates feeLabel and keeps partial published schedules behind live quotes", () => {
+    const groups = waysToSend({
+      from: "USD",
+      to: "EUR",
+      rows: [
+        row("currencies-direct", "Currencies Direct", 914.54, { basis: "published", partial: true, feeAmount: 0, feeCurrency: "USD" }),
+        row("wise", "Wise", 904.2, { basis: "live_public", partial: false, feeAmount: 9.87, feeCurrency: "USD" }),
+        row("airwallex", "Airwallex", 910, { basis: "live_public", partial: true, feeAmount: null, feeCurrency: null, feeBreakdown: "0.50% FX margin + $1 local EUR fee" }),
+      ],
+    });
+    const online = groups.find((group) => group.id === "online")!;
+    expect(online.best?.slug).toBe("wise");
+    expect(online.best?.feeLabel).toBe("$9.87");
+    expect(groups.find((group) => group.id === "broker")?.best?.feeLabel).toBe("$0.00 + FX spread");
+    expect(groups.find((group) => group.id === "get_paid")?.providers.find((p) => p.slug === "airwallex")?.feeLabel).toBe("0.50% FX margin + $1 local EUR fee");
+  });
 });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { WaysToSend } from "../price/ways-to-send";
 import { waysToSend } from "../../lib/ways-to-send";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, ChevronDown, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Wallet, X, Zap } from "lucide-react";
 import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
@@ -16,8 +17,8 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
-import { priceCollectedLabel, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity } from "../../lib/price-display";
-import { feeGaugePosition, feeLevel, feeMoney, feePercent, type FeeLevel } from "../../lib/fee-level";
+import { priceCollectedLabel, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
+import { feeGaugePosition, feeLevel, feeMoney, feePercent, isUnquotedFxSpread, type FeeLevel } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 
@@ -53,6 +54,73 @@ type Props = {
 
 type Offer = PricePromotions["offers"][number];
 const offerEnds = (offer: Offer) => offer.endsAt ? `Ends ${new Date(offer.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : null;
+
+function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
+  const anchorRef = useRef<HTMLSpanElement | null>(null);
+  const [coords, setCoords] = useState<{ left: number; top: number; flip: boolean } | null>(null);
+
+  const open = () => {
+    const rect = anchorRef.current?.getBoundingClientRect();
+    if (!rect || typeof window === "undefined") return;
+    const maxW = Math.min(292, window.innerWidth - 24);
+    const left = Math.min(Math.max(12, rect.left), window.innerWidth - maxW - 12);
+    const flip = rect.bottom + 175 > window.innerHeight && rect.top > 180;
+    const top = flip ? rect.top - 8 : rect.bottom + 8;
+    setCoords({ left, top, flip });
+  };
+  const close = () => setCoords(null);
+
+  useEffect(() => {
+    if (!coords) return;
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [coords]);
+
+  return (
+    <span
+      ref={anchorRef}
+      className={styles.specialOfferChip}
+      role="note"
+      aria-label={`${offer.badge}: ${offer.title}. ${offer.detail}`}
+      onMouseEnter={open}
+      onMouseLeave={close}
+      onPointerDown={(event) => {
+        if (event.pointerType !== "mouse") {
+          event.stopPropagation();
+          if (coords) close();
+          else open();
+        }
+      }}
+    >
+      <span className={styles.specialOfferPct} aria-hidden>%</span>
+      <span>{offer.badge}</span>
+      <span className={styles.specialOfferInfo} aria-hidden><Info size={11} /></span>
+      {coords && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="tooltip"
+              className={styles.specialOfferDialog}
+              data-flip={coords.flip || undefined}
+              style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
+            >
+              <div className={styles.specialOfferDialogHead}>
+                <span className={styles.specialOfferDialogPct} aria-hidden>%</span>
+                <strong>{offer.title}</strong>
+              </div>
+              <p className={styles.specialOfferDialogBody}>{offer.detail}</p>
+              {offer.extra ? <p className={styles.specialOfferDialogExtra}>{offer.extra}</p> : null}
+              <small className={styles.specialOfferDialogFoot}>{offer.footnote}</small>
+            </div>,
+            document.body,
+          )
+        : null}
+    </span>
+  );
+}
 
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
 export function PriceProviderBrowser(props: Props) {
@@ -182,6 +250,7 @@ export function PriceProviderBrowser(props: Props) {
             const source = quote ? pricingSourceLabel(quote) : candidate?.pricingStatus?.label ?? "Check provider";
             const key = quote ? priceRowKey(quote) : providerSlug;
             const offer = offerFor(providerSlug);
+            const specialOffer = specialOfferInfo(quote, offer);
             const showMetrics = Boolean(quote || candidate?.feeHighlight);
             const deliveryText = deliveryLabelFor(providerSlug, quote);
             const isCheapest = Boolean(quote && key === topPayoutKey);
@@ -196,9 +265,7 @@ export function PriceProviderBrowser(props: Props) {
                     ? { kind: "fastest" as const, label: "Fastest" }
                     : promoted
                       ? { kind: "promoted" as const, label: "Promoted" }
-                      : offer
-                        ? { kind: "offer" as const, label: offer.headline, title: offer.terms }
-                        : null;
+                      : null;
             return <li key={key}>
               <button type="button" className={styles.providerRow} data-promoted={promoted || undefined} aria-pressed={current}
                 aria-label={`Select ${providerName}${promoted ? ", promoted" : ""}`} onClick={() => choose(providerSlug, quote ? key : undefined)}>
@@ -208,11 +275,13 @@ export function PriceProviderBrowser(props: Props) {
                     <ProviderLogo slug={providerSlug} name={providerName} src={quote?.logoUrl} size={34} />
                     <span className={styles.cardIdentityText}>
                       <span className={styles.cardNameRow}>
-                        <strong>{providerName}</strong>
+                        <span className={styles.cardNameGroup}>
+                          <strong>{providerName}</strong>
+                          {specialOffer && <SpecialOfferBadge offer={specialOffer} />}
+                        </span>
                         {(primaryBadge?.kind === "cheapest" || primaryBadge?.kind === "best") && <span className={styles.comparableBadge}>{primaryBadge.label}</span>}
                         {primaryBadge?.kind === "fastest" && <span className={styles.fastestBadge}><Zap size={10.5} aria-hidden />{primaryBadge.label}</span>}
                         {primaryBadge?.kind === "promoted" && <span className={styles.promotedBadge} title="Paid placement"><Megaphone size={10.5} aria-hidden />{primaryBadge.label}</span>}
-                        {primaryBadge?.kind === "offer" && <span className={styles.offerChip} title={primaryBadge.title}><Gift size={10.5} aria-hidden />{primaryBadge.label}</span>}
                       </span>
                       <span className={styles.cardSubRow}>
                         {badges.map((badge) => {
@@ -220,7 +289,6 @@ export function PriceProviderBrowser(props: Props) {
                           return <span key={badge.label} className={styles.fundingBadge} data-kind={badge.kind}><Icon size={11} aria-hidden /><span>{badge.label}</span></span>;
                         })}
                         {subtitle && <em className={styles.productLabel}>{subtitle}</em>}
-                        {primaryBadge?.kind !== "offer" && offer && <span className={styles.offerChip} title={offer.terms}><Gift size={10.5} aria-hidden />{offer.headline}</span>}
                       </span>
                     </span>
                   </span>
@@ -228,17 +296,35 @@ export function PriceProviderBrowser(props: Props) {
                 <span className={styles.cardBody}>
                   {showMetrics ? (
                     <span className={styles.cardTerms}>
-                      {unquotedFxSpread ? null : (
-                        <span className={styles.cardTermLine}>
-                          {fee ? (
+                      <span className={styles.cardTermLine}>
+                        {unquotedFxSpread ? (
+                          <>
+                            <strong data-fee="low">{feeMoney(0, from)}</strong>
+                            <span className={styles.feeBps} data-fee="low" title="0 upfront transfer fee; FX spread quoted by provider">bps = 0</span>
+                            <span className={styles.metricLabel}>+ FX spread</span>
+                          </>
+                        ) : fee && quote?.feeAmount != null ? (
+                          <>
+                            <strong data-fee={fee.level}>{feeMoney(quote.feeAmount, from)}</strong>
                             <span className={styles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the amount sent`}>bps = {fee.bps}</span>
-                          ) : quote?.feeAmount != null ? (
-                            <strong><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</strong>
-                          ) : (
-                            <strong>{candidate?.feeHighlight ?? "Check fee"}</strong>
-                          )}
-                        </span>
-                      )}
+                          </>
+                        ) : quote?.feeAmount != null ? (
+                          <strong><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</strong>
+                        ) : (
+                          <>
+                            <strong>{candidate?.feeHighlight ?? quote?.feeBreakdown ?? "Check fee"}</strong>
+                            {!isPartialReference && difference?.kind === "cost" && (
+                              <span
+                                className={styles.feeBps}
+                                data-fee={difference.bps <= 100 ? "low" : difference.bps <= 300 ? "moderate" : "high"}
+                                title="Implied FX spread vs mid-market"
+                              >
+                                bps = {Math.max(0, difference.bps)}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </span>
                       {quote?.rate != null && (
                         <span className={styles.cardTermRate}>
                           1 {from} = <strong><RollingRate value={quote.rate} /> {to}</strong>
@@ -277,7 +363,11 @@ export function PriceProviderBrowser(props: Props) {
                     ? <span className={styles.statusChip} data-status="confirm" title={status.reason}>{feeMoney(0, from)} transfer fee + FX spread</span>
                     : feeChip && status && fee && quote?.feeAmount != null
                       ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)})</span>
-                      : status ? <span className={styles.statusChip} data-status={status.kind} title={status.reason}>{status.label}</span> : <span className={styles.statusChip} data-status="confirm">Confirm at provider</span>}
+                      : quote?.feeAmount != null && quote.feeCurrency
+                        ? <span className={styles.statusChip} data-status={status?.kind ?? "confirm"} title={status?.reason ?? "Stated fee in provider billing currency"}>{feeMoney(quote.feeAmount, quote.feeCurrency)} fee</span>
+                        : quote?.feeBreakdown
+                          ? <span className={styles.statusChip} data-status={status?.kind ?? "confirm"} title={status?.reason ?? quote.feeBreakdown}>{quote.feeBreakdown}</span>
+                          : status ? <span className={styles.statusChip} data-status={status.kind} title={status.reason}>{status.label}</span> : <span className={styles.statusChip} data-status="confirm">Confirm at provider</span>}
                 </span>
               </button>
             </li>;
@@ -490,6 +580,8 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
   const cost = benchmarkCost(row, amount, reference?.rate, to);
   const difference = benchmarkPayoutDifference(row.recipientAmount, amount, reference?.rate, to);
   const sendFee = feeLevel(row.feeAmount, row.feeCurrency, from, amount);
+  const isPartialRef = row.basis === "published" && Boolean(row.partial);
+  const unquotedFx = isUnquotedFxSpread(row);
   const percent = difference.kind === "cost" ? `${(Math.abs(difference.bps) / 100).toFixed(2)}%` : null;
   const receiveLabel = row.partial || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
   const sourceLabel = pricingSourceLabel(row);
@@ -535,8 +627,8 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
             <dd>{row.recipientAmount !== null ? <RollingPrice key={to} value={row.recipientAmount} /> : "—"} <small>{to}</small></dd>
           </div>
           <div>
-            <dt>{cost.kind === "cost" ? "Total cost" : "Payout vs mid-market"} <Info size={12} aria-hidden /></dt>
-            <dd>{cost.kind === "cost" ? <RollingCost cost={cost} unit="percent" /> : difference.kind === "cost" ? <RollingPayoutDifference difference={difference} /> : "Unavailable"}</dd>
+            <dt>{isPartialRef && difference.kind === "cost" && difference.costMinor === 0 ? "Rate vs mid-market" : cost.kind === "cost" ? "Total cost" : "Payout vs mid-market"} <Info size={12} aria-hidden /></dt>
+            <dd>{isPartialRef && difference.kind === "cost" && difference.costMinor === 0 ? "Reference rate · FX spread extra" : cost.kind === "cost" ? <RollingCost cost={cost} unit="percent" /> : difference.kind === "cost" ? <RollingPayoutDifference difference={difference} /> : "Unavailable"}</dd>
           </div>
           <div>
             <dt>Delivery time</dt>
@@ -559,7 +651,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
         <span><ShieldCheck size={14} aria-hidden />{assessment?.status === "documented" ? "Documented profile" : "Confirm eligibility"}</span>
       </div>
       {row.partial && <p className={styles.warning}><Info size={14} aria-hidden />{
-        row.publicOffer ? `First-transfer offer for ${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}. Subject to provider eligibility. ${sourceTime}.`
+        row.publicOffer ? `${specialOfferInfo(row, offer)?.detail ?? `First-transfer offer for ${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}.`} (${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}). ${sourceTime}.`
           : row.costComplete && !row.missing?.length ? assessment?.reasons[0] ?? "Confirm account eligibility and the final price with the provider."
             : "Some costs or account requirements are unconfirmed."
       }</p>}
@@ -576,12 +668,12 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
                 <h3><span data-tone="accent"><Wallet size={16} aria-hidden /></span>Fee calculation</h3>
                 <QuoteFacts items={[
                   ["You send", <><RollingNumber value={amount} /> {from}</>],
-                  ["Known provider fee", row.feeAmount === null ? (row.feeBreakdown ? "See Notes" : "Confirm at checkout") : <><RollingNumber value={row.feeAmount} /> {row.feeCurrency ?? ""}</>],
-                  ...(sendFee ? [["Fee as share of amount", <span key="share" className={styles.feeShare} data-fee={sendFee.level}>{sendFee.bps} bps ({feePercent(sendFee.share)})</span>] as [string, ReactNode]] : []),
+                  ["Known provider fee", unquotedFx ? <><RollingNumber value={0} /> {row.feeCurrency ?? from} + FX spread</> : row.feeAmount !== null ? <><RollingNumber value={row.feeAmount} /> {row.feeCurrency ?? ""}</> : (row.feeBreakdown ?? "Confirm at checkout")],
+                  ...(sendFee ? [["Fee as share of amount", <span key="share" className={styles.feeShare} data-fee={sendFee.level}>{unquotedFx ? "0 bps upfront (FX spread quoted by provider)" : `${sendFee.bps} bps (${feePercent(sendFee.share)})`}</span>] as [string, ReactNode]] : []),
                   ["Exchange rate used", row.rate === null ? "Not supplied" : <>1 {from} = <RollingRate value={row.rate} /> {to}</>],
                   [receiveLabel, row.recipientAmount === null ? "Unavailable" : <><RollingNumber value={row.recipientAmount} /> {to}</>],
                 ]} />
-                {sendFee && row.feeAmount !== null && <FeeGauge fee={sendFee} money={feeMoney(row.feeAmount, from)} />}
+                {sendFee && row.feeAmount !== null && !unquotedFx && <FeeGauge fee={sendFee} money={feeMoney(row.feeAmount, from)} />}
               </section>
               <section>
                 <h3><span><Banknote size={16} aria-hidden /></span>Benchmark vs. mid-market</h3>

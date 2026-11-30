@@ -2,8 +2,13 @@ import Link from "next/link";
 import { ArrowRight, Clock } from "lucide-react";
 import { Card, VerdictPill, cn, type Verdict } from "@railor/ui";
 import { DocsHeader } from "../../../../components/docs/docs-header";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "Guides" };
+export const metadata = pageMetadata({
+  title: "Integration & Corridor Evaluation Guides",
+  description: "How to evaluate payment provider eligibility by entity jurisdiction, destination market, asset, rail and required onboarding checks.",
+  path: "/docs/guides",
+});
 
 /** A step is a bold lead-in plus the rest of the sentence, so the copy reads unchanged. */
 interface Step {

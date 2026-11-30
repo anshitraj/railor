@@ -6,13 +6,17 @@ import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../compon
 import { StablecoinQuote } from "../../../components/price/stablecoin-quote";
 import { stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
+import { JsonLd } from "../../../components/seo/json-ld";
+import { pageMetadata } from "../../../lib/seo";
+import { breadcrumbJsonLd, webPageJsonLd } from "../../../lib/seo-schema";
 import styles from "../../../components/app/price-check.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Compare prices",
-  description: "What actually arrives through Wise, Skydo, PayZoll, banks and remittance apps — live quotes, published pricing and market estimates, each labelled.",
-};
+export const metadata = pageMetadata({
+  title: "Compare International Money Transfer & Stablecoin Prices",
+  description: "Compare live exchange rates, transfer fees and payout speeds across 109 countries — live provider calculators, 240+ fee schedules and 32 crypto exchanges.",
+  path: "/prices",
+});
 
 export default async function PublicPricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [session, params] = await Promise.all([getSession(), searchParams]);
@@ -37,6 +41,14 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
 
   return (
     <div className={styles.page}>
+      <JsonLd data={[
+        webPageJsonLd({
+          name: "Compare International Money Transfer & Stablecoin Prices",
+          description: "Compare live exchange rates, transfer fees and payout speeds across 109 countries — live provider calculators, 240+ fee schedules and 32 crypto exchanges.",
+          path: "/prices",
+        }),
+        breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: "Prices", path: "/prices" }]),
+      ]} />
       <FxTicker />
       <div className={styles.pageIntro}>
         <PriceCheckHeader mode="public" guest={!session} />

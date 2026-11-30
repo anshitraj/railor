@@ -53,3 +53,40 @@ export function feePercent(share: number): string {
 export function feeGaugePosition(bps: number): number {
   return Math.min(100, Math.max(0, (bps / FEE_GAUGE_MAX_BPS) * 100));
 }
+
+export interface FeeDisplayRow {
+  basis?: string | null;
+  partial?: boolean | null;
+  feeAmount?: number | null;
+  feeCurrency?: string | null;
+  feeBreakdown?: string | null;
+}
+
+/** True when a partial published fee schedule shows $0 upfront only because the FX spread is unquoted. */
+export function isUnquotedFxSpread(row: FeeDisplayRow | null | undefined): boolean {
+  return Boolean(row && row.basis === "published" && row.partial && row.feeAmount === 0);
+}
+
+/**
+ * Formats a provider row's fee consistently across UI surfaces:
+ * partial $0 schedules include "+ FX spread", stated fees include currency,
+ * and feeAmount=null rows surface their feeBreakdown text when available.
+ */
+export function formatProviderFee(
+  row: FeeDisplayRow | null | undefined,
+  fallbackCurrency?: string | null,
+): string | null {
+  if (!row) return null;
+  if (isUnquotedFxSpread(row)) {
+    const ccy = row.feeCurrency ?? fallbackCurrency;
+    return ccy ? `${feeMoney(0, ccy)} + FX spread` : "0 fee + FX spread";
+  }
+  if (row.feeAmount != null && Number.isFinite(row.feeAmount)) {
+    const ccy = row.feeCurrency ?? fallbackCurrency;
+    return ccy ? feeMoney(row.feeAmount, ccy) : row.feeAmount.toFixed(2);
+  }
+  if (row.feeBreakdown && row.feeBreakdown.trim()) {
+    return row.feeBreakdown.trim();
+  }
+  return null;
+}

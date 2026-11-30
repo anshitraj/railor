@@ -7,11 +7,13 @@ import styles from "../../../components/marketing/guides/guides.module.css";
 import { getSession } from "../../../lib/auth";
 import { GUIDE_TOPICS, guidesInTopic } from "../../../lib/guides/catalog";
 import { loadGuideDestinations } from "../../../lib/guides/load";
+import { pageMetadata } from "../../../lib/seo";
 
-export const metadata = {
-  title: "Guides: how to send money abroad",
-  description: "Plain-language guides to sending money abroad, what it really costs and which bank details you need, each ending in a live price comparison.",
-};
+export const metadata = pageMetadata({
+  title: "Money Transfer Guides: Rates, Fees & Bank Details",
+  description: "Plain-language guides to sending money abroad across 109 countries, what it really costs and which bank details you need, each with a live comparison.",
+  path: "/guides",
+});
 
 export default async function GuidesPage() {
   const [session, destinations] = await Promise.all([getSession(), loadGuideDestinations()]);

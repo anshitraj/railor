@@ -3,8 +3,13 @@ import { CodeSample, StageBadge, TechnologyLogo, TechnologyLogoStack } from "@ra
 import { DocsHeader } from "../../../../components/docs/docs-header";
 import { getSession } from "../../../../lib/auth";
 import { getOrgTestKey } from "../../../../lib/org";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "SDKs" };
+export const metadata = pageMetadata({
+  title: "TypeScript & Python SDKs",
+  description: "Official typed TypeScript and Python clients for Railor's corridor search, provider eligibility, price comparison and webhooks.",
+  path: "/docs/sdks",
+});
 export const dynamic = "force-dynamic";
 
 const METHODS: Array<[string, string, string]> = [

@@ -4,8 +4,13 @@ import { PlanCards } from "../../../components/plans/plan-cards";
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { contactEmail } from "../../../lib/security";
+import { pageMetadata } from "../../../lib/seo";
 
-export const metadata = { title: "Pricing", description: "Comparing what arrives is free. Plans from $2.99 a month add rate alerts, saved transfers, route monitoring and API volume." };
+export const metadata = pageMetadata({
+  title: "Pricing & Plans",
+  description: "Comparing what arrives across 109 countries is free. Plans from $2.99/month add rate alerts, saved transfers, route monitoring and API volume.",
+  path: "/pricing",
+});
 export const dynamic = "force-dynamic";
 
 export default async function PricingPage() {

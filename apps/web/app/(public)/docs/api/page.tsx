@@ -3,8 +3,13 @@ import { DocsHeader } from "../../../../components/docs/docs-header";
 import { InlineCode } from "../../../../components/docs/inline-code";
 import { getSession } from "../../../../lib/auth";
 import { getOrgTestKey } from "../../../../lib/org";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "API reference" };
+export const metadata = pageMetadata({
+  title: "API Reference",
+  description: "REST endpoints for live currency corridor comparison, provider capability search, eligibility verification and change monitoring.",
+  path: "/docs/api",
+});
 export const dynamic = "force-dynamic";
 
 const ENDPOINTS: Array<{

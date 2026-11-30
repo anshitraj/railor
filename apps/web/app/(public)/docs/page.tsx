@@ -5,8 +5,13 @@ import { DocsHeader } from "../../../components/docs/docs-header";
 import { AnswerFlow, CapabilityCards } from "../../../components/docs/docs-visuals";
 import { getSession } from "../../../lib/auth";
 import { getOrgTestKey } from "../../../lib/org";
+import { pageMetadata } from "../../../lib/seo";
 
-export const metadata = { title: "Documentation" };
+export const metadata = pageMetadata({
+  title: "Documentation",
+  description: "Integrate Railor's global corridor eligibility, provider price comparison, API, TypeScript/Python SDKs, MCP server and CLI.",
+  path: "/docs",
+});
 export const dynamic = "force-dynamic";
 
 const NEXT_STEPS: Array<{ href: string; title: string; blurb: string; icon: LucideIcon }> = [

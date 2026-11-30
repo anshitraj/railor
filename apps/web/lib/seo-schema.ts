@@ -16,7 +16,7 @@ export function organizationJsonLd() {
     name: SITE_NAME,
     url: siteOrigin(),
     logo: absoluteUrl("/icon.png"),
-    description: "Railor compares international payment routes: exchange rates, fees, payout speeds and the rails behind them. Railor is a comparison platform, not a bank or a payment provider.",
+    description: "Railor compares international payment routes across 100+ countries: live exchange rates, fees, payout speeds and stablecoin cash-out rails. Railor is a comparison platform, not a bank or a payment provider.",
     ...(socialProfiles().length ? { sameAs: socialProfiles() } : {}),
   };
 }
@@ -79,5 +79,20 @@ export function webPageJsonLd({ name, description, path }: { name: string; descr
     url: absoluteUrl(path),
     isPartOf: { "@id": `${siteOrigin()}/#website` },
     inLanguage: "en",
+  };
+}
+
+export function itemListJsonLd(name: string, items: ReadonlyArray<{ name: string; path: string }>) {
+  return {
+    "@context": CONTEXT,
+    "@type": "ItemList",
+    name,
+    numberOfItems: items.length,
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      url: absoluteUrl(item.path),
+    })),
   };
 }

@@ -4,8 +4,13 @@ import { DocsHeader } from "../../../../components/docs/docs-header";
 import { getSession } from "../../../../lib/auth";
 import { getOrgTestKey } from "../../../../lib/org";
 import { BENEFICIARIES_UNAVAILABLE_MESSAGE } from "../../../../lib/product-features";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "Payments" };
+export const metadata = pageMetadata({
+  title: "Payment Lifecycle & Policy Controls",
+  description: "Understand payment routing states, approval gates, idempotency and multi-provider execution guardrails in Railor.",
+  path: "/docs/payments",
+});
 export const dynamic = "force-dynamic";
 
 const STATES: Array<[string, string]> = [

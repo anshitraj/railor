@@ -4,8 +4,13 @@ import { cn, type Stage } from "@railor/ui";
 import { NotifyMe, type NotifyFeature } from "../../../../components/notify-me";
 import { PageHeader } from "../../../../components/marketing/page-header";
 import { getSession } from "../../../../lib/auth";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "Roadmap" };
+export const metadata = pageMetadata({
+  title: "Product Roadmap",
+  description: "What is live on Railor today across global rate comparison, stablecoin rails, monitoring and execution, and what is next.",
+  path: "/company/roadmap",
+});
 export const dynamic = "force-dynamic";
 
 interface RoadmapStage {

@@ -30,8 +30,8 @@ export async function renderShareCard(): Promise<ImageResponse> {
           <div style={{ display: "flex", fontSize: 76, fontWeight: 700, letterSpacing: -2 }}>{SITE_NAME}</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <div style={{ display: "flex", fontSize: 80, fontWeight: 700, lineHeight: 1.04, letterSpacing: -3, maxWidth: 980 }}>Compare USD to INR rates, fees and payouts.</div>
-          <div style={{ display: "flex", fontSize: 32, color: "#5d564d", maxWidth: 900 }}>See what actually arrives through banks, transfer apps and stablecoin rails.</div>
+          <div style={{ display: "flex", fontSize: 80, fontWeight: 700, lineHeight: 1.04, letterSpacing: -3, maxWidth: 980 }}>Compare global transfer rates, fees and payouts.</div>
+          <div style={{ display: "flex", fontSize: 32, color: "#5d564d", maxWidth: 900 }}>100+ countries · banks, transfer apps and stablecoin rails.</div>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 28, color: "#5d564d" }}>
           <div style={{ display: "flex" }}>www.railor.xyz</div>

@@ -64,3 +64,57 @@ export function priceCollectedLabel(row: Pick<PriceRow, "observedAt" | "basis">)
   const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
   return row.basis === "published" ? `Fee schedule from ${day}` : `Collected ${day}, ${time} UTC`;
 }
+
+export interface SpecialOfferInfo {
+  badge: string;
+  title: string;
+  detail: string;
+  extra?: string;
+  footnote: string;
+}
+
+export interface CorridorOfferSummary {
+  headline: string;
+  terms: string;
+  newCustomersOnly: boolean;
+  endsAt?: string | null;
+}
+
+const PROMO_NOTE_RE = /promotional|promo|new-customer|first-transfer|welcome|discount|waiv/i;
+
+/** Extracts structured details for providers offering a one-time, first-transfer, or corridor special offer. */
+export function specialOfferInfo(
+  quote: Pick<PriceRow, "publicOffer" | "notes"> | null | undefined,
+  offer?: CorridorOfferSummary | null,
+): SpecialOfferInfo | null {
+  if (quote?.publicOffer) {
+    const promoNote = quote.notes?.find((note) => PROMO_NOTE_RE.test(note));
+    const funding = `${quote.publicOffer.fundingMethod} → ${quote.publicOffer.payoutMethod}`;
+    const defaultDetail = `One-time first-transfer offer for ${funding}. Later transfers use standard rates and fees.`;
+    const extraParts: string[] = [];
+    if (promoNote) extraParts.push(`Applies to a one-time first transfer (${funding}).`);
+    if (offer) extraParts.push(`${offer.headline}: ${offer.terms}`);
+    return {
+      badge: "Special offer",
+      title: "One-time special offer",
+      detail: promoNote ?? defaultDetail,
+      ...(extraParts.length ? { extra: extraParts.join(" ") } : {}),
+      footnote: "New customers / first transfer only · confirm eligibility at provider",
+    };
+  }
+  if (offer) {
+    const ends = offer.endsAt
+      ? `Ends ${new Date(offer.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`
+      : undefined;
+    return {
+      badge: "Special offer",
+      title: offer.headline,
+      detail: offer.terms,
+      ...(ends ? { extra: ends } : {}),
+      footnote: offer.newCustomersOnly
+        ? "New customers / one-time offer only · confirm eligibility at provider"
+        : "Promotional offer · terms apply at provider",
+    };
+  }
+  return null;
+}

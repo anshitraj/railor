@@ -56,6 +56,13 @@ export interface SortablePriceEntry {
   quote?: PriceRow;
 }
 
+/** Partial published schedules omit the provider's FX spread and must rank behind live/complete quotes. */
+export function isPartialPublishedReference(
+  row: { basis?: string | null; partial?: boolean | null } | null | undefined,
+): boolean {
+  return Boolean(row && row.basis === "published" && row.partial);
+}
+
 export function sortPriceEntries<T extends SortablePriceEntry>(
   entries: T[],
   options: {
@@ -70,9 +77,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
   const list = [...entries];
 
   const hasPayout = (e: T) => (e.quote?.recipientAmount != null ? 0 : 1);
-  // Partial published fee schedules use Railor's mid-market reference because the provider's
-  // FX spread isn't quoted, so they must never outrank live or complete quotes.
-  const isPartialReference = (e: T) => (e.quote?.basis === "published" && Boolean(e.quote.partial) ? 1 : 0);
+  const isPartialReference = (e: T) => (isPartialPublishedReference(e.quote) ? 1 : 0);
   const payout = (e: T) => e.quote?.recipientAmount ?? Number.NEGATIVE_INFINITY;
   const fee = (e: T) => (e.quote?.feeAmount != null && Number.isFinite(e.quote.feeAmount) ? e.quote.feeAmount : Number.POSITIVE_INFINITY);
   const speed = (e: T) => deliveryMinutes(deliveryFor ? deliveryFor(e) : e.quote?.delivery);

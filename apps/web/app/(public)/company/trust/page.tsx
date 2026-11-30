@@ -1,7 +1,12 @@
 import { Card } from "@railor/ui";
 import { PageHeader } from "../../../../components/marketing/page-header";
+import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = { title: "Trust" };
+export const metadata = pageMetadata({
+  title: "Trust, Methodology & Data Sources",
+  description: "How Railor sources, timestamps and verifies exchange rates, transfer fees, KYC checklists and provider capabilities without guessing.",
+  path: "/company/trust",
+});
 
 const H2 = "font-display text-[20px] font-semibold tracking-[-0.03em]";
 

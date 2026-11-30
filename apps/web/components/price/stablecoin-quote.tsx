@@ -252,10 +252,27 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                 basis = dexQuote ? `Live ${dexQuote.dex} DEX quote` : undefined;
               }
               const isBest = entry.id === recommended?.slug || (bestCashVenue !== undefined && entry.id === bestCashVenue.slug);
+              let feeSummary: string | undefined;
+              if (entry.venue && cashCurrency) {
+                const pct = (entry.venue.takerRate * 100).toFixed(2);
+                const wFee = activeSide === "sell" ? entry.venue.quote?.withdrawalFee : undefined;
+                feeSummary = wFee != null
+                  ? wFee > 0
+                    ? `${pct}% trade fee + ${fiat(wFee, cashCurrency)} payout fee`
+                    : `${pct}% trade fee · 0 payout fee`
+                  : `${pct}% trading fee`;
+              } else if (full?.status === "priced" && full.breakdown) {
+                const charges = full.breakdown.tradingFee + full.breakdown.gst + full.breakdown.withdrawalFee;
+                feeSummary = charges > 0 ? `Fees ${inr(charges)} + ${inr(full.breakdown.tds)} TDS` : `${inr(full.breakdown.tds)} TDS`;
+              } else if (entry.quote) {
+                feeSummary = exchangeBySlug(entry.slug)?.feeLabel;
+              } else if (entry.dex && dexQuote) {
+                feeSummary = "Live DEX swap quote (network gas extra)";
+              }
               return <li key={entry.id}><button type="button" className={`${comparisonStyles.providerRow} ${styles.quoteRow}`} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
                 <span className={comparisonStyles.providerName}><span><strong><ProviderWordmark slug={entry.slug} name={entry.name} /></strong>{isBest ? <small>{activeSide === "buy" ? "Most tokens" : "Most in your bank"}</small> : null}</span></span>
                 <span className={comparisonStyles.rowAmount}><strong>{value}</strong>{basis ? <small>{basis}</small> : null}</span>
-                <span className={styles.rowDescription}>{entry.hint}{entry.quote ? ` · ${entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support"}` : ""}</span>
+                <span className={styles.rowDescription}>{entry.hint}{feeSummary ? ` · ${feeSummary}` : ""}{entry.quote ? ` · ${entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support"}` : ""}</span>
               </button></li>;
             })}
           </ol>

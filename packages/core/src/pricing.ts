@@ -1477,7 +1477,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "mukuru", product: "Mukuru · Africa & UK/EU remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Mukuru", sourceUrl: "https://www.mukuru.com/", observedAt: "2026-11-29",
     appliesTo: input => ["ZAR", "GBP", "EUR", "USD"].includes(input.sourceCurrency)
-      && ["ZMW", "MWK", "KES", "NGN", "GHS", "UGX", "TZS", "BWP", "MZN", "ZAR", "INR", "PKR", "BDT", "PHP"].includes(input.destinationCurrency)
+      && ["ZMW", "MWK", "KES", "NGN", "GHS", "UGX", "TZS", "BWP", "MZN", "CDF", "ZAR", "INR", "PKR", "BDT", "PHP"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
       && input.context?.direction === "send" && input.context.profile === "personal"
       ? null : "Mukuru covers personal remittances from South Africa, UK, Europe and US into Southern, East and West Africa and South Asia.",
@@ -2745,6 +2745,461 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     partial: true,
     missing: ["KakaoBank's live KRW preferential exchange rate."],
     notes: ["KakaoBank is South Korea’s largest digital bank for overseas remittances with flat KRW 5,000–10,000 fees across 22+ countries and WU fast pickup. Illustrated at Railor's reference rate."],
+  },
+  // --- Nordics (Iceland) ---
+  {
+    slug: "landsbankinn", product: "Landsbankinn · Iceland international transfer", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Landsbankinn", sourceUrl: "https://www.landsbankinn.is/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "ISK" || input.destinationCurrency === "ISK")
+      && ["ISK", "EUR", "USD", "GBP", "DKK", "NOK", "SEK", "CAD", "CHF"].includes(input.sourceCurrency)
+      && ["ISK", "EUR", "USD", "GBP", "DKK", "NOK", "SEK", "CAD", "CHF"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "IS" || input.destinationCountry === "IS")
+      ? null : "Landsbankinn covers international transfers involving Iceland (ISK).",
+    fee: input => ({ amount: input.sourceCurrency === "ISK" ? 1_000 : 8, currency: input.sourceCurrency, parts: [input.sourceCurrency === "ISK" ? "From ISK 1,000 online foreign payment tariff (Landsbankinn FX rate additional)" : "From EUR/USD 8 incoming/cross-border tariff (correspondent & FX spread additional)"] }),
+    partial: true,
+    missing: ["Landsbankinn's live ISK FX selling/buying rate and intermediary SWIFT charges."],
+    notes: ["Landsbankinn is Iceland’s largest bank supporting online international SWIFT/SEPA transfers in ISK, EUR, USD, GBP and Nordic currencies. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "arion-banki", product: "Arion Bank · Iceland cross-border payments", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Arion Bank", sourceUrl: "https://www.arionbanki.is/english/", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "ISK" || input.destinationCurrency === "ISK")
+      && ["ISK", "EUR", "USD", "GBP", "DKK", "NOK", "SEK"].includes(input.sourceCurrency)
+      && ["ISK", "EUR", "USD", "GBP", "DKK", "NOK", "SEK"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "IS" || input.destinationCountry === "IS")
+      ? null : "Arion Bank covers international transfers to and from Iceland (ISK).",
+    fee: input => ({ amount: input.sourceCurrency === "ISK" ? 950 : 8, currency: input.sourceCurrency, parts: [input.sourceCurrency === "ISK" ? "From ISK 950 digital foreign payment fee (Arion Bank FX spread additional)" : "From EUR/USD 8 incoming/SWIFT transfer fee (FX spread additional)"] }),
+    partial: true,
+    missing: ["Arion Bank's live ISK FX spread and receiving SWIFT charge."],
+    notes: ["Arion Bank offers personal and business international transfers in ISK and major European/US currencies via the Arion App and online banking. Illustrated at Railor's reference rate."],
+  },
+  // --- Caucasus & Eastern Europe (Georgia, Armenia, Azerbaijan, Ukraine, Serbia, Albania, Bulgaria) ---
+  {
+    slug: "bank-of-georgia", product: "Bank of Georgia · Georgian international transfer", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Bank of Georgia", sourceUrl: "https://bankofgeorgia.ge/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "GEL" || input.destinationCurrency === "GEL")
+      && ["GEL", "USD", "EUR", "GBP", "TRY", "AMD", "AZN"].includes(input.sourceCurrency)
+      && ["GEL", "USD", "EUR", "GBP", "TRY", "AMD", "AZN"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "GE" || input.destinationCountry === "GE")
+      ? null : "Bank of Georgia covers GEL/USD/EUR/GBP transfers to and from Georgia.",
+    fee: input => ({ amount: input.sourceCurrency === "GEL" ? 35 : 12, currency: input.sourceCurrency, parts: ["0.2% (min EUR/USD 12 / ~GEL 35) outward SWIFT fee or free/low inbound instant remittance pickup (BOG FX rate additional)"] }),
+    partial: true,
+    missing: ["Bank of Georgia's live GEL exchange rate and correspondent SHA/OUR fee."],
+    notes: ["Bank of Georgia supports digital mBank SWIFT wires and instant international money-transfer payouts directly in GEL, USD and EUR. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "tbc-bank", product: "TBC Bank · Georgia SWIFT & remittance", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "TBC Bank", sourceUrl: "https://www.tbcbank.ge/web/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "GEL" || input.destinationCurrency === "GEL")
+      && ["GEL", "USD", "EUR", "GBP"].includes(input.sourceCurrency)
+      && ["GEL", "USD", "EUR", "GBP"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "GE" || input.destinationCountry === "GE")
+      ? null : "TBC Bank covers Georgia international transfers involving GEL.",
+    fee: input => ({ amount: input.sourceCurrency === "GEL" ? 35 : 12, currency: input.sourceCurrency, parts: ["0.2% (min ~USD/EUR 12 / GEL 35) SWIFT fee or instant app remittance conversion (TBC FX spread additional)"] }),
+    partial: true,
+    missing: ["TBC Bank's live GEL FX spread and intermediary wire charge."],
+    notes: ["TBC Bank is Georgia’s leading digital bank for outward SWIFT transfers and instant inbound GEL/USD/EUR remittances. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "rico-express", product: "Rico Express · Caucasus remittance network", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Rico Express", sourceUrl: "https://www.rico.ge/en", observedAt: "2026-11-30",
+    appliesTo: input => ["GEL", "AMD", "AZN", "USD", "EUR", "GBP", "UAH"].includes(input.destinationCurrency)
+      && ["USD", "EUR", "GBP", "GEL"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Rico Express covers low-cost transfers into Georgia, Armenia, Azerbaijan and Ukraine.",
+    fee: input => ({ amount: round(input.amount * 0.009), currency: input.sourceCurrency, parts: ["From ~0.5%–1.0% Ricogram / Rico Express corridor fee (FX conversion additional)"] }),
+    partial: true,
+    missing: ["Rico Express's exact corridor payout rate and partner agent margin."],
+    notes: ["Rico Express operates 24/7 cash and bank-transfer remittances across Georgia and regional Caucasus corridors. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "inecobank", product: "Inecobank · Armenia international transfer", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Inecobank", sourceUrl: "https://www.inecobank.am/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "AMD" || input.destinationCurrency === "AMD")
+      && ["AMD", "USD", "EUR", "GBP"].includes(input.sourceCurrency)
+      && ["AMD", "USD", "EUR", "GBP"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "AM" || input.destinationCountry === "AM")
+      ? null : "Inecobank covers international transfers involving Armenian Dram (AMD).",
+    fee: input => ({ amount: input.sourceCurrency === "AMD" ? 5_000 : 12, currency: input.sourceCurrency, parts: ["From ~AMD 5,000 (~USD 12) InecoMobile international transfer fee (FX spread additional)"] }),
+    partial: true,
+    missing: ["Inecobank's live AMD FX conversion rate and correspondent wire charges."],
+    notes: ["Inecobank supports SWIFT and instant mobile remittance payouts in AMD, USD and EUR across Armenia. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "idram", product: "Idram · Armenia wallet & remittance payout", payMethods: ["transfer_service", "local_bank"], taxIncluded: null, receipt: null,
+    name: "Idram", sourceUrl: "https://www.idram.am/en/", observedAt: "2026-11-30",
+    appliesTo: input => input.destinationCurrency === "AMD" && ["USD", "EUR", "GBP"].includes(input.sourceCurrency)
+      ? null : "Idram covers inbound international transfers into Armenian Dram (AMD) wallets.",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 AMD wallet crediting on supported inbound transfers (sender partner fee & AMD FX spread apply)"] }),
+    partial: true,
+    missing: ["Sending partner's fee and Idram/partner AMD exchange-rate margin."],
+    notes: ["Idram is Armenia’s largest digital wallet and QR payment network, supporting instant AMD credits from international transfer partners. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "kapital-bank", product: "Kapital Bank · Azerbaijan international transfer", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Kapital Bank", sourceUrl: "https://www.kapitalbank.az/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "AZN" || input.destinationCurrency === "AZN")
+      && ["AZN", "USD", "EUR", "GBP", "TRY"].includes(input.sourceCurrency)
+      && ["AZN", "USD", "EUR", "GBP", "TRY"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "AZ" || input.destinationCountry === "AZ")
+      ? null : "Kapital Bank covers international transfers involving Azerbaijan (AZN).",
+    fee: input => ({ amount: input.sourceCurrency === "AZN" ? 25 : 15, currency: input.sourceCurrency, parts: ["From ~0.3% (min ~AZN 25 / USD 15) Birbank international transfer fee (FX spread additional)"] }),
+    partial: true,
+    missing: ["Kapital Bank's live AZN conversion rate and correspondent wire fees."],
+    notes: ["Kapital Bank (Birbank) supports international SWIFT and card-to-card transfers in AZN, USD and EUR across Azerbaijan. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "privatbank", product: "PrivatBank · Ukraine international transfer", payMethods: ["local_bank", "wire", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "PrivatBank", sourceUrl: "https://privatbank.ua/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "UAH" || input.destinationCurrency === "UAH")
+      && ["UAH", "USD", "EUR", "GBP", "PLN"].includes(input.sourceCurrency)
+      && ["UAH", "USD", "EUR", "GBP", "PLN"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "UA" || input.destinationCountry === "UA")
+      ? null : "PrivatBank covers transfers to and from Ukraine (UAH).",
+    fee: input => ({ amount: round(input.amount * 0.005), currency: input.sourceCurrency, parts: ["From 0.5%–1.0% Privat24 / SWIFT international transfer fee (FX spread additional)"] }),
+    partial: true,
+    missing: ["PrivatBank's live UAH exchange rate and partner-rail payout fee."],
+    notes: ["PrivatBank (Privat24) is Ukraine’s largest bank for inbound SEPA, SWIFT, Western Union, Ria and card transfers into UAH accounts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "monobank", product: "monobank · Ukraine SEPA & SWIFT transfer", payMethods: ["local_bank", "wire", "card"], taxIncluded: null, receipt: null,
+    name: "monobank", sourceUrl: "https://www.monobank.ua", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "UAH" || input.destinationCurrency === "UAH")
+      && ["UAH", "USD", "EUR", "GBP", "PLN"].includes(input.sourceCurrency)
+      && ["UAH", "USD", "EUR", "GBP", "PLN"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "UA" || input.destinationCountry === "UA")
+      ? null : "monobank covers international transfers involving Ukraine (UAH).",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 UAH incoming SEPA/SWIFT credit fee; P2P card top-up/FX rate varies"] }),
+    partial: true,
+    missing: ["monobank's live UAH conversion rate and sender-side wire/card charge."],
+    notes: ["monobank is Ukraine’s flagship mobile bank supporting instant UAH/USD/EUR card accounts, SEPA and inbound RIA/MoneyGram/SWIFT payouts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "easypay-bg", product: "EasyPay · Bulgaria money transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "EasyPay Bulgaria", sourceUrl: "https://www.easypay.bg/site/?lang=en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "BGN" || input.destinationCurrency === "BGN")
+      && ["BGN", "EUR", "USD", "GBP"].includes(input.sourceCurrency)
+      && ["BGN", "EUR", "USD", "GBP"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "BG" || input.destinationCountry === "BG")
+      ? null : "EasyPay covers domestic and international transfers involving Bulgaria (BGN).",
+    fee: input => ({ amount: round(input.amount * 0.01), currency: input.sourceCurrency, parts: ["From ~BGN 2–1% international partner transfer tariff (FX conversion additional)"] }),
+    partial: true,
+    missing: ["EasyPay's live corridor FX margin and cash/account payout charge."],
+    notes: ["EasyPay is Bulgaria’s nationwide payment and remittance counter network handling BGN/EUR transfers and Ria/Western Union payouts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "bkt-albania", product: "BKT · Albania international transfer", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "BKT Albania", sourceUrl: "https://www.bkt.com.al/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "ALL" || input.destinationCurrency === "ALL")
+      && ["ALL", "EUR", "USD", "GBP", "CHF"].includes(input.sourceCurrency)
+      && ["ALL", "EUR", "USD", "GBP", "CHF"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "AL" || input.destinationCountry === "AL")
+      ? null : "BKT covers international transfers involving Albania (ALL).",
+    fee: input => ({ amount: input.sourceCurrency === "ALL" ? 1_200 : 12, currency: input.sourceCurrency, parts: ["From ~ALL 1,200 / EUR 12 online international transfer fee (FX spread additional)"] }),
+    partial: true,
+    missing: ["BKT Albania's live ALL exchange rate and intermediary SWIFT charges."],
+    notes: ["Banka Kombëtare Tregtare (BKT) is Albania’s largest commercial bank for ALL, EUR, USD and GBP cross-border wires. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "otp-banka-rs", product: "OTP banka Serbia · RSD/EUR wire", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "OTP banka Serbia", sourceUrl: "https://www.otpbanka.rs/en/", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "RSD" || input.destinationCurrency === "RSD")
+      && ["RSD", "EUR", "USD", "GBP", "CHF"].includes(input.sourceCurrency)
+      && ["RSD", "EUR", "USD", "GBP", "CHF"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "RS" || input.destinationCountry === "RS")
+      ? null : "OTP banka Serbia covers international transfers involving Serbia (RSD).",
+    fee: input => ({ amount: input.sourceCurrency === "RSD" ? 1_500 : 12, currency: input.sourceCurrency, parts: ["From ~0.4% (min RSD 1,500 / EUR 12) m-bank international transfer tariff (FX spread additional)"] }),
+    partial: true,
+    missing: ["OTP banka Serbia's live RSD exchange rate and nostro SWIFT fees."],
+    notes: ["OTP banka is one of Serbia’s largest banks providing digital and branch FX wires in RSD, EUR, USD and CHF. Illustrated at Railor's reference rate."],
+  },
+  // --- Central Asia & Cambodia ---
+  {
+    slug: "kaspi", product: "Kaspi.kz · Kazakhstan international transfer", payMethods: ["local_bank", "transfer_service", "card"], taxIncluded: null, receipt: null,
+    name: "Kaspi.kz", sourceUrl: "https://kaspi.kz", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "KZT" || input.destinationCurrency === "KZT")
+      && ["KZT", "USD", "EUR", "GBP", "UZS", "AZN", "GEL", "TRY"].includes(input.sourceCurrency)
+      && ["KZT", "USD", "EUR", "GBP", "UZS", "AZN", "GEL", "TRY"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "KZ" || input.destinationCountry === "KZ")
+      ? null : "Kaspi.kz covers transfers involving Kazakhstan (KZT).",
+    fee: input => ({ amount: round(input.amount * 0.0095), currency: input.sourceCurrency, parts: ["0.95% (min KZT 200) Kaspi app international transfer fee (FX conversion rate additional)"] }),
+    partial: true,
+    missing: ["Kaspi.kz's live in-app KZT conversion rate."],
+    notes: ["Kaspi.kz is Kazakhstan’s dominant super-app supporting instant international card and bank transfers to/from KZT. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "freedom-bank-kz", product: "Freedom Bank · Kazakhstan multi-currency FX", payMethods: ["local_bank", "wire", "card"], taxIncluded: null, receipt: null,
+    name: "Freedom Bank KZ", sourceUrl: "https://bankffin.kz/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "KZT" || input.destinationCurrency === "KZT")
+      && ["KZT", "USD", "EUR", "GBP", "UZS", "CNY", "AED"].includes(input.sourceCurrency)
+      && ["KZT", "USD", "EUR", "GBP", "UZS", "CNY", "AED"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "KZ" || input.destinationCountry === "KZ")
+      ? null : "Freedom Bank Kazakhstan covers KZT multi-currency transfers.",
+    fee: input => ({ amount: input.sourceCurrency === "KZT" ? 4_000 : 10, currency: input.sourceCurrency, parts: ["0%–0.3% SWIFT / card transfer fee (in-app FX spread applies)"] }),
+    partial: true,
+    missing: ["Freedom Bank's live KZT/USD/EUR app conversion rate."],
+    notes: ["Freedom Bank Kazakhstan offers multi-currency KZT/USD/EUR/CNY/AED accounts with online SWIFT and instant P2P transfers. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "payme-uz", product: "Payme · Uzbekistan wallet & remittance", payMethods: ["transfer_service", "card"], taxIncluded: null, receipt: null,
+    name: "Payme Uzbekistan", sourceUrl: "https://payme.uz", observedAt: "2026-11-30",
+    appliesTo: input => input.destinationCurrency === "UZS"
+      && ["USD", "EUR", "GBP", "KZT", "AED"].includes(input.sourceCurrency)
+      ? null : "Payme covers inbound remittances into Uzbekistan Som (UZS) wallets and Uzcard/Humo cards.",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 UZS Payme crediting fee (partner sender fee and UZS FX spread apply)"] }),
+    partial: true,
+    missing: ["Partner sender fee and Payme/partner UZS conversion rate."],
+    notes: ["Payme links directly to Uzcard and Humo bank cards in Uzbekistan for instant UZS remittance payouts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "uzum-bank", product: "Uzum Bank · Uzbekistan international transfer", payMethods: ["local_bank", "transfer_service", "card"], taxIncluded: null, receipt: null,
+    name: "Uzum Bank", sourceUrl: "https://uzumbank.uz/en", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "UZS" || input.destinationCurrency === "UZS")
+      && ["UZS", "USD", "EUR", "KZT", "GBP"].includes(input.sourceCurrency)
+      && ["UZS", "USD", "EUR", "KZT", "GBP"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "UZ" || input.destinationCountry === "UZ")
+      ? null : "Uzum Bank covers transfers to and from Uzbekistan (UZS).",
+    fee: input => ({ amount: round(input.amount * 0.01), currency: input.sourceCurrency, parts: ["0%–1.0% Uzum Bank international card/transfer fee (FX spread additional)"] }),
+    partial: true,
+    missing: ["Uzum Bank's live UZS FX rate and partner network fee."],
+    notes: ["Uzum Bank supports digital UZS/USD accounts and cross-border Visa/Mastercard/remittance transfers in Uzbekistan. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "aba-bank", product: "ABA Bank · Cambodia instant & SWIFT", payMethods: ["local_bank", "wire", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "ABA Bank", sourceUrl: "https://www.ababank.com", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "KHR" || input.destinationCurrency === "KHR")
+      && ["KHR", "USD", "EUR", "AUD", "GBP", "SGD", "THB"].includes(input.sourceCurrency)
+      && ["KHR", "USD", "EUR", "AUD", "GBP", "SGD", "THB"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "KH" || input.destinationCountry === "KH")
+      ? null : "ABA Bank covers Cambodia transfers involving KHR and USD.",
+    fee: input => ({ amount: input.sourceCurrency === "KHR" ? 40_000 : 10, currency: input.sourceCurrency, parts: ["0 KHR inbound Ria/MoneyGram/partner credit or ~USD 10–15 outward SWIFT/RIA fee (FX spread additional)"] }),
+    partial: true,
+    missing: ["ABA Bank's live KHR/USD conversion rate and correspondent wire charges."],
+    notes: ["ABA Bank is Cambodia’s leading digital bank with native Ria, MoneyGram, Western Union and SWIFT integration in ABA Mobile. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "wing-bank", product: "Wing Bank · Cambodia remittance hub", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Wing Bank", sourceUrl: "https://www.wingbank.com.kh/en/", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "KHR" || input.destinationCurrency === "KHR")
+      && ["KHR", "USD", "THB", "KRW", "MYR", "SGD", "EUR", "GBP"].includes(input.sourceCurrency)
+      && ["KHR", "USD", "THB", "KRW", "MYR", "SGD", "EUR", "GBP"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "KH" || input.destinationCountry === "KH")
+      ? null : "Wing Bank covers inbound and outbound Cambodia remittances (KHR).",
+    fee: input => ({ amount: input.sourceCurrency === "KHR" ? 20_000 : 5, currency: input.sourceCurrency, parts: ["From USD 5 / KHR 20,000 ASEAN/global remittance fee (Wing FX spread additional)"] }),
+    partial: true,
+    missing: ["Wing Bank's live KHR FX spread and cash-agent payout tariff."],
+    notes: ["Wing Bank connects 11,000+ Cambodia agents and mobile wallets for KHR and USD inbound/outbound remittances. Illustrated at Railor's reference rate."],
+  },
+  // --- MENA (Tunisia, Algeria, Lebanon, Jordan) ---
+  {
+    slug: "flouci", product: "Flouci · Tunisia wallet & remittance", payMethods: ["transfer_service", "local_bank"], taxIncluded: null, receipt: null,
+    name: "Flouci", sourceUrl: "https://flouci.com", observedAt: "2026-11-30",
+    appliesTo: input => input.destinationCurrency === "TND"
+      && ["EUR", "USD", "GBP", "CAD", "CHF"].includes(input.sourceCurrency)
+      ? null : "Flouci covers inbound remittances into Tunisian Dinar (TND) digital wallets.",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 TND wallet credit on supported remittance partners (sender fee & TND FX rate apply)"] }),
+    partial: true,
+    missing: ["Partner remittance fee and central-bank TND FX conversion spread."],
+    notes: ["Flouci offers mobile bank accounts and international remittance receipt in TND across Tunisia. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "whish-money", product: "Whish Money · Lebanon digital transfer", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    name: "Whish Money", sourceUrl: "https://whish.money", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "LBP" || input.destinationCurrency === "LBP")
+      && ["LBP", "USD", "EUR", "GBP", "AED", "SAR", "CAD", "AUD"].includes(input.sourceCurrency)
+      && ["LBP", "USD", "EUR", "GBP", "AED", "SAR", "CAD", "AUD"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Whish Money covers transfers involving Lebanon (LBP/USD).",
+    fee: input => ({ amount: round(input.amount * 0.02), currency: input.sourceCurrency, parts: ["Typically ~1%–2% international/cash payout commission (FX rate & partner charges apply)"] }),
+    partial: true,
+    missing: ["Whish Money's live LBP/USD corridor rate and cash-pickup tariff."],
+    notes: ["Whish Money operates 1,000+ locations and mobile wallets across Lebanon for international remittances. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "omt-lebanon", product: "OMT Lebanon · Western Union & cash payout", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    name: "OMT Lebanon", sourceUrl: "https://www.omt.com.lb", observedAt: "2026-11-30",
+    appliesTo: input => input.destinationCurrency === "LBP"
+      && ["USD", "EUR", "GBP", "AED", "SAR", "CAD", "AUD"].includes(input.sourceCurrency)
+      ? null : "OMT covers inbound remittances paid across Lebanon (LBP).",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 OMT collection fee; sender pays Western Union / partner transfer tariff & FX spread"] }),
+    partial: true,
+    missing: ["Sender-country transfer fee and BDL/partner LBP conversion rate."],
+    notes: ["OMT is Lebanon’s nationwide remittance and Western Union payout network across 1,400+ agent locations. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "arab-bank", product: "Arab Bank · Jordan & MENA cross-border", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Arab Bank", sourceUrl: "https://www.arabbank.com", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "JOD" || input.destinationCurrency === "JOD")
+      && ["JOD", "AED", "SAR", "QAR", "KWD", "BHD", "OMR", "EGP", "LBP", "USD", "EUR", "GBP"].includes(input.sourceCurrency)
+      && ["JOD", "AED", "SAR", "QAR", "KWD", "BHD", "OMR", "EGP", "LBP", "USD", "EUR", "GBP"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Arab Bank covers cross-border bank transfers involving Jordan (JOD) and MENA.",
+    fee: input => ({ amount: input.sourceCurrency === "JOD" ? 5 : 10, currency: input.sourceCurrency, parts: ["From JOD 5 / USD 10 Arabi Cross-Border transfer tariff (FX spread additional)"] }),
+    partial: true,
+    missing: ["Arab Bank's live JOD FX selling rate and correspondent SWIFT fees."],
+    notes: ["Arab Bank connects Jordan, UAE, Saudi Arabia, Qatar, Bahrain, Egypt and Lebanon for instant intragroup and SWIFT transfers. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "sg-algerie", product: "Société Générale Algérie · Algeria DZD wire", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Société Générale Algérie", sourceUrl: "https://particuliers.societegenerale.dz", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "DZD" || input.destinationCurrency === "DZD")
+      && ["DZD", "EUR", "USD", "GBP", "CAD"].includes(input.sourceCurrency)
+      && ["DZD", "EUR", "USD", "GBP", "CAD"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "DZ" || input.destinationCountry === "DZ")
+      ? null : "Société Générale Algérie covers international bank transfers involving Algeria (DZD).",
+    fee: input => ({ amount: input.sourceCurrency === "DZD" ? 2_500 : 15, currency: input.sourceCurrency, parts: ["Published bank SWIFT transfer commission (Bank of Algeria FX rules & correspondent charges apply)"] }),
+    partial: true,
+    missing: ["Official Bank of Algeria DZD exchange rate and correspondent SWIFT fees."],
+    notes: ["Société Générale Algérie provides retail and corporate international SWIFT transfers in Algeria subject to Bank of Algeria regulations. Illustrated at Railor's reference rate."],
+  },
+  // --- Africa (Mauritius, Southern/East/Central Africa, Ethiopia, Zimbabwe) ---
+  {
+    slug: "mcb-mauritius", product: "MCB Mauritius · MUR international transfer", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "MCB Mauritius", sourceUrl: "https://mcb.mu", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "MUR" || input.destinationCurrency === "MUR")
+      && ["MUR", "USD", "EUR", "GBP", "ZAR", "INR", "AUD", "CAD"].includes(input.sourceCurrency)
+      && ["MUR", "USD", "EUR", "GBP", "ZAR", "INR", "AUD", "CAD"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "MU" || input.destinationCountry === "MU")
+      ? null : "MCB covers international transfers involving Mauritius (MUR).",
+    fee: input => ({ amount: input.sourceCurrency === "MUR" ? 200 : 10, currency: input.sourceCurrency, parts: ["From MUR 200 (Internet Banking / Juice) SWIFT transfer fee (MCB FX spread additional)"] }),
+    partial: true,
+    missing: ["MCB Mauritius's live MUR FX rate and overseas correspondent bank fee."],
+    notes: ["Mauritius Commercial Bank (MCB) supports Juice mobile and Internet Banking SWIFT transfers in MUR, USD, EUR, GBP, ZAR and INR. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "hello-paisa", product: "Hello Paisa · South Africa outbound remittance", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    name: "Hello Paisa", sourceUrl: "https://www.hellopaisa.co.za", observedAt: "2026-11-30",
+    appliesTo: input => input.sourceCurrency === "ZAR"
+      && ["MWK", "MZN", "ZMW", "BWP", "ETB", "CDF", "NGN", "KES", "UGX", "TZS", "GHS", "INR", "PKR", "BDT", "USD"].includes(input.destinationCurrency)
+      && input.context?.country === "ZA" && input.context.direction === "send" && input.context.profile === "personal"
+      ? null : "Hello Paisa covers personal outbound ZAR remittances from South Africa.",
+    fee: input => ({ amount: round(input.amount * 0.045), currency: "ZAR", parts: ["Indicative ~4.5% corridor service fee (varies by cash/wallet/bank payout; FX spread additional)"] }),
+    partial: true,
+    missing: ["Hello Paisa's live ZAR exchange rate and destination payout charge."],
+    notes: ["Hello Paisa (Daytona / SARB-authorised ADLA) sends cash, bank and mobile-wallet remittances across Africa and South Asia from South Africa. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "ecocash", product: "EcoCash · Zimbabwe mobile wallet remittance", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    name: "EcoCash Zimbabwe", sourceUrl: "https://www.ecocash.co.zw", observedAt: "2026-11-30",
+    appliesTo: input => (input.destinationCountry === "ZW" || input.destinationCurrency === "ZMW" || input.destinationCurrency === "ZAR")
+      && ["USD", "GBP", "ZAR", "EUR"].includes(input.sourceCurrency)
+      && input.destinationCountry === "ZW"
+      ? null : "EcoCash covers inbound remittances into Zimbabwe USD mobile wallets.",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 EcoCash wallet credit fee; cash-out charges (~1.7%–2%) & partner sender fee apply"] }),
+    partial: true,
+    missing: ["Sender-partner transfer fee (WorldRemit/Sasai/Mukuru/Ria) and cash-out tariff."],
+    notes: ["EcoCash is Zimbabwe’s largest mobile money wallet receiving international USD remittances instantly from global partners. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "dashen-bank", product: "Dashen Bank · Ethiopia inward/SWIFT transfer", payMethods: ["local_bank", "wire", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Dashen Bank", sourceUrl: "https://dashenbanksc.com", observedAt: "2026-11-30",
+    appliesTo: input => input.destinationCurrency === "ETB"
+      && ["USD", "EUR", "GBP", "AED", "SAR", "ZAR", "CAD"].includes(input.sourceCurrency)
+      ? null : "Dashen Bank covers inbound international remittances paid in Ethiopia (ETB).",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 ETB recipient credit fee via Dashen / Amole remittance partners (sender fee & NBE bank FX rate apply)"] }),
+    partial: true,
+    missing: ["Dashen Bank's live ETB buying rate and partner transfer charge."],
+    notes: ["Dashen Bank partners with global MTOs (Western Union, MoneyGram, Ria, WorldRemit, Dahabshiil) for instant ETB deposits and Amole wallet credits. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "chapa-et", product: "Chapa · Ethiopia payment & diaspora rail", payMethods: ["transfer_service", "local_bank"], taxIncluded: null, receipt: null,
+    name: "Chapa Ethiopia", sourceUrl: "https://chapa.co", observedAt: "2026-11-30",
+    appliesTo: input => input.destinationCurrency === "ETB"
+      && ["USD", "EUR", "GBP", "CAD"].includes(input.sourceCurrency)
+      ? null : "Chapa covers international payments and payouts into Ethiopia (ETB).",
+    fee: input => ({ amount: round(input.amount * 0.03), currency: input.sourceCurrency, parts: ["Indicative 2.5%–3.5% international card/checkout processing fee (ETB FX rate applies)"] }),
+    partial: true,
+    missing: ["Chapa's live ETB settlement rate and corridor payout fee."],
+    notes: ["Chapa connects international card and diaspora payments directly into Ethiopian bank accounts and mobile wallets. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "airtel-money", product: "Airtel Money Africa · mobile wallet payout", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    name: "Airtel Money", sourceUrl: "https://www.airtel.africa", observedAt: "2026-11-30",
+    appliesTo: input => ["MWK", "ZMW", "CDF", "UGX", "TZS", "KES", "RWF", "XAF", "NGN"].includes(input.destinationCurrency)
+      && ["USD", "GBP", "EUR", "ZAR", "AED", "CAD"].includes(input.sourceCurrency)
+      ? null : "Airtel Money covers instant mobile-money remittance payouts across Sub-Saharan Africa.",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 Airtel Money inbound credit fee; partner sender fee & FX margin apply"] }),
+    partial: true,
+    missing: ["Remittance partner transfer fee and mobile wallet cash-out tariff."],
+    notes: ["Airtel Money receives instant international wallet transfers across Malawi (MWK), Zambia (ZMW), DR Congo (CDF), Uganda, Tanzania, Kenya, Rwanda and Gabon. Illustrated at Railor's reference rate."],
+  },
+  // --- Latin America & Caribbean (Jamaica, Dominican Republic, Costa Rica, Guatemala, Honduras, Panama, Bolivia, Paraguay, Uruguay) ---
+  {
+    slug: "jn-money", product: "JN Money · Jamaica & Caribbean remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "JN Money", sourceUrl: "https://www.jnmoneyonline.com", observedAt: "2026-11-30",
+    appliesTo: input => ["USD", "GBP", "CAD"].includes(input.sourceCurrency)
+      && ["JMD", "DOP", "GHS", "NGN", "GBP", "USD", "CAD"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && ["US", "GB", "CA"].includes(input.context?.country ?? "") && input.context?.direction === "send" && input.context.profile === "personal"
+      ? null : "JN Money covers remittances from the US, UK and Canada into Jamaica and partner corridors.",
+    fee: input => ({ amount: input.sourceCurrency === "GBP" ? 3 : 4.99, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} 3–5 online transfer fee (FX spread additional)`] }),
+    partial: true,
+    missing: ["JN Money's live JMD exchange rate and card vs bank-funding fee."],
+    notes: ["JN Money Online (Jamaica National Group) sends directly to JN Bank accounts, JN Money cards and cash-pickup outlets across Jamaica. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "caribe-express", product: "Caribe Express · Dominican Republic remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Caribe Express", sourceUrl: "https://www.caribeexpress.com.do", observedAt: "2026-11-30",
+    appliesTo: input => input.destinationCurrency === "DOP"
+      && ["USD", "EUR", "GBP", "CAD"].includes(input.sourceCurrency)
+      ? null : "Caribe Express covers inbound remittances paid across the Dominican Republic (DOP).",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["0 DOP recipient collection fee; sender partner fee & DOP FX rate apply"] }),
+    partial: true,
+    missing: ["Sender partner transfer tariff and Dominican Peso payout FX spread."],
+    notes: ["Caribe Express operates 200+ branches and home delivery across the Dominican Republic for international DOP/USD payouts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "bac-credomatic", product: "BAC Credomatic · Central America transfer", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "BAC Credomatic", sourceUrl: "https://www.baccredomatic.com", observedAt: "2026-11-30",
+    appliesTo: input => (["CRC", "GTQ", "HNL", "PAB"].includes(input.sourceCurrency) || ["CRC", "GTQ", "HNL", "PAB"].includes(input.destinationCurrency))
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "BAC Credomatic covers regional & SWIFT bank transfers across Costa Rica, Guatemala, Honduras and Panama.",
+    fee: () => ({ amount: 15, currency: "USD", parts: ["From ~USD 15–30 regional/SWIFT transfer tariff (FX spread additional)"] }),
+    partial: true,
+    missing: ["BAC Credomatic's live country FX selling rate and correspondent bank fees."],
+    notes: ["BAC Credomatic connects Costa Rica (CRC), Guatemala (GTQ), Honduras (HNL), El Salvador and Panama (USD/PAB) with instant AmeriTransfer and SWIFT rails. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "meru", product: "Meru · LatAm USD account & local payout", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Meru", sourceUrl: "https://www.getmeru.com", observedAt: "2026-11-30",
+    appliesTo: input => ["USD", "EUR"].includes(input.sourceCurrency)
+      && ["BOB", "PYG", "CRC", "PAB", "UYU", "DOP", "GTQ", "HNL", "PEN", "COP", "MXN", "ARS", "BRL"].includes(input.destinationCurrency)
+      ? null : "Meru covers USD/EUR-to-LatAm local bank payouts including Bolivia, Paraguay, Costa Rica and Uruguay.",
+    fee: input => ({ amount: round(input.amount * 0.01), currency: input.sourceCurrency, parts: ["Indicative ~1.0% withdrawal/FX conversion fee (varies by destination country)"] }),
+    partial: true,
+    missing: ["Meru's live local corridor FX rate and payout rail fee."],
+    notes: ["Meru provides multi-currency USD/EUR accounts and local bank withdrawals across Latin America including Bolivia (BOB), Paraguay (PYG), Costa Rica (CRC), Panama (PAB) and Uruguay (UYU). Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "banesco-panama", product: "Banesco Panamá · Panama SWIFT & ACH", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Banesco Panamá", sourceUrl: "https://www.banesco.com.pa", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "PAB" || input.destinationCurrency === "PAB" || input.destinationCountry === "PA" || input.context?.country === "PA")
+      && ["PAB", "USD", "EUR", "COP", "CRC"].includes(input.sourceCurrency)
+      && ["PAB", "USD", "EUR", "COP", "CRC"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Banesco Panamá covers Panamanian Balboa (PAB/USD) international transfers.",
+    fee: () => ({ amount: 25, currency: "USD", parts: ["From ~USD 25–35 international wire tariff + ITBMS (FX rate applies if non-USD/PAB)"] }),
+    partial: true,
+    missing: ["Correspondent SWIFT wire fees and live FX rate on non-USD pairs."],
+    notes: ["Banesco Panamá handles domestic ACH/PAB (1:1 pegged to USD) and international SWIFT transfers in Panama. Illustrated at Railor's reference rate."],
   },
 ];
 

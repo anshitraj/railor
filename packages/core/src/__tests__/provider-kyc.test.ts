@@ -105,6 +105,19 @@ const OWN_DOMAINS: Record<string, string[]> = {
   "bank-of-china": ["boc.cn"], "icbc-china": ["icbc.com.cn"], "alipay-cn": ["alipay.com"],
   "bdo-unibank": ["bdo.com.ph"], "bpi-ph": ["bpi.com.ph"],
   papara: ["papara.com"], "garanti-bbva": ["garantibbva.com.tr"], "kbank-th": ["kasikornbank.com"], kakaobank: ["kakaobank.com"],
+  landsbankinn: ["landsbankinn.is"], "arion-banki": ["arionbanki.is"],
+  "bank-of-georgia": ["bankofgeorgia.ge"], "tbc-bank": ["tbcbank.ge"], "rico-express": ["rico.ge"],
+  inecobank: ["inecobank.am"], idram: ["idram.am"], "kapital-bank": ["kapitalbank.az"],
+  privatbank: ["privatbank.ua"], monobank: ["monobank.ua"], "easypay-bg": ["easypay.bg"],
+  "bkt-albania": ["bkt.com.al"], "otp-banka-rs": ["otpbanka.rs"],
+  kaspi: ["kaspi.kz"], "freedom-bank-kz": ["bankffin.kz"], "payme-uz": ["payme.uz"], "uzum-bank": ["uzumbank.uz"],
+  "aba-bank": ["ababank.com"], "wing-bank": ["wingbank.com.kh"],
+  flouci: ["flouci.com"], "whish-money": ["whish.money"], "omt-lebanon": ["omt.com.lb"],
+  "arab-bank": ["arabbank.com"], "sg-algerie": ["societegenerale.dz"],
+  "mcb-mauritius": ["mcb.mu"], "hello-paisa": ["hellopaisa.co.za"], ecocash: ["ecocash.co.zw"],
+  "dashen-bank": ["dashenbanksc.com"], "chapa-et": ["chapa.co"], "airtel-money": ["airtel.africa"],
+  "jn-money": ["jnmoneyonline.com"], "bac-credomatic": ["baccredomatic.com"],
+  meru: ["getmeru.com"], "banesco-panama": ["banesco.com.pa"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);

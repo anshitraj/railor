@@ -6,11 +6,13 @@ import { HelpSearch } from "../../../components/marketing/help/help-search";
 import styles from "../../../components/marketing/help/help.module.css";
 import { getSession } from "../../../lib/auth";
 import { HELP_ARTICLES, HELP_TOPICS, helpHref } from "../../../lib/help/catalog";
+import { pageMetadata } from "../../../lib/seo";
 
-export const metadata = {
-  title: "Help centre",
-  description: "Answers about comparing prices, invoices, payroll, rate alerts, plans and the API.",
-};
+export const metadata = pageMetadata({
+  title: "Help Centre",
+  description: "Answers about comparing international transfer prices across 109 countries, invoices, payroll, rate alerts, plans and the API.",
+  path: "/help",
+});
 
 export default async function HelpPage() {
   const session = await getSession().catch(() => null);

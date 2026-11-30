@@ -2,8 +2,15 @@ import { corridorLabel, loadProviderInputs, loadReferenceData, loadTopCoverageGa
 import { Card, SectionLabel, cn } from "@railor/ui";
 import { CoverageExplorer, type CoverageRow } from "../../../components/marketing/coverage-explorer";
 import { PageHeader } from "../../../components/marketing/page-header";
+import { JsonLd } from "../../../components/seo/json-ld";
+import { pageMetadata } from "../../../lib/seo";
+import { breadcrumbJsonLd, webPageJsonLd } from "../../../lib/seo-schema";
 
-export const metadata = { title: "Market coverage" };
+export const metadata = pageMetadata({
+  title: "Market Coverage Across 100+ Countries",
+  description: "See how many payment providers can pay into each country or onboard entities incorporated there across Railor's mapped global infrastructure.",
+  path: "/coverage",
+});
 export const dynamic = "force-dynamic";
 
 /**
@@ -58,6 +65,14 @@ export default async function CoveragePage() {
 
   return (
     <div className="flex flex-col gap-8">
+      <JsonLd data={[
+        webPageJsonLd({
+          name: "Market Coverage Across 100+ Countries",
+          description: "See how many payment providers can pay into each country or onboard entities incorporated there across Railor's mapped global infrastructure.",
+          path: "/coverage",
+        }),
+        breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: "Market coverage", path: "/coverage" }]),
+      ]} />
       <PageHeader eyebrow="Market coverage" title="Where the mapped infrastructure actually reaches.">
         <p>
           Two different questions, kept separate: how many providers can pay into a market, and how

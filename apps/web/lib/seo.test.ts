@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import sitemap from "../app/sitemap";
+import manifest from "../app/manifest";
 import robots from "../app/robots";
+import sitemap from "../app/sitemap";
+import { COUNTRY_SEO_PAGES, buildCountrySeoPage, countrySeoPath } from "./country-seo";
 import { SEO_PAGES } from "./seo-pages";
 import { absoluteUrl, isPrivatePath, pageMetadata } from "./seo";
-import { breadcrumbJsonLd, faqJsonLd } from "./seo-schema";
+import { breadcrumbJsonLd, faqJsonLd, itemListJsonLd } from "./seo-schema";
 
 describe("canonical URLs", () => {
   it("never carries a query string, fragment or double slash", () => {
@@ -83,5 +85,43 @@ describe("private paths", () => {
   it("matches the product areas and not look-alikes", () => {
     for (const path of ["/app", "/app/prices", "/admin/audit", "/api/search", "/v1/prices", "/login", "/welcome", "/compare/abc"]) expect(isPrivatePath(path)).toBe(true);
     for (const path of ["/", "/apple", "/prices", "/guides/usd-to-inr", "/applications"]) expect(isPrivatePath(path)).toBe(false);
+  });
+});
+
+describe("global country SEO pages & manifest", () => {
+  const entries = sitemap();
+  const urls = new Set(entries.map((entry) => entry.url));
+
+  it("covers all 109 countries with unique slugs, valid metadata lengths and sitemap entries", () => {
+    expect(COUNTRY_SEO_PAGES.length).toBeGreaterThanOrEqual(109);
+    const slugs = new Set<string>();
+    const titles = new Set<string>();
+    const descriptions = new Set<string>();
+
+    for (const country of COUNTRY_SEO_PAGES) {
+      expect(slugs.has(country.slug)).toBe(false);
+      slugs.add(country.slug);
+
+      const built = buildCountrySeoPage(country);
+      expect(built.title.length, country.slug).toBeLessThanOrEqual(70);
+      expect(built.description.length, country.slug).toBeLessThanOrEqual(160);
+      expect(built.faq.length, country.slug).toBeGreaterThanOrEqual(3);
+      expect(titles.has(built.title)).toBe(false);
+      expect(descriptions.has(built.description)).toBe(false);
+      titles.add(built.title);
+      descriptions.add(built.description);
+
+      expect(urls.has(absoluteUrl(countrySeoPath(country.slug)))).toBe(true);
+    }
+  });
+
+  it("builds ItemList structured data and a valid web manifest", () => {
+    const list = itemListJsonLd("Countries", [{ name: "India", path: "/send-money/india" }]);
+    expect(list).toMatchObject({ "@type": "ItemList", numberOfItems: 1 });
+    expect(manifest()).toMatchObject({
+      name: "Railor",
+      start_url: "/",
+      theme_color: "#f6f3ed",
+    });
   });
 });
