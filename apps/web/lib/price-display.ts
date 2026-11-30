@@ -85,6 +85,12 @@ export function priceFreshness(row: Pick<PriceRow, "observedAt" | "basis">, now:
   return { text: `Updated ${day}`, title, tone: "old" };
 }
 
+/** "Minutes to 1 business day" → "≈ Minutes to 1 day": an estimate, and everyone knows banks keep business days. */
+export function approxDelivery(text: string): string {
+  const clean = text.replace(/\b(business|working|banking)\s+/gi, "").replace(/\s{2,}/g, " ").trim();
+  return /^(≈|~|approx|instant|same)/i.test(clean) ? clean : `≈ ${clean}`;
+}
+
 export interface SpecialOfferInfo {
   badge: string;
   title: string;

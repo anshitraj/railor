@@ -47,3 +47,14 @@ describe("priceFreshness", () => {
     expect(priceFreshness({ observedAt: "", basis: "live_public" }, at).tone).toBe("unknown");
   });
 });
+
+describe("approxDelivery", () => {
+  it("drops 'business' and marks the time as approximate", async () => {
+    const { approxDelivery } = await import("./price-display");
+    expect(approxDelivery("Minutes to 1 business day")).toBe("≈ Minutes to 1 day");
+    expect(approxDelivery("Minutes (card/cash) to 1–4 business days")).toBe("≈ Minutes (card/cash) to 1–4 days");
+    expect(approxDelivery("Seconds to minutes")).toBe("≈ Seconds to minutes");
+    expect(approxDelivery("Instant")).toBe("Instant");
+    expect(approxDelivery("≈ 2 working days")).toBe("≈ 2 days");
+  });
+});

@@ -22,7 +22,7 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
-import { priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
+import { approxDelivery, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
 import { feeGaugePosition, feeLevel, feeMoney, feePercent, isUnquotedFxSpread, type FeeLevel } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
@@ -511,12 +511,6 @@ function fundingBadges(quote: PriceRow): FundingBadgeInfo[] {
     const name = METHOD_NAME[method] ?? method;
     return { label: index === 0 ? `Pay via ${name}` : `or ${name}`, kind: classifyFunding(name) };
   });
-}
-
-/** "Minutes to 1 business day" → "≈ Minutes to 1 day": an estimate, and everyone knows banks keep business days. */
-function approxDelivery(text: string): string {
-  const clean = text.replace(/(business|working|banking)\s+/gi, "").replace(/\s{2,}/g, " ").trim();
-  return /^(≈|~|approx|instant|same)/i.test(clean) ? clean : `≈ ${clean}`;
 }
 
 /** "Live · 4 min ago" with the exact UTC time on hover, so every row reads the same way. */
