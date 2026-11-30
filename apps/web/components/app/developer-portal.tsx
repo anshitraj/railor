@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, ArrowUpRight, Check, Copy, Eye, EyeOff, KeyRound, Plus, RefreshCw, Rocket, Trash2, X } from "lucide-react";
 import { CodeSample } from "@railor/ui";
 import { createKey, regenerateKey, revokeKey } from "../../app/app/developers/actions";
-import { AGENT_SETUP_PATH, PRICE_EXAMPLE } from "../../lib/developer-setup";
+import { PRICE_EXAMPLE } from "../../lib/developer-setup";
 import { toast } from "../toast";
 import { DeveloperHeading } from "./developer-heading";
 import styles from "./developer-portal.module.css";
@@ -65,15 +65,17 @@ export function DeveloperPortal({ keys, quota, baseUrl, canManage = false }: {
     });
   }
 
-  function create() {
-    const name = label.trim() || `${mode === "live" ? "Live" : "Test"} key`;
+  /** `quick` makes a test key in one click, with no form. */
+  function create(quick = false) {
+    const keyMode = quick ? "test" : mode;
+    const name = quick ? "Test key" : label.trim() || `${keyMode === "live" ? "Live" : "Test"} key`;
     start(async () => {
       try {
-        const result = await createKey(name, mode);
+        const result = await createKey(name, keyMode);
         if (!result.ok) { toast.error("Couldn’t create the key", why("error" in result ? result.error : undefined, "Please try again.")); return; }
-        setFresh({ id: result.id, label: name, mode, prefix: result.secret.slice(0, 12), secret: result.secret, revoked: false, createdAt: new Date().toISOString(), lastUsedAt: null, monthlyUsed: 0, monthlyCap: null });
+        setFresh({ id: result.id, label: name, mode: keyMode, prefix: result.secret.slice(0, 12), secret: result.secret, revoked: false, createdAt: new Date().toISOString(), lastUsedAt: null, monthlyUsed: 0, monthlyCap: null });
         setLabel(""); setCreating(false); setRevealed(true);
-        toast.success(`${mode === "live" ? "Live" : "Test"} key created`, mode === "live" ? "Copy it now — live keys are shown only once." : "It’s now your key at the top of this page.");
+        toast.success(`${keyMode === "live" ? "Live" : "Test"} key created`, keyMode === "live" ? "Copy it now — live keys are shown only once." : "It’s now your key at the top of this page.");
         router.refresh();
       } catch { toast.error("Couldn’t create the key", "The connection dropped. Please try again."); }
     });
@@ -145,7 +147,7 @@ export function DeveloperPortal({ keys, quota, baseUrl, canManage = false }: {
         ) : (
           <div className={styles.emptyKey}>
             <p>No active key yet.</p>
-            {canManage ? <Link href={AGENT_SETUP_PATH} className={`${styles.primary} press`}><Plus size={15} aria-hidden />Create a test key</Link> : <p className={styles.note}>Ask your workspace admin for access.</p>}
+            {canManage ? <button type="button" className={`${styles.primary} press`} disabled={pending} onClick={() => create(true)}><Plus size={15} aria-hidden />{pending ? "Creating…" : "Create a test key"}</button> : <p className={styles.note}>Ask your workspace admin for access.</p>}
           </div>
         )}
       </section>

@@ -32,7 +32,8 @@ export type SetupClient = typeof SETUP_CLIENTS[number];
 /** Chat apps connect by signing in to Railor (OAuth); there is no key to paste. */
 export const OAUTH_CLIENTS: readonly SetupClient[] = ["Claude", "ChatGPT"];
 export const usesOAuth = (client: SetupClient) => OAUTH_CLIENTS.includes(client);
-export const AGENT_SETUP_PATH = "/app/developers/setup";
+/** Setting up an agent lives on the Connect via AI page. */
+export const AGENT_SETUP_PATH = "/app/developers/ai";
 export const AGENT_KEY_PLACEHOLDER = "YOUR_RAILOR_TEST_KEY";
 export const AGENT_FIRST_REQUEST = "Use Railor to compare sending 1,000 USD to INR as a personal transfer from the United States, funded by local bank transfer. Show the source for each price and flag any fee that still needs confirmation.";
 
@@ -85,3 +86,22 @@ Please do the following:
 
 If you cannot edit configuration yourself, give me the exact steps for my client instead.`;
 }
+
+export interface SendTarget {
+  name: string;
+  /** Opens the tool with the prompt already in the box, or only opens the app after the prompt is copied. */
+  prefilled: boolean;
+  href: (prompt: string) => string;
+}
+
+/**
+ * Where "Send this prompt to" goes. The prompt never contains a key: it travels in a link,
+ * and links end up in browser history and the destination's servers.
+ */
+export const SEND_TARGETS: readonly SendTarget[] = [
+  { name: "ChatGPT", prefilled: true, href: (prompt) => `https://chatgpt.com/?q=${encodeURIComponent(prompt)}` },
+  { name: "Claude", prefilled: true, href: (prompt) => `https://claude.ai/new?q=${encodeURIComponent(prompt)}` },
+  { name: "Cursor", prefilled: true, href: (prompt) => `https://cursor.com/link/prompt?text=${encodeURIComponent(prompt)}` },
+  { name: "Antigravity", prefilled: false, href: () => "antigravity://" },
+  { name: "VS Code", prefilled: false, href: () => "vscode://" },
+];

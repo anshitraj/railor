@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, Eye, EyeOff, KeyRound, Radio, Route, Terminal } from "lucide-react";
 import { TechnologyLogo } from "@railor/ui";
 import { prepareAgentKey } from "../../app/app/developers/actions";
-import { AGENT_FIRST_REQUEST, AGENT_KEY_PLACEHOLDER, MCP_CLIENT_INSTRUCTIONS, SETUP_CLIENTS, agentSetupPrompt, setupSnippet, usesOAuth, type SetupClient } from "../../lib/developer-setup";
+import { AGENT_FIRST_REQUEST, AGENT_KEY_PLACEHOLDER, MCP_CLIENT_INSTRUCTIONS, SEND_TARGETS, SETUP_CLIENTS, agentSetupPrompt, setupSnippet, usesOAuth, type SetupClient } from "../../lib/developer-setup";
 import { RailorMark } from "../brand";
 import styles from "./agent-setup.module.css";
 
@@ -16,7 +16,7 @@ function ClientMark({ client }: { client: SetupClient }) {
   return client === "Any MCP client" ? <Terminal size={23} aria-hidden /> : <TechnologyLogo name={client} size={23} />;
 }
 
-export function AgentSetup({ baseUrl, canManage, initialClient }: { baseUrl: string; canManage: boolean; initialClient: SetupClient }) {
+export function AgentSetup({ baseUrl, canManage, initialClient, embedded = false }: { baseUrl: string; canManage: boolean; initialClient: SetupClient; /** Inside a page that already has its own heading and back link. */ embedded?: boolean }) {
   const [client, selectClient] = useState(initialClient);
   const [step, setStep] = useState(0);
   const [pending, start] = useTransition();
@@ -26,6 +26,7 @@ export function AgentSetup({ baseUrl, canManage, initialClient }: { baseUrl: str
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const Title = embedded ? "h2" : "h1";
   const previousStep = useRef(step);
   const prompt = agentSetupPrompt(client, baseUrl);
   const command = setupSnippet(client, baseUrl, AGENT_KEY_PLACEHOLDER, powershell);
@@ -78,7 +79,7 @@ export function AgentSetup({ baseUrl, canManage, initialClient }: { baseUrl: str
 
   return (
     <div className={styles.shell}>
-      <Link className={styles.back} href="/app/developers/ai"><ArrowLeft size={16} aria-hidden /> Developers</Link>
+      {embedded ? null : <Link className={styles.back} href="/app/developers/ai"><ArrowLeft size={16} aria-hidden /> Developers</Link>}
       <div className={styles.layout}>
         <div className={styles.wizard}>
           <ol className={styles.progress} aria-label="Setup progress" role="list">
@@ -86,7 +87,7 @@ export function AgentSetup({ baseUrl, canManage, initialClient }: { baseUrl: str
           </ol>
           <div className={styles.step} key={step}>
             <header className={styles.header}>
-              <h1 ref={heading} tabIndex={-1}>{TITLES[step]}</h1>
+              <Title ref={heading as never} tabIndex={-1}>{TITLES[step]}</Title>
               <p>{step === 0 ? "Choose where you want to use Railor’s prices and routes." : step === 1 ? `Add Railor to ${client === "Any MCP client" ? "your MCP client" : client} using the setup below.` : "Paste this example into your connected client to see Railor in action."}</p>
             </header>
 
@@ -114,12 +115,18 @@ export function AgentSetup({ baseUrl, canManage, initialClient }: { baseUrl: str
                 </section> : <p className={styles.note}>Use a workspace test key supplied by your owner or admin.</p>}
                 <div className={styles.promptBox}>
                   <div className={styles.boxHead}><h2>Setup prompt</h2></div>
-                  <p className={styles.promptPreview}>{prompt.split("\n")[0]}</p>
-                  <details>
-                    <summary>Read full prompt</summary>
-                    <div className={styles.promptText}>{prompt}</div>
-                  </details>
-                  <button type="button" className={styles.secondary} onClick={() => copy(prompt, "Setup prompt")}><Copy size={16} aria-hidden /> Copy prompt</button>
+                  <div className={styles.promptText} tabIndex={0} aria-label="Setup prompt">{prompt}</div>
+                  <button type="button" className={styles.primary} onClick={() => copy(prompt, "Setup prompt")}><Copy size={16} aria-hidden /> Copy prompt</button>
+                  <div className={styles.sendTo} role="group" aria-label="Send this prompt to">
+                    <h3>Send this prompt to</h3>
+                    <div className={styles.sendList}>
+                      {SEND_TARGETS.map((target) => <a key={target.name} className={styles.sendButton} href={target.href(prompt)} target={target.prefilled ? "_blank" : undefined} rel="noreferrer noopener"
+                        onClick={target.prefilled ? undefined : () => { void copy(prompt, "Setup prompt"); }}>
+                        <TechnologyLogo name={target.name} size={20} />{target.name}<ArrowUpRight size={13} aria-hidden />
+                      </a>)}
+                    </div>
+                    <p className={styles.note}>ChatGPT, Claude and Cursor open with the prompt already filled in. Antigravity and VS Code open with the prompt copied: paste it into their chat. Your key is never put in a link.</p>
+                  </div>
                 </div>
                 <details className={styles.snippetBox}>
                   <summary>Install manually</summary>
