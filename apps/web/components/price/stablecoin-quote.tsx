@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, Clock3, Copy, Info, Landmark, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
-import type { SettleInrReference } from "@railor/core";
+import { complianceFor, type SettleInrReference } from "@railor/core";
+import { ComplianceBadge } from "../app/compliance-badge";
 import { CurrencyLogo } from "../marketing/currency-logo";
 import { ProviderLogo } from "../app/provider-logo";
 import { feeLevel, feePercent } from "../../lib/fee-level";
@@ -289,13 +290,14 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               const source = full ? (full.live?.depth === "book" ? "Live order book" : "Market reference")
                 : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : entry.route ? "Provider published price" : "Quote unavailable";
               const supportNote = entry.quote ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support") : undefined;
+              const compliance = complianceFor(entry.slug, { from: asset, to: destination });
               return <li key={entry.id}><button type="button" className={comparisonStyles.providerRow} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
                 <span className={comparisonStyles.cardTop}>
                   <span className={comparisonStyles.cardIdentity}>
                     <ProviderLogo slug={entry.slug} name={entry.name} size={34} />
                     <span className={comparisonStyles.cardIdentityText}>
                       <span className={comparisonStyles.cardNameRow}>
-                        <span className={comparisonStyles.cardNameGroup}><strong>{entry.name}</strong></span>
+                        <span className={comparisonStyles.cardNameGroup}><strong>{entry.name}</strong>{compliance && <ComplianceBadge badge={compliance} />}</span>
                         {isBest ? <span className={comparisonStyles.comparableBadge}>{activeSide === "buy" ? "Most tokens" : "Most in your bank"}</span> : null}
                       </span>
                       <span className={comparisonStyles.cardSubRow}>

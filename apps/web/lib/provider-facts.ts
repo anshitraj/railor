@@ -2008,6 +2008,126 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["Online token transfer limits configurable per Banesco Panamá customer segment."],
     delivery: { label: "1–3 business days (SWIFT)", detail: "Domestic ACH settles same/next business day; SWIFT wires settle in 1–3 business days." },
   }),
+  "interactive-brokers": entry("Interactive Brokers · Spot FX Commissions", "https://www.interactivebrokers.com/en/pricing/commissions-spot-currencies.php", {
+    fees: ["0.002% (0.2 bps) manual spot FX commission, minimum USD 2 eq. at institutional interbank spreads; 0.03% automated conversion; 1 free monthly withdrawal."],
+    limits: ["No fixed cap on spot FX conversions within funded brokerage margin/cash balances."],
+    delivery: { label: "1–2 business days (bank withdrawal)", detail: "Spot FX trades settle T+1/T+2 before free monthly bank withdrawal via ACH/SEPA/FPS/wire." },
+  }),
+  "hsbc-global-money": entry("HSBC Global Money · Multi-Currency Transfers", "https://www.hsbc.com", {
+    fees: ["0 HSBC Global Money transfer fee across 20+ currencies; HSBC incorporates its retail FX spread in the quoted rate."],
+    limits: ["Daily and per-transfer limits depend on your local HSBC market and security-token tier."],
+    delivery: { label: "Instant (HSBC) to 1–2 business days", detail: "HSBC-to-HSBC Global Transfers arrive within minutes; external international banks settle in 1–2 business days." },
+  }),
+  "dbs-remit": entry("DBS Remit · Overseas Transfers", "https://www.dbs.com.sg/personal/deposits/pay-with-ease/international-transfers", {
+    fees: ["SGD 0 DBS Remit transfer fee to 50+ destinations on eligible digital corridors; DBS's live FX conversion rate applies."],
+    limits: ["Up to daily digibank fund-transfer limit (typically configurable up to SGD 200,000 depending on local rules)."],
+    delivery: { label: "Same day to 1–2 business days", detail: "DBS Remit says eligible transfers submitted before cut-off arrive same day in 50+ markets." },
+  }),
+  ocbc: entry("OCBC · Digital Overseas Funds Transfer", "https://www.ocbc.com/personal-banking/digital-banking/overseas-funds-transfer", {
+    fees: ["SGD 0 online commission & cable charge via OCBC Digital (branch/phone: 1/8% min SGD 10 + SGD 20 cable; OCBC FX spread separate)."],
+    limits: ["Up to configured OCBC Digital daily overseas limit (up to SGD 200,000 for verified accounts)."],
+    delivery: { label: "Same day to 2 business days", detail: "Selected instant corridors settle same day; standard SWIFT wires take 1–2 business days." },
+  }),
+  uob: entry("UOB · Overseas Telegraphic Transfers", "https://www.uob.com.sg/personal/digital-banking/payments/overseas-funds-transfer.page", {
+    fees: ["From SGD 20 outward TT handling fee plus agent/SWIFT charges and UOB's live FX rate."],
+    limits: ["Governed by UOB TMRW / Internet Banking daily outward remittance limits."],
+    delivery: { label: "1–3 business days", detail: "Standard UOB outward telegraphic transfers settle within 1–3 business days." },
+  }),
+  "cibc-global-money": entry("CIBC Global Money Transfer · CAD Overseas", "https://www.cibc.com/en/personal-banking/ways-to-bank/sending-receiving-wire-transfers/global-money-transfer.html", {
+    fees: ["CAD 0 CIBC Global Money transfer fee online across 130+ countries; CIBC applies its retail exchange-rate spread."],
+    limits: ["Minimum CAD 100; daily online limit typically up to CAD 30,000–50,000 depending on CIBC account profile."],
+    delivery: { label: "1–3 business days", detail: "CIBC Global Money Transfers typically deposit within 1–3 business days (faster on Visa/digital corridors)." },
+  }),
+  "td-global-transfer": entry("TD Global Transfer · Canada International Transfers", "https://www.td.com/ca/en/personal-banking/solutions/ways-to-pay-and-send-money/td-global-transfer", {
+    fees: ["CAD 0 TD Global Transfer fee on eligible online international bank deposits and Visa Direct transfers; TD FX rate applies."],
+    limits: ["Up to CAD 6,500–25,000 per day depending on payout method (bank deposit, Visa Direct or Western Union)."],
+    delivery: { label: "Minutes (Visa/WU) to 2–4 business days", detail: "Visa Direct and Western Union payouts post in minutes; direct bank transfers take 2–4 business days." },
+  }),
+  commbank: entry("CommBank · International Money Transfers", "https://www.commbank.com.au/international/international-money-transfers.html", {
+    fees: ["AUD 0 NetBank/App fee for foreign-currency transfers from AUD (AUD 30 when transferring AUD without FX or at branches); CommBank FX spread separate."],
+    limits: ["Up to configured daily NetBank international payment limit."],
+    delivery: { label: "1–3 business days", detail: "Standard CommBank online international transfers typically arrive within 1–3 business days." },
+  }),
+  anz: entry("ANZ · International Money Transfers", "https://www.anz.com.au/personal/bank-accounts/international-services/send-money-overseas/", {
+    fees: ["AUD 0 ANZ online fee for foreign-currency transfers via ANZ App / Internet Banking (up to AUD 18 in AUD; ANZ FX rate & correspondent fees separate)."],
+    limits: ["Subject to ANZ Internet Banking / ANZ Plus daily Pay Anyone & international transfer limits."],
+    delivery: { label: "1–3 business days", detail: "ANZ online international transfers typically credit overseas accounts within 1–3 business days." },
+  }),
+  maybank: entry("Maybank · Foreign Telegraphic Transfer", "https://www.maybank2u.com.my/maybank2u/malaysia/en/personal/services/funds_transfer/overseas/foreign_telegraphic_transfer.page", {
+    fees: ["From MYR 10 online FTT fee via Maybank2u/MAE plus Maybank FX rate and any destination agent charges (waived on G'OUR promos)."],
+    limits: ["Daily online FTT limit up to RM50,000 per Bank Negara Malaysia FEA rules for individuals."],
+    delivery: { label: "Same day to 2 business days", detail: "Maybank BAKTA / instant partner corridors settle same day; standard SWIFT FTT takes 1–2 business days." },
+  }),
+  "standard-chartered": entry("Standard Chartered · SC Remit", "https://www.sc.com", {
+    fees: ["0 online SC Remit transfer fee on eligible markets and priority tiers; standard wire fees and Standard Chartered retail FX spread apply elsewhere."],
+    limits: ["Daily SC Mobile remittance limits vary by originating market and account tier."],
+    delivery: { label: "Same day to 2 business days", detail: "SC Remit transfers to major Asian, UK and US corridors settle same day to 2 business days." },
+  }),
+  intermex: entry("Intermex · US Remittance Fees", "https://www.intermexonline.com", {
+    fees: ["From USD 2.99 online transfer fee ($0 first-transfer promos frequently available) plus Intermex corridor FX margin."],
+    limits: ["Transaction limits scale by funding method (ACH bank, debit card, credit card) and US state compliance tiers."],
+    delivery: { label: "Minutes (cash) to 1–2 business days", detail: "Intermex cash pickup and wallet payouts are available within minutes; bank deposits take 1–2 business days." },
+  }),
+  viamericas: entry("Viamericas · US Remittance Service", "https://www.viamericas.com", {
+    fees: ["From USD 3.99 standard online fee depending on funding and payout rail plus Viamericas corridor FX spread."],
+    limits: ["US send limits vary by funding method and KYC verification tier."],
+    delivery: { label: "Minutes to 2 business days", detail: "Viamericas cash pickup arrives in minutes; bank-account deposits settle in 1–2 business days." },
+  }),
+  sharemoney: entry("Sharemoney · Online Remittance Fees", "https://www.sharemoney.com", {
+    fees: ["From USD 2.99 online transfer fee ($0 first transfer on eligible corridors; ~3% credit-card surcharge) plus FX conversion spread."],
+    limits: ["Online send limits scale with verification tier up to USD 2,999–9,999 per rolling window."],
+    delivery: { label: "Minutes to 2 business days", detail: "Sharemoney cash pickup and debit-funded payouts deliver within minutes; bank ACH takes 1–3 business days." },
+  }),
+  placid: entry("Placid Express · South Asia Remittances", "https://www.placid.net", {
+    fees: ["USD 0 ACH bank-funded transfer fee on eligible South Asia corridors (card fee & corridor FX rate additional)."],
+    limits: ["Standard ACH and Express transfer limits apply per US verification level."],
+    delivery: { label: "Minutes (Express) to 2–3 business days (ACH)", detail: "Placid debit/express payouts credit quickly; bank ACH transfers clear in 2–3 business days." },
+  }),
+  skrill: entry("Skrill · Money Transfer & FX Fees", "https://www.skrill.com/en/siteinformation/fees/", {
+    fees: ["0% bank-funded Skrill Money Transfer send fee with up to 3.99% currency conversion markup (card funding up to 4.99%)."],
+    limits: ["Unverified wallets have strict caps; full KYC unlocks high multi-thousand transfers."],
+    delivery: { label: "Instant (wallet) to 1–3 business days (bank)", detail: "Wallet transfers post immediately; international bank payouts take 1–3 business days." },
+  }),
+  n26: entry("N26 · International Transfers (Wise)", "https://n26.com/en-eu/international-money-transfers", {
+    fees: ["Routed inside N26 via Wise at the mid-market exchange rate with Wise's transparent fixed + variable fee (indicative ~0.5% + EUR 0.50)."],
+    limits: ["Subject to N26 daily SEPA / international payment limits configurable in-app."],
+    delivery: { label: "Seconds to 2 business days", detail: "Most N26/Wise international transfers settle within hours and major corridors arrive in seconds to 1 day." },
+  }),
+  monzo: entry("Monzo · International Transfers (Wise)", "https://monzo.com/features/international-money-transfers/", {
+    fees: ["Powered inside Monzo by Wise at the mid-market exchange rate plus Wise's variable percentage & small fixed fee."],
+    limits: ["Monzo app daily outbound transfer limits up to £10,000 standard (higher temporary limits on request)."],
+    delivery: { label: "Seconds to 2 business days", detail: "Monzo international transfers via Wise deliver within minutes to 2 business days depending on currency." },
+  }),
+  "wave-africa": entry("Wave Mobile Money · WAEMU & Uganda Wallet", "https://www.wave.com", {
+    fees: ["Flat 1.00% transfer fee with 0% cash deposits and 0% cash withdrawals across Senegal, Côte d'Ivoire, Mali, Burkina Faso and Uganda."],
+    limits: ["Central-bank mobile-money caps scale from basic to full-KYC limits."],
+    delivery: { label: "Instant", detail: "Wave Mobile Money transfers credit recipient wallets and agents instantly." },
+  }),
+  "orange-money": entry("Orange Money Europe · Send to Africa", "https://orangemoney.fr", {
+    fees: ["EUR 1.99 up to EUR 100 and EUR 2.99 above EUR 100 on Orange Money Europe (EUR 3.79 withdrawal-included tier in Senegal; FX spread separate)."],
+    limits: ["Monthly Orange Money Europe transfer limits scale after full ID verification."],
+    delivery: { label: "Instant to minutes", detail: "Transfers sent from Europe credit Orange Money mobile wallets in Africa within seconds to minutes." },
+  }),
+  "mpesa-global": entry("M-Pesa Global · Safaricom Cross-Border", "https://www.safaricom.co.ke/personal/m-pesa/do-more-with-m-pesa/m-pesa-global", {
+    fees: ["0 Safaricom transfer fee on eligible M-Pesa Global wallet transfers (live M-Pesa FX spread & partner fees separate; 3.5% FX markup on GlobalPay virtual card)."],
+    limits: ["Up to KES 500,000 per day under Safaricom M-Pesa Global mobile-money transaction caps."],
+    delivery: { label: "Instant to minutes", detail: "M-Pesa Global wallet transfers across East Africa and global partners credit in minutes." },
+  }),
+  bkash: entry("bKash · Bangladesh Inbound Remittance", "https://www.bkash.com/en/products-services/remittance", {
+    fees: ["0% bKash fee to receive international remittances into BDT wallets (0.7% / BDT 7 per 1,000 partner ATM cash-out; originating sender fees separate)."],
+    limits: ["Subject to Bangladesh Bank mobile-wallet inward remittance and daily cash-out caps."],
+    delivery: { label: "Instant", detail: "Disbursed remittances from partner MTOs credit directly into bKash wallets in seconds." },
+  }),
+  gcash: entry("GCash · Philippines Remittance Receive", "https://www.gcash.com", {
+    fees: ["0% GCash fee to claim partner international remittances directly into verified PHP wallets (sender MTO fees & PHP FX rate separate)."],
+    limits: ["Up to verified GCash wallet monthly incoming limit (PHP 100,000–500,000 by tier)."],
+    delivery: { label: "Instant", detail: "International transfers routed to GCash mobile numbers credit PHP balances immediately." },
+  }),
+  easypaisa: entry("easypaisa · Pakistan Home Remittance Receive", "https://easypaisa.com.pk", {
+    fees: ["0% easypaisa fee to receive international home remittances directly in PKR wallets (sender MTO fees & PKR exchange rate separate)."],
+    limits: ["Monthly and annual SBP / Asaan Digital Account wallet limits apply by verification tier."],
+    delivery: { label: "Instant", detail: "Home remittances through global PRI/MTO partners settle into easypaisa PKR wallets within minutes." },
+  }),
 };
 
 /** Published delivery windows for existing providers (each sourced from the provider's own site). */

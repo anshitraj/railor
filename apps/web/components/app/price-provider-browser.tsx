@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, ChevronDown, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Wallet, X, Zap } from "lucide-react";
-import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
+import { complianceFor, type MarketCoverageProvider, type PricePromotions, type PriceRow } from "@railor/core";
+import { ComplianceBadge, ComplianceNotice } from "./compliance-badge";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
 import { DeliveryAndPaperwork, FeesAndLimits, KycGuide } from "./provider-detail-panels";
@@ -251,6 +252,7 @@ export function PriceProviderBrowser(props: Props) {
             const key = quote ? priceRowKey(quote) : providerSlug;
             const offer = offerFor(providerSlug);
             const specialOffer = specialOfferInfo(quote, offer);
+            const compliance = complianceFor(providerSlug, { from, to });
             const showMetrics = Boolean(quote || candidate?.feeHighlight);
             const deliveryText = deliveryLabelFor(providerSlug, quote);
             const isCheapest = Boolean(quote && key === topPayoutKey);
@@ -277,6 +279,7 @@ export function PriceProviderBrowser(props: Props) {
                       <span className={styles.cardNameRow}>
                         <span className={styles.cardNameGroup}>
                           <strong>{providerName}</strong>
+                          {compliance && <ComplianceBadge badge={compliance} />}
                           {specialOffer && <SpecialOfferBadge offer={specialOffer} />}
                         </span>
                         {(primaryBadge?.kind === "cheapest" || primaryBadge?.kind === "best") && <span className={styles.comparableBadge}>{primaryBadge.label}</span>}
@@ -414,6 +417,7 @@ function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provid
   }
 
   const facts = providerFacts(provider.providerSlug, { from, to });
+  const compliance = complianceFor(provider.providerSlug, { from, to });
   const fees = provider.feeEvidence?.slice(0, 3) ?? [];
   const factSources = facts ? [...(facts.fees?.sources ?? []), ...(facts.limits?.sources ?? []), ...(facts.tax?.sources ?? []), ...(facts.delivery?.sources ?? [])] : [];
   const allSources = Array.from(new Map([...(provider.discoverySources ?? []), ...factSources].map(s => [s.url, s])).values());
@@ -423,6 +427,7 @@ function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provid
       <ProviderIdentity slug={provider.providerSlug} name={provider.providerName} subtitle={provider.category} status={facts?.delivery?.label ?? "Quote required"} />
     </div>
     {bookmark && <div className={styles.researchBookmark}>{bookmark}</div>}
+    {compliance && <ComplianceNotice badge={compliance} />}
     <div className={styles.pricingResearch}>
       <span>No live payout quote for this setup</span>
       <h3>{provider.pricingStatus?.label ?? "Provider pricing"}</h3>
@@ -568,6 +573,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
   const assessment = row.profileAssessment;
   const payment = assessment?.payment;
   const facts = providerFacts(row.providerSlug, { from, to });
+  const compliance = complianceFor(row.providerSlug, { from, to });
   const feeTax = payment?.feeTax?.detail ?? row.taxNote ?? (row.taxIncluded === true
     ? "Included in the published provider fee."
     : row.taxIncluded === false
@@ -649,6 +655,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
         {payment?.receipt && <span data-tone="green"><FileBadge size={14} aria-hidden />{payment.receipt.label}</span>}
         <span><ShieldCheck size={14} aria-hidden />{assessment?.status === "documented" ? "Documented profile" : "Confirm eligibility"}</span>
       </div>
+      {compliance && <ComplianceNotice badge={compliance} />}
       {row.partial && <p className={styles.warning}><Info size={14} aria-hidden />{
         row.publicOffer ? `${specialOfferInfo(row, offer)?.detail ?? `First-transfer offer for ${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}.`} (${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}). ${sourceTime}.`
           : row.costComplete && !row.missing?.length ? assessment?.reasons[0] ?? "Confirm account eligibility and the final price with the provider."

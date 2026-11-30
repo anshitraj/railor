@@ -557,6 +557,184 @@
 @media (prefers-reduced-motion: reduce) {
   .specialOfferDialog, .specialOfferDialog[data-flip] { animation: none; }
 }
+.complianceChip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: help;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.complianceChip[data-status="compliant"] {
+  border: 1px solid rgb(22 163 74 / .34);
+  background: rgb(22 163 74 / .08);
+  color: #15803d;
+}
+.complianceChip[data-status="compliant"]:hover {
+  border-color: rgb(22 163 74 / .52);
+  background: rgb(22 163 74 / .14);
+}
+.complianceChip[data-status="alert"] {
+  border: 1px solid rgb(220 38 38 / .38);
+  background: rgb(254 226 226 / .72);
+  color: #b91c1c;
+}
+.complianceChip[data-status="alert"]:hover {
+  border-color: rgb(220 38 38 / .58);
+  background: rgb(254 202 202 / .86);
+}
+.complianceChip[data-status="caution"] {
+  border: 1px solid rgb(217 119 6 / .36);
+  background: rgb(254 243 199 / .68);
+  color: #92400e;
+}
+.complianceChip[data-status="caution"]:hover {
+  border-color: rgb(217 119 6 / .56);
+  background: rgb(253 230 138 / .84);
+}
+.complianceInfo {
+  display: inline-flex;
+  align-items: center;
+  opacity: .82;
+  margin-left: 1px;
+}
+.complianceDialog {
+  position: fixed;
+  z-index: 95;
+  width: min(310px, calc(100vw - 24px));
+  padding: 11px 13px;
+  border-radius: 14px;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 18px 40px -14px rgb(29 28 23 / .28), inset 0 1px 0 rgb(255 255 255 / .78);
+  color: var(--color-ink);
+  pointer-events: none;
+  animation: special-offer-in .14s ease-out both;
+}
+.complianceDialog[data-status="compliant"] {
+  border: 1px solid rgb(22 163 74 / .36);
+  background: rgb(248 255 250 / .86);
+}
+.complianceDialog[data-status="alert"] {
+  border: 1px solid rgb(220 38 38 / .42);
+  background: rgb(255 248 248 / .88);
+}
+.complianceDialog[data-status="caution"] {
+  border: 1px solid rgb(217 119 6 / .42);
+  background: rgb(255 252 244 / .88);
+}
+.complianceDialog[data-flip] {
+  transform: translateY(-100%);
+  animation-name: special-offer-in-flip;
+}
+.complianceDialogHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.complianceDialogIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.complianceDialog[data-status="compliant"] .complianceDialogHead strong,
+.complianceDialog[data-status="compliant"] .complianceDialogIcon { color: #15803d; }
+.complianceDialog[data-status="alert"] .complianceDialogHead strong,
+.complianceDialog[data-status="alert"] .complianceDialogIcon { color: #b91c1c; }
+.complianceDialog[data-status="caution"] .complianceDialogHead strong,
+.complianceDialog[data-status="caution"] .complianceDialogIcon { color: #92400e; }
+.complianceDialogHead strong {
+  font-size: 12.5px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+.complianceRegime {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(29 28 23 / .07);
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.complianceDialogBody {
+  margin: 0;
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  line-height: 1.48;
+}
+.complianceDialogExtra {
+  margin: 5px 0 0;
+  color: var(--color-ink-soft);
+  font-size: 11.5px;
+  line-height: 1.42;
+}
+.complianceDialogFoot {
+  display: block;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(29 28 23 / .08);
+  color: var(--color-muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .complianceDialog, .complianceDialog[data-flip] { animation: none; }
+}
+.complianceNotice {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.48;
+}
+.complianceNotice[data-status="compliant"] {
+  border: 1px solid rgb(22 163 74 / .28);
+  background: rgb(22 163 74 / .06);
+  color: #166534;
+}
+.complianceNotice[data-status="alert"] {
+  border: 1px solid rgb(220 38 38 / .34);
+  background: rgb(254 226 226 / .55);
+  color: #991b1b;
+}
+.complianceNotice[data-status="caution"] {
+  border: 1px solid rgb(217 119 6 / .32);
+  background: rgb(254 243 199 / .55);
+  color: #92400e;
+}
+.complianceNoticeHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.complianceNotice p {
+  margin: 0;
+  color: var(--color-ink-soft);
+  font-size: 12px;
+}
+.complianceNotice a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 .cardBody { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); align-items: end; gap: 10px; min-width: 0; padding-top: 2px; }
 .cardTerms { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

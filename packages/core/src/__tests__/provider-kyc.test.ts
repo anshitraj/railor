@@ -118,6 +118,15 @@ const OWN_DOMAINS: Record<string, string[]> = {
   "dashen-bank": ["dashenbanksc.com"], "chapa-et": ["chapa.co"], "airtel-money": ["airtel.africa"],
   "jn-money": ["jnmoneyonline.com"], "bac-credomatic": ["baccredomatic.com"],
   meru: ["getmeru.com"], "banesco-panama": ["banesco.com.pa"],
+  "interactive-brokers": ["interactivebrokers.com"], "hsbc-global-money": ["hsbc.com"],
+  "dbs-remit": ["dbs.com.sg"], ocbc: ["ocbc.com"], uob: ["uob.com.sg"],
+  "cibc-global-money": ["cibc.com"], "td-global-transfer": ["td.com"],
+  commbank: ["commbank.com.au"], anz: ["anz.com.au"], maybank: ["maybank2u.com.my"],
+  "standard-chartered": ["sc.com"], intermex: ["intermexonline.com"], viamericas: ["viamericas.com"],
+  sharemoney: ["sharemoney.com"], placid: ["placid.net"], skrill: ["skrill.com"],
+  n26: ["n26.com"], monzo: ["monzo.com"], "wave-africa": ["wave.com"],
+  "orange-money": ["orangemoney.fr"], "mpesa-global": ["safaricom.co.ke"],
+  bkash: ["bkash.com"], gcash: ["gcash.com"], easypaisa: ["easypaisa.com.pk"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);

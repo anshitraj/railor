@@ -3952,6 +3952,78 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   "banesco-panama": [
     { for: "sender", profiles: ANYONE, countries: ["PA"], scope: "Banesco Panamá international transfers.", documents: ["Panamanian Cédula or passport, proof of income/funds and Banesco Panamá token verification."], documentsUrl: "https://www.banesco.com.pa", approvalTime: null },
   ],
+  "interactive-brokers": [
+    { for: "account_holder", profiles: ANYONE, countries: [], scope: "Interactive Brokers (IBKR) brokerage & spot FX conversion account.", documents: ["Government photo ID (passport, national ID or driver’s licence), tax ID (SSN/TIN/PAN) and proof of residential address (for business: incorporation docs & beneficial owners)."], documentsUrl: "https://www.interactivebrokers.com/en/pricing/commissions-spot-currencies.php", approvalTime: { label: "1–3 business days", detail: "Interactive Brokers individual and business account approvals typically finish in 1–3 business days after document review.", url: "https://www.interactivebrokers.com/en/pricing/commissions-spot-currencies.php" } },
+  ],
+  "hsbc-global-money": [
+    { for: "sender", profiles: PERSON, countries: ["GB", "US", "HK", "SG", "AU", "CA", "AE", "IN", "MY", "MX", "CN"], scope: "HSBC Global Money multi-currency account.", documents: ["Active HSBC retail bank account plus passport or national ID and address verification completed with HSBC."], documentsUrl: "https://www.hsbc.com", approvalTime: null },
+  ],
+  "dbs-remit": [
+    { for: "sender", profiles: PERSON, countries: ["SG"], scope: "DBS Remit via DBS digibank Singapore.", documents: ["Active DBS/POSB Singapore account with Singpass MyInfo or NRIC/FIN & passport verification."], documentsUrl: "https://www.dbs.com.sg/personal/deposits/pay-with-ease/international-transfers", approvalTime: null },
+  ],
+  ocbc: [
+    { for: "sender", profiles: ANYONE, countries: ["SG"], scope: "OCBC Digital overseas funds transfer.", documents: ["Active OCBC Singapore account with Singpass MyInfo or NRIC/FIN and ACRA business docs for corporate accounts."], documentsUrl: "https://www.ocbc.com/personal-banking/digital-banking/overseas-funds-transfer", approvalTime: null },
+  ],
+  uob: [
+    { for: "sender", profiles: ANYONE, countries: ["SG"], scope: "UOB Singapore overseas telegraphic transfer.", documents: ["Active UOB Singapore account verified with Singpass MyInfo / NRIC / passport (and ACRA profile for business)."], documentsUrl: "https://www.uob.com.sg/personal/digital-banking/payments/overseas-funds-transfer.page", approvalTime: null },
+  ],
+  "cibc-global-money": [
+    { for: "sender", profiles: ANYONE, countries: ["CA"], scope: "CIBC Global Money Transfer.", documents: ["Active CIBC Canadian chequing/savings account with Canadian photo ID and address verification on file."], documentsUrl: "https://www.cibc.com/en/personal-banking/ways-to-bank/sending-receiving-wire-transfers/global-money-transfer.html", approvalTime: null },
+  ],
+  "td-global-transfer": [
+    { for: "sender", profiles: ANYONE, countries: ["CA"], scope: "TD Global Transfer Canada.", documents: ["Active TD Canada Trust chequing/savings account with verified Canadian government photo ID."], documentsUrl: "https://www.td.com/ca/en/personal-banking/solutions/ways-to-pay-and-send-money/td-global-transfer", approvalTime: null },
+  ],
+  commbank: [
+    { for: "sender", profiles: ANYONE, countries: ["AU"], scope: "CommBank international money transfers.", documents: ["Active Commonwealth Bank account verified via NetBank / Australian driver’s licence, Medicare or passport."], documentsUrl: "https://www.commbank.com.au/international/international-money-transfers.html", approvalTime: null },
+  ],
+  anz: [
+    { for: "sender", profiles: ANYONE, countries: ["AU"], scope: "ANZ international money transfers.", documents: ["Active ANZ Australia account verified with Australian driver’s licence, passport or Medicare ID."], documentsUrl: "https://www.anz.com.au/personal/bank-accounts/international-services/send-money-overseas/", approvalTime: null },
+  ],
+  maybank: [
+    { for: "sender", profiles: ANYONE, countries: ["MY"], scope: "Maybank overseas Foreign Telegraphic Transfer.", documents: ["Active Maybank Malaysia account with MyKad or passport and Secure2u approval."], documentsUrl: "https://www.maybank2u.com.my/maybank2u/malaysia/en/personal/services/funds_transfer/overseas/foreign_telegraphic_transfer.page", approvalTime: null },
+  ],
+  "standard-chartered": [
+    { for: "sender", profiles: ANYONE, countries: ["SG", "HK", "AE", "GB", "IN", "MY", "KE", "NG", "PK", "BD"], scope: "Standard Chartered SC Remit.", documents: ["Active Standard Chartered account in your country with passport / national ID and local residency verification."], documentsUrl: "https://www.sc.com", approvalTime: null },
+  ],
+  intermex: [
+    { for: "sender", profiles: PERSON, countries: ["US"], scope: "Intermex online US money transfer.", documents: ["US government-issued photo ID (driver’s licence, state ID or passport) and SSN/address confirmation at higher tiers."], documentsUrl: "https://www.intermexonline.com", approvalTime: null },
+  ],
+  viamericas: [
+    { for: "sender", profiles: PERSON, countries: ["US"], scope: "Viamericas online money transfer.", documents: ["Government-issued photo ID (US driver’s licence, state ID or passport) and funding bank/card verification."], documentsUrl: "https://www.viamericas.com", approvalTime: null },
+  ],
+  sharemoney: [
+    { for: "sender", profiles: PERSON, countries: ["US"], scope: "Sharemoney US online transfer.", documents: ["US government photo ID and debit card / bank account ownership verification."], documentsUrl: "https://www.sharemoney.com", approvalTime: null },
+  ],
+  placid: [
+    { for: "sender", profiles: PERSON, countries: ["US"], scope: "Placid Express US remittance.", documents: ["US driver’s licence, state ID or passport plus bank account (ACH) verification for higher send tiers."], documentsUrl: "https://www.placid.net", approvalTime: null },
+  ],
+  skrill: [
+    { for: "sender", profiles: PERSON, countries: [], scope: "Skrill Money Transfer.", documents: ["Valid passport, national ID or driver’s licence plus live selfie and address proof for higher account limits."], documentsUrl: "https://www.skrill.com/en/siteinformation/fees/", approvalTime: { label: "Minutes to 24 hours", detail: "Skrill automated identity verification typically completes within minutes to 24 hours.", url: "https://www.skrill.com/en/siteinformation/fees/" } },
+  ],
+  n26: [
+    { for: "sender", profiles: ANYONE, countries: ["DE", "FR", "ES", "IT", "AT", "NL", "BE", "PT", "IE", "FI", "GR", "SK", "SI", "EE", "LV", "LT", "LU"], scope: "N26 European bank account & Wise transfers.", documents: ["EU/EEA valid passport or national ID card plus in-app video/photo verification."], documentsUrl: "https://n26.com/en-eu/international-money-transfers", approvalTime: null },
+  ],
+  monzo: [
+    { for: "sender", profiles: ANYONE, countries: ["GB"], scope: "Monzo UK account & Wise international transfers.", documents: ["UK driving licence, passport or biometric residence card plus short in-app selfie video."], documentsUrl: "https://monzo.com/features/international-money-transfers/", approvalTime: null },
+  ],
+  "wave-africa": [
+    { for: "account_holder", profiles: PERSON, countries: ["SN", "CI", "ML", "BF", "UG"], scope: "Wave Mobile Money wallet.", documents: ["National ID card or passport registered with your Wave Senegal, Côte d'Ivoire, Mali, Burkina Faso or Uganda phone number."], documentsUrl: "https://www.wave.com", approvalTime: null },
+  ],
+  "orange-money": [
+    { for: "sender", profiles: PERSON, countries: ["FR", "ES", "DE", "IT", "BE", "PT", "LU", "NL"], scope: "Orange Money Europe app.", documents: ["European identity card, passport or residence permit verified in the Orange Money Europe app."], documentsUrl: "https://orangemoney.fr", approvalTime: null },
+  ],
+  "mpesa-global": [
+    { for: "account_holder", profiles: PERSON, countries: ["KE"], scope: "Safaricom M-Pesa Global.", documents: ["Registered Kenyan National ID or passport linked to an active Safaricom M-Pesa line."], documentsUrl: "https://www.safaricom.co.ke/personal/m-pesa/do-more-with-m-pesa/m-pesa-global", approvalTime: null },
+  ],
+  bkash: [
+    { for: "account_holder", profiles: PERSON, countries: ["BD"], scope: "bKash Bangladesh mobile wallet remittance.", documents: ["Bangladeshi National ID (NID) registered with an active biometric bKash account."], documentsUrl: "https://www.bkash.com/en/products-services/remittance", approvalTime: null },
+  ],
+  gcash: [
+    { for: "account_holder", profiles: PERSON, countries: ["PH"], scope: "GCash Philippines verified wallet.", documents: ["Philippine government ID (PhilSys ID, passport, driver’s licence, UMID or SSS) and in-app selfie for Full Verification."], documentsUrl: "https://www.gcash.com", approvalTime: null },
+  ],
+  easypaisa: [
+    { for: "account_holder", profiles: PERSON, countries: ["PK"], scope: "easypaisa Digital Bank wallet.", documents: ["Pakistani CNIC with NADRA biometric verification and registered Pakistani SIM."], documentsUrl: "https://easypaisa.com.pk", approvalTime: null },
+  ],
 };
 
 const ALIASES: Record<string, string> = {
