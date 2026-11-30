@@ -1,14 +1,33 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { Download, FileSpreadsheet, Landmark, Lock, ReceiptText, RotateCcw, Sparkles, UploadCloud } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowRight, Check, Download, Eye, EyeOff, FileText, Landmark, Loader2, Lock, PencilLine, Plus, RotateCcw, Sparkles, Trash2, UploadCloud, X } from "lucide-react";
 import { auditCsv, auditPayments, detectAuditColumns, EXAMPLE_BANK_CSV, EXAMPLE_PROVIDER_CSV, readAuditRows, STATUS_LABEL, summarizeAudit, type AuditColumns, type AuditStatus } from "../../lib/payment-audit";
-import { parseCsv, readTable, type Table } from "../../lib/spreadsheet";
+import { parseAmount, parseCsv, readTable, type Table } from "../../lib/spreadsheet";
+import { PdfPasswordError, readPdfTable } from "../../lib/pdf-table";
+import { ProviderLogo } from "./provider-logo";
 import { toast } from "../toast";
-import styles from "./company-tools.module.css";
+import tools from "./company-tools.module.css";
+import styles from "./payment-audit.module.css";
 
-type Slot = { name: string; table: Table; columns: AuditColumns; example: boolean };
+type Kind = "provider" | "bank";
+type Format = "pdf" | "csv" | "xlsx";
+type Slot = { name: string; format: Format; pages: number | null; table: Table; columns: AuditColumns; example: boolean };
+type Reading = { name: string; page: number; pages: number } | null;
+type Locked = { kind: Kind; file: File; incorrect: boolean; attempt: number } | null;
+type Role = keyof AuditColumns;
+
+const EASE = [0.23, 1, 0.32, 1] as const;
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const ROLES: Array<{ value: Role; label: string }> = [
+  { value: "reference", label: "Reference" },
+  { value: "amount", label: "Amount" },
+  { value: "currency", label: "Currency" },
+  { value: "date", label: "Date" },
+];
+
 const ORDER: AuditStatus[] = ["matched", "check_amount", "missing_at_bank", "not_in_report", "ambiguous", "duplicate"];
 const TONE: Record<AuditStatus, string> = { matched: "good", check_amount: "warn", missing_at_bank: "bad", not_in_report: "info", ambiguous: "amber", duplicate: "dup" };
 const MEANING: Record<AuditStatus, string> = {
@@ -19,6 +38,402 @@ const MEANING: Record<AuditStatus, string> = {
   ambiguous: "More than one credit could be this payment.",
   duplicate: "The same reference appears more than once.",
 };
+
+function formatOf(name: string): Format {
+  const lower = name.toLowerCase();
+  return lower.endsWith(".pdf") ? "pdf" : lower.endsWith(".xlsx") ? "xlsx" : "csv";
+}
+
+/** A row the audit can use: it has a reference and a positive amount in the chosen columns. */
+function usable(row: string[], columns: AuditColumns): boolean {
+  if (columns.reference === null || columns.amount === null) return false;
+  const amount = parseAmount(row[columns.amount]);
+  return Boolean(row[columns.reference]?.trim()) && amount !== null && amount > 0;
+}
+
+function money(minor: number, currency: string | null) {
+  const value = Math.abs(minor) / 100;
+  const text = value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return currency === "INR" ? `₹${text}` : `${text}${currency ? ` ${currency}` : ""}`;
+}
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url; link.download = name; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Match a provider's payout report to the bank statement, in this browser:
+ * add both files (PDF, CSV or Excel; protected PDFs ask for their password),
+ * check what was read in the editor, then see what matched. Nothing is uploaded.
+ */
+export function PaymentAudit() {
+  const reduce = useReducedMotion();
+  const [slots, setSlots] = useState<Record<Kind, Slot | null>>({ provider: null, bank: null });
+  const [reading, setReading] = useState<Record<Kind, Reading>>({ provider: null, bank: null });
+  const [locked, setLocked] = useState<Locked>(null);
+  const [editing, setEditing] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [audited, setAudited] = useState<Record<Kind, Slot> | null>(null);
+  const [filter, setFilter] = useState<AuditStatus | "all">("all");
+  const results = useRef<HTMLDivElement>(null);
+
+  const both = slots.provider && slots.bank;
+  const step = audited ? 3 : editing ? 2 : 1;
+
+  async function load(kind: Kind, file: File, password?: string) {
+    const format = formatOf(file.name);
+    setReading((current) => ({ ...current, [kind]: { name: file.name, page: 0, pages: 0 } }));
+    try {
+      let table: Table;
+      let pages: number | null = null;
+      if (format === "pdf") {
+        if (file.size > MAX_PDF_BYTES) throw new Error("PDFs up to 10 MB. Split a long statement into months.");
+        const read = await readPdfTable(file, { password, onProgress: (progress) => setReading((current) => ({ ...current, [kind]: { name: file.name, ...progress } })) });
+        table = read.table;
+        pages = read.pages;
+      } else {
+        table = await readTable(file);
+        if (table.length < 2) throw new Error("This file has no rows under the header.");
+      }
+      setSlots((current) => ({ ...current, [kind]: { name: file.name, format, pages, table, columns: detectAuditColumns(table[0]!, kind), example: false } }));
+      setLocked(null);
+      setAudited(null);
+    } catch (error) {
+      if (error instanceof PdfPasswordError) {
+        const incorrect = error.reason === "incorrect";
+        setLocked((previous) => ({ kind, file, incorrect, attempt: (previous?.attempt ?? 0) + (incorrect ? 1 : 0) }));
+      } else {
+        setLocked(null);
+        toast.error(`Couldn’t read ${file.name}`, (error as Error).message);
+      }
+    } finally {
+      setReading((current) => ({ ...current, [kind]: null }));
+    }
+  }
+
+  function useExample() {
+    const p = parseCsv(EXAMPLE_PROVIDER_CSV);
+    const b = parseCsv(EXAMPLE_BANK_CSV);
+    setSlots({
+      provider: { name: "example-wise-payouts.csv", format: "csv", pages: null, table: p, columns: detectAuditColumns(p[0]!, "provider"), example: true },
+      bank: { name: "example-bank-statement.csv", format: "csv", pages: null, table: b, columns: detectAuditColumns(b[0]!, "bank"), example: true },
+    });
+    setAudited(null);
+  }
+
+  function startOver() {
+    setSlots({ provider: null, bank: null });
+    setAudited(null);
+    setFilter("all");
+  }
+
+  function runCheck(next: Record<Kind, Slot>) {
+    setSlots(next);
+    setEditing(false);
+    setChecking(true);
+    setFilter("all");
+    // A short, honest pause: the match itself is instant, the animation says what is happening.
+    window.setTimeout(() => {
+      setAudited(next);
+      setChecking(false);
+      requestAnimationFrame(() => results.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }));
+    }, reduce ? 0 : 900);
+  }
+
+  const result = useMemo(() => {
+    if (!audited) return null;
+    const reported = readAuditRows(audited.provider.table, audited.provider.columns);
+    const credited = readAuditRows(audited.bank.table, audited.bank.columns);
+    const lines = auditPayments(reported.rows, credited.rows);
+    return { lines, summary: summarizeAudit(lines), skipped: reported.skipped + credited.skipped };
+  }, [audited]);
+
+  return (
+    <div className={styles.flow}>
+      <ol className={styles.steps} aria-label="Steps">
+        {["Add files", "Review", "Results"].map((label, index) => (
+          <li key={label} data-state={step > index + 1 ? "done" : step === index + 1 ? "now" : undefined}>
+            <b>{step > index + 1 ? <Check size={12} strokeWidth={3} aria-hidden /> : index + 1}</b>{label}
+          </li>
+        ))}
+      </ol>
+
+      <div className={styles.panels}>
+        <UploadPanel kind="provider" title="Provider payments" hint="Upload your Wise or Skydo payout report" slot={slots.provider} reading={reading.provider}
+          onFile={(file) => void load("provider", file)} onRemove={() => { setSlots((current) => ({ ...current, provider: null })); setAudited(null); }} />
+        <UploadPanel kind="bank" title="Bank statement" hint="Add the statement your bank sent you" slot={slots.bank} reading={reading.bank}
+          onFile={(file) => void load("bank", file)} onRemove={() => { setSlots((current) => ({ ...current, bank: null })); setAudited(null); }} />
+      </div>
+
+      <div className={styles.cta}>
+        <p className={styles.privacy}><Lock size={13} aria-hidden />Files are read in this browser. Nothing is uploaded or saved.</p>
+        <span className={styles.grow} />
+        {slots.provider || slots.bank
+          ? <button type="button" className={styles.link} onClick={startOver}><RotateCcw size={13} aria-hidden />Start over</button>
+          : <button type="button" className={styles.link} onClick={useExample}><Sparkles size={13} aria-hidden />Try example files</button>}
+        <AnimatePresence initial={false}>
+          {both ? (
+            <motion.button key="check" type="button" className={`${styles.primary} press`} onClick={() => setEditing(true)} disabled={checking}
+              initial={reduce ? false : { opacity: 0, y: 8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.25, ease: EASE }}>
+              {audited ? "Review and check again" : "Check payments"}<ArrowRight size={17} aria-hidden />
+            </motion.button>
+          ) : null}
+        </AnimatePresence>
+      </div>
+
+      <div ref={results} className={styles.flow}>
+        {checking ? (
+          <div className={styles.matching} role="status" aria-live="polite">
+            <div className={styles.merge} aria-hidden>
+              <span className={styles.doc}><FileText size={22} /></span>
+              <span className={styles.wire}><i /><i /><i /></span>
+              <span className={styles.doc}><Landmark size={22} /></span>
+            </div>
+            <strong>Matching payments</strong>
+            <small>Pairing each payout with a bank credit by its reference</small>
+          </div>
+        ) : result && audited ? (
+          <Results result={result} audited={audited} filter={filter} setFilter={setFilter} reduce={reduce} onEdit={() => setEditing(true)} />
+        ) : null}
+      </div>
+
+      <PasswordSheet locked={locked} busy={Boolean(locked && reading[locked.kind])} onCancel={() => setLocked(null)} onSubmit={(password) => locked && void load(locked.kind, locked.file, password)} />
+      {editing && slots.provider && slots.bank ? <ReviewEditor provider={slots.provider} bank={slots.bank} onClose={() => setEditing(false)} onRun={runCheck} /> : null}
+    </div>
+  );
+}
+
+function UploadPanel({ kind, title, hint, slot, reading, onFile, onRemove }: {
+  kind: Kind; title: string; hint: string; slot: Slot | null; reading: Reading;
+  onFile: (file: File) => void; onRemove: () => void;
+}) {
+  const reduce = useReducedMotion();
+  const input = useRef<HTMLInputElement>(null);
+  const [drag, setDrag] = useState(false);
+  const state = reading ? "reading" : slot ? "ready" : "empty";
+  const rows = slot ? slot.table.length - 1 : 0;
+  const ready = slot ? slot.table.slice(1).filter((row) => usable(row, slot.columns)).length : 0;
+  const pick = (file: File | undefined | null) => { if (file) onFile(file); if (input.current) input.current.value = ""; };
+
+  return (
+    <section className={styles.panel} data-kind={kind} data-state={state} data-drag={drag || undefined} aria-label={title}
+      onDragOver={(event) => { event.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+      onDrop={(event) => { event.preventDefault(); setDrag(false); pick(event.dataTransfer.files[0]); }}>
+      <div className={styles.panelHead}>
+        <span className={styles.panelIcon}>{kind === "provider" ? <FileText size={21} aria-hidden /> : <Landmark size={21} aria-hidden />}</span>
+        <div><h2>{title}</h2><p>{hint}</p></div>
+        {kind === "provider" ? (
+          <span className={styles.logos} aria-hidden>
+            <ProviderLogo slug="wise" name="Wise" size={26} />
+            <ProviderLogo slug="skydo" name="Skydo" size={26} />
+          </span>
+        ) : null}
+      </div>
+      <input ref={input} type="file" className="sr-only" accept=".pdf,.csv,.xlsx,application/pdf,text/csv" aria-label={`Choose your ${title.toLowerCase()} file`} onChange={(event) => pick(event.target.files?.[0])} />
+
+      <AnimatePresence mode="wait" initial={false}>
+        {state === "reading" && reading ? (
+          <motion.div key="reading" className={styles.reading} role="status" aria-live="polite"
+            initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+            <span className={styles.sheet} aria-hidden><i /><i /><i /><i /><i /><span className={styles.scan} /></span>
+            <strong>{reading.pages ? `Reading page ${reading.page} of ${reading.pages}` : "Reading your file"}</strong>
+            <span className={styles.bar} data-indeterminate={!reading.pages || undefined}><i style={reading.pages ? { width: `${(reading.page / reading.pages) * 100}%` } : undefined} /></span>
+            <small>{reading.name}</small>
+          </motion.div>
+        ) : state === "ready" && slot ? (
+          <motion.div key="ready" className={styles.ready}
+            initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25, ease: EASE }}>
+            <div className={styles.fileCard}>
+              <span className={styles.fileType} data-format={slot.format}>{slot.format.toUpperCase()}</span>
+              <span className={styles.fileMeta}>
+                <strong>{slot.name}</strong>
+                <small>{slot.pages ? `${slot.pages} ${slot.pages === 1 ? "page" : "pages"} · ` : ""}{rows} {rows === 1 ? "row" : "rows"} found</small>
+              </span>
+              <span className={styles.check} aria-label="Ready"><Check size={16} strokeWidth={3} aria-hidden /></span>
+            </div>
+            <p className={styles.found}>
+              {ready ? <><b>{ready}</b> {ready === 1 ? "payment" : "payments"} ready to check{ready < rows ? `; ${rows - ready} ${rows - ready === 1 ? "needs" : "need"} a look in the review` : ""}.</> : "Pick the reference and amount columns in the review."}
+            </p>
+            <div className={styles.fileActions}>
+              <button type="button" onClick={() => input.current?.click()}>Replace</button>
+              <button type="button" onClick={onRemove}>Remove</button>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.button key="empty" type="button" className={styles.drop} onClick={() => input.current?.click()}
+            initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+            <span className={styles.dropIcon}><UploadCloud size={22} aria-hidden /></span>
+            <strong>Drop a file or <u>browse</u></strong>
+            <span className={styles.formats} aria-label="PDF, CSV or Excel"><span>PDF</span><span>CSV</span><span>XLSX</span></span>
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
+
+/** A translucent sheet asking for the file's password. The password opens the file here and is never kept or sent. */
+function PasswordSheet({ locked, busy, onCancel, onSubmit }: { locked: Locked; busy: boolean; onCancel: () => void; onSubmit: (password: string) => void }) {
+  const reduce = useReducedMotion();
+  const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    if (!locked) { setPassword(""); setVisible(false); return; }
+    const frame = requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onCancel(); };
+    document.addEventListener("keydown", escape);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener("keydown", escape); };
+  }, [locked, onCancel]);
+  if (!mounted) return null;
+  return createPortal(
+    <AnimatePresence>
+      {locked ? (
+        <motion.div key="lock" className={styles.layer} initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+          <button type="button" className={styles.scrim} aria-label="Cancel" tabIndex={-1} onClick={onCancel} />
+          <motion.form role="dialog" aria-modal="true" aria-labelledby={titleId} className={styles.glass}
+            onSubmit={(event) => { event.preventDefault(); if (password) onSubmit(password); }}
+            initial={reduce ? false : { opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.22, ease: EASE }}>
+            <span className={styles.lock}><Lock size={24} aria-hidden /></span>
+            <h2 id={titleId}>This file is protected</h2>
+            <p>Enter the password to open <strong>{locked.file.name}</strong>.</p>
+            <div className={styles.passwordField} data-error={locked.incorrect || undefined} key={locked.attempt}>
+              <input ref={field} type={visible ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Password" aria-label="Password" aria-invalid={locked.incorrect || undefined} />
+              <button type="button" onClick={() => setVisible((value) => !value)} aria-label={visible ? "Hide password" : "Show password"}>{visible ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}</button>
+            </div>
+            {locked.incorrect ? <p className={styles.error} role="alert">That password didn’t open the file. Try again.</p> : null}
+            <div className={styles.glassActions}>
+              <button type="button" onClick={onCancel}>Cancel</button>
+              <button type="submit" disabled={!password || busy}>{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />Opening…</> : "Unlock file"}</button>
+            </div>
+            <p className={styles.fine}>Used only to open the file in this browser. Never sent or saved.</p>
+          </motion.form>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+/** Check and fix what was read before matching: name the columns, correct cells, remove or add rows. */
+function ReviewEditor({ provider, bank, onClose, onRun }: { provider: Slot; bank: Slot; onClose: () => void; onRun: (next: Record<Kind, Slot>) => void }) {
+  const reduce = useReducedMotion();
+  const [draft, setDraft] = useState<Record<Kind, Slot>>({ provider, bank });
+  const [tab, setTab] = useState<Kind>(() => (usableCount(provider) ? (usableCount(bank) ? "provider" : "bank") : "provider"));
+  const titleId = useId();
+  const slot = draft[tab];
+  const header = slot.table[0] ?? [];
+  const body = slot.table.slice(1);
+
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    document.addEventListener("keydown", escape);
+    const html = document.documentElement;
+    const previous = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", escape); html.style.overflow = previous; };
+  }, [onClose]);
+
+  const update = (next: Partial<Slot>) => setDraft((current) => ({ ...current, [tab]: { ...current[tab], ...next } }));
+  const roleOf = (index: number): Role | "" => (Object.keys(slot.columns) as Role[]).find((role) => slot.columns[role] === index) ?? "";
+  const setRole = (index: number, role: Role | "") => {
+    const columns = { ...slot.columns };
+    for (const key of Object.keys(columns) as Role[]) if (columns[key] === index) columns[key] = null;
+    if (role) columns[role] = index;
+    update({ columns });
+  };
+  const setCell = (row: number, column: number, value: string) => {
+    const table = slot.table.map((cells, index) => (index === row + 1 ? cells.map((cell, at) => (at === column ? value : cell)) : cells));
+    update({ table });
+  };
+  const removeRow = (row: number) => update({ table: slot.table.filter((_, index) => index !== row + 1) });
+  const addRow = () => update({ table: [...slot.table, header.map(() => "")] });
+
+  const counts = { provider: usableCount(draft.provider), bank: usableCount(draft.bank) };
+  const blocked = !counts.provider || !counts.bank;
+  const skipped = body.length - counts[tab];
+
+  return createPortal(
+    <motion.div className={styles.editorLayer} initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>
+      <button type="button" className={styles.scrim} aria-label="Close" tabIndex={-1} onClick={onClose} />
+      <motion.div role="dialog" aria-modal="true" aria-labelledby={titleId} className={styles.editor}
+        initial={reduce ? false : { opacity: 0, y: 18, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}>
+        <div className={styles.editorHead}>
+          <div className={styles.grow}>
+            <h2 id={titleId}>Review what was read</h2>
+            <p>Name the reference and amount columns, fix any cell, and remove rows that aren’t payments.</p>
+          </div>
+          <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Close"><X size={17} aria-hidden /></button>
+        </div>
+        <div className={styles.tabs} role="tablist" aria-label="File">
+          {(["provider", "bank"] as const).map((kind) => (
+            <button key={kind} type="button" role="tab" aria-selected={tab === kind} onClick={() => setTab(kind)}>
+              {kind === "provider" ? <FileText size={14} aria-hidden /> : <Landmark size={14} aria-hidden />}
+              {kind === "provider" ? "Provider payments" : "Bank statement"}<span>{counts[kind]}</span>
+            </button>
+          ))}
+        </div>
+        <div className={styles.grid}>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                {header.map((name, index) => (
+                  <th key={index}>
+                    <span className={styles.colName} title={name}>{name || `Column ${index + 1}`}</span>
+                    <select className={styles.role} value={roleOf(index)} data-set={roleOf(index) || undefined} aria-label={`Use column ${name || index + 1} as`} onChange={(event) => setRole(index, event.target.value as Role | "")}>
+                      <option value="">Not used</option>
+                      {ROLES.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+                    </select>
+                  </th>
+                ))}
+                <th aria-label="Row actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {body.map((cells, row) => {
+                const ok = usable(cells, slot.columns);
+                return (
+                  <tr key={row} data-skip={!ok || undefined}>
+                    <td>{row + 1}</td>
+                    {header.map((_, column) => (
+                      <td key={column}>
+                        <input className={styles.cell} value={cells[column] ?? ""} data-role={roleOf(column) || undefined} aria-label={`Row ${row + 1}, ${header[column] || `column ${column + 1}`}`} onChange={(event) => setCell(row, column, event.target.value)} />
+                      </td>
+                    ))}
+                    <td className={styles.rowTools}>
+                      {!ok ? <span className={styles.skip}>Skipped</span> : null}
+                      <button type="button" className={styles.trash} onClick={() => removeRow(row)} aria-label={`Remove row ${row + 1}`}><Trash2 size={15} aria-hidden /></button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className={styles.editorFoot}>
+          <button type="button" className={styles.secondary} onClick={addRow}><Plus size={15} aria-hidden />Add row</button>
+          <p className={styles.summary}><b>{counts[tab]}</b> ready{skipped ? <> · <em>{skipped} skipped</em> (no reference or amount)</> : null}</p>
+          <span className={styles.grow} />
+          <button type="button" className={`${styles.primary} press`} disabled={blocked} onClick={() => onRun(draft)}>
+            {blocked ? `Choose the columns in both files` : "Run the check"}{blocked ? null : <ArrowRight size={17} aria-hidden />}
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>,
+    document.body,
+  );
+}
+
+function usableCount(slot: Slot): number {
+  return slot.table.slice(1).filter((row) => usable(row, slot.columns)).length;
+}
 
 /** Where every row went: one ring, a slice per outcome, the matched share in the middle. */
 function AuditDonut({ counts, total, reduce, filter, onPick }: { counts: Record<AuditStatus, number>; total: number; reduce: boolean | null; filter: AuditStatus | "all"; onPick: (status: AuditStatus | "all") => void }) {
@@ -36,22 +451,22 @@ function AuditDonut({ counts, total, reduce, filter, onPick }: { counts: Record<
   });
   const percent = total ? Math.round((counts.matched / total) * 100) : 0;
   return (
-    <div className={styles.donutPanel}>
-      <div className={styles.donut} role="img" aria-label={`${counts.matched} of ${total} rows matched. ${slices.map((status) => `${STATUS_LABEL[status]} ${counts[status]}`).join(", ")}`}>
+    <div className={tools.donutPanel}>
+      <div className={tools.donut} role="img" aria-label={`${counts.matched} of ${total} rows matched. ${slices.map((status) => `${STATUS_LABEL[status]} ${counts[status]}`).join(", ")}`}>
         <svg viewBox="0 0 160 160" aria-hidden="true">
-          <circle cx="80" cy="80" r={radius} className={styles.donutTrack} />
+          <circle cx="80" cy="80" r={radius} className={tools.donutTrack} />
           {arcs.map(({ status, length, offset: start }, index) => (
-            <motion.circle key={status} cx="80" cy="80" r={radius} className={styles.donutArc} data-tone={TONE[status]} data-active={filter === status || undefined} data-dim={(filter !== "all" && filter !== status) || undefined}
+            <motion.circle key={status} cx="80" cy="80" r={radius} className={tools.donutArc} data-tone={TONE[status]} data-active={filter === status || undefined} data-dim={(filter !== "all" && filter !== status) || undefined}
               strokeDashoffset={-start}
               initial={reduce ? false : { strokeDasharray: `0 ${circumference}` }}
               animate={{ strokeDasharray: `${length} ${circumference - length}` }}
-              transition={{ duration: 0.7, delay: index * 0.08, ease: [0.23, 1, 0.32, 1] }}
+              transition={{ duration: 0.7, delay: index * 0.08, ease: EASE }}
               onClick={() => onPick(filter === status ? "all" : status)} />
           ))}
         </svg>
-        <div className={styles.donutCenter}><strong>{percent}<small>%</small></strong><span>{counts.matched} of {total} matched</span></div>
+        <div className={tools.donutCenter}><strong>{percent}<small>%</small></strong><span>{counts.matched} of {total} matched</span></div>
       </div>
-      <ul className={styles.donutLegend}>
+      <ul className={tools.donutLegend}>
         {slices.map((status) => (
           <li key={status}>
             <button type="button" data-tone={TONE[status]} aria-pressed={filter === status} onClick={() => onPick(filter === status ? "all" : status)}>
@@ -66,162 +481,57 @@ function AuditDonut({ counts, total, reduce, filter, onPick }: { counts: Record<
   );
 }
 
-function money(minor: number, currency: string | null) {
-  const value = Math.abs(minor) / 100;
-  const text = value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return currency === "INR" ? `₹${text}` : `${text}${currency ? ` ${currency}` : ""}`;
-}
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url; link.download = name; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/**
- * Match a provider's payout report to the bank statement, in this browser.
- * Nothing is uploaded: the files are read here and forgotten when you leave.
- */
-export function PaymentAudit() {
-  const reduce = useReducedMotion();
-  const [provider, setProvider] = useState<Slot | null>(null);
-  const [bank, setBank] = useState<Slot | null>(null);
-  const [filter, setFilter] = useState<AuditStatus | "all">("all");
-
-  const result = useMemo(() => {
-    if (!provider || !bank) return null;
-    const reported = readAuditRows(provider.table, provider.columns);
-    const credited = readAuditRows(bank.table, bank.columns);
-    const lines = auditPayments(reported.rows, credited.rows);
-    return { lines, summary: summarizeAudit(lines), skipped: reported.skipped + credited.skipped };
-  }, [provider, bank]);
-
-  const shown = result ? result.lines.filter((line) => filter === "all" || line.status === filter).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)) : [];
-  const total = result?.lines.length ?? 0;
-  const flagged = result ? total - result.summary.counts.matched : 0;
-
-  function useExample() {
-    const p = parseCsv(EXAMPLE_PROVIDER_CSV); const b = parseCsv(EXAMPLE_BANK_CSV);
-    setProvider({ name: "example-provider-report.csv", table: p, columns: detectAuditColumns(p[0]!, "provider"), example: true });
-    setBank({ name: "example-bank-statement.csv", table: b, columns: detectAuditColumns(b[0]!, "bank"), example: true });
-    setFilter("all");
-  }
-
+function Results({ result, audited, filter, setFilter, reduce, onEdit }: {
+  result: { lines: ReturnType<typeof auditPayments>; summary: ReturnType<typeof summarizeAudit>; skipped: number };
+  audited: Record<Kind, Slot>; filter: AuditStatus | "all"; setFilter: (status: AuditStatus | "all") => void; reduce: boolean | null; onEdit: () => void;
+}) {
+  const total = result.lines.length;
+  const flagged = total - result.summary.counts.matched;
+  const shown = result.lines.filter((line) => filter === "all" || line.status === filter).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
   return (
-    <div className={styles.tool}>
-      <div className={styles.slots}>
-        <FileSlot kind="provider" title="Provider report" hint="The payout export from Wise, Skydo, Xflow or your bank’s remittance desk." icon={<ReceiptText size={18} aria-hidden />} slot={provider} onChange={setProvider} />
-        <FileSlot kind="bank" title="Bank statement" hint="The credits as your bank shows them: CSV or Excel." icon={<Landmark size={18} aria-hidden />} slot={bank} onChange={setBank} />
-      </div>
-      <div className={styles.actions}>
-        <p className={styles.privacy}><Lock size={13} aria-hidden />Files stay in this browser. Nothing is uploaded or saved.</p>
+    <motion.section className={tools.results} aria-label="Audit results" initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }}>
+      <div className={styles.resultBar}>
+        {audited.provider.example ? <p className={tools.example}>Example files: fictional payments, for trying the audit.</p> : null}
         <span className={styles.grow} />
-        {provider || bank ? <button type="button" className={`${styles.ghost} press`} onClick={() => { setProvider(null); setBank(null); }}><RotateCcw size={14} aria-hidden />Start over</button> : null}
-        <button type="button" className={`${styles.ghost} press`} onClick={useExample}><Sparkles size={14} aria-hidden />Use example files</button>
+        <button type="button" className={styles.secondary} onClick={onEdit}><PencilLine size={14} aria-hidden />Edit data</button>
+        <button type="button" className={styles.secondary} onClick={() => { download("railor-payment-audit.csv", auditCsv(result.lines)); toast.success("Audit exported", "railor-payment-audit.csv"); }}><Download size={14} aria-hidden />Export CSV</button>
       </div>
-
-      {result ? (
-        <section className={styles.results} aria-label="Audit results">
-          {provider?.example ? <p className={styles.example}>Example files — fictional payments, for trying the audit.</p> : null}
-          <div className={styles.tiles}>
-            <div className={styles.tile} data-tone="good"><span>Matched</span><strong>{result.summary.counts.matched}<small> of {total}</small></strong></div>
-            {result.summary.totals.map((totalRow) => (
-              <div key={totalRow.currency} className={styles.tile} data-tone={totalRow.differenceMinor > 0 ? "bad" : "good"}>
-                <span>{totalRow.differenceMinor > 0 ? "Arrived short" : totalRow.differenceMinor < 0 ? "Arrived over" : "Difference"} · matched {totalRow.currency}</span>
-                <strong>{money(totalRow.differenceMinor, totalRow.currency)}<small> · {totalRow.bps ?? 0} bps</small></strong>
-              </div>
+      <div className={tools.tiles}>
+        <div className={tools.tile} data-tone="good"><span>Matched</span><strong>{result.summary.counts.matched}<small> of {total}</small></strong></div>
+        {result.summary.totals.map((totalRow) => (
+          <div key={totalRow.currency} className={tools.tile} data-tone={totalRow.differenceMinor > 0 ? "bad" : "good"}>
+            <span>{totalRow.differenceMinor > 0 ? "Arrived short" : totalRow.differenceMinor < 0 ? "Arrived over" : "Difference"} · {totalRow.currency}</span>
+            <strong>{money(totalRow.differenceMinor, totalRow.currency)}<small> · {totalRow.bps ?? 0} bps</small></strong>
+          </div>
+        ))}
+        <div className={tools.tile} data-tone={flagged ? "warn" : "good"}><span>Need a look</span><strong>{flagged}<small> {flagged === 1 ? "row" : "rows"}</small></strong></div>
+      </div>
+      <AuditDonut counts={result.summary.counts} total={total} reduce={reduce} filter={filter} onPick={setFilter} />
+      <div className={tools.filters} role="group" aria-label="Show">
+        <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All <span>{total}</span></button>
+        {ORDER.filter((status) => result.summary.counts[status]).map((status) => (
+          <button key={status} type="button" aria-pressed={filter === status} data-tone={TONE[status]} onClick={() => setFilter(status)}><i aria-hidden />{STATUS_LABEL[status]} <span>{result.summary.counts[status]}</span></button>
+        ))}
+      </div>
+      <div className={tools.tableWrap}>
+        <table className={tools.table}>
+          <thead><tr><th>Status</th><th>Reference</th><th className={tools.num}>Reported</th><th className={tools.num}>Credited</th><th className={tools.num}>Difference</th><th>Note</th></tr></thead>
+          <tbody>
+            {shown.map((line, index) => (
+              <tr key={`${line.status}:${line.reference}:${line.provider?.line ?? ""}:${line.bank?.line ?? ""}:${index}`}>
+                <td><span className={tools.status} data-tone={TONE[line.status]}>{STATUS_LABEL[line.status]}</span></td>
+                <td className={tools.ref}>{line.reference}</td>
+                <td className={tools.num}>{line.provider ? line.provider.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>
+                <td className={tools.num}>{line.bank ? line.bank.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>
+                <td className={tools.num} data-short={line.differenceMinor !== null && line.differenceMinor > 0 || undefined}>{line.differenceMinor === null ? "—" : line.differenceMinor === 0 ? "0" : <>{line.differenceMinor > 0 ? "−" : "+"}{money(line.differenceMinor, line.currency)}<small>{line.bps} bps</small></>}</td>
+                <td className={tools.note}>{line.note}</td>
+              </tr>
             ))}
-            <div className={styles.tile} data-tone={flagged ? "warn" : "good"}><span>Need a look</span><strong>{flagged}<small> {flagged === 1 ? "row" : "rows"}</small></strong></div>
-          </div>
-          <AuditDonut counts={result.summary.counts} total={total} reduce={reduce} filter={filter} onPick={setFilter} />
-          <div className={styles.filters} role="group" aria-label="Show">
-            <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All <span>{total}</span></button>
-            {ORDER.filter((status) => result.summary.counts[status]).map((status) => (
-              <button key={status} type="button" aria-pressed={filter === status} data-tone={TONE[status]} onClick={() => setFilter(status)}><i aria-hidden />{STATUS_LABEL[status]} <span>{result.summary.counts[status]}</span></button>
-            ))}
-            <span className={styles.grow} />
-            <button type="button" className={`${styles.exportButton} press`} onClick={() => { download("railor-payment-audit.csv", auditCsv(result.lines)); toast.success("Audit exported", "railor-payment-audit.csv"); }}><Download size={14} aria-hidden />Export CSV</button>
-          </div>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead><tr><th>Status</th><th>Reference</th><th className={styles.num}>Reported</th><th className={styles.num}>Credited</th><th className={styles.num}>Difference</th><th>Note</th></tr></thead>
-              <tbody>
-                {shown.map((line, index) => (
-                  <tr key={`${line.status}:${line.reference}:${line.provider?.line ?? ""}:${line.bank?.line ?? ""}:${index}`}>
-                    <td><span className={styles.status} data-tone={TONE[line.status]}>{STATUS_LABEL[line.status]}</span></td>
-                    <td className={styles.ref}>{line.reference}</td>
-                    <td className={styles.num}>{line.provider ? line.provider.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>
-                    <td className={styles.num}>{line.bank ? line.bank.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>
-                    <td className={styles.num} data-short={line.differenceMinor !== null && line.differenceMinor > 0 || undefined}>{line.differenceMinor === null ? "—" : line.differenceMinor === 0 ? "0" : <>{line.differenceMinor > 0 ? "−" : "+"}{money(line.differenceMinor, line.currency)}<small>{line.bps} bps</small></>}</td>
-                    <td className={styles.note}>{line.note}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {result.skipped ? <p className={styles.muted}>{result.skipped} rows had no reference or amount and were skipped.</p> : null}
-          <p className={styles.muted}>Difference = reported − credited, in basis points of the reported amount (100 bps = 1%). Rows more than 5% apart are flagged, not matched.</p>
-        </section>
-      ) : (
-        <div className={styles.emptyState}>
-          <FileSpreadsheet size={22} aria-hidden />
-          <p><strong>Add both files to start.</strong> Railor matches each payment by its reference, checks the amounts, and flags anything missing, duplicated or unclear.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function FileSlot({ kind, title, hint, icon, slot, onChange }: { kind: "provider" | "bank"; title: string; hint: string; icon: React.ReactNode; slot: Slot | null; onChange: (slot: Slot | null) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  async function choose(file: File | null | undefined) {
-    if (!file) return;
-    setBusy(true);
-    try {
-      const table = await readTable(file);
-      if (table.length < 2) throw new Error("This file has no rows under the header.");
-      onChange({ name: file.name, table, columns: detectAuditColumns(table[0]!, kind), example: false });
-    } catch (error) {
-      toast.error(`Couldn’t read ${file.name}`, (error as Error).message);
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-    }
-  }
-  const header = slot?.table[0] ?? [];
-  const missing = slot && (slot.columns.reference === null || slot.columns.amount === null);
-  return (
-    <div className={styles.slot} data-dragging={dragging || undefined} data-ready={slot ? true : undefined}
-      onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
-      onDrop={(event) => { event.preventDefault(); setDragging(false); void choose(event.dataTransfer.files[0]); }}>
-      <div className={styles.slotHead}><span className={styles.slotIcon}>{icon}</span><div><h2>{title}</h2><p>{hint}</p></div></div>
-      <input ref={input} type="file" className="sr-only" accept=".csv,.xlsx,text/csv" aria-label={`Choose the ${title.toLowerCase()} file`} onChange={(event) => void choose(event.target.files?.[0])} />
-      {slot ? (
-        <>
-          <div className={styles.fileRow}><FileSpreadsheet size={16} aria-hidden /><strong>{slot.name}</strong><small>{slot.table.length - 1} rows</small><button type="button" onClick={() => input.current?.click()}>Replace</button></div>
-          <div className={styles.mapping}>
-            {(["reference", "amount", "currency"] as const).map((field) => (
-              <label key={field}>
-                <span>{field === "reference" ? "Reference" : field === "amount" ? (kind === "provider" ? "Amount paid out" : "Amount credited") : "Currency"}</span>
-                <select value={slot.columns[field] ?? ""} onChange={(event) => onChange({ ...slot, columns: { ...slot.columns, [field]: event.target.value === "" ? null : Number(event.target.value) } })}>
-                  <option value="">{field === "currency" ? "Not in this file" : "Choose a column"}</option>
-                  {header.map((cell, index) => <option key={index} value={index}>{cell || `Column ${index + 1}`}</option>)}
-                </select>
-              </label>
-            ))}
-          </div>
-          {missing ? <p className={styles.warn}>Choose the reference and amount columns to match this file.</p> : null}
-        </>
-      ) : (
-        <button type="button" className={`${styles.drop} press`} disabled={busy} onClick={() => input.current?.click()}>
-          <UploadCloud size={20} aria-hidden />
-          <strong>{busy ? "Reading…" : "Drop a file or browse"}</strong>
-          <small>CSV or Excel (.xlsx), up to 5 MB</small>
-        </button>
-      )}
-    </div>
+          </tbody>
+        </table>
+      </div>
+      {result.skipped ? <p className={tools.muted}>{result.skipped} rows had no reference or amount and were skipped.</p> : null}
+      <p className={tools.muted}>Difference = reported − credited, in basis points of the reported amount (100 bps = 1%). Rows more than 5% apart are flagged, not matched.</p>
+    </motion.section>
   );
 }

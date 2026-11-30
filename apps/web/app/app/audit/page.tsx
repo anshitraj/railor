@@ -13,7 +13,7 @@ export default async function AuditPage() {
   if (!isCompanyWorkspace(session.organization.building)) return <div className="product-page"><CompanyGate feature="Payment audit" next="/app/audit" /></div>;
   return (
     <div className="product-page space-y-7">
-      <ProductHeader eyebrow="Company" title="Payment audit" description="Match your provider’s payout report to your bank statement. See what arrived short, what’s missing and what was paid twice — in currency and basis points." />
+      <ProductHeader eyebrow="Company" title="Payment audit" description="Match your provider’s payouts to what reached your bank." />
       <PaymentAudit />
     </div>
   );

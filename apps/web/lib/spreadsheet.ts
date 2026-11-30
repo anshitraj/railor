@@ -130,7 +130,15 @@ export async function parseXlsx(buffer: ArrayBuffer): Promise<Table> {
 export async function readTable(file: File): Promise<Table> {
   if (file.size > MAX_FILE_BYTES) throw new Error("Files up to 5 MB. Split larger exports into months.");
   const name = file.name.toLowerCase();
-  if (name.endsWith(".xlsx")) return parseXlsx(await file.arrayBuffer());
+  if (name.endsWith(".xlsx")) {
+    const buffer = await file.arrayBuffer();
+    // A password-protected workbook is an encrypted container (D0 CF 11 E0), not a zip.
+    const head = new Uint8Array(buffer.slice(0, 4));
+    if (head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0) {
+      throw new Error("This Excel file is password-protected. Open it in Excel, remove the password (File → Info → Protect Workbook), save, and add it again. A PDF or CSV export works too.");
+    }
+    return parseXlsx(buffer);
+  }
   if (name.endsWith(".xls")) throw new Error("Old .xls files aren’t supported. Save as .xlsx or CSV.");
   return parseCsv(await file.text());
 }
