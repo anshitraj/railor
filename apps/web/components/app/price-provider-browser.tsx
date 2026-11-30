@@ -299,9 +299,8 @@ export function PriceProviderBrowser(props: Props) {
                       <span className={styles.cardTermLine}>
                         {unquotedFxSpread ? (
                           <>
-                            <strong data-fee="low">{feeMoney(0, from)}</strong>
-                            <span className={styles.feeBps} data-fee="low" title="0 upfront transfer fee; FX spread quoted by provider">bps = 0</span>
-                            <span className={styles.metricLabel}>+ FX spread</span>
+                            <strong>Custom FX spread</strong>
+                            <span className={styles.fxSpreadPill} title="Provider charges $0 upfront wire/transfer fee and earns its fee in an unquoted FX spread">{feeMoney(0, from)} transfer fee</span>
                           </>
                         ) : fee && quote?.feeAmount != null ? (
                           <>
@@ -344,8 +343,8 @@ export function PriceProviderBrowser(props: Props) {
                     </span>
                   ) : <span className={styles.cardTerms} />}
                   <span className={styles.cardPayout}>
-                    {quote?.recipientAmount != null && <span className={styles.payoutLabel}>Recipient gets</span>}
-                    <strong className={styles.cardAmount} data-move={quote ? flashes[key] : undefined}>{quote?.recipientAmount != null ? <><RollingPrice key={to} value={quote.recipientAmount} /><small> {to}</small></> : "No payout quote"}</strong>
+                    {quote?.recipientAmount != null && <span className={styles.payoutLabel}>{unquotedFxSpread ? "Mid-market ref." : "Recipient gets"}</span>}
+                    <strong className={styles.cardAmount} data-move={quote ? flashes[key] : undefined} data-reference={unquotedFxSpread || undefined}>{quote?.recipientAmount != null ? <><RollingPrice key={to} value={quote.recipientAmount} /><small> {to}</small></> : "No payout quote"}</strong>
                     {deliveryText && (
                       <span className={styles.cardDelivery}>
                         <Clock3 size={11.5} aria-hidden />
@@ -360,7 +359,7 @@ export function PriceProviderBrowser(props: Props) {
                     {quote && <><span className={styles.metaDot} aria-hidden>·</span><span className={styles.rowCollected}>{priceCollectedLabel(quote)}</span></>}
                   </span>
                   {unquotedFxSpread && status
-                    ? <span className={styles.statusChip} data-status="confirm" title={status.reason}>{feeMoney(0, from)} transfer fee + FX spread</span>
+                    ? <span className={styles.statusChip} data-status="confirm" title={status.reason}>FX spread quoted by provider</span>
                     : feeChip && status && fee && quote?.feeAmount != null
                       ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)})</span>
                       : quote?.feeAmount != null && quote.feeCurrency
@@ -668,8 +667,10 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
                 <h3><span data-tone="accent"><Wallet size={16} aria-hidden /></span>Fee calculation</h3>
                 <QuoteFacts items={[
                   ["You send", <><RollingNumber value={amount} /> {from}</>],
-                  ["Known provider fee", unquotedFx ? <><RollingNumber value={0} /> {row.feeCurrency ?? from} + FX spread</> : row.feeAmount !== null ? <><RollingNumber value={row.feeAmount} /> {row.feeCurrency ?? ""}</> : (row.feeBreakdown ?? "Confirm at checkout")],
-                  ...(sendFee ? [["Fee as share of amount", <span key="share" className={styles.feeShare} data-fee={sendFee.level}>{unquotedFx ? "0 bps upfront (FX spread quoted by provider)" : `${sendFee.bps} bps (${feePercent(sendFee.share)})`}</span>] as [string, ReactNode]] : []),
+                  ["Known provider fee", unquotedFx ? <><RollingNumber value={0} /> {row.feeCurrency ?? from} upfront · custom FX spread</> : row.feeAmount !== null ? <><RollingNumber value={row.feeAmount} /> {row.feeCurrency ?? ""}</> : (row.feeBreakdown ?? "Confirm at checkout")],
+                  ...(unquotedFx
+                    ? [["FX spread", "Quoted by provider (not published)"] as [string, ReactNode]]
+                    : sendFee ? [["Fee as share of amount", <span key="share" className={styles.feeShare} data-fee={sendFee.level}>{`${sendFee.bps} bps (${feePercent(sendFee.share)})`}</span>] as [string, ReactNode]] : []),
                   ["Exchange rate used", row.rate === null ? "Not supplied" : <>1 {from} = <RollingRate value={row.rate} /> {to}</>],
                   [receiveLabel, row.recipientAmount === null ? "Unavailable" : <><RollingNumber value={row.recipientAmount} /> {to}</>],
                 ]} />

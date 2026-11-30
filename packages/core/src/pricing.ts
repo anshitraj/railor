@@ -878,15 +878,25 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "sokin", product: "Sokin · global business FX", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
-    name: "Sokin", sourceUrl: "https://sokin.com/business", observedAt: "2026-11-29",
+    name: "Sokin", sourceUrl: "https://sokin.com/pricing", observedAt: "2026-11-30",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "SGD", "AED"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
       && input.context && input.context.profile !== "personal" && input.context.direction === "send"
       ? null : "Sokin covers global business multi-currency accounts and international transfers.",
-    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 per-transfer fee on subscription plan (live FX spread/tier applies)"] }),
+    fee: input => {
+      const majors = new Set(["USD", "GBP", "EUR", "CAD", "AUD", "SGD", "CHF", "JPY", "NZD"]);
+      const fxPct = majors.has(input.sourceCurrency) && majors.has(input.destinationCurrency) ? 0.003 : 0.008;
+      const railMap: Record<string, number> = { GBP: 1, EUR: 1, CAD: 2, AUD: 2, USD: 5, SGD: 5, AED: 20 };
+      const rail = railMap[input.sourceCurrency] ?? 5;
+      return {
+        amount: round(input.amount * fxPct + rail),
+        currency: input.sourceCurrency,
+        parts: [`From ${(fxPct * 100).toFixed(1)}% FX markup + ${input.sourceCurrency} ${rail} local rail fee (0 monthly fee)`],
+      };
+    },
     partial: true,
-    missing: ["Sokin's subscription tier fee and live FX rate."],
-    notes: ["Sokin offers multi-currency business accounts and global transfers across 100+ markets on fixed-fee plans. Confirm account tier and live FX rate in Sokin."],
+    missing: ["Sokin's live quote for exotic/SWIFT corridors."],
+    notes: ["Sokin publishes 0 monthly fee, local rail fees from GBP 1 / EUR 1 / USD 5 and tiered FX markups from 0.30% (major pairs) / 0.80% (minor pairs). Illustrated at Railor's reference rate."],
   },
   {
     slug: "currenxie", product: "Currenxie · global business FX", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
@@ -1028,13 +1038,20 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["PandaRemit publishes low flat per-transfer fees across 40+ Asia-Pacific, Africa, Europe and Americas destinations. Illustrated at Railor's reference rate before PandaRemit's live FX spread."],
   },
   {
-    slug: "afriex", product: "Afriex · zero-fee transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
-    name: "Afriex", sourceUrl: "https://www.afriex.com/", observedAt: "2026-11-29",
+    slug: "afriex", product: "Afriex · Africa & global transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Afriex", sourceUrl: "https://www.afriex.com/", observedAt: "2026-11-30",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD"].includes(input.sourceCurrency)
       && ["NGN", "KES", "GHS", "UGX", "XAF", "XOF", "ZAR", "EGP", "PKR", "INR", "BDT", "PHP", "MXN", "BRL"].includes(input.destinationCurrency)
       && input.context?.direction === "send" && input.context.profile === "personal"
       ? null : "Afriex covers personal sends from the US, UK, Canada and Europe to Africa, South Asia and LatAm.",
-    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: [`${input.sourceCurrency} 0 transfer fee (FX spread additional)`] }),
+    fee: input => {
+      const flat = input.sourceCurrency === "GBP" || input.sourceCurrency === "EUR" ? 1 : 0;
+      return {
+        amount: flat,
+        currency: input.sourceCurrency,
+        parts: [flat > 0 ? `${input.sourceCurrency} 1.00 UK/EU flat transfer fee (FX spread additional)` : `${input.sourceCurrency} 0 bank transfer fee (FX spread additional)`],
+      };
+    },
     partial: true,
     missing: ["Afriex's live in-app exchange rate spread."],
     notes: ["Afriex publishes zero transfer fees on supported corridors to Nigeria, Kenya, Ghana, Pakistan, India, Philippines and more, with its margin in the exchange rate. Illustrated at Railor's reference rate."],
@@ -2191,13 +2208,13 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "wallbit", product: "Wallbit · LatAm USD checking & conversion", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
-    name: "Wallbit", sourceUrl: "https://www.wallbit.io/", observedAt: "2026-11-29",
+    name: "Wallbit", sourceUrl: "https://www.wallbit.io/", observedAt: "2026-11-30",
     appliesTo: input => (input.sourceCurrency === "USD" && ["ARS", "BRL", "COP", "MXN", "PEN", "CLP"].includes(input.destinationCurrency) && input.context?.direction === "receive")
       || (["ARS", "COP", "BRL", "MXN"].includes(input.sourceCurrency) && input.destinationCurrency === "USD" && input.context?.direction === "send")
       ? null : "Wallbit covers Latin American remote workers converting between USD and local currency.",
-    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 incoming ACH fee (local payout FX spread applies)"] }),
+    fee: input => ({ amount: round(Math.max(5, input.amount * 0.01)), currency: input.sourceCurrency, parts: ["1.00% outgoing transfer fee (min USD 5 ACH / USD 10 SEPA; FX spread additional)"] }),
     partial: true,
-    missing: ["Wallbit's live local conversion FX rate and payout fee."],
+    missing: ["Wallbit's live local conversion FX rate and destination payout rail charge."],
     notes: ["Wallbit provides US checking accounts and local withdrawals across Argentina, Brazil, Colombia, Mexico, Peru and Chile. Illustrated at Railor's reference rate."],
   },
   {
@@ -2293,13 +2310,13 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "grabrfi", product: "GrabrFi · LatAm USD checking account", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
-    name: "GrabrFi", sourceUrl: "https://www.grabrfi.com/", observedAt: "2026-11-29",
+    name: "GrabrFi", sourceUrl: "https://www.grabrfi.com/", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "USD" && ["ARS", "BRL", "COP", "MXN", "PEN"].includes(input.destinationCurrency)
       && input.context?.direction === "receive"
       ? null : "GrabrFi covers Latin American users receiving USD via US bank accounts.",
-    fee: () => ({ amount: 0, currency: "USD", parts: ["USD 0 incoming US ACH fee (local withdrawal fee/FX spread applies)"] }),
+    fee: () => ({ amount: 2, currency: "USD", parts: ["From USD 2 local currency bank withdrawal fee (US wire 0.50% min USD 15; FX spread additional)"] }),
     partial: true,
-    missing: ["GrabrFi's live local currency withdrawal rate and fee."],
+    missing: ["GrabrFi's live local currency withdrawal rate and corridor fee tier."],
     notes: ["GrabrFi provides US dollar accounts for residents of Argentina, Brazil, Colombia, Mexico and Peru. Illustrated at Railor's reference rate."],
   },
   {
@@ -2340,14 +2357,14 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "hubpay", product: "Hubpay · UAE ADGM remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
-    name: "Hubpay", sourceUrl: "https://www.hubpay.ae/", observedAt: "2026-11-29",
+    name: "Hubpay", sourceUrl: "https://www.hubpay.ae/", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "AED" && ["INR", "PKR", "PHP", "GBP", "EUR", "USD", "EGP", "BDT", "LKR", "NPR"].includes(input.destinationCurrency)
       && input.context?.country === "AE" && input.context.direction === "send"
       ? null : "Hubpay (ADGM-regulated) covers UAE AED transfers to South Asia, Philippines, UK, Europe and US.",
-    fee: () => ({ amount: 0, currency: "AED", parts: ["AED 0 upfront app transfer fee (FX spread additional)"] }),
+    fee: () => ({ amount: 27.3, currency: "AED", parts: ["From AED 26 + 5% VAT flat international transfer fee (Starter plan; FX spread additional)"] }),
     partial: true,
     missing: ["Hubpay's live AED exchange rate spread."],
-    notes: ["Hubpay (regulated by FSRA in Abu Dhabi Global Market) offers personal and business AED remittances with zero transfer fees. Illustrated at Railor's reference rate."],
+    notes: ["Hubpay (regulated by FSRA in Abu Dhabi Global Market) sends personal and business AED remittances from ~AED 26 + 5% VAT per transfer plus FX spread. Illustrated at Railor's reference rate."],
   },
   {
     slug: "cenoa", product: "Cenoa · Turkey & emerging markets USD transfer", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
@@ -2406,14 +2423,14 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "sling-money", product: "Sling Money · instant global transfer", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
-    name: "Sling Money", sourceUrl: "https://sling.money/", observedAt: "2026-11-29",
+    name: "Sling Money", sourceUrl: "https://sling.money/", observedAt: "2026-11-30",
     appliesTo: input => ["USD", "GBP", "EUR", "BRL", "MXN", "NGN", "KES", "GHS", "ZAR", "ARS", "COP", "PEN", "CLP", "IDR", "PHP"].includes(input.sourceCurrency)
       && ["USD", "GBP", "EUR", "BRL", "MXN", "NGN", "KES", "GHS", "ZAR", "ARS", "COP", "PEN", "CLP", "IDR", "PHP"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency && input.context?.profile === "personal"
       ? null : "Sling Money covers instant personal transfers across 70+ countries in the US, Europe, UK, LatAm, Africa and Asia.",
-    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 Sling P2P transfer fee (local withdrawal/funding fee & live rate apply)"] }),
+    fee: input => ({ amount: round(input.amount * 0.001), currency: input.sourceCurrency, parts: ["0.10% virtual-account deposit fee (0% P2P; mobile-money rails up to 4%)"] }),
     partial: true,
-    missing: ["Sling Money's live local rail funding/withdrawal fee and conversion spread."],
+    missing: ["Sling Money's live mobile-money withdrawal rail fee and FX conversion spread."],
     notes: ["Sling Money settles instant global transfers across 70+ countries via regulated local on/off-ramps (ACH, SEPA, FPS, PIX, SPEI, mobile money). Illustrated at Railor's reference rate."],
   },
   {
@@ -3161,9 +3178,9 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => input.destinationCurrency === "DOP"
       && ["USD", "EUR", "GBP", "CAD"].includes(input.sourceCurrency)
       ? null : "Caribe Express covers inbound remittances paid across the Dominican Republic (DOP).",
-    fee: () => ({ amount: 0, currency: "USD", parts: ["0 DOP recipient collection fee; sender partner fee & DOP FX rate apply"] }),
+    fee: input => ({ amount: round(input.amount * 0.06), currency: input.sourceCurrency, parts: ["Published 6.00% international remittance commission (DOP FX rate additional)"] }),
     partial: true,
-    missing: ["Sender partner transfer tariff and Dominican Peso payout FX spread."],
+    missing: ["Caribe Express's live DOP exchange-rate spread."],
     notes: ["Caribe Express operates 200+ branches and home delivery across the Dominican Republic for international DOP/USD payouts. Illustrated at Railor's reference rate."],
   },
   {
