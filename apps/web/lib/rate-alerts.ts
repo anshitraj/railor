@@ -105,7 +105,7 @@ export interface AlertSettings {
   targetRate: number | null;
 }
 
-export async function setRateAlert(workspace: Workspace, savedSearchId: string, choice: AlertFrequency | AlertSettings): Promise<{ ok: true; alert: RateAlertSummary; best: BestPrice } | { ok: false; error: string; limit?: true }> {
+export async function setRateAlert(workspace: Workspace, savedSearchId: string, choice: AlertFrequency | AlertSettings): Promise<{ ok: true; alert: RateAlertSummary; best: BestPrice | null } | { ok: false; error: string; limit?: true }> {
   const settings: AlertSettings = typeof choice === "string" ? { frequency: choice, targetRate: null } : choice;
   const { frequency, targetRate } = settings;
   if (frequency !== null && !ALERT_FREQUENCIES.includes(frequency)) return { ok: false, error: "Choose daily, weekly or smart updates." };
@@ -127,18 +127,20 @@ export async function setRateAlert(workspace: Workspace, savedSearchId: string, 
   try { rows = (await runPriceCheck(workspace.organizationId, input)).rows; }
   catch { return { ok: false, error: "Prices are unavailable right now. Try again in a moment." }; }
   const best = completePrices(rows, pair.provider?.slug)[0];
-  if (!best) return { ok: false, error: pair.provider ? `${pair.provider.name} has no complete price for this transfer yet, so there’s nothing to measure from.` : "No provider has a complete price for this transfer yet, so there’s nothing to measure from." };
+  // Updates by email need no price to start: the first one goes out once a complete price exists.
+  // Only a rate target needs a price to measure against.
+  if (!best && targetRate !== null) return { ok: false, error: pair.provider ? `${pair.provider.name} has no complete price for this transfer yet, so a rate alert has nothing to measure from. Turn on updates now and set a rate once a price appears.` : "No provider has a complete price for this transfer yet, so a rate alert has nothing to measure from. Turn on updates now and set a rate once a price appears." };
   // A target the best price already beats would only email once, tomorrow, about something the person can see now.
-  if (targetRate !== null && best.amount / input.amount >= targetRate) {
+  if (best && targetRate !== null && best.amount / input.amount >= targetRate) {
     return { ok: false, error: `The best rate right now is already ${formatRate(best.amount / input.amount)}. Pick a higher rate to be told when it arrives.` };
   }
   const now = new Date();
   const values = {
     input: input as unknown as Record<string, unknown>, frequency: formatAlertMode(frequency ?? "none", targetRate !== null),
     // With a rate target this is the amount that must arrive; without one it keeps the baseline so the row stays valid.
-    targetAmount: targetRate !== null ? Math.round(targetRate * input.amount * 1e4) / 1e4 : best.amount, baselineAmount: best.amount, active: true,
-    lastCheckedAt: now, lastBestAmount: best.amount, lastBestProvider: best.providerName, lastMet: false, updatedAt: now,
-    lastDigestAt: now, lastDigestAmount: best.amount,
+    targetAmount: targetRate !== null ? Math.round(targetRate * input.amount * 1e4) / 1e4 : best?.amount ?? input.amount, baselineAmount: best?.amount ?? null, active: true,
+    lastCheckedAt: now, lastBestAmount: best?.amount ?? null, lastBestProvider: best?.providerName ?? null, lastMet: false, updatedAt: now,
+    lastDigestAt: now, lastDigestAmount: best?.amount ?? null,
   };
   const row = await withOrgLock(workspace.organizationId, async (tx, locked) => {
     if (await otherActiveAlerts(tx, workspace.organizationId, savedSearchId) >= locked.limits.rateAlerts) return null;
@@ -149,7 +151,7 @@ export async function setRateAlert(workspace: Workspace, savedSearchId: string, 
     return inserted ?? null;
   });
   if (!row) return { ok: false, error: alertLimitMessage(entitlement.plan, entitlement.limits.rateAlerts), limit: true };
-  return { ok: true, alert: summary(row, input.destinationCurrency), best };
+  return { ok: true, alert: summary(row, input.destinationCurrency), best: best ?? null };
 }
 
 export async function removeRateAlert(organizationId: string, userId: string, savedSearchId: string) {

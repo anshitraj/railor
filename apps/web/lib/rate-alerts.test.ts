@@ -87,13 +87,20 @@ describe("turning updates on", () => {
     expect(await alerts.setRateAlert(pro.workspace, pro.savedId, "daily")).toMatchObject({ ok: true, alert: { frequency: "daily" } });
   });
 
-  it("refuses an unknown choice, an unsaved pair, and a pair with no complete price", async () => {
+  it("refuses an unknown choice and an unsaved pair, and refuses a rate target with no complete price", async () => {
     const { workspace, savedId } = await savedPair();
     state.rows = [row("infinity", 93_000)];
     expect(await alerts.setRateAlert(workspace, savedId, "hourly" as never)).toMatchObject({ ok: false, error: expect.stringContaining("daily, weekly or smart") });
     expect(await alerts.setRateAlert(workspace, randomUUID(), "weekly")).toMatchObject({ ok: false, error: expect.stringContaining("Save this transfer first") });
     state.rows = [row("infinity", 93_000, { basis: "market_estimate" })];
-    expect(await alerts.setRateAlert(workspace, savedId, "weekly")).toMatchObject({ ok: false, error: expect.stringContaining("nothing to measure from") });
+    expect(await alerts.setRateAlert(workspace, savedId, { frequency: "weekly", targetRate: 95 })).toMatchObject({ ok: false, error: expect.stringContaining("nothing to measure from") });
+  });
+
+  it("turns on a weekly digest even when no provider has a complete price yet", async () => {
+    const { workspace, savedId } = await savedPair();
+    state.rows = [row("infinity", 93_000, { basis: "market_estimate" })];
+    const result = await alerts.setRateAlert(workspace, savedId, "weekly");
+    expect(result).toMatchObject({ ok: true, best: null, alert: { frequency: "weekly" } });
   });
 
   it("keeps the unsubscribe token when the frequency is changed, and removes the alert on request", async () => {
