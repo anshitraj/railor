@@ -4,7 +4,6 @@ import { getSession } from "../../../../lib/auth";
 import { InvoiceError } from "../../../../lib/freelancer";
 import { limitedBody } from "../../../../lib/freelancer-http";
 import { consumeLimit } from "../../../../lib/rate-limit";
-import { isCompanyWorkspace } from "../../../../lib/workspace-profile";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +24,6 @@ export async function POST(request: Request) {
     if (origin && origin !== new URL(request.url).origin) throw new InvoiceError("Open payroll pricing from Railor.", 403);
     const session = await getSession();
     if (!session?.organization) throw new InvoiceError("Sign in to a workspace first.", 401);
-    if (!isCompanyWorkspace(session.organization.building)) throw new InvoiceError("Payslip import is part of the company workspace. Switch your workspace to Company to use it.", 403);
     if (!["owner", "admin", "member"].includes(session.role ?? "")) throw new InvoiceError("Your workspace role can price payroll but can’t upload documents.", 403);
     if (session.user.email === "demo@railor.dev") throw new InvoiceError("The public demo is shared. Create your own workspace before importing payslips.", 403);
     const body = await limitedBody(request, MAX_INVOICE_BYTES + 65_536);

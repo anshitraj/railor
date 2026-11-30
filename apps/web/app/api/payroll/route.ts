@@ -7,7 +7,6 @@ import { priceView } from "../../../lib/price-view";
 import { benchmarkCost } from "../../../lib/price-cost";
 import { pricingSourceLabel } from "../../../lib/price-display";
 import { consumeLimit } from "../../../lib/rate-limit";
-import { isCompanyWorkspace } from "../../../lib/workspace-profile";
 import { midMarketSend, netPayGap, PAYROLL_MAX_ROWS, payrollFigure, sendToLand, type PayrollQuote } from "../../../lib/payroll";
 
 export const runtime = "nodejs";
@@ -50,7 +49,6 @@ export async function POST(request: Request) {
   const session = await getSession();
   if (!session?.organization) return error("Sign in to a workspace first.", 401);
   const org = session.organization;
-  if (!isCompanyWorkspace(org.building)) return error("Payroll pricing is part of the company workspace. Switch your workspace to Company to use it.", 403);
   const text = await request.text();
   if (text.length > 20_000) return error("Send up to 50 payouts at a time.", 413);
   let body: z.infer<typeof Body>;

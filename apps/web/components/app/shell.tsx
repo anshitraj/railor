@@ -73,6 +73,7 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
   { title: "Transfer", icon: ArrowLeftRight, items: [
     { href: "/app/prices", label: "Compare & send", icon: ArrowLeftRight },
     { href: "/app/freelancer", label: "Receive money", icon: FileText, stage: "beta" },
+    { href: "/app/payroll", label: "Payroll pricing", icon: Users },
   ] },
   { title: "Routes", icon: Route, items: [
     { href: "/app/search", label: "Find a route", icon: ScanSearch },
@@ -81,7 +82,6 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
   ] },
   { title: "Company", icon: Building2, items: [
     { href: "/app/audit", label: "Payment audit", icon: FileSearch },
-    { href: "/app/payroll", label: "Payroll pricing", icon: Users },
     { href: "/app/policies", label: "Company rules", icon: ListChecks },
     { href: "/app/approvals", label: "Needs review", icon: BadgeCheck },
     { href: "/app/decisions", label: "Check history", icon: Scale },
@@ -106,6 +106,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app", label: "Home", icon: LayoutDashboard },
     { href: "/app/prices", label: "Convert currencies", icon: ArrowLeftRight },
     { href: "/app/freelancer", label: "Receive money", icon: FileText },
+    { href: "/app/payroll", label: "Payroll pricing", icon: Users },
     { href: "/app/search", label: "Find my route", icon: Route },
     { href: "/app/compare", label: "Compare providers", icon: GitCompare },
     { href: "/app/saved", label: "Saved routes", icon: Bookmark },

@@ -28,12 +28,10 @@ describe("payslip import consent, privacy and limits", () => {
     expect(mocks.extract).not.toHaveBeenCalled();
   });
 
-  it("blocks the shared demo, viewers and workspaces without company tools", async () => {
+  it("blocks the shared demo and viewers, but not individual workspaces", async () => {
     mocks.session.mockResolvedValueOnce({ ...member, user: { id: "DEMO", email: "demo@railor.dev" }, role: "owner" });
     expect((await POST(upload())).status).toBe(403);
     mocks.session.mockResolvedValueOnce({ ...member, role: "viewer" });
-    expect((await POST(upload())).status).toBe(403);
-    mocks.session.mockResolvedValueOnce({ ...member, organization: { id: "ORG", building: "freelancer" } });
     expect((await POST(upload())).status).toBe(403);
     mocks.session.mockResolvedValueOnce(null);
     expect((await POST(upload())).status).toBe(401);

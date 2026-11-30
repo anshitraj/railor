@@ -1,9 +1,9 @@
 /**
- * Company tools — rules, rule checks, team reviews, payment audit and payroll
- * pricing — are on for company workspaces only. Personal and freelancer
+ * Company tools — rules, rule checks, team reviews and payment audit
+ * — are on for company workspaces only. Personal and freelancer
  * workspaces get everything else.
  */
-export const COMPANY_PATHS = ["/app/policies", "/app/decisions", "/app/approvals", "/app/audit", "/app/payroll"];
+export const COMPANY_PATHS = ["/app/policies", "/app/decisions", "/app/approvals", "/app/audit"];
 
 const INDIVIDUAL = new Set(["personal", "freelancer", "freelancer_business"]);
 

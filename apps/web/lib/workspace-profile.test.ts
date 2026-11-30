@@ -10,7 +10,7 @@ describe("company workspace gate", () => {
   it("recognises company tool paths, including sub-pages and query strings", () => {
     expect(isCompanyPath("/app/audit")).toBe(true);
     expect(isCompanyPath("/app/decisions/123?x=1")).toBe(true);
-    expect(isCompanyPath("/app/payroll#top")).toBe(true);
+    expect(isCompanyPath("/app/payroll#top")).toBe(false);
     expect(isCompanyPath("/app/prices")).toBe(false);
     expect(isCompanyPath("/app/policiesx")).toBe(false);
   });
