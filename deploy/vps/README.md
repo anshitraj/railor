@@ -24,6 +24,22 @@ on Vercel.
    `CRON_SECRET`, and SMTP (`RESEND_API_KEY` or `SMTP_URL`, plus `AUTH_FROM`) for
    the digest email. Then deploy.
 
+## Setting the secret without typing it into a file
+
+`set-secret.sh` stores `CRON_SECRET` from a hidden prompt, turns the timer on and
+runs one scan, so the secret never touches a command line or shell history:
+
+```sh
+sudo install -m 755 set-secret.sh /opt/railor/set-secret.sh
+sudo /opt/railor/set-secret.sh
+```
+
+On Google Cloud with OS Login and IAP, open the session first:
+
+```sh
+gcloud compute ssh <vm-name> --zone <zone> --tunnel-through-iap
+```
+
 ## Install (systemd)
 
 ```sh
