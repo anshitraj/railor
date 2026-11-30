@@ -3,6 +3,7 @@ import type { PriceCheckInput, PriceCheckResult } from "@railor/core";
 import type { MailMessage } from "./mail";
 import { renderRateChart } from "./emails/rate-chart";
 import { createRateUpdateEmail } from "./emails/rate-update";
+import { createSubscribedEmail, type SubscribedEmailInput } from "./emails/rate-subscribed";
 import { goHref } from "./provider-go";
 import type { AlertFrequency, Plan } from "./plans";
 import { completePrices, type DigestReason } from "./rate-alert-rules";
@@ -58,4 +59,9 @@ export async function composeRateUpdate(input: ComposeInput): Promise<MailMessag
     chart: await thirtyDayChart(from, to), previousAmount: input.previousAmount, plan: input.plan,
     compareUrl: input.compareUrl, manageUrl: input.manageUrl, unsubscribeUrl: input.unsubscribeUrl, plansUrl: `${input.origin}/pricing`,
   });
+}
+
+/** The "You're subscribed" confirmation, with today's price and the 30-day chart when they can be had. */
+export async function composeSubscribedEmail(input: Omit<SubscribedEmailInput, "chart">): Promise<MailMessage> {
+  return createSubscribedEmail({ ...input, chart: await thirtyDayChart(input.from, input.toCurrency) });
 }

@@ -6,7 +6,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { PriceRow } from "@railor/core";
 
-const state = vi.hoisted(() => ({ db: null as any, rows: [] as PriceRow[], fail: false, sent: [] as any[], mailOk: true, limits: new Map<string, number>() }));
+const state = vi.hoisted(() => ({ db: null as any, rows: [] as PriceRow[], fail: false, sent: [] as any[], confirmations: [] as any[], mailOk: true, limits: new Map<string, number>() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@railor/database", async (original) => ({ ...await original<typeof import("@railor/database")>(), getDb: async () => state.db }));
 vi.mock("./pricing", () => ({
@@ -15,7 +15,7 @@ vi.mock("./pricing", () => ({
 }));
 vi.mock("./mail", () => ({
   smtpConfigured: () => true,
-  sendMail: vi.fn(async (message: unknown) => { state.sent.push(message); return state.mailOk ? { sent: true } : { sent: false, error: "send_failed" }; }),
+  sendMail: vi.fn(async (message: { subject: string }) => { if (message.subject.startsWith("You’re subscribed")) { state.confirmations.push(message); return { sent: true }; } state.sent.push(message); return state.mailOk ? { sent: true } : { sent: false, error: "send_failed" }; }),
 }));
 vi.mock("./security", () => ({ appOrigin: () => "https://www.railor.xyz" }));
 // The real limiter opens its own database; a counter is enough to check that a limit is enforced.
@@ -55,7 +55,7 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => { await client.close(); });
 beforeEach(async () => {
-  state.rows = []; state.fail = false; state.sent = []; state.mailOk = true;
+  state.rows = []; state.fail = false; state.sent = []; state.confirmations = []; state.mailOk = true;
   // Each test checks only its own alerts.
   await state.db.update(database.rateAlerts).set({ active: false });
 });
@@ -94,6 +94,17 @@ describe("turning updates on", () => {
     expect(await alerts.setRateAlert(workspace, randomUUID(), "weekly")).toMatchObject({ ok: false, error: expect.stringContaining("Save this transfer first") });
     state.rows = [row("infinity", 93_000, { basis: "market_estimate" })];
     expect(await alerts.setRateAlert(workspace, savedId, { frequency: "weekly", targetRate: 95 })).toMatchObject({ ok: false, error: expect.stringContaining("nothing to measure from") });
+  });
+
+  it("sends a confirmation email when updates are turned on, and never blocks turning them on if it fails", async () => {
+    const { workspace, savedId } = await savedPair();
+    state.rows = [row("infinity", 93_800)];
+    expect(await alerts.setRateAlert(workspace, savedId, "weekly")).toMatchObject({ ok: true });
+    expect(state.confirmations).toHaveLength(1);
+    expect(state.confirmations[0]).toMatchObject({ subject: expect.stringContaining("weekly USD → INR rate updates") });
+    expect(state.confirmations[0].html).toContain("93,800.00");
+    expect(state.confirmations[0].text).toContain("Unsubscribe: https://www.railor.xyz/api/alerts/unsubscribe?token=");
+    expect(state.sent).toHaveLength(0);
   });
 
   it("turns on a weekly digest even when no provider has a complete price yet", async () => {

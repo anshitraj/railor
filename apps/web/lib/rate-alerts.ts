@@ -10,7 +10,7 @@ import { savedTransferHref, type TransferBookmark } from "./saved-transfer";
 import { appOrigin } from "./security";
 import { completePrices, formatAlertMode, parseAlertMode, targetMet, updateDecision, type AlertDigest, type BestPrice } from "./rate-alert-rules";
 import { sendMail, smtpConfigured } from "./mail";
-import { composeRateUpdate } from "./rate-update-compose";
+import { composeRateUpdate, composeSubscribedEmail } from "./rate-update-compose";
 import { getEntitlement, withOrgLock } from "./entitlements";
 import { ALERT_FREQUENCIES, FREQUENCY_LABEL, FREQUENCY_PLAN, allowedFrequencies, nextPlanFor, PLAN_LIMITS, PLAN_PRICES, type AlertFrequency, type Plan } from "./plans";
 
@@ -105,6 +105,31 @@ export interface AlertSettings {
   targetRate: number | null;
 }
 
+/** The confirmation email. It must never stop someone turning updates on, so every failure is swallowed. */
+async function sendSubscribedEmail(options: {
+  workspace: Workspace; pair: TransferBookmark; input: PriceCheckInput; frequency: AlertFrequency | null; targetRate: number | null;
+  best: BestPrice | null; reference: number | null; plan: Plan; unsubscribeToken: string;
+}) {
+  try {
+    if (!smtpConfigured()) return;
+    const db = await getDb();
+    const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, options.workspace.userId)).limit(1);
+    if (!user?.email) return;
+    const origin = appOrigin().replace(/\/$/, "");
+    const message = await composeSubscribedEmail({
+      to: user.email, from: options.input.sourceCurrency, toCurrency: options.input.destinationCurrency, amount: options.input.amount,
+      frequency: options.frequency, targetRate: options.targetRate,
+      best: options.best ? { amount: options.best.amount, providerName: options.best.providerName, product: options.best.product ?? null } : null,
+      reference: options.reference, plan: options.plan,
+      compareUrl: `${origin}${savedTransferHref(options.pair)}`, manageUrl: `${origin}/app/saved`,
+      unsubscribeUrl: `${origin}/api/alerts/unsubscribe?token=${encodeURIComponent(options.unsubscribeToken)}`,
+    });
+    await sendMail(message);
+  } catch (error) {
+    console.error(JSON.stringify({ event: "subscribed_email_failed", errorType: error instanceof Error ? error.name : "UnknownError" }));
+  }
+}
+
 export async function setRateAlert(workspace: Workspace, savedSearchId: string, choice: AlertFrequency | AlertSettings): Promise<{ ok: true; alert: RateAlertSummary; best: BestPrice | null } | { ok: false; error: string; limit?: true }> {
   const settings: AlertSettings = typeof choice === "string" ? { frequency: choice, targetRate: null } : choice;
   const { frequency, targetRate } = settings;
@@ -124,7 +149,8 @@ export async function setRateAlert(workspace: Workspace, savedSearchId: string, 
   }
   const input = await pairCheckInput(pair, workspace.entityCountry, workspace.building);
   let rows: PriceRow[];
-  try { rows = (await runPriceCheck(workspace.organizationId, input)).rows; }
+  let reference: number | null = null;
+  try { const check = await runPriceCheck(workspace.organizationId, input); rows = check.rows; reference = check.reference?.rate ?? null; }
   catch { return { ok: false, error: "Prices are unavailable right now. Try again in a moment." }; }
   const best = completePrices(rows, pair.provider?.slug)[0];
   // Updates by email need no price to start: the first one goes out once a complete price exists.
@@ -151,6 +177,7 @@ export async function setRateAlert(workspace: Workspace, savedSearchId: string, 
     return inserted ?? null;
   });
   if (!row) return { ok: false, error: alertLimitMessage(entitlement.plan, entitlement.limits.rateAlerts), limit: true };
+  await sendSubscribedEmail({ workspace, pair, input, frequency, targetRate, best: best ?? null, reference, plan: entitlement.plan, unsubscribeToken: row.unsubscribeToken });
   return { ok: true, alert: summary(row, input.destinationCurrency), best: best ?? null };
 }
 
