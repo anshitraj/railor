@@ -281,6 +281,13 @@
       "when": 1796256000000,
       "tag": "0039_rate_alert_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796342400000,
+      "tag": "0040_provider_alerts",
+      "breakpoints": true
     }
   ]
 }

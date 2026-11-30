@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import { getPlatformPaymentFlags } from "@railor/core";
-import { changeEvents, getDb, payments } from "@railor/database";
+import { changeEvents, getDb, payments, providerAlerts } from "@railor/database";
 import { getSession } from "../../lib/auth";
 import { AdminShell } from "../../components/admin/admin-shell";
 
@@ -34,8 +34,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     db.select({ n: sql<number>`count(*)::int` }).from(changeEvents).where(eq(changeEvents.reviewStatus, "pending")),
     getPlatformPaymentFlags(),
   ]);
+  const newsDrafts = await db.select({ n: sql<number>`count(*)::int` }).from(providerAlerts).where(eq(providerAlerts.status, "draft"))
+    .then(([row]) => row?.n ?? 0, () => 0);
   return (
-    <AdminShell email={session.user.email} alerts={{ unknownPayments: unknown?.n ?? 0, pendingReview: pending?.n ?? 0, paused: flags.paused }}>
+    <AdminShell email={session.user.email} alerts={{ unknownPayments: unknown?.n ?? 0, pendingReview: pending?.n ?? 0, newsDrafts, paused: flags.paused }}>
       {children}
     </AdminShell>
   );

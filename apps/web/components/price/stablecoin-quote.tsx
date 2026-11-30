@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, Clock3, Copy, Info, Landmark, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
 import type { SettleInrReference } from "@railor/core";
 import { complianceFor } from "@railor/core/compliance";
+import { useProviderAlerts } from "../../lib/provider-alerts-client";
 import { ComplianceBadge } from "../app/compliance-badge";
 import { CurrencyLogo } from "../marketing/currency-logo";
 import { ProviderLogo } from "../app/provider-logo";
@@ -41,6 +42,7 @@ async function copy(text: string, label: string) {
 
 export function StablecoinQuote({ initial, locked = false }: { initial: { asset: Stablecoin; network: Network | null; destination: Destination; amount: number }; locked?: boolean }) {
   const reduce = useReducedMotion();
+  const liveAlerts = useProviderAlerts();
   const [asset, setAsset] = useState<Stablecoin>(initial.asset);
   const [network, setNetwork] = useState<Network>(initial.network ?? "ethereum");
   const issued = Boolean(TOKENS[asset].addresses[network]);
@@ -291,7 +293,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               const source = full ? (full.live?.depth === "book" ? "Live order book" : "Market reference")
                 : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : entry.route ? "Provider published price" : "Quote unavailable";
               const supportNote = entry.quote ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support") : undefined;
-              const compliance = complianceFor(entry.slug, { from: asset, to: destination });
+              const compliance = complianceFor(entry.slug, { from: asset, to: destination }, liveAlerts);
               return <li key={entry.id}><button type="button" className={comparisonStyles.providerRow} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
                 <span className={comparisonStyles.cardTop}>
                   <span className={comparisonStyles.cardIdentity}>

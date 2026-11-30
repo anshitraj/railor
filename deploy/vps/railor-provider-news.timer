@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the Railor provider news scan every 12 hours
+
+[Timer]
+# 06:15 and 18:15 server time; a run missed while the server was off happens at boot.
+OnCalendar=*-*-* 06,18:15:00
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

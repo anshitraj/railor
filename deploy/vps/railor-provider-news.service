@@ -1,0 +1,16 @@
+[Unit]
+Description=Railor provider news scan (drafts alerts for review)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/railor/provider-news.sh
+EnvironmentFile=/etc/railor/provider-news.env
+# Nothing here needs privileges or a writable disk.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=420

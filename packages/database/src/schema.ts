@@ -2788,3 +2788,56 @@ export const oauthTokens = pgTable(
     keyIdx: index("oauth_tokens_key_idx").on(t.apiKeyId),
   }),
 );
+
+/**
+ * Provider news alerts: regulatory action, outages, shutdowns, licence and fee
+ * changes found in the news. The news scan only ever writes drafts; an operator
+ * approves one before it shows beside a provider's price. Scope (currencies,
+ * countries) works like the hand-written compliance rules in @railor/core.
+ */
+export const providerAlerts = pgTable("provider_alerts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  providerSlug: text("provider_slug").notNull(),
+  providerName: text("provider_name").notNull(),
+  /** draft (found, unreviewed) · live (shown) · dismissed (not shown, kept for dedupe) · resolved (was live, over). */
+  status: text("status").default("draft").notNull(),
+  severity: text("severity").notNull(),
+  kind: text("kind").notNull(),
+  label: text("label").notNull(),
+  title: text("title").notNull(),
+  regime: text("regime").notNull(),
+  detail: text("detail").notNull(),
+  extra: text("extra"),
+  currencies: jsonb("currencies").$type<string[]>().default([]).notNull(),
+  countries: jsonb("countries").$type<string[]>().default([]).notNull(),
+  sourceLabel: text("source_label").notNull(),
+  sourceUrl: text("source_url").notNull(),
+  sources: jsonb("sources").$type<Array<{ title: string; url: string; publisher: string | null; publishedAt: string | null; quote: string | null }>>().default([]).notNull(),
+  /** Same provider, same kind of event, same ISO week: one alert, many sources. */
+  fingerprint: text("fingerprint").notNull(),
+  /** 0–100, the triage model's confidence that the articles describe this event. */
+  confidence: integer("confidence").default(0).notNull(),
+  eventDate: date("event_date"),
+  foundAt: timestamp("found_at", { withTimezone: true }).defaultNow().notNull(),
+  reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  updatedAt: updated(),
+}, (t) => ({
+  fingerprintIdx: uniqueIndex("provider_alerts_fingerprint_idx").on(t.fingerprint),
+  liveIdx: index("provider_alerts_status_idx").on(t.status, t.providerSlug),
+  statusCheck: check("provider_alerts_status_check", sql`status in ('draft','live','dismissed','resolved')`),
+  severityCheck: check("provider_alerts_severity_check", sql`severity in ('alert','caution')`),
+  kindCheck: check("provider_alerts_kind_check", sql`kind in ('regulatory_action','outage','shutdown','license','fee_change','other')`),
+}));
+
+/** Every article the news scan has read, so a story is triaged (and paid for) once. */
+export const providerNewsItems = pgTable("provider_news_items", {
+  url: text("url").primaryKey(),
+  title: text("title").notNull(),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  providerSlug: text("provider_slug"),
+  alertId: uuid("alert_id").references(() => providerAlerts.id, { onDelete: "set null" }),
+  relevant: boolean("relevant").default(false).notNull(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({ seenIdx: index("provider_news_items_seen_idx").on(t.seenAt) }));

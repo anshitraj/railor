@@ -635,10 +635,12 @@ const COMPLIANT_RULES: ComplianceRule[] = [
 
 export const PROVIDER_COMPLIANCE_RULES: ComplianceRule[] = [...ALERTS, ...COMPLIANT_RULES];
 
-function normalizeSlug(slug: string): string {
+/** A provider slug as the compliance rules key it: market prefix dropped, renamed brands mapped to today's slug. */
+export function normalizeComplianceSlug(slug: string): string {
   const raw = slug.replace(/^market:/i, "").trim().toLowerCase();
   return ALIASES[raw] ?? raw;
 }
+const normalizeSlug = normalizeComplianceSlug;
 
 function matchesRule(rule: ComplianceRule, route: ComplianceRoute): boolean {
   const from = route.from?.trim().toUpperCase();
@@ -682,20 +684,22 @@ function toBadgeInfo(rule: ComplianceRule): ComplianceBadgeInfo {
 
 /**
  * Returns the highest-priority corridor compliance badge or regulatory alert
- * for a provider slug on a given route, or null when none applies.
+ * for a provider slug on a given route, or null when none applies. `live`
+ * adds reviewed alerts from the database (provider news), which rank with the
+ * hand-written rules: an alert outranks a caution, which outranks a licence.
  */
-export function complianceFor(slug: string, route: ComplianceRoute): ComplianceBadgeInfo | null {
+export function complianceFor(slug: string, route: ComplianceRoute, live: readonly ComplianceRule[] = []): ComplianceBadgeInfo | null {
   const key = normalizeSlug(slug);
-  const matching = PROVIDER_COMPLIANCE_RULES.filter((rule) => rule.slug === key && matchesRule(rule, route));
+  const matching = [...live, ...PROVIDER_COMPLIANCE_RULES].filter((rule) => normalizeSlug(rule.slug) === key && matchesRule(rule, route));
   if (!matching.length) return null;
   matching.sort((a, b) => scoreRule(b, route) - scoreRule(a, route));
   return toBadgeInfo(matching[0]!);
 }
 
 /** Returns all active regulatory alerts for a provider on the given route. */
-export function complianceAlertsFor(slug: string, route: ComplianceRoute): ComplianceBadgeInfo[] {
+export function complianceAlertsFor(slug: string, route: ComplianceRoute, live: readonly ComplianceRule[] = []): ComplianceBadgeInfo[] {
   const key = normalizeSlug(slug);
-  return PROVIDER_COMPLIANCE_RULES
-    .filter((rule) => rule.slug === key && rule.status === "alert" && matchesRule(rule, route))
+  return [...live, ...PROVIDER_COMPLIANCE_RULES]
+    .filter((rule) => normalizeSlug(rule.slug) === key && rule.status === "alert" && matchesRule(rule, route))
     .map(toBadgeInfo);
 }

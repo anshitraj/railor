@@ -45,6 +45,7 @@ export * from "./pricing.js";
 export * from "./public-pricing/receiving-products.js";
 export * from "./public-pricing/provider-kyc.js";
 export * from "./public-pricing/provider-compliance.js";
+export * from "./provider-news/index.js";
 export * from "./public-pricing/remittances.js";
 export * from "./public-pricing/exchange-rates.js";
 export * from "./public-pricing/mid-market.js";

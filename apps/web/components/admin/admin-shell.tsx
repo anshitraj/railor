@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, Banknote, Building2, ClipboardCheck, FileClock, Globe2, KeyRound, LayoutDashboard, Menu, Megaphone, Plug, Radar, ScrollText, X, type LucideIcon } from "lucide-react";
+import { Activity, Banknote, Building2, ClipboardCheck, FileClock, Globe2, KeyRound, LayoutDashboard, Menu, Megaphone, Newspaper, Plug, Radar, ScrollText, X, type LucideIcon } from "lucide-react";
 import { cn, useModalFocus } from "@railor/ui";
 import { RailorMark } from "../marketing/nav";
 
@@ -14,6 +14,7 @@ const NAV: Array<{ href: string; label: string; icon: LucideIcon; exact?: boolea
   { href: "/admin/providers", label: "Providers", icon: Plug },
   { href: "/admin/promotions", label: "Promotions", icon: Megaphone },
   { href: "/admin/review", label: "Review queue", icon: ClipboardCheck },
+  { href: "/admin/alerts", label: "Provider news", icon: Newspaper },
   { href: "/admin/discovery", label: "Web discovery", icon: Radar },
   { href: "/admin/research", label: "Country research", icon: Globe2 },
   { href: "/admin/usage", label: "Usage & demand", icon: Activity },
@@ -21,7 +22,7 @@ const NAV: Array<{ href: string; label: string; icon: LucideIcon; exact?: boolea
   { href: "/admin/access", label: "Plan access", icon: KeyRound },
 ];
 
-export function AdminShell({ email, alerts, children }: { email: string; alerts: { unknownPayments: number; pendingReview: number; paused: boolean }; children: React.ReactNode }) {
+export function AdminShell({ email, alerts, children }: { email: string; alerts: { unknownPayments: number; pendingReview: number; newsDrafts?: number; paused: boolean }; children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const drawerRef = useModalFocus<HTMLElement>(open, () => setOpen(false));
@@ -32,7 +33,7 @@ export function AdminShell({ email, alerts, children }: { email: string; alerts:
     desktop.addEventListener("change", closeOnDesktop);
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
-  const badge: Record<string, number> = { "/admin/payments": alerts.unknownPayments, "/admin/review": alerts.pendingReview };
+  const badge: Record<string, number> = { "/admin/payments": alerts.unknownPayments, "/admin/review": alerts.pendingReview, "/admin/alerts": alerts.newsDrafts ?? 0 };
   return (
     <div className="admin-frame flex min-h-dvh bg-[var(--color-canvas)]">
       {open ? <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-black/30 md:hidden" /> : null}

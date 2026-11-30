@@ -10,6 +10,7 @@ import { ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, ChevronDown, Clock3
 import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
 import { complianceFor } from "@railor/core/compliance";
+import { useProviderAlerts } from "../../lib/provider-alerts-client";
 import { ComplianceBadge, ComplianceNotice } from "./compliance-badge";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
@@ -128,6 +129,7 @@ function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
 export function PriceProviderBrowser(props: Props) {
   const reduce = useReducedMotion();
+  const liveAlerts = useProviderAlerts();
   const { rows, selected, best, from, to, amount, flashes, onSelect } = props;
   const offers = props.promotions?.offers ?? [];
   // Exact slug only: "wise-business" is a different product from "wise" and has its own offers.
@@ -254,7 +256,7 @@ export function PriceProviderBrowser(props: Props) {
             const key = quote ? priceRowKey(quote) : providerSlug;
             const offer = offerFor(providerSlug);
             const specialOffer = specialOfferInfo(quote, offer);
-            const compliance = complianceFor(providerSlug, { from, to });
+            const compliance = complianceFor(providerSlug, { from, to }, liveAlerts);
             const showMetrics = Boolean(quote || candidate?.feeHighlight);
             const deliveryText = deliveryLabelFor(providerSlug, quote);
             const isCheapest = Boolean(quote && key === topPayoutKey);
@@ -394,6 +396,7 @@ export function PriceProviderBrowser(props: Props) {
 }
 
 function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provider: MarketCoverageProvider; from: string; to: string; onGetQuote?: Props["onGetQuote"]; bookmark?: ReactNode }) {
+  const liveAlerts = useProviderAlerts();
   const [pending, setPending] = useState(false);
   const [tried, setTried] = useState(false);
   const [detail, setDetail] = useState<Awaited<ReturnType<NonNullable<Props["onGetQuote"]>>>>(null);
@@ -419,7 +422,7 @@ function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provid
   }
 
   const facts = providerFacts(provider.providerSlug, { from, to });
-  const compliance = complianceFor(provider.providerSlug, { from, to });
+  const compliance = complianceFor(provider.providerSlug, { from, to }, liveAlerts);
   const fees = provider.feeEvidence?.slice(0, 3) ?? [];
   const factSources = facts ? [...(facts.fees?.sources ?? []), ...(facts.limits?.sources ?? []), ...(facts.tax?.sources ?? []), ...(facts.delivery?.sources ?? [])] : [];
   const allSources = Array.from(new Map([...(provider.discoverySources ?? []), ...factSources].map(s => [s.url, s])).values());
@@ -570,12 +573,13 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer }: 
 
 function SelectedProvider({ row, offer, best, reference, from, to, amount, checked, webEvidence, connection, action, bookmark }: { row: PriceRow | null; offer?: Offer; best: PriceRow | null; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode }) {
   const [tab, setTab] = useState<DetailTab>("Overview");
+  const liveAlerts = useProviderAlerts();
   if (!row) return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider"><div className={styles.empty}><FileSearch size={24} /><strong>Select a provider to explore its price</strong><p>Fees, eligibility and source evidence will appear here.</p></div></aside>;
 
   const assessment = row.profileAssessment;
   const payment = assessment?.payment;
   const facts = providerFacts(row.providerSlug, { from, to });
-  const compliance = complianceFor(row.providerSlug, { from, to });
+  const compliance = complianceFor(row.providerSlug, { from, to }, liveAlerts);
   const feeTax = payment?.feeTax?.detail ?? row.taxNote ?? (row.taxIncluded === true
     ? "Included in the published provider fee."
     : row.taxIncluded === false
