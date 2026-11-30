@@ -65,6 +65,26 @@ export function priceCollectedLabel(row: Pick<PriceRow, "observedAt" | "basis">)
   return row.basis === "published" ? `Fee schedule from ${day}` : `Collected ${day}, ${time} UTC`;
 }
 
+/**
+ * How fresh a price is, in words people read at a glance: "Live · 4 min ago",
+ * "Updated 3 h ago", "Updated 28 Nov", or "Fee schedule · 28 Nov" for a
+ * published schedule. The exact UTC time goes in the title.
+ */
+export function priceFreshness(row: Pick<PriceRow, "observedAt" | "basis">, now: number): { text: string; title: string; tone: "live" | "recent" | "old" | "schedule" | "unknown" } {
+  const time = Date.parse(row.observedAt);
+  if (!row.observedAt || Number.isNaN(time)) return { text: "Time not stated", title: "The source gives no collection time.", tone: "unknown" };
+  const day = new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const title = `${row.basis === "published" ? "Fee schedule checked" : "Price collected"} ${new Date(time).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
+  if (row.basis === "published") return { text: `Fee schedule · ${day}`, title, tone: "schedule" };
+  const minutes = Math.max(0, Math.round((now - time) / 60_000));
+  if (minutes < 1) return { text: "Live · just now", title, tone: "live" };
+  if (minutes < 30) return { text: `Live · ${minutes} min ago`, title, tone: "live" };
+  if (minutes < 60) return { text: `Updated ${minutes} min ago`, title, tone: "recent" };
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return { text: `Updated ${hours} h ago`, title, tone: "recent" };
+  return { text: `Updated ${day}`, title, tone: "old" };
+}
+
 export interface SpecialOfferInfo {
   badge: string;
   title: string;

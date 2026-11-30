@@ -35,3 +35,15 @@ describe("providerLink", () => {
     expect(providerLink("unknown-provider", { from: "USD", to: "INR", amount: 1 })).toBeNull();
   });
 });
+
+describe("priceFreshness", () => {
+  const at = Date.parse("2026-11-30T16:20:00Z");
+  it("reads like a live feed for recent prices", async () => {
+    const { priceFreshness } = await import("./price-display");
+    expect(priceFreshness({ observedAt: "2026-11-30T16:16:00Z", basis: "live_public" }, at).text).toBe("Live · 4 min ago");
+    expect(priceFreshness({ observedAt: "2026-11-30T13:20:00Z", basis: "live_public" }, at).text).toBe("Updated 3 h ago");
+    expect(priceFreshness({ observedAt: "2026-11-28T10:00:00Z", basis: "live_public" }, at).text).toBe("Updated 28 Nov");
+    expect(priceFreshness({ observedAt: "2026-11-28T10:00:00Z", basis: "published" }, at).text).toBe("Fee schedule · 28 Nov");
+    expect(priceFreshness({ observedAt: "", basis: "live_public" }, at).tone).toBe("unknown");
+  });
+});

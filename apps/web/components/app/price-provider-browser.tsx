@@ -12,6 +12,7 @@ import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/
 import { complianceFor } from "@railor/core/compliance";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
 import { ComplianceBadge, ComplianceNotice } from "./compliance-badge";
+import { CostBreakdown } from "../price/cost-breakdown";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
 import { DeliveryAndPaperwork, FeesAndLimits, KycGuide } from "./provider-detail-panels";
@@ -21,7 +22,7 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
-import { priceCollectedLabel, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
+import { priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
 import { feeGaugePosition, feeLevel, feeMoney, feePercent, isUnquotedFxSpread, type FeeLevel } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
@@ -311,11 +312,10 @@ export function PriceProviderBrowser(props: Props) {
                           </>
                         ) : fee && quote?.feeAmount != null ? (
                           <>
-                            <strong data-fee={fee.level}>{feeMoney(quote.feeAmount, from)}</strong>
                             <span className={styles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the amount sent`}>bps = {fee.bps}</span>
                           </>
                         ) : quote?.feeAmount != null ? (
-                          <strong><RollingNumber value={quote.feeAmount} /> {quote.feeCurrency ?? ""}</strong>
+                          quote.feeCurrency ? null : <strong><RollingNumber value={quote.feeAmount} /></strong>
                         ) : (
                           <>
                             <strong>{candidate?.feeHighlight ?? quote?.feeBreakdown ?? "Check fee"}</strong>
@@ -355,7 +355,7 @@ export function PriceProviderBrowser(props: Props) {
                     {deliveryText && (
                       <span className={styles.cardDelivery}>
                         <Clock3 size={11.5} aria-hidden />
-                        <span>{deliveryText}</span>
+                        <span>{approxDelivery(deliveryText)}</span>
                       </span>
                     )}
                   </span>
@@ -363,7 +363,7 @@ export function PriceProviderBrowser(props: Props) {
                 <span className={styles.cardFooter}>
                   <span className={styles.cardMeta}>
                     <span className={styles.rowSource}><i data-basis={quote?.basis ?? "unavailable"} aria-hidden />{source}</span>
-                    {quote && <><span className={styles.metaDot} aria-hidden>·</span><span className={styles.rowCollected}>{priceCollectedLabel(quote)}</span></>}
+                    {quote && <><span className={styles.metaDot} aria-hidden>·</span><Freshness row={quote} /></>}
                   </span>
                   {unquotedFxSpread && status
                     ? <span className={styles.statusChip} data-status="confirm" title={status.reason}>FX spread quoted by provider</span>
@@ -513,9 +513,21 @@ function fundingBadges(quote: PriceRow): FundingBadgeInfo[] {
   });
 }
 
+/** "Minutes to 1 business day" → "≈ Minutes to 1 day": an estimate, and everyone knows banks keep business days. */
+function approxDelivery(text: string): string {
+  const clean = text.replace(/(business|working|banking)\s+/gi, "").replace(/\s{2,}/g, " ").trim();
+  return /^(≈|~|approx|instant|same)/i.test(clean) ? clean : `≈ ${clean}`;
+}
+
+/** "Live · 4 min ago" with the exact UTC time on hover, so every row reads the same way. */
+function Freshness({ row }: { row: PriceRow }) {
+  const fresh = priceFreshness(row, Date.now());
+  return <span className={styles.rowCollected} data-fresh={fresh.tone} title={fresh.title} suppressHydrationWarning><i aria-hidden />{fresh.text}</span>;
+}
+
 function productSubtitle(quote: PriceRow): string | null {
   const raw = quote.product?.label?.trim();
-  if (!raw || /^(send|client sends) with /i.test(raw)) return null;
+  if (!raw || /^(send|client sends) with /i.test(raw) || /calculator/i.test(raw)) return null;
   const baseName = quote.providerName.split(" · ")[0]?.trim() ?? quote.providerName;
   const stripped = raw.toLowerCase().startsWith(`${baseName.toLowerCase()} · `)
     ? raw.slice(baseName.length + 3).trim()
@@ -645,7 +657,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
             <dt>Delivery time</dt>
             <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined}>
               {deliveryLabel ? <Zap size={14} aria-hidden /> : <Clock3 size={14} aria-hidden />}
-              {deliveryLabel ?? "Ask provider"}
+              {deliveryLabel ? approxDelivery(deliveryLabel) : "Ask provider"}
             </span></dd>
           </div>
         </dl>
@@ -675,6 +687,20 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
       <div key={tab} id="provider-detail-content" role="tabpanel" aria-labelledby={`provider-tab-${DETAIL_TABS.indexOf(tab)}`} className={styles.detailContent}>
         {tab === "Overview" && (
           <>
+            {difference.kind === "cost" && row.recipientAmount !== null && reference ? (
+              <>
+                <CostBreakdown amount={amount} from={from} to={to} recipient={row.recipientAmount} rate={row.rate} midRate={reference.rate}
+                  fee={unquotedFx ? 0 : row.feeAmount !== null && (row.feeCurrency ?? from).toUpperCase() === from.toUpperCase() ? row.feeAmount : null}
+                  feeKnown={!unquotedFx && row.feeAmount !== null && (row.feeCurrency ?? from).toUpperCase() === from.toUpperCase()}
+                  complete={cost.kind === "cost"} receiveLabel={receiveLabel} />
+              {offer ? <div className={styles.offerBox}>
+                <span><Gift size={14} aria-hidden />Offer{offer.newCustomersOnly ? " · new customers" : ""}{offerEnds(offer) ? ` · ${offerEnds(offer)}` : ""}</span>
+                <strong>{offer.headline}</strong>
+                <p>{offer.terms} The price above doesn’t include it.</p>
+                <a href={offer.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms on the provider’s site<ArrowUpRight size={12} aria-hidden /></a>
+              </div> : null}
+              </>
+            ) : (
             <div className={styles.overviewGrid}>
               <section>
                 <h3><span data-tone="accent"><Wallet size={16} aria-hidden /></span>Fee calculation</h3>
@@ -708,6 +734,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
                 </div> : null}
               </section>
             </div>
+            )}
             <div className={styles.overviewDisclosures}>
               <div className={styles.overviewDisclosure}>
                 <details>

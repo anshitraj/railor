@@ -13,16 +13,14 @@ import type { SavedPair } from "../../lib/saved-pairs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, Building2, ChevronDown, FileUp, Info, Laptop, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
-import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck, WebCheckSummary } from "@railor/core";
+import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
 import { Flag, cn, type PickerOption } from "@railor/ui";
 import { fallbackFill } from "../marketing/logo-fallback";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderWordmark } from "./provider-wordmark";
-import { PlatformQuotePanel } from "./platform-quote-panel";
 import { PriceHistoryTabs } from "../price/price-history-tabs";
 import { connectionProviderSlug, priceSourceTime } from "../../lib/connection-navigation";
 import { PriceProviderBrowser, type ProviderQuoteAdvice } from "./price-provider-browser";
-import { PriceDisclosure } from "./price-disclosure";
 import { providerLink, providerSite } from "../../lib/provider-sites";
 import { AmountInput, QuoteAmount, RollingCost, RollingNumber, RollingRate } from "../price/animated-amount";
 import { CurrencyPicker } from "../price/currency-picker";
@@ -328,7 +326,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   }
 
   const { quotes, estimates, excluded, best } = priceView(result, now);
-  const unavailable = result?.unavailable.filter(u => !result.platformQuotes?.some(check => check.providerSlug === u.providerSlug && check.status === "quoted")) ?? [];
   const candidates = (result?.marketCoverage?.allProviders ?? result?.marketCoverage?.providers ?? []).filter((candidate) => !excluded.some((row) => providerIdentity(row.providerSlug) === candidate.providerSlug) && !quotes.some(row => providerIdentity(row.providerSlug) === candidate.providerSlug));
   const visibleRows = [...quotes, ...estimates];
   const pickedPrice = picked ? visibleRows.find(row => priceRowKey(row) === selection.rowKey)
@@ -607,26 +604,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
         coverage={null}
         webEvidence={selected?.webChecks?.length ? <div className="price-surface mt-4 p-3"><WebCheckDetails checks={selected.webChecks} /></div> : null}
       />
-      <div className={styles.moreContext}>
-        {result?.webCheck ? <WebCheckStatus summary={result.webCheck} light /> : null}
-        {(result?.platformQuotes?.length ?? 0) > 0 && <PriceDisclosure title="Railor account observations" description="Backend account observations; kept separate from your customer price."><PlatformQuotePanel checks={result?.platformQuotes ?? []} now={now} /></PriceDisclosure>}
-        {(unavailable.length > 0 || excluded.length > 0) && <PriceDisclosure title="Unavailable providers & profile exclusions" description={String(unavailable.length + excluded.length) + " providers need more information or do not meet the documented rules."}><div className="price-surface p-4">{unavailable.length ? (
-            <ul className="flex flex-col gap-1">
-              {unavailable.map((u) => (
-                <li key={`${u.providerSlug}:${u.product ?? ""}`} className="flex items-center gap-3 rounded-2xl border border-dashed border-[var(--color-line)] px-3 py-2.5">
-                  <ProviderLogo slug={u.providerSlug} name={u.providerName} size={26} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-[13px] font-semibold text-[var(--color-ink)]">{u.product ?? u.providerName}</span>
-                    <span className="text-[13px] text-[var(--color-muted)]">{u.reason}{u.sourceUrl ? <> <a className="font-semibold text-[var(--color-orange-deep)] underline-offset-2 hover:underline" href={u.sourceUrl} target="_blank" rel="noreferrer noopener">Source ↗</a></> : null}</span>
-                  </span>
-                  <ConnectionLink slug={u.providerSlug} name={u.providerName} mode={mode} connected={connected.includes(u.providerSlug)} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {excluded.length ? <details className="rounded-xl border border-[var(--color-bad)]/20 p-3 text-[12px] text-[var(--color-ink-soft)]"><summary className="cursor-pointer">Outside documented profile rules · {excluded.length}</summary><ul className="mt-2 space-y-2">{excluded.map((row) => <li key={row.providerSlug}><strong>{row.providerName}</strong><p>{row.profileAssessment?.reasons.join(" ")}</p>{row.profileAssessment?.sources.length ? <p className="mt-1 flex flex-wrap gap-2">{row.profileAssessment.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer noopener" className="text-[var(--color-orange-deep)] underline">{source.label} ↗</a>)}</p> : null}{row.webChecks?.length ? <WebCheckDetails checks={row.webChecks} compact /> : null}{row.side !== "payer" && context.profile !== "personal" ? <ConnectionLink slug={row.providerSlug} name={row.providerName} mode={mode} connected={connected.includes(row.providerSlug)} /> : null}</li>)}</ul></details> : null}</div></PriceDisclosure>}
-        <p className={styles.priceFootnote}>Sources and price basis are labelled separately. Mid-market reference: {result?.reference?.source ?? "not available"}. Published schedules are estimates, not guaranteed payout amounts. Additional banking or corridor fees may apply.</p>
-      </div>
       </>}
     </div>
     <RelatedGuides from={from} to={to} />
@@ -640,12 +617,6 @@ function hostOf(url: string | null) {
   } catch {
     return "";
   }
-}
-
-function WebCheckStatus({ summary, light = false }: { summary: WebCheckSummary; light?: boolean }) {
-  if (!summary.configured) return null;
-  const text = summary.paused ? "Google check paused" : summary.pending ? `Google-checking ${summary.pending}…` : summary.checked ? `${summary.checked} Google-checked` : null;
-  return text ? <span className={light ? styles.webSummary : "block text-[12.5px] text-[var(--color-faint)]"}>{text}</span> : null;
 }
 
 /** One chip per row: what Google found about the route this price implies. */

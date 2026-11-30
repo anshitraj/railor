@@ -791,7 +791,14 @@
 .cardFooter { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent); }
 .cardMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; min-width: 0; color: var(--color-muted); font-size: 11px; line-height: 1.35; }
 .metaDot { flex: none; color: var(--color-faint); }
-.rowCollected { white-space: nowrap; color: var(--color-muted); }
+.rowCollected { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--color-muted); font-weight: 600; letter-spacing: .005em; cursor: default; }
+.rowCollected i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--color-faint); }
+.rowCollected[data-fresh="live"] { color: #17663a; }
+.rowCollected[data-fresh="live"] i { background: #22a35a; box-shadow: 0 0 0 0 rgb(34 163 90 / .5); animation: livePulse 2s ease-out infinite; }
+.rowCollected[data-fresh="recent"] i { background: #d4a106; }
+.rowCollected[data-fresh="schedule"] i { background: #6b7cc4; }
+@keyframes livePulse { 0% { box-shadow: 0 0 0 0 rgb(34 163 90 / .45); } 70%, 100% { box-shadow: 0 0 0 5px rgb(34 163 90 / 0); } }
+@media (prefers-reduced-motion: reduce) { .rowCollected[data-fresh="live"] i { animation: none; } }
 .compactProviders .rowSource { display: inline-flex; flex: none; grid-column: auto; grid-row: auto; justify-content: flex-start; align-items: center; gap: 4px; margin: 0; padding: 0; white-space: nowrap; font-size: 11px; line-height: 1.35; }
 .compactProviders .rowSource svg { flex: none; }
 
