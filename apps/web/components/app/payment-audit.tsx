@@ -7,6 +7,7 @@ import { ArrowRight, Check, Download, Eye, EyeOff, FileText, Landmark, Loader2, 
 import { auditCsv, auditPayments, detectAuditColumns, EXAMPLE_BANK_CSV, EXAMPLE_PROVIDER_CSV, readAuditRows, STATUS_LABEL, summarizeAudit, type AuditColumns, type AuditStatus } from "../../lib/payment-audit";
 import { parseAmount, parseCsv, readTable, type Table } from "../../lib/spreadsheet";
 import { PdfPasswordError, readPdfTable } from "../../lib/pdf-table";
+import { AUDIT_PROVIDERS, compareSavings, detectBank, detectProvider, roundQuoteAmount, tableText, type AuditParty, type QuoteRow, type SavingsView } from "../../lib/audit-parties";
 import { ProviderLogo } from "./provider-logo";
 import { toast } from "../toast";
 import tools from "./company-tools.module.css";
@@ -14,7 +15,7 @@ import styles from "./payment-audit.module.css";
 
 type Kind = "provider" | "bank";
 type Format = "pdf" | "csv" | "xlsx";
-type Slot = { name: string; format: Format; pages: number | null; table: Table; columns: AuditColumns; example: boolean };
+type Slot = { name: string; format: Format; pages: number | null; table: Table; columns: AuditColumns; example: boolean; party: AuditParty | null };
 type Reading = { name: string; page: number; pages: number } | null;
 type Locked = { kind: Kind; file: File; incorrect: boolean; attempt: number } | null;
 type Role = keyof AuditColumns;
@@ -89,16 +90,20 @@ export function PaymentAudit() {
     try {
       let table: Table;
       let pages: number | null = null;
+      let text = "";
       if (format === "pdf") {
         if (file.size > MAX_PDF_BYTES) throw new Error("PDFs up to 10 MB. Split a long statement into months.");
         const read = await readPdfTable(file, { password, onProgress: (progress) => setReading((current) => ({ ...current, [kind]: { name: file.name, ...progress } })) });
         table = read.table;
         pages = read.pages;
+        text = read.text;
       } else {
         table = await readTable(file);
         if (table.length < 2) throw new Error("This file has no rows under the header.");
       }
-      setSlots((current) => ({ ...current, [kind]: { name: file.name, format, pages, table, columns: detectAuditColumns(table[0]!, kind), example: false } }));
+      text = `${text}\n${tableText(table)}`;
+      const party = kind === "provider" ? detectProvider(file.name, text) : detectBank(file.name, text);
+      setSlots((current) => ({ ...current, [kind]: { name: file.name, format, pages, table, columns: detectAuditColumns(table[0]!, kind), example: false, party } }));
       setLocked(null);
       setAudited(null);
     } catch (error) {
@@ -118,8 +123,8 @@ export function PaymentAudit() {
     const p = parseCsv(EXAMPLE_PROVIDER_CSV);
     const b = parseCsv(EXAMPLE_BANK_CSV);
     setSlots({
-      provider: { name: "example-wise-payouts.csv", format: "csv", pages: null, table: p, columns: detectAuditColumns(p[0]!, "provider"), example: true },
-      bank: { name: "example-bank-statement.csv", format: "csv", pages: null, table: b, columns: detectAuditColumns(b[0]!, "bank"), example: true },
+      provider: { name: "example-wise-payouts.csv", format: "csv", pages: null, table: p, columns: detectAuditColumns(p[0]!, "provider"), example: true, party: { slug: "wise", name: "Wise" } },
+      bank: { name: "example-bank-statement.csv", format: "csv", pages: null, table: b, columns: detectAuditColumns(b[0]!, "bank"), example: true, party: null },
     });
     setAudited(null);
   }
@@ -488,8 +493,28 @@ function Results({ result, audited, filter, setFilter, reduce, onEdit }: {
   const total = result.lines.length;
   const flagged = total - result.summary.counts.matched;
   const shown = result.lines.filter((line) => filter === "all" || line.status === filter).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
+  const [used, setUsed] = useState<AuditParty | null>(audited.provider.party);
+  const bank = audited.bank.party;
   return (
     <motion.section className={tools.results} aria-label="Audit results" initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }}>
+      <div className={styles.parties}>
+        <div className={styles.party}>
+          {used ? <ProviderLogo slug={used.slug} name={used.name} size={44} loading="eager" /> : <span className={styles.partyBlank}><FileText size={20} aria-hidden /></span>}
+          <span>
+            <small>Paid out by</small>
+            <select className={styles.partyPick} value={used?.slug ?? ""} aria-label="Provider that paid out"
+              onChange={(event) => setUsed(AUDIT_PROVIDERS.find((provider) => provider.slug === event.target.value) ?? null)}>
+              <option value="">Pick the provider</option>
+              {AUDIT_PROVIDERS.map((provider) => <option key={provider.slug} value={provider.slug}>{provider.name}</option>)}
+            </select>
+          </span>
+        </div>
+        <span className={styles.flowArrow} aria-hidden><i /><ArrowRight size={16} /></span>
+        <div className={styles.party}>
+          {bank ? <ProviderLogo slug={bank.slug} name={bank.name} size={44} loading="eager" /> : <span className={styles.partyBlank} data-kind="bank"><Landmark size={20} aria-hidden /></span>}
+          <span><small>Credited to</small><strong>{bank?.name ?? "Your bank account"}</strong></span>
+        </div>
+      </div>
       <div className={styles.resultBar}>
         {audited.provider.example ? <p className={tools.example}>Example files: fictional payments, for trying the audit.</p> : null}
         <span className={styles.grow} />
@@ -506,6 +531,7 @@ function Results({ result, audited, filter, setFilter, reduce, onEdit }: {
         ))}
         <div className={tools.tile} data-tone={flagged ? "warn" : "good"}><span>Need a look</span><strong>{flagged}<small> {flagged === 1 ? "row" : "rows"}</small></strong></div>
       </div>
+      <ProviderSavings used={used} lines={result.lines} example={audited.provider.example} />
       <AuditDonut counts={result.summary.counts} total={total} reduce={reduce} filter={filter} onPick={setFilter} />
       <div className={tools.filters} role="group" aria-label="Show">
         <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All <span>{total}</span></button>
@@ -533,5 +559,130 @@ function Results({ result, audited, filter, setFilter, reduce, onEdit }: {
       {result.skipped ? <p className={tools.muted}>{result.skipped} rows had no reference or amount and were skipped.</p> : null}
       <p className={tools.muted}>Difference = reported − credited, in basis points of the reported amount (100 bps = 1%). Rows more than 5% apart are flagged, not matched.</p>
     </motion.section>
+  );
+}
+
+const SOURCE_CURRENCIES = ["USD", "EUR", "GBP", "AUD", "CAD", "SGD", "AED", "CHF"];
+const WELL_KNOWN = new Set(["wise", "skydo", "payoneer", "paypal", "xflow", "razorpay"]);
+
+function whole(value: number, currency: string) {
+  const text = Math.abs(Math.round(value)).toLocaleString(currency === "INR" ? "en-IN" : "en-US");
+  return currency === "INR" ? `₹${text}` : `${text} ${currency}`;
+}
+
+/**
+ * What the same payouts would have paid through other providers, at today's
+ * prices on Railor. Not the rates of the days they were paid: those are gone,
+ * and a report rarely states them. Said plainly under the list.
+ */
+function ProviderSavings({ used, lines, example }: { used: AuditParty | null; lines: ReturnType<typeof auditPayments>; example: boolean }) {
+  const reduce = useReducedMotion();
+  const paid = lines.filter((line) => line.provider);
+  const destination = paid.find((line) => line.currency && /^[A-Z]{3}$/.test(line.currency))?.currency ?? "INR";
+  const reported = paid.reduce((sum, line) => sum + (line.currency && line.currency !== destination ? 0 : line.provider!.amount), 0);
+  const count = paid.length;
+  const [source, setSource] = useState(destination === "USD" ? "EUR" : "USD");
+  const [state, setState] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "ready"; rows: QuoteRow[]; amount: number }>({ status: "loading" });
+
+  useEffect(() => {
+    if (!count || !reported || source === destination) return;
+    const controller = new AbortController();
+    const context: Record<string, string> = destination === "INR" ? { profile: "business", direction: "receive", purpose: "services", paymentMethod: "local_bank", country: "IN" } : {};
+    const quote = async (amount: number) => {
+      const response = await fetch(`/api/prices?${new URLSearchParams({ from: source, to: destination, amount: String(amount), market: "1", ...context })}`, { signal: controller.signal, cache: "no-store" });
+      const body = (await response.json().catch(() => ({}))) as { rows?: QuoteRow[]; reference?: { rate: number } | null; error?: string };
+      if (!response.ok) throw new Error(body.error ?? "Prices couldn’t load right now.");
+      return body;
+    };
+    setState({ status: "loading" });
+    void (async () => {
+      try {
+        let amount = 1000;
+        let body = await quote(amount);
+        // Price a typical payout from this report: fixed fees weigh more on small payments.
+        const typical = body.reference?.rate ? roundQuoteAmount(reported / count / body.reference.rate) : amount;
+        if (Math.abs(typical - amount) / amount > 0.25) { amount = typical; body = await quote(amount); }
+        setState({ status: "ready", rows: body.rows ?? [], amount });
+      } catch (error) {
+        if (!controller.signal.aborted) setState({ status: "error", message: (error as Error).message || "Prices couldn’t load right now." });
+      }
+    })();
+    return () => controller.abort();
+  }, [source, destination, reported, count]);
+
+  const view: SavingsView | null = state.status === "ready" ? compareSavings(state.rows, state.amount, used?.slug ?? null, reported) : null;
+  // The best few, plus the names people compare against anyway, wherever they rank.
+  const others = view ? view.others.filter((other, index) => index < 4 || WELL_KNOWN.has(other.slug)).slice(0, 8) : [];
+  const best = view?.used ? view.others.find((other) => other.complete) ?? null : null;
+  const usedIsBest = Boolean(view?.used && best && best.difference <= 0);
+
+  if (!count || !reported) return null;
+  return (
+    <section className={styles.savings} aria-label="Other providers for these payouts">
+      <header className={styles.savingsHead}>
+        <div>
+          <h3>Same payouts, other providers</h3>
+          <p>{whole(reported, destination)} reported across {count} {count === 1 ? "payout" : "payouts"}, priced at today’s rates</p>
+        </div>
+        <label className={styles.sourcePick}>
+          <span>Client paid in</span>
+          <select value={source} onChange={(event) => setSource(event.target.value)}>
+            {SOURCE_CURRENCIES.filter((code) => code !== destination).map((code) => <option key={code} value={code}>{code}</option>)}
+          </select>
+        </label>
+      </header>
+
+      {state.status === "loading" ? (
+        <div className={styles.savingsLoading} role="status" aria-live="polite">
+          {[0, 1, 2].map((index) => <span key={index} className={styles.skeletonRow} style={{ animationDelay: `${index * 120}ms` }}><i /><b /><em /></span>)}
+          <span className="sr-only">Checking today’s prices</span>
+        </div>
+      ) : state.status === "error" ? (
+        <p className={styles.savingsNote}>{state.message}</p>
+      ) : view ? (
+        <motion.div initial={reduce ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: EASE }}>
+          {view.used && best ? (
+            <div className={styles.headline} data-tone={usedIsBest ? "good" : "save"}>
+              <ProviderLogo slug={usedIsBest ? view.used.slug : best.slug} name={usedIsBest ? view.used.name : best.name} size={36} loading="eager" />
+              <p>
+                {usedIsBest
+                  ? <><strong>{view.used.name} was the best complete price today.</strong> The next best, {best.name}, would have paid {whole(-best.difference, destination)} less.</>
+                  : <><strong>Save {whole(best.difference, destination)} with {best.name}.</strong> That much more would have reached your bank for the same payouts.</>}
+              </p>
+            </div>
+          ) : (
+            <p className={styles.savingsNote}>
+              {used ? `Railor has no price for ${used.name} on ${source} → ${destination} today, so the savings can’t be worked out. Here’s what others pay per ${source} 1.` : `Pick the provider that paid out, above, to see what you’d save. Here’s what others pay per ${source} 1 today.`}
+            </p>
+          )}
+          <ul className={styles.compareList}>
+            {view.used ? <CompareRow saving={view.used} destination={destination} source={source} you /> : null}
+            {others.map((saving) => <CompareRow key={saving.slug} saving={saving} destination={destination} source={source} showDifference={Boolean(view.used)} />)}
+          </ul>
+          <p className={styles.savingsNote}>
+            Today’s prices for {source} {view.quoteAmount.toLocaleString("en-US")} → {destination}, a typical payout in this report, applied to every payout. Not the rates on the days you were paid.{example ? " Example files: fictional payouts." : ""}
+          </p>
+        </motion.div>
+      ) : null}
+    </section>
+  );
+}
+
+function CompareRow({ saving, destination, source, you = false, showDifference = true }: { saving: ReturnType<typeof compareSavings>["others"][number]; destination: string; source: string; you?: boolean; showDifference?: boolean }) {
+  const tone = you ? "you" : saving.difference > 0.5 ? "save" : saving.difference < -0.5 ? "less" : "same";
+  return (
+    <li className={styles.compareRow} data-you={you || undefined}>
+      <ProviderLogo slug={saving.slug} name={saving.name} size={32} />
+      <span className={styles.compareName}>
+        <strong>{saving.name}{you ? <em>You used</em> : null}</strong>
+        <small>{saving.product ?? `${source} → ${destination}`}{saving.complete ? "" : " · some fees unconfirmed"}</small>
+      </span>
+      <span className={styles.compareRate}>{destination === "INR" ? "₹" : ""}{saving.rate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{destination === "INR" ? "" : ` ${destination}`}<small> per {source}</small></span>
+      {showDifference ? (
+        <span className={styles.compareDiff} data-tone={tone}>
+          {you ? "Your price" : tone === "save" ? `Save ${whole(saving.difference, destination)}` : tone === "less" ? `${whole(saving.difference, destination)} less` : "Same"}
+        </span>
+      ) : null}
+    </li>
   );
 }

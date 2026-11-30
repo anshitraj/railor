@@ -160,3 +160,62 @@
   .scan, .bar[data-indeterminate] i, .wire i, .check, .passwordField[data-error] { animation: none; }
   .panel, .drop, .dropIcon { transition: none; }
 }
+
+/* Results: who paid out and who credited */
+.parties { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; padding: 18px 20px; border: 1px solid var(--color-line); border-radius: 22px; background: var(--color-surface); }
+.party { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.party > span:last-child { display: grid; min-width: 0; gap: 1px; }
+.party small { color: var(--color-muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.party strong { color: var(--color-ink); font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.partyBlank { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 28%; background: var(--color-lavender); color: var(--color-orange-deep); }
+.partyBlank[data-kind="bank"] { background: #eaf0fb; color: #2c5597; }
+.partyPick { max-width: 100%; margin-left: -2px; padding: 0 22px 0 2px; border: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23746e66' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 4px center; color: var(--color-ink); font-size: 17px; font-weight: 700; letter-spacing: -.01em; appearance: none; cursor: pointer; }
+.partyPick:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; border-radius: 6px; }
+.flowArrow { display: inline-flex; align-items: center; color: var(--color-muted); }
+.flowArrow i { width: 36px; height: 1.5px; margin-right: -4px; background: repeating-linear-gradient(90deg, var(--color-line-strong) 0 5px, transparent 5px 9px); }
+@media (max-width: 640px) { .flowArrow { display: none; } .parties { display: grid; } }
+
+/* Results: the same payouts through other providers */
+.savings { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--color-line); border-radius: 22px; background: var(--color-surface); }
+.savingsHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+.savingsHead h3 { color: var(--color-ink); font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+.savingsHead p { margin-top: 2px; color: var(--color-muted); font-size: 13px; }
+.sourcePick { display: inline-flex; align-items: center; gap: 8px; color: var(--color-muted); font-size: 12.5px; font-weight: 600; }
+.sourcePick select { height: 34px; padding: 0 28px 0 12px; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23746e66' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--color-ink); font: 650 13px/1 var(--font-mono); appearance: none; cursor: pointer; }
+.headline { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 14px 16px; border-radius: 16px; }
+.headline[data-tone="save"] { background: #e9f6ee; }
+.headline[data-tone="good"] { background: var(--color-canvas); }
+.headline p { color: var(--color-ink-soft); font-size: 14px; line-height: 1.45; }
+.headline strong { color: var(--color-ink); font-weight: 700; }
+.headline[data-tone="save"] strong { color: #17663a; }
+.compareList { display: grid; }
+.compareRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 11px 6px; border-top: 1px solid var(--color-line); }
+.compareRow:first-child { border-top: 0; }
+.compareRow[data-you] { margin: 0 -6px; padding: 11px 12px; border-radius: 14px; background: var(--color-canvas); }
+.compareRow[data-you] + .compareRow { border-top: 0; }
+.compareName { display: grid; min-width: 0; gap: 1px; }
+.compareName strong { display: inline-flex; align-items: center; gap: 8px; color: var(--color-ink); font-size: 14.5px; font-weight: 650; }
+.compareName em { padding: 2px 8px; border-radius: 999px; background: var(--color-ink); color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; letter-spacing: .02em; }
+.compareName small { overflow: hidden; color: var(--color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.compareRate { color: var(--color-ink-soft); font: 600 13px/1.2 var(--font-mono); text-align: right; white-space: nowrap; }
+.compareRate small { color: var(--color-muted); font: 500 11.5px/1 var(--font-sans, inherit); }
+.compareDiff { min-width: 112px; padding: 6px 11px; border-radius: 999px; font-size: 13px; font-weight: 700; text-align: center; white-space: nowrap; }
+.compareDiff[data-tone="save"] { background: #e3f4e9; color: #17663a; }
+.compareDiff[data-tone="less"] { background: var(--color-canvas); color: var(--color-muted); }
+.compareDiff[data-tone="same"] { background: var(--color-canvas); color: var(--color-ink-soft); }
+.compareDiff[data-tone="you"] { background: var(--color-ink); color: #fff; }
+@media (max-width: 640px) {
+  .compareRow { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .compareRate { display: none; }
+  .compareDiff { min-width: 0; }
+}
+.savingsNote { color: var(--color-muted); font-size: 12.5px; line-height: 1.5; }
+.compareList + .savingsNote { margin-top: 10px; }
+.savingsLoading { display: grid; gap: 10px; }
+.skeletonRow { display: grid; grid-template-columns: 32px minmax(0, 1fr) 110px; align-items: center; gap: 12px; animation: breathe 1.2s ease-in-out infinite alternate; }
+.skeletonRow i, .skeletonRow b, .skeletonRow em { height: 12px; border-radius: 999px; background: var(--color-line); }
+.skeletonRow i { height: 32px; border-radius: 28%; }
+.skeletonRow b { width: 60%; }
+.skeletonRow em { height: 28px; }
+@keyframes breathe { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .skeletonRow { animation: none; } }

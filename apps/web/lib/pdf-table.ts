@@ -136,7 +136,7 @@ export interface PdfReadProgress { page: number; pages: number }
  * Reads a PDF file in this browser. Nothing leaves the device. A password is
  * used only to open the file and is not kept.
  */
-export async function readPdfTable(file: File, options: { password?: string; onProgress?: (progress: PdfReadProgress) => void } = {}): Promise<{ table: Table; pages: number; headerFound: boolean }> {
+export async function readPdfTable(file: File, options: { password?: string; onProgress?: (progress: PdfReadProgress) => void } = {}): Promise<{ table: Table; pages: number; headerFound: boolean; text: string }> {
   const pdfjs = await import("pdfjs-dist");
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -167,5 +167,7 @@ export async function readPdfTable(file: File, options: { password?: string; onP
   if (!pages.some((page) => page.length)) throw new Error("This PDF is a scanned image with no text to read. Download the statement as CSV or Excel instead.");
   const { table, headerFound } = itemsToTable(pages);
   if (table.length < 2) throw new Error("No payment rows were found in this PDF. Try the CSV or Excel export.");
-  return { table, pages: doc.numPages, headerFound };
+  // The first page's words (title, account details) say whose report or statement this is.
+  const text = groupLines(pages[0] ?? []).map((line) => line.map((item) => item.str).join(" ")).join("\n");
+  return { table, pages: doc.numPages, headerFound, text };
 }
