@@ -62,6 +62,8 @@ export interface IndiaExchange {
   withdrawalMax?: number;
   withdrawalNote?: string;
   withdrawalSource: string;
+  /** How long the INR withdrawal takes, in the exchange's own words. Left out where the exchange states none. */
+  payoutTiming?: string;
   /** Provider-specific review date, when newer than the common fee review. */
   reviewedAt?: string;
   networks: Record<Stablecoin, { listed: Network[]; unknown?: Network[] | "all"; source: string; noNote: string; unknownNote: string }>;
@@ -131,6 +133,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     withdrawalMax: 5_000_000,
     withdrawalNote: "No fee; reaches your bank within 24 hours on working days.",
     withdrawalSource: "https://www.giottus.com/docs/fees.html",
+    payoutTiming: "Within 24 hours on working days",
     assets: ["USDT"],
     networks: {
       USDT: { listed: ["ethereum", "tron"], source: "https://www.giottus.com/docs/fees.html", noNote: "Not in Giottus’s published USDT network list (Ethereum, Tron and BNB Smart Chain)", unknownNote: "" },
@@ -152,6 +155,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     withdrawalMax: 500_000,
     withdrawalNote: "₹10 standard (up to ₹5,00,000, within 3 working days); ₹20 for an instant one up to ₹50,000. The standard ₹10 is used here.",
     withdrawalSource: "https://www.flitpay.com/fees/deposit-withdrawal-fees",
+    payoutTiming: "Up to 3 working days",
     assets: ["USDT"],
     networks: {
       USDT: { listed: ["ethereum", "tron"], source: "https://www.flitpay.com/fees/deposit-withdrawal-fees", noNote: "Not in Flitpay’s published USDT network list (Tron, BNB Smart Chain and Ethereum)", unknownNote: "" },
@@ -172,6 +176,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     withdrawalMax: 7_000_000,
     withdrawalNote: "₹15 flat, up to 3 working days. USDT/INR orders run from ₹93 to ₹5,00,000.",
     withdrawalSource: "https://zebpay.com/in/features/pricing",
+    payoutTiming: "Up to 3 working days",
     assets: ["USDT"],
     networks: {
       USDT: { listed: ["ethereum", "tron"], source: "https://zebpay.com/in/features/pricing", noNote: "Not in ZebPay’s published USDT network list (Ethereum and Tron)", unknownNote: "" },
@@ -191,6 +196,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     withdrawalMin: null,
     withdrawalNote: "SunCrypto’s withdrawal guide lists a ₹10 banking-partner fee and up to 24–48 hours for bank processing. Confirm the current charge in the app.",
     withdrawalSource: "https://help.suncrypto.in/support/solutions/articles/82000885009-how-to-withdrawal-inr-",
+    payoutTiming: "24–48 hours",
     assets: ["USDT"],
     reviewedAt: "2026-11-20",
     networks: {
@@ -211,6 +217,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     withdrawalMin: 500,
     withdrawalNote: "Free INR withdrawal. Mudrex lists a 5 USDT minimum sale and a ₹500 minimum withdrawal. It credits INR Funds first and advises allowing a few hours for bank receipt.",
     withdrawalSource: "https://mudrex.com/off-ramp/usdt",
+    payoutTiming: "A few hours",
     assets: ["USDT"],
     noLivePrice: "Mudrex’s public calculator reads a USDT buy rate. The app shows the sell rate before confirmation",
     reviewedAt: "2026-11-20",

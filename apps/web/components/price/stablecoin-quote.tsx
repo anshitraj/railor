@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ArrowUpRight, Check, Copy, Info, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, Check, Clock3, Copy, Info, Landmark, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
 import type { SettleInrReference } from "@railor/core";
 import { CurrencyLogo } from "../marketing/currency-logo";
 import { ProviderLogo } from "../app/provider-logo";
-import { ProviderWordmark } from "../app/provider-wordmark";
+import { feeLevel, feePercent } from "../../lib/fee-level";
+import { priceCollectedLabel } from "../../lib/price-display";
 import { toast } from "../toast";
 import { NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin } from "../../lib/stablecoin-routes";
 import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, type LockedExchange } from "./stablecoin-inr";
@@ -269,10 +270,91 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               } else if (entry.dex && dexQuote) {
                 feeSummary = "Live DEX swap quote (network gas extra)";
               }
-              return <li key={entry.id}><button type="button" className={`${comparisonStyles.providerRow} ${styles.quoteRow}`} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
-                <span className={comparisonStyles.providerName}><span><strong><ProviderWordmark slug={entry.slug} name={entry.name} /></strong>{isBest ? <small>{activeSide === "buy" ? "Most tokens" : "Most in your bank"}</small> : null}</span></span>
-                <span className={comparisonStyles.rowAmount}><strong>{value}</strong>{basis ? <small>{basis}</small> : null}</span>
-                <span className={styles.rowDescription}>{entry.hint}{feeSummary ? ` · ${feeSummary}` : ""}{entry.quote ? ` · ${entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support"}` : ""}</span>
+              const exchange = entry.quote ? exchangeBySlug(entry.slug) : undefined;
+              const breakdown = full?.status === "priced" ? full.breakdown : undefined;
+              const charges = breakdown ? breakdown.tradingFee + breakdown.gst + breakdown.withdrawalFee : undefined;
+              const fee = breakdown && charges !== undefined ? feeLevel(charges, "INR", "INR", breakdown.gross) : null;
+              const venueBps = entry.venue && cashCurrency ? Math.round(entry.venue.takerRate * 10_000) : null;
+              const venueLevel = venueBps === null ? null : venueBps <= 100 ? "low" : venueBps <= 300 ? "moderate" : "high";
+              const rate = breakdown && amount > 0 ? `${inr(breakdown.inBank / amount)}`
+                : entry.venue?.quote && cashCurrency && activeSide === "sell" && amount > 0 ? fiat(entry.venue.quote.payout / amount, cashCurrency)
+                : undefined;
+              const timing = entry.venue?.timing ?? exchange?.payoutTiming ?? (entry.dex ? "On-chain, usually seconds" : entry.route && entry.route.delivers.length <= 48 ? entry.route.delivers : undefined);
+              const buying = Boolean(entry.venue && cashCurrency && activeSide === "buy");
+              const productLabel = entry.venue ? entry.venue.method : entry.dex ? "DEX swap" : entry.route ? entry.route.title : entry.quote ? "Exchange sale to INR" : entry.hint;
+              const collected = full ? priceCollectedLabel({ observedAt: full.checkedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
+                : entry.venue?.quote ? priceCollectedLabel({ observedAt: entry.venue.quote.observedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
+                : entry.dex && dexQuote ? priceCollectedLabel({ observedAt: dexQuote.observedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
+                : undefined;
+              const source = full ? (full.live?.depth === "book" ? "Live order book" : "Market reference")
+                : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : entry.route ? "Provider published price" : "Quote unavailable";
+              const supportNote = entry.quote ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support") : undefined;
+              return <li key={entry.id}><button type="button" className={comparisonStyles.providerRow} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
+                <span className={comparisonStyles.cardTop}>
+                  <span className={comparisonStyles.cardIdentity}>
+                    <ProviderLogo slug={entry.slug} name={entry.name} size={34} />
+                    <span className={comparisonStyles.cardIdentityText}>
+                      <span className={comparisonStyles.cardNameRow}>
+                        <span className={comparisonStyles.cardNameGroup}><strong>{entry.name}</strong></span>
+                        {isBest ? <span className={comparisonStyles.comparableBadge}>{activeSide === "buy" ? "Most tokens" : "Most in your bank"}</span> : null}
+                      </span>
+                      <span className={comparisonStyles.cardSubRow}>
+                        {buying
+                          ? <span className={comparisonStyles.fundingBadge} data-kind="wire"><Landmark size={11} aria-hidden /><span>Pay via Bank transfer</span></span>
+                          : <span className={comparisonStyles.fundingBadge} data-kind="app"><Wallet size={11} aria-hidden /><span>Pay via {asset} · {NETWORKS[network].label}</span></span>}
+                        <em className={comparisonStyles.productLabel}>{productLabel}</em>
+                      </span>
+                    </span>
+                  </span>
+                </span>
+                <span className={comparisonStyles.cardBody}>
+                  <span className={comparisonStyles.cardTerms}>
+                    <span className={comparisonStyles.cardTermLine}>
+                      {fee && charges !== undefined ? (
+                        <>
+                          <strong data-fee={fee.level}>{inr(charges)}</strong>
+                          <span className={comparisonStyles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the sale`}>bps = {fee.bps}</span>
+                        </>
+                      ) : venueBps !== null && venueLevel ? (
+                        <>
+                          <strong data-fee={venueLevel}>{(venueBps / 100).toFixed(2)}%</strong>
+                          <span className={comparisonStyles.feeBps} data-fee={venueLevel} title="Trading fee at the venue's entry level">bps = {venueBps}</span>
+                        </>
+                      ) : (
+                        <strong>{feeSummary ?? "Check fee"}</strong>
+                      )}
+                    </span>
+                    {rate ? <span className={comparisonStyles.cardTermRate}>1 {asset} = <strong>{rate}</strong></span> : null}
+                    {breakdown ? (
+                      <span className={comparisonStyles.quoteRowDifference}><span>+ {inr(breakdown.tds)} TDS (1%)</span></span>
+                    ) : entry.venue?.quote?.withdrawalFee != null && activeSide === "sell" && cashCurrency ? (
+                      <span className={comparisonStyles.quoteRowDifference}><span>{entry.venue.quote.withdrawalFee > 0 ? `+ ${fiat(entry.venue.quote.withdrawalFee, cashCurrency)} payout fee` : "0 payout fee"}</span></span>
+                    ) : supportNote ? (
+                      <span className={comparisonStyles.quoteRowDifference}><span>{supportNote}</span></span>
+                    ) : null}
+                  </span>
+                  <span className={comparisonStyles.cardPayout}>
+                    {basis ? <span className={comparisonStyles.payoutLabel}>{basis}</span> : null}
+                    <strong className={comparisonStyles.cardAmount}>{value}</strong>
+                    {timing ? (
+                      <span className={comparisonStyles.cardDelivery}>
+                        <Clock3 size={11.5} aria-hidden />
+                        <span>{timing}</span>
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+                <span className={comparisonStyles.cardFooter}>
+                  <span className={comparisonStyles.cardMeta}>
+                    <span className={comparisonStyles.rowSource}><i data-basis={full || entry.dex ? "live_public" : "published"} aria-hidden />{source}</span>
+                    {collected ? <><span className={comparisonStyles.metaDot} aria-hidden>·</span><span className={comparisonStyles.rowCollected}>{collected}</span></> : null}
+                  </span>
+                  {fee && charges !== undefined && charges > 0
+                    ? <span className={comparisonStyles.feeChip} data-fee={fee.level} title={feeSummary}>{inr(charges)} fee ({feePercent(fee.share)})</span>
+                    : venueBps !== null && venueLevel
+                      ? <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>{(venueBps / 100).toFixed(2)}% trade fee</span>
+                      : <span className={comparisonStyles.statusChip} data-status="confirm">Confirm at provider</span>}
+                </span>
               </button></li>;
             })}
           </ol>
