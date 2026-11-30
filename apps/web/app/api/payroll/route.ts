@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       return { quote: { status: "no_price", reason: hidden ? `No price you can use. ${hidden.profileAssessment?.reasons[0] ?? ""}`.trim() : result.unavailable[0]?.reason ?? "No price for this payout yet.", reference: result.reference } satisfies Omit<PayrollQuote, "id">, figure: null };
     }
     const { row, status } = figure;
-    const best = { provider: row.providerName, product: row.product?.label ?? null, recipientAmount: row.recipientAmount, dataStatus: pricingSourceLabel(row), costMinor: null as number | null, bps: null as number | null, feeIncluded: row.costComplete !== false };
+    const best = { provider: row.providerName, slug: row.providerSlug, logoUrl: row.logoUrl ?? null, product: row.product?.label ?? null, recipientAmount: row.recipientAmount, dataStatus: pricingSourceLabel(row), costMinor: null as number | null, bps: null as number | null, feeIncluded: row.costComplete !== false };
     if (status === "estimate") {
       // No comparable price: the top figure as an estimate, with what's unconfirmed — never ranked as the best price.
       // Where its fee is included the cost against mid-market is still real arithmetic, so it is shown (as an estimate).

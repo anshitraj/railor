@@ -135,7 +135,7 @@ export interface PayrollQuote {
   /** priced: a complete, comparable price. estimate: the best figure available, with a cost or eligibility still unconfirmed. */
   status: "priced" | "estimate" | "no_price" | "same_currency";
   reason?: string;
-  best?: { provider: string; product: string | null; recipientAmount: number; dataStatus: string; costMinor: number | null; bps: number | null; feeIncluded: boolean };
+  best?: { provider: string; slug?: string; logoUrl?: string | null; product: string | null; recipientAmount: number; dataStatus: string; costMinor: number | null; bps: number | null; feeIncluded: boolean };
   /** Comparable complete prices for this payout. */
   options?: number;
   /** Best − least that arrives among comparable options, in the payout currency. */

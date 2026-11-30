@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { Download, FileSpreadsheet, FileText, Loader2, Lock, RotateCcw, Sparkles, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { animate, AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowRight, ChevronDown, CircleCheck, Download, FileSpreadsheet, FileText, HandCoins, Info, Loader2, Lock, Plus, RefreshCw, RotateCcw, Send, Sparkles, TrendingDown, UploadCloud, Wallet, Zap } from "lucide-react";
+import { currencyFlagCode, Flag } from "@railor/ui";
+import { RailorMark } from "../brand";
+import p from "./payroll-pricing.module.css";
+import { FEE_LOW_BPS, FEE_MODERATE_BPS } from "../../lib/fee-level";
+import { ProviderLogo } from "./provider-logo";
 import { amountColumn, detectPayrollColumns, EXAMPLE_PAYROLL_CSV, PAYROLL_MAX_ROWS, readPayroll, sideForColumns, type AmountSide, type PayrollColumns, type PayrollQuote, type PayrollRow } from "../../lib/payroll";
 import { parseCsv, readTable, type Table } from "../../lib/spreadsheet";
 import { toast } from "../toast";
@@ -26,6 +31,22 @@ const csvCell = (value: unknown) => {
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, "\"\"")}"` : safe;
 };
+
+const initials = (name: string) => name.replace(/\(.*?\)/g, "").trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
+
+const regionNames = typeof Intl !== "undefined" && "DisplayNames" in Intl ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
+const countryName = (code: string) => { try { return regionNames?.of(code.toUpperCase()) ?? code; } catch { return code; } };
+
+/** Same bands as the price page's fee chip: green up to 1%, yellow up to 3%, red above. */
+const bpsLevel = (bps: number) => (bps <= FEE_LOW_BPS ? "low" : bps <= FEE_MODERATE_BPS ? "moderate" : "high");
+
+/** "Wise · Business transfer" → "Business transfer": the provider's name is already shown. */
+function shortProduct(product: string | null, provider: string): string | null {
+  if (!product) return null;
+  const name = provider.split(" · ")[0]!.toLowerCase();
+  const parts = product.split(" · ");
+  return parts[0]!.toLowerCase().startsWith(name) && parts.length > 1 ? parts.slice(1).join(" · ") : product;
+}
 
 type Sheet = { name: string; table: Table; columns: PayrollColumns; source: "file" | "example" | "payslips" };
 
@@ -140,16 +161,23 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
 
   return (
     <div className={styles.tool}>
-      <div className={styles.payrollBar}>
-        <label className={styles.payFrom}>
-          <span>You pay from</span>
-          <select value={sourceCurrency} onChange={(event) => setSourceCurrency(event.target.value)}>{PAY_FROM.map((code) => <option key={code} value={code}>{code}</option>)}</select>
+      <div className={p.toolbar}>
+        <label className={p.payFrom}>
+          <span className={p.payFromLabel}>You pay from</span>
+          <span className={p.currency}>
+            {currencyFlagCode(sourceCurrency) ? <Flag code={currencyFlagCode(sourceCurrency)!} size={20} round /> : null}
+            <b className={p.currencyCode}>{sourceCurrency}</b>
+            <select value={sourceCurrency} onChange={(event) => setSourceCurrency(event.target.value)} aria-label="Currency you pay from">{PAY_FROM.map((code) => <option key={code} value={code}>{code}</option>)}</select>
+            <ChevronDown size={14} aria-hidden />
+          </span>
         </label>
-        <p className={styles.privacy}><Lock size={13} aria-hidden />Names stay in this browser. Only amounts and currencies are priced.</p>
+        <p className={p.privacy}><span><Lock size={12} aria-hidden /></span>Names stay in this browser. Only amounts and currencies are priced.</p>
         <span className={styles.grow} />
-        {sheet ? <button type="button" className={`${styles.ghost} press`} onClick={() => { setSheet(null); setPriced(null); }}><RotateCcw size={14} aria-hidden />Start over</button> : null}
-        <button type="button" className={`${styles.ghost} press`} aria-expanded={importing} onClick={() => setImporting((open) => !open)}><FileText size={14} aria-hidden />Import payslips</button>
-        <button type="button" className={`${styles.ghost} press`} onClick={() => { const table = parseCsv(EXAMPLE_PAYROLL_CSV); load({ name: "example-payroll.csv", table, columns: detectPayrollColumns(table[0]!), source: "example" }); setImporting(false); }}><Sparkles size={14} aria-hidden />Use example sheet</button>
+        <div className={p.toolActions}>
+          {sheet ? <button type="button" className={`${p.ghost} press`} onClick={() => { setSheet(null); setPriced(null); }}><RotateCcw size={14} aria-hidden />Start over</button> : null}
+          <button type="button" className={`${p.ghost} press`} aria-expanded={importing} onClick={() => setImporting((open) => !open)}><FileText size={14} aria-hidden />Import payslips</button>
+          <button type="button" className={`${p.ghost} press`} onClick={() => { const table = parseCsv(EXAMPLE_PAYROLL_CSV); load({ name: "example-payroll.csv", table, columns: detectPayrollColumns(table[0]!), source: "example" }); setImporting(false); }}><Sparkles size={14} aria-hidden />Use example sheet</button>
+        </div>
       </div>
 
       {importing ? <PayslipImport {...payslips} onImported={addPayslips} onClose={() => setImporting(false)} /> : null}
@@ -167,22 +195,26 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
           onFile={(file) => void choose(file)}
         />
       ) : (
-        <section className={styles.results} aria-label="Payroll">
-          {sheet.source === "example" ? <p className={styles.example}>Example sheet — fictional people, for trying payroll pricing.</p> : null}
-          <div className={styles.fileRow}>
-            {sheet.source === "payslips" ? <FileText size={16} aria-hidden /> : <FileSpreadsheet size={16} aria-hidden />}
-            <strong>{sheet.name}</strong>
-            <small>{rows.length} payouts{extra ? ` (first ${PAYROLL_MAX_ROWS}; ${extra} more not priced)` : ""}</small>
-            {sheet.source === "payslips" ? <button type="button" onClick={() => setImporting(true)}>Add payslips</button> : <button type="button" onClick={() => input.current?.click()}>Replace</button>}
+        <section className={`${styles.results} ${p.results}`} aria-label="Payroll" aria-busy={busy}>
+          <div className={p.sheetCard}>
+            <span className={p.sheetIcon} data-kind={sheet.source}>{sheet.source === "payslips" ? <FileText size={20} aria-hidden /> : <FileSpreadsheet size={20} aria-hidden />}</span>
+            <span className={p.sheetMeta}>
+              <strong>{sheet.name}{sheet.source === "example" ? <em>Example</em> : null}</strong>
+              <small>{rows.length} {rows.length === 1 ? "payout" : "payouts"} · {new Set(rows.map((row) => row.currency)).size} currencies{extra ? ` · first ${PAYROLL_MAX_ROWS} priced, ${extra} more skipped` : ""}{sheet.source === "example" ? " · fictional people" : ""}</small>
+            </span>
+            <span className={p.flags} aria-hidden>
+              {[...new Set(rows.map((row) => row.country).filter(Boolean))].slice(0, 6).map((code) => <Flag key={code} code={code!} size={22} round />)}
+            </span>
+            {sheet.source === "payslips" ? <button type="button" className={`${p.ghost} press`} onClick={() => setImporting(true)}><Plus size={14} aria-hidden />Add payslips</button> : <button type="button" className={`${p.ghost} press`} onClick={() => input.current?.click()}><UploadCloud size={14} aria-hidden />Replace</button>}
           </div>
 
-          <div className={styles.sideRow}>
+          <div className={p.sideRow}>
             <span id="payroll-side">Amounts in my sheet are</span>
-            <div role="group" aria-labelledby="payroll-side" className={styles.segment}>
-              {([["send", `What I send (${sourceCurrency})`], ["receive", "What each person receives (their currency)"]] as const).map(([value, label]) => (
+            <div role="group" aria-labelledby="payroll-side" className={p.segment}>
+              {([["send", <><Send size={14} aria-hidden />What I send <b>{sourceCurrency}</b></>], ["receive", <><HandCoins size={14} aria-hidden />What each person receives <b>their currency</b></>]] as const).map(([value, label]) => (
                 <button key={value} type="button" aria-pressed={side === value} onClick={() => setSide(value)}>
-                  {side === value ? <motion.span layoutId="payroll-side-thumb" className={styles.segmentThumb} transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.32, bounce: 0 }} /> : null}
-                  <span className={styles.segmentLabel}>{label}</span>
+                  {side === value ? <motion.span layoutId="payroll-side-thumb" className={p.segmentThumb} transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.38, bounce: 0.18 }} /> : null}
+                  <span className={p.segmentLabel}>{label}</span>
                 </button>
               ))}
             </div>
@@ -193,20 +225,21 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
           {totals && totals.estimates ? <p className={styles.estimateNote}><strong>{totals.estimates} of {rows.length} {totals.estimates === 1 ? "price is an estimate" : "prices are estimates"}.</strong> {totals.estimates === 1 ? "It is" : "They are"} the provider’s own public price for a standard transfer, fee included. Whether your company’s account gets the same price isn’t confirmed, so nothing is ranked as the best option yet. Connect your provider account for exact prices.</p> : null}
           {totals && !totals.priced && !totals.estimates && !totals.landed ? <p className={styles.warn}>None of these payouts could be priced from {sourceCurrency}. {sourceCurrency === "INR" ? "Outbound INR prices depend on your own account; try paying from USD or EUR." : "Check the currencies, or try again shortly."}</p> : null}
           {receive && totals?.landed ? (
-            <div className={styles.tiles}>
-              <div className={styles.tile} data-tone="good"><span>Net pay covered</span><strong>{totals.landed}<small> of {rows.length} payouts{totals.estimates ? ` · ${totals.estimates} estimates` : ""}</small></strong></div>
-              <div className={styles.tile}><span>Send to land every net pay</span><strong>≈ {amount(Math.ceil(totals.land), sourceCurrency, 0)}<small>{totals.landEstimate ? " · estimate" : ""}</small></strong></div>
-              <div className={styles.tile} data-tone={totals.aboveMid > 0 ? "bad" : undefined}><span>Above the mid-market amount</span><strong>≈ {amount(Math.round(totals.aboveMid), sourceCurrency, 0)}<small>{totals.aboveBps !== null ? ` · ${totals.aboveBps} bps` : ""}</small></strong></div>
+            <div className={p.tiles}>
+              <Tile icon={<CircleCheck size={17} />} tone="good" label="Net pay covered" value={totals.landed} format={(n) => String(Math.round(n))} unit={` of ${rows.length}`} note={totals.estimates ? `${totals.estimates} estimates` : "payouts"} reduce={reduce} />
+              <Tile icon={<Wallet size={17} />} label="Send to land every net pay" value={Math.ceil(totals.land)} format={(n) => `≈ ${amount(Math.round(n), sourceCurrency, 0)}`} note={totals.landEstimate ? "estimate" : "provider quotes"} reduce={reduce} />
+              <Tile icon={<TrendingDown size={17} />} tone={totals.aboveMid > 0 ? "bad" : undefined} label="Above the mid-market amount" value={Math.round(totals.aboveMid)} format={(n) => `≈ ${amount(Math.round(n), sourceCurrency, 0)}`} note={totals.aboveBps !== null ? `${totals.aboveBps} bps` : undefined} reduce={reduce} />
             </div>
           ) : !receive && totals?.priced ? (
-            <div className={styles.tiles}>
-              <div className={styles.tile} data-tone="good"><span>Priced</span><strong>{totals.priced}<small> of {rows.length} payouts{totals.estimates ? ` · ${totals.estimates} estimates` : ""}</small></strong></div>
-              <div className={styles.tile}><span>Best options cost</span><strong>≈ {amount(Math.round(totals.cost), sourceCurrency, 0)}<small>{totals.bps !== null ? ` · ${totals.bps} bps` : ""}</small></strong></div>
-              {totals.spread > 0 ? <div className={styles.tile} data-tone={totals.spread > 0 ? "bad" : undefined}><span>Priciest options would lose</span><strong>≈ {amount(Math.round(totals.spread), sourceCurrency, 0)}<small> more</small></strong></div> : null}
+            <div className={p.tiles}>
+              <Tile icon={<CircleCheck size={17} />} tone="good" label="Priced" value={totals.priced} format={(n) => String(Math.round(n))} unit={` of ${rows.length}`} note={totals.estimates ? `${totals.estimates} estimates` : "payouts"} reduce={reduce} />
+              <Tile icon={<Wallet size={17} />} label="Best options cost" value={Math.round(totals.cost)} format={(n) => `≈ ${amount(Math.round(n), sourceCurrency, 0)}`} note={totals.bps !== null ? `${totals.bps} bps of ${amount(Math.round(totals.sent), sourceCurrency, 0)}` : undefined} level={totals.bps !== null ? bpsLevel(totals.bps) : undefined} reduce={reduce} />
+              {totals.spread > 0 ? <Tile icon={<TrendingDown size={17} />} tone="bad" label="Priciest options would lose" value={Math.round(totals.spread)} format={(n) => `≈ ${amount(Math.round(n), sourceCurrency, 0)}`} note="more" reduce={reduce} /> : null}
             </div>
           ) : null}
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
+          <div className={`${styles.tableWrap} ${p.tableCard}`} data-busy={busy || undefined}>
+            <AnimatePresence>{busy ? <PricingOverlay key="pricing" count={rows.length} currencies={[...new Set(rows.map((row) => row.currency))]} reduce={reduce} /> : null}</AnimatePresence>
+            <table className={`${styles.table} ${p.table}`}>
               <thead>
                 {receive
                   ? <tr><th>Employee</th><th className={styles.num}>Net pay</th><th className={styles.num}>Sends ≈</th><th>Best option</th><th className={styles.num}>Arrives</th><th className={styles.num}>vs net pay</th></tr>
@@ -218,16 +251,40 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
                   const net = quote?.netPay;
                   const estimate = quote?.status === "estimate";
                   return (
-                    <motion.tr key={row.id} initial={reduce || !quotes ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25, delay: Math.min(index, 12) * 0.03 }}>
-                      <td><strong className={styles.person}>{row.name}</strong><small className={styles.sub}>{row.country ?? "Country not given"} · paid in {row.currency}</small></td>
+                    <motion.tr key={`${row.id}:${quotes ? "priced" : "draft"}`} initial={reduce || !quotes ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: Math.min(index, 12) * 0.045, ease: [0.23, 1, 0.32, 1] }}>
+                      <td>
+                        <div className={p.who}>
+                          <span className={p.initials} aria-hidden>{initials(row.name)}</span>
+                          <span>
+                            <strong className={styles.person}>{row.name}</strong>
+                            <small className={p.where}>
+                              {row.country ? <Flag code={row.country} size={13} round /> : null}
+                              {row.country ? countryName(row.country) : "Country not given"} · {row.currency}
+                            </small>
+                          </span>
+                        </div>
+                      </td>
                       {receive ? (
                         <>
                           <td className={styles.num}>{amount(row.amount, row.currency)}</td>
                           <td className={styles.num}>{net && quote?.status !== "same_currency" ? <>≈ {amount(net.sent, sourceCurrency)}<small>at mid-market</small></> : quote?.status === "same_currency" ? amount(row.amount, sourceCurrency) : "—"}</td>
                         </>
                       ) : <td className={styles.num}>{amount(row.amount, sourceCurrency)}</td>}
-                      <td>{quote?.best ? <><strong className={styles.person}>{quote.best.provider}{estimate ? <span className={styles.estimate}>Estimate</span> : null}</strong><small className={styles.sub}>{estimate ? quote.reason : `${quote.best.product ?? quote.best.dataStatus} · ${quote.options} compared`}</small></> : quote ? <small className={styles.sub}>{quote.reason}</small> : <small className={styles.sub}>{busy ? "Pricing…" : "Not priced yet"}</small>}</td>
-                      <td className={styles.num}>{quote?.best ? `${estimate ? "≈ " : ""}${amount(quote.best.recipientAmount, row.currency)}` : "—"}</td>
+                      <td>
+                        {quote?.best ? (
+                          <div className={p.option}>
+                            <ProviderLogo slug={quote.best.slug ?? quote.best.provider} name={quote.best.provider} src={quote.best.logoUrl ?? undefined} size={34} loading="eager" />
+                            <span className={p.optionText}>
+                              <strong className={styles.person}>
+                                {quote.best.provider.split(" · ")[0]}
+                                {estimate ? <span className={styles.estimate} title={quote.reason}>Estimate<Info size={11} aria-hidden /></span> : null}
+                              </strong>
+                              <small className={styles.sub}>{shortProduct(quote.best.product, quote.best.provider) ?? quote.best.dataStatus}{!estimate && quote.options ? ` · ${quote.options} compared` : ""}</small>
+                            </span>
+                          </div>
+                        ) : quote ? <small className={styles.sub}>{quote.reason}</small> : <span className={p.pending}>{busy ? <><Loader2 size={13} className={styles.spin} aria-hidden />Pricing…</> : "Not priced yet"}</span>}
+                      </td>
+                      <td className={styles.num}>{quote?.best ? <strong className={p.arrives}>{estimate ? "≈ " : ""}{amount(quote.best.recipientAmount, row.currency)}</strong> : "—"}</td>
                       {receive ? (
                         <td className={styles.num} data-short={net?.gap?.kind === "short" || undefined} data-over={net?.gap?.kind === "over" || undefined}>
                           {net?.gap ? <>{net.gap.kind === "exact" ? "Exact" : `${estimate ? "≈ " : ""}${net.gap.kind === "short" ? "−" : "+"}${amount(Math.abs(net.gap.amount), row.currency)}`}<small>{net.gap.kind === "short" ? `short · ${net.gap.bps} bps` : net.gap.kind === "over" ? "over" : "net pay"}</small></> : quote?.best ? <>—<small>fee not included</small></> : "—"}
@@ -235,7 +292,7 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
                         </td>
                       ) : (
                         <>
-                          <td className={styles.num}>{quote?.best?.costMinor != null ? <>{estimate ? "≈ " : ""}{amount(quote.best.costMinor / 100, row.currency)}<small>{quote.best.bps} bps</small></> : "—"}</td>
+                          <td className={styles.num}>{quote?.best?.costMinor != null ? <>{estimate ? "≈ " : ""}{amount(quote.best.costMinor / 100, row.currency)}{quote.best.bps !== null ? <span className={p.bpsChip} data-level={bpsLevel(quote.best.bps)}>{quote.best.bps} bps</span> : null}</> : "—"}</td>
                           <td className={styles.num} data-short={quote?.spread ? true : undefined}>{quote?.spread ? amount(quote.spread, row.currency) : "—"}</td>
                         </>
                       )}
@@ -246,16 +303,92 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
             </table>
           </div>
           {parsed?.skipped.length ? <p className={styles.muted}>Skipped {parsed.skipped.length} {parsed.skipped.length === 1 ? "row" : "rows"}: {parsed.skipped.slice(0, 3).map((item) => `${where(item.line)} (${item.reason})`).join(", ")}{parsed.skipped.length > 3 ? "…" : ""}</p> : null}
-          <div className={styles.actions}>
-            <p className={styles.muted}>{receive
+          <div className={p.actionBar}>
+            <p className={p.footnote}><Info size={13} aria-hidden />{receive
               ? `Send amounts, shortfalls and totals are estimates from the mid-market rate, in ${sourceCurrency}. Confirm each price with the provider before paying.`
               : `Costs are measured against the mid-market rate and converted back to ${sourceCurrency} at that rate, so totals are approximate. Confirm each price with the provider before paying.`}</p>
             <span className={styles.grow} />
-            {quotes ? <button type="button" className={`${styles.ghost} press`} onClick={exportCsv}><Download size={14} aria-hidden />Export CSV</button> : null}
-            <button type="button" className={`${styles.primary} press`} disabled={busy || !rows.length} onClick={priceAll}>{busy ? <Loader2 size={15} className={styles.spin} aria-hidden /> : <Users size={15} aria-hidden />}{busy ? `Pricing ${rows.length} payouts…` : quotes ? "Price again" : `Price ${rows.length} payouts`}</button>
+            {quotes ? <button type="button" className={`${p.ghost} press`} onClick={exportCsv}><Download size={14} aria-hidden />Export CSV</button> : null}
+            <button type="button" className={`${p.cta} press`} data-busy={busy || undefined} disabled={busy || !rows.length} onClick={priceAll}>
+              <span className={p.ctaShine} aria-hidden />
+              {busy ? <Loader2 size={16} className={styles.spin} aria-hidden /> : quotes ? <RefreshCw size={16} aria-hidden /> : <Zap size={16} aria-hidden />}
+              {busy ? `Pricing ${rows.length} payouts…` : quotes ? "Price again" : `Price ${rows.length} payouts`}
+              {!busy && !quotes ? <ArrowRight size={16} aria-hidden /> : null}
+            </button>
           </div>
         </section>
       )}
     </div>
+  );
+}
+
+/** A summary figure that counts up once when it first appears. */
+function Tile({ icon, label, value, format, unit, note, tone, level, reduce }: {
+  icon: ReactNode; label: string; value: number; format: (value: number) => string; unit?: string; note?: string;
+  tone?: "good" | "bad"; level?: "low" | "moderate" | "high"; reduce: boolean | null;
+}) {
+  const [shown, setShown] = useState(reduce ? value : 0);
+  useEffect(() => {
+    if (reduce) { setShown(value); return; }
+    const controls = animate(0, value, { duration: 0.9, ease: [0.23, 1, 0.32, 1], onUpdate: setShown });
+    return () => controls.stop();
+  }, [value, reduce]);
+  return (
+    <motion.div className={p.tile} data-tone={tone} initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}>
+      <span className={p.tileIcon} aria-hidden>{icon}</span>
+      <span className={p.tileLabel}>{label}</span>
+      <strong className={p.tileValue}>{format(shown)}{unit ? <small>{unit}</small> : null}</strong>
+      {note ? <span className={p.tileNote}>{level ? <i data-level={level} aria-hidden /> : null}{note}</span> : null}
+    </motion.div>
+  );
+}
+
+const ORBIT = [
+  { slug: "wise", name: "Wise" }, { slug: "airwallex", name: "Airwallex" }, { slug: "payoneer", name: "Payoneer" },
+  { slug: "remitly", name: "Remitly" }, { slug: "instarem", name: "Instarem" }, { slug: "ofx", name: "OFX" },
+];
+const STEPS = ["Reading live rates", "Checking each provider’s fees", "Matching who can pay each country", "Ranking the best option per person"];
+
+/**
+ * Shown over the table while payroll is priced: a frosted pane with the Railor
+ * mark, the providers being asked circling it, and the step it is on. The
+ * request is one call, so the steps advance on a timer and the bar eases
+ * towards the end without claiming to know the exact progress.
+ */
+function PricingOverlay({ count, currencies, reduce }: { count: number; currencies: string[]; reduce: boolean | null }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setStep((current) => Math.min(current + 1, STEPS.length - 1)), 1600);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <motion.div className={p.overlay} role="status" aria-live="polite" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+      <div className={p.overlayCard}>
+        <div className={p.orbit} data-reduce={reduce || undefined} aria-hidden>
+          <span className={p.ring} />
+          <span className={p.ring} data-outer />
+          <span className={p.core}><RailorMark size={40} /></span>
+          <span className={p.orbiters}>
+            {ORBIT.map((provider, index) => (
+              <span key={provider.slug} className={p.orbiter} style={{ ["--i" as string]: index, ["--n" as string]: ORBIT.length }}>
+                <span className={p.orbiterInner}><ProviderLogo slug={provider.slug} name={provider.name} size={28} loading="eager" /></span>
+              </span>
+            ))}
+          </span>
+        </div>
+        <strong className={p.overlayTitle}>Pricing {count} {count === 1 ? "payout" : "payouts"}</strong>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span key={step} className={p.overlayStep} initial={reduce ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -6 }} transition={{ duration: 0.22 }}>
+            {STEPS[step]}
+          </motion.span>
+        </AnimatePresence>
+        <span className={p.progress} data-reduce={reduce || undefined}><i /></span>
+        <span className={p.overlayCurrencies}>
+          {currencies.slice(0, 8).map((code) => (
+            <span key={code}>{currencyFlagCode(code) ? <Flag code={currencyFlagCode(code)!} size={14} round /> : null}{code}</span>
+          ))}
+        </span>
+      </div>
+    </motion.div>
   );
 }
