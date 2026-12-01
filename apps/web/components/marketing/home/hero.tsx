@@ -57,8 +57,8 @@ export function HomeHero({
               </Link>
 
               <h1 id="home-title" className={styles.title}>
-                <span>Send more home.</span>
-                <span>Lose less on the way.</span>
+                <span>Skyscanner for global transfers.</span>
+                <span className={styles.titleSub}>No hidden fees. No guesswork. Just the best route.</span>
               </h1>
 
               <p className={styles.lead}>
@@ -82,10 +82,10 @@ export function HomeHero({
                       <strong>{figure.value.toLocaleString("en-US")}+</strong> {figure.label}
                     </li>
                   ))}
-                  <li>Rechecked every 30s</li>
+                  <li>Rechecked every minute</li>
                 </ul>
               ) : (
-                <p className={styles.metaLine}>Rechecked every 30 seconds · A source on every price · No sign-up</p>
+                <p className={styles.metaLine}>Rechecked every minute · A source on every price · No sign-up</p>
               )}
             </div>
 

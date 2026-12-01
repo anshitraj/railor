@@ -27,7 +27,7 @@ import styles from "./price.module.css";
  * the full comparison, and hands off to it with every choice carried over.
  */
 
-const REFRESH_SECONDS = 30;
+const REFRESH_SECONDS = 60;
 const PRESETS = [100, 500, 1_000, 5_000, 10_000];
 const PROFILES = [
   { value: "personal", label: "Personal", icon: UserRound },

@@ -162,10 +162,22 @@ describe("sending the updates", () => {
     const { workspace, savedId } = await savedPair();
     await withPlan(workspace.organizationId, "pro");
     state.rows = [row("infinity", 93_000)];
+    await database.grantSignupCredit(state.db, { organizationId: workspace.organizationId, userId: workspace.userId });
     await alerts.setRateAlert(workspace, savedId, "daily");
     expect(await alerts.checkRateAlerts({ now: at(1) })).toMatchObject({ updates: 1 });
     expect(state.sent[0].text).toContain("WhatsApp alerts are coming soon.");
     expect(await alerts.checkRateAlerts({ now: at(2) })).toMatchObject({ updates: 1 });
+    // each daily update costs $0.01 of wallet credit
+    expect(await database.walletBalanceCents(state.db, workspace.organizationId)).toBe(database.SIGNUP_CREDIT_CENTS - 2);
+  });
+
+  it("holds a daily update back when the wallet cannot cover $0.01", async () => {
+    const { workspace, savedId } = await savedPair();
+    await withPlan(workspace.organizationId, "pro");
+    state.rows = [row("infinity", 93_000)];
+    await alerts.setRateAlert(workspace, savedId, "daily");
+    expect(await alerts.checkRateAlerts({ now: at(1) })).toMatchObject({ updates: 0, unpaid: 1 });
+    expect(state.sent).toHaveLength(0);
   });
 
   it("starts counting for an alert that has no baseline, retries a failed email, and leaves alerts alone when prices are down", async () => {

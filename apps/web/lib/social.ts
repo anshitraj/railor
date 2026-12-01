@@ -1,13 +1,12 @@
 /**
- * Railor's public profiles. These two are placeholders that point at the sites' home
- * pages until the real accounts exist: replace the URLs here and the footer and the
- * search-engine Organization data update together. Placeholders (a bare home page with
- * no profile path) are not published as `sameAs`, so search engines are never told a
- * profile exists that doesn't.
+ * Railor's public profiles. The footer and the search-engine Organization data (`sameAs`)
+ * both read this list. A bare home page with no profile path counts as a placeholder and
+ * is never published as `sameAs`.
  */
 export const SOCIAL_LINKS = {
-  x: "https://x.com",
-  linkedin: "https://www.linkedin.com",
+  x: "https://x.com/railordotxyz",
+  linkedin: "https://www.linkedin.com/company/railorxyz",
+  github: "https://github.com/anshitraj/railor",
 } as const;
 
 /** Only real profile URLs: a link with no path is a placeholder. */

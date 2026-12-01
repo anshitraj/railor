@@ -28,14 +28,14 @@ afterAll(async () => { await client.close(); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("signup credit on first visit", () => {
-  it("grants $5.00 once across reloads and concurrent page loads", async () => {
+  it("grants $10.00 once across reloads and concurrent page loads", async () => {
     const { org, user } = await workspace("First visit");
     const results = await Promise.all(Array.from({ length: 5 }, () => wallet.shellWalletBalance(org, user)));
-    expect(results).toEqual([500, 500, 500, 500, 500]);
-    expect(await wallet.shellWalletBalance(org, user)).toBe(500);
+    expect(results).toEqual([1000, 1000, 1000, 1000, 1000]);
+    expect(await wallet.shellWalletBalance(org, user)).toBe(1000);
     const entries = await wallet.listWalletEntries(org, "all");
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ kind: "signup_credit", label: "Signup credit", amountCents: 500, status: "completed" });
+    expect(entries[0]).toMatchObject({ kind: "signup_credit", label: "Signup credit", amountCents: 1000, status: "completed" });
   });
 
   it("shows the balance as the sum of history", async () => {
@@ -46,7 +46,7 @@ describe("signup credit on first visit", () => {
     const totals = await wallet.ensureWallet(org, user);
     const entries = await wallet.listWalletEntries(org, "all");
     expect(totals.balanceCents).toBe(entries.reduce((sum, e) => sum + e.amountCents, 0));
-    expect(totals).toMatchObject({ balanceCents: 4000, addedCents: 2500, creditsCents: 1500, usedCents: 0 });
+    expect(totals).toMatchObject({ balanceCents: 4500, addedCents: 2500, creditsCents: 2000, usedCents: 0 });
     expect(entries.map((e) => e.kind)).toEqual(["promo_credit", "top_up", "signup_credit"]);
   });
 });
@@ -112,18 +112,18 @@ describe("metered usage hook", () => {
   it("charges nothing while an action has no price", async () => {
     const { org, user } = await workspace("Unmetered");
     await wallet.ensureWallet(org, user);
-    expect(Object.values(wallet.WALLET_USAGE_PRICE_CENTS).every((price) => price === null)).toBe(true);
+    expect(wallet.WALLET_USAGE_PRICE_CENTS).toEqual({ price_check: null, api_request: null, agent_message: null, payroll_sheet: null, daily_update: 1 });
     expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "r1" })).toEqual({ charged: false, reason: "not_metered" });
-    expect((await wallet.ensureWallet(org, user)).balanceCents).toBe(500);
+    expect((await wallet.ensureWallet(org, user)).balanceCents).toBe(1000);
   });
 
   it("debits once per unit of work and stops at zero when a price is set", async () => {
     const { org, user } = await workspace("Metered");
     await wallet.ensureWallet(org, user);
     const prices = { ...wallet.WALLET_USAGE_PRICE_CENTS, price_check: 200 };
-    expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "req-1", prices })).toMatchObject({ charged: true, amountCents: 200, balanceCents: 300 });
-    expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "req-1", prices })).toMatchObject({ charged: true, balanceCents: 300 });
-    expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "req-2", units: 2, prices })).toEqual({ charged: false, reason: "insufficient_balance", balanceCents: 300 });
+    expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "req-1", prices })).toMatchObject({ charged: true, amountCents: 200, balanceCents: 800 });
+    expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "req-1", prices })).toMatchObject({ charged: true, balanceCents: 800 });
+    expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "req-2", units: 5, prices })).toEqual({ charged: false, reason: "insufficient_balance", balanceCents: 800 });
     const [latest] = await wallet.listWalletEntries(org, "all");
     expect(latest).toMatchObject({ kind: "usage", label: "Price check", amountCents: -200 });
     expect((await wallet.ensureWallet(org, user)).usedCents).toBe(200);

@@ -24,7 +24,7 @@ Nothing here claims a page is indexed. Indexing is Google's decision; the only e
 - Private areas (`/app`, `/admin`, `/api`, `/v1`, sign-in, setup, invites) had no consistent `noindex`.
 - `.mp4` files ran through the CSP middleware on every range request; `/video` and `/images` had `max-age=0`.
 - `NEXT_PUBLIC_APP_URL` fell back to `http://localhost:3000` in code, so a missing variable would leak localhost into canonicals and the sitemap.
-- Homepage H1 ("Send more home. Lose less on the way.") says nothing searchable. See "Decisions for you".
+- Homepage H1 ("Send more home. Lose less on the way.") said nothing searchable. Replaced on 1 Dec 2026; see "Decisions for you".
 
 ### Missing infrastructure
 robots.txt, share image, site-wide JSON-LD (Organization / WebSite), breadcrumbs, a test for the sitemap, internal links to the search-intent pages.
@@ -77,7 +77,7 @@ Created: `lib/seo.ts`, `lib/seo-schema.ts`, `lib/seo-pages.ts`, `lib/share-card.
 Modified: `app/layout.tsx`, `app/page.tsx`, `app/sitemap.ts`, `middleware.ts`, `components/marketing/footer.tsx`, `components/marketing/home/hero.tsx`, `app/(public)/guides/[slug]/page.tsx`.
 
 ## 4. Decisions for you
-1. **Homepage H1.** The brief suggested "Get more INR for every dollar you earn." The live H1 is "Send more home. Lose less on the way." I left the hero headline alone (it is brand copy and Railor covers more than India), and put the USD→INR intent in the title, description and hero lead. If you want the INR headline, it is one line in `components/marketing/home/hero.tsx`.
+1. **Homepage H1.** Decided 1 Dec 2026: the H1 is now "Keep more of every global transfer." with the sub-line "Every hidden charge, disclosed." (it replaced "Send more home. Lose less on the way."). It stays currency-neutral because Railor covers more than India; the USD→INR intent still lives in the title, description and hero lead. One place to change it: `components/marketing/home/hero.tsx`.
 2. **Legal/tax wording** on `/freelancer-payments-india` and `/stablecoin-to-inr` is deliberately general (keep inward-remittance proof; check crypto tax/reporting with a professional). Have someone qualified review it before you rely on it.
 3. **Social profiles.** None are in the repo, so `Organization.sameAs` is empty. Add LinkedIn/X/GitHub/Product Hunt URLs to `organizationJsonLd()` when they exist.
 

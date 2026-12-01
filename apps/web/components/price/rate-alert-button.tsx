@@ -143,7 +143,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
                     <span className={styles.optionText}>
                       <strong>{FREQUENCY_LABEL[digestFrequency]} updates</strong>
                       <small>Get {digestFrequency === "smart" ? "a notification when the best price moves" : `${digestFrequency} notifications`} about the {pairText} exchange rate</small>
-                      {lacksDaily ? <small className={styles.optionHint}>Daily emails come with Pro. You get a weekly update.</small> : null}
+                      {lacksDaily ? <small className={styles.optionHint}>Daily emails come with Pro. You get a weekly update.</small> : digestFrequency === "daily" ? <small className={styles.optionHint}>Each daily email uses $0.01 of your Railor credit.</small> : null}
                     </span>
                     <Switch checked={digest} onChange={(value) => { setDigest(value); setError(""); }} label={`${FREQUENCY_LABEL[digestFrequency]} updates`} disabled={pending} />
                   </div>

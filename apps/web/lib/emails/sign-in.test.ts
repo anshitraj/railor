@@ -38,7 +38,7 @@ describe("Railor verification email", () => {
     expect(mime).toContain("multipart/related");
     expect(mime).toContain("Content-Type: text/plain");
     expect(mime).toContain("Content-Type: text/html");
-    expect(email.attachments!.length).toBeGreaterThanOrEqual(7);
+    expect(email.attachments!.length).toBeGreaterThanOrEqual(6);
     for (const attachment of email.attachments!) {
       expect(mime).toContain(`Content-ID: <${attachment.cid}>`);
       expect(mime).toContain(`Content-Disposition: inline; filename=${attachment.filename}`);

@@ -46,7 +46,7 @@ after(async () => {
 });
 
 describe("signup credit", () => {
-  it("grants $5.00 exactly once per workspace across repeat visits and races", async () => {
+  it("grants $10.00 exactly once per workspace across repeat visits and races", async () => {
     const o = await org("Grant once");
     const u = await user("grant-once@test.invalid");
     assert.deepEqual(await grantSignupCredit(db, { organizationId: o, userId: u }), { granted: true });
@@ -57,7 +57,7 @@ describe("signup credit", () => {
     assert.equal(history.length, 1);
     assert.equal(history[0]!.label, "Signup credit");
     assert.equal(history[0]!.amountCents, SIGNUP_CREDIT_CENTS);
-    assert.equal(await walletBalanceCents(db, o), 500);
+    assert.equal(await walletBalanceCents(db, o), 1000);
   });
 
   it("collapses concurrent first visits to one grant", async () => {
@@ -65,7 +65,7 @@ describe("signup credit", () => {
     const u = await user("grant-race@test.invalid");
     const results = await Promise.all(Array.from({ length: 8 }, () => grantSignupCredit(db, { organizationId: o, userId: u })));
     assert.equal(results.filter((r) => r.granted).length, 1);
-    assert.equal(await walletBalanceCents(db, o), 500);
+    assert.equal(await walletBalanceCents(db, o), 1000);
   });
 
   it("gives one person one signup credit, not one per workspace they create", async () => {
@@ -78,7 +78,7 @@ describe("signup credit", () => {
     // A teammate who never claimed one can still start the second workspace's credit.
     const teammate = await user("teammate@test.invalid");
     assert.equal((await grantSignupCredit(db, { organizationId: second, userId: teammate })).granted, true);
-    assert.equal(await walletBalanceCents(db, second), 500);
+    assert.equal(await walletBalanceCents(db, second), 1000);
   });
 });
 
@@ -93,7 +93,7 @@ describe("balance math", () => {
     await appendWalletEntry(db, { organizationId: o, kind: "usage", amountCents: -120, label: "Price check", idempotencyKey: "u1" });
     await appendWalletEntry(db, { organizationId: o, kind: "usage", amountCents: -1, label: "API call", idempotencyKey: "u2" });
     await appendWalletEntry(db, { organizationId: o, kind: "adjustment", amountCents: -30, label: "Correction", idempotencyKey: "a1" });
-    assert.deepEqual(await walletTotals(db, o), { balanceCents: 500 + 2500 - 120 - 1 - 30, addedCents: 2500, creditsCents: 500, usedCents: 151, signupCreditGranted: true });
+    assert.deepEqual(await walletTotals(db, o), { balanceCents: 1000 + 2500 - 120 - 1 - 30, addedCents: 2500, creditsCents: 1000, usedCents: 151, signupCreditGranted: true });
   });
 
   it("is zero for a new workspace and ignores other workspaces", async () => {

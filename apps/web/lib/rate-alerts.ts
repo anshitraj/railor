@@ -10,6 +10,7 @@ import { savedTransferHref, type TransferBookmark } from "./saved-transfer";
 import { appOrigin } from "./security";
 import { completePrices, formatAlertMode, parseAlertMode, targetMet, updateDecision, type AlertDigest, type BestPrice } from "./rate-alert-rules";
 import { sendMail, smtpConfigured } from "./mail";
+import { chargeWalletUsage } from "./wallet";
 import { composeRateUpdate, composeSubscribedEmail } from "./rate-update-compose";
 import { getEntitlement, withOrgLock } from "./entitlements";
 import { ALERT_FREQUENCIES, FREQUENCY_LABEL, FREQUENCY_PLAN, allowedFrequencies, nextPlanFor, PLAN_LIMITS, PLAN_PRICES, type AlertFrequency, type Plan } from "./plans";
@@ -196,7 +197,7 @@ export async function unsubscribeRateAlert(token: string): Promise<{ label: stri
   return { label: saved?.input ?? "this pair" };
 }
 
-export interface RateAlertRun { alerts: number; checks: number; /** Updates emailed: scheduled ones and smart ones that saw a move. */ updates: number; failedChecks: number; failedEmails: number; skipped: number; overLimit: number }
+export interface RateAlertRun { alerts: number; checks: number; /** Updates emailed: scheduled ones and smart ones that saw a move. */ updates: number; failedChecks: number; failedEmails: number; skipped: number; overLimit: number; /** Daily updates held back because the wallet could not cover $0.01. */ unpaid: number }
 
 /**
  * Re-check the least recently checked alerts, one price check per distinct
@@ -234,7 +235,7 @@ export async function checkRateAlerts(options: { limit?: number; budgetMs?: numb
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
 
-  const run: RateAlertRun = { alerts: due.length, checks: 0, updates: 0, failedChecks: 0, failedEmails: 0, skipped: 0, overLimit };
+  const run: RateAlertRun = { alerts: due.length, checks: 0, updates: 0, failedChecks: 0, failedEmails: 0, skipped: 0, overLimit, unpaid: 0 };
   const mail = smtpConfigured();
   const origin = appOrigin().replace(/\/$/, "");
   for (const members of groups.values()) {
@@ -273,7 +274,13 @@ export async function checkRateAlerts(options: { limit?: number; budgetMs?: numb
       } else if (mode.target && best && met !== alert.lastMet) {
         await db.update(rateAlerts).set({ lastMet: met }).where(eq(rateAlerts.id, alert.id));
       }
-      if (update.send && best && pair && mail && update.reason) {
+      // A daily update costs $0.01 of wallet credit, charged once per alert per day (a retry the same day is not charged again).
+      let paid = true;
+      if (update.send && best && pair && mail && update.reason && frequency === "daily") {
+        const charge = await chargeWalletUsage(alert.organizationId, "daily_update", { idempotencyKey: `${alert.id}:${now.toISOString().slice(0, 10)}`, userId: alert.userId });
+        if (!charge.charged && charge.reason === "insufficient_balance") { paid = false; run.unpaid += 1; }
+      }
+      if (paid && update.send && best && pair && mail && update.reason) {
         const message = await composeRateUpdate({
           to: email, priceInput: input, result, providerSlug: pair.provider?.slug, frequency, reason: update.reason, previousAmount: alert.lastDigestAmount,
           plan: plans.get(alert.organizationId) ?? "free", origin,

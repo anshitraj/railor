@@ -1,11 +1,11 @@
 import { MAGIC_LINK_MINUTES } from "../auth-constants";
+import { SOCIAL_LINKS } from "../social";
 import type { MailMessage } from "../mail";
 import logos from "./logos.json";
 import art from "./sign-in-assets.json";
 
 const WEBSITE = "https://www.railor.xyz";
 const RAILOR_CID = "railor-logo@mail.railor.xyz";
-const RESEND_CID = "resend-logo@mail.railor.xyz";
 const HERO_CID = "sign-in-hero@mail.railor.xyz";
 const ICON_CIDS = {
   compare: "icon-compare@mail.railor.xyz",
@@ -56,7 +56,7 @@ export function createSignInEmail(email: string, verificationUrl: string): MailM
     subject: "Verify your email to sign in to Railor",
     text: [
       "RAILOR",
-      "Financial infrastructure, mapped.",
+      "Skyscanner for global transfers.",
       "",
       "Verify your email",
       `Confirm ${email} to sign in to your Railor workspace.`,
@@ -73,7 +73,7 @@ export function createSignInEmail(email: string, verificationUrl: string): MailM
       "",
       `Railor — ${WEBSITE}`,
       `Privacy: ${WEBSITE}/legal/privacy`,
-      "Delivered by Resend.",
+      `X: ${SOCIAL_LINKS.x} · LinkedIn: ${SOCIAL_LINKS.linkedin} · GitHub: ${SOCIAL_LINKS.github}`,
     ].join("\n"),
     attachments: [
       { filename: "railor-logo.png", content: Buffer.from(logos.railor, "base64"), cid: RAILOR_CID, contentType: "image/png", contentDisposition: "inline" },
@@ -82,7 +82,6 @@ export function createSignInEmail(email: string, verificationUrl: string): MailM
       { filename: "icon-bell.png", content: Buffer.from(art.bell, "base64"), cid: ICON_CIDS.bell, contentType: "image/png", contentDisposition: "inline" },
       { filename: "icon-api.png", content: Buffer.from(art.api, "base64"), cid: ICON_CIDS.api, contentType: "image/png", contentDisposition: "inline" },
       { filename: "icon-lock.png", content: Buffer.from(art.lock, "base64"), cid: ICON_CIDS.lock, contentType: "image/png", contentDisposition: "inline" },
-      { filename: "resend-logo.png", content: Buffer.from(logos.resend, "base64"), cid: RESEND_CID, contentType: "image/png", contentDisposition: "inline" },
     ],
     html: `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -172,7 +171,7 @@ export function createSignInEmail(email: string, verificationUrl: string): MailM
             </td></tr>
             <tr><td>
               <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-                <tr><td valign="middle" style="padding-right:8px;font-size:11px;line-height:18px;color:#68635b;">Delivered by</td><td valign="middle"><img src="cid:${RESEND_CID}" width="58" alt="Resend" style="display:block;width:58px;max-width:58px;height:auto;"></td></tr>
+                <tr><td style="font-size:12px;line-height:18px;color:#68635b;"><a href="${SOCIAL_LINKS.x}" style="color:#45413c;text-decoration:none;font-weight:600;">X</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="${SOCIAL_LINKS.linkedin}" style="color:#45413c;text-decoration:none;font-weight:600;">LinkedIn</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="${SOCIAL_LINKS.github}" style="color:#45413c;text-decoration:none;font-weight:600;">GitHub</a></td></tr>
               </table>
             </td></tr>
           </table>

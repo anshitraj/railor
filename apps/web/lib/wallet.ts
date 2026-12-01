@@ -24,7 +24,7 @@ import {
 } from "./wallet-options";
 
 /**
- * Totals for a workspace, granting the one-time $5.00 signup credit on the
+ * Totals for a workspace, granting the one-time $10.00 signup credit on the
  * first signed-in visit. Called on every app page (the sidebar pill), so the
  * common path is a single read; the grant is an idempotent insert.
  */
@@ -124,7 +124,7 @@ export async function addTestTopUp(organizationId: string, userId: string, amoun
 /* -------------------------------------------------------------------------- */
 
 /** Actions that could draw on credit. Nothing is metered until it has a price. */
-export type WalletMeteredAction = "price_check" | "api_request" | "agent_message" | "payroll_sheet";
+export type WalletMeteredAction = "price_check" | "api_request" | "agent_message" | "payroll_sheet" | "daily_update";
 
 /**
  * Price per unit in cents. `null` means "not metered": the action stays free
@@ -136,6 +136,8 @@ export const WALLET_USAGE_PRICE_CENTS: Record<WalletMeteredAction, number | null
   api_request: null,
   agent_message: null,
   payroll_sheet: null,
+  /** One daily price-update email: $0.01 from the wallet. */
+  daily_update: 1,
 };
 
 const USAGE_LABEL: Record<WalletMeteredAction, string> = {
@@ -143,6 +145,7 @@ const USAGE_LABEL: Record<WalletMeteredAction, string> = {
   api_request: "API request",
   agent_message: "Agent message",
   payroll_sheet: "Payroll sheet",
+  daily_update: "Daily price update",
 };
 
 export type WalletCharge =
@@ -153,7 +156,7 @@ export type WalletCharge =
 /**
  * The one place a metered feature calls to pay for billable work.
  * `idempotencyKey` must identify the unit of work (a request id), so a retry
- * is charged once. Not wired to any feature yet: every price is null.
+ * is charged once. Only daily price updates are priced today ($0.01 each).
  */
 export async function chargeWalletUsage(
   organizationId: string,

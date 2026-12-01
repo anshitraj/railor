@@ -14,12 +14,12 @@ import styles from "./stablecoin.module.css";
 export type LockedExchange = Pick<ExchangeQuote, "slug" | "name" | "support" | "status">;
 export type ExchangeResponse = { locked: true; exchanges: LockedExchange[] } | { locked: false; exchanges: ExchangeQuote[]; reference?: { rate: number; source: string; observedAt: string } | null; settle?: SettleInrReference };
 
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 60_000;
 const CHECKED = new Date(`${EXCHANGES_CHECKED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export const inr = (value: number) => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Live exchange quotes for the selection, re-checked every 30 seconds while the tab is visible. */
+/** Live exchange quotes for the selection, re-checked every minute while the tab is visible. */
 export function useExchangeQuotes(asset: Stablecoin, network: Network, amount: number, enabled: boolean) {
   return useStablecoinRequest<ExchangeResponse>(asset, network, amount, enabled, "INR");
 }

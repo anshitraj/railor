@@ -13,7 +13,7 @@ import { toast } from "../toast";
 import styles from "./rate-alert-card.module.css";
 
 const OPTION: Record<AlertFrequency, { icon: typeof Sun; line: string }> = {
-  daily: { icon: Sun, line: "The best price today, every morning." },
+  daily: { icon: Sun, line: "The best price today, every morning. $0.01 of credit each." },
   weekly: { icon: CalendarDays, line: "One email a week with the best price." },
   smart: { icon: Sparkles, line: `Only when the best price moves by ${PRICE_CHANGE_PCT}% or more.` },
 };
