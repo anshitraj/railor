@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { RailorMark } from "../brand";
+import { RailorLogo } from "../brand";
 import { HORIZON_ARCS, HORIZON_NODES, HORIZON_SIZE } from "./footer-horizon-data";
 import { SOCIAL_LINKS } from "../../lib/social";
 import styles from "./footer.module.css";
@@ -20,8 +20,7 @@ export function MarketingFooter(_props: { counts?: unknown } = {}) {
         <div className={styles.top}>
           <div className={styles.about}>
             <Link href="/" className={styles.brand} aria-label="Railor home">
-              <RailorMark size={30} />
-              <span>Railor</span>
+              <RailorLogo tone="light" height={42} />
             </Link>
             <p>Compare every way to move money across borders, with the source behind every number.</p>
             <div className={styles.actions}>

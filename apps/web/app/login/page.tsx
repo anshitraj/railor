@@ -32,7 +32,7 @@ export default async function LoginPage({
   return (
     <main id="main" className="auth-viewport grid bg-[var(--color-canvas)] lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden flex-col justify-between gap-10 overflow-hidden bg-[linear-gradient(165deg,#f7e8d9,#efd8c4)] p-10 lg:flex xl:p-14">
-        <Link href="/" className="relative w-fit" aria-label="Railor home"><RailorBrand size={32} /></Link>
+        <Link href="/" className="relative w-fit" aria-label="Railor home"><RailorBrand size={34} priority /></Link>
         <div className="relative mx-auto flex w-full max-w-[460px] flex-col gap-10">
           <div>
             <p className="text-[clamp(30px,3vw,40px)] font-[650] leading-[1.08] tracking-[-0.03em] text-[var(--color-ink)]">See what arrives before you send.</p>

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Activity, Banknote, Building2, ClipboardCheck, FileClock, Globe2, KeyRound, LayoutDashboard, Menu, Megaphone, Newspaper, Plug, Radar, ScrollText, X, type LucideIcon } from "lucide-react";
 import { cn, useModalFocus } from "@railor/ui";
 import { RailorMark } from "../marketing/nav";
+import { RailorLogo } from "../brand";
 
 const NAV: Array<{ href: string; label: string; icon: LucideIcon; exact?: boolean }> = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
@@ -49,8 +50,7 @@ export function AdminShell({ email, alerts, children }: { email: string; alerts:
         )}
       >
         <div className="mb-4 flex items-center gap-2 px-2">
-          <Link href="/admin" aria-label="Railor operations overview" className="flex items-center gap-2.5"><RailorMark size={28} />
-          <span className="font-display text-[21px] font-bold tracking-[-0.03em]">Railor</span></Link>
+          <Link href="/admin" aria-label="Railor operations overview" className="flex items-center gap-2.5"><RailorLogo tone="light" height={34} /></Link>
           <span className="rounded-md bg-white/10 px-2 py-1 font-mono text-[12px] font-semibold uppercase tracking-wide text-[var(--color-accent-light)]">Ops</span>
           <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="ml-auto md:hidden">
             <X size={17} />

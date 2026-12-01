@@ -23,7 +23,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { RailorMark } from "../brand";
+import { RailorLogo, RailorMark } from "../brand";
 import type { Destination } from "../../lib/guides/destinations";
 import { GuidesMenu, GuidesMobileGroups } from "./guides/guides-menu";
 import { BusinessMenu, CompaniesMenu, ProvidersMobileGroups } from "./providers-menu";
@@ -134,8 +134,7 @@ export function MarketingNav({
     >
       <nav className={styles.bar} aria-label="Main">
         <Link href="/" className={styles.brand} aria-label="Railor home">
-          <RailorMark size={28} />
-          <span>Railor</span>
+          <RailorLogo height={38} priority />
         </Link>
 
         <ul className={styles.links} onMouseLeave={() => setHover(null)}>

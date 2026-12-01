@@ -12,22 +12,15 @@ export const SHARE_CARD_ALT = `${SITE_NAME}: ${SITE_TAGLINE}`;
  * No figures, no provider names and no claims, so it never goes stale.
  */
 export async function renderShareCard(): Promise<ImageResponse> {
-  const logo = await readFile(path.join(process.cwd(), "public", "brand", "railor-r.png"));
+  const logo = await readFile(path.join(process.cwd(), "public", "brand", "railor-logo.png"));
   const logoSrc = `data:image/png;base64,${logo.toString("base64")}`;
-  const tile = 132;
-  const lift = 20;
+  const logoHeight = 168;
   return new ImageResponse(
     (
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: "100%", height: "100%", padding: "68px 80px", background: "#f6f3ed", color: "#151310" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
-          <div style={{ display: "flex", position: "relative", width: tile + lift, height: tile + lift }}>
-            <div style={{ position: "absolute", left: lift, top: lift, width: tile, height: tile, borderRadius: 32, background: "#e9562a" }} />
-            <div style={{ position: "absolute", left: 0, top: 0, width: tile, height: tile, borderRadius: 32, background: "#5a0124", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- rendered by the image generator, not the browser */}
-              <img src={logoSrc} width={Math.round(tile * 0.72 * 0.78)} height={Math.round(tile * 0.72)} alt="" />
-            </div>
-          </div>
-          <div style={{ display: "flex", fontSize: 76, fontWeight: 700, letterSpacing: -2 }}>{SITE_NAME}</div>
+        <div style={{ display: "flex", alignItems: "center" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- rendered by the image generator, not the browser */}
+          <img src={logoSrc} width={Math.round(logoHeight * 748 / 240)} height={logoHeight} alt={SITE_NAME} />
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div style={{ display: "flex", fontSize: 80, fontWeight: 700, lineHeight: 1.04, letterSpacing: -3, maxWidth: 980 }}>Compare global transfer rates, fees and payouts.</div>

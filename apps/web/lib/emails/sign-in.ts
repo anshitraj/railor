@@ -121,8 +121,7 @@ export function createSignInEmail(email: string, verificationUrl: string): MailM
             <tr>
               <td valign="middle">
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-                  <td width="38" valign="middle" style="width:38px;"><img src="cid:${RAILOR_CID}" width="26" height="33" alt="" style="display:block;width:26px;height:33px;"></td>
-                  <td valign="middle" style="font-size:27px;font-weight:700;line-height:33px;letter-spacing:-1px;color:#faf4ea;">Railor<span style="color:#ffad8c;">.</span></td>
+                  <td valign="middle"><img src="cid:${RAILOR_CID}" width="137" height="44" alt="Railor" style="display:block;width:137px;height:44px;"></td>
                 </tr></table>
               </td>
               <td align="right" valign="middle" style="font-size:11px;font-weight:700;letter-spacing:1.5px;color:#cfc8ba;">SECURE SIGN-IN</td>

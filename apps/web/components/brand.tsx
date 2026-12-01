@@ -10,6 +10,23 @@ export function RailorMark({ size = 22 }: { size?: number }) {
   </span>;
 }
 
-export function RailorBrand({ size = 28 }: { size?: number }) {
-  return <span className="inline-flex items-center gap-2.5"><RailorMark size={size} /><span className="font-display text-[21px] font-bold tracking-[-0.03em]">Railor</span></span>;
+/** Width ÷ height of the trimmed full-logo artwork (public/brand/railor-logo*.png, 748 × 240). */
+const LOGO_RATIO = 748 / 240;
+
+/**
+ * The full Railor logo: the mark and the "Railor" wordmark with its orange i-dot, as supplied.
+ * `tone` is the colour of the lettering: "dark" for light backgrounds, "light" (white) for dark ones.
+ */
+export function RailorLogo({ height = 34, tone = "dark", priority = false, className }: { height?: number; tone?: "dark" | "light"; priority?: boolean; className?: string }) {
+  const width = Math.round(height * LOGO_RATIO);
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- bundled same-origin brand artwork
+    <img src={tone === "light" ? "/brand/railor-logo-light.png" : "/brand/railor-logo.png"} alt="Railor" width={width} height={height}
+      decoding="async" loading={priority ? "eager" : "lazy"} className={className} style={{ display: "block", flex: "none", width, height }} />
+  );
+}
+
+/** The logo at the size of a mark of `size` pixels: for pages that used to show the mark beside the word. */
+export function RailorBrand({ size = 28, tone = "dark", priority = false }: { size?: number; tone?: "dark" | "light"; priority?: boolean }) {
+  return <RailorLogo height={Math.round(size * 1.18)} tone={tone} priority={priority} />;
 }

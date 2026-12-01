@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { RailorMark } from "../components/marketing/nav";
+import { RailorLogo } from "../components/brand";
 
 export const metadata = { title: "Not found" };
 
@@ -13,7 +13,7 @@ export default function NotFound() {
         <circle cx="600" cy="80" r="7" fill="var(--color-paper)" stroke="var(--color-orange)" strokeWidth="2" />
       </svg>
       <div className="relative flex max-w-md flex-col items-center gap-4 text-center">
-        <RailorMark size={40} />
+        <RailorLogo height={56} />
         <p className="text-[14px] font-semibold text-[var(--color-orange-deep)]">Error 404</p>
         <h1 className="text-[clamp(2.2rem,6vw,3.2rem)] font-[650] leading-[1.02] tracking-[-0.035em]">
           This page doesn&apos;t exist.

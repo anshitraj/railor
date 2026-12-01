@@ -94,8 +94,7 @@ export function emailDocument(shell: EmailShell): string {
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr>
             <td valign="middle">
               <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-                <td width="36" valign="middle"><img src="cid:${RAILOR_CID}" width="24" height="30" alt="" style="display:block;width:24px;height:30px;"></td>
-                <td valign="middle" style="font-size:24px;font-weight:700;letter-spacing:-1px;color:#faf4ea;">Railor<span style="color:#ffad8c;">.</span></td>
+                <td valign="middle"><img src="cid:${RAILOR_CID}" width="125" height="40" alt="Railor" style="display:block;width:125px;height:40px;"></td>
               </tr></table>
             </td>
             <td align="right" valign="middle" style="font-size:11px;font-weight:700;letter-spacing:1.4px;color:#cfc8ba;">${escapeHtml(shell.badge.toUpperCase())}</td>

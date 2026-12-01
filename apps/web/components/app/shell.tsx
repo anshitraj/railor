@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { CommandPalette, StageBadge, cn, useModalFocus, type CommandItem } from "@railor/ui";
 import { RailorMark } from "../marketing/nav";
+import { RailorLogo } from "../brand";
 import { ProviderLogo } from "./provider-logo";
 import { workspaceArea } from "../../lib/workspace-navigation";
 import { isCompanyPath } from "../../lib/workspace-profile";
@@ -283,8 +284,7 @@ export function AppShell({
       >
         <div className={sidebarStyles.brandRow}>
           <Link href="/app" aria-label="Railor overview" className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
-            <span className={sidebarStyles.mark}><RailorMark size={24} /></span>
-            {!compact && <span>Railor</span>}
+            {compact ? <span className={sidebarStyles.mark}><RailorMark size={24} /></span> : <RailorLogo tone="light" height={34} />}
           </Link>
           <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className={cn(sidebarStyles.control, sidebarStyles.close)}>
             <X size={19} aria-hidden />

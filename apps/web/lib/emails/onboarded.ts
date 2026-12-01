@@ -68,8 +68,7 @@ export function createOnboardedEmail(input: { to: string; name?: string | null; 
         <tr><td height="4" bgcolor="#c84420" style="height:4px;font-size:0;line-height:0;">&nbsp;</td></tr>
         <tr><td bgcolor="#1c1b19" style="padding:24px 32px;">
           <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-            <td width="38" valign="middle"><img src="cid:${RAILOR_CID}" width="26" height="33" alt="" style="display:block;width:26px;height:33px;"></td>
-            <td valign="middle" style="font-size:26px;font-weight:700;letter-spacing:-1px;color:#faf4ea;">Railor<span style="color:#ffad8c;">.</span></td>
+            <td valign="middle"><img src="cid:${RAILOR_CID}" width="137" height="44" alt="Railor" style="display:block;width:137px;height:44px;"></td>
           </tr></table>
         </td></tr>
         <tr><td class="content" style="padding:34px 32px 28px;">
