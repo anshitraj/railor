@@ -6,6 +6,7 @@ import { getSavedCorridors } from "../../lib/org";
 import { shellWalletBalance } from "../../lib/wallet";
 import { getWorkspaceApiUsage } from "../../lib/entitlements";
 import { planName } from "../../lib/plans";
+import { COMING_SOON } from "../../lib/coming-soon";
 import { AppShell } from "../../components/app/shell";
 import { isCompanyPath, isCompanyWorkspace } from "../../lib/workspace-profile";
 
@@ -48,7 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { id: "action:audit", label: "Audit payments against the bank statement", group: "Action", href: "/app/audit", keywords: "audit reconcile bank statement csv excel short paid missing duplicate" },
     { id: "action:payroll", label: "Price payroll payouts", group: "Action", href: "/app/payroll", keywords: "payroll salary employees excel csv sheet cheapest" },
     { id: "action:evaluate", label: "Check a payment against your rules", group: "Action", href: "/app/decisions", keywords: "decision evaluate policy rule check" },
-    { id: "action:policy", label: "Set company rules", group: "Action", href: "/app/policies", keywords: "policy guardrails approvals limits create" },
+    ...(COMING_SOON.rules ? [] : [{ id: "action:policy", label: "Set company rules", group: "Action" as const, href: "/app/policies", keywords: "policy guardrails approvals limits create" }]),
     { id: "action:compare", label: "Compare providers", group: "Action", href: "/app/compare", keywords: "diff side by side" },
     { id: "action:monitor", label: "Monitor a provider or corridor", group: "Action", href: "/app/monitoring", keywords: "watch alert notify" },
     { id: "action:invite", label: "Invite a teammate", group: "Action", href: "/app/settings#team", keywords: "member team user" },

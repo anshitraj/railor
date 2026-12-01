@@ -22,6 +22,7 @@ import { QuickQuote, QuickQuoteSkeleton } from "../../components/price/quick-quo
 import { ShareDonut } from "../../components/app/dashboard/share-donut";
 import { NeedsYou, Overview, RateWidget, RateWidgetSkeleton, RecentPayments, Timeline, Tools, providerLabel, type NeedItem } from "../../components/app/dashboard/widgets";
 import styles from "../../components/app/dashboard/dashboard.module.css";
+import { COMING_SOON } from "../../lib/coming-soon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Home" };
@@ -73,13 +74,13 @@ export default async function HomePage() {
     { done: true, title: "Create your dashboard", href: "/app/settings", action: "Settings" },
     { done: Boolean(org.onboardingCompletedAt), title: "Tell us how you use Railor", href: "/welcome", action: "Answer" },
     { done: savedPairs.length > 0, title: "Save a pair you use", href: "/app/prices", action: "Save one" },
-    ...(business ? [{ done: Boolean(activePolicy), title: "Set your company rules", href: savedPolicy ? `/app/policies/${savedPolicy.id}` : "/app/policies", action: savedPolicy ? "Finish" : "Set rules" }] : []),
+    ...(business && !COMING_SOON.rules ? [{ done: Boolean(activePolicy), title: "Set your company rules", href: savedPolicy ? `/app/policies/${savedPolicy.id}` : "/app/policies", action: savedPolicy ? "Finish" : "Set rules" }] : []),
     { done: usedKeys.length > 0, title: anyKeys.length ? "Make your first API request" : "Get your API key", href: "/app/developers", action: anyKeys.length ? "Try it" : "Get a key" },
   ];
   const doneCount = steps.filter((step) => step.done).length;
 
   const needs: NeedItem[] = [
-    ...(data.pendingApprovals ? [{ id: "approvals", title: `Approve ${data.pendingApprovals} ${data.pendingApprovals === 1 ? "payment" : "payments"}`, detail: "Waiting for a reviewer", href: "/app/approvals", action: "Review", tone: "warn" as const }] : []),
+    ...(data.pendingApprovals && !COMING_SOON.approvals ? [{ id: "approvals", title: `Approve ${data.pendingApprovals} ${data.pendingApprovals === 1 ? "payment" : "payments"}`, detail: "Waiting for a reviewer", href: "/app/approvals", action: "Review", tone: "warn" as const }] : []),
     ...data.stuckPayments.map((payment) => ({
       id: `payment-${payment.id}`, title: `${payment.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${payment.from} → ${payment.to}`,
       detail: `${payment.status.replace(/_/g, " ")}${providerLabel(payment.provider) ? ` · ${providerLabel(payment.provider)}` : ""}`, href: `/app/payments/${payment.id}`, action: "Open", tone: "warn" as const,
@@ -101,7 +102,7 @@ export default async function HomePage() {
         </div>
         <div className={styles.headActions}>
           <Link href="/app/wallet" className={styles.pill}>Wallet <small>{walletCents === null ? "—" : `$${(walletCents / 100).toFixed(2)}`}</small></Link>
-          <Link href="/app/agent" className={styles.pill}>Ask the agent</Link>
+          {COMING_SOON.agent ? null : <Link href="/app/agent" className={styles.pill}>Ask the agent</Link>}
           <Link href="/app/prices" className={`${styles.pill} ${styles.pillDark}`}>Compare a transfer</Link>
         </div>
       </header>

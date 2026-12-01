@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { COMING_SOON } from "../../lib/coming-soon";
 import { motion, useReducedMotion } from "motion/react";
 import {
   Activity,
@@ -68,7 +69,7 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
   { title: null, items: [
     { href: "/app", label: "Home", icon: LayoutDashboard, exact: true },
     { href: "/app/saved", label: "Saved routes", icon: Bookmark },
-    { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: "beta" },
+    { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
   { title: "Transfer", icon: ArrowLeftRight, items: [
     { href: "/app/prices", label: "Compare & send", icon: ArrowLeftRight },
@@ -82,8 +83,8 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
   ] },
   { title: "Company", icon: Building2, items: [
     { href: "/app/audit", label: "Payment audit", icon: FileSearch },
-    { href: "/app/policies", label: "Company rules", icon: ListChecks },
-    { href: "/app/approvals", label: "Needs review", icon: BadgeCheck },
+    { href: "/app/policies", label: "Company rules", icon: ListChecks, ...(COMING_SOON.rules ? { stage: "soon" as const } : {}) },
+    { href: "/app/approvals", label: "Needs review", icon: BadgeCheck, ...(COMING_SOON.approvals ? { stage: "soon" as const } : {}) },
     { href: "/app/decisions", label: "Check history", icon: Scale },
   ] },
   { title: "Activity", icon: Activity, items: [
@@ -110,7 +111,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app/search", label: "Find my route", icon: Route },
     { href: "/app/compare", label: "Compare providers", icon: GitCompare },
     { href: "/app/saved", label: "Saved routes", icon: Bookmark },
-    { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: "beta" },
+    { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
   { title: "Operations", items: [
     { href: "/app/audit", label: "Company", icon: Building2 },
@@ -127,6 +128,14 @@ const MOBILE_NAV: NavItem[] = [
   { href: "/app/search", label: "Find route", icon: Route },
   { href: "/app/payments", label: "Activity", icon: Activity },
 ];
+
+/** A menu link; a feature that isn't open yet is shown, dimmed, and goes nowhere. */
+function NavLink({ soon = false, href, className, children, title, onClick, ...rest }: {
+  soon?: boolean; href: string; className?: string; children: ReactNode; title?: string; onClick?: () => void; "aria-label"?: string; "aria-current"?: "page";
+}) {
+  if (soon) return <span className={className} aria-disabled="true" data-soon="true" title={title ?? "Coming soon"} style={{ cursor: "default", opacity: 0.55 }}>{children}</span>;
+  return <Link href={href} className={className} title={title} onClick={onClick} {...rest}>{children}</Link>;
+}
 
 function isActive(pathname: string, item: NavItem) {
   if (item.exact) return pathname === item.href;
@@ -300,7 +309,8 @@ export function AppShell({
                   const active = sidebarArea === item.label;
                   return (
                     <li key={item.href}>
-                      <Link
+                      <NavLink
+                        soon={item.stage === "soon"}
                         href={item.href}
                         title={compact ? item.label : undefined}
                         aria-label={compact ? item.label : undefined}
@@ -322,7 +332,7 @@ export function AppShell({
                           {item.stage && <span className={sidebarStyles.stageBadge}><StageBadge stage={item.stage} /></span>}
                           {active && !item.stage && <ArrowUpRight className={sidebarStyles.currentArrow} size={14} aria-hidden />}
                         </>}
-                      </Link>
+                      </NavLink>
                     </li>
                   );
                 })}

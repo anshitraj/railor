@@ -11,13 +11,15 @@ import { LocalTime } from "../../../components/app/rules/local-time";
 import { ReviewQueue, type QueueItem } from "../../../components/app/rules/review-queue";
 import { RulesNav } from "../../../components/app/rules/rules-nav";
 import styles from "../../../components/app/rules/rules.module.css";
+import { COMING_SOON } from "../../../lib/coming-soon";
+import { ComingSoon } from "../../../components/app/coming-soon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Needs review" };
 
 const URGENT_MS = 60 * 60_000;
 
-export default async function ApprovalsPage() {
+async function ApprovalsPageLive() {
   const session = await requireSession(); if (!session.organization) return null;
   if (!isCompanyWorkspace(session.organization.building)) return <div className="product-page"><CompanyGate feature="Team reviews" next="/app/approvals" /></div>;
   const org = session.organization.id;
@@ -90,4 +92,10 @@ function EarlierRow({ review, provider }: { review: ReviewItem; provider?: strin
       <ChevronRight size={16} aria-hidden />
     </Link>
   );
+}
+
+/** Closed for now: see lib/coming-soon.ts. */
+export default async function ApprovalsPage() {
+  if (COMING_SOON.approvals) { await requireSession(); return <ComingSoon feature="approvals" />; }
+  return <ApprovalsPageLive />;
 }

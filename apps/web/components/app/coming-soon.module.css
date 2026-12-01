@@ -1,0 +1,30 @@
+/* A frosted "coming soon" card floating over soft colour, with the Railor mark. */
+.stage { position: relative; display: grid; min-height: min(70vh, 620px); place-items: center; overflow: hidden; padding: 32px 16px; border-radius: 32px; background: linear-gradient(160deg, color-mix(in srgb, var(--color-lavender) 55%, var(--color-canvas)), var(--color-canvas)); isolation: isolate; }
+.orb { position: absolute; z-index: -1; border-radius: 50%; filter: blur(48px); opacity: .75; animation: drift 14s ease-in-out infinite alternate; }
+.orb[data-tone="a"] { top: -60px; left: -40px; width: 320px; height: 320px; background: radial-gradient(circle at 30% 30%, #ffb08f, rgb(233 86 42 / .35)); }
+.orb[data-tone="b"] { right: -50px; bottom: -70px; width: 360px; height: 360px; background: radial-gradient(circle at 60% 40%, #b9a7ff, rgb(108 92 231 / .3)); animation-delay: -6s; animation-duration: 17s; }
+@keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(34px, 26px) scale(1.12); } }
+
+.card {
+  display: grid; justify-items: center; gap: 14px; width: min(100%, 520px); padding: 34px 30px 28px; border: 1px solid rgb(255 255 255 / .65); border-radius: 30px; text-align: center;
+  background: color-mix(in srgb, var(--color-surface) 62%, transparent);
+  box-shadow: 0 1px 0 rgb(255 255 255 / .85) inset, 0 40px 80px -40px rgb(21 19 16 / .45);
+  backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  animation: rise .5s var(--ease-out) both;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+.mark { position: relative; margin-bottom: 4px; }
+.badgeIcon { position: absolute; right: -16px; bottom: -12px; display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid var(--color-surface); border-radius: 50%; background: var(--color-ink); color: #fff; box-shadow: 0 8px 18px -8px rgb(21 19 16 / .6); }
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 999px; background: color-mix(in srgb, var(--color-orange) 14%, var(--color-surface)); color: var(--color-orange-deep); font-size: 12.5px; font-weight: 750; letter-spacing: .02em; }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-orange); animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.7); } }
+.card h1 { color: var(--color-ink); font-size: clamp(24px, 3vw, 30px); font-weight: 750; letter-spacing: -.03em; line-height: 1.15; }
+.card p { max-width: 42ch; color: var(--color-ink-soft); font-size: 15px; line-height: 1.55; }
+.card ul { display: grid; gap: 8px; width: 100%; margin-top: 4px; padding: 0; list-style: none; }
+.card li { padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--color-surface) 70%, transparent); color: var(--color-ink); font-size: 14px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--color-line); }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.primary { display: inline-flex; height: 46px; align-items: center; gap: 8px; padding: 0 22px; border-radius: 999px; background: linear-gradient(180deg, #f2693f, var(--color-orange) 55%, #d94c22); color: #fff; font-size: 14.5px; font-weight: 700; box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 14px 28px -14px rgb(233 86 42 / .95); transition: transform .18s var(--ease-out), box-shadow .18s ease; }
+.primary:hover { transform: translateY(-1px); }
+.ghost { display: inline-flex; height: 46px; align-items: center; padding: 0 20px; border: 1px solid var(--color-line-strong); border-radius: 999px; background: color-mix(in srgb, var(--color-surface) 80%, transparent); color: var(--color-ink-soft); font-size: 14.5px; font-weight: 650; transition: border-color .15s ease, color .15s ease; }
+.ghost:hover { border-color: var(--color-ink); color: var(--color-ink); }
+@media (prefers-reduced-motion: reduce) { .orb, .card, .pill i { animation: none; } }

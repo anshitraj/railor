@@ -3,12 +3,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { matchesPath, workspaceArea, type WorkspaceArea } from "../../lib/workspace-navigation";
+import { COMING_SOON } from "../../lib/coming-soon";
 
 /** The tabs inside each workspace area: everything that lives there, one tap away. A tab can also cover other paths. */
 const AREAS: Partial<Record<WorkspaceArea, Array<[label: string, href: string, also?: string[]]>>> = {
   Transfer: [["Compare & send", "/app/prices"], ["Receive money", "/app/freelancer"], ["Payroll pricing", "/app/payroll"]],
   Routes: [["Find a route", "/app/search"], ["Compare providers", "/app/compare"], ["Route map", "/app/map"]],
-  Company: [["Payment audit", "/app/audit"], ["Rules & approvals", "/app/policies", ["/app/approvals", "/app/decisions"]]],
+  Company: [["Payment audit", "/app/audit"], ...(COMING_SOON.rules && COMING_SOON.approvals ? [] : [["Rules & approvals", "/app/policies", ["/app/approvals", "/app/decisions"]] as [string, string, string[]]])],
   Activity: [["Payments", "/app/payments"], ["Changes", "/app/changes"], ["Monitoring", "/app/monitoring"], ["Evidence", "/app/evidence"]],
   Developers: [["API keys", "/app/developers"], ["Usage", "/app/developers/usage"], ["Connect via AI", "/app/developers/ai"], ["Connectors", "/app/connectors"]],
 };

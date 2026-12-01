@@ -14,6 +14,8 @@ import { RulesFaq } from "../../../components/app/rules/rules-faq";
 import { RulesNav } from "../../../components/app/rules/rules-nav";
 import styles from "../../../components/app/rules/rules.module.css";
 import { getIntentOptions } from "../../../lib/reference";
+import { COMING_SOON } from "../../../lib/coming-soon";
+import { ComingSoon } from "../../../components/app/coming-soon";
 
 export const metadata = { title: "Company rules" };
 
@@ -22,7 +24,7 @@ export const dynamic = "force-dynamic";
 const STARTING_RULES = { requireExactRouteEvidence: true, requireConfirmedEntityEligibility: true, denyDuringActiveIncident: true, maximumEvidenceAgeHours: 168 };
 const SHOWN = 4;
 
-export default async function PoliciesPage() {
+async function PoliciesPageLive() {
   const session = await requireSession();
   if (!session.organization) return null;
   if (!isCompanyWorkspace(session.organization.building)) return <div className="product-page"><CompanyGate feature="Company rules" next="/app/policies" /></div>;
@@ -72,4 +74,10 @@ export default async function PoliciesPage() {
       <RulesFaq />
     </div>
   );
+}
+
+/** Closed for now: see lib/coming-soon.ts. */
+export default async function PoliciesPage() {
+  if (COMING_SOON.rules) { await requireSession(); return <ComingSoon feature="rules" />; }
+  return <PoliciesPageLive />;
 }

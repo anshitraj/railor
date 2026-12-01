@@ -11,6 +11,7 @@ import { getEntitlement } from "../../../lib/entitlements";
 import { planName } from "../../../lib/plans";
 import { isCompanyWorkspace } from "../../../lib/workspace-profile";
 import styles from "../../../components/app/settings/settings.module.css";
+import { COMING_SOON } from "../../../lib/coming-soon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
@@ -152,7 +153,7 @@ export default async function SettingsPage() {
               <LinkRow href="/app/developers" icon={KeyRound} label="API keys and usage" hint="One key for the API and AI tools." />
               <LinkRow href="/app/developers/ai" icon={Sparkles} label="Connect via AI" hint="Set up Railor in your AI tools with one prompt." />
               <LinkRow href="/app/connectors" icon={PlugZap} label="Connectors" hint="Browse payment providers you can connect." />
-              {company ? <LinkRow href="/app/policies" icon={ShieldCheck} label="Company rules" hint="Limits and requirements for your team." /> : null}
+              {company && !COMING_SOON.rules ? <LinkRow href="/app/policies" icon={ShieldCheck} label="Company rules" hint="Limits and requirements for your team." /> : null}
             </div>
           </section>
 

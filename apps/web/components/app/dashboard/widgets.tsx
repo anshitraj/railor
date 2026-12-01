@@ -10,6 +10,7 @@ import { ProviderLogo } from "../provider-logo";
 import { ActivityChart } from "./activity-chart";
 import { RateSparkline } from "./rate-sparkline";
 import styles from "./dashboard.module.css";
+import { COMING_SOON } from "../../../lib/coming-soon";
 
 const money = (value: number, currency: string, digits = 2) => `${value.toLocaleString("en-US", { maximumFractionDigits: digits })} ${currency}`;
 const titleCase = (slug: string) => slug.split(/[-_]/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
@@ -202,10 +203,10 @@ const TOOLS = [
   { href: "/app/freelancer", title: "Get paid", body: "Invoices and the best way to receive" },
   { href: "/app/payroll", title: "Payroll", body: "Price a whole payroll file at once" },
   { href: "/app/audit", title: "Audit payments", body: "Provider records against the bank" },
-  { href: "/app/policies", title: "Company rules", body: "Limits, providers and approvals" },
+  ...(COMING_SOON.rules ? [] : [{ href: "/app/policies", title: "Company rules", body: "Limits, providers and approvals" }]),
   { href: "/app/monitoring", title: "Monitoring", body: "Alerts when fees or coverage change" },
   { href: "/app/developers", title: "API and MCP", body: "Railor from your code or AI tools" },
-  { href: "/app/agent", title: "Ask the agent", body: "Describe a payment in plain English" },
+  ...(COMING_SOON.agent ? [] : [{ href: "/app/agent", title: "Ask the agent", body: "Describe a payment in plain English" }]),
 ];
 
 /** Everything Railor offers this workspace, one click away. Company-only tools show for companies. */

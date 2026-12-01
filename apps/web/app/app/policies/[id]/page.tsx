@@ -13,13 +13,15 @@ import { RulesBuilder } from "../../../../components/app/rules/rules-builder";
 import { RulesNav } from "../../../../components/app/rules/rules-nav";
 import styles from "../../../../components/app/rules/rules.module.css";
 import { getIntentOptions } from "../../../../lib/reference";
+import { COMING_SOON } from "../../../../lib/coming-soon";
+import { ComingSoon } from "../../../../components/app/coming-soon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Company rules" };
 
 const VERSION_STATE: Record<string, string> = { active: "On", draft: "Draft", superseded: "Replaced", disabled: "Off" };
 
-export default async function PolicyPage({ params }: { params: Promise<{ id: string }> }) {
+async function PolicyPageLive({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const session = await requireSession();
   if (!session.organization) return null;
   const org = session.organization.id;
@@ -75,4 +77,10 @@ export default async function PolicyPage({ params }: { params: Promise<{ id: str
       </Disclosure>
     </div>
   );
+}
+
+/** Closed for now: see lib/coming-soon.ts. */
+export default async function PolicyPage(props: { params: Promise<{ id: string }> }) {
+  if (COMING_SOON.rules) { await requireSession(); return <ComingSoon feature="rules" />; }
+  return <PolicyPageLive {...props} />;
 }
