@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { complianceAlertsFor, complianceFor, PROVIDER_COMPLIANCE_RULES } from "../public-pricing/provider-compliance.js";
 
 describe("provider compliance & enforcement alerts", () => {
-  it("flags Aspora, Vance alias, Dodo Payments, Mudrex and Saber as FEMA not compliant on India routes", () => {
+  it("flags Aspora, Vance alias, Dodo Payments, Mudrex and Saber with an ED / FEMA alert on India routes", () => {
     for (const slug of ["aspora", "vance", "market:aspora", "dodo-payments", "mudrex", "saber-money"]) {
       const badge = complianceFor(slug, { from: "USD", to: "INR" });
       expect(badge, slug).not.toBeNull();
       expect(badge?.status, slug).toBe("alert");
-      expect(badge?.label, slug).toBe("FEMA not compliant");
+      // An ongoing investigation is labelled as one, not as a finding.
+      expect(badge?.label, slug).toBe(slug.includes("aspora") || slug === "vance" ? "Under ED investigation" : "FEMA not compliant");
       expect(badge?.detail.length, slug).toBeGreaterThan(40);
     }
     const stablecoinMudrex = complianceFor("mudrex", { from: "USDT", to: "INR" });

@@ -47,7 +47,7 @@ const ALERTS: ComplianceRule[] = [
     currencies: ["INR"],
     countries: ["IN"],
     status: "alert",
-    label: "FEMA not compliant",
+    label: "Under ED investigation",
     regime: "IN · FEMA / ED",
     title: "Recent ED FEMA investigation (Nov 2026)",
     detail: "India’s Enforcement Directorate (ED) conducted FEMA search operations on Aspora (formerly Vance) on Nov 26–27, 2026 (press release Nov 30, 2026) over ~₹4,000 crore in alleged unauthorized cross-border remittances routed via USDT/USDC stablecoins outside RBI-authorized banking channels.",
