@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appOrigin } from "./lib/security";
 import { isPrivatePath } from "./lib/seo";
+import { isBlockedCrawler, isBrowserOnlyPath, isSameSiteBrowserRequest } from "./lib/bot-guard";
 
 /**
  * A cookie-authenticated API call must come from this site: the canonical origin, or the origin the request
@@ -24,6 +25,14 @@ function originAllowed(request: NextRequest): boolean {
 
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  // Crawlers that train models or harvest data are refused everywhere except robots.txt, which tells them so.
+  if (path !== "/robots.txt" && isBlockedCrawler(request.headers.get("user-agent"))) {
+    return new NextResponse("Automated collection of this site is not permitted.", { status: 403, headers: { "Cache-Control": "private, no-store", "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  // The data endpoints behind the price page answer pages of this site, not scripts.
+  if (isBrowserOnlyPath(path) && !isSameSiteBrowserRequest(request.headers, [request.nextUrl.host, request.headers.get("host"), request.headers.get("x-forwarded-host")]) && !originAllowed(request)) {
+    return NextResponse.json({ error: "browser_only", message: "This endpoint serves the Railor website. For programmatic access, use the Railor API." }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
+  }
   // Trailing-slash redirects are off so the analytics proxy can use paths like /ingest/e/. Everything else keeps one URL per page.
   if (path.length > 1 && path.endsWith("/") && !path.startsWith("/ingest/") && request.method === "GET") {
     const clean = request.nextUrl.clone();

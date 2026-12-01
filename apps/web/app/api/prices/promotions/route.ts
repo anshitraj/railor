@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { activeProviderPromotions } from "../../../../lib/provider-promotions";
+import { consumeLimit, requestIdentity } from "../../../../lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ promotions: [] }, { status: 400 });
   }
   const headers = { "Cache-Control": "no-store" };
+  if (!await consumeLimit("promotions", requestIdentity(request), 60, 60_000)) return NextResponse.json({ promotions: [] }, { status: 429, headers });
   try {
     return NextResponse.json({ promotions: await activeProviderPromotions(from, to) }, { headers });
   } catch {

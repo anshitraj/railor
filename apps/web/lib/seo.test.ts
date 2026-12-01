@@ -48,7 +48,7 @@ describe("robots", () => {
   const rules = robots();
   it("points at the sitemap and leaves public pages and assets crawlable", () => {
     expect(rules.sitemap).toBe(absoluteUrl("/sitemap.xml"));
-    const rule = Array.isArray(rules.rules) ? rules.rules[0]! : rules.rules;
+    const rule = (Array.isArray(rules.rules) ? rules.rules : [rules.rules]).find((candidate) => candidate.userAgent === "*")!;
     expect(rule.allow).toBe("/");
     const blocked = ([] as string[]).concat(rule.disallow ?? []);
     expect(blocked).toEqual(expect.arrayContaining(["/app/", "/admin/", "/api/", "/v1/"]));

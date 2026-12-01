@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { AI_CRAWLER_ROBOTS_NAMES } from "../lib/bot-guard";
 import { absoluteUrl, siteOrigin } from "../lib/seo";
 
 /**
@@ -12,7 +13,11 @@ import { absoluteUrl, siteOrigin } from "../lib/seo";
  */
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: "*", allow: "/", disallow: ["/app/", "/admin/", "/api/", "/v1/", "/auth/", "/go/", "/monitoring", "/ingest/"] }],
+    rules: [
+      // Model-training and data-harvesting crawlers are asked to stay out entirely (middleware refuses the ones that ignore this).
+      { userAgent: [...AI_CRAWLER_ROBOTS_NAMES], disallow: "/" },
+      { userAgent: "*", allow: "/", disallow: ["/app/", "/admin/", "/api/", "/v1/", "/auth/", "/go/", "/monitoring", "/ingest/"] },
+    ],
     sitemap: absoluteUrl("/sitemap.xml"),
     host: siteOrigin(),
   };

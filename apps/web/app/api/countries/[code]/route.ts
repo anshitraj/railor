@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { countries, ensureMigrated, getDb } from "@railor/database";
 import { loadCountryFactSources, loadCountryProfile, loadCountrySources } from "@railor/core";
+import { consumeLimit, requestIdentity } from "../../../../lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,8 @@ type Params = { params: Promise<{ code: string }> };
  * researched yet this returns a distinct 404, never a fabricated all-null
  * profile.
  */
-export async function GET(_request: Request, { params }: Params) {
+export async function GET(request: Request, { params }: Params) {
+  if (!await consumeLimit("countries", requestIdentity(request), 30, 60_000)) return NextResponse.json({ error: "rate_limited", message: "Too many requests. Try again in a minute." }, { status: 429 });
   const { code: raw } = await params;
   const code = raw.trim().toUpperCase();
 
