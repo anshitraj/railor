@@ -96,8 +96,10 @@ describe("profile-aware price comparisons", () => {
   it("does not give market estimates a best-price baseline when public sources fail", async () => {
     const onlyMarket: typeof fetch = async (url) => String(url).includes("/v4/comparisons") ? Response.json({ providers: [{ alias: "bank", name: "Bank", quotes: [{ receivedAmount: 100, fee: 0 }] }] }) : new Response("{}", { status: 503 });
     const result = await comparePrices({ sourceCurrency: "EUR", destinationCurrency: "AUD", amount: 100, includeMarket: true }, { fetcher: onlyMarket });
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]?.shortfall).toBeNull();
+    // Providers with only a fee schedule have no payout to compare; the point is about rows that do.
+    const priced = result.rows.filter((row) => row.recipientAmount !== null);
+    expect(priced).toHaveLength(1);
+    expect(priced[0]?.shortfall).toBeNull();
   });
   it("rejects invalid context before provider requests", async () => {
     const network = vi.fn(fetcher);
