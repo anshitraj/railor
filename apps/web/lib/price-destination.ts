@@ -50,6 +50,20 @@ export function pairDirection(entity: string | null | undefined, to: string): "s
 }
 
 /**
+ * The same pair seen from the other side. Receiving is the Indian account's view (the payer
+ * sends, the money lands in India); sending is the sender's view from their own market.
+ * Used by the Send / Receive switch, so a person chooses the question instead of the page guessing.
+ */
+export function contextForDirection(context: CustomerContext, direction: "send" | "receive", from: string): CustomerContext {
+  if (direction === "receive") {
+    const paymentMethod = context.paymentMethod ?? (context.profile === "personal" ? "transfer_service" : "local_bank");
+    return { ...context, direction, country: "IN", paymentMethod };
+  }
+  const { paymentMethod: _dropped, ...rest } = context;
+  return { ...rest, direction, country: CURRENCY_HOME_COUNTRY[from.toUpperCase()] ?? "US" };
+}
+
+/**
  * The context for a new currency pair. Swapping USD→INR to INR→USD turns a
  * receiving check into a sending one, so the India receiving rules and the
  * payer's payment method must not carry over; the profile and purpose do.

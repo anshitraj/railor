@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { contextForPair } from "../../lib/price-destination";
+import { contextForDirection, contextForPair } from "../../lib/price-destination";
+import { DirectionSwitch } from "../price/direction-switch";
 
 import { PairActions, SavedPairsStrip, TransferBookmarkButton } from "../price/pair-actions";
 import { RateAlertCard } from "../price/rate-alert-card";
@@ -12,7 +13,7 @@ import { goHref } from "../../lib/provider-go";
 import type { SavedPair } from "../../lib/saved-pairs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, Building2, ChevronDown, FileUp, Info, Laptop, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, Building2, ChevronDown, Info, Laptop, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
 import { Flag, cn, type PickerOption } from "@railor/ui";
 import { fallbackFill } from "../marketing/logo-fallback";
@@ -214,13 +215,14 @@ export interface SwapQuoteProps {
   alertPlan?: Plan;
 }
 
-export function SwapQuote({ mode, basePath, currencies, initial, initialResult, initialError, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
+export function SwapQuote({ mode, basePath, currencies, initial, initialResult, initialError, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [amountText, setAmountText] = useState(String(initial.amount));
   const [market, setMarket] = useState(initial.market);
   const [context, setContext] = useState(initial.context);
+  const [chosenDirection, setChosenDirection] = useState<"send" | "receive" | null>(null);
   const [response, setResult] = useState(initialResult);
   const [error, setError] = useState(initialError ?? "");
   const [loading, setLoading] = useState(false);
@@ -240,10 +242,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const firstRun = useRef(true);
 
   const amount = Number(amountText);
-  const invoiceTarget = `/app/freelancer?${new URLSearchParams({
-    from: "prices", amount: amount > 0 ? String(amount) : "", currency: from, method: context.paymentMethod ?? "local_bank",
-  })}#invoice`;
-  const invoiceHref = guest ? `/login?next=${encodeURIComponent(invoiceTarget)}` : invoiceTarget;
   const valid = Boolean(from && to && from !== to && amount > 0);
   const cardComingSoon = context.direction === "receive" && context.paymentMethod === "card";
   const result = priceResponseMatches(response, { from, to, amount, market, context, destinationCountry }) ? response : null;
@@ -360,7 +358,18 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const setPair = (nextFrom: string, nextTo: string) => {
     setFrom(nextFrom);
     setTo(nextTo);
-    setContext((current) => contextForPair(current, entityCountry, nextFrom, nextTo));
+    setContext((current) => {
+      const next = contextForPair(current, entityCountry, nextFrom, nextTo);
+      // A side picked with the Send / Receive switch stays picked. Receiving only exists for money landing in INR.
+      return chosenDirection && (chosenDirection === "send" || (nextTo === "INR" && nextFrom !== "INR")) ? contextForDirection(next, chosenDirection, nextFrom) : next;
+    });
+  };
+  // The Send / Receive switch: receiving is the Indian account's view, so it needs foreign money coming into INR.
+  const chooseDirection = (direction: "send" | "receive") => {
+    setChosenDirection(direction);
+    const nextFrom = direction === "receive" && from === "INR" ? "USD" : from;
+    if (direction === "receive") { setTo("INR"); setFrom(nextFrom); }
+    setContext((current) => contextForDirection(current, direction, nextFrom));
   };
   const swap = () => setPair(to, from);
 
@@ -421,38 +430,30 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             </div>
             {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
           </div>
-          {context.direction === "send" ? (() => {
-            const displayCountry = detectedCountry || context.country;
-            return (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-0.5 sm:pb-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1 pb-1">
+            {context.direction === "send" ? (
+              <div className="flex items-center gap-2">
                 <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12px]">Sending from</span>
                 <span
-                  aria-label={`Sending from ${senderCountryName(displayCountry)}`}
+                  aria-label={`Sending from ${senderCountryName(context.country)}`}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--color-ink)] sm:px-2.5 sm:py-1 sm:text-[12px]"
                 >
-                  <Flag code={displayCountry} size={15} round />
-                  <span>{senderCountryName(displayCountry)}</span>
+                  <Flag code={context.country} size={15} round />
+                  <span>{senderCountryName(context.country)}</span>
                 </span>
               </div>
-            );
-          })() : null}
-          {context.direction === "receive" ? (
-            <div className="hidden px-1 pb-1 md:block">
-              <div className="flex flex-wrap items-center gap-2">
+            ) : (
+              <div className="hidden md:block">
                 <PayMethodSelect
                   cardComingSoon
                   value={context.paymentMethod ?? (context.profile === "personal" ? "transfer_service" : "local_bank")}
                   onChange={(paymentMethod) => setContext((c) => ({ ...c, paymentMethod }))}
                   label={context.profile === "personal" ? "Sender pays by" : "Client pays by"}
                 />
-                {context.profile !== "personal" && !cardComingSoon ? (
-                  <Link prefetch={false} href={invoiceHref} className={`${priceStyles.invoiceLink} press`} title={guest ? "Sign in to upload an invoice" : "Railor reads the amount, currency and client from your invoice. You review it before anything is saved."}>
-                    <FileUp size={14} aria-hidden />Upload invoice
-                  </Link>
-                ) : null}
               </div>
-            </div>
-          ) : null}
+            )}
+            <DirectionSwitch value={context.direction} onChange={chooseDirection} />
+          </div>
 
           {cardComingSoon ? <CardPricingComingSoon personal={context.profile === "personal"} onCompare={() => setContext(c => ({ ...c, paymentMethod: c.profile === "personal" ? "transfer_service" : "local_bank" }))} /> : <>
           <div className="relative flex flex-col gap-1 sm:gap-1.5">
