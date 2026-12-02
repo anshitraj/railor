@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, Building2, Check, ChevronRight, Clock3, Copy, Download, FileText, Loader2, Plus, Sparkles, Users, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useModalFocus } from "@railor/ui";
+import { ArrowRight, Building2, Check, ChevronRight, Clock3, Copy, Download, FileText, Loader2, PenLine, Plus, Sparkles, Users, X } from "lucide-react";
 import type { InvoiceDraft } from "@railor/core";
 import type { FreelancerInvoice, InvoiceRouting, InvoiceSettlementView } from "../../lib/freelancer";
 import { DocumentUpload } from "./invoice-document-upload";
@@ -49,7 +52,8 @@ export function FreelancerWorkspace({ initialInvoices, countries, currencies, co
   const [provider, setProvider] = useState("");
   const [copied, setCopied] = useState(false);
   const [uploadKey, setUploadKey] = useState(0);
-  const form = useRef<HTMLFormElement>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  const form = useRef<HTMLDivElement>(null);
   const invoice = invoices.find((i) => i.id === selected) ?? null;
   const working = busy || extracting;
   const locked = working || !canWrite;
@@ -97,7 +101,7 @@ export function FreelancerWorkspace({ initialInvoices, countries, currencies, co
     try {
       const result = await api({ action: "save", draft: { ...draft, dueDate: reviewedDate } });
       setInvoices((items) => [{ ...result.invoice, status: "awaiting_payment", covered: "0", outstanding: result.invoice.amount }, ...items]);
-      setSelected(result.invoice.id); setRouting(null);
+      setSelected(result.invoice.id); setRouting(null); setManualOpen(false);
       await refresh();
       await compare(result.invoice.id);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -120,7 +124,7 @@ export function FreelancerWorkspace({ initialInvoices, countries, currencies, co
   function newInvoice() { setSelected(null); setRouting(null); setProvider(""); setError(""); setDraft(fresh()); setView(null); setUploadKey((value) => value + 1); requestAnimationFrame(() => form.current?.scrollIntoView({ block: "start" })); }
   return <div className={styles.workspace}>
     <header className={styles.header}>
-      <div className={styles.intro}><h1>Receive money</h1><p>Add an invoice, see the cheapest way to receive it, and track what reaches your bank.</p><button type="button" disabled={working || !canWrite} className={styles.newInvoice} onClick={newInvoice}><Plus size={15} />New invoice</button></div>
+      <div className={styles.intro}><h1>Check your invoice route</h1><p>Add an invoice, see the cheapest way to receive it, and track what reaches your bank.</p><button type="button" disabled={working || !canWrite} className={styles.newInvoice} onClick={newInvoice}><Plus size={15} />New invoice</button></div>
       {invoices.length ? <div className={styles.stats} aria-label="Invoice overview">
         <div><span className={styles.statIcon}><FileText size={18} /></span><p><strong>{invoices.length}</strong><span>Saved invoices</span><small>In this workspace</small></p></div>
         <div><span className={styles.statIcon}><Users size={18} /></span><p><strong>{clientCount}</strong><span>Invoice clients</span><small>{clientCountries} {clientCountries === 1 ? "country" : "countries"}</small></p></div>
@@ -133,18 +137,20 @@ export function FreelancerWorkspace({ initialInvoices, countries, currencies, co
       { title: "Record & reconcile", detail: "Match your receipt to the invoice" },
     ].map((item, index) => <li key={item.title} aria-current={step === index ? "step" : undefined} data-complete={step > index}><span className={styles.stepNumber}>{step > index ? <Check size={14} /> : index + 1}</span><div><strong>{item.title}</strong><p>{item.detail}</p></div>{index < 2 && <ChevronRight size={15} className={styles.stepChevron} />}</li>)}</ol>
     {!canWrite && <p role="status" className="text-[13px]">You have view-only access. A workspace member can upload invoices and record receipts.</p>}
-    {error && <div role="alert" className="rounded-xl border border-[var(--color-bad)]/30 bg-[var(--color-bad-bg)] p-4 text-[13px]">{error}</div>}
-    <div className={styles.layout}>
+    {error && !manualOpen && <div role="alert" className="rounded-xl border border-[var(--color-bad)]/30 bg-[var(--color-bad-bg)] p-4 text-[13px]">{error}</div>}
+    <div className={styles.layout} data-solo={!invoice && !routing && !busy ? "true" : undefined}>
       <section className={panelClass} aria-label={invoice ? "Selected invoice" : "Review invoice"}>
-        {invoice ? <><div className="mb-4 flex items-center gap-2"><FileText size={18} /><h2 className="text-[17px] font-bold">{invoice.invoiceNumber}</h2></div><p className="text-[13px] text-[var(--color-muted)]">{invoice.clientName} · {invoice.clientCountry} → {invoice.accountCountry}</p><div className="my-5"><span className="text-[12.5px] text-[var(--color-muted)] font-semibold">Still to collect</span><p className="mt-1 text-[32px] font-bold tracking-tight">{Number(invoice.outstanding).toLocaleString(undefined, { maximumFractionDigits: 3 })} <span className="text-[17px]">{invoice.currency}</span></p><p className="mt-2 text-[12px] text-[var(--color-muted)]">{statusLabel(invoice.status)}{invoice.dueDate ? ` · Due ${invoice.dueDate}` : ""}</p></div><dl className="space-y-2 border-t border-[var(--color-line)] pt-4 text-[12px]"><div className="flex justify-between"><dt>Invoice total</dt><dd>{displayMoney(invoice.amount, invoice.currency)}</dd></div><div className="flex justify-between"><dt>Allocated receipts</dt><dd>{invoice.covered} {invoice.currency}</dd></div><div className="flex justify-between"><dt>Bank settlement</dt><dd>{invoice.settlementCurrency}</dd></div></dl><div className="mt-5"><PayMethodSelect value={payMethod} label="Client pays by" onChange={(method) => { setPayMethod(method); if (!locked && invoice.status !== "recorded_paid") { setBusy(true); setError(""); compare(invoice.id, method).catch((e) => setError((e as Error).message)).finally(() => setBusy(false)); } }} /></div><div className="mt-3 flex flex-wrap gap-2"><button onClick={reroute} disabled={locked || invoice.status === "recorded_paid"} className={buttonClass}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Compare routes</button><a className={secondaryClass} href={`/api/freelancer?id=${invoice.id}&format=csv`}><Download size={13} /> Export CSV</a></div><p className="mt-4 text-[12.5px] leading-relaxed text-[var(--color-muted)]">Invoice details are saved after your review. Payment status reflects receipts you record; live provider tracking requires an authorized receiving integration.</p></> : <form ref={form} onSubmit={save}>
-          <div id="invoice" className={styles.panelHeading}><div><h2>Invoice details</h2><p>Upload your invoice or add the key details below.</p></div><span className={styles.sectionIcon}><FileText size={18} /></span></div>
-          {carried ? <p role="status" className={styles.carried}><span>From your price check: <strong>{[carried.amount ? Number(carried.amount).toLocaleString("en-US", { maximumFractionDigits: 2 }) : null, carried.currency].filter(Boolean).join(" ") || "your setup"}</strong>{carried.paymentMethod ? <> · client pays by {PAY_METHODS.find((option) => option.value === carried.paymentMethod)?.label.toLowerCase()}</> : null}. Upload the invoice to fill in the rest, or type it below.</span><button type="button" aria-label="Dismiss" onClick={() => setCarried(null)}><X size={14} /></button></p> : null}
-          <DocumentUpload key={uploadKey} kind="invoice" aiEnabled={aiEnabled} disabled={locked} sharedDemo={sharedDemo} onBusyChange={setExtracting} onProposal={(value) => { setDraft((d) => ({ ...d, invoiceNumber: String(value.invoiceNumber ?? ""), clientName: String(value.clientName ?? ""), clientCountry: String(value.clientCountry ?? ""), currency: String(value.currency ?? ""), amount: String(value.amount ?? ""), dueDate: typeof value.dueDate === "string" ? value.dueDate : null })); }} />
-          <div className={styles.manualDivider}><span>Or enter the details yourself</span></div>
-          <fieldset disabled={locked} className={styles.formGrid}><Field label="Invoice number"><input required maxLength={100} className={inputClass} value={draft.invoiceNumber} onChange={(e) => field("invoiceNumber", e.target.value)} placeholder="INV-2026-001" /></Field><Field label="Client name"><input required maxLength={160} className={inputClass} value={draft.clientName} onChange={(e) => field("clientName", e.target.value)} placeholder="Your overseas client" /></Field><Field label="Invoice total"><input required inputMode="decimal" className={inputClass} value={draft.amount} onChange={(e) => field("amount", e.target.value)} placeholder="2000.00" /></Field><Select label="Invoice currency" options={currencies} value={draft.currency} onChange={(v) => field("currency", v)} /><Select label="Client country" options={countries} value={draft.clientCountry} onChange={(v) => field("clientCountry", v)} /><Field label="Due date (optional)"><input name="dueDate" type="date" className={inputClass} value={draft.dueDate ?? ""} onInput={(e) => field("dueDate", e.currentTarget.value || null)} onChange={(e) => field("dueDate", e.target.value || null)} /></Field></fieldset>
-          <details open className={styles.receivingSetup}><summary><Building2 size={14} /><span>Receiving setup <strong>{receivingCountry} · {draft.settlementCurrency}</strong></span><ChevronRight size={13} /></summary><p>Tell us where you receive payments so we can check the right routes.</p><fieldset disabled={locked} className="mt-3 grid gap-3 sm:grid-cols-2"><Select label="Your account country" options={countries} value={draft.accountCountry} onChange={(v) => field("accountCountry", v)} /><Select label="Bank currency" options={currencies} value={draft.settlementCurrency} onChange={(v) => field("settlementCurrency", v)} /><Select label="Account holder" options={[{ value: "freelancer", label: "Freelancer (personal name)" }, { value: "sole_proprietor", label: "Registered sole proprietor" }]} value={draft.profile} onChange={(v) => field("profile", v as InvoiceDraft["profile"])} /><Select label="Invoice purpose" options={[{ value: "services", label: "Services / client work" }, { value: "goods", label: "Goods export" }]} value={draft.purpose} onChange={(v) => field("purpose", v as InvoiceDraft["purpose"])} /></fieldset></details>
-          <p className="my-4 text-[12.5px] leading-relaxed text-[var(--color-muted)]">Check the amount, currency and client details. Provider eligibility, fees and documentation depend on your receiving setup.</p><button disabled={locked} className={`${styles.saveInvoice} ${buttonClass}`}>{busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />}{busy ? "Saving & checking routes…" : "Save & find receiving routes"}</button>
-        </form>}
+        {invoice ? <><div className="mb-4 flex items-center gap-2"><FileText size={18} /><h2 className="text-[17px] font-bold">{invoice.invoiceNumber}</h2></div><p className="text-[13px] text-[var(--color-muted)]">{invoice.clientName} · {invoice.clientCountry} → {invoice.accountCountry}</p><div className="my-5"><span className="text-[12.5px] text-[var(--color-muted)] font-semibold">Still to collect</span><p className="mt-1 text-[32px] font-bold tracking-tight">{Number(invoice.outstanding).toLocaleString(undefined, { maximumFractionDigits: 3 })} <span className="text-[17px]">{invoice.currency}</span></p><p className="mt-2 text-[12px] text-[var(--color-muted)]">{statusLabel(invoice.status)}{invoice.dueDate ? ` · Due ${invoice.dueDate}` : ""}</p></div><dl className="space-y-2 border-t border-[var(--color-line)] pt-4 text-[12px]"><div className="flex justify-between"><dt>Invoice total</dt><dd>{displayMoney(invoice.amount, invoice.currency)}</dd></div><div className="flex justify-between"><dt>Allocated receipts</dt><dd>{invoice.covered} {invoice.currency}</dd></div><div className="flex justify-between"><dt>Bank settlement</dt><dd>{invoice.settlementCurrency}</dd></div></dl><div className="mt-5"><PayMethodSelect value={payMethod} label="Client pays by" onChange={(method) => { setPayMethod(method); if (!locked && invoice.status !== "recorded_paid") { setBusy(true); setError(""); compare(invoice.id, method).catch((e) => setError((e as Error).message)).finally(() => setBusy(false)); } }} /></div><div className="mt-3 flex flex-wrap gap-2"><button onClick={reroute} disabled={locked || invoice.status === "recorded_paid"} className={buttonClass}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Compare routes</button><a className={secondaryClass} href={`/api/freelancer?id=${invoice.id}&format=csv`}><Download size={13} /> Export CSV</a></div><p className="mt-4 text-[12.5px] leading-relaxed text-[var(--color-muted)]">Invoice details are saved after your review. Payment status reflects receipts you record; live provider tracking requires an authorized receiving integration.</p></> : <div ref={form}>
+          <div id="invoice" className={styles.panelHeading}><div><h2>Invoice details</h2><p>Upload your invoice, or add the key details by hand.</p></div><span className={styles.sectionIcon}><FileText size={18} /></span></div>
+          {carried ? <p role="status" className={styles.carried}><span>From your price check: <strong>{[carried.amount ? Number(carried.amount).toLocaleString("en-US", { maximumFractionDigits: 2 }) : null, carried.currency].filter(Boolean).join(" ") || "your setup"}</strong>{carried.paymentMethod ? <> · client pays by {PAY_METHODS.find((option) => option.value === carried.paymentMethod)?.label.toLowerCase()}</> : null}. Upload the invoice to fill in the rest, or add the details by hand.</span><button type="button" aria-label="Dismiss" onClick={() => setCarried(null)}><X size={14} /></button></p> : null}
+          <DocumentUpload key={uploadKey} kind="invoice" aiEnabled={aiEnabled} disabled={locked} sharedDemo={sharedDemo} onBusyChange={setExtracting} onProposal={(value) => { setDraft((d) => ({ ...d, invoiceNumber: String(value.invoiceNumber ?? ""), clientName: String(value.clientName ?? ""), clientCountry: String(value.clientCountry ?? ""), currency: String(value.currency ?? ""), amount: String(value.amount ?? ""), dueDate: typeof value.dueDate === "string" ? value.dueDate : null })); setManualOpen(true); }} />
+          <button type="button" disabled={locked} className={styles.manualButton} aria-haspopup="dialog" onClick={() => setManualOpen(true)}>
+            <span className={styles.manualIcon}><PenLine size={16} aria-hidden /></span>
+            <span className={styles.manualText}><strong>{draft.invoiceNumber || draft.amount ? "Review your details" : "Add manual details"}</strong><small>{draft.invoiceNumber || draft.amount ? "Check the invoice before you save it" : "No file? Type the invoice in yourself"}</small></span>
+            <ChevronRight size={16} aria-hidden />
+          </button>
+          <ManualDetailsDialog open={manualOpen} onClose={() => setManualOpen(false)} onSubmit={save} locked={locked} busy={busy} error={error} draft={draft} field={field} countries={countries} currencies={currencies} receivingCountry={receivingCountry} />
+        </div>}
       </section>
       <div className="space-y-5">
         {invoice?.status !== "recorded_paid" && <FreelancerReceivingRoutes routing={routing} invoice={invoice} draft={draft} busy={busy} locked={locked} provider={provider} onSelect={selectRoute} />}
@@ -154,4 +160,54 @@ export function FreelancerWorkspace({ initialInvoices, countries, currencies, co
     </div>
     <section className={panelClass} aria-label="Saved invoices"><div className="mb-4 flex items-center justify-between"><h2 className="text-[17px] font-bold">Your invoices</h2><span className="text-[12.5px] text-[var(--color-muted)]">Latest 100 · workspace private</span></div>{!invoices.length ? <p className="py-6 text-center text-[13px] text-[var(--color-muted)]">Your first invoice starts here. Add a file or enter the details above; saved invoices and their payment status will appear in this list.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-[12px]"><thead className="border-b border-[var(--color-line)] text-[var(--color-muted)]"><tr>{["Invoice / client", "Total", "Outstanding", "Due", "Status", ""].map((title) => <th key={title} className="px-2 py-3 font-medium">{title}</th>)}</tr></thead><tbody>{invoices.map((row) => <tr key={row.id} className="border-b border-[var(--color-line)] last:border-0"><td className="px-2 py-4"><strong>{row.invoiceNumber}</strong><p className="mt-1 text-[var(--color-muted)]">{row.clientName}</p></td><td className="px-2 py-4 tabular-nums">{displayMoney(row.amount, row.currency)}</td><td className="px-2 py-4 tabular-nums">{displayMoney(row.outstanding, row.currency)}</td><td className="px-2 py-4">{row.dueDate ?? "—"}</td><td className="px-2 py-4">{statusLabel(row.status)}</td><td className="px-2 py-4"><button disabled={working} className={secondaryClass} onClick={() => { setSelected(row.id); setRouting(null); setProvider(""); setError(""); }}>Open <ArrowRight size={12} /></button></td></tr>)}</tbody></table></div>}</section>
   </div>;
+}
+
+/** Typing an invoice in by hand: a see-through glass sheet over the page, like the email-updates dialog. */
+function ManualDetailsDialog({ open, onClose, onSubmit, locked, busy, error, draft, field, countries, currencies, receivingCountry }: {
+  open: boolean; onClose: () => void; onSubmit: (event: FormEvent) => void; locked: boolean; busy: boolean; error: string;
+  draft: InvoiceDraft; field: <K extends keyof InvoiceDraft>(key: K, value: InvoiceDraft[K]) => void;
+  countries: Option[]; currencies: Option[]; receivingCountry: string;
+}) {
+  const reduce = useReducedMotion();
+  const panel = useModalFocus<HTMLDivElement>(open, onClose);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <AnimatePresence>
+      {open ? (
+        <motion.div key="layer" className={styles.manualLayer} initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} transition={{ duration: 0.18 }}>
+          <button type="button" className={styles.manualBackdrop} aria-label="Close" tabIndex={-1} onClick={onClose} />
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-labelledby="manual-details-title" tabIndex={-1} className={styles.manualDialog}
+            initial={reduce ? false : { opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.12 } }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
+            <button type="button" className={styles.manualClose} aria-label="Close" onClick={onClose}><X size={16} aria-hidden /></button>
+            <span className={styles.manualBadge}><FileText size={20} aria-hidden /></span>
+            <h2 id="manual-details-title">Your invoice details</h2>
+            <p className={styles.manualHint}>Add what is on the invoice. We use it to find the cheapest way for the money to reach your bank.</p>
+            <form onSubmit={onSubmit}>
+              <fieldset disabled={locked} className={styles.formGrid}>
+                <Field label="Invoice number"><input required maxLength={100} className={inputClass} value={draft.invoiceNumber} onChange={(e) => field("invoiceNumber", e.target.value)} placeholder="INV-2026-001" /></Field>
+                <Field label="Client name"><input required maxLength={160} className={inputClass} value={draft.clientName} onChange={(e) => field("clientName", e.target.value)} placeholder="Your overseas client" /></Field>
+                <Field label="Invoice total"><input required inputMode="decimal" className={inputClass} value={draft.amount} onChange={(e) => field("amount", e.target.value)} placeholder="2000.00" /></Field>
+                <Select label="Invoice currency" options={currencies} value={draft.currency} onChange={(v) => field("currency", v)} />
+                <Select label="Client country" options={countries} value={draft.clientCountry} onChange={(v) => field("clientCountry", v)} />
+                <Field label="Due date (optional)"><input name="dueDate" type="date" className={inputClass} value={draft.dueDate ?? ""} onInput={(e) => field("dueDate", e.currentTarget.value || null)} onChange={(e) => field("dueDate", e.target.value || null)} /></Field>
+              </fieldset>
+              <details open className={styles.receivingSetup}>
+                <summary><Building2 size={14} /><span>Receiving setup <strong>{receivingCountry} · {draft.settlementCurrency}</strong></span><ChevronRight size={13} /></summary>
+                <p>Tell us where you receive payments so we can check the right routes.</p>
+                <fieldset disabled={locked} className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Select label="Your account country" options={countries} value={draft.accountCountry} onChange={(v) => field("accountCountry", v)} />
+                  <Select label="Bank currency" options={currencies} value={draft.settlementCurrency} onChange={(v) => field("settlementCurrency", v)} />
+                  <Select label="Account holder" options={[{ value: "freelancer", label: "Freelancer (personal name)" }, { value: "sole_proprietor", label: "Registered sole proprietor" }]} value={draft.profile} onChange={(v) => field("profile", v as InvoiceDraft["profile"])} />
+                  <Select label="Invoice purpose" options={[{ value: "services", label: "Services / client work" }, { value: "goods", label: "Goods export" }]} value={draft.purpose} onChange={(v) => field("purpose", v as InvoiceDraft["purpose"])} />
+                </fieldset>
+              </details>
+              {error ? <p role="alert" className={styles.manualError}>{error}</p> : null}
+              <button disabled={locked} className={`${styles.saveInvoice} ${buttonClass}`}>{busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />}{busy ? "Saving & checking routes…" : "Save & find receiving routes"}</button>
+            </form>
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
+  );
 }

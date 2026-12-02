@@ -175,7 +175,6 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
         <span className={styles.grow} />
         <div className={p.toolActions}>
           {sheet ? <button type="button" className={`${p.ghost} press`} onClick={() => { setSheet(null); setPriced(null); }}><RotateCcw size={14} aria-hidden />Start over</button> : null}
-          <button type="button" className={`${p.ghost} press`} aria-expanded={importing} onClick={() => setImporting((open) => !open)}><FileText size={14} aria-hidden />Import payslips</button>
           <button type="button" className={`${p.ghost} press`} onClick={() => { const table = parseCsv(EXAMPLE_PAYROLL_CSV); load({ name: "example-payroll.csv", table, columns: detectPayrollColumns(table[0]!), source: "example" }); setImporting(false); }}><Sparkles size={14} aria-hidden />Use example sheet</button>
         </div>
       </div>
@@ -193,7 +192,10 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
           inputLabel="Choose a payroll sheet"
           rejects={(file) => !/\.(csv|xlsx)$/i.test(file.name)}
           onFile={(file) => void choose(file)}
-        />
+        >
+          {/* Payslips (PDF or photo) are the other way in; one quiet link, not a second import button. */}
+          {!importing ? <button type="button" className={p.payslipLink} onClick={() => setImporting(true)}>Have payslips instead?</button> : null}
+        </BasketballDrop>
       ) : (
         <section className={`${styles.results} ${p.results}`} aria-label="Payroll" aria-busy={busy}>
           <div className={p.sheetCard}>

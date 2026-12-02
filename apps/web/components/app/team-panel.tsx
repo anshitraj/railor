@@ -2,10 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
-import { Check, Copy, Mail, UserMinus } from "lucide-react";
-import { Button, cn } from "@railor/ui";
-import { inviteTeammate, removeTeamMember, revokeTeamInvite, setMemberRole, switchWorkspace } from "../../app/app/settings/actions";
+import { Check, Copy, UserMinus } from "lucide-react";
+import { cn } from "@railor/ui";
+import { removeTeamMember, revokeTeamInvite, setMemberRole, switchWorkspace } from "../../app/app/settings/actions";
 import { Segmented } from "./form-kit";
 
 const ROLE_HINT: Record<string, string> = {
@@ -83,10 +82,6 @@ export function TeamPanel({
   currentRole: string | null;
 }) {
   const manage = currentRole === "owner" || currentRole === "admin";
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"admin" | "member" | "viewer">("member");
-  const [lastInvite, setLastInvite] = useState<{ url: string; emailed: boolean; email: string } | null>(null);
-  const invite = useAction();
   const memberAction = useAction();
 
   return (
@@ -144,70 +139,6 @@ export function TeamPanel({
         })}
       </ul>
       {memberAction.error ? <p role="alert" className="text-[12.5px] text-[var(--color-bad)]">{memberAction.error}</p> : null}
-
-      {manage ? (
-        <form
-          className="flex flex-col gap-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-paper)] p-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const target = email.trim();
-            invite.run(
-              () => inviteTeammate({ email: target, role }),
-              (data) => {
-                const result = data as { url: string; emailed: boolean } | undefined;
-                if (result) setLastInvite({ ...result, email: target });
-                setEmail("");
-              },
-            );
-          }}
-        >
-          <p className="text-[13px] font-semibold">Invite a teammate</p>
-          <div className="flex flex-wrap gap-2">
-            <label className="sr-only" htmlFor="invite-email">
-              Teammate email
-            </label>
-            <input
-              id="invite-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@company.com"
-              className="min-w-[220px] flex-1 rounded-full border border-[var(--color-line)] bg-white px-4 py-2 text-[14px] outline-none focus:border-[var(--color-orange)]"
-            />
-            <Button type="submit" size="sm" disabled={invite.pending || !email.trim()} title={email.trim() ? undefined : "Enter an email address to invite"}>
-              <Mail size={14} /> {invite.pending ? "Inviting…" : "Send invite"}
-            </Button>
-          </div>
-          <Segmented
-            label="Invite role"
-            value={role}
-            onChange={setRole}
-            options={(["admin", "member", "viewer"] as const).map((r) => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1), hint: ROLE_HINT[r] }))}
-          />
-          {invite.error ? <p role="alert" className="text-[12.5px] text-[var(--color-bad)]">{invite.error}</p> : null}
-          <AnimatePresence>
-            {lastInvite ? (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-ok)]/30 bg-[var(--color-ok-bg)] px-3 py-2 text-[12.5px]"
-              >
-                <Check size={14} className="text-[var(--color-ok)]" />
-                <span className="flex-1">
-                  {lastInvite.emailed
-                    ? `Invitation emailed to ${lastInvite.email}.`
-                    : `Invite created for ${lastInvite.email}. Email isn't configured here — share the link directly.`}
-                </span>
-                <CopyLink url={lastInvite.url} />
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-        </form>
-      ) : (
-        <p className="text-[12.5px] text-[var(--color-muted)]">Ask a workspace owner or admin to invite teammates.</p>
-      )}
 
       {invites.length ? (
         <div className="flex flex-col gap-2">

@@ -50,7 +50,7 @@ export default async function LoginPage({
       <section className="flex min-h-full flex-col px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-10 sm:py-10">
         <div className="flex shrink-0 items-center justify-between">
           <Link href="/" className="lg:invisible" aria-label="Railor home"><RailorBrand size={28} /></Link>
-          <Link href="/prices" className="rounded-full px-3 py-1.5 text-[13.5px] font-semibold text-[var(--color-ink-soft)] hover:bg-[var(--color-sand)] sm:py-2 sm:text-[14px]">Compare prices</Link>
+          <Link href="/app/prices" className="rounded-full px-3 py-1.5 text-[13.5px] font-semibold text-[var(--color-ink-soft)] hover:bg-[var(--color-sand)] sm:py-2 sm:text-[14px]">Compare prices</Link>
         </div>
         <div className="flex flex-1 items-center justify-center py-2 sm:py-10">
           <LoginForm
@@ -59,7 +59,6 @@ export default async function LoginPage({
             savedQuery={query}
             initialEmail={prefillEmail}
             initialError={error}
-            demoAvailable={process.env.NODE_ENV !== "production"}
             oauth={{
               google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
               github: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET),

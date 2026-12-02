@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Banknote, Building2, Check, ChevronDown, Clock3, FileCheck2, Info, Loader2, RefreshCw, Route, ShieldCheck } from "lucide-react";
+import { ArrowRight, BadgeCheck, Banknote, Building2, Check, ChevronDown, Clock3, FileCheck2, Info, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import type { InvoiceDraft } from "@railor/core";
 import type { FreelancerInvoice, InvoiceRouting } from "../../lib/freelancer";
 import { providerConnectionPath, priceSourceTime } from "../../lib/connection-navigation";
@@ -20,16 +20,15 @@ export function FreelancerReceivingRoutes({ routing, invoice, draft, busy, locke
   const picked = routing?.candidates.find((row) => row.providerName === provider) ?? routing?.candidates.find((row) => row.providerSlug === routing.recommendedSlug) ?? null;
   const lowest = routing?.candidates.find((row) => row.providerSlug === routing.lowestEstimateSlug);
   const checked = routing ? new Date(routing.generatedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : null;
+  // Nothing to show until there is a comparison to read: an empty "see what reaches your bank" card says nothing new.
+  if (!routing && !busy) return null;
   return <>
     <section id="freelancer-receiving-routes" className={styles.panel} aria-label="Receiving routes" aria-busy={busy}>
-      <div className={styles.panelHeading}><div><h2>Recommended receiving routes</h2><p>{invoice ? `For ${invoice.invoiceNumber} · ${routing?.amount ?? invoice.outstanding} ${invoice.currency}` : "Compare what arrives, what it costs, and what you need."}</p></div><span className={styles.checked}><RefreshCw size={12} />{checked ? `Checked ${checked} UTC` : "Ready to compare"}</span></div>
+      <div className={styles.panelHeading}><div><h2>Recommended receiving routes</h2><p>{invoice ? `For ${invoice.invoiceNumber} · ${routing?.amount ?? invoice.outstanding} ${invoice.currency}` : "Checking what reaches your bank."}</p></div><span className={styles.checked}><RefreshCw size={12} />{checked ? `Checked ${checked} UTC` : "Checking…"}</span></div>
       {!routing ? <div className={styles.routeEmpty} aria-live="polite">
-        <div className={styles.routeIllustration} aria-hidden><span><FileTextMark /></span><i /><span><Route size={28} /></span><i /><span><Building2 size={25} /></span></div>
-        <h3>{busy ? "Finding your receiving options…" : invoice?.status === "recorded_paid" ? "This invoice is recorded as paid" : "See what reaches your bank."}</h3>
-        <p>{busy ? "Checking provider eligibility, available prices and the requirements for this invoice." : invoice ? "Compare options for your outstanding balance. You can record a receipt once payment reaches your account." : "Add your invoice on the left. We’ll compare providers for your country, currency and type of work."}</p>
-        {busy && <Loader2 className={styles.spin} size={20} />}
-        <div className={styles.emptyFeatures}>{[{ Icon: Banknote, title: "Fees & FX", detail: "Understand the known costs" }, { Icon: ShieldCheck, title: "Eligibility", detail: "Check account requirements" }, { Icon: Clock3, title: "Delivery", detail: "See published payout times" }].map(({ Icon, title, detail }) => <div key={title}><Icon size={17} /><strong>{title}</strong><span>{detail}</span></div>)}</div>
-        <p className={styles.noFakeQuotes}><Info size={13} />{invoice ? "Save a receipt only after checking your bank or provider statement." : "Your actual comparison appears after you save the invoice."}</p>
+        <h3>Finding your receiving options…</h3>
+        <p>Checking provider eligibility, available prices and the requirements for this invoice.</p>
+        <Loader2 className={styles.spin} size={20} />
       </div> : <>
         <div role="status" className={styles.routeNotice} data-confirmed={!!routing.recommendedSlug}><ShieldCheck size={17} /><p><strong>{routing.recommendedSlug ? "Best documented priced option identified" : "Provider confirmation is still needed"}</strong><span>{routing.recommendedSlug ? "Eligibility and route evidence support this estimate. Complete any listed onboarding checks." : "These prices are for planning. Confirm your payer country, account approval and missing costs before requesting payment."}</span></p></div>
         <div className={styles.routeList}>{routing.candidates.map((row) => <details key={row.providerSlug} className={styles.routeCard} data-recommended={row.providerSlug === routing.recommendedSlug} data-selected={row.providerName === provider}>

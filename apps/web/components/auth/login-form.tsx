@@ -10,7 +10,6 @@ interface Props {
   /** "start" when the visitor came from a Get started button. */
   intent?: string;
   oauth: { google: boolean; github: boolean };
-  demoAvailable: boolean;
   savedQuery?: string;
   initialError?: string;
   initialEmail?: string;
@@ -36,7 +35,7 @@ const ERROR_MESSAGE: Record<string, string> = {
 /**
  * Sign-in is one field. Only available OAuth methods are shown.
  */
-export function LoginForm({ returnTo, intent, oauth, demoAvailable, savedQuery, initialError, initialEmail }: Props) {
+export function LoginForm({ returnTo, intent, oauth, savedQuery, initialError, initialEmail }: Props) {
   const [email, setEmail] = useState(initialEmail ?? "");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">(
     initialError ? "error" : "idle",
@@ -154,11 +153,6 @@ export function LoginForm({ returnTo, intent, oauth, demoAvailable, savedQuery, 
           <p className="flex items-center justify-center gap-1.5 text-[12px] text-[var(--color-muted)]"><ShieldCheck size={14} aria-hidden /> A one-time link, valid for 20 minutes.</p>
         </form>
       )}
-
-      {demoAvailable && <a href="/api/auth/demo" className="group flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--color-line)] bg-[var(--color-paper)] p-3 text-left transition-colors hover:border-[var(--color-line-strong)] sm:gap-3 sm:p-4">
-        <span><span className="block text-[13.5px] font-semibold">Just want to look around?</span><span className="mt-0.5 block text-[12px] text-[var(--color-muted)] sm:mt-1">Explore the demo. No email needed.</span></span>
-        <span className="shrink-0 text-[13px] font-semibold text-[var(--color-orange-deep)] transition-transform group-hover:translate-x-0.5">View demo →</span>
-      </a>}
 
       <p className="text-[12.5px] leading-snug text-[var(--color-muted)] sm:text-[13px] sm:leading-relaxed">
         By continuing, you agree to the{" "}
