@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
+import { normalizeFeeOnTopPayout } from "./net-payout.js";
 
 const money = z.object({ amount: z.number().finite().nonnegative(), currency: z.string() });
 const publicQuote = z.object({
@@ -59,12 +60,14 @@ export async function revolutPublicReference(input: PriceCheckInput, fetcher: ty
     || age > maxAgeMs || age < -60_000) {
     throw new Error("Public reference did not match this request or was out of date.");
   }
+  const recipientAmount = normalizeFeeOnTopPayout(quote.recipient.amount, input.amount, standard.fees.total.amount, quote.rate.rate);
+  if (!recipientAmount) throw new Error("Revolut fee exceeds the transfer amount.");
   return {
     providerSlug: "revolut",
     providerName: `Revolut · ${regionLabel} Standard`,
     basis: "live_public",
     fundingLabel: "Revolut balance",
-    recipientAmount: quote.recipient.amount,
+    recipientAmount,
     feeAmount: standard.fees.total.amount,
     feeCurrency: source,
     rate: quote.rate.rate,

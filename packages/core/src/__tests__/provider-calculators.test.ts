@@ -23,10 +23,15 @@ const READ = {
 };
 
 describe("a quote read from a provider's own calculator", () => {
-  it.each([["xe", READ.xe], ["paysend", READ.paysend], ["instarem", READ.instarem], ["world-remit", READ.worldRemit]])("accepts %s: the figures add up and the rate is believable", (slug, raw) => {
+  it.each([
+    ["xe", READ.xe, 92561.4],
+    ["paysend", READ.paysend, 92277.72],
+    ["instarem", READ.instarem, 92770.6],
+    ["world-remit", READ.worldRemit, 92156.47],
+  ])("accepts %s: the figures add up, deducts fee-on-top, and keeps fee-inside intact", (slug, raw, expectedNet) => {
     const result = row(slug, raw);
     expect(result.reject).toBeUndefined();
-    expect(result.row).toMatchObject({ providerSlug: slug, basis: "live_public", recipientAmount: (raw as { recipient_gets: number }).recipient_gets, feeCurrency: "USD", observedAt: now.toISOString(), expiresAt: "2026-11-24T18:15:00.000Z" });
+    expect(result.row).toMatchObject({ providerSlug: slug, basis: "live_public", recipientAmount: expectedNet, feeCurrency: "USD", observedAt: now.toISOString(), expiresAt: "2026-11-24T18:15:00.000Z" });
     expect(result.row?.publicOffer).toBeUndefined();
     expect(result.row?.source.url).toContain(calculatorProvider(slug)!.domain);
     expect(result.row?.notes[0]).toContain("Read from");

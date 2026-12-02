@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { htmlToText } from "../web-check.js";
+import { feeDeductedPayout, normalizeFeeOnTopPayout } from "./net-payout.js";
 import { shared } from "./shared-cache.js";
 
 const quoteLifetime = 15 * 60_000;
@@ -132,12 +133,14 @@ export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeo
     || amount.effectiveExchangeRate <= 0 || amount.receiveAmount <= 0
     || Math.abs(amount.payAmount - amount.effectiveSendAmount - amount.effectiveFeeAmount) > .011
     || Math.abs(amount.receiveAmount - input.amount * amount.effectiveExchangeRate) > Math.max(0.51, amount.receiveAmount * 0.002)) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(amount.receiveAmount, input.amount, amount.effectiveFeeAmount, amount.effectiveExchangeRate);
+  if (!recipientAmount) return null;
   const isPromo = amount.campaignsApplied.length > 0;
   const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
   return {
     ...publicPrice(now), expiresAt, providerSlug: "sendwave", providerName: "Sendwave", senderCountry: origin,
     product: { id: "sendwave:public-calculator", label: isPromo ? "Sendwave · intro welcome offer" : "Sendwave · public transfer calculator" },
-    recipientAmount: amount.receiveAmount, feeAmount: amount.effectiveFeeAmount, feeCurrency: input.sourceCurrency, rate: amount.effectiveExchangeRate,
+    recipientAmount, feeAmount: amount.effectiveFeeAmount, feeCurrency: input.sourceCurrency, rate: amount.effectiveExchangeRate,
     paymentMethods: ["transfer_service"], delivery: null,
     source: { label: "Sendwave public calculator", url: `https://www.sendwave.com/en/countries/${target[1]}` },
     ...(isPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "Debit card / bank", payoutMethod: "Bank or mobile wallet", displayUntil: expiresAt } } : {}),
@@ -202,11 +205,13 @@ export async function lemfiPublicPrice(input: PriceCheckInput, fetcher: typeof f
   } else {
     return null;
   }
+  const recipientAmount = feeDeductedPayout(input.amount, appliedFee, rate.data);
+  if (!recipientAmount) return null;
   const observed = new Date(now.getTime() - age - httpAge);
   return {
     ...publicPrice(observed), providerSlug: "lemfi", providerName: "LemFi", senderCountry: route.origin,
     product: { id: "lemfi:public-calculator", label: "LemFi · website calculator" },
-    recipientAmount: Math.round(input.amount * rate.data * 100) / 100, feeAmount: appliedFee, feeCurrency: route.from, rate: rate.data,
+    recipientAmount, feeAmount: appliedFee, feeCurrency: route.from, rate: rate.data,
     paymentMethods: ["transfer_service"], delivery: null,
     source: { label: "LemFi public calculator", url },
     missing: ["Confirm the rate, payment method and transfer limit at checkout."],
@@ -311,7 +316,8 @@ export async function taptapSendPublicPrice(input: PriceCheckInput, fetcher: typ
   const corridor = wanted ? corridors.find((item) => item.isoCountryCode === wanted) : corridors.length === 1 ? corridors[0] : undefined;
   if (!corridor || !(corridor.fxRate > 0) || !(input.amount > 0)) return null;
   const fee = taptapFee(corridor.feeSchedule, input.amount);
-  const recipientAmount = Math.round(input.amount * corridor.fxRate * 100) / 100;
+  const recipientAmount = feeDeductedPayout(input.amount, fee, corridor.fxRate);
+  if (!recipientAmount) return null;
   return {
     ...publicPrice(now), providerSlug: "taptap-send", providerName: "Taptap Send", senderCountry: sender.isoCountryCode,
     product: { id: "taptap-send:public-rates", label: "Taptap Send · published rate and fee" },
@@ -319,7 +325,11 @@ export async function taptapSendPublicPrice(input: PriceCheckInput, fetcher: typ
     paymentMethods: ["transfer_service"], delivery: null,
     source: { label: "Taptap Send published rates", url: "https://www.taptapsend.com/" },
     missing: fee === null ? ["Taptap Send doesn’t publish a fee for this route. Check it in the app.", "Confirm the delivery method in Taptap Send."] : ["Confirm the delivery method in Taptap Send."],
-    notes: [`Rate and fee as Taptap Send publishes them for sending from ${sender.isoCountryCode}. The fee is paid on top of the amount sent.`],
+    notes: [
+      fee !== null && fee > 0
+        ? `Rate and fee as Taptap Send publishes them for sending from ${sender.isoCountryCode}. Net payout reflects the ${fee} ${input.sourceCurrency} fee deducted from a ${input.amount} ${input.sourceCurrency} budget (Taptap Send adds the fee on top at checkout).`
+        : `Rate and fee as Taptap Send publishes them for sending from ${sender.isoCountryCode}.`,
+    ],
   };
 }
 
@@ -428,6 +438,8 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
   const feeInside = (input.amount - totalFee) * rate;
   const tol = Math.max(d.destination_amount * 0.01, 1);
   if (Math.abs(d.destination_amount - feeOnTop) > tol && Math.abs(d.destination_amount - feeInside) > tol) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(d.destination_amount, input.amount, totalFee, rate);
+  if (!recipientAmount) return null;
   const promo = Boolean(d.first_instarem_transaction)
     || (d.regular_transaction_fee_amount != null && d.regular_transaction_fee_amount > d.transaction_fee_amount)
     || (d.regular_instarem_fx_rate != null && d.regular_instarem_fx_rate > 0 && Math.abs(d.regular_instarem_fx_rate - rate) / rate > 0.002);
@@ -441,7 +453,7 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
     providerName: "Instarem",
     senderCountry: origin,
     product: { id: `instarem:${origin.toLowerCase()}-public`, label: "Instarem · public transfer calculator" },
-    recipientAmount: Math.round(d.destination_amount * 100) / 100,
+    recipientAmount,
     feeAmount: totalFee,
     feeCurrency: input.sourceCurrency,
     rate,
@@ -586,6 +598,10 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   const tol = Math.max(calc.amountTo * 0.01, 1);
   if (!isPromo && Math.abs(calc.amountTo - expectedStandard) > tol) return null;
 
+  const feeAmount = Math.round(calc.totalFeesAndTaxes * 100) / 100;
+  const recipientAmount = normalizeFeeOnTopPayout(calc.amountTo, input.amount, feeAmount, effectiveRate);
+  if (!recipientAmount) return null;
+
   const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
   const localePath = origin === "US" ? "en-us" : origin === "GB" ? "en-gb" : origin === "AU" ? "en-au" : origin === "CA" ? "en-ca" : "en-us";
   return {
@@ -595,8 +611,8 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     providerName: "Ria Money Transfer",
     senderCountry: origin,
     product: { id: `ria:${origin.toLowerCase()}-bank`, label: isPromo ? "Ria · bank-funded welcome offer" : "Ria · bank transfer to bank deposit" },
-    recipientAmount: Math.round(calc.amountTo * 100) / 100,
-    feeAmount: Math.round(calc.totalFeesAndTaxes * 100) / 100,
+    recipientAmount,
+    feeAmount,
     feeCurrency: input.sourceCurrency,
     rate: Math.round(effectiveRate * 1_000_000) / 1_000_000,
     paymentMethods: ["local_bank", "transfer_service"],
@@ -713,6 +729,9 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
       return rank(a) - rank(b) || a.gross_fee - b.gross_fee || b.receive_amount - a.receive_amount;
     });
     const best = bankFirst[0]!;
+    const feeAmount = Math.round(best.gross_fee * 100) / 100;
+    const recipientAmount = normalizeFeeOnTopPayout(best.receive_amount, input.amount, feeAmount, best.fx_rate);
+    if (!recipientAmount) continue;
     const isBankPayout = group.service === "500" || group.fund_out === "500";
     const payoutName = group.service_name || (isBankPayout ? "Direct to Bank" : "Money transfer");
     const wuFundingLabel = WU_BANK_FUND_IN.has(best.fund_in)
@@ -730,8 +749,8 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
       providerName: "Western Union",
       senderCountry: origin,
       product: { id: `western-union:${origin.toLowerCase()}-${group.service.toLowerCase()}`, label: `Western Union · ${payoutName}` },
-      recipientAmount: Math.round(best.receive_amount * 100) / 100,
-      feeAmount: Math.round(best.gross_fee * 100) / 100,
+      recipientAmount,
+      feeAmount,
       feeCurrency: input.sourceCurrency,
       rate: best.fx_rate,
       ...(wuFundingLabel ? { fundingLabel: wuFundingLabel } : {}),
@@ -838,6 +857,9 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
   const option = available.find((o) => o.code.startsWith("bank-") || o.code.startsWith("tink-"))
     ?? available.find((o) => o.isDefault)
     ?? available[0]!;
+  const feeAmount = Math.round(option.fee.value * 100) / 100;
+  const recipientAmount = normalizeFeeOnTopPayout(option.receivingAmount.value, input.amount, feeAmount, option.rate.value);
+  if (!recipientAmount) return null;
   const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
   const estimateKey = option.visibility?.estimateLabel ?? "";
   return {
@@ -847,8 +869,8 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
     providerName: "TransferGo",
     senderCountry: origin,
     product: { id: `transfergo:${origin.toLowerCase()}-${destCountry.toLowerCase()}`, label: "TransferGo · bank transfer" },
-    recipientAmount: Math.round(option.receivingAmount.value * 100) / 100,
-    feeAmount: Math.round(option.fee.value * 100) / 100,
+    recipientAmount,
+    feeAmount,
     feeCurrency: input.sourceCurrency,
     rate: option.rate.value,
     paymentMethods: ["local_bank", "transfer_service"],
@@ -1400,7 +1422,9 @@ export async function flutterwaveSendPublicPrice(input: PriceCheckInput, fetcher
   if (Math.abs(d.toAmount - expected) > Math.max(1, d.toAmount * 0.005)) return null;
 
   const flatFees = (pair.fees ?? []).filter((f) => (f.feetype ?? "").toLowerCase() === "flat");
-  const feeAmount = flatFees.length === (pair.fees ?? []).length ? flatFees.reduce((sum, f) => sum + f.fee, 0) : null;
+  const feeAmount = flatFees.length === (pair.fees ?? []).length ? Math.round(flatFees.reduce((sum, f) => sum + f.fee, 0) * 100) / 100 : null;
+  const recipientAmount = normalizeFeeOnTopPayout(d.toAmount, input.amount, feeAmount, d.rate);
+  if (!recipientAmount) return null;
   const ts = parsed.data.servertime ? Date.parse(parsed.data.servertime) : NaN;
   const observed = Number.isFinite(ts) && Math.abs(now.getTime() - ts) < 600_000 ? new Date(ts) : now;
   const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
@@ -1411,8 +1435,8 @@ export async function flutterwaveSendPublicPrice(input: PriceCheckInput, fetcher
     providerName: "Send by Flutterwave",
     senderCountry: origin,
     product: { id: `flutterwave-send:${origin.toLowerCase()}-${destCountry.toLowerCase()}`, label: "Send by Flutterwave · online transfer" },
-    recipientAmount: Math.round(d.toAmount * 100) / 100,
-    feeAmount: feeAmount !== null ? Math.round(feeAmount * 100) / 100 : null,
+    recipientAmount,
+    feeAmount,
     feeCurrency: input.sourceCurrency,
     rate: d.rate,
     paymentMethods: ["local_bank", "transfer_service"],
@@ -1489,8 +1513,11 @@ export async function singxPublicPrice(input: PriceCheckInput, fetcher: typeof f
   if (!parsed.success || (parsed.data.errors && parsed.data.errors.length > 0)) return null;
   const d = parsed.data;
   if (Math.abs(d.totalPayable - (input.amount + d.singxFee)) > 0.05) return null;
-  const recipientAmount = d.receiveAmount ?? Math.round(input.amount * d.exchangeRate * 100) / 100;
-  if (!(recipientAmount > 0) || Math.abs(recipientAmount - input.amount * d.exchangeRate) > Math.max(1, recipientAmount * 0.005)) return null;
+  const rawRecipient = d.receiveAmount ?? Math.round(input.amount * d.exchangeRate * 100) / 100;
+  if (!(rawRecipient > 0) || Math.abs(rawRecipient - input.amount * d.exchangeRate) > Math.max(1, rawRecipient * 0.005)) return null;
+  const feeAmount = Math.round(d.singxFee * 100) / 100;
+  const recipientAmount = normalizeFeeOnTopPayout(rawRecipient, input.amount, feeAmount, d.exchangeRate);
+  if (!recipientAmount) return null;
 
   const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
   return {
@@ -1501,8 +1528,8 @@ export async function singxPublicPrice(input: PriceCheckInput, fetcher: typeof f
     senderCountry: origin,
     fundingLabel: "Bank transfer",
     product: { id: `singx:${origin.toLowerCase()}-${isBusiness ? "business" : "personal"}`, label: isBusiness ? "SingX Business · bank transfer" : "SingX · bank transfer" },
-    recipientAmount: Math.round(recipientAmount * 100) / 100,
-    feeAmount: Math.round(d.singxFee * 100) / 100,
+    recipientAmount,
+    feeAmount,
     feeCurrency: input.sourceCurrency,
     rate: d.exchangeRate,
     paymentMethods: ["local_bank", "transfer_service"],

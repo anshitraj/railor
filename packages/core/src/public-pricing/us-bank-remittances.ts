@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
+import { normalizeFeeOnTopPayout } from "./net-payout.js";
 
 const asporaSite = "https://www.aspora.com/";
 const asporaSources = {
@@ -193,6 +194,9 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
     || !(quote.receive_amount > 0) || Math.abs(received - quote.receive_amount) > (currency === "XAF" ? .51 : .011)
     || Math.abs(grossFee + tax - feeDiscount - sendDiscount - netDelta) > .011) return null;
 
+  const effectiveRate = received / amount;
+  const recipientAmount = normalizeFeeOnTopPayout(quote.receive_amount, amount, fee, effectiveRate);
+  if (!recipientAmount) return null;
   const payout = ({ BANK_DEPOSIT: "Bank deposit", CASH_PICKUP: "Cash pickup", MOBILE_MONEY: "Mobile money", DEBIT_CARD: "Debit card deposit" } as Record<string, string>)[quote.pay_out_method]
     ?? "Confirm payout method at checkout";
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
@@ -201,9 +205,9 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
     providerSlug: "remitly",
     providerName: "Remitly",
     product: { id: "remitly:usd-" + currency.toLowerCase() + "-bank", label: hasPromo ? "Remitly · US bank-funded welcome offer" : "Remitly · US bank-funded transfer" },
-    recipientAmount: quote.receive_amount,
+    recipientAmount,
     feeAmount: fee,
-    rate: received / amount,
+    rate: effectiveRate,
     observedAt: now.toISOString(),
     expiresAt,
     source: { label: "Remitly public calculator", url: source },
@@ -255,11 +259,13 @@ export function remitlyBrowserQuoteRow(currency: Corridor, amount: number, quote
   const url = remitlyCalculatorUrl(currency);
   if (!url || !(quote.received > 0) || !(quote.rate > 0) || !(quote.fee >= 0)
     || Math.abs(amount * quote.rate - quote.received) > (currency === "XAF" ? .51 : .011)) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(quote.received, amount, quote.fee, quote.rate);
+  if (!recipientAmount) return null;
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
   return {
     ...baseRow(), providerSlug: "remitly", providerName: "Remitly",
     product: { id: `remitly:usd-${currency.toLowerCase()}-bank`, label: "Remitly · US bank-funded deposit" },
-    recipientAmount: quote.received, rate: quote.rate, feeAmount: quote.fee,
+    recipientAmount, rate: quote.rate, feeAmount: quote.fee,
     observedAt: now.toISOString(), expiresAt,
     source: { label: "Remitly public calculator", url },
     ...(quote.firstTransfer ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "US bank account", payoutMethod: "Bank deposit", displayUntil: expiresAt } } : {}),
@@ -274,13 +280,15 @@ export function xoomBankQuoteRow(currency: Corridor, amount: number, quote: {
   const tolerance = corridors[currency].xoomPayoutIncrement / 2 + .01;
   if (!(quote.received > 0) || !(quote.rate > 0) || !(quote.fee >= 0)
     || Math.abs(amount * quote.rate - quote.received) > tolerance) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(quote.received, amount, quote.fee, quote.rate);
+  if (!recipientAmount) return null;
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
   return {
     ...baseRow(),
     providerSlug: "xoom",
     providerName: "Xoom",
     product: { id: "xoom:usd-" + currency.toLowerCase() + "-bank", label: "Xoom · US bank-funded deposit" },
-    recipientAmount: quote.received,
+    recipientAmount,
     feeAmount: quote.fee,
     rate: quote.rate,
     observedAt: now.toISOString(),
@@ -343,10 +351,12 @@ async function ofxIndiaPublicCalculator(amount: number, fetcher: typeof fetch, n
   // The API does not echo the send amount. Independently check the payout
   // against the requested principal and the displayed four-decimal rate.
   if (Math.abs(received - rate * amount) > 0.02 + amount * 0.00005) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(received, amount, fee, rate);
+  if (!recipientAmount) return null;
   return {
     ...baseRow(), providerSlug: "ofx", providerName: "OFX",
     product: { id: "ofx:us-india-individual", label: "OFX · US personal transfer to India" },
-    rate, recipientAmount: received, feeAmount: fee, costComplete: false,
+    rate, recipientAmount, feeAmount: fee, costComplete: false,
     feeBreakdown: "OFX fee added to the transfer principal",
     observedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 5 * 60_000).toISOString(),
     missing: ["Rate and charges for your chosen funding method and account."],
@@ -409,10 +419,12 @@ async function worldRemitIndiaPublicCalculator(amount: number, fetcher: typeof f
   const { fee, totalToPay } = informativeSummary;
   if (send.amount !== amount || Math.abs(totalToPay.amount - amount - fee.value.amount) > 0.011
     || Math.abs(receive.amount - amount * exchangeRate.value) > rounding.receiveRoundingSeed / 2 + 0.01) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(receive.amount, amount, fee.value.amount, exchangeRate.value);
+  if (!recipientAmount) return null;
   return {
     ...baseRow(), providerSlug: "world-remit", providerName: "WorldRemit",
     product: { id: "world-remit:us-india-deposit", label: "WorldRemit · deposit to an Indian bank" },
-    rate: exchangeRate.value, recipientAmount: receive.amount, feeAmount: fee.value.amount,
+    rate: exchangeRate.value, recipientAmount, feeAmount: fee.value.amount,
     feeBreakdown: "Published preview fee added to the transfer principal",
     costComplete: false, observedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 5 * 60_000).toISOString(),
     missing: ["Final price for the payer’s funding method."],
@@ -521,6 +533,8 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   if (!quote.success) return null;
   const { CustomerRate: rate, CustomerAmount: received, Fee: fee, DeliveryTime: days } = quote.data;
   if (Math.abs(received - rate * input.amount) > Math.max(0.05, input.amount * rate * 0.001)) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(received, input.amount, fee, rate);
+  if (!recipientAmount) return null;
   return {
     ...baseRow(),
     senderCountry: origin,
@@ -529,7 +543,7 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     providerName: corporate ? "OFX Business" : "OFX",
     product: { id: `ofx:${origin.toLowerCase()}-${input.destinationCurrency.toLowerCase()}${corporate ? "-corporate" : ""}`, label: corporate ? `${cfg.label} (business)` : cfg.label },
     rate,
-    recipientAmount: Math.round(received * 100) / 100,
+    recipientAmount,
     feeAmount: fee,
     delivery: days ? (days <= 1 ? "1 business day" : `1–${Math.round(days)} business days`) : null,
     costComplete: false,
@@ -619,6 +633,8 @@ export async function worldRemitPublicPrice(input: PriceCheckInput, fetcher: typ
   if (send.currency !== input.sourceCurrency || receive.currency !== input.destinationCurrency || Math.abs(send.amount - input.amount) > 0.011
     || Math.abs(informativeSummary.totalToPay.amount - input.amount - fee.amount) > 0.05
     || Math.abs(receive.amount - input.amount * exchangeRate.value) > Math.max(seed / 2 + 0.05, receive.amount * 0.002)) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(receive.amount, input.amount, fee.amount, exchangeRate.value);
+  if (!recipientAmount) return null;
   return {
     ...baseRow(),
     senderCountry: origin,
@@ -627,7 +643,7 @@ export async function worldRemitPublicPrice(input: PriceCheckInput, fetcher: typ
     providerName: "WorldRemit",
     product: { id: `world-remit:${origin.toLowerCase()}-${destCountry.toLowerCase()}-deposit`, label: "WorldRemit · bank deposit" },
     rate: exchangeRate.value,
-    recipientAmount: receive.amount,
+    recipientAmount,
     feeAmount: fee.amount,
     feeBreakdown: "Published preview fee added to the transfer principal",
     costComplete: false,
@@ -812,6 +828,9 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
   if (feeDiscount > grossFee + 0.011 || Math.abs(received - quote.receive_amount) > tol
     || Math.abs(grossFee + tax - feeDiscount - sendDiscount - netDelta) > 0.05) return null;
 
+  const effectiveRate = received / input.amount;
+  const recipientAmount = normalizeFeeOnTopPayout(quote.receive_amount, input.amount, fee, effectiveRate);
+  if (!recipientAmount) return null;
   const payout = ({ BANK_DEPOSIT: "Bank deposit", CASH_PICKUP: "Cash pickup", MOBILE_MONEY: "Mobile money", DEBIT_CARD: "Debit card deposit" } as Record<string, string>)[quote.pay_out_method]
     ?? "Confirm payout method at checkout";
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
@@ -822,9 +841,9 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
     providerSlug: "remitly",
     providerName: "Remitly",
     product: { id: `remitly:${originCode.toLowerCase()}-${targetCfg.currency.toLowerCase()}`, label: hasPromo ? `Remitly · ${originCode} welcome offer` : `Remitly · ${originCode} transfer` },
-    recipientAmount: quote.receive_amount,
+    recipientAmount,
     feeAmount: fee,
-    rate: received / input.amount,
+    rate: effectiveRate,
     observedAt: now.toISOString(),
     expiresAt,
     source: { label: "Remitly public calculator", url: `https://www.remitly.com/${originCfg.path}/en/${targetCfg.slug}/pricing` },
@@ -1001,6 +1020,8 @@ export async function xoomPublicPrice(input: PriceCheckInput, fetcher: typeof fe
   const chosen = valid[0]!;
   const tol = Math.max(targetCfg.inc / 2 + 0.05, chosen.receiveAmount.rawValue * 0.002);
   if (Math.abs(input.amount * chosen.fxRate.rate - chosen.receiveAmount.rawValue) > tol) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(chosen.receiveAmount.rawValue, input.amount, chosen.feeAmount.rawValue, chosen.fxRate.rate);
+  if (!recipientAmount) return null;
 
   const firstTransfer = chosen.tags?.some((tag) => tag.type === "FIRST_TIME_RATE") ?? false;
   const payInLabel = XOOM_PAYIN_LABEL[chosen.paymentType.type] ?? "Bank account";
@@ -1014,7 +1035,7 @@ export async function xoomPublicPrice(input: PriceCheckInput, fetcher: typeof fe
     providerName: "Xoom",
     fundingLabel: payInLabel,
     product: { id: `xoom:${originCode.toLowerCase()}-${input.destinationCurrency.toLowerCase()}-${chosen.disbursementType.toLowerCase()}`, label: `Xoom · ${payOutLabel}` },
-    recipientAmount: chosen.receiveAmount.rawValue,
+    recipientAmount,
     feeAmount: chosen.feeAmount.rawValue,
     rate: chosen.fxRate.rate,
     observedAt: now.toISOString(),

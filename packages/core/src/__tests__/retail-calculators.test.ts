@@ -184,7 +184,7 @@ describe("retail publisher calculators", () => {
       context: { profile: "personal", purpose: "personal", direction: "send", country: "GB", paymentMethod: "transfer_service" },
     };
     const standard = await riaPublicPrice(gbIn, gbFetcher, now, false);
-    expect(standard).toMatchObject({ providerSlug: "ria", recipientAmount: 55000, feeAmount: 2.99, feeCurrency: "GBP", rate: 110 });
+    expect(standard).toMatchObject({ providerSlug: "ria", recipientAmount: 54671.1, feeAmount: 2.99, feeCurrency: "GBP", rate: 110 });
     expect(standard?.publicOffer).toBeUndefined();
 
     // Above max send limit -> null
@@ -362,7 +362,7 @@ describe("retail publisher calculators", () => {
       context: { profile: "business", purpose: "services", direction: "send", country: "SG", paymentMethod: "local_bank" },
     };
     expect(await singxPublicPrice(sgIn, singxFetcher, now)).toMatchObject({
-      providerSlug: "singx", providerName: "SingX Business", recipientAmount: 72029, feeAmount: 4, rate: 72.029, partial: true,
+      providerSlug: "singx", providerName: "SingX Business", recipientAmount: 71740.88, feeAmount: 4, rate: 72.029, partial: true,
     });
   });
 
@@ -385,7 +385,7 @@ describe("retail publisher calculators", () => {
       "276.07", false, { min: 11, max: 6, minTransactionAmount: 12 }, 1.99, 200];
     const lemPkFetcher = vi.fn<typeof fetch>(async () => new Response(`1 USD = 276.07 PKR<script id="__NUXT_DATA__">${JSON.stringify(lemPkPayload)}</script>`));
     expect(await lemfiPublicPrice(usPk, lemPkFetcher, now)).toMatchObject({ providerSlug: "lemfi", recipientAmount: 276070, feeAmount: 0 });
-    expect(await lemfiPublicPrice({ ...usPk, amount: 100 }, lemPkFetcher, now)).toMatchObject({ providerSlug: "lemfi", recipientAmount: 27607, feeAmount: 1.99 });
+    expect(await lemfiPublicPrice({ ...usPk, amount: 100 }, lemPkFetcher, now)).toMatchObject({ providerSlug: "lemfi", recipientAmount: 27057.62, feeAmount: 1.99 });
   });
 
   it("reads PandaRemit live FX rates, KoronaPay live European tariffs, and Kambista Peru USD/PEN quotes", async () => {

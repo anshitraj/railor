@@ -90,6 +90,6 @@ describe("Revolut public FX reference", () => {
       plans: [{ id: "STANDARD", fees: { total: { amount: 100, currency: "USD" }, fxWeekend: { amount: 100, currency: "USD" } } }],
     };
     const row = await revolutPublicReference(input, async () => response(weekendBody), sunday);
-    expect(row).toMatchObject({ providerSlug: "revolut", recipientAmount: 961855, feeAmount: 100 });
+    expect(row).toMatchObject({ providerSlug: "revolut", recipientAmount: 952236.44, feeAmount: 100 });
   });
 });

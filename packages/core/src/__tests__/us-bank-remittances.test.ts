@@ -35,7 +35,7 @@ describe("US bank-funded remittances", () => {
       ? Response.json({ CustomerRate: 88.9741, CustomerAmount: 88_974.10, Fee: 5, DeliveryCountry: "India" })
       : new Response(null, { status: 404 });
     expect(await usBankRemittanceRows("INR", 1000, fetcher, now)).toEqual([expect.objectContaining({
-      providerSlug: "ofx", rate: 88.9741, recipientAmount: 88_974.1, feeAmount: 5, partial: true, costComplete: false,
+      providerSlug: "ofx", rate: 88.9741, recipientAmount: 88_529.23, feeAmount: 5, partial: true, costComplete: false,
     })]);
   });
 
@@ -52,7 +52,7 @@ describe("US bank-funded remittances", () => {
       } } } });
     };
     expect(await usBankRemittanceRows("INR", 1000, fetcher, now)).toEqual([expect.objectContaining({
-      providerSlug: "world-remit", recipientAmount: 92156, feeAmount: 0.99, partial: true, costComplete: false,
+      providerSlug: "world-remit", recipientAmount: 92_064.77, feeAmount: 0.99, partial: true, costComplete: false,
     })]);
   });
 
@@ -83,7 +83,7 @@ describe("US bank-funded remittances", () => {
     };
     const rows = await usBankRemittanceRows("BRL", 1000, fetcher, now);
     expect(rows).toEqual([expect.objectContaining({
-      providerSlug: "remitly", recipientAmount: 5988.08, feeAmount: 3.89,
+      providerSlug: "remitly", recipientAmount: 5964.79, feeAmount: 3.89,
       taxIncluded: true, taxNote: expect.stringContaining("3.89 IOF"), partial: true,
     })]);
   });
@@ -106,7 +106,7 @@ describe("US bank-funded remittances", () => {
   it("keeps the exact bank-funded SGD reference in the local-bank view without ranking it", async () => {
     const result = await comparePrices(input, { fetcher: providerFetch(), now });
     expect(result.rows).toEqual(expect.arrayContaining([expect.objectContaining({
-      providerSlug: "xoom", recipientAmount: 1253.30, feeAmount: 4.99,
+      providerSlug: "xoom", recipientAmount: 1247.05, feeAmount: 4.99,
       partial: true, costComplete: false, shortfall: null,
     })]));
     expect(result.rows.find(row => row.providerSlug === "xoom")?.publicOffer).toBeUndefined();
@@ -143,7 +143,7 @@ describe("US bank-funded remittances", () => {
       });
     });
     const rows = await usBankRemittanceRows("VND", 1000, fetcher, now);
-    expect(rows).toEqual([expect.objectContaining({ providerSlug: "xoom", recipientAmount: 24955300, feeAmount: 2.99, partial: true })]);
+    expect(rows).toEqual([expect.objectContaining({ providerSlug: "xoom", recipientAmount: 24880683.54, feeAmount: 2.99, partial: true })]);
     expect(fetcher.mock.calls.filter(([u]) => String(u).includes("xoom.com"))).toHaveLength(2);
   });
 
@@ -188,7 +188,7 @@ describe("US bank-funded remittances", () => {
       sourceCurrency: "GBP", destinationCurrency: "NGN", destinationCountry: "NG", amount: 500,
       context: { profile: "personal", purpose: "personal", direction: "send", country: "GB", paymentMethod: "transfer_service" },
     };
-    expect(await worldRemitPublicPrice(gbNg, wrFetcher, now)).toMatchObject({ providerSlug: "world-remit", recipientAmount: 985000, feeAmount: 2.99, partial: true });
+    expect(await worldRemitPublicPrice(gbNg, wrFetcher, now)).toMatchObject({ providerSlug: "world-remit", recipientAmount: 979109.7, feeAmount: 2.99, partial: true });
 
     const remitlyFetcher: typeof fetch = async (url) => {
       expect(String(url)).toContain("conduit=GBR%3AGBP-IND%3AINR");

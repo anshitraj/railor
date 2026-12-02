@@ -19,7 +19,7 @@ describe("conditional public calculator captures", () => {
     const refreshed = captured.observations.find(item => item.providerSlug === "xoom" && item.amount === 500)!;
     const query = { ...input, amount: 500 };
     const checked = new Date(Date.parse(refreshed.observedAt) + 1000);
-    expect(publicOfferRows(query, checked)[0]).toMatchObject({ providerSlug: "xoom", recipientAmount: 46615, feeAmount: 1.99, partial: true });
+    expect(publicOfferRows(query, checked)[0]).toMatchObject({ providerSlug: "xoom", recipientAmount: 46429.47, feeAmount: 1.99, partial: true });
     expect(publicOfferRows({ ...query, amount: 501 }, checked)).toEqual([]);
     expect(publicOfferRows(query, new Date(refreshed.displayUntil))).toEqual([]);
   });

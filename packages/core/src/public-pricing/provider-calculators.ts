@@ -3,6 +3,7 @@ import { z } from "zod";
 import { frontierModels, withFrontierModel } from "../frontier-model.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { COUNTRY_TERMS } from "../vocab.js";
+import { normalizeFeeOnTopPayout } from "./net-payout.js";
 
 /**
  * Live prices straight from a provider's own public calculator.
@@ -179,6 +180,8 @@ export function calculatorQuoteRow(provider: CalculatorProvider, spec: Calculato
     if (ratio > OFFER_THRESHOLD && !offer) return { reject: "The rate is above mid-market with no offer shown to explain it." };
   }
 
+  const netRecipient = normalizeFeeOnTopPayout(recipient_gets, spec.amount, fee, rate);
+  if (!netRecipient) return { reject: "The fee meets or exceeds the amount sent." };
   const funding = label(q.funding_method, "bank account");
   const payout = label(q.payout_method, "bank deposit");
   const expiresAt = new Date(context.now.getTime() + QUOTE_LIFETIME_MS).toISOString();
@@ -191,7 +194,7 @@ export function calculatorQuoteRow(provider: CalculatorProvider, spec: Calculato
     senderCountry: spec.originCountry,
     paymentMethods: ["local_bank", "transfer_service"],
     product: { id: `${provider.slug}:usd-${code}`, label: `${provider.name} · ${funding} to ${payout}` },
-    recipientAmount: recipient_gets,
+    recipientAmount: netRecipient,
     feeAmount: fee,
     feeCurrency: spec.sourceCurrency,
     rate,
