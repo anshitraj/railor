@@ -95,7 +95,7 @@ export function OnboardingFlow({ seed, countries, currencies }: { seed: Onboardi
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const [setupApi, setSetupApi] = useState(seed.returnTo === "/app/developers" || seed.returnTo === AGENT_SETUP_PATH);
-  const [completed, setCompleted] = useState<{ destination: string; markets: string[] } | null>(null);
+  const [completed, setCompleted] = useState<{ destination: string; markets: string[]; creditCents: number } | null>(null);
   const apiPreferenceKey = seed.workspaceId ? `railor:onboarding:${seed.workspaceId}:api` : null;
   useEffect(() => {
     if (!apiPreferenceKey) return;
@@ -136,7 +136,7 @@ export function OnboardingFlow({ seed, countries, currencies }: { seed: Onboardi
           const returnTo = setupApi && (!seed.returnTo || seed.returnTo === "/app" || seed.returnTo === "/app/developers") ? AGENT_SETUP_PATH : seed.returnTo;
           const result = await completeOnboarding(step === 3 && skip ? { ...nextAnswers, referralSource: null } : nextAnswers, returnTo);
           if (apiPreferenceKey) try { sessionStorage.removeItem(apiPreferenceKey); } catch { /* Optional preference only. */ }
-          setCompleted({ destination: result.destination, markets: nextAnswers.targetCountries });
+          setCompleted({ destination: result.destination, markets: nextAnswers.targetCountries, creditCents: result.creditCents });
         }
         else {
           const result = await saveStep(step + 1, nextAnswers);

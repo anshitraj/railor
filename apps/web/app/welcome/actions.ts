@@ -2,8 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { SIGNUP_CREDIT_CENTS } from "@railor/database";
 import { OnboardingAnswers } from "@railor/types";
 import { requireSession } from "../../lib/auth";
+import { ensureWallet } from "../../lib/wallet";
 import { materializeWorkspace, saveOnboarding } from "../../lib/org";
 import { appOrigin, onboardingFinishPath } from "../../lib/security";
 
@@ -33,7 +35,20 @@ export async function completeOnboarding(answers: unknown, returnTo?: string) {
   if (firstTime) {
     await scheduleWelcomeEmail({ to: session.user.email, name: session.user.name, dashboardName: session.organization.name, savedRoutes, appUrl: appOrigin() });
   }
-  return { destination: onboardingFinishPath(returnTo) };
+  // The $10 signup credit lands here, so the finish screen can say so truthfully.
+  const creditCents = firstTime ? await grantedSignupCredit(session.organization.id, session.user.id) : 0;
+  return { destination: onboardingFinishPath(returnTo), creditCents };
+}
+
+/** Best effort: a wallet hiccup must never block onboarding. 0 when nothing was credited. */
+async function grantedSignupCredit(organizationId: string, userId: string): Promise<number> {
+  try {
+    const totals = await ensureWallet(organizationId, userId);
+    return totals.signupCreditGranted ? SIGNUP_CREDIT_CENTS : 0;
+  } catch (error) {
+    console.error("signup credit unavailable", error);
+    return 0;
+  }
 }
 
 /** Best effort: the welcome email can never break or slow onboarding. */

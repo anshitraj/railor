@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Check, Code2, Globe2, PartyPopper } from "lucide-react";
+import { ArrowRight, Check, Code2, Gift, Globe2, PartyPopper } from "lucide-react";
 import { Flag } from "@railor/ui";
 import { RailorMark } from "../brand";
 import { AGENT_SETUP_PATH } from "../../lib/developer-setup";
+import { formatChoice } from "../../lib/wallet-options";
 import { ProviderLogo } from "../app/provider-logo";
 import styles from "./onboarding.module.css";
 
@@ -47,7 +48,7 @@ export function WorkspacePreview({ step, profile, country, targets, api }: {
 }
 
 /** Mounted only after the server confirms that workspace setup succeeded. */
-export function OnboardingComplete({ destination, markets }: { destination: string; markets: string[] }) {
+export function OnboardingComplete({ destination, markets, creditCents = 0 }: { destination: string; markets: string[]; creditCents?: number }) {
   const reduce = useReducedMotion();
   const [celebrating, setCelebrating] = useState(true);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -63,6 +64,7 @@ export function OnboardingComplete({ destination, markets }: { destination: stri
     <div className={styles.successArtwork} aria-hidden="true"><PartyPopper className={styles.popperLeft} size={27} /><span className={styles.successMark}><RailorMark size={64} /><span className={styles.successCheck}><Check size={16} strokeWidth={3} /></span></span><PartyPopper className={styles.popperRight} size={27} /></div>
     <h1 ref={heading} tabIndex={-1}>You’re all set!</h1>
     <p>Your preferences are saved. Let’s put your next move in focus.</p>
+    {creditCents > 0 ? <p className={styles.creditPill} role="status"><Gift size={16} aria-hidden />Yay! {formatChoice(creditCents)} credited</p> : null}
     <div className={styles.successChips}><span><Check size={14} />Preferences saved</span><span>{targetCount ? markets.slice(0, 2).map(code => <Flag key={code} code={code} size={13} />) : <Globe2 size={14} />}{targetCount ? `${targetCount} market${targetCount === 1 ? "" : "s"} to explore` : "Ready to explore"}</span></div>
     <Link href={destination} className={styles.primaryLink}>{developer ? <><Code2 size={17} />Set up your agent</> : destination === "/app" ? "Open my workspace" : "Continue to Railor"}<ArrowRight size={17} /></Link>
     <small>Your quick-start guide is waiting on Overview. Open it anytime.</small>

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ session: vi.fn(), save: vi.fn(), materialize: vi.fn(), redirect: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: vi.fn(), save: vi.fn(), materialize: vi.fn(), redirect: vi.fn(), wallet: vi.fn() }));
 vi.mock("../../lib/auth", () => ({ requireSession: mocks.session }));
 vi.mock("../../lib/org", () => ({ saveOnboarding: mocks.save, materializeWorkspace: mocks.materialize }));
+vi.mock("../../lib/wallet", () => ({ ensureWallet: mocks.wallet }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 const actions = await import("./actions");
 const answers = { building: "freelancer", entityCountry: "IN", targetCountries: ["AE"], interests: ["bank_payouts"] };
@@ -11,17 +12,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.session.mockResolvedValue({ user: { id: "user-test" }, organization: { id: "org-test" } });
   mocks.save.mockResolvedValue(undefined); mocks.materialize.mockResolvedValue(1);
+  mocks.wallet.mockResolvedValue({ signupCreditGranted: true, balanceCents: 1000 });
 });
 
 describe("onboarding completion", () => {
   it("returns the safe destination only after answers and workspace are saved", async () => {
-    expect(await actions.completeOnboarding(answers, "/app/prices?from=USD&to=INR")).toEqual({ destination: "/app/prices?from=USD&to=INR" });
+    expect(await actions.completeOnboarding(answers, "/app/prices?from=USD&to=INR")).toMatchObject({ destination: "/app/prices?from=USD&to=INR" });
     expect(mocks.save).toHaveBeenCalledWith("org-test", expect.objectContaining(answers), 5);
     expect(mocks.materialize).toHaveBeenCalledWith("org-test", "user-test", expect.objectContaining(answers));
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
   it("keeps completion destinations inside Railor", async () => {
-    expect(await actions.completeOnboarding(answers, "https://outside.invalid")).toEqual({ destination: "/app" });
+    expect(await actions.completeOnboarding(answers, "https://outside.invalid")).toMatchObject({ destination: "/app" });
   });
   it("does not report success when workspace creation fails", async () => {
     mocks.materialize.mockRejectedValueOnce(new Error("Storage unavailable"));
@@ -31,6 +33,19 @@ describe("onboarding completion", () => {
     mocks.session.mockResolvedValue({ user: { id: "user-test" } });
     await expect(actions.completeOnboarding(answers)).rejects.toThrow("Workspace unavailable");
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+  it("credits $10 the first time and says so", async () => {
+    expect(await actions.completeOnboarding(answers)).toMatchObject({ creditCents: 1000 });
+    expect(mocks.wallet).toHaveBeenCalledWith("org-test", "user-test");
+  });
+  it("does not announce a credit when onboarding is redone", async () => {
+    mocks.session.mockResolvedValue({ user: { id: "user-test" }, organization: { id: "org-test", onboardingCompletedAt: new Date() } });
+    expect(await actions.completeOnboarding(answers)).toMatchObject({ creditCents: 0 });
+    expect(mocks.wallet).not.toHaveBeenCalled();
+  });
+  it("finishes onboarding without a credit message when the wallet is unavailable", async () => {
+    mocks.wallet.mockRejectedValueOnce(new Error("Wallet unavailable"));
+    expect(await actions.completeOnboarding(answers)).toMatchObject({ creditCents: 0 });
   });
   it("preserves the redirect behavior for existing server callers", async () => {
     await actions.finishOnboarding(answers, "/app/developers");
