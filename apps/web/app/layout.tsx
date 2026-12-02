@@ -20,6 +20,12 @@ export const metadata: Metadata = {
   // "./" resolves against each page's own path on the canonical host, so every page that doesn't set
   // its own canonical still gets one, with query strings and trailing slashes stripped.
   alternates: { canonical: "./" },
+  // Search Console / Bing Webmaster ownership tags. Set GOOGLE_SITE_VERIFICATION and BING_SITE_VERIFICATION
+  // to the token only (not the whole <meta> tag) in Vercel; nothing is rendered while they are unset.
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION } } : {}),
+  },
   openGraph: { siteName: SITE_NAME, type: "website", locale: "en_US", title: `${SITE_NAME} | ${SITE_TAGLINE}`, description: SITE_DESCRIPTION },
   twitter: { card: "summary_large_image", title: `${SITE_NAME} | ${SITE_TAGLINE}`, description: SITE_DESCRIPTION },
 };

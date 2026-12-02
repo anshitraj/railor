@@ -2,6 +2,8 @@ import { SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
 import { socialProfiles } from "./social";
 
 const CONTEXT = "https://schema.org";
+/** How people type the name into a search box: "railor xyz", "railor.xyz". */
+const SITE_ALTERNATE_NAMES = ["Railor.xyz", "Railor XYZ"];
 
 /**
  * Only facts Railor can stand behind: its name, address on the web, logo and what
@@ -14,6 +16,7 @@ export function organizationJsonLd() {
     "@type": "Organization",
     "@id": `${siteOrigin()}/#organization`,
     name: SITE_NAME,
+    alternateName: SITE_ALTERNATE_NAMES,
     url: siteOrigin(),
     logo: absoluteUrl("/icon.png"),
     description: "Railor compares international payment routes across 100+ countries: live exchange rates, fees, payout speeds and stablecoin cash-out rails. Railor is a comparison platform, not a bank or a payment provider.",
@@ -28,6 +31,7 @@ export function websiteJsonLd() {
     "@type": "WebSite",
     "@id": `${siteOrigin()}/#website`,
     name: SITE_NAME,
+    alternateName: SITE_ALTERNATE_NAMES,
     url: siteOrigin(),
     description: SITE_DESCRIPTION,
     inLanguage: "en",

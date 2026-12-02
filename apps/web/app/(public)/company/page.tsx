@@ -5,24 +5,24 @@ import { pageMetadata } from "../../../lib/seo";
 
 export const metadata = pageMetadata({
   title: "About Railor",
-  description: "Railor normalizes global payment infrastructure, exchange rates, fees and compliance requirements across 109 countries with verifiable sources.",
+  description: "What is Railor (railor.xyz)? A price comparison for international money transfers and stablecoin cash-outs: fees, exchange rates and what actually arrives, across 100+ countries.",
   path: "/company",
 });
 
 export default function CompanyPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-8">
-      <PageHeader eyebrow="Company" title="Railor exists because the answer is knowable — it just isn't written down anywhere.">
+      <PageHeader eyebrow="What is Railor?" title="Railor compares what it really costs to send money abroad, and shows you the cheapest way.">
         <p>
-          Every stablecoin and payments team runs the same loop: ask a community which provider
-          works for a country, read a dozen docs sites, sit through sales calls, keep a spreadsheet,
-          then discover the incompatibility during implementation. The information exists. It is
-          published, fragmented, described differently by every provider, and silently out of date.
+          Railor (railor.xyz) is a price comparison for international money transfers and
+          stablecoin cash-outs. Banks, transfer apps and exchanges each charge a fee and add their
+          own margin to the exchange rate. Railor puts them side by side, so you see the fee, the
+          rate and what actually arrives before you send. Think of it as Skyscanner for money.
         </p>
         <p>
-          Railor normalizes it into one capability graph, attaches a source and a verification time
-          to every claim, watches those sources for change, and exposes the result through a web
-          app, an API and an MCP server.
+          Every price shows where it came from and when it was checked. Railor isn’t a bank or a
+          payment provider and never holds your money; you finish the transfer with the provider
+          you choose.
         </p>
       </PageHeader>
 
