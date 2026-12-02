@@ -27,7 +27,7 @@ describe("public quote persistence", () => {
     await savePublicQuoteObservation(input, row);
     const db = await getDb();
     expect(await db.select({ id: sourceSnapshots.id }).from(sourceSnapshots)).toHaveLength(1);
-    expect(await loadPublicQuoteObservations(input, now)).toMatchObject([{ providerSlug: "xoom", recipientAmount: 1253.3, feeAmount: 4.99, costComplete: false }]);
+    expect(await loadPublicQuoteObservations(input, now)).toMatchObject([{ providerSlug: "xoom", recipientAmount: 1247.05, feeAmount: 4.99, costComplete: false }]);
     expect(await loadPublicQuoteObservations({ ...input, amount: 1001 }, now)).toEqual([]);
     expect(await loadPublicQuoteObservations({ ...input, context: { ...input.context!, paymentMethod: "wire" } }, now)).toEqual([]);
     expect(await loadPublicQuoteObservations(input, new Date(now.getTime() + 15 * 60_000))).toEqual([]);

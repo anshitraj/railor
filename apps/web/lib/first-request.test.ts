@@ -44,7 +44,7 @@ describe("sign-in to the first authenticated API request", () => {
     expect(state.cookies.get("railor_session")?.options).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax" });
     expect((await verify(new Request(link.url))).headers.get("location")).toContain("error=expired");
 
-    expect(await completeOnboarding({ building, entityCountry: "IN", targetCountries: ["AE"], settlementCurrencies: ["AED"], interests: ["bank_payouts"] }, AGENT_SETUP_PATH)).toEqual({ destination: AGENT_SETUP_PATH });
+    expect(await completeOnboarding({ building, entityCountry: "IN", targetCountries: ["AE"], settlementCurrencies: ["AED"], interests: ["bank_payouts"] }, AGENT_SETUP_PATH)).toMatchObject({ destination: AGENT_SETUP_PATH, creditCents: 1000 });
     const session = await auth.getSession();
     expect(session?.organization?.onboardingCompletedAt).toBeInstanceOf(Date);
     const org = session!.organization!;
