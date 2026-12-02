@@ -67,6 +67,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         executable={page.executable}
         connected={[]}
         entityCountry={effectiveCountry}
+        detectedCountry={detectedCountry}
         accountEmail={session?.user.email ?? null}
         alertPlan={entitlement?.plan}
       />

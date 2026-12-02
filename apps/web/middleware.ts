@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { appOrigin } from "./lib/security";
 import { isPrivatePath } from "./lib/seo";
 import { isBlockedCrawler, isBrowserOnlyPath, isSameSiteBrowserRequest } from "./lib/bot-guard";
+import { edgeGeoCountry } from "./lib/ip-country-header";
 
 /**
  * A cookie-authenticated API call must come from this site: the canonical origin, or the origin the request
@@ -79,6 +80,9 @@ export function middleware(request: NextRequest) {
     "connect-src 'self'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; ");
   const headers = new Headers(request.headers);
+  headers.delete("x-railor-ip-country");
+  const geoCountry = edgeGeoCountry(request.headers);
+  if (geoCountry) headers.set("x-railor-ip-country", geoCountry);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });

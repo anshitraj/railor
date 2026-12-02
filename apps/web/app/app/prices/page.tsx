@@ -60,6 +60,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
           initialProvider={initialProvider}
           connected={connected}
           entityCountry={effectiveCountry}
+          detectedCountry={detectedCountry}
         />
       <PriceHelpLinks mode="app" />
     </div>

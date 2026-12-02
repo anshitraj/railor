@@ -3,11 +3,17 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const { countryFromHeaders } = await import("./ip-country");
+const { edgeGeoCountry } = await import("./ip-country-header");
 
 describe("countryFromHeaders", () => {
-  it("reads Vercel IP country header first", () => {
-    const h = new Headers({ "x-vercel-ip-country": "nl", "cf-ipcountry": "DE" });
-    expect(countryFromHeaders(h)).toBe("NL");
+  it("prefers internal edge-forwarded header and Vercel IP country header", () => {
+    expect(countryFromHeaders(new Headers({ "x-railor-ip-country": "in", "x-vercel-ip-country": "US" }))).toBe("IN");
+    expect(countryFromHeaders(new Headers({ "x-vercel-ip-country": "nl", "cf-ipcountry": "DE" }))).toBe("NL");
+  });
+
+  it("ignores client-spoofed x-railor-ip-country in edgeGeoCountry", () => {
+    expect(edgeGeoCountry(new Headers({ "x-railor-ip-country": "US", "x-vercel-ip-country": "IN" }))).toBe("IN");
+    expect(edgeGeoCountry(new Headers({ "x-railor-ip-country": "US" }))).toBeNull();
   });
 
   it("falls back to Cloudflare and CloudFront geo headers", () => {

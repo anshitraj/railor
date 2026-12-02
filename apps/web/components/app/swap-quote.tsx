@@ -206,13 +206,15 @@ export interface SwapQuoteProps {
   initialProvider?: string;
   /** The workspace's registered country, which decides whether a pair is received or sent. */
   entityCountry?: string | null;
+  /** Visitor's IP-detected country from Vercel/CDN edge headers, shown in the Sending from badge. */
+  detectedCountry?: string | null;
   /** The signed-in account's email: rate alerts are sent here. */
   accountEmail?: string | null;
   /** The workspace's plan, for the alert card. */
   alertPlan?: Plan;
 }
 
-export function SwapQuote({ mode, basePath, currencies, initial, initialResult, initialError, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
+export function SwapQuote({ mode, basePath, currencies, initial, initialResult, initialError, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -418,18 +420,21 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             </div>
             {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
           </div>
-          {context.direction === "send" ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
-              <span className="text-[12px] font-medium text-[var(--color-muted)]">Sending from</span>
-              <span
-                aria-label={`Sending from ${senderCountryName(context.country)}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-2.5 py-1 text-[12px] font-semibold text-[var(--color-ink)]"
-              >
-                <Flag code={context.country} size={16} round />
-                <span>{senderCountryName(context.country)}</span>
-              </span>
-            </div>
-          ) : null}
+          {context.direction === "send" ? (() => {
+            const displayCountry = detectedCountry || context.country;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
+                <span className="text-[12px] font-medium text-[var(--color-muted)]">Sending from</span>
+                <span
+                  aria-label={`Sending from ${senderCountryName(displayCountry)}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-2.5 py-1 text-[12px] font-semibold text-[var(--color-ink)]"
+                >
+                  <Flag code={displayCountry} size={16} round />
+                  <span>{senderCountryName(displayCountry)}</span>
+                </span>
+              </div>
+            );
+          })() : null}
           {context.direction === "receive" ? (
             <div className="px-1 pb-1">
               <div className="flex flex-wrap items-center gap-2">
