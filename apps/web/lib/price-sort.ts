@@ -1,5 +1,5 @@
 import type { PriceRow } from "@railor/core";
-import { providerIdentity } from "./price-display";
+import { demoteCashFirst, providerIdentity } from "./price-display";
 
 export type PriceSortMode = "cheapest" | "fastest" | "lowest_fee" | "recommended" | "name";
 
@@ -112,5 +112,6 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
   } else if (sort === "recommended") {
     list.sort((a, b) => promoted(b) - promoted(a));
   }
-  return list;
+  // Providers that need cash paid by hand are never first, whatever they would earn on price alone.
+  return sort === "name" ? list : demoteCashFirst(list, (e) => e.quote?.recipientAmount != null);
 }

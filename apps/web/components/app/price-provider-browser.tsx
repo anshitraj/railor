@@ -23,7 +23,7 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
-import { approxDelivery, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
+import { approxDelivery, cashNeededInfo, isCashFirstProvider, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
 import { feeGaugePosition, feeLevel, feeMoney, feePercent, isUnquotedFxSpread, type FeeLevel } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
@@ -102,7 +102,7 @@ function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
         }
       }}
     >
-      <span className={styles.specialOfferPct} aria-hidden>%</span>
+      <span className={styles.specialOfferPct} aria-hidden>{offer.glyph ?? "%"}</span>
       <span>{offer.badge === "Special offer" ? "Offer" : offer.badge}</span>
       <span className={styles.specialOfferInfo} aria-hidden><Info size={10.5} /></span>
       {coords && typeof document !== "undefined"
@@ -114,7 +114,7 @@ function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
               style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
             >
               <div className={styles.specialOfferDialogHead}>
-                <span className={styles.specialOfferDialogPct} aria-hidden>%</span>
+                <span className={styles.specialOfferDialogPct} aria-hidden>{offer.glyph ?? "%"}</span>
                 <strong>{offer.title}</strong>
               </div>
               <p className={styles.specialOfferDialogBody}>{offer.detail}</p>
@@ -252,7 +252,9 @@ export function PriceProviderBrowser(props: Props) {
   }, [rows, best, query, sort, activePromotions, amount, props.reference?.rate, from, to]);
   const liveOrCompleteRows = useMemo(() => {
     const live = rows.filter((row) => row.recipientAmount != null && !(row.basis === "published" && row.partial));
-    return live.length ? live : rows;
+    // A provider that needs cash paid by hand never wears the cheapest or fastest badge while an easier one is priced.
+    const easy = live.filter((row) => !isCashFirstProvider(row.providerSlug));
+    return easy.length ? easy : live.length ? live : rows;
   }, [rows]);
   const topPayoutKey = useMemo(() => {
     let winner: { key: string; amount: number } | null = null;
@@ -323,6 +325,7 @@ export function PriceProviderBrowser(props: Props) {
             const key = quote ? priceRowKey(quote) : providerSlug;
             const offer = offerFor(providerSlug);
             const specialOffer = specialOfferInfo(quote, offer);
+            const cashTag = cashNeededInfo(providerSlug);
             const compliance = complianceFor(providerSlug, { from, to }, liveAlerts);
             const showMetrics = Boolean(quote || candidate?.feeHighlight);
             const deliveryText = deliveryLabelFor(providerSlug, quote);
@@ -350,17 +353,18 @@ export function PriceProviderBrowser(props: Props) {
                       <span className={styles.cardNameRow}>
                         <span className={styles.cardNameGroup}>
                           <strong>{providerName}</strong>
-                          {compliance && !specialOffer && <ComplianceBadge badge={compliance} />}
+                          {compliance && !specialOffer && !cashTag && <ComplianceBadge badge={compliance} />}
                         </span>
                         {primaryBadge?.kind === "cheapest" && <span className={styles.comparableBadge}><Tag size={10.5} strokeWidth={2.4} aria-hidden />{primaryBadge.label}</span>}
                         {primaryBadge?.kind === "best" && <span className={styles.comparableBadge}><Award size={11} strokeWidth={2.3} aria-hidden />{primaryBadge.label}</span>}
                         {primaryBadge?.kind === "fastest" && <span className={styles.fastestBadge}><Zap size={10.5} fill="currentColor" strokeWidth={2} aria-hidden />{primaryBadge.label}</span>}
                         {primaryBadge?.kind === "promoted" && <span className={styles.promotedBadge} title="Paid placement"><Megaphone size={10.5} aria-hidden />{primaryBadge.label}</span>}
                       </span>
-                      {specialOffer && (
+                      {(specialOffer || cashTag) && (
                         <span className={styles.cardTagRow}>
                           {compliance && <ComplianceBadge badge={compliance} />}
-                          <SpecialOfferBadge offer={specialOffer} />
+                          {specialOffer && <SpecialOfferBadge offer={specialOffer} />}
+                          {cashTag && <SpecialOfferBadge offer={cashTag} />}
                         </span>
                       )}
                       <span className={styles.cardSubRow}>

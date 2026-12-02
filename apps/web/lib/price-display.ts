@@ -181,6 +181,8 @@ export function shortApproxDelivery(text: string): string {
 
 export interface SpecialOfferInfo {
   badge: string;
+  /** The mark in the chip; "%" for an offer. */
+  glyph?: string;
   title: string;
   detail: string;
   extra?: string;
@@ -231,4 +233,41 @@ export function specialOfferInfo(
     };
   }
   return null;
+}
+
+/**
+ * Providers whose price assumes the sender pays with cash by hand rather than an instant
+ * in-app or bank payment. The price is real, but it is more effort, so these rows are never
+ * what a comparison opens with: they are tagged "Cash" and ranked below the easy options.
+ */
+const CASH_FIRST_PROVIDERS = new Set(["ria"]);
+/** Fourth place (zero-based): behind the easiest options, still easy to find. */
+export const CASH_FIRST_POSITION = 3;
+
+export const isCashFirstProvider = (slug: string) => CASH_FIRST_PROVIDERS.has(providerIdentity(slug));
+
+/** The "Cash" tag and what it means, for a provider that needs cash paid by hand. */
+export function cashNeededInfo(slug: string): SpecialOfferInfo | null {
+  if (!isCashFirstProvider(slug)) return null;
+  return {
+    badge: "Cash",
+    glyph: "$",
+    title: "Needs a manual cash payment",
+    detail: "Ria is mostly paid by handing over cash in person, so it takes more effort than paying from an app or bank account.",
+    extra: "Check the funding method, fee and pickup details at Ria before you send.",
+    footnote: "Slower to set up than app or bank transfers · confirm at provider",
+  };
+}
+
+/** Moves cash-first providers down to fourth place; the rest keep their order. Rows without a price stay at the end. */
+export function demoteCashFirst<T extends { providerSlug: string }>(entries: readonly T[], hasPrice: (entry: T) => boolean = () => true): T[] {
+  const list = [...entries];
+  for (const entry of entries.filter((item) => isCashFirstProvider(item.providerSlug) && hasPrice(item))) {
+    const at = list.indexOf(entry);
+    if (at < 0 || at >= CASH_FIRST_POSITION) continue;
+    list.splice(at, 1);
+    const lastPriced = list.reduce((last, item, index) => (hasPrice(item) ? index : last), -1);
+    list.splice(Math.min(CASH_FIRST_POSITION, lastPriced + 1), 0, entry);
+  }
+  return list;
 }

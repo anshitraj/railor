@@ -26,7 +26,7 @@ import { AmountInput, QuoteAmount, RollingCost, RollingNumber, RollingRate } fro
 import { CurrencyPicker } from "../price/currency-picker";
 import { CardPricingComingSoon, PayMethodSelect } from "../price/pay-method-select";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
-import { priceRowKey, providerIdentity } from "../../lib/price-display";
+import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/price-display";
 import { priceView } from "../../lib/price-view";
 import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
 import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
@@ -346,7 +346,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked)) : null;
   const selectedCandidate = picked && !pickedPrice ? candidates.find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
   const liveOrCompleteQuotes = quotes.filter((row) => !(row.basis === "published" && row.partial));
-  const payoutPool = liveOrCompleteQuotes.length ? liveOrCompleteQuotes : quotes;
+  const easyQuotes = liveOrCompleteQuotes.filter((row) => !isCashFirstProvider(row.providerSlug));
+  const payoutPool = easyQuotes.length ? easyQuotes : liveOrCompleteQuotes.length ? liveOrCompleteQuotes : quotes;
   const topPayout = payoutPool.reduce<PriceRow | null>((winner, row) => (row.recipientAmount != null && (!winner || row.recipientAmount > (winner.recipientAmount ?? -Infinity)) ? row : winner), null);
   const selected = picked ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null;
   const midValue = result?.reference ? amount * result.reference.rate : null;

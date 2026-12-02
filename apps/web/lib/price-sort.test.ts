@@ -28,19 +28,19 @@ describe("sortPriceEntries", () => {
   const sendwave = make("sendwave", "Sendwave", { partial: true, recipientAmount: 92400.0, feeAmount: 0, totalCostPct: null, delivery: "Instant" });
   const unpriced = make("xe", "Xe");
 
-  it("ranks the genuine highest-payout provider first under cheapest (never pinning Wise)", () => {
+  it("ranks the genuine highest-payout provider first under cheapest (never pinning Wise), with cash-paid Ria demoted", () => {
     const out = sortPriceEntries([wise, ria, sendwave, unpriced], { sort: "cheapest", amount: 1000, referenceRate: 92.91 });
-    expect(out.map((e) => e.providerSlug)).toEqual(["ria", "sendwave", "wise", "xe"]);
+    expect(out.map((e) => e.providerSlug)).toEqual(["sendwave", "wise", "ria", "xe"]);
   });
 
   it("ranks fastest arrival first under fastest, breaking ties by payout", () => {
     const out = sortPriceEntries([wise, ria, sendwave, unpriced], { sort: "fastest", amount: 1000, referenceRate: 92.91 });
-    expect(out.map((e) => e.providerSlug)).toEqual(["sendwave", "ria", "wise", "xe"]);
+    expect(out.map((e) => e.providerSlug)).toEqual(["sendwave", "wise", "ria", "xe"]);
   });
 
   it("ranks lowest upfront fee first under lowest_fee, breaking ties by payout", () => {
     const out = sortPriceEntries([wise, ria, sendwave, unpriced], { sort: "lowest_fee", amount: 1000, referenceRate: 92.91 });
-    expect(out.map((e) => e.providerSlug)).toEqual(["sendwave", "ria", "wise", "xe"]);
+    expect(out.map((e) => e.providerSlug)).toEqual(["sendwave", "wise", "ria", "xe"]);
   });
 
   it("computes effectiveCostPct even for partial live_public quotes with null totalCostPct", () => {
