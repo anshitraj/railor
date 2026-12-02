@@ -44,7 +44,7 @@ export function RouteMapSection() {
         <ul className={styles.routeChips} tabIndex={0} aria-label="Price a popular route">
           {ROUTES.map((route) => (
             <li key={`${route.from}-${route.to}`}>
-              <Link href={`/prices?from=${route.pair[0]}&to=${route.pair[1]}&amount=1000&market=1`} className={`${styles.routeChip} press`}>
+              <Link href={`/app/prices?from=${route.pair[0]}&to=${route.pair[1]}&amount=1000&market=1`} className={`${styles.routeChip} press`}>
                 <span><Flag code={route.from} size={22} round /><Flag code={route.to} size={22} round /></span>
                 {route.pair[0]} → {route.pair[1]}
                 <ArrowRight size={14} aria-hidden />

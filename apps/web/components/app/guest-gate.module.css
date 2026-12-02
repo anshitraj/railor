@@ -1,0 +1,20 @@
+.layer { position: fixed; z-index: 200; inset: 0; display: grid; place-items: center; padding: 16px; }
+.backdrop { position: absolute; inset: 0; background: rgb(21 19 16 / .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: default; }
+/* A see-through glass sheet, the same as the email-updates dialog. */
+.dialog { position: relative; display: grid; justify-items: center; width: min(380px, 100%); padding: 30px 24px 20px; border: 1px solid rgb(255 255 255 / .6); border-radius: 26px; background: linear-gradient(160deg, rgb(255 255 255 / .68), rgb(255 250 245 / .46)); backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5); box-shadow: 0 30px 80px -24px rgb(21 19 16 / .5), inset 0 1px 0 rgb(255 255 255 / .7); text-align: center; }
+.dialog:focus { outline: 0; }
+.close { position: absolute; top: 12px; right: 12px; display: grid; width: 34px; height: 34px; place-items: center; border-radius: 999px; background: rgb(255 255 255 / .55); color: var(--color-ink-soft); cursor: pointer; transition: background-color .15s; }
+.close:hover { background: rgb(255 255 255 / .9); }
+.close:focus-visible, .primary:focus-visible, .later:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }
+.mark { position: relative; display: grid; width: 56px; height: 56px; place-items: center; margin-bottom: 14px; border-radius: 18px; background: rgb(255 255 255 / .75); box-shadow: 0 8px 20px -12px rgb(21 19 16 / .4); }
+.mark i { position: absolute; right: -4px; bottom: -4px; display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: var(--color-ink); color: #fff; }
+.dialog h2 { margin: 0 0 6px; font: 700 20px/1.25 var(--font-display); letter-spacing: -.025em; color: var(--color-ink); }
+.dialog p { margin: 0 0 20px; max-width: 30ch; color: var(--color-ink-soft); font-size: 13.5px; line-height: 1.55; }
+.primary { display: inline-flex; width: 100%; min-height: 44px; align-items: center; justify-content: center; border-radius: 12px; background: var(--color-ink); color: var(--color-on-dark, #fff); font-size: 14px; font-weight: 650; transition: background-color .2s; }
+.primary:hover { background: var(--color-orange-deep); }
+.later { margin-top: 6px; padding: 8px 12px; border-radius: 8px; color: var(--color-muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.later:hover { color: var(--color-ink); }
+@media (max-width: 639px) {
+  .layer { place-items: end center; padding: 8px; }
+  .dialog { border-radius: 22px; }
+}

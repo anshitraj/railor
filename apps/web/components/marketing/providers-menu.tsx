@@ -17,18 +17,18 @@ type Rail = { id: string; label: string; icon: LucideIcon; companies: Company[];
 
 /** Providers with a full public profile; the rest open their price in the comparison. */
 const PROFILES = new Set(["wise", "moneygram", "airwallex", "payoneer", "skydo", "xflow", "payglocal"]);
-const sendPrice = (slug: string) => `/prices?from=USD&to=INR&amount=1000&provider=${slug}`;
-const receivePrice = (slug: string) => `/prices?from=USD&to=INR&amount=1000&profile=business&country=IN&direction=receive&purpose=services&provider=${slug}`;
+const sendPrice = (slug: string) => `/app/prices?from=USD&to=INR&amount=1000&provider=${slug}`;
+const receivePrice = (slug: string) => `/app/prices?from=USD&to=INR&amount=1000&profile=business&country=IN&direction=receive&purpose=services&provider=${slug}`;
 const profileOr = (fallback: (slug: string) => string) => (slug: string) => (PROFILES.has(slug) ? `/providers/${slug}` : fallback(slug));
 
 const c = (slug: string, name: string): Company => ({ slug, name });
 
 const COMPANY_RAILS: Rail[] = [
-  { id: "apps", label: "Money transfer apps", icon: Smartphone, href: sendPrice, more: { label: "Compare transfer apps", href: "/prices" },
+  { id: "apps", label: "Money transfer apps", icon: Smartphone, href: sendPrice, more: { label: "Compare transfer apps", href: "/app/prices" },
     companies: [c("remitly", "Remitly"), c("xoom", "Xoom"), c("world-remit", "WorldRemit"), c("taptap-send", "Taptap Send"), c("sendwave", "Sendwave"), c("aspora", "Aspora"), c("lemfi", "LemFi"), c("revolut", "Revolut")] },
-  { id: "online", label: "Online transfer services", icon: Globe2, href: profileOr(sendPrice), more: { label: "Compare online services", href: "/prices" },
+  { id: "online", label: "Online transfer services", icon: Globe2, href: profileOr(sendPrice), more: { label: "Compare online services", href: "/app/prices" },
     companies: [c("wise", "Wise"), c("instarem", "Instarem"), c("paypal", "PayPal")] },
-  { id: "cash", label: "Cash & in-person", icon: Banknote, href: profileOr(sendPrice), more: { label: "Compare cash services", href: "/prices" },
+  { id: "cash", label: "Cash & in-person", icon: Banknote, href: profileOr(sendPrice), more: { label: "Compare cash services", href: "/app/prices" },
     companies: [c("western-union", "Western Union"), c("moneygram", "MoneyGram"), c("al-ansari-exchange", "Al Ansari Exchange"), c("lulu-exchange", "LuLu Exchange")] },
 ];
 
@@ -36,7 +36,7 @@ const BUSINESS_RAILS: Rail[] = [
   // Business accounts without a Railor profile open the infrastructure directory: an India receiving price may not apply to them.
   { id: "accounts", label: "Business accounts", icon: Building2, href: profileOr(() => "/providers?view=infrastructure"), more: { label: "Business infrastructure", href: "/providers?view=infrastructure" },
     companies: [c("airwallex", "Airwallex"), c("payoneer", "Payoneer"), c("wise", "Wise Business"), c("revolut", "Revolut Business")] },
-  { id: "get-paid", label: "Get paid from abroad", icon: ReceiptText, href: profileOr(receivePrice), more: { label: "Compare ways to get paid", href: "/prices?profile=business&direction=receive&country=IN&purpose=services" },
+  { id: "get-paid", label: "Get paid from abroad", icon: ReceiptText, href: profileOr(receivePrice), more: { label: "Compare ways to get paid", href: "/app/prices?profile=business&direction=receive&country=IN&purpose=services" },
     companies: [c("skydo", "Skydo"), c("xflow", "Xflow"), c("payglocal", "PayGlocal"), c("razorpay", "Razorpay"), c("briskpe", "BRISKPE"), c("infinity", "Infinity"), c("winvesta", "Winvesta"), c("karbon", "Karbon")] },
   { id: "infrastructure", label: "Payment infrastructure", icon: Layers, href: () => "/providers?view=infrastructure", more: { label: "All infrastructure providers", href: "/providers?view=infrastructure" },
     companies: [c("nium", "Nium"), c("circle", "Circle"), c("dlocal", "dLocal"), c("rapyd", "Rapyd"), c("thunes", "Thunes"), c("stripe", "Stripe")] },
@@ -106,7 +106,7 @@ export function BusinessMenu({ onPick }: { onPick: () => void }) {
   return (
     <MegaMenu
       onPick={onPick}
-      feature={{ icon: Briefcase, title: "Business", text: "Pay suppliers and get paid by clients abroad. Compare business accounts, export payments and the infrastructure behind them.", cta: "Compare business prices", href: "/prices?profile=business&direction=receive&country=IN&purpose=services" }}
+      feature={{ icon: Briefcase, title: "Business", text: "Pay suppliers and get paid by clients abroad. Compare business accounts, export payments and the infrastructure behind them.", cta: "Compare business prices", href: "/app/prices?profile=business&direction=receive&country=IN&purpose=services" }}
       rails={BUSINESS_RAILS}
       extra={[{ label: "Coverage", href: "/coverage", icon: MapIcon }]}
     />

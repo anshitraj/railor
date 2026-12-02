@@ -84,6 +84,8 @@ export function middleware(request: NextRequest) {
   const geoCountry = edgeGeoCountry(request.headers);
   if (geoCountry) headers.set("x-railor-ip-country", geoCountry);
   headers.set("x-nonce", nonce);
+  // Lets the /app layout tell which page it wraps (it only gets children): /app/prices is open to visitors who haven't signed in.
+  headers.set("x-railor-path", path);
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);

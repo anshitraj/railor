@@ -6,7 +6,7 @@ import { SOCIAL_LINKS } from "../../lib/social";
 import styles from "./footer.module.css";
 
 const GROUPS: Array<{ title: string; links: Array<[string, string]> }> = [
-  { title: "Product", links: [["Compare prices", "/prices"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
+  { title: "Product", links: [["Compare prices", "/app/prices"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
   { title: "Developers", links: [["Documentation", "/docs"], ["API reference", "/docs/api"], ["SDKs", "/docs/sdks"], ["MCP for AI tools", "/docs/mcp"], ["Changelog", "/docs/changelog"]] },
   { title: "Company", links: [["About", "/company"], ["Trust", "/company/trust"], ["Help centre", "/help"], ["Roadmap", "/company/roadmap"], ["Status", "/status"], ["Terms", "/legal/terms"], ["Privacy", "/legal/privacy"]] },
   { title: "Compare", links: [["USD to INR", "/usd-to-inr"], ["USD to INR fees", "/usd-to-inr-fees"], ["Compare providers", "/compare-payment-providers"], ["Freelancers in India", "/freelancer-payments-india"], ["Business payouts", "/business-payouts-india"], ["Stablecoin to INR", "/stablecoin-to-inr"]] },
@@ -25,7 +25,7 @@ export function MarketingFooter(_props: { counts?: unknown } = {}) {
             <p>Compare every way to move money across borders, with the source behind every number.</p>
             <div className={styles.actions}>
               <Link href="/login?intent=start" className={`${styles.primary} press`}>Get started free</Link>
-              <Link href="/prices" className={`${styles.secondary} press`}>Compare prices</Link>
+              <Link href="/app/prices" className={`${styles.secondary} press`}>Compare prices</Link>
             </div>
           </div>
           <nav className={styles.columns} aria-label="Footer">

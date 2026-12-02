@@ -181,7 +181,7 @@ export function TransfersSection({
   });
 
   const symbol = active.fromCurrency === "GBP" ? "£" : active.fromCurrency === "EUR" ? "€" : active.fromCurrency === "AED" ? "AED " : "$";
-  const compareHref = `/prices?from=${active.fromCurrency}&to=${active.toCurrency}&amount=${amount}&market=1`;
+  const compareHref = `/app/prices?from=${active.fromCurrency}&to=${active.toCurrency}&amount=${amount}&market=1`;
 
   return (
     <section id="transfers" className={styles.section} aria-labelledby="transfers-title">

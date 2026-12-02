@@ -3,7 +3,7 @@
  * — are on for company workspaces only. Personal and freelancer
  * workspaces get everything else.
  */
-export const COMPANY_PATHS = ["/app/policies", "/app/decisions", "/app/approvals", "/app/audit"];
+export const COMPANY_PATHS = ["/app/policies", "/app/decisions", "/app/approvals", "/app/audit", "/app/search"];
 
 const INDIVIDUAL = new Set(["personal", "freelancer", "freelancer_business"]);
 

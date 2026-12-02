@@ -66,7 +66,7 @@ export function HomeHero({
               </p>
 
               <div className={styles.actions}>
-                <Link href="/prices" className={`${styles.primary} press`}>
+                <Link href="/app/prices" className={`${styles.primary} press`}>
                   Compare prices
                   <ArrowRight size={17} aria-hidden />
                 </Link>

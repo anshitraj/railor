@@ -14,7 +14,7 @@ export function WhyRailor({ signedIn = false }: { signedIn?: boolean }) {
       label: "Compare",
       title: "Every provider, one list.",
       lead: "Apps, banks and payment platforms side by side, ranked by what actually arrives.",
-      cta: { label: "Compare prices", href: "/prices" },
+      cta: { label: "Compare prices", href: "/app/prices" },
       visual: <CompareVisual />,
     },
     {

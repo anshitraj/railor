@@ -42,7 +42,7 @@ export function MobileCompareBar({ providerCount }: { providerCount: number }) {
 
   return (
     <div className={styles.compareBar} data-show={show || undefined} inert={!show || undefined}>
-      <Link href="/prices" className={`${styles.compareBarLink} press`}>
+      <Link href="/app/prices" className={`${styles.compareBarLink} press`}>
         <span className={styles.compareBarMark}><RailorMark size={22} /></span>
         <span className={styles.compareBarText}>
           <strong>Compare prices</strong>

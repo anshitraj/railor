@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { loadProviderNavigation } from "@railor/core";
 import { getSession } from "../../lib/auth";
@@ -12,9 +13,20 @@ import { isCompanyPath, isCompanyWorkspace } from "../../lib/workspace-profile";
 
 export const dynamic = "force-dynamic";
 
+/** The one workspace page a visitor can use without an account. */
+const GUEST_PATH = "/app/prices";
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) {
+    // The Convert currencies page is open to everyone, inside the same shell. Everything else asks them to sign in.
+    if ((await headers()).get("x-railor-path") !== GUEST_PATH) redirect("/login");
+    return (
+      <AppShell guest orgName="" userEmail="" company={false} planUsage={{ name: "Free", used: 0, limit: 0, accessUntil: null }} palette={[]}>
+        {children}
+      </AppShell>
+    );
+  }
   if (!session.organization) redirect("/welcome");
 
   const [providers, corridors, walletBalanceCents, { entitlement, used }] = await Promise.all([
@@ -52,7 +64,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(COMING_SOON.rules ? [] : [{ id: "action:policy", label: "Set company rules", group: "Action" as const, href: "/app/policies", keywords: "policy guardrails approvals limits create" }]),
     { id: "action:compare", label: "Compare providers", group: "Action", href: "/app/compare", keywords: "diff side by side" },
     { id: "action:monitor", label: "Monitor a provider or corridor", group: "Action", href: "/app/monitoring", keywords: "watch alert notify" },
-    { id: "action:invite", label: "Invite a teammate", group: "Action", href: "/app/settings#team", keywords: "member team user" },
     { id: "action:keys", label: "Create or reveal API key", group: "Developer", href: "/app/developers", keywords: "token test live" },
     { id: "docs:start", label: "Docs — Getting started", group: "Docs", href: "/docs" },
     { id: "docs:api", label: "Docs — API reference", group: "Docs", href: "/docs/api" },

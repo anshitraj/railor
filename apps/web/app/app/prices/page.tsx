@@ -18,9 +18,11 @@ export const metadata = { title: "Price check" };
 
 export default async function PricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await getSession();
-  if (!session?.organization) redirect("/login");
-  const org = session.organization;
+  if (session && !session.organization) redirect("/welcome");
   const [params, detectedCountry] = await Promise.all([searchParams, detectRequestCountry()]);
+  // A visitor without an account sees the same page; prices stay locked behind sign-in, as on the landing calculator.
+  if (!session?.organization) return <GuestPrices params={params} detectedCountry={detectedCountry} />;
+  const org = session.organization;
   const effectiveCountry = org.entityCountry ?? detectedCountry;
   if (params.mode === "stablecoin") {
     return (
@@ -63,6 +65,47 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
           detectedCountry={detectedCountry}
         />
       <PriceHelpLinks mode="app" />
+    </div>
+  );
+}
+
+async function GuestPrices({ params, detectedCountry }: { params: Record<string, string | undefined>; detectedCountry: string | null }) {
+  if (params.mode === "stablecoin") {
+    return (
+      <div className={styles.page}>
+        <FxTicker />
+        <div className={styles.pageIntro}>
+          <PriceCheckHeader mode="public" guest />
+          <PriceModeTabs mode="stablecoin" base="/app/prices" />
+        </div>
+        <StablecoinQuote initial={stablecoinInitial(params)} locked />
+        <PriceHelpLinks mode="public" guest />
+      </div>
+    );
+  }
+  const page = await loadPricePage(params, null, detectedCountry, "personal");
+  return (
+    <div className={styles.page}>
+      <FxTicker />
+      <div className={styles.pageIntro}>
+        <PriceCheckHeader mode="public" guest />
+        <PriceModeTabs mode="bank" base="/app/prices" />
+      </div>
+      <SwapQuote
+        mode="public"
+        guest
+        basePath="/app/prices"
+        currencies={page.currencies}
+        initial={page.initial}
+        initialResult={page.result}
+        initialError={page.error}
+        executable={page.executable}
+        connected={[]}
+        entityCountry={detectedCountry}
+        detectedCountry={detectedCountry}
+        accountEmail={null}
+      />
+      <PriceHelpLinks mode="public" guest />
     </div>
   );
 }

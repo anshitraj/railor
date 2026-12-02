@@ -47,7 +47,7 @@ async function HeroQuote({ params }: { params: Record<string, string | undefined
   return (
     <QuickQuote
       variant="hero"
-      compareBase="/prices"
+      compareBase="/app/prices"
       currencies={page.currencies}
       initial={{ from: page.initial.from, to: page.initial.to, amount: page.initial.amount, context: page.initial.context }}
       initialResult={page.result ? (result as typeof page.result) : null}

@@ -27,6 +27,7 @@ import {
   LayoutDashboard,
   KeyRound,
   ListChecks,
+  LogIn,
   LogOut,
   Menu,
   Plug,
@@ -49,8 +50,8 @@ import { RailorLogo } from "../brand";
 import { ProviderLogo } from "./provider-logo";
 import { workspaceArea } from "../../lib/workspace-navigation";
 import { isCompanyPath } from "../../lib/workspace-profile";
-import { WorkspaceAreaNav } from "./workspace-area-nav";
 import { UserAvatar } from "./user-avatar";
+import { GuestGate, signUpHref, type GateTarget } from "./guest-gate";
 import mobileStyles from "./mobile-navigation.module.css";
 import walletStyles from "./wallet/wallet.module.css";
 import { formatCents } from "../../lib/wallet-options";
@@ -74,7 +75,7 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
   ] },
   { title: "Transfer", icon: ArrowLeftRight, items: [
     { href: "/app/prices", label: "Compare & send", icon: ArrowLeftRight },
-    { href: "/app/freelancer", label: "Receive money", icon: FileText, stage: "beta" },
+    { href: "/app/freelancer", label: "Check your invoice route", icon: FileText, stage: "beta" },
     { href: "/app/payroll", label: "Payroll pricing", icon: Users },
   ] },
   { title: "Routes", icon: Route, items: [
@@ -107,15 +108,17 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Dashboard", items: [
     { href: "/app", label: "Home", icon: LayoutDashboard },
     { href: "/app/prices", label: "Convert currencies", icon: ArrowLeftRight },
-    { href: "/app/freelancer", label: "Receive money", icon: FileText },
+    { href: "/app/freelancer", label: "Check your invoice route", icon: FileText },
     { href: "/app/payroll", label: "Payroll pricing", icon: Users },
-    { href: "/app/search", label: "Find my route", icon: Route },
     { href: "/app/compare", label: "Compare providers", icon: GitCompare },
+    { href: "/app/map", label: "Route map", icon: Globe2 },
     { href: "/app/saved", label: "Saved routes", icon: Bookmark },
     { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
   { title: "Operations", items: [
     { href: "/app/audit", label: "Company", icon: Building2 },
+    // Parked with the company tools until it is reviewed.
+    { href: "/app/search", label: "Find my route", icon: Route, stage: "soon" },
     { href: "/app/payments", label: "Activity", icon: Activity },
     { href: "/app/developers", label: "Developers", icon: Code2 },
     { href: "/app/connectors", label: "Connectors", icon: Plug },
@@ -126,14 +129,16 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
 const MOBILE_NAV: NavItem[] = [
   { href: "/app", label: "Home", icon: LayoutDashboard, exact: true },
   { href: "/app/prices", label: "Convert", icon: ArrowLeftRight },
-  { href: "/app/search", label: "Find route", icon: Route },
+  { href: "/app/compare", label: "Compare", icon: GitCompare },
   { href: "/app/payments", label: "Activity", icon: Activity },
 ];
 
 /** A menu link; a feature that isn't open yet is shown, dimmed, and goes nowhere. */
-function NavLink({ soon = false, href, className, children, title, onClick, ...rest }: {
-  soon?: boolean; href: string; className?: string; children: ReactNode; title?: string; onClick?: () => void; "aria-label"?: string; "aria-current"?: "page";
+function NavLink({ soon = false, locked = false, href, className, children, title, onClick, ...rest }: {
+  soon?: boolean; locked?: boolean; href: string; className?: string; children: ReactNode; title?: string; onClick?: () => void; "aria-label"?: string; "aria-current"?: "page";
 }) {
+  // A visitor without an account: the item is shown, and asks them to sign in instead of opening.
+  if (locked && !soon) return <button type="button" className={className} title={title} onClick={onClick} aria-haspopup="dialog" aria-label={rest["aria-label"]}>{children}</button>;
   if (soon) return <span className={className} aria-disabled="true" data-soon="true" title={title ?? "Coming soon"} style={{ cursor: "default", opacity: 0.55 }}>{children}</span>;
   return <Link href={href} className={className} title={title} onClick={onClick} {...rest}>{children}</Link>;
 }
@@ -154,6 +159,7 @@ export function AppShell({
   walletBalanceCents = null,
   planUsage,
   palette,
+  guest = false,
 }: {
   children: React.ReactNode;
   orgName: string;
@@ -168,7 +174,12 @@ export function AppShell({
   walletBalanceCents?: number | null;
   planUsage: { name: string; used: number; limit: number; accessUntil: string | null };
   palette: Array<{ id: string; label: string; group: string; href: string; hint?: string; keywords?: string }>;
+  /** A visitor without an account: only Convert currencies opens; the rest asks them to sign in. */
+  guest?: boolean;
 }) {
+  const [gate, setGate] = useState<GateTarget | null>(null);
+  const lock = (href: string) => guest && href !== "/app/prices";
+  const askToSignIn = (target: GateTarget) => { setMobileOpen(false); setGate(target); };
   const pathname = usePathname();
   const router = useRouter();
   const reduceMotion = useReducedMotion();
@@ -283,7 +294,7 @@ export function AppShell({
         data-compact={compact}
       >
         <div className={sidebarStyles.brandRow}>
-          <Link href="/app" aria-label="Railor overview" className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
+          <Link href={guest ? "/" : "/app"} aria-label={guest ? "Railor home" : "Railor overview"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
             {compact ? <span className={sidebarStyles.mark}><RailorMark size={24} /></span> : <RailorLogo tone="light" height={34} />}
           </Link>
           <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className={cn(sidebarStyles.control, sidebarStyles.close)}>
@@ -311,12 +322,13 @@ export function AppShell({
                     <li key={item.href}>
                       <NavLink
                         soon={item.stage === "soon"}
+                        locked={lock(item.href)}
                         href={item.href}
                         title={compact ? item.label : undefined}
                         aria-label={compact ? item.label : undefined}
                         aria-current={active ? "page" : undefined}
                         className={sidebarStyles.link}
-                        onClick={() => setMobileOpen(false)}
+                        onClick={lock(item.href) ? () => askToSignIn(item) : () => setMobileOpen(false)}
                       >
                         {active && (
                           <motion.span
@@ -342,7 +354,17 @@ export function AppShell({
         </nav>
 
         <div className={sidebarStyles.footer}>
-          {compact ? (
+          {guest ? (compact ? (
+            <Link href={signUpHref("/app/prices")} className={sidebarStyles.link} title="Sign in" aria-label="Sign in">
+              <span className={sidebarStyles.linkIcon}><LogIn size={17} aria-hidden /></span>
+            </Link>
+          ) : (
+            <section className={sidebarStyles.plan} aria-label="Sign in">
+              <div className={sidebarStyles.planRow}><strong>Free to start</strong></div>
+              <p>Sign in to save routes, get rate alerts and open the rest of your workspace.</p>
+              <Link href={signUpHref("/app/prices")} className={sidebarStyles.guestCta}>Sign in</Link>
+            </section>
+          )) : compact ? (
             <Link href="/app/upgrade" className={sidebarStyles.link} title="Manage plan" aria-label="Manage plan" aria-current={planActive ? "page" : undefined}>
               <span className={sidebarStyles.linkIcon}><Calculator size={17} aria-hidden /></span>
             </Link>
@@ -356,7 +378,7 @@ export function AppShell({
               {planUsage.accessUntil ? <p>Access through {planUsage.accessUntil}</p> : null}
             </section>
           )}
-          <Link
+          {!guest && <Link
             href="/app/settings"
             title={compact ? "Settings" : undefined}
             aria-label={compact ? "Settings" : undefined}
@@ -366,7 +388,7 @@ export function AppShell({
           >
             <span className={sidebarStyles.linkIcon}><Settings size={17} strokeWidth={1.8} aria-hidden /></span>
             {!compact && <span className={sidebarStyles.linkLabel}>Settings</span>}
-          </Link>
+          </Link>}
           <Link
             href="/help"
             title={compact ? "Help centre" : undefined}
@@ -394,7 +416,7 @@ export function AppShell({
               </>}
             </Link>
           ) : null}
-          {!compact && (
+          {!compact && !guest && (
             <Link href="/app/settings" className={sidebarStyles.account} onClick={() => setMobileOpen(false)} aria-label="Your profile and settings">
               <UserAvatar src={userAvatar} name={userName} email={userEmail} size={32} />
               <span className={sidebarStyles.accountText}>
@@ -403,12 +425,12 @@ export function AppShell({
               </span>
             </Link>
           )}
-          <form action="/api/auth/signout" method="post" className="md:hidden">
+          {!guest && <form action="/api/auth/signout" method="post" className="md:hidden">
             <button type="submit" className={sidebarStyles.link}>
               <span className={sidebarStyles.linkIcon}><LogOut size={17} aria-hidden /></span>
               <span className={sidebarStyles.linkLabel}>Sign out</span>
             </button>
-          </form>
+          </form>}
         </div>
       </aside>
 
@@ -432,33 +454,41 @@ export function AppShell({
           >
             <Menu size={19} />
           </button>
-          <Link href="/app" aria-label="Railor overview" className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
+          <Link href={guest ? "/" : "/app"} aria-label={guest ? "Railor home" : "Railor overview"} className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
           <div className="mr-auto hidden min-w-0 items-center gap-2 text-[12px] lg:flex"><span className="text-[var(--color-muted)]">{workspaceArea(pathname) === currentPage ? "Dashboard" : workspaceArea(pathname)}</span><span aria-hidden className="text-[var(--color-faint)]">/</span><span className="truncate font-semibold">{currentPage}</span></div>
-          <CommandPalette items={items} recent={recent} brand={<RailorMark size={22} />} />
+          {!guest && <CommandPalette items={items} recent={recent} brand={<RailorMark size={22} />} />}
           <span className="flex-1 lg:hidden" />
-          <Link
-            href="/app/prices"
-            aria-label="New transfer"
-            className="inline-flex min-h-10 shrink-0 items-center rounded-xl bg-[var(--color-action)] px-3 text-[12px] font-semibold text-white transition hover:bg-[var(--color-orange-deep)] sm:px-3.5"
-          >
-            <ArrowLeftRight size={16} aria-hidden className="mr-2" />
-            <span className="sm:hidden">Transfer</span>
-            <span className="hidden sm:inline">New transfer</span>
-          </Link>
-          <form action="/api/auth/signout" method="post" className="hidden md:block">
-            <button
-              type="submit"
-              className="min-h-10 rounded-xl px-3 text-[12px] text-[var(--color-muted)] transition hover:bg-[var(--color-sand)] hover:text-[var(--color-ink)]"
+          {guest ? (
+            <Link
+              href={signUpHref("/app/prices")}
+              className="inline-flex min-h-10 shrink-0 items-center rounded-xl bg-[var(--color-action)] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[var(--color-orange-deep)]"
             >
-              Sign out
-            </button>
-          </form>
+              <LogIn size={16} aria-hidden className="mr-2" />Sign in
+            </Link>
+          ) : (<>
+            <Link
+              href="/app/prices"
+              aria-label="New transfer"
+              className="inline-flex min-h-10 shrink-0 items-center rounded-xl bg-[var(--color-action)] px-3 text-[12px] font-semibold text-white transition hover:bg-[var(--color-orange-deep)] sm:px-3.5"
+            >
+              <ArrowLeftRight size={16} aria-hidden className="mr-2" />
+              <span className="sm:hidden">Transfer</span>
+              <span className="hidden sm:inline">New transfer</span>
+            </Link>
+            <form action="/api/auth/signout" method="post" className="hidden md:block">
+              <button
+                type="submit"
+                className="min-h-10 rounded-xl px-3 text-[12px] text-[var(--color-muted)] transition hover:bg-[var(--color-sand)] hover:text-[var(--color-ink)]"
+              >
+                Sign out
+              </button>
+            </form>
+          </>)}
         </header>
 
         <main id="main" className={cn("min-w-0 flex-1 px-4 py-6 sm:px-7 sm:py-8", mobileStyles.main)}>
           {/* Keyed by path so each workspace page lands with the same short rise (CSS; reduced-motion aware). */}
           <div key={pathname} className="railor-page-in mx-auto max-w-[1320px]">
-            <WorkspaceAreaNav />
             {children}
           </div>
         </main>
@@ -466,19 +496,22 @@ export function AppShell({
       <nav aria-label="Mobile navigation" hidden={mobileOpen || keyboard.open} className={mobileStyles.bottomNav}>
         {MOBILE_NAV.map(item => {
           const active = area === item.label;
-          return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={mobileStyles.item}>
+          const inner = <>
             {active && <motion.span layoutId="mobile-current-icon" aria-hidden className={mobileStyles.pill} transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 36 }} />}
             <span className={mobileStyles.icon}>
               <item.icon size={20} strokeWidth={active ? 2.2 : 1.8} aria-hidden />
             </span>
             <span>{item.label}</span>
-          </Link>;
+          </>;
+          if (lock(item.href)) return <button key={item.href} type="button" aria-haspopup="dialog" className={mobileStyles.item} onClick={() => askToSignIn(item)}>{inner}</button>;
+          return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={mobileStyles.item}>{inner}</Link>;
         })}
         <button type="button" onClick={() => setMobileOpen(true)} aria-label="More workspace destinations" aria-expanded={mobileOpen} aria-controls="workspace-navigation" className={mobileStyles.item}>
           <span className={mobileStyles.icon}><Menu size={20} strokeWidth={1.8} aria-hidden /></span>
           <span>More</span>
         </button>
       </nav>
+      <GuestGate target={gate} onClose={() => setGate(null)} />
     </div>
   );
 }

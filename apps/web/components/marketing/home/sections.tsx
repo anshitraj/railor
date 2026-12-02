@@ -12,7 +12,7 @@ const AUDIENCES = [
     line: "Sending money to family or yourself abroad.",
     points: ["See exactly what your family receives", "Apps and banks compared side by side", "Know when the money will arrive"],
     cta: "Compare personal transfers",
-    href: "/prices?from=USD&to=INR&amount=1000&market=1&profile=personal&country=IN&direction=receive&purpose=personal",
+    href: "/app/prices?from=USD&to=INR&amount=1000&market=1&profile=personal&country=IN&direction=receive&purpose=personal",
     photo: "/images/audiences/personal.jpg", alt: "A couple checking a money transfer together on a phone",
   },
   {
@@ -20,7 +20,7 @@ const AUDIENCES = [
     line: "Getting paid by clients in other countries.",
     points: ["Services that accept your client’s currency", "Fees you can check before you invoice", "Invoices and receipts in one place"],
     cta: "Compare ways to get paid",
-    href: "/prices?from=USD&to=INR&amount=1000&market=1&profile=freelancer&country=IN&direction=receive&purpose=services",
+    href: "/app/prices?from=USD&to=INR&amount=1000&market=1&profile=freelancer&country=IN&direction=receive&purpose=services",
     photo: "/images/audiences/freelancer.jpg", alt: "A freelancer working on a laptop at a home desk",
   },
   {

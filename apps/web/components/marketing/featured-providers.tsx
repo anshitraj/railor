@@ -44,7 +44,7 @@ export function FeaturedProviders() {
               </div>
               <p>{provider.summary}</p>
               <div className={styles.actions}>
-                <Link href={`/prices?from=USD&to=INR&amount=1000&market=1&${PROFILE[audience]}`} className={`${styles.primary} press`}>Compare prices<ArrowRight size={15} aria-hidden /></Link>
+                <Link href={`/app/prices?from=USD&to=INR&amount=1000&market=1&${PROFILE[audience]}`} className={`${styles.primary} press`}>Compare prices<ArrowRight size={15} aria-hidden /></Link>
                 {site ? <a href={site} target="_blank" rel="noreferrer noopener" className={styles.secondary}>Website<ArrowUpRight size={14} aria-hidden /></a> : null}
               </div>
             </li>
