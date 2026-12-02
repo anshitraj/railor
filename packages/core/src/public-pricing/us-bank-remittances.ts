@@ -205,6 +205,7 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
     providerSlug: "remitly",
     providerName: "Remitly",
     product: { id: "remitly:usd-" + currency.toLowerCase() + "-bank", label: hasPromo ? "Remitly · US bank-funded welcome offer" : "Remitly · US bank-funded transfer" },
+    fundingLabel: "US bank account",
     recipientAmount,
     feeAmount: fee,
     rate: effectiveRate,
@@ -265,6 +266,7 @@ export function remitlyBrowserQuoteRow(currency: Corridor, amount: number, quote
   return {
     ...baseRow(), providerSlug: "remitly", providerName: "Remitly",
     product: { id: `remitly:usd-${currency.toLowerCase()}-bank`, label: "Remitly · US bank-funded deposit" },
+    fundingLabel: "US bank account",
     recipientAmount, rate: quote.rate, feeAmount: quote.fee,
     observedAt: now.toISOString(), expiresAt,
     source: { label: "Remitly public calculator", url },
@@ -288,6 +290,7 @@ export function xoomBankQuoteRow(currency: Corridor, amount: number, quote: {
     providerSlug: "xoom",
     providerName: "Xoom",
     product: { id: "xoom:usd-" + currency.toLowerCase() + "-bank", label: "Xoom · US bank-funded deposit" },
+    fundingLabel: "US bank account (ACH)",
     recipientAmount,
     feeAmount: quote.fee,
     rate: quote.rate,

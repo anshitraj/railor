@@ -8,3 +8,7 @@ Serve locally; preserve the artwork and its clear space. Base retains its tradem
 `aptos.svg` is the Aptos mark from Aptos Labs' explorer repository:
 https://github.com/aptos-labs/explorer/blob/main/public/address-icons/aptos-mark.svg,
 downloaded 2026-11-18. Serve locally; Aptos retains its trademark.
+
+`upi.svg` and `upi-mark.svg` are the Unified Payments Interface (UPI) wordmark and chevron
+emblem extracted from NPCI's public vector mark (Wikimedia Commons `UPI-Logo-vector.svg`),
+downloaded 2026-12-02. Serve locally; NPCI retains its trademark.

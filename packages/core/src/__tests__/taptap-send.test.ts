@@ -27,18 +27,19 @@ describe("Taptap Send published rates", () => {
 
   it("prices a US sender to India deducting the published fee from the send budget", async () => {
     const row = await taptapSendPublicPrice(send("USD", "INR", "US", "IN"), fetcher, now, false);
-    expect(row).toMatchObject({ providerSlug: "taptap-send", recipientAmount: 92_146.26, feeAmount: 1.99, rate: 92.33, basis: "live_public", senderCountry: "US" });
+    expect(row).toMatchObject({ providerSlug: "taptap-send", recipientAmount: 92_146.26, feeAmount: 1.99, rate: 92.33, basis: "live_public", senderCountry: "US", fundingLabel: "UPI" });
     // Matches live calculator: $100 @ 93.17 with $1.99 fee -> 9,317.00 - 185.41 = 9,131.59 INR.
     const hundredFetcher = async () => Response.json({
       availableCountries: [{ isoCountryCode: "US", currency: "USD", corridors: [{ isoCountryCode: "IN", currency: "INR", fxRate: "93.170", feeSchedule: { type: "standard", flatFee: "1.99" } }] }],
     });
     const hundred = await taptapSendPublicPrice(send("USD", "INR", "US", "IN", 100), hundredFetcher, now, false);
-    expect(hundred).toMatchObject({ providerSlug: "taptap-send", recipientAmount: 9_131.59, feeAmount: 1.99, rate: 93.17 });
+    expect(hundred).toMatchObject({ providerSlug: "taptap-send", recipientAmount: 9_131.59, feeAmount: 1.99, rate: 93.17, fundingLabel: "UPI" });
   });
 
   it("leaves an unpublished fee unknown instead of free, and stays out of other sender countries and business transfers", async () => {
     const mexico = await taptapSendPublicPrice(send("USD", "MXN", "US", "MX"), fetcher, now, false);
     expect(mexico?.feeAmount).toBeNull();
+    expect(mexico?.fundingLabel).toBeUndefined();
     expect(mexico?.missing?.[0]).toContain("doesn’t publish a fee");
     expect(await taptapSendPublicPrice(send("USD", "INR", "CA", "IN"), fetcher, now, false)).toBeNull();
     const business = { ...send("USD", "INR", "US", "IN"), context: { profile: "business", country: "US", direction: "send", purpose: "services" } } as PriceCheckInput;

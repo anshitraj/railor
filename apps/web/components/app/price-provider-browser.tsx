@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, ChevronDown, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
+import { Flag } from "@railor/ui";
 import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
 import { complianceFor } from "@railor/core/compliance";
@@ -363,10 +364,9 @@ export function PriceProviderBrowser(props: Props) {
                         </span>
                       )}
                       <span className={styles.cardSubRow}>
-                        {badges.map((badge) => {
-                          const Icon = fundingIcon(badge.kind);
-                          return <span key={badge.label} className={styles.fundingBadge} data-kind={badge.kind}><Icon size={11} aria-hidden /><span>{badge.label}</span></span>;
-                        })}
+                        {badges.map((badge) => (
+                          <FundingBadge key={badge.label} badge={badge} />
+                        ))}
                         {subtitle && <em className={styles.productLabel}>{subtitle}</em>}
                       </span>
                     </span>
@@ -539,16 +539,39 @@ function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provid
 
 const METHOD_NAME: Record<string, string> = { local_bank: "Bank transfer", wire: "International wire", card: "Card", transfer_service: "Transfer app" };
 
-type FundingKind = "bank" | "balance" | "card" | "wire" | "app" | "cash" | "unknown";
-type FundingBadgeInfo = { label: string; kind: FundingKind };
+type FundingKind = "bank" | "balance" | "card" | "wire" | "app" | "cash" | "upi" | "unknown";
+type FundingBadgeInfo = { label: string; kind: FundingKind; flagCode?: string };
 
 function classifyFunding(label: string): FundingKind {
+  if (/\bupi\b/i.test(label)) return "upi";
   if (/card|debit|credit/i.test(label)) return "card";
   if (/balance|wallet/i.test(label)) return "balance";
   if (/wire|swift/i.test(label)) return "wire";
   if (/cash/i.test(label)) return "cash";
   if (/transfer app|app/i.test(label)) return "app";
   return "bank";
+}
+
+function fundingFlagCode(label: string, kind: FundingKind): string | undefined {
+  if (kind !== "bank" && kind !== "wire") return undefined;
+  if (/\b(?:US|U\.S\.|ACH)\b/.test(label) || /\bUnited States\b/i.test(label)) return "US";
+  if (/\b(?:UK|U\.K\.)\b/.test(label) || /\b(?:United Kingdom|Faster Payments)\b/i.test(label)) return "GB";
+  if (/\b(?:EU|SEPA)\b/.test(label) || /\bEuro(?:zone)?\b/i.test(label)) return "EU";
+  if (/\b(?:Canada|Canadian|Interac)\b/i.test(label)) return "CA";
+  if (/\b(?:Australia(?:n)?|PayID)\b/i.test(label) || /\bNPP\b/.test(label)) return "AU";
+  if (/\b(?:IMPS|NEFT|RTGS)\b/.test(label) || /\bIndia(?:n)?\b/i.test(label)) return "IN";
+  if (/\b(?:Singapore|PayNow)\b/i.test(label)) return "SG";
+  if (/\bUAE\b/.test(label) || /\bEmirates\b/i.test(label)) return "AE";
+  if (/\bPeru\b/i.test(label)) return "PE";
+  if (/\bSPEI\b/.test(label) || /\bMexico\b/i.test(label)) return "MX";
+  if (/\bPIX\b/.test(label) || /\bBrazil\b/i.test(label)) return "BR";
+  return undefined;
+}
+
+function makeFundingBadge(label: string, raw: string): FundingBadgeInfo {
+  const kind = classifyFunding(raw);
+  const flagCode = fundingFlagCode(raw, kind);
+  return flagCode ? { label, kind, flagCode } : { label, kind };
 }
 
 function fundingIcon(kind: FundingKind) {
@@ -561,13 +584,49 @@ function fundingIcon(kind: FundingKind) {
   return Landmark;
 }
 
+function FundingBadge({ badge }: { badge: FundingBadgeInfo }) {
+  if (badge.kind === "upi") {
+    if (/^Pay via UPI$/i.test(badge.label)) {
+      return (
+        <span className={styles.fundingBadge} data-kind="upi" aria-label={badge.label}>
+          <span>Pay via</span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- static local SVG payment mark */}
+          <img src="/brand/networks/upi.svg" alt="UPI" width={37} height={11} className={styles.upiBadgeLogo} decoding="async" />
+        </span>
+      );
+    }
+    return (
+      <span className={styles.fundingBadge} data-kind="upi">
+        {/* eslint-disable-next-line @next/next/no-img-element -- static local SVG payment mark */}
+        <img src="/brand/networks/upi-mark.svg" alt="" aria-hidden width={9} height={12} className={styles.upiBadgeMark} decoding="async" />
+        <span>{badge.label}</span>
+      </span>
+    );
+  }
+  if (badge.flagCode) {
+    return (
+      <span className={styles.fundingBadge} data-kind={badge.kind} data-flag={badge.flagCode}>
+        <Flag code={badge.flagCode} size={13} round className={styles.fundingFlag} />
+        <span>{badge.label}</span>
+      </span>
+    );
+  }
+  const Icon = fundingIcon(badge.kind);
+  return (
+    <span className={styles.fundingBadge} data-kind={badge.kind}>
+      <Icon size={11} aria-hidden />
+      <span>{badge.label}</span>
+    </span>
+  );
+}
+
 function fundingBadges(quote: PriceRow): FundingBadgeInfo[] {
   if (quote.publicOffer?.fundingMethod) {
     const label = quote.publicOffer.fundingMethod;
-    return [{ label: `Pay via ${label}`, kind: classifyFunding(label) }];
+    return [makeFundingBadge(`Pay via ${label}`, label)];
   }
   if (quote.fundingLabel) {
-    return [{ label: `Pay via ${quote.fundingLabel}`, kind: classifyFunding(quote.fundingLabel) }];
+    return [makeFundingBadge(`Pay via ${quote.fundingLabel}`, quote.fundingLabel)];
   }
   const methods = quote.paymentMethods?.filter(method => method !== "transfer_service") ?? [];
   const specific = methods.length ? methods : quote.paymentMethods ?? [];
@@ -576,7 +635,7 @@ function fundingBadges(quote: PriceRow): FundingBadgeInfo[] {
   }
   return specific.map((method, index) => {
     const name = METHOD_NAME[method] ?? method;
-    return { label: index === 0 ? `Pay via ${name}` : `or ${name}`, kind: classifyFunding(name) };
+    return makeFundingBadge(index === 0 ? `Pay via ${name}` : `or ${name}`, name);
   });
 }
 
