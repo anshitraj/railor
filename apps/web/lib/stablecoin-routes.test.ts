@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { networksFor, notIssuedReason, stablecoinInitial, stablecoinRoutes, swapOption, TOKENS } from "./stablecoin-routes";
+import { hasDashxInrRoute, networksFor, notIssuedReason, stablecoinInitial, stablecoinRoutes, swapOption, TOKENS } from "./stablecoin-routes";
 
 describe("stablecoin swap links", () => {
   it("prefills Uniswap with the issuer addresses, chain and amount", () => {
@@ -107,6 +107,33 @@ describe("stablecoin off-ramp routes", () => {
   it("lists Disburz’s published fee only on the USDT Tron route", () => {
     expect(stablecoinRoutes("USDT", "tron", "INR", 1000).find(entry => entry.id === "disburz-inr")).toMatchObject({ price: "Fee ₹50 + 3 USDT" });
     expect(stablecoinRoutes("USDT", "ethereum", "INR", 1000).some(entry => entry.id === "disburz-inr")).toBe(false);
+  });
+
+  it("includes DashX on INR stablecoin routes with 0.35% + USD 3 FIRA and flags unsupported chains", () => {
+    for (const [asset, network] of [["USDC", "polygon"], ["USDC", "base"], ["USDC", "arbitrum"], ["USDC", "solana"], ["USDT", "solana"]] as const) {
+      expect(hasDashxInrRoute(asset, network), `${asset} on ${network}`).toBe(true);
+      const dashx = stablecoinRoutes(asset, network, "INR", 1000).find(entry => entry.id === "dashx-stablecoins");
+      expect(dashx).toMatchObject({
+        provider: "DashX",
+        slug: "dashx",
+        price: "0.35% fee + USD 3 FIRA",
+        feeBps: 35,
+        timing: "Within 24 hours",
+        networkSupported: true,
+        sourceUrl: "https://dashx.xyz/pricing",
+      });
+      expect(dashx?.caution).toBeUndefined();
+    }
+
+    for (const [asset, network] of [["USDT", "ethereum"], ["USDT", "tron"], ["USDC", "ethereum"]] as const) {
+      expect(hasDashxInrRoute(asset, network), `${asset} on ${network}`).toBe(false);
+      const dashx = stablecoinRoutes(asset, network, "INR", 1000).find(entry => entry.id === "dashx-stablecoins");
+      expect(dashx).toMatchObject({ provider: "DashX", slug: "dashx", networkSupported: false });
+      expect(dashx?.caution).toContain("Polygon, Base, Arbitrum and Solana only");
+    }
+
+    expect(stablecoinRoutes("USDC", "base", "EURC", 1000).some(entry => entry.id === "dashx-stablecoins")).toBe(false);
+    expect(stablecoinRoutes("USDC", "solana", "EUR", 1000).some(entry => entry.id === "dashx-stablecoins")).toBe(false);
   });
 
   it("offers Circle Mint for USDC only, and no INR route when the goal is EURC", () => {

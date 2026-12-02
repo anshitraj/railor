@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { comparisonColumns } from "./comparison";
 import { rankProviders } from "./ranking";
 
 const NOW = Date.parse("2026-11-25T12:00:00Z");
@@ -9,7 +10,13 @@ const row = (providerSlug: string, providerName: string, recipientAmount: number
   delivery: "Minutes", observedAt: "2026-11-25T11:58:00Z", source: { label: "Provider calculator" }, notes: [], ...extra,
 });
 
-const result = (rows: PriceRow[]) => ({ input: { sourceCurrency: "USD", destinationCurrency: "INR", amount: 1000, includeMarket: true }, rows, generatedAt: "2026-11-25T12:00:00Z", reference: null } as unknown as PriceCheckResult);
+const result = (rows: PriceRow[], extra: Partial<PriceCheckResult> = {}) => ({
+  input: { sourceCurrency: "USD", destinationCurrency: "INR", amount: 1000, includeMarket: true },
+  rows,
+  generatedAt: "2026-11-25T12:00:00Z",
+  reference: null,
+  ...extra,
+} as unknown as PriceCheckResult);
 
 describe("ranking the providers for a guide", () => {
   it("orders by what arrives, and puts dated estimates after every current price", () => {
@@ -46,5 +53,43 @@ describe("ranking the providers for a guide", () => {
     const ranked = rankProviders(result([row("known", "Known", 93_000), row("partial", "Partial", 92_000, { partial: true })]), NOW);
     expect(ranked.find((provider) => provider.slug === "known")!.costPct).toBe(0.01);
     expect(ranked.find((provider) => provider.slug === "partial")!.costPct).toBeNull();
+  });
+
+  it("keeps live/complete quotes ahead of partial published references and populates delivery fallback", () => {
+    const ranked = rankProviders(result([
+      row("hiwipay", "HiWiPay", 1083.12, { basis: "published", partial: true, feeCurrency: "INR", feeAmount: 0, rate: 0.0108312, delivery: null }),
+      row("wise", "Wise", 1075.00, { basis: "live_public", partial: false, feeCurrency: "INR", feeAmount: 650, rate: 0.01082, delivery: "Same day" }),
+    ], { input: { sourceCurrency: "INR", destinationCurrency: "USD", amount: 100_000, includeMarket: true } as PriceCheckResult["input"] }), NOW);
+    expect(ranked.map((p) => p.slug)).toEqual(["wise", "hiwipay"]);
+    expect(ranked[1]!.delivery).toBe("1–2 business days");
+  });
+});
+
+describe("comparisonColumns", () => {
+  it("ranks live quotes before partial references, avoids false 0.00% markup, and resolves delivery fallback", () => {
+    const { columns } = comparisonColumns(
+      result([
+        row("hiwipay", "HiWiPay", 1083.12, { basis: "published", partial: true, feeCurrency: "INR", feeAmount: 0, rate: 0.0108312, delivery: null }),
+        row("wise", "Wise", 1074.50, { basis: "live_public", partial: false, feeCurrency: "INR", feeAmount: 650, rate: 0.010815, delivery: null }),
+      ], {
+        input: { sourceCurrency: "INR", destinationCurrency: "USD", amount: 100_000, includeMarket: true } as PriceCheckResult["input"],
+        reference: { rate: 0.0108312, source: "Wise", observedAt: "2026-11-25T11:58:00Z" },
+      }),
+      NOW,
+      "INR",
+      "USD",
+      100_000,
+    );
+
+    expect(columns.map((c) => c.slug)).toEqual(["wise", "hiwipay"]);
+    expect(columns[0]!.partial).toBe(false);
+    expect(columns[0]!.delivery).toBe("Seconds to 2 working days");
+
+    expect(columns[1]!.partial).toBe(true);
+    expect(columns[1]!.receives).toContain("(ref.)");
+    expect(columns[1]!.fee).toContain("+ FX spread");
+    expect(columns[1]!.rate).toContain("(ref.)");
+    expect(columns[1]!.markup).toBe("Quoted by provider");
+    expect(columns[1]!.delivery).toBe("1–2 business days");
   });
 });

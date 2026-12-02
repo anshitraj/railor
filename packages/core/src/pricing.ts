@@ -1,6 +1,6 @@
 import { wisePublicQuote } from "./payments/adapters/wise.js";
 import { revolutPublicReference } from "./public-pricing/revolut.js";
-import { airwallexPublicReference, hasAirwallexPublicReference } from "./public-pricing/airwallex.js";
+import { airwallexPublicReference, computeAirwallexFees, hasAirwallexPublicReference } from "./public-pricing/airwallex.js";
 import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pricing/al-ansari.js";
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
@@ -3528,6 +3528,301 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     missing: ["Aspora's live in-app INR exchange rate and FEMA compliance verification."],
     notes: ["Regulatory alert (Nov 2026): India's Enforcement Directorate (ED) conducted FEMA searches on Aspora (formerly Vance) over ~₹4,000 crore in alleged unauthorized stablecoin-routed remittances. Illustrated at Railor's reference rate when live calculator is unavailable."],
   },
+  // --- Live Adapter Fallbacks & Directory Providers With Published Fee Schedules ---
+  {
+    slug: "airwallex", product: "Airwallex · Business FX & global payouts", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Airwallex", sourceUrl: "https://www.airwallex.com/pricing", observedAt: "2026-11-30",
+    appliesTo: input => {
+      const supported = ["USD", "EUR", "GBP", "AUD", "CAD", "SGD", "HKD", "JPY", "CHF", "NZD", "CNY", "INR", "MXN", "BRL", "IDR", "MYR", "PHP", "THB", "VND", "AED", "ZAR", "PLN", "SEK", "NOK", "DKK"];
+      return input.context !== undefined && input.context.profile !== "personal"
+        && supported.includes(input.sourceCurrency) && supported.includes(input.destinationCurrency)
+        && input.sourceCurrency !== input.destinationCurrency
+        ? null : "Airwallex published schedule covers business and freelancer international FX conversions.";
+    },
+    fee: input => {
+      const senderCountry = input.context?.direction === "send" ? input.context.country : "US";
+      const computed = computeAirwallexFees(senderCountry, input.sourceCurrency, input.destinationCurrency, input.amount);
+      if (!computed) return null;
+      return { amount: computed.feeAmount, currency: computed.feeCurrency, parts: [`${computed.feeBreakdown} (SWIFT wires separate)`] };
+    },
+    partial: true,
+    missing: ["Confirm your Airwallex plan tier and payout rail (Grow/Accelerate waive US/UK/CA local payout fees; SWIFT wires cost extra)."],
+    notes: ["Airwallex provides global multi-currency business accounts and local payouts in 150+ countries. Shown from Airwallex's published pricing schedule when no live or connected account quote is available."],
+  },
+  {
+    slug: "revolut", product: "Revolut · Standard FX & international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Revolut", sourceUrl: "https://www.revolut.com/legal/standard-fees/", observedAt: "2026-11-30",
+    appliesTo: input => {
+      const supported = ["USD", "EUR", "GBP", "CAD", "AUD", "NZD", "CHF", "JPY", "SGD", "HKD", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "BGN", "INR", "MXN", "BRL", "AED", "SAR", "QAR", "ZAR", "TRY", "THB", "PHP", "MYR", "IDR", "VND", "KRW", "ILS", "CLP", "COP"];
+      return input.context !== undefined
+        && supported.includes(input.sourceCurrency) && supported.includes(input.destinationCurrency)
+        && input.sourceCurrency !== input.destinationCurrency
+        ? null : "Revolut published schedule covers transfers across Revolut's 35 supported currencies.";
+    },
+    fee: input => ({ amount: round(input.amount * 0.005), currency: input.sourceCurrency, parts: ["Indicative 0.50% FX allowance/transfer buffer (0% weekday within Standard allowance; 1% weekend markup Fri 17:00–Sun 18:00 ET)"] }),
+    partial: true,
+    missing: ["Your Revolut plan tier, remaining monthly FX allowance, and exact corridor transfer fee."],
+    notes: ["Revolut Standard applies 0% weekday FX markup within plan limits and 1% on weekends (0.5% Plus, 0% Premium/Metal/Ultra). Illustrated from Revolut's published fee schedule when Revolut's live UK converter is unavailable."],
+  },
+  {
+    slug: "dlocal", product: "dLocal · Emerging-market cross-border payout rail", payMethods: ["local_bank", "card"], taxIncluded: null, receipt: null,
+    name: "dLocal", sourceUrl: "https://www.dlocal.com/", observedAt: "2026-11-30",
+    appliesTo: input => input.context !== undefined && input.context.profile !== "personal"
+      && input.context.direction === "send"
+      && ["USD", "EUR", "GBP"].includes(input.sourceCurrency)
+      && ["BRL", "MXN", "ARS", "COP", "CLP", "PEN", "UYU", "INR", "IDR", "PHP", "MYR", "THB", "VND", "ZAR", "NGN", "KES", "GHS", "EGP", "MAD", "TRY", "PKR", "BDT"].includes(input.destinationCurrency)
+      ? null : "dLocal covers enterprise/business payouts into emerging markets across LatAm, Asia and Africa.",
+    fee: input => ({ amount: round(input.amount * 0.015), currency: input.sourceCurrency, parts: ["Indicative ~1.50% cross-border payout/FX rail fee (card/APM payins 4%–7%+ on enterprise contract)"] }),
+    partial: true,
+    missing: ["Enterprise contract volume pricing and exact country FX spread."],
+    notes: ["dLocal powers cross-border collections and mass payouts across 40+ emerging markets via local bank, PIX, SPEI, UPI and mobile-money rails. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "cashfree", product: "Cashfree Global Collections · India RBI PA-CB", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "Automated e-FIRA",
+    name: "Cashfree", sourceUrl: "https://www.cashfree.com/global-collections/", observedAt: "2026-11-30",
+    appliesTo: commercialIntoIndia,
+    fee: input => ({ amount: round(input.amount * 0.01 * 1.18), currency: input.sourceCurrency, parts: ["Indicative ~1.00% bank-collection fee + 18% GST (custom volume pricing quoted on onboarding; int'l card checkout 2.99%)"] }),
+    partial: true,
+    taxNote: "18% GST applies on Cashfree processing fees for Indian entities.",
+    missing: ["Negotiated merchant Global Collections rate and live partner AD bank FX rate."],
+    notes: ["Cashfree Payments holds final RBI PA-CB (Export & Import) authorization for USD, GBP, EUR, CAD and SWIFT business collections into India with automated e-FIRA. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "pingpong", product: "PingPong · Global export & marketplace collections", payMethods: ["local_bank"], taxIncluded: null, receipt: "Free digital FIRC / FIRA",
+    name: "PingPong", sourceUrl: "https://in.pingpongx.com/", observedAt: "2026-11-30",
+    appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "JPY", "SGD", "AED", "HKD"].includes(input.sourceCurrency)
+      && ["INR", "CNY", "VND", "PHP", "THB", "MXN", "BRL"].includes(input.destinationCurrency)
+      && input.context?.direction === "receive" && input.context.profile !== "personal"
+      ? null : "PingPong covers export and marketplace collections for Indian and global sellers.",
+    fee: input => ({ amount: round(input.amount * 0.01), currency: input.sourceCurrency, parts: ["Published 1.00% withdrawal fee (0% incoming virtual account deposit; FX spread separate)"] }),
+    partial: true,
+    missing: ["PingPong's live withdrawal FX spread and any applicable GST on withdrawal fees."],
+    notes: ["PingPong provides free virtual receiving accounts in 12+ currencies and charges a flat 1% local bank withdrawal fee with free digital FIRA/FIRC. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "karbon", product: "Karbon · India export forex collection account", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "Free automated FIRA",
+    name: "Karbon", sourceUrl: "https://www.karboncard.com/karbon-forex", observedAt: "2026-11-30",
+    appliesTo: commercialIntoIndia,
+    fee: input => ({ amount: round(input.amount * 0.01 * 1.18), currency: input.sourceCurrency, parts: ["Published ~1.00% flat fee + 18% GST on fee (live forex conversion rate)"] }),
+    partial: true,
+    taxNote: "18% GST is levied on Karbon's service fee only.",
+    missing: ["Volume-discounted custom FX rate and final AD-bank settlement quote."],
+    notes: ["Karbon Forex gives Indian startups and freelancers virtual international receiving accounts with ~1% flat fee + GST and automated FIRA within 24–48h. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "zoltmoney", product: "ZoltMoney · NRI personal remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "ZoltMoney", sourceUrl: "https://zoltmoney.com/", observedAt: "2026-11-30",
+    appliesTo: input => ["USD", "GBP", "EUR"].includes(input.sourceCurrency)
+      && ["INR", "VND", "PHP"].includes(input.destinationCurrency)
+      && input.context?.direction === "send" && input.context.profile === "personal"
+      ? null : "ZoltMoney covers personal remittances from the US, UK and Europe to India, Vietnam and the Philippines.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 upfront platform fee on eligible corridors (live ZoltMoney FX rate applies)"] }),
+    partial: true,
+    missing: ["ZoltMoney's live in-app corridor exchange rate."],
+    notes: ["ZoltMoney (formerly PandaMoney) sends zero-fee personal remittances from US, UK and EU bank/debit rails to India, Vietnam and the Philippines. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "stripe", product: "Stripe · International card & FX conversion", payMethods: ["card", "local_bank"], taxIncluded: null, receipt: null,
+    name: "Stripe", sourceUrl: "https://stripe.com/pricing", observedAt: "2026-11-30",
+    appliesTo: input => {
+      const supported = ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "HKD", "JPY", "CHF", "NZD", "INR", "MXN", "BRL", "MYR", "THB", "PLN", "SEK", "NOK", "DKK"];
+      return input.context?.profile !== "personal"
+        && supported.includes(input.sourceCurrency) && supported.includes(input.destinationCurrency)
+        && input.sourceCurrency !== input.destinationCurrency
+        ? null : "Stripe international FX pricing covers business currency conversions across Stripe settlement markets.";
+    },
+    fee: input => ({ amount: round(input.amount * 0.02), currency: input.sourceCurrency, parts: ["Published 2.00% international currency conversion fee (2.9% + $0.30 card & +1.5% int'l card fees separate)"] }),
+    partial: true,
+    missing: ["Card/payment-method processing fee (typically 2.9% + $0.30 plus 1.5% int'l card fee) and live FX rate."],
+    notes: ["Stripe charges a published 1%–2% currency conversion fee when settling foreign payments into your home currency alongside base payment processing fees. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "copperx", product: "Copperx · Global business payouts & settlement", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Copperx", sourceUrl: "https://copperx.io/pricing", observedAt: "2026-11-30",
+    appliesTo: input => ["USD", "EUR", "GBP", "INR", "MXN", "BRL", "PHP", "NGN", "KES", "SGD", "AED"].includes(input.sourceCurrency)
+      && ["USD", "EUR", "GBP", "INR", "MXN", "BRL", "PHP", "NGN", "KES", "SGD", "AED"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency && input.context?.profile !== "personal"
+      ? null : "Copperx covers global business payment acceptance and ACH/SEPA/Wire/local bank off-ramps.",
+    fee: input => ({ amount: round(input.amount * 0.005), currency: input.sourceCurrency, parts: ["Published 0.50% standard global payout / settlement fee (FX spread separate)"] }),
+    partial: true,
+    missing: ["Live off-ramp exchange rate and regional bank rail fees."],
+    notes: ["Copperx charges a published 0.5% flat settlement/off-ramp fee with zero monthly subscription fees for standard business accounts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "caxton", product: "Caxton · UK international bank transfer", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
+    name: "Caxton", sourceUrl: "https://www.caxton.io/", observedAt: "2026-11-30",
+    appliesTo: input => ["GBP", "USD", "EUR", "AUD", "CAD", "CHF", "JPY", "AED", "ZAR"].includes(input.sourceCurrency)
+      && ["GBP", "USD", "EUR", "AUD", "CAD", "CHF", "JPY", "AED", "ZAR"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && (input.context?.country === "GB" || input.sourceCurrency === "GBP")
+      ? null : "Caxton covers FCA-regulated UK international transfers across major currencies.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: [`${input.sourceCurrency} 0 standard online international transfer fee (~1.5% indicative FX margin additional)`] }),
+    partial: true,
+    missing: ["Caxton's live quoted FX conversion rate (and 2.25% non-wallet card FX markup if using Caxton card)."],
+    notes: ["Caxton Payments provides FCA-regulated fee-free UK bank-to-bank international transfers (£100–£20,000 standard online). Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "fairfx", product: "FairFX · UK international money transfer", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
+    name: "FairFX", sourceUrl: "https://www.fairfx.com/", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "GBP" || input.context?.country === "GB")
+      && ["GBP", "USD", "EUR", "AUD", "CAD", "CHF", "ZAR", "AED"].includes(input.sourceCurrency)
+      && ["GBP", "USD", "EUR", "AUD", "CAD", "CHF", "ZAR", "AED"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "FairFX covers UK FCA-regulated personal and corporate bank transfers.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: [`${input.sourceCurrency} 0 standard online international bank transfer fee (FX spread additional)`] }),
+    partial: true,
+    missing: ["FairFX's live quoted bank-transfer FX margin."],
+    notes: ["FairFX (Equals Group, FCA regulated) offers fee-free international bank transfers from the UK across GBP, EUR, USD and major currencies. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "passto", product: "PassTo · UK to Africa & Asia remittance", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "PassTo", sourceUrl: "https://www.passto.co.uk/", observedAt: "2026-11-30",
+    appliesTo: input => input.sourceCurrency === "GBP" && input.context?.country === "GB"
+      && input.context.direction === "send" && input.context.profile === "personal"
+      && ["NGN", "GHS", "KES", "UGX", "RWF", "ZAR", "INR", "PKR", "BDT", "PHP", "VND"].includes(input.destinationCurrency)
+      ? null : "PassTo covers UK GBP remittances to Africa and Asia.",
+    fee: () => ({ amount: 1.4, currency: "GBP", parts: ["From GBP 1.40 online transfer fee (£0 first transfer offer often available; FX spread additional)"] }),
+    partial: true,
+    missing: ["PassTo's live in-app corridor FX rate and payout-rail fee tier."],
+    notes: ["PassTo is an FCA-regulated UK remittance app sending instant GBP transfers to bank accounts and mobile wallets across Africa and Asia. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "transfez", product: "Transfez · Indonesia international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Transfez", sourceUrl: "https://transfez.com/", observedAt: "2026-11-30",
+    appliesTo: input => input.sourceCurrency === "IDR" && input.destinationCurrency !== "IDR"
+      && input.context?.country === "ID" && input.context.direction === "send"
+      ? null : "Transfez covers Bank Indonesia-licensed outbound transfers from IDR.",
+    fee: () => ({ amount: 99_000, currency: "IDR", parts: ["Published IDR 99,000 flat transfer fee (IDR 0 first-transfer offer; live FX rate additional)"] }),
+    partial: true,
+    missing: ["Transfez's live destination corridor FX rate (corridor flat fee can vary by destination)."],
+    notes: ["Transfez (licensed by Bank Indonesia) charges a published flat admin fee for sending IDR to 70+ countries globally. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "utoppia", product: "Utoppia · LatAm USD account", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
+    name: "Utoppia", sourceUrl: "https://www.utoppia.com/", observedAt: "2026-11-30",
+    appliesTo: input => ((input.sourceCurrency === "USD" && ["ARS", "BRL", "MXN", "COP", "CLP", "PEN", "UYU"].includes(input.destinationCurrency))
+      || (["ARS", "BRL", "MXN", "COP", "CLP", "PEN", "UYU"].includes(input.sourceCurrency) && input.destinationCurrency === "USD"))
+      ? null : "Utoppia covers USD banking & LatAm local-currency conversions.",
+    fee: input => input.sourceCurrency === "USD"
+      ? { amount: 1, currency: "USD", parts: ["USD 1.00 standard ACH ($3 same-day ACH; $0 incoming ACH; live FX spread additional)"] }
+      : { amount: 0, currency: input.sourceCurrency, parts: ["0 incoming local rail fee ($14 domestic wire; live FX spread additional)"] },
+    partial: true,
+    missing: ["Utoppia's live FX conversion rate and country withdrawal rail fee."],
+    notes: ["Utoppia gives Latin American remote workers and residents a US USD account with $0 incoming ACH and $1 standard outgoing ACH. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "bancoli", product: "Bancoli · Global business USD & FX payouts", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Bancoli", sourceUrl: "https://bancoli.com/", observedAt: "2026-11-30",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "MXN", "BRL", "COP", "CAD", "AUD", "INR"].includes(input.sourceCurrency)
+      && ["USD", "EUR", "GBP", "MXN", "BRL", "COP", "CAD", "AUD", "INR"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Bancoli covers global business invoicing, named USD ACH accounts and cross-border payouts.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 local payout fee on eligible Bancoli business plans (FX spread & $29/mo plan separate)"] }),
+    partial: true,
+    missing: ["Bancoli's live corridor FX quote and monthly subscription tier ($0 basic / $29+ Pro)."],
+    notes: ["Bancoli provides named USD ACH/RTP business accounts and local payouts across 25+ currencies. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "multipass", product: "MultiPass · UK & EU business multi-currency FX", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "MultiPass", sourceUrl: "https://multipass.co/", observedAt: "2026-11-30",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["GBP", "EUR", "USD", "CHF", "PLN", "CAD", "AUD", "AED", "HKD", "SGD"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "CHF", "PLN", "CAD", "AUD", "AED", "HKD", "SGD"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "MultiPass covers UK/EU corporate multi-currency IBAN, ACH and SWIFT accounts.",
+    fee: input => ({ amount: round(input.amount * 0.015), currency: input.sourceCurrency, parts: ["Indicative ~1.50% FX spread (SEPA/ACH €2–$10 & SWIFT $30–$60 transfer fees separate)"] }),
+    partial: true,
+    missing: ["Negotiated corporate volume FX spread and local/SWIFT wire tariff."],
+    notes: ["MultiPass (FCA regulated) issues multi-currency IBANs and US/UK local accounts for international B2B firms (monthly plan from £100/$100). Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "ifx-payments", product: "IFX Payments · Corporate FX & ibanq", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "IFX Payments", sourceUrl: "https://www.ifxpayments.com/", observedAt: "2026-11-30",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["GBP", "EUR", "USD", "CAD", "AUD", "CHF", "AED", "SGD", "ZAR", "PLN"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "CAD", "AUD", "CHF", "AED", "SGD", "ZAR", "PLN"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "IFX Payments covers corporate multi-currency accounts and bespoke B2B FX.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 standard trade transfer fee (bespoke corporate FX spread ~0.05%–0.75% majors additional)"] }),
+    partial: true,
+    missing: ["IFX Payments's bespoke dealer FX quote for your volume tier."],
+    notes: ["IFX Payments provides FCA-regulated corporate FX and ibanq multi-currency virtual IBAN accounts with $0 standard transfer fees and custom wholesale FX spreads. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "aussie-forex", product: "Aussie Forex · Australian international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    name: "Aussie Forex", sourceUrl: "https://aussieforex.com.au/", observedAt: "2026-11-30",
+    appliesTo: input => input.sourceCurrency === "AUD" && input.context?.country === "AU" && input.context.direction === "send"
+      && ["INR", "PHP", "VND", "LKR", "NPR", "PKR", "USD", "GBP", "EUR", "NZD", "SGD", "MYR", "IDR", "THB"].includes(input.destinationCurrency)
+      ? null : "Aussie Forex covers AUSTRAC-regulated AUD transfers to South Asia, SE Asia and major currencies.",
+    fee: () => ({ amount: 0, currency: "AUD", parts: ["AUD 0 online transfer fee on eligible corridors (~0.8%–1.1% indicative FX spread additional)"] }),
+    partial: true,
+    missing: ["Aussie Forex's live corridor exchange-rate spread."],
+    notes: ["Aussie Forex & Finance converts AUD into INR, PHP, VND, LKR and major currencies with tight margins vs Australian Big Four banks and free 48h rate-locks above AUD 10,000. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "smart-currency-exchange", product: "Smart Currency Exchange · UK international FX", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Smart Currency Exchange", sourceUrl: "https://www.smartcurrencyexchange.com/", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "GBP" || input.destinationCurrency === "GBP")
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "NZD", "CHF", "ZAR"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "NZD", "CHF", "ZAR"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Smart Currency Exchange covers FCA-regulated GBP currency transfers and forward contracts.",
+    fee: input => input.sourceCurrency === "GBP"
+      ? { amount: input.amount >= 3000 ? 0 : 10, currency: "GBP", parts: [input.amount >= 3000 ? "GBP 0 transfer fee above £3,000 (FX spread ~1% indicative additional)" : "From GBP 5–10 transfer fee under £3,000 (FX spread additional)"] }
+      : { amount: 0, currency: input.sourceCurrency, parts: ["0 transfer fee above £3,000 eq. (FX spread additional)"] },
+    partial: true,
+    missing: ["Smart Currency Exchange's live broker-quoted FX spread."],
+    notes: ["Smart Currency Exchange is an FCA-authorised UK currency specialist offering £0-fee transfers over £3,000 for property, personal and business payments. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "currency-transfer", product: "CurrencyTransfer · FCA FX marketplace", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "CurrencyTransfer", sourceUrl: "https://www.currencytransfer.com/", observedAt: "2026-11-30",
+    appliesTo: input => ["GBP", "EUR", "USD", "AUD", "CAD", "CHF", "AED", "SGD", "ZAR"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "CHF", "AED", "SGD", "ZAR"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "CurrencyTransfer matches personal and corporate FX transfers (£5,000+ min) across vetted FCA partners.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0% CurrencyTransfer platform fee (min £5,000 eq.; partner FX spread additional)"] }),
+    partial: true,
+    missing: ["Partner FCA broker live FX quote (requires ~£5,000 minimum transfer)."],
+    notes: ["CurrencyTransfer connects personal and business senders to FCA-regulated FX brokers with 0% platform commission and competing live quotes above £5,000 eq. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "payhere", product: "PayHere · Sri Lanka international collection", payMethods: ["card", "local_bank"], taxIncluded: null, receipt: null,
+    name: "PayHere", sourceUrl: "https://www.payhere.lk/pricing/", observedAt: "2026-11-30",
+    appliesTo: input => input.destinationCurrency === "LKR"
+      && ["USD", "GBP", "EUR", "AUD"].includes(input.sourceCurrency)
+      && input.context?.direction === "receive" && input.context.profile !== "personal"
+      ? null : "PayHere covers Sri Lankan (LKR) business and freelance multi-currency collections.",
+    fee: input => ({ amount: round(input.amount * 0.0299), currency: input.sourceCurrency, parts: ["Published 2.99% PayHere Plus processing fee (3.30% Lite / 2.69% Premium; FX rate separate)"] }),
+    partial: true,
+    missing: ["Exact PayHere subscription tier (Lite/Plus/Premium) and CBSL local bank LKR conversion rate."],
+    notes: ["PayHere is a Central Bank of Sri Lanka-approved payment gateway supporting USD, GBP, EUR, AUD and LKR payouts into Sri Lankan bank accounts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "pouch-ph", product: "Pouch · Philippines USD ↔ PHP transfer", payMethods: ["transfer_service", "local_bank"], taxIncluded: null, receipt: null,
+    name: "Pouch", sourceUrl: "https://pouch.ph/", observedAt: "2026-11-30",
+    appliesTo: input => (input.sourceCurrency === "USD" && input.destinationCurrency === "PHP")
+      || (input.sourceCurrency === "PHP" && input.destinationCurrency === "USD")
+      ? null : "Pouch covers USD ↔ PHP instant local transfers (GCash/Maya/InstaPay & US ACH).",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 Pouch transfer fee (live USD/PHP Lightning conversion spread additional)"] }),
+    partial: true,
+    missing: ["Pouch's live USD/PHP Lightning conversion spread."],
+    notes: ["Pouch.ph connects US bank/Lightning rails with Philippine GCash, Maya and InstaPay accounts (BSP-registered partner rails). Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "juicyway", product: "Juicyway · Africa & global B2B multi-currency", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Juicyway", sourceUrl: "https://www.juicyway.com/", observedAt: "2026-11-30",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "GBP", "CAD", "NGN", "KES", "GHS", "ZAR"].includes(input.sourceCurrency)
+      && ["USD", "GBP", "CAD", "NGN", "KES", "GHS", "ZAR"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Juicyway covers cross-border B2B multi-currency collections and payouts across USD, GBP, CAD and Africa.",
+    fee: () => ({ amount: 5, currency: "USD", parts: ["Indicative USD 5 flat B2B transaction fee (live market FX spread additional)"] }),
+    partial: true,
+    missing: ["Exact corridor flat tariff and live NGN/USD market exchange rate."],
+    notes: ["Juicyway provides cross-border B2B multi-currency accounts (USD, GBP, CAD, NGN) on a flat-fee model. Illustrated at Railor's reference rate."],
+  },
 ];
 
 /**
@@ -3660,7 +3955,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     cache(`revolut:${revolutRegion}:${pair}`, 60_000, () => revolutPublicReference(input, fetcher, now)).catch(() => null),
     cache(`skydo-fx:${input.sourceCurrency}:${input.destinationCurrency}:${input.destinationCountry ?? ""}`, 20_000, () => skydoPublicFx(input, fetcher, now)).catch(() => null),
     cache(`mulya-fx:${input.sourceCurrency}:${input.destinationCurrency}:${input.destinationCountry ?? ""}`, 20_000, () => mulyaPublicFx(input, fetcher, now)).catch(() => null),
-    hasAirwallexPublicReference(input) ? cache(`airwallex-public-fx:${pair}`, 15_000, () => airwallexPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
+    hasAirwallexPublicReference(input) ? cache(`airwallex-public-fx:${consumerPair}`, 15_000, () => airwallexPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
     hasAlAnsariPublicReference(input) ? cache(`al-ansari-public-fx:${pair}`, 30_000, () => alAnsariPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
     usBankCurrency ? cache(`us-bank-remittances:${pair}`, 60_000, () => usBankRemittanceRows(usBankCurrency, input.amount, fetcher, now)) : Promise.resolve([]),
     asporaCurrency && !usBankCurrency ? cache(`aspora:${pair}`, 60_000, () => asporaBankQuote(asporaCurrency, input.amount, fetcher, now)).catch(() => null) : Promise.resolve(null),
@@ -3689,7 +3984,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     if (fx && !connectedSlugs.has(fx.providerSlug)) rows.push({ ...fx, notes: [...fx.notes] });
   }
   if (revolutPublic && !connectedSlugs.has("revolut")) rows.push({ ...revolutPublic, notes: [...revolutPublic.notes] });
-  else if (!revolutPublic && !connectedSlugs.has("revolut")) unavailable.push({ providerSlug: "revolut", providerName: "Revolut", reason: "No public UK FX reference for this request. Public pricing does not confirm business eligibility or total transfer cost." });
+  else if (!revolutPublic && !connectedSlugs.has("revolut") && input.context === undefined) unavailable.push({ providerSlug: "revolut", providerName: "Revolut", reason: "No public UK FX reference for this request. Public pricing does not confirm business eligibility or total transfer cost." });
 
   let reference: PriceCheckResult["reference"] = null;
   if (!(wisePublic instanceof Error)) {
@@ -3741,7 +4036,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
 
   const amountUsd = usdRate ? input.amount * usdRate : null;
   for (const schedule of PUBLISHED_PRICING) {
-    if (connectedSlugs.has(schedule.slug) || liveRetailSlugs.has(schedule.slug)) continue;
+    if (connectedSlugs.has(schedule.slug) || liveRetailSlugs.has(schedule.slug) || (schedule.slug !== "wise" && rows.some((r) => r.providerSlug === schedule.slug))) continue;
     const reason = schedule.appliesTo(input);
     if (reason) continue;
     const rawFx = schedule.slug === "skydo" ? skydoFx : schedule.slug === "mulya" ? mulyaFx ? { ...mulyaFx, usdRate: usdRate ?? null } : null : null;

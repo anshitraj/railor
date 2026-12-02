@@ -6,7 +6,7 @@
  * limits, so nobody who paid early loses anything.
  */
 export const PLAN_LIMITS = {
-  free: { savedCorridors: 3, savedPairs: 12, rateAlerts: 1, monitors: 1, apiRequests: 500, emailAlerts: false, comparisonExports: false, providerConnections: false },
+  free: { savedCorridors: 3, savedPairs: 12, rateAlerts: 1, monitors: 1, apiRequests: 30, emailAlerts: false, comparisonExports: false, providerConnections: false },
   plus: { savedCorridors: 5, savedPairs: 25, rateAlerts: 10, monitors: 3, apiRequests: 1_000, emailAlerts: true, comparisonExports: false, providerConnections: false },
   pro: { savedCorridors: 25, savedPairs: 50, rateAlerts: 25, monitors: 10, apiRequests: 10_000, emailAlerts: true, comparisonExports: true, providerConnections: true },
   business: { savedCorridors: 50, savedPairs: 200, rateAlerts: 100, monitors: 25, apiRequests: 100_000, emailAlerts: true, comparisonExports: true, providerConnections: true },

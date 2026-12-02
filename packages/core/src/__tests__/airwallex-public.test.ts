@@ -1,29 +1,78 @@
 import { describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { airwallexPublicReference } from "../public-pricing/airwallex.js";
+import { airwallexPublicReference, computeAirwallexFees } from "../public-pricing/airwallex.js";
 
 const now = new Date("2026-11-18T15:26:00Z");
 const input = {
   sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000,
   context: { country: "US", profile: "business", direction: "send", purpose: "services" },
 } satisfies PriceCheckInput;
-const response = { ccyPair: "USDINR", sellAmount: 1000, buyAmount: 93421.86, clientRate: 93.42186, awxRate: 93.42186, createdAt: now.getTime() };
+// Direct USD->INR with 1.00% FX margin applied: clientRate = awxRate * 0.99
+const usdInrResponse = {
+  ccyPair: "USDINR", sellAmount: 1000, buyAmount: 92487.64,
+  clientRate: 92.487641, awxRate: 93.42186, createdAt: now.getTime(),
+};
 
-describe("Airwallex's public FX reference", () => {
-  it("reads the inverse EURUSD rate as EUR per dollar, before fees", async () => {
+describe("Airwallex's public FX reference and exact regional fee schedules", () => {
+  it("applies EU 1.00% FX margin and €0 local payout fee for EUR -> INR", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({
-      ...response, ccyPair: "EURUSD", buyAmount: 911.49, clientRate: 1.097108, awxRate: 1.097108,
+      ccyPair: "EURINR", sellAmount: 1000, buyAmount: 99725.27,
+      clientRate: 99.725266, awxRate: 100.732592, createdAt: now.getTime(),
+    }));
+    const row = await airwallexPublicReference({
+      sourceCurrency: "EUR", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000,
+      context: { country: "DE", profile: "business", direction: "send", purpose: "services" },
+    }, fetcher, now);
+    expect(fetcher.mock.calls[0]?.[0]).toContain("sellAmount=1000&sellCcy=EUR&buyCcy=INR&feePercent=1");
+    expect(row).toMatchObject({
+      providerSlug: "airwallex",
+      recipientAmount: 99725.27,
+      feeAmount: 10,
+      feeCurrency: "EUR",
+      rate: 99.725266,
+      partial: true,
+    });
+    expect(row?.feeBreakdown).toContain("1.00% FX margin (€10.00)");
+    expect(row?.feeBreakdown).toContain("€0.00 local payout");
+  });
+
+  it("reads the inverse EURUSD rate with 0.50% FX margin and $1 US local EUR fee", async () => {
+    // Inverse EURUSD with 0.50% margin: clientRate = awxRate * 1.005 = 1.097108 * 1.005 = 1.102594
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({
+      ccyPair: "EURUSD", sellAmount: 1000, buyAmount: 906.95,
+      clientRate: 1.102594, awxRate: 1.097108, createdAt: now.getTime(),
     }));
     const row = await airwallexPublicReference({ ...input, destinationCurrency: "EUR", destinationCountry: "DE" }, fetcher, now);
-    expect(row).toMatchObject({ recipientAmount: 911.49, feeAmount: null, partial: true });
-    expect(row?.rate).toBeCloseTo(.91149, 5);
+    expect(fetcher.mock.calls[0]?.[0]).toContain("sellAmount=1000&sellCcy=USD&buyCcy=EUR&feePercent=0.5");
+    // $1 local EUR fee deducted before conversion: (1000 - 1) / 1.102594 = 906.05; FX fee = round2(999 * 0.005) = 5.00; total fee = $6.00
+    expect(row).toMatchObject({
+      recipientAmount: 906.05,
+      feeAmount: 6,
+      feeCurrency: "USD",
+      partial: true,
+    });
+    expect(row?.rate).toBeCloseTo(1 / 1.102594, 5);
+    expect(row?.feeBreakdown).toContain("0.50% FX margin ($5.00)");
+    expect(row?.feeBreakdown).toContain("$1.00 local EUR fee (0 on Grow+)");
   });
-  it("appears as a partial price with no fee assumption or winning rank", async () => {
-    const fetcher = vi.fn<typeof fetch>(async (url) => String(url).includes("airwallex.com/api/fx/") ? Response.json(response) : new Response(null, { status: 503 }));
+
+  it("applies US 1.00% FX margin + $2 local INR payout fee in comparePrices without outranking complete quotes", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (url) => String(url).includes("airwallex.com/api/fx/") ? Response.json(usdInrResponse) : new Response(null, { status: 503 }));
     const result = await comparePrices(input, { fetcher, now });
     const row = result.rows.find(item => item.providerSlug === "airwallex");
-    expect(row).toMatchObject({ basis: "live_public", fundingLabel: "Bank transfer", partial: true, costComplete: false, feeAmount: null, recipientAmount: 93421.86, shortfall: null, totalCostPct: null });
-    expect(fetcher.mock.calls.find(([url]) => String(url).includes("airwallex"))?.[0]).toContain("sellAmount=1000&sellCcy=USD&buyCcy=INR&feePercent=0");
+    // $2 local INR fee deducted from principal -> 998 * 92.487641 = 92302.67; FX margin 1% on 998 = 9.98; total fee = 11.98
+    expect(row).toMatchObject({
+      basis: "live_public",
+      fundingLabel: "Bank transfer",
+      partial: true,
+      costComplete: false,
+      feeAmount: 11.98,
+      feeCurrency: "USD",
+      recipientAmount: 92302.67,
+      shortfall: null,
+      totalCostPct: null,
+    });
+    expect(fetcher.mock.calls.find(([url]) => String(url).includes("airwallex"))?.[0]).toContain("sellAmount=1000&sellCcy=USD&buyCcy=INR&feePercent=1");
   });
 
   it("does not fetch a US sender reference for an Indian recipient or another funding rail", async () => {
@@ -34,30 +83,79 @@ describe("Airwallex's public FX reference", () => {
   });
 
   it.each([
-    { ccyPair: "USDGBP" }, { sellAmount: 999 }, { buyAmount: 93000 }, { createdAt: now.getTime() - 301_000 },
+    { ccyPair: "USDGBP" },
+    { sellAmount: 999 },
+    { buyAmount: 91000 },
+    { clientRate: 93.42186 }, // un-marked-up rate rejected when 1.00% margin was requested
+    { createdAt: now.getTime() - 301_000 },
   ])("rejects a stale or mismatched response: %j", async (patch) => {
-    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ...response, ...patch }));
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ...usdInrResponse, ...patch }));
     await expect(airwallexPublicReference(input, fetcher, now)).resolves.toBeNull();
   });
 
-  it("supports expanded multi-currency business pairs such as GBP to INR and GBP to EUR", async () => {
+  it("supports UK GBP -> INR (£2 local fee + 1.00% FX margin) and GBP -> EUR (£0 SEPA local fee + 0.50% FX margin)", async () => {
     const gbpInrFetcher = vi.fn<typeof fetch>(async () => Response.json({
-      ccyPair: "GBPINR", sellAmount: 1000, buyAmount: 121111.21, clientRate: 121.111212, awxRate: 121.111212, createdAt: now.getTime(),
+      ccyPair: "GBPINR", sellAmount: 1000, buyAmount: 119900.1,
+      clientRate: 119.9001, awxRate: 121.111212, createdAt: now.getTime(),
     }));
     const gbpInr = await airwallexPublicReference({
       sourceCurrency: "GBP", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000,
       context: { country: "GB", profile: "business", direction: "send", purpose: "services" },
     }, gbpInrFetcher, now);
-    expect(gbpInr).toMatchObject({ providerSlug: "airwallex", recipientAmount: 121111.21, rate: 121.111212, partial: true });
+    expect(gbpInr).toMatchObject({
+      providerSlug: "airwallex",
+      feeAmount: 11.98,
+      feeCurrency: "GBP",
+      recipientAmount: 119660.3,
+      rate: 119.9001,
+      partial: true,
+    });
 
     const gbpEurFetcher = vi.fn<typeof fetch>(async () => Response.json({
-      ccyPair: "EURGBP", sellAmount: 1000, buyAmount: 1194.37, clientRate: 0.837262, awxRate: 0.837262, createdAt: now.getTime(),
+      ccyPair: "EURGBP", sellAmount: 1000, buyAmount: 1188.43,
+      clientRate: 0.841448, awxRate: 0.837262, createdAt: now.getTime(),
     }));
     const gbpEur = await airwallexPublicReference({
       sourceCurrency: "GBP", destinationCurrency: "EUR", destinationCountry: "DE", amount: 1000,
       context: { country: "GB", profile: "business", direction: "send", purpose: "services" },
     }, gbpEurFetcher, now);
-    expect(gbpEur).toMatchObject({ providerSlug: "airwallex", recipientAmount: 1194.37, partial: true });
-    expect(gbpEur?.rate).toBeCloseTo(1.19437, 4);
+    expect(gbpEur).toMatchObject({
+      providerSlug: "airwallex",
+      feeAmount: 5,
+      feeCurrency: "GBP",
+      recipientAmount: 1188.43,
+      partial: true,
+    });
+    expect(gbpEur?.rate).toBeCloseTo(1 / 0.841448, 4);
+  });
+
+  it("computes exact regional schedules for Singapore, Canada, CNY payouts, and cross-currency billing", () => {
+    // Singapore: 0.40% majors, 0.60% other currencies, $0 local payout
+    expect(computeAirwallexFees("SG", "SGD", "INR", 1000)).toMatchObject({
+      feeAmount: 6, feeCurrency: "SGD", localFeeInSource: 0, fxFeeAmount: 6,
+    });
+    expect(computeAirwallexFees("SG", "SGD", "USD", 1000)).toMatchObject({
+      feeAmount: 4, feeCurrency: "SGD", localFeeInSource: 0, fxFeeAmount: 4,
+    });
+
+    // Canada: C$3 local INR fee + 1.00% FX margin on C$997 = C$12.97
+    expect(computeAirwallexFees("CA", "CAD", "INR", 1000)).toMatchObject({
+      feeAmount: 12.97, feeCurrency: "CAD", localFeeInSource: 3, fxFeeAmount: 9.97,
+    });
+
+    // CNY: 0.50% major FX margin + 0.10% CNY payout fee
+    expect(computeAirwallexFees("DE", "EUR", "CNY", 1000)).toMatchObject({
+      feeAmount: 6, feeCurrency: "EUR", localFeeInSource: 1, fxFeeAmount: 5,
+    });
+
+    // Cross-currency billing (US entity sending EUR -> INR): never fabricates USD->EUR conversion
+    const cross = computeAirwallexFees("US", "EUR", "INR", 1000);
+    expect(cross).toMatchObject({
+      feeAmount: 10,
+      feeCurrency: "EUR",
+      localFeeInSource: 0,
+      unconvertedLocalFee: { amount: 2, currency: "USD", waivedOnGrowPlus: true },
+    });
+    expect(cross?.feeBreakdown).toContain("$2.00 local INR fee");
   });
 });

@@ -95,7 +95,7 @@ export async function RouteComparison({ routes, signedIn, amountParam }: { route
                   ))}
                   <tr>
                     <th scope="row">Price source</th>
-                    {data.columns.map((column) => <td key={column.slug}><span className={styles.sourceTag} data-estimate={column.estimate || undefined}>{column.source}</span></td>)}
+                    {data.columns.map((column) => <td key={column.slug}><span className={styles.sourceTag} data-estimate={column.estimate || undefined} data-partial={column.partial || undefined}>{column.source}</span></td>)}
                   </tr>
                   <tr>
                     <td />

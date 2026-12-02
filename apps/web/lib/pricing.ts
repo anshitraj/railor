@@ -21,6 +21,10 @@ const ACCOUNT_PRICED = [
   { slug: "xflow", name: "Xflow" },
   { slug: "dlocal", name: "dLocal" },
 ];
+const DLOCAL_CURRENCIES = new Set([
+  "BRL", "MXN", "ARS", "COP", "CLP", "PEN", "UYU", "PYG", "BOB", "CRC", "DOP", "GTQ", "HNL",
+  "INR", "IDR", "MYR", "PHP", "THB", "VND", "ZAR", "NGN", "KES", "GHS", "EGP", "MAD", "TRY", "PKR", "BDT",
+]);
 const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", "world-remit", "sendwave", "lemfi", "careem-pay", "taptap-send", "instarem", "ria", "western-union", "transfergo", "nala", "bookmyforex", "rextie", "walutomat", "bitso", "airwallex", "al-ansari-exchange", "atlantic-money", "flutterwave", "singx", "pandaremit", "koronapay", "kambista"]);
 
 /**
@@ -57,8 +61,14 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
       return checks;
     },
     platformQuotes: organizationId ? async (req) => getPlatformQuoteChecks({ sourceAsset: req.sourceCurrency, destinationCurrency: req.destinationCurrency, destinationCountry: req.destinationCountry, amount: req.amount }) : undefined,
-    connectable: ACCOUNT_PRICED.filter((p) => input.context?.direction !== "receive" || p.slug === "xflow")
-      .map((p) => ({ slug: p.slug, name: nameOf(p.slug), connected: connected.has(p.slug) })),
+    connectable: ACCOUNT_PRICED.filter((p) => {
+      const dir = input.context?.direction;
+      const profile = input.context?.profile;
+      if (p.slug === "xflow") return input.destinationCurrency === "INR" && dir === "receive" && profile !== "personal";
+      if (p.slug === "airwallex") return dir !== "receive" && profile !== "personal";
+      if (p.slug === "dlocal") return dir !== "receive" && profile !== "personal" && DLOCAL_CURRENCIES.has(input.destinationCurrency);
+      return dir !== "receive";
+    }).map((p) => ({ slug: p.slug, name: nameOf(p.slug), connected: connected.has(p.slug) })),
     connectedQuotes: async (req) =>
       Promise.all(
         [...connected].map(async ([slug, credentials]) => {

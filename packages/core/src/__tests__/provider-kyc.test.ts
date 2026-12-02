@@ -127,6 +127,7 @@ const OWN_DOMAINS: Record<string, string[]> = {
   n26: ["n26.com"], monzo: ["monzo.com"], "wave-africa": ["wave.com"],
   "orange-money": ["orangemoney.fr"], "mpesa-global": ["safaricom.co.ke"],
   bkash: ["bkash.com"], gcash: ["gcash.com"], easypaisa: ["easypaisa.com.pk"],
+  zoltmoney: ["zoltmoney.com"], transfez: ["transfez.com"], "aussie-forex": ["aussieforex.com.au"], "pouch-ph": ["pouch.ph"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);

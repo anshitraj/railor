@@ -189,7 +189,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
       "botim", "eand-money", "careem-pay", "stc-bank", "abound", "placid",
       "intermex", "viamericas", "sharemoney", "infinity", "mulya", "salt",
       "karbon", "winvesta", "pingpong", "refrens", "zendt", "airwallex",
-      "nala", "payzoll", "dashx", "interactive-brokers",
+      "nala", "payzoll", "dashx", "interactive-brokers", "zoltmoney",
     ],
     {
       currencies: ["INR"],
@@ -273,6 +273,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
       "paypal", "western-union", "moneygram", "ria", "paysend", "skrill",
       "interactive-brokers", "worldfirst", "lumon", "key-currency", "sokin",
       "nala", "talkremit", "transfermate", "flywire", "kraken", "coinbase",
+      "caxton", "fairfx", "passto", "ifx-payments", "smart-currency-exchange", "currency-transfer", "multipass",
     ],
     {
       currencies: ["GBP"],
@@ -385,7 +386,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
       "commbank", "anz", "wise", "ofx", "revolut", "airwallex", "remitly",
       "instarem", "singx", "orbitremit", "flash-payments", "western-union",
       "moneygram", "xe", "torfx", "currencies-direct", "interactive-brokers",
-      "btc-markets", "independent-reserve", "coinjar",
+      "btc-markets", "independent-reserve", "coinjar", "aussie-forex",
     ],
     {
       currencies: ["AUD"],
@@ -424,7 +425,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
     [
       "wise", "remessa-online", "husky", "techfx", "higlobe", "arq",
       "global66", "bitso", "foxbit", "western-union", "moneygram",
-      "remitly", "payoneer",
+      "remitly", "payoneer", "dlocal",
     ],
     {
       currencies: ["BRL"],
@@ -442,7 +443,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   ...addRegime(
     [
       "bitso", "arq", "global66", "higlobe", "wise", "remitly", "xoom",
-      "western-union", "moneygram", "ria", "intermex", "viamericas", "sharemoney",
+      "western-union", "moneygram", "ria", "intermex", "viamericas", "sharemoney", "dlocal",
     ],
     {
       currencies: ["MXN"],
@@ -460,7 +461,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   ...addRegime(
     [
       "gcash", "bdo-unibank", "bpi-ph", "coins-ph", "wise", "remitly",
-      "western-union", "moneygram", "ria", "world-remit", "xoom", "instarem",
+      "western-union", "moneygram", "ria", "world-remit", "xoom", "instarem", "pouch-ph",
     ],
     {
       currencies: ["PHP"],
@@ -621,7 +622,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   }),
 
   // Indonesia — Bank Indonesia (BI) / OJK
-  ...addRegime(["flip", "wise", "instarem", "indodax", "western-union", "moneygram"], {
+  ...addRegime(["flip", "wise", "instarem", "indodax", "western-union", "moneygram", "transfez"], {
     currencies: ["IDR"],
     countries: ["ID"],
     label: "BI licensed",

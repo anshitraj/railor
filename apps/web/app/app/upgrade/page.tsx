@@ -6,10 +6,11 @@ import { getEntitlement } from "../../../lib/entitlements";
 import { availableMethods } from "../../../lib/billing/config";
 import { billingErrorText } from "../../../lib/billing/errors";
 import { PLAN_PRICES, planName, type PaidPlan } from "../../../lib/plans";
-import { contactEmail } from "../../../lib/security";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { PlanCards } from "../../../components/plans/plan-cards";
 import styles from "../../../components/plans/billing.module.css";
+
+const PAYMENTS_ENABLED = false;
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Plans" };
@@ -30,7 +31,6 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
   const [entitlement, subscription] = await Promise.all([getEntitlement(session.organization.id, db), currentBillingSubscription(db, session.organization.id)]);
   const renewing = subscription?.status === "active" ? subscription : null;
   const canBuy = session.role === "owner" || session.role === "admin";
-  const contact = contactEmail();
   const error = billingErrorText(params.billing_error);
   const done = params.billing && Object.hasOwn(DONE, params.billing) ? DONE[params.billing] : null;
   // A code that was refused comes back so it can be corrected rather than retyped.
@@ -86,14 +86,15 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
     ) : null}
     <PlanCards current={entitlement.plan} action={(tier) => {
       if (tier === "free") return <span className="muted">Always free</span>;
-      if (tier === "enterprise") return contact ? <a href={`mailto:${contact}?subject=${encodeURIComponent("Railor Enterprise")}`}>Contact us</a> : <span className="muted">Write to us from your account email; sales contact is opening soon.</span>;
       if (tier === "founding") return null;
       if (entitlement.plan === "founding") return <span className="muted">Included in your Founding plan</span>;
+      if (!PAYMENTS_ENABLED) return <><button type="button" disabled>Coming soon</button><span className="muted">Payment gateway coming soon</span></>;
+      if (tier === "enterprise") return <span className="muted">Sales contact is opening soon.</span>;
       if (!canBuy) return <span className="muted">Ask a workspace owner or admin to upgrade.</span>;
       return payButtons(tier);
     }} />
     <p className="text-sm text-[var(--color-muted)]">
-      Card and UPI plans renew every month until you cancel. USDC pays for one month at a time; pay again to add another month.
+      Paid plan checkouts are coming soon while payment gateway setup is in progress. Your Free plan stays active with 30 monthly API requests and unlimited price checks.
       {entitlement.validUntil && entitlement.plan !== "free" && !subscription ? <> Your {planName(entitlement.plan)} plan runs until {day(entitlement.validUntil)}.</> : null}
     </p>
   </div>;

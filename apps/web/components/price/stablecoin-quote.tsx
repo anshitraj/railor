@@ -279,10 +279,12 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               const fee = breakdown && charges !== undefined ? feeLevel(charges, "INR", "INR", breakdown.gross) : null;
               const venueBps = entry.venue && cashCurrency ? Math.round(entry.venue.takerRate * 10_000) : null;
               const venueLevel = venueBps === null ? null : venueBps <= 100 ? "low" : venueBps <= 300 ? "moderate" : "high";
+              const routeBps = entry.route?.feeBps ?? null;
+              const routeLevel = routeBps === null ? null : routeBps <= 100 ? "low" : routeBps <= 300 ? "moderate" : "high";
               const rate = breakdown && amount > 0 ? `${inr(breakdown.inBank / amount)}`
                 : entry.venue?.quote && cashCurrency && activeSide === "sell" && amount > 0 ? fiat(entry.venue.quote.payout / amount, cashCurrency)
                 : undefined;
-              const timing = entry.venue?.timing ?? exchange?.payoutTiming ?? (entry.dex ? "On-chain, usually seconds" : entry.route && entry.route.delivers.length <= 48 ? entry.route.delivers : undefined);
+              const timing = entry.venue?.timing ?? exchange?.payoutTiming ?? entry.route?.timing ?? (entry.dex ? "On-chain, usually seconds" : entry.route && entry.route.delivers.length <= 48 ? entry.route.delivers : undefined);
               const buying = Boolean(entry.venue && cashCurrency && activeSide === "buy");
               const productLabel = entry.venue ? entry.venue.method : entry.dex ? "DEX swap" : entry.route ? entry.route.title : entry.quote ? "Exchange sale to INR" : entry.hint;
               const collected = full ? priceCollectedLabel({ observedAt: full.checkedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
@@ -291,7 +293,11 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                 : undefined;
               const source = full ? (full.live?.depth === "book" ? "Live order book" : "Market reference")
                 : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : entry.route ? "Provider published price" : "Quote unavailable";
-              const supportNote = entry.quote ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support") : undefined;
+              const supportNote = entry.quote
+                ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support")
+                : entry.route?.networkSupported === false
+                  ? "Network not supported"
+                  : entry.route?.feeDetail ?? undefined;
               const compliance = complianceFor(entry.slug, { from: asset, to: destination }, liveAlerts);
               return <li key={entry.id}><button type="button" className={comparisonStyles.providerRow} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
                 <span className={comparisonStyles.cardTop}>
@@ -323,6 +329,11 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                         <>
                           <strong data-fee={venueLevel}>{(venueBps / 100).toFixed(2)}%</strong>
                           <span className={comparisonStyles.feeBps} data-fee={venueLevel} title="Trading fee at the venue's entry level">bps = {venueBps}</span>
+                        </>
+                      ) : routeBps !== null && routeLevel ? (
+                        <>
+                          <strong data-fee={routeLevel}>{(routeBps / 100).toFixed(2)}%</strong>
+                          <span className={comparisonStyles.feeBps} data-fee={routeLevel} title="Published flat settlement fee">bps = {routeBps}</span>
                         </>
                       ) : (
                         <strong>{feeSummary ?? "Check fee"}</strong>
@@ -357,7 +368,9 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                     ? <span className={comparisonStyles.feeChip} data-fee={fee.level} title={feeSummary}>{inr(charges)} fee ({feePercent(fee.share)})</span>
                     : venueBps !== null && venueLevel
                       ? <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>{(venueBps / 100).toFixed(2)}% trade fee</span>
-                      : <span className={comparisonStyles.statusChip} data-status="confirm">Confirm at provider</span>}
+                      : entry.route?.networkSupported === false
+                        ? <span className={comparisonStyles.statusChip} data-status="confirm" title={entry.route.caution}>Switch network</span>
+                        : <span className={comparisonStyles.statusChip} data-status="confirm">Confirm at provider</span>}
                 </span>
               </button></li>;
             })}

@@ -8,6 +8,7 @@
 .card[data-current] { border-color: color-mix(in srgb, var(--color-orange) 55%, var(--color-line)); }
 .nameRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .nameRow h2 { color: var(--color-ink); font-size: 16px; font-weight: 700; }
+.badges { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .badge { padding: 2px 8px; border-radius: 999px; background: var(--color-canvas); color: var(--color-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .badge[data-tone="accent"] { background: var(--color-ink); color: var(--color-surface); }
 .price { margin-top: 10px; color: var(--color-ink); font: 700 30px/1.1 var(--font-display, inherit); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
@@ -20,6 +21,14 @@
 .action :is(a, button) { display: inline-flex; min-height: 42px; width: 100%; align-items: center; justify-content: center; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: 14px; font-weight: 650; text-decoration: none; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
 .action :is(a, button):hover { border-color: var(--color-ink); }
 .card[data-popular] .action :is(a, button) { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-surface); }
+.action button:disabled,
+.card[data-popular] .action button:disabled {
+  border: 1px dashed var(--color-line-strong);
+  background: var(--color-canvas);
+  color: var(--color-muted);
+  cursor: not-allowed;
+  opacity: .85;
+}
 .action form { display: grid; }
 .action :global(.muted) { color: var(--color-muted); font-size: 12.5px; line-height: 1.45; text-align: center; }
 .currentNote { color: var(--color-orange-deep); font-size: 13px; font-weight: 650; text-align: center; }

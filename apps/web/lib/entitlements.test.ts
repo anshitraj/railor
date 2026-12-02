@@ -27,10 +27,10 @@ describe("shared production limits", () => {
     const outcomes = await Promise.all(Array.from({ length: 10 }, () => consumeLimit("test", "same-client", 3, 3_600_000)));
     expect(outcomes.filter(Boolean)).toHaveLength(3);
   });
-  it("shares the 500-request allowance across keys and avoids a concurrent overrun", async () => {
+  it("shares the 30-request allowance across keys and avoids a concurrent overrun", async () => {
     const db = await getDb();
     const now = new Date(); const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    await db.insert(rateLimitBuckets).values({ key: `api-month:${org}`, windowStart: month, expiresAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)), count: 499 });
+    await db.insert(rateLimitBuckets).values({ key: `api-month:${org}`, windowStart: month, expiresAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)), count: 29 });
     const results = await Promise.all([consumeApiAllowance(org, "key-a", null), consumeApiAllowance(org, "key-b", null)]);
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(await consumeApiAllowance(other, "other-key", null)).toBe(true);

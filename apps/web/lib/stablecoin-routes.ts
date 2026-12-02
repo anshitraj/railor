@@ -2,8 +2,9 @@
  * Stablecoin routes, built only from first-party sources (re-read 2026-11-18):
  *   tokens    — Circle's USDC and EURC contract lists; Tether's supported protocols
  *   swaps     — Uniswap's documented prefill link; Titan's swap app on Solana
- *   off-ramps — Xflow's stablecoin collections; XEROF's Ethereum-funded INR payouts (read
- *               rendered on 2026-11-18); Tether and Circle issuer redemption. The Indian
+ *   off-ramps — DashX's stablecoin collections (Polygon/Base/Arbitrum/Solana, verified
+ *               2026-12-03); Xflow's stablecoin collections; XEROF's Ethereum-funded INR payouts
+ *               (read rendered on 2026-11-18); Tether and Circle issuer redemption. The Indian
  *               exchanges that sell USDT or USDC for INR are priced separately (india-exchanges.ts).
  *
  * Railor never converts a stablecoin at 1:1 itself. USDT, USDC and EURC each
@@ -189,6 +190,14 @@ export interface RouteCard {
   /** Never a computed INR or EURC amount: either "Price on request" or a published fee. */
   price: string;
   priceNote: string;
+  /** Optional published percentage fee in basis points (e.g. 35 for 0.35%). */
+  feeBps?: number;
+  /** Optional short fee detail shown beside the fee on the card. */
+  feeDetail?: string;
+  /** Optional published delivery/settlement speed. */
+  timing?: string;
+  /** Explicit network-support state when the route is listed across networks. */
+  networkSupported?: boolean;
   /** A caveat for this exact selection, e.g. a network the provider names only generically. */
   caution?: string;
   sourceUrl: string;
@@ -196,6 +205,7 @@ export interface RouteCard {
 }
 
 const XFLOW_NAMED: Network[] = ["solana", "tron", "ethereum", "polygon"];
+const DASHX_NETWORKS: readonly Network[] = ["polygon", "base", "arbitrum", "solana"];
 const SETTLE_NETWORKS: Record<Stablecoin, Network[]> = {
   USDT: ["ethereum", "polygon", "bnb", "solana", "arbitrum", "base"],
   USDC: ["ethereum", "solana", "bnb", "polygon", "arbitrum", "base", "optimism", "avalanche"],
@@ -204,6 +214,10 @@ export const SETTLE_MODELED_FEE = 0.005;
 
 export function hasSettleInrRoute(asset: Stablecoin, network: Network) {
   return Boolean(TOKENS[asset].addresses[network]) && SETTLE_NETWORKS[asset].includes(network);
+}
+
+export function hasDashxInrRoute(asset: Stablecoin, network: Network) {
+  return Boolean(TOKENS[asset].addresses[network]) && DASHX_NETWORKS.includes(network);
 }
 
 function usd(value: number) {
@@ -272,6 +286,34 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
         checkedAt: "2026-11-20",
       });
     }
+    const dashxSupported = hasDashxInrRoute(asset, network);
+    const dashxNativeChains = DASHX_NETWORKS.filter((chain) => TOKENS[asset].addresses[chain]).map((chain) => NETWORKS[chain].label);
+    cards.push({
+      id: "dashx-stablecoins",
+      provider: "DashX",
+      slug: "dashx",
+      title: "Stablecoin collections, settled in INR",
+      delivers: "INR in your Indian bank account",
+      points: [
+        "Accepts USDC and USDT on Polygon, Base, Arbitrum and Solana only. Do not deposit on Ethereum mainnet, Tron or other chains — funds sent on unsupported networks may be irrecoverable.",
+        "Published fee: 0.35% flat on settlement with 0% FX spread (mid-market rate) and no added GST, plus USD 3 for eFIRA at confirmation (USD 4 if requested later).",
+        "Converted to USD outside India through regulated partners; INR settles within 24 hours on business days via an AD Category I bank with bank-issued eFIRA.",
+        "Available to Indian freelancers, individuals, agencies and businesses after KYC; sender wallet network gas is separate.",
+      ],
+      price: "0.35% fee + USD 3 FIRA",
+      priceNote: "DashX publishes a 0.35% flat stablecoin fee (no added GST), 0% FX spread, and USD 3 for eFIRA at confirmation (USD 4 later). Final INR payout depends on the settlement rate and excludes wallet gas and taxes.",
+      feeBps: 35,
+      feeDetail: "+ USD 3 FIRA · 0% FX spread",
+      timing: "Within 24 hours",
+      networkSupported: dashxSupported,
+      ...(dashxSupported
+        ? {}
+        : {
+            caution: `DashX supports Polygon, Base, Arbitrum and Solana only — do not send ${asset} on ${NETWORKS[network].label}, because funds may be irrecoverable. Switch to ${dashxNativeChains.join(", ")} for native ${asset}.`,
+          }),
+      sourceUrl: "https://dashx.xyz/pricing",
+      checkedAt: "2026-12-03",
+    });
     cards.push({
       id: "xflow-stablecoins",
       provider: "Xflow",

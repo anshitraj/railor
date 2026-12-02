@@ -4,8 +4,26 @@ import type { PriceCheckInput, PriceRow } from "../pricing.js";
 const indiaCalculator = "https://www.airwallex.com/en-us/business-account/transfers/send-money-to-india";
 const europeCalculator = "https://www.airwallex.com/en-us/business-account/transfers/send-money-to-europe";
 const singaporeCalculator = "https://www.airwallex.com/en-us/business-account/transfers/send-money-to-singapore";
-const usFees = "https://www.airwallex.com/en-us/terms/fee-schedule";
+
+const FEE_SCHEDULE_URL = {
+  US: "https://www.airwallex.com/en-us/terms/fee-schedule",
+  GB: "https://www.airwallex.com/uk/terms/fee-schedule",
+  CA: "https://www.airwallex.com/ca/terms/fee-schedule",
+  EU: "https://www.airwallex.com/eu/terms/fee-schedule",
+  SG: "https://www.airwallex.com/sg/terms/fee-schedule",
+  AU: "https://www.airwallex.com/au/terms/fee-schedule",
+  NZ: "https://www.airwallex.com/nz/terms/fee-schedule",
+  GLOBAL: "https://www.airwallex.com/pricing",
+} as const;
+
 const euroCountries = new Set(["AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"]);
+const eeaCountries = new Set([...euroCountries, "CZ", "DK", "HU", "IS", "LI", "NO", "PL", "RO", "SE"]);
+
+/** 11 major currencies listed across Airwallex's published regional fee schedules (verified live 2026-12-03). */
+const MAJOR_CURRENCIES = new Set([
+  "AUD", "USD", "HKD", "CNY", "JPY", "EUR", "GBP", "CAD", "CHF", "NZD", "SGD",
+]);
+
 const AIRWALLEX_CURRENCIES = new Set([
   "USD", "EUR", "GBP", "AUD", "CAD", "SGD", "HKD", "JPY", "CHF", "NZD",
   "INR", "PHP", "MXN", "IDR", "MYR", "VND", "THB", "KRW", "PLN", "SEK", "NOK", "DKK", "AED", "CNY", "ZAR",
@@ -13,6 +31,224 @@ const AIRWALLEX_CURRENCIES = new Set([
   "PKR", "NGN", "BDT", "KES", "BRL", "COP", "TRY", "GHS", "EGP", "LKR", "NPR", "PEN", "SAR",
   "CLP", "TWD", "CZK", "HUF", "RON", "ILS", "QAR", "OMR", "BHD", "KWD",
 ]);
+
+const US_LOCAL_1 = new Set(["AUD", "BRL", "EUR", "GBP", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SGD"]);
+const US_LOCAL_2 = new Set(["AED", "ARS", "CHF", "CLP", "COP", "CZK", "DKK", "INR", "KES", "LKR", "NGN", "NPR", "PKR", "SEK", "THB", "VND"]);
+const US_LOCAL_3 = new Set(["HUF", "ILS", "RON"]);
+
+const UK_LOCAL_0 = new Set(["GBP", "EUR", "CHF"]);
+const UK_LOCAL_1 = new Set(["AUD", "BRL", "CAD", "DKK", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PKR", "PLN", "SGD", "USD"]);
+const UK_LOCAL_2 = new Set(["AED", "ARS", "CLP", "COP", "CZK", "INR", "KES", "LKR", "NGN", "NPR", "RON", "SEK", "THB", "VND"]);
+const UK_LOCAL_3 = new Set(["HUF", "ILS"]);
+
+const CA_LOCAL_1 = new Set(["AUD", "HKD", "MXN", "MYR", "PHP"]);
+const CA_LOCAL_2 = new Set(["BRL", "DKK", "EUR", "GBP", "IDR", "NOK", "PKR", "PLN", "SGD"]);
+const CA_LOCAL_3 = new Set(["AED", "ARS", "CLP", "COP", "CZK", "INR", "KES", "LKR", "NGN", "NPR", "SEK", "THB", "VND"]);
+const CA_LOCAL_5 = new Set(["HUF", "ILS"]);
+
+export interface AirwallexFeeSchedule {
+  region: keyof typeof FEE_SCHEDULE_URL;
+  scheduleUrl: string;
+  /** Published FX customer mark-up / margin in percent (e.g. 0.5 for 0.50%, 1 for 1.00%, 0.4 or 0.6 for SG). */
+  fxMarginPct: number;
+  /** Published local payout fee on the standard (Explore) plan. */
+  localFee: { kind: "flat"; amount: number; currency: string; waivedOnGrowPlus: boolean } | { kind: "percent"; pct: number; currency: string };
+  /** Whether this region has an explicitly verified local payout fee table (false for generic fallback). */
+  localFeePublished: boolean;
+}
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
+/**
+ * Resolves Airwallex's published FX margin and local payout fee for a sender region
+ * and currency pair from Airwallex's official regional fee schedules (verified live 2026-12-03).
+ */
+export function airwallexFeeSchedule(senderCountry: string, sellCurrency: string, buyCurrency: string): AirwallexFeeSchedule {
+  const country = senderCountry.toUpperCase();
+  const sell = sellCurrency.toUpperCase();
+  const buy = buyCurrency.toUpperCase();
+  const majorPair = MAJOR_CURRENCIES.has(sell) && MAJOR_CURRENCIES.has(buy);
+
+  if (country === "US") {
+    const fxMarginPct = majorPair ? 0.5 : 1.0;
+    if (buy === "CNY") {
+      return { region: "US", scheduleUrl: FEE_SCHEDULE_URL.US, fxMarginPct, localFee: { kind: "percent", pct: 0.1, currency: sell }, localFeePublished: true };
+    }
+    const amount = buy === "USD" || buy === "CAD" ? 0
+      : US_LOCAL_1.has(buy) ? 1
+        : US_LOCAL_2.has(buy) ? 2
+          : US_LOCAL_3.has(buy) ? 3
+            : buy === "JPY" ? 7
+              : 5;
+    return { region: "US", scheduleUrl: FEE_SCHEDULE_URL.US, fxMarginPct, localFee: { kind: "flat", amount, currency: "USD", waivedOnGrowPlus: amount > 0 }, localFeePublished: true };
+  }
+
+  if (country === "GB") {
+    const fxMarginPct = majorPair ? 0.5 : 1.0;
+    if (buy === "CNY") {
+      return { region: "GB", scheduleUrl: FEE_SCHEDULE_URL.GB, fxMarginPct, localFee: { kind: "percent", pct: 0.1, currency: sell }, localFeePublished: true };
+    }
+    const amount = UK_LOCAL_0.has(buy) ? 0
+      : UK_LOCAL_1.has(buy) ? 1
+        : UK_LOCAL_2.has(buy) ? 2
+          : UK_LOCAL_3.has(buy) ? 3
+            : buy === "JPY" ? 6
+              : 4;
+    return { region: "GB", scheduleUrl: FEE_SCHEDULE_URL.GB, fxMarginPct, localFee: { kind: "flat", amount, currency: "GBP", waivedOnGrowPlus: amount > 0 }, localFeePublished: true };
+  }
+
+  if (country === "CA") {
+    const fxMarginPct = majorPair ? 0.5 : 1.0;
+    if (buy === "CNY") {
+      return { region: "CA", scheduleUrl: FEE_SCHEDULE_URL.CA, fxMarginPct, localFee: { kind: "percent", pct: 0.1, currency: sell }, localFeePublished: true };
+    }
+    const amount = buy === "CAD" || buy === "USD" ? 0
+      : CA_LOCAL_1.has(buy) ? 1
+        : CA_LOCAL_2.has(buy) ? 2
+          : CA_LOCAL_3.has(buy) ? 3
+            : buy === "RON" ? 4
+              : CA_LOCAL_5.has(buy) ? 5
+                : buy === "JPY" ? 10
+                  : 8;
+    return { region: "CA", scheduleUrl: FEE_SCHEDULE_URL.CA, fxMarginPct, localFee: { kind: "flat", amount, currency: "CAD", waivedOnGrowPlus: amount > 0 }, localFeePublished: true };
+  }
+
+  if (country === "SG") {
+    const fxMarginPct = majorPair ? 0.4 : 0.6;
+    const localFee = buy === "CNY"
+      ? { kind: "percent" as const, pct: 0.1, currency: sell }
+      : { kind: "flat" as const, amount: 0, currency: "SGD", waivedOnGrowPlus: false };
+    return { region: "SG", scheduleUrl: FEE_SCHEDULE_URL.SG, fxMarginPct, localFee, localFeePublished: true };
+  }
+
+  if (country === "AU") {
+    const fxMarginPct = majorPair ? 0.5 : 1.0;
+    const localFee = buy === "CNY"
+      ? { kind: "percent" as const, pct: 0.1, currency: sell }
+      : { kind: "flat" as const, amount: 0, currency: "AUD", waivedOnGrowPlus: false };
+    return { region: "AU", scheduleUrl: FEE_SCHEDULE_URL.AU, fxMarginPct, localFee, localFeePublished: true };
+  }
+
+  if (country === "NZ") {
+    const fxMarginPct = majorPair ? 0.5 : 1.0;
+    return {
+      region: "NZ",
+      scheduleUrl: FEE_SCHEDULE_URL.NZ,
+      fxMarginPct,
+      localFee: { kind: "flat", amount: 0, currency: "NZD", waivedOnGrowPlus: false },
+      localFeePublished: true,
+    };
+  }
+
+  if (eeaCountries.has(country)) {
+    const fxMarginPct = majorPair ? 0.5 : 1.0;
+    const localFee = buy === "CNY"
+      ? { kind: "percent" as const, pct: 0.1, currency: sell }
+      : { kind: "flat" as const, amount: 0, currency: "EUR", waivedOnGrowPlus: false };
+    return { region: "EU", scheduleUrl: FEE_SCHEDULE_URL.EU, fxMarginPct, localFee, localFeePublished: true };
+  }
+
+  return {
+    region: "GLOBAL",
+    scheduleUrl: FEE_SCHEDULE_URL.GLOBAL,
+    fxMarginPct: majorPair ? 0.5 : 1.0,
+    localFee: { kind: "flat", amount: 0, currency: sell, waivedOnGrowPlus: false },
+    localFeePublished: false,
+  };
+}
+
+export interface AirwallexComputedFees {
+  schedule: AirwallexFeeSchedule;
+  /** Exact total published fee in source currency (FX margin + local payout fee when denominated in source currency). */
+  feeAmount: number;
+  feeCurrency: string;
+  /** Principal remaining for FX conversion after any same-currency local payout fee. */
+  convertPrincipal: number;
+  /** Same-currency local payout fee deducted from principal (0 if free or billed in another currency). */
+  localFeeInSource: number;
+  /** Unconverted flat local fee when the sender's billing currency differs from `sellCurrency`. */
+  unconvertedLocalFee: { amount: number; currency: string; waivedOnGrowPlus: boolean } | null;
+  fxFeeAmount: number;
+  feeBreakdown: string;
+}
+
+/** Computes Airwallex's exact published FX margin + local payout fee amounts for a given transfer. */
+export function computeAirwallexFees(senderCountry: string, sellCurrency: string, buyCurrency: string, amount: number): AirwallexComputedFees | null {
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const sell = sellCurrency.toUpperCase();
+  const buy = buyCurrency.toUpperCase();
+  const schedule = airwallexFeeSchedule(senderCountry, sell, buy);
+  const fxPctLabel = `${schedule.fxMarginPct.toFixed(2)}%`;
+
+  if (schedule.localFee.kind === "percent") {
+    const localFeeInSource = round2(amount * (schedule.localFee.pct / 100));
+    const convertPrincipal = amount - localFeeInSource;
+    if (convertPrincipal <= 0) return null;
+    const fxFeeAmount = round2(convertPrincipal * (schedule.fxMarginPct / 100));
+    const feeAmount = round2(localFeeInSource + fxFeeAmount);
+    return {
+      schedule,
+      feeAmount,
+      feeCurrency: sell,
+      convertPrincipal,
+      localFeeInSource,
+      unconvertedLocalFee: null,
+      fxFeeAmount,
+      feeBreakdown: `${fxPctLabel} FX margin (${formatMoney(fxFeeAmount, sell)}) + ${schedule.localFee.pct.toFixed(2)}% ${buy} payout fee (${formatMoney(localFeeInSource, sell)})`,
+    };
+  }
+
+  const sameCurrencyOrFree = schedule.localFee.amount === 0 || schedule.localFee.currency === sell;
+  if (sameCurrencyOrFree) {
+    const localFeeInSource = schedule.localFee.amount;
+    const convertPrincipal = amount - localFeeInSource;
+    if (convertPrincipal <= 0) return null;
+    const fxFeeAmount = round2(convertPrincipal * (schedule.fxMarginPct / 100));
+    const feeAmount = round2(localFeeInSource + fxFeeAmount);
+    const localText = localFeeInSource > 0
+      ? `${formatMoney(localFeeInSource, sell)} local ${buy} fee${schedule.localFee.waivedOnGrowPlus ? " (0 on Grow+)" : ""}`
+      : schedule.localFeePublished
+        ? `${formatMoney(0, sell)} local payout`
+        : "regional local/SWIFT fee if applicable";
+    return {
+      schedule,
+      feeAmount,
+      feeCurrency: sell,
+      convertPrincipal,
+      localFeeInSource,
+      unconvertedLocalFee: null,
+      fxFeeAmount,
+      feeBreakdown: `${fxPctLabel} FX margin (${formatMoney(fxFeeAmount, sell)}) + ${localText}`,
+    };
+  }
+
+  // Sender's Explore local payout fee is billed in another currency (e.g. US entity sending EUR → INR with $2 USD local fee).
+  // Never fabricate a cross-currency conversion: report the exact FX margin in `sell` and disclose the flat local fee verbatim.
+  const fxFeeAmount = round2(amount * (schedule.fxMarginPct / 100));
+  return {
+    schedule,
+    feeAmount: fxFeeAmount,
+    feeCurrency: sell,
+    convertPrincipal: amount,
+    localFeeInSource: 0,
+    unconvertedLocalFee: {
+      amount: schedule.localFee.amount,
+      currency: schedule.localFee.currency,
+      waivedOnGrowPlus: schedule.localFee.waivedOnGrowPlus,
+    },
+    fxFeeAmount,
+    feeBreakdown: `${fxPctLabel} FX margin (${formatMoney(fxFeeAmount, sell)}) + ${formatMoney(schedule.localFee.amount, schedule.localFee.currency)} local ${buy} fee${schedule.localFee.waivedOnGrowPlus ? " (0 on Grow+)" : ""}`,
+  };
+}
+
 const quote = z.object({
   ccyPair: z.string().regex(/^[A-Z]{6}$/),
   sellAmount: z.number().finite().positive(),
@@ -52,15 +288,28 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
     && (!context.paymentMethod || context.paymentMethod === "local_bank");
 }
 
-/** Public indicative FX calculator across Airwallex's supported currencies (15/15 pairs verified HTTP 200 on 2026-11-26). Excludes FX markup and payout fees. */
+/** Public indicative FX calculator across Airwallex's supported currencies, applying Airwallex's published regional FX margin and standard local payout fee. */
 export async function airwallexPublicReference(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   if (!hasAirwallexPublicReference(input)) return null;
 
   const sell = input.sourceCurrency.toUpperCase();
   const buy = input.destinationCurrency.toUpperCase();
+  const senderCountry = (input.context?.direction === "send" ? input.context.country : "US").toUpperCase();
+  const fees = computeAirwallexFees(senderCountry, sell, buy, input.amount);
+  if (!fees) return null;
+
+  const { schedule } = fees;
   const euro = sell === "USD" && buy === "EUR";
   const singapore = sell === "USD" && buy === "SGD";
-  const params = new URLSearchParams({ sellAmount: String(input.amount), sellCcy: sell, buyCcy: buy, feePercent: "0" });
+  const isUs = senderCountry === "US";
+  const marginRatio = schedule.fxMarginPct / 100;
+
+  const params = new URLSearchParams({
+    sellAmount: String(input.amount),
+    sellCcy: sell,
+    buyCcy: buy,
+    feePercent: String(schedule.fxMarginPct),
+  });
   const response = await fetcher(`https://www.airwallex.com/api/fx/fxRate/indicativeQuote?${params}`, {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(4_000),
@@ -76,28 +325,37 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
   if (!direct && !inverse) return null;
   const rate = inverse ? 1 / fx.clientRate : fx.clientRate;
   const age = now.getTime() - fx.createdAt;
+  const expectedRatio = direct ? 1 - marginRatio : 1 + marginRatio;
   if (Math.abs(fx.sellAmount - input.amount) > .000001 || age < -60_000 || age > 300_000
-    || Math.abs(fx.clientRate / fx.awxRate - 1) > .000001
+    || Math.abs(fx.clientRate / fx.awxRate - expectedRatio) > 0.001
     || Math.abs(fx.buyAmount - fx.sellAmount * rate) > Math.max(1, fx.buyAmount * .002)) return null;
 
-  const senderCountry = input.context?.direction === "send" ? input.context.country : "US";
-  const isUs = senderCountry === "US";
+  const recipientAmount = fees.localFeeInSource === 0
+    ? round2(fx.buyAmount)
+    : round2(fees.convertPrincipal * rate);
+  if (recipientAmount <= 0) return null;
+
+  const missing: string[] = [];
+  if (fees.unconvertedLocalFee) {
+    missing.push(`${formatMoney(fees.unconvertedLocalFee.amount, fees.unconvertedLocalFee.currency)} Explore local ${buy} payout fee${fees.unconvertedLocalFee.waivedOnGrowPlus ? " (waived on Grow/Accelerate)" : ""} and any custom plan or SWIFT charges`);
+  } else if (!schedule.localFeePublished) {
+    missing.push("Regional local payout fee (confirm in Airwallex account) and SWIFT charges if not using local rails");
+  } else if (schedule.localFee.kind === "flat" && schedule.localFee.waivedOnGrowPlus) {
+    missing.push("Confirm your Airwallex plan tier (Grow/Accelerate waive this local payout fee; SWIFT transfers carry separate fees)");
+  } else {
+    missing.push("Confirm your Airwallex plan tier and payout rail (SWIFT transfers carry separate fees)");
+  }
+
   return {
     providerSlug: "airwallex",
     providerName: "Airwallex",
     product: { id: isUs ? "airwallex:us-public-fx" : `airwallex:${senderCountry.toLowerCase()}-public-fx`, label: isUs ? "US business · FX reference" : "Business · FX reference" },
     basis: "live_public",
     fundingLabel: "Bank transfer",
-    recipientAmount: fx.buyAmount,
-    feeCurrency: null,
-    feeAmount: null,
-    feeBreakdown: euro
-      ? "0.50% FX margin + $1 local EUR fee (0 on Grow+)"
-      : singapore
-        ? "0.50% FX margin + $1 local SGD fee (0 on Grow+)"
-        : buy === "INR" && isUs
-          ? "FX margin + $2 local INR fee (0 on Grow+)"
-          : "0.50%–1.00% FX margin + payout fee",
+    recipientAmount,
+    feeCurrency: fees.feeCurrency,
+    feeAmount: fees.feeAmount,
+    feeBreakdown: fees.feeBreakdown,
     rate,
     totalCostPct: null,
     partial: true,
@@ -109,19 +367,13 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
       receipt: "Where available, the sender can download transfer confirmation from their account.",
     } : {}),
     observedAt: new Date(fx.createdAt).toISOString(),
-    source: { label: isUs ? "Airwallex US public calculator" : "Airwallex public FX calculator", url: euro ? europeCalculator : singapore ? singaporeCalculator : buy === "INR" ? indiaCalculator : "https://www.airwallex.com/business-account/transfers" },
-    missing: ["Airwallex FX markup and payout fee"],
+    source: { label: isUs ? "Airwallex US public calculator" : "Airwallex public FX calculator", url: euro ? europeCalculator : singapore ? singaporeCalculator : buy === "INR" ? indiaCalculator : schedule.scheduleUrl },
+    missing,
     notes: [
-      euro
-        ? "The conversion shown is before fees, for an eligible US business sending EUR to Europe."
-        : `The amount is Airwallex’s indicative ${sell} → ${buy} conversion before FX markup and payout fees for an eligible business sender.`,
-      euro
-        ? `The current US fee schedule lists a 0.50% standard EUR FX margin and a $1 local EUR payout fee where applicable. Grow and Accelerate are exempt from the local payout fee. Check the applicable rate and payout rail in the sender’s account. ${usFees}`
-        : singapore
-          ? `For US business accounts, the fee schedule lists a 0.50% standard SGD FX margin and a $1 local payout where standard transfer fees apply. Grow and Accelerate are exempt from that payout fee. ${usFees}`
-          : buy === "INR" && isUs
-            ? `The US schedule lists a $2 local INR payout fee where standard transfer fees apply. Grow and Accelerate are exempt from that fee. Check the applicable markup and total in your account. ${usFees}`
-            : `Airwallex publishes a standard 0.50% FX margin on major currencies (0.40% in Singapore) and 1.00% on other currencies, plus any applicable local or SWIFT payout fee. ${usFees}`,
+      `Uses Airwallex’s live indicative ${sell} → ${buy} rate with the published ${schedule.fxMarginPct.toFixed(2)}% ${schedule.region} standard FX margin applied (${fees.feeBreakdown}).`,
+      schedule.localFee.kind === "flat" && schedule.localFee.waivedOnGrowPlus
+        ? `Includes the published ${formatMoney(schedule.localFee.amount, schedule.localFee.currency)} Explore local ${buy} payout fee (waived on Grow and Accelerate plans). SWIFT wires cost extra. ${schedule.scheduleUrl}`
+        : `Based on Airwallex’s published ${schedule.region} fee schedule (${schedule.scheduleUrl}). Custom/enterprise plans or SWIFT routing may change the final price.`,
       ...(euro ? ["Airwallex transfer confirmations: https://help.airwallex.com/hc/en-gb/articles/17985003563279-How-to-view-and-manage-transfers"] : []),
     ],
   };

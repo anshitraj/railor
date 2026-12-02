@@ -46,7 +46,10 @@ export function PlanCards({ current, action }: { current?: Plan; action: (tier: 
               <header>
                 <div className={styles.nameRow}>
                   <h2>{tier.name}</h2>
-                  {active ? <span className={styles.badge}>Your plan</span> : tier.popular ? <span className={styles.badge} data-tone="accent">Most popular</span> : null}
+                  <div className={styles.badges}>
+                    {active ? <span className={styles.badge}>Your plan</span> : tier.popular ? <span className={styles.badge} data-tone="accent">Most popular</span> : null}
+                    {tier.id !== "free" && !active ? <span className={styles.soon}>Coming soon</span> : null}
+                  </div>
                 </div>
                 <p className={styles.price}>{tier.price}{tier.per ? <small>{tier.per}</small> : null}</p>
                 <p className={styles.who}>{tier.who}</p>
@@ -63,7 +66,7 @@ export function PlanCards({ current, action }: { current?: Plan; action: (tier: 
         <Gauge size={18} aria-hidden />
         <div>
           <h2 id="usage-title">Pay per usage <span className={styles.soon}>Coming soon</span></h2>
-          <p>Top up your Railor wallet and pay only for the API calls, MCP tool calls and alert checks you use, with no monthly plan. Your $5 signup credit will count toward it. Until then, every request is covered by your plan’s monthly allowance.</p>
+          <p>Top up your Railor wallet and pay only for the API calls, MCP tool calls and alert checks you use, with no monthly plan. Your $10 signup credit will count toward it. Until then, every request is covered by your plan’s monthly allowance.</p>
         </div>
       </section>
       <p className={styles.fine}>Prices in US dollars, before any local tax. Railor gives research and comparisons; your money always stays with the provider you choose. <Link href="/legal/terms">Terms</Link></p>

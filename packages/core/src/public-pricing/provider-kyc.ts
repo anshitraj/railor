@@ -4024,6 +4024,18 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   easypaisa: [
     { for: "account_holder", profiles: PERSON, countries: ["PK"], scope: "easypaisa Digital Bank wallet.", documents: ["Pakistani CNIC with NADRA biometric verification and registered Pakistani SIM."], documentsUrl: "https://easypaisa.com.pk", approvalTime: null },
   ],
+  zoltmoney: [
+    { for: "sender", profiles: PERSON, countries: ["US", "GB", "DE", "FR", "IE", "NL"], scope: "ZoltMoney personal international transfers.", documents: ["Government-issued photo ID (passport, driver’s licence or residence card) and bank/debit verification."], documentsUrl: "https://zoltmoney.com/", approvalTime: null },
+  ],
+  transfez: [
+    { for: "sender", profiles: PERSON, countries: ["ID"], scope: "Transfez Indonesia outbound transfers.", documents: ["Indonesian e-KTP (or KITAS/passport) with in-app biometric liveness selfie."], documentsUrl: "https://transfez.com/", approvalTime: { label: "Minutes", detail: "Automated e-KTP and face verification inside the Transfez app completes in minutes.", url: "https://transfez.com/" } },
+  ],
+  "aussie-forex": [
+    { for: "sender", profiles: ANYONE, countries: ["AU"], scope: "Aussie Forex & Finance Australia.", documents: ["Australian driver’s licence, passport or Medicare ID (and ABN/company extract for business clients) per AUSTRAC rules."], documentsUrl: "https://aussieforex.com.au/", approvalTime: null },
+  ],
+  "pouch-ph": [
+    { for: "account_holder", profiles: PERSON, countries: ["PH"], scope: "Pouch Philippines wallet & cross-border transfers.", documents: ["Philippine government ID (PhilSys ID, passport, driver’s licence or UMID) plus in-app selfie verification."], documentsUrl: "https://pouch.ph/", approvalTime: null },
+  ],
 };
 
 const ALIASES: Record<string, string> = {

@@ -1,7 +1,10 @@
 import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { isUnquotedFxSpread } from "../fee-level";
 import { benchmarkPayoutDifference } from "../price-cost";
 import { pricingSourceLabel, providerIdentity } from "../price-display";
+import { isPartialPublishedReference } from "../price-sort";
 import { priceView } from "../price-view";
+import { providerFacts } from "../provider-facts";
 import { goHref } from "../provider-go";
 
 /**
@@ -63,6 +66,8 @@ export interface ComparisonColumn {
   payment: string | null;
   /** Where the price comes from. */
   source: string;
+  /** Partial published reference whose FX spread is quoted separately by the provider. */
+  partial: boolean;
   /** A dated consumer estimate rather than a current price. */
   estimate: boolean;
   href: string | null;
@@ -78,8 +83,16 @@ export function comparisonColumns(result: PriceCheckResult | null, now: number, 
   const { quotes, estimates } = priceView(result, now);
   const priced = [...quotes, ...estimates].filter((row) => row.recipientAmount !== null);
   const byAmount = (a: PriceRow, b: PriceRow) => b.recipientAmount! - a.recipientAmount!;
-  // Current prices by what arrives, then dated estimates, one per provider.
-  const ordered = [...priced.filter((row) => row.basis !== "market_estimate").sort(byAmount), ...priced.filter((row) => row.basis === "market_estimate").sort(byAmount)];
+  // Live and complete prices first, then partial published references, then dated estimates.
+  const complete = priced.filter((row) => row.basis !== "market_estimate" && !isPartialPublishedReference(row)).sort(byAmount);
+  const partialPublished = priced.filter((row) => isPartialPublishedReference(row)).sort((a, b) => {
+    const aUnquoted = isUnquotedFxSpread(a) ? 1 : 0;
+    const bUnquoted = isUnquotedFxSpread(b) ? 1 : 0;
+    if (aUnquoted !== bUnquoted) return aUnquoted - bUnquoted;
+    return byAmount(a, b);
+  });
+  const dated = priced.filter((row) => row.basis === "market_estimate").sort(byAmount);
+  const ordered = [...complete, ...partialPublished, ...dated];
   const seen = new Set<string>();
   const columns: ComparisonColumn[] = [];
   for (const row of ordered) {
@@ -89,17 +102,29 @@ export function comparisonColumns(result: PriceCheckResult | null, now: number, 
     // How far what arrives sits from the mid-market amount: the fee and the rate together, even when a provider's own fee is unknown.
     const reference = result?.reference?.rate ?? null;
     const gap = reference ? benchmarkPayoutDifference(row.recipientAmount, amount, reference, to) : null;
+    const partialRef = isPartialPublishedReference(row);
+    const unquotedFx = isUnquotedFxSpread(row);
+    const markup = unquotedFx
+      ? "Quoted by provider"
+      : partialRef
+        ? gap?.kind === "cost" && gap.bps > 0
+          ? `Fee ${(Math.abs(gap.bps) / 100).toFixed(2)}% + FX spread`
+          : "Quoted by provider"
+        : gap?.kind === "cost"
+          ? `${gap.bps < 0 ? "−" : ""}${(Math.abs(gap.bps) / 100).toFixed(2)}%`
+          : null;
     columns.push({
       slug,
       name: row.providerName.split(" · ")[0]!,
       ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
-      receives: currencyText(row.recipientAmount!, to),
-      fee: row.feeAmount === null ? "Check fee" : currencyText(row.feeAmount, row.feeCurrency ?? from),
-      rate: row.rate === null ? null : row.rate.toLocaleString("en-US", { maximumSignificantDigits: 6 }),
-      markup: gap?.kind === "cost" ? `${gap.bps < 0 ? "−" : ""}${(Math.abs(gap.bps) / 100).toFixed(2)}%` : null,
-      delivery: row.delivery,
+      receives: partialRef ? `${currencyText(row.recipientAmount!, to)} (ref.)` : currencyText(row.recipientAmount!, to),
+      fee: row.feeAmount === null ? "Check fee" : partialRef ? `${currencyText(row.feeAmount, row.feeCurrency ?? from)} + FX spread` : currencyText(row.feeAmount, row.feeCurrency ?? from),
+      rate: row.rate === null ? null : partialRef ? `${row.rate.toLocaleString("en-US", { maximumSignificantDigits: 6 })} (ref.)` : row.rate.toLocaleString("en-US", { maximumSignificantDigits: 6 }),
+      markup,
+      delivery: row.delivery ?? providerFacts(slug, { from, to })?.delivery?.label ?? null,
       payment: fundingText(row),
       source: row.basis === "market_estimate" ? "Dated estimate" : pricingSourceLabel(row),
+      partial: partialRef,
       estimate: row.basis === "market_estimate",
       href: goHref(slug, { from, to, amount }),
     });

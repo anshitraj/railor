@@ -192,6 +192,7 @@
 .compareTable tbody td { border-left: 1px solid var(--color-line); color: var(--color-ink); font-size: 14.5px; font-weight: 700; }
 .compareTable tbody tr:last-child > * { border-bottom: 0; }
 .sourceTag { display: inline-block; padding: 2px 9px; border-radius: 999px; background: var(--color-ok-bg); color: var(--color-ok); font-size: 11.5px; font-weight: 700; }
+.sourceTag[data-partial] { background: #fff5e0; color: #844e06; }
 .sourceTag[data-estimate] { background: var(--color-canvas); color: var(--color-muted); }
 .visit { display: block; min-height: 44px; padding: 11px 14px; border-radius: 12px; background: var(--color-orange); color: #fff !important; font-size: 14px; font-weight: 750; letter-spacing: .04em; line-height: 22px; text-align: center; text-decoration: none !important; text-transform: uppercase; }
 .visit:hover { background: var(--color-orange-deep); }
