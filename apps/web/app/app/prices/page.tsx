@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
+import { detectRequestCountry } from "../../../lib/ip-country";
 import { loadPricePage, productionConnectedSlugs } from "../../../lib/pricing";
 import { FxTicker } from "../../../components/app/fx-ticker";
 import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
@@ -19,7 +20,8 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
   const session = await getSession();
   if (!session?.organization) redirect("/login");
   const org = session.organization;
-  const params = await searchParams;
+  const [params, detectedCountry] = await Promise.all([searchParams, detectRequestCountry()]);
+  const effectiveCountry = org.entityCountry ?? detectedCountry;
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
@@ -33,7 +35,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
       </div>
     );
   }
-  const [page, connected, savedPairs, entitlement] = await Promise.all([loadPricePage(params, org.id, org.entityCountry, onboardingPriceProfile(org.building)), productionConnectedSlugs(org.id), listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), getEntitlement(org.id).catch(() => null)]);
+  const [page, connected, savedPairs, entitlement] = await Promise.all([loadPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building)), productionConnectedSlugs(org.id), listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), getEntitlement(org.id).catch(() => null)]);
   const initialProvider = savedProviderSlug(params.provider);
 
   return (
@@ -57,7 +59,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
           alertPlan={entitlement?.plan}
           initialProvider={initialProvider}
           connected={connected}
-          entityCountry={org.entityCountry ?? null}
+          entityCountry={effectiveCountry}
         />
       <PriceHelpLinks mode="app" />
     </div>

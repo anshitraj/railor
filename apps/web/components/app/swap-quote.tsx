@@ -106,6 +106,17 @@ const SENDER_COUNTRIES: Array<{ code: string; name: string }> = [
   { code: "AR", name: "Argentina" },
 ];
 
+function senderCountryName(code: string): string {
+  const upper = code.trim().toUpperCase();
+  const known = SENDER_COUNTRIES.find((item) => item.code === upper)?.name;
+  if (known) return known;
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(upper) ?? upper;
+  } catch {
+    return upper;
+  }
+}
+
 const BASIS: Record<PriceBasis, { label: string; cls: string; hint: string }> = {
   exact: { label: "Your account", cls: "bg-[var(--color-ok-bg)] text-[var(--color-ok)]", hint: "A live quote from your connected account; check whether fees and total debit are complete." },
   live_public: { label: "Public reference", cls: "bg-[#e8f1ff] text-[#1b4a85]", hint: "A public API observation, not your business's executable quote. Your account's price can differ." },
@@ -409,21 +420,14 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
           </div>
           {context.direction === "send" ? (
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
-              <label htmlFor="swap-sender-country" className="text-[12px] font-medium text-[var(--color-muted)]">Sending from</label>
-              <select
-                id="swap-sender-country"
-                aria-label="Sender country"
-                value={context.country}
-                onChange={(event) => setContext((c) => ({ ...c, country: event.target.value }))}
-                className="rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 py-1 text-[12px] font-semibold text-[var(--color-ink)] outline-none transition hover:border-[var(--color-line-strong)] focus:border-[var(--color-ink)]"
+              <span className="text-[12px] font-medium text-[var(--color-muted)]">Sending from</span>
+              <span
+                aria-label={`Sending from ${senderCountryName(context.country)}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-2.5 py-1 text-[12px] font-semibold text-[var(--color-ink)]"
               >
-                {!SENDER_COUNTRIES.some((item) => item.code === context.country) ? (
-                  <option value={context.country}>{context.country}</option>
-                ) : null}
-                {SENDER_COUNTRIES.map((item) => (
-                  <option key={item.code} value={item.code}>{item.name}</option>
-                ))}
-              </select>
+                <Flag code={context.country} size={16} round />
+                <span>{senderCountryName(context.country)}</span>
+              </span>
             </div>
           ) : null}
           {context.direction === "receive" ? (

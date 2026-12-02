@@ -23,6 +23,7 @@ import { siteStats } from "../lib/site-stats";
 import { GuidesSection } from "../components/marketing/guides/home-guides";
 import { loadGuideDestinations } from "../lib/guides/load";
 import { QuickQuote, QuickQuoteSkeleton } from "../components/price/quick-quote";
+import { detectRequestCountry } from "../lib/ip-country";
 import { loadPricePage } from "../lib/pricing";
 import { getSession } from "../lib/auth";
 import { JsonLd } from "../components/seo/json-ld";
@@ -38,7 +39,8 @@ const PROFILES = new Set(["personal", "freelancer", "business"]);
 /** The calculator streams in on its own, so the page never waits on a provider's quote. */
 async function HeroQuote({ params }: { params: Record<string, string | undefined> }) {
   const profile = PROFILES.has(params.profile ?? "") ? (params.profile as "personal" | "freelancer" | "business") : "personal";
-  const page = await loadPricePage({ from: params.from, to: params.to, amount: params.amount ?? "1000" }, null, null, profile);
+  const detectedCountry = await detectRequestCountry();
+  const page = await loadPricePage({ from: params.from, to: params.to, amount: params.amount ?? "1000" }, null, detectedCountry, profile);
   // The hero calculator never reads market coverage or the historical survey, which together were about
   // half a megabyte of the page. They load on /prices, where they are used.
   const { marketCoverage: _coverage, historicalPricing: _history, ...result } = page.result ?? {};

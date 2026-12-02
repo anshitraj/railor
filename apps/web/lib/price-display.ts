@@ -91,6 +91,94 @@ export function approxDelivery(text: string): string {
   return /^(≈|~|approx|instant|same)/i.test(clean) ? clean : `≈ ${clean}`;
 }
 
+/**
+ * Condenses broad delivery ranges ("Minutes (Express) to 3–5 days", "Seconds to minutes",
+ * "Immediate to 2 days") into one crisp approximate duration ("~15 min (approx)",
+ * "~2 min (approx)", "~2 hrs (approx)") so mobile comparison cards stay on a single line.
+ * Callers preserve the verbatim source string in `title` and the Delivery tab.
+ */
+export function shortApproxDelivery(text: string): string {
+  const raw = text.replace(/\b(business|working|banking)\s+/gi, "").replace(/\s{2,}/g, " ").trim();
+  if (!raw) return "";
+  if (/\(approx\)/i.test(raw)) return raw;
+
+  // Already a live specific ETA from a provider quote (e.g. "by Monday", "in 4 hours", "in seconds").
+  if (/^by\s+/i.test(raw)) return `${raw} (approx)`;
+  const inMatch = raw.match(/^in\s+(\d+)\s*(sec(?:ond)?s?|min(?:ute)?s?|h(?:ou)?rs?|days?)\b/i);
+  if (inMatch) {
+    const n = Number(inMatch[1]);
+    const u = inMatch[2]!.toLowerCase();
+    const unit = u.startsWith("sec") ? "sec" : u.startsWith("min") ? "min" : u.startsWith("h") ? (n === 1 ? "hr" : "hrs") : (n === 1 ? "day" : "days");
+    return `~${n} ${unit} (approx)`;
+  }
+  if (/^in\s+seconds\b/i.test(raw)) return "~1 min (approx)";
+
+  // Express + multi-day economy ranges (e.g. "Minutes (Express) to 3–5 days").
+  if (/minutes?\s*\(express\)/i.test(raw)) return "~15 min (approx)";
+
+  // Sub-minute / seconds-to-minutes / pure instant rails.
+  const secSingle = raw.match(/(?:under|within|~|≈)?\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*sec(?:ond)?s?\b/i);
+  if (secSingle && !/day|hour|hr/i.test(raw)) {
+    const a = Number(secSingle[1]);
+    const b = secSingle[2] ? Number(secSingle[2]) : a;
+    return `~${Math.round((a + b) / 2)} sec (approx)`;
+  }
+  if (/seconds?\s+to\s+minutes?|near\s+real-?time\s*\(seconds?\)/i.test(raw)) return "~2 min (approx)";
+  if (/^(?:instant|immediate|real-?time|near-?instant|near-?real-?time|24\/7(?:\/365)?(?:\s+real-?time)?(?:\s*\([^)]*\))?)$/i.test(raw)) {
+    return "~1 min (approx)";
+  }
+
+  // Explicit minute ranges or single-minute targets (without multi-day range).
+  const minMatch = raw.match(/(?:under|within|~|≈)?\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*min(?:ute)?s?\b/i);
+  if (minMatch && !/\bto\s+\d+\s*[-–]?\s*\d*\s*days?\b/i.test(raw)) {
+    const a = Number(minMatch[1]);
+    const b = minMatch[2] ? Number(minMatch[2]) : a;
+    return `~${Math.round((a + b) / 2)} min (approx)`;
+  }
+  if (/minutes?\s+to\s+(?:60\s*min|1\s*h(?:ou)?r)/i.test(raw)) return "~20 min (approx)";
+
+  // Immediate/instant/seconds/minutes to hours or 1–2 days.
+  const toHours = raw.match(/(?:instant|immediate|minutes?)\s+to\s+(\d+)\s*h(?:ou)?rs?/i);
+  if (toHours) {
+    const h = Math.max(1, Math.round(Number(toHours[1]) / 2));
+    return `~${h} ${h === 1 ? "hr" : "hrs"} (approx)`;
+  }
+  if (/(?:instant|immediate|seconds?|minutes?)\s+to\s+(?:\d+\s*[-–]\s*)?\d+\s*days?/i.test(raw)) {
+    return /minutes?/i.test(raw) ? "~15 min (approx)" : "~2 hrs (approx)";
+  }
+  if (/hours?\s+to\s+(?:\d+\s*[-–]\s*)?\d+\s*days?/i.test(raw)) return "~4 hrs (approx)";
+
+  // Explicit hour range or single hour value.
+  const hrMatch = raw.match(/(?:under|within|~|≈)?\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*h(?:ou)?rs?\b/i);
+  if (hrMatch) {
+    const a = Number(hrMatch[1]);
+    const b = hrMatch[2] ? Number(hrMatch[2]) : a;
+    const mid = Math.max(1, Math.round((a + b) / 2));
+    return `~${mid} ${mid === 1 ? "hr" : "hrs"} (approx)`;
+  }
+
+  // Same-day / T+N settlement.
+  if (/same[\s-]day/i.test(raw)) return "~4 hrs (approx)";
+  const tPlus = raw.match(/\bT\+(\d+)\b/i);
+  if (tPlus) {
+    const n = Number(tPlus[1]);
+    return n === 0 ? "~2 hrs (approx)" : `~${n} ${n === 1 ? "day" : "days"} (approx)`;
+  }
+
+  // Explicit day range or single day count.
+  const dayMatch = raw.match(/(\d+)(?:\s*[-–]\s*(\d+))?\s*days?\b/i);
+  if (dayMatch) {
+    const a = Number(dayMatch[1]);
+    const b = dayMatch[2] ? Number(dayMatch[2]) : a;
+    const mid = b > a ? Math.round((a + b) / 2) : a;
+    return `~${mid} ${mid === 1 ? "day" : "days"} (approx)`;
+  }
+
+  if (/minutes?/i.test(raw)) return "~15 min (approx)";
+  if (/instant|real-?time/i.test(raw)) return "~2 min (approx)";
+  return `${raw.replace(/^[≈~]\s*/, "~")} (approx)`;
+}
+
 export interface SpecialOfferInfo {
   badge: string;
   title: string;

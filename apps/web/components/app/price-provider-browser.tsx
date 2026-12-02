@@ -6,7 +6,7 @@ import { waysToSend } from "../../lib/ways-to-send";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, ChevronDown, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Wallet, X, Zap } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, ChevronDown, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
 import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
 import { complianceFor } from "@railor/core/compliance";
@@ -22,7 +22,7 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
-import { approxDelivery, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
+import { approxDelivery, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
 import { feeGaugePosition, feeLevel, feeMoney, feePercent, isUnquotedFxSpread, type FeeLevel } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
@@ -102,8 +102,8 @@ function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
       }}
     >
       <span className={styles.specialOfferPct} aria-hidden>%</span>
-      <span>{offer.badge}</span>
-      <span className={styles.specialOfferInfo} aria-hidden><Info size={11} /></span>
+      <span>{offer.badge === "Special offer" ? "Offer" : offer.badge}</span>
+      <span className={styles.specialOfferInfo} aria-hidden><Info size={10.5} /></span>
       {coords && typeof document !== "undefined"
         ? createPortal(
             <div
@@ -119,6 +119,71 @@ function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
               <p className={styles.specialOfferDialogBody}>{offer.detail}</p>
               {offer.extra ? <p className={styles.specialOfferDialogExtra}>{offer.extra}</p> : null}
               <small className={styles.specialOfferDialogFoot}>{offer.footnote}</small>
+            </div>,
+            document.body,
+          )
+        : null}
+    </span>
+  );
+}
+
+function BpsBadge({ bps, level, detail }: { bps: number; level: "low" | "moderate" | "high"; detail: string }) {
+  const anchorRef = useRef<HTMLSpanElement | null>(null);
+  const [coords, setCoords] = useState<{ left: number; top: number; flip: boolean } | null>(null);
+
+  const open = () => {
+    const rect = anchorRef.current?.getBoundingClientRect();
+    if (!rect || typeof window === "undefined") return;
+    const maxW = Math.min(242, window.innerWidth - 24);
+    const left = Math.min(Math.max(12, rect.left), window.innerWidth - maxW - 12);
+    const flip = rect.bottom + 125 > window.innerHeight && rect.top > 140;
+    const top = flip ? rect.top - 8 : rect.bottom + 8;
+    setCoords({ left, top, flip });
+  };
+  const close = () => setCoords(null);
+
+  useEffect(() => {
+    if (!coords) return;
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [coords]);
+
+  return (
+    <span
+      ref={anchorRef}
+      className={styles.feeBps}
+      data-fee={level}
+      role="note"
+      aria-label={`BPS = ${bps}. Basis points: 1 BPS equals 0.01% of your transfer amount. ${detail}`}
+      onMouseEnter={open}
+      onMouseLeave={close}
+      onPointerDown={(event) => {
+        if (event.pointerType !== "mouse") {
+          event.stopPropagation();
+          if (coords) close();
+          else open();
+        }
+      }}
+    >
+      <span>BPS = {bps}</span>
+      <span className={styles.bpsInfo} aria-hidden><Info size={10.5} /></span>
+      {coords && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="tooltip"
+              className={styles.bpsDialog}
+              data-fee={level}
+              data-flip={coords.flip || undefined}
+              style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
+            >
+              <div className={styles.bpsDialogHead}>
+                <strong>Basis points (BPS)</strong>
+              </div>
+              <p className={styles.bpsDialogBody}>1 BPS = 0.01% fee (100 BPS = 1% of your transfer). {detail}</p>
             </div>,
             document.body,
           )
@@ -279,18 +344,24 @@ export function PriceProviderBrowser(props: Props) {
                 {current && <motion.span layoutId="price-provider-selection" className={styles.selection} transition={{ duration: reduce ? 0 : .18 }} />}
                 <span className={styles.cardTop}>
                   <span className={styles.cardIdentity}>
-                    <ProviderLogo slug={providerSlug} name={providerName} src={quote?.logoUrl} size={34} />
+                    <ProviderLogo slug={providerSlug} name={providerName} src={quote?.logoUrl} size={54} className={styles.cardLogo} />
                     <span className={styles.cardIdentityText}>
                       <span className={styles.cardNameRow}>
                         <span className={styles.cardNameGroup}>
                           <strong>{providerName}</strong>
-                          {compliance && <ComplianceBadge badge={compliance} />}
-                          {specialOffer && <SpecialOfferBadge offer={specialOffer} />}
+                          {compliance && !specialOffer && <ComplianceBadge badge={compliance} />}
                         </span>
-                        {(primaryBadge?.kind === "cheapest" || primaryBadge?.kind === "best") && <span className={styles.comparableBadge}>{primaryBadge.label}</span>}
-                        {primaryBadge?.kind === "fastest" && <span className={styles.fastestBadge}><Zap size={10.5} aria-hidden />{primaryBadge.label}</span>}
+                        {primaryBadge?.kind === "cheapest" && <span className={styles.comparableBadge}><Tag size={10.5} strokeWidth={2.4} aria-hidden />{primaryBadge.label}</span>}
+                        {primaryBadge?.kind === "best" && <span className={styles.comparableBadge}><Award size={11} strokeWidth={2.3} aria-hidden />{primaryBadge.label}</span>}
+                        {primaryBadge?.kind === "fastest" && <span className={styles.fastestBadge}><Zap size={10.5} fill="currentColor" strokeWidth={2} aria-hidden />{primaryBadge.label}</span>}
                         {primaryBadge?.kind === "promoted" && <span className={styles.promotedBadge} title="Paid placement"><Megaphone size={10.5} aria-hidden />{primaryBadge.label}</span>}
                       </span>
+                      {specialOffer && (
+                        <span className={styles.cardTagRow}>
+                          {compliance && <ComplianceBadge badge={compliance} />}
+                          <SpecialOfferBadge offer={specialOffer} />
+                        </span>
+                      )}
                       <span className={styles.cardSubRow}>
                         {badges.map((badge) => {
                           const Icon = fundingIcon(badge.kind);
@@ -311,22 +382,18 @@ export function PriceProviderBrowser(props: Props) {
                             <span className={styles.fxSpreadPill} title="Provider charges $0 upfront wire/transfer fee and earns its fee in an unquoted FX spread">{feeMoney(0, from)} transfer fee</span>
                           </>
                         ) : fee && quote?.feeAmount != null ? (
-                          <>
-                            <span className={styles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the amount sent`}>bps = {fee.bps}</span>
-                          </>
+                          <BpsBadge bps={fee.bps} level={fee.level} detail={`${fee.label}: ${feePercent(fee.share)} of the amount sent.`} />
                         ) : quote?.feeAmount != null ? (
                           quote.feeCurrency ? null : <strong><RollingNumber value={quote.feeAmount} /></strong>
                         ) : (
                           <>
                             <strong>{candidate?.feeHighlight ?? quote?.feeBreakdown ?? "Check fee"}</strong>
                             {!isPartialReference && difference?.kind === "cost" && (
-                              <span
-                                className={styles.feeBps}
-                                data-fee={difference.bps <= 100 ? "low" : difference.bps <= 300 ? "moderate" : "high"}
-                                title="Implied FX spread vs mid-market"
-                              >
-                                bps = {Math.max(0, difference.bps)}
-                              </span>
+                              <BpsBadge
+                                bps={Math.max(0, difference.bps)}
+                                level={difference.bps <= 100 ? "low" : difference.bps <= 300 ? "moderate" : "high"}
+                                detail="Implied FX spread vs mid-market."
+                              />
                             )}
                           </>
                         )}
@@ -353,9 +420,9 @@ export function PriceProviderBrowser(props: Props) {
                     {quote?.recipientAmount != null && <span className={styles.payoutLabel}>{unquotedFxSpread ? "Mid-market ref." : "Recipient gets"}</span>}
                     <strong className={styles.cardAmount} data-move={quote ? flashes[key] : undefined} data-reference={unquotedFxSpread || undefined}>{quote?.recipientAmount != null ? <><RollingPrice key={to} value={quote.recipientAmount} /><small> {to}</small></> : "No payout quote"}</strong>
                     {deliveryText && (
-                      <span className={styles.cardDelivery}>
+                      <span className={styles.cardDelivery} title={approxDelivery(deliveryText)}>
                         <Clock3 size={11.5} aria-hidden />
-                        <span>{approxDelivery(deliveryText)}</span>
+                        <span>{shortApproxDelivery(deliveryText)}</span>
                       </span>
                     )}
                   </span>
@@ -649,9 +716,9 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
           </div>
           <div>
             <dt>Delivery time</dt>
-            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined}>
-              {deliveryLabel ? <Zap size={14} aria-hidden /> : <Clock3 size={14} aria-hidden />}
-              {deliveryLabel ? approxDelivery(deliveryLabel) : "Ask provider"}
+            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={deliveryLabel ? approxDelivery(deliveryLabel) : undefined}>
+              <Clock3 size={13} aria-hidden />
+              {deliveryLabel ? shortApproxDelivery(deliveryLabel) : "Ask provider"}
             </span></dd>
           </div>
         </dl>

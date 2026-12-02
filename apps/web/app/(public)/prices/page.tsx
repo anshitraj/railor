@@ -1,5 +1,6 @@
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
+import { detectRequestCountry } from "../../../lib/ip-country";
 import { loadPricePage } from "../../../lib/pricing";
 import { FxTicker } from "../../../components/app/fx-ticker";
 import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
@@ -19,7 +20,8 @@ export const metadata = pageMetadata({
 });
 
 export default async function PublicPricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const [session, params] = await Promise.all([getSession(), searchParams]);
+  const [session, params, detectedCountry] = await Promise.all([getSession(), searchParams, detectRequestCountry()]);
+  const effectiveCountry = session?.organization?.entityCountry ?? detectedCountry;
   // Stablecoin exchange quotes use their own access rules.
   if (params.mode === "stablecoin") {
     return (
@@ -35,7 +37,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
     );
   }
   const [page, entitlement] = await Promise.all([
-    loadPricePage(params, null, session?.organization?.entityCountry, session ? "business" : "personal"),
+    loadPricePage(params, null, effectiveCountry, session ? "business" : "personal"),
     session?.organization ? getEntitlement(session.organization.id).catch(() => null) : null,
   ]);
 
@@ -64,7 +66,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         initialError={page.error}
         executable={page.executable}
         connected={[]}
-        entityCountry={session?.organization?.entityCountry ?? null}
+        entityCountry={effectiveCountry}
         accountEmail={session?.user.email ?? null}
         alertPlan={entitlement?.plan}
       />

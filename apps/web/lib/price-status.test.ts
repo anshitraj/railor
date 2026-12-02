@@ -58,3 +58,16 @@ describe("approxDelivery", () => {
     expect(approxDelivery("≈ 2 working days")).toBe("≈ 2 days");
   });
 });
+
+describe("shortApproxDelivery", () => {
+  it("condenses delivery ranges into a crisp single-line approximate time", async () => {
+    const { shortApproxDelivery } = await import("./price-display");
+    expect(shortApproxDelivery("Minutes (Express) to 3–5 days")).toBe("~15 min (approx)");
+    expect(shortApproxDelivery("Seconds to minutes")).toBe("~2 min (approx)");
+    expect(shortApproxDelivery("Immediate to 2 days")).toBe("~2 hrs (approx)");
+    expect(shortApproxDelivery("Instant")).toBe("~1 min (approx)");
+    expect(shortApproxDelivery("1–3 business days")).toBe("~2 days (approx)");
+    expect(shortApproxDelivery("Within 20 minutes")).toBe("~20 min (approx)");
+    expect(shortApproxDelivery("by Monday")).toBe("by Monday (approx)");
+  });
+});

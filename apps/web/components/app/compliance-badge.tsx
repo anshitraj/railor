@@ -17,17 +17,32 @@ function formatUpdatedDate(isoDate: string): string {
   });
 }
 
-/** Corridor-scoped compliance badge (green when compliant, red warning alert on regulatory action) with translucent hover dialog. */
+function compactComplianceLabel(label: string): string {
+  if (/^fema\s+compliant$/i.test(label.trim())) return "FEMA";
+  return label;
+}
+
+function conciseComplianceText(badge: ComplianceBadgeInfo): string {
+  if (badge.status === "compliant" && /fema/i.test(`${badge.label} ${badge.regime}`)) {
+    return "Follows RBI Foreign Exchange Management Act (FEMA) rules for legal cross-border India transfers via authorized banking rails.";
+  }
+  const firstSentence = badge.detail.match(/^[^.!?]+[.!?]/)?.[0]?.trim();
+  if (firstSentence && firstSentence.length <= 165) return firstSentence;
+  return badge.detail.length > 165 ? `${badge.detail.slice(0, 162).trimEnd()}…` : badge.detail;
+}
+
+/** Corridor-scoped compliance badge (compact label + translucent frosted-glass hover tooltip). */
 export function ComplianceBadge({ badge }: { badge: ComplianceBadgeInfo }) {
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const [coords, setCoords] = useState<{ left: number; top: number; flip: boolean } | null>(null);
+  const shortLabel = compactComplianceLabel(badge.label);
 
   const open = () => {
     const rect = anchorRef.current?.getBoundingClientRect();
     if (!rect || typeof window === "undefined") return;
-    const maxW = Math.min(310, window.innerWidth - 24);
+    const maxW = Math.min(badge.status === "compliant" ? 248 : 300, window.innerWidth - 24);
     const left = Math.min(Math.max(12, rect.left), window.innerWidth - maxW - 12);
-    const flip = rect.bottom + 190 > window.innerHeight && rect.top > 195;
+    const flip = rect.bottom + (badge.status === "compliant" ? 130 : 190) > window.innerHeight && rect.top > 150;
     const top = flip ? rect.top - 8 : rect.bottom + 8;
     setCoords({ left, top, flip });
   };
@@ -63,7 +78,7 @@ export function ComplianceBadge({ badge }: { badge: ComplianceBadgeInfo }) {
       }}
     >
       <Icon size={11} aria-hidden />
-      <span>{badge.label}</span>
+      <span>{shortLabel}</span>
       <span className={styles.complianceInfo} aria-hidden><Info size={10.5} /></span>
       {coords && typeof document !== "undefined"
         ? createPortal(
@@ -75,15 +90,17 @@ export function ComplianceBadge({ badge }: { badge: ComplianceBadgeInfo }) {
               style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
             >
               <div className={styles.complianceDialogHead}>
-                <span className={styles.complianceDialogIcon} aria-hidden><Icon size={13} /></span>
-                <strong>{badge.title}</strong>
-                <span className={styles.complianceRegime}>{badge.regime}</span>
+                <span className={styles.complianceDialogIcon} aria-hidden><Icon size={12.5} /></span>
+                <strong>{badge.status === "compliant" ? badge.label : badge.title}</strong>
+                {badge.status !== "compliant" ? <span className={styles.complianceRegime}>{badge.regime}</span> : null}
               </div>
-              <p className={styles.complianceDialogBody}>{badge.detail}</p>
-              {badge.extra ? <p className={styles.complianceDialogExtra}>{badge.extra}</p> : null}
-              <small className={styles.complianceDialogFoot}>
-                {badge.sourceLabel} · Reviewed {formatUpdatedDate(badge.updatedAt)}
-              </small>
+              <p className={styles.complianceDialogBody}>{badge.status === "compliant" ? conciseComplianceText(badge) : badge.detail}</p>
+              {badge.status !== "compliant" && badge.extra ? <p className={styles.complianceDialogExtra}>{badge.extra}</p> : null}
+              {badge.status !== "compliant" ? (
+                <small className={styles.complianceDialogFoot}>
+                  {badge.sourceLabel} · Reviewed {formatUpdatedDate(badge.updatedAt)}
+                </small>
+              ) : null}
             </div>,
             document.body,
           )
