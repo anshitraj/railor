@@ -207,7 +207,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
         <p className={styles.parity}><Info size={14} aria-hidden />Railor doesn’t treat 1 {asset} as 1 USD. The provider or DEX confirms the final rate.</p>
       </div>
 
-      <section className={comparisonStyles.providers} aria-label="Stablecoin provider comparison">
+      <section className={`${comparisonStyles.providers} ${comparisonStyles.compactProviders}`} aria-label="Stablecoin provider comparison">
         <div className={comparisonStyles.browserTabs} role="tablist" aria-label="Stablecoin pricing view" onKeyDown={(event) => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
           event.preventDefault(); const next = event.key === "Home" ? "prices" : event.key === "End" ? "history" : tab === "prices" ? "history" : "prices";
@@ -218,7 +218,6 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
         </div>
         <div id="stablecoin-panel-prices" role="tabpanel" aria-labelledby="stablecoin-tab-prices" hidden={tab !== "prices"}>
           <p className={styles.selectionSummary}><strong>{count} {cashCurrency || destination === "INR" ? "provider" : "verified route"}{count === 1 ? "" : "s"}</strong> for {activeSide === "buy" && cashCurrency ? `${cashCurrency} → ${asset} on ${NETWORKS[network].label}` : `${asset} on ${NETWORKS[network].label} → ${destination}`}</p>
-          <div className={comparisonStyles.tableHeader} aria-hidden><span>Provider</span><span>{destination === "INR" ? "Price or rate" : activeSide === "buy" ? "You buy" : "You receive"}</span></div>
           <ol className={comparisonStyles.providerRows} aria-label="Stablecoin provider prices" aria-busy={pending}>
             {entries.map((entry) => {
               const full = entry.quote && "checkedAt" in entry.quote ? entry.quote : undefined;
