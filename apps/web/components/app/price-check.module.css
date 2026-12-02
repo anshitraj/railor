@@ -758,8 +758,9 @@
 .cardAmount[data-move="up"] { color: var(--color-ok); }
 .cardAmount[data-move="down"] { color: var(--color-bad); }
 .cardAmount > small { color: var(--color-muted); font: 650 12px var(--font-sans); letter-spacing: 0; }
-.cardDelivery { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--color-muted); font-size: 11.5px; font-weight: 560; line-height: 1.25; white-space: nowrap; }
-.cardDelivery svg { flex: none; }
+.cardDelivery { display: inline-flex; align-items: flex-start; justify-content: flex-end; gap: 4px; max-width: 100%; min-width: 0; margin-top: 2px; color: var(--color-muted); font-size: 11.5px; font-weight: 560; line-height: 1.25; text-align: right; text-wrap: balance; }
+.cardDelivery > span { min-width: 0; overflow-wrap: anywhere; }
+.cardDelivery svg { flex: none; margin-top: 1px; }
 .fxSpreadPill { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 650; color: var(--color-ink-soft); background: var(--color-canvas); box-shadow: inset 0 0 0 1px var(--color-line-strong); white-space: nowrap; }
 
 .fundingBadge {
