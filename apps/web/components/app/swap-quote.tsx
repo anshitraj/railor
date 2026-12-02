@@ -118,6 +118,34 @@ function senderCountryName(code: string): string {
   }
 }
 
+/**
+ * Where the sender pays from, read as part of "You send from …". Most currencies have one home
+ * (GBP is the UK, AED is the UAE), so the country is only named and the currency picker changes it.
+ * A shared currency (EUR) asks which country, because a sender in France and one in Germany see different prices.
+ */
+function SenderCountry({ country, currency, onChange }: { country: string; currency: string; onChange: (country: string) => void }) {
+  const sameCurrency = SENDER_COUNTRIES.filter((item) => countryCurrency(item.code) === currency);
+  const choices = sameCurrency.some((item) => item.code === country) ? sameCurrency : [{ code: country, name: senderCountryName(country) }, ...sameCurrency];
+  const place = <><Flag code={country} size={14} round /><span className="truncate">{senderCountryName(country)}</span></>;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1 text-[11.5px] sm:text-[12.5px]">
+      <span className="shrink-0 font-medium text-[var(--color-muted)]">from</span>
+      {choices.length < 2 ? (
+        <span className="inline-flex min-w-0 items-center gap-1 font-semibold text-[var(--color-ink)]">{place}</span>
+      ) : (
+        <label className="relative inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] py-0.5 pl-1.5 pr-1 font-semibold text-[var(--color-ink)] transition focus-within:border-[var(--color-ink)] hover:border-[var(--color-line-strong)]">
+          {place}
+          <ChevronDown size={12} aria-hidden className="shrink-0 text-[var(--color-muted)]" />
+          {/* The native list covers the pill, so one tap opens the phone's own picker. */}
+          <select aria-label="Country you send from" value={country} onChange={(event) => onChange(event.target.value)} className="absolute inset-0 w-full cursor-pointer appearance-none opacity-0">
+            {choices.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
+          </select>
+        </label>
+      )}
+    </span>
+  );
+}
+
 const BASIS: Record<PriceBasis, { label: string; cls: string; hint: string }> = {
   exact: { label: "Your account", cls: "bg-[var(--color-ok-bg)] text-[var(--color-ok)]", hint: "A live quote from your connected account; check whether fees and total debit are complete." },
   live_public: { label: "Public reference", cls: "bg-[#e8f1ff] text-[#1b4a85]", hint: "A public API observation, not your business's executable quote. Your account's price can differ." },
@@ -456,21 +484,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1 pb-1">
-            {context.direction === "send" ? (
-              <div className="flex items-center gap-2">
-                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12px]">Sending from</span>
-                <label className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] py-1 pl-2 pr-1.5 text-[11.5px] font-semibold text-[var(--color-ink)] transition focus-within:border-[var(--color-ink)] hover:border-[var(--color-line-strong)] sm:py-1.5 sm:pl-2.5 sm:text-[12px]">
-                  <Flag code={context.country} size={15} round />
-                  <span>{senderCountryName(context.country)}</span>
-                  <ChevronDown size={13} aria-hidden className="text-[var(--color-muted)]" />
-                  {/* The native list covers the pill, so one tap opens the phone's own picker. */}
-                  <select aria-label="Sending from" value={context.country} onChange={(event) => sendFrom(event.target.value)} className="absolute inset-0 w-full cursor-pointer appearance-none opacity-0">
-                    {SENDER_COUNTRIES.some((item) => item.code === context.country) ? null : <option value={context.country}>{senderCountryName(context.country)}</option>}
-                    {SENDER_COUNTRIES.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
-                  </select>
-                </label>
-              </div>
-            ) : (
+            <DirectionSwitch value={context.direction} onChange={chooseDirection} />
+            {context.direction === "receive" ? (
               <div className="hidden md:block">
                 <PayMethodSelect
                   cardComingSoon
@@ -479,18 +494,21 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
                   label={context.profile === "personal" ? "Sender pays by" : "Client pays by"}
                 />
               </div>
-            )}
-            <DirectionSwitch value={context.direction} onChange={chooseDirection} />
+            ) : null}
           </div>
 
           {cardComingSoon ? <CardPricingComingSoon personal={context.profile === "personal"} onCompare={() => setContext(c => ({ ...c, paymentMethod: c.profile === "personal" ? "transfer_service" : "local_bank" }))} /> : <>
           <div className="relative flex flex-col gap-1 sm:gap-1.5">
             <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:px-4 sm:pt-4 sm:pb-6">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="swap-amount" className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">
-                  {context.direction === "receive" ? (context.profile === "personal" ? "Your sender sends" : "Your client sends") : "You send"}
-                </label>
-                <div className="flex gap-1">
+              {/* On a phone a long country name pushes the presets to their own line instead of being cut short. */}
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <div className="flex min-w-0 items-center gap-1">
+                  <label htmlFor="swap-amount" className="shrink-0 text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">
+                    {context.direction === "receive" ? (context.profile === "personal" ? "Your sender sends" : "Your client sends") : "You send"}
+                  </label>
+                  {context.direction === "send" ? <SenderCountry country={context.country} currency={from} onChange={sendFrom} /> : null}
+                </div>
+                <div className="ml-auto flex shrink-0 gap-1">
                   {PRESETS.map((p) => (
                     <button
                       key={p.value}
