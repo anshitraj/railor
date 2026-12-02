@@ -678,8 +678,9 @@ function WebCheckDetails({ checks, compact = false }: { checks: RowWebCheck[]; c
     <section aria-label="Google web check" className={cn("text-[13px] text-[var(--color-muted)]", compact ? "mt-2" : "rounded-xl border border-[var(--color-line)] p-3")}>
       {!compact ? <h3 className="flex items-center gap-1.5 font-semibold text-[var(--color-ink)]"><ShieldCheck size={13} className="text-[var(--color-ok)]" /> Google web check</h3> : null}
       <ul className={cn("space-y-2", !compact && "mt-2")}>
-        {checks.map((check) => (
-          <li key={check.statement}>
+        {checks.map((check, index) => (
+          // Two checks can carry the same sentence (found on different pages), so the position is part of the key.
+          <li key={`${index}:${check.statement}`}>
             <p className="text-[var(--color-muted)]">“{check.statement}”</p>
             <p className={cn("mt-0.5 font-semibold", check.conflict ? "text-[var(--color-warn)]" : check.state === "supported" ? "text-[var(--color-ok)]" : check.state === "contradicted" ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]")}>
               {CHECK_STATE[check.state]}{check.conflict ? " — disagrees with what Railor shows; flagged for review" : ""}
