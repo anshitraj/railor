@@ -12,7 +12,7 @@ businesses, freelancers, developers and AI agents. Public references, published
 fee estimates and authorized account quotes retain their source and limitations.
 Creating recipients and executing new payments are paused. Railor does not promise
 complete live prices for every provider. Release checks and remaining operational
-limits are recorded in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
+limits are tracked privately.
 
 ---
 
@@ -41,11 +41,11 @@ pnpm db:migrate && pnpm db:seed
 
 Sign-in uses magic links. In development (`AUTH_EMAIL_TRANSPORT=console`, the default) the link is printed to the server log **and** shown in the UI, so you can sign in immediately.
 
-For production email delivery through Resend SMTP, see [EMAIL_SIGNIN_SETUP.md](EMAIL_SIGNIN_SETUP.md).
+For production email delivery, set `AUTH_EMAIL_TRANSPORT` and the Resend or SMTP variables listed in `.env.example`.
 
 Production uses **Vercel for the Next.js app/API, the existing PostgreSQL database,
-and Google Cloud Run Jobs for ingestion**. See [GCP_SETUP.md](GCP_SETUP.md) for
-deployment, permissions, monitoring, verification and rollback.
+and Google Cloud Run Jobs for ingestion**. Deployment steps for the ingestion job are
+in `apps/worker/README.md`.
 
 ---
 

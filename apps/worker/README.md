@@ -23,7 +23,7 @@ extra is for the separate documentation spider and is not installed in that imag
 
 ## Google Cloud production deployment
 
-Use the repository-root [GCP setup guide](../../GCP_SETUP.md). Cloud Scheduler
+Cloud Scheduler
 invokes a bounded Cloud Run Job every six hours. Raw snapshots go to a private
 Cloud Storage bucket, and the existing database stays in place.
 
