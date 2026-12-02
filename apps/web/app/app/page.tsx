@@ -149,8 +149,7 @@ export default async function HomePage() {
           {alerts.length ? <ActivityCards items={alerts.map(({ alert, change, providerName, providerSlug }) => ({ id: alert.id, providerName, providerSlug, summary: change.summary, detectedAt: change.detectedAt }))} /> : (
             <div className={styles.empty}>
               <strong>You’re all caught up</strong>
-              <p>Watch a route or provider and changes to fees, limits or coverage land here.</p>
-              <Link href="/app/monitoring" className={styles.action}>Set up monitoring</Link>
+              <p>Changes to fees, limits or coverage land here.</p>
             </div>
           )}
         </section>

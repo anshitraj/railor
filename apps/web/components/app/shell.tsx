@@ -64,6 +64,8 @@ interface NavItem {
   stage?: "beta" | "soon";
   /** Only the exact path counts as active (the Overview root would otherwise match every page). */
   exact?: boolean;
+  /** Kept for the breadcrumb, but not offered in the menus: the page isn't needed yet. */
+  hidden?: boolean;
 }
 
 /** Every workspace page, grouped by area — used by the command palette and the breadcrumb. */
@@ -92,8 +94,8 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
   { title: "Activity", icon: Activity, items: [
     { href: "/app/payments", label: "Payments", icon: History },
     { href: "/app/changes", label: "Changes", icon: Activity },
-    { href: "/app/monitoring", label: "Monitoring", icon: Radar },
-    { href: "/app/evidence", label: "Evidence", icon: FileCheck2 },
+    { href: "/app/monitoring", label: "Monitoring", icon: Radar, hidden: true },
+    { href: "/app/evidence", label: "Evidence", icon: FileCheck2, hidden: true },
     { href: "/app/routing", label: "Routing", icon: Shuffle },
   ] },
   { title: "Developers", icon: Code2, items: [
@@ -236,7 +238,7 @@ export function AppShell({
       return !v;
     });
 
-  const pageItems: typeof palette = groups.flatMap((g) => g.items).map((item) => ({
+  const pageItems: typeof palette = groups.flatMap((g) => g.items).filter((item) => !item.hidden).map((item) => ({
     id: `page:${item.href}`,
     label: item.label,
     group: "Go to",

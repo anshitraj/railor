@@ -63,7 +63,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { id: "action:evaluate", label: "Check a payment against your rules", group: "Action", href: "/app/decisions", keywords: "decision evaluate policy rule check" },
     ...(COMING_SOON.rules ? [] : [{ id: "action:policy", label: "Set company rules", group: "Action" as const, href: "/app/policies", keywords: "policy guardrails approvals limits create" }]),
     { id: "action:compare", label: "Compare providers", group: "Action", href: "/app/compare", keywords: "diff side by side" },
-    { id: "action:monitor", label: "Monitor a provider or corridor", group: "Action", href: "/app/monitoring", keywords: "watch alert notify" },
     { id: "action:keys", label: "Create or reveal API key", group: "Developer", href: "/app/developers", keywords: "token test live" },
     { id: "docs:start", label: "Docs — Getting started", group: "Docs", href: "/docs" },
     { id: "docs:api", label: "Docs — API reference", group: "Docs", href: "/docs/api" },
