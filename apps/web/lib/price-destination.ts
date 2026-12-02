@@ -17,6 +17,24 @@ const EUROZONE_COUNTRIES = new Set([
   "AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK",
 ]);
 
+/** The currency a person in this country usually pays with, or null when Railor doesn't know it. */
+export function countryCurrency(country: string): string | null {
+  const code = country.trim().toUpperCase();
+  if (EUROZONE_COUNTRIES.has(code)) return "EUR";
+  return Object.entries(CURRENCY_HOME_COUNTRY).find(([, home]) => home === code)?.[0] ?? null;
+}
+
+/**
+ * The pair for someone sending from `country`: they pay in their own currency. If that currency was
+ * what the money arrived as, the two sides swap; sending from India for USD→INR becomes INR→USD.
+ */
+export function pairForSender(country: string, from: string, to: string): { from: string; to: string } {
+  const own = countryCurrency(country) ?? from;
+  if (to !== own) return { from: own, to };
+  const other = from !== own ? from : own === "USD" ? "INR" : "USD";
+  return { from: own, to: other };
+}
+
 /** Country's domestic currency matches `currency` (including any Eurozone member for EUR). */
 function countryMatchesCurrency(country: string, currency: string): boolean {
   const ccy = currency.toUpperCase();

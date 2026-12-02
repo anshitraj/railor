@@ -391,7 +391,8 @@ export function PriceProviderBrowser(props: Props) {
                           quote.feeCurrency ? null : <strong><RollingNumber value={quote.feeAmount} /></strong>
                         ) : (
                           <>
-                            <strong>{candidate?.feeHighlight ?? quote?.feeBreakdown ?? "Check fee"}</strong>
+                            {/* A quote's fee wording is shown once, in the footer: repeating it here squeezed it into a thin column. */}
+                            {quote?.feeBreakdown ? null : <strong>{candidate?.feeHighlight ?? "Check fee"}</strong>}
                             {!isPartialReference && difference?.kind === "cost" && (
                               <BpsBadge
                                 bps={Math.max(0, difference.bps)}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { contextForDirection, contextForPair } from "../../lib/price-destination";
+import { contextForDirection, contextForPair, countryCurrency, CURRENCY_HOME_COUNTRY, pairForSender } from "../../lib/price-destination";
 import { DirectionSwitch } from "../price/direction-switch";
 
 import { PairActions, SavedPairsStrip, TransferBookmarkButton } from "../price/pair-actions";
@@ -215,7 +215,7 @@ export interface SwapQuoteProps {
   alertPlan?: Plan;
 }
 
-export function SwapQuote({ mode, basePath, currencies, initial, initialResult, initialError, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
+export function SwapQuote({ mode, basePath, currencies, initial, initialResult, initialError, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -232,7 +232,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const [now, setNow] = useState(serverTime);
   const destinationCountry = to === initial.to ? initial.destinationCountry : undefined;
   const scope = JSON.stringify([from, to, context, destinationCountry]);
-  const [selection, setSelection] = useState<{ scope: string; slug: string | null; rowKey?: string }>(() => ({ scope, slug: initialProvider ?? null }));
+  // A cash-paid provider is never restored from a link or an earlier visit: it opens the page only if tapped now.
+  const [selection, setSelection] = useState<{ scope: string; slug: string | null; rowKey?: string }>(() => ({ scope, slug: initialProvider && !isCashFirstProvider(initialProvider) ? initialProvider : null }));
   const selectionRef = useRef(selection);
   const picked = selection.scope === scope ? selection.slug : null;
   const [inverted, setInverted] = useState(false);
@@ -242,6 +243,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const firstRun = useRef(true);
 
   const amount = Number(amountText);
+  // The visitor's own country (from their connection), when it is one a sender can be priced from.
+  const here = detectedCountry && SENDER_COUNTRIES.some((item) => item.code === detectedCountry) ? detectedCountry : null;
   const valid = Boolean(from && to && from !== to && amount > 0);
   const cardComingSoon = context.direction === "receive" && context.paymentMethod === "card";
   const result = priceResponseMatches(response, { from, to, amount, market, context, destinationCountry }) ? response : null;
@@ -344,8 +347,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked)) : null;
   const selectedCandidate = picked && !pickedPrice ? candidates.find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
   const liveOrCompleteQuotes = quotes.filter((row) => !(row.basis === "published" && row.partial));
-  const easyQuotes = liveOrCompleteQuotes.filter((row) => !isCashFirstProvider(row.providerSlug));
-  const payoutPool = easyQuotes.length ? easyQuotes : liveOrCompleteQuotes.length ? liveOrCompleteQuotes : quotes;
+  // The headline is never a cash-paid provider while any easier one has a price, even a dated estimate.
+  const easy = (rows: PriceRow[]) => rows.filter((row) => row.recipientAmount != null && !isCashFirstProvider(row.providerSlug));
+  const payoutPool = [easy(liveOrCompleteQuotes), easy(quotes), easy(estimates), liveOrCompleteQuotes].find((rows) => rows.length) ?? quotes;
   const topPayout = payoutPool.reduce<PriceRow | null>((winner, row) => (row.recipientAmount != null && (!winner || row.recipientAmount > (winner.recipientAmount ?? -Infinity)) ? row : winner), null);
   const selected = picked ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null;
   const midValue = result?.reference ? amount * result.reference.rate : null;
@@ -361,16 +365,37 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     setContext((current) => {
       const next = contextForPair(current, entityCountry, nextFrom, nextTo);
       // A side picked with the Send / Receive switch stays picked. Receiving only exists for money landing in INR.
-      return chosenDirection && (chosenDirection === "send" || (nextTo === "INR" && nextFrom !== "INR")) ? contextForDirection(next, chosenDirection, nextFrom) : next;
+      if (!chosenDirection || (chosenDirection === "receive" && !(nextTo === "INR" && nextFrom !== "INR"))) return next;
+      const kept = contextForDirection(next, chosenDirection, nextFrom);
+      // Someone who picked France stays in France when only the other currency changes.
+      return chosenDirection === "send" && countryCurrency(current.country) === nextFrom ? { ...kept, country: current.country } : kept;
     });
+  };
+  // Sending from a country: pay in its currency, and price for a sender there.
+  const sendFrom = (country: string) => {
+    const pair = pairForSender(country, from, to);
+    setChosenDirection("send");
+    setFrom(pair.from);
+    setTo(pair.to);
+    setContext((current) => ({ ...contextForDirection(current, "send", pair.from), country }));
   };
   // The Send / Receive switch: receiving is the Indian account's view, so it needs foreign money coming into INR.
   const chooseDirection = (direction: "send" | "receive") => {
+    if (direction === "send") { sendFrom(here ?? CURRENCY_HOME_COUNTRY[from.toUpperCase()] ?? "US"); return; }
     setChosenDirection(direction);
-    const nextFrom = direction === "receive" && from === "INR" ? "USD" : from;
-    if (direction === "receive") { setTo("INR"); setFrom(nextFrom); }
+    const nextFrom = from === "INR" ? "USD" : from;
+    setTo("INR");
+    setFrom(nextFrom);
     setContext((current) => contextForDirection(current, direction, nextFrom));
   };
+  // The page opens on where the visitor actually is, not the workspace's registered country,
+  // unless the link already says which currency or country it is about.
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search);
+    if (context.direction === "send" && here && here !== context.country && !asked.has("from") && !asked.has("country")) sendFrom(here);
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const swap = () => setPair(to, from);
 
   // A working next step: the chosen provider's own site, or the page its price came from.
@@ -434,13 +459,16 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             {context.direction === "send" ? (
               <div className="flex items-center gap-2">
                 <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12px]">Sending from</span>
-                <span
-                  aria-label={`Sending from ${senderCountryName(context.country)}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--color-ink)] sm:px-2.5 sm:py-1 sm:text-[12px]"
-                >
+                <label className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] py-1 pl-2 pr-1.5 text-[11.5px] font-semibold text-[var(--color-ink)] transition focus-within:border-[var(--color-ink)] hover:border-[var(--color-line-strong)] sm:py-1.5 sm:pl-2.5 sm:text-[12px]">
                   <Flag code={context.country} size={15} round />
                   <span>{senderCountryName(context.country)}</span>
-                </span>
+                  <ChevronDown size={13} aria-hidden className="text-[var(--color-muted)]" />
+                  {/* The native list covers the pill, so one tap opens the phone's own picker. */}
+                  <select aria-label="Sending from" value={context.country} onChange={(event) => sendFrom(event.target.value)} className="absolute inset-0 w-full cursor-pointer appearance-none opacity-0">
+                    {SENDER_COUNTRIES.some((item) => item.code === context.country) ? null : <option value={context.country}>{senderCountryName(context.country)}</option>}
+                    {SENDER_COUNTRIES.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
+                  </select>
+                </label>
               </div>
             ) : (
               <div className="hidden md:block">

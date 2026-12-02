@@ -244,7 +244,11 @@ const CASH_FIRST_PROVIDERS = new Set(["ria"]);
 /** Fourth place (zero-based): behind the easiest options, still easy to find. */
 export const CASH_FIRST_POSITION = 3;
 
-export const isCashFirstProvider = (slug: string) => CASH_FIRST_PROVIDERS.has(providerIdentity(slug));
+/** Also matches the longer slugs comparison feeds use, such as "market:ria-money-transfer". */
+export const isCashFirstProvider = (slug: string) => {
+  const id = providerIdentity(slug);
+  return [...CASH_FIRST_PROVIDERS].some((cash) => id === cash || id.startsWith(`${cash}-`));
+};
 
 /** The "Cash" tag and what it means, for a provider that needs cash paid by hand. */
 export function cashNeededInfo(slug: string): SpecialOfferInfo | null {
