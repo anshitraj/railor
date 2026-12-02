@@ -387,8 +387,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   return (
     <>
     <div className={styles.comparisonLayout}>
-      <section className="price-surface p-3 sm:p-4" aria-label="Price comparison">
-        <div className="relative z-10 flex flex-col gap-2">
+      <section className="price-surface p-2.5 sm:p-4" aria-label="Price comparison">
+        <div className="relative z-10 flex flex-col gap-1.5 sm:gap-2">
           {savedPairs ? <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} /> : null}
           {!cardComingSoon && <div className="flex flex-wrap items-center justify-end gap-2 px-1">
             <div className="flex shrink-0 items-center gap-1">
@@ -397,7 +397,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
                 aria-pressed={market}
                 onClick={() => setMarket((m) => !m)}
                 title="Add consumer prices collected by Wise's comparison feed"
-                className={cn("whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold transition sm:text-[13px]", market ? "border-[var(--color-orange)]/40 bg-[var(--color-lavender)] text-[var(--color-orange-deep)]" : "border-[var(--color-line-strong)] text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
+                className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold transition sm:px-2.5 sm:py-1 sm:text-[13px]", market ? "border-[var(--color-orange)]/40 bg-[var(--color-lavender)] text-[var(--color-orange-deep)]" : "border-[var(--color-line-strong)] text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
               >
                 {market ? "Market estimates on" : "+ Market estimates"}
               </button>
@@ -405,15 +405,15 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             </div>
           </div>}
 
-          <div role="group" aria-label={context.direction === "receive" ? "I’m receiving as" : "I’m sending as"} className="px-1 py-1">
-            <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] p-1">
+          <div role="group" aria-label={context.direction === "receive" ? "I’m receiving as" : "I’m sending as"} className="px-0.5 py-0 sm:px-1 sm:py-1">
+            <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] p-0.5 sm:p-1">
               {([{ value: "personal", label: "Personal", icon: UserRound }, { value: "freelancer", label: "Freelancer", icon: Laptop }, { value: "business", label: "Business", icon: Building2 }] as const).map((option) => {
                 const active = context.profile === option.value || (option.value === "freelancer" && context.profile === "sole_proprietor");
                 return <button key={option.value} type="button" aria-pressed={active}
                   onClick={() => setContext((c) => ({ ...c, profile: option.value, purpose: option.value === "personal" ? "personal" : c.purpose === "personal" ? "services" : c.purpose,
                     paymentMethod: c.direction === "receive" ? (option.value === "personal" ? "transfer_service" : c.paymentMethod && c.paymentMethod !== "transfer_service" ? c.paymentMethod : "local_bank") : undefined }))}
-                  className={cn("inline-flex min-w-0 items-center justify-center gap-1 rounded-full px-1.5 py-2 text-[12px] font-semibold transition sm:gap-1.5 sm:px-2 sm:text-[13px]", active ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}>
-                  <option.icon size={14} aria-hidden className="shrink-0" />
+                  className={cn("inline-flex min-w-0 items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-[11.5px] font-semibold transition sm:gap-1.5 sm:px-2 sm:py-2 sm:text-[13px]", active ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}>
+                  <option.icon size={13} aria-hidden className="shrink-0 sm:size-3.5" />
                   <span className="truncate">{option.label}</span>
                 </button>;
               })}
@@ -423,20 +423,20 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
           {context.direction === "send" ? (() => {
             const displayCountry = detectedCountry || context.country;
             return (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
-                <span className="text-[12px] font-medium text-[var(--color-muted)]">Sending from</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-0.5 sm:pb-1">
+                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12px]">Sending from</span>
                 <span
                   aria-label={`Sending from ${senderCountryName(displayCountry)}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-2.5 py-1 text-[12px] font-semibold text-[var(--color-ink)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--color-ink)] sm:px-2.5 sm:py-1 sm:text-[12px]"
                 >
-                  <Flag code={displayCountry} size={16} round />
+                  <Flag code={displayCountry} size={15} round />
                   <span>{senderCountryName(displayCountry)}</span>
                 </span>
               </div>
             );
           })() : null}
           {context.direction === "receive" ? (
-            <div className="px-1 pb-1">
+            <div className="hidden px-1 pb-1 md:block">
               <div className="flex flex-wrap items-center gap-2">
                 <PayMethodSelect
                   cardComingSoon
@@ -454,10 +454,10 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
           ) : null}
 
           {cardComingSoon ? <CardPricingComingSoon personal={context.profile === "personal"} onCompare={() => setContext(c => ({ ...c, paymentMethod: c.profile === "personal" ? "transfer_service" : "local_bank" }))} /> : <>
-          <div className="relative flex flex-col gap-1.5">
-            <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-4 pt-4 pb-6 transition focus-within:border-[var(--color-ink)]">
+          <div className="relative flex flex-col gap-1 sm:gap-1.5">
+            <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:px-4 sm:pt-4 sm:pb-6">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="swap-amount" className="text-[12.5px] font-medium text-[var(--color-muted)]">
+                <label htmlFor="swap-amount" className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">
                   {context.direction === "receive" ? (context.profile === "personal" ? "Your sender sends" : "Your client sends") : "You send"}
                 </label>
                 <div className="flex gap-1">
@@ -466,49 +466,49 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
                       key={p.value}
                       type="button"
                       onClick={() => setAmountText(String(p.value))}
-                      className={cn("rounded-md px-1.5 py-0.5 text-[12.5px] font-bold transition", amount === p.value ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
+                      className={cn("rounded-md px-1.5 py-0.5 text-[11.5px] font-bold transition sm:text-[12.5px]", amount === p.value ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
                     >
                       {p.label}
                     </button>
                   ))}
                 </div>
               </div>
-              <div className="mt-2 flex items-center gap-3">
+              <div className="mt-1 flex items-center gap-2 sm:mt-2 sm:gap-3">
                 <AmountInput
                   id="swap-amount"
                   value={amountText}
                   onChange={(e) => setAmountText(e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12))}
-                  className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.7rem,6vw,2.25rem)] font-semibold tracking-tight text-[var(--color-ink)] outline-none placeholder:text-[var(--color-faint)]"
+                  className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.45rem,5.5vw,2.25rem)] font-semibold tracking-tight text-[var(--color-ink)] outline-none placeholder:text-[var(--color-faint)]"
                 />
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(c, to)} />
                 <CurrencyPicker label="Send currency" value={from} options={currencies} onChange={(c) => (c === to ? swap() : setPair(c, to))} />
               </div>
-              <p className="mt-2 text-[12px] text-[var(--color-muted)]">{midValue !== null ? <>≈ <RollingNumber value={midValue} /> {to} at the mid-market rate</> : " "}</p>
+              <p className="mt-1 text-[11px] text-[var(--color-muted)] sm:mt-2 sm:text-[12px]">{midValue !== null ? <>≈ <RollingNumber value={midValue} /> {to} at the mid-market rate</> : " "}</p>
             </div>
 
             <button
               type="button"
               onClick={swap}
               aria-label="Swap currencies"
-              className="absolute left-1/2 top-1/2 z-10 grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-4 border-[var(--color-surface)] bg-[var(--color-ink)] text-[#fff] transition hover:bg-[#2a2722]"
+              className="absolute left-1/2 top-1/2 z-10 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-[var(--color-surface)] bg-[var(--color-ink)] text-[#fff] transition hover:bg-[#2a2722] sm:size-9 sm:border-4"
             >
-              <motion.span initial={false} animate={{ rotate: (from > to) === (initial.from > initial.to) ? 0 : 180 }} transition={{ duration: reducedMotion ? 0 : .2 }}><ArrowDownUp size={15} /></motion.span>
+              <motion.span initial={false} animate={{ rotate: (from > to) === (initial.from > initial.to) ? 0 : 180 }} transition={{ duration: reducedMotion ? 0 : .2 }}><ArrowDownUp size={14} className="sm:size-[15px]" /></motion.span>
             </button>
 
-            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-4 pt-6 pb-4">
+            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-4 pb-2.5 sm:px-4 sm:pt-6 sm:pb-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-medium text-[var(--color-muted)]">{context.direction === "receive" ? "You receive" : "They receive"}{selected?.partial ? " · reference amount" : ""}</span>
+                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{context.direction === "receive" ? "You receive" : "They receive"}{selected?.partial ? " · reference amount" : ""}</span>
                 {selected || selectedCandidate ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--color-muted)]">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                     {selected?.side === "payer" ? "sent with" : "via"} <ProviderWordmark slug={selected?.providerSlug ?? selectedCandidate!.providerSlug} name={selected?.providerName ?? selectedCandidate!.providerName} src={selected?.logoUrl} size="compact" />
                   </span>
                 ) : null}
               </div>
-              <div className="mt-2 flex items-center gap-3">
+              <div className="mt-1 flex items-center gap-2 sm:mt-2 sm:gap-3">
                 <output
                   aria-live="polite"
                   className={cn(
-                    "min-w-0 flex-1 truncate font-display text-[clamp(1.7rem,6vw,2.25rem)] font-semibold tracking-tight tabular text-[var(--color-ink)]",
+                    "min-w-0 flex-1 truncate font-display text-[clamp(1.45rem,5.5vw,2.25rem)] font-semibold tracking-tight tabular text-[var(--color-ink)]",
                     selected && flashes[priceRowKey(selected)] === "up" && "railor-flash-up",
                     selected && flashes[priceRowKey(selected)] === "down" && "railor-flash-down",
                     loading && !result && "animate-pulse text-[var(--color-faint)]",
@@ -519,7 +519,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(from, c)} />
                 <CurrencyPicker label="Receive currency" value={to} options={currencies} onChange={(c) => (c === from ? swap() : setPair(from, c))} />
               </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--color-muted)]">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:mt-2 sm:gap-2 sm:text-[12px]">
                 <span>
                   {isUnquotedFxSpread(selected) && selectedCost?.kind === "cost" && selectedCost.costMinor === 0 ? (
                     "Reference rate · FX spread extra"
@@ -544,10 +544,10 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
           </div>
 
           {rate !== null ? (
-            <button type="button" onClick={() => setInverted((v) => !v)} className="inline-flex w-fit items-center gap-1.5 px-1 text-[12px] text-[var(--color-muted)] transition hover:text-[var(--color-ink)]" title="Flip the rate">
-              <Info size={13} />
+            <button type="button" onClick={() => setInverted((v) => !v)} className="inline-flex w-fit items-center gap-1.5 px-1 text-[11.5px] text-[var(--color-muted)] transition hover:text-[var(--color-ink)] sm:text-[12px]" title="Flip the rate">
+              <Info size={12.5} />
               {inverted ? <>1 {to} ≈ <RollingRate value={1 / rate} /> {from}</> : <>1 {from} ≈ <RollingRate value={rate} /> {to}</>}
-              <ArrowLeftRight size={12} />
+              <ArrowLeftRight size={11.5} />
             </button>
           ) : null}
 
@@ -556,13 +556,13 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
               href={cta.href}
               target={"external" in cta && cta.external ? "_blank" : undefined}
               rel={"external" in cta && cta.external ? "noreferrer noopener" : undefined}
-              className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] px-5 py-3.5 text-[15px] font-bold text-[#fff] shadow-[0_10px_30px_-12px_rgba(233,90,44,.8)] transition hover:bg-[#d94c22]"
+              className="mt-0.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] px-5 py-2.5 text-[14px] font-bold text-[#fff] shadow-[0_10px_30px_-12px_rgba(233,90,44,.8)] transition hover:bg-[#d94c22] sm:mt-1 sm:py-3.5 sm:text-[15px]"
             >
               {cta.label}
               {"external" in cta && cta.external ? <ArrowUpRight size={16} /> : null}
             </Link>
           ) : (
-            <button type="button" disabled className="mt-1 w-full rounded-full bg-[var(--color-canvas)] px-5 py-3.5 text-[15px] font-semibold text-[var(--color-muted)]">
+            <button type="button" disabled className="mt-0.5 w-full rounded-full bg-[var(--color-canvas)] px-5 py-2.5 text-[14px] font-semibold text-[var(--color-muted)] sm:mt-1 sm:py-3.5 sm:text-[15px]">
               <LockKeyhole size={14} className="mr-2 inline" />{cta.label}
             </button>
           )}

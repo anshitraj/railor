@@ -32,8 +32,9 @@ export function WorkspaceAreaNav() {
     }
   }, [active]);
   if (!tabs) return null;
+  const hideOnMobile = matchesPath(pathname, "/app/prices");
   return (
-    <nav ref={nav} aria-label={`${area} sections`} className="area-tabs">
+    <nav ref={nav} aria-label={`${area} sections`} className="area-tabs" data-mobile-hidden={hideOnMobile ? "true" : undefined}>
       {tabs.map(([label, href]) => (
         <Link key={href} href={href} aria-current={href === active ? "page" : undefined} className="area-tab">{label}</Link>
       ))}

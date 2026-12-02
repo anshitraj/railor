@@ -780,6 +780,9 @@ html[data-keyboard-open="true"] .railor-toaster { bottom: calc(12px + var(--kb-o
   .area-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 16px; width: 100%; margin-bottom: 18px; }
   .area-tab { height: 34px; padding: 0 11px; font-size: 12.5px; }
 }
+@media (max-width: 767px) {
+  .area-tabs[data-mobile-hidden="true"] { display: none; }
+}
 
 /* Workspace pages: the area tabs and breadcrumb already say where you are, so section eyebrows go quiet. */
 .workspace-frame .product-eyebrow, .workspace-frame .workspace-heading .product-eyebrow { display: none; }

@@ -49,28 +49,28 @@ export function FxTicker({ className = "" }: { className?: string }) {
     };
   }, []);
 
-  if (!rates.length) return <div className={cn("h-9", className)} aria-hidden />;
+  if (!rates.length) return <div className={cn("h-7 sm:h-9", className)} aria-hidden />;
   const items = [...rates, ...rates];
   return (
     // contain: inline-size — the scrolling strip never widens the page it sits in.
     <div className={cn("relative w-full overflow-hidden rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] [contain:inline-size]", className)} aria-label="Mid-market FX rates">
       <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[var(--color-surface)] to-transparent" />
       <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[var(--color-surface)] to-transparent" />
-      <ul className="railor-marquee flex w-max items-center gap-7 px-4 py-2">
+      <ul className="railor-marquee flex w-max items-center gap-5 px-3 py-1.5 sm:gap-7 sm:px-4 sm:py-2">
         {items.map((r, i) => {
           const move = moves[`${r.from}${r.to}`] ?? 0;
           return (
-            <li key={`${r.from}${r.to}-${i}`} aria-hidden={i >= rates.length} className="flex items-center gap-1.5 whitespace-nowrap text-[12.5px]">
+            <li key={`${r.from}${r.to}-${i}`} aria-hidden={i >= rates.length} className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] sm:text-[12.5px]">
               <span className="inline-flex shrink-0 items-center -space-x-1" aria-hidden="true">
-                <Flag code={currencyFlagCode(r.from) ?? ""} size={18} round className="ring-2 ring-[var(--color-surface)]" />
-                <Flag code={currencyFlagCode(r.to) ?? ""} size={18} round className="ring-2 ring-[var(--color-surface)]" />
+                <Flag code={currencyFlagCode(r.from) ?? ""} size={16} round className="ring-2 ring-[var(--color-surface)]" />
+                <Flag code={currencyFlagCode(r.to) ?? ""} size={16} round className="ring-2 ring-[var(--color-surface)]" />
               </span>
               <span className="font-bold text-[var(--color-ink)]">
                 {r.from}/{r.to}
               </span>
               <span className="tabular text-[var(--color-ink-soft)]">{r.rate.toLocaleString("en-US", { maximumSignificantDigits: 6 })}</span>
               {Math.abs(move) >= 0.005 ? (
-                <span className={cn("tabular text-[12.5px] font-semibold", move > 0 ? "text-[var(--color-ok)]" : "text-[var(--color-bad)]")} title="Change since you opened this page">
+                <span className={cn("tabular text-[11.5px] font-semibold sm:text-[12.5px]", move > 0 ? "text-[var(--color-ok)]" : "text-[var(--color-bad)]")} title="Change since you opened this page">
                   {move > 0 ? "▲" : "▼"} {Math.abs(move).toFixed(2)}%
                 </span>
               ) : null}
