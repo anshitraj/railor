@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { DOC_LABEL, documentTypes, inferKycCountry, kycDocumentRows, kycSpecimenSummary } from "./kyc-documents";
+import {
+  DOC_LABEL,
+  documentTypes,
+  formatKycApprovalTime,
+  inferKycCountry,
+  kycDocumentRows,
+  kycSpecimenSummary,
+  resolveKycVerifiers,
+} from "./kyc-documents";
 
 describe("which documents a sentence is about", () => {
   it("names Indian identity papers when the provider does, without spawning a redundant generic Photo ID", () => {
@@ -123,5 +131,80 @@ describe("the checklist", () => {
       { type: "selfie", label: "Selfie / Video KYC", need: "required" },
       { type: "address", label: "Proof of address", need: "required" },
     ]);
+  });
+});
+
+describe("digit-formatted KYC approval time", () => {
+  it("converts prose-only labels into faithful digit durations", () => {
+    expect(formatKycApprovalTime("Account details the same day")).toBe("≤ 24 hrs");
+    expect(formatKycApprovalTime("Same day")).toBe("≤ 24 hrs");
+    expect(formatKycApprovalTime("Same-day onboarding advertised")).toBe("≤ 24 hrs");
+    expect(formatKycApprovalTime("Next business day, usually", "Activation in under 24 hours.")).toBe("≤ 24 hrs");
+    expect(formatKycApprovalTime("Next business day, usually")).toBe("≤ 1 business day");
+    expect(formatKycApprovalTime("Instant via Nafath")).toBe("< 1 min");
+    expect(formatKycApprovalTime("Real-time (eKYC/eKYB)")).toBe("< 1 min");
+    expect(formatKycApprovalTime("Within minutes", "Typically completes within minutes (often 5–10 minutes).")).toBe("5–10 min");
+    expect(formatKycApprovalTime("Often within minutes")).toBe("< 1 hr");
+    expect(formatKycApprovalTime("A few minutes, sometimes a few hours")).toBe("< 24 hrs");
+    expect(formatKycApprovalTime("A day to a week or more")).toBe("1–7+ days");
+    expect(formatKycApprovalTime("A few business days")).toBe("2+ business days");
+    expect(formatKycApprovalTime("Several weeks")).toBe("2+ weeks");
+  });
+
+  it("normalizes verbose numeric labels into crisp digit ranges", () => {
+    expect(formatKycApprovalTime("Usually within 1 business day")).toBe("≤ 1 business day");
+    expect(formatKycApprovalTime("10 minutes to 2 working days")).toBe("10 min – 2 working days");
+    expect(formatKycApprovalTime("About 2 working days, up to 10")).toBe("2–10 working days");
+    expect(formatKycApprovalTime("Usually instant, up to 2 hours")).toBe("< 1 min – 2 hrs");
+    expect(formatKycApprovalTime("Minutes, up to 24–48 hours", "WorldRemit verifies most accounts within 5 minutes, up to 48 hours.")).toBe("5 min – 48 hrs");
+    expect(formatKycApprovalTime("Minutes (DigiLocker) to 24–72 hours")).toBe("≤ 72 hrs");
+    expect(formatKycApprovalTime("Minutes (personal) to 5+ days (Pro/business)")).toBe("< 1 hr – 5+ days");
+    expect(formatKycApprovalTime("12–72 hours (up to ~1 week)")).toBe("12 hrs – 7 days");
+    expect(formatKycApprovalTime("A few minutes (usually under 5 min)")).toBe("≤ 5 min");
+    expect(formatKycApprovalTime("About 2 working days")).toBe("~2 working days");
+  });
+});
+
+describe("KYC verifier & partner resolution", () => {
+  it("lists multiple disclosed KYC partners and detects partner-run checks", () => {
+    expect(
+      resolveKycVerifiers("DashX", {
+        verifiedBy: ["Bridge", "PACB partner"],
+        scope: "DashX. Its partners run the KYC and KYB checks.",
+      }),
+    ).toEqual({
+      primary: "DashX partners",
+      partners: ["Bridge", "PACB partner"],
+      partnerRun: true,
+    });
+
+    expect(
+      resolveKycVerifiers("Coinbase", {
+        verifiedBy: ["Jumio", "Onfido", "Persona", "Au10tix", "Shufti", "Refinitiv"],
+      }),
+    ).toEqual({
+      primary: "Coinbase",
+      partners: ["Jumio", "Onfido", "Persona", "Au10tix", "Shufti", "Refinitiv"],
+      partnerRun: false,
+    });
+  });
+
+  it("falls back to inferring explicitly mentioned eKYC rails and otherwise names the provider directly", () => {
+    expect(
+      resolveKycVerifiers("CoinDCX", {
+        country: "IN",
+        documents: ["Aadhaar card verified via DigiLocker."],
+      }),
+    ).toEqual({
+      primary: "CoinDCX",
+      partners: ["DigiLocker"],
+      partnerRun: false,
+    });
+
+    expect(resolveKycVerifiers("Wise", { scope: "Wise’s general rules." })).toEqual({
+      primary: "Wise",
+      partners: [],
+      partnerRun: false,
+    });
   });
 });

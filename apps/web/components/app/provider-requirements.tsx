@@ -1,7 +1,7 @@
 import { ArrowUpRight, Banknote, ClipboardList, Clock3, FileBadge, FileText, Gauge, Globe2, IdCard, Info, Landmark, Percent, ReceiptText, Target, Timer, TriangleAlert } from "lucide-react";
 import type { PriceRow } from "@railor/core";
 import { RichFactText } from "../../lib/format-provider-facts";
-import { kycDocumentRows } from "../../lib/kyc-documents";
+import { formatKycApprovalTime, kycDocumentRows, resolveKycVerifiers } from "../../lib/kyc-documents";
 import { isPlaceholder, type ProviderFacts } from "../../lib/provider-facts";
 import { DocumentSpecimenGallery } from "./kyc-document-art";
 import styles from "./price-check.module.css";
@@ -17,22 +17,30 @@ function clean(values: Array<string | null | undefined>): string[] {
 }
 
 /** How long the provider says approval takes, shown only when published. */
-function KycTime({ kyc }: { kyc: NonNullable<PriceRow["profileAssessment"]>["kyc"] }) {
+function KycTime({ kyc, provider }: { kyc: NonNullable<PriceRow["profileAssessment"]>["kyc"]; provider?: string }) {
   const time = kyc?.approvalTime;
   if (!time) return null;
+  const approvalDigits = formatKycApprovalTime(time.label, time.detail);
+  const verifier = provider ? resolveKycVerifiers(provider, kyc) : null;
+  const verifierLabel = verifier
+    ? verifier.partners.length
+      ? `${verifier.primary} (${verifier.partners.join(", ")})`
+      : verifier.primary
+    : null;
   return (
     <div className={styles.requirementTopic} data-emphasis="true">
       <dt>
         <span className={styles.requirementSticker} data-tone="green" aria-hidden="true"><Timer size={16} /></span>
         KYC approval time
       </dt>
-      <dd><strong className={styles.kycTime}>{time.label}</strong></dd>
+      <dd><strong className={styles.kycTime}>{approvalDigits}</strong></dd>
+      {verifierLabel ? <dd className={styles.kycScope}>Verified by {verifierLabel}</dd> : null}
       <dd><RichFactText text={`${kyc.appliesTo === "sender" ? "Sender check · " : ""}${time.detail}`} /></dd>
     </div>
   );
 }
 
-export function ProviderRequirements({ assessment, feeTax, receipt, delivery, facts }: {
+export function ProviderRequirements({ assessment, feeTax, receipt, delivery, provider, facts }: {
   assessment: PriceRow["profileAssessment"]; feeTax?: string; receipt?: string | null; delivery?: string | null; provider?: string; facts?: ProviderFacts | null;
 }) {
   const status = assessment?.status ?? "unconfirmed";
@@ -75,7 +83,7 @@ export function ProviderRequirements({ assessment, feeTax, receipt, delivery, fa
       ) : null}
 
       <dl className={styles.requirements}>
-        {status !== "not_supported" && kyc?.approvalTime && <KycTime kyc={kyc} />}
+        {status !== "not_supported" && kyc?.approvalTime && <KycTime kyc={kyc} provider={provider} />}
         {topics.map(({ label, icon: Icon, tone, details, emphasis, list, scope }) => (
           <div className={styles.requirementTopic} data-emphasis={emphasis || undefined} key={label}>
             <dt>

@@ -29,6 +29,8 @@ export interface KycEntry {
   countries?: readonly string[];
   /** One line on whose rules these are, shown beside the documents. */
   scope: string;
+  /** First-party disclosed KYC verification partners / eKYC rails for this flow (may include multiple). */
+  verifiedBy?: readonly string[];
   documents: readonly string[];
   /** Said instead of a list when the provider publishes no fixed one. */
   documentsNote?: string;
@@ -44,6 +46,8 @@ export interface ProviderKyc {
   /** ISO-3166 alpha-2 country the KYC checklist applies to (used to match country-specific document specimens). */
   country?: string;
   scope: string;
+  /** First-party disclosed KYC verification partners / eKYC rails (omitted when the provider verifies directly or does not publicly name vendors). */
+  verifiedBy?: string[];
   /** How closely the page matches the reader's country. */
   match: "country" | "general" | "other_country";
   documents: string[];
@@ -220,6 +224,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
     {
       for: "account_holder", profiles: ANYONE, countries: ["IN"],
       scope: "PayPal India accounts receiving international payments.",
+      verifiedBy: ["DigiLocker"],
       documents: [
         "Your PAN card and an Indian bank account linked for automatic INR settlement.",
         "An RBI Purpose Code declaration matching your export or service category.",
@@ -401,6 +406,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
     {
       for: "sender", profiles: PERSON, countries: ["US"],
       scope: "Aspora for senders in the United States.",
+      verifiedBy: ["Persona", "Sardine"],
       documents: [
         "Basic verification: your Social Security Number (SSN).",
         "Full verification: a US driver’s license or passport and a live selfie.",
@@ -502,6 +508,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
     {
       for: "sender", profiles: PERSON, countries: ["SG"],
       scope: "Instarem for personal senders in Singapore.",
+      verifiedBy: ["Singpass MyInfo"],
       documents: [
         "Instant digital verification via Singpass MyInfo — or manual upload of a passport/NRIC and proof of address.",
       ],
@@ -677,6 +684,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
     {
       for: "account_holder", profiles: PERSON, countries: ["IN"],
       scope: "DashX for individuals and freelancers in India (full PDFs required; screenshots are not accepted).",
+      verifiedBy: ["Bridge", "PACB partner"],
       documents: [
         "Personal PAN card (full PDF).",
         "Indian address proof: Aadhaar card, Indian passport, or a recent utility bill / bank statement (full PDF).",
@@ -690,6 +698,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
     {
       for: "account_holder", profiles: BUSINESS, countries: ["IN"],
       scope: "DashX for Indian sole proprietors, LLPs, partnerships and private limited companies (full PDFs required).",
+      verifiedBy: ["Bridge", "PACB partner"],
       documents: [
         "Sole proprietors: personal PAN card, brand name, and IEC certificate if exporting goods.",
         "Private limited companies and LLPs: GSTIN certificate or Certificate of Incorporation (CIN / LLPIN), business PAN card, and PAN card of every director, partner and beneficial owner.",
@@ -703,6 +712,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
     {
       for: "account_holder", profiles: ANYONE,
       scope: "DashX. Its partners run the KYC and KYB checks.",
+      verifiedBy: ["Bridge", "Licensed KYC partners"],
       documents: ["Individuals: government passport or national ID, a liveness check, sanctions screening and a politically-exposed-person check.", "Businesses: registration documents, ultimate beneficial owner details, and director and sanctions screening."],
       documentsUrl: "https://dashx.xyz/agencies",
       approvalTime: { label: "Usually within 1 business day", detail: "DashX says verification usually takes 1 business day and once KYC is complete your receiving account details are ready the same day.", url: "https://dashx.xyz/virtual-accounts" },
@@ -4338,10 +4348,73 @@ function profileOrder(profile: KycProfile): KycProfile[] {
   return [profile];
 }
 
+/**
+ * First-party disclosed KYC/KYB verification partners and government eKYC rails
+ * by canonical provider slug. Only populated when the provider's own legal,
+ * biometric, or help pages explicitly name the vendor(s) or eKYC rail.
+ */
+const PROVIDER_KYC_PARTNERS: Record<string, readonly string[]> = {
+  // coinbase.com/legal/privacy/third-party-verification-vendors
+  coinbase: ["Jumio", "Onfido", "Persona", "Au10tix", "Shufti", "Refinitiv"],
+  // payoneer.com/legal/biometric-data-processing/
+  payoneer: ["Au10tix", "AiPrise"],
+  // support.banxa.com/.../44001787880-what-is-verification-
+  banxa: ["Sumsub", "Plaid"],
+  // coindcx.com/blog/announcements/coindcx-partners-with-onfido + DigiLocker help
+  coindcx: ["Onfido", "DigiLocker"],
+  // zebpay.com/in/zebpay-partners + revamped KYC blog
+  zebpay: ["HyperVerge", "DigiLocker"],
+  // skydo.com/help/complete-aadhaar-digilocker-verification
+  skydo: ["DigiLocker"],
+  // First-party Indian exchange DigiLocker flows
+  wazirx: ["DigiLocker"],
+  mudrex: ["DigiLocker"],
+  flitpay: ["DigiLocker"],
+  suncrypto: ["DigiLocker"],
+  coinswitch: ["DigiLocker"],
+  // First-party named KYC vendors cited in provider-kyc entries
+  disburz: ["Trans Ramp"],
+  transfi: ["Sumsub"],
+  transfergo: ["Veriff"],
+  pandaremit: ["Jumio"],
+  accrue: ["Persona"],
+  "el-dorado": ["Sumsub"],
+  monavate: ["Sumsub"],
+  bitkub: ["NDID"],
+  "al-ansari-exchange": ["UAE PASS"],
+  "al-fardan-exchange": ["UAE PASS"],
+  "stc-bank": ["Nafath"],
+  enjaz: ["Nafath", "Absher"],
+  urpay: ["Nafath", "Absher"],
+  barq: ["Nafath"],
+  tiqmo: ["Nafath"],
+  "dbs-remit": ["Singpass MyInfo"],
+  ocbc: ["Singpass MyInfo"],
+  uob: ["Singpass MyInfo"],
+};
+
+/**
+ * Extracts government eKYC rails explicitly named in an entry's own text when
+ * the matched country matches that rail (so multi-country providers only surface
+ * Singpass MyInfo in SG or DigiLocker in IN).
+ */
+function regionalPartnersFromEntry(entry: KycEntry, country?: string): string[] {
+  const hay = [entry.scope, ...entry.documents, entry.documentsNote ?? "", entry.approvalTime?.label ?? "", entry.approvalTime?.detail ?? ""].join(" ");
+  const out: string[] = [];
+  if ((!country || country === "IN") && /\bDigiLocker\b/i.test(hay)) out.push("DigiLocker");
+  if ((!country || country === "SG") && /\bSingpass(?:\s+MyInfo)?\b/i.test(hay)) out.push("Singpass MyInfo");
+  if ((!country || country === "AE") && /\bUAE\s*PASS\b/i.test(hay)) out.push("UAE PASS");
+  if ((!country || country === "SA") && /\bNafath\b/i.test(hay)) out.push("Nafath");
+  if ((!country || country === "SA") && /\bAbsher\b/i.test(hay)) out.push("Absher");
+  if ((!country || country === "TH") && /\bNDID\b/i.test(hay)) out.push("NDID");
+  return out;
+}
+
 /** The provider's published KYC facts that fit this reader, or null when Railor has none. */
 export function kycFor(slug: string, context: Pick<CustomerContext, "profile" | "country" | "direction">): ProviderKyc | null {
   const key = slug.replace(/^market:/, "").toLowerCase();
-  const entries = PROVIDER_KYC[ALIASES[key] ?? key];
+  const canonical = ALIASES[key] ?? key;
+  const entries = PROVIDER_KYC[canonical];
   if (!entries) return null;
   const profiles = profileOrder(context.profile);
   const sides: KycEntry["for"][] = context.direction === "receive" ? ["account_holder", "sender"] : ["sender", "account_holder"];
@@ -4358,10 +4431,17 @@ export function kycFor(slug: string, context: Pick<CustomerContext, "profile" | 
   if (!best) return null;
   const { entry } = best;
   const country = best.match === 2 && entry.countries?.length === 1 ? entry.countries[0] : context.country;
+  const verifiedBy = Array.from(
+    new Set([
+      ...(entry.verifiedBy ?? PROVIDER_KYC_PARTNERS[canonical] ?? []),
+      ...regionalPartnersFromEntry(entry, country),
+    ]),
+  );
   return {
     appliesTo: entry.for === "sender" && context.direction === "receive" ? "sender" : "you",
     ...(country ? { country } : {}),
     scope: entry.scope,
+    ...(verifiedBy.length ? { verifiedBy } : {}),
     match: best.match === 0 ? "country" : best.match === 1 ? "general" : "other_country",
     documents: [...entry.documents],
     ...(entry.documentsNote ? { documentsNote: entry.documentsNote } : {}),

@@ -17,18 +17,22 @@ import {
   Info,
   Landmark,
   Percent,
-  ScanFace,
   ShieldCheck,
   Target,
   Timer,
   TrendingUp,
   TriangleAlert,
-  UserRoundCheck,
   Users,
   Wallet,
 } from "lucide-react";
 import type { PriceRow } from "@railor/core";
-import { DOC_LABEL, kycDocumentRows, type KycDocumentRow } from "../../lib/kyc-documents";
+import {
+  DOC_LABEL,
+  formatKycApprovalTime,
+  kycDocumentRows,
+  resolveKycVerifiers,
+  type KycDocumentRow,
+} from "../../lib/kyc-documents";
 import {
   extractTransferLimits,
   formatCurrencyMoney,
@@ -168,12 +172,19 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
   const reduce = useReducedMotion();
   const kyc = assessment?.kyc;
   const time = kyc?.approvalTime ?? null;
+  const approvalDigits = time ? formatKycApprovalTime(time.label, time.detail) : null;
   const documents = kyc?.documents?.length ? kyc.documents : cleanLines(assessment?.verification ?? []);
   const rows = kycDocumentRows(documents, kyc?.documentsNote, { country: kyc?.country, scope: kyc?.scope });
   const sender = kyc?.appliesTo === "sender";
-  const selfie = rows.some((row) => row.types.includes("selfie"));
+  const verifier = kyc ? resolveKycVerifiers(provider, kyc) : null;
 
   if (!time && !rows.length) return null;
+
+  const senderVerifierText = verifier?.partners.length
+    ? verifier.partnerRun
+      ? `${provider}’s KYC partners (${verifier.partners.join(", ")})`
+      : `${provider} (via ${verifier.partners.join(", ")})`
+    : provider;
 
   const topics: Topic[] = [
     ...(rows.length
@@ -182,7 +193,7 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
           icon: IdCard,
           tone: "green" as Tone,
           emphasis: true,
-          scope: kyc ? `${sender ? "Verified by sender · " : ""}${kyc.scope}` : undefined,
+          scope: kyc ? `${sender ? "Sender verifies · " : ""}${kyc.scope}` : undefined,
           body: <DocumentChecklist rows={rows} />,
         }]
       : []),
@@ -191,7 +202,7 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
           label: "Who gets verified",
           icon: Users,
           tone: "neutral" as Tone,
-          details: [`The sender verifies with ${provider}. The recipient only shares bank/wallet details.`],
+          details: [`The sender verifies with ${senderVerifierText}. The recipient only shares bank/wallet details.`],
         }]
       : []),
   ];
@@ -199,7 +210,7 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
   return (
     <div className={styles.requirementsPanel}>
       <div className={styles.kycGlance}>
-        {time ? (
+        {time && approvalDigits ? (
           <motion.div
             data-tone="green"
             initial={reduce ? false : { opacity: 0, y: 6 }}
@@ -207,7 +218,7 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
             transition={{ duration: reduce ? 0 : 0.18 }}
           >
             <span><Timer size={14} aria-hidden /> Approval time</span>
-            <strong>{time.label}</strong>
+            <strong className={styles.kycNumeric}>{approvalDigits}</strong>
           </motion.div>
         ) : null}
         {rows.length > 0 ? (
@@ -217,22 +228,30 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
             transition={{ duration: reduce ? 0 : 0.18, delay: reduce ? 0 : 0.04 }}
           >
             <span><FileText size={14} aria-hidden /> Documents</span>
-            <strong>{rows.length} to prepare</strong>
+            <strong className={styles.kycNumeric}>{rows.length} to prepare</strong>
           </motion.div>
         ) : null}
-        {kyc ? (
+        {kyc && verifier ? (
           <motion.div
             initial={reduce ? false : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduce ? 0 : 0.18, delay: reduce ? 0 : 0.08 }}
           >
-            <span>{selfie ? <ScanFace size={14} aria-hidden /> : <UserRoundCheck size={14} aria-hidden />} Verified by</span>
-            <strong>{sender ? "Your sender" : "You"}</strong>
+            <span><ShieldCheck size={14} aria-hidden /> Verified by</span>
+            <strong>{verifier.primary}</strong>
+            {verifier.partners.length > 0 ? (
+              <ul className={styles.kycPartnerList} aria-label="KYC verification partners">
+                {verifier.partners.map((partner) => (
+                  <li key={partner}>{partner}</li>
+                ))}
+              </ul>
+            ) : null}
+            {sender ? <small className={styles.kycVerifierNote}>Your sender verifies</small> : null}
           </motion.div>
         ) : null}
       </div>
 
-      {time ? (
+      {time && approvalDigits ? (
         <motion.div
           className={styles.kycTimeCard}
           initial={reduce ? false : { opacity: 0, y: 8 }}
@@ -243,7 +262,7 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
             <CalendarClock size={16} />
           </span>
           <div>
-            <strong>{time.label} approval</strong>
+            <strong className={styles.kycNumeric}>Approval time · {approvalDigits}</strong>
             <p><RichFactText text={`${sender ? "Sender check · " : ""}${time.detail}`} /></p>
           </div>
         </motion.div>

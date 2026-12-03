@@ -266,6 +266,25 @@ describe("kycFor", () => {
     expect(kycFor("market:remitly", person)).not.toBeNull();
     expect(kycFor("worldremit", person)).toEqual(kycFor("world-remit", person));
   });
+
+  it("exposes first-party disclosed KYC verification partners (including multi-partner providers and country-scoped eKYC rails)", () => {
+    expect(kycFor("dashx", { profile: "freelancer", country: "IN", direction: "receive" })?.verifiedBy).toEqual(["Bridge", "PACB partner"]);
+    expect(kycFor("coinbase", person)?.verifiedBy).toEqual(["Jumio", "Onfido", "Persona", "Au10tix", "Shufti", "Refinitiv"]);
+    expect(kycFor("aspora", { profile: "personal", country: "US", direction: "send" })?.verifiedBy).toEqual(["Persona", "Sardine"]);
+    expect(kycFor("aspora", { profile: "personal", country: "GB", direction: "send" })?.verifiedBy).toBeUndefined();
+    expect(kycFor("payoneer", person)?.verifiedBy).toEqual(["Au10tix", "AiPrise"]);
+    expect(kycFor("banxa", person)?.verifiedBy).toEqual(["Sumsub", "Plaid"]);
+    expect(kycFor("coindcx", { profile: "personal", country: "IN", direction: "receive" })?.verifiedBy).toEqual(["Onfido", "DigiLocker"]);
+    expect(kycFor("zebpay", { profile: "personal", country: "IN", direction: "receive" })?.verifiedBy).toEqual(["HyperVerge", "DigiLocker"]);
+    expect(kycFor("skydo", { profile: "freelancer", country: "IN", direction: "receive" })?.verifiedBy).toEqual(["DigiLocker"]);
+    expect(kycFor("paypal", { profile: "freelancer", country: "IN", direction: "receive" })?.verifiedBy).toEqual(["DigiLocker"]);
+    expect(kycFor("paypal", { profile: "personal", country: "US", direction: "send" })?.verifiedBy).toBeUndefined();
+    expect(kycFor("instarem", { profile: "personal", country: "SG", direction: "send" })?.verifiedBy).toEqual(["Singpass MyInfo"]);
+    expect(kycFor("instarem", { profile: "personal", country: "IN", direction: "send" })?.verifiedBy).toBeUndefined();
+    expect(kycFor("singx", { profile: "personal", country: "SG", direction: "send" })?.verifiedBy).toEqual(["Singpass MyInfo"]);
+    expect(kycFor("singx", { profile: "personal", country: "AU", direction: "send" })?.verifiedBy).toBeUndefined();
+    expect(kycFor("wise", person)?.verifiedBy).toBeUndefined();
+  });
 });
 
 describe("withKycFacts", () => {

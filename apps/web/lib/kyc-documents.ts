@@ -378,3 +378,229 @@ export function kycSpecimenSummary(rows: readonly KycDocumentRow[]): KycSpecimen
     need: needs.get(type)!,
   }));
 }
+
+function normalizeTimeUnits(text: string): string {
+  return text
+    .replace(/\bbiz\s+day(s?)\b/gi, "business day$1")
+    .replace(/\bbusiness\s+hours?\b/gi, "business hrs")
+    .replace(/\bworking\s+hours?\b/gi, "business hrs")
+    .replace(/\b(\d+(?:[–-]\d+)?)\s*h\b/gi, (_, n: string) => `${n} ${n === "1" ? "hr" : "hrs"}`)
+    .replace(/\b(\d+)\s+hours?\b/gi, (_, n: string) => `${n} ${n === "1" ? "hr" : "hrs"}`)
+    .replace(/\b(\d+[–-]\d+)\s+hours?\b/gi, "$1 hrs")
+    .replace(/\bhours?\b/gi, "hrs")
+    .replace(/\bminutes?\b/gi, "min")
+    .replace(/\bseconds?\b/gi, "sec")
+    .replace(/\s*-\s*/g, "–")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Normalizes a provider's published KYC approval turnaround into a concise,
+ * digit-first duration (e.g. "≤ 1 business day", "10 min – 2 working days",
+ * "< 1 min", "24–48 hrs") without fabricating bounds the provider never stated.
+ */
+export function formatKycApprovalTime(label: string, detail?: string | null): string {
+  const raw = label.trim();
+  if (!raw) return raw;
+  const low = raw.toLowerCase();
+  const detailLow = (detail ?? "").toLowerCase();
+
+  if (!/\d/.test(raw)) {
+    const detailMinRange = detailLow.match(/(?:often|usually|within|about|takes)\s+(\d+[–-]\d+)\s*min(?:ute)?s?\b/);
+    if (/^(?:within\s+)?(?:a\s+few\s+)?minutes\b/.test(low) && detailMinRange) {
+      return `${detailMinRange[1]!.replace("-", "–")} min`;
+    }
+    if (/minutes,\s*then\s+a\s+few\s+business\s+days/i.test(low)) {
+      const mMin = detailLow.match(/no\s+more\s+than\s+(\d+)\s*min/);
+      const mDay = detailLow.match(/within\s+(\d+)\s*business\s+days/);
+      if (mMin && mDay) return `${mMin[1]} min – ${mDay[1]} business days`;
+      return "< 1 hr – 2+ business days";
+    }
+    if (/a\s+day\s+to\s+a\s+week/i.test(low)) return "1–7+ days";
+    if (/next\s+business\s+day/i.test(low)) {
+      if (/under\s+24\s+hours/i.test(detailLow)) return "≤ 24 hrs";
+      return "≤ 1 business day";
+    }
+    if (/same[\s-]day|same\s+(?:working|business)\s+day/i.test(low)) return "≤ 24 hrs";
+    if (/a\s+few\s+minutes,\s*sometimes\s+a\s+few\s+hours/i.test(low)) return "< 24 hrs";
+    if (/minutes\s+to\s+a\s+few\s+days/i.test(low)) return "< 1 hr – 2+ days";
+    if (/few\s+days\s+to\s+several\s+weeks/i.test(low)) return "2+ days – 2+ weeks";
+    if (/a\s+few\s+business\s+days/i.test(low)) return "2+ business days";
+    if (/a\s+few\s+days/i.test(low)) return "2+ days";
+    if (/several\s+weeks/i.test(low)) return "2+ weeks";
+    if (/(?:instant|real[\s-]time|immediate|automatic|in\s+seconds|^seconds\b)/i.test(low) && !/minutes|hours|days|weeks/i.test(low)) {
+      return "< 1 min";
+    }
+    if (/minutes|moments/i.test(low)) return "< 1 hr";
+    return raw;
+  }
+
+  let m: RegExpMatchArray | null;
+  if ((m = raw.match(/^(\d+)[–-]\d+\s*hours?\s*\(up\s+to\s+~?1\s+week\)$/i))) {
+    return `${m[1]} hrs – 7 days`;
+  }
+  if ((m = raw.match(/^(\d+)[–-]\d+\s+(?:business|working)\s+hours?\s*\(up\s+to\s+(\d+)\s*h(?:ours?)?\)$/i))) {
+    return `${m[1]}–${m[2]} business hrs`;
+  }
+  if ((m = raw.match(/^(\d+)[–-]\d+\s*hours?\s*\([^)]+\),\s*\d+[–-](\d+)\s*(working|business)\s+days?/i))) {
+    return `${m[1]} hrs – ${m[2]} ${m[3]!.toLowerCase()} days`;
+  }
+  if ((m = raw.match(/^under\s+(\d+)\s*seconds?\s*\([^)]+\)\s*\/\s*~?(\d+)\s*min\b/i))) {
+    return `< ${m[1]} sec – ${m[2]} min`;
+  }
+  if ((m = raw.match(/^~?(\d+)\s*seconds?\s*\([^)]+\)\s*\/\s*[^–-]+[–-](\d+)\s*(?:biz|business|working)\s+days?/i))) {
+    return `~${m[1]} sec – ${m[2]} business day${m[2] === "1" ? "" : "s"}`;
+  }
+  if ((m = raw.match(/^~?(\d+)\s*minutes?\s*\([^)]+\)\s*\/\s*up\s+to\s+(\d+)\s*h(?:ours?)?/i))) {
+    return `${m[1]} min – ${m[2]} hrs`;
+  }
+  if ((m = raw.match(/^~?(\d+\s+working\s+days?)\s*\+\s*(\d+)\s*h(?:ours?)?\b/i))) {
+    return `~${normalizeTimeUnits(m[1]!)} + ${m[2]} hrs`;
+  }
+  if (/^same\s+working\s+day\s*\(sometimes\s+under\s+1\s+hour\)$/i.test(raw)) {
+    return "< 1 hr – 1 working day";
+  }
+  if ((m = raw.match(/usually\s+under\s+(\d+)\s*min/i))) {
+    return `≤ ${m[1]} min`;
+  }
+  if ((m = raw.match(/or\s+(~\d+\s*minutes?)\s+in-branch/i))) {
+    return normalizeTimeUnits(m[1]!);
+  }
+  if ((m = raw.match(/^(?:about|usually|typically|generally)?\s*(\d+)\s+(working|business)?\s*days?,\s*up\s+to\s+(\d+)$/i))) {
+    const kind = m[2] ? `${m[2].toLowerCase()} ` : "";
+    return `${m[1]}–${m[3]} ${kind}days`;
+  }
+  if ((m = raw.match(/^(?:usually\s+)?instant(?:\s+via\s+[^,]+)?(?:,?\s*up\s+to|\s+to)\s+(.+)$/i))) {
+    return `< 1 min – ${normalizeTimeUnits(m[1]!)}`;
+  }
+  if ((m = raw.match(/^under\s+([^,]+),\s*up\s+to\s+(.+)$/i))) {
+    return `< ${normalizeTimeUnits(m[1]!)} – ${normalizeTimeUnits(m[2]!)}`;
+  }
+  if ((m = raw.match(/^(\d+\s*(?:seconds?|minutes?|hours?))\s+to\s+\d+[–-](\d+\s+(?:working|business)?\s*days?)$/i))) {
+    return `${normalizeTimeUnits(m[1]!)} – ${normalizeTimeUnits(m[2]!)}`;
+  }
+  if ((m = raw.match(/^(\d+\s*(?:seconds?|minutes?|hours?|days?))\s+to\s+(\d+\s*(?:seconds?|minutes?|hours?|(?:working|business)\s+days?|days?|weeks?))$/i))) {
+    return `${normalizeTimeUnits(m[1]!)} – ${normalizeTimeUnits(m[2]!)}`;
+  }
+  if ((m = raw.match(/^(\d+)\s+days?\s+to\s+several\s+weeks/i))) {
+    return `${m[1]}+ days`;
+  }
+  if ((m = raw.match(/^(?:a\s+few\s+)?(?:minutes|moments|usually\s+hours|a\s+few\s+hours|same\s+day)(?:\s*\([^)]+\))?(?:[,;]?\s*(?:to|up\s+to(?:\s+about)?)\s*|\s*;\s*)(\d+(?:[–-]\d+)?\+?\s*(?:(?:working|business)\s+(?:days?|hours?)|hours?|days?|weeks?))(?:\s+if\s+manual\s+review)?(?:\s*\([^)]+\))?$/i))) {
+    const upperRaw = normalizeTimeUnits(m[1]!);
+    // Avoid contradictory "≤ 5+ days"
+    if (upperRaw.includes("+")) return `< 1 hr – ${upperRaw}`;
+    // When the upper part is itself a range like "24–48 hrs", check if detail names a lower minute bound (e.g. "within 5 minutes") or collapse cleanly to "≤ 48 hrs".
+    const rangeMatch = upperRaw.match(/^\d+[–-](\d+\s*.+)$/);
+    if (rangeMatch) {
+      const lowerMin = detailLow.match(/within\s+(\d+)\s*min(?:ute)?s?\b/);
+      if (lowerMin) return `${lowerMin[1]} min – ${rangeMatch[1]}`;
+      return `≤ ${rangeMatch[1]}`;
+    }
+    return `≤ ${upperRaw}`;
+  }
+  if ((m = raw.match(/^(?:(?:usually|typically|generally|video\s+kyc|limit\s+increases)\s+)?(?:within|up\s+to)\s+(\d+(?:[–-]\d+)?\s*(?:(?:working|business)\s+(?:days?|hours?)|minutes?|hours?|days?|weeks?))(?:\s+(?:after\s+[^,]+|\([^)]+\)))?$/i))) {
+    return `≤ ${normalizeTimeUnits(m[1]!)}`;
+  }
+  if ((m = raw.match(/^as\s+(?:fast|little)\s+as\s+(\d+)\s+(days?|weeks?|hours?)$/i))) {
+    return `${m[1]}+ ${normalizeTimeUnits(m[2]!)}`;
+  }
+  if ((m = raw.match(/^(\d+)-day\s+path/i))) {
+    return `${m[1]} day${m[1] === "1" ? "" : "s"}`;
+  }
+  if ((m = raw.match(/^about\s+(\d+[–-]\d+\s*.+)$/i))) {
+    return normalizeTimeUnits(m[1]!);
+  }
+  if ((m = raw.match(/^about\s+(\d+\s*.+)$/i))) {
+    return `~${normalizeTimeUnits(m[1]!)}`;
+  }
+  const cleaned = raw
+    .replace(/^(?:generally|typically|usually)\s+/i, "")
+    .replace(/\s*\((?:international activation|Business KYB|KYB|B2B|personal online|bank activation|automated|basic KYC|PJ|urgent business|limit increases)\)$/i, "");
+  return normalizeTimeUnits(cleaned);
+}
+
+export interface KycVerifierInfo {
+  /** Primary verifying entity shown in the Verified-by tile (never "You"). */
+  primary: string;
+  /** Named third-party KYC verification partners or government eKYC rails, when publicly disclosed. */
+  partners: string[];
+  /** True when the provider explicitly delegates KYC/KYB execution to regulated partners (e.g. DashX). */
+  partnerRun: boolean;
+}
+
+const KNOWN_KYC_VENDORS: Array<[string, RegExp]> = [
+  ["Sumsub", /\bSumsub\b/i],
+  ["Onfido", /\bOnfido\b/i],
+  ["Jumio", /\bJumio\b/i],
+  ["Veriff", /\bVeriff\b/i],
+  ["Persona", /\bPersona\b/i],
+  ["Au10tix", /\bAu10tix\b/i],
+  ["AiPrise", /\bAiPrise\b/i],
+  ["Sardine", /\bSardine\b/i],
+  ["HyperVerge", /\bHyperVerge\b/i],
+  ["Plaid", /\bPlaid\b/i],
+  ["Shufti", /\bShufti(?:\s+Pro)?\b/i],
+  ["Refinitiv", /\bRefinitiv\b/i],
+  ["Trans Ramp", /\bTrans\s+Ramp\b/i],
+];
+
+const REGIONAL_EKYC_RAILS: Array<[string, string, RegExp]> = [
+  ["IN", "DigiLocker", /\bDigiLocker\b/i],
+  ["SG", "Singpass MyInfo", /\bSingpass(?:\s+MyInfo)?\b/i],
+  ["AE", "UAE PASS", /\bUAE\s*PASS\b/i],
+  ["SA", "Nafath", /\bNafath\b/i],
+  ["SA", "Absher", /\bAbsher\b/i],
+  ["TH", "NDID", /\bNDID\b/i],
+];
+
+/**
+ * Resolves who actually runs the KYC verification (provider + any publicly
+ * disclosed third-party KYC partners or government eKYC rails). Never returns
+ * "You" or "Your sender" as the verifier.
+ */
+export function resolveKycVerifiers(
+  provider: string,
+  kyc?: {
+    verifiedBy?: readonly string[] | null;
+    country?: string | null;
+    scope?: string | null;
+    documents?: readonly string[] | null;
+    documentsNote?: string | null;
+    approvalTime?: { label?: string | null; detail?: string | null } | null;
+  } | null,
+): KycVerifierInfo {
+  const cleanProvider = provider.trim() || "Provider";
+  const explicit = (kyc?.verifiedBy ?? []).map((p) => p.trim()).filter(Boolean);
+  const hay = [
+    kyc?.scope ?? "",
+    ...(kyc?.documents ?? []),
+    kyc?.documentsNote ?? "",
+    kyc?.approvalTime?.label ?? "",
+    kyc?.approvalTime?.detail ?? "",
+  ].join(" ");
+  const country = inferKycCountry(kyc?.scope, kyc?.country);
+
+  const inferred: string[] = [];
+  if (explicit.length === 0 && hay.trim()) {
+    for (const [name, pattern] of KNOWN_KYC_VENDORS) {
+      if (pattern.test(hay)) inferred.push(name);
+    }
+    for (const [railCountry, name, pattern] of REGIONAL_EKYC_RAILS) {
+      if ((!country || country === railCountry) && pattern.test(hay)) inferred.push(name);
+    }
+  }
+
+  const partners = Array.from(new Set([...explicit, ...inferred])).filter(
+    (partner) => partner.toLowerCase() !== cleanProvider.toLowerCase(),
+  );
+  const partnerRun =
+    partners.length > 0 &&
+    /\bpartners?\s+run\s+the\s+KYC\b|\brun\s+by\s+[^.]*\bpartner\b/i.test(hay);
+
+  return {
+    primary: partnerRun ? `${cleanProvider} partners` : cleanProvider,
+    partners,
+    partnerRun,
+  };
+}

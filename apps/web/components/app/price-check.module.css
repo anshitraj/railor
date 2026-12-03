@@ -1128,10 +1128,14 @@
 
 /* KYC tab: the three facts first, then the documents and the usual order of steps. */
 .kycGlance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.kycGlance > div { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); }
+.kycGlance > div { display: grid; align-content: start; gap: 4px; padding: 12px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); }
 .kycGlance > div[data-tone="green"] { border-color: color-mix(in srgb, var(--color-ok) 28%, var(--color-line)); background: var(--color-ok-bg); }
 .kycGlance span { display: inline-flex; align-items: center; gap: 5px; color: var(--color-muted); font-size: 11.5px; font-weight: 650; }
 .kycGlance strong { color: var(--color-ink); font-size: 14px; font-weight: 700; line-height: 1.3; text-wrap: balance; }
+.kycNumeric { font-variant-numeric: tabular-nums; }
+.kycPartnerList { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 0; padding: 0; list-style: none; }
+.kycPartnerList li { padding: 1px 7px; border: 1px solid var(--color-line); border-radius: 999px; background: var(--color-canvas); color: var(--color-ink-soft); font-size: 10.5px; font-weight: 650; line-height: 1.5; }
+.kycVerifierNote { margin-top: 2px; color: var(--color-muted); font-size: 11px; font-weight: 560; line-height: 1.3; }
 .kycTimeCard { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; padding: 13px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-paper); }
 .kycTimeCard strong { color: var(--color-ink); font-size: 13px; font-weight: 700; }
 .kycTimeCard p { margin: 3px 0 5px; color: var(--color-ink-soft); font-size: 13px; line-height: 1.5; text-wrap: pretty; }

@@ -20,18 +20,66 @@ const kyc = (over: Partial<NonNullable<Assessment["kyc"]>> = {}): NonNullable<As
 const row = (over: Partial<PriceRow> = {}) => ({ notes: [], missing: [], side: "payer", ...over }) as unknown as PriceRow;
 
 describe("the KYC tab", () => {
-  it("leads with the published approval time and documents without boilerplate filler", () => {
+  it("leads with digit-formatted approval time, documents, and named verifier (never 'You')", () => {
     const shown = text(renderToStaticMarkup(<KycGuide assessment={{ ...base, kyc: kyc() }} provider="Wise" />));
-    expect(shown).toContain("About 2 working days");
+    expect(shown).toContain("~2 working days");
     expect(shown).toContain("3 to prepare");
+    expect(shown).toContain("Verified by Wise");
+    expect(shown).not.toContain("Verified by You");
     expect(shown).toContain("Business PAN");
     expect(shown).not.toContain("Railor never verifies anyone");
     expect(shown).not.toContain("How the check usually goes");
   });
 
-  it("says the check belongs to the sender when it does, and hides unavailable approval times", () => {
+  it("lists multiple KYC verification partners and formats prose approval times in digits", () => {
+    const dashxShown = text(
+      renderToStaticMarkup(
+        <KycGuide
+          assessment={{
+            ...base,
+            kyc: kyc({
+              scope: "DashX. Its partners run the KYC and KYB checks.",
+              verifiedBy: ["Bridge", "PACB partner"],
+              approvalTime: { label: "Usually within 1 business day", detail: "DashX says verification takes 1 business day.", url: "https://dashx.xyz/switch" },
+            }),
+          }}
+          provider="DashX"
+        />,
+      ),
+    );
+    expect(dashxShown).toContain("≤ 1 business day");
+    expect(dashxShown).toContain("Verified by DashX partners");
+    expect(dashxShown).toContain("Bridge");
+    expect(dashxShown).toContain("PACB partner");
+    expect(dashxShown).not.toContain("Verified by You");
+
+    const coinbaseShown = text(
+      renderToStaticMarkup(
+        <KycGuide
+          assessment={{
+            ...base,
+            kyc: kyc({
+              verifiedBy: ["Jumio", "Onfido", "Persona", "Au10tix"],
+              approvalTime: { label: "Same day", detail: "Checks typically clear the same day.", url: "https://coinbase.com" },
+            }),
+          }}
+          provider="Coinbase"
+        />,
+      ),
+    );
+    expect(coinbaseShown).toContain("≤ 24 hrs");
+    expect(coinbaseShown).toContain("Verified by Coinbase");
+    expect(coinbaseShown).toContain("Jumio");
+    expect(coinbaseShown).toContain("Onfido");
+    expect(coinbaseShown).toContain("Persona");
+    expect(coinbaseShown).toContain("Au10tix");
+  });
+
+  it("shows the provider as verifier plus a sender note when the check belongs to the sender, and hides unavailable approval times", () => {
     const shown = text(renderToStaticMarkup(<KycGuide assessment={{ ...base, kyc: kyc({ appliesTo: "sender", approvalTime: null }) }} provider="Remitly" />));
-    expect(shown).toContain("Your sender");
+    expect(shown).toContain("Verified by Remitly");
+    expect(shown).toContain("Your sender verifies");
+    expect(shown).not.toContain("Verified by Your sender");
     expect(shown).not.toContain("Not published");
     expect(shown).not.toContain("doesn’t say");
     expect(shown).not.toContain("No published turnaround");

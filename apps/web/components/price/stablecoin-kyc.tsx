@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowUpRight, IdCard, Timer } from "lucide-react";
+import { ArrowUpRight, IdCard, ShieldCheck, Timer } from "lucide-react";
 import type { ProviderKyc } from "@railor/core";
-import { DOC_LABEL, kycDocumentRows } from "../../lib/kyc-documents";
+import { DOC_LABEL, formatKycApprovalTime, kycDocumentRows, resolveKycVerifiers } from "../../lib/kyc-documents";
 import {
   CASH_OUT_CURRENCIES,
   CASH_PICKUP_CURRENCIES,
@@ -73,6 +73,10 @@ export function StablecoinKyc({
 
   const rows = kycDocumentRows(kyc.documents, kyc.documentsNote, { country: kyc.country ?? country, scope: kyc.scope });
   if (!rows.length) return null;
+  const approvalDigits = kyc.approvalTime
+    ? formatKycApprovalTime(kyc.approvalTime.label, kyc.approvalTime.detail)
+    : null;
+  const verifier = resolveKycVerifiers(provider, kyc);
 
   return (
     <section className={styles.kycBox} aria-label={`${provider} KYC documents`}>
@@ -81,11 +85,23 @@ export function StablecoinKyc({
           <IdCard size={15} aria-hidden />
           <h4>KYC &amp; documents to prepare</h4>
         </div>
-        <span className={styles.kycTime} data-published={Boolean(kyc.approvalTime) || undefined}>
+        <span className={styles.kycTime} data-published={Boolean(approvalDigits) || undefined}>
           <Timer size={12} aria-hidden />
-          {kyc.approvalTime?.label ?? "Turnaround not published"}
+          {approvalDigits ?? "Turnaround not published"}
         </span>
       </header>
+      <div className={styles.kycVerifierRow}>
+        <span className={styles.kycVerifierLabel}>
+          <ShieldCheck size={12} aria-hidden /> Verified by <strong>{verifier.primary}</strong>
+        </span>
+        {verifier.partners.length > 0 ? (
+          <ul className={styles.kycPartnerPills} aria-label="KYC verification partners">
+            {verifier.partners.map((partner) => (
+              <li key={partner}>{partner}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
       <p className={styles.kycScope}>{kyc.scope}</p>
 
       <DocumentSpecimenGallery rows={rows} />
