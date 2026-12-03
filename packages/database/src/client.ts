@@ -8,6 +8,8 @@
  * The embedded default exists so `pnpm dev` works on a fresh clone with no
  * containers, no accounts and no configuration. Same SQL, same migrations.
  */
+// Bundled, not read from disk: hosts such as Cloudflare Workers have no filesystem.
+import journal from "../drizzle/meta/_journal.json";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -153,9 +155,6 @@ export function databaseTargetLabel(url: string | undefined = process.env.DATABA
  */
 export async function pendingMigrations(handle?: DbHandle): Promise<string[]> {
   const h = handle ?? (await getDbHandle());
-  const journal = JSON.parse(fs.readFileSync(path.join(migrationsFolder, "meta", "_journal.json"), "utf8")) as {
-    entries: Array<{ tag: string; when: number }>;
-  };
   let last = 0;
   try {
     const result = (await h.db.execute(sql`select max(created_at) as last from drizzle.__drizzle_migrations`)) as unknown as
@@ -166,7 +165,7 @@ export async function pendingMigrations(handle?: DbHandle): Promise<string[]> {
   } catch {
     last = 0; // no migrations table yet: everything is pending
   }
-  return journal.entries.filter((e) => e.when > last).map((e) => e.tag);
+  return (journal.entries as Array<{ tag: string; when: number }>).filter((e) => e.when > last).map((e) => e.tag);
 }
 
 /**
