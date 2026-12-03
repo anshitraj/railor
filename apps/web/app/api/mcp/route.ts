@@ -16,6 +16,7 @@ import { camelTop } from "../../../lib/v1";
 import { chargeWalletUsage } from "../../../lib/wallet";
 import { indiaExchangeQuotes } from "../../../lib/india-exchange-quotes";
 import { stablecoinCashOutQuote } from "../../../lib/stablecoin-cash-out-quotes";
+import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION } from "../../../lib/mcp-meta";
 import { NETWORKS, isCashOutCurrency, networksFor, stablecoinRoutes, type Network, type Stablecoin } from "../../../lib/stablecoin-routes";
 
 export const runtime = "nodejs";
@@ -31,10 +32,6 @@ export const maxDuration = 30;
  * observed: an agent must be able to tell a sourced fact from a guess, and
  * Railor never returns the second.
  */
-
-/** Newest first. The client's version is echoed when supported; otherwise the newest. */
-const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
-const SERVER_VERSION = "0.2.0";
 
 const CONTEXT_SCHEMA = {
   type: "object",
@@ -503,11 +500,11 @@ export async function POST(request: Request) {
   switch (message.method) {
     case "initialize": {
       const requested = String(message.params?.protocolVersion ?? "");
-      const protocolVersion = (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0];
+      const protocolVersion = (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : MCP_PROTOCOL_VERSIONS[0];
       return rpcResult(id, {
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "railor", title: "Railor", version: SERVER_VERSION },
+        serverInfo: { name: "railor", title: "Railor", version: MCP_SERVER_VERSION },
         instructions:
           "Railor compares cross-border payment prices and maps provider capabilities. Every result carries its source and when it was observed. Treat a missing value as unknown: Railor does not infer prices or capability. Use compare_prices for 'how much arrives', stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
       });
@@ -534,9 +531,9 @@ export async function GET(request: Request) {
   }
   return NextResponse.json({
     name: "railor",
-    version: SERVER_VERSION,
+    version: MCP_SERVER_VERSION,
     transport: "streamable-http",
-    protocol_versions: SUPPORTED_PROTOCOL_VERSIONS,
+    protocol_versions: MCP_PROTOCOL_VERSIONS,
     tools: TOOLS.map((t) => t.name),
     docs: "/docs/mcp",
   });

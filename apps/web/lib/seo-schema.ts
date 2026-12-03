@@ -1,4 +1,5 @@
-import { SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
+import { contactEmail } from "./security";
+import { PRODUCT_TERMS, SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
 import { socialProfiles } from "./social";
 
 const CONTEXT = "https://schema.org";
@@ -7,10 +8,13 @@ const SITE_ALTERNATE_NAMES = ["Railor.xyz", "Railor XYZ"];
 
 /**
  * Only facts Railor can stand behind: its name, address on the web, logo and what
- * the product does. No ratings, reviews, prices, addresses, credentials or partner
- * claims, and no social profiles until real ones exist to link.
+ * the product does. No ratings, reviews, prices, credentials or partner claims,
+ * and no social profiles until real ones exist to link. A contact point appears
+ * only when CONTACT_EMAIL is set (the same address the Help page shows). There is
+ * no postal address: none has been published.
  */
 export function organizationJsonLd() {
+  const email = contactEmail();
   return {
     "@context": CONTEXT,
     "@type": "Organization",
@@ -20,7 +24,9 @@ export function organizationJsonLd() {
     url: siteOrigin(),
     logo: absoluteUrl("/icon.png"),
     description: "Railor compares international payment routes across 100+ countries: live exchange rates, fees, payout speeds and stablecoin cash-out rails. Railor is a comparison platform, not a bank or a payment provider.",
+    knowsAbout: PRODUCT_TERMS,
     ...(socialProfiles().length ? { sameAs: socialProfiles() } : {}),
+    ...(email ? { contactPoint: { "@type": "ContactPoint", contactType: "customer support", email, url: absoluteUrl("/help") } } : {}),
   };
 }
 
@@ -47,6 +53,7 @@ export function webApplicationJsonLd() {
     name: `${SITE_NAME} price comparison`,
     url: siteOrigin(),
     applicationCategory: "FinanceApplication",
+    keywords: PRODUCT_TERMS.join(", "),
     operatingSystem: "Any (web browser)",
     description: "Compare exchange rates, fees and what actually arrives across banks, transfer apps and stablecoin rails.",
     publisher: { "@id": `${siteOrigin()}/#organization` },

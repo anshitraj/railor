@@ -32,7 +32,7 @@ export default async function McpDocs() {
 
   return (
     <>
-      <DocsHeader eyebrow="Reference" title={<><TechnologyLogo name="MCP" size={34} /> MCP server</>}>
+      <DocsHeader eyebrow="Reference" title={<><TechnologyLogo name="MCP" size={34} /> Railor MCP server</>}>
         Read-only tools over the same capability graph. Every response carries <code>source</code>,{" "}
         <code>verified_at</code> and <code>confidence</code>, so an agent can tell a sourced fact
         from a guess — and Railor never returns the second.

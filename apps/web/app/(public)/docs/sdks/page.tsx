@@ -46,7 +46,7 @@ export default async function SdkDocs() {
 
   return (
     <>
-      <DocsHeader eyebrow="Reference" title={<><TechnologyLogoStack names={["TypeScript", "Python"]} size={30} /> SDKs</>} badge={<StageBadge stage="beta" />}>
+      <DocsHeader eyebrow="Reference" title={<><TechnologyLogoStack names={["TypeScript", "Python"]} size={30} /> Railor SDKs</>} badge={<StageBadge stage="beta" />}>
         The SDK surface mirrors the REST tree, so a method name is a path and nothing has to be
         learned twice. Inputs are idiomatic (camelCase in TypeScript, snake_case in Python);
         responses come back exactly as the API sent them, evidence and confidence included.

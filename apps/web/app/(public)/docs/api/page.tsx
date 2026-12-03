@@ -18,6 +18,7 @@ const ENDPOINTS: Array<{
   summary: string;
   stage: "live" | "beta" | "soon";
 }> = [
+  { method: "POST", path: "/v1/prices", summary: "What arrives through each provider for an amount and a currency pair, with where each number came from.", stage: "beta" },
   { method: "POST", path: "/v1/corridors/search", summary: "Evaluate every provider against a corridor.", stage: "beta" },
   { method: "GET", path: "/v1/providers", summary: "List mapped providers, filterable by product or country.", stage: "beta" },
   { method: "GET", path: "/v1/providers/{id}", summary: "One provider by slug: products, coverage, requirements, verified limits and fees, sources and recent changes.", stage: "beta" },
@@ -40,7 +41,7 @@ export default async function ApiDocs() {
 
   return (
     <>
-      <DocsHeader eyebrow="Reference" title="API">
+      <DocsHeader eyebrow="Reference" title="Railor API">
         Stripe-shaped: bearer authentication, snake_case fields, <code>object</code> discriminators
         and an evidence envelope on every claim. Endpoints not yet built are listed as such rather
         than documented as if they exist.
@@ -64,6 +65,10 @@ export default async function ApiDocs() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-[20px] font-semibold">Endpoints</h2>
+        <p className="text-[14px] text-[var(--color-ink-soft)]">
+          Machine-readable: the <a className="underline underline-offset-2" href="/openapi.json">Railor OpenAPI 3.1 specification</a> covers
+          the price, provider, coverage and monitoring endpoints.
+        </p>
         <Card className="divide-y divide-[var(--color-line)] p-0">
           {ENDPOINTS.map((endpoint) => (
             <div key={`${endpoint.method} ${endpoint.path}`} className="flex flex-wrap items-center gap-3 p-4">

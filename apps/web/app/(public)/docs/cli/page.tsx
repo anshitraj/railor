@@ -12,7 +12,7 @@ export const metadata = pageMetadata({
 export default function CliDocs() {
   return (
     <>
-      <DocsHeader eyebrow="Reference" title="CLI" badge={<StageBadge stage="beta" />}>
+      <DocsHeader eyebrow="Reference" title="Railor CLI" badge={<StageBadge stage="beta" />}>
         A thin client over the same /v1 endpoints the app and the SDKs use — every command maps
         onto one HTTP call, and <code>--json</code> on any of them prints exactly what that call
         returned.

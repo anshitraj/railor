@@ -1,3 +1,4 @@
+import { agentGuidanceLines, developerResourceLines } from "../../lib/agent-discovery";
 import { COUNTRY_SEO_PAGES, countrySeoPath } from "../../lib/country-seo";
 import { GUIDES } from "../../lib/guides/catalog";
 import { SEO_PAGES } from "../../lib/seo-pages";
@@ -14,6 +15,8 @@ export function GET() {
     "Railor compares live exchange rates, transfer fees, payout speeds, KYC requirements and stablecoin cash-out routes across 109 countries and 86 currencies. Railor is a comparison platform — it never holds or moves user money.",
     "",
     `Canonical origin: ${origin}`,
+    "",
+    ...agentGuidanceLines(),
     "",
     "## Primary Tools & Public Pages",
     `- [Live Price Comparison](${absoluteUrl("/prices")}): Compare live bank, remittance app and regional transfer rates across 109 countries.`,
@@ -34,13 +37,7 @@ export function GET() {
     "## Transfer & Banking Guides",
     ...GUIDES.map((g) => `- [${g.title}](${absoluteUrl(`/guides/${g.slug}`)}): ${g.summary}`),
     "",
-    "## Developer Documentation",
-    `- [Documentation Overview](${absoluteUrl("/docs")})`,
-    `- [API Reference](${absoluteUrl("/docs/api")})`,
-    `- [SDKs (TypeScript & Python)](${absoluteUrl("/docs/sdks")})`,
-    `- [MCP Server](${absoluteUrl("/docs/mcp")})`,
-    `- [CLI](${absoluteUrl("/docs/cli")})`,
-    `- [Trust & Methodology](${absoluteUrl("/company/trust")})`,
+    ...developerResourceLines(),
   ];
 
   return new Response(`${lines.join("\n")}\n`, {

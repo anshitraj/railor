@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 export const SITE_NAME = "Railor";
 export const SITE_TAGLINE = "Compare Global Money Transfer Rates, Fees & Payouts";
 export const SITE_DESCRIPTION = "Compare live exchange rates, transfer fees, payout speeds and payment providers across 100+ countries — banks, transfer apps and stablecoin rails.";
+/** What the product is, in the words people search with. Each one also appears in the homepage's own text. */
+export const PRODUCT_TERMS = ["money transfer", "exchange rates", "stablecoin"];
 
 /** The production host. railor.xyz redirects here (Vercel), so every canonical, sitemap entry and schema URL uses it. */
 const PRODUCTION_ORIGIN = "https://www.railor.xyz";

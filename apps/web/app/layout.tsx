@@ -6,6 +6,7 @@ import { MobileViewportManager } from "../components/mobile-viewport";
 import { PageMotion } from "../components/page-motion";
 import { Telemetry } from "../components/telemetry";
 import { Toaster } from "../components/toast";
+import { ARD_PATH } from "../lib/agent-discovery";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, siteOrigin } from "../lib/seo";
 import "./globals.css";
 import "../components/marketing/home/heading-font.css";
@@ -48,6 +49,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body className="min-h-dvh antialiased">
+        {/* Agentic Resource Discovery: React moves this into <head>. */}
+        <link rel="ard" href={ARD_PATH} />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[200] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:shadow"
