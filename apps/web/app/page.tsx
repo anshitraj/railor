@@ -26,15 +26,12 @@ import { detectRequestCountry } from "../lib/ip-country";
 import { loadPricePage } from "../lib/pricing";
 import { getSession } from "../lib/auth";
 import { JsonLd } from "../components/seo/json-ld";
-import { PRODUCT_TERMS, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMetadata } from "../lib/seo";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMetadata } from "../lib/seo";
 import { organizationJsonLd, webApplicationJsonLd, websiteJsonLd } from "../lib/seo-schema";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  ...pageMetadata({ title: `${SITE_NAME} | ${SITE_TAGLINE}`, absoluteTitle: true, description: SITE_DESCRIPTION, path: "/" }),
-  keywords: PRODUCT_TERMS,
-};
+export const metadata = pageMetadata({ title: `${SITE_NAME} | ${SITE_TAGLINE}`, absoluteTitle: true, description: SITE_DESCRIPTION, path: "/" });
 
 const PROFILES = new Set(["personal", "freelancer", "business"]);
 
