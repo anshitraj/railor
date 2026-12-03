@@ -247,7 +247,7 @@ const wiseIndiaReceiving = (input: PriceCheckInput) => input.sourceCurrency === 
 /** Read from each provider's own site on `observedAt`. Re-check before relying on them. */
 export const PUBLISHED_PRICING: PublishedSchedule[] = [
   {
-    slug: "refrens", product: "Refrens · receive by bank transfer", payMethods: ["local_bank", "wire"], taxIncluded: true, receipt: null, name: "Refrens · bank transfer", sourceUrl: "https://www.refrens.com/receive-international-payments-india", observedAt: "2026-10-30",
+    slug: "refrens", product: "Refrens · receive by bank transfer", payMethods: ["local_bank", "wire"], taxIncluded: true, receipt: null, name: "Refrens · bank transfer", sourceUrl: "https://www.refrens.com/receive-international-payments-india", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "USD" ? commercialIntoIndia(input) : "This USD model uses the published USD 60 cap; other currency caps need confirmation.",
     fee: input => ({ amount: round(Math.min(input.amount * .015, 60)), currency: "USD", parts: ["1.5% standard bank/ACH/wire fee capped at USD 60; taxes included"] }),
     partial: true,
@@ -255,7 +255,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Published bank-transfer model only. Card payments have different fees. The provider describes additional FX conversion loss without an amount-specific rate; the displayed receipt is a reference before that unknown FX cost.", "Negotiated lower fees and current payment-product onboarding must be confirmed."],
   },
   {
-    slug: "salt", product: "Salt · inward remittance account", payMethods: ["local_bank"], taxIncluded: true, receipt: null, name: "Salt · inward remittance", sourceUrl: "https://www.salt.pe/international-payments", observedAt: "2026-10-30", appliesTo: commercialIntoIndia,
+    slug: "salt", product: "Salt · inward remittance account", payMethods: ["local_bank"], taxIncluded: true, receipt: null, name: "Salt · inward remittance", sourceUrl: "https://www.salt.pe/international-payments", observedAt: "2026-12-04", appliesTo: commercialIntoIndia,
     fee: input => ({ amount: round(input.amount * .0175), currency: input.sourceCurrency, parts: ["1.75% published fee including GST"] }),
     partial: true,
     missing: ["A usable Salt FX rate and confirmation the product is available."],
@@ -264,7 +264,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   {
     slug: "dashx", product: "DashX · receiving account", payMethods: ["local_bank"], taxIncluded: true,
     receipt: "Free eFIRA for fiat receipts", name: "DashX", sourceUrl: "https://dashx.xyz/pricing",
-    observedAt: "2026-11-25", appliesTo: commercialIntoIndia,
+    observedAt: "2026-12-04", appliesTo: commercialIntoIndia,
     fee: input => ({ amount: round(input.amount * .0035), currency: input.sourceCurrency, parts: ["0.35% flat fee on fiat collections"] }),
     taxNote: "DashX says it adds no GST to its platform fee.",
     notes: ["The current pricing page lists 0.35% for fiat collections. DashX describes standard conversion at mid-market. Railor uses its own reference rate for this estimate.", "Tax and documentation: https://dashx.xyz/compare/dashx-vs-infinity"],
@@ -272,7 +272,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   {
     slug: "briskpe", product: "BRISKPE · export collections", payMethods: ["local_bank"], taxIncluded: null,
     receipt: "Free e-FIRA advertised", name: "BRISKPE", sourceUrl: "https://www.briskpe.com/",
-    observedAt: "2026-11-25", appliesTo: input => commercialIntoIndia(input) ?? (input.sourceCurrency === "USD" ? null : "This fee estimate is scoped to USD export collections."),
+    observedAt: "2026-12-04", appliesTo: input => commercialIntoIndia(input) ?? (input.sourceCurrency === "USD" ? null : "This fee estimate is scoped to USD export collections."),
     fee: input => input.amount <= 50_000 ? {
       amount: round(input.amount <= 2000 ? 16 : input.amount <= 10000 ? 25 : input.amount * .0025),
       currency: "USD", parts: ["Published export-collection fee before unquantified GST"],
@@ -284,20 +284,20 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "mulya", product: "Mulya · receiving account", payMethods: ["local_bank"], taxIncluded: true, receipt: "Remittance documents (free, as stated)", name: "Mulya",
-    sourceUrl: "https://www.mulya.co/", observedAt: "2026-10-29", appliesTo: commercialIntoIndia,
+    sourceUrl: "https://www.mulya.co/", observedAt: "2026-12-04", appliesTo: commercialIntoIndia,
     fee: input => ({ amount: round(input.amount * .01), currency: input.sourceCurrency, parts: ["1% all-inclusive published fee; provider states no additional GST"] }),
     notes: ["The provider advertises zero FX markup and free remittance documents. Modeled at the common reference rate, not a locked account quote.", "Confirm the supported collection method, payer country, account eligibility and settlement amount before receiving funds."],
   },
   {
     slug: "infinity", product: "Infinity · receive by bank transfer", payMethods: ["local_bank"], taxIncluded: true, receipt: "FIRA (free, automatic)", name: "Infinity",
-    sourceUrl: "https://www.infinityapp.in/faqs/articles/what-infinity-charges-for-bank-transfer-payments", observedAt: "2026-11-18",
+    sourceUrl: "https://www.infinityapp.in/faqs/articles/what-infinity-charges-for-bank-transfer-payments", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
     fee: (input, amountUsd) => amountUsd !== null && amountUsd <= 50_000 ? { amount: round(input.amount * .005), currency: input.sourceCurrency, parts: ["0.5% flat bank-transfer fee, GST included, zero FX markup"] } : null,
     notes: ["Published standard bank-transfer estimate at Railor's reference FX rate, not a locked Infinity quote.", "Card (QuickLinks) payments are priced differently. Sender-bank, platform or intermediary charges are separate from Infinity's fee.", "Above USD 50,000, request custom pricing. Account, payer and transaction eligibility still apply.", "GST included and free automatic FIRA: https://www.infinityapp.in/blog/international-payments-india-startup-founders (2026-09-10)."],
   },
   {
     slug: "zendt", product: "Zendt · global account (local bank details or SWIFT)", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "FIRA (free, every payment)", name: "Zendt",
-    sourceUrl: "https://www.zendtpayments.com/pricing", observedAt: "2026-11-29",
+    sourceUrl: "https://www.zendtpayments.com/pricing", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
     fee: input => ({ amount: round(input.amount * .005 * 1.18), currency: input.sourceCurrency, parts: ["0.5% fee on every currency, local or SWIFT, with no markup on the exchange rate", "18% GST on the fee only, not on the payment"] }),
     taxNote: "GST at 18% is charged on Zendt's fee only, never on the payment. Railor includes it in the fee shown.",
@@ -305,7 +305,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "dodo-payments", product: "Dodo Payments · card checkout (merchant of record)", payMethods: ["card"], taxIncluded: null, receipt: null, name: "Dodo Payments",
-    sourceUrl: "https://dodopayments.com/pricing", observedAt: "2026-11-29",
+    sourceUrl: "https://dodopayments.com/pricing", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "USD" ? commercialIntoIndia(input) : "Dodo's fee depends on the payer's card country; only US cards paid in USD have been modelled.",
     fee: input => ({ amount: round(input.amount * .04 + .4), currency: "USD", parts: ["4% + USD 0.40 on US cards and wallets (Dodo's Standard plan)", "Not included: +1.5% on cards from outside the US, +0.5% on subscriptions, refunds, disputes"] }),
     partial: true,
@@ -313,27 +313,27 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: [
       "Dodo is a merchant of record for software and digital products: it handles sales tax and VAT on your sales. It is a card checkout, not a bank-transfer receiving account.",
       "Revenue is paid out in USD, GBP or EUR, so the rupee amount depends on what your bank converts at. Payouts under USD 1,000 cost USD 5.",
-      "Fee read from Dodo's pricing page on 2026-11-29; the INR settlement terms are on its INR currency page.",
+      "Fee verified from Dodo's pricing page on 2026-12-04; the INR settlement terms are on its INR currency page.",
       "Regulatory alert (Nov 2026): India's Enforcement Directorate (ED) conducted FEMA searches on Dodo Payments, citing lack of FEMA authorization and RBI PA-CB approval.",
     ],
   },
   {
     slug: "payglocal", product: "PayGlocal · bank collections", payMethods: ["local_bank"], taxIncluded: false, receipt: null, name: "PayGlocal · bank collections",
-    sourceUrl: "https://payglocal.in/compare/payglocal-vs-skydo", observedAt: "2026-10-29",
+    sourceUrl: "https://payglocal.in/compare/payglocal-vs-skydo", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
     fee: (_input, amountUsd) => amountUsd === null ? null : { amount: round((amountUsd <= 2000 ? 10 : amountUsd <= 7500 ? 18 : amountUsd * .0025) * 1.18), currency: "USD", parts: [amountUsd <= 2000 ? "USD 10 through USD 2,000" : amountUsd <= 7500 ? "USD 18 through USD 7,500" : "0.25% above USD 7,500", "18% GST on the fee"] },
     notes: ["Bank-transfer collection product, not card checkout. Published zero FX markup; illustrated at the common reference rate, not PayGlocal's executable quote.", "The headline 'from 0.25%' is not applied to small invoices: the published flat-fee slabs apply first."],
   },
   {
     slug: "razorpay", product: "Razorpay MoneySaver · bank transfer", payMethods: ["local_bank"], taxIncluded: false, receipt: null, name: "Razorpay · MoneySaver bank transfer",
-    sourceUrl: "https://razorpay.com/accept-international-payments/money-saver/", observedAt: "2026-10-29",
+    sourceUrl: "https://razorpay.com/accept-international-payments/money-saver/", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
     fee: (input, _amountUsd, referenceRate) => referenceRate ? { amount: round((input.amount * referenceRate < 100_000 ? 1000 : input.amount * referenceRate * .01) * 1.18), currency: "INR", parts: ["INR 1,000 flat below INR 100,000; otherwise 1%", "18% GST on the fee"] } : null,
     notes: ["MoneySaver's standard bank-transfer product, not Razorpay card processing or its 2% payment-link product.", "Minimum fee is in INR and is compared to the invoice's INR equivalent. Expired promotional fee waivers are excluded. Zero published FX markup is illustrated at Railor's reference rate."],
   },
   {
     slug: "winvesta", product: "Winvesta · global collections account", payMethods: ["local_bank"], taxIncluded: false, receipt: null, name: "Winvesta · standard collection plan",
-    sourceUrl: "https://www.winvesta.in/faqs/global-collections-account/what-are-the-charges-for-the-global-collections-account", observedAt: "2026-10-29",
+    sourceUrl: "https://www.winvesta.in/faqs/global-collections-account/what-are-the-charges-for-the-global-collections-account", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "USD" ? commercialIntoIndia(input) : "This modeled standard plan currently covers USD collections only; other currency fixed fees differ.",
     fee: (_input, amountUsd) => amountUsd !== null && amountUsd <= 2000 ? { amount: round((3 + amountUsd * .0099) * 1.18), currency: "USD", parts: ["USD 3 + 0.99%", "Assumes non-JPMC account: 18% GST"] } : null,
     partial: true,
@@ -362,7 +362,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "atlantic-money", product: "Atlantic Money · send from the UK", payMethods: ["local_bank"], taxIncluded: null, receipt: null, name: "Atlantic Money",
-    sourceUrl: "https://atlantic.money/gb/en/business", observedAt: "2026-10-29",
+    sourceUrl: "https://atlantic.money/gb/en/business", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "GBP" && input.amount <= 1_000_000
       && ["EUR", "USD", "AUD", "CAD", "INR", "NOK", "SEK", "DKK", "PLN"].includes(input.destinationCurrency)
       && input.context?.country === "GB" && input.context.direction === "send" && input.context.profile === "business"
@@ -377,7 +377,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "payzoll", product: "PayZoll · receiving account", payMethods: ["local_bank"], taxIncluded: null, receipt: "FIRA/FIRC for eligible international receipts",
     name: "PayZoll",
     sourceUrl: "https://payzoll.finance/payzoll-vs-skydo",
-    observedAt: "2026-11-18",
+    observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "USD" ? intoIndia(input) : "The documented minimum applies to USD collections into INR.",
     fee: (input) => ({ amount: round(Math.max(10, input.amount * .01)), currency: "USD", parts: ["USD 10 below USD 1,000; 1% from USD 1,000"] }),
     partial: true,
@@ -388,7 +388,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "skydo", product: "Skydo · receive into a local collection account", payMethods: ["local_bank"], taxIncluded: false, receipt: "FIRA (instant, every payment)",
     name: "Skydo",
     sourceUrl: "https://www.skydo.com/send-money-to-india",
-    observedAt: "2026-11-18",
+    observedAt: "2026-12-04",
     appliesTo: intoIndia,
     fee: (_input, amountUsd) => {
       if (amountUsd === null) return null;
@@ -433,7 +433,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "atlantic-money", product: "Atlantic Money · send from Europe (EUR)", payMethods: ["local_bank"], taxIncluded: null, receipt: null, name: "Atlantic Money",
-    sourceUrl: "https://atlantic.money/", observedAt: "2026-11-26",
+    sourceUrl: "https://atlantic.money/", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "EUR" && input.amount <= 1_000_000
       && ["USD", "GBP", "AUD", "CAD", "NOK", "SEK", "DKK", "PLN"].includes(input.destinationCurrency)
       && input.context?.direction === "send" && ["AT", "BE", "DE", "DK", "ES", "FI", "FR", "IE", "IT", "NL", "NO", "PL", "PT", "SE"].includes(input.context.country)
@@ -445,7 +445,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "higlobe", product: "Higlobe · USD receiving account", payMethods: ["local_bank"], taxIncluded: null, receipt: null, name: "Higlobe",
-    sourceUrl: "https://www.higlobe.com/pricing", observedAt: "2026-11-26",
+    sourceUrl: "https://www.higlobe.com/pricing", observedAt: "2026-12-04",
     appliesTo: input => {
       if (input.sourceCurrency !== "USD" || !input.context || input.context.direction !== "receive" || input.context.profile === "personal") return "Higlobe receiving accounts are for freelancers and businesses receiving USD via ACH.";
       const pairs: Record<string, string> = { MXN: "MX", ARS: "AR", BRL: "BR", PHP: "PH" };
@@ -454,13 +454,13 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
         ? null : "Published Higlobe receiving spreads here cover USD to MXN, ARS, BRL and PHP.";
     },
     fee: input => {
-      const spreadPct = input.destinationCurrency === "BRL" ? 0.002 : input.destinationCurrency === "PHP" ? 0.006 : 0;
+      const spreadPct = input.destinationCurrency === "BRL" ? 0.003 : input.destinationCurrency === "PHP" ? 0.006 : 0;
       const label = spreadPct === 0 ? "$0 ACH receive, 0.00% published FX spread" : `$0 ACH receive, ${(spreadPct * 100).toFixed(2)}% published FX spread`;
       return { amount: round(input.amount * spreadPct), currency: "USD", parts: [label] };
     },
     partial: true,
     missing: ["Higlobe's live local withdrawal rate and any receiving bank/IOF taxes."],
-    notes: ["Higlobe publishes $0 incoming US ACH and $0 local bank withdrawal fees, with published FX spreads of 0% (MX/AR), 0.20% (BR) and 0.60% (PH). Incoming US wires cost USD 20. Per-withdrawal cap is USD 25,000 (USD 15,000 in PH)."],
+    notes: ["Higlobe publishes $0 incoming US ACH and $0 local bank withdrawal fees, with published FX spreads of 0% (MX/AR), 0.30% (BR) and 0.60% (PH). Incoming US wires cost USD 20. Per-withdrawal cap is USD 25,000 (USD 15,000 in PH)."],
   },
   {
     slug: "husky", product: "Husky · receive into Brazil (BRL)", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null, name: "Husky",
@@ -499,7 +499,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "remitbee", product: "RemitBee · send from Canada", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null, name: "RemitBee",
-    sourceUrl: "https://www.remitbee.com/our-fees", observedAt: "2026-11-26",
+    sourceUrl: "https://www.remitbee.com/our-fees", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "CAD" && input.destinationCurrency !== "CAD"
       && input.context?.country === "CA" && input.context.direction === "send"
       ? null : "RemitBee published transfer fees here cover senders in Canada sending CAD abroad.",
@@ -521,7 +521,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "clearshift", product: "Clearshift · Israel zero-markup FX", payMethods: ["local_bank"], taxIncluded: true, receipt: null, name: "Clearshift",
-    sourceUrl: "https://www.clearshiftinc.com/", observedAt: "2026-11-26",
+    sourceUrl: "https://www.clearshiftinc.com/", observedAt: "2026-12-04",
     appliesTo: input => ["ILS", "USD", "EUR", "GBP", "CHF", "CAD", "AUD", "PLN"].includes(input.sourceCurrency)
       && ["ILS", "USD", "EUR", "GBP", "CHF", "CAD", "AUD", "PLN"].includes(input.destinationCurrency)
       && (input.sourceCurrency === "ILS" || input.destinationCurrency === "ILS")
@@ -684,7 +684,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "cleva", product: "Cleva · USD receiving account", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
-    name: "Cleva", sourceUrl: "https://www.getcleva.com/pricing", observedAt: "2026-11-26",
+    name: "Cleva", sourceUrl: "https://www.getcleva.com/pricing", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "USD" && input.destinationCurrency === "NGN"
       && input.context?.direction === "receive" && input.context.country === "NG" && input.amount <= 3_000
       ? null : "Cleva's published USD ACH schedule here covers Nigerian recipients up to USD 3,000 per transfer (Kenya is excluded).",
@@ -4063,7 +4063,11 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       feeAmount: fee.amount,
       feeCurrency: fee.currency,
       rate: scheduleRate,
-      ...(ownFx ? { rateSource: { label: `${schedule.slug === "skydo" ? "Skydo" : "Mulya"} public calculator FX feed`, url: ownFx.source, observedAt: ownFx.observedAt } } : {}),
+      ...(ownFx
+        ? { rateSource: { label: `${schedule.slug === "skydo" ? "Skydo" : "Mulya"} public calculator FX feed`, url: ownFx.source, observedAt: ownFx.observedAt } }
+        : reference
+          ? { rateSource: { label: reference.source, url: schedule.sourceUrl, observedAt: reference.observedAt } }
+          : {}),
       totalCostPct: null,
       partial: schedule.partial ?? false,
       delivery: null,

@@ -57,25 +57,50 @@ export function priceStatus(row: PriceRow): { kind: PriceStatusKind; label: stri
 }
 
 /** When this specific price was collected, short enough for a row. */
-export function priceCollectedLabel(row: Pick<PriceRow, "observedAt" | "basis">): string {
+export function priceCollectedLabel(row: Pick<PriceRow, "observedAt" | "basis" | "rateSource">): string {
   const date = new Date(row.observedAt);
   if (!row.observedAt || Number.isNaN(date.getTime())) return "Time not given by source";
   const day = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
-  return row.basis === "published" ? `Fee schedule from ${day}` : `Collected ${day}, ${time} UTC`;
+  if (row.basis === "published") {
+    const rateDate = row.rateSource?.observedAt ? new Date(row.rateSource.observedAt) : null;
+    if (rateDate && Number.isFinite(rateDate.getTime())) {
+      const rateDay = rateDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+      const rateTime = rateDate.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+      return `Live FX ${rateDay}, ${rateTime} UTC · Schedule ${day}`;
+    }
+    return `Fee schedule from ${day}`;
+  }
+  return `Collected ${day}, ${time} UTC`;
 }
 
 /**
  * How fresh a price is, in words people read at a glance: "Live · 4 min ago",
- * "Updated 3 h ago", "Updated 28 Nov", or "Fee schedule · 28 Nov" for a
- * published schedule. The exact UTC time goes in the title.
+ * "Updated 3 h ago", "Updated 28 Nov", or for published schedules "Live FX · Schedule 4 Dec"
+ * when calculated against a live reference FX feed. The exact UTC time goes in the title.
  */
-export function priceFreshness(row: Pick<PriceRow, "observedAt" | "basis">, now: number): { text: string; title: string; tone: "live" | "recent" | "old" | "schedule" | "unknown" } {
+export function priceFreshness(
+  row: Pick<PriceRow, "observedAt" | "basis" | "rateSource">,
+  now: number,
+): { text: string; title: string; tone: "live" | "recent" | "old" | "schedule" | "unknown" } {
   const time = Date.parse(row.observedAt);
   if (!row.observedAt || Number.isNaN(time)) return { text: "Time not stated", title: "The source gives no collection time.", tone: "unknown" };
   const day = new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  const title = `${row.basis === "published" ? "Fee schedule checked" : "Price collected"} ${new Date(time).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
-  if (row.basis === "published") return { text: `Fee schedule · ${day}`, title, tone: "schedule" };
+  const scheduleFull = new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const title = `${row.basis === "published" ? "Fee schedule verified" : "Price collected"} ${new Date(time).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
+  if (row.basis === "published") {
+    const rateTime = row.rateSource?.observedAt ? Date.parse(row.rateSource.observedAt) : Number.NaN;
+    if (Number.isFinite(rateTime)) {
+      const rateUtc = new Date(rateTime).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+      const rateMinutes = Math.max(0, Math.round((now - rateTime) / 60_000));
+      const fullTitle = `Live FX rate collected ${rateUtc} UTC · Fee schedule verified ${scheduleFull}`;
+      if (rateMinutes < 60) return { text: `Live FX · Schedule ${day}`, title: fullTitle, tone: "schedule" };
+      const rateHours = Math.round(rateMinutes / 60);
+      if (rateHours < 24) return { text: `FX ${rateHours} h ago · Schedule ${day}`, title: fullTitle, tone: "schedule" };
+      return { text: `Fee schedule · ${day}`, title: fullTitle, tone: "schedule" };
+    }
+    return { text: `Fee schedule · ${day}`, title: `Fee schedule verified ${scheduleFull}`, tone: "schedule" };
+  }
   const minutes = Math.max(0, Math.round((now - time) / 60_000));
   if (minutes < 1) return { text: "Live · just now", title, tone: "live" };
   if (minutes < 30) return { text: `Live · ${minutes} min ago`, title, tone: "live" };

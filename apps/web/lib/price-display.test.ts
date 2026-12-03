@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckInput, PriceRow } from "@railor/core";
-import { freshComparison, providerIdentity, shortApproxDelivery, specialOfferInfo } from "./price-display";
+import { freshComparison, priceCollectedLabel, priceFreshness, providerIdentity, shortApproxDelivery, specialOfferInfo } from "./price-display";
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000, context: { profile: "personal", direction: "receive", country: "IN", purpose: "personal" } };
 const now = Date.parse("2026-10-30T00:00:00Z");
 const row = { providerSlug: "market:remitly", basis: "market_estimate", partial: false, costComplete: true, observedAt: "2026-10-29T21:00:00Z", publicComparison: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", sourceCountry: "US", destinationCountry: "IN", freshUntil: "2026-10-30T21:00:00Z" } } as PriceRow;
@@ -80,5 +80,37 @@ describe("shortApproxDelivery", () => {
     expect(shortApproxDelivery("Within 24 hours")).toBe("~24 hrs (approx)");
     expect(shortApproxDelivery("in 24h")).toBe("~24 hrs (approx)");
     expect(shortApproxDelivery("Instant to 24h")).toBe("~12 hrs (approx)");
+  });
+});
+
+describe("published estimate freshness", () => {
+  const checkNow = Date.parse("2026-12-04T10:05:00Z");
+
+  it("shows live FX freshness alongside the verified schedule date when a live rateSource is present", () => {
+    const fresh = priceFreshness(
+      {
+        basis: "published",
+        observedAt: "2026-12-04T00:00:00.000Z",
+        rateSource: { label: "Wise public rate", url: "https://dashx.xyz/pricing", observedAt: "2026-12-04T10:00:00Z" },
+      },
+      checkNow,
+    );
+    expect(fresh.text).toBe("Live FX · Schedule 4 Dec");
+    expect(fresh.tone).toBe("schedule");
+    expect(fresh.title).toContain("Live FX rate collected");
+    expect(fresh.title).toContain("Fee schedule verified 4 Dec 2026");
+    expect(
+      priceCollectedLabel({
+        basis: "published",
+        observedAt: "2026-12-04T00:00:00.000Z",
+        rateSource: { label: "Wise public rate", url: "https://dashx.xyz/pricing", observedAt: "2026-12-04T10:00:00Z" },
+      }),
+    ).toBe("Live FX 4 Dec, 10:00 UTC · Schedule 4 Dec");
+  });
+
+  it("falls back to Fee schedule date when no live rateSource is present", () => {
+    const plain = priceFreshness({ basis: "published", observedAt: "2026-12-04T00:00:00.000Z" }, checkNow);
+    expect(plain.text).toBe("Fee schedule · 4 Dec");
+    expect(plain.tone).toBe("schedule");
   });
 });
