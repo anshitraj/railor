@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Check, CircleHelp, Landmark, LockKeyhole, Minus, Receipt, TriangleAlert, X } from "lucide-react";
-import type { SettleInrReference } from "@railor/core";
+import type { SettleInrReference, StablecoinInrRouteEstimates } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
 import { EXCHANGES_CHECKED, TAX_TOOLS, depositSupport, exchangeBySlug, exchangesFor, rankIndiaExchanges, vdaTax, type DepositSupport, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
 import { ALL_NETWORKS, NETWORKS, TOKENS, type ExchangeCashOutCurrency, type Network, type Stablecoin } from "../../lib/stablecoin-routes";
@@ -26,6 +26,52 @@ export function useExchangeQuotes(asset: Stablecoin, network: Network, amount: n
 
 export function useCashOutQuote(asset: Stablecoin, network: Network, amount: number, destination: ExchangeCashOutCurrency | null, enabled: boolean, side: CashOutSide = "sell") {
   return useStablecoinRequest<CashOutResponse>(asset, network, amount, enabled && destination !== null, destination ?? "INR", side);
+}
+
+/** Live public references for DashX, Xflow, XEROF and Disburz on INR routes (all profiles, no auth needed). */
+export function useRouteReferences(asset: Stablecoin, network: Network, amount: number, enabled: boolean) {
+  const key = `${asset}:${network}:${amount}`;
+  const active = enabled && amount > 0 && amount <= 10_000_000;
+  const [response, setResponse] = useState<{ key: string; data: StablecoinInrRouteEstimates | null; loading: boolean } | null>(null);
+  const controller = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!active) {
+      setResponse(null);
+      return;
+    }
+    setResponse({ key, data: null, loading: true });
+    const load = async () => {
+      controller.current?.abort();
+      const ctl = new AbortController();
+      controller.current = ctl;
+      try {
+        const query = new URLSearchParams({ asset, network, amount: String(amount) });
+        const res = await fetch(`/api/stablecoin/references?${query}`, { signal: ctl.signal, cache: "no-store" });
+        const body = (await res.json().catch(() => null)) as StablecoinInrRouteEstimates | null;
+        if (ctl.signal.aborted) return;
+        if (!res.ok || !body || typeof body.generatedAt !== "string") {
+          setResponse({ key, data: null, loading: false });
+          return;
+        }
+        setResponse({ key, data: body, loading: false });
+      } catch (cause) {
+        if (!ctl.signal.aborted && (cause as Error).name !== "AbortError") {
+          setResponse({ key, data: null, loading: false });
+        }
+      }
+    };
+    const start = window.setTimeout(() => void load(), 250);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, REFRESH_MS);
+    return () => {
+      window.clearTimeout(start);
+      window.clearInterval(timer);
+      controller.current?.abort();
+    };
+  }, [asset, network, amount, active, key]);
+
+  const current = active && response?.key === key ? response : null;
+  return { data: current?.data ?? null, loading: active && (!current || current.loading) };
 }
 
 function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asset: Stablecoin, network: Network, amount: number, enabled: boolean, destination: "INR" | ExchangeCashOutCurrency, side: CashOutSide = "sell") {

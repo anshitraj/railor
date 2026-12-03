@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Check, Clock3, Copy, Info, Landmark, Laptop, ShieldCheck, TriangleAlert, UserRound, Wallet } from "lucide-react";
-import type { SettleInrReference } from "@railor/core";
+import type { SettleInrReference, StablecoinInrRouteEstimates } from "@railor/core";
 import { complianceFor } from "@railor/core/compliance";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
 import { ComplianceBadge } from "../app/compliance-badge";
@@ -14,7 +14,7 @@ import { feeLevel, feePercent } from "../../lib/fee-level";
 import { priceCollectedLabel } from "../../lib/price-display";
 import { toast } from "../toast";
 import { NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
-import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, type LockedExchange } from "./stablecoin-inr";
+import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, useRouteReferences, type LockedExchange } from "./stablecoin-inr";
 import { depositSupport, exchangeBySlug, exchangeKnownFeeBps, exchangePublishedFeeSummary, exchangesFor, isBankPayoutEstimate, rankIndiaExchanges, vdaTax, type ExchangeQuote } from "../../lib/india-exchanges";
 import { CASH_OUT_RAILS, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
 import { QuoteAmount } from "./animated-amount";
@@ -38,6 +38,121 @@ async function copy(text: string, label: string) {
   } catch {
     toast.error("Copy isn’t available here", "Select the address and copy it instead.");
   }
+}
+
+interface RouteLiveView {
+  amountInr?: number;
+  statusText?: string;
+  basis?: string;
+  rate?: string;
+  subNote?: string;
+  source?: string;
+  observedAt?: string;
+  hint?: string;
+  chipLabel?: string;
+}
+
+function resolveRouteLive(
+  route: RouteCard,
+  asset: Stablecoin,
+  amount: number,
+  settle: SettleInrReference | undefined,
+  settleEstimate: number | undefined,
+  refs: StablecoinInrRouteEstimates | null,
+): RouteLiveView | null {
+  if (route.id === "settle-inr" && settle && settleEstimate !== undefined) {
+    return {
+      amountInr: settleEstimate,
+      basis: "Calculator estimate",
+      rate: amount > 0 ? inr(settleEstimate / amount) : undefined,
+      source: "SETTLE calculator ref",
+      observedAt: settle.observedAt,
+      hint: "SETTLE’s USD/INR reference · before 1% TDS, 31.2% VDA tax & wallet gas",
+      chipLabel: route.price,
+    };
+  }
+  if (route.id === "dashx-stablecoins" && refs?.dashx) {
+    const d = refs.dashx;
+    if (d.belowMinimum) {
+      return {
+        statusText: "Below USD 3 FIRA fee",
+        source: "Published fee · live ref",
+        observedAt: d.observedAt,
+        hint: "Amount is smaller than DashX’s USD 3 stablecoin eFIRA fee.",
+      };
+    }
+    const unsupported = route.networkSupported === false;
+    return {
+      amountInr: d.estimatedInr,
+      basis: unsupported ? "Est. on supported chain" : "Published-fee estimate",
+      rate: d.effectiveRate ? inr(d.effectiveRate) : undefined,
+      subNote: unsupported ? "Network not supported" : `+ USD ${d.firaFeeUsd} FIRA (${inr(d.firaFeeInr)}) · 0% FX spread`,
+      source: "Published fee · live ref",
+      observedAt: d.observedAt,
+      hint: unsupported
+        ? `Indicative on Polygon, Base, Arbitrum or Solana · 0.35% + USD 3 FIRA · do not send on this chain`
+        : `DashX 0.35% + USD 3 FIRA at live ref · before stablecoin spread, wallet gas & income tax`,
+      chipLabel: unsupported ? undefined : "0.35% + USD 3 FIRA",
+    };
+  }
+  if (route.id === "xflow-stablecoins" && refs?.xflow) {
+    const x = refs.xflow;
+    return {
+      amountInr: x.grossInrBeforeFee,
+      basis: "Before partner fee",
+      rate: x.effectiveGrossRate ? inr(x.effectiveGrossRate) : undefined,
+      subNote: x.isXflowOwnRate
+        ? `Xflow JPMC RFQ ₹${x.usdInrRate.toFixed(2)}/USD · e-FIRA included`
+        : `Ref ₹${x.usdInrRate.toFixed(2)}/USD · AD-I bank · e-FIRA`,
+      source: x.isXflowOwnRate ? "Xflow live JPMC RFQ" : "Mid-market reference",
+      observedAt: x.observedAt,
+      hint: x.isXflowOwnRate
+        ? "Xflow’s live JPMC RFQ USD/INR · stablecoin partner fee not yet deducted"
+        : "Mid-market USD/INR reference · Xflow stablecoin partner fee not yet deducted",
+    };
+  }
+  if (route.id === "xerof-payouts" && refs?.xerof) {
+    const x = refs.xerof;
+    return {
+      amountInr: x.estimatedInr,
+      basis: "Est. before INR corridor leg",
+      rate: x.effectiveRate ? inr(x.effectiveRate) : undefined,
+      subNote: `3rd-party est. ${inr(x.estimatedInrThirdParty)} (+0.25%) · ERC-20 only`,
+      source: "XEROF live Tier-1 bid",
+      observedAt: x.observedAt,
+      hint: `XEROF live ${asset}/USD bid minus 1.00% fee · INR corridor pricing quoted per payment`,
+    };
+  }
+  if (route.id === "disburz-inr" && refs?.disburz) {
+    const d = refs.disburz;
+    if (d.belowMinimum) {
+      return {
+        statusText: `Min ${d.minUsdt} USDT`,
+        source: "Disburz live calculator",
+        observedAt: d.observedAt,
+        hint: `Below Disburz’s ${d.minUsdt} USDT minimum sale.`,
+      };
+    }
+    if (d.aboveMaximum && d.maxUsdt) {
+      return {
+        statusText: `Max ${d.maxUsdt.toLocaleString("en-US")} USDT`,
+        source: "Disburz live calculator",
+        observedAt: d.observedAt,
+        hint: `Above Disburz’s ${d.maxUsdt.toLocaleString("en-US")} USDT single-sale limit.`,
+      };
+    }
+    return {
+      amountInr: d.estimatedInr,
+      basis: "Calculator estimate",
+      rate: d.effectiveRate ? inr(d.effectiveRate) : undefined,
+      subNote: `₹${d.rate.toFixed(2)}/USDT · −${d.networkDeductionUsdt} USDT & ₹${d.feeFixedInr}`,
+      source: "Disburz live calculator",
+      observedAt: d.observedAt,
+      hint: `Disburz (${d.providerName}) live rate minus ${d.networkDeductionUsdt} USDT & ₹${d.feeFixedInr} · before 1% TDS & 31.2% VDA tax`,
+      chipLabel: route.feeSummary ?? route.price,
+    };
+  }
+  return null;
 }
 
 const PROFILE_OPTIONS = [
@@ -91,6 +206,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   const pickupHint = cashPickup && !liveVenues.length && profile === "personal" && (asset !== "USDC" || network !== "solana") ? "Choose USDC on Solana to see the MoneyGram cash pickup route." : null;
   const showInrExchanges = destination === "INR" && issued && profile !== "business";
   const quotes = useExchangeQuotes(asset, network, amount, showInrExchanges);
+  const routeRefs = useRouteReferences(asset, network, amount, destination === "INR" && issued);
   const [picked, setPicked] = useState<{ context: string; id: string } | null>(null);
   const [tab, setTab] = useState<"prices" | "history">("prices");
   const [costText, setCostText] = useState("");
@@ -110,7 +226,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
     && rankedExchanges.some((q) => "breakdown" in q && Boolean(q.breakdown));
   const context = `${profile}:${asset}:${network}:${destination}:${activeSide}`;
   const showLocked = (showInrExchanges && (locked || quotes.data?.locked === true)) || (cashCurrency !== null && issued && anyVenueUnrestricted && (locked || cash.data?.locked === true));
-  const pending = destination === "INR" ? (showInrExchanges && quotes.loading) : cash.loading;
+  const pending = destination === "INR" ? ((showInrExchanges && quotes.loading) || (!showInrExchanges && routeRefs.loading)) : cash.loading;
   const routes = useMemo(() => (issued ? stablecoinRoutes(asset, network, destination, amount, profile) : []), [issued, asset, network, destination, amount, profile]);
   const swap = useMemo(() => (destination === "EURC" && issued ? swapOption(asset, network, amount) : null), [issued, asset, network, destination, amount]);
   type LiveDexQuote = { dex: "Jupiter" | "KyberSwap"; outAmount: number; effectiveRate: number; priceImpactPct: number | null; gasUsd?: number | null; routeLabels: string[]; observedAt: string };
@@ -160,14 +276,19 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   const pricedSelection = !showLocked && selectedQuote && isBankPayoutEstimate(selectedQuote) ? selectedQuote : undefined;
   const settle = !showLocked && quotes.data?.locked === false && asset === "USDT" ? quotes.data.settle : undefined;
   const settleEstimate = settle ? amount * settle.rate * (1 - SETTLE_MODELED_FEE) : undefined;
-  const selectedEstimate = selected?.id === "settle-inr" ? settleEstimate : undefined;
+  const selectedRouteLive = selected?.route && destination === "INR"
+    ? resolveRouteLive(selected.route, asset, amount, settle, settleEstimate, routeRefs.data)
+    : null;
+  const selectedEstimate = selectedRouteLive?.amountInr;
   const selectedTrade = !showLocked ? selectedQuote?.trade : undefined;
   const selectedGross = !showLocked && selectedQuote?.status === "market_reference" && !selectedQuote.fill?.short ? selectedQuote.fill?.gross : undefined;
   const receiveAmount = pricedSelection?.breakdown?.inBank ?? selectedEstimate ?? selectedGross ?? selectedTrade?.price;
   const selectedAfterTax = pricedSelection?.breakdown ? vdaTax(pricedSelection.breakdown, cost) : null;
-  const routeHeadline = !selected?.quote && selectedEstimate === undefined && selected?.route && destination === "INR" ? selected.route.price : null;
+  const routeHeadline = !selected?.quote && selectedEstimate === undefined && selected?.route && destination === "INR"
+    ? (selectedRouteLive?.statusText ?? (routeRefs.loading && ["dashx-stablecoins", "xflow-stablecoins", "xerof-payouts", "disburz-inr"].includes(selected.route.id) ? "Checking estimate…" : selected.route.price))
+    : null;
   const selectionLocked = showLocked && (Boolean(selected?.quote) || (cashCurrency !== null && anyVenueUnrestricted));
-  const receiveLabel = selectedTrade ? "Last trade per token" : selectedEstimate !== undefined ? "Calculator estimate" : selectedGross !== undefined ? "Gross sale estimate" : routeHeadline ? "Published fee" : "You receive";
+  const receiveLabel = selectedTrade ? "Last trade per token" : selectedRouteLive?.basis ? selectedRouteLive.basis : selectedGross !== undefined ? "Gross sale estimate" : routeHeadline ? "Published fee" : "You receive";
   const selectedExchange = selected?.quote ? exchangeBySlug(selected.slug) : undefined;
   const profileLabel = PROFILE_OPTIONS.find((option) => option.value === profile)?.label ?? "Personal";
   const profileNotice = destination === "INR" && profile === "freelancer"
@@ -244,13 +365,13 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
             <div className={priceStyles.fieldRow}>
               <output className={`${priceStyles.amount} ${styles.receiveAmount}`} data-status={(!cashOutLabel && !dexLabel && receiveAmount === undefined) || undefined} aria-live="polite" aria-busy={pending}>
                 {selectionLocked ? "Sign in to see" : cashOutLabel && !pending ? cashOutLabel : dexLabel ? dexLabel : routeHeadline ? routeHeadline : (
-                  <QuoteAmount key={context} value={pending ? null : receiveAmount ?? null} identity={selected?.id}
+                  <QuoteAmount key={context} value={receiveAmount ?? null} identity={selected?.id}
                     locale="en-IN" placeholder={pending ? "Refreshing…" : "Quote unavailable"} />
                 )}
               </output>
               <StablecoinPicker side="to" value={destination} network={network} onChange={setDestination} />
             </div>
-            <p className={styles.rowHint}>{selectionLocked ? "Free account · see exchange prices" : pricedSelection ? <>via <strong>{pricedSelection.name}</strong> · after fees &amp; 1% TDS{selectedAfterTax ? <> · <strong>After tax {inr(selectedAfterTax.afterTax)}</strong></> : null}{profile === "freelancer" ? " (no e-FIRA)" : ""}</> : selectedEstimate !== undefined ? "SETTLE’s USD/INR reference · before 1% TDS, 31.2% VDA tax & wallet gas" : selectedTrade ? `INR per ${asset} · latest reported trade` : selectedGross !== undefined ? "Order book estimate before fees and taxes" : cashOutLabel && selectedVenue ? <>via <strong>{selectedVenue.name}</strong> · {activeSide === "buy" ? "live ask order book, after entry taker fee" : "after known fees, before personal tax"}</> : dexLabel && dexQuote ? <>via <strong>{dexQuote.dex}</strong> · live {NETWORKS[network].label} DEX quote{dexQuote.routeLabels.length ? ` (${dexQuote.routeLabels.slice(0, 2).join(" → ")})` : ""}</> : selected?.route && destination === "INR" ? (selected.route.exportCompliant ? <>via <strong>{selected.name}</strong> · AD Category I bank settlement with e-FIRA</> : "Open the provider for the amount and fees for your account.") : pickupHint ?? selectedVenue?.reason ?? (cashPickup && profile === "personal" ? "Check the FX rate and fees in a MoneyGram-enabled wallet." : destination === "EURC" ? "Check the live rate on the DEX before confirming." : pending ? "Checking this amount, token and network…" : emptyReason)}</p>
+            <p className={styles.rowHint}>{selectionLocked ? "Free account · see exchange prices" : pricedSelection ? <>via <strong>{pricedSelection.name}</strong> · after fees &amp; 1% TDS{selectedAfterTax ? <> · <strong>After tax {inr(selectedAfterTax.afterTax)}</strong></> : null}{profile === "freelancer" ? " (no e-FIRA)" : ""}</> : selectedRouteLive?.hint ? selectedRouteLive.hint : selectedTrade ? `INR per ${asset} · latest reported trade` : selectedGross !== undefined ? "Order book estimate before fees and taxes" : cashOutLabel && selectedVenue ? <>via <strong>{selectedVenue.name}</strong> · {activeSide === "buy" ? "live ask order book, after entry taker fee" : "after known fees, before personal tax"}</> : dexLabel && dexQuote ? <>via <strong>{dexQuote.dex}</strong> · live {NETWORKS[network].label} DEX quote{dexQuote.routeLabels.length ? ` (${dexQuote.routeLabels.slice(0, 2).join(" → ")})` : ""}</> : selected?.route && destination === "INR" ? (selected.route.exportCompliant ? <>via <strong>{selected.name}</strong> · AD Category I bank settlement with e-FIRA</> : "Open the provider for the amount and fees for your account.") : pickupHint ?? selectedVenue?.reason ?? (cashPickup && profile === "personal" ? "Check the FX rate and fees in a MoneyGram-enabled wallet." : destination === "EURC" ? "Check the live rate on the DEX before confirming." : pending ? "Checking this amount, token and network…" : emptyReason)}</p>
           </div>
         </div>
 
@@ -302,7 +423,16 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
             {entries.map((entry) => {
               const full = entry.quote && "checkedAt" in entry.quote ? entry.quote : undefined;
               const marketReference = full?.status === "market_reference" && full.fill;
-              const calculator = entry.id === "settle-inr" ? settleEstimate : undefined;
+              const routeLive = entry.route && destination === "INR"
+                ? resolveRouteLive(entry.route, asset, amount, settle, settleEstimate, routeRefs.data)
+                : null;
+              const routeLiveLoading = Boolean(
+                entry.route &&
+                destination === "INR" &&
+                !routeLive &&
+                routeRefs.loading &&
+                ["dashx-stablecoins", "xflow-stablecoins", "xerof-payouts", "disburz-inr"].includes(entry.route.id),
+              );
               let value = entry.route?.price ?? "Quote unavailable";
               let basis: string | undefined;
               if (entry.quote) {
@@ -321,9 +451,13 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                   value = inr(marketReference.gross);
                   basis = "Before fees and tax";
                 }
-              } else if (calculator !== undefined) {
-                value = inr(calculator);
-                basis = "Calculator estimate";
+              } else if (routeLive?.amountInr !== undefined) {
+                value = inr(routeLive.amountInr);
+                basis = routeLive.basis;
+              } else if (routeLive?.statusText) {
+                value = routeLive.statusText;
+              } else if (routeLiveLoading) {
+                value = "Checking…";
               } else if (entry.venue && cashCurrency) {
                 if (pending) value = "Refreshing…";
                 else if (showLocked && !entry.venue.reason) value = "Sign in to see";
@@ -368,21 +502,22 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               const routeLevel = routeBps === null ? null : routeBps <= 100 ? "low" : routeBps <= 300 ? "moderate" : "high";
               const rate = breakdown && amount > 0 ? `${inr(breakdown.inBank / amount)}`
                 : entry.venue?.quote && cashCurrency && activeSide === "sell" && amount > 0 ? fiat(entry.venue.quote.payout / amount, cashCurrency)
-                : undefined;
+                : routeLive?.rate;
               const timing = entry.venue?.timing ?? exchange?.payoutTiming ?? entry.route?.timing ?? (entry.dex ? "On-chain, usually seconds" : entry.route && entry.route.delivers.length <= 48 ? entry.route.delivers : undefined);
               const buying = Boolean(entry.venue && cashCurrency && activeSide === "buy");
               const productLabel = entry.venue ? entry.venue.method : entry.dex ? "DEX swap" : entry.route ? entry.route.title : entry.quote ? "Exchange sale to INR" : entry.hint;
               const collected = full ? priceCollectedLabel({ observedAt: full.checkedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
                 : entry.venue?.quote ? priceCollectedLabel({ observedAt: entry.venue.quote.observedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
                 : entry.dex && dexQuote ? priceCollectedLabel({ observedAt: dexQuote.observedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
+                : routeLive?.observedAt ? priceCollectedLabel({ observedAt: routeLive.observedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
                 : undefined;
               const source = full ? (full.live?.depth === "book" ? "Live order book" : "Market reference")
-                : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : entry.route ? "Provider published price" : "Quote unavailable";
+                : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : routeLive?.source ? routeLive.source : entry.route ? "Provider published price" : "Quote unavailable";
               const supportNote = entry.quote
                 ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support")
                 : entry.route?.networkSupported === false
                   ? "Network not supported"
-                  : entry.route?.feeDetail ?? undefined;
+                  : routeLive?.subNote ?? entry.route?.feeDetail ?? undefined;
               const compliance = complianceFor(entry.slug, { from: asset, to: destination }, liveAlerts);
               return <li key={entry.id}><button type="button" className={comparisonStyles.providerRow} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
                 <span className={comparisonStyles.cardTop}>
@@ -469,8 +604,8 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                         ? <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>{(venueBps / 100).toFixed(2)}% trade fee</span>
                         : entry.route?.networkSupported === false
                           ? <span className={comparisonStyles.statusChip} data-status="confirm" title={entry.route.caution}>Switch network</span>
-                          : calculator !== undefined && entry.route
-                            ? <span className={comparisonStyles.feeChip} data-fee={routeLevel ?? "low"} title={entry.route.priceNote}>{entry.route.price}</span>
+                          : routeLive?.chipLabel && entry.route
+                            ? <span className={comparisonStyles.feeChip} data-fee={routeLevel ?? "low"} title={entry.route.priceNote}>{routeLive.chipLabel}</span>
                             : <span className={comparisonStyles.statusChip} data-status="confirm">Confirm at provider</span>}
                 </span>
               </button></li>;
@@ -490,7 +625,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           {selectedVenue && cashCurrency ? <CashOutDetails asset={asset} currency={cashCurrency} venue={selectedVenue} side={activeSide} /> : selected.quote ? <>
             {!showLocked && selectedQuote?.breakdown ? <label className={`${styles.cost} ${styles.detailCost}`}><span>What it cost you (₹, total)</span><input inputMode="decimal" placeholder="Optional" value={costText} onChange={(event) => setCostText(event.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 14))} /><small>Optional acquisition cost for the income-tax breakdown.</small></label> : null}
             <ExchangeCard key={selected.id} quote={selected.quote} asset={asset} network={network} amount={amount} cost={cost} locked={showLocked} loading={pending} best={selected.id === recommended?.slug} signInHref={signInHref} />
-          </> : selected.dex && swap && swap.kind !== "none" ? <SwapCard key={selected.id} asset={asset} network={network} amount={amount} option={swap} dexQuote={dexQuote} /> : selected.route ? <Route key={selected.id} route={selected.route} reference={selectedEstimate === undefined ? undefined : settle} estimate={selectedEstimate} /> : null}
+          </> : selected.dex && swap && swap.kind !== "none" ? <SwapCard key={selected.id} asset={asset} network={network} amount={amount} option={swap} dexQuote={dexQuote} /> : selected.route ? <Route key={selected.id} route={selected.route} asset={asset} amount={amount} settleRef={selected.id === "settle-inr" ? settle : undefined} settleEstimate={selected.id === "settle-inr" ? settleEstimate : undefined} routeRefs={destination === "INR" ? routeRefs.data : null} /> : null}
         </> : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
       </aside>
       <div className={comparisonStyles.moreContext}>
@@ -532,8 +667,30 @@ function CashOutDetails({ asset, currency, venue, side = "sell" }: { asset: Stab
   </article>;
 }
 
-function Route({ route, reference, estimate }: { route: RouteCard; reference?: SettleInrReference; estimate?: number }) {
+function Route({
+  route,
+  asset,
+  amount,
+  settleRef,
+  settleEstimate,
+  routeRefs,
+}: {
+  route: RouteCard;
+  asset: Stablecoin;
+  amount: number;
+  settleRef?: SettleInrReference;
+  settleEstimate?: number;
+  routeRefs?: StablecoinInrRouteEstimates | null;
+}) {
   const checked = new Date(`${route.checkedAt}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const dashx = route.id === "dashx-stablecoins" ? routeRefs?.dashx : null;
+  const xflow = route.id === "xflow-stablecoins" ? routeRefs?.xflow : null;
+  const xerof = route.id === "xerof-payouts" ? routeRefs?.xerof : null;
+  const disburz = route.id === "disburz-inr" ? routeRefs?.disburz : null;
+  const usdInr = routeRefs?.usdInr ?? null;
+  const tetherFeeUsd = route.id === "tether-redemption" && amount >= 100_000 ? Math.max(1_000, Math.round(amount * 0.001 * 100) / 100) : null;
+  const tetherNetUsd = tetherFeeUsd !== null ? Math.max(0, amount - tetherFeeUsd) : null;
+
   return (
     <article className={styles.route}>
       <header>
@@ -542,9 +699,74 @@ function Route({ route, reference, estimate }: { route: RouteCard; reference?: S
         <span className={styles.price} data-request={route.price === "Price on request" || undefined}>{route.price}</span>
       </header>
       <p className={styles.delivers}><ArrowRight size={14} aria-hidden />{route.delivers}</p>
-      {reference && estimate !== undefined ? <>
-        <div className={styles.inBank}><span>SETTLE calculator estimate</span><strong>{inr(estimate)}</strong></div>
-        <p className={styles.liveNote}>Uses the provider’s USD/INR reference of {inr(reference.rate)} and a modelled 0.50% fee. Rate as of {new Date(reference.observedAt).toLocaleString("en-IN")}. Wallet costs and taxes are separate.</p>
+      {settleRef && settleEstimate !== undefined ? <>
+        <div className={styles.inBank}><span>SETTLE calculator estimate</span><strong>{inr(settleEstimate)}</strong></div>
+        <p className={styles.liveNote}>Uses the provider’s USD/INR reference of {inr(settleRef.rate)} and a modelled 0.50% fee. Rate as of {new Date(settleRef.observedAt).toLocaleString("en-IN")}. Wallet costs and taxes are separate.</p>
+      </> : null}
+      {dashx ? <>
+        <div className={styles.inBank}>
+          <span>{route.networkSupported === false ? "Indicative on supported chain" : "Published-fee estimate"}</span>
+          <strong>{dashx.belowMinimum ? "Below USD 3 FIRA fee" : inr(dashx.estimatedInr)}</strong>
+        </div>
+        <dl className={styles.breakdown}>
+          <div><dt>Market {asset}/USD bid<small>{dashx.stableUsdSource} (not assumed 1:1)</small></dt><dd>USD {dashx.stableUsdBid.toFixed(5)}</dd></div>
+          <div><dt>Mid-market USD/INR<small>{dashx.usdInrSource}</small></dt><dd>₹{dashx.usdInrRate.toFixed(4)}</dd></div>
+          <div><dt>DashX settlement fee (0.35%)<small>Flat fee, 0% FX spread, no added GST</small></dt><dd>− {inr(dashx.settlementFeeInr)}</dd></div>
+          <div><dt>Stablecoin eFIRA fee (USD {dashx.firaFeeUsd})<small>USD 3 at confirmation (USD 4 if requested later)</small></dt><dd>− {inr(dashx.firaFeeInr)}</dd></div>
+        </dl>
+        <p className={styles.liveNote}>Partial estimate as of {new Date(dashx.observedAt).toLocaleString("en-IN")}. Excludes: {dashx.missing.join("; ")}.</p>
+      </> : null}
+      {xflow ? <>
+        <div className={styles.inBank}>
+          <span>Reference before partner fee</span>
+          <strong>{inr(xflow.grossInrBeforeFee)}</strong>
+        </div>
+        <dl className={styles.breakdown}>
+          <div><dt>{xflow.isXflowOwnRate ? "Xflow live JPMC RFQ rate" : "Mid-market USD/INR"}<small>{xflow.usdInrSource}</small></dt><dd>₹{xflow.usdInrRate.toFixed(4)}</dd></div>
+          <div><dt>Market {asset}/USD bid<small>{xflow.stableUsdSource} (not assumed 1:1)</small></dt><dd>USD {xflow.stableUsdBid.toFixed(5)}</dd></div>
+          <div><dt>Stablecoin partner fee<small>Quoted per platform partner; not published publicly</small></dt><dd>Partner quote</dd></div>
+        </dl>
+        <p className={styles.liveNote}>Gross reference as of {new Date(xflow.observedAt).toLocaleString("en-IN")} before Xflow’s partner fee. Missing: {xflow.missing.join("; ")}.</p>
+      </> : null}
+      {xerof ? <>
+        <div className={styles.inBank}>
+          <span>Est. before INR corridor leg</span>
+          <strong>{inr(xerof.estimatedInr)}</strong>
+        </div>
+        <dl className={styles.breakdown}>
+          <div><dt>XEROF live Tier-1 bid<small>Live from xerof.com · {new Date(xerof.xerofObservedAt).toLocaleString("en-IN")}</small></dt><dd>USD {xerof.xerofBid.toFixed(5)} / {asset}</dd></div>
+          <div><dt>Mid-market USD/INR<small>{xerof.usdInrSource}</small></dt><dd>₹{xerof.usdInrRate.toFixed(4)}</dd></div>
+          <div><dt>Entry brokerage fee (1.00%)<small>USD {xerof.brokerageFeeUsd.toFixed(2)} · net USD {xerof.netUsd.toFixed(2)} (own account)</small></dt><dd>− {inr(xerof.brokerageFeeInr)}</dd></div>
+          <div><dt>3rd-party beneficiary payout (+0.25%)<small>Extra USD {xerof.thirdPartySurchargeUsd.toFixed(2)} ({inr(xerof.thirdPartySurchargeInr)})</small></dt><dd>{inr(xerof.estimatedInrThirdParty)}</dd></div>
+          <div><dt>INR local corridor pricing<small>Quoted per payment in XEROF Online before execution</small></dt><dd>Quoted per payment</dd></div>
+        </dl>
+        <p className={styles.liveNote}>Partial estimate. Excludes: {xerof.missing.join("; ")}.</p>
+      </> : null}
+      {disburz ? <>
+        <div className={styles.inBank}>
+          <span>Disburz calculator estimate</span>
+          <strong>{disburz.belowMinimum ? `Min ${disburz.minUsdt} USDT` : disburz.aboveMaximum && disburz.maxUsdt ? `Max ${disburz.maxUsdt.toLocaleString("en-US")} USDT` : inr(disburz.estimatedInr)}</strong>
+        </div>
+        <dl className={styles.breakdown}>
+          <div><dt>Live {disburz.providerName} rate<small>From disburz.money · {new Date(disburz.observedAt).toLocaleString("en-IN")}</small></dt><dd>₹{disburz.rate.toFixed(2)} / USDT</dd></div>
+          <div><dt>TRC20 network deduction</dt><dd>− {disburz.networkDeductionUsdt} USDT</dd></div>
+          <div><dt>Payout fee</dt><dd>− {inr(disburz.feeInr)}</dd></div>
+        </dl>
+        <p className={styles.liveNote}>Before 1% TDS, 31.2% VDA income tax and sender Tron wallet gas.</p>
+      </> : null}
+      {tetherNetUsd !== null && tetherFeeUsd !== null && usdInr ? <>
+        <div className={styles.inBank}>
+          <span>Net USD wire (before bank FX)</span>
+          <strong>USD {tetherNetUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+        </div>
+        <p className={styles.liveNote}>After Tether’s published USD {tetherFeeUsd.toLocaleString("en-US")} redemption fee. Reference equivalent ≈ {inr(tetherNetUsd * usdInr.rate)} at ₹{usdInr.rate.toFixed(4)}/USD ({usdInr.source}), excluding SWIFT wire &amp; bank INR conversion charges.</p>
+      </> : null}
+      {route.id === "circle-mint" && amount > 0 && usdInr ? <>
+        <div className={styles.inBank}>
+          <span>1:1 USD wire value (before fees)</span>
+          <strong>USD {amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+        </div>
+        <p className={styles.liveNote}>Circle Mint redeems USDC 1:1 to USD by wire for approved institutions. Reference equivalent ≈ {inr(amount * usdInr.rate)} at ₹{usdInr.rate.toFixed(4)}/USD ({usdInr.source}), before Circle Mint fees, bank wire charges and INR conversion.</p>
       </> : null}
       <ul className={styles.points}>{route.points.map((point) => <li key={point}><Check size={13} aria-hidden />{point}</li>)}</ul>
       {route.caution ? <p className={styles.caution}><TriangleAlert size={13} aria-hidden />{route.caution}</p> : null}
