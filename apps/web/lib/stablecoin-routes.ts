@@ -13,6 +13,7 @@
  * Funds, keys, conversion and settlement stay with the provider.
  */
 export type Stablecoin = "USDT" | "USDC";
+export type StablecoinProfile = "personal" | "freelancer" | "business";
 export type Network = "ethereum" | "base" | "arbitrum" | "optimism" | "polygon" | "avalanche" | "bnb" | "arc" | "solana" | "tron" | "ton" | "aptos";
 export const CASH_OUT_CURRENCIES = {
   EUR: { name: "Euro", flag: "EU" },
@@ -133,14 +134,27 @@ export function notIssuedReason(asset: Stablecoin, network: Network): string {
   return `${TOKENS[asset].issuer} doesn’t list ${asset} on ${label}. It does on ${issued}.`;
 }
 
+/** Normalizes a URL or onboarding profile into one of the three stablecoin user profiles. */
+export function parseStablecoinProfile(value: string | undefined | null, fallback: StablecoinProfile = "personal"): StablecoinProfile {
+  const normalized = value?.toLowerCase();
+  if (normalized === "business") return "business";
+  if (normalized === "freelancer" || normalized === "sole_proprietor") return "freelancer";
+  if (normalized === "personal") return "personal";
+  return fallback;
+}
+
 /** The stablecoin view's starting state from the URL; anything unexpected falls back to a default. */
-export function stablecoinInitial(params: Record<string, string | undefined>): { asset: Stablecoin; network: Network | null; destination: Destination; amount: number } {
+export function stablecoinInitial(
+  params: Record<string, string | undefined>,
+  defaultProfile: StablecoinProfile = "personal",
+): { asset: Stablecoin; network: Network | null; destination: Destination; amount: number; profile: StablecoinProfile } {
   const asset: Stablecoin = params.asset?.toUpperCase() === "USDC" ? "USDC" : "USDT";
   const network = params.network && Object.hasOwn(NETWORKS, params.network) ? (params.network as Network) : null;
   const target = params.dest?.toUpperCase() ?? "INR";
   const destination = target === "EURC" || isCashOutCurrency(target) || isCashPickupCurrency(target) ? target : "INR";
   const amount = Math.min(10_000_000, Math.max(0, Number(params.amount) || 1_000));
-  return { asset, network, destination, amount };
+  const profile = parseStablecoinProfile(params.profile, defaultProfile);
+  return { asset, network, destination, amount, profile };
 }
 
 export function networksFor(asset: Stablecoin): Network[] {
@@ -198,6 +212,10 @@ export interface RouteCard {
   timing?: string;
   /** Explicit network-support state when the route is listed across networks. */
   networkSupported?: boolean;
+  /** Customer profiles this route serves (Personal, Freelancer, Business). */
+  profiles: readonly StablecoinProfile[];
+  /** True for Indian export-compliant routes that settle through AD Category I banks with e-FIRA. */
+  exportCompliant?: boolean;
   /** A caveat for this exact selection, e.g. a network the provider names only generically. */
   caution?: string;
   sourceUrl: string;
@@ -224,12 +242,15 @@ function usd(value: number) {
   return `USD ${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
-/** Verified ways out of a stablecoin, for the destination chosen. */
-export function stablecoinRoutes(asset: Stablecoin, network: Network, destination: Destination, amount: number): RouteCard[] {
+/** Verified ways out of a stablecoin, for the destination chosen (optionally filtered by user profile). */
+export function stablecoinRoutes(asset: Stablecoin, network: Network, destination: Destination, amount: number, profile?: StablecoinProfile): RouteCard[] {
   const cards: RouteCard[] = [];
   if (isCashOutCurrency(destination)) return [];
+  const allow = (route: RouteCard) => !profile || route.profiles.includes(profile);
+  const push = (route: RouteCard) => { if (allow(route)) cards.push(route); };
+
   if (asset === "USDC" && network === "solana" && (destination === "INR" || isCashPickupCurrency(destination))) {
-    cards.push({
+    push({
       id: "moneygram-ramps",
       slug: "moneygram",
       provider: "MoneyGram",
@@ -237,6 +258,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       delivers: destination + " cash pickup at a participating agent, subject to the wallet’s payout options",
       price: "Quote in supported wallet",
       priceNote: "FX rate and fees are shown by the wallet before confirmation.",
+      profiles: ["personal"],
       points: [
         "Deposit asset: native USDC on Solana. Start in a wallet that offers MoneyGram Ramps.",
         "The wallet quote shows the payout currency, FX rate, MoneyGram and wallet partner fees before confirmation.",
@@ -250,12 +272,13 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
   if (isCashPickupCurrency(destination)) return cards;
   if (destination === "INR") {
     if (hasSettleInrRoute(asset, network)) {
-      cards.push({
+      push({
         id: "settle-inr",
         provider: "SETTLE by LedgerPe",
         slug: "ledgerpe",
         title: "Cash out from a wallet to an Indian bank",
         delivers: "INR to a linked Indian bank account, via the payout method shown in your quote",
+        profiles: ["personal", "freelancer"],
         points: [
           "Complete identity checks and link an eligible bank account before settlement.",
           "Confirm this token and network in the live wallet quote. Availability can vary by provider.",
@@ -268,12 +291,13 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       });
     }
     if (asset === "USDT" && network === "tron") {
-      cards.push({
+      push({
         id: "disburz-inr",
         provider: "Disburz",
         slug: "disburz",
         title: "Cash out TRC20 USDT through Trans Ramp",
         delivers: "INR to your own Indian bank account by IMPS, NEFT or RTGS",
+        profiles: ["personal", "freelancer"],
         price: "Fee ₹50 + 3 USDT",
         priceNote: "The public calculator shows a ₹50 payout fee and a 3 USDT network deduction. It excludes the sending wallet’s own charges. Confirm the current rate, minimum and fees before proceeding.",
         points: [
@@ -288,12 +312,14 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
     }
     const dashxSupported = hasDashxInrRoute(asset, network);
     const dashxNativeChains = DASHX_NETWORKS.filter((chain) => TOKENS[asset].addresses[chain]).map((chain) => NETWORKS[chain].label);
-    cards.push({
+    push({
       id: "dashx-stablecoins",
       provider: "DashX",
       slug: "dashx",
       title: "Stablecoin collections, settled in INR",
       delivers: "INR in your Indian bank account",
+      profiles: ["freelancer", "business"],
+      exportCompliant: true,
       points: [
         "Accepts USDC and USDT on Polygon, Base, Arbitrum and Solana only. Do not deposit on Ethereum mainnet, Tron or other chains — funds sent on unsupported networks may be irrecoverable.",
         "Published fee: 0.35% flat on settlement with 0% FX spread (mid-market rate) and no added GST, plus USD 3 for eFIRA at confirmation (USD 4 if requested later).",
@@ -314,12 +340,14 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       sourceUrl: "https://dashx.xyz/pricing",
       checkedAt: "2026-12-03",
     });
-    cards.push({
+    push({
       id: "xflow-stablecoins",
       provider: "Xflow",
       slug: "xflow",
       title: "Stablecoin collections, settled in INR",
       delivers: "INR in your Indian bank account",
+      profiles: ["freelancer", "business"],
+      exportCompliant: true,
       points: [
         "Accepts USDC and USDT on Solana, Tron and EVM chains (Xflow names Ethereum and Polygon).",
         "Converted to USD outside India; INR settles T+2 with an e-FIRA from an AD Category I bank.",
@@ -334,12 +362,14 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
     // XEROF funds a payout with USDT or USDC on Ethereum only, so it is a route only there. It also pays
     // fiat EUR over SEPA, but that is a bank payout, not EURC, so the EURC destination has no XEROF route.
     if (network === "ethereum") {
-      cards.push({
+      push({
         id: "xerof-payouts",
         provider: "XEROF",
         slug: "xerof",
         title: "Stablecoin payout to an Indian bank account",
         delivers: "INR in a bank account in India",
+        profiles: ["personal", "freelancer", "business"],
+        exportCompliant: true,
         points: [
           "Funded with USDT or USDC on Ethereum (ERC-20) only. Tron, Solana, Polygon and other networks can’t fund a payout.",
           "Pays INR by local bank transfer. Trade payments up to INR 1,500,000 per invoice; person-to-person payments up to INR 500,000,000.",
@@ -354,12 +384,13 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
   }
   if (asset === "USDT" && destination === "INR") {
     const below = amount < 100_000;
-    cards.push({
+    push({
       id: "tether-redemption",
       provider: "Tether",
       slug: "tether",
       title: "Redeem with the issuer",
       delivers: "US dollars, not INR, to a verified bank account",
+      profiles: ["personal", "freelancer", "business"],
       points: [
         "Verified Tether accounts only, at Tether’s discretion. Verification costs USD 150 in USDT and isn’t refunded.",
         "Minimum redemption USD 100,000. Fee: the greater of USD 1,000 or 0.1%.",
@@ -372,12 +403,13 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
     });
   }
   if (asset === "USDC") {
-    cards.push({
+    push({
       id: "circle-mint",
       provider: "Circle",
       slug: "circle",
       title: destination === "EURC" ? "Circle Mint: USDC to EURC" : "Circle Mint redemption",
       delivers: destination === "EURC" ? "EURC from the issuer, for qualifying businesses" : "US dollars, not INR, to a business bank account",
+      profiles: ["business"],
       points: [
         "For institutions that qualify as Circle Mint distributors. Not available to individuals.",
         destination === "EURC" ? "Trades between USDC and EURC inside Circle Mint, with a lockable rate on supported pairs." : "USDC redeems 1:1 for US dollars through Circle, by wire.",

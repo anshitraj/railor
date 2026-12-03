@@ -7,7 +7,7 @@ import { FxTicker } from "../../../components/app/fx-ticker";
 import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
 import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
 import { StablecoinQuote } from "../../../components/price/stablecoin-quote";
-import { stablecoinInitial } from "../../../lib/stablecoin-routes";
+import { parseStablecoinProfile, stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
 import styles from "../../../components/app/price-check.module.css";
 import { onboardingPriceProfile } from "../../../lib/onboarding";
@@ -32,7 +32,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
           <PriceCheckHeader mode="app" />
           <PriceModeTabs mode="stablecoin" base="/app/prices" />
         </div>
-        <StablecoinQuote initial={stablecoinInitial(params)} />
+        <StablecoinQuote initial={stablecoinInitial(params, parseStablecoinProfile(onboardingPriceProfile(org.building)))} />
         <PriceHelpLinks mode="app" />
       </div>
     );

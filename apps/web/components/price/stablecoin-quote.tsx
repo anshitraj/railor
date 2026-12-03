@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ArrowUpRight, Check, Clock3, Copy, Info, Landmark, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Check, Clock3, Copy, Info, Landmark, Laptop, ShieldCheck, TriangleAlert, UserRound, Wallet } from "lucide-react";
 import type { SettleInrReference } from "@railor/core";
 import { complianceFor } from "@railor/core/compliance";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
@@ -13,10 +13,10 @@ import { ProviderLogo } from "../app/provider-logo";
 import { feeLevel, feePercent } from "../../lib/fee-level";
 import { priceCollectedLabel } from "../../lib/price-display";
 import { toast } from "../toast";
-import { NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin } from "../../lib/stablecoin-routes";
+import { NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
 import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, type LockedExchange } from "./stablecoin-inr";
 import { depositSupport, exchangeBySlug, exchangesFor, isBankPayoutEstimate, type ExchangeQuote } from "../../lib/india-exchanges";
-import { CASH_OUT_RAILS, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
+import { CASH_OUT_RAILS, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
 import { QuoteAmount } from "./animated-amount";
 import { StablecoinPicker } from "./stablecoin-picker";
 import { RateHistoryChart } from "./rate-history-chart";
@@ -40,9 +40,16 @@ async function copy(text: string, label: string) {
   }
 }
 
-export function StablecoinQuote({ initial, locked = false }: { initial: { asset: Stablecoin; network: Network | null; destination: Destination; amount: number }; locked?: boolean }) {
+const PROFILE_OPTIONS = [
+  { value: "personal", label: "Personal", icon: UserRound },
+  { value: "freelancer", label: "Freelancer", icon: Laptop },
+  { value: "business", label: "Business", icon: Building2 },
+] as const;
+
+export function StablecoinQuote({ initial, locked = false }: { initial: { asset: Stablecoin; network: Network | null; destination: Destination; amount: number; profile?: StablecoinProfile }; locked?: boolean }) {
   const reduce = useReducedMotion();
   const liveAlerts = useProviderAlerts();
+  const [profile, setProfile] = useState<StablecoinProfile>(initial.profile ?? "personal");
   const [asset, setAsset] = useState<Stablecoin>(initial.asset);
   const [network, setNetwork] = useState<Network>(initial.network ?? "ethereum");
   const issued = Boolean(TOKENS[asset].addresses[network]);
@@ -53,12 +60,14 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   const cashPickup = isCashPickupCurrency(destination);
   const cashCurrency: ExchangeCashOutCurrency | null = isExchangeCashOutCurrency(destination) ? destination : null;
   const activeSide: CashOutSide = cashCurrency ? side : "sell";
-  const venueSpecs = useMemo(() => (cashCurrency && issued ? cashOutVenuesFor(cashCurrency) : []), [cashCurrency, issued]);
+  const venueSpecs = useMemo(() => (cashCurrency && issued ? cashOutVenuesFor(cashCurrency, profile) : []), [cashCurrency, issued, profile]);
   const anyVenueUnrestricted = venueSpecs.some((spec) => !venueDepositRestriction(spec, asset, network, cashCurrency!));
   const cash = useCashOutQuote(asset, network, amount, cashCurrency, issued && !locked && anyVenueUnrestricted, activeSide);
   const liveVenues: CashOutVenueQuote[] = useMemo(() => {
     if (!cashCurrency || !issued) return [];
-    if (!locked && cash.data?.locked === false && cash.data.venues?.length) return cash.data.venues;
+    if (!locked && cash.data?.locked === false && cash.data.venues?.length) {
+      return cash.data.venues.filter((v) => venueSupportsProfile(v.slug, profile));
+    }
     return venueSpecs.map((spec) => {
       const rail = spec.rails[cashCurrency]!;
       const restriction = venueDepositRestriction(spec, asset, network, cashCurrency);
@@ -77,21 +86,22 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
         ...(restriction ? { reason: restriction } : !locked && cash.error ? { reason: cash.error } : {}),
       };
     });
-  }, [cashCurrency, issued, locked, cash.data, cash.error, venueSpecs, asset, network]);
+  }, [cashCurrency, issued, locked, cash.data, cash.error, venueSpecs, asset, network, profile]);
   const bestCashVenue = !locked ? liveVenues.find((v) => v.quote !== null) : undefined;
-  const pickupHint = cashPickup && !liveVenues.length && (asset !== "USDC" || network !== "solana") ? "Choose USDC on Solana to see the MoneyGram cash pickup route." : null;
-  const quotes = useExchangeQuotes(asset, network, amount, destination === "INR" && issued);
-  const recommended = quotes.data && !quotes.data.locked && !locked
+  const pickupHint = cashPickup && !liveVenues.length && profile === "personal" && (asset !== "USDC" || network !== "solana") ? "Choose USDC on Solana to see the MoneyGram cash pickup route." : null;
+  const showInrExchanges = destination === "INR" && issued && profile !== "business";
+  const quotes = useExchangeQuotes(asset, network, amount, showInrExchanges);
+  const recommended = showInrExchanges && quotes.data && !quotes.data.locked && !locked
     ? quotes.data.exchanges.find(isBankPayoutEstimate)
     : undefined;
   const [picked, setPicked] = useState<{ context: string; id: string } | null>(null);
   const [tab, setTab] = useState<"prices" | "history">("prices");
   const [costText, setCostText] = useState("");
   const cost = costText.trim() === "" ? null : Number(costText);
-  const context = `${asset}:${network}:${destination}:${activeSide}`;
-  const showLocked = (destination === "INR" && (locked || quotes.data?.locked === true)) || (cashCurrency !== null && issued && anyVenueUnrestricted && (locked || cash.data?.locked === true));
-  const pending = destination === "INR" ? quotes.loading : cash.loading;
-  const routes = useMemo(() => (issued ? stablecoinRoutes(asset, network, destination, amount) : []), [issued, asset, network, destination, amount]);
+  const context = `${profile}:${asset}:${network}:${destination}:${activeSide}`;
+  const showLocked = (showInrExchanges && (locked || quotes.data?.locked === true)) || (cashCurrency !== null && issued && anyVenueUnrestricted && (locked || cash.data?.locked === true));
+  const pending = destination === "INR" ? (showInrExchanges && quotes.loading) : cash.loading;
+  const routes = useMemo(() => (issued ? stablecoinRoutes(asset, network, destination, amount, profile) : []), [issued, asset, network, destination, amount, profile]);
   const swap = useMemo(() => (destination === "EURC" && issued ? swapOption(asset, network, amount) : null), [issued, asset, network, destination, amount]);
   type LiveDexQuote = { dex: "Jupiter" | "KyberSwap"; outAmount: number; effectiveRate: number; priceImpactPct: number | null; gasUsd?: number | null; routeLabels: string[]; observedAt: string };
   const [dexQuote, setDexQuote] = useState<LiveDexQuote | null>(null);
@@ -112,19 +122,27 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
     }, 250);
     return () => { window.clearTimeout(timer); ctl.abort(); };
   }, [destination, network, supportsLiveDex, issued, asset, amount]);
-  const query = new URLSearchParams({ mode: "stablecoin", asset, network, dest: destination, amount: String(amount || 1000) });
+  const query = new URLSearchParams({ mode: "stablecoin", profile, asset, network, dest: destination, amount: String(amount || 1000) });
   const signInHref = `/login?intent=start&next=${encodeURIComponent(`/app/prices?${query}`)}`;
-  const exchanges: Array<LockedExchange | ExchangeQuote> = destination === "INR" && issued
+  const exchanges: Array<LockedExchange | ExchangeQuote> = showInrExchanges
     ? quotes.data?.exchanges ?? exchangesFor(asset).map((exchange) => ({ slug: exchange.slug, name: exchange.name, support: depositSupport(exchange, asset, network), status: "unavailable" as const }))
     : [];
+  const toRouteEntry = (route: RouteCard) => ({ id: route.id, slug: route.slug, name: route.provider, hint: route.title, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue: undefined as CashOutVenueQuote | undefined, route, dex: false });
+  const toExchangeEntry = (quote: LockedExchange | ExchangeQuote) => ({ id: quote.slug, slug: quote.slug, name: quote.name, hint: `${asset} on ${NETWORKS[network].label} → INR`, quote, venue: undefined as CashOutVenueQuote | undefined, route: undefined as RouteCard | undefined, dex: false });
+  const exportRoutes = destination === "INR" && profile === "freelancer" ? routes.filter((route) => route.exportCompliant) : [];
+  const remainingRoutes = destination === "INR" && profile === "freelancer" ? routes.filter((route) => !route.exportCompliant) : routes;
   const entries = [
     ...liveVenues.map((venue) => ({ id: venue.slug, slug: venue.slug, name: venue.name, hint: venue.method, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue, route: undefined as RouteCard | undefined, dex: false })),
-    ...exchanges.map((quote) => ({ id: quote.slug, slug: quote.slug, name: quote.name, hint: `${asset} on ${NETWORKS[network].label} → INR`, quote, venue: undefined as CashOutVenueQuote | undefined, route: undefined as RouteCard | undefined, dex: false })),
+    ...exportRoutes.map(toRouteEntry),
+    ...exchanges.map(toExchangeEntry),
     ...(swap && swap.kind !== "none" ? [{ id: swap.kind, slug: swap.kind, name: swap.name, hint: `${asset} → EURC on ${NETWORKS[network].label}`, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue: undefined as CashOutVenueQuote | undefined, route: undefined as RouteCard | undefined, dex: false, dexOption: true }] : []).map(({ dexOption: _d, ...rest }) => ({ ...rest, dex: true })),
-    ...routes.map((route) => ({ id: route.id, slug: route.slug, name: route.provider, hint: route.title, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue: undefined as CashOutVenueQuote | undefined, route, dex: false })),
+    ...remainingRoutes.map(toRouteEntry),
   ];
   const count = entries.length;
-  const defaultId = recommended?.slug ?? bestCashVenue?.slug;
+  const defaultExportId = destination === "INR" && profile !== "personal"
+    ? routes.find((r) => r.exportCompliant && r.networkSupported !== false)?.id ?? routes.find((r) => r.exportCompliant)?.id
+    : undefined;
+  const defaultId = defaultExportId ?? recommended?.slug ?? bestCashVenue?.slug;
   const selected = entries.find((entry) => entry.id === (picked?.context === context ? picked.id : defaultId)) ?? entries[0];
   const formatTokens = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${asset}`;
   const selectedVenue = selected?.venue;
@@ -138,8 +156,25 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   const selectedTrade = !showLocked ? selectedQuote?.trade : undefined;
   const selectedGross = !showLocked && selectedQuote?.status === "market_reference" && !selectedQuote.fill?.short ? selectedQuote.fill?.gross : undefined;
   const receiveAmount = pricedSelection?.breakdown?.inBank ?? selectedEstimate ?? selectedGross ?? selectedTrade?.price;
-  const receiveLabel = selectedTrade ? "Last trade per token" : selectedEstimate !== undefined ? "Calculator estimate" : selectedGross !== undefined ? "Gross sale estimate" : "You receive";
+  const routeHeadline = !selected?.quote && selectedEstimate === undefined && selected?.route && destination === "INR" ? selected.route.price : null;
+  const selectionLocked = showLocked && (Boolean(selected?.quote) || (cashCurrency !== null && anyVenueUnrestricted));
+  const receiveLabel = selectedTrade ? "Last trade per token" : selectedEstimate !== undefined ? "Calculator estimate" : selectedGross !== undefined ? "Gross sale estimate" : routeHeadline ? "Published fee" : "You receive";
   const selectedExchange = selected?.quote ? exchangeBySlug(selected.slug) : undefined;
+  const profileLabel = PROFILE_OPTIONS.find((option) => option.value === profile)?.label ?? "Personal";
+  const profileNotice = destination === "INR" && profile === "freelancer"
+    ? "Export rails (DashX, Xflow, XEROF) settle via AD Category I banks with e-FIRA. Retail exchanges below don’t issue e-FIRA and deduct 1% VDA TDS."
+    : destination === "INR" && profile === "business"
+      ? "Showing business export rails (AD Category I bank + e-FIRA) and institutional settlement routes."
+      : null;
+  const emptyReason = swap?.kind === "none"
+    ? swap.reason
+    : !issued
+      ? notIssuedReason(asset, network)
+      : destination === "KRW" && profile === "business"
+        ? "Korean KRW exchanges (Upbit, Bithumb, Coinone) restrict real-name accounts to individual residents. Switch to Personal to view retail KRW order books."
+        : cashPickup && profile !== "personal"
+          ? `No business/freelancer exchange or cash-pickup route is configured for ${destination} on ${NETWORKS[network].label}. Switch to Personal or another currency.`
+          : "No verified route for this selection.";
   const choose = (id: string) => {
     setPicked({ context, id });
     requestAnimationFrame(() => {
@@ -165,9 +200,29 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           )}
         </div>
 
+        <div role="group" aria-label="Using stablecoins as" className="px-0.5 py-0 sm:px-1">
+          <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] p-0.5 sm:p-1">
+            {PROFILE_OPTIONS.map((option) => {
+              const active = profile === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setProfile(option.value)}
+                  className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-[11.5px] font-semibold transition sm:gap-1.5 sm:px-2 sm:py-2 sm:text-[13px] ${active ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]"}`}
+                >
+                  <option.icon size={13} aria-hidden className="shrink-0 sm:size-3.5" />
+                  <span className="truncate">{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className={`${priceStyles.fields} ${styles.swapFields}`}>
           <div className={`${priceStyles.field} ${styles.swapField}`}>
-            <label htmlFor="stablecoin-amount" className={priceStyles.fieldLabel}>{activeSide === "buy" && cashCurrency ? `You pay (${cashCurrency})` : "You have"}</label>
+            <label htmlFor="stablecoin-amount" className={priceStyles.fieldLabel}>{activeSide === "buy" && cashCurrency ? `You pay (${cashCurrency})` : destination === "INR" && profile !== "personal" ? `Client pays (${asset})` : "You have"}</label>
             <div className={priceStyles.fieldRow}>
               <input id="stablecoin-amount" className={priceStyles.amount} inputMode="decimal" autoComplete="off" placeholder="0" value={amountText} aria-label={activeSide === "buy" && cashCurrency ? `Amount in ${cashCurrency}` : `Amount in ${asset}`} onChange={(event) => setAmountText(event.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 14))} />
               <StablecoinPicker side="from" value={asset} network={network} onChange={(token, chain) => { setAsset(token); setNetwork(chain); }} />
@@ -179,22 +234,23 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
             <span className={priceStyles.fieldLabel}>{activeSide === "buy" && cashCurrency ? `You buy (${asset})` : receiveLabel}</span>
             <div className={priceStyles.fieldRow}>
               <output className={`${priceStyles.amount} ${styles.receiveAmount}`} data-status={(!cashOutLabel && !dexLabel && receiveAmount === undefined) || undefined} aria-live="polite" aria-busy={pending}>
-                {showLocked ? "Sign in to see" : cashOutLabel && !pending ? cashOutLabel : dexLabel ? dexLabel : (
+                {selectionLocked ? "Sign in to see" : cashOutLabel && !pending ? cashOutLabel : dexLabel ? dexLabel : routeHeadline ? routeHeadline : (
                   <QuoteAmount key={context} value={pending ? null : receiveAmount ?? null} identity={selected?.id}
                     locale="en-IN" placeholder={pending ? "Refreshing…" : "Quote unavailable"} />
                 )}
               </output>
               <StablecoinPicker side="to" value={destination} network={network} onChange={setDestination} />
             </div>
-            <p className={styles.rowHint}>{showLocked ? "Free account · see exchange prices" : pricedSelection ? <>via <strong>{pricedSelection.name}</strong> · after fees and estimated TDS</> : selectedEstimate !== undefined ? "SETTLE’s USD/INR reference · before wallet fees and taxes" : selectedTrade ? `INR per ${asset} · latest reported trade` : selectedGross !== undefined ? "Order book estimate before fees and taxes" : cashOutLabel && selectedVenue ? <>via <strong>{selectedVenue.name}</strong> · {activeSide === "buy" ? "live ask order book, after entry taker fee" : "after known fees, before personal tax"}</> : dexLabel && dexQuote ? <>via <strong>{dexQuote.dex}</strong> · live {NETWORKS[network].label} DEX quote{dexQuote.routeLabels.length ? ` (${dexQuote.routeLabels.slice(0, 2).join(" → ")})` : ""}</> : selected?.route && destination === "INR" ? "Open the provider for the amount and fees for your account." : pickupHint ?? selectedVenue?.reason ?? (cashPickup ? "Check the FX rate and fees in a MoneyGram-enabled wallet." : destination === "EURC" ? "Check the live rate on the DEX before confirming." : pending ? "Checking this amount, token and network…" : "No usable price for this selection.")}</p>
+            <p className={styles.rowHint}>{selectionLocked ? "Free account · see exchange prices" : pricedSelection ? <>via <strong>{pricedSelection.name}</strong> · after fees and estimated TDS{profile === "freelancer" ? " (no e-FIRA)" : ""}</> : selectedEstimate !== undefined ? "SETTLE’s USD/INR reference · before wallet fees and taxes" : selectedTrade ? `INR per ${asset} · latest reported trade` : selectedGross !== undefined ? "Order book estimate before fees and taxes" : cashOutLabel && selectedVenue ? <>via <strong>{selectedVenue.name}</strong> · {activeSide === "buy" ? "live ask order book, after entry taker fee" : "after known fees, before personal tax"}</> : dexLabel && dexQuote ? <>via <strong>{dexQuote.dex}</strong> · live {NETWORKS[network].label} DEX quote{dexQuote.routeLabels.length ? ` (${dexQuote.routeLabels.slice(0, 2).join(" → ")})` : ""}</> : selected?.route && destination === "INR" ? (selected.route.exportCompliant ? <>via <strong>{selected.name}</strong> · AD Category I bank settlement with e-FIRA</> : "Open the provider for the amount and fees for your account.") : pickupHint ?? selectedVenue?.reason ?? (cashPickup && profile === "personal" ? "Check the FX rate and fees in a MoneyGram-enabled wallet." : destination === "EURC" ? "Check the live rate on the DEX before confirming." : pending ? "Checking this amount, token and network…" : emptyReason)}</p>
           </div>
         </div>
 
         {destination === "INR" ? (
-          showLocked ? <Link href={signInHref} className={`${priceStyles.compare} ${styles.cardCta} press`}>Sign in to see prices<ArrowRight size={16} aria-hidden /></Link>
+          showLocked && selected?.quote ? <Link href={signInHref} className={`${priceStyles.compare} ${styles.cardCta} press`}>Sign in to see prices<ArrowRight size={16} aria-hidden /></Link>
           : selectedExchange && (pricedSelection || selectedTrade || selectedGross !== undefined || selectedExchange.noLivePrice) ? <a className={PRICE_CTA} href={selectedExchange.tradeUrl(asset)} target="_blank" rel="noreferrer noopener">Go to {selectedExchange.name}<ArrowUpRight size={16} aria-hidden /></a>
           : selected?.route ? <a className={PRICE_CTA} href={selected.route.sourceUrl} target="_blank" rel="noreferrer noopener">Open {selected.name}<ArrowUpRight size={16} aria-hidden /></a>
-          : <button type="button" disabled={pending || !quotes.retry} className={PRICE_CTA} onClick={quotes.retry}>{pending ? "Checking exchange prices…" : quotes.retry ? "Get quote" : "Quote unavailable"}</button>
+          : showInrExchanges ? <button type="button" disabled={pending || !quotes.retry} className={PRICE_CTA} onClick={quotes.retry}>{pending ? "Checking exchange prices…" : quotes.retry ? "Get quote" : "Quote unavailable"}</button>
+          : <button type="button" disabled className={PRICE_CTA} aria-disabled="true">Quote unavailable</button>
         ) : cashCurrency && showLocked ? (
           <Link href={signInHref} className={PRICE_CTA}>Sign in to see prices<ArrowRight size={16} aria-hidden /></Link>
         ) : selectedVenue && issued && !selectedVenue.reason ? (
@@ -217,7 +273,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           <button type="button" role="tab" id="stablecoin-tab-history" aria-controls="stablecoin-panel-history" aria-selected={tab === "history"} tabIndex={tab === "history" ? 0 : -1} onClick={() => setTab("history")}>Historical data</button>
         </div>
         <div id="stablecoin-panel-prices" role="tabpanel" aria-labelledby="stablecoin-tab-prices" hidden={tab !== "prices"}>
-          <p className={styles.selectionSummary}><strong>{count} {cashCurrency || destination === "INR" ? "provider" : "verified route"}{count === 1 ? "" : "s"}</strong> for {activeSide === "buy" && cashCurrency ? `${cashCurrency} → ${asset} on ${NETWORKS[network].label}` : `${asset} on ${NETWORKS[network].label} → ${destination}`}</p>
+          <p className={styles.selectionSummary}><strong>{count} {cashCurrency || destination === "INR" ? "provider" : "verified route"}{count === 1 ? "" : "s"}</strong> for {profileLabel.toLowerCase()} · {activeSide === "buy" && cashCurrency ? `${cashCurrency} → ${asset} on ${NETWORKS[network].label}` : `${asset} on ${NETWORKS[network].label} → ${destination}`}{profileNotice ? <span className="mt-1 block text-[11.5px] font-normal text-[var(--color-muted)]">{profileNotice}</span> : null}</p>
           <ol className={comparisonStyles.providerRows} aria-label="Stablecoin provider prices" aria-busy={pending}>
             {entries.map((entry) => {
               const full = entry.quote && "checkedAt" in entry.quote ? entry.quote : undefined;
@@ -255,7 +311,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                 value = dexQuote ? `${dexQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EURC` : "Live rate on DEX";
                 basis = dexQuote ? `Live ${dexQuote.dex} DEX quote` : undefined;
               }
-              const isBest = entry.id === recommended?.slug || (bestCashVenue !== undefined && entry.id === bestCashVenue.slug);
+              const isBest = (profile === "personal" && entry.id === recommended?.slug) || (bestCashVenue !== undefined && entry.id === bestCashVenue.slug);
               let feeSummary: string | undefined;
               if (entry.venue && cashCurrency) {
                 const pct = (entry.venue.takerRate * 100).toFixed(2);
@@ -341,11 +397,11 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                     </span>
                     {rate ? <span className={comparisonStyles.cardTermRate}>1 {asset} = <strong>{rate}</strong></span> : null}
                     {breakdown ? (
-                      <span className={comparisonStyles.quoteRowDifference}><span>+ {inr(breakdown.tds)} TDS (1%)</span></span>
+                      <span className={comparisonStyles.quoteRowDifference}><span>+ {inr(breakdown.tds)} TDS (1%){profile === "freelancer" ? " · No e-FIRA" : ""}</span></span>
                     ) : entry.venue?.quote?.withdrawalFee != null && activeSide === "sell" && cashCurrency ? (
                       <span className={comparisonStyles.quoteRowDifference}><span>{entry.venue.quote.withdrawalFee > 0 ? `+ ${fiat(entry.venue.quote.withdrawalFee, cashCurrency)} payout fee` : "0 payout fee"}</span></span>
                     ) : supportNote ? (
-                      <span className={comparisonStyles.quoteRowDifference}><span>{supportNote}</span></span>
+                      <span className={comparisonStyles.quoteRowDifference}><span>{entry.quote && profile === "freelancer" ? `${supportNote} · No e-FIRA` : supportNote}</span></span>
                     ) : null}
                   </span>
                   <span className={comparisonStyles.cardPayout}>
@@ -375,7 +431,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               </button></li>;
             })}
           </ol>
-          {!entries.length ? <div className={comparisonStyles.contextEmpty}>{swap?.kind === "none" ? swap.reason : issued ? "No verified route for this selection." : notIssuedReason(asset, network)}</div> : null}
+          {!entries.length ? <div className={comparisonStyles.contextEmpty}>{emptyReason}</div> : null}
           <p className={comparisonStyles.tableNote}>Select a provider to see its fees, network support and handoff details.</p>
         </div>
         <div id="stablecoin-panel-history" role="tabpanel" aria-labelledby="stablecoin-tab-history" hidden={tab !== "history"} className={comparisonStyles.contextPanel}>
@@ -393,8 +449,8 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
         </> : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
       </aside>
       <div className={comparisonStyles.moreContext}>
-        {destination === "INR" ? <NetworkSupportTable asset={asset} network={network} /> : null}
-        {destination === "INR" ? <TaxTools /> : null}
+        {showInrExchanges ? <NetworkSupportTable asset={asset} network={network} /> : null}
+        {showInrExchanges ? <TaxTools /> : null}
         <p className={styles.footnote}>Railor doesn’t hold crypto, sign transactions or run swaps. Links open the provider; you confirm everything there, in your own account or wallet.</p>
       </div>
     </section>

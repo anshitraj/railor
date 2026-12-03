@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hasDashxInrRoute, networksFor, notIssuedReason, stablecoinInitial, stablecoinRoutes, swapOption, TOKENS } from "./stablecoin-routes";
+import { hasDashxInrRoute, networksFor, notIssuedReason, parseStablecoinProfile, stablecoinInitial, stablecoinRoutes, swapOption, TOKENS } from "./stablecoin-routes";
+import { cashOutVenuesFor, venueSupportsProfile } from "./stablecoin-cash-out";
 
 describe("stablecoin swap links", () => {
   it("prefills Uniswap with the issuer addresses, chain and amount", () => {
@@ -139,5 +140,41 @@ describe("stablecoin off-ramp routes", () => {
   it("offers Circle Mint for USDC only, and no INR route when the goal is EURC", () => {
     expect(stablecoinRoutes("USDC", "ethereum", "EURC", 500).map((route) => route.id)).toEqual(["circle-mint"]);
     expect(stablecoinRoutes("USDT", "ethereum", "EURC", 500)).toEqual([]);
+  });
+
+  it("filters stablecoin routes and venues by Personal, Freelancer, and Business profile", () => {
+    expect(parseStablecoinProfile("sole_proprietor")).toBe("freelancer");
+    expect(stablecoinInitial({ profile: "business" }).profile).toBe("business");
+    expect(stablecoinInitial({}, "freelancer").profile).toBe("freelancer");
+
+    // Personal INR: retail cash-outs & P2P, no B2B export-only or institutional routes.
+    const personalInr = stablecoinRoutes("USDC", "solana", "INR", 1000, "personal").map((r) => r.id);
+    expect(personalInr).toEqual(["moneygram-ramps", "settle-inr"]);
+    expect(personalInr).not.toContain("dashx-stablecoins");
+    expect(personalInr).not.toContain("xflow-stablecoins");
+    expect(personalInr).not.toContain("circle-mint");
+
+    // Freelancer INR: DashX & Xflow export routes included (with e-FIRA), no MoneyGram cash pickup or institutional Circle Mint.
+    const freelancerInr = stablecoinRoutes("USDC", "solana", "INR", 1000, "freelancer").map((r) => r.id);
+    expect(freelancerInr).toEqual(["settle-inr", "dashx-stablecoins", "xflow-stablecoins"]);
+    expect(freelancerInr).not.toContain("moneygram-ramps");
+    expect(freelancerInr).not.toContain("circle-mint");
+
+    // Business INR: export & institutional routes only (DashX, Xflow, Circle Mint), no retail consumer ramps.
+    const businessInr = stablecoinRoutes("USDC", "solana", "INR", 1000, "business").map((r) => r.id);
+    expect(businessInr).toEqual(["dashx-stablecoins", "xflow-stablecoins", "circle-mint"]);
+    expect(businessInr).not.toContain("settle-inr");
+    expect(businessInr).not.toContain("moneygram-ramps");
+
+    // Circle Mint EURC is business/institutional only.
+    expect(stablecoinRoutes("USDC", "ethereum", "EURC", 1000, "personal")).toEqual([]);
+    expect(stablecoinRoutes("USDC", "ethereum", "EURC", 1000, "freelancer")).toEqual([]);
+    expect(stablecoinRoutes("USDC", "ethereum", "EURC", 1000, "business").map((r) => r.id)).toEqual(["circle-mint"]);
+
+    // Global cash-out: Korean resident-only KRW venues are filtered out for Business, kept for Personal.
+    expect(cashOutVenuesFor("KRW", "personal").map((v) => v.slug)).toEqual(["upbit", "bithumb", "coinone"]);
+    expect(cashOutVenuesFor("KRW", "business")).toEqual([]);
+    expect(venueSupportsProfile("kraken", "business")).toBe(true);
+    expect(venueSupportsProfile("upbit", "business")).toBe(false);
   });
 });

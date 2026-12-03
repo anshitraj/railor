@@ -1,4 +1,4 @@
-import { NETWORKS, type CashOutCurrency, type ExchangeCashOutCurrency, type Network, type Stablecoin } from "./stablecoin-routes";
+import { NETWORKS, type CashOutCurrency, type ExchangeCashOutCurrency, type Network, type Stablecoin, type StablecoinProfile } from "./stablecoin-routes";
 
 export const KRAKEN_FEES = "https://www.kraken.com/pro/fees";
 export const KRAKEN_WITHDRAWALS = "https://support.kraken.com/articles/360000423043-cash-withdrawal-options-fees-minimums-and-processing-times-";
@@ -526,8 +526,16 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
   },
 ];
 
-export function cashOutVenuesFor(currency: ExchangeCashOutCurrency): CashOutVenueSpec[] {
-  return GLOBAL_CASHOUT_VENUES.filter((v) => v.currencies.includes(currency));
+/** Korean real-name retail KRW accounts are restricted to individual Korean residents. */
+const PERSONAL_ONLY_VENUES = new Set<CashOutVenueSlug>(["upbit", "bithumb", "coinone"]);
+
+export function venueSupportsProfile(slug: CashOutVenueSlug, profile: StablecoinProfile): boolean {
+  if (profile === "business" && PERSONAL_ONLY_VENUES.has(slug)) return false;
+  return true;
+}
+
+export function cashOutVenuesFor(currency: ExchangeCashOutCurrency, profile?: StablecoinProfile): CashOutVenueSpec[] {
+  return GLOBAL_CASHOUT_VENUES.filter((v) => v.currencies.includes(currency) && (!profile || venueSupportsProfile(v.slug, profile)));
 }
 
 export function venueDepositRestriction(venue: CashOutVenueSpec, asset: Stablecoin, network: Network, currency: ExchangeCashOutCurrency): string | null {
