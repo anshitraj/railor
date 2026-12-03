@@ -80,7 +80,10 @@ async function createHandle(): Promise<DbHandle> {
       import("drizzle-orm/node-postgres"),
       import("drizzle-orm/node-postgres/migrator"),
     ]);
-    const pool = new pg.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, statement_timeout: 30_000 });
+    // Cloudflare Workers forbids handing one request's socket to another: there each connection is
+    // used once, and nothing waits for a connection another request holds. Node hosts keep the pool.
+    const onWorkers = globalThis.navigator?.userAgent === "Cloudflare-Workers";
+    const pool = new pg.Pool({ connectionString: url, max: onWorkers ? 100 : 10, ...(onWorkers ? { maxUses: 1 } : {}), connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, statement_timeout: 30_000 });
     const db = drizzle(pool, { schema, casing: "snake_case" }) as unknown as RailorDb;
     return {
       db,
