@@ -16,6 +16,10 @@
 /* The picture panel */
 .picture { position: relative; min-width: 0; }
 .visual { position: relative; display: grid; min-height: 400px; place-items: center; padding: clamp(18px, 4vw, 44px) clamp(18px, 4vw, 44px) clamp(40px, 5vw, 56px); overflow: hidden; border-radius: 28px; background: var(--tint, #f4e8d0); }
+.videoVisual { position: relative; width: 100%; aspect-ratio: 9 / 7; overflow: hidden; border: 1px solid rgb(21 19 16 / .06); border-radius: 28px; background: var(--tint, #f4e5d8); box-shadow: 0 1px 2px rgb(21 19 16 / .04), 0 22px 44px -30px rgb(21 19 16 / .25); }
+.videoPoster, .videoLoop { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.videoLoop { opacity: 0; transition: opacity .3s ease; }
+.videoLoop[data-playing] { opacity: 1; }
 /* A faint dot grid, like the world map of a finished product page: it fades out toward the edges. */
 .visual:not([data-tone="dark"])::before { position: absolute; inset: 0; content: ""; background-image: radial-gradient(rgb(21 19 16 / .12) 1px, transparent 1.2px); background-size: 18px 18px; mask-image: radial-gradient(ellipse at 50% 45%, black 20%, transparent 75%); pointer-events: none; }
 /* A quiet caption, not a badge: the figures are examples, and it says so without shouting. */
@@ -163,6 +167,7 @@
   .icon svg { width: 15px; height: 15px; }
   .cta { height: 44px; margin-top: 16px; padding: 0; background: transparent; color: var(--color-orange-deep); font-size: 15px; font-weight: 650; }
   .visual { min-height: 0; padding: 26px 14px 46px; border-radius: 24px; }
+  .videoVisual { border-radius: 22px; }
   .tag { bottom: 14px; }
   .rateRow b { font-size: 26px; }
   .toast { max-width: 100%; margin-right: 6px; }

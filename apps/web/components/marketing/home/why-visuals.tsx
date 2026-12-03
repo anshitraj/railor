@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Bell, Check, FileText, Landmark, Mail, TrendingDown, X } from "lucide-react";
+import { createContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Bell, Check, Mail } from "lucide-react";
 import { Flag } from "@railor/ui";
 import { ProviderLogo } from "../../app/provider-logo";
 import { RailorMark } from "../../brand";
@@ -69,35 +69,51 @@ export function Scene({ tint, label, tone, children }: { tint: string; label?: s
   );
 }
 
-/** A number that counts up to its value once the picture is on screen. */
-function CountUp({ to, prefix = "", suffix = "", duration = 900 }: { to: number; prefix?: string; suffix?: string; duration?: number }) {
-  const seen = useContext(SeenContext);
-  const [value, setValue] = useState(to);
+/** Seamless looping Remotion showcase frame for a Why Railor chapter. */
+function WhyLoopVideo({ videoSrc, posterSrc, tint }: { videoSrc: string; posterSrc: string; tint: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
-    setValue(0);
-  }, []);
+    const element = videoRef.current;
+    if (!element) return;
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (prefersReducedMotion() || saveData) return;
 
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
-    if (!seen) {
-      // Rewinding: drop back to zero once the rows have faded out.
-      const reset = window.setTimeout(() => setValue(0), REWIND_MS - 100);
-      return () => window.clearTimeout(reset);
-    }
-    let frame = 0;
-    const start = performance.now();
-    const step = (now: number) => {
-      const progress = Math.min(1, (now - start) / duration);
-      setValue(Math.round(to * (1 - (1 - progress) ** 3)));
-      if (progress < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [seen, to, duration]);
+    setSrc(videoSrc);
 
-  return <>{prefix}{value.toLocaleString("en-US")}{suffix}</>;
+    const watcher = new IntersectionObserver(
+      ([entry]) => {
+        if (!element) return;
+        if (entry?.isIntersecting) element.play().catch(() => undefined);
+        else element.pause();
+      },
+      { threshold: 0.15 },
+    );
+    watcher.observe(element);
+    return () => watcher.disconnect();
+  }, [videoSrc]);
+
+  return (
+    <div className={styles.videoVisual} style={{ "--tint": tint } as CSSProperties} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element -- static poster frame for looping product video */}
+      <img className={styles.videoPoster} src={posterSrc} alt="" width={1080} height={840} loading="lazy" decoding="async" />
+      <video
+        ref={videoRef}
+        className={styles.videoLoop}
+        src={src ?? undefined}
+        poster={posterSrc}
+        data-playing={playing || undefined}
+        muted
+        loop
+        playsInline
+        autoPlay
+        preload="metadata"
+        onPlaying={() => setPlaying(true)}
+      />
+    </div>
+  );
 }
 
 const at = (index: number) => ({ "--i": index }) as CSSProperties;
@@ -142,82 +158,25 @@ export function CompareVisual() {
   );
 }
 
-/** 2. The real cost, not just the fee. Two quotes for the same 1,000 USD: what actually lands, and where the rest went. */
+/** 2. The real cost, not just the fee. Remotion seamless loop comparing upfront fees vs hidden FX spread. */
 export function CostVisual() {
   return (
-    <Scene tint="#f4e5d9" label="Illustrative figures">
-      <div className={styles.stage}>
-        <div className={styles.card}>
-          <div className={styles.cardTop}>
-            <span className={styles.pair}><span className={styles.flags}><Flag code="US" size={22} round /><Flag code="IN" size={22} round /></span>USD to INR</span>
-            <span className={styles.pill}>Sending $1,000</span>
-          </div>
-          <div className={styles.meta}><span>Mid-market rate</span><b>90.00</b></div>
-          <ul className={styles.quotes}>
-            <li className={`${styles.quote} ${styles.item}`} style={at(1)}>
-              <div className={styles.quoteRow}>
-                <span className={styles.tile} data-tone="grey">A</span>
-                <span className={styles.rowText}><strong>No-fee app</strong><small>No fee · rate 88.00</small></span>
-                <span className={styles.amount}><b>₹<CountUp to={88000} /></b><small data-tone="down">−₹2,000</small></span>
-              </div>
-              <div className={styles.track}><i className={styles.seg} data-kind="rate" style={{ "--w": 1, "--i": 2 } as CSSProperties} /></div>
-            </li>
-            <li className={`${styles.quote} ${styles.item}`} style={at(3)} data-best>
-              <div className={styles.quoteRow}>
-                <span className={styles.tile} data-tone="ink">B</span>
-                <span className={styles.rowText}><strong>Low-fee app <em className={styles.best}>Best</em></strong><small>$5 fee · rate 89.60</small></span>
-                <span className={styles.amount}><b>₹<CountUp to={89152} /></b><small data-tone="down">−₹848</small></span>
-              </div>
-              <div className={styles.track}>
-                <i className={styles.seg} data-kind="fee" style={{ "--w": 0.225, "--i": 4 } as CSSProperties} />
-                <i className={styles.seg} data-kind="rate" style={{ "--w": 0.199, "--i": 5 } as CSSProperties} />
-              </div>
-            </li>
-          </ul>
-          <div className={`${styles.legend} ${styles.item}`} style={at(6)}><span data-kind="fee">Fee</span><span data-kind="rate">Hidden in the exchange rate</span></div>
-        </div>
-        <div className={`${styles.toast} ${styles.item}`} style={at(7)} data-tone="ink">
-          <span className={styles.toastIcon}><TrendingDown size={15} /></span>
-          <span><strong>₹1,152 more lost</strong><small>with the “no fee” app</small></span>
-        </div>
-      </div>
-    </Scene>
+    <WhyLoopVideo
+      videoSrc="/video/why-railor/why-cost.mp4"
+      posterSrc="/video/why-railor/why-cost.jpg"
+      tint="#f4e5d8"
+    />
   );
 }
 
-/** 3. Only the prices you can use. */
+/** 3. Only the prices you can use. Remotion seamless loop switching live between Personal and Business profiles. */
 export function EligibilityVisual() {
-  const rows = [
-    // Real services, with what is true for a personal sender: Skydo serves businesses and exporters only.
-    { slug: "wise", name: "Wise", ok: true, note: "Can serve you" },
-    { slug: "remitly", name: "Remitly", ok: true, note: "Can serve you" },
-    { slug: "skydo", name: "Skydo", ok: false, note: "Business accounts only" },
-    { slug: null, name: "Your bank", ok: true, note: "Can serve you" },
-  ];
   return (
-    <Scene tint="linear-gradient(160deg, #e9ebe3, #d3dac8)" label="Example figures">
-      <div className={styles.card}>
-        <div className={styles.chips}>
-          <span data-on>Personal</span><span>Freelancer</span><span>Business</span>
-        </div>
-        <ul className={styles.list}>
-          {rows.map((row, index) => (
-            <li key={row.name} className={`${styles.row} ${styles.item}`} style={at(index + 1)} data-out={!row.ok || undefined}>
-              {row.slug
-                ? <span className={styles.logo}><ProviderLogo slug={row.slug} name={row.name} size={34} loading="eager" /></span>
-                : <span className={styles.avatar} data-tone={index}><Landmark size={17} aria-hidden /></span>}
-              <span className={styles.rowText}>
-                <strong>{row.name}</strong>
-                <small>{row.note}</small>
-              </span>
-              {row.ok
-                ? <span className={styles.mark} data-ok><Check size={15} strokeWidth={3} /></span>
-                : <><span className={styles.strike} /><span className={styles.stamp}><X size={12} strokeWidth={3} />Hidden for you</span></>}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Scene>
+    <WhyLoopVideo
+      videoSrc="/video/why-railor/why-eligibility.mp4"
+      posterSrc="/video/why-railor/why-eligibility.jpg"
+      tint="#e3ece0"
+    />
   );
 }
 
@@ -258,27 +217,13 @@ export function AlertVisual() {
   );
 }
 
-/** 5. Get paid, then check the money arrived. */
+/** 5. Get paid, then check the money arrived. Remotion seamless loop of invoice-to-bank reconciliation. */
 export function MatchVisual() {
   return (
-    <Scene tint="#e8e2f4" label="Illustrative figures">
-      <div className={styles.stage}>
-        <div className={styles.ghost} data-n="2" aria-hidden />
-        <div className={styles.ghost} data-n="1" aria-hidden />
-        <div className={styles.card}>
-          <div className={styles.cardTop}>
-            <span className={styles.invoice}><span className={styles.tile} data-tone="lilac"><FileText size={15} aria-hidden /></span><span><strong>Invoice 1042</strong><small>Acme Studio · $1,000</small></span></span>
-            <span className={styles.pill} data-tone="green"><Check size={12} strokeWidth={3} aria-hidden />Matched</span>
-          </div>
-          <ul className={styles.ledger}>
-            <li className={styles.item} style={at(1)}><span>Expected when you chose the route</span><b>₹<CountUp to={89152} /></b></li>
-            <li className={styles.item} data-tone="up" style={at(2)}><span>Exchange rate moved</span><b>+₹<CountUp to={310} /></b></li>
-            <li className={styles.item} data-tone="down" style={at(3)}><span>Provider fee</span><b>−₹<CountUp to={150} /></b></li>
-            <li className={`${styles.total} ${styles.item}`} style={at(4)}><span>Arrived in your bank</span><b>₹<CountUp to={89312} /></b></li>
-          </ul>
-          <div className={`${styles.verdict} ${styles.item}`} style={at(5)}><span className={styles.mark} data-ok><Check size={13} strokeWidth={3} /></span>₹0 unexplained</div>
-        </div>
-      </div>
-    </Scene>
+    <WhyLoopVideo
+      videoSrc="/video/why-railor/why-match.mp4"
+      posterSrc="/video/why-railor/why-match.jpg"
+      tint="#eae4f5"
+    />
   );
 }
