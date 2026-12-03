@@ -17,10 +17,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <main id="main" className="mx-auto flex w-[min(700px,calc(100%-2rem))] flex-col gap-3 py-24">
         <h1 className="text-[24px] font-semibold">Operations console</h1>
         <p className="text-[14px] text-[var(--color-muted)]">
-          This console is restricted to Railor operators. Your account ({session.user.email}) does not have the operator flag.
-        </p>
-        <p className="text-[13px] text-[var(--color-faint)]">
-          Grant it in the database: <code>update users set is_admin = true where email = &apos;…&apos;;</code>
+          This console is restricted to Railor operators. Your account ({session.user.email}) isn’t one of them.
         </p>
         <Link href="/app" className="text-[13.5px] font-medium text-[var(--color-purple)]">
           ← Back to the workspace

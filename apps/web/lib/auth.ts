@@ -5,6 +5,7 @@ import { cache } from "react";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { appOrigin, safeReturnPath } from "./security";
 import { MAGIC_LINK_MINUTES } from "./auth-constants";
+import { isOperatorAccount } from "./operators";
 import {
   ensureMigrated,
   getDb,
@@ -205,7 +206,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       email: row.user.email,
       name: row.user.name,
       avatarUrl: row.user.avatarUrl,
-      isAdmin: row.user.isAdmin,
+      isAdmin: isOperatorAccount(row.user),
     },
     organization: membership?.org ?? null,
     role: membership?.role ?? null,
