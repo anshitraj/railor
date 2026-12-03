@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Suspense } from "react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { Analytics } from "@vercel/analytics/next";
 import { MobileViewportManager } from "../components/mobile-viewport";
 import { PageMotion } from "../components/page-motion";
 import { Telemetry } from "../components/telemetry";
@@ -60,6 +61,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Telemetry />
         <Toaster />
         <SpeedInsights />
+        <Analytics />
       </body>
     </html>
   );
