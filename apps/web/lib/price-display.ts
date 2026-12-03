@@ -104,7 +104,7 @@ export function shortApproxDelivery(text: string): string {
 
   // Already a live specific ETA from a provider quote (e.g. "by Monday", "in 4 hours", "in seconds").
   if (/^by\s+/i.test(raw)) return `${raw} (approx)`;
-  const inMatch = raw.match(/^in\s+(\d+)\s*(sec(?:ond)?s?|min(?:ute)?s?|h(?:ou)?rs?|days?)\b/i);
+  const inMatch = raw.match(/^in\s+(\d+)\s*(sec(?:ond)?s?|min(?:ute)?s?|h(?:(?:ou)?rs?)?|days?)\b/i);
   if (inMatch) {
     const n = Number(inMatch[1]);
     const u = inMatch[2]!.toLowerCase();
@@ -138,7 +138,7 @@ export function shortApproxDelivery(text: string): string {
   if (/minutes?\s+to\s+(?:60\s*min|1\s*h(?:ou)?r)/i.test(raw)) return "~20 min (approx)";
 
   // Immediate/instant/seconds/minutes to hours or 1–2 days.
-  const toHours = raw.match(/(?:instant|immediate|minutes?)\s+to\s+(\d+)\s*h(?:ou)?rs?/i);
+  const toHours = raw.match(/(?:instant|immediate|minutes?)\s+to\s+(\d+)\s*h(?:(?:ou)?rs?)?\b/i);
   if (toHours) {
     const h = Math.max(1, Math.round(Number(toHours[1]) / 2));
     return `~${h} ${h === 1 ? "hr" : "hrs"} (approx)`;
@@ -149,7 +149,7 @@ export function shortApproxDelivery(text: string): string {
   if (/hours?\s+to\s+(?:\d+\s*[-–]\s*)?\d+\s*days?/i.test(raw)) return "~4 hrs (approx)";
 
   // Explicit hour range or single hour value.
-  const hrMatch = raw.match(/(?:under|within|~|≈)?\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*h(?:ou)?rs?\b/i);
+  const hrMatch = raw.match(/(?:under|within|~|≈)?\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*h(?:(?:ou)?rs?)?\b/i);
   if (hrMatch) {
     const a = Number(hrMatch[1]);
     const b = hrMatch[2] ? Number(hrMatch[2]) : a;
