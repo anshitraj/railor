@@ -9,7 +9,7 @@ import styles from "./hero.module.css";
  * Posters paint immediately; video fades in smoothly once playing;
  * reduced motion and Save-Data respect the user and keep the still frame.
  */
-export function HeroVideo() {
+export function HeroVideo({ showToggle = true }: { showToggle?: boolean } = {}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -79,7 +79,7 @@ export function HeroVideo() {
         <span className={styles.scrim} />
       </div>
 
-      {canPlayVideo ? (
+      {showToggle && canPlayVideo ? (
         <button
           type="button"
           className={styles.filmToggle}

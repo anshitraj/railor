@@ -29,7 +29,9 @@
 /* Grid */
 .grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .stack { display: grid; gap: 16px; min-width: 0; }
-.quote { min-width: 0; }
+.quote { position: relative; isolation: isolate; min-width: 0; overflow: visible; padding: 14px; border-radius: 32px; background: #14100d; box-shadow: 0 24px 52px -30px rgb(21 19 16 / .48); }
+.quoteBackdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.quoteInner { position: relative; z-index: 1; }
 @media (min-width: 1100px) {
   .grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .span4 { grid-column: span 4; }
@@ -127,4 +129,7 @@ a.row:hover .go svg { transform: translateX(2px); }
   .stat { padding: 0 0 0 14px; }
   .statValue { font-size: 21px; }
   .row { min-height: 50px; }
+}
+@media (max-width: 639px) {
+  .quote { padding: 10px; border-radius: 26px; }
 }

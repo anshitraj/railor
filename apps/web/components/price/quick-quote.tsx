@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { ArrowDownUp, ArrowRight, Building2, ChevronRight, CircleAlert, CircleCheck, FileUp, Laptop, RefreshCw, UserRound } from "lucide-react";
 import type { CustomerContext, PriceCheckResult, PriceRow } from "@railor/core";
 import { type PickerOption } from "@railor/ui";
 import { ProviderLogo } from "../app/provider-logo";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { priceView } from "../../lib/price-view";
-import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
+import { benchmarkCost } from "../../lib/price-cost";
 import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { isPartialPublishedReference } from "../../lib/price-sort";
-import { demoteCashFirst, isCashFirstProvider, priceRowKey, pricingSourceLabel } from "../../lib/price-display";
+import { isCashFirstProvider, priceRowKey, pricingSourceLabel } from "../../lib/price-display";
 import { AmountInput, QuoteAmount, RollingPrice } from "./animated-amount";
 import { defaultPriceCountry } from "../../lib/price-destination";
 import { CurrencyPicker } from "./currency-picker";
@@ -121,9 +121,7 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
   const easy = (row: PriceRow) => !isCashFirstProvider(row.providerSlug);
   const top = ranked.find(easy) ?? (best && easy(best) ? best : null) ?? dated.find(easy) ?? ranked[0] ?? best ?? dated[0] ?? null;
   const topIsEstimate = Boolean(top && top.basis === "market_estimate");
-  const shownQuotes = demoteCashFirst(ranked).slice(0, 3);
-  const shownEstimates = demoteCashFirst(dated).slice(0, Math.max(0, 3 - shownQuotes.length));
-  const estimateBeatsBest = Boolean(best?.recipientAmount != null && shownEstimates.some((row) => row.recipientAmount! > best.recipientAmount!));
+  const estimateBeatsBest = Boolean(best?.recipientAmount != null && dated.some((row) => row.recipientAmount! > best.recipientAmount!));
   const midRate = result?.reference?.rate ?? null;
   const query = new URLSearchParams({ from, to, amount: String(amount || ""), market: "1", ...contextParams(context) }).toString();
   const compareHref = `${compareBase}?${query}`;
@@ -208,14 +206,10 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
             {PROFILES.map((option) => (
               <button key={option.value} type="button" aria-pressed={activeProfile === option.value} onClick={() => setProfile(option.value)}>
                 {activeProfile === option.value ? <motion.span layoutId={`${variant}-profile`} className={styles.segmentThumb} transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.32, bounce: 0 }} /> : null}
-                <span className={styles.segmentLabel}>{variant === "hero" ? <option.icon size={16} aria-hidden /> : null}{option.label}</span>
+                <span className={styles.segmentLabel}><option.icon size={16} aria-hidden />{option.label}</span>
               </button>
             ))}
           </div>
-          {!cardComingSoon && variant !== "hero" && <span className={styles.live} title={`Prices refresh every ${REFRESH_SECONDS} seconds`}>
-            {pending ? <PriceLoadingMark size={14} /> : fetchedAt ? <span aria-hidden className={styles.liveDot} /> : null}
-            {pending ? "Checking prices" : fetchedAt ? `Checked ${ago(now - fetchedAt)}` : "Ready to compare"}
-          </span>}
         </div>
 
         {variant === "app" && context.direction === "receive" ? (
@@ -238,7 +232,7 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
         {cardComingSoon ? <CardPricingComingSoon personal={context.profile === "personal"} onCompare={() => setContext(c => ({ ...c, paymentMethod: c.profile === "personal" ? "transfer_service" : "local_bank" }))} /> : <>
         <div className={styles.fields}>
           <div className={styles.field}>
-            <label htmlFor={`${variant}-amount`} className={styles.fieldLabel}>{hero ? "You send" : "Sending"}</label>
+            <label htmlFor={`${variant}-amount`} className={styles.fieldLabel}>You send</label>
             <div className={styles.fieldRow}>
               {/* Digits roll to each new amount; while typing, the plain input takes over. */}
               <AmountInput
@@ -266,23 +260,13 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
           </button>
 
           <div className={styles.field} data-output>
-            <span className={styles.fieldLabel}>{hero ? (topIsEstimate ? "Recipient gets (estimate)" : "Recipient gets") : topIsEstimate ? "Arrives (estimate)" : "Arrives"}</span>
+            <span className={styles.fieldLabel}>{topIsEstimate ? "Recipient gets (estimate)" : "Recipient gets"}</span>
             <div className={styles.fieldRow}>
               <output aria-live="polite" className={styles.amount} data-pending={pending || undefined}>
                 <QuoteAmount key={`${from}-${to}`} value={top?.recipientAmount ?? null} identity={top ? priceRowKey(top) : undefined} placeholder={pending ? "…" : "—"} />
               </output>
               <CurrencyPicker label="Arriving currency" value={to} options={currencies} onChange={pickTo} />
             </div>
-            {hero ? null : <p className={styles.via}>
-              {top ? (
-                <>
-                  via <strong>{top.providerName.split(" · ")[0]}</strong>
-                  {(() => { const f = formatProviderFee(top, from); return f ? <> · fee {f}</> : <> · fee: confirm at provider</>; })()}
-                  {(() => { const cost = benchmarkCost(top, amount, midRate, to); return isUnquotedFxSpread(top) && cost.kind === "cost" && cost.costMinor === 0 ? <> · reference rate (FX spread extra)</> : cost.kind === "cost" ? <> · cost {formatBenchmarkCost(cost, "percent")}</> : null; })()}
-                  {top.delivery ? <> · arrives {top.delivery}</> : null}
-                </>
-              ) : midRate ? <>Mid-market rate 1 {from} = {midRate.toLocaleString("en-US", { maximumSignificantDigits: 6 })} {to}</> : <>&nbsp;</>}
-            </p>}
           </div>
         </div>
 
@@ -294,7 +278,7 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
           </div>
         ) : !valid ? (
           <p className={styles.hint}>{from === to ? "Pick two different currencies." : "Enter an amount above zero."}</p>
-        ) : hero ? (
+        ) : (
           <div className={styles.heroPick} aria-busy={pending || undefined}>
             {top ? (
               <Link href={compareHref} className={`${styles.heroBest} press`} data-estimate={topIsEstimate || undefined} aria-label={`${top.providerName.split(" · ")[0]}: ${money(top.recipientAmount)} ${to} arrives. See every option`}>
@@ -334,69 +318,10 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
               <p className={styles.hidden}>{excluded.length} {excluded.length === 1 ? "option is" : "options are"} hidden — {excluded.length === 1 ? "it doesn’t" : "they don’t"} serve this profile.</p>
             ) : null}
           </div>
-        ) : (
-          <div className={styles.ranking}>
-            <p className={styles.rankingTitle}>
-              {options.length ? `Best options for ${activeProfile === "personal" ? "personal transfers" : activeProfile === "freelancer" ? "freelancers" : "businesses"}` : pending ? "Checking providers…" : "No usable price yet"}
-            </p>
-            <ol className={styles.rows} aria-busy={pending || undefined}>
-              <AnimatePresence initial={false} mode="popLayout">
-                {[...shownQuotes, ...shownEstimates].map((row, index) => {
-                  const isBest = row === best;
-                  const firstEstimate = row === shownEstimates[0];
-                  const cost = benchmarkCost(row, amount, midRate, to);
-                  const difference = benchmarkPayoutDifference(row.recipientAmount, amount, midRate, to);
-                  return (
-                    <motion.li
-                      key={priceRowKey(row)}
-                      layout={!reduce}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, transition: { duration: 0.12 } }}
-                      transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1], delay: reduce ? 0 : index * 0.04 }}
-                      className={styles.rowWrap}
-                    >
-                      {firstEstimate ? <p className={styles.rowDivider}>{shownQuotes.length ? "Estimates from comparison sites · may include first-transfer offers" : "Dated estimates · not guaranteed"}</p> : null}
-                      <div className={styles.row} data-best={isBest || undefined}>
-                        <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={30} />
-                        <span className={styles.rowName}>
-                          <strong>{row.providerName.split(" · ")[0]}</strong>
-                          <small>{row.basis === "market_estimate" ? collected(row.observedAt, now) : `${pricingSourceLabel(row)}${row.delivery ? ` · ${row.delivery}` : ""}`}</small>
-                          {(() => {
-                            const f = formatProviderFee(row, from);
-                            if (!f) return <small>Fee: confirm at provider</small>;
-                            return <small>{row.feeAmount != null ? `Quoted fee ${f}` : `Fee: ${f}`}</small>;
-                          })()}
-                        </span>
-                        <span className={styles.rowAmount}>
-                          <strong>{row.recipientAmount !== null ? <RollingPrice value={row.recipientAmount} /> : "—"}</strong>
-                          <small>{isBest
-                            ? <span className={styles.bestTag} title={`Highest estimated ${to} among comparable options`}>{estimateBeatsBest ? "Best live price" : `Highest ${to}`}</span>
-                            : cost.kind === "cost" && row.basis !== "market_estimate"
-                              ? <span className={styles.costTag}>{formatBenchmarkCost(cost, "percent")}</span>
-                              : difference.kind === "cost"
-                                ? <span className={styles.estimateTag} title="Based on the displayed payout. Additional fees may apply.">{formatPayoutDifference(difference)}</span>
-                                : <span className={styles.estimateTag}>{row.basis === "market_estimate" ? "Market reference" : "Cost unknown"}</span>}
-                          </small>
-                        </span>
-                      </div>
-                    </motion.li>
-                  );
-                })}
-              </AnimatePresence>
-              {!options.length && pending ? [0, 1, 2].map((key) => <li key={key} className={`${styles.row} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></li>) : null}
-              {!options.length && !pending ? (
-                <li className={styles.empty}>No provider we track has a price this {activeProfile} profile can use for {from} → {to} yet.</li>
-              ) : null}
-            </ol>
-            {excluded.length ? (
-              <p className={styles.hidden}>{excluded.length} {excluded.length === 1 ? "option is" : "options are"} hidden — {excluded.length === 1 ? "it doesn’t" : "they don’t"} serve this profile.</p>
-            ) : null}
-          </div>
         )}
 
         <Link href={compareHref} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); }}>
-          {options.length > (hero ? 1 : 3) ? `Compare all ${options.length} options` : "See the full comparison"}
+          {options.length > 1 ? `Compare all ${options.length} options` : "See the full comparison"}
           <ArrowRight size={17} aria-hidden />
         </Link>
         {hero ? (
@@ -418,7 +343,6 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
 
 /** Same footprint as the calculator, so the hero doesn't jump when prices stream in. */
 export function QuickQuoteSkeleton({ variant = "hero" }: { variant?: "hero" | "app" }) {
-  const hero = variant === "hero";
   return (
     <div className={styles.quote} data-variant={variant} aria-busy="true" aria-label="Loading prices">
       <div className={styles.card}>
@@ -428,27 +352,19 @@ export function QuickQuoteSkeleton({ variant = "hero" }: { variant?: "hero" | "a
             {PROFILES.map((option, index) => (
               <button key={option.value} type="button" disabled tabIndex={-1} aria-pressed={index === 0}>
                 {index === 0 ? <span className={styles.segmentThumb} /> : null}
-                <span className={styles.segmentLabel}>{hero ? <option.icon size={16} aria-hidden /> : null}{option.label}</span>
+                <span className={styles.segmentLabel}><option.icon size={16} aria-hidden />{option.label}</span>
               </button>
             ))}
           </div>
-          {hero ? null : <span className={styles.live} role="status"><PriceLoadingMark size={14} />Checking prices</span>}
         </div>
         <div className={styles.fields}>
-          <div className={styles.field}><span className={styles.fieldLabel}>{hero ? "You send" : "Sending"}</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>1,000</span></div><div className={styles.presets} style={{ height: 28 }} /></div>
-          <div className={styles.field} data-output><span className={styles.fieldLabel}>{hero ? "Recipient gets" : "Arrives"}</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>…</span></div>{hero ? null : <p className={styles.via}>&nbsp;</p>}</div>
+          <div className={styles.field}><span className={styles.fieldLabel}>You send</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>1,000</span></div><div className={styles.presets} style={{ height: 28 }} /></div>
+          <div className={styles.field} data-output><span className={styles.fieldLabel}>Recipient gets</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>…</span></div></div>
         </div>
-        {hero ? (
-          <div className={styles.heroPick}>
-            <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>
-            <div className={styles.heroTrust}><span className={styles.heroTrustCost}><CircleCheck size={15} aria-hidden />Source and time on every price</span><span className={styles.live} role="status"><PriceLoadingMark size={14} />Checking</span></div>
-          </div>
-        ) : (
-          <div className={styles.ranking}>
-            <p className={styles.rankingTitle}>Checking providers…</p>
-            <ol className={styles.rows}>{[0, 1, 2].map((key) => <li key={key} className={`${styles.row} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></li>)}</ol>
-          </div>
-        )}
+        <div className={styles.heroPick}>
+          <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>
+          <div className={styles.heroTrust}><span className={styles.heroTrustCost}><CircleCheck size={15} aria-hidden />Source and time on every price</span><span className={styles.live} role="status"><PriceLoadingMark size={14} />Checking</span></div>
+        </div>
         <span className={styles.compare} aria-disabled>See the full comparison<ArrowRight size={17} aria-hidden /></span>
       </div>
     </div>

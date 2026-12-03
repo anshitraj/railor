@@ -33,7 +33,6 @@
 .quote { position: relative; width: 100%; }
 .quote[data-variant="hero"] { max-width: 500px; }
 .card { position: relative; z-index: 2; overflow: hidden; padding: 18px; border: 1px solid var(--color-line); border-radius: 28px; background: var(--color-surface); box-shadow: var(--shadow-panel); }
-.quote[data-variant="app"] .card { border-radius: 24px; box-shadow: var(--shadow-soft); }
 .progress { position: absolute; inset: 0 0 auto; height: 2px; overflow: hidden; opacity: 0; transition: opacity .2s ease; }
 .progress[data-active] { opacity: 1; }
 .progress::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--color-orange), transparent); animation: progress 1.1s linear infinite; }
@@ -171,9 +170,10 @@
 .cardComingSoon button { min-height: 44px; padding-inline: 14px; border-radius: 8px; background: var(--color-surface); border: 1px solid var(--color-line-strong); font-size: 13px; font-weight: 650; }
 .cardComingSoon button:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }
 
-/* ── Landing hero calculator: translucent liquid frosted glass so the cinema background video visibly glows right through it (dashboard "app" variant stays solid light). ── */
+/* ── Landing hero & workspace home calculator: translucent liquid frosted glass over the cinema background film (Convert Currencies never uses QuickQuote). ── */
 .quote[data-variant="hero"] { max-width: 454px; }
-.quote[data-variant="hero"] .card {
+.quote[data-variant="app"] { max-width: none; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .card {
   overflow: visible;
   padding: 16px 16px 14px;
   border: 1px solid rgb(255 255 255 / .24);
@@ -187,9 +187,10 @@
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   color: #fff;
 }
-.quote[data-variant="hero"] .progress { inset: 0 24px auto; border-radius: 999px; }
-.quote[data-variant="hero"] .cardHead { margin-bottom: 12px; }
-.quote[data-variant="hero"] .segment {
+.quote[data-variant="app"] .card { border-radius: 26px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .progress { inset: 0 24px auto; border-radius: 999px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .cardHead { margin-bottom: 12px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .segment {
   display: grid;
   width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -199,7 +200,7 @@
   border-radius: 15px;
   background: rgb(255 255 255 / .08);
 }
-.quote[data-variant="hero"] .segment button {
+.quote:is([data-variant="hero"], [data-variant="app"]) .segment button {
   display: flex;
   height: 38px;
   align-items: center;
@@ -210,38 +211,38 @@
   font-size: 13.5px;
   font-weight: 600;
 }
-.quote[data-variant="hero"] .segment button:hover { color: #fff; }
-.quote[data-variant="hero"] .segment button[aria-pressed="true"] { color: #fff; }
-.quote[data-variant="hero"] .segmentThumb {
+.quote:is([data-variant="hero"], [data-variant="app"]) .segment button:hover { color: #fff; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .segment button[aria-pressed="true"] { color: #fff; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .segmentThumb {
   border-radius: 11px;
   background: rgb(255 255 255 / .2);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .36), 0 4px 14px -4px rgb(0 0 0 / .4);
 }
-.quote[data-variant="hero"] .segmentLabel { display: inline-flex; align-items: center; gap: 7px; }
-.quote[data-variant="hero"] .field,
-.quote[data-variant="hero"] .field[data-output] {
+.quote:is([data-variant="hero"], [data-variant="app"]) .segmentLabel { display: inline-flex; align-items: center; gap: 7px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .field,
+.quote:is([data-variant="hero"], [data-variant="app"]) .field[data-output] {
   border: 1px solid rgb(255 255 255 / .16);
   border-radius: 18px;
   background: rgb(255 255 255 / .09);
   transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
-.quote[data-variant="hero"] .field[data-output] { background: rgb(255 255 255 / .06); }
-.quote[data-variant="hero"] .field:focus-within {
+.quote:is([data-variant="hero"], [data-variant="app"]) .field[data-output] { background: rgb(255 255 255 / .06); }
+.quote:is([data-variant="hero"], [data-variant="app"]) .field:focus-within {
   border-color: rgb(255 154 114 / .85);
   background: rgb(255 255 255 / .13);
   box-shadow: 0 0 0 3px rgb(233 86 42 / .24);
 }
-.quote[data-variant="hero"] .fieldLabel { color: rgb(255 248 242 / .72); font-size: 12.5px; }
-.quote[data-variant="hero"] .amount {
+.quote:is([data-variant="hero"], [data-variant="app"]) .fieldLabel { color: rgb(255 248 242 / .72); font-size: 12.5px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .amount {
   color: #fff;
   font-size: clamp(26px, 5vw, 33px);
   text-shadow: 0 2px 12px rgb(0 0 0 / .24);
 }
-.quote[data-variant="hero"] .amount[data-pending] { color: rgb(255 255 255 / .5); }
-.quote[data-variant="hero"] .amount::placeholder { color: rgb(255 255 255 / .4); }
-.quote[data-variant="hero"] .fields > .field:first-child { padding: 12px 14px 20px 16px; }
-.quote[data-variant="hero"] .fields > .field[data-output] { padding: 18px 14px 13px 16px; }
-.quote[data-variant="hero"] .pickerTrigger {
+.quote:is([data-variant="hero"], [data-variant="app"]) .amount[data-pending] { color: rgb(255 255 255 / .5); }
+.quote:is([data-variant="hero"], [data-variant="app"]) .amount::placeholder { color: rgb(255 255 255 / .4); }
+.quote:is([data-variant="hero"], [data-variant="app"]) .fields > .field:first-child { padding: 12px 14px 20px 16px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .fields > .field[data-output] { padding: 18px 14px 13px 16px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .pickerTrigger {
   height: 42px;
   border-color: rgb(255 255 255 / .26);
   background: rgb(255 255 255 / .15);
@@ -250,14 +251,14 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.quote[data-variant="hero"] .pickerTrigger:hover {
+.quote:is([data-variant="hero"], [data-variant="app"]) .pickerTrigger:hover {
   border-color: rgb(255 255 255 / .45);
   background: rgb(255 255 255 / .24);
 }
-.quote[data-variant="hero"] .pickerChevron { color: rgb(255 255 255 / .78); }
-.quote[data-variant="hero"] .pickerPanel { color: var(--color-ink); }
-.quote[data-variant="hero"] .pickerList { max-height: 230px; }
-.quote[data-variant="hero"] .swap {
+.quote:is([data-variant="hero"], [data-variant="app"]) .pickerChevron { color: rgb(255 255 255 / .78); }
+.quote:is([data-variant="hero"], [data-variant="app"]) .pickerPanel { color: var(--color-ink); }
+.quote:is([data-variant="hero"], [data-variant="app"]) .pickerList { max-height: 230px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .swap {
   width: 38px;
   height: 38px;
   margin: -21px 0;
@@ -268,12 +269,12 @@
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
-.quote[data-variant="hero"] .swap:hover {
+.quote:is([data-variant="hero"], [data-variant="app"]) .swap:hover {
   border-color: rgb(255 255 255 / .6);
   background: rgb(30 24 20 / .88);
 }
-.quote[data-variant="hero"] .presets { gap: 5px; margin-top: 9px; }
-.quote[data-variant="hero"] .presets button {
+.quote:is([data-variant="hero"], [data-variant="app"]) .presets { gap: 5px; margin-top: 9px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .presets button {
   height: 26px;
   padding: 0 9.5px;
   border-color: rgb(255 255 255 / .2);
@@ -281,30 +282,73 @@
   color: rgb(255 249 242 / .86);
   font-size: 12px;
 }
-.quote[data-variant="hero"] .presets button:hover {
+.quote:is([data-variant="hero"], [data-variant="app"]) .presets button:hover {
   border-color: rgb(255 255 255 / .44);
   background: rgb(255 255 255 / .16);
   color: #fff;
 }
-.quote[data-variant="hero"] .presets button[aria-pressed="true"] {
+.quote:is([data-variant="hero"], [data-variant="app"]) .presets button[aria-pressed="true"] {
   border-color: #ff8c5e;
   background: var(--color-orange);
   color: #fff;
   box-shadow: 0 6px 14px -5px rgb(233 86 42 / .82);
 }
-.quote[data-variant="hero"] .compare {
+.quote:is([data-variant="hero"], [data-variant="app"]) .compare {
   height: 50px;
   margin-top: 12px;
   border-radius: 14px;
   background: linear-gradient(180deg, #f36c3f 0%, var(--color-orange) 58%, #db4c22 100%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .32), 0 14px 28px -10px rgb(233 86 42 / .85);
 }
-.quote[data-variant="hero"] .compare:hover { background: linear-gradient(180deg, #ea5e31 0%, #d94c22 100%); }
-.quote[data-variant="hero"] .compare[aria-disabled] { background: rgb(255 255 255 / .14); color: rgb(255 255 255 / .5); box-shadow: none; }
-.quote[data-variant="hero"] .hidden { margin-top: 6px; color: rgb(255 248 240 / .66); font-size: 12px; }
-.quote[data-variant="hero"] .empty { border-color: rgb(255 255 255 / .22); color: rgb(255 248 240 / .78); }
-.quote[data-variant="hero"] .hint { background: rgb(245 158 11 / .2); color: #fde68a; }
-.quote[data-variant="hero"] .error { background: rgb(239 68 68 / .22); color: #fecaca; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .compare:hover { background: linear-gradient(180deg, #ea5e31 0%, #d94c22 100%); }
+.quote:is([data-variant="hero"], [data-variant="app"]) .compare[aria-disabled] { background: rgb(255 255 255 / .14); color: rgb(255 255 255 / .5); box-shadow: none; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .hidden { margin-top: 6px; color: rgb(255 248 240 / .66); font-size: 12px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .empty { border-color: rgb(255 255 255 / .22); color: rgb(255 248 240 / .78); }
+.quote:is([data-variant="hero"], [data-variant="app"]) .hint { background: rgb(245 158 11 / .2); color: #fde68a; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .error { background: rgb(239 68 68 / .22); color: #fecaca; }
+
+/* Workspace home glass overrides for method selector, invoice button, card-coming-soon & footnote */
+.quote[data-variant="app"] .payMethod {
+  border-color: rgb(255 255 255 / .24);
+  background: rgb(255 255 255 / .12);
+  color: rgb(255 250 245 / .88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.quote[data-variant="app"] .payMethod:hover,
+.quote[data-variant="app"] .payMethod[data-open] {
+  border-color: rgb(255 255 255 / .45);
+  background: rgb(255 255 255 / .18);
+  box-shadow: 0 0 0 3px rgb(255 255 255 / .08);
+}
+.quote[data-variant="app"] .payMethodLabel { color: rgb(255 248 240 / .72); }
+.quote[data-variant="app"] .payMethodValue { color: #fff; }
+.quote[data-variant="app"] .payMethodChevron { color: rgb(255 255 255 / .72); }
+.quote[data-variant="app"] .invoiceLink {
+  border-color: rgb(255 255 255 / .3);
+  background: rgb(255 255 255 / .08);
+  color: rgb(255 250 245 / .9);
+}
+@media (hover: hover) and (pointer: fine) {
+  .quote[data-variant="app"] .invoiceLink:hover {
+    border-color: rgb(255 255 255 / .55);
+    background: rgb(255 255 255 / .16);
+    color: #fff;
+  }
+}
+.quote[data-variant="app"] .footnote { color: rgb(255 248 240 / .68); }
+.quote[data-variant="app"] .cardComingSoon {
+  border-color: rgb(255 255 255 / .18);
+  background: rgb(255 255 255 / .08);
+  color: #fff;
+}
+.quote[data-variant="app"] .cardComingSoon p { color: rgb(255 248 240 / .76); }
+.quote[data-variant="app"] .cardComingSoon button {
+  background: rgb(255 255 255 / .18);
+  border-color: rgb(255 255 255 / .3);
+  color: #fff;
+}
+.quote[data-variant="app"] .cardComingSoon button:hover { background: rgb(255 255 255 / .28); }
 
 /* The single best option, then its cost and how fresh it is. */
 .heroPick { margin-top: 11px; }
@@ -345,20 +389,20 @@
 .heroTrust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 10px 4px 0; font-size: 12px; }
 .heroTrustCost { display: inline-flex; align-items: center; gap: 6px; color: rgb(255 249 242 / .86); font-weight: 550; }
 .heroTrustCost svg { flex: none; color: #4ade80; }
-.quote[data-variant="hero"] .live { color: rgb(255 249 242 / .78); font-size: 12px; }
-.quote[data-variant="hero"] .liveDot { background: #4ade80; box-shadow: 0 0 0 3px rgb(74 222 128 / .24); }
+.quote:is([data-variant="hero"], [data-variant="app"]) .live { color: rgb(255 249 242 / .78); font-size: 12px; }
+.quote:is([data-variant="hero"], [data-variant="app"]) .liveDot { background: #4ade80; box-shadow: 0 0 0 3px rgb(74 222 128 / .24); }
 @media (max-width: 639px) {
-  .quote[data-variant="hero"] .card { padding: 14px 13px 13px; border-radius: 24px; }
-  .quote[data-variant="hero"] .progress { inset: 0 20px auto; }
-  .quote[data-variant="hero"] .segment button { height: 38px; padding: 0 4px; font-size: 12.5px; }
-  .quote[data-variant="hero"] .segmentLabel { gap: 5px; }
-  .quote[data-variant="hero"] .fields > .field:first-child { padding: 11px 12px 19px 14px; }
-  .quote[data-variant="hero"] .fields > .field[data-output] { padding: 17px 12px 12px 14px; }
-  .quote[data-variant="hero"] .fieldRow { gap: 8px; }
-  .quote[data-variant="hero"] .amount { font-size: clamp(23px, 6.4vw, 29px); }
-  .quote[data-variant="hero"] .pickerTrigger { height: 38px; gap: 6px; padding: 0 10px 0 6px; font-size: 14px; }
-  .quote[data-variant="hero"] .presets { flex-wrap: wrap; overflow-x: visible; gap: 5px; }
-  .quote[data-variant="hero"] .presets button { height: 28px; padding: 0 9px; font-size: 11.5px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .card { padding: 14px 13px 13px; border-radius: 24px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .progress { inset: 0 20px auto; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .segment button { height: 38px; padding: 0 4px; font-size: 12.5px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .segmentLabel { gap: 5px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .fields > .field:first-child { padding: 11px 12px 19px 14px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .fields > .field[data-output] { padding: 17px 12px 12px 14px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .fieldRow { gap: 8px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .amount { font-size: clamp(23px, 6.4vw, 29px); }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .pickerTrigger { height: 38px; gap: 6px; padding: 0 10px 0 6px; font-size: 14px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .presets { flex-wrap: wrap; overflow-x: visible; gap: 5px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .presets button { height: 28px; padding: 0 9px; font-size: 11.5px; }
   .heroBest { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px 10px; padding: 11px; }
   .heroBestName > span { flex-wrap: wrap; gap: 4px 6px; }
   .heroBestName strong { font-size: 14px; }
@@ -368,7 +412,7 @@
   .heroBestAmount small { font-size: 11.5px; }
 }
 @media (max-width: 380px) {
-  .quote[data-variant="hero"] .segmentLabel svg { display: none; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .segmentLabel svg { display: none; }
 }
 
 /* Hero: a hand-written nudge under the button, GetOn's "go on, it's a real demo". */

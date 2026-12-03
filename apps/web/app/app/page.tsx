@@ -19,6 +19,7 @@ import { isCompanyWorkspace } from "../../lib/workspace-profile";
 import { SavedPairsList } from "../../components/app/saved-pairs-list";
 import { ActivityCards } from "../../components/app/activity-cards";
 import { QuickQuote, QuickQuoteSkeleton } from "../../components/price/quick-quote";
+import { HeroVideo } from "../../components/marketing/home/hero-video";
 import { ShareDonut } from "../../components/app/dashboard/share-donut";
 import { NeedsYou, Overview, RateWidget, RateWidgetSkeleton, RecentPayments, Timeline, Tools, providerLabel, type NeedItem } from "../../components/app/dashboard/widgets";
 import styles from "../../components/app/dashboard/dashboard.module.css";
@@ -111,9 +112,14 @@ export default async function HomePage() {
         <Overview data={data} api={{ used: usage.used, limit: usage.entitlement.limits.apiRequests, plan: planName(usage.entitlement.plan) }} index={1} />
 
         <div className={`${styles.span7} ${styles.quote}`} style={{ "--i": 2 } as React.CSSProperties}>
-          <Suspense fallback={<QuickQuoteSkeleton variant="app" />}>
-            <HomeQuote organizationId={org.id} entityCountry={org.entityCountry ?? null} building={org.building ?? null} />
-          </Suspense>
+          <div className={styles.quoteBackdrop} aria-hidden="true">
+            <HeroVideo showToggle={false} />
+          </div>
+          <div className={styles.quoteInner}>
+            <Suspense fallback={<QuickQuoteSkeleton variant="app" />}>
+              <HomeQuote organizationId={org.id} entityCountry={org.entityCountry ?? null} building={org.building ?? null} />
+            </Suspense>
+          </div>
         </div>
 
         <div className={`${styles.span5} ${styles.stack}`}>
