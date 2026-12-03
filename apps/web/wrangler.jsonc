@@ -1,0 +1,13 @@
+// Cloudflare Workers build of the web app (through the OpenNext adapter). Vercel still serves
+// railor.xyz; this file does nothing there. Secrets are set with `wrangler secret put`, never here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "railor-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Price checks fan out to many providers; the paid plan allows up to 5 minutes of CPU.
+  "limits": { "cpu_ms": 60000 },
+  "observability": { "enabled": true }
+}

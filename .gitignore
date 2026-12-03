@@ -31,3 +31,7 @@ storage/snapshots
 apps/worker/storage/
 .vercel
 .env*
+
+# Cloudflare build output
+.open-next/
+.wrangler/
