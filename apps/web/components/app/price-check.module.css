@@ -446,6 +446,55 @@
   line-height: 1.45;
 }
 .limitBullets li::marker { color: var(--color-orange-deep); }
+.deliveryTrackCard {
+  display: grid;
+  grid-template-columns: auto minmax(36px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--color-line);
+  border-radius: 11px;
+  background: var(--color-paper);
+}
+.deliveryNode {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.deliveryNode[data-align="end"] {
+  text-align: right;
+  align-items: flex-end;
+}
+.deliveryNodeCode {
+  color: var(--color-ink);
+  font: 760 15.5px/1.15 var(--font-display);
+  letter-spacing: -.02em;
+}
+.deliveryNodeSub {
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.corridorChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-block: 4px 6px;
+}
+.corridorChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2.5px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
 .requirementTopic .requirementSticker { position: absolute; top: 12px; left: 12px; }
 .requirementTopic dt { color: var(--color-ink); font-size: 13px; font-weight: 700; line-height: 1.35; text-wrap: balance; }
 .requirementTopic dd { margin-top: 2px; color: var(--color-ink-soft); font-size: 13px; line-height: 1.45; text-wrap: pretty; }

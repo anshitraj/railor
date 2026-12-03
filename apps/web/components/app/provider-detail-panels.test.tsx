@@ -218,13 +218,72 @@ describe("the fees and delivery tabs", () => {
     expect(panda).toContain("Within limit");
   });
 
-  it("hides empty Delivery & paperwork tabs cleanly and surfaces real delivery and paperwork facts", () => {
+  it("hides empty Delivery tabs cleanly and excludes KYC documents, tax notes, and fee disclaimers", () => {
     expect(hasDeliveryContent(row(), base)).toBe(false);
     expect(renderToStaticMarkup(<DeliveryAndPaperwork row={row()} assessment={base} />)).toBe("");
-    expect(text(renderToStaticMarkup(<DeliveryAndPaperwork row={row({ notes: ["A note"] })} assessment={{ ...base, settlement: ["Pays a SEPA account."] }} delivery="by Friday" />))).toContain("Pays a SEPA account.");
+
+    const onlyDuplicateFields = {
+      ...base,
+      documents: ["PAN card and invoice."],
+      payment: { exportTax: { detail: "Zero-rated GST export.", url: "https://example.com" } },
+    } as unknown as Assessment;
+    const dupRow = row({ notes: ["0.35% flat fee on fiat collections."] });
+    expect(hasDeliveryContent(dupRow, onlyDuplicateFields)).toBe(false);
+    expect(renderToStaticMarkup(<DeliveryAndPaperwork row={dupRow} assessment={onlyDuplicateFields} />)).toBe("");
+
+    const sepa = text(renderToStaticMarkup(
+      <DeliveryAndPaperwork
+        row={row({ notes: ["Pricing disclaimer only"] })}
+        assessment={{ ...base, settlement: ["Pays a SEPA account."], documents: ["Passport required."] }}
+        delivery="by Friday"
+        from="USD"
+        to="EUR"
+      />,
+    ));
+    expect(sepa).toContain("Delivery speed");
+    expect(sepa).toContain("Payout rail");
+    expect(sepa).toContain("EUR bank");
+    expect(sepa).toContain("Pays a SEPA account.");
+    expect(sepa).not.toContain("Documents needed");
+    expect(sepa).not.toContain("Passport required.");
+    expect(sepa).not.toContain("Additional notes");
+    expect(sepa).not.toContain("Pricing disclaimer only");
   });
 
-  it("falls back to published providerFacts delivery and paperwork with highlighted bold figures", () => {
+  it("renders visual delivery track, corridor currency chips, and post-payout eFIRA proof without duplicate sections", () => {
+    const dashx = text(renderToStaticMarkup(
+      <DeliveryAndPaperwork
+        row={row({ providerSlug: "dashx", side: "recipient", delivery: "Within 24h after partner receipt", notes: ["Fee: 0.35% flat fee on fiat collections."] })}
+        assessment={{
+          ...base,
+          corridors: "USD, GBP, EUR, AED collection evidence for INR settlement in India.",
+          settlement: ["Settlement to the approved Indian INR bank account."],
+          documents: ["Invoice and purpose code."],
+          purpose: "Commercial service-export receipts.",
+          payment: {
+            delivery: { label: "Within 24 hours", detail: "Within 24 hours on business days after partner receipt.", url: "https://dashx.com" },
+            receipt: { label: "Free eFIRA", detail: "DashX provides a free eFIRA on each fiat collection.", url: "https://dashx.com" },
+            exportTax: { detail: "Keep invoice and LUT for GST.", url: "https://dashx.com" },
+          } as Assessment["payment"],
+        }}
+        from="USD"
+        to="INR"
+      />,
+    ));
+    expect(dashx).toContain("Delivery speed");
+    expect(dashx).toContain("Under 24h");
+    expect(dashx).toContain("INR bank");
+    expect(dashx).toContain("IMPS, NEFT, or RTGS");
+    expect(dashx).toContain("Free eFIRA");
+    expect(dashx).toContain("USD");
+    expect(dashx).toContain("INR");
+    expect(dashx).toContain("Supported routes");
+    expect(dashx).toContain("Settlement proof");
+    expect(dashx).not.toContain("Documents needed");
+    expect(dashx).not.toContain("Export GST & tax");
+    expect(dashx).not.toContain("Additional notes");
+    expect(dashx).not.toContain("0.35% flat fee");
+
     const hdfc = text(renderToStaticMarkup(
       <DeliveryAndPaperwork row={row({ providerSlug: "hdfc-bank" })} assessment={base} from="INR" to="USD" />,
     ));

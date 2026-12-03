@@ -17,7 +17,6 @@ import {
   Info,
   Landmark,
   Percent,
-  ReceiptText,
   ScanFace,
   ShieldCheck,
   Target,
@@ -37,6 +36,9 @@ import {
   RichFactText,
 } from "../../lib/format-provider-facts";
 import { benchmarkPayoutDifference } from "../../lib/price-cost";
+import { localReceiveRail } from "../../lib/how-to-receive";
+import { shortApproxDelivery } from "../../lib/price-display";
+import { deliveryMinutes } from "../../lib/price-sort";
 import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
 import { DocumentArt, DocumentSpecimenGallery } from "./kyc-document-art";
 import styles from "./price-check.module.css";
@@ -79,14 +81,11 @@ export function hasDeliveryContent(
   const payment = assessment?.payment;
   const facts = row.providerSlug ? providerFacts(row.providerSlug, { from: from ?? "", to: to ?? "" }) : null;
   const candidates = [
-    delivery ?? facts?.delivery?.detail,
+    delivery ?? facts?.delivery?.detail ?? facts?.delivery?.label ?? payment?.delivery?.label ?? row.delivery,
     ...(assessment?.settlement ?? []),
     assessment?.corridors,
     assessment?.purpose,
-    ...(assessment?.documents ?? []),
     payment?.receipt?.detail ?? receipt ?? (facts?.paperwork ? facts.paperwork.lines.join(" ") : null),
-    payment?.exportTax?.detail,
-    ...(row.notes ?? []),
   ];
   return cleanLines(candidates).length > 0;
 }
@@ -510,7 +509,23 @@ export function FeesAndLimits({
   );
 }
 
-/** Timing, where the money lands and the paperwork around it. Hides empty or unavailable topics. */
+const FALLBACK_CURRENCY_CODES = new Set([
+  "USD", "EUR", "GBP", "INR", "AUD", "CAD", "SGD", "AED", "JPY", "CHF",
+  "HKD", "NZD", "CNY", "MXN", "BRL", "PHP", "THB", "MYR", "ZAR", "NGN",
+  "KES", "PKR", "BDT", "NPR", "SAR", "QAR", "KWD", "SEK", "NOK", "DKK",
+  "PLN", "TRY", "IDR", "KRW",
+]);
+
+function extractCurrencyCodes(text: string | null): string[] {
+  if (!text) return [];
+  const isoSet = typeof Intl.supportedValuesOf === "function"
+    ? new Set(Intl.supportedValuesOf("currency"))
+    : FALLBACK_CURRENCY_CODES;
+  const matches = text.match(/\b[A-Z]{3}\b/g) ?? [];
+  return Array.from(new Set(matches.filter((code) => isoSet.has(code))));
+}
+
+/** Visual delivery timing, payout rails, and post-payout settlement proof (without duplicating KYC onboarding docs or Fees & taxes). */
 export function DeliveryAndPaperwork({
   row,
   assessment,
@@ -529,41 +544,220 @@ export function DeliveryAndPaperwork({
   const reduce = useReducedMotion();
   const payment = assessment?.payment;
   const facts = row.providerSlug ? providerFacts(row.providerSlug, { from: from ?? "", to: to ?? "" }) : null;
+  const upperFrom = from?.trim().toUpperCase() || "";
+  const upperTo = to?.trim().toUpperCase() || "";
+
   const deliveryHeadline = facts?.delivery?.label ?? payment?.delivery?.label ?? row.delivery ?? null;
   const deliveryDetail = cleanLines([delivery ?? facts?.delivery?.detail])[0] ?? null;
+  const settlementLines = cleanLines(assessment?.settlement ?? []);
+  const corridors = cleanLines([assessment?.corridors])[0] ?? null;
+  const purpose = cleanLines([assessment?.purpose])[0] ?? null;
+  const receiptText = cleanLines([
+    payment?.receipt?.detail ?? receipt ?? (facts?.paperwork ? facts.paperwork.lines.join(" ") : null),
+  ])[0] ?? null;
+
+  if (!deliveryHeadline && !deliveryDetail && !settlementLines.length && !corridors && !purpose && !receiptText) {
+    return null;
+  }
+
+  const timingLabel = deliveryHeadline ?? deliveryDetail ?? null;
+  const mins = deliveryMinutes(timingLabel);
+  const isFast = Number.isFinite(mins) && mins <= 1440;
+  const speedStatusLabel = !Number.isFinite(mins)
+    ? null
+    : mins <= 15
+      ? "Instant"
+      : mins <= 1440
+        ? "Under 24h"
+        : "Standard";
+
+  const shortSpeed = deliveryHeadline ?? (deliveryDetail ? (shortApproxDelivery(deliveryDetail) || "Varies by rail") : null);
+  const proofLabel = payment?.receipt?.label ?? (receiptText ? "Remittance proof" : null);
+  const proofPositive = Boolean(
+    proofLabel && /free|efira|fira|firc/i.test(`${proofLabel} ${receiptText ?? ""}`),
+  );
+
+  const snapshotTiles: Array<{
+    key: string;
+    label: string;
+    icon: typeof Clock3;
+    value: string;
+    sub?: string;
+    positive?: boolean;
+  }> = [
+    ...(shortSpeed
+      ? [{
+          key: "speed",
+          label: "Delivery speed",
+          icon: Clock3,
+          positive: isFast,
+          value: shortSpeed,
+        }]
+      : []),
+    ...(upperTo && (settlementLines.length > 0 || deliveryHeadline || deliveryDetail)
+      ? [{
+          key: "rail",
+          label: "Payout rail",
+          icon: Landmark,
+          value: `${upperTo} bank`,
+          sub: localReceiveRail(upperTo),
+        }]
+      : []),
+    ...(proofLabel
+      ? [{
+          key: "proof",
+          label: "Settlement proof",
+          icon: FileBadge,
+          positive: proofPositive,
+          value: proofLabel,
+        }]
+      : []),
+  ];
+
+  const metaPills: Array<{ key: string; icon: typeof ArrowRightLeft; label: string; value: string; tone?: Tone }> = [
+    ...(upperFrom && upperTo
+      ? [{ key: "route", icon: ArrowRightLeft, label: "Route", value: `${upperFrom} → ${upperTo}` }]
+      : []),
+    ...(row.side === "recipient" || row.side === "payer"
+      ? [{
+          key: "flow",
+          icon: Landmark,
+          label: "Payout",
+          value: row.side === "recipient" ? "Linked bank settlement" : "Direct to recipient",
+          tone: "green" as Tone,
+        }]
+      : []),
+  ];
+
+  const journeyBullets = Array.from(new Set([
+    ...(deliveryDetail ? [deliveryDetail] : []),
+    ...settlementLines,
+  ]));
+  const showJourneyCard = Boolean(deliveryHeadline || deliveryDetail || settlementLines.length > 0);
+  const corridorCodes = extractCurrencyCodes(corridors);
 
   const topics: Topic[] = ([
-    ...(deliveryDetail && !deliveryHeadline ? [{ label: "Delivery & speed", icon: Clock3, tone: "orange" as Tone, emphasis: true, details: [deliveryDetail] }] : []),
-    { label: "Payout account", icon: Landmark, tone: "green" as Tone, details: assessment?.settlement },
-    { label: "Supported routes", icon: Globe2, tone: "neutral" as Tone, details: [assessment?.corridors] },
-    { label: "Payment purpose", icon: Target, tone: "neutral" as Tone, details: [assessment?.purpose] },
-    { label: "Documents needed", icon: FileText, tone: "neutral" as Tone, list: true, details: assessment?.documents },
-    { label: "Remittance proof", icon: FileBadge, tone: "green" as Tone, details: [payment?.receipt?.detail ?? receipt ?? (facts?.paperwork ? facts.paperwork.lines.join(" ") : null)] },
-    { label: "Export GST & tax", icon: ReceiptText, tone: "green" as Tone, details: [payment?.exportTax?.detail] },
-    { label: "Additional notes", icon: Info, tone: "neutral" as Tone, list: true, details: row.notes },
+    ...(corridors
+      ? [{
+          label: "Supported routes",
+          icon: Globe2,
+          tone: "neutral" as Tone,
+          ...(corridorCodes.length >= 2
+            ? {
+                body: (
+                  <div className={styles.corridorChips} aria-label="Supported currencies">
+                    {corridorCodes.map((code) => (
+                      <span key={code} className={styles.corridorChip}>{code}</span>
+                    ))}
+                  </div>
+                ),
+              }
+            : {}),
+          details: [corridors],
+        }]
+      : []),
+    { label: "Eligible purpose", icon: Target, tone: "neutral" as Tone, details: [purpose] },
+    { label: "Settlement proof", icon: FileBadge, tone: "green" as Tone, details: [receiptText] },
   ] satisfies Topic[]).filter(hasContent);
-
-  if (!deliveryHeadline && !topics.length) return null;
 
   return (
     <div className={styles.requirementsPanel}>
-      {deliveryHeadline || deliveryDetail ? (
+      {snapshotTiles.length > 0 ? (
+        <div className={styles.feeSnapshotGrid}>
+          {snapshotTiles.map((tile, idx) => (
+            <motion.div
+              key={tile.key}
+              className={styles.feeSnapshotTile}
+              data-positive={tile.positive || undefined}
+              initial={reduce ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <span className={styles.feeSnapshotHead}>
+                <tile.icon size={13} aria-hidden />
+                {tile.label}
+              </span>
+              <strong>{tile.value}</strong>
+              {tile.sub ? <small>{tile.sub}</small> : null}
+            </motion.div>
+          ))}
+        </div>
+      ) : null}
+
+      {metaPills.length > 0 ? (
         <motion.div
-          className={styles.kycTimeCard}
-          initial={reduce ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduce ? 0 : 0.22 }}
+          className={styles.feeMetaStrip}
+          initial={reduce ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : 0.1 }}
         >
-          <span className={styles.requirementSticker} data-tone="orange" aria-hidden="true">
-            <Clock3 size={16} />
-          </span>
-          <div>
-            <strong>{deliveryHeadline ?? "Estimated delivery"}</strong>
-            {deliveryDetail ? <p><RichFactText text={deliveryDetail} /></p> : null}
-          </div>
+          {metaPills.map((pill) => (
+            <span key={pill.key} className={styles.feeMetaPill} data-tone={pill.tone}>
+              <pill.icon size={13} aria-hidden />
+              <span>{pill.label}:</span>
+              <strong>{pill.value}</strong>
+            </span>
+          ))}
         </motion.div>
       ) : null}
-      {topics.length > 0 ? <Topics topics={topics} startDelay={0.06} /> : null}
+
+      {showJourneyCard ? (
+        <motion.section
+          className={styles.limitsCard}
+          aria-label="Delivery & settlement"
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduce ? 0 : 0.24, delay: reduce ? 0 : 0.12, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <div className={styles.limitsHeader}>
+            <div className={styles.limitsTitle}>
+              <span className={styles.requirementSticker} data-tone="orange" aria-hidden="true">
+                <Clock3 size={16} />
+              </span>
+              <h3>Delivery &amp; settlement</h3>
+            </div>
+            {speedStatusLabel ? (
+              <span className={styles.limitStatusPill} data-status="within">
+                <CheckCircle2 size={12} aria-hidden />
+                {speedStatusLabel}
+              </span>
+            ) : null}
+          </div>
+
+          {upperFrom && upperTo ? (
+            <div className={styles.deliveryTrackCard}>
+              <div className={styles.deliveryNode}>
+                <strong className={styles.deliveryNodeCode}>{upperFrom}</strong>
+                <small className={styles.deliveryNodeSub}>
+                  {row.side === "recipient" ? "Client pays" : "Sender pays"}
+                </small>
+              </div>
+              <div className={styles.limitTrackWrap} aria-hidden="true">
+                <motion.span
+                  className={styles.limitTrackFill}
+                  initial={reduce ? false : { scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: reduce ? 0 : 0.45, delay: reduce ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+                />
+              </div>
+              <div className={styles.deliveryNode} data-align="end">
+                <strong className={styles.deliveryNodeCode}>{upperTo}</strong>
+                <small className={styles.deliveryNodeSub}>{localReceiveRail(upperTo)}</small>
+              </div>
+            </div>
+          ) : null}
+
+          {journeyBullets.length > 0 ? (
+            <ul className={styles.limitBullets}>
+              {journeyBullets.map((bullet, idx) => (
+                <li key={idx}><RichFactText text={bullet} /></li>
+              ))}
+            </ul>
+          ) : null}
+        </motion.section>
+      ) : null}
+
+      {topics.length > 0 ? <Topics topics={topics} startDelay={0.18} /> : null}
     </div>
   );
 }

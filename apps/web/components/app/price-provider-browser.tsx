@@ -31,7 +31,7 @@ import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPa
 import styles from "./price-check.module.css";
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "Delivery & paperwork"] as const;
+const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "Delivery"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 export type ProviderQuoteAdvice = { message: string; evidence?: Array<{ url: string; title: string; text: string }>; researchPending?: boolean };
 function tabKeys(event: KeyboardEvent<HTMLDivElement>) {
@@ -743,7 +743,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
   const deliveryLabel = row.delivery ?? payment?.delivery?.label ?? facts?.delivery?.label;
   const visibleTabs = DETAIL_TABS.filter((label) => {
     if (label === "KYC") return hasKycContent(assessment);
-    if (label === "Delivery & paperwork") return hasDeliveryContent(row, assessment, delivery, receipt, from, to);
+    if (label === "Delivery") return hasDeliveryContent(row, assessment, delivery, receipt, from, to);
     return true;
   });
   const activeTab: DetailTab = visibleTabs.includes(tab) ? tab : "Overview";
@@ -950,7 +950,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
         )}
         {activeTab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
         {activeTab === "Fees & limits" && <FeesAndLimits row={row} assessment={assessment} feeTax={feeTax} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
-        {activeTab === "Delivery & paperwork" && <DeliveryAndPaperwork row={row} assessment={assessment} delivery={delivery} receipt={receipt} from={from} to={to} />}
+        {activeTab === "Delivery" && <DeliveryAndPaperwork row={row} assessment={assessment} delivery={delivery} receipt={receipt} from={from} to={to} />}
       </motion.div>
     </aside>
   );
