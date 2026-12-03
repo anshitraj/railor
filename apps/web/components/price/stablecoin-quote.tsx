@@ -466,6 +466,13 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                 else if (entry.venue.quote) {
                   value = activeSide === "buy" ? formatTokens(entry.venue.quote.payout) : fiat(entry.venue.quote.payout, cashCurrency);
                   basis = activeSide === "buy" ? "Estimated tokens bought" : entry.venue.depthKind === "top" ? "Best-bid estimate" : "Estimated bank payout";
+                } else if (entry.venue.reason) {
+                  const r = entry.venue.reason;
+                  if (/switch to usdc/i.test(r)) value = "Switch to USDC";
+                  else if (/switch to usdt/i.test(r)) value = "Switch to USDT";
+                  else if (/does not (support|list)/i.test(r)) value = "Switch network";
+                  else if (/minimum|at least/i.test(r)) value = "Below minimum";
+                  else if (/in-account/i.test(r)) value = "Check in app";
                 }
               } else if (entry.dex) {
                 value = dexQuote ? `${dexQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EURC` : "Live rate on DEX";
@@ -517,9 +524,11 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                 : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : routeLive?.source ? routeLive.source : entry.route ? "Provider published price" : "Quote unavailable";
               const supportNote = entry.quote
                 ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support")
-                : entry.route?.networkSupported === false
-                  ? "Network not supported"
-                  : routeLive?.subNote ?? entry.route?.feeDetail ?? undefined;
+                : entry.venue && !entry.venue.quote && entry.venue.reason
+                  ? entry.venue.reason
+                  : entry.route?.networkSupported === false
+                    ? "Network not supported"
+                    : routeLive?.subNote ?? entry.route?.feeDetail ?? undefined;
               const compliance = complianceFor(entry.slug, { from: asset, to: destination }, liveAlerts);
               return <li key={entry.id}><button type="button" className={comparisonStyles.providerRow} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
                 <span className={comparisonStyles.cardTop}>

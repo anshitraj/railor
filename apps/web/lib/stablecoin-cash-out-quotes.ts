@@ -113,7 +113,7 @@ async function fetchVenueBook(venue: CashOutVenueSpec, asset: Stablecoin, curren
   const wantAsks = side === "buy";
   const dir = wantAsks ? "asc" : "desc";
   const init: RequestInit & { next?: { revalidate: number } } = {
-    signal: AbortSignal.timeout(5_000),
+    signal: AbortSignal.timeout(7_500),
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
     next: { revalidate: 15 },
   };

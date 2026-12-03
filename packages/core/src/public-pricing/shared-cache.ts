@@ -1,6 +1,16 @@
 // Public quotes are the same for everyone for a few seconds: share them, so a
 // page polling every 20s (or many viewers of the same pair) costs the source one call.
-const publicCache = new Map<string, { at: number; ttl: number; value: Promise<unknown> }>();
+// Store on globalThis so Next.js dev/route reloads in the same process keep the cache
+// instead of re-bursting strict exchange rate limits (e.g. Giottus).
+const CACHE_SYM = Symbol.for("railor.publicCache");
+const RESET_SYM = Symbol.for("railor.publicCacheResetHooks");
+const g = globalThis as Record<symbol, unknown>;
+const publicCache: Map<string, { at: number; ttl: number; value: Promise<unknown> }> =
+  (g[CACHE_SYM] as Map<string, { at: number; ttl: number; value: Promise<unknown> }> | undefined) ??
+  ((g[CACHE_SYM] = new Map<string, { at: number; ttl: number; value: Promise<unknown> }>()) as Map<string, { at: number; ttl: number; value: Promise<unknown> }>);
+const resetHooks: Set<() => void> =
+  (g[RESET_SYM] as Set<() => void> | undefined) ??
+  ((g[RESET_SYM] = new Set<() => void>()) as Set<() => void>);
 
 /**
  * One load per key per TTL, shared by every caller, including callers that
@@ -27,7 +37,13 @@ export function shared<T>(key: string, ttlMs: number | ((value: T) => number), l
   return value;
 }
 
+/** Register an auxiliary cache cleanup run whenever `clearSharedCache` is called. */
+export function registerCacheReset(fn: () => void) {
+  resetHooks.add(fn);
+}
+
 /** For tests: forget every shared public value. */
 export function clearSharedCache() {
   publicCache.clear();
+  for (const fn of resetHooks) fn();
 }

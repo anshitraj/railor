@@ -85,7 +85,7 @@ describe("Indian exchanges", () => {
 
   it("prices USDC only where the exchange lists it against INR", () => {
     expect(exchangesFor("USDT")).toHaveLength(9);
-    expect(exchangesFor("USDC").map((exchange) => exchange.slug)).toEqual(["coindcx", "wazirx", "koinbx"]);
+    expect(exchangesFor("USDC").map((exchange) => exchange.slug)).toEqual(["coindcx", "wazirx", "giottus", "zebpay", "suncrypto", "koinbx", "coinswitch"]);
   });
 
   it("every exchange either has a live feed read in core or says why it has none, never both", () => {
@@ -116,6 +116,7 @@ describe("Indian exchanges", () => {
 
   it("takes USDT on the networks each exchange lists, and says so when it publishes none", () => {
     expect(depositSupport(exchangeBySlug("giottus")!, "USDT", "tron").status).toBe("yes");
+    expect(depositSupport(exchangeBySlug("giottus")!, "USDC", "ethereum").status).toBe("yes");
     expect(depositSupport(exchangeBySlug("zebpay")!, "USDT", "ethereum").status).toBe("yes");
     expect(depositSupport(exchangeBySlug("giottus")!, "USDT", "solana").status).toBe("no");
     expect(depositSupport(exchangeBySlug("suncrypto")!, "USDT", "tron").status).toBe("yes");

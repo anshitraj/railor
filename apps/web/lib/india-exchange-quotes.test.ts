@@ -12,7 +12,7 @@ const books = {
   wazirx: { timestamp: NOW - 5_000, asks: [["103.39", "1877.83"]], bids: [["102.85", "3556.43"], ["102.7", "100"]] },
   coindcx: { timestamp: NOW - 2_000, asks: { "103.34": "683.03" }, bids: { "103.0": "4041.56", "102.92": "97.16" } },
   giottus: { bids: [["101.91", "522.6108"], ["101.90", "421.2715"], ["101.82", "1000"]], asks: [["103.97", "114"]] },
-  zebpay: { data: { bids: [["103.309", "647.54"]], asks: [["103.431", "1014.68"]], timestamp: (NOW - 1_500) / 1000 }, statusCode: 200 },
+  zebpay: { buy: "103.431", sell: "103.309", market: "103.37", pair: "USDT-INR", virtualCurrency: "USDT", currency: "INR" },
   flitpay: [{ at: (NOW - 3_000) / 1000, symbol: "INR_USDT", "bid price": "102.33", ask_price: "102.44" }],
   koinbx: { status: "1", data: { timestamp: (NOW - 2000) / 1000, bids: [[101.519, 500], [101.453, 600]], asks: [[101.521, 1589.58]] } },
   suncrypto: [{ time: NOW - 120_000, price: "102.263", qty: "170.06" }],
@@ -26,9 +26,18 @@ function fetcherFor(overrides: Overrides = {}) {
     const url = String(input);
     calls.push(url);
     const host = new URL(url).hostname;
-    const slug = (Object.keys(books) as Array<keyof typeof books>).find((name) => host.split(".").includes(name));
+    const slug = host.includes("zebapi")
+      ? "zebpay"
+      : (Object.keys(books) as Array<keyof typeof books>).find((name) => host.split(".").includes(name));
     if (!slug) return new Response("{}", { status: 503 });
-    return overrides[slug]?.() ?? new Response(JSON.stringify(books[slug]), { status: 200 });
+    if (overrides[slug]) return overrides[slug]!();
+    if (slug === "zebpay" && url.includes("USDC-INR")) {
+      return new Response(JSON.stringify({ ...books.zebpay, pair: "USDC-INR", virtualCurrency: "USDC" }), { status: 200 });
+    }
+    if (slug === "coinswitch" && url.includes("symbol=usdc")) {
+      return new Response(JSON.stringify({ ...books.coinswitch, data: { ...books.coinswitch.data, s: "USDC,INR" } }), { status: 200 });
+    }
+    return new Response(JSON.stringify(books[slug]), { status: 200 });
   }) as unknown as typeof fetch;
   return Object.assign(impl, { calls });
 }
@@ -82,18 +91,26 @@ describe("quotes on Indian exchanges", () => {
     expect(wazirx.filled).toBeCloseTo(3656.43, 6);
   });
 
-  it("fetches USDC from its own markets and excludes KoinBX gross proceeds from payout ranking", async () => {
+  it("fetches USDC from its own markets and excludes KoinBX and CoinSwitch gross proceeds from payout ranking", async () => {
     const fetcher = fetcherFor();
     const { quotes } = await indiaExchangeQuotes("USDC", "ethereum", 1000, deps(fetcher));
-    expect(quotes.map((quote) => quote.slug).sort()).toEqual(["coindcx", "koinbx", "wazirx"]);
+    expect(quotes.map((quote) => quote.slug).sort()).toEqual(["coindcx", "coinswitch", "giottus", "koinbx", "suncrypto", "wazirx", "zebpay"]);
     expect(fetcher.calls.sort()).toEqual([
       "https://api.coindcx.com/market_data/orderbook?pair=I-USDC_INR",
+      "https://api.giottus.com/api/v1/public/market/orderbook?symbol=USDC/INR&limit=50",
       "https://api.koinbx.com/orderbook?market_pair=USDC_INR&depth=50",
       "https://api.wazirx.com/sapi/v1/depth?symbol=usdcinr&limit=100",
+      "https://coinswitch.co/pro/api/v1/realtime-rates/depth?symbol=usdc,inr&exchange=csx",
+      "https://suncrypto.in/public/historical_trades?ticker_id=USDC_INR",
+      "https://www.zebapi.com/pro/v1/market/USDC-INR/ticker",
     ]);
-    const koin = quotes.at(-1);
+    const koin = quotes.find((q) => q.slug === "koinbx");
     expect(koin).toMatchObject({ slug: "koinbx", status: "market_reference", fill: { gross: 101486, filled: 1000, short: false } });
     expect(koin?.breakdown).toBeUndefined();
+    const zebpay = quotes.find((q) => q.slug === "zebpay");
+    expect(zebpay).toMatchObject({ slug: "zebpay", status: "priced", live: { depth: "top", bid: 103.309 } });
+    const giottus = quotes.find((q) => q.slug === "giottus");
+    expect(giottus).toMatchObject({ slug: "giottus", status: "priced", support: { status: "yes" } });
   });
 
   it("keeps every exchange listed with a reason when all feeds fail", async () => {

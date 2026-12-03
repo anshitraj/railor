@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EXCHANGE_FEEDS, MAX_BID_AGE_MS, PUBLIC_FEED_USER_AGENT, inrExchangeRates, settleInrReference, type ExchangeAsset, type ExchangeFeedSlug, type ExchangeRate, type InrExchangeRates } from "../public-pricing/exchange-rates.js";
+import { EXCHANGE_FEEDS, MAX_BID_AGE_MS, MAX_TRADE_AGE_MS, PUBLIC_FEED_USER_AGENT, inrExchangeRates, settleInrReference, type ExchangeAsset, type ExchangeFeedSlug, type ExchangeRate, type InrExchangeRates } from "../public-pricing/exchange-rates.js";
 import { clearSharedCache } from "../public-pricing/shared-cache.js";
 
 // Response shapes are trimmed from real calls to each exchange's public endpoint on 2026-11-18;
@@ -25,8 +25,13 @@ const giottus = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const zebpay = (over: Record<string, unknown> = {}) => ({
-  data: { nonce: 25951636, bids: [["103.3", "144.441142"], ["103.309", "647.54401"]], asks: [["103.431", "1014.682849"], ["103.437", "1156.26202"]], timestamp: (NOW - 1_500) / 1000, ...over },
-  statusCode: 200, statusDescription: "Success",
+  buy: "103.431",
+  sell: "103.309",
+  market: "103.37",
+  pair: "USDT-INR",
+  virtualCurrency: "USDT",
+  currency: "INR",
+  ...over,
 });
 const flitpay = (row: Record<string, unknown> = {}) => [
   { at: (NOW - 3_000) / 1000, symbol: "INR_XRP", base_coin: "INR", trade_unit: "XRP", "bid price": "", ask_price: "", Last_price: "32.4" },
@@ -39,13 +44,23 @@ const koinbx = (timestamp = (NOW - 2_000) / 1000) => ({
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const suncrypto = [{ time: NOW - 120_000, price: "102.263000000000", qty: "170.060000000000", isBuyerMaker: false }];
-const coinswitch = { success: true, data: { s: "USDT,INR", timestamp: NOW - 5000, bids: [["103.86", "123.93"], ["103.7", "3545.54"]], asks: [["104.19", "33.98"]] } };
-const HOSTS: Record<string, ExchangeFeedSlug> = { "api.wazirx.com": "wazirx", "api.coindcx.com": "coindcx", "api.giottus.com": "giottus", "sapi.zebpay.com": "zebpay", "api.flitpay.com": "flitpay", "api.koinbx.com": "koinbx", "suncrypto.in": "suncrypto", "coinswitch.co": "coinswitch" };
+const coinswitch = (symbol = "USDT,INR") => ({ success: true, data: { s: symbol, timestamp: NOW - 5000, bids: [["103.86", "123.93"], ["103.7", "3545.54"]], asks: [["104.19", "33.98"]] } });
+const HOSTS: Record<string, ExchangeFeedSlug> = { "api.wazirx.com": "wazirx", "api.coindcx.com": "coindcx", "api.giottus.com": "giottus", "www.zebapi.com": "zebpay", "api.flitpay.com": "flitpay", "api.koinbx.com": "koinbx", "suncrypto.in": "suncrypto", "coinswitch.co": "coinswitch" };
 
-type Answer = unknown | (() => Response | Promise<Response>);
+type Answer = unknown | ((url: string) => Response | Promise<Response>);
 /** A fetch that answers each exchange's host with a body (or a function building the response) and records every call. */
 function exchangeFetch(overrides: Partial<Record<ExchangeFeedSlug, Answer>> = {}) {
-  const answers: Record<ExchangeFeedSlug, Answer> = { wazirx: wazirx(), coindcx: coindcx(), giottus: giottus(), zebpay: zebpay(), flitpay: flitpay(), koinbx: koinbx(), suncrypto, coinswitch, ...overrides };
+  const answers: Record<ExchangeFeedSlug, Answer> = {
+    wazirx: wazirx(),
+    coindcx: coindcx(),
+    giottus: giottus(),
+    zebpay: (url: string) => json(zebpay({ pair: url.includes("USDC-INR") ? "USDC-INR" : "USDT-INR", virtualCurrency: url.includes("USDC-INR") ? "USDC" : "USDT" })),
+    flitpay: flitpay(),
+    koinbx: koinbx(),
+    suncrypto,
+    coinswitch: (url: string) => json(coinswitch(url.includes("symbol=usdc") ? "USDC,INR" : "USDT,INR")),
+    ...overrides,
+  };
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const impl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -53,7 +68,7 @@ function exchangeFetch(overrides: Partial<Record<ExchangeFeedSlug, Answer>> = {}
     const slug = Object.entries(HOSTS).find(([host]) => url.includes(host))?.[1];
     if (!slug) return new Response("{}", { status: 503 });
     const answer = answers[slug];
-    return typeof answer === "function" ? (answer as () => Response | Promise<Response>)() : json(answer);
+    return typeof answer === "function" ? (answer as (u: string) => Response | Promise<Response>)(url) : json(answer);
   });
   return Object.assign(impl as unknown as typeof fetch, { calls, impl });
 }
@@ -82,7 +97,8 @@ describe("live USDT/INR prices from each exchange's own endpoint", () => {
     // The book comes back best bid first, to be walked for the amount sold.
     expect((rates.wazirx as { bids: unknown }).bids).toEqual([[102.85, 3556.43], [102.7, 100], [102, 50]]);
     expect(rates.coindcx).toMatchObject({ status: "ok", bid: 103, ask: 103.34, clock: "exchange", depth: "book", gapPct: 10.23, observedAt: new Date(NOW - 2_000).toISOString() });
-    expect(rates.zebpay).toMatchObject({ status: "ok", bid: 103.309, ask: 103.431, clock: "exchange", depth: "book", gapPct: 10.56, observedAt: new Date(NOW - 1_500).toISOString() });
+    // ZebPay's Pro ticker gives live best bid (sell) and best ask (buy) without book sizes or a timestamp.
+    expect(rates.zebpay).toMatchObject({ status: "ok", bid: 103.309, ask: 103.431, clock: "railor", depth: "top", bids: [], gapPct: 10.56, observedAt: new Date(NOW).toISOString() });
     // Flitpay's ticker has no sizes: only the best bid is known, and nothing is offered to walk.
     expect(rates.flitpay).toMatchObject({ status: "ok", bid: 102.33, ask: 102.44, clock: "exchange", depth: "top", bids: [], gapPct: 9.51, observedAt: new Date(NOW - 3_000).toISOString() });
   });
@@ -95,7 +111,7 @@ describe("live USDT/INR prices from each exchange's own endpoint", () => {
   it("cites each exchange's own documentation for the number", async () => {
     const { rates } = await run(exchangeFetch());
     const links = Object.values(rates).map((rate) => rate.status !== "unavailable" && new URL(rate.source.url).hostname);
-    expect(links).toEqual(["docs.wazirx.com", "docs.coindcx.com", "api.giottus.com", "github.com", "api.flitpay.com", "koinbx.com", "docs.suncrypto.in", "coinswitch.co"]);
+    expect(links).toEqual(["docs.wazirx.com", "docs.coindcx.com", "api.giottus.com", "apidocs.zebpay.com", "api.flitpay.com", "koinbx.com", "docs.suncrypto.in", "coinswitch.co"]);
     expect(EXCHANGE_FEEDS.every((feed) => new URL(feed.endpoint).protocol === "https:")).toBe(true);
   });
 
@@ -174,7 +190,7 @@ describe("strict validation", () => {
     expect(stale).toMatchObject({ status: "unavailable", problem: "stale" });
     expect(await verdict("coindcx", coindcx({ timestamp: NOW - 10 * 60_000 }))).toMatchObject({ problem: "stale" });
     expect(await verdict("flitpay", flitpay({ at: (NOW - 3 * 60_000) / 1000 }))).toMatchObject({ problem: "stale" });
-    expect(await verdict("zebpay", zebpay({ timestamp: (NOW - 10 * 60_000) / 1000 }))).toMatchObject({ problem: "stale" });
+    expect(await verdict("koinbx", koinbx((NOW - 10 * 60_000) / 1000))).toMatchObject({ problem: "stale" });
     expect(await verdict("wazirx", wazirx({ timestamp: NOW - MAX_BID_AGE_MS + 5_000 }))).toMatchObject({ status: "ok" });
     expect(await verdict("wazirx", wazirx({ timestamp: NOW + 5 * 60_000 }))).toMatchObject({ status: "unavailable", problem: "stale", detail: expect.stringContaining("ahead of the clock") });
     // A little clock skew is tolerated and never dates a price in the future.
@@ -186,7 +202,7 @@ describe("strict validation", () => {
     expect(await verdict("wazirx", { timestamp: NOW, bids: {}, asks: {} })).toMatchObject({ problem: "unreadable" });
     expect(await verdict("coindcx", { timestamp: NOW, bids: [["103", "1"]], asks: [] })).toMatchObject({ problem: "unreadable" });
     expect(await verdict("giottus", { bids: {}, asks: {} })).toMatchObject({ problem: "unreadable" });
-    expect(await verdict("zebpay", { data: [{ symbol: "ETH-INR", bid: "1", ask: "2" }] })).toMatchObject({ problem: "unreadable" });
+    expect(await verdict("zebpay", zebpay({ pair: "ETH-INR" }))).toMatchObject({ problem: "unreadable" });
     expect(await verdict("zebpay", { data: "nope" })).toMatchObject({ problem: "unreadable" });
     expect(await verdict("flitpay", [])).toMatchObject({ problem: "unreadable" });
     expect(await verdict("flitpay", { code: 400, message: "please enter a valid symbol value" })).toMatchObject({ problem: "unreadable" });
@@ -238,12 +254,18 @@ describe("USDC", () => {
     const fetcher = exchangeFetch();
     const { pair, rates } = await run(fetcher, {}, "USDC");
     expect(pair).toBe("USDC/INR");
-    expect(Object.keys(rates)).toEqual(["wazirx", "coindcx", "koinbx"]);
+    expect(Object.keys(rates)).toEqual(["wazirx", "coindcx", "giottus", "zebpay", "koinbx", "suncrypto", "coinswitch"]);
     expect(fetcher.calls.map((call) => call.url)).toEqual([
       "https://api.wazirx.com/sapi/v1/depth?symbol=usdcinr&limit=100",
       "https://api.coindcx.com/market_data/orderbook?pair=I-USDC_INR",
+      "https://api.giottus.com/api/v1/public/market/orderbook?symbol=USDC/INR&limit=50",
+      "https://www.zebapi.com/pro/v1/market/USDC-INR/ticker",
       "https://api.koinbx.com/orderbook?market_pair=USDC_INR&depth=50",
+      "https://suncrypto.in/public/historical_trades?ticker_id=USDC_INR",
+      "https://coinswitch.co/pro/api/v1/realtime-rates/depth?symbol=usdc,inr&exchange=csx",
     ]);
+    expect(rates.zebpay).toMatchObject({ status: "ok", bid: 103.309, depth: "top" });
+    expect(rates.coinswitch).toMatchObject({ status: "ok", bid: 103.86, depth: "book" });
   });
 });
 
@@ -255,16 +277,18 @@ it("uses KoinBX's timestamped bid depth and rejects an old book", async () => {
 });
 
 it("uses SunCrypto’s latest reported trade without inventing a sell bid", async () => {
-  const older = { time: NOW - 210_000, price: "101.92", qty: "13" };
+  const older = { time: NOW - 2 * 60 * 60_000, price: "101.92", qty: "13" };
   const { rates } = await run(exchangeFetch({ suncrypto: [older, ...suncrypto] }));
   expect(rates.suncrypto).toMatchObject({ status: "last_trade", price: 102.263, size: 170.06, observedAt: new Date(NOW - 120_000).toISOString() });
   expect(rates.suncrypto).not.toHaveProperty("bid");
-  expect((await run(exchangeFetch({ suncrypto: [{ ...older, time: NOW - 1_801_000 }] }))).rates.suncrypto).toMatchObject({ status: "unavailable", problem: "stale" });
+  // Overnight gap (e.g. 2 hours) is still shown as the latest reported trade, while trades > 24h old are stale.
+  expect((await run(exchangeFetch({ suncrypto: [older] }))).rates.suncrypto).toMatchObject({ status: "last_trade", price: 101.92 });
+  expect((await run(exchangeFetch({ suncrypto: [{ ...older, time: NOW - MAX_TRADE_AGE_MS - 1_000 }] }))).rates.suncrypto).toMatchObject({ status: "unavailable", problem: "stale" });
 });
 
 it("reads CoinSwitch PRO’s public spot depth and rejects the wrong trading pair", async () => {
   expect((await run(exchangeFetch())).rates.coinswitch).toMatchObject({ status: "ok", depth: "book", bid: 103.86, ask: 104.19, bids: [[103.86, 123.93], [103.7, 3545.54]] });
-  const wrong = { ...coinswitch, data: { ...coinswitch.data, s: "USDC,INR" } };
+  const wrong = coinswitch("USDC,INR");
   expect((await run(exchangeFetch({ coinswitch: wrong }))).rates.coinswitch).toMatchObject({ status: "unavailable", problem: "unreadable" });
 });
 
@@ -285,7 +309,7 @@ describe("what is sent", () => {
       "https://api.wazirx.com/sapi/v1/depth?symbol=usdtinr&limit=100",
       "https://api.coindcx.com/market_data/orderbook?pair=I-USDT_INR",
       "https://api.giottus.com/api/v1/public/market/orderbook?symbol=USDT/INR&limit=50",
-      "https://sapi.zebpay.com/api/v2/market/orderbook?symbol=USDT-INR&limit=100",
+      "https://www.zebapi.com/pro/v1/market/USDT-INR/ticker",
       "https://api.flitpay.com/v1/tickers/24hr/?symbol=INR_USDT",
       "https://api.koinbx.com/orderbook?market_pair=USDT_INR&depth=50",
       "https://suncrypto.in/public/historical_trades?ticker_id=USDT_INR",
@@ -365,9 +389,28 @@ describe("shared cache", () => {
     expect((await live()).rates.zebpay).toMatchObject({ status: "unavailable", problem: "blocked" });
     vi.setSystemTime(NOW + 200_000);
     expect((await live()).rates.zebpay).toMatchObject({ problem: "blocked" });
-    expect(fetcher.calls.filter((call) => call.url.includes("zebpay"))).toHaveLength(1);
+    expect(fetcher.calls.filter((call) => call.url.includes("zebapi"))).toHaveLength(1);
     vi.setSystemTime(NOW + 301_000);
     await live();
-    expect(fetcher.calls.filter((call) => call.url.includes("zebpay"))).toHaveLength(2);
+    expect(fetcher.calls.filter((call) => call.url.includes("zebapi"))).toHaveLength(2);
+  });
+
+  it("keeps serving a still-fresh reading when a refresh hits HTTP 429, and expires it after MAX_BID_AGE_MS", async () => {
+    let calls = 0;
+    const fetcher = stub({
+      giottus: () => (++calls === 1 ? json(giottus()) : new Response("", { status: 429 })),
+    });
+    expect((await live()).rates.giottus).toMatchObject({ status: "ok", bid: 101.91, observedAt: new Date(NOW).toISOString() });
+    // After 16s the refresh gets HTTP 429: the 16-second-old reading is still valid (< 2 min) and Giottus backs off.
+    vi.setSystemTime(NOW + 16_000);
+    expect((await live()).rates.giottus).toMatchObject({ status: "ok", bid: 101.91, observedAt: new Date(NOW).toISOString() });
+    expect(fetcher.calls.filter((call) => call.url.includes("giottus"))).toHaveLength(2);
+    // At +40s Giottus is still in 429 backoff (no extra call), and the cached reading is still < 2 min old.
+    vi.setSystemTime(NOW + 40_000);
+    expect((await live()).rates.giottus).toMatchObject({ status: "ok", bid: 101.91, observedAt: new Date(NOW).toISOString() });
+    expect(fetcher.calls.filter((call) => call.url.includes("giottus"))).toHaveLength(2);
+    // Past MAX_BID_AGE_MS (2 min) the old reading is never served as fresh.
+    vi.setSystemTime(NOW + MAX_BID_AGE_MS + 1_000);
+    expect((await live()).rates.giottus).toMatchObject({ status: "unavailable", problem: "rate_limited" });
   });
 });

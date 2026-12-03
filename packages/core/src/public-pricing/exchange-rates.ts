@@ -1,30 +1,30 @@
 import { midMarketRate } from "../pricing.js";
-import { shared } from "./shared-cache.js";
+import { registerCacheReset, shared } from "./shared-cache.js";
 
 /**
  * Live USDT/INR and USDC/INR prices from Indian exchanges, read from each
  * exchange's own public market-data endpoint (no API key), confirmed with real
- * calls on 2026-11-18. The bid is the best price a buyer is offering right now.
+ * calls on 2026-12-03. The bid is the best price a buyer is offering right now.
  * Where the endpoint gives the order book the levels come back too, so a quote
  * can walk them for the amount sold ("book"); where it gives only the best
  * bid and ask ("top") the whole amount can only be priced at that bid. Either
  * way it is a market reference, not a quote.
  *
- *   WazirX   GET api.wazirx.com/sapi/v1/depth?symbol=usdtinr&limit=100    (docs.wazirx.com)         book, USDT + USDC
- *   CoinDCX  GET api.coindcx.com/market_data/orderbook?pair=I-USDT_INR    (docs.coindcx.com)        book, USDT + USDC
- *   Giottus  GET api.giottus.com/api/v1/public/market/orderbook           (api.giottus.com/docs)    book, USDT
- *   ZebPay   GET sapi.zebpay.com/api/v2/market/orderbook?symbol=USDT-INR (github.com/zebpay/zebpay-api-references) book, USDT
- *   Flitpay  GET api.flitpay.com/v1/tickers/24hr/?symbol=INR_USDT         (api.flitpay.com/public-api-of-flitpay) top, USDT
- *   KoinBX   GET api.koinbx.com/orderbook?market_pair=USDT_INR&depth=50   (koinbx.com/publicapi)    book, USDT + USDC
- *   CoinSwitch PRO uses a separate public order book for its web market.
+ *   WazirX        GET api.wazirx.com/sapi/v1/depth?symbol=usdtinr&limit=100                 (docs.wazirx.com)     book, USDT + USDC
+ *   CoinDCX       GET api.coindcx.com/market_data/orderbook?pair=I-USDT_INR                 (docs.coindcx.com)    book, USDT + USDC
+ *   Giottus       GET api.giottus.com/api/v1/public/market/orderbook?symbol=USDT/INR        (api.giottus.com/docs) book, USDT + USDC
+ *   ZebPay        GET www.zebapi.com/pro/v1/market/USDT-INR/ticker                          (apidocs.zebpay.com)  top,  USDT + USDC
+ *   Flitpay       GET api.flitpay.com/v1/tickers/24hr/?symbol=INR_USDT                      (api.flitpay.com)     top,  USDT
+ *   KoinBX        GET api.koinbx.com/orderbook?market_pair=USDT_INR&depth=50                (koinbx.com/publicapi) book, USDT + USDC
+ *   SunCrypto     GET suncrypto.in/public/historical_trades?ticker_id=USDT_INR              (docs.suncrypto.in)   last_trade, USDT + USDC
+ *   CoinSwitchPRO GET coinswitch.co/pro/api/v1/realtime-rates/depth?symbol=usdt,inr&exchange=csx (coinswitch.co)  book, USDT + USDC
  *
  * SunCrypto publishes timestamped trades. These are shown as trades because
  * its ticker lists a crossed spread and cannot establish a current sell bid.
  *
- * ZebPay documents its endpoint as public, and it answered a plain curl, but its
- * Cloudflare returned 403 to Node's fetch on 2026-11-18, so from this server it
- * shows as "blocked" until ZebPay lets Railor read it. No other transport or
- * header is used to get past that: the request is always an honest GET.
+ * ZebPay's v2 sapi.zebpay.com endpoint blocks server fetches with Cloudflare 403,
+ * while its official Pro ticker at www.zebapi.com/pro/v1/market/<PAIR>/ticker
+ * serves plain RailorBot GET requests with live best bid (`sell`) and ask (`buy`).
  *
  * Nothing here throws into a page. A feed that is down, slow, rate limited,
  * unreadable or implausible becomes an "unavailable" entry with the reason.
@@ -94,7 +94,7 @@ export interface InrExchangeRates {
 /** Who is calling, said plainly (same agent as the page fetcher in net-guard.ts). Flitpay's Cloudflare turned a bare curl agent away with a 403 and accepts this one. */
 export const PUBLIC_FEED_USER_AGENT = "RailorBot/1.0 (+https://railor.dev)";
 
-const FEED_TIMEOUT_MS = 4_000;
+const FEED_TIMEOUT_MS = 6_500;
 /** WazirX and Giottus allow about one call a second per IP; a shared reading lives this long. */
 const FRESH_MS = 15_000;
 const RETRY_AFTER_FAILURE_MS = 30_000;
@@ -104,7 +104,8 @@ const RETRY_AFTER_BLOCK_MS = 300_000;
 const MAX_BODY_CHARS = 2_000_000;
 /** An exchange timestamp older than this is a frozen feed. */
 export const MAX_BID_AGE_MS = 120_000;
-const MAX_TRADE_AGE_MS = 30 * 60_000;
+/** Latest reported trade window for thin retail pairs (e.g. SunCrypto overnight gaps). */
+export const MAX_TRADE_AGE_MS = 24 * 60 * 60_000;
 /** Clock skew allowed before an exchange timestamp counts as invalid. */
 const MAX_FUTURE_MS = 60_000;
 /** Rejected as a unit slip when this far from Wise's mid-market USD/INR. USDT has sat near 10% above it; this only catches nonsense. */
@@ -140,9 +141,11 @@ interface Feed {
   name: string;
   label: string;
   assets: ExchangeAsset[];
+  /** Minimum delay between live requests to this host across pairs (e.g. Giottus's 1 req/s IP limit). */
+  minIntervalMs?: number;
   url(asset: ExchangeAsset): string;
   docs: string;
-  read(body: unknown): Reading;
+  read(body: unknown, asset: ExchangeAsset): Reading;
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -223,8 +226,8 @@ const FEEDS: Feed[] = [
     },
   },
   {
-    slug: "giottus", name: "Giottus", label: "Giottus public order book", assets: ["USDT"],
-    url: () => "https://api.giottus.com/api/v1/public/market/orderbook?symbol=USDT/INR&limit=50",
+    slug: "giottus", name: "Giottus", label: "Giottus public order book", assets: BOTH, minIntervalMs: 1_200,
+    url: (asset) => `https://api.giottus.com/api/v1/public/market/orderbook?symbol=${asset}/INR&limit=50`,
     docs: "https://api.giottus.com/docs/",
     read(body) {
       const book = record(body);
@@ -236,15 +239,15 @@ const FEEDS: Feed[] = [
     },
   },
   {
-    slug: "zebpay", name: "ZebPay", label: "ZebPay public order book", assets: ["USDT"],
-    url: () => "https://sapi.zebpay.com/api/v2/market/orderbook?symbol=USDT-INR&limit=100",
-    docs: "https://github.com/zebpay/zebpay-api-references/blob/main/spot/api-reference/public-endpoints.md",
-    read(body) {
-      const book = record(record(body)?.data);
-      const bids = pairsOf(book?.bids);
-      const asks = pairsOf(book?.asks);
-      if (!book || !bids || !asks) throw unreadable("ZebPay", "an order book");
-      return bookReading(bids, asks, toMillis(book.timestamp));
+    slug: "zebpay", name: "ZebPay", label: "ZebPay public ticker", assets: BOTH,
+    url: (asset) => `https://www.zebapi.com/pro/v1/market/${asset}-INR/ticker`,
+    docs: "https://apidocs.zebpay.com/",
+    read(body, asset) {
+      const ticker = record(body);
+      if (!ticker || ticker.pair !== `${asset}-INR`) throw unreadable("ZebPay", `a ${asset}/INR ticker`);
+      // On ZebPay's Pro ticker, `sell` is the best bid (selling token for INR) and `buy` is the best ask.
+      // It gives no order-book sizes, so the amount is priced at the top bid, and the read time is shown.
+      return { bid: num(ticker.sell), ask: num(ticker.buy), levels: null, at: null };
     },
   },
   {
@@ -273,10 +276,10 @@ const FEEDS: Feed[] = [
     },
   },
   {
-    slug: "suncrypto", name: "SunCrypto", label: "SunCrypto recent trades", assets: ["USDT"],
-    url: () => "https://suncrypto.in/public/historical_trades?ticker_id=USDT_INR",
+    slug: "suncrypto", name: "SunCrypto", label: "SunCrypto recent trades", assets: BOTH,
+    url: (asset) => `https://suncrypto.in/public/historical_trades?ticker_id=${asset}_INR`,
     docs: "https://docs.suncrypto.in/",
-    read(body) {
+    read(body, asset) {
       if (!Array.isArray(body)) throw unreadable("SunCrypto", "a trade list");
       let latest: TradeReading | undefined;
       for (const entry of body) {
@@ -288,21 +291,21 @@ const FEEDS: Feed[] = [
           latest = { price, size, at };
         }
       }
-      if (!latest) throw new FeedError("invalid_price", "SunCrypto has no usable USDT/INR trades.");
+      if (!latest) throw new FeedError("invalid_price", `SunCrypto has no usable ${asset}/INR trades.`);
       return latest;
     },
   },
   {
-    slug: "coinswitch", name: "CoinSwitch PRO", label: "CoinSwitch PRO public order book", assets: ["USDT"],
-    url: () => "https://coinswitch.co/pro/api/v1/realtime-rates/depth?symbol=usdt,inr&exchange=csx",
+    slug: "coinswitch", name: "CoinSwitch PRO", label: "CoinSwitch PRO public order book", assets: BOTH,
+    url: (asset) => `https://coinswitch.co/pro/api/v1/realtime-rates/depth?symbol=${asset.toLowerCase()},inr&exchange=csx`,
     docs: "https://coinswitch.co/pro/usdt-inr/csx",
-    read(body) {
+    read(body, asset) {
       const envelope = record(body);
       const book = record(envelope?.data);
       const bids = pairsOf(book?.bids);
       const asks = pairsOf(book?.asks);
       const at = toMillis(book?.timestamp);
-      if (envelope?.success !== true || book?.s !== "USDT,INR" || !bids || !asks || at === null) throw unreadable("CoinSwitch PRO", "a USDT/INR order book");
+      if (envelope?.success !== true || book?.s !== `${asset},INR` || !bids || !asks || at === null) throw unreadable("CoinSwitch PRO", `a ${asset}/INR order book`);
       return bookReading(bids, asks, at);
     },
   },
@@ -313,10 +316,36 @@ export const EXCHANGE_FEEDS: ReadonlyArray<{ slug: ExchangeFeedSlug; name: strin
   FEEDS.map(({ slug, name, label, assets, url, docs }) => ({ slug, name, label, assets, endpoint: url(assets[0]!), docs }));
 
 type Outcome = { ok: true; reading: Reading; readAt: number } | { ok: false; problem: ExchangeRateProblem; detail: string };
+type OkOutcome = Extract<Outcome, { ok: true }>;
+
+const LAST_GOOD_SYM = Symbol.for("railor.exchangeLastGood");
+const HOST_PACE_SYM = Symbol.for("railor.exchangeHostPace");
+const gCache = globalThis as Record<symbol, unknown>;
+const lastGoodOutcomes: Map<string, OkOutcome> =
+  (gCache[LAST_GOOD_SYM] as Map<string, OkOutcome> | undefined) ??
+  ((gCache[LAST_GOOD_SYM] = new Map<string, OkOutcome>()) as Map<string, OkOutcome>);
+const hostLastCall: Map<string, Promise<void>> =
+  (gCache[HOST_PACE_SYM] as Map<string, Promise<void>> | undefined) ??
+  ((gCache[HOST_PACE_SYM] = new Map<string, Promise<void>>()) as Map<string, Promise<void>>);
+registerCacheReset(() => {
+  lastGoodOutcomes.clear();
+  hostLastCall.clear();
+});
+
+async function paceHost(feed: Feed): Promise<void> {
+  if (!feed.minIntervalMs || process.env.VITEST === "true" || process.env.NODE_ENV === "test") return;
+  const prev = hostLastCall.get(feed.slug) ?? Promise.resolve();
+  let release!: () => void;
+  const next = prev.then(() => new Promise<void>((resolve) => { release = resolve; }));
+  hostLastCall.set(feed.slug, next);
+  await prev;
+  setTimeout(release, feed.minIntervalMs);
+}
 
 /** Never rejects: every way a feed can fail is an outcome, so a bad feed can't take a page down. */
-async function fetchOutcome(feed: Feed, asset: ExchangeAsset, fetcher: typeof fetch): Promise<Outcome> {
+async function fetchOutcome(feed: Feed, asset: ExchangeAsset, fetcher: typeof fetch, pace = false): Promise<Outcome> {
   try {
+    if (pace) await paceHost(feed);
     const response = await fetcher(feed.url(asset), {
       headers: { accept: "application/json", "user-agent": PUBLIC_FEED_USER_AGENT },
       signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
@@ -339,7 +368,7 @@ async function fetchOutcome(feed: Feed, asset: ExchangeAsset, fetcher: typeof fe
     }
     let reading: Reading;
     try {
-      reading = feed.read(body);
+      reading = feed.read(body, asset);
     } catch (error) {
       throw error instanceof FeedError ? error : unreadable(feed.name, "a price list");
     }
@@ -362,7 +391,7 @@ const plausible = (price: number, reference: number | null) =>
  * keeps ageing): a usable bid above zero, not above its own ask, not stale, and
  * not absurd against the mid-market rate.
  */
-function judge(feed: Feed, outcome: Outcome, now: number, reference: number | null): ExchangeRate {
+function judge(feed: Feed, outcome: Outcome, now: number, reference: number | null, asset: ExchangeAsset): ExchangeRate {
   const fail = (problem: ExchangeRateProblem, detail: string): ExchangeBidUnavailable => ({ status: "unavailable", slug: feed.slug, problem, detail });
   if (!outcome.ok) return fail(outcome.problem, outcome.detail);
   const source = { label: feed.label, url: feed.docs };
@@ -370,7 +399,7 @@ function judge(feed: Feed, outcome: Outcome, now: number, reference: number | nu
     const { price, size, at } = outcome.reading;
     if (!plausible(price, reference)) return fail("out_of_range", `${feed.name} returned a trade price outside the expected INR range.`);
     if (at - now > MAX_FUTURE_MS || now - at > MAX_TRADE_AGE_MS) {
-      return fail("stale", `${feed.name} has no usable trade timestamp in the past 30 minutes.`);
+      return fail("stale", `${feed.name} has no usable trade timestamp in the past 24 hours.`);
     }
     return { status: "last_trade", slug: feed.slug, price, size, observedAt: new Date(Math.min(at, now)).toISOString(), source };
   }
@@ -379,7 +408,7 @@ function judge(feed: Feed, outcome: Outcome, now: number, reference: number | nu
   if (!Number.isFinite(bid) || !(bid > 0)) return fail("invalid_price", `${feed.name} has no bid right now.`);
   if (ask !== null && bid > ask) return fail("crossed", `${feed.name} lists a bid above its ask, so its bid can't be trusted.`);
   if (!plausible(bid, reference)) {
-    return fail("out_of_range", `${feed.name}'s bid is too far from the mid-market rate to be a real USDT/INR price.`);
+    return fail("out_of_range", `${feed.name}'s bid is too far from the mid-market rate to be a real ${asset}/INR price.`);
   }
   let observed = outcome.readAt;
   let clock: ExchangeBid["clock"] = "railor";
@@ -416,20 +445,46 @@ export interface ExchangeRateDeps {
  * usable public feed, each checked, with the gap to Wise's mid-market rate.
  * One read per exchange and token is shared for 15s across every caller; a
  * failed one is remembered for 30s (two minutes after an HTTP 429, five after a
- * 403), so a down or refusing feed isn't hammered.
+ * 403), so a down or refusing feed isn't hammered. When a refresh hits a
+ * transient rate-limit or timeout, a previous valid reading that is still
+ * within the strict freshness window is kept with its original timestamp.
  */
 export async function inrExchangeRates(asset: ExchangeAsset, deps: ExchangeRateDeps = {}): Promise<InrExchangeRates> {
   const fetcher = deps.fetcher ?? fetch;
   const feeds = FEEDS.filter((feed) => feed.assets.includes(asset));
+  const useCache = !deps.fetcher;
   const [mid, outcomes] = await Promise.all([
     deps.reference !== undefined
       ? Promise.resolve(deps.reference && Number.isFinite(deps.reference.rate) && deps.reference.rate > 0 ? { rate: deps.reference.rate, observedAt: deps.reference.observedAt ?? (deps.now ?? new Date()).toISOString() } : null)
       : midMarketRate("USD", "INR", deps.fetcher),
-    Promise.all(feeds.map((feed) => (deps.fetcher ? fetchOutcome(feed, asset, fetcher) : shared(`exchange-feed:${feed.slug}:${asset}`, outcomeTtl, () => fetchOutcome(feed, asset, fetcher))))),
+    Promise.all(
+      feeds.map((feed) => {
+        if (!useCache) return fetchOutcome(feed, asset, fetcher, false);
+        const key = `exchange-feed:${feed.slug}:${asset}`;
+        return shared(key, outcomeTtl, async () => {
+          const outcome = await fetchOutcome(feed, asset, fetcher, true);
+          if (outcome.ok) lastGoodOutcomes.set(key, outcome);
+          return outcome;
+        });
+      }),
+    ),
   ]);
   const now = deps.now?.getTime() ?? Date.now();
   const reference = mid ? { rate: mid.rate, source: "Wise's public rate (mid-market)", observedAt: mid.observedAt } : null;
-  const rates = Object.fromEntries(feeds.map((feed, index) => [feed.slug, judge(feed, outcomes[index]!, now, reference?.rate ?? null)])) as InrExchangeRates["rates"];
+  const rates = Object.fromEntries(
+    feeds.map((feed, index) => {
+      const outcome = outcomes[index]!;
+      const judged = judge(feed, outcome, now, reference?.rate ?? null, asset);
+      if (useCache && !outcome.ok && (outcome.problem === "rate_limited" || outcome.problem === "unreachable")) {
+        const fallback = lastGoodOutcomes.get(`exchange-feed:${feed.slug}:${asset}`);
+        if (fallback) {
+          const reused = judge(feed, fallback, now, reference?.rate ?? null, asset);
+          if (reused.status !== "unavailable") return [feed.slug, reused];
+        }
+      }
+      return [feed.slug, judged];
+    }),
+  ) as InrExchangeRates["rates"];
   return { pair: `${asset}/INR`, reference, rates, generatedAt: new Date(now).toISOString() };
 }
 

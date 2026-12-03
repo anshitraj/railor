@@ -217,7 +217,7 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
   {
     slug: "bitso",
     name: "Bitso",
-    currencies: ["MXN", "BRL", "ARS", "COP"],
+    currencies: ["MXN", "ARS", "COP"],
     assets: ["USDT"],
     networks: { USDC: [], USDT: ["ethereum", "solana", "tron"] },
     takerRate: 0.0065,
@@ -227,7 +227,6 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
     tradeUrl: (_asset, currency) => `https://bitso.com/trade/market/usdt/${currency.toLowerCase()}`,
     rails: {
       MXN: { method: "SPEI instant bank transfer", availability: "Verified Mexican Bitso accounts", timing: "Seconds to minutes", minimum: 10, flatFee: 0 },
-      BRL: { method: "PIX instant bank transfer", availability: "Verified Brazilian Bitso accounts", timing: "Seconds to minutes", minimum: 10, flatFee: 0 },
       ARS: { method: "CVU / CBU transfer", availability: "Verified Argentine Bitso accounts", timing: "Seconds to minutes", minimum: 100, flatFee: 0 },
       COP: { method: "PSE / Colombian bank transfer", availability: "Verified Colombian Bitso accounts", timing: "Same day to 1 business day", minimum: 10000, flatFee: 0 },
     },

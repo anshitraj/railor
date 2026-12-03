@@ -25,7 +25,7 @@ import { shared } from "./shared-cache.js";
  * corridor leg, DashX's offshore stablecoin-to-USD spread and sender gas).
  */
 
-const FEED_TIMEOUT_MS = 4_000;
+const FEED_TIMEOUT_MS = 6_500;
 const FRESH_MS = 15_000;
 const XFLOW_FRESH_MS = 30_000;
 const MAX_FUTURE_MS = 60_000;

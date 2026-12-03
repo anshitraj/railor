@@ -45,7 +45,7 @@ export async function liveEurcSwapQuote(asset: Stablecoin, network: Network, amo
         slippageBps: "50",
       });
       const res = await fetcher(`https://lite-api.jup.ag/swap/v1/quote?${params}`, {
-        signal: AbortSignal.timeout(4_500),
+        signal: AbortSignal.timeout(6_500),
         headers: { Accept: "application/json", "User-Agent": "RailorBot/1.0 (+https://railor.dev)" },
         cache: "no-store",
       });
@@ -90,7 +90,7 @@ export async function liveEurcSwapQuote(asset: Stablecoin, network: Network, amo
       amountIn: String(rawIn),
     });
     const res = await fetcher(`https://aggregator-api.kyberswap.com/${kyberChain}/api/v1/routes?${params}`, {
-      signal: AbortSignal.timeout(4_500),
+      signal: AbortSignal.timeout(6_500),
       headers: { Accept: "application/json", "User-Agent": "RailorBot/1.0 (+https://railor.dev)" },
       cache: "no-store",
     });

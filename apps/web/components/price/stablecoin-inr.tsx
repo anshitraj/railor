@@ -54,13 +54,13 @@ export function useRouteReferences(asset: Stablecoin, network: Network, amount: 
         const body = (await res.json().catch(() => null)) as StablecoinInrRouteEstimates | null;
         if (ctl.signal.aborted) return;
         if (!res.ok || !body || typeof body.generatedAt !== "string") {
-          setResponse({ key, data: null, loading: false });
+          setResponse((prev) => (prev?.key === key && prev.data ? { ...prev, loading: false } : { key, data: null, loading: false }));
           return;
         }
         setResponse({ key, data: body, loading: false });
       } catch (cause) {
         if (!ctl.signal.aborted && (cause as Error).name !== "AbortError") {
-          setResponse({ key, data: null, loading: false });
+          setResponse((prev) => (prev?.key === key && prev.data ? { ...prev, loading: false } : { key, data: null, loading: false }));
         }
       }
     };
@@ -95,7 +95,7 @@ function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asse
       controller.current?.abort();
       const ctl = new AbortController();
       controller.current = ctl;
-      setResponse({ key, data: null, error: "", loading: true });
+      setResponse((prev) => (prev?.key === key && prev.data ? prev : { key, data: null, error: "", loading: true }));
       try {
         const query = new URLSearchParams({ asset, network, amount: String(amount), dest: destination });
         if (side === "buy") query.set("side", "buy");
@@ -106,7 +106,10 @@ function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asse
         if (typeof body.locked !== "boolean" || (destination === "INR" && (!("exchanges" in body) || !Array.isArray(body.exchanges))) || (destination !== "INR" && !body.locked && !("quote" in body))) throw new Error("Exchange prices couldn’t load right now.");
         setResponse({ key, data: body as T, error: "", loading: false });
       } catch (cause) {
-        if (!ctl.signal.aborted && (cause as Error).name !== "AbortError") setResponse({ key, data: null, error: (cause as Error).message || "Exchange prices couldn’t load right now.", loading: false });
+        if (!ctl.signal.aborted && (cause as Error).name !== "AbortError") {
+          const message = (cause as Error).message || "Exchange prices couldn’t load right now.";
+          setResponse((prev) => (prev?.key === key && prev.data ? { ...prev, loading: false } : { key, data: null, error: message, loading: false }));
+        }
       }
     };
     const start = window.setTimeout(() => void load(), 300);
