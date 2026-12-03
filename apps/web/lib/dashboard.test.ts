@@ -68,7 +68,7 @@ describe("dashboard arithmetic", () => {
   it("greets by the workspace's clock and summarises only what the page shows", () => {
     expect(greeting(new Date("2026-11-26T03:00:00Z"), "Asia/Kolkata")).toBe("Good morning");
     expect(greeting(new Date("2026-11-26T14:00:00Z"), "Asia/Kolkata")).toBe("Good evening");
-    expect(summaryLine({ needs: 2, checks: 14, topRoute: "USD → INR", payments: 1 })).toBe("2 things need you · 14 price checks in the last 30 days, mostly USD → INR · 1 payment this month.");
+    expect(summaryLine({ needs: 2, checks: 14, topRoute: "USD → INR", payments: 1 })).toBe("2 things need you · 14 price checks in the last 7 days, mostly USD → INR · 1 payment in the last 7 days.");
     expect(summaryLine({ needs: 0, checks: 0, topRoute: null, payments: 0 })).toBe("Compare a transfer to start your activity history.");
   });
 });
@@ -95,7 +95,7 @@ describe("recording activity", () => {
       data: { from: "USD", to, amount: 1000, best, bestProvider: "Wise", median, options: 3 }, createdAt: new Date(NOW.getTime() - daysAgo * DAY),
     });
     await state.db.insert(events).values([
-      check("INR", 92_100, 91_900, 1), check("INR", 92_000, 91_800, 2), check("EUR", 920, 915, 3), check("INR", 91_000, 90_000, 40),
+      check("INR", 92_100, 91_900, 1), check("INR", 92_000, 91_800, 2), check("EUR", 920, 915, 3), check("INR", 91_000, 90_000, 10), check("INR", 90_500, 90_000, 20),
       { organizationId: org, actorId: user, kind: "provider_opened", targetId: "wise", data: { provider: "wise", name: "Wise", from: "USD", to: "INR" }, createdAt: new Date(NOW.getTime() - DAY) },
       { ...check("GBP", 1, 1, 1), organizationId: other.org },
     ]);
@@ -106,6 +106,8 @@ describe("recording activity", () => {
     } as any);
 
     const data = await dashboard.loadDashboard(org, NOW);
+    expect(data.days).toBe(7);
+    expect(data.daily).toHaveLength(7);
     expect(data.checks).toEqual({ value: 3, previous: 1, change: 200 });
     expect(data.visits.value).toBe(1);
     expect(data.routes).toEqual([{ key: "USD-INR", label: "USD → INR", count: 2 }, { key: "USD-EUR", label: "USD → EUR", count: 1 }]);

@@ -6,7 +6,7 @@
  * Client-safe: no server imports.
  */
 
-export const DASHBOARD_DAYS = 30;
+export const DASHBOARD_DAYS = 7;
 
 /** A recorded price check, as stored in product_events.data by lib/activity. */
 export interface PriceCheckData {
@@ -120,7 +120,7 @@ export function greeting(now: Date, timeZone = "UTC"): string {
 export function summaryLine(input: { needs: number; checks: number; topRoute: string | null; payments: number }): string {
   const parts: string[] = [];
   if (input.needs) parts.push(`${input.needs} ${input.needs === 1 ? "thing needs" : "things need"} you`);
-  if (input.checks) parts.push(`${input.checks} price ${input.checks === 1 ? "check" : "checks"} in the last 30 days${input.topRoute ? `, mostly ${input.topRoute}` : ""}`);
-  if (input.payments) parts.push(`${input.payments} ${input.payments === 1 ? "payment" : "payments"} this month`);
+  if (input.checks) parts.push(`${input.checks} price ${input.checks === 1 ? "check" : "checks"} in the last ${DASHBOARD_DAYS} days${input.topRoute ? `, mostly ${input.topRoute}` : ""}`);
+  if (input.payments) parts.push(`${input.payments} ${input.payments === 1 ? "payment" : "payments"} in the last ${DASHBOARD_DAYS} days`);
   return parts.length ? `${parts.join(" · ")}.` : "Compare a transfer to start your activity history.";
 }

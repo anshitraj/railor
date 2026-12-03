@@ -45,10 +45,11 @@ export function ActivityChart({ points: allPoints }: { points: DayPoint[] }) {
   const plotW = W - PAD.left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
   const slot = plotW / points.length;
-  const barW = Math.max(3, Math.min(16, slot - 4));
+  const barW = Math.max(4, Math.min(28, Math.round(slot * 0.36)));
   const y = (value: number) => PAD.top + plotH - (value / max) * plotH;
   const ticks = [0, max / 2, max];
-  const labelDays = [0, Math.floor(points.length / 2), points.length - 1];
+  const allLabeled = points.length <= 7;
+  const labelDays = allLabeled ? points.map((_, i) => i) : [0, Math.floor(points.length / 2), points.length - 1];
   const point = hover === null ? null : points[hover];
 
   return (
@@ -85,7 +86,7 @@ export function ActivityChart({ points: allPoints }: { points: DayPoint[] }) {
             );
           })}
           {labelDays.map((index) => (
-            <text key={index} x={PAD.left + index * slot + slot / 2} y={H - 6} textAnchor={index === 0 ? "start" : index === points.length - 1 ? "end" : "middle"} className={styles.tick}>{shortDay(points[index]!.day)}</text>
+            <text key={index} x={PAD.left + index * slot + slot / 2} y={H - 6} textAnchor={allLabeled ? "middle" : index === 0 ? "start" : index === points.length - 1 ? "end" : "middle"} className={styles.tick}>{shortDay(points[index]!.day)}</text>
           ))}
         </svg>
         {point && hover !== null ? (

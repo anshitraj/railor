@@ -24,8 +24,8 @@ function Delta({ change, suffix = "" }: { change: number | null; suffix?: string
 }
 
 /**
- * The top of the dashboard: the one number that matters most this month, four
- * quieter ones beside it, and the day-by-day activity under them, in one card.
+ * The top of the dashboard: the one number that matters most over the last 7 days,
+ * four quieter ones beside it, and the day-by-day activity under them, in one card.
  */
 export function Overview({ data, api, index = 1 }: { data: DashboardData; api: { used: number; limit: number; plan: string }; index?: number }) {
   const topRoute = data.routes.find((share) => share.key !== "other");
@@ -38,7 +38,7 @@ export function Overview({ data, api, index = 1 }: { data: DashboardData; api: {
         <div>
           <h2 id="overview-title" className={styles.bigLabel}>Price checks, last {data.days} days</h2>
           <p className={styles.big}><CountUp value={data.checks.value} /><small>{data.checks.value === 1 ? "check" : "checks"}</small></p>
-          <p className={styles.bigFoot}><Delta change={data.checks.change} />{data.checks.change !== null ? "vs the 30 days before" : null}{topRoute ? <span>Mostly {topRoute.label}</span> : <span>Compare a transfer to start</span>}</p>
+          <p className={styles.bigFoot}><Delta change={data.checks.change} />{data.checks.change !== null ? `vs the ${data.days} days before` : null}{topRoute ? <span>Mostly {topRoute.label}</span> : <span>Compare a transfer to start</span>}</p>
         </div>
         <div className={styles.stats}>
           <div className={styles.stat}>
