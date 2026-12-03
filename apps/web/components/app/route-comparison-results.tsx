@@ -33,7 +33,9 @@ function CandidateCard({
 }) {
   const reduced = useReducedMotion();
   const compliance = complianceFor(candidate.slug, route);
-  const kycRows = candidate.kyc ? kycDocumentRows(candidate.kyc.documents, candidate.kyc.documentsNote) : [];
+  const kycRows = candidate.kyc
+    ? kycDocumentRows(candidate.kyc.documents, candidate.kyc.documentsNote, { country: route.sourceCountry, scope: candidate.kyc.scope })
+    : [];
 
   return (
     <motion.article

@@ -44,7 +44,7 @@ export function ProviderRequirements({ assessment, feeTax, receipt, delivery, fa
   const feeDetails = facts?.fees && isPlaceholder(assessment?.fees) ? facts.fees.lines : !isPlaceholder(assessment?.fees) ? [assessment?.fees] : facts?.fees?.lines;
   const limitDetails = facts?.limits && isPlaceholder(assessment?.limits) ? facts.limits.lines : !isPlaceholder(assessment?.limits) ? [assessment?.limits] : facts?.limits?.lines;
   const kyc = assessment?.kyc;
-  const kycDocRows = kycDocumentRows(kyc?.documents?.length ? kyc.documents : clean(assessment?.verification ?? []), kyc?.documentsNote);
+  const kycDocRows = kycDocumentRows(kyc?.documents?.length ? kyc.documents : clean(assessment?.verification ?? []), kyc?.documentsNote, { country: kyc?.country, scope: kyc?.scope });
 
   const topics = [
     { label: "KYC documents", icon: IdCard, tone: "green", details: clean(assessment?.verification ?? []), emphasis: true, list: true, scope: kyc ? `${kyc.appliesTo === "sender" ? "Sender’s check · " : ""}${kyc.scope}` : undefined },

@@ -41,6 +41,8 @@ export interface KycEntry {
 export interface ProviderKyc {
   /** "sender" when the check belongs to the person paying in, not to the reader. */
   appliesTo: "you" | "sender";
+  /** ISO-3166 alpha-2 country the KYC checklist applies to (used to match country-specific document specimens). */
+  country?: string;
   scope: string;
   /** How closely the page matches the reader's country. */
   match: "country" | "general" | "other_country";
@@ -82,9 +84,24 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       approvalTime: { label: "10 minutes to 2 working days", detail: "Wise says verifying your identity usually takes between 10 minutes and 1 day, and that once it has your documents it usually takes 1–2 working days to review them.", url: WISE_GUIDE },
     },
     {
+      for: "sender", profiles: PERSON, countries: ["IN"],
+      scope: "Wise for people sending money abroad from India.",
+      documents: [
+        "Your valid Indian passport (matching your Wise account address — Wise India cannot accept Aadhaar cards or driving licences for sending from INR).",
+        "Your personal PAN card.",
+        "A short live video verification call when you set up your transfer from INR.",
+      ],
+      documentsUrl: "https://wise.com/help/articles/2978068/getting-verified-in-india",
+      approvalTime: { label: "10 minutes to 2 working days", detail: "Wise says verifying your identity usually takes between 10 minutes and 1 day, and reviewing submitted documents usually takes 1–2 working days.", url: WISE_GUIDE },
+    },
+    {
       for: "account_holder", profiles: ["freelancer"], countries: ["IN"],
       scope: "Wise’s receiving details for freelancers in India.",
-      documents: [],
+      documents: [
+        "Your personal PAN card and Indian Aadhaar card (or Indian passport) with a short video verification call.",
+        "An Indian bank account in your own name (account number and IFSC) for INR settlement.",
+        "Wise may ask for an export invoice or matched payment request.",
+      ],
       documentsNote: "Your personal PAN and an INR bank account in your own name, with identity verification. Wise may ask for an invoice or matched payment request.",
       documentsUrl: "https://wise.com/help/articles/6Kpm9pXlJW79OGAktSnHos/how-to-verify-your-indian-business-to-receive-payments",
       approvalTime: { label: "10 minutes to 2 working days", detail: "Wise says verifying your identity usually takes between 10 minutes and 1 day, and that once it has your documents it usually takes 1–2 working days to review them.", url: WISE_GUIDE },
@@ -565,19 +582,46 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   infinity: [
     {
-      for: "account_holder", profiles: [...BUSINESS, "freelancer"], countries: ["IN"],
-      scope: "Infinity for businesses and individuals in India.",
-      documents: ["Individuals: PAN and Aadhaar.", "Businesses also: a GST certificate or an incorporation document."],
+      for: "account_holder", profiles: ["freelancer"], countries: ["IN"],
+      scope: "Infinity for freelancers and individuals in India.",
+      documents: [
+        "Personal PAN card and Aadhaar card.",
+        "Indian bank account details (account number and IFSC) for INR settlement.",
+      ],
+      documentsUrl: "https://www.infinityapp.in/faqs/articles/completing-your-kyc",
+      approvalTime: { label: "Within 1 working day", detail: "Infinity says most KYC checks are completed within one working day, and that it emails you if anything else is needed.", url: "https://www.infinityapp.in/faqs/articles/completing-your-kyc" },
+    },
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
+      scope: "Infinity for businesses in India.",
+      documents: [
+        "PAN card and Aadhaar card for the business owner or authorised signatory.",
+        "GST certificate or Certificate of Incorporation.",
+      ],
       documentsUrl: "https://www.infinityapp.in/faqs/articles/completing-your-kyc",
       approvalTime: { label: "Within 1 working day", detail: "Infinity says most KYC checks are completed within one working day, and that it emails you if anything else is needed.", url: "https://www.infinityapp.in/faqs/articles/completing-your-kyc" },
     },
   ],
   mulya: [
     {
-      for: "account_holder", profiles: ANYONE, countries: ["IN"],
-      scope: "Mulya for people and businesses in India.",
-      documents: [],
-      documentsNote: "Mulya’s checklist depends on whether you are an individual or freelancer, a sole proprietor or a company. You give your Indian bank account number and IFSC (no bank statement), a business description, purpose code and proof of an online presence.",
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "Mulya for individuals and freelancers in India.",
+      documents: [
+        "Personal PAN card and Aadhaar card (or Indian passport) for KYC verification.",
+        "Indian bank account number and IFSC (no bank statement required).",
+        "Business description, RBI purpose code and proof of an online presence (LinkedIn, portfolio or freelance profile).",
+      ],
+      documentsUrl: "https://support.mulya.co/kyc/fPR7ejW8NvfjDbV7e7tPCA",
+      approvalTime: { label: "About 2 business days", detail: "Mulya says that after you submit all the required KYC documents it typically takes 2 business days to complete the process and set up your virtual accounts.", url: "https://support.mulya.co/kyc/fPR7ejW8NvfjDbV7e7tPCA/how-long-does-it-take-to-get-my-mulya-virtual-accounts-after-registration/m5Saw2ZS316eHTLdFURR7B" },
+    },
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
+      scope: "Mulya for sole proprietors and companies in India.",
+      documents: [
+        "Business PAN card, GST certificate and entity registration / Certificate of Incorporation (matching your legal form).",
+        "PAN card and Aadhaar card of the proprietor, directors or authorised signatories.",
+        "Indian bank account number and IFSC (no bank statement required), plus RBI purpose code and business website.",
+      ],
       documentsUrl: "https://support.mulya.co/kyc/fPR7ejW8NvfjDbV7e7tPCA",
       approvalTime: { label: "About 2 business days", detail: "Mulya says that after you submit all the required KYC documents it typically takes 2 business days to complete the process and set up your virtual accounts.", url: "https://support.mulya.co/kyc/fPR7ejW8NvfjDbV7e7tPCA/how-long-does-it-take-to-get-my-mulya-virtual-accounts-after-registration/m5Saw2ZS316eHTLdFURR7B" },
     },
@@ -631,11 +675,37 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   dashx: [
     {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "DashX for individuals and freelancers in India (full PDFs required; screenshots are not accepted).",
+      documents: [
+        "Personal PAN card (full PDF).",
+        "Indian address proof: Aadhaar card, Indian passport, or a recent utility bill / bank statement (full PDF).",
+        "Live selfie / liveness check, plus sanctions and PEP screening run by DashX’s regulated partner.",
+        "Indian bank account details (account number and IFSC) in your own name for T+1 INR settlement.",
+        "If asked: export invoices, client contracts, earlier FIRAs/FIRCs, or a portfolio link.",
+      ],
+      documentsUrl: "https://dashx.xyz/switch",
+      approvalTime: { label: "Usually within 1 business day", detail: "DashX says KYC verification usually takes 1 business day when full PDFs are uploaded, and once KYC is complete your receiving account details are ready the same day.", url: "https://dashx.xyz/switch" },
+    },
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
+      scope: "DashX for Indian sole proprietors, LLPs, partnerships and private limited companies (full PDFs required).",
+      documents: [
+        "Sole proprietors: personal PAN card, brand name, and IEC certificate if exporting goods.",
+        "Private limited companies and LLPs: GSTIN certificate or Certificate of Incorporation (CIN / LLPIN), business PAN card, and PAN card of every director, partner and beneficial owner.",
+        "Partnership firms: GSTIN certificate, partnership deed, and PAN card of every partner and beneficial owner.",
+        "Indian business bank account details, RBI purpose code, short business description and a link showing your business online.",
+        "If asked: export invoices, client contracts, earlier FIRAs/FIRCs, or address proof.",
+      ],
+      documentsUrl: "https://dashx.xyz/switch",
+      approvalTime: { label: "Usually within 1 business day", detail: "DashX says KYB verification usually takes 1 business day when full PDFs are uploaded, and once approved your receiving account details are ready the same day.", url: "https://dashx.xyz/switch" },
+    },
+    {
       for: "account_holder", profiles: ANYONE,
       scope: "DashX. Its partners run the KYC and KYB checks.",
-      documents: ["Individuals: ID, a liveness check, sanctions screening and a politically-exposed-person check.", "Businesses: registration documents, ultimate beneficial owner details, and director and sanctions screening."],
+      documents: ["Individuals: government passport or national ID, a liveness check, sanctions screening and a politically-exposed-person check.", "Businesses: registration documents, ultimate beneficial owner details, and director and sanctions screening."],
       documentsUrl: "https://dashx.xyz/agencies",
-      approvalTime: { label: "Account details the same day", detail: "DashX says that once you complete KYC and choose the currency your client pays in, your account details are ready the same day. It publishes no approval time for the KYC review itself.", url: "https://dashx.xyz/virtual-accounts" },
+      approvalTime: { label: "Usually within 1 business day", detail: "DashX says verification usually takes 1 business day and once KYC is complete your receiving account details are ready the same day.", url: "https://dashx.xyz/virtual-accounts" },
     },
   ],
   briskpe: [
@@ -4287,8 +4357,10 @@ export function kycFor(slug: string, context: Pick<CustomerContext, "profile" | 
   const best = fitting[0];
   if (!best) return null;
   const { entry } = best;
+  const country = best.match === 2 && entry.countries?.length === 1 ? entry.countries[0] : context.country;
   return {
     appliesTo: entry.for === "sender" && context.direction === "receive" ? "sender" : "you",
+    ...(country ? { country } : {}),
     scope: entry.scope,
     match: best.match === 0 ? "country" : best.match === 1 ? "general" : "other_country",
     documents: [...entry.documents],

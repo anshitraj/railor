@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PriceRow } from "@railor/core";
+import { DOC_SPECIMENS } from "./kyc-document-art";
 import { DeliveryAndPaperwork, FeesAndLimits, hasDeliveryContent, hasKycContent, KycGuide } from "./provider-detail-panels";
 import { ProviderRequirements } from "./provider-requirements";
 import { providerFacts } from "../../lib/provider-facts";
@@ -61,6 +64,81 @@ describe("the KYC tab", () => {
     expect(markup).toContain("/images/kyc-docs/pan.webp");
     expect(markup).toContain("/images/kyc-docs/gst.webp");
     expect(markup).toContain("/images/kyc-docs/selfie.webp");
+  });
+
+  it("renders country-specific document names and photos (US passport, UK passport/BRP, Indian Aadhaar/PAN)", () => {
+    const usMarkup = renderToStaticMarkup(
+      <KycGuide
+        assessment={{
+          ...base,
+          kyc: kyc({
+            country: "US",
+            scope: "Remitly for senders in the United States.",
+            documents: ["A government-issued photo ID: a US passport, driver’s license or state ID."],
+          }),
+        }}
+        provider="Remitly"
+      />,
+    );
+    expect(usMarkup).toContain("US passport");
+    expect(usMarkup).toContain("/images/kyc-docs/us-passport.webp");
+    expect(usMarkup).toContain("US driver’s license");
+    expect(usMarkup).toContain("/images/kyc-docs/driving.webp");
+    expect(usMarkup).toContain("US State ID card");
+    expect(usMarkup).toContain("/images/kyc-docs/us-state-id.webp");
+    expect(usMarkup).not.toContain("/images/kyc-docs/id.webp");
+
+    const ukMarkup = renderToStaticMarkup(
+      <KycGuide
+        assessment={{
+          ...base,
+          kyc: kyc({
+            country: "GB",
+            scope: "Revolut personal accounts in the United Kingdom.",
+            documents: ["A valid passport, driving licence or Biometric Residence Permit."],
+          }),
+        }}
+        provider="Revolut"
+      />,
+    );
+    expect(ukMarkup).toContain("UK passport");
+    expect(ukMarkup).toContain("/images/kyc-docs/uk-passport.webp");
+    expect(ukMarkup).toContain("UK driving licence");
+    expect(ukMarkup).toContain("/images/kyc-docs/uk-driving.webp");
+    expect(ukMarkup).toContain("UK Biometric Residence Permit (BRP)");
+    expect(ukMarkup).toContain("/images/kyc-docs/uk-brp.webp");
+
+    const dashxInMarkup = renderToStaticMarkup(
+      <KycGuide
+        assessment={{
+          ...base,
+          kyc: kyc({
+            country: "IN",
+            scope: "DashX for individuals and freelancers in India.",
+            documents: [
+              "Personal PAN card (full PDF).",
+              "Indian address proof: Aadhaar card, Indian passport, or a recent utility bill.",
+            ],
+          }),
+        }}
+        provider="DashX"
+      />,
+    );
+    expect(dashxInMarkup).toContain("Aadhaar card");
+    expect(dashxInMarkup).toContain("/images/kyc-docs/aadhaar.webp");
+    expect(dashxInMarkup).toContain("PAN card");
+    expect(dashxInMarkup).toContain("/images/kyc-docs/pan.webp");
+    expect(dashxInMarkup).toContain("Indian passport");
+    expect(dashxInMarkup).toContain("/images/kyc-docs/passport.webp");
+    expect(dashxInMarkup).not.toContain("/images/kyc-docs/id.webp");
+  });
+
+  it("points every DOC_SPECIMENS asset to an existing file in public/images/kyc-docs", () => {
+    for (const [type, meta] of Object.entries(DOC_SPECIMENS)) {
+      if (!meta) continue;
+      const diskPath = path.resolve("public", meta.src.replace(/^\//, ""));
+      expect(existsSync(diskPath), `${type} -> ${meta.src}`).toBe(true);
+    }
   });
 });
 

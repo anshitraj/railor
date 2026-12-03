@@ -71,7 +71,7 @@ export function StablecoinKyc({
   const kyc = state.key === cacheKey ? state.kyc : cached;
   if (!kyc) return null;
 
-  const rows = kycDocumentRows(kyc.documents, kyc.documentsNote);
+  const rows = kycDocumentRows(kyc.documents, kyc.documentsNote, { country: kyc.country ?? country, scope: kyc.scope });
   if (!rows.length) return null;
 
   return (

@@ -170,7 +170,7 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
   const kyc = assessment?.kyc;
   const time = kyc?.approvalTime ?? null;
   const documents = kyc?.documents?.length ? kyc.documents : cleanLines(assessment?.verification ?? []);
-  const rows = kycDocumentRows(documents, kyc?.documentsNote);
+  const rows = kycDocumentRows(documents, kyc?.documentsNote, { country: kyc?.country, scope: kyc?.scope });
   const sender = kyc?.appliesTo === "sender";
   const selfie = rows.some((row) => row.types.includes("selfie"));
 

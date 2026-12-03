@@ -194,8 +194,17 @@ describe("kycFor", () => {
     const business = { profile: "business", country: "IN", direction: "receive", purpose: "services" } as const;
     expect(kycFor("skydo", business)).toMatchObject({ appliesTo: "you", match: "country" });
     expect(kycFor("skydo", { ...business, profile: "freelancer" })).toMatchObject({ appliesTo: "you" });
-    expect(kycFor("wise", business)).toMatchObject({ appliesTo: "you", match: "country" });
+    expect(kycFor("wise", business)).toMatchObject({ appliesTo: "you", match: "country", country: "IN" });
     expect(kycFor("wise", { ...business, profile: "freelancer" })!.documentsNote).toContain("personal PAN");
+    expect(kycFor("wise", { profile: "personal", country: "IN", direction: "send" })!.documents.join(" ")).toContain("Indian passport");
+    const dashxFreelancer = kycFor("dashx", { ...business, profile: "freelancer" })!;
+    expect(dashxFreelancer).toMatchObject({ appliesTo: "you", match: "country", country: "IN" });
+    expect(dashxFreelancer.documents.join(" ")).toContain("PAN card");
+    expect(dashxFreelancer.documents.join(" ")).toContain("Aadhaar card");
+    expect(dashxFreelancer.documents.join(" ")).not.toContain("ultimate beneficial owner");
+    const dashxBusiness = kycFor("dashx", business)!;
+    expect(dashxBusiness.documents.join(" ")).toContain("GSTIN");
+    expect(dashxBusiness.documents.join(" ")).toContain("IEC certificate");
   });
 
   it("reports a provider that publishes no turnaround as null, never a guess", () => {
