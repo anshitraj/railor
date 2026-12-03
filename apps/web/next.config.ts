@@ -14,6 +14,10 @@ dotenv.config({ path: path.resolve(__dirname, "..", "..", ".env"), override: fal
 
 const config: NextConfig = {
   distDir: process.env.RAILOR_NEXT_DIST_DIR ?? ".next",
+  // The Cloud Run image (deploy/web/Dockerfile) runs the traced standalone server. Off everywhere else.
+  ...(process.env.RAILOR_STANDALONE === "1"
+    ? { output: "standalone" as const, outputFileTracingRoot: path.resolve(__dirname, "..", "..") }
+    : {}),
   reactStrictMode: true,
   // The provider graph, reference data and platform counts are shared, slow to
   // compute and rarely change: served from a per-process stale-while-revalidate

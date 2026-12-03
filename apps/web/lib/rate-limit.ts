@@ -20,8 +20,15 @@ export async function consumeLimit(scope: string, identity: string, limit: numbe
 }
 
 export function requestIdentityFromHeaders(headers: Pick<Headers, "get">): string {
-  // Vercel overwrites this header. Self-hosted deployments must do so at the proxy.
-  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous";
+  const chain = (headers.get("x-forwarded-for") ?? "").split(",").map((part) => part.trim());
+  // Cloud Run and Google's load balancer append to whatever the caller sent, so only the end of the list
+  // can be trusted. RAILOR_PROXY_HOPS is how many of our own proxies follow the visitor (1 behind the load balancer).
+  if (process.env.K_SERVICE) {
+    const hops = Number(process.env.RAILOR_PROXY_HOPS ?? 0) || 0;
+    return chain[chain.length - 1 - hops] || "anonymous";
+  }
+  // Vercel overwrites this header. Other self-hosted deployments must do so at the proxy.
+  return chain[0] || "anonymous";
 }
 
 export function requestIdentity(request: Request): string {

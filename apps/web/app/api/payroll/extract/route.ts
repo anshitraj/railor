@@ -4,6 +4,7 @@ import { getSession } from "../../../../lib/auth";
 import { InvoiceError } from "../../../../lib/freelancer";
 import { limitedBody } from "../../../../lib/freelancer-http";
 import { consumeLimit } from "../../../../lib/rate-limit";
+import { requestOrigin } from "../../../../lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ const headers = { "Cache-Control": "private, no-store" };
 export async function POST(request: Request) {
   try {
     const origin = request.headers.get("origin");
-    if (origin && origin !== new URL(request.url).origin) throw new InvoiceError("Open payroll pricing from Railor.", 403);
+    if (origin && origin !== requestOrigin(request)) throw new InvoiceError("Open payroll pricing from Railor.", 403);
     const session = await getSession();
     if (!session?.organization) throw new InvoiceError("Sign in to a workspace first.", 401);
     if (!["owner", "admin", "member"].includes(session.role ?? "")) throw new InvoiceError("Your workspace role can price payroll but can’t upload documents.", 403);

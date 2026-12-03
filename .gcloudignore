@@ -1,0 +1,24 @@
+# What `gcloud builds submit` from the repository root leaves behind (nothing secret is uploaded).
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*service-account*.json
+gha-creds-*.json
+
+.git
+.claude
+.railor
+.vercel
+launch-film
+node_modules
+**/node_modules
+**/.next
+**/.open-next
+**/.wrangler
+**/storage
+**/.venv
+**/__pycache__
+**/*.log
+**/*.tsbuildinfo

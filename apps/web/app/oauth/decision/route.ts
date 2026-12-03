@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "../../../lib/auth";
 import { approveAuthorization, deniedRedirect, validateAuthorizeRequest } from "../../../lib/oauth-server";
+import { requestOrigin } from "../../../lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ const reply = (body: Record<string, unknown>, status = 200) => NextResponse.json
  */
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) return reply({ error: "Open this page from Railor." }, 403);
+  if (!origin || origin !== requestOrigin(request)) return reply({ error: "Open this page from Railor." }, 403);
   const session = await getSession();
   if (!session?.organization) return reply({ error: "Sign in to a workspace first." }, 401);
   if (session.role !== "owner" && session.role !== "admin") return reply({ error: "Only a workspace owner or admin can connect an app. Ask one to approve it." }, 403);

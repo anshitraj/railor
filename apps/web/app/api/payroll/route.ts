@@ -8,6 +8,7 @@ import { benchmarkCost } from "../../../lib/price-cost";
 import { pricingSourceLabel } from "../../../lib/price-display";
 import { consumeLimit } from "../../../lib/rate-limit";
 import { midMarketSend, netPayGap, PAYROLL_MAX_ROWS, payrollFigure, sendToLand, type PayrollQuote } from "../../../lib/payroll";
+import { requestOrigin } from "../../../lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,7 +46,7 @@ type Payout = z.infer<typeof Body>["payouts"][number];
  */
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return error("Open payroll pricing from Railor.", 403);
+  if (origin && origin !== requestOrigin(request)) return error("Open payroll pricing from Railor.", 403);
   const session = await getSession();
   if (!session?.organization) return error("Sign in to a workspace first.", 401);
   const org = session.organization;

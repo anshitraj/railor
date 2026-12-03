@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { provisionDemoSession } from "../../../../lib/demo";
+import { requestOrigin } from "../../../../lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,15 +11,15 @@ export const dynamic = "force-dynamic";
  * than handing out a fresh empty one.
  */
 export async function GET(request: Request) {
-  const url = new URL(request.url);
+  const here = requestOrigin(request);
   if (process.env.NODE_ENV === "production") {
-    return NextResponse.redirect(new URL("/login?error=demo_unavailable", url));
+    return NextResponse.redirect(new URL("/login?error=demo_unavailable", here));
   }
   try {
     await provisionDemoSession();
   } catch (error) {
     console.error("[demo]", error);
-    return NextResponse.redirect(new URL("/login?error=demo_failed", url));
+    return NextResponse.redirect(new URL("/login?error=demo_failed", here));
   }
-  return NextResponse.redirect(new URL("/app", url));
+  return NextResponse.redirect(new URL("/app", here));
 }

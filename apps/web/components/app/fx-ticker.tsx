@@ -5,7 +5,7 @@ import type { TickerRate } from "@railor/core";
 import { Flag, cn, currencyFlagCode } from "@railor/ui";
 
 /**
- * Scrolling mid-market FX strip (Wise's public rate, refreshed every 60s).
+ * Scrolling mid-market FX strip (Wise's public rate, refreshed every 5 minutes).
  * Railor keeps no rate history, so the arrow shows movement since this page
  * started watching — never a made-up 24h change.
  */
@@ -19,7 +19,7 @@ export function FxTicker({ className = "" }: { className?: string }) {
     let loadedAt = 0;
     const load = async (force = false) => {
       // Polls pause while the tab is hidden; the first load and a return to the tab never wait.
-      if (!force && (document.visibilityState !== "visible" || Date.now() - loadedAt < 55_000)) return;
+      if (!force && (document.visibilityState !== "visible" || Date.now() - loadedAt < 295_000)) return;
       try {
         const res = await fetch("/api/prices/ticker", { cache: "no-store" });
         if (!res.ok) return;
@@ -39,7 +39,7 @@ export function FxTicker({ className = "" }: { className?: string }) {
       }
     };
     void load(true);
-    const timer = window.setInterval(() => void load(), 60_000);
+    const timer = window.setInterval(() => void load(), 300_000);
     const onVisible = () => document.visibilityState === "visible" && void load();
     document.addEventListener("visibilitychange", onVisible);
     return () => {

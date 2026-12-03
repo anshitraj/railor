@@ -50,6 +50,8 @@ export function startTelemetry(): void {
       person_profiles: "identified_only",
       respect_dnt: true,
       ip: false,
+      // Page speed as real visitors feel it (replaces Vercel Speed Insights).
+      capture_performance: { web_vitals: true, network_timing: false },
     });
     hooks.track = (name, props) => posthog.capture(name, props as Props | undefined);
   }

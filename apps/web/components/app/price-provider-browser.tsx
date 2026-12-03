@@ -211,7 +211,9 @@ export function PriceProviderBrowser(props: Props) {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
-      let delay = 30_000;
+      // Offers change rarely: ask every five minutes, and not at all while the tab is hidden.
+      let delay = 300_000;
+      if (document.visibilityState === "hidden") { timer = setTimeout(refresh, delay); return; }
       try {
         const response = await fetch(`/api/prices/promotions?${new URLSearchParams({ from, to })}`, { signal: controller.signal, cache: "no-store" });
         const data: { promotions: { slug: string; endsAt: string }[] } = response.ok ? await response.json() : { promotions: [] };

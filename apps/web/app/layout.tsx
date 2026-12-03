@@ -59,7 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Suspense fallback={null}><PageMotion /></Suspense>
         <Telemetry />
         <Toaster />
-        <SpeedInsights />
+        {process.env.VERCEL ? <SpeedInsights /> : null}
       </body>
     </html>
   );

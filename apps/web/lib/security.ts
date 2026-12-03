@@ -31,6 +31,19 @@ export function signInDestination(value: unknown, onboardingComplete: boolean): 
   return onboardingComplete ? onboardingFinishPath(path) : `/welcome?next=${encodeURIComponent(onboardingFinishPath(path))}`;
 }
 
+/**
+ * The address the browser actually used. Self-hosted Next builds request.url from the address the server
+ * listens on (0.0.0.0:8080 in a container), so redirects and same-origin checks read the headers instead.
+ * A cross-site page cannot choose the Host header of the request it triggers.
+ */
+export function requestOrigin(request: { url: string; headers: Pick<Headers, "get"> }): string {
+  const url = new URL(request.url);
+  const host = request.headers.get("host")?.trim();
+  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || url.protocol.replace(":", "");
+  if (!host || !/^([a-z0-9.-]+|\[[0-9a-f:]+\])(:\d{1,5})?$/i.test(host) || (proto !== "http" && proto !== "https")) return url.origin;
+  return new URL(`${proto}://${host}`).origin;
+}
+
 /** Platform hosts come from Vercel's environment, never from a caller's request. */
 function platformOrigin(): string | null {
   const host = (process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_URL)?.trim();

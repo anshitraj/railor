@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { consumeMagicLink, getSession } from "../../../lib/auth";
 import { createOrganizationForUser } from "../../../lib/org";
-import { appOrigin, safeReturnPath, signInDestination } from "../../../lib/security";
+import { appOrigin, safeReturnPath, signInDestination, requestOrigin } from "../../../lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,10 +14,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const token = url.searchParams.get("token");
-  if (!token) return NextResponse.redirect(new URL("/login?error=missing_token", url));
+  if (!token) return NextResponse.redirect(new URL("/login?error=missing_token", requestOrigin(request)));
 
   const result = await consumeMagicLink(token);
-  if (!result) return NextResponse.redirect(new URL("/login?error=expired", url));
+  if (!result) return NextResponse.redirect(new URL("/login?error=expired", requestOrigin(request)));
 
   const session = await getSession();
   const joiningByInvite = safeReturnPath(result.returnTo).startsWith("/invite/");
