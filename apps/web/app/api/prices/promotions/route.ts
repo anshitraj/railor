@@ -14,7 +14,8 @@ export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };
   if (!await consumeLimit("promotions", requestIdentity(request), 60, 60_000)) return NextResponse.json({ promotions: [] }, { status: 429, headers });
   try {
-    return NextResponse.json({ promotions: await activeProviderPromotions(from, to) }, { headers });
+    // Public and the same for everyone: the CDN answers repeats. The page drops an offer past its end time itself.
+    return NextResponse.json({ promotions: await activeProviderPromotions(from, to) }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } });
   } catch {
     // Fail closed if the migration is still rolling out or the database is unavailable.
     return NextResponse.json({ promotions: [] }, { status: 503, headers });

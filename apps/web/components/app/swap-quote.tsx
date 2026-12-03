@@ -42,7 +42,9 @@ import priceStyles from "../price/price.module.css";
  * estimate is never dressed up as a live quote.
  */
 
-const REFRESH_SECONDS = 20;
+const REFRESH_SECONDS = 60;
+/** A tab left open and untouched stops re-quoting: each quote costs server time. The refresh button still works. */
+const IDLE_AFTER_MS = 10 * 60_000;
 const ACCOUNT_QUOTE_SLUGS = new Set(["wise", "airwallex", "xflow", "dlocal"]);
 const PRESETS = [
   { value: 100, label: "100" },
@@ -269,6 +271,14 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const controller = useRef<AbortController | null>(null);
   const previous = useRef<Record<string, number>>({});
   const firstRun = useRef(true);
+  const touchedAt = useRef(0);
+  useEffect(() => {
+    const touch = () => { touchedAt.current = Date.now(); };
+    touch();
+    const events = ["pointerdown", "keydown", "scroll", "pointermove"] as const;
+    events.forEach((name) => window.addEventListener(name, touch, { passive: true }));
+    return () => events.forEach((name) => window.removeEventListener(name, touch));
+  }, []);
 
   const amount = Number(amountText);
   // The visitor's own country (from their connection), when it is one a sender can be priced from.
@@ -344,7 +354,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     return () => window.clearInterval(tick);
   }, []);
   useEffect(() => {
-    if (!loading && valid && !cardComingSoon && document.visibilityState === "visible" && now - fetchedAt >= REFRESH_SECONDS * 1000) void load();
+    if (!loading && valid && !cardComingSoon && document.visibilityState === "visible" && now - touchedAt.current < IDLE_AFTER_MS && now - fetchedAt >= REFRESH_SECONDS * 1000) void load();
   }, [now, fetchedAt, loading, valid, cardComingSoon, load]);
 
   useEffect(() => {
