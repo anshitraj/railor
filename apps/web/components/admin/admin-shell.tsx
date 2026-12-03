@@ -15,6 +15,7 @@ const NAV: Array<{ href: string; label: string; icon: LucideIcon; exact?: boolea
   { href: "/admin/providers", label: "Providers", icon: Plug },
   { href: "/admin/promotions", label: "Promotions", icon: Megaphone },
   { href: "/admin/review", label: "Review queue", icon: ClipboardCheck },
+  { href: "/admin/fees", label: "Fee changes", icon: FileClock },
   { href: "/admin/alerts", label: "Provider news", icon: Newspaper },
   { href: "/admin/discovery", label: "Web discovery", icon: Radar },
   { href: "/admin/research", label: "Country research", icon: Globe2 },

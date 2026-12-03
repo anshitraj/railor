@@ -13,6 +13,7 @@ export * from "./vocab.js";
 export * from "./analytics.js";
 export * from "./connectivity.js";
 export * from "./source-monitor.js";
+export * from "./fee-watch/index.js";
 export * from "./coverage-gaps.js";
 export * from "./conformance.js";
 export * from "./policy.js";
