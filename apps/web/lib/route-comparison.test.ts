@@ -102,4 +102,34 @@ describe("route comparison scope", () => {
     expect(result.candidates[1]?.facts).toContainEqual(expect.objectContaining({ label: "Published fees", value: "Needs confirmation" }));
     expect(research.start).toHaveBeenCalledTimes(1);
   });
+
+  it("supports direct provider-vs-provider comparison without countries, enriched with published facts and KYC", async () => {
+    const parsed = RouteComparisonRequest.parse({ providers: ["airwallex", "left"], customerType: "business" });
+    expect(parsed.from).toBeUndefined();
+    expect(parsed.to).toBeUndefined();
+    expect(RouteComparisonRequest.safeParse({ providers: ["airwallex", "left"], to: "MX", customerType: "business" }).success).toBe(false);
+
+    const comparison = await buildRouteComparison(parsed);
+    expect(comparison?.mode).toBe("general");
+    expect(comparison?.origin).toBeNull();
+    expect(comparison?.destination).toBeNull();
+
+    const airwallex = comparison?.candidates[0];
+    expect(airwallex?.verdict).toBe("overview");
+    expect(airwallex?.kyc?.approvalLabel).toBe("1–3 business days");
+    expect(airwallex?.facts).toContainEqual(expect.objectContaining({
+      label: "Published limits",
+      value: expect.stringContaining("5,000,000 USD"),
+    }));
+    expect(airwallex?.facts).toContainEqual(expect.objectContaining({
+      label: "Onboarding time",
+      value: "1–3 business days",
+    }));
+
+    // General comparisons must skip corridor web-check searches.
+    research.start.mockClear();
+    const afterResearch = await addRouteComparisonResearch(comparison!, "start");
+    expect(afterResearch.pendingWebChecks).toBeUndefined();
+    expect(research.start).not.toHaveBeenCalled();
+  });
 });

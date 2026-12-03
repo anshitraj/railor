@@ -12,7 +12,8 @@
     "./adapters": "./src/adapters.ts",
     "./route-map": "./src/route-map.ts",
     "./payments-view": "./src/payments/routing.ts",
-    "./compliance": "./src/public-pricing/provider-compliance.ts"
+    "./compliance": "./src/public-pricing/provider-compliance.ts",
+    "./kyc": "./src/public-pricing/provider-kyc.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

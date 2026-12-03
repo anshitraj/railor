@@ -31,7 +31,7 @@ export async function shareComparison(providerSlugs: string[]) {
 export async function compareRoute(input: unknown) {
   const session = await requireSession();
   const parsed = RouteComparisonRequest.safeParse(input);
-  if (!session.organization || !parsed.success) return { ok: false as const, error: "Choose two providers and both countries." };
+  if (!session.organization || !parsed.success) return { ok: false as const, error: "Choose two different providers. If filtering by route, pick both countries." };
   if (!await consumeLimit("route-comparison", session.user.id, 20, 60_000)) {
     return { ok: false as const, error: "Too many comparisons. Try again in a minute." };
   }

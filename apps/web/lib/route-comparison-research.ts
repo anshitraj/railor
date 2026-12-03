@@ -17,6 +17,7 @@ const fields = [
 
 function checksFor(comparison: RouteComparison) {
   const { request, origin, destination } = comparison;
+  if (comparison.mode !== "route" || !request.from || !request.to || !origin || !destination) return [];
   const customer = request.customerType === "individual" ? "personal sender" : "business sender";
   return comparison.candidates.flatMap(candidate => {
     if (!candidate.website || candidate.verdict === "unavailable") return [];
