@@ -5,7 +5,6 @@ import { contextForDirection, contextForPair, countryCurrency, CURRENCY_HOME_COU
 import { DirectionSwitch } from "../price/direction-switch";
 
 import { PairActions, SavedPairsStrip, TransferBookmarkButton } from "../price/pair-actions";
-import { RateAlertCard } from "../price/rate-alert-card";
 import { RelatedGuides } from "../marketing/guides/related-guides";
 import type { Plan } from "../../lib/plans";
 import { savedProviderSlug } from "../../lib/saved-transfer";
@@ -667,7 +666,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             </details>
           ) : null}</div> : <p className={styles.contextEmpty}>No consumer estimates were returned. The calculator’s Market estimates toggle controls whether they are requested.</p>}
         promotions={result?.promotions}
-        history={<PriceHistoryTabs from={from} to={to} amount={amount} profile={context.profile} footer={<RateAlertCard transfer={{ ...transfer, profile: context.profile }} email={guest ? null : accountEmail} plan={alertPlan} saved={saved} onSaved={setSaved} />} />}
+        history={<PriceHistoryTabs from={from} to={to} amount={amount} profile={context.profile} />}
         coverage={null}
         webEvidence={selected?.webChecks?.length ? <div className="price-surface mt-4 p-3"><WebCheckDetails checks={selected.webChecks} /></div> : null}
       />
