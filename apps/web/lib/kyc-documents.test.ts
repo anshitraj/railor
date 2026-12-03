@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentTypes, kycDocumentRows } from "./kyc-documents";
+import { documentTypes, kycDocumentRows, kycSpecimenSummary } from "./kyc-documents";
 
 describe("which documents a sentence is about", () => {
   it("names Indian identity papers when the provider does", () => {
@@ -53,5 +53,29 @@ describe("the checklist", () => {
   it("reads a prose list of business papers as the kinds it names", () => {
     const [row] = kycDocumentRows([], "Wise asks for the documents that match your legal form: registration or incorporation papers, business PAN, bank ownership and owner or director identity.");
     expect(row!.types).toEqual(["pan", "id", "business", "bank"]);
+  });
+
+  it("recognises expanded regional and business documents without duplicate generic cards", () => {
+    expect(documentTypes("UAE Emirates ID (front and back).")).toEqual(["emirates_id"]);
+    expect(documentTypes("Indian Voter ID (EPIC) card.")).toEqual(["voter"]);
+    expect(documentTypes("Your Social Security Number (SSN).")).toEqual(["ssn"]);
+    expect(documentTypes("A valid permanent resident card or BRP.")).toEqual(["residence"]);
+    expect(documentTypes("GST registration certificate (if registered).")).toEqual(["gst"]);
+    expect(documentTypes("US IRS CP 575 EIN confirmation letter.")).toEqual(["ein"]);
+    expect(documentTypes("A cancelled cheque for your settlement bank account.")).toEqual(["cheque", "bank"]);
+  });
+
+  it("builds a deduplicated specimen gallery summary prioritizing required status", () => {
+    const rows = kycDocumentRows([
+      "Mandatory PAN card and Aadhaar card.",
+      "Live selfie in the app.",
+      "Aadhaar or utility bill if asked for address verification.",
+    ]);
+    expect(kycSpecimenSummary(rows)).toEqual([
+      { type: "aadhaar", label: "Aadhaar card", need: "required" },
+      { type: "pan", label: "PAN card", need: "required" },
+      { type: "selfie", label: "Selfie / Video KYC", need: "required" },
+      { type: "address", label: "Proof of address", need: "sometimes" },
+    ]);
   });
 });

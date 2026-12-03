@@ -603,8 +603,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   xflow: [
     {
-      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
-      scope: "Xflow for Indian businesses.",
+      for: "account_holder", profiles: ["freelancer", "sole_proprietor", "business"], countries: ["IN"],
+      scope: "Xflow for Indian freelancers, sole proprietors and businesses.",
       documents: [
         "Your entity registration, PAN and GST details where applicable, and the bank account you want settlements paid into.",
         "A sole proprietor, an LLP and a private limited company each submit the documents that match their entity type.",
@@ -4035,6 +4035,216 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   "pouch-ph": [
     { for: "account_holder", profiles: PERSON, countries: ["PH"], scope: "Pouch Philippines wallet & cross-border transfers.", documents: ["Philippine government ID (PhilSys ID, passport, driver’s licence or UMID) plus in-app selfie verification."], documentsUrl: "https://pouch.ph/", approvalTime: null },
+  ],
+  xerof: [
+    {
+      for: "account_holder", profiles: PERSON,
+      scope: "XEROF Swiss-regulated VASP personal account (USDT/USDC ERC-20 to bank payouts).",
+      documents: [
+        "Valid passport or government-issued national ID card.",
+        "Proof of residential address issued within the last 3 months (utility bill or bank statement).",
+        "Live identity check via NFC app or a 15-minute video verification call.",
+        "Source of funds details, plus an invoice and RBI purpose code for Indian trade payouts.",
+      ],
+      documentsUrl: "https://xerof.com/open-account",
+      approvalTime: { label: "3–5 business days", detail: "XEROF says compliance onboarding under Swiss VQF/FINMA AML rules typically takes 3 to 5 business days after documents and video confirmation are completed.", url: "https://xerof.com/open-account" },
+    },
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "XEROF Swiss-regulated VASP corporate account (ERC-20 stablecoin payouts to India and 59 countries).",
+      documents: [
+        "Certificate of incorporation, articles of association and recent official company registry excerpt.",
+        "Beneficial owner (UBO >25%) register, ownership structure and authorised signatory details.",
+        "Valid passport or national ID card plus NFC/video verification for directors and authorised signatories.",
+        "Commercial invoice (up to INR 1,500,000 per trade invoice in India) and RBI purpose code.",
+      ],
+      documentsUrl: "https://xerof.com/open-account",
+      approvalTime: { label: "3–5 business days", detail: "XEROF says corporate compliance review under Swiss VQF/FINMA rules typically takes 3 to 5 business days once corporate papers and signatory verification are complete.", url: "https://xerof.com/open-account" },
+    },
+  ],
+  ledgerpe: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "SETTLE by LedgerPe wallet-to-INR bank cash-out in India.",
+      documents: [
+        "PAN card and Aadhaar card (or government-issued photo ID) for one-time identity verification.",
+        "Indian bank account details (account number and IFSC) in your own name for IMPS/UPI settlement.",
+      ],
+      documentsUrl: "https://settle.ledgerpe.com/",
+      approvalTime: null,
+    },
+  ],
+  disburz: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "Disburz TRC20 USDT-to-INR cash-out via Trans Ramp.",
+      documents: [
+        "Indian bank account details (account number and IFSC) in your own name for IMPS, NEFT or RTGS payout.",
+        "Payout partner Trans Ramp may ask for PAN card, Aadhaar or further identity verification depending on volume.",
+      ],
+      documentsUrl: "https://disburz.money/usdt-to-inr-calculator",
+      approvalTime: null,
+    },
+  ],
+  coindcx: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "CoinDCX India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card for identity and Indian VDA tax compliance.",
+        "Aadhaar card (instant verification via DigiLocker) or valid Indian passport.",
+        "Live selfie / liveness verification in the CoinDCX app.",
+        "Indian bank account in your own name (matching your PAN) for INR withdrawals.",
+      ],
+      documentsUrl: "https://coindcx.com/",
+      approvalTime: { label: "A few minutes (usually under 5 min)", detail: "CoinDCX says automated DigiLocker and PAN checks usually verify in a few minutes; manual reviews can take longer.", url: "https://coindcx.com/" },
+    },
+  ],
+  wazirx: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "WazirX India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card.",
+        "Aadhaar card via DigiLocker (recommended), or passport, Voter ID or driving licence for manual upload.",
+        "Live selfie verification in the WazirX app.",
+        "Indian bank account in your own name for INR withdrawals.",
+      ],
+      documentsUrl: "https://support.wazirx.com/",
+      approvalTime: { label: "Minutes (DigiLocker) to 24–72 hours", detail: "WazirX says Instant Verification via DigiLocker completes quickly while manual document reviews typically take up to 24–72 hours.", url: "https://support.wazirx.com/" },
+    },
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
+      scope: "WazirX India corporate, LLP or partnership KYC.",
+      documents: [
+        "Company, LLP or partnership PAN card.",
+        "Certificate of incorporation, partnership deed or LLP deed, plus a signed authority letter.",
+        "PAN card and Aadhaar card (or photo ID) for directors, partners and authorised signatories.",
+        "Corporate Indian bank account proof in the entity’s name.",
+      ],
+      documentsUrl: "https://support.wazirx.com/",
+      approvalTime: null,
+    },
+  ],
+  giottus: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "Giottus India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card (clear scan or photo).",
+        "Aadhaar card (front and back), or alternate ID such as passport, Voter ID or driving licence.",
+        "Live selfie with liveness verification.",
+        "Indian bank account details (account number and IFSC) in your own name.",
+      ],
+      documentsUrl: "https://www.giottus.com/",
+      approvalTime: null,
+    },
+  ],
+  flitpay: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "Flitpay India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card.",
+        "Aadhaar card via DigiLocker, or passport, Voter ID or driving licence.",
+        "Live selfie verification in the Flitpay app.",
+        "Indian bank account in your own name matching your PAN.",
+      ],
+      documentsUrl: "https://www.flitpay.com/blog/how-to-complete-kyc-on-flitpay",
+      approvalTime: null,
+    },
+  ],
+  zebpay: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "ZebPay India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card.",
+        "Aadhaar card verified via DigiLocker (or passport / driving licence fallback).",
+        "Live selfie and liveness check in the ZebPay app.",
+        "Indian bank account in your own name for INR withdrawals.",
+      ],
+      documentsUrl: "https://zebpay.com/in/features/pricing",
+      approvalTime: null,
+    },
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
+      scope: "ZebPay India corporate KYC.",
+      documents: [
+        "Company PAN card, certificate of incorporation and Memorandum & Articles of Association.",
+        "Board resolution and PAN + Aadhaar KYC for authorised signatories.",
+        "Indian corporate bank account details.",
+      ],
+      documentsUrl: "https://zebpay.com/in/features/pricing",
+      approvalTime: null,
+    },
+  ],
+  suncrypto: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "SunCrypto India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card.",
+        "Aadhaar card via DigiLocker (or manual upload of Aadhaar, passport, Voter ID or driving licence).",
+        "Live selfie (or selfie holding your ID card for manual KYC).",
+        "Indian bank account details in your own name.",
+      ],
+      documentsUrl: "https://suncrypto.in/",
+      approvalTime: null,
+    },
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
+      scope: "SunCrypto India corporate KYC.",
+      documents: [
+        "Company PAN card, certificate of incorporation, MoA/AoA and board resolution.",
+        "Video KYC plus PAN and Aadhaar for directors or partners.",
+        "Corporate Indian bank account proof.",
+      ],
+      documentsUrl: "https://suncrypto.in/",
+      approvalTime: null,
+    },
+  ],
+  mudrex: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "Mudrex India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card.",
+        "Aadhaar verification or government-issued ID (passport, Voter ID or driving licence).",
+        "Live selfie / liveness check (plus video check for high-value withdrawals, if asked).",
+        "Indian bank account in your own name.",
+      ],
+      documentsUrl: "https://mudrex.com/fee",
+      approvalTime: null,
+    },
+  ],
+  koinbx: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "KoinBX India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card.",
+        "Aadhaar card with OTP verification.",
+        "Live selfie holding your ID card (and handwritten verification note, if asked).",
+        "Indian bank account details or cancelled cheque in your own name.",
+      ],
+      documentsUrl: "https://koinbx.com/blog/kyc-verification",
+      approvalTime: null,
+    },
+  ],
+  coinswitch: [
+    {
+      for: "account_holder", profiles: PERSON, countries: ["IN"],
+      scope: "CoinSwitch / CoinSwitch PRO India personal KYC (FIU-IND registered exchange).",
+      documents: [
+        "Mandatory PAN card.",
+        "Aadhaar card verified via OTP / DigiLocker.",
+        "Live selfie / liveness check in the CoinSwitch app.",
+        "Indian bank account in your own name for INR withdrawals.",
+      ],
+      documentsUrl: "https://coinswitch.co/",
+      approvalTime: null,
+    },
   ],
 };
 

@@ -18,6 +18,7 @@ import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useE
 import { depositSupport, exchangeBySlug, exchangeKnownFeeBps, exchangePublishedFeeSummary, exchangesFor, isBankPayoutEstimate, rankIndiaExchanges, vdaTax, type ExchangeQuote } from "../../lib/india-exchanges";
 import { CASH_OUT_RAILS, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
 import { QuoteAmount } from "./animated-amount";
+import { StablecoinKyc } from "./stablecoin-kyc";
 import { StablecoinPicker } from "./stablecoin-picker";
 import { RateHistoryChart } from "./rate-history-chart";
 import comparisonStyles from "../app/price-check.module.css";
@@ -626,6 +627,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
             {!showLocked && selectedQuote?.breakdown ? <label className={`${styles.cost} ${styles.detailCost}`}><span>What it cost you (₹, total)</span><input inputMode="decimal" placeholder="Optional" value={costText} onChange={(event) => setCostText(event.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 14))} /><small>Optional acquisition cost for the income-tax breakdown.</small></label> : null}
             <ExchangeCard key={selected.id} quote={selected.quote} asset={asset} network={network} amount={amount} cost={cost} locked={showLocked} loading={pending} best={selected.id === recommended?.slug} signInHref={signInHref} />
           </> : selected.dex && swap && swap.kind !== "none" ? <SwapCard key={selected.id} asset={asset} network={network} amount={amount} option={swap} dexQuote={dexQuote} /> : selected.route ? <Route key={selected.id} route={selected.route} asset={asset} amount={amount} settleRef={selected.id === "settle-inr" ? settle : undefined} settleEstimate={selected.id === "settle-inr" ? settleEstimate : undefined} routeRefs={destination === "INR" ? routeRefs.data : null} /> : null}
+          {!selected.dex ? <StablecoinKyc slug={selected.slug} provider={selected.name} profile={profile} destination={destination} /> : null}
         </> : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
       </aside>
       <div className={comparisonStyles.moreContext}>

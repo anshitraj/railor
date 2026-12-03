@@ -4,7 +4,7 @@ import type { PriceRow } from "@railor/core";
 import { DOC_LABEL, kycDocumentRows, type KycDocumentRow } from "../../lib/kyc-documents";
 import { benchmarkPayoutDifference } from "../../lib/price-cost";
 import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
-import { DocumentArt } from "./kyc-document-art";
+import { DocumentArt, DocumentSpecimenGallery } from "./kyc-document-art";
 import styles from "./price-check.module.css";
 
 type Assessment = PriceRow["profileAssessment"];
@@ -32,24 +32,29 @@ function Topics({ topics }: { topics: Topic[] }) {
 
 const hasContent = (topic: Topic) => Boolean(topic.body || topic.details?.some(Boolean));
 
-/** The checklist: a picture for each kind of document, what it is, and whether it is asked up front or only sometimes. */
-function DocumentChecklist({ rows }: { rows: KycDocumentRow[] }) {
-  return <ul className={styles.docList}>
-    {rows.map((row) => (
-      <li className={styles.docRow} key={row.text}>
-        <span className={styles.docArt} data-count={Math.min(row.types.length, 3)} aria-hidden="true">
-          {row.types.slice(0, 3).map((type) => <DocumentArt key={type} type={type} height={row.types.length > 1 ? 38 : 46} />)}
-        </span>
-        <div>
-          <p className={styles.docTitle}>
-            <strong>{row.types.map((type) => DOC_LABEL[type]).join(" · ")}</strong>
-            <em data-need={row.need}>{row.need === "required" ? "Required" : "If asked"}</em>
-          </p>
-          <p className={styles.docText}>{row.text}</p>
-        </div>
-      </li>
-    ))}
-  </ul>;
+/** The checklist: visual specimen cards up top, then each requirement with its matching document thumbnails. */
+export function DocumentChecklist({ rows }: { rows: KycDocumentRow[] }) {
+  return (
+    <div className={styles.docChecklistWrap}>
+      <DocumentSpecimenGallery rows={rows} />
+      <ul className={styles.docList}>
+        {rows.map((row) => (
+          <li className={styles.docRow} key={row.text}>
+            <span className={styles.docArt} data-count={Math.min(row.types.length, 3)} aria-hidden="true">
+              {row.types.slice(0, 3).map((type) => <DocumentArt key={type} type={type} height={row.types.length > 1 ? 40 : 48} />)}
+            </span>
+            <div>
+              <p className={styles.docTitle}>
+                <strong>{row.types.map((type) => DOC_LABEL[type]).join(" · ")}</strong>
+                <em data-need={row.need}>{row.need === "required" ? "Required" : "If asked"}</em>
+              </p>
+              <p className={styles.docText}>{row.text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** The identity check, start to finish: how long, which documents, in what order. Only what the provider publishes is stated as fact. */

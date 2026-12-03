@@ -1,112 +1,209 @@
-import type { ReactNode } from "react";
-import type { DocType } from "../../lib/kyc-documents";
+"use client";
+
+import { useEffect, useState } from "react";
+import { Expand, X } from "lucide-react";
+import { DOC_LABEL, kycSpecimenSummary, type DocType, type KycDocumentRow } from "../../lib/kyc-documents";
+import styles from "./price-check.module.css";
+
+export interface DocSpecimenMeta {
+  src: string;
+  alt: string;
+  hint: string;
+  aspect?: "card" | "portrait";
+}
 
 /**
- * Placeholder pictures for the kinds of document a provider asks for. They are
- * generic drawings (a photo block, a few lines, a coloured band), not copies of
- * any government's design, so a person can tell at a glance what to find in
- * their drawer. The words next to them say exactly what is asked.
+ * Sample / specimen images (zero real PII) stored locally under
+ * /images/kyc-docs/ so users can visually confirm what each KYC document looks
+ * like before opening an account. See public/images/kyc-docs/SOURCES.md.
  */
-const LINE = "#e3dccd";
-const SKIN = "#e8dfcf";
-const SHADE = "#cfc4ad";
+export const DOC_SPECIMENS: Partial<Record<DocType, DocSpecimenMeta>> = {
+  aadhaar: {
+    src: "/images/kyc-docs/aadhaar.webp",
+    alt: "Sample Aadhaar card specimen (dummy placeholder data)",
+    hint: "12-digit UIDAI Aadhaar card (masked PDF, PVC card, or DigiLocker e-Aadhaar).",
+  },
+  pan: {
+    src: "/images/kyc-docs/pan.webp",
+    alt: "Sample Indian PAN card specimen (dummy placeholder data)",
+    hint: "10-character Income Tax Department PAN card (personal or business PAN).",
+  },
+  passport: {
+    src: "/images/kyc-docs/passport.webp",
+    alt: "Sample Indian e-Passport cover specimen",
+    hint: "Unexpired passport — providers usually ask for a clear photo of the bio-data page.",
+    aspect: "portrait",
+  },
+  driving: {
+    src: "/images/kyc-docs/driving.webp",
+    alt: "Sample photocard driving licence specimen (dummy placeholder data)",
+    hint: "Valid photocard driving licence (front and back, all four corners visible).",
+  },
+  voter: {
+    src: "/images/kyc-docs/voter.webp",
+    alt: "Sample Indian Election Commission Voter ID (EPIC) specimen",
+    hint: "Election Commission of India Voter ID / EPIC card (front and back).",
+  },
+  emirates_id: {
+    src: "/images/kyc-docs/emirates-id.webp",
+    alt: "Sample UAE Emirates ID card specimen (dummy placeholder data)",
+    hint: "Valid UAE Resident Identity Card (front and back scan).",
+  },
+  ssn: {
+    src: "/images/kyc-docs/ssn.webp",
+    alt: "Sample US Social Security card specimen (dummy number 000-00-0000)",
+    hint: "US Social Security Number (SSN) for US identity & tax verification.",
+  },
+  residence: {
+    src: "/images/kyc-docs/residence.webp",
+    alt: "Sample Permanent Resident Card specimen (dummy placeholder data)",
+    hint: "Valid residence permit, Green Card, BRP, Iqama or immigration card.",
+  },
+  id: {
+    src: "/images/kyc-docs/id.webp",
+    alt: "Sample government national photo ID card specimen",
+    hint: "Unexpired government-issued national photo ID card (both sides).",
+  },
+  selfie: {
+    src: "/images/kyc-docs/selfie.webp",
+    alt: "Illustration of a live selfie and Video KYC liveness screen",
+    hint: "Live in-app selfie, liveness check, or brief Video KYC call with your ID ready.",
+    aspect: "portrait",
+  },
+  gst: {
+    src: "/images/kyc-docs/gst.webp",
+    alt: "Sample India Form GST REG-06 registration certificate specimen",
+    hint: "Indian GST Registration Certificate (Form GST REG-06) showing your 15-digit GSTIN.",
+  },
+  ein: {
+    src: "/images/kyc-docs/ein.webp",
+    alt: "Sample US IRS CP 575 EIN confirmation letter specimen",
+    hint: "IRS CP 575 or 147C letter confirming your US Employer Identification Number.",
+  },
+  business: {
+    src: "/images/kyc-docs/business.webp",
+    alt: "Sample Certificate of Incorporation specimen",
+    hint: "Certificate of Incorporation, partnership/LLP deed, registry extract or UBO papers.",
+  },
+  cheque: {
+    src: "/images/kyc-docs/cheque.webp",
+    alt: "Sample Indian cancelled bank cheque specimen",
+    hint: "Bank cheque marked CANCELLED across the face showing account holder name, number and IFSC.",
+  },
+  bank: {
+    src: "/images/kyc-docs/bank.webp",
+    alt: "Sample bank account statement specimen",
+    hint: "Recent bank statement or account ownership letter showing name, account number and IFSC/IBAN.",
+  },
+  address: {
+    src: "/images/kyc-docs/address.webp",
+    alt: "Sample residential utility bill proof of address specimen",
+    hint: "Recent electricity/utility bill, bank statement or lease (usually within the last 3 months).",
+  },
+  funds: {
+    src: "/images/kyc-docs/funds.webp",
+    alt: "Sample commercial export invoice and payslip source of funds specimen",
+    hint: "Client invoice, payslip, W-2/ITR, or bank statement proving where the funds come from.",
+  },
+};
 
-function Person({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
-  return <g>
-    <rect x={x} y={y} width={w} height={h} rx={3} fill="#f3eee4" />
-    <circle cx={x + w / 2} cy={y + h * 0.38} r={w * 0.22} fill={SHADE} />
-    <path d={`M${x + w * 0.16} ${y + h} C${x + w * 0.16} ${y + h * 0.66} ${x + w * 0.84} ${y + h * 0.66} ${x + w * 0.84} ${y + h} Z`} fill={SHADE} />
-  </g>;
+function FallbackDocSvg({ height }: { height: number }) {
+  return (
+    <svg viewBox="0 0 88 58" width={(height * 88) / 58} height={height} aria-hidden="true" focusable="false" style={{ display: "block", flex: "none" }}>
+      <path d="M22 2h30l14 14v36a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z" fill="#fff" stroke="#e3dccd" strokeWidth={1.5} />
+      <path d="M52 2v10a4 4 0 0 0 4 4h10" fill="#f3eee4" stroke="#e3dccd" strokeWidth={1.5} />
+      <rect x={26} y={24} width={32} height={3.6} rx={1.8} fill="#e3dccd" />
+      <rect x={26} y={32} width={26} height={3.6} rx={1.8} fill="#e3dccd" />
+      <rect x={26} y={40} width={30} height={3.6} rx={1.8} fill="#e3dccd" />
+    </svg>
+  );
 }
 
-function IdCard({ band, children }: { band: string; children?: ReactNode }) {
-  return <>
-    <rect x={2} y={3} width={84} height={52} rx={7} fill="#fff" stroke={LINE} strokeWidth={1.5} />
-    <path d="M2 10C2 6 4.5 3 9 3H79C83.5 3 86 6 86 10V15H2Z" fill={band} />
-    <rect x={10} y={7.5} width={22} height={3.4} rx={1.7} fill="#fff" opacity={0.85} />
-    <Person x={10} y={20} w={22} h={28} />
-    <rect x={39} y={22} width={38} height={4} rx={2} fill={LINE} />
-    <rect x={39} y={30} width={30} height={4} rx={2} fill={LINE} />
-    <rect x={39} y={38} width={34} height={4} rx={2} fill={LINE} />
-    {children}
-  </>;
+/** Crisp specimen card thumbnail for a single document type. */
+export function DocumentArt({ type, height = 52 }: { type: DocType; height?: number }) {
+  const meta = DOC_SPECIMENS[type];
+  if (!meta) return <FallbackDocSvg height={height} />;
+  const width = Math.round(height * 1.54);
+  return (
+    <span className={styles.docThumb} style={{ width, height }} data-aspect={meta.aspect ?? "card"}>
+      <img src={meta.src} alt={meta.alt} loading="lazy" decoding="async" />
+    </span>
+  );
 }
 
-function Art({ type }: { type: DocType }) {
-  switch (type) {
-    case "aadhaar":
-      return <IdCard band="#e58a3a">
-        {[0, 1, 2, 3, 4].flatMap((row) => [0, 1, 2, 3, 4].map((col) => ((row * 3 + col * 5) % 4 !== 0 ? <rect key={`${row}-${col}`} x={61 + col * 3.2} y={39 + row * 3} width={2.4} height={2.4} fill="#2d2a26" opacity={0.75} /> : null)))}
-      </IdCard>;
-    case "pan":
-      return <IdCard band="#4d7fd6"><rect x={64} y={40} width={14} height={9} rx={2} fill="#d7e3fa" /></IdCard>;
-    case "driving":
-      return <IdCard band="#3f9a78"><circle cx={70} cy={44} r={5} fill="none" stroke="#9bd0bb" strokeWidth={2} /><circle cx={70} cy={44} r={1.4} fill="#9bd0bb" /></IdCard>;
-    case "id":
-      return <IdCard band="#8466cc"><path d="M63 46l5-5 5 5z" fill="#d9cdf3" /></IdCard>;
-    case "passport":
-      return <>
-        <rect x={20} y={2} width={48} height={54} rx={5} fill="#27456b" />
-        <rect x={20} y={2} width={5} height={54} rx={2.5} fill="#1d3552" />
-        <circle cx={46} cy={24} r={11} fill="none" stroke="#d9b45c" strokeWidth={1.8} />
-        <path d="M46 16v16M38 24h16M40.3 18.3l11.4 11.4M51.7 18.3L40.3 29.7" stroke="#d9b45c" strokeWidth={1.2} />
-        <rect x={34} y={42} width={24} height={3.4} rx={1.7} fill="#d9b45c" />
-      </>;
-    case "selfie":
-      return <>
-        <rect x={27} y={2} width={34} height={54} rx={8} fill="#fff" stroke={LINE} strokeWidth={1.5} />
-        <circle cx={44} cy={25} r={8.5} fill={SKIN} stroke={SHADE} strokeWidth={1} />
-        <path d="M30 52C30 40 58 40 58 52Z" fill={SKIN} stroke={SHADE} strokeWidth={1} />
-        {[[33, 11, 1, 1], [55, 11, -1, 1], [33, 41, 1, -1], [55, 41, -1, -1]].map(([x, y, sx, sy], i) => (
-          <path key={i} d={`M${x} ${y! + sy! * 5}V${y}H${x! + sx! * 5}`} fill="none" stroke="#c84420" strokeWidth={1.8} strokeLinecap="round" />
-        ))}
-      </>;
-    case "address":
-      return <>
-        <rect x={21} y={2} width={46} height={54} rx={5} fill="#fff" stroke={LINE} strokeWidth={1.5} />
-        <path d="M44 9l9 7.5H35z" fill="#4d7fd6" />
-        <rect x={37} y={16} width={14} height={9} fill="#9db9ea" />
-        <rect x={42} y={19} width={4} height={6} fill="#fff" />
-        <rect x={28} y={32} width={32} height={3.6} rx={1.8} fill={LINE} />
-        <rect x={28} y={39} width={24} height={3.6} rx={1.8} fill={LINE} />
-        <rect x={28} y={46} width={28} height={3.6} rx={1.8} fill={LINE} />
-      </>;
-    case "business":
-      return <>
-        <rect x={16} y={2} width={56} height={54} rx={5} fill="#fff" stroke={LINE} strokeWidth={1.5} />
-        <rect x={21} y={7} width={46} height={44} rx={3} fill="none" stroke="#e5c58b" strokeWidth={1.2} />
-        <rect x={30} y={13} width={28} height={4} rx={2} fill={LINE} />
-        <rect x={34} y={21} width={20} height={3.4} rx={1.7} fill={LINE} />
-        <circle cx={44} cy={38} r={7} fill="#c84420" />
-        <path d="M40.4 44l-1.8 8 5.4-3 5.4 3-1.8-8z" fill="#9f3015" />
-        <path d="M41 38l2.2 2.2L47.4 36" fill="none" stroke="#fff" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-      </>;
-    case "bank":
-      return <>
-        <path d="M44 4L72 18H16z" fill="#2f6f66" />
-        {[24, 34, 44, 54].map((x) => <rect key={x} x={x - 3} y={21} width={6} height={24} rx={1.5} fill="#bfd9d3" />)}
-        <rect x={13} y={46} width={62} height={7} rx={2.5} fill="#2f6f66" />
-      </>;
-    case "funds":
-      return <>
-        <rect x={9} y={14} width={62} height={34} rx={5} fill="#cfe6d6" stroke="#9fc8ac" strokeWidth={1.2} transform="rotate(-6 40 31)" />
-        <rect x={16} y={10} width={62} height={34} rx={5} fill="#e4f2e8" stroke="#9fc8ac" strokeWidth={1.5} />
-        <circle cx={47} cy={27} r={9} fill="#fff" stroke="#9fc8ac" strokeWidth={1.4} />
-        <path d="M47 21.5v11M50 23.5c-1-1.2-5.5-1.5-5.5 1.2 0 3 6 1.6 6 4.3 0 2.6-4.9 2.4-6.2.9" fill="none" stroke="#4f9a68" strokeWidth={1.5} strokeLinecap="round" />
-        <circle cx={22} cy={27} r={2.6} fill="#9fc8ac" />
-        <circle cx={72} cy={27} r={2.6} fill="#9fc8ac" />
-      </>;
-    default:
-      return <>
-        <path d="M22 2h30l14 14v36a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z" fill="#fff" stroke={LINE} strokeWidth={1.5} />
-        <path d="M52 2v10a4 4 0 0 0 4 4h10" fill="#f3eee4" stroke={LINE} strokeWidth={1.5} />
-        <rect x={26} y={24} width={32} height={3.6} rx={1.8} fill={LINE} />
-        <rect x={26} y={32} width={26} height={3.6} rx={1.8} fill={LINE} />
-        <rect x={26} y={40} width={30} height={3.6} rx={1.8} fill={LINE} />
-      </>;
-  }
-}
+/** Visual grid of specimen document cards with click-to-enlarge preview so users can confirm what they need. */
+export function DocumentSpecimenGallery({ rows }: { rows: readonly KycDocumentRow[] }) {
+  const items = kycSpecimenSummary(rows).filter((item) => Boolean(DOC_SPECIMENS[item.type]));
+  const [preview, setPreview] = useState<DocType | null>(null);
 
-export function DocumentArt({ type, height = 46 }: { type: DocType; height?: number }) {
-  return <svg viewBox="0 0 88 58" width={(height * 88) / 58} height={height} aria-hidden="true" focusable="false" style={{ display: "block", flex: "none" }}><Art type={type} /></svg>;
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreview(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview]);
+
+  if (!items.length) return null;
+  const activeMeta = preview ? DOC_SPECIMENS[preview] : null;
+
+  return (
+    <div className={styles.docGalleryWrap}>
+      <div className={styles.docGalleryHead}>
+        <span>Sample documents to have ready</span>
+        <small>Tap any card to preview</small>
+      </div>
+      <div className={styles.docGallery} role="list" aria-label="Sample KYC documents">
+        {items.map((item) => {
+          const meta = DOC_SPECIMENS[item.type]!;
+          return (
+            <button
+              key={item.type}
+              type="button"
+              role="listitem"
+              className={styles.docCard}
+              onClick={() => setPreview(item.type)}
+              aria-label={`Preview sample ${item.label}`}
+            >
+              <span className={styles.docCardMedia} data-aspect={meta.aspect ?? "card"}>
+                <img src={meta.src} alt={meta.alt} loading="lazy" decoding="async" />
+                <span className={styles.docCardZoom} aria-hidden="true"><Expand size={11} /></span>
+              </span>
+              <span className={styles.docCardCaption}>
+                <strong>{item.label}</strong>
+                <em data-need={item.need}>{item.need === "required" ? "Required" : "If asked"}</em>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {preview && activeMeta ? (
+        <div
+          className={styles.docLightbox}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Sample ${DOC_LABEL[preview]}`}
+          onClick={() => setPreview(null)}
+        >
+          <div className={styles.docLightboxCard} onClick={(event) => event.stopPropagation()}>
+            <header className={styles.docLightboxHead}>
+              <div>
+                <strong>{DOC_LABEL[preview]}</strong>
+                <small>Illustrative specimen only · dummy placeholder data</small>
+              </div>
+              <button type="button" onClick={() => setPreview(null)} aria-label="Close sample preview">
+                <X size={16} />
+              </button>
+            </header>
+            <div className={styles.docLightboxImg} data-aspect={activeMeta.aspect ?? "card"}>
+              <img src={activeMeta.src} alt={activeMeta.alt} />
+            </div>
+            <p className={styles.docLightboxHint}>{activeMeta.hint}</p>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }

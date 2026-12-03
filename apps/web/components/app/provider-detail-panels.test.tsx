@@ -39,6 +39,30 @@ describe("the KYC tab", () => {
     expect(shown).toContain("No published KYC details yet");
     expect(shown).toContain("Which documents they need");
   });
+
+  it("renders visual specimen cards for Aadhaar, PAN, GST and selfies", () => {
+    const markup = renderToStaticMarkup(
+      <KycGuide
+        assessment={{
+          ...base,
+          kyc: kyc({
+            documents: [
+              "Aadhaar card verified via DigiLocker.",
+              "Mandatory PAN card.",
+              "GST registration certificate (if registered).",
+              "Live selfie in the app.",
+            ],
+          }),
+        }}
+        provider="CoinDCX"
+      />,
+    );
+    expect(markup).toContain("Sample documents to have ready");
+    expect(markup).toContain("/images/kyc-docs/aadhaar.webp");
+    expect(markup).toContain("/images/kyc-docs/pan.webp");
+    expect(markup).toContain("/images/kyc-docs/gst.webp");
+    expect(markup).toContain("/images/kyc-docs/selfie.webp");
+  });
 });
 
 describe("the fees and delivery tabs", () => {

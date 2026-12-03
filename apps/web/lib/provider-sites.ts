@@ -422,6 +422,18 @@ const SITES: Record<string, string> = {
   bkash: "https://www.bkash.com",
   gcash: "https://www.gcash.com",
   easypaisa: "https://easypaisa.com.pk",
+  xerof: "https://xerof.com",
+  ledgerpe: "https://settle.ledgerpe.com",
+  disburz: "https://disburz.money",
+  coindcx: "https://coindcx.com",
+  wazirx: "https://wazirx.com",
+  giottus: "https://www.giottus.com",
+  flitpay: "https://www.flitpay.com",
+  zebpay: "https://zebpay.com",
+  suncrypto: "https://suncrypto.in",
+  mudrex: "https://mudrex.com",
+  koinbx: "https://koinbx.com",
+  coinswitch: "https://coinswitch.co",
 };
 
 /** The provider's own site for a price row slug (market-feed rows carry a "market:" prefix). */

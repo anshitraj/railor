@@ -128,6 +128,10 @@ const OWN_DOMAINS: Record<string, string[]> = {
   "orange-money": ["orangemoney.fr"], "mpesa-global": ["safaricom.co.ke"],
   bkash: ["bkash.com"], gcash: ["gcash.com"], easypaisa: ["easypaisa.com.pk"],
   zoltmoney: ["zoltmoney.com"], transfez: ["transfez.com"], "aussie-forex": ["aussieforex.com.au"], "pouch-ph": ["pouch.ph"],
+  xerof: ["xerof.com"], ledgerpe: ["ledgerpe.com"], disburz: ["disburz.money"],
+  coindcx: ["coindcx.com"], wazirx: ["wazirx.com"], giottus: ["giottus.com"],
+  flitpay: ["flitpay.com"], zebpay: ["zebpay.com"], suncrypto: ["suncrypto.in"],
+  mudrex: ["mudrex.com"], koinbx: ["koinbx.com"], coinswitch: ["coinswitch.co"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);
@@ -225,6 +229,23 @@ describe("kycFor", () => {
     expect(kycFor("cedar-money", { profile: "business", country: "US", direction: "send" })?.approvalTime?.label).toBe("2–7 business days");
     expect(kycFor("currency-solutions", { profile: "personal", country: "GB", direction: "send" })?.approvalTime?.label).toContain("Immediate");
     expect(kycFor("tether", { profile: "business", country: "GB", direction: "send" })?.documentsNote).toContain("150 USDt");
+  });
+
+  it("covers active stablecoin INR routes and Indian crypto exchanges with verified first-party KYC", () => {
+    const inPersonal = { profile: "personal", country: "IN", direction: "receive" } as const;
+    const inFreelancer = { profile: "freelancer", country: "IN", direction: "receive" } as const;
+    const inBusiness = { profile: "business", country: "IN", direction: "receive" } as const;
+
+    for (const slug of ["coindcx", "wazirx", "giottus", "flitpay", "zebpay", "suncrypto", "mudrex", "koinbx", "coinswitch", "ledgerpe", "disburz"]) {
+      const kyc = kycFor(slug, inPersonal);
+      expect(kyc, slug).not.toBeNull();
+      expect(kyc!.documents.join(" "), `${slug} PAN`).toMatch(/PAN/i);
+      expect(kyc!.documents.join(" "), `${slug} Aadhaar`).toMatch(/Aadhaar/i);
+    }
+    expect(kycFor("xerof", inPersonal)?.documents.join(" ")).toMatch(/passport|ID/i);
+    expect(kycFor("xerof", inBusiness)?.documents.join(" ")).toMatch(/incorporation|UBO/i);
+    expect(kycFor("xflow", inFreelancer)?.documents.join(" ")).toMatch(/PAN/);
+    expect(kycFor("xflow", inPersonal)).toBeNull();
   });
 
   it("returns nothing for providers Railor has no published facts for, and for the wrong profile", () => {

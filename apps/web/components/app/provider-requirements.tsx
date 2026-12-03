@@ -1,6 +1,8 @@
 import { ArrowUpRight, Banknote, ClipboardList, Clock3, FileBadge, FileText, Gauge, Globe2, IdCard, Info, Landmark, Percent, ReceiptText, Target, Timer, TriangleAlert } from "lucide-react";
 import type { PriceRow } from "@railor/core";
+import { kycDocumentRows } from "../../lib/kyc-documents";
 import { isPlaceholder, type ProviderFacts } from "../../lib/provider-facts";
+import { DocumentSpecimenGallery } from "./kyc-document-art";
 import styles from "./price-check.module.css";
 
 const summaries = {
@@ -45,6 +47,7 @@ export function ProviderRequirements({ assessment, feeTax, receipt, delivery, pr
   const feeDetails = facts?.fees && isPlaceholder(assessment?.fees) ? facts.fees.lines : assessment?.fees ? [assessment.fees] : facts?.fees?.lines;
   const limitDetails = facts?.limits && isPlaceholder(assessment?.limits) ? facts.limits.lines : assessment?.limits ? [assessment.limits] : facts?.limits?.lines;
   const kyc = assessment?.kyc;
+  const kycDocRows = kycDocumentRows(kyc?.documents?.length ? kyc.documents : (assessment?.verification ?? []).filter(Boolean), kyc?.documentsNote);
   const topics = [
     { label: "KYC documents", icon: IdCard, tone: "green", details: assessment?.verification, emphasis: true, list: true, scope: kyc ? `${kyc.appliesTo === "sender" ? "Your sender’s check. " : ""}${kyc.scope}${kyc.match === "other_country" ? " Written for another country, so yours may differ." : ""}` : undefined, source: kyc ? { url: kyc.documentsUrl } : undefined },
     { label: "Invoice and payment documents", icon: FileText, tone: "neutral", details: assessment?.documents },
@@ -81,6 +84,7 @@ export function ProviderRequirements({ assessment, feeTax, receipt, delivery, pr
               {label}
             </dt>
             {scope && <dd className={styles.kycScope}>{scope}</dd>}
+            {label === "KYC documents" && kycDocRows.length > 0 && <dd><DocumentSpecimenGallery rows={kycDocRows} /></dd>}
             {list
               ? <dd><ul className={styles.kycList}>{details?.filter(Boolean).map((detail, index) => <li key={index}>{detail}</li>)}</ul></dd>
               : details?.filter(Boolean).map((detail, index) => <dd key={index}>{detail}</dd>)}

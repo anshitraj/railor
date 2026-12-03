@@ -2143,6 +2143,65 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["Tiered limits scale after Philippine KYC ID verification."],
     delivery: { label: "Instant to minutes", detail: "PHP credits via GCash, Maya and InstaPay settle in minutes; US ACH bank payouts take 1–2 business days." },
   }),
+  xerof: entry("XEROF · Swiss Stablecoin Payouts", "https://xerof.com/payouts/india", {
+    fees: ["Entry-tier brokerage fee 1.00% up to USD 250k/month (0.85% up to USD 1M; 0.65% up to USD 2M), plus 0.25% for third-party beneficiaries. Tier-1 digital asset liquidity at cost; INR local corridor leg quoted per payment."],
+    limits: ["India trade payments up to INR 1,500,000 per invoice; non-trade C2C payouts up to INR 500,000,000. Funded with USDT or USDC on Ethereum (ERC-20) only."],
+    delivery: { label: "Local INR bank rail", detail: "Pays INR directly to an Indian bank account once ERC-20 funding clears and trade/purpose checks complete." },
+  }),
+  ledgerpe: entry("SETTLE by LedgerPe · Wallet-to-INR", "https://settle.ledgerpe.com/", {
+    fees: ["Public calculator models a 0.50% illustrative fee; final rate and charges are confirmed in the live 30-second wallet quote. Wallet network gas is separate."],
+    tax: ["Indian VDA 1% TDS and 30% + cess gain tax apply separately from the quote."],
+    delivery: { label: "Minutes (IMPS/UPI)", detail: "Settles INR to a linked Indian bank account via IMPS or UPI after wallet confirmation." },
+  }),
+  disburz: entry("Disburz · TRC20 USDT to INR", "https://disburz.money/usdt-to-inr-calculator", {
+    fees: ["Published calculator deducts 3 USDT on TRC20 and a ₹50 fixed INR payout fee (excludes sending wallet gas)."],
+    limits: ["Live calculator lists a 13.95 USDT minimum (₹1,001 min payout) and up to 100,000 USDT on TRC20."],
+    tax: ["Displayed payout is before applicable Indian 1% TDS and 30% + cess VDA income tax."],
+    delivery: { label: "Minutes (IMPS) – few hours", detail: "Disburz estimates IMPS within minutes or NEFT within a few hours via Trans Ramp after on-chain confirmation." },
+  }),
+  coindcx: entry("CoinDCX · India Spot Exchange", "https://coindcx.com/fees", {
+    fees: ["Regular 1 INR spot taker fee 0.50% (< ₹2 lakh 30-day volume; drops to 0.42% / 0.17% at higher volume) plus 18% GST on fees; ₹0 INR bank withdrawal."],
+    limits: ["Minimum INR withdrawal ₹100."],
+    tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
+    delivery: { label: "Within 6 hours (< ₹5L)", detail: "Standard INR withdrawals under ₹5 lakh settle to a linked Indian bank account within 6 hours." },
+  }),
+  wazirx: entry("WazirX · India Spot Exchange", "https://wazirx.com/blog/revised-fee-structure-december-2025/", {
+    fees: ["Pay Per Trade INR spot fee 0.40% (< ₹5 lakh 30-day volume) plus 18% GST, or WazirX ZERO (₹99/month + GST) for 0% spot fee; ₹10 standard INR withdrawal (banner notes current waiver)."],
+    limits: ["INR withdrawal ₹500 to ₹2,00,000 per request."],
+    tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
+    delivery: { label: "Instant (IMPS) to 72 hours", detail: "IMPS bank withdrawals can clear instantly; standard bank transfers take up to 72 hours." },
+  }),
+  giottus: entry("Giottus · India Spot Exchange", "https://www.giottus.com/docs/fees.html", {
+    fees: ["0.40% spot fee under ₹5 lakh 30-day volume plus 18% GST; ₹0 INR bank withdrawal."],
+    limits: ["INR withdrawal ₹500 to ₹50,00,000."],
+    tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
+  }),
+  flitpay: entry("Flitpay · India Spot Exchange", "https://www.flitpay.com/fees", {
+    fees: ["0.50% spot fee under ₹1 lakh (GST included); INR withdrawal ₹10 standard or ₹20 instant."],
+    limits: ["Standard INR withdrawal ₹100 to ₹5,00,000; instant up to ₹50,000."],
+    tax: ["18% GST included in published trading fee; 1% VDA TDS withheld on sales."],
+  }),
+  zebpay: entry("ZebPay · India Spot Exchange", "https://zebpay.com/in/features/pricing", {
+    fees: ["0.45% spot fee plus 18% GST; ₹15 INR bank withdrawal."],
+    limits: ["INR withdrawal ₹100 to ₹70,00,000."],
+    tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
+  }),
+  suncrypto: entry("SunCrypto · India Spot Exchange", "https://suncrypto.in/fee-structure", {
+    fees: ["0.40% INR pair trading fee plus 18% GST; ₹10 INR withdrawal fee."],
+    tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
+  }),
+  mudrex: entry("Mudrex · India Exchange", "https://mudrex.com/fee", {
+    fees: ["1.00% fee on USDT sales plus 18% GST; ₹0 INR bank withdrawal."],
+    tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
+  }),
+  koinbx: entry("KoinBX · India Spot Exchange", "https://koinbx.com/fees", {
+    fees: ["Published spot fee 0.47% on USDT pairs; confirm INR withdrawal fee and GST treatment in the KoinBX app."],
+    tax: ["1% VDA TDS applies on INR crypto sales."],
+  }),
+  coinswitch: entry("CoinSwitch PRO · India Exchange", "https://coinswitch.co/", {
+    fees: ["Spot order-book taker fee varies by tier on CoinSwitch PRO; confirm exact trading, GST and INR withdrawal fees in-app."],
+    tax: ["1% VDA TDS applies on INR crypto sales."],
+  }),
 };
 
 /** Published delivery windows for existing providers (each sourced from the provider's own site). */
