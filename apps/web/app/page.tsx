@@ -6,7 +6,6 @@ import { MarketingFooter } from "../components/marketing/footer";
 import { HomeHero } from "../components/marketing/home/hero";
 import { ProviderMarquee } from "../components/marketing/home/provider-marquee";
 import { HowItWorks } from "../components/marketing/home/how-it-works";
-import { ProvidersSection } from "../components/marketing/home/providers";
 import { RouteMapSection } from "../components/marketing/home/route-map";
 import { AudiencesSection, DevelopersSection, FaqSection, FinalCta } from "../components/marketing/home/sections";
 import { WhyRailor } from "../components/marketing/home/why-railor";
@@ -27,12 +26,15 @@ import { detectRequestCountry } from "../lib/ip-country";
 import { loadPricePage } from "../lib/pricing";
 import { getSession } from "../lib/auth";
 import { JsonLd } from "../components/seo/json-ld";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMetadata } from "../lib/seo";
+import { PRODUCT_TERMS, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMetadata } from "../lib/seo";
 import { organizationJsonLd, webApplicationJsonLd, websiteJsonLd } from "../lib/seo-schema";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = pageMetadata({ title: `${SITE_NAME} | ${SITE_TAGLINE}`, absoluteTitle: true, description: SITE_DESCRIPTION, path: "/" });
+export const metadata = {
+  ...pageMetadata({ title: `${SITE_NAME} | ${SITE_TAGLINE}`, absoluteTitle: true, description: SITE_DESCRIPTION, path: "/" }),
+  keywords: PRODUCT_TERMS,
+};
 
 const PROFILES = new Set(["personal", "freelancer", "business"]);
 
@@ -85,7 +87,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <HowItWorks />
         <WhyRailor signedIn={Boolean(session)} />
         <MathsSection benchmarks={remittanceCostBenchmarks()} />
-        <ProvidersSection trackedCount={trackedProviders} />
         <RouteMapSection />
         <CompanyRulesSection />
         <AudiencesSection />
