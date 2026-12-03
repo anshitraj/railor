@@ -1,0 +1,46 @@
+# Builds the web app for Cloudflare on Linux and checks that its main pages answer.
+# It deploys nothing and holds no secrets: the database is a throwaway one inside the job.
+name: Cloudflare build check
+on:
+  push:
+    branches: [claude/cloudflare]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: railor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/railor
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: npx opennextjs-cloudflare build
+        working-directory: apps/web
+      - run: npx wrangler deploy --dry-run --outdir .wrangler/dry
+        working-directory: apps/web
+      - name: Request the main pages
+        working-directory: apps/web
+        run: |
+          printf 'DATABASE_URL=%s\nAPP_ORIGIN=http://localhost:8787\nNEXT_PUBLIC_APP_URL=http://localhost:8787\n' "$DATABASE_URL" > .dev.vars
+          timeout 600 node scripts/cf-smoke.mjs

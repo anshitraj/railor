@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "claude/cloudflare": false } },
   "crons": [
     { "path": "/api/internal/usage-rollup", "schedule": "0 3 * * *" },
     { "path": "/api/internal/source-monitor", "schedule": "0 4 * * *" },
