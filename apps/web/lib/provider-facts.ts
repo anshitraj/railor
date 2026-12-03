@@ -377,6 +377,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "lulu-exchange": entry("LuLu Exchange · UAE money transfer", "https://luluexchange.com/services/money-transfer/", {
     fees: ["2025 UAE Rate Board lists 19.50 AED and 26.50 AED (including 5% VAT) across India INR bank-transfer brackets; promotional zero-fee offers periodically apply."],
+    limits: ["Online transfers: up to 150,000 AED per transaction and up to 500,000 AED per month depending on KYC tier."],
     tax: ["Published 19.50 AED and 26.50 AED India bank-transfer brackets include 5% UAE VAT."],
   }),
   botim: entry("Botim Money · International transfers", "https://botim.me/international-transfer/", {
@@ -403,6 +404,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "stc-bank": entry("STC Bank · International transfers", "https://stcbank.com.sa", {
     fees: ["Western Union schedule (excl. 15% VAT): Pakistan free at 375 SAR+ (else 15 SAR); 15 SAR to IN, BD, PH, EG, NP, LK, ID, VN; 20 SAR to GCC/TR/CN/KE/ET/MA; 25 SAR rest of world + FX margin."],
+    limits: ["International wallet transfers: up to 20,000 SAR per month on standard verified accounts."],
     tax: ["15% Saudi VAT applies on the base remittance transfer fee."],
   }),
   "ooredoo-money": entry("Ooredoo Money Qatar", "https://www.ooredoo.qa", {
@@ -436,6 +438,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "priyo-pay": entry("Priyo Pay · Fee schedule", "https://pay.priyo.com", {
     fees: ["0 USD/month; free incoming US ACH; 15 USD incoming domestic wire; 1.00% (min 0.99 USD) currency conversion to BDT/other currencies."],
+    limits: ["USD-to-BDT withdrawals: up to 1,000 USD per transaction and 3,000 USD per day."],
     tax: ["Priyo Pay notes Bangladesh freelancers withdrawing service earnings are not eligible for the 2.5% Wage Earner Remittance cash incentive."],
   }),
   cenoa: entry("Cenoa · Pricing", "https://www.cenoa.com", {
@@ -443,6 +446,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   uption: entry("UPTION · Fees", "https://www.uption.com.tr", {
     fees: ["Free account opening and European SEPA IBAN; 1 EUR SEPA transfer, 1 GBP UK transfer; 19.90 TRY/month inactivity fee only after 6 inactive months with positive balance."],
+    limits: ["Verified accounts: up to 35,000 EUR per day and 350,000 EUR per month."],
   }),
   ruul: entry("Ruul · Pricing", "https://ruul.io", {
     fees: ["0 USD setup/monthly; 5.00% flat invoicing/payout commission (negotiable to 4.25%–4.50% around 25,000 USD/mo); optional +1.50% USDC payout or +3.50% Early Pay."],
@@ -525,6 +529,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   bcremit: entry("BCRemit", "https://www.bcremit.com", {
     fees: ["First transfer typically free; standard bank/e-wallet fee around 2.99 GBP/USD and cash pickup around 3.99 GBP/USD, plus offered PHP exchange rate."],
+    limits: ["No fixed GBP sending maximum; Enhanced Due Diligence (source-of-funds proof) applies on cumulative transfers above ~9,000 USD equivalent."],
   }),
   // --- APAC ---
   currenxie: entry("Currenxie · Pricing", "https://www.currenxie.com/en/pricing", {
@@ -549,6 +554,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   aspire: entry("Aspire · Pricing", "https://aspireapp.com", {
     fees: ["Basic 0 SGD/month (FX from ~0.46%); Premium 15 SGD/month includes 0% FX on the first 13,000 SGD/month and 5 free international transfers/month."],
+    limits: ["Local FAST/GIRO/ACH/SEPA transfers follow account & rail limits (Singapore FAST up to 200,000 SGD per transaction); custom multi-approver daily limits configurable per user."],
   }),
   "coins-ph": entry("Coins.ph · Fees", "https://coins.ph", {
     fees: ["Coins Pro trading fees 0.05%–0.15% (periodic 0% USDT/USDC–PHP promos); PESONet bank payouts 0 PHP (personal) / 5 PHP (business); InstaPay 5–10 PHP."],
@@ -559,12 +565,15 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   topremit: entry("Topremit", "https://topremit.com", {
     fees: ["Bank Indonesia licensed flat-fee transfers starting around 75,000 IDR on common international corridors, plus live rate shown upfront."],
+    limits: ["Up to 250,000,000 IDR per recipient bank transfer and 500,000,000–1,000,000,000 IDR per month by verification tier."],
   }),
   "sunway-money": entry("Sunway Money", "https://sunwaymoney.com", {
     fees: ["Flat 8 MYR standard remittance fee across 60+ countries (promotional 1 MYR fees on qualifying JPY/THB bands), plus live exchange rate."],
+    limits: ["Personal accounts: up to 50,000 MYR per day; business accounts up to 5,000,000 MYR per day."],
   }),
   pandaremit: entry("PandaRemit", "https://www.pandaremit.com", {
     fees: ["Corridor flat fees (e.g. ~5.99 AUD from Australia, ~9.99 SGD from Singapore; first transfer often fee-free) plus exchange rate shown upfront."],
+    limits: ["Per-transfer limits: US 100 USD minimum up to 2,999 USD maximum; Europe 10 EUR minimum up to 3,000 EUR / 3,000 GBP; Australia 100 AUD to 4,999 AUD; Canada 100 CAD to 2,990 CAD; Singapore 100 SGD to 6,000 SGD (higher via Large Transfers with income proof)."],
   }),
   sentbe: entry("SentBe", "https://www.sentbe.com", {
     fees: ["Base South Korea outbound transfer fee around 5,000 KRW plus corridor FX spread shown before sending."],
@@ -572,9 +581,11 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   wirebarley: entry("WireBarley", "https://www.wirebarley.com", {
     fees: ["Corridor- and method-dependent flat fees (US Business 0 USD at 5,000 USD+ / 4.99 USD below 5,000 USD; KR SWIFT 15,000 KRW below 5M KRW) plus offered FX rate."],
+    limits: ["Per-transfer limits: Australia 100 AUD minimum up to 500,000 AUD maximum; South Korea 100,000 KRW to 1,000,000,000 KRW; Hong Kong 1,000 HKD to 1,000,000 HKD; Canada up to 15,000 CAD/day and 30,000 CAD/month."],
   }),
   deemoney: entry("DeeMoney Thailand", "https://www.deemoney.com", {
     fees: ["Personal outbound flat fee 125 THB + 7% VAT (133.75 THB; up to 150 THB on select routes); DeeBusiness 449 THB + 7% VAT."],
+    limits: ["Personal outbound transfers: 1,000 THB minimum up to 500,000 THB per transaction and 800,000 THB per day."],
     tax: ["7% Thailand VAT applies on DeeMoney’s transfer fee."],
   }),
   // --- Africa ---
@@ -925,6 +936,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   transfermate: entry("TransferMate · Global Payments", "https://www.transfermate.com", {
     fees: ["0 USD fee for registered businesses on transfers above 5,000; individuals typically pay 10 EUR (or equivalent) plus FX margin."],
+    limits: ["Standard minimum 1,000 EUR (or 1,000 USD / 1,000 GBP equivalent); no hard maximum transfer limit (compliance review on large wires)."],
     delivery: { label: "1–5 business days", detail: "TransferMate says local inbound clearing takes 24–48 hours followed by same-day to 1–2 business days payout (3–5 business days for APMs)." },
   }),
   "equals-money": entry("Equals Money · Business Accounts", "https://equalsmoney.com", {
@@ -944,6 +956,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   dahabshiil: entry("Dahabshiil · Money Transfers", "https://www.dahabshiil.com", {
     fees: ["Corridor-, amount- and payout-method-dependent fee shown upfront before confirming (introductory zero-fee promos frequently available)."],
+    limits: ["Online daily sending limits typically run up to 950–7,500 USD equivalent depending on origin country and verification tier."],
     delivery: { label: "Immediate (cash) to 3 business days", detail: "Dahabshiil says over-the-counter cash pickups are usually immediate while mobile-wallet and bank payouts take up to 3 business days." },
   }),
   pangea: entry("Pangea Money Transfer", "https://pangeamoneytransfer.com", {
@@ -1009,6 +1022,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "smart-currency-exchange": entry("Smart Currency Exchange", "https://www.smartcurrencyexchange.com", {
     fees: ["No upfront transfer fees on standard or online portal transactions (revenue via transparent FX margin)."],
+    limits: ["Online portal transfers typically from 1,000 GBP minimum; phone-dealt FX transfers have no upper maximum cap."],
     delivery: { label: "Same day to 2 working days", detail: "Smart Currency Exchange says most transfers arrive in 1–2 working days, with same-day settlement often available before cut-offs." },
   }),
   "regency-fx": entry("Regency FX · Currency Transfers", "https://www.regencyfx.com", {
@@ -1050,6 +1064,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   urpay: entry("urpay · Saudi International Transfers", "https://urpay.com.sa", {
     fees: ["Standard international transfer fee around 8 SAR (+ 15% VAT) with frequent zero-fee corridor promos; urpay Premium offers fee cashback."],
+    limits: ["International wallet transfers: up to 20,000 SAR per month."],
     tax: ["15% Saudi VAT applies on transfer fees."],
   }),
   tiqmo: entry("Tiqmo · GCC International Transfers", "https://tiqmo.com", {
@@ -1139,6 +1154,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   rextie: entry("Rextie · Peru USD↔PEN Exchange", "https://www.rextie.com", {
     fees: ["0 USD fixed service commission (revenue via real-time USD/PEN FX spread; interbank fees may apply outside same-bank transfers)."],
+    limits: ["Minimum 1 USD (direct partner banks: BCP, Interbank, Pichincha, BanBif) or 20 USD (interbank); no Rextie upper maximum limit (bounded by your bank’s daily cap)."],
     delivery: { label: "10–15 minutes (same bank) to 24h", detail: "Rextie says direct same-bank USD↔PEN exchanges complete in 10–15 minutes and interbank transfers in up to 24 business hours." },
   }),
   moneymatch: entry("MoneyMatch · Malaysia FX", "https://moneymatch.co", {
@@ -1153,6 +1169,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   transfez: entry("Transfez · Indonesia Remittances", "https://transfez.com", {
     fees: ["Transparent fixed transfer fees per corridor displayed upfront in the Transfez app calculator across 70+ countries."],
+    limits: ["Verified personal accounts support up to 100,000,000 IDR+ per transaction depending on corridor."],
     delivery: { label: "Same day (D+0) to 2 business days", detail: "Transfez says transfers funded before 4:00 PM GMT+7 often arrive same banking day (D+0) or within 1–2 business days." },
   }),
   wallex: entry("Wallex · APAC Business FX", "https://www.wallex.asia", {
@@ -1185,6 +1202,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   moin: entry("MOIN · Korea Remittances", "https://www.themoin.com", {
     fees: ["Upfront low transfer fees bypassing SWIFT cable/intermediary fees, live FX refreshed every 10 minutes, plus student discounts."],
+    limits: ["South Korea small-sum overseas remittance caps: 5,000 USD maximum per transfer and 50,000 USD/year (foreign residents) or 100,000 USD/year (Korean nationals)."],
     delivery: { label: "Real-time to 1 business day", detail: "MOIN says major corridors (JP, EU, UK, SG) average ~30 minutes during banking hours and 1 business day overall." },
   }),
   "sbi-remit": entry("SBI Remit · Japan Remittances", "https://www.remit.co.jp", {
@@ -1529,11 +1547,13 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   enjaz: entry("Enjaz · Bank Albilad Remittance", "https://www.bankalbilad.com/en/personal/enjaz/", {
     fees: ["SAR 15 + 15% VAT standard Enjaz Easy online transfer fee plus SAR exchange-rate spread."],
+    limits: ["Digital channels: up to 20,000 SAR per day and 100,000 SAR per month by KYC tier (kiosks up to 11,000 SAR/transfer)."],
     tax: ["15% Saudi VAT applies to the remittance transfer fee."],
     delivery: { label: "Minutes to 1 business day", detail: "Direct bank deposits and Western Union cash pickup from Saudi Arabia typically arrive within minutes to 1 business day." },
   }),
   "al-fardan-exchange": entry("Al Fardan Exchange · AlfaPay", "https://alfardanexchange.com/", {
     fees: ["AED 15 + 5% VAT standard AlfaPay app transfer fee in the UAE (QAR 15 in Qatar) plus exchange-rate spread."],
+    limits: ["Online transfers: up to 100,000 AED per transaction (Aani instant rail 5,000–50,000 AED/day)."],
     tax: ["5% UAE VAT applies to the transfer service fee."],
     delivery: { label: "Minutes to 1–2 business days", detail: "Instant corridors credit within minutes; standard international bank deposits settle in 1–2 business days." },
   }),

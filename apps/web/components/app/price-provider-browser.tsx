@@ -16,7 +16,7 @@ import { ComplianceBadge, ComplianceNotice } from "./compliance-badge";
 import { CostBreakdown } from "../price/cost-breakdown";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
-import { DeliveryAndPaperwork, FeesAndLimits, KycGuide } from "./provider-detail-panels";
+import { DeliveryAndPaperwork, FeesAndLimits, hasDeliveryContent, hasKycContent, KycGuide } from "./provider-detail-panels";
 import { providerFacts } from "../../lib/provider-facts";
 import { PriceLoadingMark } from "../price/price-loading-mark";
 import { priceSourceTime } from "../../lib/connection-navigation";
@@ -713,6 +713,7 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer }: 
 function SelectedProvider({ row, offer, best, reference, from, to, amount, checked, webEvidence, connection, action, bookmark }: { row: PriceRow | null; offer?: Offer; best: PriceRow | null; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode }) {
   const [tab, setTab] = useState<DetailTab>("Overview");
   const liveAlerts = useProviderAlerts();
+  const reduce = useReducedMotion();
   if (!row) return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider"><div className={styles.empty}><FileSearch size={24} /><strong>Select a provider to explore its price</strong><p>Fees, eligibility and source evidence will appear here.</p></div></aside>;
 
   const assessment = row.profileAssessment;
@@ -723,10 +724,16 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
     ? "Included in the published provider fee."
     : row.taxIncluded === false
       ? "Added to the base fee and included in the displayed estimate."
-      : row.taxIncluded === null ? "Not stated in the sources checked." : "No verified tax treatment for this payment method.");
+      : undefined);
   const receipt = payment?.receipt?.detail ?? row.receipt ?? (facts?.paperwork ? facts.paperwork.lines.join(" ") : undefined);
   const delivery = row.basis === "exact" && row.delivery !== payment?.delivery?.label ? row.delivery : payment?.delivery?.detail ?? row.delivery ?? facts?.delivery?.detail;
   const deliveryLabel = row.delivery ?? payment?.delivery?.label ?? facts?.delivery?.label;
+  const visibleTabs = DETAIL_TABS.filter((label) => {
+    if (label === "KYC") return hasKycContent(assessment);
+    if (label === "Delivery & paperwork") return hasDeliveryContent(row, assessment, delivery, receipt, from, to);
+    return true;
+  });
+  const activeTab: DetailTab = visibleTabs.includes(tab) ? tab : "Overview";
   const cost = benchmarkCost(row, amount, reference?.rate, to);
   const difference = benchmarkPayoutDifference(row.recipientAmount, amount, reference?.rate, to);
   const sendFee = feeLevel(row.feeAmount, row.feeCurrency, from, amount);
@@ -809,10 +816,42 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
       {row.publicComparison && <p className={styles.detailIntro}>Public price observed for {row.publicComparison.sourceCountry ?? "an unspecified sender country"} → {row.publicComparison.destinationCountry ?? to}. Funding method and first-transfer offers may change your price.</p>}
       {connection}
       <div className={styles.detailTabs} role="tablist" aria-label="Selected provider information" onKeyDown={tabKeys}>
-        {DETAIL_TABS.map((label) => <button key={label} type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`provider-tab-${DETAIL_TABS.indexOf(label)}`} aria-controls="provider-detail-content" aria-selected={tab === label} onClick={() => setTab(label)}>{label}</button>)}
+        {visibleTabs.map((label) => {
+          const selectedTab = activeTab === label;
+          return (
+            <button
+              key={label}
+              type="button"
+              role="tab"
+              tabIndex={selectedTab ? 0 : -1}
+              id={`provider-tab-${DETAIL_TABS.indexOf(label)}`}
+              aria-controls="provider-detail-content"
+              aria-selected={selectedTab}
+              onClick={() => setTab(label)}
+            >
+              <span>{label}</span>
+              {selectedTab && (
+                <motion.span
+                  layoutId="provider-detail-tab-indicator"
+                  className={styles.detailTabIndicator}
+                  transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 38 }}
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
-      <div key={tab} id="provider-detail-content" role="tabpanel" aria-labelledby={`provider-tab-${DETAIL_TABS.indexOf(tab)}`} className={styles.detailContent}>
-        {tab === "Overview" && (
+      <motion.div
+        key={`${row.providerSlug}-${activeTab}`}
+        id="provider-detail-content"
+        role="tabpanel"
+        aria-labelledby={`provider-tab-${DETAIL_TABS.indexOf(activeTab)}`}
+        className={styles.detailContent}
+        initial={reduce ? false : { opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduce ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {activeTab === "Overview" && (
           <>
             {difference.kind === "cost" && row.recipientAmount !== null && reference ? (
               <>
@@ -896,10 +935,10 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, check
             </div>
           </>
         )}
-        {tab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
-        {tab === "Fees & limits" && <FeesAndLimits row={row} assessment={assessment} feeTax={feeTax} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
-        {tab === "Delivery & paperwork" && <DeliveryAndPaperwork row={row} assessment={assessment} delivery={delivery} receipt={receipt} from={from} to={to} />}
-      </div>
+        {activeTab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
+        {activeTab === "Fees & limits" && <FeesAndLimits row={row} assessment={assessment} feeTax={feeTax} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
+        {activeTab === "Delivery & paperwork" && <DeliveryAndPaperwork row={row} assessment={assessment} delivery={delivery} receipt={receipt} from={from} to={to} />}
+      </motion.div>
     </aside>
   );
 }
