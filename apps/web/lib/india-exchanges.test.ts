@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXCHANGE_FEEDS, KNOWN_PROVIDER_SITES } from "@railor/core";
-import { INDIA_EXCHANGES, depositSupport, exchangeBySlug, exchangeCharges, exchangesFor, fillBids, vdaTax } from "./india-exchanges";
+import { INDIA_EXCHANGES, depositSupport, exchangeBySlug, exchangeCharges, exchangeKnownFeeBps, exchangePublishedFeeSummary, exchangesFor, fillBids, rankIndiaExchanges, vdaTax, type ExchangeQuote } from "./india-exchanges";
 
 const coindcx = exchangeBySlug("coindcx")!;
 const wazirx = exchangeBySlug("wazirx")!;
@@ -121,5 +121,46 @@ describe("Indian exchanges", () => {
     expect(depositSupport(exchangeBySlug("suncrypto")!, "USDT", "tron").status).toBe("yes");
     expect(depositSupport(exchangeBySlug("suncrypto")!, "USDT", "ethereum").status).toBe("yes");
     expect(depositSupport(exchangeBySlug("suncrypto")!, "USDT", "polygon").status).toBe("unknown");
+  });
+
+  it("exposes known trading fee bps and fee summaries for every exchange, including market-reference ones", () => {
+    for (const exchange of INDIA_EXCHANGES) {
+      const asset = exchange.assets?.[0] ?? "USDT";
+      expect(exchangeKnownFeeBps(exchange, asset), exchange.slug).toBeGreaterThan(0);
+      expect(exchangePublishedFeeSummary(exchange, asset), exchange.slug).toBeTruthy();
+    }
+    expect(exchangeKnownFeeBps(exchangeBySlug("koinbx")!, "USDT")).toBe(47);
+    expect(exchangeKnownFeeBps(exchangeBySlug("koinbx")!, "USDC")).toBe(25);
+    expect(exchangeKnownFeeBps(exchangeBySlug("coinswitch")!, "USDT")).toBe(10);
+  });
+
+  it("ranks Indian exchanges by after-tax total received, letting lower non-deductible fees beat slightly higher inBank", () => {
+    const makeQuote = (slug: ExchangeQuote["slug"], gross: number, supportStatus: "yes" | "unknown" = "yes"): ExchangeQuote => {
+      const exchange = exchangeBySlug(slug)!;
+      return {
+        slug,
+        name: exchange.name,
+        support: { status: supportStatus, note: "" },
+        status: "priced",
+        checkedAt: "2026-12-03T00:00:00Z",
+        fill: { filled: 1000, gross, averagePrice: gross / 1000, bestBid: gross / 1000, short: false },
+        breakdown: exchangeCharges(exchange, gross),
+        live: { bid: gross / 1000, ask: gross / 1000 + 0.5, observedAt: "2026-12-03T00:00:00Z", clock: "exchange", depth: "book", gapPct: 8, referenceRate: 93.44, source: { label: "test", url: "https://example.com" } },
+      };
+    };
+    // CoinDCX has higher gross & higher inBank (₹1,01,368.38 vs WazirX ₹1,01,330.90),
+    // but WazirX has lower non-deductible fees + GST, so WazirX yields MORE after 31.2% VDA tax (₹70,265.35 vs ₹70,256.30)!
+    const coindcxQuote = makeQuote("coindcx", 103_000, "yes");
+    const wazirxQuote = makeQuote("wazirx", 102_850, "yes");
+    const unconfirmedHigher = makeQuote("giottus", 104_000, "unknown");
+    expect(coindcxQuote.breakdown!.inBank).toBeGreaterThan(wazirxQuote.breakdown!.inBank);
+    expect(vdaTax(wazirxQuote.breakdown!, null).afterTax).toBeGreaterThan(vdaTax(coindcxQuote.breakdown!, null).afterTax);
+
+    const rankedZeroCost = rankIndiaExchanges([unconfirmedHigher, coindcxQuote, wazirxQuote], null);
+    expect(rankedZeroCost.map((q) => q.slug)).toEqual(["wazirx", "coindcx", "giottus"]);
+
+    // When acquisition cost exceeds gross (zero gain, zero VDA tax), fees + gross both count 1:1 so CoinDCX wins.
+    const rankedNoGain = rankIndiaExchanges([unconfirmedHigher, coindcxQuote, wazirxQuote], 110_000);
+    expect(rankedNoGain.map((q) => q.slug)).toEqual(["coindcx", "wazirx", "giottus"]);
   });
 });

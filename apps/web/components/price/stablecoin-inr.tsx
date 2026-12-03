@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Check, CircleHelp, Landmark, LockKeyhole, Minus, Receipt, TriangleAlert, X } from "lucide-react";
 import type { SettleInrReference } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
-import { EXCHANGES_CHECKED, TAX_TOOLS, depositSupport, exchangeBySlug, exchangesFor, vdaTax, type DepositSupport, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
+import { EXCHANGES_CHECKED, TAX_TOOLS, depositSupport, exchangeBySlug, exchangesFor, rankIndiaExchanges, vdaTax, type DepositSupport, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
 import { ALL_NETWORKS, NETWORKS, TOKENS, type ExchangeCashOutCurrency, type Network, type Stablecoin } from "../../lib/stablecoin-routes";
 import type { CashOutResponse, CashOutSide } from "../../lib/stablecoin-cash-out";
 import styles from "./stablecoin.module.css";
@@ -92,7 +92,9 @@ export function IndiaExchangePanel({ asset, network, amount, issued, locked, sig
   const cost = costText.trim() === "" ? null : Number(costText);
 
   if (!issued) return null;
-  const exchanges: Array<LockedExchange | ExchangeQuote> = data?.exchanges ?? exchangesFor(asset).map((exchange) => ({ slug: exchange.slug, name: exchange.name, support: depositSupport(exchange, asset, network), status: "priced" as const }));
+  const exchanges: Array<LockedExchange | ExchangeQuote> = data
+    ? (data.locked ? data.exchanges : rankIndiaExchanges(data.exchanges, cost))
+    : exchangesFor(asset).map((exchange) => ({ slug: exchange.slug, name: exchange.name, support: depositSupport(exchange, asset, network), status: "priced" as const }));
   const showLocked = locked || data?.locked === true;
 
   return (
@@ -168,7 +170,7 @@ export function ExchangeCard({ quote, asset, network, amount, cost, locked, load
     <article className={styles.route} data-kind={best ? "best" : undefined}>
       <header>
         <ProviderLogo slug={exchange.slug} name={exchange.name} size={34} />
-        <div><h3>{exchange.name}{best ? <span className={styles.bestTag}>Most in your bank</span> : null}</h3><p>Sell {asset} for INR, withdraw to your bank</p></div>
+        <div><h3>{exchange.name}{best ? <span className={styles.bestTag}>Most after tax</span> : null}</h3><p>Sell {asset} for INR, withdraw to your bank</p></div>
         {breakdown && !locked ? <span className={styles.price}>₹{full!.fill!.averagePrice.toFixed(2)} / {asset}</span> : null}
       </header>
       <SupportPill support={quote.support} asset={asset} network={network} name={exchange.name} />

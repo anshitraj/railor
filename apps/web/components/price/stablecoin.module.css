@@ -59,6 +59,15 @@
 .calculator { grid-column: 1; grid-row: 1; }
 .selectionSummary { padding: 14px 15px; color: var(--color-muted); font-size: 12px; line-height: 1.7; }
 .selectionSummary strong { color: var(--color-ink); font-weight: 600; }
+.taxBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 12px 10px; padding: 9px 12px; border: 1px solid var(--color-line); border-radius: 14px; background: color-mix(in srgb, var(--color-lavender) 42%, var(--color-surface)); }
+.taxBarNote { color: var(--color-ink-soft); font-size: 11.5px; line-height: 1.45; }
+.taxBarNote strong { color: var(--color-ink); font-weight: 650; }
+.taxCostInput { display: inline-flex; align-items: center; gap: 7px; color: var(--color-muted); font-size: 11.5px; font-weight: 600; }
+.taxCostInput input { width: 126px; height: 30px; padding: 0 9px; border: 1px solid var(--color-line-strong); border-radius: 9px; background: var(--color-surface); color: var(--color-ink); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.taxCostInput input:focus { border-color: var(--color-orange); box-shadow: 0 0 0 2px rgb(233 86 42 / .14); }
+.afterTaxLine { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 4px; margin-top: 2px; padding: 2px 7px; border-radius: 7px; background: color-mix(in srgb, var(--color-lavender) 65%, var(--color-canvas)); color: var(--color-ink-soft); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.afterTaxLine strong { color: var(--color-ink); font-weight: 700; }
+.taxNoteLine { margin-top: 2px; color: var(--color-muted); font-size: 11px; line-height: 1.35; text-align: right; }
 .quoteRow { grid-template-columns: minmax(0, 1fr) auto; }
 .rowDescription { grid-column: 1 / -1; color: var(--color-muted); font-size: 11.5px; line-height: 1.6; padding-left: 37px; }
 .detailSelection { margin-bottom: 16px; color: var(--color-muted); font-size: 12px; line-height: 1.7; }

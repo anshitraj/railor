@@ -177,4 +177,17 @@ describe("stablecoin off-ramp routes", () => {
     expect(venueSupportsProfile("kraken", "business")).toBe(true);
     expect(venueSupportsProfile("upbit", "business")).toBe(false);
   });
+
+  it("populates fee metadata and delivery timing on every stablecoin route card", () => {
+    const samples = [
+      ...stablecoinRoutes("USDT", "ethereum", "INR", 1000),
+      ...stablecoinRoutes("USDT", "tron", "INR", 1000),
+      ...stablecoinRoutes("USDC", "solana", "INR", 1000),
+      ...stablecoinRoutes("USDC", "ethereum", "EURC", 1000),
+    ];
+    for (const route of samples) {
+      expect(route.feeBps !== undefined || Boolean(route.feeSummary), `${route.id} missing fee`).toBe(true);
+      expect(route.timing, `${route.id} missing timing`).toBeTruthy();
+    }
+  });
 });

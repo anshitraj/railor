@@ -52,6 +52,8 @@ export interface IndiaExchange {
   site: string;
   tradeUrl: (asset: Stablecoin) => string;
   feeRate: number | null;
+  /** Published/reported spot taker fee in bps when exact GST/withdrawal fee isn't confirmed (e.g. KoinBX, CoinSwitch). */
+  reportedFeeBps?: Partial<Record<Stablecoin, number>>;
   /** True when the published fee already includes the 18% GST (Flitpay). */
   gstIncluded?: boolean;
   feeLabel: string;
@@ -95,6 +97,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     withdrawalFee: 0,
     withdrawalMin: 100,
     withdrawalSource: "https://coindcx.com/fees",
+    payoutTiming: "Within 6 hours (< ₹5L)",
     networks: {
       USDT: { listed: COINDCX_CHAINS, unknown: ["tron"], source: COINDCX_NETWORKS_SOURCE, noNote: "Not in CoinDCX’s published network list", unknownNote: "CoinDCX doesn’t name Tron in its list. Check its deposit page first." },
       USDC: { listed: COINDCX_CHAINS, source: COINDCX_NETWORKS_SOURCE, noNote: "Not in CoinDCX’s published network list", unknownNote: "Check CoinDCX’s deposit page first." },
@@ -114,6 +117,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     withdrawalMax: 200_000,
     withdrawalNote: "₹10 per withdrawal in WazirX’s fee table; a banner on the same page says it’s currently waived.",
     withdrawalSource: "https://support.wazirx.com/hc/en-us/articles/360001690794-How-can-I-withdraw-INR-to-my-bank-account",
+    payoutTiming: "Instant (IMPS) to 72 hours",
     networks: {
       USDT: { listed: ["ethereum", "tron"], source: "https://wazirx.com/blog/month-in-review-april-2024/", noNote: "WazirX takes USDT only on Ethereum (ERC20) and Tron (TRC20)", unknownNote: "" },
       USDC: { listed: [], unknown: "all", source: "https://support.wazirx.com/hc/en-us/articles/360001653334-How-to-Deposit-Receive-Cryptocurrency-to-your-WazirX-account", noNote: "", unknownNote: "WazirX doesn’t publish its USDC networks. Check its deposit page first." },
@@ -232,7 +236,8 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     site: "https://koinbx.com",
     tradeUrl: () => "https://koinbx.com/markets",
     feeRate: null,
-    feeLabel: "Reported taker fees",
+    reportedFeeBps: { USDT: 47, USDC: 25 },
+    feeLabel: "0.47% (USDT) / 0.25% (USDC) taker fee",
     feeNote: "The public asset API reported 0.47% for USDT and 0.25% for USDC on 19 Nov 2026. Confirm the fee for your trade and whether it includes GST.",
     feeSource: "https://api.koinbx.com/asset",
     withdrawalFee: null,
@@ -252,6 +257,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     tradeUrl: () => "https://coinswitch.co/pro/usdt-inr/csx",
     assets: ["USDT"],
     feeRate: null,
+    reportedFeeBps: { USDT: 10 },
     feeLabel: "0.10% published standard taker fee",
     feeNote: "CoinSwitch publishes a 0.10% standard spot taker fee. Check applicable fees and tax in the trade preview.",
     feeSource: "https://coinswitch.co/switch/crypto/crypto-coinswitch-pro-review/",
@@ -259,6 +265,7 @@ export const INDIA_EXCHANGES: IndiaExchange[] = [
     withdrawalMin: 100,
     withdrawalNote: "CoinSwitch lists INR bank withdrawals from ₹100 up to ₹5,00,000 per day. Check your account for the current fee and limits.",
     withdrawalSource: "https://coinswitch.co/switch/crypto/crypto-to-cash-withdrawals/",
+    payoutTiming: "Hours to few business days",
     reviewedAt: "2026-11-20",
     networks: {
       USDT: { listed: [], unknown: "all", source: "https://coinswitch.co/pro/crypto-deposit", noNote: "", unknownNote: "CoinSwitch PRO verifies ownership of the sending wallet. Check whether your approved account accepts USDT on this network" },
@@ -390,6 +397,44 @@ export function isBankPayoutEstimate(quote: ExchangeQuote) {
   return quote.status === "priced" && quote.support.status === "yes" && !!quote.breakdown
     && Number.isFinite(quote.breakdown.inBank) && quote.breakdown.inBank > 0
     && quote.live?.depth === "book" && !quote.fill?.short && !quote.belowMinimum && !quote.aboveMaximum;
+}
+
+/** Known trading fee in basis points for an exchange (even when live price is unavailable or withdrawal fee is unconfirmed). */
+export function exchangeKnownFeeBps(exchange: IndiaExchange, asset: Stablecoin): number | null {
+  if (exchange.feeRate !== null) return Math.round(exchange.feeRate * 10_000);
+  const reported = exchange.reportedFeeBps?.[asset];
+  return reported !== undefined ? reported : null;
+}
+
+/** Short fee summary chip text for an exchange whose live breakdown isn't priced. */
+export function exchangePublishedFeeSummary(exchange: IndiaExchange, asset: Stablecoin): string {
+  const bps = exchangeKnownFeeBps(exchange, asset);
+  const pct = bps !== null ? `${(bps / 100).toFixed(2)}%${exchange.feeRate !== null && !exchange.gstIncluded ? " + GST" : ""}` : exchange.feeLabel;
+  if (exchange.withdrawalFee === null) return `${pct} · withdrawal TBD`;
+  return exchange.withdrawalFee > 0 ? `${pct} + ₹${exchange.withdrawalFee} out` : `${pct} · ₹0 out`;
+}
+
+/**
+ * Ranks Indian exchanges by estimated after-tax take-home proceeds (30% + 4% cess VDA tax
+ * under Section 115BBH, crediting 1% TDS), keeping confirmed full-depth bank-payout estimates
+ * ahead of thin-book/unsupported-network/unconfirmed rows.
+ */
+export function rankIndiaExchanges(quotes: readonly ExchangeQuote[], cost: number | null): ExchangeQuote[] {
+  const tier = (q: ExchangeQuote) => {
+    if (isBankPayoutEstimate(q)) return 0;
+    if (q.status === "priced" && q.breakdown) return 1;
+    if (q.status === "market_reference") return 2;
+    if (q.status === "last_trade") return 3;
+    return 4;
+  };
+  const afterTaxOf = (q: ExchangeQuote) => (q.status === "priced" && q.breakdown ? vdaTax(q.breakdown, cost).afterTax : Number.NEGATIVE_INFINITY);
+  return [...quotes].sort((a, b) =>
+    tier(a) - tier(b)
+    || afterTaxOf(b) - afterTaxOf(a)
+    || (b.breakdown?.inBank ?? 0) - (a.breakdown?.inBank ?? 0)
+    || (b.fill?.gross ?? 0) - (a.fill?.gross ?? 0)
+    || a.name.localeCompare(b.name),
+  );
 }
 
 /** Crypto tax help Railor links to. Railor has no tie to any of them. */
