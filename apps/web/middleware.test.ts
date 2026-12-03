@@ -30,6 +30,14 @@ describe("production canonical origin", () => {
   });
 });
 
+describe("trailing slash", () => {
+  it("redirects once to the clean address, keeping the query, and never to another host", () => {
+    const location = (url: string) => middleware(new NextRequest(url)).headers.get("location");
+    expect(location("https://www.railor.xyz/pricing/?a=1")).toBe("https://www.railor.xyz/pricing?a=1");
+    expect(location("https://www.railor.xyz//evil.example/")).toBe("https://www.railor.xyz/evil.example");
+  });
+});
+
 describe("cookie API origin check", () => {
   it("accepts a same-origin browser call even when APP_ORIGIN is missing or malformed", () => {
     vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("APP_ORIGIN", "");

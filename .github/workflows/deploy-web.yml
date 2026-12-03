@@ -1,0 +1,71 @@
+name: Deploy web to Cloud Run
+# Runs after CI passes on main. Does nothing until deploy/web/setup.ps1 has created the
+# repository variables. No Google key file is stored: GitHub proves its identity per run
+# (Workload Identity Federation). Database migrations stay manual (production-migrate.yml).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      vars.GCP_WIF_PROVIDER != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT }}
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push the image
+        run: |
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT/railor/web:$SHA"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -f deploy/web/Dockerfile -t "$IMAGE" \
+            --build-arg NEXT_PUBLIC_APP_URL="${{ vars.NEXT_PUBLIC_APP_URL }}" \
+            --build-arg NEXT_PUBLIC_POSTHOG_KEY="${{ vars.NEXT_PUBLIC_POSTHOG_KEY }}" \
+            --build-arg NEXT_PUBLIC_POSTHOG_UI_HOST="${{ vars.NEXT_PUBLIC_POSTHOG_UI_HOST }}" \
+            --build-arg NEXT_PUBLIC_SENTRY_DSN="${{ vars.NEXT_PUBLIC_SENTRY_DSN }}" \
+            --build-arg POSTHOG_REGION="${{ vars.POSTHOG_REGION }}" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Release (settings and secrets stay as they are on the service)
+        run: |
+          previous=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+            --format='value(status.traffic[0].revisionName)')
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+          gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --image "$IMAGE" --quiet
+          # A rollback pins traffic to one revision, so point it at the new one again.
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" --to-latest --quiet
+      - name: Check the live site, and go back if it fails
+        if: vars.SMOKE_URL != ''
+        run: |
+          for path in / /app/prices /pricing /login; do
+            if ! curl --fail --silent --show-error --location --max-time 30 --retry 3 -o /dev/null \
+              -A "Mozilla/5.0 (Railor deploy check)" "${{ vars.SMOKE_URL }}$path"; then
+              echo "::error::$path failed after release; returning traffic to $PREVIOUS"
+              gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" \
+                --to-revisions "$PREVIOUS=100" --quiet
+              exit 1
+            fi
+          done

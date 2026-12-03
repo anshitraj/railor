@@ -14,6 +14,7 @@
  * BILLING_ALLOW_TEST_MODE=enabled, so test keys can't hand out real plans.
  */
 import type { BillingPlan } from "@railor/database";
+import { isProductionDeployment } from "../deploy-env";
 
 export type PayMethod = "card" | "usdc";
 export const PAY_METHODS: readonly PayMethod[] = ["card", "usdc"];
@@ -37,7 +38,7 @@ const read = (name: string) => process.env[name]?.trim() || null;
 const productId = (name: string) => { const value = read(name); return value && /^[A-Za-z0-9_-]{3,80}$/.test(value) ? value : null; };
 
 export function testModeAllowed(): boolean {
-  return process.env.VERCEL_ENV !== "production" || read("BILLING_ALLOW_TEST_MODE")?.toLowerCase() === "enabled";
+  return !isProductionDeployment() || read("BILLING_ALLOW_TEST_MODE")?.toLowerCase() === "enabled";
 }
 
 export function dodoConfig(): DodoConfig | null {

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { buildAuthorizeUrl, isOAuthConfigured, isOAuthProvider } from "../../../../../lib/oauth";
-import { appOrigin, safeReturnPath } from "../../../../../lib/security";
+import { appOrigin, safeReturnPath, requestOrigin } from "../../../../../lib/security";
 import { consumeLimit, requestIdentity } from "../../../../../lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -18,12 +18,13 @@ const STATE_MINUTES = 10;
 export async function GET(request: Request, context: { params: Promise<{ provider: string }> }) {
   const { provider } = await context.params;
   const url = new URL(request.url);
+  const here = requestOrigin(request);
 
   if (!isOAuthProvider(provider)) {
-    return NextResponse.redirect(new URL("/login?error=oauth_unsupported", url));
+    return NextResponse.redirect(new URL("/login?error=oauth_unsupported", here));
   }
   if (!isOAuthConfigured(provider)) {
-    return NextResponse.redirect(new URL("/login?error=oauth_not_configured", url));
+    return NextResponse.redirect(new URL("/login?error=oauth_not_configured", here));
   }
 
   if (!await consumeLimit("oauth-login", requestIdentity(request), 20, 900_000)) {

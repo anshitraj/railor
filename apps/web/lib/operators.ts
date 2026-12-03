@@ -17,10 +17,10 @@ const fingerprint = (email: string) => createHash("sha256").update(email.trim().
 
 /**
  * The database's operator flag counts only on a throwaway embedded database (browser tests,
- * offline development): never on Vercel, never against a real Postgres.
+ * offline development): never on Vercel or Cloud Run, never against a real Postgres.
  */
 export function isOperatorAccount(user: { email: string; isAdmin: boolean }, allowed: readonly string[] = OPERATOR_FINGERPRINTS): boolean {
   if (allowed.includes(fingerprint(user.email))) return true;
-  const throwaway = !process.env.DATABASE_URL?.trim() && !process.env.VERCEL;
+  const throwaway = !process.env.DATABASE_URL?.trim() && !process.env.VERCEL && !process.env.K_SERVICE;
   return throwaway && user.isAdmin;
 }

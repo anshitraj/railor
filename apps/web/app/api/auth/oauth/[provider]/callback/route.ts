@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { findOrCreateUserByEmail, getSession, startSession } from "../../../../../../lib/auth";
 import { createOrganizationForUser } from "../../../../../../lib/org";
 import { completeOAuthExchange, isOAuthProvider } from "../../../../../../lib/oauth";
-import { appOrigin, safeReturnPath, signInDestination } from "../../../../../../lib/security";
+import { appOrigin, safeReturnPath, signInDestination, requestOrigin } from "../../../../../../lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,9 +19,10 @@ const STATE_COOKIE = "railor_oauth";
 export async function GET(request: Request, context: { params: Promise<{ provider: string }> }) {
   const { provider } = await context.params;
   const url = new URL(request.url);
+  const here = requestOrigin(request);
 
   if (!isOAuthProvider(provider)) {
-    return NextResponse.redirect(new URL("/login?error=oauth_unsupported", url));
+    return NextResponse.redirect(new URL("/login?error=oauth_unsupported", here));
   }
 
   const stateCookie = (await cookies()).get(STATE_COOKIE)?.value;
@@ -37,17 +38,17 @@ export async function GET(request: Request, context: { params: Promise<{ provide
   const providerError = url.searchParams.get("error");
 
   if (providerError) {
-    return clearState(new URL("/login?error=oauth_denied", url));
+    return clearState(new URL("/login?error=oauth_denied", here));
   }
   if (!code || !state || !stateCookie) {
-    return clearState(new URL("/login?error=oauth_state", url));
+    return clearState(new URL("/login?error=oauth_state", here));
   }
 
   const [expectedProvider, expectedState, issuedAt, encodedReturnTo] = stateCookie.split("|");
   const age = Date.now() - Number(issuedAt);
   if (provider !== expectedProvider || !expectedState || !Number.isFinite(age) || age < 0 || age > 600_000 ||
       Buffer.byteLength(state) !== Buffer.byteLength(expectedState) || !timingSafeEqual(Buffer.from(state), Buffer.from(expectedState))) {
-    return clearState(new URL("/login?error=oauth_state", url));
+    return clearState(new URL("/login?error=oauth_state", here));
   }
   let returnTo = "/welcome";
   try { returnTo = safeReturnPath(encodedReturnTo ? decodeURIComponent(encodedReturnTo) : null); } catch { /* invalid destination falls back */ }
@@ -58,7 +59,7 @@ export async function GET(request: Request, context: { params: Promise<{ provide
   try {
     const profile = await completeOAuthExchange(provider, code, redirectUri);
     const user = await findOrCreateUserByEmail(profile.email, profile.name, profile.avatarUrl);
-    if (!user) return clearState(new URL("/login?error=oauth_failed", url));
+    if (!user) return clearState(new URL("/login?error=oauth_failed", here));
 
     await startSession(user.id);
 
@@ -70,6 +71,6 @@ export async function GET(request: Request, context: { params: Promise<{ provide
     return clearState(new URL(signInDestination(returnTo, Boolean(session?.organization?.onboardingCompletedAt)), appOrigin()));
   } catch (error) {
     console.error(JSON.stringify({ event: "oauth_failed", provider, errorType: error instanceof Error ? error.name : "UnknownError" }));
-    return clearState(new URL("/login?error=oauth_failed", url));
+    return clearState(new URL("/login?error=oauth_failed", here));
   }
 }

@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { InvoiceError } from "./freelancer";
 import { getSession } from "./auth";
+import { requestOrigin } from "./security";
 
 export async function freelancerSession(request: Request, write: boolean) {
-  if (write && request.headers.get("origin") && request.headers.get("origin") !== new URL(request.url).origin) throw new InvoiceError("Open this form from Railor.", 403);
+  if (write && request.headers.get("origin") && request.headers.get("origin") !== requestOrigin(request)) throw new InvoiceError("Open this form from Railor.", 403);
   const session = await getSession();
   if (!session?.organization) throw new InvoiceError("Sign in to a workspace first.", 401);
   if (write && !["owner", "admin", "member"].includes(session.role ?? "")) throw new InvoiceError("Your workspace role can view invoices but cannot change them.", 403);

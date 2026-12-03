@@ -1,0 +1,23 @@
+# Used by deploy/web/Dockerfile (build context = repository root).
+# Secrets and local state must never enter the image.
+**/.env
+**/.env.*
+!.env.example
+**/*.pem
+**/*service-account*.json
+**/gha-creds-*.json
+
+.git
+.claude
+.railor
+.vercel
+launch-film
+**/node_modules
+**/.next
+**/.open-next
+**/.wrangler
+**/storage
+**/.venv
+**/__pycache__
+**/*.log
+**/*.tsbuildinfo

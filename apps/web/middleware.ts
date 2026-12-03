@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { appOrigin } from "./lib/security";
+import { appOrigin, requestOrigin } from "./lib/security";
+import { canonicalRedirectEnabled } from "./lib/deploy-env";
 import { isPrivatePath } from "./lib/seo";
 import { isBlockedCrawler, isBrowserOnlyPath, isSameSiteBrowserRequest } from "./lib/bot-guard";
 import { edgeGeoCountry } from "./lib/ip-country-header";
@@ -36,8 +37,11 @@ export function middleware(request: NextRequest) {
   }
   // Trailing-slash redirects are off so the analytics proxy can use paths like /ingest/e/. Everything else keeps one URL per page.
   if (path.length > 1 && path.endsWith("/") && !path.startsWith("/ingest/") && request.method === "GET") {
-    const clean = request.nextUrl.clone();
-    clean.pathname = path.replace(/\/+$/, "") || "/";
+    // A plain URL: request.nextUrl remembers the trailing slash and would redirect to itself forever.
+    // Leading slashes collapse to one so the target can never read as another host.
+    const clean = new URL(requestOrigin(request));
+    clean.pathname = path.replace(/^\/+/, "/").replace(/\/+$/, "") || "/";
+    clean.search = request.nextUrl.search;
     return NextResponse.redirect(clean, 308);
   }
   const mutating = !["GET", "HEAD", "OPTIONS"].includes(request.method);
@@ -45,10 +49,10 @@ export function middleware(request: NextRequest) {
   const api = path.startsWith("/api/") || path.startsWith("/v1/") || path.startsWith("/.well-known/") || path === "/oauth/token" || path === "/oauth/register";
   // Canonicalize pages and auth before issuing host-bound cookies. API requests
   // stay on their original host: fetch drops bearer credentials across hosts.
-  if (process.env.VERCEL_ENV === "production" && (!api || path.startsWith("/api/auth/"))) {
+  if (canonicalRedirectEnabled() && (!api || path.startsWith("/api/auth/"))) {
     try {
       const canonical = new URL(appOrigin());
-      if (request.nextUrl.origin !== canonical.origin) {
+      if (requestOrigin(request) !== canonical.origin) {
         canonical.pathname = path; canonical.search = request.nextUrl.search;
         const response = NextResponse.redirect(canonical, 308);
         if (path.startsWith("/api/auth/")) response.headers.set("Cache-Control", "private, no-store");
