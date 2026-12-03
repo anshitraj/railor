@@ -24,7 +24,8 @@ describe("the KYC tab", () => {
     expect(shown).toContain("Business PAN");
     expect(shown).toContain("Submit your documents");
     expect(shown).toContain("including the selfie");
-    expect(shown).toContain("Railor never verifies anyone");
+    expect(shown).not.toContain("Railor never verifies anyone");
+    expect(shown).not.toContain("Good to know");
   });
 
   it("says the check belongs to the sender when it does, and never invents a turnaround", () => {

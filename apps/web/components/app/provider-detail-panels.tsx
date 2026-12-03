@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Banknote, CalendarClock, Clock3, CreditCard, FileBadge, FileText, Gauge, Globe2, IdCard, Info, Landmark, Percent, ReceiptText, ScanFace, ShieldCheck, Target, Timer, TriangleAlert, UserRoundCheck, Users, Wallet } from "lucide-react";
+import { Banknote, CalendarClock, Clock3, CreditCard, FileBadge, FileText, Gauge, Globe2, IdCard, Info, Landmark, Percent, ReceiptText, ScanFace, Target, Timer, TriangleAlert, UserRoundCheck, Users, Wallet } from "lucide-react";
 import type { PriceRow } from "@railor/core";
 import { DOC_LABEL, kycDocumentRows, type KycDocumentRow } from "../../lib/kyc-documents";
 import { benchmarkPayoutDifference } from "../../lib/price-cost";
@@ -65,7 +65,6 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
   const rows = kycDocumentRows(documents, kyc?.documentsNote);
   const sender = kyc?.appliesTo === "sender";
   const selfie = rows.some((row) => row.types.includes("selfie"));
-  const reviewed = kyc?.reviewedAt ?? assessment?.reviewedAt ?? null;
 
   if (!kyc && !documents.length) {
     return (
@@ -103,15 +102,12 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
       label: "How the check usually goes", icon: UserRoundCheck, tone: "orange",
       body: <ol className={styles.kycSteps}>{steps.map((step, index) => <li key={step.title}><span aria-hidden="true">{index + 1}</span><div><strong>{step.title}</strong><p>{step.text}</p></div></li>)}</ol>,
     },
-    {
-      label: sender ? "Whose check this is" : "Good to know", icon: sender ? Users : ShieldCheck, tone: "neutral",
-      details: [
-        sender ? `The person paying in verifies with ${provider}. You, as the recipient, usually only need your bank details.` : null,
-        kyc && kyc.match !== "country" ? (kyc.match === "other_country" ? "These rules are published for another country." : "These are the provider’s general rules, not specific to your country.") : null,
-        "Railor never verifies anyone or approves an account. The provider decides.",
-        reviewed ? `Railor last checked this against ${provider}’s pages on ${reviewed}.` : null,
-      ],
-    },
+    ...(sender ? [{
+      label: "Whose check this is",
+      icon: Users,
+      tone: "neutral" as const,
+      details: [`The person paying in verifies with ${provider}. You, as the recipient, usually only need your bank details.`],
+    }] : []),
   ];
 
   return (
