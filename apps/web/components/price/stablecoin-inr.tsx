@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, Check, CircleHelp, Landmark, LockKeyhole, Minus, Receipt, TriangleAlert, X } from "lucide-react";
+import { ArrowUpRight, Check, CircleHelp, Landmark, LockKeyhole, Minus, Network as NetworkIcon, Receipt, TriangleAlert, X } from "lucide-react";
 import type { SettleInrReference, StablecoinInrRouteEstimates } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
+import { CurrencyLogo } from "../marketing/currency-logo";
+import { NetworkLogo } from "../marketing/network-logo";
 import { EXCHANGES_CHECKED, TAX_TOOLS, depositSupport, exchangeBySlug, exchangesFor, rankIndiaExchanges, vdaTax, type DepositSupport, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
 import { ALL_NETWORKS, NETWORKS, TOKENS, type ExchangeCashOutCurrency, type Network, type Stablecoin } from "../../lib/stablecoin-routes";
 import type { CashOutResponse, CashOutSide } from "../../lib/stablecoin-cash-out";
@@ -291,37 +294,190 @@ export function ExchangeCard({ quote, asset, network, amount, cost, locked, load
   );
 }
 
-/** Which networks each exchange takes for the token, by its own published list. */
+const MODAL_EASE = [0.23, 1, 0.32, 1] as const;
+
+function ChainMark({ network, size = 20 }: { network: Network; size?: number }) {
+  if (network === "aptos") {
+    return <img src="/brand/networks/aptos.svg" width={size} height={size} alt="" aria-hidden className={styles.matrixChainImg} />;
+  }
+  const slug = network === "bnb" ? "bnb-chain" : network;
+  return <NetworkLogo slug={slug} size={size} />;
+}
+
+/** Button that opens a frosted-glass modal showing which networks each exchange takes for the token, with exchange & network logos. */
 export function NetworkSupportTable({ asset, network }: { asset: Stablecoin; network: Network }) {
+  const reduce = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const exchanges = exchangesFor(asset);
+  const supportedCount = exchanges.filter((ex) => depositSupport(ex, asset, network).status === "yes").length;
+
+  useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKey);
+    const frame = requestAnimationFrame(() => closeRef.current?.focus());
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKey);
+      cancelAnimationFrame(frame);
+    };
+  }, [open]);
+
   return (
-    <details className={styles.matrix}>
-      <summary>Which networks each exchange takes for {asset}</summary>
-      <div className={styles.matrixScroll}>
-        <table>
-          <thead><tr><th scope="col">Network</th>{exchangesFor(asset).map((exchange) => <th key={exchange.slug} scope="col">{exchange.name}</th>)}</tr></thead>
-          <tbody>
-            {ALL_NETWORKS.map((value) => {
-              const issued = Boolean(TOKENS[asset].addresses[value]);
-              return (
-                <tr key={value} data-current={value === network || undefined} data-unissued={!issued || undefined}>
-                  <th scope="row"><i style={{ background: NETWORKS[value].color }} aria-hidden />{NETWORKS[value].label}</th>
-                  {exchangesFor(asset).map((exchange) => {
-                    if (!issued) return <td key={exchange.slug} title={`${TOKENS[asset].issuer} doesn’t issue ${asset} here`}><Minus size={14} aria-label="Not issued" /></td>;
-                    const support = depositSupport(exchange, asset, value);
-                    return (
-                      <td key={exchange.slug} data-status={support.status} title={support.note}>
-                        {support.status === "yes" ? <Check size={15} aria-label="Takes it" /> : support.status === "no" ? <X size={15} aria-label="Doesn’t take it" /> : <CircleHelp size={15} aria-label="Not confirmed" />}
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <div className={styles.matrixBar}>
+      <div className={styles.matrixBarInfo}>
+        <span className={styles.matrixBarIcon} aria-hidden>
+          <CurrencyLogo symbol={asset} size={24} />
+        </span>
+        <div>
+          <strong>Which networks each exchange takes for {asset}</strong>
+          <p>
+            {supportedCount} of {exchanges.length} Indian exchanges list {NETWORKS[network].label} deposits for {asset}. Compare all networks before sending.
+          </p>
+        </div>
       </div>
-      <p className={styles.matrixKey}><span><Check size={12} />Listed by the exchange</span><span><X size={12} />Not taken: sending it there can lose the funds</span><span><CircleHelp size={12} />Not confirmed</span><span><Minus size={12} />{TOKENS[asset].issuer} doesn’t issue {asset} there</span></p>
-    </details>
+      <button
+        type="button"
+        className={`${styles.matrixTrigger} press`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
+        <NetworkIcon size={15} aria-hidden />
+        <span>Check {asset} networks</span>
+      </button>
+
+      {mounted ? createPortal(
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              key="network-matrix-layer"
+              className={styles.matrixLayer}
+              initial={reduce ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.14 } }}
+              transition={{ duration: 0.18 }}
+            >
+              <button
+                type="button"
+                className={styles.matrixBackdrop}
+                aria-label="Close network support table"
+                tabIndex={-1}
+                onClick={() => setOpen(false)}
+              />
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                className={styles.matrixDialog}
+                initial={reduce ? false : { opacity: 0, y: 14, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.12 } }}
+                transition={{ duration: 0.22, ease: MODAL_EASE }}
+              >
+                <header className={styles.matrixDialogHead}>
+                  <div className={styles.matrixDialogTitle}>
+                    <CurrencyLogo symbol={asset} size={30} />
+                    <div>
+                      <h3 id={titleId}>Which networks each exchange takes for {asset}</h3>
+                      <p>Checked against each exchange’s published deposit list ({CHECKED}). Highlighted row: <strong>{NETWORKS[network].label}</strong>.</p>
+                    </div>
+                  </div>
+                  <button
+                    ref={closeRef}
+                    type="button"
+                    className={styles.matrixClose}
+                    aria-label="Close"
+                    onClick={() => setOpen(false)}
+                  >
+                    <X size={17} aria-hidden />
+                  </button>
+                </header>
+
+                <div className={styles.matrixTableWrap}>
+                  <table className={styles.matrixTable}>
+                    <thead>
+                      <tr>
+                        <th scope="col" className={styles.matrixCorner}>Network</th>
+                        {exchanges.map((exchange) => (
+                          <th key={exchange.slug} scope="col">
+                            <div className={styles.matrixExHead}>
+                              <ProviderLogo slug={exchange.slug} name={exchange.name} size={28} />
+                              <span>{exchange.name}</span>
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ALL_NETWORKS.map((value) => {
+                        const issued = Boolean(TOKENS[asset].addresses[value]);
+                        const isCurrent = value === network;
+                        return (
+                          <tr key={value} data-current={isCurrent || undefined} data-unissued={!issued || undefined}>
+                            <th scope="row">
+                              <div className={styles.matrixNetCell}>
+                                <span className={styles.matrixChainWrap} aria-hidden>
+                                  <ChainMark network={value} size={20} />
+                                </span>
+                                <span>{NETWORKS[value].label}</span>
+                                {isCurrent ? <em className={styles.matrixSelectedPill}>Selected</em> : null}
+                              </div>
+                            </th>
+                            {exchanges.map((exchange) => {
+                              if (!issued) {
+                                return (
+                                  <td key={exchange.slug} title={`${TOKENS[asset].issuer} doesn’t issue ${asset} on ${NETWORKS[value].label}`}>
+                                    <span className={styles.matrixCellBadge} data-status="unissued">
+                                      <Minus size={14} aria-label="Not issued" />
+                                    </span>
+                                  </td>
+                                );
+                              }
+                              const support = depositSupport(exchange, asset, value);
+                              return (
+                                <td key={exchange.slug} title={support.note}>
+                                  <span className={styles.matrixCellBadge} data-status={support.status}>
+                                    {support.status === "yes" ? (
+                                      <Check size={14} aria-label="Takes it" />
+                                    ) : support.status === "no" ? (
+                                      <X size={14} aria-label="Doesn’t take it" />
+                                    ) : (
+                                      <CircleHelp size={14} aria-label="Not confirmed" />
+                                    )}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <footer className={styles.matrixLegend}>
+                  <span><i className={styles.matrixCellBadge} data-status="yes"><Check size={11} aria-hidden /></i>Listed by the exchange</span>
+                  <span><i className={styles.matrixCellBadge} data-status="no"><X size={11} aria-hidden /></i>Not taken — sending there can lose funds</span>
+                  <span><i className={styles.matrixCellBadge} data-status="unknown"><CircleHelp size={11} aria-hidden /></i>Not confirmed</span>
+                  <span><i className={styles.matrixCellBadge} data-status="unissued"><Minus size={11} aria-hidden /></i>{TOKENS[asset].issuer} doesn’t issue {asset} there</span>
+                </footer>
+              </motion.div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        document.body,
+      ) : null}
+    </div>
   );
 }
 

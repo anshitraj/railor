@@ -315,7 +315,8 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   };
 
   return (
-    <section className={comparisonStyles.comparisonLayout} aria-labelledby="stablecoin-title">
+    <div className={styles.pageStack}>
+      <section className={comparisonStyles.comparisonLayout} aria-labelledby="stablecoin-title">
       <div className={`price-surface p-3 sm:p-4 ${styles.swapCard} ${styles.calculator}`}>
         <div className={styles.head}>
           <h2 id="stablecoin-title" className={styles.cardTitle}><span className={priceStyles.liveDot} data-loading={pending || undefined} aria-hidden />Stablecoin routes</h2>
@@ -630,12 +631,13 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           {!selected.dex ? <StablecoinKyc slug={selected.slug} provider={selected.name} profile={profile} destination={destination} /> : null}
         </> : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
       </aside>
+      </section>
       <div className={comparisonStyles.moreContext}>
         {showInrExchanges ? <NetworkSupportTable asset={asset} network={network} /> : null}
         {showInrExchanges ? <TaxTools /> : null}
         <p className={styles.footnote}>Railor doesn’t hold crypto, sign transactions or run swaps. Links open the provider; you confirm everything there, in your own account or wallet.</p>
       </div>
-    </section>
+    </div>
   );
 }
 

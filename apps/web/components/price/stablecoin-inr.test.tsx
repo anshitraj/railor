@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { depositSupport, exchangeBySlug, exchangeCharges, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
-import { ExchangeCard } from "./stablecoin-inr";
+import { ExchangeCard, NetworkSupportTable } from "./stablecoin-inr";
 
 const live = (over: Partial<LiveBid> = {}): LiveBid => ({
   bid: 102.85, ask: 103.39, observedAt: "2026-11-18T13:58:05.000Z", clock: "exchange", depth: "book", gapPct: 10.07, referenceRate: 93.44,
@@ -88,5 +88,19 @@ describe("an exchange card in the stablecoin page", () => {
     expect(shown).toContain("Gross sale estimate ₹1,01,519.00");
     expect(shown).toContain("0.47% for USDT");
     expect(shown).not.toContain("In your bank");
+  });
+});
+
+describe("network support modal trigger", () => {
+  it("renders a dialog trigger button instead of an inline <details> table", () => {
+    const usdtMarkup = renderToStaticMarkup(<NetworkSupportTable asset="USDT" network="tron" />);
+    expect(usdtMarkup).toContain("Which networks each exchange takes for USDT");
+    expect(usdtMarkup).toContain("Check USDT networks");
+    expect(usdtMarkup).toContain('aria-haspopup="dialog"');
+    expect(usdtMarkup).not.toContain("<details");
+
+    const usdcMarkup = renderToStaticMarkup(<NetworkSupportTable asset="USDC" network="base" />);
+    expect(usdcMarkup).toContain("Which networks each exchange takes for USDC");
+    expect(usdcMarkup).toContain("Check USDC networks");
   });
 });
