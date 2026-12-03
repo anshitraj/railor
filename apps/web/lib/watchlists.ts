@@ -41,6 +41,9 @@ export const WatchlistUpdate = z
     message: "Provide at least one field to update.",
   });
 
+/** Postgres throws when a non-UUID is compared with a uuid column; such an id is simply not found. */
+const isUuid = (value: string) => z.string().uuid().safeParse(value).success;
+
 /** The change kinds a target type can meaningfully raise, mirrored from the UI defaults. */
 const DEFAULT_KINDS: Record<WatchTarget, string[]> = {
   provider: [...ChangeKind.options],
@@ -106,11 +109,9 @@ export async function resolveTarget(
       return { targetId: slug, label: provider.name };
     }
     case "corridor": {
-      const [corridor] = await db
-        .select()
-        .from(savedCorridors)
-        .where(eq(savedCorridors.id, rawTargetId))
-        .limit(1);
+      const [corridor] = isUuid(rawTargetId)
+        ? await db.select().from(savedCorridors).where(eq(savedCorridors.id, rawTargetId)).limit(1)
+        : [];
       if (!corridor || corridor.organizationId !== organizationId) {
         throw new ApiError(
           404,
@@ -202,7 +203,7 @@ export async function createWatchlist(
 /** Fetch a watchlist owned by the org — 404, never 403, across the boundary. */
 export async function getOwnedWatchlist(organizationId: string, id: string) {
   const db = await getDb();
-  const [row] = await db.select().from(watchlists).where(eq(watchlists.id, id)).limit(1);
+  const [row] = isUuid(id) ? await db.select().from(watchlists).where(eq(watchlists.id, id)).limit(1) : [];
   if (!row || row.organizationId !== organizationId) {
     throw new ApiError(404, "watchlist_not_found", "No watchlist with that id.");
   }

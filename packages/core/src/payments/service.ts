@@ -355,6 +355,7 @@ export async function listBeneficiaries(organizationId: string, options: { inclu
 }
 
 export async function archiveBeneficiary(organizationId: string, id: string) {
+  if (!z.string().uuid().safeParse(id).success) throw new PaymentError("not_found", "Beneficiary not found.", 404);
   const db = await getDb();
   const [row] = await db
     .update(beneficiaries)

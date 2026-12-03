@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
+import { z } from "zod";
 import { getDb, webhookDeliveries, webhookEndpoints } from "@railor/database";
 import { isPrivateAddress, resolvesPrivately } from "../net-guard.js";
 import { decryptJson, encryptJson } from "../secrets.js";
@@ -120,8 +121,15 @@ export async function setWebhookEndpointEnabled(organizationId: string, id: stri
 }
 
 export async function deleteWebhookEndpoint(organizationId: string, id: string) {
+  const notFound = () => new PaymentError("not_found", "Webhook endpoint not found.", 404);
+  // Postgres throws when a non-UUID is compared with a uuid column.
+  if (!z.string().uuid().safeParse(id).success) throw notFound();
   const db = await getDb();
-  await db.delete(webhookEndpoints).where(and(eq(webhookEndpoints.id, id), eq(webhookEndpoints.organizationId, organizationId)));
+  const [row] = await db
+    .delete(webhookEndpoints)
+    .where(and(eq(webhookEndpoints.id, id), eq(webhookEndpoints.organizationId, organizationId)))
+    .returning({ id: webhookEndpoints.id });
+  if (!row) throw notFound();
 }
 
 export async function listWebhookDeliveries(organizationId: string, limit = 30) {

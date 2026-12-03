@@ -19,7 +19,8 @@ const dataDir = mkdtempSync(join(tmpdir(), "railor-malformed-id-test-"));
 process.env.PGLITE_DATA_DIR = dataDir;
 process.env.DATABASE_URL = "";
 
-const { getDb, getDbHandle, ensureMigrated, organizations } = await import("@railor/database");
+const { getDb, getDbHandle, ensureMigrated, organizations, webhookEndpoints } = await import("@railor/database");
+const { deleteWebhookEndpoint, archiveBeneficiary } = await import("../payments/index.js");
 const {
   getPolicy,
   getPolicyVersion,
@@ -73,5 +74,27 @@ describe("malformed ids never reach the driver", () => {
 
   it.each(GARBAGE_IDS)("markRevalidationRequired(%j) resolves without throwing", async (id) => {
     await expect(markRevalidationRequired(organizationId, id)).resolves.toBeUndefined();
+  });
+});
+
+describe("deletes say not found for an id that cannot or does not exist", () => {
+  const IDS = [...GARBAGE_IDS, "00000000-0000-4000-8000-000000000000"]; // last one is well formed but unknown
+  const NOT_FOUND = { status: 404, code: "not_found" };
+
+  it.each(IDS)("deleteWebhookEndpoint(%j)", async (id) => {
+    await expect(deleteWebhookEndpoint(organizationId, id)).rejects.toMatchObject(NOT_FOUND);
+  });
+
+  it.each(IDS)("archiveBeneficiary(%j)", async (id) => {
+    await expect(archiveBeneficiary(organizationId, id)).rejects.toMatchObject(NOT_FOUND);
+  });
+
+  it("deletes a webhook endpoint once, and only for its own organization", async () => {
+    const db = await getDb();
+    const [other] = await db.insert(organizations).values({ name: "Another Org", slug: `malformed-id-${crypto.randomUUID()}` }).returning();
+    const [endpoint] = await db.insert(webhookEndpoints).values({ organizationId, url: "https://example.test/hook", mode: "test", events: ["payment.created"], encryptedSecret: "unused", secretHint: "whsec_…" }).returning();
+    await expect(deleteWebhookEndpoint(other!.id, endpoint!.id)).rejects.toMatchObject(NOT_FOUND);
+    await expect(deleteWebhookEndpoint(organizationId, endpoint!.id)).resolves.toBeUndefined();
+    await expect(deleteWebhookEndpoint(organizationId, endpoint!.id)).rejects.toMatchObject(NOT_FOUND);
   });
 });
