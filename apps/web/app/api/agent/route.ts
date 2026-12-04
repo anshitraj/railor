@@ -15,6 +15,7 @@ export const maxDuration = 300;
 const Body = z.object({
   question: z.string().trim().min(2, "Ask a question.").max(2_000, "Keep the question under 2,000 characters."),
   deep: z.boolean().optional(),
+  ultron: z.boolean().optional(),
   history: z.array(z.object({ question: z.string().max(2_000), answer: z.string().max(4_000) })).max(6).optional(),
 });
 
@@ -44,12 +45,15 @@ export async function POST(request: Request) {
     return json({ error: message ?? "Send a question." }, 400);
   }
 
-  if (!(await consumeLimit("agent", `org:${org.id}`, input.deep ? 20 : 60, 3_600_000))) {
+  const ultron = Boolean(input.ultron);
+  const deep = Boolean(input.deep || ultron);
+
+  if (!(await consumeLimit("agent", `org:${org.id}`, ultron ? 12 : deep ? 20 : 60, 3_600_000))) {
     return json({ error: "This workspace has asked a lot this hour. Try again in a little while." }, 429);
   }
 
   const requestId = randomUUID();
-  const charge = await chargeWalletUsage(org.id, "agent_message", { idempotencyKey: requestId, userId: session.user.id, units: input.deep ? 3 : 1 });
+  const charge = await chargeWalletUsage(org.id, "agent_message", { idempotencyKey: requestId, userId: session.user.id, units: ultron ? 5 : deep ? 3 : 1 });
   if (!charge.charged && charge.reason === "insufficient_balance") {
     return json({ error: "Your wallet balance is too low for this question. Add credit on the Wallet page." }, 402);
   }
@@ -69,7 +73,8 @@ export async function POST(request: Request) {
         await runAgent({
           question: input.question,
           history: input.history ?? [],
-          deep: input.deep ?? false,
+          deep,
+          ultron,
           organizationId: org.id,
           workspace: {
             name: org.name,

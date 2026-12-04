@@ -32,6 +32,8 @@ export interface AgentRequest {
   question: string;
   history: AgentTurn[];
   deep: boolean;
+  /** Maximum-power mode: higher thinking depth, wider parallel agent budgets, deeper synthesis. */
+  ultron?: boolean;
   organizationId: string | null;
   workspace: WorkspaceProfile | null;
   now?: Date;
@@ -169,7 +171,7 @@ const SUBMIT: FunctionDeclaration = {
   },
 };
 
-const WRITER_SYSTEM = `You write the final answer for Railor's research agent. ${RAILOR_PITCH}
+const WRITER_SYSTEM = `You write the final answer for Metabolic, Railor's research agent. ${RAILOR_PITCH}
 
 You receive the user's question, the plan, and findings from worker agents, each citing evidence ids (E1, E2, ...) with their source kind:
 railor = Railor's verified database (most trusted for prices and coverage), official = the provider's own site, market = public FX reference, news, web = other sites, community = Reddit/forum user reports (anecdotes).
@@ -252,18 +254,23 @@ const KINDS: WorkerKind[] = ["railor", "web", "community"];
 export const BUDGETS = {
   fast: { steps: 5, toolCalls: 10, workerMs: 70_000, totalMs: 240_000 },
   deep: { steps: 8, toolCalls: 18, workerMs: 90_000, totalMs: 285_000 },
+  ultron: { steps: 10, toolCalls: 26, workerMs: 115_000, totalMs: 292_000 },
 } as const;
-const budgetFor = (request: AgentRequest) => BUDGETS[request.deep ? "deep" : "fast"];
+const budgetFor = (request: AgentRequest) => BUDGETS[request.ultron ? "ultron" : request.deep ? "deep" : "fast"];
 
 /** What the writer sees: findings per worker, and the sources they cite. */
 const WRITER_LIMITS = { findingsPerWorker: 14, statementChars: 600, sources: 60 } as const;
+const ULTRON_WRITER_LIMITS = { findingsPerWorker: 20, statementChars: 750, sources: 90 } as const;
 
 async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model: string }> {
+  const ultronDirective = request.ultron
+    ? "\n\nULTRON OVERDRIVE MODE: This is a maximum-depth research run. Dispatch all three specialist agents (railor, web, community) in parallel whenever relevant so every fee, FX margin, regulatory rule, and real user report is cross-verified."
+    : "";
   const result = await generate("coordinator", {
-    system: PLANNER_SYSTEM,
+    system: `${PLANNER_SYSTEM}${ultronDirective}`,
     contents: [{ role: "user", parts: [{ text: `${context(request)}\n\nQuestion: ${request.question}` }] }],
     json: PLAN_SCHEMA,
-    thinking: request.deep ? "medium" : "low",
+    thinking: request.ultron ? "high" : request.deep ? "medium" : "low",
     signal: request.signal,
   });
   meter.add(result.model, result.usage);
@@ -279,8 +286,11 @@ async function runWorker(task: AgentTask, request: AgentRequest, ledger: Evidenc
   const budget = budgetFor(request);
   const deadline = Date.now() + budget.workerMs;
   const functions = [...declarationsFor(task.agent), SUBMIT];
-  const thinking: ThinkingLevel = request.deep ? "medium" : "low";
-  const contents: GeminiContent[] = [{ role: "user", parts: [{ text: `${context(request)}\n\nYour task: ${task.goal}\nYou can make about ${budget.toolCalls} tool calls in total, so choose them well.` }] }];
+  const thinking: ThinkingLevel = request.ultron ? "high" : request.deep ? "medium" : "low";
+  const ultronPrompt = request.ultron
+    ? "\nUltron overdrive is active: cross-check runner-up providers, hidden fees, FX markups, payout limits, and real-world edge cases before submitting."
+    : "";
+  const contents: GeminiContent[] = [{ role: "user", parts: [{ text: `${context(request)}\n\nYour task: ${task.goal}\nYou can make about ${budget.toolCalls} tool calls in total, so choose them well.${ultronPrompt}` }] }];
   let toolCalls = 0;
   emit({ type: "agent", task: task.id, state: "start" });
 
@@ -337,20 +347,21 @@ const CONFIDENCE_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
  * those findings cite. Everything else stays in the ledger, where the checker
  * still sees it. Exported for tests.
  */
-export function findingsBrief(reports: WorkerReport[], ledger: EvidenceLedger) {
+export function findingsBrief(reports: WorkerReport[], ledger: EvidenceLedger, options?: { ultron?: boolean }) {
+  const limits = options?.ultron ? ULTRON_WRITER_LIMITS : WRITER_LIMITS;
   const kept = reports.map((report) => ({
     report,
     findings: [...report.findings]
       .sort((a, b) => (CONFIDENCE_RANK[a.confidence ?? "medium"] ?? 1) - (CONFIDENCE_RANK[b.confidence ?? "medium"] ?? 1))
-      .slice(0, WRITER_LIMITS.findingsPerWorker),
+      .slice(0, limits.findingsPerWorker),
   }));
   const cited = new Set(kept.flatMap(({ findings }) => findings.flatMap((f) => f.evidence.map((id) => id.trim().toUpperCase()))));
   const sources = ledger.all()
     .filter((e) => cited.has(e.id))
-    .slice(0, WRITER_LIMITS.sources)
+    .slice(0, limits.sources)
     .map((e) => `${e.id} [${e.kind}] ${e.title.slice(0, 140)}${e.url ? ` <${e.url}>` : ""}${e.observedAt ? ` (${e.observedAt.slice(0, 10)})` : ""}`)
     .join("\n");
-  const clip = (text: string) => (text.length > WRITER_LIMITS.statementChars ? `${text.slice(0, WRITER_LIMITS.statementChars)}…` : text);
+  const clip = (text: string) => (text.length > limits.statementChars ? `${text.slice(0, limits.statementChars)}…` : text);
   const body = kept.map(({ report, findings }) => {
     const lines = findings.map((f) => `- ${clip(f.statement)} [${f.evidence.join(", ")}]${f.confidence ? ` (${f.confidence})` : ""}`).join("\n");
     return `### ${AGENT_LABEL[report.task.agent]} — ${report.task.goal}\n${clip(report.summary)}\n${lines || "- (no findings)"}${report.gaps.length ? `\nCould not establish: ${report.gaps.slice(0, 5).map(clip).join("; ")}` : ""}`;
@@ -410,7 +421,7 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
 
 /** A writer that misses its time, or returns something unreadable, gives way to the fast coordinator so the run still ends with an answer. */
 async function write(request: AgentRequest, planned: Plan, reports: WorkerReport[], ledger: EvidenceLedger, meter: Meter, emit: Emit, deadline: number) {
-  const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger)}`;
+  const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger, { ultron: request.ultron })}`;
   const attempt = async (role: "deep" | "coordinator", thinking: ThinkingLevel, timeoutMs: number) => {
     const result = await generate(role, {
       system: WRITER_SYSTEM,
@@ -426,12 +437,13 @@ async function write(request: AgentRequest, planned: Plan, reports: WorkerReport
     return { answer: checkAnswer(draft, ledger), model: result.model };
   };
   const remaining = () => deadline - Date.now();
+  const deepWrite = Boolean(request.deep || request.ultron);
   try {
-    // Deep answers think harder on the same fast-to-answer model; the extra depth is in the research. Room is left for the fallback.
-    return await attempt(request.deep ? "deep" : "coordinator", request.deep ? "high" : "medium", Math.min(150_000, remaining() - 45_000));
+    // Deep & Ultron answers think harder on the strongest reasoning chain; room is left for the fallback.
+    return await attempt(deepWrite ? "deep" : "coordinator", deepWrite ? "high" : "medium", Math.min(150_000, remaining() - 45_000));
   } catch (error) {
     if (request.signal?.aborted || remaining() < 15_000) throw error;
-    console.error(JSON.stringify({ event: "agent_writer_fallback", deep: request.deep, message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+    console.error(JSON.stringify({ event: "agent_writer_fallback", deep: deepWrite, ultron: Boolean(request.ultron), message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
     emit({ type: "status", text: "The first writer ran long; finishing with the fast writer" });
     return attempt("coordinator", "low", remaining() - 3_000);
   }
@@ -443,7 +455,7 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
   const ledger = new EvidenceLedger();
   const usage = () => emit({ type: "usage", costUsd: Math.round(meter.cost * 10_000) / 10_000, inputTokens: meter.input, outputTokens: meter.output, models: [...meter.models], seconds: Math.round((Date.now() - started) / 100) / 10 });
   try {
-    emit({ type: "status", text: "Planning the research" });
+    emit({ type: "status", text: request.ultron ? "Ultron overdrive — planning maximum-depth parallel research" : "Thinking and planning parallel research" });
     const planned = await plan(request, meter);
     emit({ type: "plan", understanding: planned.understanding, assumptions: planned.assumptions, tasks: planned.tasks, model: planned.model });
 

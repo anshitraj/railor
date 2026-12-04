@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { ArrowRight, Bot, BadgeCheck, ListChecks, Sparkles } from "lucide-react";
 import type { ComingSoonFeature } from "../../lib/coming-soon";
+import { AGENT_NAME } from "../../lib/agent/brand";
 import { RailorMark } from "../brand";
 import styles from "./coming-soon.module.css";
 
 const COPY: Record<ComingSoonFeature, { title: string; line: string; icon: typeof Bot; points: string[] }> = {
   ask: {
-    title: "Ask Switchman is coming soon",
+    title: `Ask ${AGENT_NAME} is coming soon`,
     line: "Research cross-border corridors with live Railor pricing and verified sources. We’re finishing internal testing before opening it.",
     icon: Sparkles,
     points: ["Live Railor payout math", "Verified provider & forum sources", "Direct links to compare rates"],

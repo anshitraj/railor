@@ -20,9 +20,21 @@ describe("findingsBrief", () => {
     expect(brief).not.toContain("<https://example.com/89>");
   });
 
-  it("deep runs fit inside the route's 300 s", () => {
+  it("deep and ultron runs scale up budgets while fitting inside the route's 300 s", () => {
     expect(BUDGETS.deep.totalMs).toBeLessThan(300_000);
+    expect(BUDGETS.ultron.totalMs).toBeLessThan(300_000);
     expect(BUDGETS.fast.totalMs).toBeLessThan(BUDGETS.deep.totalMs);
+    expect(BUDGETS.deep.toolCalls).toBeLessThan(BUDGETS.ultron.toolCalls);
+    expect(BUDGETS.deep.steps).toBeLessThan(BUDGETS.ultron.steps);
+  });
+
+  it("ultron findingsBrief passes deeper findings to the writer", () => {
+    const l = new EvidenceLedger();
+    for (let i = 0; i < 30; i += 1) l.add({ kind: "web", title: `Page ${i}`, url: `https://example.com/${i}`, observedAt: null, content: `fee ${i}` });
+    const findings = Array.from({ length: 25 }, (_, i) => ({ statement: `Finding ${i}`, evidence: [`E${i + 1}`], confidence: "high" }));
+    const report: WorkerReport = { task: { id: "T1", agent: "web", goal: "Find fees" }, summary: "Done", findings, gaps: [], failed: false };
+    const ultronBrief = findingsBrief([report], l, { ultron: true });
+    expect(ultronBrief.match(/^- Finding/gm)).toHaveLength(20);
   });
 });
 

@@ -3,7 +3,7 @@
  * its page, its place in the menu and every shortcut to it come back together.
  */
 export const COMING_SOON = {
-  /** "Ask Switchman" research agent (/app/ask). */
+  /** "Ask Metabolic" research agent (/app/ask). */
   ask: true,
   /** "Use AI to find route", the Railor agent. */
   agent: true,

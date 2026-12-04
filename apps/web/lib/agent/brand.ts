@@ -1,3 +1,5 @@
-/** The research agent's name, in one place so it can be renamed in one edit. */
-export const AGENT_NAME = "Switchman";
-export const AGENT_TAGLINE = "The research agent for money across borders. It checks Railor's verified prices, the providers' own pages and what people report on Reddit, then shows its sources.";
+/** The name and modes of Railor's research agent, used everywhere it appears in the app. */
+export const AGENT_NAME = "Metabolic";
+export const AGENT_TAGLINE = "Live corridor pricing, official docs, and real user reports — researched in parallel.";
+
+export type AgentMode = "standard" | "deep" | "ultron";

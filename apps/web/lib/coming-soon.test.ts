@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { comingSoonFeatureFor, isComingSoonPath, isFeatureClosed } from "./coming-soon";
 
 describe("unreleased feature gating for admin vs normal users", () => {
-  it("closes unreleased preview features (including Ask Switchman / agent) for normal users", () => {
+  it("closes unreleased preview features (including Ask Metabolic / agent) for normal users", () => {
     expect(isFeatureClosed("ask", false)).toBe(true);
     expect(isFeatureClosed("agent", false)).toBe(true);
     expect(isFeatureClosed("rules", false)).toBe(true);
