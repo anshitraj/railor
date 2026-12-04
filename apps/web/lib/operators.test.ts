@@ -7,9 +7,15 @@ const allowed = [createHash("sha256").update("boss@example.test").digest("hex")]
 describe("who may use /admin", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("lists exactly two accounts", () => {
-    expect(OPERATOR_FINGERPRINTS).toHaveLength(2);
+  it("lists three operator accounts", () => {
+    expect(OPERATOR_FINGERPRINTS).toHaveLength(3);
     expect(OPERATOR_FINGERPRINTS.every((value) => /^[0-9a-f]{64}$/.test(value))).toBe(true);
+  });
+
+  it("grants operator admin access to the configured primary owner hash even on a real DB", () => {
+    vi.stubEnv("DATABASE_URL", "postgres://real");
+    expect(isOperatorAccount({ email: "anshitraj0@gmail.com", isAdmin: false })).toBe(true);
+    expect(isOperatorAccount({ email: "normal-user@gmail.com", isAdmin: false })).toBe(false);
   });
 
   it("lets a listed address in, however it is typed, without the database flag", () => {

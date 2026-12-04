@@ -63,6 +63,8 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   stage?: "beta" | "soon";
+  /** Only shown when the signed-in user is an operator/admin account. */
+  adminOnly?: boolean;
   /** Only the exact path counts as active (the Overview root would otherwise match every page). */
   exact?: boolean;
   /** Kept for the breadcrumb, but not offered in the menus: the page isn't needed yet. */
@@ -73,7 +75,7 @@ interface NavItem {
 export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items: NavItem[] }> = [
   { title: null, items: [
     { href: "/app", label: "Home", icon: LayoutDashboard, exact: true },
-    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, icon: Sparkles, stage: "beta" },
+    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, icon: Sparkles, stage: "beta", adminOnly: true },
     { href: "/app/saved", label: "Saved routes", icon: Bookmark },
     { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
@@ -111,7 +113,7 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
 const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Dashboard", items: [
     { href: "/app", label: "Home", icon: LayoutDashboard },
-    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, icon: Sparkles, stage: "beta" },
+    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, icon: Sparkles, stage: "beta", adminOnly: true },
     { href: "/app/prices", label: "Convert currencies", icon: ArrowLeftRight },
     { href: "/app/freelancer", label: "Check your invoice route", icon: FileText },
     { href: "/app/payroll", label: "Payroll pricing", icon: Users },
@@ -160,6 +162,7 @@ export function AppShell({
   userName = null,
   userAvatar = null,
   isDemo = false,
+  isAdmin = false,
   company = true,
   walletBalanceCents = null,
   planUsage,
@@ -173,6 +176,8 @@ export function AppShell({
   /** Google or GitHub profile photo. */
   userAvatar?: string | null;
   isDemo?: boolean;
+  /** Operator/admin account: sees unreleased internal testing features. */
+  isAdmin?: boolean;
   /** Company tools (rules, reviews, audit, payroll) show only in company workspaces. */
   company?: boolean;
   /** Prepaid credit shown in the sidebar pill; null hides it (wallet unavailable). */
@@ -192,9 +197,16 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keyboard, setKeyboard] = useState({ open: false, height: 0 });
   const drawerRef = useModalFocus<HTMLElement>(mobileOpen, () => setMobileOpen(false));
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => isAdmin || !item.adminOnly),
+  })).filter((group) => group.items.length > 0);
   const currentGroup = NAV_GROUPS.find((group) => group.items.some((item) => isActive(pathname, item)));
-  const groups = company ? NAV_GROUPS : NAV_GROUPS.filter((group) => !group.items.every((item) => isCompanyPath(item.href)));
-  const primary = company ? PRIMARY_NAV : PRIMARY_NAV.map((group) => ({ ...group, items: group.items.filter((item) => !isCompanyPath(item.href)) }));
+  const groups = company ? visibleGroups : visibleGroups.filter((group) => !group.items.every((item) => isCompanyPath(item.href)));
+  const primary = PRIMARY_NAV.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => (isAdmin || !item.adminOnly) && (company || !isCompanyPath(item.href))),
+  }));
   const walletActive = pathname === "/app/wallet" || pathname.startsWith("/app/wallet/");
   const currentPage = currentGroup?.items.find((item) => isActive(pathname, item))?.label ?? (walletActive ? "Wallet" : "Settings");
   const compact = collapsed && !mobileOpen;
@@ -326,7 +338,7 @@ export function AppShell({
                   return (
                     <li key={item.href}>
                       <NavLink
-                        soon={item.stage === "soon"}
+                        soon={item.stage === "soon" && !isAdmin}
                         locked={lock(item.href)}
                         href={item.href}
                         title={compact ? item.label : undefined}

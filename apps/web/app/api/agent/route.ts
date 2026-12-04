@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getSession } from "../../../lib/auth";
+import { isFeatureClosed } from "../../../lib/coming-soon";
 import { runAgent, type AgentEvent } from "../../../lib/agent/engine";
 import { geminiConfigured } from "../../../lib/agent/gemini";
 import { consumeLimit } from "../../../lib/rate-limit";
@@ -30,6 +31,9 @@ export async function POST(request: Request) {
   const session = await getSession();
   const org = session?.organization;
   if (!session || !org) return json({ error: "Sign in to ask the agent." }, 401);
+  if (isFeatureClosed("ask", session.user.isAdmin) && isFeatureClosed("agent", session.user.isAdmin)) {
+    return json({ error: "This feature is not launched yet." }, 403);
+  }
   if (!geminiConfigured()) return json({ error: "The agent is not configured on this server." }, 503);
 
   let input: z.infer<typeof Body>;

@@ -7,7 +7,7 @@ import { getSavedCorridors } from "../../lib/org";
 import { shellWalletBalance } from "../../lib/wallet";
 import { getWorkspaceApiUsage } from "../../lib/entitlements";
 import { planName } from "../../lib/plans";
-import { COMING_SOON } from "../../lib/coming-soon";
+import { isFeatureClosed } from "../../lib/coming-soon";
 import { AppShell } from "../../components/app/shell";
 import { isCompanyPath, isCompanyWorkspace } from "../../lib/workspace-profile";
 
@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // The Convert currencies page is open to everyone, inside the same shell. Everything else asks them to sign in.
     if ((await headers()).get("x-railor-path") !== GUEST_PATH) redirect("/login");
     return (
-      <AppShell guest orgName="" userEmail="" company={false} planUsage={{ name: "Free", used: 0, limit: 0, accessUntil: null }} palette={[]}>
+      <AppShell guest isAdmin={false} orgName="" userEmail="" company={false} planUsage={{ name: "Free", used: 0, limit: 0, accessUntil: null }} palette={[]}>
         {children}
       </AppShell>
     );
@@ -61,7 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { id: "action:audit", label: "Audit payments against the bank statement", group: "Action", href: "/app/audit", keywords: "audit reconcile bank statement csv excel short paid missing duplicate" },
     { id: "action:payroll", label: "Price payroll payouts", group: "Action", href: "/app/payroll", keywords: "payroll salary employees excel csv sheet cheapest" },
     { id: "action:evaluate", label: "Check a payment against your rules", group: "Action", href: "/app/decisions", keywords: "decision evaluate policy rule check" },
-    ...(COMING_SOON.rules ? [] : [{ id: "action:policy", label: "Set company rules", group: "Action" as const, href: "/app/policies", keywords: "policy guardrails approvals limits create" }]),
+    ...(isFeatureClosed("rules", session.user.isAdmin) ? [] : [{ id: "action:policy", label: "Set company rules", group: "Action" as const, href: "/app/policies", keywords: "policy guardrails approvals limits create" }]),
     { id: "action:compare", label: "Compare providers", group: "Action", href: "/app/compare", keywords: "diff side by side" },
     { id: "action:keys", label: "Create or reveal API key", group: "Developer", href: "/app/developers", keywords: "token test live" },
     { id: "docs:start", label: "Docs — Getting started", group: "Docs", href: "/docs" },
@@ -78,6 +78,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       userName={session.user.name}
       userAvatar={session.user.avatarUrl}
       isDemo={session.user.email === DEMO_EMAIL}
+      isAdmin={session.user.isAdmin}
       company={company}
       walletBalanceCents={walletBalanceCents}
       planUsage={{

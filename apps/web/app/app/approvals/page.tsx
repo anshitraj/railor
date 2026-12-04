@@ -11,7 +11,7 @@ import { LocalTime } from "../../../components/app/rules/local-time";
 import { ReviewQueue, type QueueItem } from "../../../components/app/rules/review-queue";
 import { RulesNav } from "../../../components/app/rules/rules-nav";
 import styles from "../../../components/app/rules/rules.module.css";
-import { COMING_SOON } from "../../../lib/coming-soon";
+import { isFeatureClosed } from "../../../lib/coming-soon";
 import { ComingSoon } from "../../../components/app/coming-soon";
 
 export const dynamic = "force-dynamic";
@@ -96,6 +96,7 @@ function EarlierRow({ review, provider }: { review: ReviewItem; provider?: strin
 
 /** Closed for now: see lib/coming-soon.ts. */
 export default async function ApprovalsPage() {
-  if (COMING_SOON.approvals) { await requireSession(); return <ComingSoon feature="approvals" />; }
+  const session = await requireSession();
+  if (isFeatureClosed("approvals", session.user.isAdmin)) return <ComingSoon feature="approvals" />;
   return <ApprovalsPageLive />;
 }

@@ -14,7 +14,7 @@ import { RulesFaq } from "../../../components/app/rules/rules-faq";
 import { RulesNav } from "../../../components/app/rules/rules-nav";
 import styles from "../../../components/app/rules/rules.module.css";
 import { getIntentOptions } from "../../../lib/reference";
-import { COMING_SOON } from "../../../lib/coming-soon";
+import { isFeatureClosed } from "../../../lib/coming-soon";
 import { ComingSoon } from "../../../components/app/coming-soon";
 
 export const metadata = { title: "Company rules" };
@@ -78,6 +78,7 @@ async function PoliciesPageLive() {
 
 /** Closed for now: see lib/coming-soon.ts. */
 export default async function PoliciesPage() {
-  if (COMING_SOON.rules) { await requireSession(); return <ComingSoon feature="rules" />; }
+  const session = await requireSession();
+  if (isFeatureClosed("rules", session.user.isAdmin)) return <ComingSoon feature="rules" />;
   return <PoliciesPageLive />;
 }

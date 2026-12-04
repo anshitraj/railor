@@ -6,7 +6,7 @@ import { getIntentOptions } from "../../../lib/reference";
 import { AgentWorkbench } from "../../../components/app/workflow-forms";
 import { agentHistoryKey } from "../../../lib/agent-history";
 import { AgentConversation } from "../../../components/app/agent-conversation";
-import { COMING_SOON } from "../../../lib/coming-soon";
+import { isFeatureClosed } from "../../../lib/coming-soon";
 import { ComingSoon } from "../../../components/app/coming-soon";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +49,7 @@ async function AgentPageLive() {
 
 /** Closed for now: see lib/coming-soon.ts. */
 export default async function AgentPage() {
-  if (COMING_SOON.agent) { await requireSession(); return <ComingSoon feature="agent" />; }
+  const session = await requireSession();
+  if (isFeatureClosed("agent", session.user.isAdmin)) return <ComingSoon feature="agent" />;
   return <AgentPageLive />;
 }
