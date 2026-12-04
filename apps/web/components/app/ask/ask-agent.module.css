@@ -1037,6 +1037,74 @@
   border-top: 1px solid var(--m-border);
 }
 
+/* Instant Live Verified Preview (shown in ~1-2s before final summary lands) */
+.previewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(16, 17, 23, 0.65);
+  border: 1px dashed rgba(52, 211, 153, 0.34);
+  backdrop-filter: blur(20px);
+  animation: previewFadeIn 0.28s ease-out;
+}
+
+.previewSection[data-ultron="true"] {
+  border-color: rgba(248, 113, 113, 0.42);
+  background: rgba(28, 10, 14, 0.68);
+}
+
+@keyframes previewFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.previewHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.previewBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+}
+
+.previewSection[data-ultron="true"] .previewBadge {
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+.previewDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.previewHeadline {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
 /* -------------------------------------------------------------------------- */
 /* ChatGPT-Style Breathable Editorial Response (No Cramped Single Box)        */
 /* -------------------------------------------------------------------------- */

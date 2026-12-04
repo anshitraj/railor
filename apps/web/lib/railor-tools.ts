@@ -2,11 +2,14 @@ import "server-only";
 import { z } from "zod";
 import {
   CustomerContext,
+  complianceFor,
+  kycFor,
   loadChangeFeed,
   loadProviderBySlug,
   loadProviderSummaries,
   loadReferenceData,
   searchCorridors,
+  type ComplianceRoute,
 } from "@railor/core";
 import { CorridorQuery } from "@railor/types";
 import { camelQuery } from "./api-auth";
@@ -14,7 +17,9 @@ import { runPriceCheck } from "./pricing";
 import { camelTop } from "./v1";
 import { indiaExchangeQuotes } from "./india-exchange-quotes";
 import { stablecoinCashOutQuote } from "./stablecoin-cash-out-quotes";
+import { liveEurcSwapQuote } from "./stablecoin-swap-quotes";
 import { NETWORKS, isCashOutCurrency, networksFor, stablecoinRoutes, type Network, type Stablecoin } from "./stablecoin-routes";
+import { safeLoadLiveAlerts } from "./agent/knowledge";
 
 /**
  * Railor's read-only tools: what the MCP server offers to outside agents and
@@ -39,7 +44,7 @@ export const RAILOR_TOOLS = [
   {
     name: "compare_prices",
     description:
-      "Compare what arrives through each provider for an amount, e.g. USD 1,700 to INR. Each row says what kind of number it is (exact account quote, live public quote, published fee schedule or market estimate), what it costs against the mid-market rate, what is still unknown, and its source.",
+      "Compare what arrives through each provider for an amount, e.g. USD 1,700 to INR. Returns live & published quotes with exact fee breakdown, BPS cost vs mid-market, shortfall vs #1, funding rails, first-transfer offer flags, KYC approval times, active regulatory/FEMA alerts, and corridor coverage.",
     inputSchema: {
       type: "object",
       required: ["source_currency", "destination_currency", "amount"],
@@ -56,7 +61,7 @@ export const RAILOR_TOOLS = [
   {
     name: "stablecoin_offramps",
     description:
-      "Ways to turn USDT or USDC on a given network into money in a bank: Indian exchanges with live sell prices after their published fees and 1% TDS, plus collection and issuer routes. Railor never treats a stablecoin as 1 USD.",
+      "Ways to turn USDT or USDC on a given network into money in a bank (INR, EUR, USD, GBP, etc.) or EURC via live DEX swap (Jupiter on Solana, KyberSwap on Ethereum/Base/Avalanche): Indian exchanges with live sell prices after published fees and 1% TDS, compliance/ED alerts, plus collection and issuer routes. Railor never treats a stablecoin as 1 USD.",
     inputSchema: {
       type: "object",
       required: ["asset", "network", "amount"],
@@ -64,7 +69,7 @@ export const RAILOR_TOOLS = [
         asset: { type: "string", enum: ["USDT", "USDC"] },
         network: { type: "string", description: `One of: ${Object.keys(NETWORKS).join(", ")}` },
         amount: { type: "number", description: "Amount of the stablecoin" },
-        destination: { type: "string", description: "Bank currency, default INR" },
+        destination: { type: "string", description: "Bank currency or EURC, default INR" },
       },
     },
   },
@@ -144,11 +149,16 @@ export const RAILOR_TOOLS = [
   },
   {
     name: "get_kyb_requirements",
-    description: "Normalized KYC/KYB requirements a provider publishes for onboarding.",
+    description: "Normalized KYC/KYB onboarding documents, exact approval times, and disclosed verification partners a provider publishes.",
     inputSchema: {
       type: "object",
       required: ["provider"],
-      properties: { provider: { type: "string" }, entity_country: { type: "string" } },
+      properties: {
+        provider: { type: "string" },
+        entity_country: { type: "string" },
+        profile: { type: "string", enum: ["personal", "freelancer", "sole_proprietor", "business"] },
+        direction: { type: "string", enum: ["send", "receive"] },
+      },
     },
   },
   {
@@ -163,7 +173,6 @@ export const RAILOR_TOOLS = [
   },
 ] as const;
 
-
 export type RailorToolName = (typeof RAILOR_TOOLS)[number]["name"];
 export const isRailorTool = (name: unknown): name is RailorToolName => RAILOR_TOOLS.some((t) => t.name === name);
 
@@ -175,6 +184,8 @@ const PriceArgs = z.object({
   includeMarket: z.boolean().optional(),
   context: z.record(z.string(), z.unknown()).optional(),
 });
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** A tool answer an agent should treat as an error (isError: true) rather than data. */
 export class ToolError extends Error {}
@@ -188,35 +199,93 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
       const context = rawContext ? CustomerContext.safeParse(camelTop(rawContext)) : null;
       if (context && !context.success) throw new ToolError(`context: ${context.error.issues[0]?.message ?? "check the fields"}`);
       if (rest.sourceCurrency === rest.destinationCurrency) throw new ToolError("Pick two different currencies.");
-      const result = await runPriceCheck(ctx.organizationId, { ...rest, ...(context?.success ? { context: context.data } : {}) });
+      const [result, liveAlerts] = await Promise.all([
+        runPriceCheck(ctx.organizationId, { ...rest, ...(context?.success ? { context: context.data } : {}) }),
+        safeLoadLiveAlerts(),
+      ]);
+      const midMarketValue = result.reference ? round2(result.input.amount * result.reference.rate) : null;
+      const complianceRoute: ComplianceRoute = {
+        from: result.input.sourceCurrency,
+        to: result.input.destinationCurrency,
+        ...(context?.success && context.data.direction === "send" ? { sourceCountry: context.data.country } : {}),
+        ...(result.input.destinationCountry ? { destinationCountry: result.input.destinationCountry } : {}),
+      };
+
       return {
         source_currency: result.input.sourceCurrency,
         destination_currency: result.input.destinationCurrency,
         amount: result.input.amount,
         destination_country: result.input.destinationCountry ?? null,
         scope: context?.success ? "profile_specific" : "unscoped_reference",
-        reference: result.reference ? { rate: result.reference.rate, source: result.reference.source, observed_at: result.reference.observedAt } : null,
-        prices: result.rows.map((r) => ({
-          provider: r.providerSlug,
-          provider_name: r.providerName,
-          product: r.product?.label ?? null,
-          basis: r.basis,
-          recipient_amount: r.recipientAmount,
-          fee_amount: r.feeAmount,
-          fee_currency: r.feeCurrency,
-          rate: r.rate,
-          total_cost_pct: r.totalCostPct,
-          cost_complete: !r.partial,
-          missing: r.missing ?? [],
-          side: r.side ?? null,
-          tax_included: r.taxNote ?? r.taxIncluded ?? null,
-          receipt: r.receipt ?? null,
-          eligibility: r.profileAssessment?.status ?? null,
-          delivery: r.delivery,
-          observed_at: r.observedAt || null,
-          source: r.source,
-        })),
-        unavailable: result.unavailable.map((u) => ({ provider: u.providerSlug, provider_name: u.providerName, reason: u.reason })),
+        reference: result.reference
+          ? {
+              rate: result.reference.rate,
+              mid_market_value: midMarketValue,
+              source: result.reference.source,
+              observed_at: result.reference.observedAt,
+            }
+          : null,
+        prices: result.rows.map((r) => {
+          const compliance = complianceFor(r.providerSlug, complianceRoute, liveAlerts);
+          const bps = r.totalCostPct !== null ? Math.round(r.totalCostPct * 100) : null;
+          const costAmountDest =
+            midMarketValue !== null && r.recipientAmount !== null ? round2(midMarketValue - r.recipientAmount) : null;
+          return {
+            provider: r.providerSlug,
+            provider_name: r.providerName,
+            product: r.product?.label ?? null,
+            basis: r.basis,
+            recipient_amount: r.recipientAmount,
+            fee_amount: r.feeAmount,
+            fee_currency: r.feeCurrency,
+            fee_breakdown: r.feeBreakdown ?? null,
+            rate: r.rate,
+            total_cost_pct: r.totalCostPct,
+            bps,
+            cost_amount_destination: costAmountDest,
+            shortfall_vs_best: r.shortfall ?? null,
+            cost_complete: !r.partial,
+            missing: r.missing ?? [],
+            side: r.side ?? null,
+            funding: r.fundingLabel ?? (r.paymentMethods?.length ? r.paymentMethods.join(", ") : null),
+            is_first_transfer_offer: Boolean(r.publicOffer),
+            offer_terms: r.publicOffer
+              ? `${r.publicOffer.kind} (${r.publicOffer.fundingMethod} → ${r.publicOffer.payoutMethod})`
+              : null,
+            sender_country_restriction: r.senderCountry ?? null,
+            tax_included: r.taxNote ?? r.taxIncluded ?? null,
+            receipt: r.receipt ?? null,
+            eligibility: r.profileAssessment?.status ?? null,
+            eligibility_note: r.profileAssessment?.reasons?.[0] ?? null,
+            kyc: r.profileAssessment?.kyc
+              ? {
+                  approval_time: r.profileAssessment.kyc.approvalTime?.label ?? null,
+                  verified_by: r.profileAssessment.kyc.verifiedBy ?? [],
+                  documents_count: r.profileAssessment.kyc.documents.length,
+                }
+              : null,
+            compliance: compliance
+              ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
+              : null,
+            delivery: r.delivery,
+            notes: r.notes.slice(0, 3),
+            observed_at: r.observedAt || null,
+            source: r.source,
+          };
+        }),
+        promotions: result.promotions?.offers?.slice(0, 5) ?? [],
+        unavailable: result.unavailable.slice(0, 15).map((u) => ({ provider: u.providerSlug, provider_name: u.providerName, reason: u.reason })),
+        market_coverage_highlights: (result.marketCoverage?.providers ?? [])
+          .filter((m) => m.routeMatch || m.feeHighlight)
+          .slice(0, 10)
+          .map((m) => ({
+            provider: m.providerSlug,
+            name: m.providerName,
+            category: m.category,
+            route_match: Boolean(m.routeMatch),
+            fee_highlight: m.feeHighlight ?? null,
+            status: m.pricingStatus?.label ?? null,
+          })),
         generated_at: result.generatedAt,
       };
     }
@@ -228,15 +297,68 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
       const destination = String(args.destination ?? "INR").toUpperCase();
       if (asset !== "USDT" && asset !== "USDC") throw new ToolError("asset must be USDT or USDC.");
       if (!Object.hasOwn(NETWORKS, network)) throw new ToolError(`network must be one of: ${Object.keys(NETWORKS).join(", ")}.`);
-      if (!networksFor(asset as Stablecoin).includes(network as Network)) throw new ToolError(`${asset} isn't issued on ${network}. Try: ${networksFor(asset as Stablecoin).join(", ")}.`);
+      if (!networksFor(asset as Stablecoin).includes(network as Network)) {
+        throw new ToolError(`${asset} isn't issued on ${network}. Try: ${networksFor(asset as Stablecoin).join(", ")}.`);
+      }
       if (!(amount > 0) || amount > 10_000_000) throw new ToolError("amount must be above zero.");
-      if (destination !== "INR" && !isCashOutCurrency(destination)) throw new ToolError("destination must be INR or a supported bank currency.");
-      const routes = stablecoinRoutes(asset as Stablecoin, network as Network, destination as Parameters<typeof stablecoinRoutes>[2], amount);
+      if (destination !== "INR" && destination !== "EURC" && !isCashOutCurrency(destination)) {
+        throw new ToolError("destination must be INR, EURC, or a supported bank currency.");
+      }
+
+      const routes = stablecoinRoutes(
+        asset as Stablecoin,
+        network as Network,
+        destination as Parameters<typeof stablecoinRoutes>[2],
+        amount,
+      );
+      const wantDex = destination === "EURC" || destination === "EUR" || ["solana", "ethereum", "base", "avalanche"].includes(network);
+      const [liveAlerts, dexEurcSwap] = await Promise.all([
+        safeLoadLiveAlerts(),
+        wantDex ? liveEurcSwapQuote(asset as Stablecoin, network as Network, amount).catch(() => null) : Promise.resolve(null),
+      ]);
+
+      if (destination === "EURC") {
+        return { asset, network, amount, destination, dex_eurc_swap: dexEurcSwap, other_routes: routes };
+      }
+
       if (destination === "INR") {
         const { quotes, reference } = await indiaExchangeQuotes(asset as Stablecoin, network as Network, amount);
-        return { asset, network, amount, destination, reference, exchanges: quotes, other_routes: routes };
+        const enrichedQuotes = quotes.map((q) => {
+          const compliance = complianceFor(q.slug, { to: "INR", destinationCountry: "IN" }, liveAlerts);
+          return {
+            ...q,
+            compliance: compliance
+              ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
+              : null,
+          };
+        });
+        return {
+          asset,
+          network,
+          amount,
+          destination,
+          reference,
+          exchanges: enrichedQuotes,
+          other_routes: routes,
+          ...(dexEurcSwap ? { dex_eurc_swap: dexEurcSwap } : {}),
+        };
       }
-      return { asset, network, amount, destination, cash_out: await stablecoinCashOutQuote(asset as Stablecoin, network as Network, destination as Parameters<typeof stablecoinCashOutQuote>[2], amount), other_routes: routes };
+
+      const cashOut = await stablecoinCashOutQuote(
+        asset as Stablecoin,
+        network as Network,
+        destination as Parameters<typeof stablecoinCashOutQuote>[2],
+        amount,
+      );
+      return {
+        asset,
+        network,
+        amount,
+        destination,
+        cash_out: cashOut,
+        other_routes: routes,
+        ...(dexEurcSwap ? { dex_eurc_swap: dexEurcSwap } : {}),
+      };
     }
 
     case "search_corridors": {
@@ -378,13 +500,39 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "get_kyb_requirements": {
-      const row = await loadProviderBySlug(String(args.provider ?? ""));
-      if (!row) throw new ToolError(`No provider "${String(args.provider ?? "")}" in Railor. Use search_providers to find its slug.`);
-      const entity = args.entity_country ? String(args.entity_country) : null;
+      const slug = String(args.provider ?? "").trim().toLowerCase();
+      const entity = args.entity_country ? String(args.entity_country).toUpperCase() : "IN";
+      const profile = (typeof args.profile === "string" && ["personal", "freelancer", "sole_proprietor", "business"].includes(args.profile)
+        ? args.profile
+        : "business") as CustomerContext["profile"];
+      const direction = (args.direction === "receive" ? "receive" : "send") as CustomerContext["direction"];
+
+      const [row, publishedKyc] = await Promise.all([
+        loadProviderBySlug(slug).catch(() => null),
+        Promise.resolve(kycFor(slug, { profile, country: entity, direction })),
+      ]);
+      if (!row && !publishedKyc) {
+        throw new ToolError(`No provider "${slug}" in Railor. Use search_providers to find its slug.`);
+      }
       return {
-        provider: row.provider.slug,
-        requirements: row.requirements
-          .filter((r) => !entity || !r.entityCountry || r.entityCountry === entity)
+        provider: row?.provider.slug ?? slug,
+        published_kyc: publishedKyc
+          ? {
+              applies_to: publishedKyc.appliesTo,
+              country: publishedKyc.country ?? entity,
+              match: publishedKyc.match,
+              scope: publishedKyc.scope,
+              approval_time: publishedKyc.approvalTime?.label ?? null,
+              approval_detail: publishedKyc.approvalTime?.detail ?? null,
+              verified_by: publishedKyc.verifiedBy ?? [],
+              documents: publishedKyc.documents,
+              documents_note: publishedKyc.documentsNote ?? null,
+              source_url: publishedKyc.documentsUrl,
+              reviewed_at: publishedKyc.reviewedAt,
+            }
+          : null,
+        requirements: (row?.requirements ?? [])
+          .filter((r) => !args.entity_country || !r.entityCountry || r.entityCountry === entity)
           .map((r) => ({
             key: r.key,
             label: r.label,

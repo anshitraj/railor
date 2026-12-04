@@ -1,18 +1,28 @@
 import "server-only";
-import { registrableDomain } from "@railor/core";
+import { INDIA_RECEIVING_PRODUCTS, registrableDomain, type CustomerContext } from "@railor/core";
 import { getDb, providers } from "@railor/database";
+import { DISCOVERED_PROVIDERS } from "../corridor-discovery";
 import { RAILOR_TOOLS, ToolError, callRailorTool, isRailorTool } from "../railor-tools";
 import { loadRateHistory, HISTORY_RANGES, type HistoryDays } from "../rate-history";
 import { loadProviderHistory, PROVIDER_HISTORY_RANGES, type ProviderHistoryDays } from "../provider-history";
 import type { EvidenceKind, EvidenceLedger } from "./evidence";
 import type { FunctionDeclaration } from "./gemini";
-import { communitySearch, exaSearch, readPage, type SearchHit } from "./web";
+import { buildProviderProfile, computeFxAnalytics, queryRegulatoryAlerts, searchRailorGuides } from "./knowledge";
+import { communitySearch, exaRegulatorySearch, exaSearch, readPage, type SearchHit } from "./web";
 
 /**
- * The tools each kind of worker agent may call. Railor's own tools are the
- * same ones the MCP server offers; the web tools reach Exa and Firecrawl.
+ * The tools each kind of worker agent may call.
+ *   - `railor`: live/published Railor prices, multi-amount break-even tiers,
+ *     unified first-party provider dossiers (limits, fees, KYC docs/verifiers,
+ *     active ED/FEMA/RBI alerts), all 21 Railor editorial guides, deterministic
+ *     FX analytics, stablecoin off-ramps + live DEX EURC swaps, and history.
+ *   - `web`: Exa-first neural web search, official regulator/tax search
+ *     (`livecrawl: "preferred"`), recent news, and fast full-page reader.
+ *   - `community`: dual-engine Exa (Trustpilot, TechnoFino, Quora, HN,
+ *     IndieHackers) + Firecrawl (Reddit) in parallel.
+ *
  * Every result is recorded in the evidence ledger before the model sees it,
- * and the model sees evidence ids it can cite.
+ * and identical tool calls within one run are memoized to avoid wasted work.
  */
 
 export type WorkerKind = "railor" | "web" | "community";
@@ -21,18 +31,20 @@ export interface ToolContext {
   organizationId: string | null;
   ledger: EvidenceLedger;
   signal?: AbortSignal;
+  /** Per-run exact-call memoization cache so workers never repeat the same call. */
+  cache?: Map<string, ToolOutcome>;
 }
 
 export interface ToolOutcome {
   /** What the model reads. */
   response: Record<string, unknown>;
-  /** One line for the person watching, e.g. "Searching Reddit: wise india held". */
+  /** One line for the person watching, e.g. "Searching Reddit & Trustpilot: wise india held". */
   label: string;
   evidenceIds: string[];
 }
 
-const MODEL_LIMIT = 14_000;
-const EVIDENCE_LIMIT = 60_000;
+const MODEL_LIMIT = 22_000;
+const EVIDENCE_LIMIT = 80_000;
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…[cut]` : text);
 
 /* -------------------------------------------------------------------------- */
@@ -45,10 +57,85 @@ const railorDeclarations: FunctionDeclaration[] = RAILOR_TOOLS.map((tool) => ({
   parameters: JSON.parse(JSON.stringify(tool.inputSchema)) as Record<string, unknown>,
 }));
 
+const intelligenceDeclarations: FunctionDeclaration[] = [
+  {
+    name: "compare_price_tiers",
+    description:
+      "Compare the SAME corridor across 2 to 4 different transfer amounts in parallel (e.g. [100, 1000, 10000] or [1000, 5000, 10000]) to find exact break-even inflection points where flat-fee providers beat percentage-fee providers. Always prefer this over calling compare_prices multiple times.",
+    parameters: {
+      type: "object",
+      required: ["source_currency", "destination_currency", "amounts"],
+      properties: {
+        source_currency: { type: "string", description: "ISO 4217, e.g. USD" },
+        destination_currency: { type: "string", description: "ISO 4217, e.g. INR" },
+        amounts: { type: "array", items: { type: "number" }, description: "2 to 4 amounts in source currency, sorted low to high" },
+        destination_country: { type: "string", description: "ISO 3166-1 alpha-2, e.g. IN" },
+        include_market: { type: "boolean" },
+        context: {
+          type: "object",
+          properties: {
+            profile: { type: "string", enum: ["business", "freelancer", "sole_proprietor", "personal"] },
+            country: { type: "string" },
+            direction: { type: "string", enum: ["send", "receive"] },
+            purpose: { type: "string", enum: ["services", "goods", "salary", "personal"] },
+            payment_method: { type: "string", enum: ["local_bank", "wire", "card", "transfer_service"] },
+          },
+          required: ["profile", "country", "direction", "purpose"],
+        },
+      },
+    },
+  },
+  {
+    name: "get_provider_profile",
+    description:
+      "Unified first-party Railor dossier for ONE provider: published per-currency transfer limits (e.g. Wise INR/USD/SGD/AUD/CAD caps), fee rules, tax treatment (including US 1% cash remittance tax), delivery speed, country-specific KYC documents, exact approval times, named KYC verification partners, active ED/FEMA/RBI regulatory alerts, and official source URLs. Use this FIRST for any question about limits, KYC, safety, or a specific provider.",
+    parameters: {
+      type: "object",
+      required: ["provider"],
+      properties: {
+        provider: { type: "string", description: "Provider slug, e.g. wise, remitly, skydo, dashx, infinity, zendt, dodo-payments, aspora, revolut, atlantic-money, paypal, xoom" },
+        from: { type: "string", description: "Optional source currency ISO 4217, e.g. USD" },
+        to: { type: "string", description: "Optional destination currency ISO 4217, e.g. INR" },
+        profile: { type: "string", enum: ["personal", "freelancer", "sole_proprietor", "business"] },
+        country: { type: "string", description: "ISO 3166-1 alpha-2 of the user, e.g. IN, US, GB, SG" },
+        direction: { type: "string", enum: ["send", "receive"] },
+      },
+    },
+  },
+  {
+    name: "search_railor_guides",
+    description:
+      "Search Railor's 21 verified, live-checked knowledge guides (updated Dec 2026) covering FY 2026-27 India LRS ($250k) & Union Budget 2026 TCS slabs (0% Sec 80E loan, 2% self-funded study/medical > ₹10L, 20% general > ₹10L), NRE/NRO/FCNR(B) repatriation (USD 1M, Form 15CA/15CB), SWIFT OUR/SHA/BEN, country bank codes (ABA/Sort Code/IBAN/BSB/IFSC/CLABE/Transit), HDFC/ICICI/SBI LRS wire fees, Flywire/Convera vs banks, RBI AD-I/AD-II/FFMC/PA-CB safety, and Indian freelancer e-FIRA/GST LUT/purpose codes. Fast and verified — call this FIRST on rule, tax, banking-code, and corridor-process questions.",
+    parameters: {
+      type: "object",
+      required: ["query"],
+      properties: {
+        query: { type: "string", description: "Keywords, e.g. 'India LRS TCS 2026 education loan', 'NRE NRO Form 15CB repatriation', 'SWIFT OUR SHA BEN', 'Canada GIC 20635 Flywire'" },
+        limit: { type: "number", description: "1 to 3 guides (default 2)" },
+      },
+    },
+  },
+  {
+    name: "get_regulatory_alerts",
+    description:
+      "Check Railor's verified compliance database and live enforcement alerts (e.g., ED FEMA raids on Dodo Payments, Aspora, Mudrex/Saber, WazirX freeze, plus RBI/FCA/FinCEN/MAS/AUSTRAC licensing regimes) for a provider, country, or currency.",
+    parameters: {
+      type: "object",
+      properties: {
+        provider: { type: "string", description: "Optional provider slug" },
+        country: { type: "string", description: "Optional ISO alpha-2 country, e.g. IN, US, GB" },
+        currency: { type: "string", description: "Optional ISO currency, e.g. INR, USD" },
+        alerts_only: { type: "boolean", description: "Set true to list only active enforcement/compliance alerts" },
+      },
+    },
+  },
+];
+
 const historyDeclarations: FunctionDeclaration[] = [
   {
     name: "fx_history",
-    description: "Daily mid-market exchange rate for a currency pair over the last 7, 30, 90 or 365 days, from a public reference source. Use it to say whether today's rate is high or low.",
+    description:
+      "Daily mid-market exchange rate for a currency pair over the last 7, 30, 90 or 365 days PLUS deterministic Aladdin-grade analytics: latest rate, period high & low with exact dates, period mean, % change, 0-100 percentile rank in range, directional timing signal, and realized volatility.",
     parameters: {
       type: "object",
       required: ["from", "to"],
@@ -79,73 +166,145 @@ const historyDeclarations: FunctionDeclaration[] = [
 const webDeclarations: FunctionDeclaration[] = [
   {
     name: "web_search",
-    description: "Search the web (Exa). Good for provider fee pages, limits, licences, how-to pages and anything Railor's database does not hold. Returns page highlights with evidence ids.",
+    description:
+      "Search the web via Exa (neural search with focused highlights & optional live crawl). Best for provider fee schedules, exact limits, help-centre conditions, and facts Railor does not hold.",
     parameters: {
       type: "object",
       required: ["query"],
       properties: {
         query: { type: "string", description: "A natural search query. Never include a person's name, email or account number." },
         domains: { type: "array", items: { type: "string" }, description: "Only these sites, e.g. [\"wise.com\"] for a provider's own pages." },
+        fresh: { type: "boolean", description: "Set true to prefer live-crawled pages for current fees, rates, or 2026 rules." },
         num_results: { type: "number" },
       },
     },
   },
   {
+    name: "regulatory_search",
+    description:
+      "Exa search scoped strictly to official regulators, tax authorities, and primary banking/provider docs (RBI, Income Tax India, ED, FCA, CFPB, FinCEN, IRS, MAS, HMRC, HDFC/ICICI/SBI, Wise, Remitly) with live crawl preferred. Use this FIRST for tax, FEMA, LRS, licensing, or compliance verification.",
+    parameters: {
+      type: "object",
+      required: ["query"],
+      properties: {
+        query: { type: "string" },
+        region: { type: "string", enum: ["IN", "US", "UK", "SG", "AE", "GLOBAL"], description: "Jurisdiction to focus official domains on" },
+        extra_domains: { type: "array", items: { type: "string" }, description: "Optional extra first-party domains to include" },
+      },
+    },
+  },
+  {
     name: "news_search",
-    description: "Recent news (last 120 days): provider launches, closures, licence actions, fee changes, regulation.",
+    description: "Recent news via Exa (last 180 days): provider launches, closures, ED/RBI/FCA enforcement actions, fee hikes, and regulatory updates.",
     parameters: { type: "object", required: ["query"], properties: { query: { type: "string" } } },
   },
 ];
 
 const readDeclaration: FunctionDeclaration = {
   name: "read_page",
-  description: "Read one web page in full, as text. Use it on the most promising result to get exact figures and conditions.",
+  description: "Read one web page in full via Exa live crawl (Firecrawl fallback). Use selectively on the 1–2 highest-value primary URLs when search highlights don't already contain the exact table or rule.",
   parameters: { type: "object", required: ["url"], properties: { url: { type: "string" } } },
 };
 
 const communityDeclaration: FunctionDeclaration = {
   name: "community_search",
-  description: "Search Reddit (and other forums if asked) for what real users report: transfers held for review, surprise deductions, closed accounts, how long it really took, better alternatives.",
+  description:
+    "Dual-engine real user research: searches BOTH Reddit (via Firecrawl) AND Trustpilot, TechnoFino (India banking forum), Quora, Hacker News & IndieHackers (via Exa) in parallel in a single call. Surfaces held transfers, surprise SWIFT deductions, freezes, real settlement times, and support patterns.",
   parameters: {
     type: "object",
     required: ["query"],
     properties: {
-      query: { type: "string", description: "Short, like a Reddit search: \"wise india transfer held\". No personal details." },
-      sites: { type: "array", items: { type: "string" }, description: "Default reddit.com. Others: quora.com, trustpilot.com" },
+      query: { type: "string", description: "Short natural query, e.g. \"skydo vs wise india freelancer delay review\". No personal details." },
+      sites: { type: "array", items: { type: "string" }, description: "Optional site override; omit to search Reddit + Trustpilot + TechnoFino + Quora + HN in parallel." },
       recent: { type: "string", enum: ["month", "year", "any"] },
     },
   },
 };
 
 export function declarationsFor(kind: WorkerKind): FunctionDeclaration[] {
-  if (kind === "railor") return [...railorDeclarations, ...historyDeclarations];
+  if (kind === "railor") return [...intelligenceDeclarations, ...railorDeclarations, ...historyDeclarations];
   if (kind === "web") return [...webDeclarations, readDeclaration];
   return [communityDeclaration, readDeclaration];
 }
 
 /* -------------------------------------------------------------------------- */
-/* Running                                                                     */
+/* Official domain recognition                                                 */
 /* -------------------------------------------------------------------------- */
+
+const REGULATOR_DOMAINS = [
+  "rbi.org.in",
+  "incometax.gov.in",
+  "enforcementdirectorate.gov.in",
+  "dgft.gov.in",
+  "fca.org.uk",
+  "gov.uk",
+  "consumerfinance.gov",
+  "fincen.gov",
+  "irs.gov",
+  "mas.gov.sg",
+  "centralbank.ae",
+  "sec.gov",
+  "fintrac-canafe.gc.ca",
+  "austrac.gov.au",
+  "hdfcbank.com",
+  "hdfc.bank.in",
+  "icicibank.com",
+  "sbi.co.in",
+  "wise.com",
+  "remitly.com",
+  "paypal.com",
+  "xoom.com",
+  "revolut.com",
+  "westernunion.com",
+  "moneygram.com",
+  "instarem.com",
+  "atlantic.money",
+  "skydo.com",
+  "dashx.xyz",
+  "infinityapp.in",
+  "zendtpayments.com",
+  "payglocal.in",
+  "xflowpay.com",
+  "flywire.com",
+  "convera.com",
+  "bookmyforex.com",
+];
 
 let officialDomains: { at: number; domains: Set<string> } | null = null;
 
-/** Registrable domains of every provider Railor maps, so a page on wise.com counts as Wise's own. */
+/** Registrable domains of every provider Railor maps + official regulators, so pages on wise.com or rbi.org.in count as official. */
 async function providerDomains(): Promise<Set<string>> {
   if (officialDomains && Date.now() - officialDomains.at < 3_600_000) return officialDomains.domains;
+  const domains = new Set<string>(REGULATOR_DOMAINS.map((d) => registrableDomain(`https://${d}`)).filter(Boolean));
+  for (const p of INDIA_RECEIVING_PRODUCTS) {
+    const d = registrableDomain(p.url);
+    if (d) domains.add(d);
+  }
+  for (const p of DISCOVERED_PROVIDERS) {
+    const d = registrableDomain(p.website);
+    if (d) domains.add(d);
+  }
   try {
     const db = await getDb();
     const rows = await db.select({ url: providers.websiteUrl }).from(providers);
-    const domains = new Set(rows.flatMap((row) => (row.url ? [registrableDomain(row.url)] : [])).filter(Boolean));
-    officialDomains = { at: Date.now(), domains };
-    return domains;
-  } catch {
-    return new Set();
-  }
+    for (const row of rows) {
+      if (row.url) {
+        const d = registrableDomain(row.url);
+        if (d) domains.add(d);
+      }
+    }
+  } catch { /* static + regulator domains still apply */ }
+  officialDomains = { at: Date.now(), domains };
+  return domains;
 }
 
 const SUMMARY_TITLE: Record<string, (args: Record<string, unknown>) => string> = {
   compare_prices: (a) => `Railor price check: ${a.amount ?? ""} ${a.source_currency ?? ""} → ${a.destination_currency ?? ""}`,
-  stablecoin_offramps: (a) => `Railor stablecoin cash-out: ${a.amount ?? ""} ${a.asset ?? ""} on ${a.network ?? ""}`,
+  compare_price_tiers: (a) => `Railor multi-tier check: ${Array.isArray(a.amounts) ? a.amounts.join("/") : ""} ${a.source_currency ?? ""} → ${a.destination_currency ?? ""}`,
+  get_provider_profile: (a) => `Railor provider dossier: ${a.provider ?? ""}`,
+  search_railor_guides: (a) => `Railor verified guides: ${String(a.query ?? "").slice(0, 60)}`,
+  get_regulatory_alerts: (a) => `Railor regulatory alerts${a.provider ? `: ${a.provider}` : a.country ? ` (${a.country})` : ""}`,
+  stablecoin_offramps: (a) => `Railor stablecoin cash-out: ${a.amount ?? ""} ${a.asset ?? ""} on ${a.network ?? ""} → ${a.destination ?? "INR"}`,
   search_corridors: () => "Railor corridor coverage",
   check_eligibility: (a) => `Railor eligibility: ${a.provider ?? ""}`,
   search_providers: () => "Railor provider list",
@@ -162,16 +321,55 @@ function railorLink(name: string, args: Record<string, unknown>): string | null 
     const params = new URLSearchParams({ from: String(args.source_currency), to: String(args.destination_currency), amount: String(args.amount ?? 1000) });
     return `/app/prices?${params}`;
   }
+  if (name === "compare_price_tiers" && args.source_currency && args.destination_currency) {
+    const firstAmt = Array.isArray(args.amounts) && args.amounts[0] ? String(args.amounts[0]) : "1000";
+    const params = new URLSearchParams({ from: String(args.source_currency), to: String(args.destination_currency), amount: firstAmt });
+    return `/app/prices?${params}`;
+  }
   if (typeof args.provider === "string" && args.provider) return `/app/providers/${encodeURIComponent(args.provider)}`;
   return null;
 }
 
+/** Compact view of compare_prices that splits complete vs partial/ineligible quotes clearly so nothing vital gets clipped. */
+function formatPriceResultForModel(raw: Record<string, unknown>) {
+  const prices = Array.isArray(raw.prices) ? (raw.prices as Array<Record<string, unknown>>) : [];
+  const completeEligible = prices.filter(
+    (p) => p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null,
+  );
+  const partialOrRestricted = prices.filter(
+    (p) => !(p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null),
+  );
+  return {
+    source_currency: raw.source_currency,
+    destination_currency: raw.destination_currency,
+    amount: raw.amount,
+    destination_country: raw.destination_country,
+    scope: raw.scope,
+    reference: raw.reference,
+    ranking_rule: "Rank ONLY complete_eligible_quotes as #1/recommended. Never crown partial_or_restricted_references or active ED/FEMA alert providers over complete compliant quotes.",
+    complete_eligible_quotes: completeEligible.slice(0, 14),
+    partial_or_restricted_references: partialOrRestricted.slice(0, 8),
+    promotions: raw.promotions,
+    unavailable: Array.isArray(raw.unavailable) ? raw.unavailable.slice(0, 10) : [],
+    market_coverage_highlights: raw.market_coverage_highlights,
+    generated_at: raw.generated_at,
+  };
+}
+
 async function recordHits(hits: SearchHit[], kind: EvidenceKind, ctx: ToolContext) {
-  const domains = kind === "web" ? await providerDomains() : null;
+  const domains = kind === "web" || kind === "official" ? await providerDomains() : null;
   return hits.map((hit) => {
-    const official = domains?.has(registrableDomain(hit.url)) ?? false;
-    const evidence = ctx.ledger.add({ kind: official ? "official" : kind, title: hit.title, url: hit.url, observedAt: hit.publishedAt, content: clip(hit.text, EVIDENCE_LIMIT) });
-    return { evidence_id: evidence.id, source: official ? "provider's own site" : kind, title: hit.title, url: hit.url, published: hit.publishedAt, text: hit.text };
+    const official = kind === "official" || (domains?.has(registrableDomain(hit.url)) ?? false);
+    const storedKind: EvidenceKind = official ? "official" : kind;
+    const evidence = ctx.ledger.add({ kind: storedKind, title: hit.title, url: hit.url, observedAt: hit.publishedAt, content: clip(hit.text, EVIDENCE_LIMIT) });
+    return {
+      evidence_id: evidence.id,
+      source: storedKind === "official" ? "official / regulator site" : storedKind,
+      title: hit.title,
+      url: hit.url,
+      published: hit.publishedAt,
+      text: hit.text,
+    };
   });
 }
 
@@ -179,28 +377,216 @@ const str = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 const strings = (value: unknown) => (Array.isArray(value) ? value.map(str).filter(Boolean) : []);
 const failure = (label: string, reason: string): ToolOutcome => ({ response: { error: reason }, label, evidenceIds: [] });
 
+function cacheKey(name: string, args: Record<string, unknown>): string {
+  const sorted = Object.keys(args)
+    .sort()
+    .reduce<Record<string, unknown>>((acc, k) => {
+      acc[k] = args[k];
+      return acc;
+    }, {});
+  return `${name}:${JSON.stringify(sorted)}`;
+}
+
 export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
+  const key = cacheKey(name, args);
+  const cached = ctx.cache?.get(key);
+  if (cached) return cached;
+
+  const outcome = await executeTool(name, args, ctx);
+  if (ctx.cache && outcome.evidenceIds.length) ctx.cache.set(key, outcome);
+  return outcome;
+}
+
+async function executeTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   try {
     if (isRailorTool(name)) {
       const title = SUMMARY_TITLE[name]?.(args) ?? `Railor ${name}`;
       const result = await callRailorTool(name, args, { organizationId: ctx.organizationId });
-      const json = JSON.stringify(result);
+      const shaped = name === "compare_prices" ? formatPriceResultForModel(result as Record<string, unknown>) : result;
+      const json = JSON.stringify(shaped);
       const observed = (result as { generated_at?: string }).generated_at ?? new Date().toISOString();
       const evidence = ctx.ledger.add({ kind: "railor", title, url: railorLink(name, args), observedAt: observed, content: clip(json, EVIDENCE_LIMIT) });
       return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label: title, evidenceIds: [evidence.id] };
     }
 
     switch (name) {
+      case "compare_price_tiers": {
+        const from = str(args.source_currency).toUpperCase();
+        const to = str(args.destination_currency).toUpperCase();
+        const rawAmounts = Array.isArray(args.amounts) ? args.amounts.map(Number).filter((n) => Number.isFinite(n) && n > 0 && n <= 10_000_000) : [];
+        const amounts = [...new Set(rawAmounts)].sort((a, b) => a - b).slice(0, 4);
+        const label = SUMMARY_TITLE.compare_price_tiers!({ ...args, amounts });
+        if (!from || !to || amounts.length < 2) return failure(label, "Provide source_currency, destination_currency, and 2-4 positive amounts.");
+
+        const tierResults = await Promise.all(
+          amounts.map(async (amount) => {
+            const raw = (await callRailorTool(
+              "compare_prices",
+              {
+                source_currency: from,
+                destination_currency: to,
+                amount,
+                ...(args.destination_country ? { destination_country: args.destination_country } : {}),
+                ...(args.include_market !== undefined ? { include_market: args.include_market } : {}),
+                ...(args.context ? { context: args.context } : {}),
+              },
+              { organizationId: ctx.organizationId },
+            )) as Record<string, unknown>;
+            const prices = Array.isArray(raw.prices) ? (raw.prices as Array<Record<string, unknown>>) : [];
+            const complete = prices.filter(
+              (p) => p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null,
+            );
+            const partial = prices.filter((p) => p.cost_complete === false && p.recipient_amount !== null);
+            return {
+              amount,
+              reference: raw.reference,
+              top_complete: complete.slice(0, 6).map((p) => ({
+                provider: p.provider,
+                provider_name: p.provider_name,
+                recipient_amount: p.recipient_amount,
+                fee_amount: p.fee_amount,
+                fee_currency: p.fee_currency,
+                fee_breakdown: p.fee_breakdown,
+                total_cost_pct: p.total_cost_pct,
+                bps: p.bps,
+                cost_amount_destination: p.cost_amount_destination,
+                shortfall_vs_best: p.shortfall_vs_best,
+                is_first_transfer_offer: p.is_first_transfer_offer,
+                funding: p.funding,
+                receipt: p.receipt,
+                compliance: p.compliance,
+              })),
+              partial_references: partial.slice(0, 3).map((p) => ({
+                provider: p.provider,
+                provider_name: p.provider_name,
+                recipient_amount: p.recipient_amount,
+                missing: p.missing,
+              })),
+            };
+          }),
+        );
+
+        const winnersByTier = tierResults.map((t) => ({
+          amount: t.amount,
+          best_complete_provider: t.top_complete[0]?.provider_name ?? null,
+          best_recipient_amount: t.top_complete[0]?.recipient_amount ?? null,
+          best_bps: t.top_complete[0]?.bps ?? null,
+          is_offer: t.top_complete[0]?.is_first_transfer_offer ?? false,
+        }));
+        const payload = {
+          corridor: `${from} → ${to}`,
+          winners_by_tier: winnersByTier,
+          tiers: tierResults,
+          generated_at: new Date().toISOString(),
+        };
+        const json = JSON.stringify(payload);
+        const evidence = ctx.ledger.add({
+          kind: "railor",
+          title: label,
+          url: railorLink("compare_price_tiers", { ...args, amounts }),
+          observedAt: payload.generated_at,
+          content: clip(json, EVIDENCE_LIMIT),
+        });
+        return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
+      }
+
+      case "get_provider_profile": {
+        const slug = str(args.provider).toLowerCase();
+        const label = SUMMARY_TITLE.get_provider_profile!({ provider: slug });
+        if (!slug) return failure(label, "provider slug is required.");
+        const dossier = await buildProviderProfile(slug, {
+          from: str(args.from) || undefined,
+          to: str(args.to) || undefined,
+          profile: (str(args.profile) as CustomerContext["profile"]) || undefined,
+          country: str(args.country) || undefined,
+          direction: (str(args.direction) as CustomerContext["direction"]) || undefined,
+        });
+        if (!dossier) return failure(label, `No first-party dossier found for "${slug}". Try search_providers or web_search.`);
+        const json = JSON.stringify(dossier);
+        const evidence = ctx.ledger.add({
+          kind: "railor",
+          title: `Railor dossier: ${dossier.name}`,
+          url: railorLink("get_provider_profile", { provider: slug }),
+          observedAt: new Date().toISOString(),
+          content: clip(json, EVIDENCE_LIMIT),
+        });
+        return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
+      }
+
+      case "search_railor_guides": {
+        const query = str(args.query);
+        const label = SUMMARY_TITLE.search_railor_guides!({ query });
+        if (!query) return failure(label, "query is required.");
+        const matches = searchRailorGuides(query, Number(args.limit) || 2);
+        if (!matches.length) return failure(label, "No matching Railor guide found; try web_search or regulatory_search.");
+        const items = matches.map((m) => {
+          const json = JSON.stringify(m);
+          const ev = ctx.ledger.add({
+            kind: "railor",
+            title: `Railor guide: ${m.title}`,
+            url: m.url,
+            observedAt: m.updated,
+            content: clip(json, EVIDENCE_LIMIT),
+          });
+          return { evidence_id: ev.id, ...m };
+        });
+        return {
+          response: { results: items },
+          label,
+          evidenceIds: items.map((x) => x.evidence_id),
+        };
+      }
+
+      case "get_regulatory_alerts": {
+        const label = SUMMARY_TITLE.get_regulatory_alerts!(args);
+        const data = await queryRegulatoryAlerts({
+          provider: str(args.provider) || undefined,
+          country: str(args.country) || undefined,
+          currency: str(args.currency) || undefined,
+          alertsOnly: Boolean(args.alerts_only),
+        });
+        const json = JSON.stringify(data);
+        const evidence = ctx.ledger.add({
+          kind: "railor",
+          title: label,
+          url: args.provider ? `/app/providers/${encodeURIComponent(str(args.provider))}` : "/app/providers",
+          observedAt: data.reviewed_at,
+          content: clip(json, EVIDENCE_LIMIT),
+        });
+        return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
+      }
+
       case "fx_history": {
         const from = str(args.from).toUpperCase();
         const to = str(args.to).toUpperCase();
         const days = (HISTORY_RANGES.bank as readonly number[]).includes(Number(args.days)) ? (Number(args.days) as HistoryDays) : 30;
-        const label = `Mid-market history: ${from}→${to}, ${days} days`;
+        const label = `Mid-market FX analytics: ${from}→${to}, ${days} days`;
         const history = await loadRateHistory({ mode: "bank", from, to, days });
-        const json = JSON.stringify(history);
-        const evidence = ctx.ledger.add({ kind: "market", title: `${history.source}: ${from}→${to} daily rate, ${history.start} to ${history.end}`, url: history.sourceUrl, observedAt: history.end, content: clip(json, EVIDENCE_LIMIT) });
+        const analytics = computeFxAnalytics(history);
+        // Keep full analytics + recent 14 daily observations so payload stays crisp and verifiable.
+        const validPoints = history.points.filter((pt) => pt.rate !== null);
+        const shaped = {
+          from: history.from,
+          to: history.to,
+          start: history.start,
+          end: history.end,
+          source: history.source,
+          sourceUrl: history.sourceUrl,
+          note: history.note,
+          analytics,
+          recent_daily_rates: validPoints.slice(-14),
+        };
+        const json = JSON.stringify(shaped);
+        const evidence = ctx.ledger.add({
+          kind: "market",
+          title: `${history.source}: ${from}→${to} (${days}d analytics, ${history.start} to ${history.end})`,
+          url: history.sourceUrl,
+          observedAt: analytics?.latest_date ?? history.end,
+          content: clip(json, EVIDENCE_LIMIT),
+        });
         return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
       }
+
       case "provider_price_history": {
         const from = str(args.from).toUpperCase();
         const to = str(args.to).toUpperCase();
@@ -210,59 +596,111 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
         const label = `Railor price history: ${amount} ${from}→${to}, ${days} days`;
         const history = await loadProviderHistory({ from, to, amount, profile, days });
         const json = JSON.stringify(history);
-        const evidence = ctx.ledger.add({ kind: "railor", title: label, url: `/app/prices?${new URLSearchParams({ from, to, amount: String(amount) })}`, observedAt: new Date().toISOString(), content: clip(json, EVIDENCE_LIMIT) });
+        const evidence = ctx.ledger.add({
+          kind: "railor",
+          title: label,
+          url: `/app/prices?${new URLSearchParams({ from, to, amount: String(amount) })}`,
+          observedAt: new Date().toISOString(),
+          content: clip(json, EVIDENCE_LIMIT),
+        });
         return { response: { evidence_id: evidence.id, recorded_days: history.recordedDays, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
       }
+
       case "web_search": {
         const query = str(args.query);
         const domains = strings(args.domains);
-        const label = `Searching the web: ${query}${domains.length ? ` (${domains.join(", ")})` : ""}`;
+        const fast = Boolean(args.fast);
+        const fresh = !fast && Boolean(args.fresh || domains.length > 0);
+        const timeoutMs = Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : undefined;
+        const label = `Exa web search: ${query}${domains.length ? ` (${domains.join(", ")})` : ""}`;
         if (!query) return failure(label, "query is required");
-        const found = await exaSearch(query, { includeDomains: domains, numResults: Number(args.num_results) || 6, signal: ctx.signal });
+        const found = await exaSearch(query, {
+          type: fast ? "fast" : "auto",
+          includeDomains: domains,
+          numResults: Number(args.num_results) || (fast ? 4 : 5),
+          livecrawl: fresh ? "preferred" : fast ? "never" : "fallback",
+          highlightQuery: `${query} exact fee rate limit rule threshold requirement`,
+          timeoutMs,
+          signal: ctx.signal,
+        });
         if (!found.ok) return failure(label, found.reason);
         const results = await recordHits(found.value, "web", ctx);
         return { response: { results }, label, evidenceIds: results.map((r) => r.evidence_id) };
       }
+
+      case "regulatory_search": {
+        const query = str(args.query);
+        const region = str(args.region).toUpperCase() || "GLOBAL";
+        const extraDomains = strings(args.extra_domains);
+        const label = `Exa official/regulator search (${region}): ${query}`;
+        if (!query) return failure(label, "query is required");
+        const found = await exaRegulatorySearch(query, { region, extraDomains, numResults: 5, signal: ctx.signal });
+        if (!found.ok) return failure(label, found.reason);
+        const results = await recordHits(found.value, "web", ctx);
+        return { response: { results }, label, evidenceIds: results.map((r) => r.evidence_id) };
+      }
+
       case "news_search": {
         const query = str(args.query);
-        const label = `Searching news: ${query}`;
+        const label = `Exa news search: ${query}`;
         if (!query) return failure(label, "query is required");
-        const since = new Date(Date.now() - 120 * 86_400_000).toISOString();
-        const found = await exaSearch(query, { category: "news", startPublishedDate: since, numResults: 6, signal: ctx.signal });
+        const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
+        const found = await exaSearch(query, {
+          category: "news",
+          startPublishedDate: since,
+          numResults: 5,
+          livecrawl: "preferred",
+          highlightQuery: `${query} fee change launch regulatory enforcement alert`,
+          signal: ctx.signal,
+        });
         if (!found.ok) return failure(label, found.reason);
         const results = await recordHits(found.value, "news", ctx);
         return { response: { results }, label, evidenceIds: results.map((r) => r.evidence_id) };
       }
+
       case "community_search": {
         const query = str(args.query);
         const sites = strings(args.sites);
-        const label = `Searching ${sites.length ? sites.join(", ") : "Reddit"}: ${query}`;
+        const fast = Boolean(args.fast);
+        const timeoutMs = Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : undefined;
+        const label = `Community search (${sites.length ? sites.join(", ") : "Reddit + Trustpilot + TechnoFino"}): ${query}`;
         if (!query) return failure(label, "query is required");
         const recent = args.recent === "month" || args.recent === "any" ? args.recent : "year";
-        const found = await communitySearch(query, { sites, recent, signal: ctx.signal });
+        const found = await communitySearch(query, {
+          sites,
+          recent,
+          limit: fast ? 4 : 5,
+          fast,
+          timeoutMs,
+          signal: ctx.signal,
+        });
         if (!found.ok) return failure(label, found.reason);
         const results = await recordHits(found.value, "community", ctx);
-        return { response: { results, note: "These are user reports, not verified facts." }, label, evidenceIds: results.map((r) => r.evidence_id) };
+        return { response: { results, note: "These are user reports (Reddit, Trustpilot, TechnoFino, forums), not verified facts." }, label, evidenceIds: results.map((r) => r.evidence_id) };
       }
+
       case "read_page": {
         const url = str(args.url);
         let host = url;
         try { host = new URL(url).hostname.replace(/^www\./, ""); } catch { /* shown as given */ }
-        const label = `Reading ${host}`;
+        const label = `Exa reading ${host}`;
         const page = await readPage(url, ctx.signal);
         if (!page.ok) return failure(label, page.reason);
         const domains = await providerDomains();
         const domain = registrableDomain(url);
-        const kind: EvidenceKind = domains.has(domain) ? "official" : /(^|\.)reddit\.com$/.test(domain) ? "community" : "web";
+        const kind: EvidenceKind = domains.has(domain) ? "official" : /(^|\.)(reddit|trustpilot|technofino|quora)\.com$|\.in$/i.test(domain) && /reddit|trustpilot|technofino|quora/i.test(domain) ? "community" : "web";
         const evidence = ctx.ledger.add({ kind, title: page.value.title, url, observedAt: new Date().toISOString(), content: clip(page.value.text, EVIDENCE_LIMIT) });
-        return { response: { evidence_id: evidence.id, source: kind === "official" ? "provider's own site" : kind, title: page.value.title, text: clip(page.value.text, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
+        return { response: { evidence_id: evidence.id, source: kind === "official" ? "official / regulator site" : kind, title: page.value.title, text: clip(page.value.text, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
       }
+
       default:
         return failure(`Unknown tool ${name}`, `There is no tool called ${name}.`);
     }
   } catch (error) {
     const reason = error instanceof ToolError ? error.message : `${name} failed. Try different arguments or another tool.`;
-    if (!(error instanceof ToolError)) console.error(JSON.stringify({ event: "agent_tool_failed", tool: name, errorType: error instanceof Error ? error.name : "UnknownError", message: error instanceof Error ? error.message.slice(0, 200) : undefined }));
+    if (!(error instanceof ToolError)) {
+      console.error(JSON.stringify({ event: "agent_tool_failed", tool: name, errorType: error instanceof Error ? error.name : "UnknownError", message: error instanceof Error ? error.message.slice(0, 200) : undefined }));
+    }
     return failure(name, reason);
   }
 }

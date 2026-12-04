@@ -1,0 +1,479 @@
+import type { AnswerOption, WorkspaceProfile } from "./engine";
+
+/**
+ * Deterministic fast-path parser & live price-preview builder for Metabolic.
+ *
+ * Cuts Standard-mode latency from ~40s to ~4-7s by:
+ *   1. Skipping the coordinator LLM planning round-trip (~3-7s saved) for
+ *      clear fiat corridor & stablecoin off-ramp queries.
+ *   2. Firing Railor pricing, guides, compliance alerts, fast Exa web search,
+ *      and fast community search in ONE parallel fan-out (no multi-turn loop).
+ *   3. Building verified live preview cards straight from Railor's compare_prices
+ *      payload the moment DB pricing finishes (~1-2s), while web/Reddit & the
+ *      editorial summary finish streaming.
+ */
+
+export type FastIntent =
+  | {
+      kind: "fiat";
+      amount: number;
+      from: string;
+      to: string;
+      country: string;
+      profile: "business" | "freelancer" | "sole_proprietor" | "personal";
+      direction: "send" | "receive";
+      purpose: "services" | "goods" | "salary" | "personal";
+      providers: string[];
+      understanding: string;
+      assumptions: string[];
+      webQuery: string;
+      communityQuery: string;
+      guideQuery: string;
+    }
+  | {
+      kind: "stablecoin";
+      asset: "USDC" | "USDT";
+      amount: number;
+      network: string;
+      destination: string;
+      providers: string[];
+      understanding: string;
+      assumptions: string[];
+      webQuery: string;
+      communityQuery: string;
+      guideQuery: string;
+    };
+
+const CURRENCIES = new Set([
+  "USD", "INR", "GBP", "EUR", "AED", "CAD", "AUD", "SGD", "PHP", "MXN",
+  "NGN", "BRL", "JPY", "CHF", "HKD", "THB", "IDR", "MYR", "PKR", "BDT",
+  "KES", "ZAR", "NZD", "SAR", "QAR", "KWD", "OMR", "BHD", "TRY", "PLN",
+  "SEK", "NOK", "DKK", "VND", "COP", "ARS", "CLP", "PEN",
+]);
+
+const COUNTRY_CURRENCY: Array<[RegExp, { country: string; currency: string; name: string }]> = [
+  [/\b(india|indian|inr|₹|rs\.?|rupees?)\b/i, { country: "IN", currency: "INR", name: "India" }],
+  [/\b(united\s+states|u\.s\.a?\.?|usa|us\b|american|usd)\b/i, { country: "US", currency: "USD", name: "US" }],
+  [/\b(united\s+kingdom|u\.k\.?|uk\b|britain|british|london|gbp|£)\b/i, { country: "GB", currency: "GBP", name: "UK" }],
+  [/\b(europe|european|germany|france|spain|italy|netherlands|ireland|eu\b|eur|€)\b/i, { country: "DE", currency: "EUR", name: "EU" }],
+  [/\b(uae|dubai|abu\s+dhabi|emirates|aed)\b/i, { country: "AE", currency: "AED", name: "UAE" }],
+  [/\b(singapore|sgd)\b/i, { country: "SG", currency: "SGD", name: "Singapore" }],
+  [/\b(canada|canadian|cad)\b/i, { country: "CA", currency: "CAD", name: "Canada" }],
+  [/\b(australia|australian|aud)\b/i, { country: "AU", currency: "AUD", name: "Australia" }],
+  [/\b(philippines|filipino|php)\b/i, { country: "PH", currency: "PHP", name: "Philippines" }],
+  [/\b(nigeria|nigerian|ngn)\b/i, { country: "NG", currency: "NGN", name: "Nigeria" }],
+  [/\b(mexico|mexican|mxn)\b/i, { country: "MX", currency: "MXN", name: "Mexico" }],
+  [/\b(kenya|kenyan|kes)\b/i, { country: "KE", currency: "KES", name: "Kenya" }],
+  [/\b(brazil|brazilian|brl)\b/i, { country: "BR", currency: "BRL", name: "Brazil" }],
+];
+
+const CURRENCY_TO_COUNTRY: Record<string, string> = {
+  INR: "IN", USD: "US", GBP: "GB", EUR: "DE", AED: "AE", SGD: "SG",
+  CAD: "CA", AUD: "AU", PHP: "PH", NGN: "NG", MXN: "MX", KES: "KE", BRL: "BR",
+};
+
+const KNOWN_PROVIDERS: Array<[RegExp, string]> = [
+  [/\b(wise|transferwise)\b/i, "wise"],
+  [/\bskydo\b/i, "skydo"],
+  [/\bpayoneer\b/i, "payoneer"],
+  [/\bxflow\b/i, "xflow"],
+  [/\bdashx\b/i, "dashx"],
+  [/\binfinity\b/i, "infinity"],
+  [/\bzendt\b/i, "zendt"],
+  [/\bremitly\b/i, "remitly"],
+  [/\brevolut\b/i, "revolut"],
+  [/\bpaypal\b/i, "paypal"],
+  [/\bairwallex\b/i, "airwallex"],
+  [/\bmulya\b/i, "mulya"],
+  [/\bbriskpe\b/i, "briskpe"],
+  [/\binstarem\b/i, "instarem"],
+  [/\bofx\b/i, "ofx"],
+  [/\bworldfirst\b/i, "worldfirst"],
+  [/\bwestern\s*union\b/i, "western-union"],
+  [/\bmoneygram\b/i, "moneygram"],
+  [/\bxoom\b/i, "xoom"],
+  [/\bria\b/i, "ria"],
+  [/\bcoindcx\b/i, "coindcx"],
+  [/\bwazirx\b/i, "wazirx"],
+  [/\bgiottus\b/i, "giottus"],
+  [/\bmudrex\b/i, "mudrex"],
+  [/\bzebpay\b/i, "zebpay"],
+  [/\brazorpay\b/i, "razorpay"],
+  [/\bpayglocal\b/i, "payglocal"],
+  [/\bpingpong\b/i, "pingpong"],
+  [/\bwinvesta\b/i, "winvesta"],
+  [/\bkarbon\b/i, "karbon"],
+  [/\bhdfc\b/i, "hdfc-bank"],
+  [/\bicici\b/i, "icici-bank"],
+  [/\bsbi\b/i, "state-bank-of-india"],
+];
+
+function extractProviders(text: string): string[] {
+  const found: string[] = [];
+  for (const [pattern, slug] of KNOWN_PROVIDERS) {
+    if (pattern.test(text)) found.push(slug);
+  }
+  return found;
+}
+
+function parseAmount(text: string): { amount: number; symbolCurrency: string | null } | null {
+  // Symbol-prefixed amount: $1,700 / £2k / €5,000 / ₹2 lakh
+  const symbolMatch = text.match(/(A\$|C\$|S\$|US\$|\$|£|€|₹)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|lakh|lakhs|crore|crores)?\b/i);
+  if (symbolMatch) {
+    let amount = Number(symbolMatch[2]!.replace(/,/g, ""));
+    const unit = symbolMatch[3]?.toLowerCase();
+    if (unit === "k") amount *= 1_000;
+    else if (unit === "m") amount *= 1_000_000;
+    else if (unit === "lakh" || unit === "lakhs") amount *= 100_000;
+    else if (unit === "crore" || unit === "crores") amount *= 10_000_000;
+    const sym = symbolMatch[1]!.toUpperCase();
+    const symbolCurrency =
+      sym === "£" ? "GBP"
+        : sym === "€" ? "EUR"
+          : sym === "₹" ? "INR"
+            : sym === "A$" ? "AUD"
+              : sym === "C$" ? "CAD"
+                : sym === "S$" ? "SGD"
+                  : "USD";
+    if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
+      return { amount, symbolCurrency };
+    }
+  }
+
+  // Code-adjacent amount: "1,700 USD", "USD 5000", "10,000 USDC"
+  const afterMatch = text.match(/\b(\d[\d,]*(?:\.\d+)?)\s*(k|m)?\s*(USD|INR|GBP|EUR|AED|CAD|AUD|SGD|PHP|MXN|NGN|BRL|USDC|USDT)\b/i);
+  if (afterMatch) {
+    let amount = Number(afterMatch[1]!.replace(/,/g, ""));
+    if (afterMatch[2]?.toLowerCase() === "k") amount *= 1_000;
+    if (afterMatch[2]?.toLowerCase() === "m") amount *= 1_000_000;
+    const code = afterMatch[3]!.toUpperCase();
+    if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
+      return { amount, symbolCurrency: CURRENCIES.has(code) ? code : null };
+    }
+  }
+
+  const beforeMatch = text.match(/\b(USD|INR|GBP|EUR|AED|CAD|AUD|SGD|PHP|MXN|NGN|BRL|USDC|USDT)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m)?\b/i);
+  if (beforeMatch) {
+    let amount = Number(beforeMatch[2]!.replace(/,/g, ""));
+    if (beforeMatch[3]?.toLowerCase() === "k") amount *= 1_000;
+    if (beforeMatch[3]?.toLowerCase() === "m") amount *= 1_000_000;
+    const code = beforeMatch[1]!.toUpperCase();
+    if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
+      return { amount, symbolCurrency: CURRENCIES.has(code) ? code : null };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Deterministically parses straightforward fiat corridor & stablecoin off-ramp
+ * questions so Standard mode can launch Railor + Web + Reddit in 1 parallel hop
+ * with zero LLM planning delay.
+ */
+export function parseFastIntent(question: string, workspace: WorkspaceProfile | null): FastIntent | null {
+  const q = question.trim();
+  if (q.length < 8) return null;
+
+  // Multi-tier break-even or deep conceptual questions stay on the LLM planner.
+  if (/\b(break[- ]?even|compare\s+across\s+tiers|lrs\s+tcs|section\s+\d+|nre\s+vs\s+nro|swift\s+our\s+vs)\b/i.test(q)) {
+    return null;
+  }
+
+  const parsedAmount = parseAmount(q);
+  const providers = extractProviders(q);
+
+  // 1. Stablecoin off-ramp fast-path
+  const stableMatch = q.match(/\b(USDC|USDT)\b/i);
+  if (stableMatch && parsedAmount) {
+    const asset = stableMatch[1]!.toUpperCase() as "USDC" | "USDT";
+    const netMatch = q.match(/\b(solana|polygon|ethereum|base|tron|arbitrum|optimism|avalanche|bsc|bnb)\b/i);
+    const networkRaw = netMatch?.[1]?.toLowerCase() ?? "ethereum";
+    const network = networkRaw === "bnb" ? "bsc" : networkRaw;
+    const destMatch = q.match(/\b(?:to|into|in)\s+(INR|USD|EUR|GBP|EURC|AED|SGD)\b/i);
+    const destination = destMatch?.[1]?.toUpperCase() ?? (/\b(india|indian|inr)\b/i.test(q) ? "INR" : "INR");
+    const assumptions = [
+      `${asset} on ${network} network`,
+      `Cash-out destination: ${destination}`,
+    ];
+    return {
+      kind: "stablecoin",
+      asset,
+      amount: parsedAmount.amount,
+      network,
+      destination,
+      providers,
+      understanding: `Compare compliant routes to convert ${parsedAmount.amount.toLocaleString("en-US")} ${asset} (${network}) to ${destination}.`,
+      assumptions,
+      webQuery: `${asset} to ${destination} cash out fees compliance 2026 ${providers.join(" ")}`.trim(),
+      communityQuery: `${asset} to ${destination} bank withdrawal reddit experience ${providers.join(" ")}`.trim(),
+      guideQuery: `${asset} ${destination} FEMA tax VDA TDS`,
+    };
+  }
+
+  // 2. Fiat corridor fast-path (must have an explicit amount + two distinct currencies)
+  if (!parsedAmount) return null;
+
+  let from: string | null = null;
+  let to: string | null = null;
+
+  // Explicit pair: "USD to INR", "GBP -> INR", "USD/INR"
+  const pairMatch = q.match(/\b([A-Z]{3})\s*(?:to|->|→|\/|-)\s*([A-Z]{3})\b/i);
+  if (pairMatch) {
+    const a = pairMatch[1]!.toUpperCase();
+    const b = pairMatch[2]!.toUpperCase();
+    if (CURRENCIES.has(a) && CURRENCIES.has(b) && a !== b) {
+      from = a;
+      to = b;
+    }
+  }
+
+  // Infer from symbol + country mentions (e.g., "freelancer in India ... US client pay me $1,700")
+  if (!from || !to) {
+    const mentionedCountries = COUNTRY_CURRENCY.filter(([pattern]) => pattern.test(q)).map(([, info]) => info);
+    if (parsedAmount.symbolCurrency) {
+      from = parsedAmount.symbolCurrency;
+      const otherCountry = mentionedCountries.find((c) => c.currency !== from);
+      if (otherCountry) {
+        to = otherCountry.currency;
+      } else if (workspace?.settlementCurrencies?.length) {
+        const wsDest = workspace.settlementCurrencies.find((c) => c.toUpperCase() !== from && CURRENCIES.has(c.toUpperCase()));
+        if (wsDest) to = wsDest.toUpperCase();
+      }
+    }
+  }
+
+  if (!from || !to || from === to) return null;
+
+  const isReceive = /\b(pay\s+me|receive|get\s+paid|client|invoice|freelancer\s+in|payout\s+to|e-?fira|firc)\b/i.test(q);
+  const direction: "send" | "receive" = isReceive ? "receive" : "send";
+
+  const profile: "business" | "freelancer" | "sole_proprietor" | "personal" =
+    /\bfreelanc/i.test(q)
+      ? "freelancer"
+      : /\bsole\s*prop/i.test(q)
+        ? "sole_proprietor"
+        : /\b(company|business|pvt\s*ltd|llc|startup|saas|agency|b2b|corporate|vendor|supplier|export)\b/i.test(q)
+          ? "business"
+          : isReceive
+            ? "freelancer"
+            : "personal";
+
+  const purpose: "services" | "goods" | "salary" | "personal" =
+    /\b(salary|payroll|employee)\b/i.test(q)
+      ? "salary"
+      : /\b(goods|merchandise|supplier|import)\b/i.test(q)
+        ? "goods"
+        : profile === "personal"
+          ? "personal"
+          : "services";
+
+  const country =
+    (direction === "receive" ? CURRENCY_TO_COUNTRY[to] : CURRENCY_TO_COUNTRY[from]) ??
+    workspace?.entityCountry?.toUpperCase() ??
+    "IN";
+
+  const assumptions = [
+    `${parsedAmount.amount.toLocaleString("en-US")} ${from} → ${to}`,
+    `Profile: ${profile.replace("_", " ")} (${direction})`,
+    `Account holder country: ${country}`,
+  ];
+
+  const providerScope = providers.length ? providers.join(" ") : "wise skydo dashx infinity payoneer";
+  return {
+    kind: "fiat",
+    amount: parsedAmount.amount,
+    from,
+    to,
+    country,
+    profile,
+    direction,
+    purpose,
+    providers,
+    understanding: `Compare live fees, FX margins, net payout, and reliability for ${parsedAmount.amount.toLocaleString("en-US")} ${from} to ${to} (${profile.replace("_", " ")}).`,
+    assumptions,
+    webQuery: `${from} to ${to} ${profile} transfer fees FX margin e-FIRA 2026 ${providerScope}`,
+    communityQuery: `${from} to ${to} ${profile} best payment platform reddit ${providerScope}`,
+    guideQuery: `${from} ${to} ${profile} ${direction === "receive" ? "e-FIRA LUT freelance" : "remittance fees"}`,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Instant Live Price Preview Cards (from Railor compare_prices tool output)  */
+/* -------------------------------------------------------------------------- */
+
+interface RawPriceRow {
+  provider?: string;
+  provider_name?: string;
+  recipient_amount?: number | null;
+  fee_amount?: number | null;
+  fee_currency?: string | null;
+  rate?: number | null;
+  total_cost_pct?: number | null;
+  cost_complete?: boolean;
+  is_first_transfer_offer?: boolean;
+  tax_included?: string | boolean | null;
+  receipt?: string | null;
+  eligibility?: string | null;
+  compliance?: { status?: string; label?: string; title?: string } | null;
+  delivery?: string | null;
+  notes?: string[];
+  basis?: string;
+}
+
+interface RawComparePayload {
+  source_currency?: string;
+  destination_currency?: string;
+  amount?: number;
+  reference?: { rate?: number; mid_market_value?: number | null; observed_at?: string | null } | null;
+  prices?: RawPriceRow[];
+}
+
+export interface PricePreview {
+  headline: string;
+  options: AnswerOption[];
+}
+
+function parseComparePayload(response: Record<string, unknown>): RawComparePayload | null {
+  if (Array.isArray(response.prices)) return response as unknown as RawComparePayload;
+  if (typeof response.result === "string") {
+    try {
+      // Tool outputs clip at 14k chars; try clean parse first.
+      const parsed = JSON.parse(response.result) as RawComparePayload;
+      if (Array.isArray(parsed.prices)) return parsed;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function formatNumber(n: number, decimals = 2): string {
+  return n.toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+/**
+ * Extracts up to 5 verified, complete, non-alerted provider options straight from
+ * Railor's `compare_prices` payload so the UI can show real logos & exact fees
+ * in <2 seconds while web/Reddit verification finishes.
+ */
+export function buildPricePreview(response: Record<string, unknown>, evidenceId: string): PricePreview | null {
+  const payload = parseComparePayload(response);
+  if (!payload?.prices?.length || !payload.source_currency || !payload.destination_currency || !payload.amount) {
+    return null;
+  }
+
+  const completeEligible = payload.prices.filter(
+    (row) =>
+      row.provider &&
+      row.provider_name &&
+      typeof row.recipient_amount === "number" &&
+      row.cost_complete !== false &&
+      row.eligibility !== "ineligible" &&
+      row.compliance?.status !== "alert",
+  );
+
+  // Never let partial schedules or alerts outrank complete compliant quotes.
+  const ranked = [...completeEligible].sort((a, b) => (b.recipient_amount ?? 0) - (a.recipient_amount ?? 0)).slice(0, 5);
+  if (!ranked.length) return null;
+
+  const src = payload.source_currency;
+  const dst = payload.destination_currency;
+  const refRate = payload.reference?.rate ?? null;
+
+  const options: AnswerOption[] = ranked.map((row) => {
+    const receives = `${formatNumber(row.recipient_amount!, 2)} ${dst}`;
+    const pctPart = typeof row.total_cost_pct === "number" ? ` (${row.total_cost_pct.toFixed(2)}%)` : "";
+    const fee =
+      typeof row.fee_amount === "number"
+        ? `${formatNumber(row.fee_amount, 2)} ${row.fee_currency || src}${pctPart}`
+        : typeof row.total_cost_pct === "number"
+          ? `${row.total_cost_pct.toFixed(2)}% total`
+          : null;
+
+    let fxRate: string | null = null;
+    if (typeof row.rate === "number") {
+      if (refRate && Math.abs(row.rate - refRate) / refRate < 0.0005) {
+        fxRate = `0% FX margin (${row.rate.toFixed(4)})`;
+      } else {
+        fxRate = `1 ${src} = ${row.rate.toFixed(4)} ${dst}`;
+      }
+    }
+
+    const taxBits: string[] = [];
+    if (typeof row.tax_included === "string" && row.tax_included.trim()) taxBits.push(row.tax_included.trim());
+    if (typeof row.receipt === "string" && row.receipt.trim()) taxBits.push(row.receipt.trim());
+    const taxNote = taxBits.length ? taxBits.join(" · ") : null;
+
+    const noteBits: string[] = [];
+    if (row.is_first_transfer_offer) noteBits.push("First-transfer promo offer");
+    if (row.notes?.[0]) noteBits.push(row.notes[0]);
+    const note = noteBits.length ? noteBits.join(" · ") : null;
+
+    return {
+      name: row.provider_name!,
+      slug: row.provider!,
+      receives,
+      fee,
+      fxRate,
+      taxNote,
+      cost: fee,
+      speed: row.delivery ?? null,
+      note,
+      evidence: [evidenceId],
+      status: "verified",
+    };
+  });
+
+  const winner = options[0]!;
+  const headline = `${winner.name} lands the most: ${winner.receives} for ${formatNumber(payload.amount, payload.amount % 1 === 0 ? 0 : 2)} ${src}`;
+  return { headline, options };
+}
+
+/**
+ * Turns raw compare_prices JSON into crisp, exact-number WorkerReport findings
+ * so Standard fast-path skips multi-turn worker LLM calls completely.
+ */
+export function buildFastRailorFindings(
+  response: Record<string, unknown>,
+  evidenceId: string,
+): Array<{ statement: string; evidence: string[]; confidence: "high" }> {
+  const payload = parseComparePayload(response);
+  if (!payload?.prices?.length) return [];
+
+  const findings: Array<{ statement: string; evidence: string[]; confidence: "high" }> = [];
+  if (payload.reference?.rate) {
+    findings.push({
+      statement: `Mid-market reference rate: 1 ${payload.source_currency} = ${payload.reference.rate} ${payload.destination_currency}${payload.reference.mid_market_value ? ` (${payload.amount} ${payload.source_currency} = ${payload.reference.mid_market_value} ${payload.destination_currency} before fees)` : ""}.`,
+      evidence: [evidenceId],
+      confidence: "high",
+    });
+  }
+
+  for (const row of payload.prices.slice(0, 8)) {
+    if (!row.provider_name) continue;
+    const parts = [
+      `${row.provider_name} (slug: ${row.provider})`,
+      typeof row.recipient_amount === "number" ? `arrives: ${row.recipient_amount} ${payload.destination_currency}` : null,
+      typeof row.fee_amount === "number" ? `fee: ${row.fee_amount} ${row.fee_currency || payload.source_currency}` : null,
+      typeof row.total_cost_pct === "number" ? `total cost: ${row.total_cost_pct}%` : null,
+      typeof row.rate === "number" ? `rate: ${row.rate}` : null,
+      row.delivery ? `speed: ${row.delivery}` : null,
+      row.tax_included ? `tax: ${String(row.tax_included)}` : null,
+      row.receipt ? `receipt: ${row.receipt}` : null,
+      row.cost_complete === false ? "PARTIAL schedule (missing components)" : "complete quote",
+      row.is_first_transfer_offer ? "FIRST-TRANSFER PROMO OFFER" : null,
+      row.compliance?.status === "alert" ? `ACTIVE ALERT: ${row.compliance.title}` : null,
+    ].filter(Boolean);
+    findings.push({
+      statement: parts.join(" · "),
+      evidence: [evidenceId],
+      confidence: "high",
+    });
+  }
+
+  return findings;
+}

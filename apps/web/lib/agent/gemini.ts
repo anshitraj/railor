@@ -153,12 +153,51 @@ export async function generate(role: ModelRole | string[], request: GenerateRequ
   throw last;
 }
 
-/** A JSON reply, tolerating a fenced block or prose around it. */
+/**
+ * A JSON reply, tolerating fenced blocks, prose around it, or a model that
+ * starts an incomplete JSON block and restarts with a clean JSON object later.
+ */
 export function parseJson<T>(text: string): T | null {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim();
   try { return JSON.parse(trimmed) as T; } catch { /* fall through */ }
-  const start = trimmed.indexOf("{");
-  const end = trimmed.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  try { return JSON.parse(trimmed.slice(start, end + 1)) as T; } catch { return null; }
+
+  // Scan top-level balanced `{ ... }` spans (ignoring braces inside JSON strings) and try the last complete one first.
+  const candidates: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]!;
+    if (inString) {
+      if (escaped) { escaped = false; continue; }
+      if (ch === "\\") { escaped = true; continue; }
+      if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; continue; }
+    if (ch === "{") {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (ch === "}") {
+      if (depth > 0) depth -= 1;
+      if (depth === 0 && start >= 0) {
+        candidates.push(trimmed.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    try { return JSON.parse(candidates[i]!) as T; } catch { /* try previous */ }
+  }
+
+  // Final fallback: try each `{` before the last `}`.
+  const lastClose = trimmed.lastIndexOf("}");
+  if (lastClose <= 0) return null;
+  let open = trimmed.indexOf("{");
+  while (open >= 0 && open < lastClose) {
+    try { return JSON.parse(trimmed.slice(open, lastClose + 1)) as T; } catch { /* advance */ }
+    open = trimmed.indexOf("{", open + 1);
+  }
+  return null;
 }

@@ -1,0 +1,449 @@
+import "server-only";
+import {
+  COMPLIANCE_REVIEWED_AT,
+  INDIA_RECEIVING_PRODUCTS,
+  KYC_REVIEWED_AT,
+  PROVIDER_COMPLIANCE_RULES,
+  complianceAlertsFor,
+  complianceFor,
+  kycFor,
+  loadLiveProviderAlerts,
+  loadProviderBySlug,
+  type ComplianceBadgeInfo,
+  type ComplianceRoute,
+  type ComplianceRule,
+  type CustomerContext,
+} from "@railor/core";
+import { DISCOVERED_PROVIDERS } from "../corridor-discovery";
+import { GUIDES } from "../guides/catalog";
+import { GUIDE_CONTENT, type Block } from "../guides/content";
+import { stripGuideMarkup } from "../guides/schema";
+import { providerFacts } from "../provider-facts";
+import type { RateHistory } from "../rate-history";
+
+/**
+ * Railor's deterministic internal intelligence layer for Metabolic:
+ *   1. Full-text search across all 21 verified Railor editorial guides
+ *      (FY 2026-27 India LRS/TCS, NRE/NRO FEMA rules, SWIFT OUR/SHA/BEN,
+ *      country bank codes, HDFC/ICICI/SBI LRS wires, freelancer e-FIRA/LUT).
+ *   2. Unified first-party Provider Dossier merging `provider-facts.ts`,
+ *      `provider-kyc.ts`, `provider-compliance.ts` (including live ED/FEMA
+ *      alerts), `INDIA_RECEIVING_PRODUCTS`, `corridor-discovery.json`, and SQL.
+ *   3. Aladdin-style deterministic FX analytics (percentile rank, high/low,
+ *      volatility, timing signal) so the LLM never guesses math on raw series.
+ */
+
+const STOP_WORDS = new Set([
+  "the", "and", "for", "with", "from", "that", "this", "what", "when", "where",
+  "which", "about", "into", "your", "have", "does", "should", "would", "could",
+  "how", "are", "can", "you", "use", "get", "send", "money", "transfer", "abroad",
+  "best", "way", "compare", "check", "right", "now", "today", "there", "their",
+]);
+
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9%₹$€£]+/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+}
+
+function blockToPlainText(block: Block): string {
+  switch (block.type) {
+    case "p":
+      return stripGuideMarkup(block.text);
+    case "list":
+      return block.items.map((item) => `• ${stripGuideMarkup(item)}`).join("\n");
+    case "callout":
+      return `[${block.title}] ${stripGuideMarkup(block.text)}`;
+    case "table": {
+      const header = block.head.join(" | ");
+      const rows = block.rows.map((r) => r.map(stripGuideMarkup).join(" | ")).join("\n");
+      return `${block.caption ? `${stripGuideMarkup(block.caption)}\n` : ""}${header}\n${rows}`;
+    }
+    case "steps":
+      return block.items.map((s, i) => `${i + 1}. ${s.title}: ${stripGuideMarkup(s.text)}`).join("\n");
+    case "video":
+    case "figure":
+      return `${block.title}: ${stripGuideMarkup(block.caption)}`;
+  }
+}
+
+export interface GuideSearchMatch {
+  slug: string;
+  title: string;
+  url: string;
+  updated: string;
+  summary: string;
+  takeaways: string[];
+  matched_sections: Array<{ heading: string; excerpt: string }>;
+  matched_faqs: Array<{ q: string; a: string }>;
+  sources: Array<{ label: string; url: string }>;
+}
+
+/** Searches all 21 Railor guides and returns the highest-signal chapters, tables, and FAQs. */
+export function searchRailorGuides(query: string, limit = 3): GuideSearchMatch[] {
+  const tokens = tokenize(query);
+  const rawLower = query.toLowerCase();
+  if (!tokens.length && rawLower.trim().length < 2) return [];
+
+  const scored = GUIDES.map((meta) => {
+    const content = GUIDE_CONTENT[meta.slug];
+    if (!content) return null;
+
+    const titleHay = `${meta.slug.replaceAll("-", " ")} ${meta.title} ${meta.summary} ${meta.route.label}`.toLowerCase();
+    let baseScore = 0;
+    for (const token of tokens) {
+      if (titleHay.includes(token)) baseScore += 8;
+      if (meta.slug.includes(token)) baseScore += 6;
+    }
+    if (rawLower.includes("tcs") || rawLower.includes("lrs")) {
+      if (meta.slug === "lrs-limit-and-tcs-explained" || meta.slug === "send-money-abroad-for-study-from-india") baseScore += 18;
+    }
+    if (rawLower.includes("nre") || rawLower.includes("nro") || rawLower.includes("fcnr") || rawLower.includes("15ca") || rawLower.includes("15cb")) {
+      if (meta.slug === "send-money-to-india-nre-nro-accounts") baseScore += 22;
+    }
+    if (rawLower.includes("swift") || /\b(our|sha|ben)\b/.test(rawLower)) {
+      if (meta.slug === "swift-charges-our-sha-ben-explained") baseScore += 22;
+    }
+    if (rawLower.includes("iban") || rawLower.includes("ifsc") || rawLower.includes("bsb") || rawLower.includes("sort code") || rawLower.includes("clabe") || rawLower.includes("aba")) {
+      if (meta.slug === "iban-swift-bic-explained") baseScore += 20;
+    }
+    if (rawLower.includes("fira") || rawLower.includes("firc") || rawLower.includes("lut") || rawLower.includes("freelanc") || rawLower.includes("p0802")) {
+      if (meta.slug === "receive-money-from-abroad-in-india") baseScore += 20;
+    }
+    if (rawLower.includes("hawala") || rawLower.includes("safe") || rawLower.includes("rbi") || rawLower.includes("ffmc") || rawLower.includes("scam") || rawLower.includes("pa-cb")) {
+      if (meta.slug === "is-this-money-transfer-service-safe-in-india") baseScore += 20;
+    }
+    if (rawLower.includes("gic") || rawLower.includes("20635") || rawLower.includes("20,635") || rawLower.includes("flywire") || rawLower.includes("tuition") || rawLower.includes("study")) {
+      if (meta.slug === "send-money-abroad-for-study-from-india" || meta.slug === "send-money-from-india-to-canada") baseScore += 18;
+    }
+    if (rawLower.includes("credit card") || rawLower.includes("debit card") || rawLower.includes("cash advance") || rawLower.includes("ach")) {
+      if (meta.slug === "debit-card-vs-bank-transfer") baseScore += 18;
+    }
+    if (rawLower.includes("hdfc") || rawLower.includes("icici") || rawLower.includes("sbi") || rawLower.includes("cheapest")) {
+      if (meta.slug === "cheapest-way-to-send-money-abroad-from-india") baseScore += 14;
+    }
+
+    const sectionScores = content.sections
+      .filter((s) => s.id !== "use-railor")
+      .map((section) => {
+        const text = section.blocks.map(blockToPlainText).join("\n\n");
+        const hay = `${section.heading} ${section.lead ?? ""} ${text}`.toLowerCase();
+        let sScore = 0;
+        for (const token of tokens) {
+          if (section.heading.toLowerCase().includes(token)) sScore += 5;
+          if (hay.includes(token)) sScore += 2;
+        }
+        if (section.blocks.some((b) => b.type === "table") && sScore > 0) sScore += 3;
+        return { section, text, sScore };
+      })
+      .sort((a, b) => b.sScore - a.sScore);
+
+    const faqScores = content.faq
+      .map((faq) => {
+        const hay = `${faq.q} ${faq.a}`.toLowerCase();
+        const fScore = tokens.reduce((sum, token) => sum + (hay.includes(token) ? 3 : 0), 0);
+        return { faq, fScore };
+      })
+      .filter((x) => x.fScore > 0)
+      .sort((a, b) => b.fScore - a.fScore);
+
+    const topSectionScore = sectionScores.slice(0, 2).reduce((sum, x) => sum + x.sScore, 0);
+    const total = baseScore + topSectionScore + (faqScores[0]?.fScore ?? 0);
+    if (total <= 0) return null;
+
+    return {
+      total,
+      match: {
+        slug: meta.slug,
+        title: meta.title,
+        url: `/guides/${meta.slug}`,
+        updated: meta.updated,
+        summary: meta.summary,
+        takeaways: (content.takeaways ?? []).map(stripGuideMarkup),
+        matched_sections: sectionScores.slice(0, 3).map(({ section, text }) => ({
+          heading: section.heading,
+          excerpt: text.length > 2_200 ? `${text.slice(0, 2_200)}…` : text,
+        })),
+        matched_faqs: faqScores.slice(0, 3).map(({ faq }) => ({ q: faq.q, a: stripGuideMarkup(faq.a) })),
+        sources: (content.sources ?? []).slice(0, 6),
+      },
+    };
+  })
+    .filter((item): item is { total: number; match: GuideSearchMatch } => item !== null)
+    .sort((a, b) => b.total - a.total);
+
+  return scored.slice(0, Math.min(Math.max(limit, 1), 4)).map((x) => x.match);
+}
+
+/** Loads reviewed live provider alerts from DB, returning an empty list if DB is unavailable. */
+export async function safeLoadLiveAlerts(): Promise<ComplianceRule[]> {
+  try {
+    return await loadLiveProviderAlerts();
+  } catch {
+    return [];
+  }
+}
+
+/** Returns active compliance rules & ED/FEMA/RBI alerts filtered by provider, country, or currency. */
+export async function queryRegulatoryAlerts(opts: {
+  provider?: string;
+  country?: string;
+  currency?: string;
+  alertsOnly?: boolean;
+}) {
+  const live = await safeLoadLiveAlerts();
+  const all = [...live, ...PROVIDER_COMPLIANCE_RULES];
+  const slug = opts.provider?.trim().toLowerCase();
+  const country = opts.country?.trim().toUpperCase();
+  const currency = opts.currency?.trim().toUpperCase();
+
+  const seen = new Set<string>();
+  const matched = all.filter((rule) => {
+    if (opts.alertsOnly && rule.status !== "alert") return false;
+    if (slug && rule.slug.toLowerCase() !== slug && !rule.slug.toLowerCase().includes(slug)) return false;
+    if (country && rule.countries?.length && !rule.countries.includes(country)) return false;
+    if (currency && rule.currencies?.length && !rule.currencies.includes(currency)) return false;
+    const key = `${rule.slug}:${rule.title}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  // Always sort alerts first, then cautions, then compliant regimes.
+  const rank = { alert: 0, caution: 1, compliant: 2 } as const;
+  matched.sort((a, b) => rank[a.status] - rank[b.status]);
+
+  return {
+    reviewed_at: COMPLIANCE_REVIEWED_AT,
+    count: matched.length,
+    rules: matched.slice(0, 20).map((r) => ({
+      provider: r.slug,
+      status: r.status,
+      label: r.label,
+      regime: r.regime,
+      title: r.title,
+      detail: r.detail,
+      extra: r.extra ?? null,
+      currencies: r.currencies ?? null,
+      countries: r.countries ?? null,
+      source: { label: r.sourceLabel, url: r.sourceUrl },
+      updated_at: r.updatedAt,
+    })),
+  };
+}
+
+/**
+ * Unified first-party provider dossier: merges published fees/limits/tax/delivery
+ * (`provider-facts.ts`), country-specific KYC documents & approval times
+ * (`provider-kyc.ts`), regulatory alerts (`provider-compliance.ts`), India
+ * receiving schedules, corridor discovery, and SQL metadata.
+ */
+export async function buildProviderProfile(
+  slug: string,
+  opts: {
+    from?: string;
+    to?: string;
+    profile?: CustomerContext["profile"];
+    country?: string;
+    direction?: CustomerContext["direction"];
+  } = {},
+) {
+  const clean = slug.trim().toLowerCase();
+  const from = (opts.from || "USD").toUpperCase();
+  const to = (opts.to || "INR").toUpperCase();
+  const profile = opts.profile ?? "personal";
+  const country = (opts.country || "IN").toUpperCase();
+  const direction = opts.direction ?? "send";
+
+  const [dbRow, liveAlerts] = await Promise.all([
+    loadProviderBySlug(clean).catch(() => null),
+    safeLoadLiveAlerts(),
+  ]);
+
+  const facts = providerFacts(clean, { from, to });
+  const kycPrimary = kycFor(clean, { profile, country, direction });
+  const kycAlt =
+    direction === "send"
+      ? kycFor(clean, { profile: "business", country, direction: "receive" })
+      : kycFor(clean, { profile: "personal", country, direction: "send" });
+
+  const route: ComplianceRoute = {
+    from,
+    to,
+    ...(direction === "send" ? { sourceCountry: country } : { destinationCountry: country }),
+  };
+  const compliance: ComplianceBadgeInfo | null = complianceFor(clean, route, liveAlerts);
+  const alerts = complianceAlertsFor(clean, route, liveAlerts);
+  const indiaReceiving = INDIA_RECEIVING_PRODUCTS.find((p) => p.slug === clean) ?? null;
+  const discovered = DISCOVERED_PROVIDERS.find((p) => p.slug === clean) ?? null;
+
+  if (!facts && !kycPrimary && !compliance && !indiaReceiving && !discovered && !dbRow) {
+    return null;
+  }
+
+  return {
+    provider: clean,
+    name: dbRow?.provider.name ?? indiaReceiving?.name ?? discovered?.name ?? clean,
+    website: dbRow?.provider.websiteUrl ?? indiaReceiving?.url ?? discovered?.website ?? null,
+    route_context: { from, to, profile, country, direction },
+    compliance_status: compliance,
+    active_regulatory_alerts: alerts,
+    published_facts: facts
+      ? {
+          reviewed_at: facts.reviewedAt,
+          fees: facts.fees?.lines ?? null,
+          limits: facts.limits?.lines ?? null,
+          tax: facts.tax?.lines ?? null,
+          delivery: facts.delivery ? { label: facts.delivery.label, detail: facts.delivery.detail } : null,
+          paperwork: facts.paperwork?.lines ?? null,
+          sources: [
+            ...(facts.fees?.sources ?? []),
+            ...(facts.limits?.sources ?? []),
+            ...(facts.tax?.sources ?? []),
+            ...(facts.delivery?.sources ?? []),
+            ...(facts.paperwork?.sources ?? []),
+          ].filter((s, idx, arr) => arr.findIndex((x) => x.url === s.url) === idx),
+        }
+      : null,
+    kyc: kycPrimary
+      ? {
+          reviewed_at: KYC_REVIEWED_AT,
+          applies_to: kycPrimary.appliesTo,
+          country: kycPrimary.country ?? country,
+          match: kycPrimary.match,
+          scope: kycPrimary.scope,
+          approval_time: kycPrimary.approvalTime?.label ?? null,
+          approval_detail: kycPrimary.approvalTime?.detail ?? null,
+          verified_by: kycPrimary.verifiedBy ?? [],
+          documents: kycPrimary.documents,
+          documents_note: kycPrimary.documentsNote ?? null,
+          source_url: kycPrimary.documentsUrl,
+        }
+      : null,
+    alternate_flow_kyc:
+      kycAlt && kycAlt.scope !== kycPrimary?.scope
+        ? {
+            scope: kycAlt.scope,
+            approval_time: kycAlt.approvalTime?.label ?? null,
+            verified_by: kycAlt.verifiedBy ?? [],
+            documents: kycAlt.documents,
+            source_url: kycAlt.documentsUrl,
+          }
+        : null,
+    india_export_receiving: indiaReceiving
+      ? { currencies: indiaReceiving.currencies, fee_summary: indiaReceiving.fee, url: indiaReceiving.url }
+      : null,
+    corridor_discovery: discovered
+      ? {
+          reviewed_at: discovered.reviewedAt,
+          pricing_note: discovered.pricingNote,
+          routes: discovered.routes.slice(0, 12),
+          sources: discovered.sources,
+        }
+      : null,
+    sql_summary: dbRow
+      ? {
+          category: dbRow.provider.category,
+          products: dbRow.products.map((p) => p.product),
+          has_api: dbRow.provider.hasApi,
+          has_sandbox: dbRow.provider.hasSandbox,
+          kyb_requirements: dbRow.requirements.slice(0, 12).map((r) => ({ key: r.key, label: r.label, mandatory: r.mandatory, note: r.note })),
+          verified_at: dbRow.provider.lastVerifiedAt?.toISOString() ?? null,
+        }
+      : null,
+  };
+}
+
+export interface FxAnalytics {
+  pair: string;
+  observations: number;
+  start_date: string;
+  start_rate: number;
+  latest_date: string;
+  latest_rate: number;
+  period_change_abs: number;
+  period_change_pct: number;
+  period_high: { rate: number; date: string };
+  period_low: { rate: number; date: string };
+  period_mean: number;
+  /** 0 = at period low, 100 = at period high. */
+  percentile_in_range: number;
+  timing_signal: string;
+  daily_volatility_pct: number | null;
+  annualized_volatility_pct: number | null;
+  largest_daily_move: { date: string; change_pct: number } | null;
+}
+
+const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Deterministic quantitative FX summary computed in code (never LLM guesswork). */
+export function computeFxAnalytics(history: RateHistory): FxAnalytics | null {
+  const valid = history.points.filter((pt): pt is { date: string; rate: number } => typeof pt.rate === "number" && Number.isFinite(pt.rate) && pt.rate > 0);
+  if (!valid.length) return null;
+
+  const first = valid[0]!;
+  const latest = valid[valid.length - 1]!;
+  let high = valid[0]!;
+  let low = valid[0]!;
+  let sum = 0;
+  for (const pt of valid) {
+    sum += pt.rate;
+    if (pt.rate > high.rate) high = pt;
+    if (pt.rate < low.rate) low = pt;
+  }
+  const mean = sum / valid.length;
+  const range = high.rate - low.rate;
+  const percentile = range > 0 ? r2(((latest.rate - low.rate) / range) * 100) : 50;
+  const changeAbs = latest.rate - first.rate;
+  const changePct = (changeAbs / first.rate) * 100;
+
+  // Daily log/simple returns for realized volatility
+  const returns: Array<{ date: string; pct: number }> = [];
+  for (let i = 1; i < valid.length; i += 1) {
+    const prev = valid[i - 1]!.rate;
+    const curr = valid[i]!.rate;
+    returns.push({ date: valid[i]!.date, pct: ((curr - prev) / prev) * 100 });
+  }
+  let dailyVol: number | null = null;
+  let annVol: number | null = null;
+  let largestMove: { date: string; change_pct: number } | null = null;
+  if (returns.length >= 2) {
+    const meanRet = returns.reduce((acc, x) => acc + x.pct, 0) / returns.length;
+    const variance = returns.reduce((acc, x) => acc + (x.pct - meanRet) ** 2, 0) / (returns.length - 1);
+    dailyVol = r2(Math.sqrt(variance));
+    annVol = r2(Math.sqrt(variance) * Math.sqrt(252));
+    const maxItem = returns.reduce((best, cur) => (Math.abs(cur.pct) > Math.abs(best.pct) ? cur : best), returns[0]!);
+    largestMove = { date: maxItem.date, change_pct: r2(maxItem.pct) };
+  }
+
+  let timingSignal: string;
+  if (percentile >= 80) {
+    timingSignal = `Near the top of its range (${percentile}th percentile): favorable for converting ${history.from} → ${history.to} (receiving more ${history.to} per ${history.from}).`;
+  } else if (percentile <= 20) {
+    timingSignal = `Near the bottom of its range (${percentile}th percentile): weaker for ${history.from} → ${history.to} senders, stronger for ${history.to} → ${history.from}.`;
+  } else {
+    timingSignal = `Middle of its range (${percentile}th percentile): near the period average of ${r4(mean)}.`;
+  }
+
+  return {
+    pair: `${history.from}/${history.to}`,
+    observations: valid.length,
+    start_date: first.date,
+    start_rate: r4(first.rate),
+    latest_date: latest.date,
+    latest_rate: r4(latest.rate),
+    period_change_abs: r4(changeAbs),
+    period_change_pct: r2(changePct),
+    period_high: { rate: r4(high.rate), date: high.date },
+    period_low: { rate: r4(low.rate), date: low.date },
+    period_mean: r4(mean),
+    percentile_in_range: percentile,
+    timing_signal: timingSignal,
+    daily_volatility_pct: dailyVol,
+    annualized_volatility_pct: annVol,
+    largest_daily_move: largestMove,
+  };
+}

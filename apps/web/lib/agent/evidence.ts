@@ -9,13 +9,13 @@
  */
 
 export type EvidenceKind =
-  /** Railor's own database: verified prices, capabilities, requirements, history. */
+  /** Railor's own database: verified prices, capabilities, requirements, history, guides. */
   | "railor"
-  /** A page on the provider's own website. */
+  /** A page on the provider's own website or an official regulator. */
   | "official"
   /** Any other web page or search result. */
   | "web"
-  /** Reddit and forums: experiences, not facts. */
+  /** Reddit, Trustpilot, TechnoFino and forums: experiences, not facts. */
   | "community"
   | "news"
   /** Public market data (mid-market FX). */
@@ -73,52 +73,134 @@ function snippet(content: string) {
 /* Checking figures                                                            */
 /* -------------------------------------------------------------------------- */
 
-interface Printed { value: number; decimals: number }
+export interface Printed { value: number; decimals: number; unit?: "bps" | "pct" }
 
-/** Figures as written: "₹83,412.50", "0.57%", "$1,700", "2.5k" (k/m expanded). Years and list markers are skipped. */
+const UNIT_MULTIPLIER: Record<string, { mult: number; decShift: number }> = {
+  k: { mult: 1_000, decShift: 3 },
+  thousand: { mult: 1_000, decShift: 3 },
+  lakh: { mult: 100_000, decShift: 5 },
+  lakhs: { mult: 100_000, decShift: 5 },
+  lac: { mult: 100_000, decShift: 5 },
+  lacs: { mult: 100_000, decShift: 5 },
+  m: { mult: 1_000_000, decShift: 6 },
+  mn: { mult: 1_000_000, decShift: 6 },
+  million: { mult: 1_000_000, decShift: 6 },
+  crore: { mult: 10_000_000, decShift: 7 },
+  crores: { mult: 10_000_000, decShift: 7 },
+  cr: { mult: 10_000_000, decShift: 7 },
+  b: { mult: 1_000_000_000, decShift: 9 },
+  bn: { mult: 1_000_000_000, decShift: 9 },
+  billion: { mult: 1_000_000_000, decShift: 9 },
+};
+
+const FIGURE_RE =
+  /(?<![\w.])(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d+))?(?:\s*(%|bps\b|basis\s+points?\b|lakhs?\b|lacs?\b|crores?\b|cr\b|millions?\b|billions?\b|thousands?\b|mn\b|bn\b|[kKmMbB](?![a-zA-Z])))?/gi;
+
+/**
+ * Figures as written: "₹83,412.50", "0.57%", "35 bps", "$1,700", "2.5k",
+ * "₹10 lakh", "$1 million", "₹1.5 crore". Years, small counts, and legal form
+ * codes like "E12" are skipped.
+ */
 export function printedFigures(text: string): Printed[] {
   const figures: Printed[] = [];
-  for (const match of text.matchAll(/(?<![\w.])(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d+))?\s*([kKmM](?![a-zA-Z]))?/g)) {
+  for (const match of text.matchAll(FIGURE_RE)) {
     const whole = match[1]!.replace(/,/g, "");
     const fraction = match[2] ?? "";
+    const rawSuffix = match[3]?.trim().toLowerCase() ?? "";
     let value = Number(`${whole}${fraction ? `.${fraction}` : ""}`);
     if (!Number.isFinite(value)) continue;
     let decimals = fraction.length;
-    const suffix = match[3]?.toLowerCase();
-    if (suffix === "k") { value *= 1_000; decimals = Math.max(0, decimals - 3); }
-    if (suffix === "m") { value *= 1_000_000; decimals = Math.max(0, decimals - 6); }
-    // 2025, 2026: dates, not figures. Single digits are counts ("3 providers", "1–2 days") too common to check.
-    if (!fraction && !suffix && /^(19|20)\d\d$/.test(whole)) continue;
-    if (!fraction && !suffix && value < 10) continue;
-    figures.push({ value, decimals });
+
+    let unit: Printed["unit"];
+    if (rawSuffix === "%") {
+      unit = "pct";
+    } else if (rawSuffix === "bps" || rawSuffix.startsWith("basis point")) {
+      unit = "bps";
+    } else if (rawSuffix && UNIT_MULTIPLIER[rawSuffix]) {
+      const { mult, decShift } = UNIT_MULTIPLIER[rawSuffix]!;
+      value *= mult;
+      decimals = Math.max(0, decimals - decShift);
+    }
+
+    // 2025, 2026: dates, not figures. Single-digit plain counts ("3 providers", "1–2 days") are too common to check.
+    if (!fraction && !rawSuffix && /^(19|20)\d\d$/.test(whole)) continue;
+    if (!fraction && !rawSuffix && value < 10) continue;
+    // Skip ordinal/day/code numbers immediately preceded by legal codes, calendar months, or fiscal-year ranges ("FY 2026-27", "April 15", "December 8–9").
+    const idx = match.index ?? 0;
+    const prefix = text.slice(Math.max(0, idx - 18), idx);
+    if (
+      !fraction &&
+      !rawSuffix &&
+      (/\b(?:Section|Form|Rule|Article|Chapter|Subclass|MT|ISO|FY)\s*$/i.test(prefix) ||
+        /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:\d{1,2}\s*[-–]\s*)?$/i.test(prefix) ||
+        /(?:19|20)\d\d\s*[-–/]\s*$/.test(prefix))
+    ) {
+      continue;
+    }
+
+    figures.push(unit ? { value, decimals, unit } : { value, decimals });
   }
   return figures;
 }
 
-/** Every number in a body of evidence text, commas removed. */
+/**
+ * Every number in a body of evidence text — including expanded k / m / million /
+ * lakh / crore / billion forms AND bps <-> % equivalents so "₹10 lakh" in a
+ * guide verifies "₹10,00,000" in the answer (and vice versa).
+ */
 export function evidenceNumbers(content: string): number[] {
-  return [...content.matchAll(/-?\d[\d,]*(?:\.\d+)?/g)]
-    .map((match) => Number(match[0].replace(/,/g, "")))
-    .filter((value) => Number.isFinite(value))
-    .map(Math.abs);
+  const out: number[] = [];
+  for (const match of content.matchAll(
+    /-?(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d+))?(?:\s*(%|bps\b|basis\s+points?\b|lakhs?\b|lacs?\b|crores?\b|cr\b|millions?\b|billions?\b|thousands?\b|mn\b|bn\b|[kKmMbB](?![a-zA-Z])))?/gi,
+  )) {
+    const whole = match[1]!.replace(/,/g, "");
+    const fraction = match[2] ?? "";
+    const base = Math.abs(Number(`${whole}${fraction ? `.${fraction}` : ""}`));
+    if (!Number.isFinite(base)) continue;
+    out.push(base);
+    const suffix = match[3]?.trim().toLowerCase() ?? "";
+    if (suffix && UNIT_MULTIPLIER[suffix]) {
+      out.push(base * UNIT_MULTIPLIER[suffix]!.mult);
+    } else if (suffix === "bps" || suffix.startsWith("basis point")) {
+      out.push(base / 100); // 35 bps === 0.35%
+      out.push(base / 10_000);
+    } else if (suffix === "%") {
+      out.push(base * 100); // 0.35% === 35 bps
+      out.push(base / 100); // 0.35% === 0.0035 ratio
+    }
+  }
+  return out;
 }
 
-/** A printed figure matches evidence when they agree to the precision it was printed at. */
+/** A printed figure matches evidence when they agree to the precision it was printed at (including bps <-> % equivalence). */
 export function figureMatches(figure: Printed, numbers: number[]): boolean {
-  const rounding = 0.5 * 10 ** -figure.decimals;
-  const tolerance = Math.max(rounding, Math.abs(figure.value) * 0.002);
-  return numbers.some((number) => Math.abs(number - figure.value) <= tolerance);
+  const close = (target: number, decimals: number) => {
+    const rounding = 0.5 * 10 ** -decimals;
+    const tolerance = Math.max(rounding, Math.abs(target) * 0.0025);
+    return numbers.some((number) => Math.abs(number - target) <= tolerance);
+  };
+  if (close(figure.value, figure.decimals)) return true;
+  if (figure.unit === "bps") {
+    return close(figure.value / 100, figure.decimals + 2) || close(figure.value / 10_000, figure.decimals + 4);
+  }
+  if (figure.unit === "pct") {
+    return close(figure.value * 100, Math.max(0, figure.decimals - 2)) || close(figure.value / 100, figure.decimals + 2);
+  }
+  return false;
 }
 
 export type CheckStatus = "verified" | "unverified" | "uncited";
 export interface CheckedText { status: CheckStatus; evidence: string[]; unmatched: number[] }
 
-/** Checks one statement against the evidence it cites. */
-export function checkStatement(text: string, cited: string[], ledger: EvidenceLedger): CheckedText {
+/** Checks one statement against the evidence it cites. Optional `questionNumbers` allows echoing figures from the user's own question only when valid evidence is cited. */
+export function checkStatement(text: string, cited: string[], ledger: EvidenceLedger, questionNumbers: number[] = []): CheckedText {
   const evidence = [...new Set(cited.map((id) => id.trim().toUpperCase()))].filter((id) => ledger.get(id));
   const figures = printedFigures(text);
   if (!evidence.length) return { status: "uncited", evidence, unmatched: figures.map((figure) => figure.value) };
-  const numbers = evidence.flatMap((id) => evidenceNumbers(ledger.get(id)!.content));
+  const numbers = [
+    ...evidence.flatMap((id) => evidenceNumbers(ledger.get(id)!.content)),
+    ...questionNumbers,
+  ];
   const unmatched = figures.filter((figure) => !figureMatches(figure, numbers)).map((figure) => figure.value);
   return { status: unmatched.length ? "unverified" : "verified", evidence, unmatched };
 }

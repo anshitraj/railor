@@ -46,23 +46,30 @@ function ledger() {
 }
 
 describe("printedFigures", () => {
-  it("reads currency, Indian grouping, percentages and k suffixes", () => {
+  it("reads currency, Indian grouping, percentages, bps, lakh/crore, and k suffixes", () => {
     expect(printedFigures("₹1,47,320 arrives, 0.57% total, $1.7k sent")).toEqual([
       { value: 147320, decimals: 0 },
-      { value: 0.57, decimals: 2 },
+      { value: 0.57, decimals: 2, unit: "pct" },
       { value: 1700, decimals: 0 },
     ]);
+    expect(printedFigures("Above ₹10 lakh threshold or ₹1.5 crore cap at 35 bps")).toEqual([
+      { value: 1_000_000, decimals: 0 },
+      { value: 15_000_000, decimals: 0 },
+      { value: 35, decimals: 0, unit: "bps" },
+    ]);
   });
-  it("skips years, small counts and evidence ids", () => {
-    expect(printedFigures("In 2026, 3 providers (E12) took 1-2 days")).toEqual([]);
+  it("skips years, small counts, legal section/form numbers, calendar dates, fiscal ranges, and evidence ids", () => {
+    expect(printedFigures("In FY 2026-27 on April 15 (December 8-9), 3 providers (E12) under Section 80E and Form 15CA took 1-2 days")).toEqual([]);
   });
 });
 
 describe("figureMatches", () => {
-  it("accepts a figure rounded from the evidence, not a different one", () => {
-    const numbers = evidenceNumbers("recipient_amount: 147320.55, total_cost_pct: 0.5712");
+  it("accepts a figure rounded from the evidence, bps<->%, and Indian lakh/crore<->raw conversions", () => {
+    const numbers = evidenceNumbers("recipient_amount: 147320.55, total_cost_pct: 0.5712, threshold: ₹10 lakh, cap: $1 million");
     expect(figureMatches({ value: 147320, decimals: 0 }, numbers)).toBe(true);
-    expect(figureMatches({ value: 0.57, decimals: 2 }, numbers)).toBe(true);
+    expect(figureMatches({ value: 0.57, decimals: 2, unit: "pct" }, numbers)).toBe(true);
+    expect(figureMatches({ value: 57, decimals: 0, unit: "bps" }, numbers)).toBe(true);
+    expect(figureMatches({ value: 1_000_000, decimals: 0 }, numbers)).toBe(true);
     expect(figureMatches({ value: 152000, decimals: 0 }, numbers)).toBe(false);
   });
 });
@@ -77,6 +84,14 @@ describe("checkStatement", () => {
   });
   it("ignores evidence ids that do not exist", () => {
     expect(checkStatement("Skydo lands ₹1,47,320", ["E99"], ledger()).status).toBe("uncited");
+  });
+  it("allows echoing the user's own question figures when valid evidence is cited, but still rejects fabricated figures", () => {
+    const l = new EvidenceLedger();
+    l.add({ kind: "official", title: "IRS FBAR", url: "https://irs.gov/fbar", observedAt: null, content: "FBAR threshold is $10,000 aggregate across foreign accounts." });
+    const qNums = evidenceNumbers("Sending $15,000 to India");
+    expect(checkStatement("Your $15,000 balance exceeds the $10,000 FBAR threshold due April 15", ["E1"], l, qNums).status).toBe("verified");
+    expect(checkStatement("Your $15,000 balance exceeds the $25,000 FBAR threshold", ["E1"], l, qNums).status).toBe("unverified");
+    expect(checkStatement("Your $15,000 balance", [], l, qNums).status).toBe("uncited");
   });
 });
 

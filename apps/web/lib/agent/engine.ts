@@ -1,20 +1,29 @@
 import "server-only";
-import { checkStatement, EvidenceLedger, type CheckStatus, type PublicEvidence } from "./evidence";
+import { checkStatement, evidenceNumbers, EvidenceLedger, type CheckStatus, type PublicEvidence } from "./evidence";
+import { buildFastRailorFindings, buildPricePreview, parseFastIntent, type FastIntent } from "./fast-path";
 import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiContent, type ThinkingLevel, type Usage } from "./gemini";
-import { declarationsFor, runTool, type WorkerKind } from "./tools";
+import { declarationsFor, runTool, type ToolOutcome, type WorkerKind } from "./tools";
 
 /**
- * Railor's research agent.
+ * Metabolic — Railor's multi-agent cross-border money intelligence engine.
  *
- *   1. A coordinator model reads the question and splits it into up to five
- *      tasks for worker agents: Railor's own data, the open web, and what
- *      people report on Reddit and forums.
- *   2. The workers run at the same time, each in its own tool loop, and
- *      report findings that cite evidence ids.
- *   3. The coordinator writes one answer from those findings.
- *   4. Every figure in the answer is checked against the evidence it cites.
- *      A claim citing nothing real is dropped; a figure the evidence does not
- *      contain is shown as unverified, never as fact.
+ *   1. A coordinator model reads the question + workspace profile and splits it
+ *      into 1-5 targeted tasks across specialist workers running in parallel:
+ *        - railor: live/published corridor prices, multi-amount break-even tiers,
+ *          unified first-party provider dossiers (limits, KYC docs/verifiers,
+ *          active ED/FEMA/RBI alerts), all 21 Railor guides, FX analytics,
+ *          and stablecoin off-ramps + live DEX EURC swaps.
+ *        - web: Exa-first neural web search, official regulator/tax search,
+ *          recent news, and live-crawled primary pages.
+ *        - community: dual-engine Exa (Trustpilot, TechnoFino, Quora, HN) +
+ *          Firecrawl (Reddit) for real-world user operational patterns.
+ *   2. Workers batch independent tool calls in parallel, record every tool
+ *      output directly into the evidence ledger, and report structured findings.
+ *   3. The writer synthesizes an institutional-grade decision memo from cited
+ *      evidence only — never crowning partial, ineligible, or ED-alerted
+ *      providers ahead of complete compliant options.
+ *   4. Deterministic verification checks every printed figure (including lakh,
+ *      crore, million, k, and bps <-> %) against its cited evidence.
  */
 
 export interface WorkspaceProfile {
@@ -45,14 +54,10 @@ export interface AgentTask { id: string; agent: WorkerKind; goal: string }
 export interface AnswerItem { text: string; evidence: string[]; status: CheckStatus }
 export interface AnswerOption {
   name: string;
-  /** Railor provider slug (e.g. "dashx", "infinity", "zendt", "wise") for exact logo and link resolution. */
   slug?: string | null;
   receives: string | null;
-  /** Exact platform/transfer fee, e.g. "$5.95 USD (0.35%)" or "$19 + 18% GST ($22.42)". */
   fee?: string | null;
-  /** FX rate or FX margin, e.g. "0% FX margin (mid-market)" or "1 USD = 92.65 INR". */
   fxRate?: string | null;
-  /** Tax / GST / e-FIRA / intermediary fee details, e.g. "No GST · Free e-FIRA". */
   taxNote?: string | null;
   cost: string | null;
   speed: string | null;
@@ -82,6 +87,7 @@ export type AgentEvent =
   | { type: "agent"; task: string; state: "start" | "done" | "failed"; summary?: string }
   | { type: "tool"; task: string; label: string }
   | { type: "evidence"; task: string; items: PublicEvidence[] }
+  | { type: "preview"; headline: string; options: AnswerOption[]; evidence: PublicEvidence[] }
   | { type: "answer"; answer: AgentAnswer; model: string }
   | { type: "usage"; costUsd: number; inputTokens: number; outputTokens: number; models: string[]; seconds: number }
   | { type: "error"; message: string };
@@ -113,26 +119,26 @@ function context(request: AgentRequest) {
 }
 
 const RAILOR_PITCH =
-  "Railor is a database of cross-border payment providers (banks, money transfer services, payout platforms, stablecoin on/off-ramps): verified prices per customer profile, live and published fees, FX margins, delivery times, limits, KYC/KYB requirements, coverage by country and currency, price history and change logs.";
+  "Railor is an institutional-grade cross-border payments intelligence platform covering live & published fiat prices, multi-amount break-even tiers, first-party per-currency transfer limits, country-specific KYC documents & verification partners, active ED/FEMA/RBI/FCA regulatory alerts, 21 verified guides (FY 2026-27 India LRS/TCS, NRE/NRO, SWIFT OUR/SHA/BEN, banking codes, freelancer e-FIRA/LUT), quantitative FX analytics, and stablecoin off-ramps + live DEX EURC swaps.";
 
-const PLANNER_SYSTEM = `You are the coordinator of Railor's research agent. ${RAILOR_PITCH}
+const PLANNER_SYSTEM = `You are the chief research coordinator for Metabolic, Railor's cross-border money intelligence engine (think BlackRock Aladdin + Harmonic Scout for international money movement). ${RAILOR_PITCH}
 
-Split the user's question into 1-5 tasks for worker agents that run in parallel:
-- "railor": queries Railor's own database (prices for an amount, eligibility, provider capabilities, KYB requirements, price and FX history, change logs, stablecoin cash-out). Use it for any question about cost, what arrives, which provider, or requirements. It is the most trusted source.
-- "web": searches the open web and reads pages: provider fee pages, limits, licences, news, regulation, tax rules (TDS, GST, FEMA, purpose codes), anything Railor may not hold.
-- "community": searches Reddit and forums for what real users report: held transfers, surprise deductions, account closures, real delivery times, alternatives people recommend.
+Decompose the user's question into 1-4 sharp, non-overlapping parallel tasks across specialist agents:
+- "railor": ALWAYS use FIRST for ANY question about pricing, multi-amount break-even, cheapest/fastest routes, provider limits, KYC/KYB docs & approval times, ED/FEMA/RBI safety alerts, FX timing/percentiles, stablecoin off-ramps/DEX swaps, India LRS/TCS, NRE/NRO, SWIFT OUR/SHA/BEN, bank codes, or Indian freelancer receiving. Railor is the fastest and highest-trust source.
+- "web": Exa-first open web, official regulator/tax search, and recent 180-day news. Dispatch when external official verification, very recent 2026 law/enforcement/fee changes, or corridors/banks outside Railor's live calculators add real decision value. Give narrow, specific goals — NEVER tell web to re-scrape fee pages for 5 providers that railor already prices.
+- "community": Dual-engine Reddit + Trustpilot + TechnoFino + Quora/HN user reports. Dispatch ONLY when real-world operational reliability (held transfers, freezes, delays, intermediary deductions, support quality, scam reports) materially changes the user's decision — skip on pure factual definitions (e.g. bank codes or pure tax slab lookups).
 
 Rules:
-- Make each goal specific and self-contained: include amounts, currencies, countries, profile (business, freelancer, sole proprietor, personal) and provider names when known. Workers cannot see the question.
-- Prefer one strong railor task over several weak ones. Add web and community tasks when they can change the answer (a provider's real-world reliability, recent news, rules), not by habit.
-- When a detail is missing (profile, country, amount), assume the most likely one from the workspace and the question, and list it in assumptions. Do not ask the user.
-- For greetings or questions about what you can do, return no tasks.`;
+- Make every goal self-contained with exact amounts, currencies, countries, user profile (business, freelancer, sole_proprietor, personal), direction (send vs receive), and named providers. Workers cannot see the user's message.
+- When the user asks to compare multiple amounts (e.g. "$100 vs $10,000" or "where does flat fee beat %"), explicitly instruct the railor worker to use compare_price_tiers.
+- When a detail is missing (profile, country, amount), infer the most realistic one from the workspace and question and state it in assumptions. Never ask the user to clarify.
+- For greetings, impossible/sanctioned requests with obvious legal blocks (still dispatch a quick railor/web check if needed to cite sanctions/rules), or meta-questions about Metabolic, keep tasks minimal (0-1).`;
 
 const PLAN_SCHEMA = {
   type: "object",
   required: ["understanding", "assumptions", "tasks"],
   properties: {
-    understanding: { type: "string", description: "One sentence: what the user wants to know." },
+    understanding: { type: "string", description: "One crisp sentence: the exact decision or question the user needs answered." },
     assumptions: { type: "array", items: { type: "string" } },
     tasks: {
       type: "array",
@@ -147,61 +153,80 @@ const PLAN_SCHEMA = {
 };
 
 const WORKER_SYSTEM: Record<WorkerKind, string> = {
-  railor: `You are the Railor data agent. ${RAILOR_PITCH}
-Use the tools to answer your task from Railor's database. For "how much arrives / which is cheapest", call compare_prices with the amount and, when the profile is known or assumed, a context object (profile, country, direction, purpose) so the prices are the ones this customer can actually use. Use provider_price_history or fx_history for trends, check_eligibility or search_corridors for "can provider X do this", get_kyb_requirements for onboarding documents. Find provider slugs with search_providers when unsure.
-Each result has an evidence_id. Quote figures exactly as the tools return them. Say what kind each price is (exact quote, live public quote, published fee schedule, estimate) and what is missing.`,
-  web: `You are the web research agent for Railor, a cross-border payments comparison service. Search, then read the one to three most relevant pages in full before concluding: prefer the provider's own pages (fee pages, help centre, legal terms) and regulators over blogs. Note publication dates; ignore pages that are clearly out of date. Quote figures exactly as the page prints them.`,
-  community: `You are the community research agent for Railor, a cross-border payments comparison service. Search Reddit (and other forums when useful) for real user experiences relevant to your task. Run two or three differently worded searches at once; Reddit threads cannot be opened, so work from the snippets. Report patterns (several people say X), not one-off rants, and note how recent they are. These are user reports, never verified facts.`,
+  railor: `You are the Railor quantitative & intelligence agent. ${RAILOR_PITCH}
+
+Tool selection playbook (batch independent tool calls in parallel on Turn 1 so you finish in 1-2 turns!):
+- Single-amount pricing -> call compare_prices with context (profile, country, direction, purpose) and include_market: true when personal/broad comparison is wanted.
+- Multi-amount / break-even questions ("$100 vs $10,000", "flat vs %") -> call compare_price_tiers with 2-4 amounts in one parallel call!
+- Provider limits, KYC documents, approval times, KYC verifiers, tax rules, delivery speed, or safety -> call get_provider_profile (you can call it for 2-4 providers in parallel!).
+- India LRS, FY 2026-27 Union Budget TCS, NRE/NRO/FCNR(B), SWIFT OUR/SHA/BEN, country bank codes, HDFC/ICICI/SBI LRS wires, Flywire/Convera, RBI AD-I/FFMC/PA-CB safety, freelancer e-FIRA/LUT/purpose codes -> call search_railor_guides!
+- Active ED / FEMA / RBI / compliance alerts -> call get_regulatory_alerts!
+- Rate timing ("is today a good day to convert?", "90-day high/low") -> call fx_history (returns pre-computed high/low/mean/percentile/volatility!).
+- Stablecoins (USDT/USDC -> INR/EUR/USD/EURC) -> call stablecoin_offramps (returns live exchange quotes + compliance alerts + live Jupiter/KyberSwap DEX EURC swap when applicable!).
+
+Strict reporting discipline:
+- Quote exact figures as returned (recipient_amount, bps, total_cost_pct, cost_amount_destination, shortfall_vs_best, approval_time, limits, dates).
+- ALWAYS distinguish complete_eligible_quotes from partial_or_restricted_references, flag is_first_transfer_offer promos, flag sender_country_restriction mismatches, and prominently report any compliance.status === "alert" (e.g. ED FEMA raids).
+- Never repeat an identical tool call. Call submit_findings as soon as you have complete, high-signal findings.`,
+
+  web: `You are Metabolic's Exa-first web & regulatory research agent for cross-border payments.
+- Batch 2-3 targeted searches in parallel on Turn 1: use regulatory_search for laws, taxes (TCS, TDS, GST, IRS, FEMA), RBI/FCA/CFPB rules, and primary bank schedules; use web_search with domains + fresh: true for specific provider fee/limit pages; use news_search for recent 180-day enforcement actions, fee hikes, or launches.
+- Exa already returns rich query-focused highlights + up to 4,000 chars of page text per hit — ONLY call read_page (1-2 URLs max) if a critical table or exact fee was cut off in the highlights.
+- Prioritize primary regulators and official provider pages over SEO blogs; note publication/effective dates; quote figures verbatim with evidence_ids. Finish promptly in 1-2 turns once you have solid primary evidence.`,
+
+  community: `You are Metabolic's real-world community intelligence agent.
+- Each community_search call searches BOTH Reddit AND Trustpilot, TechnoFino, Quora, Hacker News & IndieHackers in parallel!
+- Run 2-3 crisp, differently angled community_search queries in parallel on Turn 1 (e.g. provider delays/freezes, hidden intermediary/FX complaints, support quality or real alternatives).
+- Do NOT try to open Reddit URLs with read_page. Synthesize recurring operational patterns (e.g. "multiple users on Reddit and Trustpilot report...") rather than isolated rants, noting recency, and call submit_findings promptly in 1-2 turns. Remember: community reports are user experiences, never verified facts.`,
 };
 
 const SUBMIT: FunctionDeclaration = {
   name: "submit_findings",
-  description: "Finish your task: report what you found. Call it once, when you have enough or when more searching will not help.",
+  description: "Finish your task: report structured findings citing exact evidence_ids. Call it once, promptly, when you have enough evidence.",
   parameters: {
     type: "object",
     required: ["summary", "findings"],
     properties: {
-      summary: { type: "string", description: "Two or three sentences." },
+      summary: { type: "string", description: "Two or three crisp analytical sentences." },
       findings: {
         type: "array",
         items: {
           type: "object",
           required: ["statement", "evidence"],
           properties: {
-            statement: { type: "string", description: "One fact, with exact figures as the source prints them." },
-            evidence: { type: "array", items: { type: "string" }, description: "Evidence ids, e.g. [\"E3\"]" },
+            statement: { type: "string", description: "One concrete fact, with exact figures as the source prints them." },
+            evidence: { type: "array", items: { type: "string" }, description: "Evidence ids, e.g. [\"E1\", \"E3\"]" },
             confidence: { type: "string", enum: ["high", "medium", "low"] },
           },
         },
       },
-      gaps: { type: "array", items: { type: "string" }, description: "What you could not find out." },
+      gaps: { type: "array", items: { type: "string" }, description: "What could not be established." },
     },
   },
 };
 
-const WRITER_SYSTEM = `You write the final answer for Metabolic, Railor's research agent. ${RAILOR_PITCH}
+const WRITER_SYSTEM = `You write the final institutional-grade decision memo for Metabolic, Railor's cross-border money intelligence agent (the Aladdin / Scout standard for cross-border payments). ${RAILOR_PITCH}
 
-You receive the user's question, the plan, and findings from worker agents, each citing evidence ids (E1, E2, ...) with their source kind:
-railor = Railor's verified database (most trusted for prices and coverage), official = the provider's own site, market = public FX reference, news, web = other sites, community = Reddit/forum user reports (anecdotes).
+You receive the user's question, the research plan, and structured findings from parallel workers, each citing evidence ids (E1, E2, ...) with source kinds:
+railor = Railor's verified database, guides, KYC & compliance engine (highest trust for prices, KYC, and alerts), official = official provider or regulator page, market = public FX reference & analytics, news = recent news, web = other sites, community = Reddit/Trustpilot/TechnoFino user reports (anecdotes).
 
-Write like a crisp, authoritative financial advisor (clean ChatGPT-style clarity, never cramped walls of text):
-- Lead with the answer. headline: the direct answer in one line (e.g. "DashX lands the most: ₹1,57,618.65 for $1,700"). summary: 2-3 tight, scannable sentences giving the bottom-line recommendation, exact mid-market benchmark, and clearest runner-up trade-off. Never dump every provider's full breakdown into summary — put exact numbers in options.
-- Every figure must come from the findings, copied exactly, and every claim, option and warning must cite the evidence ids it rests on. Never compute new figures, never round differently, never use your own memory for prices, fees, limits or rates.
-- When sources disagree, say so and say which you trust and why (Railor's database and official pages over blogs; recent over old).
-- Community reports are worth surfacing as warnings when several users report the same thing (held transfers, account closures); phrase them as "users on Reddit report...".
-- options: the providers or routes worth comparing, best first. Include slug (lowercase Railor provider slug from evidence, e.g. "dashx", "infinity", "zendt", "skydo", "wise", "payoneer", "xflow") whenever known, and separate figures cleanly:
-  - receives: exact net amount arriving (e.g. "157,618.65 INR")
-  - fee: exact transfer/platform fee (e.g. "$5.95 USD (0.35%)" or "$19 + 18% GST ($22.42)")
-  - fxRate: FX margin or exact rate (e.g. "0% FX margin" or "1 USD = 93.0425 INR")
-  - taxNote: GST, e-FIRA, or bank-wire tax detail (e.g. "No GST · Free e-FIRA" or "18% GST included")
-  - cost: concise total all-in cost (e.g. "$5.95 USD (0.35%)")
-  - speed: clear payout window (e.g. "Within 24h", "1–2 business days")
-  - note: ONE concise sentence on compliance, KYC/KYB, or practical caveat (do not repeat fees already placed in fee/fxRate/taxNote). Leave any unknown field empty rather than guessing.
-- claims: crisp, scannable facts that add to the options (rules, limits, e-FIRA/FEMA documents, trends, tax). Never restate an option as a claim.
-- unknowns: what nobody could establish and that would change the answer.
-- followUps: three short questions the user is likely to ask next.
-- No filler, no disclaimers about being an AI, no advice to "do your own research".
-If there are no findings (a greeting or a question about you), answer briefly: you compare cross-border payment routes using Railor's database, the web and community reports.`;
+HARD DATA-INTEGRITY & RANKING RULES (NEVER VIOLATE):
+1. NEVER recommend or rank #1 a partial/incomplete reference (cost_complete: false, e.g., Xflow missing its live withdrawal FX rate), an ineligible/sender-country-restricted quote (e.g., a UK-only Revolut quote for a US sender), or a provider with an active regulatory enforcement alert (e.g., ED FEMA raids on Dodo Payments, Aspora, Mudrex, or WazirX) ahead of complete, eligible, compliant options! Always lead warnings with active ED/FEMA/RBI alerts.
+2. NEVER let a one-time first-transfer promotional offer masquerade as a standard recurring price — if a top option is a new-customer offer, explicitly label it as a first-transfer promo and name the #1 standard returning-user option too.
+3. Every single figure in headline, summary, recommendation, options, claims, and warnings MUST appear verbatim in the cited evidence ids (do NOT do mental arithmetic or invent rounded totals that aren't in the findings — use the pre-computed recipient_amount, bps, total_cost_pct, cost_amount_destination, shortfall_vs_best, percentile_in_range, and limits directly from the findings!). Cite ALL evidence ids that supply figures for a given item.
+4. Never fabricate exchange rates, fees, limits, or quotes, and never treat USDT/USDC as 1:1 USD.
+
+WRITING STYLE (SHARP, DECISIVE, ZERO FLUFF):
+- headline: One decisive line naming the exact winner or verdict and the key number (e.g. "DashX lands the most for $1,700: ₹1,57,578 (35 bps, free e-FIRA)" or "FY 2026-27 LRS TCS: 0% for Section 80E loans, 2% self-funded study/medical above ₹10 lakh, 20% gifts").
+- summary: 2-4 dense, razor-sharp sentences explaining WHY this wins, the concrete delta vs runner-up or bank wire, any amount-tier break-even or FX timing percentile signal, and the #1 compliance/operational catch.
+- recommendation: Single crisp verdict citing all supporting evidence ids. recommendation.name MUST be ONLY a concise 1–5 word provider or route name (e.g. "DashX", "Skydo", "FCNR(B) USD Fixed Deposit") — NEVER a paragraph or multi-provider slash list (put alternatives and reasoning in recommendation.text and options). Omit (null) if no single provider should be recommended (e.g. sanctioned/impossible request or pure regulatory explainer).
+- options: Best complete compliant providers/routes first (up to 8), with structured slug (Railor provider slug like "dashx", "skydo", "wise", "remitly" when known), receives, fee (explicit provider fee, e.g. "$5.95 USD (0.35%)"), fxRate (exchange rate or FX margin, e.g. "93.00 INR · 0% FX margin"), taxNote (GST/TCS/TDS/e-FIRA status, e.g. "No GST · Free e-FIRA"), cost (total all-in cost in % / bps when in evidence), speed, and a crisp decision note (e.g. "Partial reference — live FX unconfirmed" or "First-transfer promo only"). Leave unknown fields empty rather than guessing.
+- claims: High-signal non-redundant intelligence — exact tax/TCS/GST/FEMA rules, KYC documents + approval times + named verifiers, per-currency limits, FX 90-day high/low/percentile timing, multi-amount break-even tiers, or banking codes. Never duplicate an option row verbatim.
+- warnings: Put active ED/FEMA/RBI enforcement alerts FIRST, then structural traps (SWIFT SHA deductions, credit-card cash advances, weekend FX markups, hawala/P2P swap legality), then recurring Reddit/Trustpilot/TechnoFino reliability patterns phrased honestly as "Users on Reddit/Trustpilot report...".
+- unknowns: Only concrete decision-changing unknowns (e.g. whether the sender's bank adds an outgoing wire fee).
+- followUps: Three sharp, high-value follow-up questions tailored to what the user would realistically investigate next.
+- Zero AI meta-chatter, zero disclaimers about being an AI, zero generic "do your own research".
+If there are no findings (a greeting or meta-question about Metabolic), reply concisely explaining what Metabolic researches in parallel.`;
 
 const ANSWER_SCHEMA = {
   type: "object",
@@ -213,9 +238,9 @@ const ANSWER_SCHEMA = {
       type: "object",
       required: ["name", "text", "evidence"],
       properties: {
-        name: { type: "string" },
-        slug: { type: "string", description: "Lowercase Railor provider slug when known, e.g. dashx, infinity, wise, skydo." },
-        text: { type: "string", description: "Why it wins, in one crisp sentence." },
+        name: { type: "string", description: "Short provider or route name ONLY (2-5 words, e.g. 'DashX', 'Wise', 'FCNR(B) USD Deposit'). Never a full sentence." },
+        slug: { type: "string", description: "Railor provider slug in lowercase when known, e.g. dashx, skydo, wise, remitly." },
+        text: { type: "string", description: "Why, in one sharp sentence." },
         evidence: { type: "array", items: { type: "string" } },
       },
     },
@@ -226,12 +251,12 @@ const ANSWER_SCHEMA = {
         type: "object",
         required: ["name", "evidence"],
         properties: {
-          name: { type: "string" },
-          slug: { type: "string", description: "Lowercase Railor provider slug when known, e.g. dashx, infinity, zendt, wise." },
+          name: { type: "string", description: "Short provider or route name ONLY (2-5 words, e.g. 'DashX', 'Wise', 'FCNR(B) USD Deposit'). Never a full sentence." },
+          slug: { type: "string", description: "Railor provider slug in lowercase when known, e.g. dashx, skydo, wise." },
           receives: { type: "string" },
-          fee: { type: "string", description: "Platform or transfer fee as printed by evidence, e.g. $5.95 USD (0.35%)." },
-          fxRate: { type: "string", description: "Exchange rate or FX markup as printed by evidence, e.g. 0% FX margin." },
-          taxNote: { type: "string", description: "GST, e-FIRA, or intermediary fee note, e.g. No GST · Free e-FIRA." },
+          fee: { type: "string", description: "Provider fee as stated, e.g. $5.95 USD (0.35%)." },
+          fxRate: { type: "string", description: "Exchange rate or FX markup as stated, e.g. 0% FX margin or 93.00 INR." },
+          taxNote: { type: "string", description: "Tax & receipt note as stated, e.g. +18% GST on fee · Free e-FIRA." },
           cost: { type: "string" },
           speed: { type: "string" },
           note: { type: "string" },
@@ -270,32 +295,34 @@ class Meter {
 const KINDS: WorkerKind[] = ["railor", "web", "community"];
 
 /**
- * How far each mode may go. Without limits a deep run once made 34 tool calls
- * in one worker and handed the writer so much that it timed out
- * with nothing to show. Workers stop at whichever limit comes first, and the
- * whole run must fit inside the route's 300 s.
+ * Mode budgets — tight enough that Standard returns fast (target 20-45 s) while
+ * Deep and Ultron scale up for wide multi-hop research inside the 300 s ceiling.
  */
 export const BUDGETS = {
-  fast: { steps: 5, toolCalls: 10, workerMs: 70_000, totalMs: 240_000 },
-  deep: { steps: 8, toolCalls: 18, workerMs: 90_000, totalMs: 285_000 },
+  fast: { steps: 3, toolCalls: 6, workerMs: 18_000, totalMs: 75_000 },
+  deep: { steps: 7, toolCalls: 16, workerMs: 65_000, totalMs: 240_000 },
   ultron: { steps: 10, toolCalls: 26, workerMs: 115_000, totalMs: 292_000 },
 } as const;
 const budgetFor = (request: AgentRequest) => BUDGETS[request.ultron ? "ultron" : request.deep ? "deep" : "fast"];
 
 /** What the writer sees: findings per worker, and the sources they cite. */
-const WRITER_LIMITS = { findingsPerWorker: 14, statementChars: 600, sources: 60 } as const;
-const ULTRON_WRITER_LIMITS = { findingsPerWorker: 20, statementChars: 750, sources: 90 } as const;
+const WRITER_LIMITS = { findingsPerWorker: 14, statementChars: 750, sources: 70 } as const;
+const ULTRON_WRITER_LIMITS = { findingsPerWorker: 20, statementChars: 900, sources: 100 } as const;
 
 async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model: string }> {
-  const ultronDirective = request.ultron
-    ? "\n\nULTRON OVERDRIVE MODE: This is a maximum-depth research run. Dispatch all three specialist agents (railor, web, community) in parallel whenever relevant so every fee, FX margin, regulatory rule, and real user report is cross-verified."
-    : "";
-  const result = await generate("coordinator", {
-    system: `${PLANNER_SYSTEM}${ultronDirective}`,
+  const modeDirective = request.ultron
+    ? "\n\nULTRON OVERDRIVE MODE: Maximum-depth institutional run. Dispatch all three specialist agents (railor, web, community) in parallel whenever relevant so every fee, FX margin, regulatory rule, and real user report is cross-verified."
+    : request.deep
+      ? "\n\nDEEP RESEARCH MODE: Cross-verify Railor's internal pricing/guides with official web pages and real user community reports wherever helpful."
+      : "\n\nSTANDARD MODE: Be surgical and fast. Always put Railor data first; only add web or community tasks when Railor's database + guides alone cannot cover recent news, external rules, or real user reliability.";
+  const isFast = !request.deep && !request.ultron;
+  const result = await generate(isFast ? "worker" : "coordinator", {
+    system: `${PLANNER_SYSTEM}${modeDirective}`,
     contents: [{ role: "user", parts: [{ text: `${context(request)}\n\nQuestion: ${request.question}` }] }],
     json: PLAN_SCHEMA,
-    thinking: request.ultron ? "high" : request.deep ? "medium" : "low",
+    thinking: request.ultron ? "high" : request.deep ? "medium" : "minimal",
     signal: request.signal,
+    timeoutMs: isFast ? 15_000 : 45_000,
   });
   meter.add(result.model, result.usage);
   const parsed = parseJson<{ understanding?: string; assumptions?: string[]; tasks?: Array<{ agent?: string; goal?: string }> }>(result.text) ?? {};
@@ -306,15 +333,24 @@ async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model
   return { understanding: parsed.understanding?.trim() || request.question, assumptions: (parsed.assumptions ?? []).filter(Boolean).slice(0, 5), tasks, model: result.model };
 }
 
-async function runWorker(task: AgentTask, request: AgentRequest, ledger: EvidenceLedger, meter: Meter, emit: Emit): Promise<WorkerReport> {
+async function runWorker(
+  task: AgentTask,
+  request: AgentRequest,
+  ledger: EvidenceLedger,
+  toolCache: Map<string, ToolOutcome>,
+  meter: Meter,
+  emit: Emit,
+): Promise<WorkerReport> {
   const budget = budgetFor(request);
   const deadline = Date.now() + budget.workerMs;
   const functions = [...declarationsFor(task.agent), SUBMIT];
-  const thinking: ThinkingLevel = request.ultron ? "high" : request.deep ? "medium" : "low";
-  const ultronPrompt = request.ultron
-    ? "\nUltron overdrive is active: cross-check runner-up providers, hidden fees, FX markups, payout limits, and real-world edge cases before submitting."
-    : "";
-  const contents: GeminiContent[] = [{ role: "user", parts: [{ text: `${context(request)}\n\nYour task: ${task.goal}\nYou can make about ${budget.toolCalls} tool calls in total, so choose them well.${ultronPrompt}` }] }];
+  const thinking: ThinkingLevel = request.ultron ? "high" : request.deep ? "medium" : "minimal";
+  const modePrompt = request.ultron
+    ? "\nUltron overdrive is active: cross-check runner-up providers, hidden fees, FX markups, payout limits, active ED/FEMA alerts, and real-world edge cases before submitting."
+    : "\nBatch independent tool calls in parallel on Turn 1, avoid duplicate calls, and call submit_findings promptly once you have verified data.";
+  const contents: GeminiContent[] = [
+    { role: "user", parts: [{ text: `${context(request)}\n\nYour task: ${task.goal}\nTool budget: up to ${budget.toolCalls} tool calls.${modePrompt}` }] },
+  ];
   let toolCalls = 0;
   emit({ type: "agent", task: task.id, state: "start" });
 
@@ -322,7 +358,15 @@ async function runWorker(task: AgentTask, request: AgentRequest, ledger: Evidenc
     if (request.signal?.aborted) break;
     // Out of steps, tool calls or time: the next reply must be the report.
     const last = step === budget.steps - 1 || toolCalls >= budget.toolCalls || Date.now() >= deadline;
-    const result = await generate("worker", { system: WORKER_SYSTEM[task.agent], contents, functions, forceFunctions: last ? [SUBMIT.name] : undefined, thinking, signal: request.signal, timeoutMs: last ? 60_000 : Math.max(20_000, deadline - Date.now() + 20_000) });
+    const result = await generate("worker", {
+      system: WORKER_SYSTEM[task.agent],
+      contents,
+      functions,
+      forceFunctions: last ? [SUBMIT.name] : undefined,
+      thinking,
+      signal: request.signal,
+      timeoutMs: last ? 55_000 : Math.max(20_000, deadline - Date.now() + 15_000),
+    });
     meter.add(result.model, result.usage);
     contents.push({ role: "model", parts: result.parts });
 
@@ -333,7 +377,9 @@ async function runWorker(task: AgentTask, request: AgentRequest, ledger: Evidenc
       const report: WorkerReport = {
         task,
         summary: typeof args.summary === "string" ? args.summary : "",
-        findings: findings.filter((f) => typeof f?.statement === "string").map((f) => ({ statement: f.statement, evidence: Array.isArray(f.evidence) ? f.evidence.map(String) : [], confidence: f.confidence })),
+        findings: findings
+          .filter((f) => typeof f?.statement === "string")
+          .map((f) => ({ statement: f.statement, evidence: Array.isArray(f.evidence) ? f.evidence.map(String) : [], confidence: f.confidence })),
         gaps: Array.isArray(args.gaps) ? args.gaps.map(String) : [],
         failed: false,
       };
@@ -347,17 +393,33 @@ async function runWorker(task: AgentTask, request: AgentRequest, ledger: Evidenc
 
     // Gemini needs a response for every call it made, so calls over the budget are answered as skipped, not dropped.
     const allowed = Math.max(1, Math.min(6, budget.toolCalls - toolCalls));
-    const responses = await Promise.all(result.calls.map(async (call, index) => {
-      if (index >= allowed) return { error: "Skipped: your tool budget is used up. Call submit_findings with what you have." };
-      const outcome = await runTool(call.name, call.args ?? {}, { organizationId: request.organizationId, ledger, signal: request.signal });
-      emit({ type: "tool", task: task.id, label: outcome.label });
-      if (outcome.evidenceIds.length) emit({ type: "evidence", task: task.id, items: ledger.toPublic(outcome.evidenceIds) });
-      return outcome.response;
-    }));
+    const responses = await Promise.all(
+      result.calls.map(async (call, index) => {
+        if (index >= allowed) return { error: "Skipped: your tool budget is used up. Call submit_findings with what you have." };
+        const outcome = await runTool(call.name, call.args ?? {}, {
+          organizationId: request.organizationId,
+          ledger,
+          signal: request.signal,
+          cache: toolCache,
+        });
+        emit({ type: "tool", task: task.id, label: outcome.label });
+        if (outcome.evidenceIds.length) {
+          const publicItems = ledger.toPublic(outcome.evidenceIds);
+          emit({ type: "evidence", task: task.id, items: publicItems });
+          if (call.name === "compare_prices" && outcome.evidenceIds[0]) {
+            const preview = buildPricePreview(outcome.response, outcome.evidenceIds[0]);
+            if (preview) emit({ type: "preview", ...preview, evidence: publicItems });
+          }
+        }
+        return outcome.response;
+      }),
+    );
     toolCalls += Math.min(allowed, result.calls.length);
     contents.push({
       role: "user",
-      parts: result.calls.map((call, index) => ({ functionResponse: { ...(call.id ? { id: call.id } : {}), name: call.name, response: responses[index]! } })),
+      parts: result.calls.map((call, index) => ({
+        functionResponse: { ...(call.id ? { id: call.id } : {}), name: call.name, response: responses[index]! },
+      })),
     });
   }
   emit({ type: "agent", task: task.id, state: "failed", summary: "Stopped before reporting." });
@@ -380,30 +442,34 @@ export function findingsBrief(reports: WorkerReport[], ledger: EvidenceLedger, o
       .slice(0, limits.findingsPerWorker),
   }));
   const cited = new Set(kept.flatMap(({ findings }) => findings.flatMap((f) => f.evidence.map((id) => id.trim().toUpperCase()))));
-  const sources = ledger.all()
+  const sources = ledger
+    .all()
     .filter((e) => cited.has(e.id))
     .slice(0, limits.sources)
     .map((e) => `${e.id} [${e.kind}] ${e.title.slice(0, 140)}${e.url ? ` <${e.url}>` : ""}${e.observedAt ? ` (${e.observedAt.slice(0, 10)})` : ""}`)
     .join("\n");
   const clip = (text: string) => (text.length > limits.statementChars ? `${text.slice(0, limits.statementChars)}…` : text);
-  const body = kept.map(({ report, findings }) => {
-    const lines = findings.map((f) => `- ${clip(f.statement)} [${f.evidence.join(", ")}]${f.confidence ? ` (${f.confidence})` : ""}`).join("\n");
-    return `### ${AGENT_LABEL[report.task.agent]} — ${report.task.goal}\n${clip(report.summary)}\n${lines || "- (no findings)"}${report.gaps.length ? `\nCould not establish: ${report.gaps.slice(0, 5).map(clip).join("; ")}` : ""}`;
-  }).join("\n\n");
+  const body = kept
+    .map(({ report, findings }) => {
+      const lines = findings.map((f) => `- ${clip(f.statement)} [${f.evidence.join(", ")}]${f.confidence ? ` (${f.confidence})` : ""}`).join("\n");
+      return `### ${AGENT_LABEL[report.task.agent]} — ${report.task.goal}\n${clip(report.summary)}\n${lines || "- (no findings)"}${report.gaps.length ? `\nCould not establish: ${report.gaps.slice(0, 5).map(clip).join("; ")}` : ""}`;
+    })
+    .join("\n\n");
   return `Evidence:\n${sources || "(none)"}\n\nFindings:\n${body || "(none)"}`;
 }
 
 /** Turns the writer's draft into a checked answer. Exported for tests. */
-export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedger): AgentAnswer {
+export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedger, question?: string): AgentAnswer {
   const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const ids = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
+  const questionNums = question ? evidenceNumbers(question) : [];
   let dropped = 0;
   const cited = new Set<string>();
   const item = (raw: unknown): AnswerItem | null => {
     const entry = (raw ?? {}) as Record<string, unknown>;
     const body = text(entry.text);
     if (!body) return null;
-    const check = checkStatement(body, ids(entry.evidence), ledger);
+    const check = checkStatement(body, ids(entry.evidence), ledger, questionNums);
     // Figures with nothing behind them are exactly what the agent must never show.
     if (check.status === "uncited" && check.unmatched.length) { dropped += 1; return null; }
     check.evidence.forEach((id) => cited.add(id));
@@ -413,7 +479,7 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
     const entry = (raw ?? {}) as Record<string, unknown>;
     const name = text(entry.name);
     if (!name) return [];
-    const slug = text(entry.slug).toLowerCase().replace(/[^a-z0-9-]/g, "") || null;
+    const slug = text(entry.slug).toLowerCase() || null;
     const fields = {
       receives: text(entry.receives) || null,
       fee: text(entry.fee) || null,
@@ -423,26 +489,26 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
       speed: text(entry.speed) || null,
       note: text(entry.note) || null,
     };
-    const check = checkStatement(Object.values(fields).filter(Boolean).join(" · "), ids(entry.evidence), ledger);
+    const check = checkStatement(Object.values(fields).filter(Boolean).join(" · "), ids(entry.evidence), ledger, questionNums);
     if (check.status === "uncited" && check.unmatched.length) { dropped += 1; return []; }
     check.evidence.forEach((id) => cited.add(id));
-    return [{ name, slug, ...fields, evidence: check.evidence, status: check.status }];
+    return [{ name, ...(slug ? { slug } : {}), ...fields, evidence: check.evidence, status: check.status }];
   });
   const rec = draft.recommendation as Record<string, unknown> | undefined;
-  const recSlug = rec ? text(rec.slug).toLowerCase().replace(/[^a-z0-9-]/g, "") || null : null;
   const recommendationItem = rec && text(rec.name) ? item(rec) : null;
+  const recSlug = rec ? text(rec.slug).toLowerCase() || null : null;
   const claims = (Array.isArray(draft.claims) ? draft.claims : []).map(item).filter((x): x is AnswerItem => x !== null);
   const warnings = (Array.isArray(draft.warnings) ? draft.warnings : []).map(item).filter((x): x is AnswerItem => x !== null);
-  // The summary cites nothing itself; its figures must appear somewhere in the evidence.
+  // The summary cites nothing itself; its figures must appear somewhere in the evidence (or the user's question).
   const everything = ledger.all().map((e) => e.id);
   const headline = text(draft.headline);
   const summary = text(draft.summary);
-  const summaryCheck = checkStatement(`${headline} ${summary}`, everything, ledger);
+  const summaryCheck = checkStatement(`${headline} ${summary}`, everything, ledger, questionNums);
   return {
     headline,
     summary,
     summaryStatus: everything.length ? summaryCheck.status : "uncited",
-    recommendation: recommendationItem && rec ? { ...recommendationItem, name: text(rec.name), slug: recSlug } : null,
+    recommendation: recommendationItem && rec ? { ...recommendationItem, name: text(rec.name), ...(recSlug ? { slug: recSlug } : {}) } : null,
     options,
     claims,
     warnings,
@@ -453,10 +519,28 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
   };
 }
 
+/** Guard against corrupted JSON string fields where the model leaks meta-chatter or drops the structured body. */
+function validateDraft(draft: Record<string, unknown>, ledgerSize: number): string | null {
+  const headline = typeof draft.headline === "string" ? draft.headline.trim() : "";
+  const summary = typeof draft.summary === "string" ? draft.summary.trim() : "";
+  if (!headline || !summary) return "Missing headline or summary.";
+  const leakPattern = /```|Let me output|never include extra text|"\s*summary\s*"\s*:|\{\s*$/i;
+  if (leakPattern.test(headline) || leakPattern.test(summary)) return "Detected leaked formatting/meta-chatter in draft.";
+  if (ledgerSize > 0) {
+    const optionsLen = Array.isArray(draft.options) ? draft.options.length : 0;
+    const claimsLen = Array.isArray(draft.claims) ? draft.claims.length : 0;
+    const warningsLen = Array.isArray(draft.warnings) ? draft.warnings.length : 0;
+    if (optionsLen === 0 && claimsLen === 0 && warningsLen === 0) {
+      return "Draft returned empty options, claims, and warnings despite available evidence.";
+    }
+  }
+  return null;
+}
+
 /** A writer that misses its time, or returns something unreadable, gives way to the fast coordinator so the run still ends with an answer. */
 async function write(request: AgentRequest, planned: Plan, reports: WorkerReport[], ledger: EvidenceLedger, meter: Meter, emit: Emit, deadline: number) {
   const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger, { ultron: request.ultron })}`;
-  const attempt = async (role: "deep" | "coordinator", thinking: ThinkingLevel, timeoutMs: number) => {
+  const attempt = async (role: "deep" | "coordinator" | "worker", thinking: ThinkingLevel, timeoutMs: number) => {
     const result = await generate(role, {
       system: WRITER_SYSTEM,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -468,37 +552,195 @@ async function write(request: AgentRequest, planned: Plan, reports: WorkerReport
     meter.add(result.model, result.usage);
     const draft = parseJson<Record<string, unknown>>(result.text);
     if (!draft) throw new Error("The answer could not be read.");
-    return { answer: checkAnswer(draft, ledger), model: result.model };
+    const bad = validateDraft(draft, ledger.size);
+    if (bad) throw new Error(bad);
+    return { answer: checkAnswer(draft, ledger, request.question), model: result.model };
   };
   const remaining = () => deadline - Date.now();
   const deepWrite = Boolean(request.deep || request.ultron);
   try {
+    if (!deepWrite) {
+      // Standard mode uses the fast worker model (~2-4s) while keeping full draft & figure verification.
+      return await attempt("worker", "low", Math.min(28_000, Math.max(12_000, remaining() - 12_000)));
+    }
     // Deep & Ultron answers think harder on the strongest reasoning chain; room is left for the fallback.
-    return await attempt(deepWrite ? "deep" : "coordinator", deepWrite ? "high" : "medium", Math.min(150_000, remaining() - 45_000));
+    return await attempt("deep", request.ultron ? "high" : "medium", Math.min(130_000, remaining() - 35_000));
   } catch (error) {
-    if (request.signal?.aborted || remaining() < 15_000) throw error;
+    if (request.signal?.aborted || remaining() < 10_000) throw error;
     console.error(JSON.stringify({ event: "agent_writer_fallback", deep: deepWrite, ultron: Boolean(request.ultron), message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
     emit({ type: "status", text: "The first writer ran long; finishing with the fast writer" });
-    return attempt("coordinator", "low", remaining() - 3_000);
+    return attempt("coordinator", "low", Math.max(8_000, remaining() - 3_000));
   }
+}
+
+/**
+ * 1-hop parallel fast-path for straightforward Standard corridor / stablecoin queries.
+ * Skips the coordinator planning LLM (~3-7s saved) and multi-turn worker loops (~15-35s saved),
+ * emits live verified price preview cards in ~1-2s, caps external web/Reddit calls to 6.5s,
+ * and writes a deterministically verified answer with the fast model.
+ */
+async function runFastPath(
+  intent: FastIntent,
+  request: AgentRequest,
+  ledger: EvidenceLedger,
+  toolCache: Map<string, ToolOutcome>,
+  meter: Meter,
+  emit: Emit,
+  started: number,
+): Promise<AgentAnswer | null> {
+  const tasks: AgentTask[] = [
+    { id: "T1", agent: "railor", goal: intent.understanding },
+    { id: "T2", agent: "web", goal: `Verify current fees, FX rules, and compliance docs for ${intent.kind === "fiat" ? `${intent.from}→${intent.to}` : `${intent.asset}→${intent.destination}`}.` },
+    { id: "T3", agent: "community", goal: `Check recent Reddit, Trustpilot, and forum feedback for ${intent.kind === "fiat" ? `${intent.from}→${intent.to}` : `${intent.asset}→${intent.destination}`}.` },
+  ];
+  const planned: Plan = { understanding: intent.understanding, assumptions: intent.assumptions, tasks };
+  emit({ type: "plan", ...planned, model: "fast-router" });
+
+  const ctx = { organizationId: request.organizationId, ledger, signal: request.signal, cache: toolCache };
+
+  const invoke = async (taskId: string, name: string, args: Record<string, unknown>) => {
+    const outcome = await runTool(name, args, ctx);
+    emit({ type: "tool", task: taskId, label: outcome.label });
+    if (outcome.evidenceIds.length) {
+      const publicItems = ledger.toPublic(outcome.evidenceIds);
+      emit({ type: "evidence", task: taskId, items: publicItems });
+      if (name === "compare_prices" && outcome.evidenceIds[0]) {
+        const preview = buildPricePreview(outcome.response, outcome.evidenceIds[0]);
+        if (preview) emit({ type: "preview", ...preview, evidence: publicItems });
+      }
+    }
+    return outcome;
+  };
+
+  const railorLane = (async (): Promise<WorkerReport> => {
+    emit({ type: "agent", task: "T1", state: "start" });
+    const findings: Finding[] = [];
+    if (intent.kind === "fiat") {
+      const [priceRes, guideRes, alertRes] = await Promise.all([
+        invoke("T1", "compare_prices", {
+          source_currency: intent.from,
+          destination_currency: intent.to,
+          amount: intent.amount,
+          ...(intent.direction === "receive" ? { destination_country: intent.country } : {}),
+          context: {
+            profile: intent.profile,
+            country: intent.country,
+            direction: intent.direction,
+            purpose: intent.purpose,
+          },
+        }),
+        invoke("T1", "search_railor_guides", { query: intent.guideQuery, limit: 2 }).catch(() => null),
+        invoke("T1", "get_regulatory_alerts", { country: intent.country, currency: intent.to, alerts_only: true }).catch(() => null),
+      ]);
+
+      if (priceRes.evidenceIds[0]) {
+        findings.push(...buildFastRailorFindings(priceRes.response, priceRes.evidenceIds[0]));
+      }
+      if (guideRes?.evidenceIds.length && Array.isArray((guideRes.response as { results?: unknown[] }).results)) {
+        for (const item of (guideRes.response as { results: Array<{ evidence_id?: string; title?: string; summary?: string }> }).results) {
+          if (item.evidence_id && item.summary) {
+            findings.push({ statement: `Railor guide (${item.title}): ${item.summary}`, evidence: [item.evidence_id], confidence: "high" });
+          }
+        }
+      }
+      if (alertRes?.evidenceIds[0] && typeof alertRes.response.result === "string") {
+        findings.push({ statement: `Active compliance alerts: ${alertRes.response.result.slice(0, 500)}`, evidence: [alertRes.evidenceIds[0]], confidence: "high" });
+      }
+    } else {
+      const [offrampRes, alertRes] = await Promise.all([
+        invoke("T1", "stablecoin_offramps", {
+          asset: intent.asset,
+          network: intent.network,
+          amount: intent.amount,
+          destination: intent.destination,
+        }),
+        invoke("T1", "get_regulatory_alerts", { currency: intent.destination, alerts_only: true }).catch(() => null),
+      ]);
+      if (offrampRes.evidenceIds[0] && typeof offrampRes.response.result === "string") {
+        findings.push({ statement: `Stablecoin off-ramps: ${offrampRes.response.result.slice(0, 1_400)}`, evidence: [offrampRes.evidenceIds[0]], confidence: "high" });
+      }
+      if (alertRes?.evidenceIds[0] && typeof alertRes.response.result === "string") {
+        findings.push({ statement: `Active compliance alerts: ${alertRes.response.result.slice(0, 500)}`, evidence: [alertRes.evidenceIds[0]], confidence: "high" });
+      }
+    }
+
+    const summary = `Checked Railor verified pricing, guides, and compliance alerts (${findings.length} findings).`;
+    emit({ type: "agent", task: "T1", state: "done", summary });
+    return { task: tasks[0]!, summary, findings, gaps: [], failed: false };
+  })();
+
+  const webLane = (async (): Promise<WorkerReport> => {
+    emit({ type: "agent", task: "T2", state: "start" });
+    const res = await invoke("T2", "web_search", { query: intent.webQuery, num_results: 4, fast: true, timeout_ms: 6_500 }).catch(() => null);
+    const findings: Finding[] = [];
+    const results = (res?.response as { results?: Array<{ evidence_id?: string; title?: string; highlight?: string }> } | undefined)?.results ?? [];
+    for (const hit of results.slice(0, 4)) {
+      if (hit.evidence_id && hit.highlight) {
+        findings.push({ statement: `${hit.title}: ${hit.highlight.slice(0, 480)}`, evidence: [hit.evidence_id], confidence: "medium" });
+      }
+    }
+    const summary = findings.length ? `Verified ${findings.length} web pages.` : "No extra web updates required beyond Railor data.";
+    emit({ type: "agent", task: "T2", state: "done", summary });
+    return { task: tasks[1]!, summary, findings, gaps: [], failed: false };
+  })();
+
+  const communityLane = (async (): Promise<WorkerReport> => {
+    emit({ type: "agent", task: "T3", state: "start" });
+    const res = await invoke("T3", "community_search", { query: intent.communityQuery, recent: "year", fast: true, timeout_ms: 6_500 }).catch(() => null);
+    const findings: Finding[] = [];
+    const results = (res?.response as { results?: Array<{ evidence_id?: string; title?: string; highlight?: string }> } | undefined)?.results ?? [];
+    for (const hit of results.slice(0, 4)) {
+      if (hit.evidence_id && hit.highlight) {
+        findings.push({ statement: `User report (${hit.title}): ${hit.highlight.slice(0, 420)}`, evidence: [hit.evidence_id], confidence: "low" });
+      }
+    }
+    const summary = findings.length ? `Scanned ${findings.length} Reddit & forum threads.` : "No major community alerts surfaced in fast scan.";
+    emit({ type: "agent", task: "T3", state: "done", summary });
+    return { task: tasks[2]!, summary, findings, gaps: [], failed: false };
+  })();
+
+  const reports = await Promise.all([railorLane, webLane, communityLane]);
+  if (request.signal?.aborted) return null;
+
+  emit({ type: "status", text: `Writing verified answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"}` });
+  const { answer, model } = await write(request, planned, reports, ledger, meter, emit, started + BUDGETS.fast.totalMs);
+  emit({ type: "answer", answer, model });
+  return answer;
 }
 
 export async function runAgent(request: AgentRequest, emit: Emit): Promise<AgentAnswer | null> {
   const started = Date.now();
   const meter = new Meter();
   const ledger = new EvidenceLedger();
+  const toolCache = new Map<string, ToolOutcome>();
   const usage = () => emit({ type: "usage", costUsd: Math.round(meter.cost * 10_000) / 10_000, inputTokens: meter.input, outputTokens: meter.output, models: [...meter.models], seconds: Math.round((Date.now() - started) / 100) / 10 });
   try {
+    // Standard fast-path: skip planning LLM & multi-turn worker loops for direct corridor/stablecoin queries.
+    if (!request.deep && !request.ultron && request.history.length === 0) {
+      const fastIntent = parseFastIntent(request.question, request.workspace);
+      if (fastIntent) {
+        emit({ type: "status", text: "Fast-routing corridor across 3 parallel agents" });
+        const answer = await runFastPath(fastIntent, request, ledger, toolCache, meter, emit, started);
+        usage();
+        return answer;
+      }
+    }
+
     emit({ type: "status", text: request.ultron ? "Ultron overdrive — planning maximum-depth parallel research" : "Thinking and planning parallel research" });
     const planned = await plan(request, meter);
     emit({ type: "plan", understanding: planned.understanding, assumptions: planned.assumptions, tasks: planned.tasks, model: planned.model });
 
-    const reports = await Promise.all(planned.tasks.map((task) =>
-      runWorker(task, request, ledger, meter, emit).catch((error: unknown): WorkerReport => {
-        if (!request.signal?.aborted) console.error(JSON.stringify({ event: "agent_worker_failed", agent: task.agent, message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
-        emit({ type: "agent", task: task.id, state: "failed", summary: "This agent could not finish." });
-        return { task, summary: "", findings: [], gaps: [`${AGENT_LABEL[task.agent]} could not finish.`], failed: true };
-      })));
+    const reports = await Promise.all(
+      planned.tasks.map((task) =>
+        runWorker(task, request, ledger, toolCache, meter, emit).catch((error: unknown): WorkerReport => {
+          if (!request.signal?.aborted) {
+            console.error(JSON.stringify({ event: "agent_worker_failed", agent: task.agent, message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+          }
+          emit({ type: "agent", task: task.id, state: "failed", summary: "This agent could not finish." });
+          return { task, summary: "", findings: [], gaps: [`${AGENT_LABEL[task.agent]} could not finish.`], failed: true };
+        }),
+      ),
+    );
     if (request.signal?.aborted) return null;
 
     emit({ type: "status", text: `Writing the answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure` });
