@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { Search, Bookmark, Bell, Building2, SlidersHorizontal, ArrowRight, Map, Info } from "lucide-react";
 import { Flag, currencyFlagCode } from "@railor/ui";
@@ -22,6 +23,7 @@ import {
 } from "@railor/ui";
 import { saveCorridor, monitorCorridor } from "../../app/app/corridors/actions";
 import { ProviderLogo } from "./provider-logo";
+import { RailorLoadingScreen } from "../railor-loading-screen";
 import { postSearch } from "../../lib/search-client";
 
 type Query = Record<string, string | number | undefined>;
@@ -430,6 +432,16 @@ export function CorridorExplorer({
 
 
       <section className={styles.results} aria-label="Corridor provider results" aria-busy={loading || parsing}>
+        <AnimatePresence>
+          {loading || parsing ? (
+            <RailorLoadingScreen
+              key="corridor-loading"
+              variant="overlay"
+              title="Evaluating corridor providers"
+              steps={["Checking corridor rules", "Matching eligible providers", "Scoring fees & compliance"]}
+            />
+          ) : null}
+        </AnimatePresence>
         <div className={styles.resultsHeading}><div><h2>Providers ({visibleProviders.length} of {data.results.length})</h2><p>Each one checked against this route, with its evidence</p></div><label className={styles.providerSearch}><Search size={14} /><input aria-label="Search corridor providers" placeholder="Search providers" value={providerSearch} onChange={event => { setProviderSearch(event.target.value); setShowAll(false); }} /></label></div>
         <div className={styles.tableHead} aria-hidden><span>Provider</span><span>Result</span><span>Fees</span><span>Confidence</span><span /></div>
         <div className={styles.rows} data-expanded={showAll}>{visibleProviders.map(result => <div key={result.provider.slug} className={styles.row} data-selected={selectedSlug === result.provider.slug}>

@@ -255,6 +255,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const [response, setResult] = useState(initialResult);
   const [error, setError] = useState(initialError ?? "");
   const [loading, setLoading] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   // Both clocks start at the server's quote time so server and client render the same markup.
   const serverTime = Date.parse(initialResult?.generatedAt ?? "") || 0;
   const [fetchedAt, setFetchedAt] = useState(serverTime);
@@ -293,12 +294,13 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     setSelection(next);
   }
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (options?: { background?: boolean }) => {
     if (!valid || cardComingSoon) return;
     controller.current?.abort();
     const ctl = new AbortController();
     controller.current = ctl;
     setLoading(true);
+    if (!options?.background) setManualRefreshing(true);
     const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
     if (destinationCountry) q.set("destinationCountry", destinationCountry);
     try {
@@ -329,7 +331,10 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
         setFetchedAt(Date.now());
       }
     } finally {
-      if (controller.current === ctl) setLoading(false);
+      if (controller.current === ctl) {
+        setLoading(false);
+        setManualRefreshing(false);
+      }
     }
   }, [valid, cardComingSoon, from, to, amount, market, context, destinationCountry, basePath, scope, mode]);
 
@@ -342,7 +347,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     }
     previous.current = {};
     controller.current?.abort();
-    const t = window.setTimeout(load, 380);
+    const t = window.setTimeout(() => void load({ background: true }), 380);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, amountText, market, context]);
@@ -353,7 +358,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     return () => window.clearInterval(tick);
   }, []);
   useEffect(() => {
-    if (!loading && valid && !cardComingSoon && document.visibilityState === "visible" && now - touchedAt.current < IDLE_AFTER_MS && now - fetchedAt >= REFRESH_SECONDS * 1000) void load();
+    if (!loading && valid && !cardComingSoon && document.visibilityState === "visible" && now - touchedAt.current < IDLE_AFTER_MS && now - fetchedAt >= REFRESH_SECONDS * 1000) void load({ background: true });
   }, [now, fetchedAt, loading, valid, cardComingSoon, load]);
 
   useEffect(() => {
@@ -648,7 +653,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
         bookmark={savedPairs && bookmark && valid ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} /> : null}
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}
-        from={from} to={to} amount={amount} loading={loading} checked={ago(now - fetchedAt)} flashes={flashes}
+        from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing} checked={ago(now - fetchedAt)} flashes={flashes}
         reference={result?.reference ?? null}
         action={cta}
         connection={selected && selected.side !== "payer" ? <ConnectionLink slug={selected.providerSlug} name={selected.providerName} mode={mode} connected={connected.includes(connectionProviderSlug(selected.providerSlug))} light /> : null}

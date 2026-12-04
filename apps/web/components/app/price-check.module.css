@@ -19,7 +19,7 @@
 .mobileToolLinks .mobileToolPrimary { border-color: var(--color-ink); background: var(--color-ink); color: #fff; font-weight: 600; }
 .comparisonLayout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .comparisonLayout > section[aria-label="Price comparison"] { grid-column: 1; grid-row: 1; }
-.providers { container: providers / inline-size; grid-column: 1; grid-row: 2; min-width: 0; overflow: hidden; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-soft); }
+.providers { position: relative; container: providers / inline-size; grid-column: 1; grid-row: 2; min-width: 0; overflow: hidden; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-soft); }
 .browserTabs { display: flex; align-items: stretch; gap: 20px; padding-inline: 18px; border-bottom: 1px solid var(--color-line); }
 .browserTabs button { display: inline-flex; min-height: 48px; align-items: center; gap: 6px; padding-block: 11px; border-bottom: 2px solid transparent; color: var(--color-muted); font-size: 13px; font-weight: 550; white-space: nowrap; transition: color .15s, border-color .15s; }
 .browserTabs button[aria-selected="true"] { color: var(--color-orange-deep); border-color: var(--color-orange); }
@@ -1262,3 +1262,11 @@
 .feeGaugeScale span:nth-child(2) { padding-left: 4px; }
 .feeGaugeScale span:nth-child(3) { text-align: right; }
 @media (prefers-reduced-motion: reduce) { .feeGaugePin { transition: none; } }
+
+/* Fingers: a bigger target around each "i" chip, and a tooltip that takes its own tap,
+   so neither one passes the tap through to the card underneath. */
+@media (pointer: coarse) {
+  .complianceChip, .feeBps, .specialOfferChip { position: relative; }
+  .complianceChip::after, .feeBps::after, .specialOfferChip::after { content: ""; position: absolute; inset: -10px -6px; }
+  .complianceDialog, .bpsDialog, .specialOfferDialog { pointer-events: auto; }
+}

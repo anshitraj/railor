@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { animate, AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, ChevronDown, CircleCheck, Download, FileSpreadsheet, FileText, HandCoins, Info, Loader2, Lock, Plus, RefreshCw, RotateCcw, Send, Sparkles, TrendingDown, UploadCloud, Wallet, Zap } from "lucide-react";
 import { currencyFlagCode, Flag } from "@railor/ui";
-import { RailorMark } from "../brand";
+import { RailorLoadingScreen } from "../railor-loading-screen";
 import p from "./payroll-pricing.module.css";
 import { FEE_LOW_BPS, FEE_MODERATE_BPS } from "../../lib/fee-level";
 import { ProviderLogo } from "./provider-logo";
@@ -345,52 +345,21 @@ function Tile({ icon, label, value, format, unit, note, tone, level, reduce }: {
   );
 }
 
-const ORBIT = [
-  { slug: "wise", name: "Wise" }, { slug: "airwallex", name: "Airwallex" }, { slug: "payoneer", name: "Payoneer" },
-  { slug: "remitly", name: "Remitly" }, { slug: "instarem", name: "Instarem" }, { slug: "ofx", name: "OFX" },
-];
 const STEPS = ["Reading live rates", "Checking each provider’s fees", "Matching who can pay each country", "Ranking the best option per person"];
 
 /**
  * Shown over the table while payroll is priced: a frosted pane with the Railor
- * mark, the providers being asked circling it, and the step it is on. The
- * request is one call, so the steps advance on a timer and the bar eases
- * towards the end without claiming to know the exact progress.
+ * mark and full Railor logo, the providers being asked circling it, and the step
+ * it is on.
  */
-function PricingOverlay({ count, currencies, reduce }: { count: number; currencies: string[]; reduce: boolean | null }) {
-  const [step, setStep] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => setStep((current) => Math.min(current + 1, STEPS.length - 1)), 1600);
-    return () => window.clearInterval(timer);
-  }, []);
+function PricingOverlay({ count, currencies }: { count: number; currencies: string[]; reduce?: boolean | null }) {
   return (
-    <motion.div className={p.overlay} role="status" aria-live="polite" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-      <div className={p.overlayCard}>
-        <div className={p.orbit} data-reduce={reduce || undefined} aria-hidden>
-          <span className={p.ring} />
-          <span className={p.ring} data-outer />
-          <span className={p.core}><RailorMark size={40} /></span>
-          <span className={p.orbiters}>
-            {ORBIT.map((provider, index) => (
-              <span key={provider.slug} className={p.orbiter} style={{ ["--i" as string]: index, ["--n" as string]: ORBIT.length }}>
-                <span className={p.orbiterInner}><ProviderLogo slug={provider.slug} name={provider.name} size={28} loading="eager" /></span>
-              </span>
-            ))}
-          </span>
-        </div>
-        <strong className={p.overlayTitle}>Pricing {count} {count === 1 ? "payout" : "payouts"}</strong>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span key={step} className={p.overlayStep} initial={reduce ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -6 }} transition={{ duration: 0.22 }}>
-            {STEPS[step]}
-          </motion.span>
-        </AnimatePresence>
-        <span className={p.progress} data-reduce={reduce || undefined}><i /></span>
-        <span className={p.overlayCurrencies}>
-          {currencies.slice(0, 8).map((code) => (
-            <span key={code}>{currencyFlagCode(code) ? <Flag code={currencyFlagCode(code)!} size={14} round /> : null}{code}</span>
-          ))}
-        </span>
-      </div>
-    </motion.div>
+    <RailorLoadingScreen
+      variant="overlay"
+      title={`Pricing ${count} ${count === 1 ? "payout" : "payouts"}`}
+      steps={STEPS}
+      currencies={currencies}
+      showOrbiters
+    />
   );
 }

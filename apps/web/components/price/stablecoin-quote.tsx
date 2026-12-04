@@ -1,26 +1,29 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useReducedMotion } from "motion/react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Check, Clock3, Copy, Info, Landmark, Laptop, ShieldCheck, TriangleAlert, UserRound, Wallet } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Check, Clock3, Copy, Info, Landmark, Laptop, ShieldCheck, Tag, TriangleAlert, UserRound, Wallet } from "lucide-react";
 import type { SettleInrReference, StablecoinInrRouteEstimates } from "@railor/core";
 import { complianceFor } from "@railor/core/compliance";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
+import { BpsBadge } from "../app/bps-badge";
 import { ComplianceBadge } from "../app/compliance-badge";
 import { CurrencyLogo } from "../marketing/currency-logo";
 import { ProviderLogo } from "../app/provider-logo";
-import { feeLevel, feePercent } from "../../lib/fee-level";
-import { priceCollectedLabel } from "../../lib/price-display";
+import { feeLevel, feePercent, type FeeLevelName } from "../../lib/fee-level";
+import { formatCurrencyMoney } from "../../lib/format-provider-facts";
+import { approxDelivery, priceFreshness, shortApproxDelivery } from "../../lib/price-display";
 import { toast } from "../toast";
-import { NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
+import { ALL_NETWORKS, NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
 import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, useRouteReferences, type LockedExchange } from "./stablecoin-inr";
 import { depositSupport, exchangeBySlug, exchangeKnownFeeBps, exchangePublishedFeeSummary, exchangesFor, isBankPayoutEstimate, rankIndiaExchanges, vdaTax, type ExchangeQuote } from "../../lib/india-exchanges";
-import { CASH_OUT_RAILS, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
+import { CASH_OUT_RAILS, GLOBAL_CASHOUT_VENUES, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
 import { QuoteAmount } from "./animated-amount";
 import { StablecoinKyc } from "./stablecoin-kyc";
 import { StablecoinPicker } from "./stablecoin-picker";
 import { RateHistoryChart } from "./rate-history-chart";
+import { RailorLoadingScreen } from "../railor-loading-screen";
 import comparisonStyles from "../app/price-check.module.css";
 import priceStyles from "./price.module.css";
 import styles from "./stablecoin.module.css";
@@ -56,12 +59,14 @@ interface RouteLiveView {
 function resolveRouteLive(
   route: RouteCard,
   asset: Stablecoin,
+  network: Network,
   amount: number,
   settle: SettleInrReference | undefined,
   settleEstimate: number | undefined,
   refs: StablecoinInrRouteEstimates | null,
 ): RouteLiveView | null {
   if (route.id === "settle-inr" && settle && settleEstimate !== undefined) {
+    const feeUsd = Math.round(amount * SETTLE_MODELED_FEE * 100) / 100;
     return {
       amountInr: settleEstimate,
       basis: "Calculator estimate",
@@ -69,17 +74,23 @@ function resolveRouteLive(
       source: "SETTLE calculator ref",
       observedAt: settle.observedAt,
       hint: "SETTLE’s USD/INR reference · before 1% TDS, 31.2% VDA tax & wallet gas",
-      chipLabel: route.price,
+      chipLabel: amount > 0 ? `${formatCurrencyMoney(feeUsd, "USD")} fee (0.5%)` : "0.5% fee",
     };
   }
   if (route.id === "dashx-stablecoins" && refs?.dashx) {
     const d = refs.dashx;
+    const totalFeeUsd = Math.round((d.settlementFeeUsd + d.firaFeeUsd) * 100) / 100;
+    const grossUsd = amount * d.stableUsdBid;
+    const feeChip = grossUsd > 0
+      ? `${formatCurrencyMoney(totalFeeUsd, "USD")} fee (${feePercent(totalFeeUsd / grossUsd)})`
+      : "0.35% + $3 FIRA";
     if (d.belowMinimum) {
       return {
         statusText: "Below USD 3 FIRA fee",
         source: "Published fee · live ref",
         observedAt: d.observedAt,
         hint: "Amount is smaller than DashX’s USD 3 stablecoin eFIRA fee.",
+        chipLabel: "$3 min FIRA fee",
       };
     }
     const unsupported = route.networkSupported === false;
@@ -87,13 +98,15 @@ function resolveRouteLive(
       amountInr: d.estimatedInr,
       basis: unsupported ? "Est. on supported chain" : "Published-fee estimate",
       rate: d.effectiveRate ? inr(d.effectiveRate) : undefined,
-      subNote: unsupported ? "Network not supported" : `+ USD ${d.firaFeeUsd} FIRA (${inr(d.firaFeeInr)}) · 0% FX spread`,
+      subNote: unsupported
+        ? `Unsupported on ${NETWORKS[network].label}`
+        : `+ ${formatCurrencyMoney(d.firaFeeUsd, "USD", { trimZeroCents: true })} FIRA (${inr(d.firaFeeInr)}) · 0% FX spread`,
       source: "Published fee · live ref",
       observedAt: d.observedAt,
       hint: unsupported
-        ? `Indicative on Polygon, Base, Arbitrum or Solana · 0.35% + USD 3 FIRA · do not send on this chain`
+        ? `Indicative on Polygon, Base, Arbitrum or Solana · 0.35% + USD 3 FIRA · do not send on ${NETWORKS[network].label}`
         : `DashX 0.35% + USD 3 FIRA at live ref · before stablecoin spread, wallet gas & income tax`,
-      chipLabel: unsupported ? undefined : "0.35% + USD 3 FIRA",
+      chipLabel: feeChip,
     };
   }
   if (route.id === "xflow-stablecoins" && refs?.xflow) {
@@ -122,6 +135,7 @@ function resolveRouteLive(
       source: "XEROF live Tier-1 bid",
       observedAt: x.observedAt,
       hint: `XEROF live ${asset}/USD bid minus 1.00% fee · INR corridor pricing quoted per payment`,
+      chipLabel: `${formatCurrencyMoney(x.brokerageFeeUsd, "USD")} fee (${feePercent(x.grossUsd > 0 ? x.brokerageFeeUsd / x.grossUsd : 0.01)})`,
     };
   }
   if (route.id === "disburz-inr" && refs?.disburz) {
@@ -132,6 +146,7 @@ function resolveRouteLive(
         source: "Disburz live calculator",
         observedAt: d.observedAt,
         hint: `Below Disburz’s ${d.minUsdt} USDT minimum sale.`,
+        chipLabel: `${route.feeSummary ?? route.price} fee`,
       };
     }
     if (d.aboveMaximum && d.maxUsdt) {
@@ -140,6 +155,7 @@ function resolveRouteLive(
         source: "Disburz live calculator",
         observedAt: d.observedAt,
         hint: `Above Disburz’s ${d.maxUsdt.toLocaleString("en-US")} USDT single-sale limit.`,
+        chipLabel: `${route.feeSummary ?? route.price} fee`,
       };
     }
     return {
@@ -150,10 +166,80 @@ function resolveRouteLive(
       source: "Disburz live calculator",
       observedAt: d.observedAt,
       hint: `Disburz (${d.providerName}) live rate minus ${d.networkDeductionUsdt} USDT & ₹${d.feeFixedInr} · before 1% TDS & 31.2% VDA tax`,
-      chipLabel: route.feeSummary ?? route.price,
+      chipLabel: `${route.feeSummary ?? route.price} fee`,
     };
   }
   return null;
+}
+
+function supportedNetworksForEntry(
+  entry: { slug: string; quote?: unknown; venue?: CashOutVenueQuote; route?: RouteCard; dex: boolean },
+  asset: Stablecoin,
+  amount: number,
+): readonly Network[] {
+  if (entry.route) return entry.route.supportedNetworks ?? [];
+  if (entry.quote) return exchangeBySlug(entry.slug)?.networks[asset].listed ?? [];
+  if (entry.venue) return GLOBAL_CASHOUT_VENUES.find((v) => v.slug === entry.slug)?.networks[asset] ?? [];
+  if (entry.dex) return ALL_NETWORKS.filter((chain) => swapOption(asset, chain, amount).kind === entry.slug);
+  return [];
+}
+
+function resolveRouteFeeChip(
+  route: RouteCard,
+  amount: number,
+  routeLive: RouteLiveView | null,
+  level: FeeLevelName | null,
+): { label: string; level: FeeLevelName; title: string } {
+  const chipLevel = level ?? "low";
+  if (routeLive?.chipLabel) {
+    return { label: routeLive.chipLabel, level: chipLevel, title: route.priceNote };
+  }
+  if (route.id === "dashx-stablecoins") {
+    if (amount > 0 && amount < 3) {
+      return { label: "$3 min FIRA fee", level: "moderate", title: route.priceNote };
+    }
+    const total = Math.round((amount * 0.0035 + 3) * 100) / 100;
+    return {
+      label: amount > 0 ? `${formatCurrencyMoney(total, "USD")} fee (${feePercent(total / amount)})` : "0.35% + $3 FIRA",
+      level: chipLevel,
+      title: route.priceNote,
+    };
+  }
+  if (route.id === "xerof-payouts") {
+    const feeUsd = Math.round(amount * 0.01 * 100) / 100;
+    return {
+      label: amount > 0 ? `${formatCurrencyMoney(feeUsd, "USD")} fee (1%)` : "1.00% fee",
+      level: chipLevel,
+      title: route.priceNote,
+    };
+  }
+  if (route.id === "settle-inr") {
+    const feeUsd = Math.round(amount * SETTLE_MODELED_FEE * 100) / 100;
+    return {
+      label: amount > 0 ? `${formatCurrencyMoney(feeUsd, "USD")} fee (0.5%)` : "0.50% fee",
+      level: chipLevel,
+      title: route.priceNote,
+    };
+  }
+  if (route.id === "tether-redemption") {
+    const label = amount < 100_000
+      ? "$1,000 min fee (0.1%)"
+      : `${formatCurrencyMoney(Math.max(1000, Math.round(amount * 0.001 * 100) / 100), "USD", { trimZeroCents: true })} fee (0.1%)`;
+    return { label, level: chipLevel, title: route.priceNote };
+  }
+  if (route.id === "circle-mint") {
+    return { label: "$0.00 fee (0%)", level: "low", title: route.priceNote };
+  }
+  if (route.id === "disburz-inr") {
+    return { label: "₹50 + 3 USDT fee", level: "moderate", title: route.priceNote };
+  }
+  if (route.id === "xflow-stablecoins") {
+    return { label: "Partner-quoted fee", level: "moderate", title: route.priceNote };
+  }
+  if (route.id === "moneygram-ramps") {
+    return { label: "Wallet-quoted fee", level: "moderate", title: route.priceNote };
+  }
+  return { label: route.feeSummary ?? route.price, level: chipLevel, title: route.priceNote };
 }
 
 const PROFILE_OPTIONS = [
@@ -278,7 +364,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   const settle = !showLocked && quotes.data?.locked === false && asset === "USDT" ? quotes.data.settle : undefined;
   const settleEstimate = settle ? amount * settle.rate * (1 - SETTLE_MODELED_FEE) : undefined;
   const selectedRouteLive = selected?.route && destination === "INR"
-    ? resolveRouteLive(selected.route, asset, amount, settle, settleEstimate, routeRefs.data)
+    ? resolveRouteLive(selected.route, asset, network, amount, settle, settleEstimate, routeRefs.data)
     : null;
   const selectedEstimate = selectedRouteLive?.amountInr;
   const selectedTrade = !showLocked ? selectedQuote?.trade : undefined;
@@ -404,7 +490,19 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           <button type="button" role="tab" id="stablecoin-tab-prices" aria-controls="stablecoin-panel-prices" aria-selected={tab === "prices"} tabIndex={tab === "prices" ? 0 : -1} onClick={() => setTab("prices")}>Prices <span>{count}</span></button>
           <button type="button" role="tab" id="stablecoin-tab-history" aria-controls="stablecoin-panel-history" aria-selected={tab === "history"} tabIndex={tab === "history" ? 0 : -1} onClick={() => setTab("history")}>Historical data</button>
         </div>
-        <div id="stablecoin-panel-prices" role="tabpanel" aria-labelledby="stablecoin-tab-prices" hidden={tab !== "prices"}>
+        <div id="stablecoin-panel-prices" role="tabpanel" aria-labelledby="stablecoin-tab-prices" hidden={tab !== "prices"} style={{ position: "relative" }}>
+          <AnimatePresence>
+            {pending ? (
+              <RailorLoadingScreen
+                key="stablecoin-panel-loading"
+                variant="overlay"
+                compact
+                title={`Checking ${asset} → ${destination} prices`}
+                steps={["Reading live order books", "Calculating fees & network costs", "Estimating payout"]}
+                currencies={[destination]}
+              />
+            ) : null}
+          </AnimatePresence>
           <p className={styles.selectionSummary}><strong>{count} {cashCurrency || destination === "INR" ? "provider" : "verified route"}{count === 1 ? "" : "s"}</strong> for {profileLabel.toLowerCase()} · {activeSide === "buy" && cashCurrency ? `${cashCurrency} → ${asset} on ${NETWORKS[network].label}` : `${asset} on ${NETWORKS[network].label} → ${destination}`}{profileNotice ? <span className="mt-1 block text-[11.5px] font-normal text-[var(--color-muted)]">{profileNotice}</span> : null}</p>
           {hasPricedInrExchange ? (
             <div className={styles.taxBar}>
@@ -426,7 +524,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               const full = entry.quote && "checkedAt" in entry.quote ? entry.quote : undefined;
               const marketReference = full?.status === "market_reference" && full.fill;
               const routeLive = entry.route && destination === "INR"
-                ? resolveRouteLive(entry.route, asset, amount, settle, settleEstimate, routeRefs.data)
+                ? resolveRouteLive(entry.route, asset, network, amount, settle, settleEstimate, routeRefs.data)
                 : null;
               const routeLiveLoading = Boolean(
                 entry.route &&
@@ -508,36 +606,46 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               const venueBps = entry.venue && cashCurrency ? Math.round(entry.venue.takerRate * 10_000) : null;
               const venueLevel = venueBps === null ? null : venueBps <= 100 ? "low" : venueBps <= 300 ? "moderate" : "high";
               const routeBps = entry.route?.feeBps ?? null;
-              const routeLevel = routeBps === null ? null : routeBps <= 100 ? "low" : routeBps <= 300 ? "moderate" : "high";
+              const routeLevel: FeeLevelName | null = routeBps === null ? null : routeBps <= 100 ? "low" : routeBps <= 300 ? "moderate" : "high";
+              const routeChip = entry.route ? resolveRouteFeeChip(entry.route, amount, routeLive, routeLevel) : null;
+              const supportedNets = supportedNetworksForEntry(entry, asset, amount);
+              const visibleNets = supportedNets.slice(0, 5);
+              const extraNetCount = Math.max(0, supportedNets.length - visibleNets.length);
+              const currentUnsupported = entry.route?.networkSupported === false
+                || (entry.quote && entry.quote.support.status === "no")
+                || Boolean(entry.venue && !entry.venue.quote && entry.venue.reason && /does not (support|list)/i.test(entry.venue.reason));
               const rate = breakdown && amount > 0 ? `${inr(breakdown.inBank / amount)}`
                 : entry.venue?.quote && cashCurrency && activeSide === "sell" && amount > 0 ? fiat(entry.venue.quote.payout / amount, cashCurrency)
                 : routeLive?.rate;
               const timing = entry.venue?.timing ?? exchange?.payoutTiming ?? entry.route?.timing ?? (entry.dex ? "On-chain, usually seconds" : entry.route && entry.route.delivers.length <= 48 ? entry.route.delivers : undefined);
               const buying = Boolean(entry.venue && cashCurrency && activeSide === "buy");
               const productLabel = entry.venue ? entry.venue.method : entry.dex ? "DEX swap" : entry.route ? entry.route.title : entry.quote ? "Exchange sale to INR" : entry.hint;
-              const collected = full ? priceCollectedLabel({ observedAt: full.checkedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
-                : entry.venue?.quote ? priceCollectedLabel({ observedAt: entry.venue.quote.observedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
-                : entry.dex && dexQuote ? priceCollectedLabel({ observedAt: dexQuote.observedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
-                : routeLive?.observedAt ? priceCollectedLabel({ observedAt: routeLive.observedAt, basis: "live_public" } as Parameters<typeof priceCollectedLabel>[0])
-                : undefined;
+              const freshnessObservedAt = full?.checkedAt
+                ?? entry.venue?.quote?.observedAt
+                ?? (entry.dex && dexQuote ? dexQuote.observedAt : undefined)
+                ?? routeLive?.observedAt;
+              const fresh = freshnessObservedAt
+                ? priceFreshness(
+                    { observedAt: freshnessObservedAt, basis: full || entry.dex || entry.venue?.quote || routeLive ? "live_public" : "published" },
+                    Date.now(),
+                  )
+                : null;
               const source = full ? (full.live?.depth === "book" ? "Live order book" : "Market reference")
                 : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : routeLive?.source ? routeLive.source : entry.route ? "Provider published price" : "Quote unavailable";
               const supportNote = entry.quote
                 ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support")
                 : entry.venue && !entry.venue.quote && entry.venue.reason
                   ? entry.venue.reason
-                  : entry.route?.networkSupported === false
-                    ? "Network not supported"
-                    : routeLive?.subNote ?? entry.route?.feeDetail ?? undefined;
+                  : routeLive?.subNote ?? entry.route?.feeDetail ?? (entry.route?.networkSupported === false ? `Unsupported on ${NETWORKS[network].label}` : undefined);
               const compliance = complianceFor(entry.slug, { from: asset, to: destination }, liveAlerts);
               return <li key={entry.id}><button type="button" className={comparisonStyles.providerRow} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
                 <span className={comparisonStyles.cardTop}>
                   <span className={comparisonStyles.cardIdentity}>
-                    <ProviderLogo slug={entry.slug} name={entry.name} size={34} />
+                    <ProviderLogo slug={entry.slug} name={entry.name} size={54} className={comparisonStyles.cardLogo} />
                     <span className={comparisonStyles.cardIdentityText}>
                       <span className={comparisonStyles.cardNameRow}>
                         <span className={comparisonStyles.cardNameGroup}><strong>{entry.name}</strong>{compliance && <ComplianceBadge badge={compliance} />}</span>
-                        {isBest ? <span className={comparisonStyles.comparableBadge}>{activeSide === "buy" ? "Most tokens" : afterTax ? "Most after tax" : "Most in your bank"}</span> : null}
+                        {isBest ? <span className={comparisonStyles.comparableBadge}><Tag size={10.5} strokeWidth={2.4} aria-hidden />{activeSide === "buy" ? "Most tokens" : afterTax ? "Most after tax" : "Most in your bank"}</span> : null}
                       </span>
                       <span className={comparisonStyles.cardSubRow}>
                         {buying
@@ -545,6 +653,30 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                           : <span className={comparisonStyles.fundingBadge} data-kind="app"><Wallet size={11} aria-hidden /><span>Pay via {asset} · {NETWORKS[network].label}</span></span>}
                         <em className={comparisonStyles.productLabel}>{productLabel}</em>
                       </span>
+                      {supportedNets.length > 0 ? (
+                        <span
+                          className={styles.cardNetworks}
+                          data-unsupported={currentUnsupported || undefined}
+                          title={`Supported networks for ${asset}: ${supportedNets.map((net) => NETWORKS[net].label).join(", ")}`}
+                        >
+                          <span className={styles.cardNetworksLabel}>
+                            {currentUnsupported ? `Unsupported on ${NETWORKS[network].label} · Supports:` : "Networks:"}
+                          </span>
+                          {visibleNets.map((net) => (
+                            <span
+                              key={net}
+                              className={styles.cardNetworkChip}
+                              data-active={net === network || undefined}
+                            >
+                              <i style={{ background: NETWORKS[net].color }} aria-hidden />
+                              {NETWORKS[net].label}
+                            </span>
+                          ))}
+                          {extraNetCount > 0 ? (
+                            <span className={styles.cardNetworkMore}>+{extraNetCount} more</span>
+                          ) : null}
+                        </span>
+                      ) : null}
                     </span>
                   </span>
                 </span>
@@ -552,27 +684,33 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                   <span className={comparisonStyles.cardTerms}>
                     <span className={comparisonStyles.cardTermLine}>
                       {fee && charges !== undefined ? (
-                        <>
-                          <strong data-fee={fee.level}>{inr(charges)}</strong>
-                          <span className={comparisonStyles.feeBps} data-fee={fee.level} title={`${fee.label}: ${feePercent(fee.share)} of the sale`}>bps = {fee.bps}</span>
-                        </>
+                        <BpsBadge
+                          bps={fee.bps}
+                          level={fee.level}
+                          detail={`${fee.label}: ${feePercent(fee.share)} of the sale (${inr(charges)} fees excl. TDS).`}
+                        />
                       ) : exchangeBps !== null && exchangeLevel && exchange ? (
-                        <>
-                          <strong data-fee={exchangeLevel}>{(exchangeBps / 100).toFixed(2)}%</strong>
-                          <span className={comparisonStyles.feeBps} data-fee={exchangeLevel} title={exchange.feeLabel}>bps = {exchangeBps}</span>
-                        </>
+                        <BpsBadge
+                          bps={exchangeBps}
+                          level={exchangeLevel}
+                          detail={`${exchange.feeLabel} (${(exchangeBps / 100).toFixed(2)}% of trade).`}
+                        />
                       ) : venueBps !== null && venueLevel ? (
-                        <>
-                          <strong data-fee={venueLevel}>{(venueBps / 100).toFixed(2)}%</strong>
-                          <span className={comparisonStyles.feeBps} data-fee={venueLevel} title="Trading fee at the venue's entry level">bps = {venueBps}</span>
-                        </>
-                      ) : routeBps !== null && routeLevel ? (
-                        <>
-                          <strong data-fee={routeLevel}>{(routeBps / 100).toFixed(2)}%</strong>
-                          <span className={comparisonStyles.feeBps} data-fee={routeLevel} title="Published flat settlement fee">bps = {routeBps}</span>
-                        </>
+                        <BpsBadge
+                          bps={venueBps}
+                          level={venueLevel}
+                          detail={`Published ${(venueBps / 100).toFixed(2)}% trading fee at entry tier.`}
+                        />
+                      ) : routeBps !== null && routeLevel && entry.route ? (
+                        <BpsBadge
+                          bps={routeBps}
+                          level={routeLevel}
+                          detail={entry.route.feeDetail
+                            ? `${(routeBps / 100).toFixed(2)}% published fee (${entry.route.feeDetail}).`
+                            : `${(routeBps / 100).toFixed(2)}% published fee.`}
+                        />
                       ) : (
-                        <strong>{feeSummary ?? "Check fee"}</strong>
+                        <strong>{routeChip?.label ?? feeSummary ?? "Partner-quoted fee"}</strong>
                       )}
                     </span>
                     {rate ? <span className={comparisonStyles.cardTermRate}>1 {asset} = <strong>{rate}</strong></span> : null}
@@ -595,9 +733,9 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                       <span className={styles.taxNoteLine}>{entry.route.taxNote}</span>
                     ) : null}
                     {timing ? (
-                      <span className={comparisonStyles.cardDelivery}>
+                      <span className={comparisonStyles.cardDelivery} title={approxDelivery(timing)}>
                         <Clock3 size={11.5} aria-hidden />
-                        <span>{timing}</span>
+                        <span>{/\d|min|hour|hr|day|sec|instant|immediate|same\s*day|T\+\d/i.test(timing) ? shortApproxDelivery(timing) : timing}</span>
                       </span>
                     ) : null}
                   </span>
@@ -605,19 +743,31 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                 <span className={comparisonStyles.cardFooter}>
                   <span className={comparisonStyles.cardMeta}>
                     <span className={comparisonStyles.rowSource}><i data-basis={full || entry.dex ? "live_public" : "published"} aria-hidden />{source}</span>
-                    {collected ? <><span className={comparisonStyles.metaDot} aria-hidden>·</span><span className={comparisonStyles.rowCollected}>{collected}</span></> : null}
+                    {fresh ? (
+                      <>
+                        <span className={comparisonStyles.metaDot} aria-hidden>·</span>
+                        <span className={comparisonStyles.rowCollected} data-fresh={fresh.tone} title={fresh.title} suppressHydrationWarning>
+                          <i aria-hidden />
+                          {fresh.text}
+                        </span>
+                      </>
+                    ) : null}
                   </span>
                   {fee && charges !== undefined && charges > 0
                     ? <span className={comparisonStyles.feeChip} data-fee={fee.level} title={feeSummary}>{inr(charges)} fee ({feePercent(fee.share)})</span>
                     : exchangeBps !== null && exchangeLevel && feeSummary
                       ? <span className={comparisonStyles.feeChip} data-fee={exchangeLevel} title={exchange?.feeNote}>{feeSummary}</span>
-                      : venueBps !== null && venueLevel
-                        ? <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>{(venueBps / 100).toFixed(2)}% trade fee</span>
-                        : entry.route?.networkSupported === false
-                          ? <span className={comparisonStyles.statusChip} data-status="confirm" title={entry.route.caution}>Switch network</span>
-                          : routeLive?.chipLabel && entry.route
-                            ? <span className={comparisonStyles.feeChip} data-fee={routeLevel ?? "low"} title={entry.route.priceNote}>{routeLive.chipLabel}</span>
-                            : <span className={comparisonStyles.statusChip} data-status="confirm">Confirm at provider</span>}
+                      : venueBps !== null && venueLevel && entry.venue
+                        ? entry.venue.quote && activeSide === "sell" && cashCurrency
+                          ? <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>
+                              {fiat(entry.venue.quote.tradingFee + entry.venue.quote.withdrawalFee, cashCurrency)} fee ({feePercent(amount > 0 ? (entry.venue.quote.tradingFee + entry.venue.quote.withdrawalFee) / amount : entry.venue.takerRate)})
+                            </span>
+                          : <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>{(venueBps / 100).toFixed(2)}% trade fee</span>
+                        : entry.dex
+                          ? <span className={comparisonStyles.feeChip} data-fee="low" title="No Railor fee; DEX pool fee is baked into the output quote (network gas extra)">DEX pool + gas</span>
+                          : routeChip
+                            ? <span className={comparisonStyles.feeChip} data-fee={routeChip.level} title={routeChip.title}>{routeChip.label}</span>
+                            : <span className={comparisonStyles.feeChip} data-fee="moderate">{feeSummary ?? "Published schedule"}</span>}
                 </span>
               </button></li>;
             })}
@@ -637,7 +787,15 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
             <ExchangeCard key={selected.id} quote={selected.quote} asset={asset} network={network} amount={amount} cost={cost} locked={showLocked} loading={pending} best={selected.id === recommended?.slug} signInHref={signInHref} />
           ) : selected.dex && swap && swap.kind !== "none" ? <SwapCard key={selected.id} asset={asset} network={network} amount={amount} option={swap} dexQuote={dexQuote} /> : selected.route ? <Route key={selected.id} route={selected.route} asset={asset} amount={amount} settleRef={selected.id === "settle-inr" ? settle : undefined} settleEstimate={selected.id === "settle-inr" ? settleEstimate : undefined} routeRefs={destination === "INR" ? routeRefs.data : null} /> : null}
           {!selected.dex ? <StablecoinKyc slug={selected.slug} provider={selected.name} profile={profile} destination={destination} /> : null}
-        </> : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
+        </> : pending ? (
+          <RailorLoadingScreen
+            variant="inline"
+            compact
+            title={`Checking ${asset} → ${destination} routes`}
+            steps={["Reading live order books", "Calculating fees & network costs", "Estimating payout"]}
+            currencies={[destination]}
+          />
+        ) : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
       </aside>
       </section>
       <div className={comparisonStyles.moreContext}>

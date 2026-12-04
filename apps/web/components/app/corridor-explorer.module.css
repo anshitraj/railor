@@ -27,7 +27,7 @@
 .summary > div:last-child { gap: 16px; padding: 14px 22px; border-top: 1px solid var(--color-line); }
 .summary > div:last-child span { font-size: 13px; }
 .summary > div:last-child span:first-child { font-size: 18px; }
-.results { overflow: hidden; }
+.results { position: relative; overflow: hidden; }
 .resultsHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 18px 12px; }
 .resultsHeading p { margin-top: 4px; color: var(--color-muted); font-size: 13.5px; }
 .providerSearch { display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 0 12px; border: 1px solid var(--color-line-strong); border-radius: 999px; color: var(--color-faint); }

@@ -7,7 +7,7 @@ import { howToReceive } from "../../lib/how-to-receive";
 import { waysToSend } from "../../lib/ways-to-send";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, ChevronDown, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
 import { Flag } from "@railor/ui";
 import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
@@ -15,12 +15,14 @@ import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/
 import { complianceFor } from "@railor/core/compliance";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
 import { ComplianceBadge, ComplianceNotice } from "./compliance-badge";
+import { BpsBadge } from "./bps-badge";
+import { useChipTooltip } from "./use-chip-tooltip";
 import { CostBreakdown } from "../price/cost-breakdown";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
 import { DeliveryAndPaperwork, FeesAndLimits, hasDeliveryContent, hasKycContent, KycGuide } from "./provider-detail-panels";
 import { providerFacts } from "../../lib/provider-facts";
-import { PriceLoadingMark } from "../price/price-loading-mark";
+import { RailorLoadingScreen } from "../railor-loading-screen";
 import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
@@ -32,6 +34,12 @@ import styles from "./price-check.module.css";
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "Delivery"] as const;
+const PRICE_LOADING_STEPS = [
+  "Reading live mid-market rates",
+  "Checking provider fees & spreads",
+  "Matching delivery rails & KYC",
+  "Ranking best payouts",
+] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 export type ProviderQuoteAdvice = { message: string; evidence?: Array<{ url: string; title: string; text: string }>; researchPending?: boolean };
 function tabKeys(event: KeyboardEvent<HTMLDivElement>) {
@@ -47,7 +55,7 @@ type Props = {
   candidates?: MarketCoverageProvider[]; selectedCandidate?: MarketCoverageProvider | null;
   bookmark?: ReactNode;
   onGetQuote?: (slug: string, signal: AbortSignal) => Promise<ProviderQuoteAdvice | null>;
-  from: string; to: string; amount: number; loading: boolean; checked: string;
+  from: string; to: string; amount: number; loading: boolean; refreshing?: boolean; checked: string;
   /** The mid-market benchmark every cost is measured against. */
   reference?: { rate: number; source: string; observedAt: string } | null;
   flashes: Record<string, "up" | "down">; market?: ReactNode; history: ReactNode; coverage?: ReactNode;
@@ -64,45 +72,14 @@ type Offer = PricePromotions["offers"][number];
 const offerEnds = (offer: Offer) => offer.endsAt ? `Ends ${new Date(offer.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : null;
 
 function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
-  const anchorRef = useRef<HTMLSpanElement | null>(null);
-  const [coords, setCoords] = useState<{ left: number; top: number; flip: boolean } | null>(null);
-
-  const open = () => {
-    const rect = anchorRef.current?.getBoundingClientRect();
-    if (!rect || typeof window === "undefined") return;
-    const maxW = Math.min(292, window.innerWidth - 24);
-    const left = Math.min(Math.max(12, rect.left), window.innerWidth - maxW - 12);
-    const flip = rect.bottom + 175 > window.innerHeight && rect.top > 180;
-    const top = flip ? rect.top - 8 : rect.bottom + 8;
-    setCoords({ left, top, flip });
-  };
-  const close = () => setCoords(null);
-
-  useEffect(() => {
-    if (!coords) return;
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [coords]);
+  const { coords, chipProps } = useChipTooltip({ width: 292, height: 175, minTop: 180 });
 
   return (
     <span
-      ref={anchorRef}
+      {...chipProps}
       className={styles.specialOfferChip}
       role="note"
       aria-label={`${offer.badge}: ${offer.title}. ${offer.detail}`}
-      onMouseEnter={open}
-      onMouseLeave={close}
-      onPointerDown={(event) => {
-        if (event.pointerType !== "mouse") {
-          event.stopPropagation();
-          if (coords) close();
-          else open();
-        }
-      }}
     >
       <span className={styles.specialOfferPct} aria-hidden>{offer.glyph ?? "%"}</span>
       <span>{offer.badge === "Special offer" ? "Offer" : offer.badge}</span>
@@ -122,71 +99,6 @@ function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
               <p className={styles.specialOfferDialogBody}>{offer.detail}</p>
               {offer.extra ? <p className={styles.specialOfferDialogExtra}>{offer.extra}</p> : null}
               <small className={styles.specialOfferDialogFoot}>{offer.footnote}</small>
-            </div>,
-            document.body,
-          )
-        : null}
-    </span>
-  );
-}
-
-function BpsBadge({ bps, level, detail }: { bps: number; level: "low" | "moderate" | "high"; detail: string }) {
-  const anchorRef = useRef<HTMLSpanElement | null>(null);
-  const [coords, setCoords] = useState<{ left: number; top: number; flip: boolean } | null>(null);
-
-  const open = () => {
-    const rect = anchorRef.current?.getBoundingClientRect();
-    if (!rect || typeof window === "undefined") return;
-    const maxW = Math.min(242, window.innerWidth - 24);
-    const left = Math.min(Math.max(12, rect.left), window.innerWidth - maxW - 12);
-    const flip = rect.bottom + 125 > window.innerHeight && rect.top > 140;
-    const top = flip ? rect.top - 8 : rect.bottom + 8;
-    setCoords({ left, top, flip });
-  };
-  const close = () => setCoords(null);
-
-  useEffect(() => {
-    if (!coords) return;
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [coords]);
-
-  return (
-    <span
-      ref={anchorRef}
-      className={styles.feeBps}
-      data-fee={level}
-      role="note"
-      aria-label={`BPS = ${bps}. Basis points: 1 BPS equals 0.01% of your transfer amount. ${detail}`}
-      onMouseEnter={open}
-      onMouseLeave={close}
-      onPointerDown={(event) => {
-        if (event.pointerType !== "mouse") {
-          event.stopPropagation();
-          if (coords) close();
-          else open();
-        }
-      }}
-    >
-      <span>BPS = {bps}</span>
-      <span className={styles.bpsInfo} aria-hidden><Info size={10.5} /></span>
-      {coords && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              role="tooltip"
-              className={styles.bpsDialog}
-              data-fee={level}
-              data-flip={coords.flip || undefined}
-              style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
-            >
-              <div className={styles.bpsDialogHead}>
-                <strong>Basis points (BPS)</strong>
-              </div>
-              <p className={styles.bpsDialogBody}>1 BPS = 0.01% fee (100 BPS = 1% of your transfer). {detail}</p>
             </div>,
             document.body,
           )
@@ -294,6 +206,17 @@ export function PriceProviderBrowser(props: Props) {
   }
   return <>
     <section className={`${styles.providers} ${styles.compactProviders}`} aria-label="Provider comparison">
+      <AnimatePresence>
+        {tab === "Providers" && props.refreshing && filtered.length > 0 ? (
+          <RailorLoadingScreen
+            key="price-refreshing"
+            variant="overlay"
+            title={`Refreshing ${from} → ${to} prices`}
+            steps={PRICE_LOADING_STEPS}
+            currencies={[from, to]}
+          />
+        ) : null}
+      </AnimatePresence>
       <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "Ways to send", "How to receive", "Historical data"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length}</span>}</button>)}</div>
       <div id="price-panel-0" role="tabpanel" aria-labelledby="price-tab-0" hidden={tab !== "Providers"}>
         <div className={styles.tableTools}>
@@ -455,7 +378,7 @@ export function PriceProviderBrowser(props: Props) {
             </li>;
           })}
         </ol>
-        {!filtered.length && <div className={styles.empty}>{props.loading && !query ? <><PriceLoadingMark /><strong role="status">Checking provider prices…</strong></> : <><FileSearch size={22} /><strong>{query ? "No providers match your search" : "No provider price for this setup yet"}</strong><p>{query ? "Try another name or clear your search." : "Try another currency pair, or explore payout rails in How to receive."}</p>{query && <button type="button" onClick={() => setQuery("")}>Clear search</button>}</>}</div>}
+        {!filtered.length && <div className={styles.empty}>{props.loading && !query ? <RailorLoadingScreen variant="inline" compact title={`Checking ${from} → ${to} prices`} steps={PRICE_LOADING_STEPS} currencies={[from, to]} /> : <><FileSearch size={22} /><strong>{query ? "No providers match your search" : "No provider price for this setup yet"}</strong><p>{query ? "Try another name or clear your search." : "Try another currency pair, or explore payout rails in How to receive."}</p>{query && <button type="button" onClick={() => setQuery("")}>Clear search</button>}</>}</div>}
         <div className={styles.tableFooter}>
           <span>{priceCount} {priceCount === 1 ? "live price" : "live prices"}</span>
         </div>
@@ -478,7 +401,7 @@ export function PriceProviderBrowser(props: Props) {
       </div>
       <motion.div id="price-panel-3" role="tabpanel" aria-labelledby="price-tab-3" hidden={tab !== "Historical data"} initial={false} animate={{ opacity: tab === "Historical data" ? 1 : 0 }} transition={{ duration: reduce ? 0 : .18 }} className={styles.contextPanel}>{tab === "Historical data" ? props.history : null}</motion.div>
     </section>
-    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} best={best} reference={props.reference ?? null} from={from} to={to} amount={amount} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} />}
+    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} best={best} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} />}
   </>;
 }
 
@@ -723,11 +646,30 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer }: 
   );
 }
 
-function SelectedProvider({ row, offer, best, reference, from, to, amount, checked, webEvidence, connection, action, bookmark }: { row: PriceRow | null; offer?: Offer; best: PriceRow | null; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode }) {
+function SelectedProvider({ row, offer, best, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark }: { row: PriceRow | null; offer?: Offer; best: PriceRow | null; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode }) {
   const [tab, setTab] = useState<DetailTab>("Overview");
   const liveAlerts = useProviderAlerts();
   const reduce = useReducedMotion();
-  if (!row) return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider"><div className={styles.empty}><FileSearch size={24} /><strong>Select a provider to explore its price</strong><p>Fees, eligibility and source evidence will appear here.</p></div></aside>;
+  if (!row) {
+    return (
+      <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label={loading ? "Loading provider prices" : "Selected provider"}>
+        {loading ? (
+          <RailorLoadingScreen
+            variant="inline"
+            title={`Checking ${from} → ${to} prices`}
+            steps={PRICE_LOADING_STEPS}
+            currencies={[from, to]}
+          />
+        ) : (
+          <div className={styles.empty}>
+            <FileSearch size={24} />
+            <strong>Select a provider to explore its price</strong>
+            <p>Fees, eligibility and source evidence will appear here.</p>
+          </div>
+        )}
+      </aside>
+    );
+  }
 
   const assessment = row.profileAssessment;
   const payment = assessment?.payment;
