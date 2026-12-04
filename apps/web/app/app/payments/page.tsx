@@ -12,7 +12,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   if (!session?.organization) redirect("/login");
   const organizationId = session.organization.id;
   const params = await searchParams;
-  const mode = params.mode === "live" ? "live" : "test";
+  const mode = "live" as const;
   const status = HISTORY_STATUSES.find((value) => value === params.status);
   const [rows, summary, flags] = await Promise.all([
     listPayments(organizationId, { mode, status, limit: 100 }),
@@ -20,12 +20,26 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     getPlatformPaymentFlags(),
   ]);
 
-  return <PaymentHistory key={`${mode}:${status ?? "all"}`} mode={mode} status={status} summary={summary}
-    filters={HISTORY_STATUSES.map((value) => ({ value, label: HISTORY_STATUS_LABEL[value]!, count: summary.counts[value] ?? 0 }))}
-    paused={flags.paused} pausedReason={flags.pausedReason}
-    rows={rows.map(({ payment, beneficiaryLabel, beneficiaryHint }) => ({
-      id: payment.id, status: payment.status, amount: payment.amount, sourceCurrency: payment.sourceCurrency,
-      destinationCurrency: payment.destinationCurrency, provider: payment.selectedProvider,
-      beneficiaryLabel, beneficiaryHint, reference: payment.reference, createdAt: payment.createdAt.toISOString(),
-    }))} />;
+  return (
+    <PaymentHistory
+      key={status ?? "all"}
+      status={status}
+      summary={summary}
+      filters={HISTORY_STATUSES.map((value) => ({ value, label: HISTORY_STATUS_LABEL[value]!, count: summary.counts[value] ?? 0 }))}
+      paused={flags.paused}
+      pausedReason={flags.pausedReason}
+      rows={rows.map(({ payment, beneficiaryLabel, beneficiaryHint }) => ({
+        id: payment.id,
+        status: payment.status,
+        amount: payment.amount,
+        sourceCurrency: payment.sourceCurrency,
+        destinationCurrency: payment.destinationCurrency,
+        provider: payment.selectedProvider,
+        beneficiaryLabel,
+        beneficiaryHint,
+        reference: payment.reference,
+        createdAt: payment.createdAt.toISOString(),
+      }))}
+    />
+  );
 }

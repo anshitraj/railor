@@ -39,7 +39,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="product-page space-y-6">
-      <Link href={`/app/payments?mode=${payment.mode}`} className="product-quiet-link">
+      <Link href="/app/payments" className="product-quiet-link">
         ← History
       </Link>
 
