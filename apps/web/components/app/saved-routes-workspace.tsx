@@ -8,19 +8,16 @@ import {
   ArrowUpRight,
   BellRing,
   Bookmark,
-  Check,
   Loader2,
-  Mail,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { Flag, currencyFlagCode } from "@railor/ui";
 import { removePriceAlert, removePricePair, savePricePair } from "../../app/app/prices/actions";
 import { formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
-import { PLAN_LIMITS, PLAN_PRICES, nextPlanFor, planName, type Plan } from "../../lib/plans";
+import { planName, type Plan } from "../../lib/plans";
 import { describeAlert } from "../../lib/rate-alert-label";
 import type { SavedPair } from "../../lib/saved-pairs";
 import { savedTransferHref } from "../../lib/saved-transfer";
@@ -78,7 +75,6 @@ export function SavedRoutesWorkspace({
   const savedCount = pairs.length;
   const alertCount = pairs.filter((pair) => Boolean(pair.alert)).length;
   const pinnedCount = pairs.filter((pair) => Boolean(pair.provider)).length;
-  const upgradePlan = nextPlanFor(plan, "rateAlerts");
 
   const savedPct = limits.savedPairs > 0 ? Math.min(100, Math.round((savedCount / limits.savedPairs) * 100)) : 0;
   const alertPct = limits.rateAlerts > 0 ? Math.min(100, Math.round((alertCount / limits.rateAlerts) * 100)) : 0;
@@ -216,32 +212,6 @@ export function SavedRoutesWorkspace({
             <span style={{ width: `${Math.max(alertPct, alertCount > 0 ? 6 : 0)}%` }} />
           </div>
           <span className={styles.kpiFoot}>{cadenceSummary}</span>
-        </motion.div>
-
-        <motion.div
-          className={styles.kpiCard}
-          initial={reduce ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.24, delay: reduce ? 0 : 0.12, ease: EASE }}
-        >
-          <span className={styles.kpiLabel}>Alert delivery</span>
-          <div className={styles.kpiInbox}>
-            <Mail size={14} aria-hidden />
-            <span title={email}>{email}</span>
-          </div>
-          {upgradePlan ? (
-            <Link href="/app/upgrade" className={styles.kpiUpgradeLink}>
-              <Sparkles size={13} aria-hidden />
-              <span>
-                Unlock {PLAN_LIMITS[upgradePlan].rateAlerts} alerts · ${PLAN_PRICES[upgradePlan].monthlyUsd}/mo
-              </span>
-              <ArrowRight size={13} aria-hidden />
-            </Link>
-          ) : (
-            <span className={styles.kpiFoot}>
-              <Check size={12} aria-hidden /> Active {planName(plan)} plan
-            </span>
-          )}
         </motion.div>
       </section>
 

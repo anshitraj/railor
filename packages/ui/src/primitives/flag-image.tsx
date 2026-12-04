@@ -26,6 +26,7 @@ export function Flag({
 }) {
   const clean = code.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(clean)) return null;
+  const width = round ? size : Math.round(size * 1.5);
   return (
     // eslint-disable-next-line @next/next/no-img-element -- static same-origin SVG; next/image adds nothing for vectors
     <img
@@ -34,12 +35,17 @@ export function Flag({
       aria-hidden
       loading="lazy"
       decoding="async"
-      width={round ? size : Math.round(size * 1.5)}
+      width={width}
       height={size}
+      style={{ width, height: size }}
       onError={(event) => {
         event.currentTarget.style.display = "none";
       }}
-      className={cn("inline-block shrink-0 bg-[var(--color-canvas)] object-cover shadow-[0_0_0_1px_rgba(28,27,25,.14)]", round ? "rounded-full" : "rounded-[3px]", className)}
+      className={cn(
+        "inline-block shrink-0 bg-[var(--color-canvas)] object-cover shadow-[0_0_0_1px_rgba(28,27,25,.14)]",
+        round ? "aspect-square rounded-full" : "rounded-[3px]",
+        className,
+      )}
     />
   );
 }

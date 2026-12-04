@@ -35,13 +35,16 @@ describe("SavedRoutesWorkspace", () => {
     expect(shown).toContain("Saved routes");
     expect(shown).toContain("0 / 12");
     expect(shown).toContain("0 / 1");
-    expect(shown).toContain("founder@railor.xyz");
-    expect(shown).toContain("Unlock 10 alerts");
+    expect(shown).not.toContain("Alert delivery");
+    expect(shown).not.toContain("Unlock 10 alerts");
     expect(shown).toContain("Start your FX watchlist");
     expect(shown).toContain("Popular corridors");
     expect(shown).toContain("USD → INR");
     expect(shown).toContain("₹93.01");
     expect(shown).toContain("Compare a pair");
+    // Round country flags lock explicit 1:1 width/height so img { height: auto } never squishes them into ovals.
+    expect(markup).toContain("width:24px;height:24px");
+    expect(markup).toContain("width:26px;height:26px");
   });
 
   it("renders saved pairs with formatted amounts, provider badges, live rates, alerts, and compare links", () => {
