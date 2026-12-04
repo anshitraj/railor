@@ -1,0 +1,95 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { getSession } from "../../../lib/auth";
+import { runAgent, type AgentEvent } from "../../../lib/agent/engine";
+import { geminiConfigured } from "../../../lib/agent/gemini";
+import { consumeLimit } from "../../../lib/rate-limit";
+import { chargeWalletUsage } from "../../../lib/wallet";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+// Workers run in parallel; a deep answer can take a few minutes on a slow day.
+export const maxDuration = 300;
+
+const Body = z.object({
+  question: z.string().trim().min(2, "Ask a question.").max(2_000, "Keep the question under 2,000 characters."),
+  deep: z.boolean().optional(),
+  history: z.array(z.object({ question: z.string().max(2_000), answer: z.string().max(4_000) })).max(6).optional(),
+});
+
+const json = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
+
+/**
+ * POST /api/agent — ask the research agent. Answers as a server-sent event
+ * stream: the plan, each worker agent's tool calls and sources as they
+ * happen, then the checked answer and what it cost. Signed-in workspaces
+ * only: the answers carry Railor's prices.
+ */
+export async function POST(request: Request) {
+  const session = await getSession();
+  const org = session?.organization;
+  if (!session || !org) return json({ error: "Sign in to ask the agent." }, 401);
+  if (!geminiConfigured()) return json({ error: "The agent is not configured on this server." }, 503);
+
+  let input: z.infer<typeof Body>;
+  try {
+    input = Body.parse(await request.json());
+  } catch (error) {
+    const message = error instanceof z.ZodError ? error.issues[0]?.message : null;
+    return json({ error: message ?? "Send a question." }, 400);
+  }
+
+  if (!(await consumeLimit("agent", `org:${org.id}`, input.deep ? 20 : 60, 3_600_000))) {
+    return json({ error: "This workspace has asked a lot this hour. Try again in a little while." }, 429);
+  }
+
+  const requestId = randomUUID();
+  const charge = await chargeWalletUsage(org.id, "agent_message", { idempotencyKey: requestId, userId: session.user.id, units: input.deep ? 3 : 1 });
+  if (!charge.charged && charge.reason === "insufficient_balance") {
+    return json({ error: "Your wallet balance is too low for this question. Add credit on the Wallet page." }, 402);
+  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let open = true;
+      const send = (event: AgentEvent | { type: "ready"; requestId: string }) => {
+        if (!open) return;
+        try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); } catch { open = false; }
+      };
+      // Keeps proxies from closing a quiet connection while workers search.
+      const heartbeat = setInterval(() => { if (open) try { controller.enqueue(encoder.encode(": keep-alive\n\n")); } catch { open = false; } }, 15_000);
+      send({ type: "ready", requestId });
+      try {
+        await runAgent({
+          question: input.question,
+          history: input.history ?? [],
+          deep: input.deep ?? false,
+          organizationId: org.id,
+          workspace: {
+            name: org.name,
+            entityCountry: org.entityCountry,
+            targetCountries: org.targetCountries,
+            settlementCurrencies: org.settlementCurrencies,
+            interests: org.interests,
+            building: org.building,
+          },
+          signal: request.signal,
+        }, send);
+      } finally {
+        clearInterval(heartbeat);
+        if (open) { open = false; try { controller.close(); } catch { /* already closed */ } }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "private, no-store, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no",
+    },
+  });
+}

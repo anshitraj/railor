@@ -55,6 +55,7 @@ import { GuestGate, signUpHref, type GateTarget } from "./guest-gate";
 import mobileStyles from "./mobile-navigation.module.css";
 import walletStyles from "./wallet/wallet.module.css";
 import { formatCents } from "../../lib/wallet-options";
+import { AGENT_NAME } from "../../lib/agent/brand";
 import sidebarStyles from "./workspace-sidebar.module.css";
 
 interface NavItem {
@@ -72,6 +73,7 @@ interface NavItem {
 export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items: NavItem[] }> = [
   { title: null, items: [
     { href: "/app", label: "Home", icon: LayoutDashboard, exact: true },
+    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, icon: Sparkles, stage: "beta" },
     { href: "/app/saved", label: "Saved routes", icon: Bookmark },
     { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
@@ -109,6 +111,7 @@ export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items:
 const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Dashboard", items: [
     { href: "/app", label: "Home", icon: LayoutDashboard },
+    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, icon: Sparkles, stage: "beta" },
     { href: "/app/prices", label: "Convert currencies", icon: ArrowLeftRight },
     { href: "/app/freelancer", label: "Check your invoice route", icon: FileText },
     { href: "/app/payroll", label: "Payroll pricing", icon: Users },
