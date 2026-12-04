@@ -178,7 +178,7 @@ describe("stablecoin off-ramp routes", () => {
     expect(venueSupportsProfile("upbit", "business")).toBe(false);
   });
 
-  it("populates fee metadata and delivery timing on every stablecoin route card", () => {
+  it("populates fee metadata, supported networks, and delivery timing on every stablecoin route card", () => {
     const samples = [
       ...stablecoinRoutes("USDT", "ethereum", "INR", 1000),
       ...stablecoinRoutes("USDT", "tron", "INR", 1000),
@@ -188,6 +188,17 @@ describe("stablecoin off-ramp routes", () => {
     for (const route of samples) {
       expect(route.feeBps !== undefined || Boolean(route.feeSummary), `${route.id} missing fee`).toBe(true);
       expect(route.timing, `${route.id} missing timing`).toBeTruthy();
+      expect(route.supportedNetworks?.length ?? 0, `${route.id} missing supportedNetworks`).toBeGreaterThan(0);
     }
+
+    const dashx = stablecoinRoutes("USDT", "ethereum", "INR", 1000).find((r) => r.id === "dashx-stablecoins");
+    expect(dashx?.supportedNetworks).toEqual(["solana"]);
+
+    const dashxUsdc = stablecoinRoutes("USDC", "polygon", "INR", 1000).find((r) => r.id === "dashx-stablecoins");
+    expect(dashxUsdc?.supportedNetworks).toEqual(["polygon", "base", "arbitrum", "solana"]);
+
+    const circle = stablecoinRoutes("USDC", "ethereum", "EURC", 1000).find((r) => r.id === "circle-mint");
+    expect(circle?.feeBps).toBe(0);
+    expect(circle?.feeSummary).toBe("$0.00 fee (0%)");
   });
 });

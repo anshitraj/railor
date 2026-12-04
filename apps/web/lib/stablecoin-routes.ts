@@ -214,6 +214,8 @@ export interface RouteCard {
   timing?: string;
   /** Short tax/compliance note shown on the card (e.g. "e-FIRA · slab tax" or "Before 1% TDS & 31.2% VDA tax"). */
   taxNote?: string;
+  /** Networks this route supports for the active stablecoin (shown as badges on the card). */
+  supportedNetworks?: readonly Network[];
   /** Explicit network-support state when the route is listed across networks. */
   networkSupported?: boolean;
   /** Customer profiles this route serves (Personal, Freelancer, Business). */
@@ -265,6 +267,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       feeSummary: "Wallet quote",
       feeDetail: "FX + partner fee shown in wallet",
       timing: "Minutes after wallet quote",
+      supportedNetworks: ["solana"],
       profiles: ["personal"],
       points: [
         "Deposit asset: native USDC on Solana. Start in a wallet that offers MoneyGram Ramps.",
@@ -297,6 +300,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
         feeDetail: "IMPS / UPI · wallet gas extra",
         timing: "Minutes (IMPS/UPI)",
         taxNote: "Before 1% TDS & 31.2% VDA tax",
+        supportedNetworks: SETTLE_NETWORKS[asset].filter((chain) => Boolean(TOKENS[asset].addresses[chain])),
         sourceUrl: `https://settle.ledgerpe.com/convert/${asset.toLowerCase()}-inr`,
         checkedAt: "2026-11-20",
       });
@@ -315,6 +319,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
         feeDetail: "Min 13.95 USDT · TRC20 only",
         timing: "Minutes (IMPS) – few hours",
         taxNote: "Before 1% TDS & 31.2% VDA tax",
+        supportedNetworks: ["tron"],
         points: [
           "USDT on Tron only. The calculator displayed a 13.95 USDT minimum when reviewed.",
           "Disburz collects name, email, phone and bank details. Trans Ramp handles the payout and may ask for further verification.",
@@ -326,7 +331,9 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       });
     }
     const dashxSupported = hasDashxInrRoute(asset, network);
-    const dashxNativeChains = DASHX_NETWORKS.filter((chain) => TOKENS[asset].addresses[chain]).map((chain) => NETWORKS[chain].label);
+    const dashxChains = DASHX_NETWORKS.filter((chain) => Boolean(TOKENS[asset].addresses[chain]));
+    const dashxNativeChains = dashxChains.map((chain) => NETWORKS[chain].label);
+    const xflowChains = XFLOW_NAMED.filter((chain) => Boolean(TOKENS[asset].addresses[chain]));
     push({
       id: "dashx-stablecoins",
       provider: "DashX",
@@ -347,6 +354,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       feeDetail: "+ USD 3 FIRA · 0% FX spread",
       timing: "Within 24 hours",
       taxNote: "Export income · AD-I e-FIRA (no 1% VDA TDS)",
+      supportedNetworks: dashxChains,
       networkSupported: dashxSupported,
       ...(dashxSupported
         ? {}
@@ -375,6 +383,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       feeDetail: "AD-I bank · e-FIRA included",
       timing: "T+2 business days",
       taxNote: "Export income · AD-I e-FIRA (no 1% VDA TDS)",
+      supportedNetworks: xflowChains,
       ...(XFLOW_NAMED.includes(network) ? {} : { caution: NETWORKS[network].family === "evm" ? `${NETWORKS[network].label} is an EVM chain Xflow doesn’t name. Confirm it before sending.` : `Xflow doesn’t name ${NETWORKS[network].label}. Confirm it before sending.` }),
       sourceUrl: "https://www.xflowpay.com/products/stablecoins",
       checkedAt: STABLECOIN_CHECKED,
@@ -401,6 +410,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
         feeDetail: "+ 0.25% 3rd-party · ERC-20 only",
         timing: "Local INR bank rail",
         taxNote: "Trade (RBI purpose code) or P2P",
+        supportedNetworks: ["ethereum"],
         sourceUrl: "https://xerof.com/payouts/india",
         checkedAt: STABLECOIN_CHECKED,
       });
@@ -425,6 +435,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       feeBps: 10,
       feeDetail: "Min USD 1,000 fee · $100k min",
       timing: "USD wire (INR leg extra)",
+      supportedNetworks: ALL_NETWORKS.filter((chain) => Boolean(TOKENS.USDT.addresses[chain])),
       sourceUrl: "https://tether.to/en/fees/",
       checkedAt: STABLECOIN_CHECKED,
     });
@@ -443,10 +454,12 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
         "Background, KYC and sanctions checks first; approval can take a day to a week or more.",
       ],
       price: "Price on request",
-      priceNote: "Circle doesn’t publish Mint fees on this page.",
-      feeSummary: "Institutional quote",
-      feeDetail: destination === "EURC" ? "Lockable USDC ↔ EURC rate" : "1:1 USD wire · KYB institutions",
+      priceNote: "Circle Mint publishes 0% fees on Standard USDC redemptions (up to 2 business days) and 5 bps (0.05%) on Express redemptions, with $0 Circle wire fees.",
+      feeBps: 0,
+      feeSummary: "$0.00 fee (0%)",
+      feeDetail: destination === "EURC" ? "Lockable USDC ↔ EURC rate · KYB institutions" : "0% Standard (1–2d) · 0.05% Express",
       timing: "1–2 business days (wire)",
+      supportedNetworks: ALL_NETWORKS.filter((chain) => Boolean(TOKENS.USDC.addresses[chain])),
       sourceUrl: "https://www.circle.com/circle-mint",
       checkedAt: STABLECOIN_CHECKED,
     });
