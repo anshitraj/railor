@@ -62,6 +62,15 @@ describe("cookie API origin check", () => {
     }
     expect(post("https://www.example.com/api/search", { origin: "https://www.example.com", "content-length": "70000" }).status).toBe(413);
   });
+  it("allows up to 4 MB + framing on document extract uploads while still blocking oversized or cross-origin requests", () => {
+    vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("APP_ORIGIN", "");
+    for (const path of ["/api/freelancer/extract", "/api/payroll/extract"]) {
+      expect(post(`https://www.example.com${path}`, { origin: "https://www.example.com", "content-length": "160000" }).status).toBe(200);
+      expect(post(`https://www.example.com${path}`, { origin: "https://www.example.com", "content-length": "4200000" }).status).toBe(200);
+      expect(post(`https://www.example.com${path}`, { origin: "https://www.example.com", "content-length": "4500000" }).status).toBe(413);
+      expect(post(`https://www.example.com${path}`, { origin: "https://evil.example", "content-length": "160000" }).status).toBe(403);
+    }
+  });
   it("leaves bearer-authenticated and provider-signed routes alone", () => {
     vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("APP_ORIGIN", "");
     expect(post("https://www.example.com/v1/payments", {}).status).toBe(200);

@@ -42,10 +42,21 @@ export function DocumentUpload({ kind, aiEnabled, disabled, sharedDemo, onPropos
     try {
       const data = new FormData(); data.set("file", target); data.set("consent", "true"); data.set("kind", kind);
       const response = await fetch("/api/freelancer/extract", { method: "POST", body: data });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "We couldn't read this file. Enter the details manually or try another file.");
+      const result = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        proposal?: Record<string, unknown>;
+      };
+      if (!response.ok) {
+        const errorMessage =
+          response.status === 413 || result.error === "request_too_large"
+            ? "This file is too large to upload. Choose a PDF, PNG or JPEG no larger than 4 MB."
+            : (result.error ?? "We couldn't read this file. Enter the details manually or try another file.");
+        throw new Error(errorMessage);
+      }
+      if (!result.proposal) throw new Error("We couldn't read this file. Enter the details manually or try another file.");
       onProposal(result.proposal);
-      setMessage(`Details extracted. Review every field before saving. ${(result.proposal.warnings ?? []).join(" ")}`);
+      const warnings = Array.isArray(result.proposal.warnings) ? result.proposal.warnings : [];
+      setMessage(`Details extracted. Review every field before saving. ${warnings.join(" ")}`);
     } catch (error) { setFailed(true); setMessage(error instanceof Error ? error.message : "Extraction failed. You can still enter the details manually."); }
     finally { setBusy(false); onBusyChange(false); }
   }

@@ -62,7 +62,9 @@ export function middleware(request: NextRequest) {
   }
   if (mutating && api) {
     const length = request.headers.get("content-length");
-    if (length && (!/^\d+$/.test(length) || Number(length) > 65_536)) {
+    const uploadRoute = path === "/api/freelancer/extract" || path === "/api/payroll/extract";
+    const maxBytes = uploadRoute ? 4 * 1024 * 1024 + 65_536 : 65_536;
+    if (length && (!/^\d+$/.test(length) || Number(length) > maxBytes)) {
       return NextResponse.json({ error: "request_too_large" }, { status: 413 });
     }
     // /v1 uses bearer authentication exclusively. Cookie BFF routes require the canonical origin.
