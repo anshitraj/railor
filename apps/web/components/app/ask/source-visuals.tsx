@@ -3,13 +3,19 @@
 import type { ReactNode } from "react";
 import { Globe, Landmark } from "lucide-react";
 import logoManifest from "../../../lib/provider-logo-manifest.json";
+import { providerSite } from "../../../lib/provider-sites";
+import type { AnswerOption } from "../../../lib/agent/engine";
 import type { PublicEvidence } from "../../../lib/agent/evidence";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 
 const LOCAL_SLUGS = new Set(Object.keys(logoManifest));
 
-/** Domain or text tokens mapped to bundled Railor provider slugs. */
+function isKnownProviderSlug(slug: string): boolean {
+  return LOCAL_SLUGS.has(slug) || providerSite(slug) !== null;
+}
+
+/** Domain or text tokens mapped to Railor provider slugs (covers local manifest + provider-sites.ts). */
 const PROVIDER_ALIASES: Array<[RegExp, string, string]> = [
   [/\b(wise|transferwise)\b/i, "wise", "Wise"],
   [/\bskydo\b/i, "skydo", "Skydo"],
@@ -17,6 +23,9 @@ const PROVIDER_ALIASES: Array<[RegExp, string, string]> = [
   [/\bxflow(?:pay)?\b/i, "xflow", "Xflow"],
   [/\bdashx\b/i, "dashx", "DashX"],
   [/\binfinity(?:app)?\b/i, "infinity", "Infinity"],
+  [/\bzendt(?:payments)?\b/i, "zendt", "Zendt"],
+  [/\bdodo[\s-]?payments?\b/i, "dodo-payments", "Dodo Payments"],
+  [/\bzoltmoney\b/i, "zoltmoney", "ZoltMoney"],
   [/\bairwallex\b/i, "airwallex", "Airwallex"],
   [/\bremitly\b/i, "remitly", "Remitly"],
   [/\brevolut\b/i, "revolut", "Revolut"],
@@ -24,6 +33,7 @@ const PROVIDER_ALIASES: Array<[RegExp, string, string]> = [
   [/\bstripe\b/i, "stripe", "Stripe"],
   [/\brazorpay\b/i, "razorpay", "Razorpay"],
   [/\binstarem\b/i, "instarem", "Instarem"],
+  [/\bofx\b/i, "ofx", "OFX"],
   [/\btaptap[\s-]?send\b/i, "taptap-send", "TapTap Send"],
   [/\bbriskpe\b/i, "briskpe", "BriskPE"],
   [/\bmulya\b/i, "mulya", "Mulya"],
@@ -35,6 +45,25 @@ const PROVIDER_ALIASES: Array<[RegExp, string, string]> = [
   [/\bcashfree\b/i, "cashfree", "Cashfree"],
   [/\bmercury\b/i, "mercury", "Mercury"],
   [/\brefrens\b/i, "refrens", "Refrens"],
+  [/\bhiwipay\b/i, "hiwipay", "HiWiPay"],
+  [/\beximpe\b/i, "eximpe", "EximPe"],
+  [/\bcopperx\b/i, "copperx", "CopperX"],
+  [/\bhopremit\b|\bmoneyhop\b/i, "hopremit", "HopRemit"],
+  [/\bbookmyforex\b/i, "bookmyforex", "BookMyForex"],
+  [/\btransfi\b/i, "transfi", "TransFi"],
+  [/\bworldfirst\b/i, "worldfirst", "WorldFirst"],
+  [/\btransfergo\b/i, "transfergo", "TransferGo"],
+  [/\bpaysend\b/i, "paysend", "Paysend"],
+  [/\borbitremit\b/i, "orbitremit", "OrbitRemit"],
+  [/\bprofee\b/i, "profee", "Profee"],
+  [/\bsokin\b/i, "sokin", "Sokin"],
+  [/\baspire\b/i, "aspire", "Aspire"],
+  [/\bstatrys\b/i, "statrys", "Statrys"],
+  [/\bcurrenxie\b/i, "currenxie", "Currenxie"],
+  [/\belevate[\s-]?pay\b/i, "elevate-pay", "Elevate Pay"],
+  [/\bnsave\b/i, "nsave", "nsave"],
+  [/\bpriyo[\s-]?pay\b/i, "priyo-pay", "Priyo Pay"],
+  [/\bcenoa\b/i, "cenoa", "Cenoa"],
   [/\bwestern[\s-]?union\b/i, "western-union", "Western Union"],
   [/\bmoneygram\b/i, "moneygram", "MoneyGram"],
   [/\bworld[\s-]?remit\b/i, "worldremit", "WorldRemit"],
@@ -131,16 +160,26 @@ export function extractHostname(url: string | null | undefined): string | null {
   }
 }
 
-/** Matches a provider name, slug, URL, or tool text to a bundled Railor provider logo slug. */
-export function resolveProviderSlug(text: string): { slug: string; label: string } | null {
-  const normalized = text.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
-  if (normalized && LOCAL_SLUGS.has(normalized)) {
-    const alias = PROVIDER_ALIASES.find(([, slug]) => slug === normalized);
-    return { slug: normalized, label: alias ? alias[2] : text.trim() };
+/** Matches a provider name, slug, URL, or tool text to a Railor provider slug and official website. */
+export function resolveProviderSlug(
+  text: string,
+  hintSlug?: string | null,
+): { slug: string; label: string; site: string | null } | null {
+  const cleanHint = hintSlug?.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
+  if (cleanHint && isKnownProviderSlug(cleanHint)) {
+    const alias = PROVIDER_ALIASES.find(([, slug]) => slug === cleanHint);
+    return { slug: cleanHint, label: alias ? alias[2] : text.trim() || cleanHint, site: providerSite(cleanHint) };
   }
+
+  const normalized = text.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
+  if (normalized && isKnownProviderSlug(normalized)) {
+    const alias = PROVIDER_ALIASES.find(([, slug]) => slug === normalized);
+    return { slug: normalized, label: alias ? alias[2] : text.trim(), site: providerSite(normalized) };
+  }
+
   for (const [pattern, slug, label] of PROVIDER_ALIASES) {
-    if (LOCAL_SLUGS.has(slug) && pattern.test(text)) {
-      return { slug, label };
+    if (isKnownProviderSlug(slug) && pattern.test(text)) {
+      return { slug, label, site: providerSite(slug) };
     }
   }
   return null;
@@ -149,7 +188,6 @@ export function resolveProviderSlug(text: string): { slug: string; label: string
 /** Maps a live PublicEvidence item to its visual badge (provider logo, Reddit, Railor, regulator, or domain). */
 export function resolveSourceVisual(item: Pick<PublicEvidence, "kind" | "title" | "url">): SourceVisual {
   const host = extractHostname(item.url);
-  const combined = `${host ?? ""} ${item.title ?? ""} ${item.url ?? ""}`;
 
   if (host?.includes("reddit.com") || /\br\/[a-z0-9_]+/i.test(item.title) || item.kind === "community") {
     if (host?.includes("trustpilot.")) return { key: "brand:trustpilot", kind: "trustpilot", label: "Trustpilot" };
@@ -194,7 +232,7 @@ export function extractToolSourceVisuals(labels: string[]): SourceVisual[] {
 
     let matchedProvider = false;
     for (const [pattern, slug, name] of PROVIDER_ALIASES) {
-      if (LOCAL_SLUGS.has(slug) && pattern.test(label)) {
+      if (isKnownProviderSlug(slug) && pattern.test(label)) {
         add({ key: `provider:${slug}`, kind: "provider", slug, label: name });
         matchedProvider = true;
       }
@@ -219,6 +257,51 @@ export function collectSourceVisuals(items: Array<Pick<PublicEvidence, "kind" | 
     if (!seen.has(visual.key)) seen.set(visual.key, visual);
   }
   return [...seen.values()];
+}
+
+export interface ParsedOptionFees {
+  feeLabel: string;
+  fxLabel: string | null;
+  taxLabel: string | null;
+}
+
+/**
+ * Separates structured or legacy combined `cost` strings (e.g.
+ * "$8.50 USD (0.5% total cost, GST included, 0% FX margin)") into clean,
+ * scannable Fee / FX / Tax pills without altering or fabricating any figure.
+ */
+export function splitOptionFees(option: Pick<AnswerOption, "fee" | "fxRate" | "taxNote" | "cost">): ParsedOptionFees {
+  if (option.fee || option.fxRate || option.taxNote) {
+    return {
+      feeLabel: option.fee ?? option.cost ?? "—",
+      fxLabel: option.fxRate ?? null,
+      taxLabel: option.taxNote ?? null,
+    };
+  }
+
+  const raw = option.cost?.trim();
+  if (!raw) return { feeLabel: "—", fxLabel: null, taxLabel: null };
+
+  const match = raw.match(/^([^(]+?)\s*\(([^)]+)\)$/);
+  if (!match) return { feeLabel: raw, fxLabel: null, taxLabel: null };
+
+  const lead = match[1]!.trim();
+  const parts = match[2]!.split(/\s*[,;·]\s*/).map((p) => p.trim()).filter(Boolean);
+  const feeExtras: string[] = [];
+  const fxParts: string[] = [];
+  const taxParts: string[] = [];
+
+  for (const part of parts) {
+    if (/\bfx\b|exchange\s*rate|mid-?market|markup|spread/i.test(part)) fxParts.push(part);
+    else if (/\bgst\b|\btax\b|\bfira\b|\bfirc\b|\btds\b|\bswift\b|wire/i.test(part)) taxParts.push(part);
+    else feeExtras.push(part);
+  }
+
+  return {
+    feeLabel: feeExtras.length ? `${lead} (${feeExtras.join(", ")})` : lead,
+    fxLabel: fxParts.length ? fxParts.join(" · ") : null,
+    taxLabel: taxParts.length ? taxParts.join(" · ") : null,
+  };
 }
 
 export function RedditMark({ size = 18 }: { size?: number }) {
@@ -310,7 +393,7 @@ export function SourceAvatar({ visual, size = 20, className = "" }: { visual: So
 
   let inner: ReactNode;
   if (visual.kind === "provider") {
-    inner = <ProviderLogo slug={visual.slug} name={visual.label} size={size} localOnly className="!rounded-full !ring-0" />;
+    inner = <ProviderLogo slug={visual.slug} name={visual.label} size={size} className="!rounded-full !ring-0" />;
   } else if (visual.kind === "reddit") {
     inner = <RedditMark size={size} />;
   } else if (visual.kind === "trustpilot") {

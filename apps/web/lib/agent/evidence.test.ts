@@ -103,4 +103,56 @@ describe("checkAnswer", () => {
     expect(answer.evidence.map((e) => e.id)).toEqual(["E1", "E2"]);
     expect(answer.evidence[0]).not.toHaveProperty("content");
   });
+
+  it("verifies structured fee, fxRate, taxNote and slug fields on options", () => {
+    const l = new EvidenceLedger();
+    l.add({
+      kind: "railor",
+      title: "DashX quote",
+      url: "/app/prices?from=USD&to=INR&amount=1700",
+      observedAt: "2026-12-04",
+      content: "DashX delivers 157,618.65 INR with a $5.95 USD (0.35%) fee, 0% FX margin, no GST, free eFIRA within 24h.",
+    });
+
+    const verified = checkAnswer({
+      headline: "DashX lands 157,618.65 INR",
+      summary: "DashX has the lowest fee.",
+      recommendation: { name: "DashX", slug: "dashx", text: "Highest payout at 157,618.65 INR.", evidence: ["E1"] },
+      options: [
+        {
+          name: "DashX",
+          slug: "dashx",
+          receives: "157,618.65 INR",
+          fee: "$5.95 USD (0.35%)",
+          fxRate: "0% FX margin",
+          taxNote: "No GST · Free eFIRA",
+          cost: "$5.95 USD (0.35%)",
+          speed: "Within 24h",
+          note: "Free eFIRA on every fiat receipt.",
+          evidence: ["E1"],
+        },
+        {
+          name: "DashX Wrong Fee",
+          slug: "dashx",
+          receives: "157,618.65 INR",
+          fee: "$99.00 USD",
+          evidence: ["E1"],
+        },
+      ],
+      claims: [],
+      warnings: [],
+      unknowns: [],
+      followUps: [],
+    }, l);
+
+    expect(verified.recommendation?.slug).toBe("dashx");
+    expect(verified.options[0]).toMatchObject({
+      slug: "dashx",
+      fee: "$5.95 USD (0.35%)",
+      fxRate: "0% FX margin",
+      taxNote: "No GST · Free eFIRA",
+      status: "verified",
+    });
+    expect(verified.options[1]?.status).toBe("unverified");
+  });
 });

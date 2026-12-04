@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   ExternalLink,
   Flame,
   Globe,
@@ -14,8 +16,11 @@ import {
   Loader2,
   MessageSquare,
   PanelRight,
+  Pencil,
+  Pin,
   Plus,
   Search,
+  Share2,
   Sparkles,
   Square,
   Trash2,
@@ -38,8 +43,10 @@ import {
   SourceAvatar,
   SourceLogoStack,
   collectSourceVisuals,
+  extractHostname,
   resolveProviderSlug,
   resolveSourceVisual,
+  splitOptionFees,
 } from "./source-visuals";
 import styles from "./ask-agent.module.css";
 
@@ -52,7 +59,7 @@ interface AgentState {
   summary?: string;
 }
 
-interface Turn {
+export interface Turn {
   id: string;
   question: string;
   mode: AgentMode;
@@ -74,6 +81,7 @@ interface ChatThread {
   title: string;
   updatedAt: number;
   mode: AgentMode;
+  pinned?: boolean;
   turns: Turn[];
 }
 
@@ -125,10 +133,66 @@ function bucketForTimestamp(timestamp: number): "TODAY" | "YESTERDAY" | "EARLIER
   return "EARLIER";
 }
 
+/** Splits dense single-block summaries into crisp 2-sentence editorial paragraphs without changing any numbers. */
+export function splitReadableParagraphs(text: string): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  if (clean.includes("\n")) return clean.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const sentences = clean.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [clean];
+  if (sentences.length <= 2) return [clean];
+  const paragraphs: string[] = [];
+  for (let i = 0; i < sentences.length; i += 2) {
+    paragraphs.push(sentences.slice(i, i + 2).join(" "));
+  }
+  return paragraphs;
+}
+
+function formatAnswerMarkdown(question: string, answer: AgentAnswer): string {
+  const lines: string[] = [`# ${answer.headline}`, "", `> **Question:** ${question}`, "", answer.summary];
+  if (answer.recommendation) {
+    lines.push("", `## Best Pick — ${answer.recommendation.name}`, answer.recommendation.text);
+  }
+  if (answer.options.length) {
+    lines.push("", "## Fee & Payout Breakdown", "| Provider | Arrives | Fee | FX & Tax | Speed |", "| --- | --- | --- | --- | --- |");
+    for (const opt of answer.options) {
+      const parsed = splitOptionFees(opt);
+      const fxTax = [parsed.fxLabel, parsed.taxLabel].filter(Boolean).join(" · ") || "—";
+      lines.push(`| ${opt.name} | ${opt.receives ?? "—"} | ${parsed.feeLabel} | ${fxTax} | ${opt.speed ?? "—"} |`);
+    }
+  }
+  if (answer.claims.length) {
+    lines.push("", "## Key Details", ...answer.claims.map((c) => `- ${c.text}`));
+  }
+  if (answer.warnings.length) {
+    lines.push("", "## Watch Out For", ...answer.warnings.map((w) => `- ${w.text}`));
+  }
+  if (answer.evidence.length) {
+    lines.push(
+      "",
+      "## Sources",
+      ...answer.evidence.map((e) => `- [${e.id}] ${e.title}${e.url ? ` (${e.url})` : ""}`),
+    );
+  }
+  return lines.join("\n");
+}
+
+function threadTopProvider(thread: ChatThread): { slug: string; name: string } | null {
+  for (let i = thread.turns.length - 1; i >= 0; i -= 1) {
+    const answer = thread.turns[i]?.answer;
+    if (!answer) continue;
+    const candidate = answer.recommendation?.name ?? answer.options[0]?.name;
+    const hintSlug = answer.recommendation?.slug ?? answer.options[0]?.slug;
+    if (!candidate) continue;
+    const resolved = resolveProviderSlug(candidate, hintSlug);
+    if (resolved) return { slug: resolved.slug, name: candidate };
+  }
+  return null;
+}
+
 function sanitizeThreadsForStorage(threads: ChatThread[]): ChatThread[] {
   return threads
     .filter((thread) => thread.turns.some((turn) => turn.status === "done" && turn.answer))
-    .slice(0, 24)
+    .slice(0, 30)
     .map((thread) => ({
       ...thread,
       turns: thread.turns
@@ -152,7 +216,6 @@ function loadThreads(storageKey: string): ChatThread[] {
       const parsed = JSON.parse(raw) as ChatThread[];
       if (Array.isArray(parsed)) return parsed;
     }
-    // Migrate legacy single-thread Railor history if present.
     const legacy = localStorage.getItem(storageKey);
     if (legacy) {
       const turns = JSON.parse(legacy) as Array<Partial<Turn>>;
@@ -257,6 +320,10 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [sharedThread, setSharedThread] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -304,6 +371,47 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
     setThreads((prev) => prev.filter((t) => t.id !== threadId));
   }
 
+  function togglePin(threadId: string) {
+    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, pinned: !t.pinned } : t)));
+  }
+
+  function commitRename(threadId: string) {
+    const next = renameDraft.trim();
+    if (next) {
+      setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, title: next.slice(0, 72) } : t)));
+    }
+    setRenamingId(null);
+    setRenameDraft("");
+  }
+
+  async function shareActiveThread() {
+    if (!activeThread) return;
+    const md = activeThread.turns
+      .filter((t) => t.answer)
+      .map((t) => formatAnswerMarkdown(t.question, t.answer!))
+      .join("\n\n---\n\n");
+    if (!md) return;
+    try {
+      await navigator.clipboard.writeText(md);
+      setSharedThread(true);
+      setTimeout(() => setSharedThread(false), 1800);
+    } catch {
+      /* clipboard blocked */
+    }
+  }
+
+  function clearAllHistory() {
+    if (!confirmClearAll) {
+      setConfirmClearAll(true);
+      setTimeout(() => setConfirmClearAll(false), 3500);
+      return;
+    }
+    abortRef.current?.abort();
+    setThreads([]);
+    setActiveThreadId(null);
+    setConfirmClearAll(false);
+  }
+
   function selectThread(thread: ChatThread) {
     abortRef.current?.abort();
     setActiveThreadId(thread.id);
@@ -311,12 +419,13 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
     setMobileHistoryOpen(false);
   }
 
-  async function ask(raw?: string) {
+  async function ask(raw?: string, modeOverride?: AgentMode) {
     const question = (raw ?? input).trim();
     if (question.length < 2 || busy) return;
     setInput("");
 
-    const runMode = mode;
+    const runMode = modeOverride ?? mode;
+    if (modeOverride) setMode(modeOverride);
     const runUltron = runMode === "ultron";
     const runDeep = runMode === "deep" || runUltron;
 
@@ -442,17 +551,24 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
 
   const filteredThreads = useMemo(() => {
     const q = historyQuery.trim().toLowerCase();
-    return threads.filter((t) => !q || t.title.toLowerCase().includes(q));
+    return threads.filter(
+      (t) =>
+        !q ||
+        t.title.toLowerCase().includes(q) ||
+        t.turns.some((turn) => turn.question.toLowerCase().includes(q) || turn.answer?.headline.toLowerCase().includes(q)),
+    );
   }, [threads, historyQuery]);
 
   const groupedThreads = useMemo(() => {
-    const groups: Record<"TODAY" | "YESTERDAY" | "EARLIER", ChatThread[]> = {
+    const groups: Record<"PINNED" | "TODAY" | "YESTERDAY" | "EARLIER", ChatThread[]> = {
+      PINNED: [],
       TODAY: [],
       YESTERDAY: [],
       EARLIER: [],
     };
     for (const thread of filteredThreads) {
-      groups[bucketForTimestamp(thread.updatedAt)].push(thread);
+      if (thread.pinned) groups.PINNED.push(thread);
+      else groups[bucketForTimestamp(thread.updatedAt)].push(thread);
     }
     return groups;
   }, [filteredThreads]);
@@ -595,6 +711,17 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
                 Ultron Overdrive
               </span>
             )}
+            {activeThread && activeThread.turns.some((t) => t.answer) && (
+              <button
+                type="button"
+                className={styles.iconBtn}
+                onClick={shareActiveThread}
+                title="Copy conversation as Markdown"
+              >
+                {sharedThread ? <Check size={14} /> : <Share2 size={14} />}
+                <span>{sharedThread ? "Copied" : "Share"}</span>
+              </button>
+            )}
             {activeThread && (
               <button
                 type="button"
@@ -650,21 +777,30 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
               <div className={styles.recentSection}>
                 <h2 className={styles.recentHeading}>Recent Chat</h2>
                 <div className={styles.recentGrid}>
-                  {threads.slice(0, 3).map((thread) => (
-                    <button
-                      key={thread.id}
-                      type="button"
-                      className={styles.recentCard}
-                      onClick={() => selectThread(thread)}
-                    >
-                      <span className={styles.recentCardIcon}>
-                        <MessageSquare size={15} aria-hidden />
-                        {thread.mode === "ultron" && <span className={styles.ultronDot} title="Ultron mode" />}
-                      </span>
-                      <span className={styles.recentCardTitle}>{thread.title}</span>
-                      <span className={styles.recentCardTime}>{formatRelativeTime(thread.updatedAt)}</span>
-                    </button>
-                  ))}
+                  {threads.slice(0, 3).map((thread) => {
+                    const topProvider = threadTopProvider(thread);
+                    return (
+                      <button
+                        key={thread.id}
+                        type="button"
+                        className={styles.recentCard}
+                        onClick={() => selectThread(thread)}
+                      >
+                        <span className={styles.recentCardIcon}>
+                          {topProvider ? (
+                            <ProviderLogo slug={topProvider.slug} name={topProvider.name} size={22} className="!rounded-full" />
+                          ) : (
+                            <MessageSquare size={15} aria-hidden />
+                          )}
+                          {thread.mode === "ultron" && <span className={styles.ultronDot} title="Ultron mode" />}
+                        </span>
+                        <span className={styles.recentCardTitle}>{thread.title}</span>
+                        <span className={styles.recentCardTime}>
+                          {formatRelativeTime(thread.updatedAt)} · {thread.turns.length} {thread.turns.length === 1 ? "reply" : "replies"}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -674,7 +810,12 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
             <div className={styles.feedWrap}>
               <div className={styles.feed} aria-live="polite">
                 {turns.map((turn) => (
-                  <TurnView key={turn.id} turn={turn} onFollowUp={(q) => ask(q)} />
+                  <TurnView
+                    key={turn.id}
+                    turn={turn}
+                    onFollowUp={(q) => ask(q)}
+                    onRerunUltron={(q) => ask(q, "ultron")}
+                  />
                 ))}
                 <div ref={endRef} />
               </div>
@@ -687,14 +828,14 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
         )}
       </section>
 
-      {/* Right Chat History Sidebar (Screenshot 3 style) */}
+      {/* Right Chat History Sidebar (Screenshot 3 style + Pin / Rename / Clear) */}
       <aside className={styles.sidebar} aria-label="Chat history">
         <div className={styles.searchWrap}>
           <Search size={14} className={styles.searchIcon} aria-hidden />
           <input
             type="search"
             className={styles.searchInput}
-            placeholder="Search chats..."
+            placeholder="Search history..."
             value={historyQuery}
             onChange={(e) => setHistoryQuery(e.target.value)}
             aria-label="Search chat history"
@@ -705,52 +846,122 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
           {filteredThreads.length === 0 ? (
             <p className={styles.historyEmpty}>
               {threads.length === 0
-                ? `Your ${AGENT_NAME} research sessions will appear here.`
+                ? `Your ${AGENT_NAME} research history will appear here.`
                 : "No matching chats."}
             </p>
           ) : (
-            (["TODAY", "YESTERDAY", "EARLIER"] as const).map((bucket) => {
+            (["PINNED", "TODAY", "YESTERDAY", "EARLIER"] as const).map((bucket) => {
               const items = groupedThreads[bucket];
               if (!items.length) return null;
               return (
                 <div key={bucket} className={styles.historyGroup}>
                   <span className={styles.historyGroupLabel}>{bucket}</span>
-                  {items.map((thread) => (
-                    <div
-                      key={thread.id}
-                      className={styles.historyRow}
-                      data-active={thread.id === activeThreadId}
-                    >
-                      <button
-                        type="button"
-                        className={styles.historySelect}
-                        onClick={() => selectThread(thread)}
+                  {items.map((thread) => {
+                    const topProvider = threadTopProvider(thread);
+                    const isRenaming = renamingId === thread.id;
+                    return (
+                      <div
+                        key={thread.id}
+                        className={styles.historyRow}
+                        data-active={thread.id === activeThreadId}
                       >
-                        <span className={styles.historyText}>
-                          <span className={styles.historyTitle}>{thread.title}</span>
-                          <span className={styles.historyTime}>
-                            {formatRelativeTime(thread.updatedAt)}
-                            {thread.mode === "ultron" ? " · Ultron" : thread.mode === "deep" ? " · Deep" : ""}
-                          </span>
-                        </span>
-                        <MessageSquare size={13} aria-hidden style={{ color: "var(--m-ink-soft)", flexShrink: 0 }} />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.historyDelete}
-                        onClick={() => deleteThread(thread.id)}
-                        aria-label={`Delete chat ${thread.title}`}
-                        title="Delete chat"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  ))}
+                        {isRenaming ? (
+                          <input
+                            type="text"
+                            className={styles.historyRenameInput}
+                            value={renameDraft}
+                            autoFocus
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onBlur={() => commitRename(thread.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") commitRename(thread.id);
+                              if (e.key === "Escape") {
+                                setRenamingId(null);
+                                setRenameDraft("");
+                              }
+                            }}
+                            aria-label="Rename chat"
+                          />
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className={styles.historySelect}
+                              onClick={() => selectThread(thread)}
+                            >
+                              {topProvider ? (
+                                <ProviderLogo
+                                  slug={topProvider.slug}
+                                  name={topProvider.name}
+                                  size={20}
+                                  className="!rounded-full"
+                                />
+                              ) : (
+                                <MessageSquare size={14} aria-hidden style={{ color: "var(--m-ink-soft)", flexShrink: 0 }} />
+                              )}
+                              <span className={styles.historyText}>
+                                <span className={styles.historyTitle}>{thread.title}</span>
+                                <span className={styles.historyTime}>
+                                  {formatRelativeTime(thread.updatedAt)}
+                                  {thread.mode === "ultron" ? " · Ultron" : thread.mode === "deep" ? " · Deep" : ""}
+                                </span>
+                              </span>
+                            </button>
+
+                            <div className={styles.historyActions}>
+                              <button
+                                type="button"
+                                className={styles.historyIconBtn}
+                                data-pinned={thread.pinned ? "true" : "false"}
+                                onClick={() => togglePin(thread.id)}
+                                aria-label={thread.pinned ? "Unpin chat" : "Pin chat"}
+                                title={thread.pinned ? "Unpin" : "Pin"}
+                              >
+                                <Pin size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.historyIconBtn}
+                                onClick={() => {
+                                  setRenamingId(thread.id);
+                                  setRenameDraft(thread.title);
+                                }}
+                                aria-label={`Rename ${thread.title}`}
+                                title="Rename"
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className={`${styles.historyIconBtn} ${styles.historyIconBtnDanger}`}
+                                onClick={() => deleteThread(thread.id)}
+                                aria-label={`Delete chat ${thread.title}`}
+                                title="Delete"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })
           )}
         </div>
+
+        {threads.length > 0 && (
+          <div className={styles.sidebarFooter}>
+            <span>
+              {threads.length} saved chat{threads.length === 1 ? "" : "s"}
+            </span>
+            <button type="button" className={styles.clearAllBtn} onClick={clearAllHistory}>
+              {confirmClearAll ? "Confirm clear all?" : "Clear all"}
+            </button>
+          </div>
+        )}
       </aside>
     </div>
   );
@@ -760,7 +971,15 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
 /* Individual Turn + Siri/Jarvis & 3-Agent Parallel Timeline                  */
 /* -------------------------------------------------------------------------- */
 
-function TurnView({ turn, onFollowUp }: { turn: Turn; onFollowUp: (q: string) => void }) {
+function TurnView({
+  turn,
+  onFollowUp,
+  onRerunUltron,
+}: {
+  turn: Turn;
+  onFollowUp: (q: string) => void;
+  onRerunUltron: (q: string) => void;
+}) {
   return (
     <article className={styles.turn}>
       <div className={styles.questionRow}>
@@ -777,7 +996,14 @@ function TurnView({ turn, onFollowUp }: { turn: Turn; onFollowUp: (q: string) =>
 
       <MetabolicWork turn={turn} />
 
-      {turn.answer && <AnswerView turn={turn} answer={turn.answer} onFollowUp={onFollowUp} />}
+      {turn.answer && (
+        <AnswerView
+          turn={turn}
+          answer={turn.answer}
+          onFollowUp={onFollowUp}
+          onRerunUltron={onRerunUltron}
+        />
+      )}
 
       {turn.error && (
         <div className={styles.errorBox} role="alert">
@@ -861,7 +1087,6 @@ function MetabolicWork({ turn }: { turn: Turn }) {
 
   const timelineContent = (
     <div className={styles.timeline}>
-      {/* Step 1: Context & Plan */}
       <div className={styles.timelineStep} data-state={turn.agents.length > 0 ? "done" : "active"}>
         <span className={styles.timelineMarker} aria-hidden>
           {turn.agents.length > 0 ? (
@@ -887,7 +1112,6 @@ function MetabolicWork({ turn }: { turn: Turn }) {
         )}
       </div>
 
-      {/* Step 2: 3 Parallel Agents with Live Query Bars + Proper Source Logos */}
       {turn.agents.length > 0 && (
         <div className={styles.timelineStep} data-state={allAgentsDone ? "done" : "active"}>
           <span className={styles.timelineMarker} aria-hidden>
@@ -979,7 +1203,6 @@ function MetabolicWork({ turn }: { turn: Turn }) {
         </div>
       )}
 
-      {/* Step 3: Waiting / Writing Verified Answer (Screenshot 4 bottom node) */}
       <div
         className={styles.timelineStep}
         data-state={turn.status === "done" ? "done" : allAgentsDone ? "active" : "waiting"}
@@ -1062,7 +1285,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Verified Answer Card                                                       */
+/* ChatGPT-Style Editorial Response View (Open, Scannable, Real Logos)        */
 /* -------------------------------------------------------------------------- */
 
 function StatusBadge({ status }: { status: "verified" | "unverified" | "uncited" }) {
@@ -1090,6 +1313,7 @@ function Cites({ ids, evidence }: { ids: string[]; evidence: PublicEvidence[] })
     <span>
       {ids.map((id) => {
         const item = byId.get(id);
+        const label = id.replace(/^E/i, "");
         return item?.url ? (
           <a
             key={id}
@@ -1099,11 +1323,11 @@ function Cites({ ids, evidence }: { ids: string[]; evidence: PublicEvidence[] })
             className={styles.citeLink}
             title={item.title}
           >
-            [{id}]
+            {label}
           </a>
         ) : (
           <span key={id} className={styles.citeLink} title={item?.title}>
-            [{id}]
+            {label}
           </span>
         );
       })}
@@ -1111,54 +1335,119 @@ function Cites({ ids, evidence }: { ids: string[]; evidence: PublicEvidence[] })
   );
 }
 
-function ProviderBadgeName({ name }: { name: string }) {
-  const resolved = resolveProviderSlug(name);
-  return (
-    <span className={styles.providerCell}>
-      {resolved && <ProviderLogo slug={resolved.slug} name={name} size={22} localOnly className="!rounded-full" />}
-      <span>{name}</span>
-    </span>
-  );
+function ProviderMark({ name, slug, size = 34 }: { name: string; slug?: string | null; size?: number }) {
+  const resolved = resolveProviderSlug(name, slug);
+  const effectiveSlug = resolved?.slug ?? (name.toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "provider");
+  return <ProviderLogo slug={effectiveSlug} name={name} size={size} className="!rounded-xl" />;
 }
 
-function AnswerView({
+export function AnswerView({
   turn,
   answer,
   onFollowUp,
+  onRerunUltron,
 }: {
   turn: Turn;
   answer: AgentAnswer;
   onFollowUp: (q: string) => void;
+  onRerunUltron?: (q: string) => void;
 }) {
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
   const sourceVisuals = useMemo(() => collectSourceVisuals(answer.evidence), [answer.evidence]);
+  const summaryParagraphs = useMemo(() => splitReadableParagraphs(answer.summary), [answer.summary]);
+
+  // Match the recommendation against the top option so Best Pick shows exact payout + fee clearly.
+  const recOption = useMemo(() => {
+    if (!answer.recommendation) return null;
+    const recName = answer.recommendation.name.toLowerCase();
+    return answer.options.find((o) => o.name.toLowerCase() === recName) ?? null;
+  }, [answer.recommendation, answer.options]);
+
+  const recResolved = answer.recommendation
+    ? resolveProviderSlug(answer.recommendation.name, answer.recommendation.slug ?? recOption?.slug)
+    : null;
+
+  async function copyAnswer() {
+    try {
+      await navigator.clipboard.writeText(formatAnswerMarkdown(turn.question, answer));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* clipboard blocked */
+    }
+  }
 
   return (
-    <div className={styles.answerCard} data-ultron={turn.ultron ? "true" : "false"}>
-      <div className={styles.answerBrandRow}>
-        <span className={styles.answerBrandLeft}>
-          <MetabolicLogo size={20} ultron={turn.ultron} />
+    <div className={styles.replyFlow} data-ultron={turn.ultron ? "true" : "false"}>
+      {/* Assistant identity row (ChatGPT style — open on canvas) */}
+      <div className={styles.replyHeader}>
+        <span className={styles.replyBrand}>
+          <MetabolicLogo size={24} ultron={turn.ultron} />
           <span>{AGENT_NAME}</span>
           {turn.ultron && (
             <span className={styles.ultronBannerPill} style={{ padding: "2px 8px", fontSize: 10 }}>
               Ultron
             </span>
           )}
+          {turn.usage && <span className={styles.replyBrandMeta}>· {turn.usage.seconds}s</span>}
         </span>
         <StatusBadge status={answer.summaryStatus} />
       </div>
 
-      <div className={styles.answerHeader}>
+      {/* Clean Editorial Lead */}
+      <div className={styles.replyLead}>
         <h2 className={styles.headline}>{answer.headline}</h2>
+        <div className={styles.summaryStack}>
+          {summaryParagraphs.map((paragraph, idx) => (
+            <p key={idx} className={styles.summary}>
+              {paragraph}
+            </p>
+          ))}
+        </div>
       </div>
 
-      <p className={styles.summary}>{answer.summary}</p>
-
+      {/* #1 Best Pick Spotlight */}
       {answer.recommendation && (
-        <div className={styles.recommendationBox}>
-          <div className={styles.recommendationHeader}>
-            <ProviderBadgeName name={answer.recommendation.name} />
-            <StatusBadge status={answer.recommendation.status} />
+        <div className={styles.bestPickCard}>
+          <div className={styles.bestPickTop}>
+            <div className={styles.bestPickIdentity}>
+              <ProviderMark
+                name={answer.recommendation.name}
+                slug={answer.recommendation.slug ?? recOption?.slug}
+                size={42}
+              />
+              <div className={styles.bestPickTitleGroup}>
+                <span className={styles.bestPickEyebrow}>Best pick</span>
+                <span className={styles.bestPickNameRow}>
+                  <span className={styles.bestPickName}>{answer.recommendation.name}</span>
+                  <StatusBadge status={answer.recommendation.status} />
+                </span>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              {recOption?.receives && (
+                <div className={styles.bestPickNumbers}>
+                  <span className={styles.bestPickPayout}>{recOption.receives}</span>
+                  <span className={styles.bestPickFee}>{splitOptionFees(recOption).feeLabel}</span>
+                </div>
+              )}
+              {recResolved?.site && (
+                <a
+                  href={recResolved.site}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.visitLink}
+                >
+                  <span>Visit</span>
+                  <ExternalLink size={12} aria-hidden />
+                </a>
+              )}
+            </div>
           </div>
+
           <p className={styles.recommendationText}>
             {answer.recommendation.text}
             <Cites ids={answer.recommendation.evidence} evidence={answer.evidence} />
@@ -1166,46 +1455,88 @@ function AnswerView({
         </div>
       )}
 
+      {/* Spacious Fee & Payout Breakdown Cards (1 Provider per Row — Proper Logos & Clean Fees) */}
       {answer.options.length > 0 && (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Provider / route</th>
-                <th>Arrives</th>
-                <th>Cost</th>
-                <th>Speed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {answer.options.map((opt, idx) => (
-                <tr key={idx}>
-                  <td>
-                    <ProviderBadgeName name={opt.name} />
-                    {opt.note && (
-                      <div className={styles.optionNote}>
-                        {opt.note}
-                        <Cites ids={opt.evidence} evidence={answer.evidence} />
-                      </div>
+        <section className={styles.optionsSection} aria-label="Fee and payout breakdown">
+          <div className={styles.sectionHeaderRow}>
+            <h3 className={styles.sectionLabel}>Fee & payout breakdown</h3>
+            <span className={styles.replyBrandMeta}>
+              {answer.options.length} provider{answer.options.length === 1 ? "" : "s"} compared
+            </span>
+          </div>
+
+          <div className={styles.optionList}>
+            {answer.options.map((opt, idx) => {
+              const resolved = resolveProviderSlug(opt.name, opt.slug);
+              const parsed = splitOptionFees(opt);
+
+              return (
+                <div key={`${opt.name}-${idx}`} className={styles.optionCard} data-rank={idx + 1}>
+                  <div className={styles.optionHead}>
+                    <div className={styles.optionBrand}>
+                      <span className={styles.rankPill}>#{idx + 1}</span>
+                      <ProviderMark name={opt.name} slug={opt.slug} size={34} />
+                      <span className={styles.optionName}>{opt.name}</span>
+                      <StatusBadge status={opt.status} />
+                    </div>
+                    {resolved?.site && (
+                      <a
+                        href={resolved.site}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.visitLink}
+                      >
+                        <span>Visit {opt.name}</span>
+                        <ExternalLink size={12} aria-hidden />
+                      </a>
                     )}
-                    {opt.status === "unverified" && (
-                      <div style={{ marginTop: 6 }}>
-                        <StatusBadge status={opt.status} />
-                      </div>
-                    )}
-                  </td>
-                  <td className={styles.numCell}>{opt.receives ?? "—"}</td>
-                  <td className={styles.numCell}>{opt.cost ?? "—"}</td>
-                  <td>{opt.speed ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+
+                  <div className={styles.optionMetrics}>
+                    <div className={styles.metricCell}>
+                      <span className={styles.metricLabel}>Recipient gets</span>
+                      <span className={styles.metricValueStrong}>{opt.receives ?? "—"}</span>
+                    </div>
+
+                    <div className={styles.metricCell}>
+                      <span className={styles.metricLabel}>Transfer fee</span>
+                      <span className={styles.metricValue}>{parsed.feeLabel}</span>
+                    </div>
+
+                    <div className={styles.metricCell}>
+                      <span className={styles.metricLabel}>FX & tax</span>
+                      {parsed.fxLabel || parsed.taxLabel ? (
+                        <div className={styles.metricSubTags}>
+                          {parsed.fxLabel && <span className={styles.metricChip}>{parsed.fxLabel}</span>}
+                          {parsed.taxLabel && <span className={styles.metricChip}>{parsed.taxLabel}</span>}
+                        </div>
+                      ) : (
+                        <span className={styles.metricValue}>—</span>
+                      )}
+                    </div>
+
+                    <div className={styles.metricCell}>
+                      <span className={styles.metricLabel}>Speed</span>
+                      <span className={styles.metricValue}>{opt.speed ?? "—"}</span>
+                    </div>
+                  </div>
+
+                  {opt.note && (
+                    <p className={styles.optionFootNote}>
+                      {opt.note}
+                      <Cites ids={opt.evidence} evidence={answer.evidence} />
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
+      {/* Key Details */}
       {answer.claims.length > 0 && (
-        <div className={styles.sectionBlock}>
+        <section className={styles.sectionBlock}>
           <h3 className={styles.sectionLabel}>Key details</h3>
           <ul className={styles.factList}>
             {answer.claims.map((claim, idx) => (
@@ -1220,97 +1551,148 @@ function AnswerView({
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
+      {/* Community & Risk Warnings */}
       {answer.warnings.length > 0 && (
-        <div className={styles.sectionBlock}>
+        <section className={styles.sectionBlock}>
           <h3 className={styles.sectionLabel}>Watch out for</h3>
           <div className={styles.warningList}>
-            {answer.warnings.map((warning, idx) => (
-              <div key={idx} className={styles.warningItem}>
-                <AlertTriangle size={15} aria-hidden style={{ marginTop: 2, flexShrink: 0 }} />
-                <span>
-                  {warning.text}
-                  <Cites ids={warning.evidence} evidence={answer.evidence} />
-                </span>
-              </div>
-            ))}
+            {answer.warnings.map((warning, idx) => {
+              const isReddit = /reddit/i.test(warning.text);
+              return (
+                <div key={idx} className={styles.warningItem}>
+                  {isReddit ? (
+                    <RedditMark size={18} />
+                  ) : (
+                    <AlertTriangle size={16} aria-hidden style={{ marginTop: 2, flexShrink: 0 }} />
+                  )}
+                  <span>
+                    {warning.text}
+                    <Cites ids={warning.evidence} evidence={answer.evidence} />
+                  </span>
+                </div>
+              );
+            })}
           </div>
-        </div>
+        </section>
       )}
 
+      {/* Unknowns / Confirm */}
       {answer.unknowns.length > 0 && (
-        <div className={styles.sectionBlock}>
+        <section className={styles.sectionBlock}>
           <h3 className={styles.sectionLabel}>Still to confirm</h3>
           <ul className={styles.factList}>
             {answer.unknowns.map((item, idx) => (
               <li key={idx}>{item}</li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {/* ChatGPT-Style Action Footer + Interactive Sources Pill */}
+      <div className={styles.replyActions}>
+        <div className={styles.replyActionLeft}>
+          <button type="button" className={styles.actionPill} onClick={copyAnswer}>
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copied ? "Copied" : "Copy"}</span>
+          </button>
+
+          {answer.evidence.length > 0 && (
+            <button
+              type="button"
+              className={styles.actionPill}
+              onClick={() => setSourcesOpen((v) => !v)}
+              aria-expanded={sourcesOpen}
+            >
+              <SourceLogoStack visuals={sourceVisuals} max={4} size={17} />
+              <span>
+                {answer.evidence.length} source{answer.evidence.length === 1 ? "" : "s"}
+              </span>
+              {sourcesOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            </button>
+          )}
+
+          {!turn.ultron && onRerunUltron && (
+            <button
+              type="button"
+              className={`${styles.actionPill} ${styles.actionPillUltron}`}
+              onClick={() => onRerunUltron(turn.question)}
+            >
+              <Flame size={13} aria-hidden />
+              <span>Re-run in Ultron</span>
+            </button>
+          )}
+        </div>
+
+        {(turn.usage || answer.dropped > 0) && (
+          <div className={styles.metaFoot}>
+            {turn.usage && (
+              <span>
+                {turn.mode === "ultron" ? "Ultron mode" : turn.mode === "deep" ? "Deep mode" : "Standard mode"}
+              </span>
+            )}
+            {answer.dropped > 0 && (
+              <span>
+                · {answer.dropped} unbacked claim{answer.dropped === 1 ? "" : "s"} filtered
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Expandable 2-Column Source Cards Grid with Real Logos */}
+      {sourcesOpen && answer.evidence.length > 0 && (
+        <div className={styles.sourcesGrid}>
+          {answer.evidence.map((item) => {
+            const visual = resolveSourceVisual(item);
+            const host = extractHostname(item.url) ?? (item.kind === "railor" ? "Railor verified DB" : item.kind);
+            const inner = (
+              <>
+                <SourceAvatar visual={visual} size={24} />
+                <span className={styles.sourceCardBody}>
+                  <span className={styles.sourceCardTitle}>{item.title}</span>
+                  <span className={styles.sourceCardMeta}>
+                    <span className={styles.sourceId}>[{item.id.replace(/^E/i, "")}]</span>
+                    <span>{host}</span>
+                    {item.observedAt && <span>· {item.observedAt.slice(0, 10)}</span>}
+                  </span>
+                </span>
+                {item.url && !item.url.startsWith("/") && (
+                  <ExternalLink size={12} aria-hidden style={{ color: "var(--m-ink-soft)", flexShrink: 0 }} />
+                )}
+              </>
+            );
+            return item.url ? (
+              <a
+                key={item.id}
+                href={item.url}
+                target={item.url.startsWith("/") ? undefined : "_blank"}
+                rel={item.url.startsWith("/") ? undefined : "noopener noreferrer"}
+                className={styles.sourceCard}
+              >
+                {inner}
+              </a>
+            ) : (
+              <div key={item.id} className={styles.sourceCard}>
+                {inner}
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {answer.evidence.length > 0 && (
-        <details className={styles.sourcesBox}>
-          <summary className={styles.sourcesSummary}>
-            <SourceLogoStack visuals={sourceVisuals} max={6} size={18} />
-            <span>
-              {answer.evidence.length} verified source{answer.evidence.length === 1 ? "" : "s"}
-            </span>
-          </summary>
-          <ul className={styles.sourcesList}>
-            {answer.evidence.map((item) => {
-              const visual = resolveSourceVisual(item);
-              return (
-                <li key={item.id} className={styles.sourceItem}>
-                  <span className={styles.sourceId}>{item.id}</span>
-                  <SourceAvatar visual={visual} size={20} />
-                  {item.url ? (
-                    <a
-                      href={item.url}
-                      target={item.url.startsWith("/") ? undefined : "_blank"}
-                      rel={item.url.startsWith("/") ? undefined : "noopener noreferrer"}
-                      className={styles.sourceTitle}
-                    >
-                      <span>{item.title}</span>
-                      {!item.url.startsWith("/") && <ExternalLink size={11} aria-hidden />}
-                    </a>
-                  ) : (
-                    <span className={styles.sourceTitle}>{item.title}</span>
-                  )}
-                  <span className={styles.sourceKind}>
-                    {item.kind === "railor" ? "Railor" : item.kind === "community" ? "Reddit / forum" : item.kind}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </details>
-      )}
-
+      {/* Follow-up Prompts */}
       {answer.followUps.length > 0 && (
-        <div className={styles.followUps}>
+        <div className={styles.followUpSection}>
+          <h3 className={styles.sectionLabel}>Follow-ups</h3>
           {answer.followUps.map((question) => (
             <button key={question} type="button" className={styles.followUpBtn} onClick={() => onFollowUp(question)}>
-              {question}
+              <span>{question}</span>
+              <ArrowRight size={14} aria-hidden style={{ color: "var(--m-ink-soft)", flexShrink: 0 }} />
             </button>
           ))}
-        </div>
-      )}
-
-      {(turn.usage || answer.dropped > 0) && (
-        <div className={styles.metaFoot}>
-          {turn.usage && (
-            <span>
-              {turn.usage.seconds}s · {turn.mode === "ultron" ? "Ultron mode" : turn.mode === "deep" ? "Deep mode" : "Standard mode"}
-            </span>
-          )}
-          {answer.dropped > 0 && (
-            <span>
-              {answer.dropped} unbacked claim{answer.dropped === 1 ? "" : "s"} filtered out
-            </span>
-          )}
         </div>
       )}
     </div>

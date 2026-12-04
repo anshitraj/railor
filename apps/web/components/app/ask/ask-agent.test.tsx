@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AGENT_NAME } from "../../../lib/agent/brand";
-import { AskAgent } from "./ask-agent";
+import { AnswerView, AskAgent, splitReadableParagraphs, type Turn } from "./ask-agent";
 import { MetabolicLogo, MetabolicOrbPlayer, MetabolicParallelWavePlayer } from "./metabolic-visuals";
 import {
   SourceLogoStack,
@@ -9,6 +9,7 @@ import {
   extractToolSourceVisuals,
   resolveProviderSlug,
   resolveSourceVisual,
+  splitOptionFees,
 } from "./source-visuals";
 
 const plainText = (html: string) =>
@@ -100,7 +101,120 @@ describe("Metabolic live source & provider logo resolution", () => {
       "provider:infinity",
     ]);
 
-    expect(resolveProviderSlug("Xflow")).toEqual({ slug: "xflow", label: "Xflow" });
+    expect(resolveProviderSlug("Xflow")).toEqual({ slug: "xflow", label: "Xflow", site: "https://www.xflowpay.com" });
+    expect(resolveProviderSlug("Zendt")).toEqual({ slug: "zendt", label: "Zendt", site: "https://www.zendtpayments.com" });
+    expect(resolveProviderSlug("DashX")).toEqual({ slug: "dashx", label: "DashX", site: "https://dashx.xyz" });
+  });
+
+  it("splits legacy and structured option fees cleanly without changing figures", () => {
+    expect(
+      splitOptionFees({
+        cost: "$8.50 USD (0.5% total cost, GST included, 0% FX margin)",
+      }),
+    ).toEqual({
+      feeLabel: "$8.50 USD (0.5% total cost)",
+      fxLabel: "0% FX margin",
+      taxLabel: "GST included",
+    });
+
+    expect(
+      splitOptionFees({
+        fee: "$5.95 USD (0.35%)",
+        fxRate: "0% FX margin",
+        taxNote: "No GST · Free e-FIRA",
+        cost: "$5.95 USD",
+      }),
+    ).toEqual({
+      feeLabel: "$5.95 USD (0.35%)",
+      fxLabel: "0% FX margin",
+      taxLabel: "No GST · Free e-FIRA",
+    });
+  });
+
+  it("renders ChatGPT-style AnswerView with real logos, separated fees, Visit links, and action pills", () => {
+    expect(splitReadableParagraphs("One. Two. Three. Four.")).toEqual(["One. Two.", "Three. Four."]);
+
+    const turn: Turn = {
+      id: "turn-1",
+      question: "Cheapest way to receive $1,700 USD in India?",
+      mode: "standard",
+      deep: false,
+      ultron: false,
+      status: "done",
+      statusText: "",
+      assumptions: [],
+      agents: [],
+      usage: { costUsd: 0.01, seconds: 12.4, models: ["gemini-4-neon"] },
+    };
+
+    const html = renderToStaticMarkup(
+      <AnswerView
+        turn={turn}
+        onFollowUp={() => {}}
+        onRerunUltron={() => {}}
+        answer={{
+          headline: "DashX lands the most: 157,618.65 INR for $1,700",
+          summary: "At 93.0425 INR/USD, DashX lands 157,618.65 INR with a $5.95 fee. Infinity is #2 at 157,381.39 INR. Zendt follows at 157,239.03 INR.",
+          summaryStatus: "verified",
+          recommendation: {
+            name: "DashX",
+            slug: "dashx",
+            text: "Highest net payout with 0% FX margin and free e-FIRA.",
+            evidence: ["E1"],
+            status: "verified",
+          },
+          options: [
+            {
+              name: "DashX",
+              slug: "dashx",
+              receives: "157,618.65 INR",
+              fee: "$5.95 USD (0.35%)",
+              fxRate: "0% FX margin",
+              taxNote: "No GST · Free e-FIRA",
+              cost: "$5.95 USD (0.35%)",
+              speed: "Within 24h",
+              note: "Published fee schedule with free e-FIRA.",
+              evidence: ["E1"],
+              status: "verified",
+            },
+            {
+              name: "Zendt",
+              slug: "zendt",
+              receives: "157,239.03 INR",
+              cost: "$10.03 USD (0.59% total cost, includes 18% GST, 0% FX margin)",
+              speed: "Next working day",
+              note: "Free FIRA on every payout.",
+              evidence: ["E1"],
+              status: "verified",
+            },
+          ],
+          claims: [{ text: "Free e-FIRA available on DashX and Zendt.", evidence: ["E1"], status: "verified" }],
+          warnings: [{ text: "Users on Reddit report occasional first-payout KYC checks.", evidence: ["E2"], status: "verified" }],
+          unknowns: [],
+          followUps: ["How long does DashX KYC take?"],
+          evidence: [
+            { id: "E1", kind: "railor", title: "Railor live pricing", url: "/app/prices?from=USD&to=INR&amount=1700", observedAt: "2026-12-04", snippet: "DashX 157,618.65" },
+            { id: "E2", kind: "community", title: "r/developersIndia payout thread", url: "https://www.reddit.com/r/developersIndia/comments/abc", observedAt: null, snippet: "KYC check" },
+          ],
+          dropped: 0,
+        }}
+      />,
+    );
+
+    const text = plainText(html);
+    expect(text).toContain("Fee & payout breakdown");
+    expect(text).toContain("Recipient gets");
+    expect(text).toContain("Transfer fee");
+    expect(text).toContain("FX & tax");
+    expect(text).toContain("$5.95 USD (0.35%)");
+    expect(text).toContain("0% FX margin");
+    expect(text).toContain("includes 18% GST");
+    expect(text).toContain("Visit DashX");
+    expect(text).toContain("Visit Zendt");
+    expect(text).toContain("Re-run in Ultron");
+    expect(text).toContain("2 sources");
+    expect(html).toContain("/brand/providers/dashx.webp");
+    expect(html).toContain("/api/logos/zendt");
   });
 
   it("deduplicates overlapping source badges in SourceLogoStack", () => {

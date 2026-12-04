@@ -45,7 +45,15 @@ export interface AgentTask { id: string; agent: WorkerKind; goal: string }
 export interface AnswerItem { text: string; evidence: string[]; status: CheckStatus }
 export interface AnswerOption {
   name: string;
+  /** Railor provider slug (e.g. "dashx", "infinity", "zendt", "wise") for exact logo and link resolution. */
+  slug?: string | null;
   receives: string | null;
+  /** Exact platform/transfer fee, e.g. "$5.95 USD (0.35%)" or "$19 + 18% GST ($22.42)". */
+  fee?: string | null;
+  /** FX rate or FX margin, e.g. "0% FX margin (mid-market)" or "1 USD = 92.65 INR". */
+  fxRate?: string | null;
+  /** Tax / GST / e-FIRA / intermediary fee details, e.g. "No GST · Free e-FIRA". */
+  taxNote?: string | null;
   cost: string | null;
   speed: string | null;
   note: string | null;
@@ -57,7 +65,7 @@ export interface AgentAnswer {
   headline: string;
   summary: string;
   summaryStatus: CheckStatus;
-  recommendation: (AnswerItem & { name: string }) | null;
+  recommendation: (AnswerItem & { name: string; slug?: string | null }) | null;
   options: AnswerOption[];
   claims: AnswerItem[];
   warnings: AnswerItem[];
@@ -176,13 +184,20 @@ const WRITER_SYSTEM = `You write the final answer for Metabolic, Railor's resear
 You receive the user's question, the plan, and findings from worker agents, each citing evidence ids (E1, E2, ...) with their source kind:
 railor = Railor's verified database (most trusted for prices and coverage), official = the provider's own site, market = public FX reference, news, web = other sites, community = Reddit/forum user reports (anecdotes).
 
-Write like an expert advisor who has done the research:
-- Lead with the answer. headline: the direct answer in one line (e.g. "Skydo lands the most: ₹1,47,320 for $1,700"). summary: 2-4 plain sentences with the reasoning that matters.
+Write like a crisp, authoritative financial advisor (clean ChatGPT-style clarity, never cramped walls of text):
+- Lead with the answer. headline: the direct answer in one line (e.g. "DashX lands the most: ₹1,57,618.65 for $1,700"). summary: 2-3 tight, scannable sentences giving the bottom-line recommendation, exact mid-market benchmark, and clearest runner-up trade-off. Never dump every provider's full breakdown into summary — put exact numbers in options.
 - Every figure must come from the findings, copied exactly, and every claim, option and warning must cite the evidence ids it rests on. Never compute new figures, never round differently, never use your own memory for prices, fees, limits or rates.
 - When sources disagree, say so and say which you trust and why (Railor's database and official pages over blogs; recent over old).
 - Community reports are worth surfacing as warnings when several users report the same thing (held transfers, account closures); phrase them as "users on Reddit report...".
-- options: the providers or routes worth comparing, best first, with what arrives, total cost, speed, and a short note. Leave a field empty when unknown rather than guessing. If a percentage fee is printed but the amount for this payment is not, write the percentage; do not work out the amount.
-- claims: only facts that add to the options (rules, limits, documents, trends, tax). Never restate an option as a claim. Often there are none.
+- options: the providers or routes worth comparing, best first. Include slug (lowercase Railor provider slug from evidence, e.g. "dashx", "infinity", "zendt", "skydo", "wise", "payoneer", "xflow") whenever known, and separate figures cleanly:
+  - receives: exact net amount arriving (e.g. "157,618.65 INR")
+  - fee: exact transfer/platform fee (e.g. "$5.95 USD (0.35%)" or "$19 + 18% GST ($22.42)")
+  - fxRate: FX margin or exact rate (e.g. "0% FX margin" or "1 USD = 93.0425 INR")
+  - taxNote: GST, e-FIRA, or bank-wire tax detail (e.g. "No GST · Free e-FIRA" or "18% GST included")
+  - cost: concise total all-in cost (e.g. "$5.95 USD (0.35%)")
+  - speed: clear payout window (e.g. "Within 24h", "1–2 business days")
+  - note: ONE concise sentence on compliance, KYC/KYB, or practical caveat (do not repeat fees already placed in fee/fxRate/taxNote). Leave any unknown field empty rather than guessing.
+- claims: crisp, scannable facts that add to the options (rules, limits, e-FIRA/FEMA documents, trends, tax). Never restate an option as a claim.
 - unknowns: what nobody could establish and that would change the answer.
 - followUps: three short questions the user is likely to ask next.
 - No filler, no disclaimers about being an AI, no advice to "do your own research".
@@ -197,7 +212,12 @@ const ANSWER_SCHEMA = {
     recommendation: {
       type: "object",
       required: ["name", "text", "evidence"],
-      properties: { name: { type: "string" }, text: { type: "string", description: "Why, in one sentence." }, evidence: { type: "array", items: { type: "string" } } },
+      properties: {
+        name: { type: "string" },
+        slug: { type: "string", description: "Lowercase Railor provider slug when known, e.g. dashx, infinity, wise, skydo." },
+        text: { type: "string", description: "Why it wins, in one crisp sentence." },
+        evidence: { type: "array", items: { type: "string" } },
+      },
     },
     options: {
       type: "array",
@@ -207,7 +227,11 @@ const ANSWER_SCHEMA = {
         required: ["name", "evidence"],
         properties: {
           name: { type: "string" },
+          slug: { type: "string", description: "Lowercase Railor provider slug when known, e.g. dashx, infinity, zendt, wise." },
           receives: { type: "string" },
+          fee: { type: "string", description: "Platform or transfer fee as printed by evidence, e.g. $5.95 USD (0.35%)." },
+          fxRate: { type: "string", description: "Exchange rate or FX markup as printed by evidence, e.g. 0% FX margin." },
+          taxNote: { type: "string", description: "GST, e-FIRA, or intermediary fee note, e.g. No GST · Free e-FIRA." },
           cost: { type: "string" },
           speed: { type: "string" },
           note: { type: "string" },
@@ -389,13 +413,23 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
     const entry = (raw ?? {}) as Record<string, unknown>;
     const name = text(entry.name);
     if (!name) return [];
-    const fields = { receives: text(entry.receives) || null, cost: text(entry.cost) || null, speed: text(entry.speed) || null, note: text(entry.note) || null };
+    const slug = text(entry.slug).toLowerCase().replace(/[^a-z0-9-]/g, "") || null;
+    const fields = {
+      receives: text(entry.receives) || null,
+      fee: text(entry.fee) || null,
+      fxRate: text(entry.fxRate) || null,
+      taxNote: text(entry.taxNote) || null,
+      cost: text(entry.cost) || null,
+      speed: text(entry.speed) || null,
+      note: text(entry.note) || null,
+    };
     const check = checkStatement(Object.values(fields).filter(Boolean).join(" · "), ids(entry.evidence), ledger);
     if (check.status === "uncited" && check.unmatched.length) { dropped += 1; return []; }
     check.evidence.forEach((id) => cited.add(id));
-    return [{ name, ...fields, evidence: check.evidence, status: check.status }];
+    return [{ name, slug, ...fields, evidence: check.evidence, status: check.status }];
   });
   const rec = draft.recommendation as Record<string, unknown> | undefined;
+  const recSlug = rec ? text(rec.slug).toLowerCase().replace(/[^a-z0-9-]/g, "") || null : null;
   const recommendationItem = rec && text(rec.name) ? item(rec) : null;
   const claims = (Array.isArray(draft.claims) ? draft.claims : []).map(item).filter((x): x is AnswerItem => x !== null);
   const warnings = (Array.isArray(draft.warnings) ? draft.warnings : []).map(item).filter((x): x is AnswerItem => x !== null);
@@ -408,7 +442,7 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
     headline,
     summary,
     summaryStatus: everything.length ? summaryCheck.status : "uncited",
-    recommendation: recommendationItem && rec ? { ...recommendationItem, name: text(rec.name) } : null,
+    recommendation: recommendationItem && rec ? { ...recommendationItem, name: text(rec.name), slug: recSlug } : null,
     options,
     claims,
     warnings,
