@@ -43,9 +43,11 @@ Sign-in uses magic links. In development (`AUTH_EMAIL_TRANSPORT=console`, the de
 
 For production email delivery, set `AUTH_EMAIL_TRANSPORT` and the Resend or SMTP variables listed in `.env.example`.
 
-Production uses **Vercel for the Next.js app/API, the existing PostgreSQL database,
-and Google Cloud Run Jobs for ingestion**. Deployment steps for the ingestion job are
-in `apps/worker/README.md`.
+Production uses **Google Cloud Run for the Next.js app/API, the existing PostgreSQL
+database, and Google Cloud Run Jobs for ingestion**. The web app deploys from `main`
+after CI passes (`.github/workflows/deploy-web.yml`); its daily jobs are listed in
+`deploy/web/crons.json`. Deployment steps for the ingestion job are in
+`apps/worker/README.md`.
 
 ---
 

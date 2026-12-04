@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Info, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { ComplianceBadgeInfo } from "@railor/core";
 import styles from "./price-check.module.css";
+import { useChipTooltip } from "./use-chip-tooltip";
 
 function formatUpdatedDate(isoDate: string): string {
   const parsed = Date.parse(`${isoDate}T00:00:00Z`);
@@ -33,49 +33,18 @@ function conciseComplianceText(badge: ComplianceBadgeInfo): string {
 
 /** Corridor-scoped compliance badge (compact label + translucent frosted-glass hover tooltip). */
 export function ComplianceBadge({ badge }: { badge: ComplianceBadgeInfo }) {
-  const anchorRef = useRef<HTMLSpanElement | null>(null);
-  const [coords, setCoords] = useState<{ left: number; top: number; flip: boolean } | null>(null);
+  const { coords, chipProps } = useChipTooltip({ width: badge.status === "compliant" ? 248 : 300, height: badge.status === "compliant" ? 130 : 190, minTop: 150 });
   const shortLabel = compactComplianceLabel(badge.label);
-
-  const open = () => {
-    const rect = anchorRef.current?.getBoundingClientRect();
-    if (!rect || typeof window === "undefined") return;
-    const maxW = Math.min(badge.status === "compliant" ? 248 : 300, window.innerWidth - 24);
-    const left = Math.min(Math.max(12, rect.left), window.innerWidth - maxW - 12);
-    const flip = rect.bottom + (badge.status === "compliant" ? 130 : 190) > window.innerHeight && rect.top > 150;
-    const top = flip ? rect.top - 8 : rect.bottom + 8;
-    setCoords({ left, top, flip });
-  };
-  const close = () => setCoords(null);
-
-  useEffect(() => {
-    if (!coords) return;
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [coords]);
 
   const Icon = badge.status === "compliant" ? ShieldCheck : badge.status === "alert" ? TriangleAlert : ShieldAlert;
 
   return (
     <span
-      ref={anchorRef}
+      {...chipProps}
       className={styles.complianceChip}
       data-status={badge.status}
       role="note"
       aria-label={`${badge.label} (${badge.regime}): ${badge.title}. ${badge.detail}`}
-      onMouseEnter={open}
-      onMouseLeave={close}
-      onPointerDown={(event) => {
-        if (event.pointerType !== "mouse") {
-          event.stopPropagation();
-          if (coords) close();
-          else open();
-        }
-      }}
     >
       <Icon size={11} aria-hidden />
       <span>{shortLabel}</span>

@@ -20,5 +20,5 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true, ...summary });
 }
 
-// Vercel Cron only issues GET requests, with the same bearer secret.
+// Cloud Scheduler calls this with GET and the same bearer secret.
 export { POST as GET };

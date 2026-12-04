@@ -6,7 +6,7 @@ export const SITE_DESCRIPTION = "Compare live exchange rates, transfer fees, pay
 /** What the product is, in the words people search with. Each one also appears in the homepage's own text. */
 export const PRODUCT_TERMS = ["money transfer", "exchange rates", "stablecoin"];
 
-/** The production host. railor.xyz redirects here (Vercel), so every canonical, sitemap entry and schema URL uses it. */
+/** The production host. railor.xyz redirects here, so every canonical, sitemap entry and schema URL uses it. */
 const PRODUCTION_ORIGIN = "https://www.railor.xyz";
 
 /**

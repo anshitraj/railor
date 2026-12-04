@@ -10,7 +10,7 @@ if [[ -r "$ENV_FILE" ]]; then
   set -a; source "$ENV_FILE"; set +a
 fi
 : "${RAILOR_URL:?Set RAILOR_URL, e.g. https://www.railor.xyz}"
-: "${CRON_SECRET:?Set CRON_SECRET (the same value as on Vercel)}"
+: "${CRON_SECRET:?Set CRON_SECRET (the same value as on the web app)}"
 
 endpoint="${RAILOR_URL%/}/api/internal/provider-news"
 body="$(mktemp)"

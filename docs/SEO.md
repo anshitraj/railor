@@ -5,9 +5,9 @@ Nothing here claims a page is indexed. Indexing is Google's decision; the only e
 
 ## 1. Initial audit
 
-**Stack.** Next.js 15 (App Router) on Vercel. Pages are server-rendered (`force-dynamic`), so crawlers get full HTML. Nonce-based CSP set in `middleware.ts`.
+**Stack.** Next.js 15 (App Router) on Google Cloud Run. Pages are server-rendered (`force-dynamic`), so crawlers get full HTML. Nonce-based CSP set in `middleware.ts`.
 
-**Canonical host.** `https://railor.xyz` answers `308 → https://www.railor.xyz/` (Vercel). The production origin is therefore **`https://www.railor.xyz`**, and that is what the sitemap already used.
+**Canonical host.** `https://railor.xyz` answers `308 → https://www.railor.xyz/`. The production origin is therefore **`https://www.railor.xyz`**, and that is what the sitemap already used.
 
 ### Critical problems (found live)
 | # | Problem | Evidence |
@@ -83,7 +83,7 @@ Modified: `app/layout.tsx`, `app/page.tsx`, `app/sitemap.ts`, `middleware.ts`, `
 
 ## 5. Remaining issues
 - **Needs deployment**: nothing above is live until this is deployed. The live site still has no robots.txt.
-- Confirm Vercel's `NEXT_PUBLIC_APP_URL` is exactly `https://www.railor.xyz` (not the apex, not localhost). The live sitemap already shows www, so it looks right.
+- Confirm production's `NEXT_PUBLIC_APP_URL` is exactly `https://www.railor.xyz` (not the apex, not localhost). The live sitemap already shows www, so it looks right.
 - `/guides/usd-to-inr` and `/usd-to-inr` both rank providers live. If Search Console later shows them competing for the same queries, 301 the guide to `/usd-to-inr` or differentiate further.
 - Core Web Vitals field data does not exist until the site has traffic. Lab numbers were not measured with PageSpeed (no API access from here); run it after deploy.
 - Hero film weight (above). Homepage still ships ~137 KB of inline SVG and a 44 KB globe-dots path.
@@ -91,8 +91,8 @@ Modified: `app/layout.tsx`, `app/page.tsx`, `app/sitemap.ts`, `middleware.ts`, `
 - Help-article and docs pages only have generic titles from their layouts; unique descriptions would help.
 
 ## 6. Deployment
-1. Merge to `main` (Vercel deploys).
-2. In Vercel → Settings → Environment Variables confirm `NEXT_PUBLIC_APP_URL=https://www.railor.xyz` for Production. No DNS change is needed: apex → www already redirects.
+1. Merge to `main` (once CI passes, `.github/workflows/deploy-web.yml` deploys to Cloud Run).
+2. In GitHub → Settings → Secrets and variables → Actions confirm the variable `NEXT_PUBLIC_APP_URL=https://www.railor.xyz`; it is compiled into the build. No DNS change is needed: apex → www already redirects.
 3. After deploy verify (replace nothing, these are the real URLs):
    - `https://www.railor.xyz/robots.txt` shows the rules and the sitemap line.
    - `https://www.railor.xyz/sitemap.xml` lists the six new URLs.

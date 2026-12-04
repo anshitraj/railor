@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Suspense } from "react";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import { MobileViewportManager } from "../components/mobile-viewport";
 import { PageMotion } from "../components/page-motion";
 import { Telemetry } from "../components/telemetry";
@@ -23,7 +22,7 @@ export const metadata: Metadata = {
   // its own canonical still gets one, with query strings and trailing slashes stripped.
   alternates: { canonical: "./" },
   // Search Console / Bing Webmaster ownership tags. Set GOOGLE_SITE_VERIFICATION and BING_SITE_VERIFICATION
-  // to the token only (not the whole <meta> tag) in Vercel; nothing is rendered while they are unset.
+  // to the token only (not the whole <meta> tag) on the web service; nothing is rendered while they are unset.
   verification: {
     ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
     ...(process.env.BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION } } : {}),
@@ -62,7 +61,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Suspense fallback={null}><PageMotion /></Suspense>
         <Telemetry />
         <Toaster />
-        {process.env.VERCEL ? <SpeedInsights /> : null}
       </body>
     </html>
   );

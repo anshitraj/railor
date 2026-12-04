@@ -3,7 +3,7 @@
 
     powershell -ExecutionPolicy Bypass -File deploy\web\setup.ps1 -EnvFile .env.production.local
 
-  -EnvFile holds the PRODUCTION values (the ones Vercel has). Your local .env may differ:
+  -EnvFile holds the PRODUCTION values, not your local ones. Your local .env may differ:
   CREDENTIALS_ENCRYPTION_KEY and DATABASE_URL must be the production ones.
 
   Safe to run again. It creates a public service on its own run.app address and does NOT move
@@ -182,6 +182,6 @@ if (Get-Command gh -ErrorAction SilentlyContinue) {
   Write-Warning "GitHub CLI (gh) not found: add the repository variables by hand."
 }
 
-Write-Host "`nDone. Test it here (railor.xyz still points at Vercel):"
+Write-Host "`nDone. Test it here (go-live.ps1 is what moves railor.xyz):"
 Write-Host "  $url"
 Write-Host "When it looks right: deploy\web\go-live.ps1"

@@ -3,12 +3,12 @@
 
     1. powershell -ExecutionPolicy Bypass -File deploy\web\go-live.ps1
        Creates the load balancer and certificate and prints the DNS records to add.
-       The site keeps running on Vercel. Costs about 18 US dollars a month from now on.
+       The domain is not touched yet. Costs about 18 US dollars a month from now on.
 
     2. After the certificate is ACTIVE and railor.xyz points at the new address:
        powershell -ExecutionPolicy Bypass -File deploy\web\go-live.ps1 -Finish
-       Closes the run.app address, turns on the one-address redirect and the daily jobs.
-       Then remove the crons from Vercel (or pause the Vercel project) so jobs don't run twice.
+       Closes the run.app address, turns on the one-address redirect and the daily jobs
+       listed in deploy\web\crons.json.
 
   Safe to run again.
 #>
@@ -100,7 +100,7 @@ if (-not $Finish) {
   }
   Write-Host "`nSTEP B - wait until this says ACTIVE (minutes, sometimes an hour):"
   Write-Host "  gcloud certificate-manager certificates describe railor-web --project=$Project --format=`"value(managed.state)`""
-  Write-Host "`nSTEP C - then point the domain here (replace Vercel's records):"
+  Write-Host "`nSTEP C - then point the domain here (replace the old records):"
   Write-Host "  A  $Apex  $ip"
   Write-Host "  A  www     $ip"
   Write-Host "`nSTEP D - run: deploy\web\go-live.ps1 -Finish"
@@ -120,11 +120,11 @@ if ($response -ne 200) { throw "https://$www/pricing did not answer 200. Nothing
 
 Invoke-Gcloud run services update $Service "--project=$Project" "--region=$Region" --ingress=internal-and-cloud-load-balancing "--update-env-vars=RAILOR_CANONICAL_REDIRECT=enabled,RAILOR_PROXY_HOPS=1" "--min-instances=$MinInstances"
 
-Write-Host "`n== Daily jobs (same times as on Vercel, UTC)"
+Write-Host "`n== Daily jobs (times in UTC)"
 Invoke-Gcloud services enable cloudscheduler.googleapis.com "--project=$Project"
 $secret = (& gcloud secrets versions access latest --secret=railor-web-CRON_SECRET "--project=$Project")
 if (-not $secret) { throw "Could not read the CRON_SECRET secret." }
-$crons = (Get-Content -LiteralPath "apps\web\vercel.json" -Raw | ConvertFrom-Json).crons
+$crons = (Get-Content -LiteralPath "deploy\web\crons.json" -Raw | ConvertFrom-Json).crons
 foreach ($cron in $crons) {
   $job = "railor-" + ($cron.path -split "/")[-1]
   $verb = if (Test-Gcloud scheduler jobs describe $job "--location=$SchedulerRegion" "--project=$Project") { "update" } else { "create" }
@@ -137,4 +137,3 @@ if (Get-Command gh -ErrorAction SilentlyContinue) {
 }
 
 Write-Host "`nDone. railor.xyz is on Cloud Run."
-Write-Host "Now stop the Vercel crons (pause the Vercel project) so jobs don't run twice."

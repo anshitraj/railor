@@ -11,7 +11,7 @@ export const maxDuration = 300;
 /**
  * Rate-update sender: re-prices the least recently checked alerts and emails
  * the daily, weekly and smart updates that are due, for signed-in people and for
- * confirmed email addresses. Vercel Cron runs it daily (the Hobby limit); any
+ * confirmed email addresses. Cloud Scheduler runs it daily; any
  * scheduler with CRON_SECRET can call it more often.
  */
 export async function POST(request: Request) {

@@ -9,7 +9,7 @@ set -euo pipefail
 
 if [[ -t 0 ]]; then
   # Typed at a terminal: the characters are not shown.
-  IFS= read -rsp "Paste Railor's CRON_SECRET (same value as on Vercel), then Enter: " secret || true
+  IFS= read -rsp "Paste Railor's CRON_SECRET (same value as on the web app), then Enter: " secret || true
   echo
 else
   IFS= read -r secret || true
@@ -38,4 +38,4 @@ echo "Timer on:"; systemctl list-timers railor-provider-news.timer --no-pager | 
 echo "Running the scan once (up to 5 minutes)..."
 if systemctl start railor-provider-news.service; then ok=yes; else ok=no; fi
 journalctl -u railor-provider-news.service -n 8 --no-pager -o cat | cut -c1-400
-[[ "$ok" == yes ]] && echo "RESULT: ok" || { echo "RESULT: failed. 401 = this secret differs from Vercel's CRON_SECRET; 503 not_configured = a key is missing on Vercel."; exit 1; }
+[[ "$ok" == yes ]] && echo "RESULT: ok" || { echo "RESULT: failed. 401 = this secret differs from the CRON_SECRET on the web app; 503 not_configured = a key is missing on the web app."; exit 1; }

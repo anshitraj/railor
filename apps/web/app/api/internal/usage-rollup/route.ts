@@ -8,8 +8,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Daily usage rollup + retention job, meant to be called by an external
- * scheduler (Vercel Cron, a GitHub Actions schedule, cron on a worker box —
- * none is wired up yet, this route is the hook for one). Rolls up
+ * scheduler (Cloud Scheduler in production). Rolls up
  * yesterday's api_usage into api_usage_daily, then prunes raw rows older
  * than 14 days.
  *
@@ -29,7 +28,6 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true, rollup, pruned });
 }
 
-// Vercel Cron only issues GET requests, and injects `Authorization: Bearer
-// $CRON_SECRET` automatically when the target path is listed in vercel.json's
-// `crons` — so GET needs to do exactly what POST does, not a separate route.
+// Cloud Scheduler calls this with GET and the same bearer secret (see deploy/web/crons.json),
+// so GET needs to do exactly what POST does, not a separate route.
 export { POST as GET };

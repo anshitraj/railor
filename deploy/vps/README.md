@@ -8,7 +8,7 @@ operator when there is something new. Nothing is shown on Railor until an
 operator approves it at `/admin/alerts`.
 
 The server only holds the URL and `CRON_SECRET`. The search and model keys stay
-on Vercel.
+on the web app (Cloud Run).
 
 ## Before the first run
 
@@ -20,9 +20,9 @@ on Vercel.
    pnpm db:migrate -- --confirm-remote
    ```
 
-2. On Vercel, set `TAVILY_API_KEY` (or `FIRECRAWL_API_KEY`), `GEMINI_API_KEY`,
-   `CRON_SECRET`, and SMTP (`RESEND_API_KEY` or `SMTP_URL`, plus `AUTH_FROM`) for
-   the digest email. Then deploy.
+2. On the Cloud Run web service, set `TAVILY_API_KEY` (or `FIRECRAWL_API_KEY`),
+   `GEMINI_API_KEY`, `CRON_SECRET`, and SMTP (`RESEND_API_KEY` or `SMTP_URL`, plus
+   `AUTH_FROM`) for the digest email. Then deploy.
 
 ## Setting the secret without typing it into a file
 
@@ -61,8 +61,8 @@ systemctl list-timers railor-provider-news.timer
 ```
 
 A good run logs `HTTP 200` with counts (`newArticles`, `created`, `merged`).
-`HTTP 503` with `not_configured` means a key is missing on Vercel; `401` means
-`CRON_SECRET` differs between the server and Vercel.
+`HTTP 503` with `not_configured` means a key is missing on the web app; `401`
+means `CRON_SECRET` differs between the server and the web app.
 
 ## Install (cron instead of systemd)
 

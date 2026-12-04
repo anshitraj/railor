@@ -93,14 +93,16 @@
   .collapse { display: grid; width: 34px; height: 34px; }
 }
 /* On a phone the whole drawer is the one thing that scrolls (menu, then plan, settings and profile below it),
-   at every screen height. A scrolling menu inside a scrolling drawer is easy to get stuck in with a thumb. */
+   at every screen height. A scrolling menu inside a scrolling drawer is easy to get stuck in with a thumb.
+   The menu must stop being a scroll box on BOTH axes: with overflow-x still hidden, "overflow-y: visible"
+   computes to auto, and that empty scroll box with "contain" swallows every swipe that starts on a link. */
 @media (max-width: 767px) {
   .sidebar[data-open="true"] { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: #ffffff36 transparent; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
-  .sidebar[data-open="true"] .nav { flex: 1 0 auto; overflow-y: visible; }
+  .sidebar[data-open="true"] .nav { flex: 1 0 auto; overflow: visible; overscroll-behavior: auto; }
 }
 @media (min-width: 768px) and (max-height: 760px) {
   .sidebar { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff36 transparent; }
-  .nav { flex: 1 0 auto; overflow-y: visible; }
+  .sidebar .nav { flex: 1 0 auto; overflow: visible; overscroll-behavior: auto; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .scrim { animation: scrimIn .24s var(--ease-out) both; }

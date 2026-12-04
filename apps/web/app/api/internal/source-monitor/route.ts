@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 /**
  * Cheap, no-LLM source monitoring job — see packages/core/src/source-monitor.ts.
  * Same pattern as /api/internal/usage-rollup: an external scheduler calls
- * this (none wired up yet), gated by the same CRON_SECRET.
+ * this once a day, gated by the same CRON_SECRET.
  *
  * Deliberately does not do anything beyond a conditional GET + hash compare
  * per source. A changed source produces a pending change_event for a human
@@ -27,7 +27,6 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true, ...summary });
 }
 
-// Vercel Cron only issues GET requests, and injects `Authorization: Bearer
-// $CRON_SECRET` automatically when the target path is listed in vercel.json's
-// `crons` — so GET needs to do exactly what POST does, not a separate route.
+// Cloud Scheduler calls this with GET and the same bearer secret (see deploy/web/crons.json),
+// so GET needs to do exactly what POST does, not a separate route.
 export { POST as GET };
