@@ -7,6 +7,7 @@ vi.mock("../../app/app/compare/actions", () => ({
 }));
 
 import type { RouteComparison } from "../../lib/route-comparison-model";
+import { PresetCorridorComparisons } from "./preset-corridor-comparisons";
 import { RouteComparisonResults } from "./route-comparison-results";
 
 const generalComparison: RouteComparison = {
@@ -63,7 +64,7 @@ const generalComparison: RouteComparison = {
 };
 
 describe("RouteComparisonResults", () => {
-  it("renders direct global provider-vs-provider comparison with KYC specimen images", () => {
+  it("renders direct global provider-vs-provider comparison with KYC specimens and zero source clutter", () => {
     const markup = renderToStaticMarkup(<RouteComparisonResults comparison={generalComparison} />);
     expect(markup).toContain("Global provider comparison");
     expect(markup).toContain("Airwallex vs Skydo");
@@ -73,6 +74,12 @@ describe("RouteComparisonResults", () => {
     expect(markup).toContain("/images/kyc-docs/aadhaar.webp");
     expect(markup).toContain("/images/kyc-docs/pan.webp");
     expect(markup).toContain("/images/kyc-docs/gst.webp");
+    expect(markup).not.toContain(">Source <");
+    expect(markup).not.toContain(">Sources <");
+    expect(markup).toContain("Visit Airwallex");
+    expect(markup).toContain("Visit Skydo");
+    expect(markup).toContain("0.50% FX margin");
+    expect(markup).toContain("1–3 days");
   });
 
   it("renders country flags and corridor verdict in route mode", () => {
@@ -89,5 +96,19 @@ describe("RouteComparisonResults", () => {
     expect(markup).toContain("India");
     expect(markup).toContain("Coverage documented");
     expect(markup).not.toContain("Global provider comparison");
+  });
+});
+
+describe("PresetCorridorComparisons", () => {
+  it("renders all 28 pre-built corridor cards with live mid-market rate, transfer amount and ranked providers", () => {
+    const markup = renderToStaticMarkup(<PresetCorridorComparisons initialRates={{ "INR:GBP": 0.0082703 }} />);
+    expect(markup).toContain("Popular live comparisons");
+    expect(markup).toContain("28 corridors");
+    expect(markup).toContain("₹1 = £0.0082703");
+    expect(markup).toContain("₹50,000");
+    expect(markup).toContain("Wise");
+    expect(markup).toContain("Instarem");
+    expect(markup).toContain("AUD");
+    expect(markup).toContain("JPY");
   });
 });

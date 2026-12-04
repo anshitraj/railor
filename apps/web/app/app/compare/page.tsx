@@ -1,5 +1,6 @@
-import { loadProviderSummaries, loadReferenceData } from "@railor/core";
+import { fxTicker, loadProviderSummaries, loadReferenceData } from "@railor/core";
 import { getSession } from "../../../lib/auth";
+import { PRESET_COMPARISONS } from "../../../lib/compare-presets";
 import { RouteComparisonBoard } from "../../../components/app/route-comparison-board";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,20 @@ export default async function ComparePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [params, summaries, reference, session] = await Promise.all([searchParams, loadProviderSummaries(), loadReferenceData(), getSession()]);
+  const [params, summaries, reference, session, tickers] = await Promise.all([
+    searchParams,
+    loadProviderSummaries(),
+    loadReferenceData(),
+    getSession(),
+    Promise.race([
+      fxTicker(PRESET_COMPARISONS.map((preset) => [preset.from, preset.to] as [string, string])),
+      new Promise<[]>((resolve) => setTimeout(() => resolve([]), 2500)),
+    ]).catch(() => []),
+  ]);
+  const initialRates: Record<string, number> = {};
+  for (const ticker of tickers) {
+    initialRates[`${ticker.from}:${ticker.to}`] = ticker.rate;
+  }
   const providers = summaries.filter(provider => !provider.isDemo)
     .map(({ slug, name, category, description, products, countryCount, currencyCount }) => ({
       value: slug,
@@ -38,6 +52,7 @@ export default async function ComparePage({
       initialProviders={[selected[0] ?? "", selected[1] ?? ""]}
       initialCountry={countries.some(country => country.value === homeCountry) ? homeCountry : ""}
       initialRoute={hasParamRoute ? { from: paramFrom, to: paramTo } : undefined}
+      initialRates={initialRates}
     />
   );
 }

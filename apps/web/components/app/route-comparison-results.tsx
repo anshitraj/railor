@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, ClipboardCopy, FileCheck2, Globe2, IdCard, Link2, Minus, Timer } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, CircleHelp, ClipboardCopy, FileCheck2, Globe2, IdCard, Minus, Timer } from "lucide-react";
 import { complianceFor } from "@railor/core/compliance";
 import { Flag } from "@railor/ui";
 import { refreshRouteComparison, shareRouteComparison } from "../../app/app/compare/actions";
+import { condenseComparisonFact } from "../../lib/compare-presets";
 import { kycDocumentRows } from "../../lib/kyc-documents";
+import { providerSite } from "../../lib/provider-sites";
 import { NEEDS_CONFIRMATION, type ComparisonCandidate, type RouteComparison } from "../../lib/route-comparison-model";
 import { ComplianceBadge } from "./compliance-badge";
 import { DocumentSpecimenGallery } from "./kyc-document-art";
@@ -89,38 +91,9 @@ function CandidateCard({
         <div className={styles.candidateKyc}>
           <div className={styles.candidateKycHead}>
             <span><IdCard size={14} aria-hidden /> KYC documents</span>
-            {candidate.kyc?.documentsUrl ? (
-              <a href={candidate.kyc.documentsUrl} target="_blank" rel="noreferrer">
-                Source <ArrowUpRight size={12} aria-hidden />
-              </a>
-            ) : null}
           </div>
           <DocumentSpecimenGallery rows={kycRows} />
         </div>
-      ) : null}
-
-      {candidate.webCheck ? (
-        <blockquote className={styles.webCheck}>
-          <strong>{candidate.webCheck.verdict === "supported" ? "Official source supports the route" : "Official source flags a restriction"}</strong>
-          <p>{candidate.webCheck.quote}</p>
-          <a href={candidate.webCheck.source.url} target="_blank" rel="noreferrer">{candidate.webCheck.source.title} <ArrowUpRight size={13} aria-hidden /></a>
-        </blockquote>
-      ) : null}
-
-      {candidate.sources.length ? (
-        <details className={styles.sources}>
-          <summary><span><Link2 size={15} aria-hidden /> Sources <small>{candidate.sources.length}</small></span><ChevronDown size={15} aria-hidden /></summary>
-          <ul>
-            {candidate.sources.map(source => (
-              <li key={source.url}>
-                <a href={source.url} target="_blank" rel="noreferrer">{source.title} <ArrowUpRight size={12} aria-hidden /></a>
-                {source.verifiedAt ? <span>Checked {sourceDate.format(new Date(source.verifiedAt))}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : candidate.website ? (
-        <a className={styles.website} href={candidate.website} target="_blank" rel="noreferrer">Provider website <ArrowUpRight size={14} aria-hidden /></a>
       ) : null}
     </motion.article>
   );
@@ -136,7 +109,6 @@ export function RouteComparisonResults({ comparison: initial, shareable = false 
   const labels = [...new Set(comparison.candidates.flatMap(candidate => candidate.facts.map(fact => fact.label)))];
   const facts = labels.map(label => ({ label, values: comparison.candidates.map(candidate => candidate.facts.find(item => item.label === label)) }));
   const documented = facts.filter(row => row.values.some(fact => fact && fact.value !== NEEDS_CONFIRMATION));
-  const missing = facts.filter(row => !documented.includes(row));
   const rows = documented.filter(row => !differences || new Set(row.values.map(value => JSON.stringify([value?.value, value?.detail]))).size > 1);
 
   useEffect(() => {
@@ -229,36 +201,62 @@ export function RouteComparisonResults({ comparison: initial, shareable = false 
           <label><input type="checkbox" checked={differences} onChange={event => setDifferences(event.target.checked)} /> Only show differences</label>
         </div>
         {rows.length ? (
-          <table>
+          <div className={styles.factsTableWrap}>
+            <table>
             <thead>
               <tr>
-                <th scope="col">Detail</th>
-                {comparison.candidates.map(candidate => <th scope="col" key={candidate.slug}>{candidate.name}</th>)}
+                <th scope="col" aria-label="Comparison detail" />
+                {comparison.candidates.map(candidate => (
+                  <th scope="col" key={candidate.slug} className={styles.factBrandHead}>
+                    <ProviderWordmark slug={candidate.slug} name={candidate.name} size="regular" />
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {rows.map(row => (
                 <tr key={row.label}>
                   <th scope="row">{row.label}</th>
-                  {row.values.map((value, index) => (
-                    <td key={comparison.candidates[index]!.slug}>
-                      <span>{value?.value ?? NEEDS_CONFIRMATION}</span>
-                      {value?.detail ? <small>{value.detail}</small> : null}
-                      {value?.source ? (
-                        <a className={styles.factSource} href={value.source.url} target="_blank" rel="noreferrer" aria-label={value.source.title}>
-                          Source <ArrowUpRight size={12} aria-hidden />
-                        </a>
-                      ) : null}
-                    </td>
-                  ))}
+                  {row.values.map((value, index) => {
+                    const rawValue = value?.value ?? NEEDS_CONFIRMATION;
+                    const condensed = condenseComparisonFact(row.label, rawValue);
+                    return (
+                      <td
+                        key={comparison.candidates[index]!.slug}
+                        className={styles.factCell}
+                        title={rawValue !== condensed ? rawValue : undefined}
+                      >
+                        <strong>{condensed}</strong>
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
+            {comparison.candidates.some(candidate => candidate.website || providerSite(candidate.slug)) ? (
+              <tfoot>
+                <tr className={styles.factCtaRow}>
+                  <th scope="row" aria-label="Provider links" />
+                  {comparison.candidates.map(candidate => {
+                    const href = candidate.website ?? providerSite(candidate.slug);
+                    return (
+                      <td key={candidate.slug}>
+                        {href ? (
+                          <a className={styles.visitBtn} href={href} target="_blank" rel="noreferrer noopener">
+                            Visit {candidate.name}
+                          </a>
+                        ) : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+              </tfoot>
+            ) : null}
           </table>
+          </div>
         ) : (
           <p className={styles.noDifferences}>{differences ? "No documented differences in these details." : "No published details found for this setup yet."}</p>
         )}
-        {missing.length && documented.length ? <p className={styles.noDifferences}>Still unverified for both providers · {missing.map(row => row.label).join(" · ")}</p> : null}
       </section>
     </section>
   );

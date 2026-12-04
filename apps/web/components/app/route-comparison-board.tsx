@@ -7,6 +7,7 @@ import { compareRoute } from "../../app/app/compare/actions";
 import { popularMatchups, rankSecondProviders, suggestedPeersFor, type CompareProviderOption } from "../../lib/provider-peers";
 import type { RouteComparison, RouteComparisonRequest } from "../../lib/route-comparison-model";
 import { ProviderLogo } from "./provider-logo";
+import { PresetCorridorComparisons } from "./preset-corridor-comparisons";
 import { RouteOptionPicker } from "./route-option-picker";
 import { RouteComparisonResults } from "./route-comparison-results";
 import styles from "./route-comparison.module.css";
@@ -25,12 +26,14 @@ export function RouteComparisonBoard({
   initialProviders,
   initialCountry,
   initialRoute,
+  initialRates = {},
 }: {
   providers: CompareProviderOption[];
   countries: PickerOption[];
   initialProviders: [string, string];
   initialCountry: string;
   initialRoute?: { from: string; to: string };
+  initialRates?: Record<string, number>;
 }) {
   const [draft, setDraft] = useState<Draft>({
     providers: initialProviders,
@@ -422,6 +425,23 @@ export function RouteComparisonBoard({
           <RouteComparisonResults comparison={comparison} shareable />
         </div>
       ) : null}
+
+      <PresetCorridorComparisons
+        initialRates={initialRates}
+        onInspectMatchup={([firstSlug, secondSlug], fromCountry, toCountry) => {
+          const validFirst = providers.some(p => p.value === firstSlug);
+          const validSecond = providers.some(p => p.value === secondSlug);
+          if (!validFirst || !validSecond) return;
+          const validFrom = countries.some(c => c.value === fromCountry) ? fromCountry : "";
+          const validTo = countries.some(c => c.value === toCountry) ? toCountry : "";
+          setRouteOpen(Boolean(validFrom && validTo));
+          update({
+            providers: [firstSlug, secondSlug],
+            customerType: "individual",
+            ...(validFrom && validTo ? { from: validFrom, to: validTo } : { from: "", to: "" }),
+          });
+        }}
+      />
     </section>
   );
 }
