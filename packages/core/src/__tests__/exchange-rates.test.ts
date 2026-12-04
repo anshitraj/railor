@@ -108,6 +108,35 @@ describe("live USDT/INR prices from each exchange's own endpoint", () => {
     expect(rates.giottus).toMatchObject({ status: "ok", bid: 101.91, ask: 103.97, clock: "railor", depth: "book", gapPct: 9.06, observedAt: new Date(NOW).toISOString() });
   });
 
+  it("falls back to Giottus's public v2 ticker when the order book endpoint returns 403 or 503", async () => {
+    for (const status of [403, 503]) {
+      const baseFetch = exchangeFetch();
+      const fetcher = Object.assign(
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.includes("api.giottus.com")) return new Response("blocked", { status });
+          if (url === "https://www.giottus.com/api/v2/ticker") {
+            return json({
+              usdtinr: { buy: "102.20", sell: "103.50", at: Math.floor((NOW - 4_000) / 1000), name: "USDT/INR" },
+            });
+          }
+          return baseFetch(input, init);
+        }) as unknown as typeof fetch,
+        { calls: [] },
+      );
+      const { rates } = await run(fetcher);
+      expect(rates.giottus).toMatchObject({
+        status: "ok",
+        bid: 102.2,
+        ask: 103.5,
+        clock: "exchange",
+        depth: "top",
+        bids: [],
+        observedAt: new Date(NOW - 4_000).toISOString(),
+      });
+    }
+  });
+
   it("cites each exchange's own documentation for the number", async () => {
     const { rates } = await run(exchangeFetch());
     const links = Object.values(rates).map((rate) => rate.status !== "unavailable" && new URL(rate.source.url).hostname);

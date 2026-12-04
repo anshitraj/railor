@@ -146,6 +146,10 @@ interface Feed {
   url(asset: ExchangeAsset): string;
   docs: string;
   read(body: unknown, asset: ExchangeAsset): Reading;
+  fallback?: {
+    url(asset: ExchangeAsset): string;
+    read(body: unknown, asset: ExchangeAsset): Reading;
+  };
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -236,6 +240,14 @@ const FEEDS: Feed[] = [
       if (!bids || !asks) throw unreadable("Giottus", "an order book");
       // The book carries no timestamp: the read time is shown instead.
       return bookReading(bids, asks, null);
+    },
+    fallback: {
+      url: () => "https://www.giottus.com/api/v2/ticker",
+      read(body, asset) {
+        const ticker = record(record(body)?.[`${asset.toLowerCase()}inr`]);
+        if (!ticker) throw unreadable("Giottus", `a ${asset}/INR ticker`);
+        return { bid: num(ticker.buy), ask: num(ticker.sell), levels: null, at: toMillis(ticker.at) };
+      },
     },
   },
   {
@@ -342,11 +354,17 @@ async function paceHost(feed: Feed): Promise<void> {
   setTimeout(release, feed.minIntervalMs);
 }
 
-/** Never rejects: every way a feed can fail is an outcome, so a bad feed can't take a page down. */
-async function fetchOutcome(feed: Feed, asset: ExchangeAsset, fetcher: typeof fetch, pace = false): Promise<Outcome> {
+async function readEndpoint(
+  endpointUrl: string,
+  read: (body: unknown, asset: ExchangeAsset) => Reading,
+  feed: Feed,
+  asset: ExchangeAsset,
+  fetcher: typeof fetch,
+  pace: boolean,
+): Promise<Outcome> {
   try {
     if (pace) await paceHost(feed);
-    const response = await fetcher(feed.url(asset), {
+    const response = await fetcher(endpointUrl, {
       headers: { accept: "application/json", "user-agent": PUBLIC_FEED_USER_AGENT },
       signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
       cache: "no-store",
@@ -368,7 +386,7 @@ async function fetchOutcome(feed: Feed, asset: ExchangeAsset, fetcher: typeof fe
     }
     let reading: Reading;
     try {
-      reading = feed.read(body, asset);
+      reading = read(body, asset);
     } catch (error) {
       throw error instanceof FeedError ? error : unreadable(feed.name, "a price list");
     }
@@ -377,6 +395,16 @@ async function fetchOutcome(feed: Feed, asset: ExchangeAsset, fetcher: typeof fe
     if (error instanceof FeedError) return { ok: false, problem: error.problem, detail: error.message };
     return { ok: false, problem: "unreachable", detail: `${feed.name} didn't answer in time.` };
   }
+}
+
+/** Never rejects: every way a feed can fail is an outcome, so a bad feed can't take a page down. */
+async function fetchOutcome(feed: Feed, asset: ExchangeAsset, fetcher: typeof fetch, pace = false): Promise<Outcome> {
+  const primary = await readEndpoint(feed.url(asset), (body, a) => feed.read(body, a), feed, asset, fetcher, pace);
+  if (!primary.ok && (primary.problem === "blocked" || primary.problem === "unreachable") && feed.fallback) {
+    const backup = await readEndpoint(feed.fallback.url(asset), feed.fallback.read, feed, asset, fetcher, false);
+    if (backup.ok) return backup;
+  }
+  return primary;
 }
 
 const outcomeTtl = (outcome: Outcome) =>

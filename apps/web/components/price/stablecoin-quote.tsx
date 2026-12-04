@@ -17,7 +17,7 @@ import { approxDelivery, priceFreshness, shortApproxDelivery } from "../../lib/p
 import { toast } from "../toast";
 import { ALL_NETWORKS, NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
 import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, useRouteReferences, type LockedExchange } from "./stablecoin-inr";
-import { depositSupport, exchangeBySlug, exchangeKnownFeeBps, exchangePublishedFeeSummary, exchangesFor, isBankPayoutEstimate, rankIndiaExchanges, vdaTax, type ExchangeQuote } from "../../lib/india-exchanges";
+import { GST_RATE, depositSupport, exchangeBySlug, exchangePublishedFeeSummary, exchangesFor, isBankPayoutEstimate, rankIndiaExchanges, vdaTax, type ExchangeQuote, type IndiaExchange } from "../../lib/india-exchanges";
 import { CASH_OUT_RAILS, GLOBAL_CASHOUT_VENUES, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
 import { QuoteAmount } from "./animated-amount";
 import { StablecoinKyc } from "./stablecoin-kyc";
@@ -66,7 +66,7 @@ function resolveRouteLive(
   refs: StablecoinInrRouteEstimates | null,
 ): RouteLiveView | null {
   if (route.id === "settle-inr" && settle && settleEstimate !== undefined) {
-    const feeUsd = Math.round(amount * SETTLE_MODELED_FEE * 100) / 100;
+    const feeInr = Math.round(amount * settle.rate * SETTLE_MODELED_FEE * 100) / 100;
     return {
       amountInr: settleEstimate,
       basis: "Calculator estimate",
@@ -74,7 +74,7 @@ function resolveRouteLive(
       source: "SETTLE calculator ref",
       observedAt: settle.observedAt,
       hint: "SETTLE’s USD/INR reference · before 1% TDS, 31.2% VDA tax & wallet gas",
-      chipLabel: amount > 0 ? `${formatCurrencyMoney(feeUsd, "USD")} fee (0.5%)` : "0.5% fee",
+      chipLabel: amount > 0 ? `${inr(feeInr)} fee (0.5%)` : "0.5% fee",
     };
   }
   if (route.id === "dashx-stablecoins" && refs?.dashx) {
@@ -186,6 +186,7 @@ function supportedNetworksForEntry(
 
 function resolveRouteFeeChip(
   route: RouteCard,
+  asset: Stablecoin,
   amount: number,
   routeLive: RouteLiveView | null,
   level: FeeLevelName | null,
@@ -214,9 +215,10 @@ function resolveRouteFeeChip(
     };
   }
   if (route.id === "settle-inr") {
-    const feeUsd = Math.round(amount * SETTLE_MODELED_FEE * 100) / 100;
+    const feeTokens = Math.round(amount * SETTLE_MODELED_FEE * 100) / 100;
+    const tokenText = feeTokens.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return {
-      label: amount > 0 ? `${formatCurrencyMoney(feeUsd, "USD")} fee (0.5%)` : "0.50% fee",
+      label: amount > 0 ? `${tokenText} ${asset} fee (0.5%)` : "0.50% fee",
       level: chipLevel,
       title: route.priceNote,
     };
@@ -240,6 +242,94 @@ function resolveRouteFeeChip(
     return { label: "Wallet-quoted fee", level: "moderate", title: route.priceNote };
   }
   return { label: route.feeSummary ?? route.price, level: chipLevel, title: route.priceNote };
+}
+
+export interface ExchangeFeeDisplay {
+  bps: number;
+  level: FeeLevelName;
+  chipLabel: string;
+  detail: string;
+  title: string;
+}
+
+export function resolveExchangeFeeDisplay(
+  exchange: IndiaExchange,
+  asset: Stablecoin,
+  amount: number,
+  full?: ExchangeQuote,
+): ExchangeFeeDisplay | null {
+  if (full?.status === "priced" && full.breakdown) {
+    const charges = Math.round((full.breakdown.tradingFee + full.breakdown.gst + full.breakdown.withdrawalFee) * 100) / 100;
+    const level = feeLevel(charges, "INR", "INR", full.breakdown.gross);
+    if (level) {
+      const tdsNote = charges > 0 ? `Fees ${inr(charges)} + ${inr(full.breakdown.tds)} TDS` : `${inr(full.breakdown.tds)} TDS`;
+      const payoutSuffix = full.breakdown.withdrawalFee > 0 ? ` + ₹${full.breakdown.withdrawalFee} payout` : "";
+      return {
+        bps: level.bps,
+        level: level.level,
+        chipLabel: `${inr(charges)} fee (${feePercent(level.share)})`,
+        detail: `${level.label}: ${feePercent(level.share)} of the sale (${inr(charges)} incl. GST${payoutSuffix}).`,
+        title: tdsNote,
+      };
+    }
+  }
+
+  const grossInr = full?.fill?.gross ?? (full?.trade && amount > 0 ? Math.round(amount * full.trade.price * 100) / 100 : null);
+  if (grossInr && grossInr > 0) {
+    if (exchange.feeRate !== null) {
+      const trading = grossInr * exchange.feeRate;
+      const gst = exchange.gstIncluded ? 0 : trading * GST_RATE;
+      const wFee = exchange.withdrawalFee ?? 0;
+      const totalInr = Math.round((trading + gst + wFee) * 100) / 100;
+      const share = totalInr / grossInr;
+      const bps = Math.round(share * 10_000);
+      const gstSuffix = exchange.gstIncluded ? "" : " + 18% GST";
+      const payoutSuffix = wFee > 0 ? ` + ₹${wFee} payout` : "";
+      return {
+        bps,
+        level: bps <= 100 ? "low" : bps <= 300 ? "moderate" : "high",
+        chipLabel: `${inr(totalInr)} fee (${feePercent(share)})`,
+        detail: `${exchange.feeLabel}${gstSuffix}${payoutSuffix} (${feePercent(share)} of sale).`,
+        title: exchange.feeNote,
+      };
+    }
+    const reportedBps = exchange.reportedFeeBps?.[asset];
+    if (reportedBps !== undefined) {
+      const share = reportedBps / 10_000;
+      const estInr = Math.round(grossInr * share * 100) / 100;
+      return {
+        bps: reportedBps,
+        level: reportedBps <= 100 ? "low" : reportedBps <= 300 ? "moderate" : "high",
+        chipLabel: `${inr(estInr)} fee (${feePercent(share)})`,
+        detail: `${exchange.feeLabel} (${feePercent(share)} estimated before INR withdrawal fee).`,
+        title: exchange.feeNote,
+      };
+    }
+  }
+
+  const effectiveRate = exchange.feeRate !== null
+    ? (exchange.gstIncluded ? exchange.feeRate : exchange.feeRate * (1 + GST_RATE))
+    : exchange.reportedFeeBps?.[asset] !== undefined
+      ? exchange.reportedFeeBps[asset]! / 10_000
+      : null;
+  if (effectiveRate === null) return null;
+
+  const bps = Math.round(effectiveRate * 10_000);
+  const tokenFee = Math.round(amount * effectiveRate * 100) / 100;
+  const tokenText = `${tokenFee.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${asset}`;
+  const wFee = exchange.withdrawalFee ?? 0;
+  const chipLabel = amount > 0
+    ? (wFee > 0 ? `${tokenText} + ₹${wFee} fee (${feePercent(effectiveRate)})` : `${tokenText} fee (${feePercent(effectiveRate)})`)
+    : exchangePublishedFeeSummary(exchange, asset);
+  const gstSuffix = exchange.feeRate !== null && !exchange.gstIncluded ? " + 18% GST" : "";
+  const payoutSuffix = wFee > 0 ? ` + ₹${wFee} payout` : "";
+  return {
+    bps,
+    level: bps <= 100 ? "low" : bps <= 300 ? "moderate" : "high",
+    chipLabel,
+    detail: `${exchange.feeLabel}${gstSuffix}${payoutSuffix} (${feePercent(effectiveRate)}).`,
+    title: exchange.feeNote,
+  };
 }
 
 const PROFILE_OPTIONS = [
@@ -337,7 +427,11 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   }, [destination, network, supportsLiveDex, issued, asset, amount]);
   const query = new URLSearchParams({ mode: "stablecoin", profile, asset, network, dest: destination, amount: String(amount || 1000) });
   const signInHref = `/login?intent=start&next=${encodeURIComponent(`/app/prices?${query}`)}`;
-  const exchanges = rankedExchanges;
+  const exchanges = rankedExchanges.filter((quote) => {
+    if (exchangeBySlug(quote.slug)?.noLivePrice) return false;
+    if (!pending && !showLocked && "status" in quote && quote.status === "unavailable") return false;
+    return true;
+  });
   const toRouteEntry = (route: RouteCard) => ({ id: route.id, slug: route.slug, name: route.provider, hint: route.title, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue: undefined as CashOutVenueQuote | undefined, route, dex: false });
   const toExchangeEntry = (quote: LockedExchange | ExchangeQuote) => ({ id: quote.slug, slug: quote.slug, name: quote.name, hint: `${asset} on ${NETWORKS[network].label} → INR`, quote, venue: undefined as CashOutVenueQuote | undefined, route: undefined as RouteCard | undefined, dex: false });
   const exportRoutes = destination === "INR" && profile === "freelancer" ? routes.filter((route) => route.exportCompliant) : [];
@@ -601,13 +695,17 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               }
               const charges = breakdown ? breakdown.tradingFee + breakdown.gst + breakdown.withdrawalFee : undefined;
               const fee = breakdown && charges !== undefined ? feeLevel(charges, "INR", "INR", breakdown.gross) : null;
-              const exchangeBps = !fee && exchange ? exchangeKnownFeeBps(exchange, asset) : null;
-              const exchangeLevel = exchangeBps === null ? null : exchangeBps <= 100 ? "low" : exchangeBps <= 300 ? "moderate" : "high";
+              const exchangeFee = exchange ? resolveExchangeFeeDisplay(exchange, asset, amount, full) : null;
               const venueBps = entry.venue && cashCurrency ? Math.round(entry.venue.takerRate * 10_000) : null;
               const venueLevel = venueBps === null ? null : venueBps <= 100 ? "low" : venueBps <= 300 ? "moderate" : "high";
-              const routeBps = entry.route?.feeBps ?? null;
+              const dashxEffectiveBps = entry.route?.id === "dashx-stablecoins" && amount > 0
+                ? routeRefs.data?.dashx && routeRefs.data.dashx.stableUsdBid > 0
+                  ? Math.round(((routeRefs.data.dashx.settlementFeeUsd + routeRefs.data.dashx.firaFeeUsd) / (amount * routeRefs.data.dashx.stableUsdBid)) * 10_000)
+                  : Math.round(((amount * 0.0035 + 3) / amount) * 10_000)
+                : null;
+              const routeBps = dashxEffectiveBps ?? entry.route?.feeBps ?? null;
               const routeLevel: FeeLevelName | null = routeBps === null ? null : routeBps <= 100 ? "low" : routeBps <= 300 ? "moderate" : "high";
-              const routeChip = entry.route ? resolveRouteFeeChip(entry.route, amount, routeLive, routeLevel) : null;
+              const routeChip = entry.route ? resolveRouteFeeChip(entry.route, asset, amount, routeLive, routeLevel) : null;
               const supportedNets = supportedNetworksForEntry(entry, asset, amount);
               const visibleNets = supportedNets.slice(0, 5);
               const extraNetCount = Math.max(0, supportedNets.length - visibleNets.length);
@@ -631,7 +729,8 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                   )
                 : null;
               const source = full ? (full.live?.depth === "book" ? "Live order book" : "Market reference")
-                : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : routeLive?.source ? routeLive.source : entry.route ? "Provider published price" : "Quote unavailable";
+                : entry.quote ? (showLocked ? "Sign in for live book" : "Checking live book")
+                : entry.venue ? "Venue fee schedule" : entry.dex ? (dexQuote ? `Live ${dexQuote.dex} quote` : "DEX link") : routeLive?.source ? routeLive.source : entry.route ? "Provider published price" : "Fee schedule";
               const supportNote = entry.quote
                 ? (entry.quote.support.status === "yes" ? "Network supported" : entry.quote.support.status === "no" ? "Network not supported" : "Check network support")
                 : entry.venue && !entry.venue.quote && entry.venue.reason
@@ -683,17 +782,11 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                 <span className={comparisonStyles.cardBody}>
                   <span className={comparisonStyles.cardTerms}>
                     <span className={comparisonStyles.cardTermLine}>
-                      {fee && charges !== undefined ? (
+                      {exchangeFee ? (
                         <BpsBadge
-                          bps={fee.bps}
-                          level={fee.level}
-                          detail={`${fee.label}: ${feePercent(fee.share)} of the sale (${inr(charges)} fees excl. TDS).`}
-                        />
-                      ) : exchangeBps !== null && exchangeLevel && exchange ? (
-                        <BpsBadge
-                          bps={exchangeBps}
-                          level={exchangeLevel}
-                          detail={`${exchange.feeLabel} (${(exchangeBps / 100).toFixed(2)}% of trade).`}
+                          bps={exchangeFee.bps}
+                          level={exchangeFee.level}
+                          detail={exchangeFee.detail}
                         />
                       ) : venueBps !== null && venueLevel ? (
                         <BpsBadge
@@ -705,9 +798,11 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                         <BpsBadge
                           bps={routeBps}
                           level={routeLevel}
-                          detail={entry.route.feeDetail
-                            ? `${(routeBps / 100).toFixed(2)}% published fee (${entry.route.feeDetail}).`
-                            : `${(routeBps / 100).toFixed(2)}% published fee.`}
+                          detail={entry.route.id === "dashx-stablecoins"
+                            ? `0.35% flat fee + $3 eFIRA (${(routeBps / 100).toFixed(2)}% total at this amount).`
+                            : entry.route.feeDetail
+                              ? `${(routeBps / 100).toFixed(2)}% published fee (${entry.route.feeDetail}).`
+                              : `${(routeBps / 100).toFixed(2)}% published fee.`}
                         />
                       ) : (
                         <strong>{routeChip?.label ?? feeSummary ?? "Partner-quoted fee"}</strong>
@@ -753,11 +848,9 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
                       </>
                     ) : null}
                   </span>
-                  {fee && charges !== undefined && charges > 0
-                    ? <span className={comparisonStyles.feeChip} data-fee={fee.level} title={feeSummary}>{inr(charges)} fee ({feePercent(fee.share)})</span>
-                    : exchangeBps !== null && exchangeLevel && feeSummary
-                      ? <span className={comparisonStyles.feeChip} data-fee={exchangeLevel} title={exchange?.feeNote}>{feeSummary}</span>
-                      : venueBps !== null && venueLevel && entry.venue
+                  {exchangeFee
+                    ? <span className={comparisonStyles.feeChip} data-fee={exchangeFee.level} title={exchangeFee.title}>{exchangeFee.chipLabel}</span>
+                    : venueBps !== null && venueLevel && entry.venue
                         ? entry.venue.quote && activeSide === "sell" && cashCurrency
                           ? <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>
                               {fiat(entry.venue.quote.tradingFee + entry.venue.quote.withdrawalFee, cashCurrency)} fee ({feePercent(amount > 0 ? (entry.venue.quote.tradingFee + entry.venue.quote.withdrawalFee) / amount : entry.venue.takerRate)})
