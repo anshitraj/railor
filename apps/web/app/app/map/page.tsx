@@ -5,9 +5,7 @@ import { getSession } from "../../../lib/auth";
 import { GlobalRouteMap } from "../../../components/app/global-route-map";
 
 export const metadata = { title: "Global route map" };
-// The graph is derived from the whole capability set, which is a heavy read.
-// It changes only when a capability or fee changes, so a short revalidate
-// window is honest here in a way `force-dynamic` would just be slow.
+// Derived from capability graph + verified published schedules + corridor catalog.
 export const revalidate = 300;
 
 export default async function MapPage({
@@ -27,13 +25,19 @@ export default async function MapPage({
   ]);
 
   const touched = new Set([...map.entityCountries, ...map.destinationCountries]);
+  const refNames = new Map(reference.countries.map((c) => [c.code, c.name]));
+  const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+  const countries = [...touched]
+    .sort()
+    .map((code) => ({
+      code,
+      name: refNames.get(code) ?? regionNames.of(code) ?? code,
+    }));
 
   return (
     <GlobalRouteMap
       routes={map.routes}
-      countries={reference.countries
-        .filter((c) => touched.has(c.code))
-        .map((c) => ({ code: c.code, name: c.name }))}
+      countries={countries}
       preset={preset}
       presets={RankingPreset.options.map((value) => ({
         value,

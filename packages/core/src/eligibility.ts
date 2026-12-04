@@ -88,6 +88,8 @@ export interface ProviderInput {
   /** Rolled up from provider tables so the engine stays synchronous. */
   feeSummary?: string;
   feeCostBps?: number;
+  /** Destination-currency-scoped transfer/payout/collection fees (excludes wallet/treasury rows). */
+  feeCostsByCurrency?: Record<string, { feeBps: number; summary: string }>;
   limitSummary?: string;
   limitMin?: number;
   limitMax?: number;

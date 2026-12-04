@@ -412,6 +412,19 @@ async function loadProviderInputsFresh(): Promise<ProviderInput[]> {
       .map((f) => (f.percentBps ?? 0) + (f.fxSpreadBps ?? 0))
       .filter((n) => n > 0);
 
+    const TRANSFER_FEE_PRODUCTS = new Set(["payout", "collection", "off_ramp", "on_ramp"]);
+    const feeCostsByCurrency: Record<string, { feeBps: number; summary: string }> = {};
+    for (const f of providerFees) {
+      if (!f.destinationCurrency || !TRANSFER_FEE_PRODUCTS.has(f.product)) continue;
+      const total = (f.percentBps ?? 0) + (f.fxSpreadBps ?? 0);
+      if (total <= 0) continue;
+      const cur = f.destinationCurrency.toUpperCase();
+      const prev = feeCostsByCurrency[cur];
+      if (!prev || total < prev.feeBps) {
+        feeCostsByCurrency[cur] = { feeBps: total, summary: f.summary };
+      }
+    }
+
     return {
       id: p.id,
       slug: p.slug,
@@ -437,6 +450,7 @@ async function loadProviderInputsFresh(): Promise<ProviderInput[]> {
       lastVerifiedAt: p.lastVerifiedAt,
       feeSummary: providerFees[0]?.summary,
       feeCostBps: costs.length ? Math.min(...costs) : undefined,
+      ...(Object.keys(feeCostsByCurrency).length ? { feeCostsByCurrency } : {}),
       limitSummary: providerLimits[0]?.summary,
       limitMin: num(providerLimits[0]?.minAmount),
       limitMax: num(providerLimits[0]?.maxAmount),
