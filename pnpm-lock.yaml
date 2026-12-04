@@ -103,6 +103,9 @@ importers:
       '@railor/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@remotion/player':
+        specifier: ^4.0.548
+        version: 4.0.548(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@sentry/nextjs':
         specifier: ^11.20.0
         version: 11.20.0(next@15.5.29(@opentelemetry/api@1.10.0)(@types/node@24.13.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vite@5.4.21(@types/node@24.13.3)(lightningcss@1.32.0))
@@ -151,6 +154,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.2.8(react@19.2.8)
+      remotion:
+        specifier: ^4.0.548
+        version: 4.0.548(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       server-only:
         specifier: ^0.0.1
         version: 0.0.1
@@ -1397,6 +1403,12 @@ packages:
   '@protobufjs/utf8@1.1.2':
     resolution: {integrity: sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==}
 
+  '@remotion/player@4.0.548':
+    resolution: {integrity: sha512-lfPS2591pULySIyxZQA8S2PVdzglFCHJjj0j03ko2IwjZ1U6pEp9R8LD78fn2MGhEF5ncLSnuDtUfYC5n7Uggg==}
+    peerDependencies:
+      react: '>=16.8.0'
+      react-dom: '>=16.8.0'
+
   '@rollup/plugin-commonjs@28.0.1':
     resolution: {integrity: sha512-+tNWdlWKbpB3WgBN7ijjYkq9X5uhjmcvyjEght4NmH5fAU++zfQzAJ6wumLS+dNcvwEZhKx2Z+skY8m7v0wGSA==}
     engines: {node: '>=16.0.0 || 14 >= 14.17'}
@@ -2440,6 +2452,12 @@ packages:
     resolution: {integrity: sha512-PWaYA1L/q9u2u7xYQi+Y3L3Yfnie7XyLeaJICV1MGD6LprsBxcAqGjYyr0eY3p+QdsA+x/Irkt4Qif8D63+Sbw==}
     engines: {node: '>=0.10.0'}
 
+  remotion@4.0.548:
+    resolution: {integrity: sha512-m2nLnpo8cr/L74og353dJfGwhKW/eopo3b36fJFQ3GEJztnMFxa3CwOP++zJxx8KsfEnp0HOb7Jivxwx66iC0g==}
+    peerDependencies:
+      react: '>=16.8.0'
+      react-dom: '>=16.8.0'
+
   resolve-pkg-maps@1.0.0:
     resolution: {integrity: sha512-seS2Tj26TBVOC2NIc2rOe2y2ZO7efxITtLZcGSOnHHNOQ7CkiUBfw0Iw2ck6xkIhPwLhKNLS8BO+hEpngQlqzw==}
 
@@ -3311,6 +3329,12 @@ snapshots:
   '@protobufjs/pool@1.1.0': {}
 
   '@protobufjs/utf8@1.1.2': {}
+
+  '@remotion/player@4.0.548(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+    dependencies:
+      react: 19.2.8
+      react-dom: 19.2.8(react@19.2.8)
+      remotion: 4.0.548(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
 
   '@rollup/plugin-commonjs@28.0.1(rollup@4.62.4)':
     dependencies:
@@ -4289,6 +4313,11 @@ snapshots:
       scheduler: 0.27.0
 
   react@19.2.8: {}
+
+  remotion@4.0.548(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
+    dependencies:
+      react: 19.2.8
+      react-dom: 19.2.8(react@19.2.8)
 
   resolve-pkg-maps@1.0.0: {}
 

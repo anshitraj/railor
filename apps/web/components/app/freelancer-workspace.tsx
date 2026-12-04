@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useModalFocus } from "@railor/ui";
-import { ArrowRight, Building2, Check, ChevronRight, Clock3, Copy, Download, FileText, Loader2, PenLine, Plus, Sparkles, Users, X } from "lucide-react";
+import { ArrowRight, Building2, Check, ChevronRight, Clock3, Copy, Download, FileText, Loader2, Plus, Users, X } from "lucide-react";
 import type { InvoiceDraft } from "@railor/core";
 import type { FreelancerInvoice, InvoiceRouting, InvoiceSettlementView } from "../../lib/freelancer";
 import { DocumentUpload } from "./invoice-document-upload";
@@ -124,41 +124,86 @@ export function FreelancerWorkspace({ initialInvoices, countries, currencies, co
   function newInvoice() { setSelected(null); setRouting(null); setProvider(""); setError(""); setDraft(fresh()); setView(null); setUploadKey((value) => value + 1); requestAnimationFrame(() => form.current?.scrollIntoView({ block: "start" })); }
   return <div className={styles.workspace}>
     <header className={styles.header}>
-      <div className={styles.intro}><h1>Check your invoice route</h1><p>Add an invoice, see the cheapest way to receive it, and track what reaches your bank.</p><button type="button" disabled={working || !canWrite} className={styles.newInvoice} onClick={newInvoice}><Plus size={15} />New invoice</button></div>
-      {invoices.length ? <div className={styles.stats} aria-label="Invoice overview">
-        <div><span className={styles.statIcon}><FileText size={18} /></span><p><strong>{invoices.length}</strong><span>Saved invoices</span><small>In this workspace</small></p></div>
-        <div><span className={styles.statIcon}><Users size={18} /></span><p><strong>{clientCount}</strong><span>Invoice clients</span><small>{clientCountries} {clientCountries === 1 ? "country" : "countries"}</small></p></div>
-        <div><span className={styles.statIcon}><Clock3 size={18} /></span><p><strong className={styles.checkTime}>{checkedAt ?? "Not checked yet"}</strong><span>Last comparison</span><small>{routing ? "Prices checked for this invoice" : "Save an invoice to begin"}</small></p></div>
-      </div> : null}
+      <div className={styles.intro}>
+        <h1>Check your invoice route</h1>
+        <p>Add an invoice to compare receiving fees, FX rates and payout speed.</p>
+      </div>
+      <div className={styles.headerActions}>
+        {!invoice ? (
+          <button type="button" disabled={locked} className={secondaryClass} onClick={() => setManualOpen(true)}>
+            {draft.invoiceNumber || draft.amount ? "Review details" : "Enter manually"}
+          </button>
+        ) : null}
+        <button type="button" disabled={working || !canWrite} className={styles.newInvoice} onClick={newInvoice}>
+          <Plus size={14} />New invoice
+        </button>
+      </div>
     </header>
+    {invoices.length ? <div className={styles.stats} aria-label="Invoice overview">
+      <div><span className={styles.statIcon}><FileText size={16} /></span><p><strong>{invoices.length}</strong><span>Saved invoices</span></p></div>
+      <div><span className={styles.statIcon}><Users size={16} /></span><p><strong>{clientCount}</strong><span>Invoice clients · {clientCountries} {clientCountries === 1 ? "country" : "countries"}</span></p></div>
+      <div><span className={styles.statIcon}><Clock3 size={16} /></span><p><strong className={styles.checkTime}>{checkedAt ?? "Not checked yet"}</strong><span>{routing ? "Latest route check" : "Save an invoice to begin"}</span></p></div>
+    </div> : null}
     <ol className={styles.steps} aria-label="Invoice workflow">{[
-      { title: "Upload & review", detail: "Import a file or add the invoice details" },
-      { title: "Compare receiving routes", detail: "Review fees, eligibility and delivery" },
-      { title: "Record & reconcile", detail: "Match your receipt to the invoice" },
-    ].map((item, index) => <li key={item.title} aria-current={step === index ? "step" : undefined} data-complete={step > index}><span className={styles.stepNumber}>{step > index ? <Check size={14} /> : index + 1}</span><div><strong>{item.title}</strong><p>{item.detail}</p></div>{index < 2 && <ChevronRight size={15} className={styles.stepChevron} />}</li>)}</ol>
+      { num: "01", title: "Upload & review", detail: "Drop file or enter details" },
+      { num: "02", title: "Compare routes", detail: "Fees, eligibility & speed" },
+      { num: "03", title: "Record & reconcile", detail: "Match bank receipt" },
+    ].map((item, index) => (
+      <li key={item.title} aria-current={step === index ? "step" : undefined} data-complete={step > index}>
+        <span className={styles.stepNumber}>{step > index ? <Check size={12} /> : item.num}</span>
+        <div><strong>{item.title}</strong><p>{item.detail}</p></div>
+      </li>
+    ))}</ol>
     {!canWrite && <p role="status" className="text-[13px]">You have view-only access. A workspace member can upload invoices and record receipts.</p>}
     {error && !manualOpen && <div role="alert" className="rounded-xl border border-[var(--color-bad)]/30 bg-[var(--color-bad-bg)] p-4 text-[13px]">{error}</div>}
-    <div className={styles.layout} data-solo={!invoice && !routing && !busy ? "true" : undefined}>
+    <div className={styles.layout} data-workbench={!invoice && !routing ? "upload" : undefined}>
       <section className={panelClass} aria-label={invoice ? "Selected invoice" : "Review invoice"}>
-        {invoice ? <><div className="mb-4 flex items-center gap-2"><FileText size={18} /><h2 className="text-[17px] font-bold">{invoice.invoiceNumber}</h2></div><p className="text-[13px] text-[var(--color-muted)]">{invoice.clientName} · {invoice.clientCountry} → {invoice.accountCountry}</p><div className="my-5"><span className="text-[12.5px] text-[var(--color-muted)] font-semibold">Still to collect</span><p className="mt-1 text-[32px] font-bold tracking-tight">{Number(invoice.outstanding).toLocaleString(undefined, { maximumFractionDigits: 3 })} <span className="text-[17px]">{invoice.currency}</span></p><p className="mt-2 text-[12px] text-[var(--color-muted)]">{statusLabel(invoice.status)}{invoice.dueDate ? ` · Due ${invoice.dueDate}` : ""}</p></div><dl className="space-y-2 border-t border-[var(--color-line)] pt-4 text-[12px]"><div className="flex justify-between"><dt>Invoice total</dt><dd>{displayMoney(invoice.amount, invoice.currency)}</dd></div><div className="flex justify-between"><dt>Allocated receipts</dt><dd>{invoice.covered} {invoice.currency}</dd></div><div className="flex justify-between"><dt>Bank settlement</dt><dd>{invoice.settlementCurrency}</dd></div></dl><div className="mt-5"><PayMethodSelect value={payMethod} label="Client pays by" onChange={(method) => { setPayMethod(method); if (!locked && invoice.status !== "recorded_paid") { setBusy(true); setError(""); compare(invoice.id, method).catch((e) => setError((e as Error).message)).finally(() => setBusy(false)); } }} /></div><div className="mt-3 flex flex-wrap gap-2"><button onClick={reroute} disabled={locked || invoice.status === "recorded_paid"} className={buttonClass}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Compare routes</button><a className={secondaryClass} href={`/api/freelancer?id=${invoice.id}&format=csv`}><Download size={13} /> Export CSV</a></div><p className="mt-4 text-[12.5px] leading-relaxed text-[var(--color-muted)]">Invoice details are saved after your review. Payment status reflects receipts you record; live provider tracking requires an authorized receiving integration.</p></> : <div ref={form}>
-          <div id="invoice" className={styles.panelHeading}><div><h2>Invoice details</h2><p>Upload your invoice, or add the key details by hand.</p></div><span className={styles.sectionIcon}><FileText size={18} /></span></div>
+        {invoice ? <><div className="mb-4 flex items-center gap-2"><FileText size={18} /><h2 className="text-[17px] font-bold">{invoice.invoiceNumber}</h2></div><p className="text-[13px] text-[var(--color-muted)]">{invoice.clientName} · {invoice.clientCountry} → {invoice.accountCountry}</p><div className="my-5"><span className="text-[12.5px] text-[var(--color-muted)] font-semibold">Still to collect</span><p className="mt-1 text-[32px] font-bold tracking-tight">{Number(invoice.outstanding).toLocaleString(undefined, { maximumFractionDigits: 3 })} <span className="text-[17px]">{invoice.currency}</span></p><p className="mt-2 text-[12px] text-[var(--color-muted)]">{statusLabel(invoice.status)}{invoice.dueDate ? ` · Due ${invoice.dueDate}` : ""}</p></div><dl className="space-y-2 border-t border-[var(--color-line)] pt-4 text-[12px]"><div className="flex justify-between"><dt>Invoice total</dt><dd>{displayMoney(invoice.amount, invoice.currency)}</dd></div><div className="flex justify-between"><dt>Allocated receipts</dt><dd>{invoice.covered} {invoice.currency}</dd></div><div className="flex justify-between"><dt>Bank settlement</dt><dd>{invoice.settlementCurrency}</dd></div></dl><div className="mt-5"><PayMethodSelect value={payMethod} label="Client pays by" onChange={(method) => { setPayMethod(method); if (!locked && invoice.status !== "recorded_paid") { setBusy(true); setError(""); compare(invoice.id, method).catch((e) => setError((e as Error).message)).finally(() => setBusy(false)); } }} /></div><div className="mt-3 flex flex-wrap gap-2"><button onClick={reroute} disabled={locked || invoice.status === "recorded_paid"} className={buttonClass}>{busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />} Compare routes</button><a className={secondaryClass} href={`/api/freelancer?id=${invoice.id}&format=csv`}><Download size={13} /> Export CSV</a></div><p className="mt-4 text-[12.5px] leading-relaxed text-[var(--color-muted)]">Invoice details are saved after your review. Payment status reflects receipts you record; live provider tracking requires an authorized receiving integration.</p></> : <div ref={form}>
+          <div id="invoice" className={styles.panelHeading}><div><h2>Upload invoice</h2><p>Drop a PDF or image to prefill the fields, or enter them manually.</p></div></div>
           {carried ? <p role="status" className={styles.carried}><span>From your price check: <strong>{[carried.amount ? Number(carried.amount).toLocaleString("en-US", { maximumFractionDigits: 2 }) : null, carried.currency].filter(Boolean).join(" ") || "your setup"}</strong>{carried.paymentMethod ? <> · client pays by {PAY_METHODS.find((option) => option.value === carried.paymentMethod)?.label.toLowerCase()}</> : null}. Upload the invoice to fill in the rest, or add the details by hand.</span><button type="button" aria-label="Dismiss" onClick={() => setCarried(null)}><X size={14} /></button></p> : null}
           <DocumentUpload key={uploadKey} kind="invoice" aiEnabled={aiEnabled} disabled={locked} sharedDemo={sharedDemo} onBusyChange={setExtracting} onProposal={(value) => { setDraft((d) => ({ ...d, invoiceNumber: String(value.invoiceNumber ?? ""), clientName: String(value.clientName ?? ""), clientCountry: String(value.clientCountry ?? ""), currency: String(value.currency ?? ""), amount: String(value.amount ?? ""), dueDate: typeof value.dueDate === "string" ? value.dueDate : null })); setManualOpen(true); }} />
-          <button type="button" disabled={locked} className={styles.manualButton} aria-haspopup="dialog" onClick={() => setManualOpen(true)}>
-            <span className={styles.manualIcon}><PenLine size={16} aria-hidden /></span>
-            <span className={styles.manualText}><strong>{draft.invoiceNumber || draft.amount ? "Review your details" : "Add manual details"}</strong><small>{draft.invoiceNumber || draft.amount ? "Check the invoice before you save it" : "No file? Type the invoice in yourself"}</small></span>
-            <ChevronRight size={16} aria-hidden />
-          </button>
+          <div className={styles.manualRow}>
+            <span>No file ready?</span>
+            <button type="button" disabled={locked} className={styles.manualLink} aria-haspopup="dialog" onClick={() => setManualOpen(true)}>
+              {draft.invoiceNumber || draft.amount ? "Review invoice details" : "Enter details manually"} <ArrowRight size={13} aria-hidden />
+            </button>
+          </div>
           <ManualDetailsDialog open={manualOpen} onClose={() => setManualOpen(false)} onSubmit={save} locked={locked} busy={busy} error={error} draft={draft} field={field} countries={countries} currencies={currencies} receivingCountry={receivingCountry} />
         </div>}
       </section>
       <div className="space-y-5">
-        {invoice?.status !== "recorded_paid" && <FreelancerReceivingRoutes routing={routing} invoice={invoice} draft={draft} busy={busy} locked={locked} provider={provider} onSelect={selectRoute} />}
+        {!invoice && !routing ? (
+          <aside className={styles.specCard} aria-label="How route check works">
+            <div className={styles.specHeader}>
+              <h2>How route check works</h2>
+              <span className={styles.specTag}>LIVE RAILS</span>
+            </div>
+            <dl className={styles.specList}>
+              <div>
+                <dt>Formats</dt>
+                <dd>PDF, PNG, JPEG (up to 4 MB)</dd>
+              </div>
+              <div>
+                <dt>Checks</dt>
+                <dd>Invoice #, client, amount &amp; corridor</dd>
+              </div>
+              <div>
+                <dt>Privacy</dt>
+                <dd>Parsed in memory, never stored</dd>
+              </div>
+              <div>
+                <dt>Rails</dt>
+                <dd>Wise, Skydo, Xflow, Airwallex &amp; banks</dd>
+              </div>
+            </dl>
+          </aside>
+        ) : null}
+        {invoice && invoice.status !== "recorded_paid" && <FreelancerReceivingRoutes routing={routing} invoice={invoice} draft={draft} busy={busy} locked={locked} provider={provider} onSelect={selectRoute} />}
         {invoice && invoice.status !== "recorded_paid" && <section className={panelClass}><div className="flex items-center justify-between gap-3"><h2 className="text-[17px] font-bold">Payment request</h2><button type="button" className={secondaryClass} onClick={copy}><Copy size={13} />{copied ? "Copied" : "Copy request"}</button></div><p className="my-3 text-[12px] text-[var(--color-muted)]">Confirm your provider account first, then share its verified receiving details with your client.</p><pre className="whitespace-pre-wrap rounded-xl bg-[var(--color-surface)] p-4 font-sans text-[12px] leading-relaxed">{requestText}</pre></section>}
         {invoice && <InvoiceSettlement invoice={invoice} view={view} routing={routing} busy={busy} locked={locked} aiEnabled={aiEnabled} sharedDemo={sharedDemo} onFindQuote={reroute} onView={setView} onRecorded={recorded} />}
       </div>
     </div>
-    <section className={panelClass} aria-label="Saved invoices"><div className="mb-4 flex items-center justify-between"><h2 className="text-[17px] font-bold">Your invoices</h2><span className="text-[12.5px] text-[var(--color-muted)]">Latest 100 · workspace private</span></div>{!invoices.length ? <p className="py-6 text-center text-[13px] text-[var(--color-muted)]">Your first invoice starts here. Add a file or enter the details above; saved invoices and their payment status will appear in this list.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-[12px]"><thead className="border-b border-[var(--color-line)] text-[var(--color-muted)]"><tr>{["Invoice / client", "Total", "Outstanding", "Due", "Status", ""].map((title) => <th key={title} className="px-2 py-3 font-medium">{title}</th>)}</tr></thead><tbody>{invoices.map((row) => <tr key={row.id} className="border-b border-[var(--color-line)] last:border-0"><td className="px-2 py-4"><strong>{row.invoiceNumber}</strong><p className="mt-1 text-[var(--color-muted)]">{row.clientName}</p></td><td className="px-2 py-4 tabular-nums">{displayMoney(row.amount, row.currency)}</td><td className="px-2 py-4 tabular-nums">{displayMoney(row.outstanding, row.currency)}</td><td className="px-2 py-4">{row.dueDate ?? "—"}</td><td className="px-2 py-4">{statusLabel(row.status)}</td><td className="px-2 py-4"><button disabled={working} className={secondaryClass} onClick={() => { setSelected(row.id); setRouting(null); setProvider(""); setError(""); }}>Open <ArrowRight size={12} /></button></td></tr>)}</tbody></table></div>}</section>
+    <section className={panelClass} aria-label="Saved invoices"><div className="mb-4 flex items-center justify-between"><h2 className="text-[16px] font-bold">Your invoices</h2><span className={styles.ledgerMeta}>Latest 100 · workspace private</span></div>{!invoices.length ? <p className={styles.ledgerEmpty}>No invoices saved yet. Upload a document above or enter details manually to see live payout comparisons.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-[12.5px]"><thead className="border-b border-[var(--color-line)] text-[var(--color-muted)]"><tr>{["Invoice / client", "Total", "Outstanding", "Due", "Status", ""].map((title) => <th key={title} className={styles.ledgerHead}>{title}</th>)}</tr></thead><tbody>{invoices.map((row) => <tr key={row.id} className="border-b border-[var(--color-line)] last:border-0"><td className="px-2 py-3.5"><strong>{row.invoiceNumber}</strong><p className="mt-0.5 text-[var(--color-muted)]">{row.clientName}</p></td><td className="px-2 py-3.5 tabular-nums">{displayMoney(row.amount, row.currency)}</td><td className="px-2 py-3.5 tabular-nums">{displayMoney(row.outstanding, row.currency)}</td><td className="px-2 py-3.5 tabular-nums">{row.dueDate ?? "—"}</td><td className="px-2 py-3.5">{statusLabel(row.status)}</td><td className="px-2 py-3.5 text-right"><button disabled={working} className={secondaryClass} onClick={() => { setSelected(row.id); setRouting(null); setProvider(""); setError(""); }}>Open <ArrowRight size={12} /></button></td></tr>)}</tbody></table></div>}</section>
   </div>;
 }
 
