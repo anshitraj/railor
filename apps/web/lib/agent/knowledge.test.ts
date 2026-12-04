@@ -11,7 +11,13 @@ vi.mock("@railor/database", async (importOriginal) => {
   };
 });
 
-import { buildProviderProfile, computeFxAnalytics, queryRegulatoryAlerts, searchRailorGuides } from "./knowledge";
+import {
+  buildProviderProfile,
+  calculateIndiaRemittanceTaxes,
+  computeFxAnalytics,
+  queryRegulatoryAlerts,
+  searchRailorGuides,
+} from "./knowledge";
 
 describe("Metabolic internal Railor knowledge engine", () => {
   it("retrieves FY 2026-27 India LRS/TCS, NRE/NRO, and SWIFT OUR/SHA/BEN guides accurately", () => {
@@ -70,5 +76,26 @@ describe("Metabolic internal Railor knowledge engine", () => {
     expect(stats?.percentile_in_range).toBe(100);
     expect(stats?.timing_signal).toContain("Near the top");
     expect(stats?.annualized_volatility_pct).toBeGreaterThan(0);
+  });
+
+  it("computes exact FY 2026-27 India LRS TCS, multi-PAN split, and CGST Rule 32(2)(b) forex GST", () => {
+    const edu18L = calculateIndiaRemittanceTaxes({
+      amountInr: 1_800_000,
+      purpose: "education_self_funded",
+      numPans: 2,
+    });
+    expect(edu18L.single_pan_tcs.tcs_amount_inr).toBe(16_000);
+    expect(edu18L.split_across_pans?.amount_per_pan_inr).toBe(900_000);
+    expect(edu18L.split_across_pans?.total_tcs_inr).toBe(0);
+    expect(edu18L.split_across_pans?.tcs_cashflow_saved_inr).toBe(16_000);
+
+    const wire8L = calculateIndiaRemittanceTaxes({
+      amountInr: 800_000,
+      purpose: "gift_or_other_lrs",
+      bankFeeInr: 1_000,
+    });
+    expect(wire8L.single_pan_tcs.tcs_amount_inr).toBe(0);
+    expect(wire8L.forex_conversion_gst.gst_amount_inr).toBe(810);
+    expect(wire8L.bank_fee_with_gst?.total_fee_incl_gst_inr).toBe(1_180);
   });
 });

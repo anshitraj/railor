@@ -447,3 +447,154 @@ export function computeFxAnalytics(history: RateHistory): FxAnalytics | null {
     largest_daily_move: largestMove,
   };
 }
+
+export type IndiaRemittancePurpose =
+  | "education_loan_80e"
+  | "education_self_funded"
+  | "medical"
+  | "gift_or_other_lrs"
+  | "tour_package"
+  | "vda_crypto";
+
+/**
+ * Deterministic FY 2026-27 India outbound remittance tax calculator:
+ *   1. Section 206C(1G) LRS TCS (Finance Act / Union Budget 2026 rates effective April 1, 2026):
+ *      - ₹10,00,000 cumulative zero-TCS threshold per PAN per financial year
+ *      - Section 80E education loan: 0% (Nil) TCS
+ *      - Self-funded overseas education / medical: 2% above ₹10,00,000
+ *      - Overseas tour package: 2% (flat, no threshold under Budget 2026 rationalization)
+ *      - Gifts / investments / maintenance / other LRS: 20% above ₹10,00,000
+ *   2. CGST Rule 32(2)(b) statutory GST on currency conversion slabs:
+ *      - Up to ₹1,00,000: 1% of gross amount (min ₹250) × 18% GST = ₹45 to ₹180
+ *      - ₹1,00,001 to ₹10,00,000: ₹180 + 0.09% of excess above ₹1,00,000
+ *      - Above ₹10,00,000: ₹990 + 0.018% of excess above ₹10,00,000 (capped at ₹10,800)
+ *   3. 18% GST on bank wire commission (optional `bankFeeInr`)
+ *   4. Section 194S 1% TDS on VDA / crypto liquidation (when `purpose === "vda_crypto"`)
+ */
+export function calculateIndiaRemittanceTaxes(opts: {
+  amountInr: number;
+  purpose: IndiaRemittancePurpose;
+  priorLrsUsedInr?: number;
+  numPans?: number;
+  bankFeeInr?: number;
+}) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const amount = Math.max(0, opts.amountInr);
+  const prior = Math.max(0, opts.priorLrsUsedInr ?? 0);
+  const pans = Math.max(1, Math.min(4, Math.floor(opts.numPans ?? 1)));
+  const threshold = 1_000_000; // ₹10 lakh per PAN per FY (FY 2026-27)
+
+  const calcForexGst = (grossInr: number) => {
+    if (grossInr <= 0) return { slab: "none", gstInr: 0 };
+    if (grossInr <= 100_000) {
+      const taxable = Math.max(250, grossInr * 0.01);
+      return { slab: "Up to ₹1,00,000 (1% taxable value, min ₹250 × 18% GST)", gstInr: r2(taxable * 0.18) };
+    }
+    if (grossInr <= 1_000_000) {
+      return {
+        slab: "₹1,00,001–₹10,00,000 (₹180 + 0.09% on excess above ₹1,00,000)",
+        gstInr: r2(180 + (grossInr - 100_000) * 0.0009),
+      };
+    }
+    const rawGst = 990 + (grossInr - 1_000_000) * 0.00018;
+    return {
+      slab: "Above ₹10,00,000 (₹990 + 0.018% on excess above ₹10,00,000, capped at ₹10,800)",
+      gstInr: r2(Math.min(10_800, rawGst)),
+    };
+  };
+
+  const tcsRate =
+    opts.purpose === "education_loan_80e"
+      ? 0
+      : opts.purpose === "education_self_funded" || opts.purpose === "medical" || opts.purpose === "tour_package"
+        ? 0.02
+        : opts.purpose === "gift_or_other_lrs"
+          ? 0.2
+          : 0;
+
+  const calcSinglePanTcs = (remitInr: number, alreadyUsedInr: number) => {
+    if (opts.purpose === "vda_crypto" || opts.purpose === "education_loan_80e") {
+      return { taxableExcessInr: 0, tcsRatePct: 0, tcsInr: 0 };
+    }
+    if (opts.purpose === "tour_package") {
+      return { taxableExcessInr: r2(remitInr), tcsRatePct: 2, tcsInr: r2(remitInr * 0.02) };
+    }
+    const remainingFree = Math.max(0, threshold - alreadyUsedInr);
+    const excess = Math.max(0, remitInr - remainingFree);
+    return { taxableExcessInr: r2(excess), tcsRatePct: r2(tcsRate * 100), tcsInr: r2(excess * tcsRate) };
+  };
+
+  const singlePan = calcSinglePanTcs(amount, prior);
+  const forexGstSingle = calcForexGst(amount);
+  const perPanAmount = r2(amount / pans);
+  const splitPerPan = pans > 1 ? calcSinglePanTcs(perPanAmount, 0) : null;
+  const splitForexGstTotal = pans > 1 ? r2(calcForexGst(perPanAmount).gstInr * pans) : null;
+
+  const bankFee = typeof opts.bankFeeInr === "number" && opts.bankFeeInr > 0 ? r2(opts.bankFeeInr) : null;
+  const bankFeeGst = bankFee !== null ? r2(bankFee * 0.18) : null;
+  const bankFeeTotal = bankFee !== null && bankFeeGst !== null ? r2(bankFee + bankFeeGst) : null;
+  const vdaTdsInr = opts.purpose === "vda_crypto" ? r2(amount * 0.01) : null;
+
+  return {
+    regime: "India FY 2026-27 (Section 206C(1G) LRS TCS & CGST Rule 32(2)(b) Forex GST)",
+    input: {
+      amount_inr: r2(amount),
+      purpose: opts.purpose,
+      prior_lrs_used_inr: r2(prior),
+      num_pans: pans,
+      ...(bankFee !== null ? { bank_fee_inr: bankFee } : {}),
+    },
+    single_pan_tcs: {
+      zero_tcs_threshold_inr: threshold,
+      taxable_excess_inr: singlePan.taxableExcessInr,
+      tcs_rate_pct: singlePan.tcsRatePct,
+      tcs_amount_inr: singlePan.tcsInr,
+      note:
+        singlePan.tcsInr > 0
+          ? "TCS is an advance tax credit visible in Form 26AS / AIS and adjustable/refundable via ITR (not a permanent expense)."
+          : "₹0 TCS applies under FY 2026-27 rules.",
+    },
+    ...(pans > 1 && splitPerPan
+      ? {
+          split_across_pans: {
+            pans,
+            amount_per_pan_inr: perPanAmount,
+            tcs_per_pan_inr: splitPerPan.tcsInr,
+            total_tcs_inr: r2(splitPerPan.tcsInr * pans),
+            tcs_cashflow_saved_inr: r2(singlePan.tcsInr - splitPerPan.tcsInr * pans),
+            total_forex_gst_across_splits_inr: splitForexGstTotal,
+            condition:
+              "Valid only if each remitter sends from their own bank account using their own PAN with independent source of funds and cumulative FY 2026-27 LRS under ₹10,00,000 per PAN.",
+          },
+        }
+      : {}),
+    forex_conversion_gst: {
+      rule: "CGST Rule 32(2)(b)",
+      slab: forexGstSingle.slab,
+      gst_amount_inr: forexGstSingle.gstInr,
+    },
+    ...(bankFee !== null
+      ? {
+          bank_fee_with_gst: {
+            base_fee_inr: bankFee,
+            gst_18_pct_inr: bankFeeGst,
+            total_fee_incl_gst_inr: bankFeeTotal,
+          },
+        }
+      : {}),
+    ...(vdaTdsInr !== null
+      ? {
+          vda_tds_section_194s: {
+            rate_pct: 1,
+            tds_amount_inr: vdaTdsInr,
+          },
+        }
+      : {}),
+    common_bank_fee_benchmarks_incl_18_pct_gst: {
+      inr_500_plus_gst: 590,
+      inr_750_plus_gst: 885,
+      inr_1000_plus_gst: 1180,
+      inr_1500_plus_gst: 1770,
+    },
+  };
+}

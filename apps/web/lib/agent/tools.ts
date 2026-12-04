@@ -7,7 +7,14 @@ import { loadRateHistory, HISTORY_RANGES, type HistoryDays } from "../rate-histo
 import { loadProviderHistory, PROVIDER_HISTORY_RANGES, type ProviderHistoryDays } from "../provider-history";
 import type { EvidenceKind, EvidenceLedger } from "./evidence";
 import type { FunctionDeclaration } from "./gemini";
-import { buildProviderProfile, computeFxAnalytics, queryRegulatoryAlerts, searchRailorGuides } from "./knowledge";
+import {
+  buildProviderProfile,
+  calculateIndiaRemittanceTaxes,
+  computeFxAnalytics,
+  queryRegulatoryAlerts,
+  searchRailorGuides,
+  type IndiaRemittancePurpose,
+} from "./knowledge";
 import { communitySearch, exaRegulatorySearch, exaSearch, readPage, type SearchHit } from "./web";
 
 /**
@@ -36,8 +43,10 @@ export interface ToolContext {
 }
 
 export interface ToolOutcome {
-  /** What the model reads. */
+  /** What the model reads (clipped to MODEL_LIMIT). */
   response: Record<string, unknown>;
+  /** Optional unclipped structured payload for deterministic fast-path preview/finding builders (never sent to the model). */
+  data?: unknown;
   /** One line for the person watching, e.g. "Searching Reddit & Trustpilot: wise india held". */
   label: string;
   evidenceIds: string[];
@@ -126,6 +135,26 @@ const intelligenceDeclarations: FunctionDeclaration[] = [
         country: { type: "string", description: "Optional ISO alpha-2 country, e.g. IN, US, GB" },
         currency: { type: "string", description: "Optional ISO currency, e.g. INR, USD" },
         alerts_only: { type: "boolean", description: "Set true to list only active enforcement/compliance alerts" },
+      },
+    },
+  },
+  {
+    name: "calculate_india_remittance_taxes",
+    description:
+      "Deterministic FY 2026-27 India outbound remittance tax calculator: computes exact Section 206C(1G) LRS TCS (0% Sec 80E loan, 2% self-funded education/medical above ₹10L, 20% gift/other LRS above ₹10L, plus exact multi-PAN split comparison), exact CGST Rule 32(2)(b) forex conversion GST slab, 18% GST on bank wire commission, and Section 194S 1% VDA TDS. ALWAYS call this instead of doing mental arithmetic on Indian TCS/GST/TDS.",
+    parameters: {
+      type: "object",
+      required: ["amount_inr", "purpose"],
+      properties: {
+        amount_inr: { type: "number", description: "Gross INR remittance amount (e.g. 1800000 for ₹18 lakh, 800000 for ₹8 lakh)" },
+        purpose: {
+          type: "string",
+          enum: ["education_loan_80e", "education_self_funded", "medical", "gift_or_other_lrs", "tour_package", "vda_crypto"],
+          description: "Remittance purpose category under FY 2026-27 rules",
+        },
+        prior_lrs_used_inr: { type: "number", description: "Optional prior FY 2026-27 LRS already used under the same PAN (default 0)" },
+        num_pans: { type: "number", description: "Optional number of remitters/PANs splitting the remittance (e.g. 2 for both parents)" },
+        bank_fee_inr: { type: "number", description: "Optional base bank wire fee in INR (e.g. 1000) to compute exact 18% GST total" },
       },
     },
   },
@@ -304,6 +333,7 @@ const SUMMARY_TITLE: Record<string, (args: Record<string, unknown>) => string> =
   get_provider_profile: (a) => `Railor provider dossier: ${a.provider ?? ""}`,
   search_railor_guides: (a) => `Railor verified guides: ${String(a.query ?? "").slice(0, 60)}`,
   get_regulatory_alerts: (a) => `Railor regulatory alerts${a.provider ? `: ${a.provider}` : a.country ? ` (${a.country})` : ""}`,
+  calculate_india_remittance_taxes: (a) => `India FY 2026-27 TCS & GST calculator: ₹${Number(a.amount_inr || 0).toLocaleString("en-IN")} (${a.purpose ?? "lrs"})`,
   stablecoin_offramps: (a) => `Railor stablecoin cash-out: ${a.amount ?? ""} ${a.asset ?? ""} on ${a.network ?? ""} → ${a.destination ?? "INR"}`,
   search_corridors: () => "Railor corridor coverage",
   check_eligibility: (a) => `Railor eligibility: ${a.provider ?? ""}`,
@@ -333,12 +363,16 @@ function railorLink(name: string, args: Record<string, unknown>): string | null 
 /** Compact view of compare_prices that splits complete vs partial/ineligible quotes clearly so nothing vital gets clipped. */
 function formatPriceResultForModel(raw: Record<string, unknown>) {
   const prices = Array.isArray(raw.prices) ? (raw.prices as Array<Record<string, unknown>>) : [];
-  const completeEligible = prices.filter(
-    (p) => p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null,
-  );
-  const partialOrRestricted = prices.filter(
-    (p) => !(p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null),
-  );
+  const trimRow = (p: Record<string, unknown>) => ({
+    ...p,
+    notes: Array.isArray(p.notes) ? p.notes.slice(0, 1) : [],
+  });
+  const completeEligible = prices
+    .filter((p) => p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null)
+    .map(trimRow);
+  const partialOrRestricted = prices
+    .filter((p) => !(p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null))
+    .map(trimRow);
   return {
     source_currency: raw.source_currency,
     destination_currency: raw.destination_currency,
@@ -347,11 +381,11 @@ function formatPriceResultForModel(raw: Record<string, unknown>) {
     scope: raw.scope,
     reference: raw.reference,
     ranking_rule: "Rank ONLY complete_eligible_quotes as #1/recommended. Never crown partial_or_restricted_references or active ED/FEMA alert providers over complete compliant quotes.",
-    complete_eligible_quotes: completeEligible.slice(0, 14),
-    partial_or_restricted_references: partialOrRestricted.slice(0, 8),
+    complete_eligible_quotes: completeEligible.slice(0, 12),
+    partial_or_restricted_references: partialOrRestricted.slice(0, 6),
     promotions: raw.promotions,
-    unavailable: Array.isArray(raw.unavailable) ? raw.unavailable.slice(0, 10) : [],
-    market_coverage_highlights: raw.market_coverage_highlights,
+    unavailable: Array.isArray(raw.unavailable) ? raw.unavailable.slice(0, 8) : [],
+    ...(completeEligible.length < 6 ? { market_coverage_highlights: raw.market_coverage_highlights } : {}),
     generated_at: raw.generated_at,
   };
 }
@@ -406,7 +440,7 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
       const json = JSON.stringify(shaped);
       const observed = (result as { generated_at?: string }).generated_at ?? new Date().toISOString();
       const evidence = ctx.ledger.add({ kind: "railor", title, url: railorLink(name, args), observedAt: observed, content: clip(json, EVIDENCE_LIMIT) });
-      return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label: title, evidenceIds: [evidence.id] };
+      return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, data: shaped, label: title, evidenceIds: [evidence.id] };
     }
 
     switch (name) {
@@ -551,6 +585,31 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
           title: label,
           url: args.provider ? `/app/providers/${encodeURIComponent(str(args.provider))}` : "/app/providers",
           observedAt: data.reviewed_at,
+          content: clip(json, EVIDENCE_LIMIT),
+        });
+        return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
+      }
+
+      case "calculate_india_remittance_taxes": {
+        const amountInr = Number(args.amount_inr);
+        const purpose = str(args.purpose) as IndiaRemittancePurpose;
+        const label = SUMMARY_TITLE.calculate_india_remittance_taxes!(args);
+        if (!Number.isFinite(amountInr) || amountInr <= 0) {
+          return failure(label, "Provide a positive amount_inr (e.g. 1800000 for ₹18 lakh).");
+        }
+        const data = calculateIndiaRemittanceTaxes({
+          amountInr,
+          purpose,
+          priorLrsUsedInr: Number.isFinite(Number(args.prior_lrs_used_inr)) ? Number(args.prior_lrs_used_inr) : 0,
+          numPans: Number.isFinite(Number(args.num_pans)) ? Number(args.num_pans) : 1,
+          bankFeeInr: Number.isFinite(Number(args.bank_fee_inr)) ? Number(args.bank_fee_inr) : undefined,
+        });
+        const json = JSON.stringify(data);
+        const evidence = ctx.ledger.add({
+          kind: "railor",
+          title: label,
+          url: "/guides/india-lrs-tcs-rules",
+          observedAt: new Date().toISOString().slice(0, 10),
           content: clip(json, EVIDENCE_LIMIT),
         });
         return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };

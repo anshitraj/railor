@@ -91,11 +91,12 @@ class GeminiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-async function generateOnce(model: string, request: GenerateRequest): Promise<GenerateResult> {
+async function generateOnce(model: string, request: GenerateRequest, thinkingOverride?: ThinkingLevel | null): Promise<GenerateResult> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new GeminiError("GEMINI_API_KEY is not set.", 401);
   const generationConfig: Record<string, unknown> = {};
-  if (request.thinking) generationConfig.thinkingConfig = { thinkingLevel: request.thinking };
+  const thinking = thinkingOverride === undefined ? request.thinking : thinkingOverride;
+  if (thinking) generationConfig.thinkingConfig = { thinkingLevel: thinking };
   if (request.maxOutputTokens) generationConfig.maxOutputTokens = request.maxOutputTokens;
   if (request.json) {
     generationConfig.responseMimeType = "application/json";
@@ -124,7 +125,15 @@ async function generateOnce(model: string, request: GenerateRequest): Promise<Ge
     candidates?: Array<{ content?: { parts?: GeminiPart[] }; finishReason?: string }>;
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   };
-  if (!response.ok) throw new GeminiError(payload.error?.message ?? `Gemini answered HTTP ${response.status}`, response.status);
+  if (!response.ok) {
+    const msg = payload.error?.message ?? `Gemini answered HTTP ${response.status}`;
+    // Some models reject specific thinking levels (e.g. MINIMAL); gracefully retry on the same model with "low" or no thinkingConfig.
+    if (response.status === 400 && /thinking\s*level|thinkingConfig/i.test(msg) && thinking !== null) {
+      const nextThinking = thinking === "minimal" ? "low" : null;
+      return generateOnce(model, request, nextThinking);
+    }
+    throw new GeminiError(msg, response.status);
+  }
   const parts = payload.candidates?.[0]?.content?.parts ?? [];
   const input = payload.usageMetadata?.promptTokenCount ?? 0;
   const output = (payload.usageMetadata?.candidatesTokenCount ?? 0) + (payload.usageMetadata?.thoughtsTokenCount ?? 0);

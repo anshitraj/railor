@@ -78,6 +78,7 @@ export interface Printed { value: number; decimals: number; unit?: "bps" | "pct"
 const UNIT_MULTIPLIER: Record<string, { mult: number; decShift: number }> = {
   k: { mult: 1_000, decShift: 3 },
   thousand: { mult: 1_000, decShift: 3 },
+  l: { mult: 100_000, decShift: 5 },
   lakh: { mult: 100_000, decShift: 5 },
   lakhs: { mult: 100_000, decShift: 5 },
   lac: { mult: 100_000, decShift: 5 },
@@ -94,7 +95,7 @@ const UNIT_MULTIPLIER: Record<string, { mult: number; decShift: number }> = {
 };
 
 const FIGURE_RE =
-  /(?<![\w.])(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d+))?(?:\s*(%|bps\b|basis\s+points?\b|lakhs?\b|lacs?\b|crores?\b|cr\b|millions?\b|billions?\b|thousands?\b|mn\b|bn\b|[kKmMbB](?![a-zA-Z])))?/gi;
+  /(?<![\w.])(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d+))?(?:\s*(%|bps\b|basis\s+points?\b|lakhs?\b|lacs?\b|crores?\b|cr\b|millions?\b|billions?\b|thousands?\b|mn\b|bn\b|[kKmMbB](?![a-zA-Z]))|L(?![a-zA-Z]))?/gi;
 
 /**
  * Figures as written: "₹83,412.50", "0.57%", "35 bps", "$1,700", "2.5k",
@@ -106,7 +107,7 @@ export function printedFigures(text: string): Printed[] {
   for (const match of text.matchAll(FIGURE_RE)) {
     const whole = match[1]!.replace(/,/g, "");
     const fraction = match[2] ?? "";
-    const rawSuffix = match[3]?.trim().toLowerCase() ?? "";
+    const rawSuffix = (match[3] ?? (match[0].endsWith("L") ? "l" : "")).trim().toLowerCase();
     let value = Number(`${whole}${fraction ? `.${fraction}` : ""}`);
     if (!Number.isFinite(value)) continue;
     let decimals = fraction.length;
@@ -151,14 +152,14 @@ export function printedFigures(text: string): Printed[] {
 export function evidenceNumbers(content: string): number[] {
   const out: number[] = [];
   for (const match of content.matchAll(
-    /-?(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d+))?(?:\s*(%|bps\b|basis\s+points?\b|lakhs?\b|lacs?\b|crores?\b|cr\b|millions?\b|billions?\b|thousands?\b|mn\b|bn\b|[kKmMbB](?![a-zA-Z])))?/gi,
+    /-?(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d+))?(?:\s*(%|bps\b|basis\s+points?\b|lakhs?\b|lacs?\b|crores?\b|cr\b|millions?\b|billions?\b|thousands?\b|mn\b|bn\b|[kKmMbB](?![a-zA-Z]))|L(?![a-zA-Z]))?/gi,
   )) {
     const whole = match[1]!.replace(/,/g, "");
     const fraction = match[2] ?? "";
     const base = Math.abs(Number(`${whole}${fraction ? `.${fraction}` : ""}`));
     if (!Number.isFinite(base)) continue;
     out.push(base);
-    const suffix = match[3]?.trim().toLowerCase() ?? "";
+    const suffix = (match[3] ?? (match[0].endsWith("L") ? "l" : "")).trim().toLowerCase();
     if (suffix && UNIT_MULTIPLIER[suffix]) {
       out.push(base * UNIT_MULTIPLIER[suffix]!.mult);
     } else if (suffix === "bps" || suffix.startsWith("basis point")) {

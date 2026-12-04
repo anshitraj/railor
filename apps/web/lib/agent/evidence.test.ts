@@ -52,7 +52,8 @@ describe("printedFigures", () => {
       { value: 0.57, decimals: 2, unit: "pct" },
       { value: 1700, decimals: 0 },
     ]);
-    expect(printedFigures("Above ₹10 lakh threshold or ₹1.5 crore cap at 35 bps")).toEqual([
+    expect(printedFigures("Above ₹10 lakh threshold (₹10L) or ₹1.5 crore cap at 35 bps")).toEqual([
+      { value: 1_000_000, decimals: 0 },
       { value: 1_000_000, decimals: 0 },
       { value: 15_000_000, decimals: 0 },
       { value: 35, decimals: 0, unit: "bps" },

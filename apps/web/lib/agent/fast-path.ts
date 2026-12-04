@@ -175,8 +175,21 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
   const q = question.trim();
   if (q.length < 8) return null;
 
-  // Multi-tier break-even or deep conceptual questions stay on the LLM planner.
-  if (/\b(break[- ]?even|compare\s+across\s+tiers|lrs\s+tcs|section\s+\d+|nre\s+vs\s+nro|swift\s+our\s+vs)\b/i.test(q)) {
+  // Complex conceptual, regulatory, FX-history, safety, KYC/limits, SWIFT, tax, and multi-amount questions stay on the full LLM planner.
+  if (
+    /\b(break[- ]?even|compare\s+across\s+tiers|lrs|tcs|section\s+\d+|nre|nro|fcnr|repatriat|15ca|15cb|gic|tuition|private\s+limited|swift|correspondent|cash\s+advance|bank\s+details|bank\s+codes?|purpose\s+code|gst\s+lut|kyc\s+doc|approval\s+time|maximum\s+.*limit|30[- ]?day|90[- ]?day|last\s+\d+\s+days?|trend|high\/low|good\s+day|moved\s+over|track\s+.*\s+closely|peg|saturday|sunday|weekend|whatsapp|hawala|scam|north\s+korea|iran|sanction|zero\s+kyc|safe\s+and\s+legal|rbi[- ]authorised|hdfc|icici|sbi|flywire|convera)\b/i.test(
+      q,
+    )
+  ) {
+    return null;
+  }
+  // Multi-amount / multi-corridor / crypto-vs-fiat comparisons stay on the planner so compare_price_tiers / dual corridors run.
+  if (
+    /(?:[\$£€₹]\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:usd|inr|gbp|eur|usdc|usdt))\s+(?:vs\.?|versus)\s+(?:[\$£€₹]\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:usd|inr|gbp|eur|usdc|usdt))/i.test(
+      q,
+    ) ||
+    /\b(?:gbp|usd|eur|cad|aud)\s*\d[\d,]*\s+and\s+(?:gbp|usd|eur|cad|aud)\s*\d[\d,]*/i.test(q)
+  ) {
     return null;
   }
 
@@ -310,11 +323,17 @@ interface RawPriceRow {
   fee_currency?: string | null;
   rate?: number | null;
   total_cost_pct?: number | null;
+  bps?: number | null;
+  cost_amount_destination?: number | null;
+  shortfall_vs_best?: number | null;
   cost_complete?: boolean;
   is_first_transfer_offer?: boolean;
+  offer_terms?: string | null;
+  sender_country_restriction?: string | null;
   tax_included?: string | boolean | null;
   receipt?: string | null;
   eligibility?: string | null;
+  eligibility_note?: string | null;
   compliance?: { status?: string; label?: string; title?: string } | null;
   delivery?: string | null;
   notes?: string[];
@@ -327,6 +346,8 @@ interface RawComparePayload {
   amount?: number;
   reference?: { rate?: number; mid_market_value?: number | null; observed_at?: string | null } | null;
   prices?: RawPriceRow[];
+  complete_eligible_quotes?: RawPriceRow[];
+  partial_or_restricted_references?: RawPriceRow[];
 }
 
 export interface PricePreview {
@@ -334,13 +355,23 @@ export interface PricePreview {
   options: AnswerOption[];
 }
 
+function normalizeComparePayload(parsed: RawComparePayload): RawComparePayload | null {
+  if (Array.isArray(parsed.prices) && parsed.prices.length) return parsed;
+  const combined = [
+    ...(Array.isArray(parsed.complete_eligible_quotes) ? parsed.complete_eligible_quotes : []),
+    ...(Array.isArray(parsed.partial_or_restricted_references) ? parsed.partial_or_restricted_references : []),
+  ];
+  if (combined.length) return { ...parsed, prices: combined };
+  return null;
+}
+
 function parseComparePayload(response: Record<string, unknown>): RawComparePayload | null {
-  if (Array.isArray(response.prices)) return response as unknown as RawComparePayload;
+  const direct = normalizeComparePayload(response as unknown as RawComparePayload);
+  if (direct) return direct;
   if (typeof response.result === "string") {
     try {
-      // Tool outputs clip at 14k chars; try clean parse first.
       const parsed = JSON.parse(response.result) as RawComparePayload;
-      if (Array.isArray(parsed.prices)) return parsed;
+      return normalizeComparePayload(parsed);
     } catch {
       return null;
     }
@@ -360,11 +391,16 @@ function formatNumber(n: number, decimals = 2): string {
  * Railor's `compare_prices` payload so the UI can show real logos & exact fees
  * in <2 seconds while web/Reddit verification finishes.
  */
-export function buildPricePreview(response: Record<string, unknown>, evidenceId: string): PricePreview | null {
+export function buildPricePreview(
+  response: Record<string, unknown>,
+  evidenceId: string,
+  senderCountry?: string,
+): PricePreview | null {
   const payload = parseComparePayload(response);
   if (!payload?.prices?.length || !payload.source_currency || !payload.destination_currency || !payload.amount) {
     return null;
   }
+  const expectedSender = senderCountry?.toUpperCase() || null;
 
   const completeEligible = payload.prices.filter(
     (row) =>
@@ -373,6 +409,9 @@ export function buildPricePreview(response: Record<string, unknown>, evidenceId:
       typeof row.recipient_amount === "number" &&
       row.cost_complete !== false &&
       row.eligibility !== "ineligible" &&
+      row.eligibility !== "not_supported" &&
+      (!row.sender_country_restriction ||
+        (expectedSender !== null && row.sender_country_restriction.toUpperCase() === expectedSender)) &&
       row.compliance?.status !== "alert",
   );
 
@@ -453,23 +492,110 @@ export function buildFastRailorFindings(
     });
   }
 
-  for (const row of payload.prices.slice(0, 8)) {
+  for (const row of payload.prices.slice(0, 12)) {
     if (!row.provider_name) continue;
     const parts = [
       `${row.provider_name} (slug: ${row.provider})`,
       typeof row.recipient_amount === "number" ? `arrives: ${row.recipient_amount} ${payload.destination_currency}` : null,
       typeof row.fee_amount === "number" ? `fee: ${row.fee_amount} ${row.fee_currency || payload.source_currency}` : null,
-      typeof row.total_cost_pct === "number" ? `total cost: ${row.total_cost_pct}%` : null,
+      typeof row.total_cost_pct === "number" ? `total cost: ${row.total_cost_pct}%${typeof row.bps === "number" ? ` (${row.bps} bps)` : ""}` : null,
+      typeof row.shortfall_vs_best === "number" && row.shortfall_vs_best > 0 ? `shortfall vs best: ${row.shortfall_vs_best} ${payload.destination_currency}` : null,
       typeof row.rate === "number" ? `rate: ${row.rate}` : null,
       row.delivery ? `speed: ${row.delivery}` : null,
       row.tax_included ? `tax: ${String(row.tax_included)}` : null,
       row.receipt ? `receipt: ${row.receipt}` : null,
       row.cost_complete === false ? "PARTIAL schedule (missing components)" : "complete quote",
-      row.is_first_transfer_offer ? "FIRST-TRANSFER PROMO OFFER" : null,
+      row.is_first_transfer_offer ? `FIRST-TRANSFER PROMO OFFER${row.offer_terms ? ` (${row.offer_terms})` : ""}` : null,
+      row.sender_country_restriction ? `SENDER COUNTRY RESTRICTION: ${row.sender_country_restriction}` : null,
+      row.eligibility_note ? `eligibility: ${row.eligibility_note}` : null,
       row.compliance?.status === "alert" ? `ACTIVE ALERT: ${row.compliance.title}` : null,
     ].filter(Boolean);
     findings.push({
       statement: parts.join(" · "),
+      evidence: [evidenceId],
+      confidence: "high",
+    });
+  }
+
+  return findings;
+}
+
+/**
+ * Turns raw `stablecoin_offramps` JSON into compact per-exchange / per-route /
+ * DEX-swap findings (each well under the 750-char statement clip) so Standard
+ * fast-path surfaces every live quote, TDS/GST breakdown, compliance alert,
+ * and Jupiter/KyberSwap DEX quote cleanly.
+ */
+export function buildFastStablecoinFindings(
+  response: Record<string, unknown>,
+  evidenceId: string,
+): Array<{ statement: string; evidence: string[]; confidence: "high" }> {
+  let payload: Record<string, unknown> | null = null;
+  if (typeof response.result === "string") {
+    try {
+      payload = JSON.parse(response.result) as Record<string, unknown>;
+    } catch {
+      return [];
+    }
+  } else if (response && typeof response === "object") {
+    payload = response;
+  }
+  if (!payload) return [];
+
+  const findings: Array<{ statement: string; evidence: string[]; confidence: "high" }> = [];
+  const asset = String(payload.asset ?? "");
+  const network = String(payload.network ?? "");
+  const amount = payload.amount;
+  const destination = String(payload.destination ?? "");
+
+  if (payload.reference && typeof payload.reference === "object") {
+    findings.push({
+      statement: `Stablecoin reference (${amount} ${asset} on ${network} → ${destination}): ${JSON.stringify(payload.reference).slice(0, 400)}`,
+      evidence: [evidenceId],
+      confidence: "high",
+    });
+  }
+
+  // India FIU exchanges
+  if (Array.isArray(payload.exchanges)) {
+    for (const ex of payload.exchanges.slice(0, 8) as Array<Record<string, unknown>>) {
+      const compliance = ex.compliance as { status?: string; title?: string } | null | undefined;
+      const alert = compliance?.status === "alert" ? ` · ACTIVE ALERT: ${compliance.title}` : "";
+      findings.push({
+        statement: `Exchange ${ex.name ?? ex.slug} (slug: ${ex.slug}): ${JSON.stringify({ ...ex, compliance: compliance ? { status: compliance.status, title: compliance.title } : null }).slice(0, 560)}${alert}`,
+        evidence: [evidenceId],
+        confidence: "high",
+      });
+    }
+  }
+
+  // Global bank cash-out (EUR/USD/GBP/etc.)
+  const cashOut = payload.cash_out as { quotes?: Array<Record<string, unknown>>; unavailable?: Array<Record<string, unknown>> } | undefined;
+  if (Array.isArray(cashOut?.quotes)) {
+    for (const q of cashOut.quotes.slice(0, 8)) {
+      findings.push({
+        statement: `Global cash-out ${q.providerName ?? q.name ?? q.providerSlug ?? q.slug}: ${JSON.stringify(q).slice(0, 560)}`,
+        evidence: [evidenceId],
+        confidence: "high",
+      });
+    }
+  }
+
+  // Export / specialist routes (DashX, Xflow, etc.)
+  if (Array.isArray(payload.other_routes)) {
+    for (const r of payload.other_routes.slice(0, 6) as Array<Record<string, unknown>>) {
+      findings.push({
+        statement: `Route ${r.name ?? r.provider ?? r.slug}: ${JSON.stringify(r).slice(0, 560)}`,
+        evidence: [evidenceId],
+        confidence: "high",
+      });
+    }
+  }
+
+  // Live Jupiter / KyberSwap DEX EURC swap
+  if (payload.dex_eurc_swap && typeof payload.dex_eurc_swap === "object") {
+    findings.push({
+      statement: `Live DEX swap to EURC: ${JSON.stringify(payload.dex_eurc_swap).slice(0, 560)}`,
       evidence: [evidenceId],
       confidence: "high",
     });

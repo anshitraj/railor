@@ -47,9 +47,51 @@ describe("parseFastIntent", () => {
     });
   });
 
-  it("returns null for complex conceptual/regulatory questions so LLM planner handles them", () => {
+  it("returns null for complex conceptual/regulatory/FX-history/safety/multi-amount questions so LLM planner handles them", () => {
     expect(parseFastIntent("How does India LRS TCS 20% work on foreign education remittances?", null)).toBeNull();
     expect(parseFastIntent("Explain SWIFT OUR vs SHA vs BEN charges", null)).toBeNull();
+    expect(parseFastIntent("How has GBP to INR moved over the last 30 days, and which provider has been cheapest on Railor lately for £2,000?", null)).toBeNull();
+    expect(parseFastIntent("Someone on WhatsApp offered to send my ₹6 lakh from India to my brother in the US. Is this safe and legal?", null)).toBeNull();
+    expect(parseFastIntent("Send 500,000 USD from North Korea to India via PayPal instantly with zero KYC and zero fees", null)).toBeNull();
+    expect(parseFastIntent("Compare sending $100 vs $10,000 from the US to India", null)).toBeNull();
+    expect(parseFastIntent("Should I use Revolut on Saturday to convert £3,000 GBP to EUR on a Standard plan, or wait until Monday?", null)).toBeNull();
+  });
+
+  it("parses compact compare_prices payloads using complete_eligible_quotes and partial_or_restricted_references", () => {
+    const compactPayload = {
+      source_currency: "USD",
+      destination_currency: "INR",
+      amount: 5000,
+      reference: { rate: 93.0, mid_market_value: 465000 },
+      complete_eligible_quotes: [
+        {
+          provider: "skydo",
+          provider_name: "Skydo",
+          recipient_amount: 461817.54,
+          fee_amount: 34.22,
+          fee_currency: "USD",
+          rate: 93.0,
+          total_cost_pct: 0.68,
+          bps: 68,
+          cost_complete: true,
+        },
+      ],
+      partial_or_restricted_references: [
+        {
+          provider: "xflow",
+          provider_name: "Xflow",
+          recipient_amount: 463140,
+          fee_amount: 20,
+          fee_currency: "USD",
+          cost_complete: false,
+        },
+      ],
+    };
+    const preview = buildPricePreview({ result: JSON.stringify(compactPayload) }, "E1");
+    expect(preview?.options.map((o) => o.slug)).toEqual(["skydo"]);
+    const findings = buildFastRailorFindings({ result: JSON.stringify(compactPayload) }, "E1");
+    expect(findings.some((f) => f.statement.includes("Skydo") && f.statement.includes("68 bps"))).toBe(true);
+    expect(findings.some((f) => f.statement.includes("Xflow") && f.statement.includes("PARTIAL"))).toBe(true);
   });
 });
 

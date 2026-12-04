@@ -1,6 +1,6 @@
 import "server-only";
 import { checkStatement, evidenceNumbers, EvidenceLedger, type CheckStatus, type PublicEvidence } from "./evidence";
-import { buildFastRailorFindings, buildPricePreview, parseFastIntent, type FastIntent } from "./fast-path";
+import { buildFastRailorFindings, buildFastStablecoinFindings, buildPricePreview, parseFastIntent, type FastIntent } from "./fast-path";
 import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiContent, type ThinkingLevel, type Usage } from "./gemini";
 import { declarationsFor, runTool, type ToolOutcome, type WorkerKind } from "./tools";
 
@@ -160,6 +160,7 @@ Tool selection playbook (batch independent tool calls in parallel on Turn 1 so y
 - Multi-amount / break-even questions ("$100 vs $10,000", "flat vs %") -> call compare_price_tiers with 2-4 amounts in one parallel call!
 - Provider limits, KYC documents, approval times, KYC verifiers, tax rules, delivery speed, or safety -> call get_provider_profile (you can call it for 2-4 providers in parallel!).
 - India LRS, FY 2026-27 Union Budget TCS, NRE/NRO/FCNR(B), SWIFT OUR/SHA/BEN, country bank codes, HDFC/ICICI/SBI LRS wires, Flywire/Convera, RBI AD-I/FFMC/PA-CB safety, freelancer e-FIRA/LUT/purpose codes -> call search_railor_guides!
+- Exact India TCS (single PAN vs multi-PAN split), CGST Rule 32(2)(b) forex GST, 18% bank fee GST, or 1% VDA TDS amounts -> call calculate_india_remittance_taxes (NEVER compute Indian tax rupees in your head!).
 - Active ED / FEMA / RBI / compliance alerts -> call get_regulatory_alerts!
 - Rate timing ("is today a good day to convert?", "90-day high/low") -> call fx_history (returns pre-computed high/low/mean/percentile/volatility!).
 - Stablecoins (USDT/USDC -> INR/EUR/USD/EURC) -> call stablecoin_offramps (returns live exchange quotes + compliance alerts + live Jupiter/KyberSwap DEX EURC swap when applicable!).
@@ -299,7 +300,7 @@ const KINDS: WorkerKind[] = ["railor", "web", "community"];
  * Deep and Ultron scale up for wide multi-hop research inside the 300 s ceiling.
  */
 export const BUDGETS = {
-  fast: { steps: 3, toolCalls: 6, workerMs: 18_000, totalMs: 75_000 },
+  fast: { steps: 3, toolCalls: 8, workerMs: 28_000, totalMs: 85_000 },
   deep: { steps: 7, toolCalls: 16, workerMs: 65_000, totalMs: 240_000 },
   ultron: { steps: 10, toolCalls: 26, workerMs: 115_000, totalMs: 292_000 },
 } as const;
@@ -320,7 +321,7 @@ async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model
     system: `${PLANNER_SYSTEM}${modeDirective}`,
     contents: [{ role: "user", parts: [{ text: `${context(request)}\n\nQuestion: ${request.question}` }] }],
     json: PLAN_SCHEMA,
-    thinking: request.ultron ? "high" : request.deep ? "medium" : "minimal",
+    thinking: request.ultron ? "high" : request.deep ? "medium" : "low",
     signal: request.signal,
     timeoutMs: isFast ? 15_000 : 45_000,
   });
@@ -344,7 +345,7 @@ async function runWorker(
   const budget = budgetFor(request);
   const deadline = Date.now() + budget.workerMs;
   const functions = [...declarationsFor(task.agent), SUBMIT];
-  const thinking: ThinkingLevel = request.ultron ? "high" : request.deep ? "medium" : "minimal";
+  const thinking: ThinkingLevel = request.ultron ? "high" : request.deep ? "medium" : "low";
   const modePrompt = request.ultron
     ? "\nUltron overdrive is active: cross-check runner-up providers, hidden fees, FX markups, payout limits, active ED/FEMA alerts, and real-world edge cases before submitting."
     : "\nBatch independent tool calls in parallel on Turn 1, avoid duplicate calls, and call submit_findings promptly once you have verified data.";
@@ -605,7 +606,8 @@ async function runFastPath(
       const publicItems = ledger.toPublic(outcome.evidenceIds);
       emit({ type: "evidence", task: taskId, items: publicItems });
       if (name === "compare_prices" && outcome.evidenceIds[0]) {
-        const preview = buildPricePreview(outcome.response, outcome.evidenceIds[0]);
+        const expectedSender = intent.kind === "fiat" && intent.direction === "send" ? intent.country : undefined;
+        const preview = buildPricePreview((outcome.data as Record<string, unknown>) ?? outcome.response, outcome.evidenceIds[0], expectedSender);
         if (preview) emit({ type: "preview", ...preview, evidence: publicItems });
       }
     }
@@ -622,6 +624,7 @@ async function runFastPath(
           destination_currency: intent.to,
           amount: intent.amount,
           ...(intent.direction === "receive" ? { destination_country: intent.country } : {}),
+          ...(intent.profile === "personal" ? { include_market: true } : {}),
           context: {
             profile: intent.profile,
             country: intent.country,
@@ -634,7 +637,7 @@ async function runFastPath(
       ]);
 
       if (priceRes.evidenceIds[0]) {
-        findings.push(...buildFastRailorFindings(priceRes.response, priceRes.evidenceIds[0]));
+        findings.push(...buildFastRailorFindings((priceRes.data as Record<string, unknown>) ?? priceRes.response, priceRes.evidenceIds[0]));
       }
       if (guideRes?.evidenceIds.length && Array.isArray((guideRes.response as { results?: unknown[] }).results)) {
         for (const item of (guideRes.response as { results: Array<{ evidence_id?: string; title?: string; summary?: string }> }).results) {
@@ -656,11 +659,31 @@ async function runFastPath(
         }),
         invoke("T1", "get_regulatory_alerts", { currency: intent.destination, alerts_only: true }).catch(() => null),
       ]);
-      if (offrampRes.evidenceIds[0] && typeof offrampRes.response.result === "string") {
-        findings.push({ statement: `Stablecoin off-ramps: ${offrampRes.response.result.slice(0, 1_400)}`, evidence: [offrampRes.evidenceIds[0]], confidence: "high" });
+      if (offrampRes.evidenceIds[0]) {
+        const scFindings = buildFastStablecoinFindings((offrampRes.data as Record<string, unknown>) ?? offrampRes.response, offrampRes.evidenceIds[0]);
+        if (scFindings.length) {
+          findings.push(...scFindings);
+        } else if (typeof offrampRes.response.result === "string") {
+          findings.push({ statement: `Stablecoin off-ramps: ${offrampRes.response.result.slice(0, 700)}`, evidence: [offrampRes.evidenceIds[0]], confidence: "high" });
+        }
+      } else if (typeof offrampRes.response.error === "string") {
+        // Fallback when requested token isn't natively issued on that chain (e.g. USDT on Polygon -> check Ethereum USDT + Polygon USDC)
+        const [altNetRes, altTokenRes] = await Promise.all([
+          intent.network !== "ethereum"
+            ? invoke("T1", "stablecoin_offramps", { asset: intent.asset, network: "ethereum", amount: intent.amount, destination: intent.destination })
+            : Promise.resolve(null),
+          invoke("T1", "stablecoin_offramps", {
+            asset: intent.asset === "USDT" ? "USDC" : "USDT",
+            network: intent.network,
+            amount: intent.amount,
+            destination: intent.destination,
+          }),
+        ]);
+        if (altNetRes?.evidenceIds[0]) findings.push(...buildFastStablecoinFindings((altNetRes.data as Record<string, unknown>) ?? altNetRes.response, altNetRes.evidenceIds[0]));
+        if (altTokenRes?.evidenceIds[0]) findings.push(...buildFastStablecoinFindings((altTokenRes.data as Record<string, unknown>) ?? altTokenRes.response, altTokenRes.evidenceIds[0]));
       }
       if (alertRes?.evidenceIds[0] && typeof alertRes.response.result === "string") {
-        findings.push({ statement: `Active compliance alerts: ${alertRes.response.result.slice(0, 500)}`, evidence: [alertRes.evidenceIds[0]], confidence: "high" });
+        findings.push({ statement: `Active compliance alerts: ${alertRes.response.result.slice(0, 700)}`, evidence: [alertRes.evidenceIds[0]], confidence: "high" });
       }
     }
 
@@ -671,12 +694,13 @@ async function runFastPath(
 
   const webLane = (async (): Promise<WorkerReport> => {
     emit({ type: "agent", task: "T2", state: "start" });
-    const res = await invoke("T2", "web_search", { query: intent.webQuery, num_results: 4, fast: true, timeout_ms: 6_500 }).catch(() => null);
+    const res = await invoke("T2", "web_search", { query: intent.webQuery, num_results: 4, fast: true, timeout_ms: 8_000 }).catch(() => null);
     const findings: Finding[] = [];
-    const results = (res?.response as { results?: Array<{ evidence_id?: string; title?: string; highlight?: string }> } | undefined)?.results ?? [];
+    const results = (res?.response as { results?: Array<{ evidence_id?: string; title?: string; text?: string; highlight?: string }> } | undefined)?.results ?? [];
     for (const hit of results.slice(0, 4)) {
-      if (hit.evidence_id && hit.highlight) {
-        findings.push({ statement: `${hit.title}: ${hit.highlight.slice(0, 480)}`, evidence: [hit.evidence_id], confidence: "medium" });
+      const excerpt = (hit.text ?? hit.highlight ?? "").trim();
+      if (hit.evidence_id && excerpt) {
+        findings.push({ statement: `${hit.title}: ${excerpt.slice(0, 600)}`, evidence: [hit.evidence_id], confidence: "medium" });
       }
     }
     const summary = findings.length ? `Verified ${findings.length} web pages.` : "No extra web updates required beyond Railor data.";
@@ -686,12 +710,13 @@ async function runFastPath(
 
   const communityLane = (async (): Promise<WorkerReport> => {
     emit({ type: "agent", task: "T3", state: "start" });
-    const res = await invoke("T3", "community_search", { query: intent.communityQuery, recent: "year", fast: true, timeout_ms: 6_500 }).catch(() => null);
+    const res = await invoke("T3", "community_search", { query: intent.communityQuery, recent: "year", fast: true, timeout_ms: 8_000 }).catch(() => null);
     const findings: Finding[] = [];
-    const results = (res?.response as { results?: Array<{ evidence_id?: string; title?: string; highlight?: string }> } | undefined)?.results ?? [];
+    const results = (res?.response as { results?: Array<{ evidence_id?: string; title?: string; text?: string; highlight?: string }> } | undefined)?.results ?? [];
     for (const hit of results.slice(0, 4)) {
-      if (hit.evidence_id && hit.highlight) {
-        findings.push({ statement: `User report (${hit.title}): ${hit.highlight.slice(0, 420)}`, evidence: [hit.evidence_id], confidence: "low" });
+      const excerpt = (hit.text ?? hit.highlight ?? "").trim();
+      if (hit.evidence_id && excerpt) {
+        findings.push({ statement: `User report (${hit.title}): ${excerpt.slice(0, 500)}`, evidence: [hit.evidence_id], confidence: "low" });
       }
     }
     const summary = findings.length ? `Scanned ${findings.length} Reddit & forum threads.` : "No major community alerts surfaced in fast scan.";
