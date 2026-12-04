@@ -35,6 +35,8 @@ export interface GenerateRequest {
   thinking?: ThinkingLevel;
   maxOutputTokens?: number;
   signal?: AbortSignal;
+  /** How long one model may take before the call fails. Default 150 s. */
+  timeoutMs?: number;
 }
 
 export interface Usage { input: number; output: number; costUsd: number }
@@ -53,7 +55,8 @@ const DEFAULT_CHAINS: Record<ModelRole, string[]> = {
   // Google's own split for agent work: a deep model coordinates, a fast one runs the parallel workers.
   coordinator: ["gemini-4-neon", "gemini-4-argon", "gemini-3.1-pro-preview", "gemini-pro-latest", "gemini-flash-latest"],
   worker: ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-flash-latest"],
-  deep: ["gemini-4-carbon", "gemini-4-neon", "gemini-4-argon", "gemini-3.1-pro-preview", "gemini-pro-latest"],
+  // Not Carbon: in tests it took over 140 s to write one answer, and Google positions it for background jobs, not someone waiting.
+  deep: ["gemini-4-neon", "gemini-4-argon", "gemini-3.1-pro-preview", "gemini-pro-latest"],
 };
 
 const ENV: Record<ModelRole, string> = {
@@ -109,7 +112,7 @@ async function generateOnce(model: string, request: GenerateRequest): Promise<Ge
       body.toolConfig = { functionCallingConfig: { mode: "ANY", allowedFunctionNames: request.forceFunctions } };
     }
   }
-  const timeout = AbortSignal.timeout(150_000);
+  const timeout = AbortSignal.timeout(Math.max(5_000, request.timeoutMs ?? 150_000));
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": key },

@@ -226,7 +226,7 @@ const ANSWER_SCHEMA = {
 
 interface Plan { understanding: string; assumptions: string[]; tasks: AgentTask[] }
 interface Finding { statement: string; evidence: string[]; confidence?: string }
-interface WorkerReport { task: AgentTask; summary: string; findings: Finding[]; gaps: string[]; failed: boolean }
+export interface WorkerReport { task: AgentTask; summary: string; findings: Finding[]; gaps: string[]; failed: boolean }
 
 class Meter {
   input = 0;
@@ -242,6 +242,21 @@ class Meter {
 }
 
 const KINDS: WorkerKind[] = ["railor", "web", "community"];
+
+/**
+ * How far each mode may go. Without limits a deep run once made 34 tool calls
+ * in one worker and handed the writer so much that it timed out
+ * with nothing to show. Workers stop at whichever limit comes first, and the
+ * whole run must fit inside the route's 300 s.
+ */
+export const BUDGETS = {
+  fast: { steps: 5, toolCalls: 10, workerMs: 70_000, totalMs: 240_000 },
+  deep: { steps: 8, toolCalls: 18, workerMs: 90_000, totalMs: 285_000 },
+} as const;
+const budgetFor = (request: AgentRequest) => BUDGETS[request.deep ? "deep" : "fast"];
+
+/** What the writer sees: findings per worker, and the sources they cite. */
+const WRITER_LIMITS = { findingsPerWorker: 14, statementChars: 600, sources: 60 } as const;
 
 async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model: string }> {
   const result = await generate("coordinator", {
@@ -261,16 +276,19 @@ async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model
 }
 
 async function runWorker(task: AgentTask, request: AgentRequest, ledger: EvidenceLedger, meter: Meter, emit: Emit): Promise<WorkerReport> {
-  const maxSteps = request.deep ? 8 : 5;
+  const budget = budgetFor(request);
+  const deadline = Date.now() + budget.workerMs;
   const functions = [...declarationsFor(task.agent), SUBMIT];
   const thinking: ThinkingLevel = request.deep ? "medium" : "low";
-  const contents: GeminiContent[] = [{ role: "user", parts: [{ text: `${context(request)}\n\nYour task: ${task.goal}` }] }];
+  const contents: GeminiContent[] = [{ role: "user", parts: [{ text: `${context(request)}\n\nYour task: ${task.goal}\nYou can make about ${budget.toolCalls} tool calls in total, so choose them well.` }] }];
+  let toolCalls = 0;
   emit({ type: "agent", task: task.id, state: "start" });
 
-  for (let step = 0; step < maxSteps; step += 1) {
+  for (let step = 0; step < budget.steps; step += 1) {
     if (request.signal?.aborted) break;
-    const last = step === maxSteps - 1;
-    const result = await generate("worker", { system: WORKER_SYSTEM[task.agent], contents, functions, forceFunctions: last ? [SUBMIT.name] : undefined, thinking, signal: request.signal });
+    // Out of steps, tool calls or time: the next reply must be the report.
+    const last = step === budget.steps - 1 || toolCalls >= budget.toolCalls || Date.now() >= deadline;
+    const result = await generate("worker", { system: WORKER_SYSTEM[task.agent], contents, functions, forceFunctions: last ? [SUBMIT.name] : undefined, thinking, signal: request.signal, timeoutMs: last ? 60_000 : Math.max(20_000, deadline - Date.now() + 20_000) });
     meter.add(result.model, result.usage);
     contents.push({ role: "model", parts: result.parts });
 
@@ -293,27 +311,49 @@ async function runWorker(task: AgentTask, request: AgentRequest, ledger: Evidenc
       return { task, summary: result.text, findings: [], gaps: [], failed: false };
     }
 
-    const calls = result.calls.slice(0, 6);
-    const outcomes = await Promise.all(calls.map(async (call) => {
+    // Gemini needs a response for every call it made, so calls over the budget are answered as skipped, not dropped.
+    const allowed = Math.max(1, Math.min(6, budget.toolCalls - toolCalls));
+    const responses = await Promise.all(result.calls.map(async (call, index) => {
+      if (index >= allowed) return { error: "Skipped: your tool budget is used up. Call submit_findings with what you have." };
       const outcome = await runTool(call.name, call.args ?? {}, { organizationId: request.organizationId, ledger, signal: request.signal });
       emit({ type: "tool", task: task.id, label: outcome.label });
       if (outcome.evidenceIds.length) emit({ type: "evidence", task: task.id, items: ledger.toPublic(outcome.evidenceIds) });
-      return outcome;
+      return outcome.response;
     }));
+    toolCalls += Math.min(allowed, result.calls.length);
     contents.push({
       role: "user",
-      parts: calls.map((call, index) => ({ functionResponse: { ...(call.id ? { id: call.id } : {}), name: call.name, response: outcomes[index]!.response } })),
+      parts: result.calls.map((call, index) => ({ functionResponse: { ...(call.id ? { id: call.id } : {}), name: call.name, response: responses[index]! } })),
     });
   }
   emit({ type: "agent", task: task.id, state: "failed", summary: "Stopped before reporting." });
   return { task, summary: "", findings: [], gaps: ["The agent stopped before reporting."], failed: true };
 }
 
-function findingsBrief(reports: WorkerReport[], ledger: EvidenceLedger) {
-  const sources = ledger.all().map((e) => `${e.id} [${e.kind}] ${e.title}${e.url ? ` <${e.url}>` : ""}${e.observedAt ? ` (${e.observedAt.slice(0, 10)})` : ""}`).join("\n");
-  const body = reports.map((report) => {
-    const lines = report.findings.map((f) => `- ${f.statement} [${f.evidence.join(", ")}]${f.confidence ? ` (${f.confidence})` : ""}`).join("\n");
-    return `### ${AGENT_LABEL[report.task.agent]} — ${report.task.goal}\n${report.summary}\n${lines || "- (no findings)"}${report.gaps.length ? `\nCould not establish: ${report.gaps.join("; ")}` : ""}`;
+const CONFIDENCE_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
+/**
+ * The writer's brief: each worker's strongest findings, and only the sources
+ * those findings cite. Everything else stays in the ledger, where the checker
+ * still sees it. Exported for tests.
+ */
+export function findingsBrief(reports: WorkerReport[], ledger: EvidenceLedger) {
+  const kept = reports.map((report) => ({
+    report,
+    findings: [...report.findings]
+      .sort((a, b) => (CONFIDENCE_RANK[a.confidence ?? "medium"] ?? 1) - (CONFIDENCE_RANK[b.confidence ?? "medium"] ?? 1))
+      .slice(0, WRITER_LIMITS.findingsPerWorker),
+  }));
+  const cited = new Set(kept.flatMap(({ findings }) => findings.flatMap((f) => f.evidence.map((id) => id.trim().toUpperCase()))));
+  const sources = ledger.all()
+    .filter((e) => cited.has(e.id))
+    .slice(0, WRITER_LIMITS.sources)
+    .map((e) => `${e.id} [${e.kind}] ${e.title.slice(0, 140)}${e.url ? ` <${e.url}>` : ""}${e.observedAt ? ` (${e.observedAt.slice(0, 10)})` : ""}`)
+    .join("\n");
+  const clip = (text: string) => (text.length > WRITER_LIMITS.statementChars ? `${text.slice(0, WRITER_LIMITS.statementChars)}…` : text);
+  const body = kept.map(({ report, findings }) => {
+    const lines = findings.map((f) => `- ${clip(f.statement)} [${f.evidence.join(", ")}]${f.confidence ? ` (${f.confidence})` : ""}`).join("\n");
+    return `### ${AGENT_LABEL[report.task.agent]} — ${report.task.goal}\n${clip(report.summary)}\n${lines || "- (no findings)"}${report.gaps.length ? `\nCould not establish: ${report.gaps.slice(0, 5).map(clip).join("; ")}` : ""}`;
   }).join("\n\n");
   return `Evidence:\n${sources || "(none)"}\n\nFindings:\n${body || "(none)"}`;
 }
@@ -368,19 +408,33 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
   };
 }
 
-async function write(request: AgentRequest, planned: Plan, reports: WorkerReport[], ledger: EvidenceLedger, meter: Meter) {
+/** A writer that misses its time, or returns something unreadable, gives way to the fast coordinator so the run still ends with an answer. */
+async function write(request: AgentRequest, planned: Plan, reports: WorkerReport[], ledger: EvidenceLedger, meter: Meter, emit: Emit, deadline: number) {
   const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger)}`;
-  const result = await generate(request.deep ? "deep" : "coordinator", {
-    system: WRITER_SYSTEM,
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    json: ANSWER_SCHEMA,
-    thinking: request.deep ? "high" : "medium",
-    signal: request.signal,
-  });
-  meter.add(result.model, result.usage);
-  const draft = parseJson<Record<string, unknown>>(result.text);
-  if (!draft) throw new Error("The answer could not be read.");
-  return { answer: checkAnswer(draft, ledger), model: result.model };
+  const attempt = async (role: "deep" | "coordinator", thinking: ThinkingLevel, timeoutMs: number) => {
+    const result = await generate(role, {
+      system: WRITER_SYSTEM,
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      json: ANSWER_SCHEMA,
+      thinking,
+      signal: request.signal,
+      timeoutMs,
+    });
+    meter.add(result.model, result.usage);
+    const draft = parseJson<Record<string, unknown>>(result.text);
+    if (!draft) throw new Error("The answer could not be read.");
+    return { answer: checkAnswer(draft, ledger), model: result.model };
+  };
+  const remaining = () => deadline - Date.now();
+  try {
+    // Deep answers think harder on the same fast-to-answer model; the extra depth is in the research. Room is left for the fallback.
+    return await attempt(request.deep ? "deep" : "coordinator", request.deep ? "high" : "medium", Math.min(150_000, remaining() - 45_000));
+  } catch (error) {
+    if (request.signal?.aborted || remaining() < 15_000) throw error;
+    console.error(JSON.stringify({ event: "agent_writer_fallback", deep: request.deep, message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+    emit({ type: "status", text: "The first writer ran long; finishing with the fast writer" });
+    return attempt("coordinator", "low", remaining() - 3_000);
+  }
 }
 
 export async function runAgent(request: AgentRequest, emit: Emit): Promise<AgentAnswer | null> {
@@ -402,7 +456,7 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
     if (request.signal?.aborted) return null;
 
     emit({ type: "status", text: `Writing the answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure` });
-    const { answer, model } = await write(request, planned, reports, ledger, meter);
+    const { answer, model } = await write(request, planned, reports, ledger, meter, emit, started + budgetFor(request).totalMs);
     emit({ type: "answer", answer, model });
     usage();
     return answer;

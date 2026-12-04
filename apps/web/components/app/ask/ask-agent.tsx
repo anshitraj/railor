@@ -161,7 +161,7 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
           aria-label={`Ask ${AGENT_NAME}`}
         />
         <div className={styles.composerBar}>
-          <label className={styles.deep} title="Uses Gemini 4 Carbon to write, and lets each agent research longer. Slower; costs about three questions.">
+          <label className={styles.deep} title="Each agent researches longer and the answer is written with more thought. Slower; costs about three questions.">
             <input type="checkbox" checked={deep} onChange={(event) => setDeep(event.target.checked)} disabled={running} />
             <span>Deep research</span>
           </label>

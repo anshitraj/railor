@@ -5,7 +5,26 @@ vi.mock("./tools", () => ({ declarationsFor: () => [], runTool: vi.fn() }));
 vi.mock("./gemini", () => ({ generate: vi.fn(), modelChain: () => ["test-model"], parseJson: (text: string) => JSON.parse(text) }));
 
 import { checkStatement, EvidenceLedger, evidenceNumbers, figureMatches, printedFigures } from "./evidence";
-import { checkAnswer } from "./engine";
+import { BUDGETS, checkAnswer, findingsBrief, type WorkerReport } from "./engine";
+
+describe("findingsBrief", () => {
+  it("gives the writer only cited sources and each worker's strongest findings", () => {
+    const l = new EvidenceLedger();
+    for (let i = 0; i < 90; i += 1) l.add({ kind: "web", title: `Page ${i}`, url: `https://example.com/${i}`, observedAt: null, content: `fee ${i}` });
+    const findings = Array.from({ length: 30 }, (_, i) => ({ statement: `Finding ${i}`, evidence: [`E${i + 1}`], confidence: i === 29 ? "high" : "low" }));
+    const report: WorkerReport = { task: { id: "T1", agent: "web", goal: "Find fees" }, summary: "Done", findings, gaps: [], failed: false };
+    const brief = findingsBrief([report], l);
+    expect(brief.match(/^- Finding/gm)).toHaveLength(14);
+    expect(brief).toContain("- Finding 29 [E30] (high)");
+    expect(brief).not.toContain("Page 60");
+    expect(brief).not.toContain("<https://example.com/89>");
+  });
+
+  it("deep runs fit inside the route's 300 s", () => {
+    expect(BUDGETS.deep.totalMs).toBeLessThan(300_000);
+    expect(BUDGETS.fast.totalMs).toBeLessThan(BUDGETS.deep.totalMs);
+  });
+});
 
 function ledger() {
   const l = new EvidenceLedger();
