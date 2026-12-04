@@ -56,8 +56,9 @@
 }
 .link:hover { background: #fff1; }
 .link[aria-current="page"] { color: #fff8f3; font-weight: 700; }
-.linkIcon { display: grid; flex: none; place-items: center; width: 31px; height: 31px; border: 1px solid #ffffff0e; border-radius: 9px; background: #ffffff0b; color: var(--nav-muted); }
-.link[aria-current="page"] .linkIcon { border-color: #ffbd9b25; background: #ffbd9b18; color: var(--nav-accent); }
+.linkIcon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: transparent; color: var(--nav-muted); transition: transform .18s var(--ease-out), background-color .18s ease; }
+.link:hover .linkIcon { transform: scale(1.06); }
+.link[aria-current="page"] .linkIcon { background: rgba(255, 193, 163, 0.12); color: var(--nav-accent); }
 .activePlate { position: absolute; z-index: -1; inset: 0; border: 1px solid #ffba9828; border-radius: inherit; background: linear-gradient(100deg, #59392e, #372722); box-shadow: 0 5px 12px -9px #0009; }
 .activePlate::before { position: absolute; top: 10px; bottom: 10px; left: -1px; width: 2px; border-radius: 2px; background: var(--nav-accent); content: ""; }
 .linkLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

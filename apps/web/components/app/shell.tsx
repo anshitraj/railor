@@ -6,43 +6,14 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { COMING_SOON } from "../../lib/coming-soon";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  Activity,
-  ArrowUpRight,
-  BadgeCheck,
-  Building2,
-  Bot,
   ArrowLeftRight,
-  BarChart3,
-  Bookmark,
-  Calculator,
+  ArrowUpRight,
   ChevronsLeft,
   ChevronsRight,
-  Code2,
-  FileCheck2,
-  FileSearch,
-  FileText,
-  GitCompare,
-  Globe2,
-  History,
-  LayoutDashboard,
-  KeyRound,
-  ListChecks,
   LogIn,
-  LogOut,
   Menu,
-  Plug,
-  Radar,
-  Route,
-  ScanSearch,
-  Scale,
-  Settings,
-  LifeBuoy,
-  Shuffle,
-  Sparkles,
-  Users,
   Wallet,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { CommandPalette, StageBadge, cn, useModalFocus, type CommandItem } from "@railor/ui";
 import { RailorMark } from "../marketing/nav";
@@ -52,6 +23,8 @@ import { workspaceArea } from "../../lib/workspace-navigation";
 import { isCompanyPath } from "../../lib/workspace-profile";
 import { UserAvatar } from "./user-avatar";
 import { GuestGate, signUpHref, type GateTarget } from "./guest-gate";
+import { MobileGlassNav } from "./mobile-glass-nav";
+import { NavGlyph, type NavIconKey } from "./nav-icons";
 import mobileStyles from "./mobile-navigation.module.css";
 import walletStyles from "./wallet/wallet.module.css";
 import { formatCents } from "../../lib/wallet-options";
@@ -61,7 +34,7 @@ import sidebarStyles from "./workspace-sidebar.module.css";
 interface NavItem {
   href: string;
   label: string;
-  icon: LucideIcon;
+  glyph: NavIconKey;
   stage?: "beta" | "soon";
   /** Only shown when the signed-in user is an operator/admin account. */
   adminOnly?: boolean;
@@ -72,73 +45,74 @@ interface NavItem {
 }
 
 /** Every workspace page, grouped by area — used by the command palette and the breadcrumb. */
-export const NAV_GROUPS: Array<{ title: string | null; icon?: LucideIcon; items: NavItem[] }> = [
+export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items: NavItem[] }> = [
   { title: null, items: [
-    { href: "/app", label: "Home", icon: LayoutDashboard, exact: true },
-    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, icon: Sparkles, stage: "beta", adminOnly: true },
-    { href: "/app/saved", label: "Saved routes", icon: Bookmark },
-    { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: COMING_SOON.agent ? "soon" : "beta" },
+    { href: "/app", label: "Home", glyph: "home", exact: true },
+    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
+    { href: "/app/saved", label: "Saved routes", glyph: "saved" },
+    { href: "/app/agent", label: "Use AI to find route", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
-  { title: "Transfer", icon: ArrowLeftRight, items: [
-    { href: "/app/prices", label: "Compare & send", icon: ArrowLeftRight },
-    { href: "/app/freelancer", label: "Check your invoice route", icon: FileText, stage: "beta" },
-    { href: "/app/payroll", label: "Payroll pricing", icon: Users },
+  { title: "Transfer", glyph: "convert", items: [
+    { href: "/app/prices", label: "Compare & send", glyph: "convert" },
+    { href: "/app/freelancer", label: "Check your invoice route", glyph: "invoice", stage: "beta" },
+    { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
   ] },
-  { title: "Routes", icon: Route, items: [
-    { href: "/app/search", label: "Find a route", icon: ScanSearch },
-    { href: "/app/compare", label: "Compare providers", icon: GitCompare },
-    { href: "/app/map", label: "Route map", icon: Globe2 },
+  { title: "Routes", glyph: "find-route", items: [
+    { href: "/app/search", label: "Find a route", glyph: "find-route" },
+    { href: "/app/compare", label: "Compare providers", glyph: "compare" },
+    { href: "/app/map", label: "Route map", glyph: "map" },
   ] },
-  { title: "Company", icon: Building2, items: [
-    { href: "/app/audit", label: "Payment audit", icon: FileSearch },
-    { href: "/app/policies", label: "Company rules", icon: ListChecks, ...(COMING_SOON.rules ? { stage: "soon" as const } : {}) },
-    { href: "/app/approvals", label: "Needs review", icon: BadgeCheck, ...(COMING_SOON.approvals ? { stage: "soon" as const } : {}) },
-    { href: "/app/decisions", label: "Check history", icon: Scale },
+  { title: "Company", glyph: "company", items: [
+    { href: "/app/audit", label: "Payment audit", glyph: "company" },
+    { href: "/app/policies", label: "Company rules", glyph: "company", ...(COMING_SOON.rules ? { stage: "soon" as const } : {}) },
+    { href: "/app/approvals", label: "Needs review", glyph: "company", ...(COMING_SOON.approvals ? { stage: "soon" as const } : {}) },
+    { href: "/app/decisions", label: "Check history", glyph: "activity" },
   ] },
-  { title: "Activity", icon: Activity, items: [
-    { href: "/app/payments", label: "Payments", icon: History },
-    { href: "/app/changes", label: "Changes", icon: Activity },
-    { href: "/app/monitoring", label: "Monitoring", icon: Radar, hidden: true },
-    { href: "/app/evidence", label: "Evidence", icon: FileCheck2, hidden: true },
-    { href: "/app/routing", label: "Routing", icon: Shuffle },
+  { title: "Activity", glyph: "activity", items: [
+    { href: "/app/payments", label: "Payments", glyph: "activity" },
+    { href: "/app/changes", label: "Changes", glyph: "activity" },
+    { href: "/app/monitoring", label: "Monitoring", glyph: "activity", hidden: true },
+    { href: "/app/evidence", label: "Evidence", glyph: "invoice", hidden: true },
+    { href: "/app/routing", label: "Routing", glyph: "find-route" },
   ] },
-  { title: "Developers", icon: Code2, items: [
-    { href: "/app/developers", label: "API keys", icon: KeyRound },
-    { href: "/app/developers/usage", label: "Usage", icon: BarChart3 },
-    { href: "/app/developers/ai", label: "Connect via AI", icon: Sparkles },
-    { href: "/app/connectors", label: "Connectors", icon: Plug },
+  { title: "Developers", glyph: "developers", items: [
+    { href: "/app/developers", label: "API keys", glyph: "developers" },
+    { href: "/app/developers/usage", label: "Usage", glyph: "compare" },
+    { href: "/app/developers/ai", label: "Connect via AI", glyph: "ask" },
+    { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
   ] },
 ];
 
 const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Dashboard", items: [
-    { href: "/app", label: "Home", icon: LayoutDashboard },
-    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, icon: Sparkles, stage: "beta", adminOnly: true },
-    { href: "/app/prices", label: "Convert currencies", icon: ArrowLeftRight },
-    { href: "/app/freelancer", label: "Check your invoice route", icon: FileText },
-    { href: "/app/payroll", label: "Payroll pricing", icon: Users },
-    { href: "/app/compare", label: "Compare providers", icon: GitCompare },
-    { href: "/app/map", label: "Route map", icon: Globe2 },
-    { href: "/app/saved", label: "Saved routes", icon: Bookmark },
-    { href: "/app/agent", label: "Use AI to find route", icon: Bot, stage: COMING_SOON.agent ? "soon" : "beta" },
+    { href: "/app", label: "Home", glyph: "home", exact: true },
+    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
+    { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
+    { href: "/app/freelancer", label: "Check your invoice route", glyph: "invoice" },
+    { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
+    { href: "/app/compare", label: "Compare providers", glyph: "compare" },
+    { href: "/app/map", label: "Route map", glyph: "map" },
+    { href: "/app/saved", label: "Saved routes", glyph: "saved" },
+    { href: "/app/agent", label: "Use AI to find route", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
   { title: "Operations", items: [
-    { href: "/app/audit", label: "Company", icon: Building2 },
+    { href: "/app/audit", label: "Company", glyph: "company" },
     // Parked with the company tools until it is reviewed.
-    { href: "/app/search", label: "Find my route", icon: Route, stage: "soon" },
-    { href: "/app/payments", label: "Activity", icon: Activity },
-    { href: "/app/developers", label: "Developers", icon: Code2 },
-    { href: "/app/connectors", label: "Connectors", icon: Plug },
+    { href: "/app/search", label: "Find my route", glyph: "find-route", stage: "soon" },
+    { href: "/app/payments", label: "Activity", glyph: "activity" },
+    { href: "/app/developers", label: "Developers", glyph: "developers" },
+    { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
   ] },
 ];
 
-/** Phones get the four most-used places plus a way to everything else. */
-const MOBILE_NAV: NavItem[] = [
-  { href: "/app", label: "Home", icon: LayoutDashboard, exact: true },
-  { href: "/app/prices", label: "Convert", icon: ArrowLeftRight },
-  { href: "/app/compare", label: "Compare", icon: GitCompare },
-  { href: "/app/payments", label: "Activity", icon: Activity },
-];
+function isPrimaryNavActive(pathname: string, sidebarArea: string, item: NavItem) {
+  if (item.href === "/app") return pathname === "/app";
+  if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return true;
+  if (item.href === "/app/audit" && sidebarArea === "Company") return true;
+  if (item.href === "/app/payments" && sidebarArea === "Activity") return true;
+  if (item.href === "/app/developers" && sidebarArea === "Developers" && pathname !== "/app/connectors") return true;
+  return sidebarArea === item.label;
+}
 
 /** A menu link; a feature that isn't open yet is shown, dimmed, and goes nowhere. */
 function NavLink({ soon = false, locked = false, href, className, children, title, onClick, ...rest }: {
@@ -261,7 +235,16 @@ export function AppShell({
   }));
   const navItems = NAV_GROUPS.flatMap((group) => group.items);
   const items: CommandItem[] = [...pageItems, ...palette, { id: "page:/app/settings", label: "Settings", group: "Go to", href: "/app/settings" }, { id: "page:/help", label: "Help centre", group: "Go to", href: "/help", keywords: "support contact faq articles question" }, { id: "page:/app/wallet", label: "Wallet & billing", group: "Go to", href: "/app/wallet", keywords: "credit balance top up add money promo code billing history auto reload" }].map((p) => {
-    const Icon = p.id === "page:/app/wallet" ? Wallet : p.id === "action:invite" ? Users : navItems.find((item) => item.href === p.href || (!item.exact && p.href.startsWith(`${item.href}/`)))?.icon;
+    const glyph: NavIconKey | undefined =
+      p.id === "page:/app/wallet"
+        ? "wallet"
+        : p.id === "action:invite"
+          ? "payroll"
+          : p.id === "page:/app/settings"
+            ? "settings"
+            : p.id === "page:/help"
+              ? "help"
+              : navItems.find((item) => item.href === p.href || (!item.exact && p.href.startsWith(`${item.href}/`)))?.glyph;
     return {
       id: p.id,
       label: p.label,
@@ -270,7 +253,7 @@ export function AppShell({
       keywords: p.keywords,
       icon: p.group === "Provider"
         ? <ProviderLogo slug={p.id.replace(/^provider:/, "")} name={p.label} size={30} />
-        : Icon ? <Icon size={17} /> : undefined,
+        : glyph ? <NavGlyph name={glyph} active size={17} tone="light" /> : undefined,
       run: () => router.push(p.href),
     };
   });
@@ -334,7 +317,7 @@ export function AppShell({
               {!compact && <p aria-hidden="true" className={sidebarStyles.groupTitle}>{title}</p>}
               <ul aria-label={title}>
                 {items.map((item) => {
-                  const active = sidebarArea === item.label;
+                  const active = isPrimaryNavActive(pathname, sidebarArea, item);
                   return (
                     <li key={item.href}>
                       <NavLink
@@ -355,7 +338,7 @@ export function AppShell({
                             aria-hidden
                           />
                         )}
-                        <span className={sidebarStyles.linkIcon}><item.icon size={17} strokeWidth={active ? 2.15 : 1.8} aria-hidden /></span>
+                        <span className={sidebarStyles.linkIcon}><NavGlyph name={item.glyph} active={active} tone="dark" size={18} /></span>
                         {!compact && <>
                           <span className={sidebarStyles.linkLabel}>{item.label}</span>
                           {item.stage && <span className={sidebarStyles.stageBadge}><StageBadge stage={item.stage} /></span>}
@@ -373,7 +356,7 @@ export function AppShell({
         <div className={sidebarStyles.footer}>
           {guest ? (compact ? (
             <Link href={signUpHref("/app/prices")} className={sidebarStyles.link} title="Sign in" aria-label="Sign in">
-              <span className={sidebarStyles.linkIcon}><LogIn size={17} aria-hidden /></span>
+              <span className={sidebarStyles.linkIcon}><NavGlyph name="sign-in" active tone="dark" size={18} /></span>
             </Link>
           ) : (
             <section className={sidebarStyles.plan} aria-label="Sign in">
@@ -383,7 +366,7 @@ export function AppShell({
             </section>
           )) : compact ? (
             <Link href="/app/upgrade" className={sidebarStyles.link} title="Manage plan" aria-label="Manage plan" aria-current={planActive ? "page" : undefined}>
-              <span className={sidebarStyles.linkIcon}><Calculator size={17} aria-hidden /></span>
+              <span className={sidebarStyles.linkIcon}><NavGlyph name="plan" active={planActive} tone="dark" size={18} /></span>
             </Link>
           ) : (
             <section className={sidebarStyles.plan} aria-label="Workspace plan">
@@ -403,7 +386,7 @@ export function AppShell({
             className={cn(sidebarStyles.link, sidebarStyles.settings)}
             onClick={() => setMobileOpen(false)}
           >
-            <span className={sidebarStyles.linkIcon}><Settings size={17} strokeWidth={1.8} aria-hidden /></span>
+            <span className={sidebarStyles.linkIcon}><NavGlyph name="settings" active={settingsActive} tone="dark" size={18} /></span>
             {!compact && <span className={sidebarStyles.linkLabel}>Settings</span>}
           </Link>}
           <Link
@@ -413,7 +396,7 @@ export function AppShell({
             className={cn(sidebarStyles.link, sidebarStyles.settings)}
             onClick={() => setMobileOpen(false)}
           >
-            <span className={sidebarStyles.linkIcon}><LifeBuoy size={17} strokeWidth={1.8} aria-hidden /></span>
+            <span className={sidebarStyles.linkIcon}><NavGlyph name="help" tone="dark" size={18} /></span>
             {!compact && <span className={sidebarStyles.linkLabel}>Help centre</span>}
           </Link>
           {walletBalanceCents !== null ? (
@@ -444,7 +427,7 @@ export function AppShell({
           )}
           {!guest && <form action="/api/auth/signout" method="post" className="md:hidden">
             <button type="submit" className={sidebarStyles.link}>
-              <span className={sidebarStyles.linkIcon}><LogOut size={17} aria-hidden /></span>
+              <span className={sidebarStyles.linkIcon}><NavGlyph name="sign-out" tone="dark" size={18} /></span>
               <span className={sidebarStyles.linkLabel}>Sign out</span>
             </button>
           </form>}
@@ -510,24 +493,15 @@ export function AppShell({
           </div>
         </main>
       </div>
-      <nav aria-label="Mobile navigation" hidden={mobileOpen || keyboard.open} className={mobileStyles.bottomNav}>
-        {MOBILE_NAV.map(item => {
-          const active = area === item.label;
-          const inner = <>
-            {active && <motion.span layoutId="mobile-current-icon" aria-hidden className={mobileStyles.pill} transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 36 }} />}
-            <span className={mobileStyles.icon}>
-              <item.icon size={20} strokeWidth={active ? 2.2 : 1.8} aria-hidden />
-            </span>
-            <span>{item.label}</span>
-          </>;
-          if (lock(item.href)) return <button key={item.href} type="button" aria-haspopup="dialog" className={mobileStyles.item} onClick={() => askToSignIn(item)}>{inner}</button>;
-          return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={mobileStyles.item}>{inner}</Link>;
-        })}
-        <button type="button" onClick={() => setMobileOpen(true)} aria-label="More workspace destinations" aria-expanded={mobileOpen} aria-controls="workspace-navigation" className={mobileStyles.item}>
-          <span className={mobileStyles.icon}><Menu size={20} strokeWidth={1.8} aria-hidden /></span>
-          <span>More</span>
-        </button>
-      </nav>
+      <MobileGlassNav
+        pathname={pathname}
+        area={area}
+        mobileOpen={mobileOpen}
+        hidden={mobileOpen || keyboard.open}
+        lock={lock}
+        onAskToSignIn={askToSignIn}
+        onOpenMore={() => setMobileOpen(true)}
+      />
       <GuestGate target={gate} onClose={() => setGate(null)} />
     </div>
   );

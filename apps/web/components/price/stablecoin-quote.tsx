@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Check, Clock3, Copy, Info, Landmark, Laptop, ShieldCheck, Tag, TriangleAlert, UserRound, Wallet } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, Check, Clock3, Copy, Info, Landmark, ShieldCheck, Tag, TriangleAlert, Wallet } from "lucide-react";
+import { ProfileGlassSwitch } from "../ui/liquid-glass";
 import type { SettleInrReference, StablecoinInrRouteEstimates } from "@railor/core";
 import { complianceFor } from "@railor/core/compliance";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
@@ -333,9 +334,9 @@ export function resolveExchangeFeeDisplay(
 }
 
 const PROFILE_OPTIONS = [
-  { value: "personal", label: "Personal", icon: UserRound },
-  { value: "freelancer", label: "Freelancer", icon: Laptop },
-  { value: "business", label: "Business", icon: Building2 },
+  { value: "personal", label: "Personal" },
+  { value: "freelancer", label: "Freelancer" },
+  { value: "business", label: "Business" },
 ] as const;
 
 export function StablecoinQuote({ initial, locked = false }: { initial: { asset: Stablecoin; network: Network | null; destination: Destination; amount: number; profile?: StablecoinProfile }; locked?: boolean }) {
@@ -512,24 +513,13 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           )}
         </div>
 
-        <div role="group" aria-label="Using stablecoins as" className="px-0.5 py-0 sm:px-1">
-          <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] p-0.5 sm:p-1">
-            {PROFILE_OPTIONS.map((option) => {
-              const active = profile === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setProfile(option.value)}
-                  className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-[11.5px] font-semibold transition sm:gap-1.5 sm:px-2 sm:py-2 sm:text-[13px] ${active ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]"}`}
-                >
-                  <option.icon size={13} aria-hidden className="shrink-0 sm:size-3.5" />
-                  <span className="truncate">{option.label}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="px-0.5 py-0 sm:px-1">
+          <ProfileGlassSwitch
+            surface="light"
+            value={profile}
+            onChange={setProfile}
+            ariaLabel="Using stablecoins as"
+          />
         </div>
 
         <div className={`${priceStyles.fields} ${styles.swapFields}`}>

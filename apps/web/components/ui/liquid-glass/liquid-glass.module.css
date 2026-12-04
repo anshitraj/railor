@@ -1,0 +1,438 @@
+.themeLight {
+  --glass-primary: #9896ff;
+  --glass-bg-max: #ffffff;
+  --glass-bg-1: #faf9f9;
+  --glass-bg-2: #f0efef;
+  --glass-bg-3: #f5f5f5;
+  --glass-bg-4: #e1dfdf;
+  --glass-border-0: rgba(46, 15, 15, 0.02);
+  --glass-border-1: rgba(46, 15, 15, 0.08);
+  --glass-fg-1: #000000;
+  --glass-fg-2: #5a5858;
+  --glass-fg-3: #727274;
+  --glass-duration-snappy: 0.22s;
+  --glass-ease-snappy: cubic-bezier(0.175, 0.885, 0.32, 1.1);
+}
+
+.themeDark {
+  --glass-primary: #9896ff;
+  --glass-bg-max: #0a0a0a;
+  --glass-bg-1: #100f0f;
+  --glass-bg-2: #1a1919;
+  --glass-bg-3: #1e1d1d;
+  --glass-bg-4: #2a2828;
+  --glass-border-0: rgba(255, 255, 255, 0.04);
+  --glass-border-1: rgba(255, 255, 255, 0.08);
+  --glass-fg-1: #ffffff;
+  --glass-fg-2: #bcbbbb;
+  --glass-fg-3: #8f8e8e;
+  --glass-duration-snappy: 0.22s;
+  --glass-ease-snappy: cubic-bezier(0.175, 0.885, 0.32, 1.1);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 380px;
+  padding: 3rem;
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: #ebe9ff;
+  background-image:
+    radial-gradient(circle at 22% 20%, rgba(190, 184, 255, 0.55) 0%, transparent 55%),
+    radial-gradient(circle at 78% 82%, rgba(176, 168, 255, 0.52) 0%, transparent 56%),
+    linear-gradient(135deg, #e7e3ff 0%, #f3f1ff 50%, #dfd9ff 100%);
+}
+
+.stageDark {
+  background-color: #0e0d1a;
+  background-image:
+    radial-gradient(circle at 22% 20%, rgba(152, 150, 255, 0.22) 0%, transparent 55%),
+    radial-gradient(circle at 78% 82%, rgba(114, 110, 224, 0.24) 0%, transparent 56%),
+    linear-gradient(135deg, #0d0c18 0%, #141326 50%, #090812 100%);
+}
+
+.stageGrid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    linear-gradient(to right, rgba(132, 126, 210, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(132, 126, 210, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(circle at center, black 48%, transparent 94%);
+}
+
+.stageCard {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 25px;
+  padding: 1.6875rem 2.625rem;
+  background: var(--glass-bg-max);
+  box-shadow:
+    0 0 0 1px var(--glass-border-0),
+    0 12px 32px rgba(46, 15, 15, 0.04);
+}
+
+.liquidRoot {
+  position: relative;
+  display: inline-block;
+  padding: 80px 40px;
+  margin: -80px -40px;
+  box-sizing: content-box;
+  pointer-events: none;
+}
+
+.liquidRootFull {
+  display: block;
+  width: 100%;
+  padding: 24px 16px;
+  margin: -24px -16px;
+}
+
+.liquidStage {
+  position: relative;
+  display: inline-block;
+  pointer-events: auto;
+}
+
+.liquidStageFull {
+  display: block;
+  width: 100%;
+}
+
+.filterSvg {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.baseLayer {
+  position: relative;
+  z-index: 1;
+}
+
+.refractionLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+  will-change: clip-path, filter;
+}
+
+.glassRim {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid rgba(152, 150, 255, 0.52);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(152, 150, 255, 0.08) 100%
+  );
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.85),
+    inset 0 -1px 2px rgba(152, 150, 255, 0.24),
+    0 2px 10px rgba(46, 15, 15, 0.08);
+  will-change: transform, width, height;
+}
+
+.glassRimDark {
+  border-color: rgba(190, 188, 255, 0.42);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.03) 50%,
+    rgba(152, 150, 255, 0.09) 100%
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.45),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.glassRimFrosted {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.09) 55%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.25),
+    0 4px 14px -4px rgba(0, 0, 0, 0.42);
+}
+
+.glassRimPill {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(255, 255, 255, 0.24) 55%,
+    rgba(152, 150, 255, 0.08) 100%
+  );
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px rgba(21, 19, 16, 0.08),
+    0 0 0 1px rgba(21, 19, 16, 0.07),
+    0 4px 14px -4px rgba(21, 19, 16, 0.16);
+}
+
+.toggleGroup {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9999px;
+  background: var(--glass-bg-1);
+  border: 1px solid var(--glass-border-1);
+  box-sizing: border-box;
+}
+
+.toggleItem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 10px 13px;
+  gap: 6px;
+  border: 0;
+  margin: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--glass-fg-3);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: color var(--glass-duration-snappy) var(--glass-ease-snappy);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.toggleItem:hover {
+  color: var(--glass-fg-2);
+}
+
+.toggleItem:focus-visible {
+  box-shadow: 0 0 0 2px var(--glass-primary);
+}
+
+.toggleItemOverlay {
+  color: var(--glass-fg-1);
+  padding: 8px 13px;
+  pointer-events: none;
+}
+
+.toggleItemOverlay:hover {
+  color: var(--glass-fg-1);
+}
+
+.toggleIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+/* Switch */
+.switchRoot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 74px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.switchRoot:focus-visible .switchTrack {
+  box-shadow: 0 0 0 2px var(--glass-primary);
+}
+
+.switchRoot[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.switchTrack {
+  position: relative;
+  width: 74px;
+  height: 28px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border-1);
+  transition: background-color var(--glass-duration-snappy) var(--glass-ease-snappy);
+}
+
+/* Slider */
+.sliderRoot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 240px;
+  height: 22px;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.sliderTrack {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--glass-bg-4);
+  overflow: hidden;
+}
+
+.sliderFill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 9999px;
+  background: var(--glass-primary);
+}
+
+.sliderRoot:focus-visible .sliderTrack {
+  box-shadow: 0 0 0 2px var(--glass-primary);
+}
+
+/* Profile 3-way Liquid Glass Switcher */
+.profileTrackGlass {
+  position: relative;
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  box-sizing: border-box;
+}
+
+.profileTrackLight {
+  position: relative;
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-line, rgba(46, 15, 15, 0.08));
+  background: var(--color-canvas, #faf9f9);
+  box-sizing: border-box;
+}
+
+.profileButton {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  margin: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: rgba(255, 250, 245, 0.72);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: color var(--glass-duration-snappy) var(--glass-ease-snappy);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.profileTrackLight .profileButton {
+  border-radius: 9999px;
+  color: var(--color-muted, #727274);
+}
+
+.profileButton:hover {
+  color: #ffffff;
+}
+
+.profileTrackLight .profileButton:hover {
+  color: var(--color-ink, #151310);
+}
+
+.profileButton:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-orange, #e9562a);
+}
+
+.profileButtonLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profileButtonOverlay {
+  color: #ffffff;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+.profileTrackLight .profileButtonOverlay {
+  color: var(--color-ink, #151310);
+  font-weight: 700;
+}
+
+.profileButtonOverlay:hover {
+  color: inherit;
+}
+
+@media (max-width: 640px) {
+  .profileButton {
+    font-size: 12px;
+    gap: 4px;
+    padding: 0 6px;
+  }
+}
+
+@media (max-width: 640px) {
+  .stage {
+    padding: 1.5rem 1rem;
+    min-height: 280px;
+  }
+
+  .stageCard {
+    padding: 1rem 1.25rem;
+    border-radius: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggleItem,
+  .switchTrack {
+    transition: none;
+  }
+}

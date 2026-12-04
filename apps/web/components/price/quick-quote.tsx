@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowDownUp, ArrowRight, Building2, ChevronRight, CircleAlert, CircleCheck, FileUp, Laptop, RefreshCw, UserRound } from "lucide-react";
+import { ArrowDownUp, ArrowRight, ChevronRight, CircleAlert, CircleCheck, FileUp, RefreshCw } from "lucide-react";
 import type { CustomerContext, PriceCheckResult, PriceRow } from "@railor/core";
 import { type PickerOption } from "@railor/ui";
+import { ProfileGlyph } from "../app/nav-icons";
+import { ProfileGlassSwitch } from "../ui/liquid-glass";
 import { ProviderLogo } from "../app/provider-logo";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { priceView } from "../../lib/price-view";
@@ -30,9 +32,9 @@ import styles from "./price.module.css";
 const REFRESH_SECONDS = 60;
 const PRESETS = [100, 500, 1_000, 5_000, 10_000];
 const PROFILES = [
-  { value: "personal", label: "Personal", icon: UserRound },
-  { value: "freelancer", label: "Freelancer", icon: Laptop },
-  { value: "business", label: "Business", icon: Building2 },
+  { value: "personal", label: "Personal" },
+  { value: "freelancer", label: "Freelancer" },
+  { value: "business", label: "Business" },
 ] as const;
 
 const percent = (bps: number) => (Math.abs(bps) / 10_000).toLocaleString("en-US", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -202,14 +204,12 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
       <div className={styles.card}>
         <div className={styles.progress} data-active={pending || undefined} aria-hidden />
         <div className={styles.cardHead}>
-          <div role="group" aria-label="Who is this for" className={styles.segment}>
-            {PROFILES.map((option) => (
-              <button key={option.value} type="button" aria-pressed={activeProfile === option.value} onClick={() => setProfile(option.value)}>
-                {activeProfile === option.value ? <motion.span layoutId={`${variant}-profile`} className={styles.segmentThumb} transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.32, bounce: 0 }} /> : null}
-                <span className={styles.segmentLabel}><option.icon size={16} aria-hidden />{option.label}</span>
-              </button>
-            ))}
-          </div>
+          <ProfileGlassSwitch
+            surface="glass"
+            value={activeProfile}
+            onChange={setProfile}
+            ariaLabel="Who is this for"
+          />
         </div>
 
         {variant === "app" && context.direction === "receive" ? (
@@ -352,7 +352,7 @@ export function QuickQuoteSkeleton({ variant = "hero" }: { variant?: "hero" | "a
             {PROFILES.map((option, index) => (
               <button key={option.value} type="button" disabled tabIndex={-1} aria-pressed={index === 0}>
                 {index === 0 ? <span className={styles.segmentThumb} /> : null}
-                <span className={styles.segmentLabel}><option.icon size={16} aria-hidden />{option.label}</span>
+                <span className={styles.segmentLabel}><ProfileGlyph profile={option.value} active={index === 0} tone="dark" size={15} />{option.label}</span>
               </button>
             ))}
           </div>

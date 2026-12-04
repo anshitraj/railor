@@ -12,8 +12,9 @@ import { goHref } from "../../lib/provider-go";
 import type { SavedPair } from "../../lib/saved-pairs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, Building2, ChevronDown, Info, Laptop, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, ChevronDown, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
+import { ProfileGlassSwitch } from "../ui/liquid-glass";
 import { Flag, cn, type PickerOption } from "@railor/ui";
 import { fallbackFill } from "../marketing/logo-fallback";
 import { ProviderLogo } from "./provider-logo";
@@ -482,19 +483,27 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             </div>
           </div>}
 
-          <div role="group" aria-label={context.direction === "receive" ? "I’m receiving as" : "I’m sending as"} className="px-0.5 py-0 sm:px-1 sm:py-1">
-            <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] p-0.5 sm:p-1">
-              {([{ value: "personal", label: "Personal", icon: UserRound }, { value: "freelancer", label: "Freelancer", icon: Laptop }, { value: "business", label: "Business", icon: Building2 }] as const).map((option) => {
-                const active = context.profile === option.value || (option.value === "freelancer" && context.profile === "sole_proprietor");
-                return <button key={option.value} type="button" aria-pressed={active}
-                  onClick={() => setContext((c) => ({ ...c, profile: option.value, purpose: option.value === "personal" ? "personal" : c.purpose === "personal" ? "services" : c.purpose,
-                    paymentMethod: c.direction === "receive" ? (option.value === "personal" ? "transfer_service" : c.paymentMethod && c.paymentMethod !== "transfer_service" ? c.paymentMethod : "local_bank") : undefined }))}
-                  className={cn("inline-flex min-w-0 items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-[11.5px] font-semibold transition sm:gap-1.5 sm:px-2 sm:py-2 sm:text-[13px]", active ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}>
-                  <option.icon size={13} aria-hidden className="shrink-0 sm:size-3.5" />
-                  <span className="truncate">{option.label}</span>
-                </button>;
-              })}
-            </div>
+          <div className="px-0.5 py-0 sm:px-1 sm:py-1">
+            <ProfileGlassSwitch
+              surface="light"
+              value={context.profile === "sole_proprietor" ? "freelancer" : (context.profile as "personal" | "freelancer" | "business")}
+              onChange={(next) =>
+                setContext((c) => ({
+                  ...c,
+                  profile: next,
+                  purpose: next === "personal" ? "personal" : c.purpose === "personal" ? "services" : c.purpose,
+                  paymentMethod:
+                    c.direction === "receive"
+                      ? next === "personal"
+                        ? "transfer_service"
+                        : c.paymentMethod && c.paymentMethod !== "transfer_service"
+                          ? c.paymentMethod
+                          : "local_bank"
+                      : undefined,
+                }))
+              }
+              ariaLabel={context.direction === "receive" ? "I’m receiving as" : "I’m sending as"}
+            />
             {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1 pb-1">
