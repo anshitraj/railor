@@ -12,7 +12,7 @@ import { guideJsonLd } from "../../../../lib/guides/schema";
 import { JsonLd } from "../../../../components/seo/json-ld";
 import { breadcrumbJsonLd } from "../../../../lib/seo-schema";
 import { siteOrigin } from "../../../../lib/seo";
-import { ArticleFaq, ArticleSections } from "../../../../components/marketing/guides/article-body";
+import { ArticleFaq, ArticleSections, ArticleSources } from "../../../../components/marketing/guides/article-body";
 import { GuideCard } from "../../../../components/marketing/guides/guide-card";
 import { WaysToSendSection, WaysToSendSkeleton } from "../../../../components/marketing/guides/ways-section";
 import { ComparisonSkeleton, RouteComparison } from "../../../../components/marketing/guides/route-comparison";
@@ -100,6 +100,7 @@ export default async function GuidePage({ params, searchParams }: Props) {
             <WaysToSendSection route={guide.route} signedIn={signedIn} />
           </Suspense>
           <ArticleFaq faq={content.faq} signedIn={signedIn} />
+          <ArticleSources sources={content.sources} />
           <section className={styles.related} aria-labelledby="related-title">
             <h2 id="related-title">Keep reading</h2>
             <div className={styles.grid}>{related.map((item) => <GuideCard key={item.slug} guide={item} />)}</div>
@@ -118,10 +119,27 @@ export default async function GuidePage({ params, searchParams }: Props) {
             <Link href={compare} className={`${styles.ctaButton} press`}>Compare {guide.route.label}<ArrowRight size={16} aria-hidden /></Link>
           </div>
           <nav className={styles.toc} aria-label="In this guide">
-            <p>In this guide</p>
-            {content.sections.map((section) => <a key={section.id} href={`#${section.id}`}>{section.heading}</a>)}
-            {guide.live ? null : <a href={guide.glance ? "#at-a-glance" : "#compare-providers"}>{guide.glance ? "Providers at a glance" : "Compare providers"}</a>}
-            <a href="#ways-to-send">Ways to send {guide.route.label}</a>
+            <p>Chapters in this guide</p>
+            {content.sections.map((section, index) => (
+              <a key={section.id} href={`#${section.id}`} className={styles.tocItem}>
+                <span className={styles.tocNum}>{String(index + 1).padStart(2, "0")}</span>
+                <span>{section.heading}</span>
+              </a>
+            ))}
+            {guide.live ? null : (
+              <a href={guide.glance ? "#at-a-glance" : "#compare-providers"} className={styles.tocItem}>
+                <span className={styles.tocNum}>→</span>
+                <span>{guide.glance ? "Providers at a glance" : "Live provider comparison"}</span>
+              </a>
+            )}
+            <a href="#ways-to-send" className={styles.tocItem}>
+              <span className={styles.tocNum}>→</span>
+              <span>Ways to send {guide.route.label}</span>
+            </a>
+            <a href="#faq-title" className={styles.tocItem}>
+              <span className={styles.tocNum}>?</span>
+              <span>Common questions</span>
+            </a>
           </nav>
         </aside>
       </div>

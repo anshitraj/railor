@@ -6,11 +6,24 @@ import { HELP_CONTENT, helpContent } from "./content";
 
 const textOf = (key: string): string[] => {
   const content = HELP_CONTENT[key]!;
-  const fromBlock = (block: Block): string[] =>
-    block.type === "p" ? [block.text]
-      : block.type === "list" ? block.items
-        : block.type === "callout" ? [block.title, block.text]
-          : [...(block.caption ? [block.caption] : []), ...block.head, ...block.rows.flat()];
+  const fromBlock = (block: Block): string[] => {
+    switch (block.type) {
+      case "p":
+        return [block.text];
+      case "list":
+        return block.items;
+      case "callout":
+        return [block.title, block.text];
+      case "table":
+        return [...(block.caption ? [block.caption] : []), ...block.head, ...block.rows.flat()];
+      case "steps":
+        return [...(block.title ? [block.title] : []), ...block.items.flatMap((step) => [step.title, step.text])];
+      case "video":
+        return [block.title, block.caption];
+      case "figure":
+        return [block.title, block.caption, block.alt];
+    }
+  };
   return [content.intro, ...content.sections.flatMap((section) => [section.heading, ...section.blocks.flatMap(fromBlock)])];
 };
 

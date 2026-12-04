@@ -1,6 +1,15 @@
 import type { GuideMeta } from "./catalog";
 import type { GuideContent } from "./content";
 
+/** Strips inline guide formatting (**bold**, *italic*, `code`, [label](url)) into clean plain text. */
+export function stripGuideMarkup(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/(^|[^\w*])\*([^*\s](?:[^*]*[^*\s])?)\*(?=$|[^\w*])/g, "$1$2")
+    .replace(/`([^`]+)`/g, "$1");
+}
+
 /** JSON-LD for a guide: the article and its questions, so search engines can read both. */
 export function guideJsonLd(guide: GuideMeta, content: GuideContent, origin = ""): unknown[] {
   const url = origin ? `${origin.replace(/\/$/, "")}/guides/${guide.slug}` : undefined;
@@ -21,7 +30,7 @@ export function guideJsonLd(guide: GuideMeta, content: GuideContent, origin = ""
       mainEntity: content.faq.map((item) => ({
         "@type": "Question",
         name: item.q,
-        acceptedAnswer: { "@type": "Answer", text: item.a.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*/g, "") },
+        acceptedAnswer: { "@type": "Answer", text: stripGuideMarkup(item.a) },
       })),
     },
   ];
