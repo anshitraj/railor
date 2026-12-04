@@ -9,7 +9,7 @@ import type { CustomerContext, ProviderProfileAssessment } from "../customer-pro
  * Railor never verifies anyone's identity or approves an account.
  */
 
-export const KYC_REVIEWED_AT = "2026-11-26";
+export const KYC_REVIEWED_AT = "2026-12-04";
 
 export type KycProfile = CustomerContext["profile"];
 

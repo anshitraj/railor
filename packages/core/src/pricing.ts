@@ -343,7 +343,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   {
     slug: "xflow", product: "Xflow · receiving account", payMethods: ["local_bank"], taxIncluded: null, receipt: "Bank confirmation letter on inward remittance", name: "Xflow",
     taxNote: "No GST charged by Xflow (US entity). You may owe GST under reverse charge on the flat fee — ask your tax adviser.",
-    sourceUrl: "https://www.xflowpay.com/pricing", observedAt: "2026-11-18",
+    sourceUrl: "https://www.xflowpay.com/pricing", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "USD" && input.destinationCurrency === "INR"
       && (!input.destinationCountry || input.destinationCountry === "IN")
       && (!input.context || (input.context.country === "IN" && input.context.direction === "receive" && input.context.profile !== "personal"))
@@ -421,7 +421,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   {
     slug: "toucan-payments", product: "Toucan Payments · CrossStream export collections", payMethods: ["local_bank"], taxIncluded: null,
     receipt: "Automated e-FIRA", name: "Toucan Payments", sourceUrl: "https://toucanpay.in/",
-    observedAt: "2026-11-26", appliesTo: input => commercialIntoIndia(input) ?? (input.sourceCurrency === "USD" ? null : "Published CrossStream flat slabs are stated in USD."),
+    observedAt: "2026-12-04", appliesTo: input => commercialIntoIndia(input) ?? (input.sourceCurrency === "USD" ? null : "Published CrossStream flat slabs are stated in USD."),
     fee: input => ({
       amount: round(input.amount <= 3_000 ? 24 : input.amount <= 12_000 ? 25 : input.amount * 0.0025),
       currency: "USD",
@@ -3589,7 +3589,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "pingpong", product: "PingPong · Global export & marketplace collections", payMethods: ["local_bank"], taxIncluded: null, receipt: "Free digital FIRC / FIRA",
-    name: "PingPong", sourceUrl: "https://in.pingpongx.com/", observedAt: "2026-11-30",
+    name: "PingPong", sourceUrl: "https://in.pingpongx.com/", observedAt: "2026-12-04",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "JPY", "SGD", "AED", "HKD"].includes(input.sourceCurrency)
       && ["INR", "CNY", "VND", "PHP", "THB", "MXN", "BRL"].includes(input.destinationCurrency)
       && input.context?.direction === "receive" && input.context.profile !== "personal"
@@ -3601,7 +3601,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "karbon", product: "Karbon · India export forex collection account", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "Free automated FIRA",
-    name: "Karbon", sourceUrl: "https://www.karboncard.com/karbon-forex", observedAt: "2026-11-30",
+    name: "Karbon", sourceUrl: "https://www.karboncard.com/karbon-forex", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
     fee: input => ({ amount: round(input.amount * 0.01 * 1.18), currency: input.sourceCurrency, parts: ["Published ~1.00% flat fee + 18% GST on fee (live forex conversion rate)"] }),
     partial: true,
