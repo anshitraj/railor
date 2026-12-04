@@ -19,6 +19,7 @@ import {
   Pencil,
   Pin,
   Plus,
+  RotateCcw,
   Search,
   Share2,
   Sparkles,
@@ -425,22 +426,25 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
     setMobileHistoryOpen(false);
   }
 
-  async function ask(raw?: string, modeOverride?: AgentMode) {
+  async function ask(raw?: string, modeOverride?: AgentMode, replaceTurnId?: string) {
     const question = (raw ?? input).trim();
     if (question.length < 2 || busy) return;
-    setInput("");
+    if (!replaceTurnId) setInput("");
 
     const runMode = modeOverride ?? mode;
     if (modeOverride) setMode(modeOverride);
     const runUltron = runMode === "ultron";
     const runDeep = runMode === "deep" || runUltron;
 
-    const history = turns
+    const priorTurns = replaceTurnId
+      ? turns.slice(0, Math.max(0, turns.findIndex((t) => t.id === replaceTurnId)))
+      : turns;
+    const history = priorTurns
       .filter((t) => t.answer)
       .slice(-4)
       .map((t) => ({ question: t.question, answer: `${t.answer!.headline} ${t.answer!.summary}` }));
 
-    const turnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const turnId = replaceTurnId ?? `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newTurn: Turn = {
       id: turnId,
       question,
@@ -468,6 +472,19 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
         },
         ...prev,
       ]);
+    } else if (replaceTurnId) {
+      setThreads((prev) =>
+        prev.map((thread) =>
+          thread.id === threadId
+            ? {
+                ...thread,
+                updatedAt: Date.now(),
+                mode: runMode,
+                turns: thread.turns.map((t) => (t.id === replaceTurnId ? newTurn : t)),
+              }
+            : thread,
+        ),
+      );
     } else {
       setThreads((prev) =>
         prev.map((thread) =>
@@ -819,7 +836,9 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
                   <TurnView
                     key={turn.id}
                     turn={turn}
+                    busy={busy}
                     onFollowUp={(q) => ask(q)}
+                    onRetry={(target, nextMode) => ask(target.question, nextMode ?? target.mode, target.id)}
                     onRerunUltron={(q) => ask(q, "ultron")}
                   />
                 ))}
@@ -977,13 +996,17 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
 /* Individual Turn + Siri/Jarvis & 3-Agent Parallel Timeline                  */
 /* -------------------------------------------------------------------------- */
 
-function TurnView({
+export function TurnView({
   turn,
+  busy = false,
   onFollowUp,
+  onRetry,
   onRerunUltron,
 }: {
   turn: Turn;
+  busy?: boolean;
   onFollowUp: (q: string) => void;
+  onRetry?: (turn: Turn, modeOverride?: AgentMode) => void;
   onRerunUltron: (q: string) => void;
 }) {
   return (
@@ -1010,15 +1033,43 @@ function TurnView({
         <AnswerView
           turn={turn}
           answer={turn.answer}
+          busy={busy}
           onFollowUp={onFollowUp}
+          onRetry={onRetry}
           onRerunUltron={onRerunUltron}
         />
       )}
 
       {turn.error && (
         <div className={styles.errorBox} role="alert">
-          <AlertTriangle size={16} aria-hidden />
-          <span>{turn.error}</span>
+          <div className={styles.errorContent}>
+            <AlertTriangle size={16} aria-hidden style={{ flexShrink: 0 }} />
+            <span>{turn.error}</span>
+          </div>
+          {onRetry && (
+            <div className={styles.errorActions}>
+              <button
+                type="button"
+                className={styles.retryBtn}
+                disabled={busy}
+                onClick={() => onRetry(turn)}
+              >
+                <RotateCcw size={13} aria-hidden />
+                <span>Try again</span>
+              </button>
+              {turn.mode === "standard" && (
+                <button
+                  type="button"
+                  className={styles.retryDeepBtn}
+                  disabled={busy}
+                  onClick={() => onRetry(turn, "deep")}
+                >
+                  <Layers size={13} aria-hidden />
+                  <span>Try in Deep</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </article>
@@ -1428,12 +1479,16 @@ function LivePreviewView({
 export function AnswerView({
   turn,
   answer,
+  busy = false,
   onFollowUp,
+  onRetry,
   onRerunUltron,
 }: {
   turn: Turn;
   answer: AgentAnswer;
+  busy?: boolean;
   onFollowUp: (q: string) => void;
+  onRetry?: (turn: Turn, modeOverride?: AgentMode) => void;
   onRerunUltron?: (q: string) => void;
 }) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -1682,6 +1737,19 @@ export function AnswerView({
             {copied ? <Check size={13} /> : <Copy size={13} />}
             <span>{copied ? "Copied" : "Copy"}</span>
           </button>
+
+          {onRetry && (
+            <button
+              type="button"
+              className={styles.actionPill}
+              disabled={busy}
+              onClick={() => onRetry(turn)}
+              title="Regenerate this response"
+            >
+              <RotateCcw size={13} aria-hidden />
+              <span>Try again</span>
+            </button>
+          )}
 
           {answer.evidence.length > 0 && (
             <button

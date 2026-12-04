@@ -259,8 +259,13 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
 
 describe.skipIf(!RUN_LIVE)("Metabolic live evaluation harness", () => {
   it("runs selected evaluation prompts and writes a full diagnostic scorecard", async () => {
+    const customQ = process.env.EVAL_CUSTOM?.trim();
     const filter = process.env.EVAL_IDS?.split(",").map((s) => s.trim()).filter(Boolean);
-    const cases = filter?.length ? METABOLIC_EVAL_CASES.filter((c) => filter.includes(c.id)) : METABOLIC_EVAL_CASES;
+    const cases: EvalCase[] = customQ
+      ? [{ id: "CUSTOM", category: "custom", question: customQ, expectSignals: [] }]
+      : filter?.length
+        ? METABOLIC_EVAL_CASES.filter((c) => filter.includes(c.id))
+        : METABOLIC_EVAL_CASES;
     const concurrency = Math.max(1, Math.min(4, Number(process.env.EVAL_CONCURRENCY || 3)));
     const label = process.env.EVAL_LABEL || "run";
 

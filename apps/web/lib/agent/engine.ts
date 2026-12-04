@@ -300,7 +300,7 @@ const KINDS: WorkerKind[] = ["railor", "web", "community"];
  * Deep and Ultron scale up for wide multi-hop research inside the 300 s ceiling.
  */
 export const BUDGETS = {
-  fast: { steps: 3, toolCalls: 8, workerMs: 28_000, totalMs: 85_000 },
+  fast: { steps: 3, toolCalls: 8, workerMs: 28_000, totalMs: 135_000 },
   deep: { steps: 7, toolCalls: 16, workerMs: 65_000, totalMs: 240_000 },
   ultron: { steps: 10, toolCalls: 26, workerMs: 115_000, totalMs: 292_000 },
 } as const;
@@ -561,16 +561,16 @@ async function write(request: AgentRequest, planned: Plan, reports: WorkerReport
   const deepWrite = Boolean(request.deep || request.ultron);
   try {
     if (!deepWrite) {
-      // Standard mode uses the fast worker model (~2-4s) while keeping full draft & figure verification.
-      return await attempt("worker", "low", Math.min(28_000, Math.max(12_000, remaining() - 12_000)));
+      // Standard mode uses the fast worker model while keeping full draft & figure verification.
+      return await attempt("worker", "low", Math.min(45_000, Math.max(20_000, remaining() - 15_000)));
     }
     // Deep & Ultron answers think harder on the strongest reasoning chain; room is left for the fallback.
-    return await attempt("deep", request.ultron ? "high" : "medium", Math.min(130_000, remaining() - 35_000));
+    return await attempt("deep", request.ultron ? "high" : "medium", Math.min(130_000, Math.max(25_000, remaining() - 35_000)));
   } catch (error) {
-    if (request.signal?.aborted || remaining() < 10_000) throw error;
+    if (request.signal?.aborted) throw error;
     console.error(JSON.stringify({ event: "agent_writer_fallback", deep: deepWrite, ultron: Boolean(request.ultron), message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
     emit({ type: "status", text: "The first writer ran long; finishing with the fast writer" });
-    return attempt("coordinator", "low", Math.max(8_000, remaining() - 3_000));
+    return attempt("coordinator", "low", Math.max(20_000, remaining() - 3_000));
   }
 }
 

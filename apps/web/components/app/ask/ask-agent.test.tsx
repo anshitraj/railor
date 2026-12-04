@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AGENT_NAME } from "../../../lib/agent/brand";
-import { AnswerView, AskAgent, splitReadableParagraphs, type Turn } from "./ask-agent";
+import { AnswerView, AskAgent, TurnView, splitReadableParagraphs, type Turn } from "./ask-agent";
 import { MetabolicLogo, MetabolicOrbPlayer, MetabolicParallelWavePlayer } from "./metabolic-visuals";
 import {
   SourceLogoStack,
@@ -151,6 +151,7 @@ describe("Metabolic live source & provider logo resolution", () => {
       <AnswerView
         turn={turn}
         onFollowUp={() => {}}
+        onRetry={() => {}}
         onRerunUltron={() => {}}
         answer={{
           headline: "DashX lands the most: 157,618.65 INR for $1,700",
@@ -212,6 +213,7 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("Visit DashX");
     expect(text).toContain("Visit Zendt");
     expect(text).toContain("Re-run in Ultron");
+    expect(text).toContain("Try again");
     expect(text).toContain("2 sources");
     expect(html).toContain("/brand/providers/dashx.webp");
     expect(html).toContain("/api/logos/zendt");
@@ -232,5 +234,27 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(html).toContain('title="Wise"');
     expect(html).toContain('title="Reddit"');
     expect(html).toContain('title="Skydo"');
+  });
+
+  it("renders Try again and Try in Deep controls on failed turns", () => {
+    const failedTurn: Turn = {
+      id: "turn-err",
+      question: "Best way to pay 4 payroll people in India, Nigeria, USA, and Africa?",
+      mode: "standard",
+      deep: false,
+      ultron: false,
+      status: "error",
+      statusText: "",
+      assumptions: [],
+      agents: [],
+      error: "The research agent could not finish this one. Try again, or ask it more simply.",
+    };
+    const html = renderToStaticMarkup(
+      <TurnView turn={failedTurn} onFollowUp={() => {}} onRetry={() => {}} onRerunUltron={() => {}} />,
+    );
+    const text = plainText(html);
+    expect(text).toContain("The research agent could not finish this one");
+    expect(text).toContain("Try again");
+    expect(text).toContain("Try in Deep");
   });
 });
