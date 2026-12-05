@@ -102,7 +102,7 @@ const AGENT_META: Record<WorkerKind, { label: string; activeTitle: string }> = {
 const MODE_COPY: Record<AgentMode, { label: string; powerHint: string }> = {
   standard: { label: "Standard", powerHint: "Balanced · 1 unit" },
   deep: { label: "Deep", powerHint: "Extended research · 3 units" },
-  ultron: { label: "Ultron", powerHint: "Max power · 26 tools · High reasoning · 5 units" },
+  ultron: { label: "Ultron", powerHint: "Max power · 3-agent deep verify · 5 units" },
 };
 
 function makeThreadId() {

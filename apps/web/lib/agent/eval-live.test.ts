@@ -260,9 +260,10 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
 describe.skipIf(!RUN_LIVE)("Metabolic live evaluation harness", () => {
   it("runs selected evaluation prompts and writes a full diagnostic scorecard", async () => {
     const customQ = process.env.EVAL_CUSTOM?.trim();
+    const customMode = (process.env.EVAL_MODE as EvalCase["mode"]) || "standard";
     const filter = process.env.EVAL_IDS?.split(",").map((s) => s.trim()).filter(Boolean);
     const cases: EvalCase[] = customQ
-      ? [{ id: "CUSTOM", category: "custom", question: customQ, expectSignals: [] }]
+      ? [{ id: "CUSTOM", category: "custom", question: customQ, mode: customMode, expectSignals: [] }]
       : filter?.length
         ? METABOLIC_EVAL_CASES.filter((c) => filter.includes(c.id))
         : METABOLIC_EVAL_CASES;

@@ -300,9 +300,9 @@ const KINDS: WorkerKind[] = ["railor", "web", "community"];
  * Deep and Ultron scale up for wide multi-hop research inside the 300 s ceiling.
  */
 export const BUDGETS = {
-  fast: { steps: 3, toolCalls: 8, workerMs: 28_000, totalMs: 135_000 },
-  deep: { steps: 7, toolCalls: 16, workerMs: 65_000, totalMs: 240_000 },
-  ultron: { steps: 10, toolCalls: 26, workerMs: 115_000, totalMs: 292_000 },
+  fast: { steps: 3, toolCalls: 7, workerMs: 28_000, totalMs: 135_000 },
+  deep: { steps: 4, toolCalls: 9, workerMs: 40_000, totalMs: 210_000 },
+  ultron: { steps: 5, toolCalls: 11, workerMs: 48_000, totalMs: 265_000 },
 } as const;
 const budgetFor = (request: AgentRequest) => BUDGETS[request.ultron ? "ultron" : request.deep ? "deep" : "fast"];
 
@@ -321,9 +321,9 @@ async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model
     system: `${PLANNER_SYSTEM}${modeDirective}`,
     contents: [{ role: "user", parts: [{ text: `${context(request)}\n\nQuestion: ${request.question}` }] }],
     json: PLAN_SCHEMA,
-    thinking: request.ultron ? "high" : request.deep ? "medium" : "low",
+    thinking: request.ultron ? "medium" : "low",
     signal: request.signal,
-    timeoutMs: isFast ? 15_000 : 45_000,
+    timeoutMs: isFast ? 15_000 : 30_000,
   });
   meter.add(result.model, result.usage);
   const parsed = parseJson<{ understanding?: string; assumptions?: string[]; tasks?: Array<{ agent?: string; goal?: string }> }>(result.text) ?? {};
@@ -345,29 +345,52 @@ async function runWorker(
   const budget = budgetFor(request);
   const deadline = Date.now() + budget.workerMs;
   const functions = [...declarationsFor(task.agent), SUBMIT];
-  const thinking: ThinkingLevel = request.ultron ? "high" : request.deep ? "medium" : "low";
+  const thinking: ThinkingLevel = request.ultron ? "medium" : "low";
   const modePrompt = request.ultron
-    ? "\nUltron overdrive is active: cross-check runner-up providers, hidden fees, FX markups, payout limits, active ED/FEMA alerts, and real-world edge cases before submitting."
+    ? "\nUltron overdrive is active: batch 3-4 high-signal tool calls in parallel on Turn 1, cross-check runner-up providers, hidden fees, FX markups, payout limits, active ED/FEMA alerts, and real-world edge cases, then call submit_findings promptly (avoid redundant searches)."
     : "\nBatch independent tool calls in parallel on Turn 1, avoid duplicate calls, and call submit_findings promptly once you have verified data.";
   const contents: GeminiContent[] = [
     { role: "user", parts: [{ text: `${context(request)}\n\nYour task: ${task.goal}\nTool budget: up to ${budget.toolCalls} tool calls.${modePrompt}` }] },
   ];
   let toolCalls = 0;
+  const gatheredIds: string[] = [];
   emit({ type: "agent", task: task.id, state: "start" });
+
+  const fallbackFromGathered = (): WorkerReport | null => {
+    const unique = [...new Set(gatheredIds)];
+    if (!unique.length) return null;
+    const findings: Finding[] = unique.slice(0, 12).flatMap((id) => {
+      const ev = ledger.get(id);
+      if (!ev) return [];
+      return [{ statement: `${ev.title}: ${ev.content.replace(/\s+/g, " ").slice(0, 520)}`, evidence: [ev.id], confidence: "medium" }];
+    });
+    const summary = `Recovered ${findings.length} verified source findings.`;
+    emit({ type: "agent", task: task.id, state: "done", summary });
+    return { task, summary, findings, gaps: [], failed: false };
+  };
 
   for (let step = 0; step < budget.steps; step += 1) {
     if (request.signal?.aborted) break;
-    // Out of steps, tool calls or time: the next reply must be the report.
+    // Out of steps, tool calls or time: the next reply must be the report (use fast "low" thinking so JSON formatting never stalls).
     const last = step === budget.steps - 1 || toolCalls >= budget.toolCalls || Date.now() >= deadline;
-    const result = await generate("worker", {
-      system: WORKER_SYSTEM[task.agent],
-      contents,
-      functions,
-      forceFunctions: last ? [SUBMIT.name] : undefined,
-      thinking,
-      signal: request.signal,
-      timeoutMs: last ? 55_000 : Math.max(20_000, deadline - Date.now() + 15_000),
-    });
+    let result: Awaited<ReturnType<typeof generate>>;
+    try {
+      result = await generate("worker", {
+        system: WORKER_SYSTEM[task.agent],
+        contents,
+        functions,
+        forceFunctions: last ? [SUBMIT.name] : undefined,
+        thinking: last ? "low" : thinking,
+        signal: request.signal,
+        timeoutMs: last ? 35_000 : Math.min(28_000, Math.max(15_000, deadline - Date.now() + 5_000)),
+      });
+    } catch (error) {
+      if (!request.signal?.aborted) {
+        const recovered = fallbackFromGathered();
+        if (recovered) return recovered;
+      }
+      throw error;
+    }
     meter.add(result.model, result.usage);
     contents.push({ role: "model", parts: result.parts });
 
@@ -405,10 +428,11 @@ async function runWorker(
         });
         emit({ type: "tool", task: task.id, label: outcome.label });
         if (outcome.evidenceIds.length) {
+          gatheredIds.push(...outcome.evidenceIds);
           const publicItems = ledger.toPublic(outcome.evidenceIds);
           emit({ type: "evidence", task: task.id, items: publicItems });
           if (call.name === "compare_prices" && outcome.evidenceIds[0]) {
-            const preview = buildPricePreview(outcome.response, outcome.evidenceIds[0]);
+            const preview = buildPricePreview((outcome.data as Record<string, unknown>) ?? outcome.response, outcome.evidenceIds[0]);
             if (preview) emit({ type: "preview", ...preview, evidence: publicItems });
           }
         }
@@ -564,13 +588,13 @@ async function write(request: AgentRequest, planned: Plan, reports: WorkerReport
       // Standard mode uses the fast worker model while keeping full draft & figure verification.
       return await attempt("worker", "low", Math.min(45_000, Math.max(20_000, remaining() - 15_000)));
     }
-    // Deep & Ultron answers think harder on the strongest reasoning chain; room is left for the fallback.
-    return await attempt("deep", request.ultron ? "high" : "medium", Math.min(130_000, Math.max(25_000, remaining() - 35_000)));
+    // Deep & Ultron synthesize on the deep reasoning chain with bounded medium thinking so they never stall near 300s; fast worker model backs them up.
+    return await attempt("deep", "medium", Math.min(75_000, Math.max(30_000, remaining() - 45_000)));
   } catch (error) {
     if (request.signal?.aborted) throw error;
     console.error(JSON.stringify({ event: "agent_writer_fallback", deep: deepWrite, ultron: Boolean(request.ultron), message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
     emit({ type: "status", text: "The first writer ran long; finishing with the fast writer" });
-    return attempt("coordinator", "low", Math.max(20_000, remaining() - 3_000));
+    return attempt("worker", "low", Math.min(45_000, Math.max(22_000, remaining() - 3_000)));
   }
 }
 
