@@ -257,4 +257,43 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("Try again");
     expect(text).toContain("Try in Deep");
   });
+
+  it("does not prematurely render response cards while turn is still running and deduplicates source counts", () => {
+    const sharedEvidence = {
+      id: "E1",
+      kind: "railor" as const,
+      title: "Railor price check",
+      url: "/app/prices",
+      observedAt: "2026-12-05",
+      snippet: "DashX",
+    };
+    const runningTurn: Turn = {
+      id: "turn-run",
+      question: "Cheapest way to receive $10,000 USD in India?",
+      mode: "standard",
+      deep: false,
+      ultron: false,
+      status: "running",
+      statusText: "Writing the answer from 1 source and checking every figure",
+      understanding: "Compare $10,000 USD to INR",
+      assumptions: [],
+      agents: [
+        { task: { id: "T1", agent: "railor", goal: "Price check" }, state: "done", tools: ["Railor price check"], sources: 1, evidenceItems: [sharedEvidence] },
+        { task: { id: "T2", agent: "community", goal: "Forum check" }, state: "done", tools: ["Community search"], sources: 1, evidenceItems: [sharedEvidence] },
+      ],
+      preview: {
+        headline: "DashX lands the most",
+        options: [{ name: "DashX", slug: "dashx", receives: "927,000 INR", cost: null, speed: null, note: null, evidence: ["E1"], status: "verified" }],
+        evidence: [sharedEvidence],
+      },
+    };
+    const html = renderToStaticMarkup(
+      <TurnView turn={runningTurn} onFollowUp={() => {}} onRetry={() => {}} onRerunUltron={() => {}} />,
+    );
+    const text = plainText(html);
+    expect(text).toContain("Finalizing answer...");
+    expect(text).toContain("1 source read");
+    expect(text).not.toContain("Live verified rates");
+    expect(text).not.toContain("927,000 INR");
+  });
 });

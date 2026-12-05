@@ -302,7 +302,7 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
               merged.push(item);
             }
           }
-          return { ...a, sources: a.sources + event.items.length, evidenceItems: merged };
+          return { ...a, sources: merged.length, evidenceItems: merged };
         }),
       };
     case "preview":
@@ -1025,10 +1025,6 @@ export function TurnView({
 
       <MetabolicWork turn={turn} />
 
-      {turn.status === "running" && !turn.answer && turn.preview && (
-        <LivePreviewView preview={turn.preview} ultron={turn.ultron} />
-      )}
-
       {turn.answer && (
         <AnswerView
           turn={turn}
@@ -1085,8 +1081,8 @@ function AgentKindIcon({ kind }: { kind: WorkerKind }) {
           width: 20,
           height: 20,
           borderRadius: 999,
-          background: "#16171d",
-          border: "1px solid rgba(255,255,255,0.16)",
+          background: "#ffffff",
+          border: "1px solid rgba(21,19,16,0.12)",
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
@@ -1105,9 +1101,9 @@ function AgentKindIcon({ kind }: { kind: WorkerKind }) {
         width: 20,
         height: 20,
         borderRadius: 999,
-        background: "rgba(59,130,246,0.22)",
-        border: "1px solid rgba(96,165,250,0.4)",
-        color: "#93c5fd",
+        background: "#eff6ff",
+        border: "1px solid rgba(59,130,246,0.28)",
+        color: "#2563eb",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
@@ -1125,12 +1121,22 @@ function MetabolicWork({ turn }: { turn: Turn }) {
   const runningAgents = turn.agents.filter((a) => a.state === "running").length;
   const doneAgents = turn.agents.filter((a) => a.state === "done" || a.state === "failed").length;
   const allAgentsDone = turn.agents.length > 0 && doneAgents === turn.agents.length;
-  const totalSources = turn.agents.reduce((sum, a) => sum + a.sources, 0) || turn.answer?.evidence.length || 0;
 
   const allEvidence = useMemo(() => {
-    const items = turn.agents.flatMap((a) => a.evidenceItems);
-    return items.length ? items : (turn.answer?.evidence ?? []);
+    const seen = new Set<string>();
+    const deduped: PublicEvidence[] = [];
+    for (const agent of turn.agents) {
+      for (const item of agent.evidenceItems) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          deduped.push(item);
+        }
+      }
+    }
+    return deduped.length ? deduped : (turn.answer?.evidence ?? []);
   }, [turn.agents, turn.answer]);
+
+  const totalSources = allEvidence.length;
 
   const allToolLabels = useMemo(() => turn.agents.flatMap((a) => a.tools), [turn.agents]);
   const aggregateVisuals = useMemo(
@@ -1298,15 +1304,21 @@ function MetabolicWork({ turn }: { turn: Turn }) {
             <MetabolicOrbPlayer size={44} ultron={turn.ultron} phase={orbPhase} />
             <div className={styles.thinkingTitleWrap}>
               <span className={styles.thinkingShimmer}>
-                {turn.ultron ? "Ultron Thinking..." : "Thinking..."}
+                {allAgentsDone
+                  ? turn.ultron
+                    ? "Ultron Finalizing..."
+                    : "Finalizing answer..."
+                  : turn.ultron
+                    ? "Ultron Thinking..."
+                    : "Thinking..."}
               </span>
               <span className={styles.thinkingSub}>{turn.statusText}</span>
             </div>
           </div>
 
           <div className={styles.thinkingRight}>
-            {turn.agents.length > 0 && (
-              <MetabolicParallelWavePlayer ultron={turn.ultron} activeCount={runningAgents || turn.agents.length} />
+            {turn.agents.length > 0 && !allAgentsDone && (
+              <MetabolicParallelWavePlayer ultron={turn.ultron} activeCount={Math.max(1, runningAgents)} />
             )}
           </div>
         </div>
@@ -1400,80 +1412,6 @@ function ProviderMark({ name, slug, size = 34 }: { name: string; slug?: string |
   const resolved = resolveProviderSlug(name, slug);
   const effectiveSlug = resolved?.slug ?? (name.toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "provider");
   return <ProviderLogo slug={effectiveSlug} name={name} size={size} className="!rounded-xl" />;
-}
-
-/**
- * Streams verified Railor fee cards onto the screen in ~1-2s while the
- * remaining web/Reddit checks and editorial summary finish generating.
- */
-function LivePreviewView({
-  preview,
-  ultron,
-}: {
-  preview: { headline: string; options: AnswerOption[]; evidence: PublicEvidence[] };
-  ultron: boolean;
-}) {
-  return (
-    <section className={styles.previewSection} data-ultron={ultron ? "true" : "false"} aria-label="Live verified rates preview">
-      <div className={styles.previewHeader}>
-        <span className={styles.previewBadge}>
-          <span className={styles.previewDot} aria-hidden />
-          Live verified rates
-        </span>
-        <span className={styles.replyBrandMeta}>Finalizing web & Reddit summary…</span>
-      </div>
-      <h3 className={styles.previewHeadline}>{preview.headline}</h3>
-      <div className={styles.optionList}>
-        {preview.options.map((opt, idx) => {
-          const resolved = resolveProviderSlug(opt.name, opt.slug);
-          const parsed = splitOptionFees(opt);
-          return (
-            <div key={`${opt.name}-${idx}`} className={styles.optionCard} data-rank={idx + 1}>
-              <div className={styles.optionHead}>
-                <div className={styles.optionBrand}>
-                  <span className={styles.rankPill}>#{idx + 1}</span>
-                  <ProviderMark name={opt.name} slug={opt.slug} size={32} />
-                  <span className={styles.optionName}>{opt.name}</span>
-                  <StatusBadge status={opt.status} />
-                </div>
-                {resolved?.site && (
-                  <a href={resolved.site} target="_blank" rel="noopener noreferrer" className={styles.visitLink}>
-                    <span>Visit {opt.name}</span>
-                    <ExternalLink size={12} aria-hidden />
-                  </a>
-                )}
-              </div>
-              <div className={styles.optionMetrics}>
-                <div className={styles.metricCell}>
-                  <span className={styles.metricLabel}>Recipient gets</span>
-                  <span className={styles.metricValueStrong}>{opt.receives ?? "—"}</span>
-                </div>
-                <div className={styles.metricCell}>
-                  <span className={styles.metricLabel}>Transfer fee</span>
-                  <span className={styles.metricValue}>{parsed.feeLabel}</span>
-                </div>
-                <div className={styles.metricCell}>
-                  <span className={styles.metricLabel}>FX & tax</span>
-                  {parsed.fxLabel || parsed.taxLabel ? (
-                    <div className={styles.metricSubTags}>
-                      {parsed.fxLabel && <span className={styles.metricChip}>{parsed.fxLabel}</span>}
-                      {parsed.taxLabel && <span className={styles.metricChip}>{parsed.taxLabel}</span>}
-                    </div>
-                  ) : (
-                    <span className={styles.metricValue}>—</span>
-                  )}
-                </div>
-                <div className={styles.metricCell}>
-                  <span className={styles.metricLabel}>Speed</span>
-                  <span className={styles.metricValue}>{opt.speed ?? "—"}</span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
 }
 
 export function AnswerView({
