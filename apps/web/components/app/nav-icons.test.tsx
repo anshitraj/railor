@@ -39,7 +39,9 @@ describe("YC-style nav glyphs and liquid-glass navigation", () => {
 
     for (const { markup } of rendered) {
       expect(markup).toContain("<svg");
-      expect(markup).toContain("viewBox=\"0 0 20 20\"");
+      expect(markup).toContain('viewBox="0 0 20 20"');
+      expect(markup).toContain('stroke="currentColor"');
+      expect(markup).not.toMatch(/#(?:fbbf24|ff9c6e|e879f9|2dd4bf)/i);
     }
 
     const uniqueSvgs = new Set(rendered.map((item) => item.markup));

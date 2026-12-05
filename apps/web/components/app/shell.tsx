@@ -54,7 +54,7 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
   ] },
   { title: "Transfer", glyph: "convert", items: [
     { href: "/app/prices", label: "Compare & send", glyph: "convert" },
-    { href: "/app/freelancer", label: "Check your invoice route", glyph: "invoice", stage: "beta" },
+    { href: "/app/freelancer", label: "Invoice route", glyph: "invoice", stage: "beta" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
   ] },
   { title: "Routes", glyph: "find-route", items: [
@@ -88,7 +88,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app", label: "Home", glyph: "home", exact: true },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
     { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
-    { href: "/app/freelancer", label: "Check your invoice route", glyph: "invoice" },
+    { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/compare", label: "Compare providers", glyph: "compare" },
     { href: "/app/map", label: "Route map", glyph: "map" },
