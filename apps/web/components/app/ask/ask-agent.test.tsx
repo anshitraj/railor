@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AGENT_NAME } from "../../../lib/agent/brand";
-import { AnswerView, AskAgent, TurnView, splitReadableParagraphs, type Turn } from "./ask-agent";
-import { MetabolicLogo, MetabolicOrbPlayer, MetabolicParallelWavePlayer } from "./metabolic-visuals";
+import { AGENT_NAME, isUltronMode, normalizeAgentMode } from "../../../lib/agent/brand";
+import { AnswerView, AskAgent, ModelSelector, TurnView, splitReadableParagraphs, type Turn } from "./ask-agent";
+import { MetabolicLogo, MetabolicOrbPlayer, MetabolicParallelWavePlayer, ModelTierMark } from "./metabolic-visuals";
 import {
   SourceLogoStack,
   collectSourceVisuals,
@@ -21,20 +21,132 @@ const plainText = (html: string) =>
     .trim();
 
 describe("Metabolic agent UI", () => {
-  it("rebrands Switchman to Metabolic across the studio shell", () => {
+  it("rebrands Switchman to Metabolic across the studio shell and shows model selector trigger", () => {
     expect(AGENT_NAME).toBe("Metabolic");
-    const html = renderToStaticMarkup(<AskAgent storageKey="test-metabolic" />);
+    const html = renderToStaticMarkup(<AskAgent storageKey="test-metabolic" userEmail="founder@example.com" />);
     const text = plainText(html);
 
     expect(text).toContain("Start talking to");
     expect(text).toContain("Metabolic");
     expect(text).not.toMatch(/switchman/i);
-    expect(text).toContain("Standard");
-    expect(text).toContain("Deep");
-    expect(text).toContain("Ultron");
+    expect(text).toContain("Metabolic Fast");
+    expect(text).toContain("Low");
     expect(text).toContain("New chat");
     expect(html).toContain('aria-label="Chat history"');
     expect(html).toContain('data-mode="standard"');
+    expect(html).toContain('aria-haspopup="listbox"');
+    expect(html).toContain('data-tier-logo="standard"');
+  });
+
+  it("renders distinct tier logos, all 4 model options with effort labels, and email delivery notices", () => {
+    for (const tier of ["standard", "deep", "ultron_plus", "ultron_pro"] as const) {
+      const svg = renderToStaticMarkup(<ModelTierMark mode={tier} size={18} />);
+      expect(svg).toContain(`data-tier-logo="${tier}"`);
+    }
+
+    expect(normalizeAgentMode("ultron")).toBe("ultron_plus");
+    expect(normalizeAgentMode("ultron_pro")).toBe("ultron_pro");
+    expect(isUltronMode("ultron_plus")).toBe(true);
+    expect(isUltronMode("ultron_pro")).toBe(true);
+    expect(isUltronMode("deep")).toBe(false);
+
+    const popoverHtml = renderToStaticMarkup(
+      <ModelSelector
+        mode="ultron_pro"
+        open={true}
+        placement="up"
+        userEmail="founder@example.com"
+        onToggle={() => {}}
+        onSelect={() => {}}
+      />,
+    );
+    const popoverText = plainText(popoverHtml);
+    expect(popoverText).toContain("Metabolic Fast");
+    expect(popoverText).toContain("Metabolic Deep");
+    expect(popoverText).toContain("Ultron Plus");
+    expect(popoverText).toContain("Ultron Pro");
+    expect(popoverText).toContain("Low");
+    expect(popoverText).toContain("Medium-High");
+    expect(popoverText).toContain("High Reasoning");
+    expect(popoverText).toContain("founder@example.com");
+    expect(popoverHtml).toContain('data-placement="up"');
+  });
+
+  it("shows explicit timing and email delivery notices on running Ultron Plus & Pro turns and emailed badge on completion", () => {
+    const runningProTurn: Turn = {
+      id: "turn-pro-run",
+      question: "Full tax & compliance breakdown for $50k INR payout?",
+      mode: "ultron_pro",
+      deep: true,
+      ultron: true,
+      ultronEffort: "pro",
+      status: "running",
+      statusText: "Ultron Pro (High Reasoning) — deep parallel audit in progress",
+      assumptions: [],
+      agents: [],
+    };
+    const proHtml = renderToStaticMarkup(
+      <TurnView
+        turn={runningProTurn}
+        userEmail="founder@example.com"
+        onFollowUp={() => {}}
+        onRerunUltron={() => {}}
+      />,
+    );
+    const proText = plainText(proHtml);
+    expect(proText).toContain("Ultron Pro · High Reasoning");
+    expect(proText).toContain("~2–4 min");
+    expect(proText).toContain("founder@example.com");
+
+    const runningPlusTurn: Turn = {
+      ...runningProTurn,
+      id: "turn-plus-run",
+      mode: "ultron_plus",
+      ultronEffort: "plus",
+      statusText: "Ultron Plus — deep 3-agent cross-verification in progress",
+    };
+    const plusText = plainText(
+      renderToStaticMarkup(
+        <TurnView
+          turn={runningPlusTurn}
+          userEmail="founder@example.com"
+          onFollowUp={() => {}}
+          onRerunUltron={() => {}}
+        />,
+      ),
+    );
+    expect(plusText).toContain("Ultron Plus");
+    expect(plusText).toContain("~1–2 min");
+    expect(plusText).toContain("founder@example.com");
+
+    const emailedAnswerHtml = renderToStaticMarkup(
+      <AnswerView
+        turn={{
+          ...runningProTurn,
+          status: "done",
+          emailed: { to: "founder@example.com", sent: true },
+          usage: { costUsd: 0.05, seconds: 145, models: ["gemini-4-neon"] },
+        }}
+        onFollowUp={() => {}}
+        answer={{
+          headline: "DashX lands the most",
+          summary: "At 93.04 INR/USD, DashX lands 4,650,000 INR.",
+          summaryStatus: "verified",
+          recommendation: null,
+          options: [],
+          claims: [],
+          warnings: [],
+          unknowns: [],
+          followUps: [],
+          evidence: [],
+          dropped: 0,
+        }}
+      />,
+    );
+    const emailedText = plainText(emailedAnswerHtml);
+    expect(emailedText).toContain("Ultron Pro");
+    expect(emailedText).toContain("Sent to founder@example.com");
+    expect(emailedText).toContain("Ultron Pro (High Reasoning)");
   });
 
   it("renders Grok-style MetabolicLogo and Remotion orb SSR fallbacks in normal and Ultron modes", () => {

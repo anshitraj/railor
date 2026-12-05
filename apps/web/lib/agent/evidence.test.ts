@@ -23,9 +23,12 @@ describe("findingsBrief", () => {
   it("deep and ultron runs scale up budgets while fitting inside the route's 300 s", () => {
     expect(BUDGETS.deep.totalMs).toBeLessThan(300_000);
     expect(BUDGETS.ultron.totalMs).toBeLessThan(300_000);
+    expect(BUDGETS.ultronPro.totalMs).toBeLessThan(300_000);
     expect(BUDGETS.fast.totalMs).toBeLessThan(BUDGETS.deep.totalMs);
     expect(BUDGETS.deep.toolCalls).toBeLessThan(BUDGETS.ultron.toolCalls);
+    expect(BUDGETS.ultron.toolCalls).toBeLessThanOrEqual(BUDGETS.ultronPro.toolCalls);
     expect(BUDGETS.deep.steps).toBeLessThan(BUDGETS.ultron.steps);
+    expect(BUDGETS.ultron.steps).toBeLessThanOrEqual(BUDGETS.ultronPro.steps);
   });
 
   it("ultron findingsBrief passes deeper findings to the writer", () => {

@@ -4,7 +4,10 @@ import { getSession } from "../../../lib/auth";
 import { isFeatureClosed } from "../../../lib/coming-soon";
 import { runAgent, type AgentEvent } from "../../../lib/agent/engine";
 import { geminiConfigured } from "../../../lib/agent/gemini";
+import { createMetabolicReportEmail } from "../../../lib/emails/metabolic-report";
+import { sendMail } from "../../../lib/mail";
 import { consumeLimit } from "../../../lib/rate-limit";
+import { appOrigin } from "../../../lib/security";
 import { chargeWalletUsage } from "../../../lib/wallet";
 
 export const runtime = "nodejs";
@@ -16,6 +19,7 @@ const Body = z.object({
   question: z.string().trim().min(2, "Ask a question.").max(2_000, "Keep the question under 2,000 characters."),
   deep: z.boolean().optional(),
   ultron: z.boolean().optional(),
+  ultronEffort: z.enum(["plus", "pro"]).optional(),
   history: z.array(z.object({ question: z.string().max(2_000), answer: z.string().max(4_000) })).max(6).optional(),
 });
 
@@ -45,15 +49,17 @@ export async function POST(request: Request) {
     return json({ error: message ?? "Send a question." }, 400);
   }
 
-  const ultron = Boolean(input.ultron);
+  const ultron = Boolean(input.ultron || input.ultronEffort);
+  const ultronEffort = ultron ? (input.ultronEffort ?? "plus") : undefined;
   const deep = Boolean(input.deep || ultron);
 
-  if (!(await consumeLimit("agent", `org:${org.id}`, ultron ? 12 : deep ? 20 : 60, 3_600_000))) {
+  if (!(await consumeLimit("agent", `org:${org.id}`, ultronEffort === "pro" ? 8 : ultron ? 12 : deep ? 20 : 60, 3_600_000))) {
     return json({ error: "This workspace has asked a lot this hour. Try again in a little while." }, 429);
   }
 
   const requestId = randomUUID();
-  const charge = await chargeWalletUsage(org.id, "agent_message", { idempotencyKey: requestId, userId: session.user.id, units: ultron ? 5 : deep ? 3 : 1 });
+  const units = ultronEffort === "pro" ? 8 : ultron ? 5 : deep ? 3 : 1;
+  const charge = await chargeWalletUsage(org.id, "agent_message", { idempotencyKey: requestId, userId: session.user.id, units });
   if (!charge.charged && charge.reason === "insufficient_balance") {
     return json({ error: "Your wallet balance is too low for this question. Add credit on the Wallet page." }, 402);
   }
@@ -68,13 +74,16 @@ export async function POST(request: Request) {
       };
       // Keeps proxies from closing a quiet connection while workers search.
       const heartbeat = setInterval(() => { if (open) try { controller.enqueue(encoder.encode(": keep-alive\n\n")); } catch { open = false; } }, 15_000);
+      const startedAt = Date.now();
       send({ type: "ready", requestId });
       try {
-        await runAgent({
+        // Ultron Plus & Ultron Pro stay alive on the server even if the browser tab closes so the finished report still emails cleanly.
+        const answer = await runAgent({
           question: input.question,
           history: input.history ?? [],
           deep,
           ultron,
+          ultronEffort,
           organizationId: org.id,
           workspace: {
             name: org.name,
@@ -84,8 +93,23 @@ export async function POST(request: Request) {
             interests: org.interests,
             building: org.building,
           },
-          signal: request.signal,
+          signal: ultron ? AbortSignal.timeout(292_000) : request.signal,
         }, send);
+
+        if (ultron && ultronEffort && answer && session.user.email) {
+          const seconds = Math.round((Date.now() - startedAt) / 100) / 10;
+          const mail = createMetabolicReportEmail({
+            to: session.user.email,
+            userName: session.user.name,
+            question: input.question,
+            effort: ultronEffort,
+            answer,
+            seconds,
+            appUrl: appOrigin(),
+          });
+          const mailResult = await sendMail(mail);
+          send({ type: "emailed", to: session.user.email, sent: mailResult.sent });
+        }
       } finally {
         clearInterval(heartbeat);
         if (open) { open = false; try { controller.close(); } catch { /* already closed */ } }

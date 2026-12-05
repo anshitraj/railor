@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,12 +8,14 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Copy,
   ExternalLink,
   Flame,
   Globe,
   Layers,
   Loader2,
+  Mail,
   MessageSquare,
   PanelRight,
   Pencil,
@@ -22,7 +24,6 @@ import {
   RotateCcw,
   Search,
   Share2,
-  Sparkles,
   Square,
   Trash2,
   Zap,
@@ -30,13 +31,22 @@ import {
 import type { AgentAnswer, AgentEvent, AgentTask, AnswerOption } from "../../../lib/agent/engine";
 import type { PublicEvidence } from "../../../lib/agent/evidence";
 import type { WorkerKind } from "../../../lib/agent/tools";
-import { AGENT_NAME, AGENT_TAGLINE, type AgentMode } from "../../../lib/agent/brand";
+import {
+  AGENT_NAME,
+  AGENT_TAGLINE,
+  isUltronMode,
+  normalizeAgentMode,
+  type AgentMode,
+  type SelectableAgentMode,
+  type UltronEffort,
+} from "../../../lib/agent/brand";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 import {
   MetabolicLogo,
   MetabolicOrbPlayer,
   MetabolicParallelWavePlayer,
+  ModelTierMark,
   type OrbPhase,
 } from "./metabolic-visuals";
 import {
@@ -66,6 +76,7 @@ export interface Turn {
   mode: AgentMode;
   deep: boolean;
   ultron: boolean;
+  ultronEffort?: UltronEffort;
   status: "running" | "done" | "error";
   statusText: string;
   understanding?: string;
@@ -73,16 +84,180 @@ export interface Turn {
   agents: AgentState[];
   preview?: { headline: string; options: AnswerOption[]; evidence: PublicEvidence[] };
   answer?: AgentAnswer;
+  emailed?: { to: string; sent: boolean };
   model?: string;
   usage?: { costUsd: number; seconds: number; models: string[] };
   error?: string;
+}
+
+export interface ModelOptionSpec {
+  id: SelectableAgentMode;
+  name: string;
+  effort: string;
+  badge: string | null;
+  subtitle: string;
+  powerHint: string;
+  emailsReport: boolean;
+  group: "metabolic" | "ultron";
+}
+
+export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
+  {
+    id: "standard",
+    name: "Metabolic Fast",
+    effort: "Low",
+    badge: "Fast",
+    subtitle: "Quick live corridor check · 1 unit",
+    powerHint: "Balanced · 1 unit",
+    emailsReport: false,
+    group: "metabolic",
+  },
+  {
+    id: "deep",
+    name: "Metabolic Deep",
+    effort: "Medium",
+    badge: null,
+    subtitle: "Extended multi-source research · 3 units",
+    powerHint: "Extended research · 3 units",
+    emailsReport: false,
+    group: "metabolic",
+  },
+  {
+    id: "ultron_plus",
+    name: "Ultron Plus",
+    effort: "Medium-High",
+    badge: "Email",
+    subtitle: "3-agent cross-check · ~1–2 min · emails report · 5 units",
+    powerHint: "~1–2 min · Emails report · 5 units",
+    emailsReport: true,
+    group: "ultron",
+  },
+  {
+    id: "ultron_pro",
+    name: "Ultron Pro",
+    effort: "High Reasoning",
+    badge: "Pro",
+    subtitle: "High-reasoning deep audit · ~2–4 min · emails report · 8 units",
+    powerHint: "~2–4 min · High Reasoning · Emails report · 8 units",
+    emailsReport: true,
+    group: "ultron",
+  },
+];
+
+export function getModelOption(mode?: AgentMode | null): ModelOptionSpec {
+  const normalized = normalizeAgentMode(mode);
+  return MODEL_OPTIONS.find((item) => item.id === normalized) ?? MODEL_OPTIONS[0]!;
+}
+
+export function ModelSelector({
+  mode,
+  open,
+  placement,
+  userEmail,
+  onToggle,
+  onSelect,
+  containerRef,
+}: {
+  mode: SelectableAgentMode;
+  open: boolean;
+  placement: "up" | "down";
+  userEmail?: string | null;
+  onToggle: () => void;
+  onSelect: (mode: SelectableAgentMode) => void;
+  containerRef?: RefObject<HTMLDivElement | null>;
+}) {
+  const active = getModelOption(mode);
+  const metabolicOptions = MODEL_OPTIONS.filter((opt) => opt.group === "metabolic");
+  const ultronOptions = MODEL_OPTIONS.filter((opt) => opt.group === "ultron");
+
+  const renderOption = (opt: ModelOptionSpec) => {
+    const selected = opt.id === mode;
+    return (
+      <button
+        key={opt.id}
+        type="button"
+        role="option"
+        aria-selected={selected}
+        data-active={selected}
+        data-ultron={opt.group === "ultron" ? "true" : "false"}
+        className={styles.modelOption}
+        onClick={() => onSelect(opt.id)}
+      >
+        <ModelTierMark mode={opt.id} size={18} />
+        <span className={styles.modelOptionText}>
+          <span className={styles.modelOptionTop}>
+            <span className={styles.modelOptionName}>{opt.name}</span>
+            <span className={styles.modelOptionEffort}>{opt.effort}</span>
+            {opt.badge && (
+              <span className={styles.modelOptionBadge} data-tier={opt.id}>
+                {opt.badge}
+              </span>
+            )}
+          </span>
+          <span className={styles.modelOptionSub}>{opt.subtitle}</span>
+        </span>
+        <span className={styles.modelOptionRight} aria-hidden>
+          {selected ? <Check size={14} /> : <ChevronRight size={13} />}
+        </span>
+      </button>
+    );
+  };
+
+  return (
+    <div className={styles.modelPickerWrap} ref={containerRef}>
+      <button
+        type="button"
+        className={styles.modelTrigger}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        data-ultron={isUltronMode(mode) ? "true" : "false"}
+        onClick={onToggle}
+      >
+        <ModelTierMark mode={mode} size={17} />
+        <span className={styles.modelTriggerName}>{active.name}</span>
+        <span className={styles.modelTriggerEffort}>{active.effort}</span>
+        <ChevronDown
+          size={13}
+          className={styles.modelTriggerChevron}
+          data-open={open ? "true" : "false"}
+          aria-hidden
+        />
+      </button>
+
+      {open && (
+        <div
+          className={styles.modelPopover}
+          role="listbox"
+          aria-label="Select Metabolic model"
+          data-placement={placement}
+        >
+          <div className={styles.modelPopoverHeader}>Model</div>
+          <div className={styles.modelOptionGroup}>{metabolicOptions.map(renderOption)}</div>
+
+          <div className={styles.modelPopoverDivider} />
+          <div className={styles.modelPopoverSectionLabel}>Ultron Effort · Emails full report</div>
+          <div className={styles.modelOptionGroup}>{ultronOptions.map(renderOption)}</div>
+
+          <div className={styles.modelPopoverFooter}>
+            <Mail size={13} aria-hidden style={{ flexShrink: 0 }} />
+            <span>
+              Ultron Plus &amp; Pro email finished reports to{" "}
+              <strong style={{ color: "#f5f5f7", fontWeight: 550 }}>
+                {userEmail || "your account email"}
+              </strong>
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 interface ChatThread {
   id: string;
   title: string;
   updatedAt: number;
-  mode: AgentMode;
+  mode: SelectableAgentMode;
   pinned?: boolean;
   turns: Turn[];
 }
@@ -97,12 +272,6 @@ const AGENT_META: Record<WorkerKind, { label: string; activeTitle: string }> = {
   railor: { label: "Railor data", activeTitle: "Checking verified Railor prices & KYC" },
   web: { label: "Web research", activeTitle: "Reading official fee pages & rules" },
   community: { label: "Reddit & forums", activeTitle: "Scanning Reddit & real user reports" },
-};
-
-const MODE_COPY: Record<AgentMode, { label: string; powerHint: string }> = {
-  standard: { label: "Standard", powerHint: "Balanced · 1 unit" },
-  deep: { label: "Deep", powerHint: "Extended research · 3 units" },
-  ultron: { label: "Ultron", powerHint: "Max power · 3-agent deep verify · 5 units" },
 };
 
 function makeThreadId() {
@@ -216,7 +385,16 @@ function loadThreads(storageKey: string): ChatThread[] {
     const raw = localStorage.getItem(`${storageKey}:threads`);
     if (raw) {
       const parsed = JSON.parse(raw) as ChatThread[];
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.map((thread) => ({
+          ...thread,
+          mode: normalizeAgentMode(thread.mode),
+          turns: (thread.turns ?? []).map((turn) => ({
+            ...turn,
+            mode: normalizeAgentMode(turn.mode),
+          })),
+        }));
+      }
     }
     const legacy = localStorage.getItem(storageKey);
     if (legacy) {
@@ -224,27 +402,32 @@ function loadThreads(storageKey: string): ChatThread[] {
       if (Array.isArray(turns) && turns.length > 0) {
         const normalized: Turn[] = turns
           .filter((t): t is Turn => Boolean(t.question && t.answer))
-          .map((t) => ({
-            id: t.id ?? makeThreadId(),
-            question: t.question,
-            mode: t.ultron ? "ultron" : t.deep ? "deep" : "standard",
-            deep: Boolean(t.deep),
-            ultron: Boolean(t.ultron),
-            status: "done",
-            statusText: t.statusText ?? "",
-            understanding: t.understanding,
-            assumptions: t.assumptions ?? [],
-            agents: (t.agents ?? []).map((a) => ({ ...a, evidenceItems: a.evidenceItems ?? [] })),
-            answer: t.answer,
-            model: t.model,
-            usage: t.usage,
-          }));
+          .map((t) => {
+            const normMode = normalizeAgentMode(t.mode ?? (t.ultron ? "ultron_plus" : t.deep ? "deep" : "standard"));
+            return {
+              id: t.id ?? makeThreadId(),
+              question: t.question,
+              mode: normMode,
+              deep: normMode === "deep" || isUltronMode(normMode),
+              ultron: isUltronMode(normMode),
+              ultronEffort: normMode === "ultron_pro" ? "pro" : normMode === "ultron_plus" ? "plus" : undefined,
+              status: "done",
+              statusText: t.statusText ?? "",
+              understanding: t.understanding,
+              assumptions: t.assumptions ?? [],
+              agents: (t.agents ?? []).map((a) => ({ ...a, evidenceItems: a.evidenceItems ?? [] })),
+              answer: t.answer,
+              emailed: t.emailed,
+              model: t.model,
+              usage: t.usage,
+            };
+          });
         if (normalized.length) {
           return [{
             id: makeThreadId(),
             title: summarizeTitle(normalized[0]!.question),
             updatedAt: Date.now(),
-            mode: normalized[normalized.length - 1]!.mode,
+            mode: normalizeAgentMode(normalized[normalized.length - 1]!.mode),
             turns: normalized,
           }];
         }
@@ -312,6 +495,8 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
       };
     case "answer":
       return { ...turn, status: "done", answer: event.answer, model: event.model };
+    case "emailed":
+      return { ...turn, emailed: { to: event.to, sent: event.sent } };
     case "usage":
       return { ...turn, usage: { costUsd: event.costUsd, seconds: event.seconds, models: event.models } };
     case "error":
@@ -319,11 +504,18 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
   }
 }
 
-export function AskAgent({ storageKey }: { storageKey: string }) {
+export function AskAgent({
+  storageKey,
+  userEmail = null,
+}: {
+  storageKey: string;
+  userEmail?: string | null;
+}) {
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [input, setInput] = useState("");
-  const [mode, setMode] = useState<AgentMode>("standard");
+  const [mode, setMode] = useState<SelectableAgentMode>("standard");
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
@@ -333,6 +525,7 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
   const [sharedThread, setSharedThread] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -358,7 +551,26 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
   );
   const turns = activeThread?.turns ?? [];
   const busy = turns.some((t) => t.status === "running");
-  const isUltron = mode === "ultron";
+  const isUltron = isUltronMode(mode);
+  const activeModel = getModelOption(mode);
+
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (modelPickerRef.current && !modelPickerRef.current.contains(event.target as Node)) {
+        setModelMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setModelMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [modelMenuOpen]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
@@ -422,7 +634,8 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
   function selectThread(thread: ChatThread) {
     abortRef.current?.abort();
     setActiveThreadId(thread.id);
-    setMode(thread.mode);
+    setMode(normalizeAgentMode(thread.mode));
+    setModelMenuOpen(false);
     setMobileHistoryOpen(false);
   }
 
@@ -430,10 +643,13 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
     const question = (raw ?? input).trim();
     if (question.length < 2 || busy) return;
     if (!replaceTurnId) setInput("");
+    setModelMenuOpen(false);
 
-    const runMode = modeOverride ?? mode;
-    if (modeOverride) setMode(modeOverride);
-    const runUltron = runMode === "ultron";
+    const runMode = normalizeAgentMode(modeOverride ?? mode);
+    if (modeOverride) setMode(runMode);
+    const runUltron = isUltronMode(runMode);
+    const runUltronEffort: UltronEffort | undefined =
+      runMode === "ultron_pro" ? "pro" : runMode === "ultron_plus" ? "plus" : undefined;
     const runDeep = runMode === "deep" || runUltron;
 
     const priorTurns = replaceTurnId
@@ -451,10 +667,14 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
       mode: runMode,
       deep: runDeep,
       ultron: runUltron,
+      ultronEffort: runUltronEffort,
       status: "running",
-      statusText: runUltron
-        ? "Ultron overdrive — planning deep parallel research"
-        : "Thinking and planning parallel research",
+      statusText:
+        runMode === "ultron_pro"
+          ? "Ultron Pro (High Reasoning) — deep parallel audit in progress"
+          : runMode === "ultron_plus"
+            ? "Ultron Plus — deep 3-agent cross-verification in progress"
+            : "Thinking and planning parallel research",
       assumptions: [],
       agents: [],
     };
@@ -512,7 +732,13 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
       const response = await fetch("/api/agent", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question, deep: runDeep, ultron: runUltron, history }),
+        body: JSON.stringify({
+          question,
+          deep: runDeep,
+          ultron: runUltron,
+          ultronEffort: runUltronEffort,
+          history,
+        }),
         signal: controller.signal,
       });
 
@@ -617,52 +843,50 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
         placeholder={
           turns.length
             ? `Ask ${AGENT_NAME} a follow-up...`
-            : isUltron
-              ? `Ask ${AGENT_NAME} in Ultron overdrive...`
-              : `Ask ${AGENT_NAME} anything about cross-border money...`
+            : mode === "ultron_pro"
+              ? `Ask ${AGENT_NAME} with Ultron Pro (High Reasoning)...`
+              : isUltron
+                ? `Ask ${AGENT_NAME} with Ultron Plus...`
+                : `Ask ${AGENT_NAME} anything about cross-border money...`
         }
         rows={turns.length ? 2 : 3}
         aria-label={`Ask ${AGENT_NAME}`}
       />
-      <div className={styles.composerFooter}>
-        <div className={styles.modeGroup} role="radiogroup" aria-label="Research power mode">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === "standard"}
-            data-active={mode === "standard"}
-            className={styles.modeBtn}
-            onClick={() => setMode("standard")}
-          >
-            <Sparkles size={13} aria-hidden />
-            Standard
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === "deep"}
-            data-active={mode === "deep"}
-            className={styles.modeBtn}
-            onClick={() => setMode("deep")}
-          >
-            <Layers size={13} aria-hidden />
-            Deep
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === "ultron"}
-            data-active={mode === "ultron"}
-            className={`${styles.modeBtn} ${styles.modeBtnUltron}`}
-            onClick={() => setMode("ultron")}
-          >
-            <Flame size={13} aria-hidden />
-            Ultron
-          </button>
+      {isUltron && (
+        <div className={styles.composerEmailNotice} role="status">
+          <Clock size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>
+            {mode === "ultron_pro" ? (
+              <>
+                <strong>Ultron Pro</strong> uses High Reasoning and takes <strong>~2–4 min</strong> to generate. Your completed response will also be emailed to{" "}
+                <strong>{userEmail || "your account email"}</strong>.
+              </>
+            ) : (
+              <>
+                <strong>Ultron Plus</strong> runs deep 3-agent verification and may take <strong>~1–2 min</strong> to generate. Your completed response will also be emailed to{" "}
+                <strong>{userEmail || "your account email"}</strong>.
+              </>
+            )}
+          </span>
+          <Mail size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
         </div>
+      )}
+      <div className={styles.composerFooter}>
+        <ModelSelector
+          mode={mode}
+          open={modelMenuOpen}
+          placement={turns.length > 0 ? "up" : "down"}
+          userEmail={userEmail}
+          onToggle={() => setModelMenuOpen((v) => !v)}
+          onSelect={(selectedMode) => {
+            setMode(selectedMode);
+            setModelMenuOpen(false);
+          }}
+          containerRef={modelPickerRef}
+        />
 
         <div className={styles.composerMeta}>
-          <span className={styles.powerHint}>{MODE_COPY[mode].powerHint}</span>
+          <span className={styles.powerHint}>{activeModel.powerHint}</span>
           {busy ? (
             <button
               type="button"
@@ -692,7 +916,7 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
   return (
     <div
       className={styles.studio}
-      data-mode={mode}
+      data-mode={isUltron ? "ultron" : mode}
       data-sidebar={sidebarOpen ? "open" : "closed"}
       data-mobile-history={mobileHistoryOpen ? "open" : "closed"}
     >
@@ -731,7 +955,7 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
             {isUltron && (
               <span className={styles.ultronBannerPill}>
                 <span className={styles.ultronDot} aria-hidden />
-                Ultron Overdrive
+                {mode === "ultron_pro" ? "Ultron Pro · High Reasoning" : "Ultron Plus"}
               </span>
             )}
             {activeThread && activeThread.turns.some((t) => t.answer) && (
@@ -768,9 +992,11 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
                 <span className={styles.heroBrandName}>{AGENT_NAME}</span>
               </h1>
               <p className={styles.heroSub}>
-                {isUltron
-                  ? "Ultron overdrive engaged — deploying maximum parallel depth across Railor pricing, official docs, and Reddit reports."
-                  : AGENT_TAGLINE}
+                {mode === "ultron_pro"
+                  ? `Ultron Pro (High Reasoning) engaged — takes ~2–4 min for an exhaustive multi-agent audit and emails the report to ${userEmail || "your inbox"}.`
+                  : isUltron
+                    ? `Ultron Plus engaged — takes ~1–2 min for deep 3-agent cross-verification and emails the report to ${userEmail || "your inbox"}.`
+                    : AGENT_TAGLINE}
               </p>
             </div>
 
@@ -815,7 +1041,7 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
                           ) : (
                             <MessageSquare size={15} aria-hidden />
                           )}
-                          {thread.mode === "ultron" && <span className={styles.ultronDot} title="Ultron mode" />}
+                          {isUltronMode(thread.mode) && <span className={styles.ultronDot} title="Ultron mode" />}
                         </span>
                         <span className={styles.recentCardTitle}>{thread.title}</span>
                         <span className={styles.recentCardTime}>
@@ -837,9 +1063,10 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
                     key={turn.id}
                     turn={turn}
                     busy={busy}
+                    userEmail={userEmail}
                     onFollowUp={(q) => ask(q)}
                     onRetry={(target, nextMode) => ask(target.question, nextMode ?? target.mode, target.id)}
-                    onRerunUltron={(q) => ask(q, "ultron")}
+                    onRerunUltron={(q) => ask(q, "ultron_pro")}
                   />
                 ))}
                 <div ref={endRef} />
@@ -928,7 +1155,13 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
                                 <span className={styles.historyTitle}>{thread.title}</span>
                                 <span className={styles.historyTime}>
                                   {formatRelativeTime(thread.updatedAt)}
-                                  {thread.mode === "ultron" ? " · Ultron" : thread.mode === "deep" ? " · Deep" : ""}
+                                  {thread.mode === "ultron_pro"
+                                    ? " · Ultron Pro"
+                                    : isUltronMode(thread.mode)
+                                      ? " · Ultron Plus"
+                                      : thread.mode === "deep"
+                                        ? " · Deep"
+                                        : ""}
                                 </span>
                               </span>
                             </button>
@@ -999,24 +1232,28 @@ export function AskAgent({ storageKey }: { storageKey: string }) {
 export function TurnView({
   turn,
   busy = false,
+  userEmail = null,
   onFollowUp,
   onRetry,
   onRerunUltron,
 }: {
   turn: Turn;
   busy?: boolean;
+  userEmail?: string | null;
   onFollowUp: (q: string) => void;
   onRetry?: (turn: Turn, modeOverride?: AgentMode) => void;
   onRerunUltron: (q: string) => void;
 }) {
+  const normMode = normalizeAgentMode(turn.mode);
+  const isPro = normMode === "ultron_pro";
   return (
     <article className={styles.turn}>
       <div className={styles.questionRow}>
         <div className={styles.questionBubble} data-ultron={turn.ultron ? "true" : "false"}>
           {turn.ultron && (
             <div className={styles.questionModeTag}>
-              <Flame size={11} aria-hidden />
-              Ultron Overdrive
+              <ModelTierMark mode={normMode} size={13} />
+              <span>{isPro ? "Ultron Pro · High Reasoning" : "Ultron Plus"}</span>
             </div>
           )}
           <div>{turn.question}</div>
@@ -1024,6 +1261,25 @@ export function TurnView({
       </div>
 
       <MetabolicWork turn={turn} />
+
+      {turn.status === "running" && turn.ultron && (
+        <div className={styles.turnEmailNotice} role="status">
+          <Mail size={15} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>
+            {isPro ? (
+              <>
+                <strong>High Reasoning takes extra time (~2–4 min)</strong> to cross-verify every rate and rule. You can keep this tab open or step away — we&apos;ll email the complete report to{" "}
+                <strong>{userEmail || "your account email"}</strong> as soon as it finishes.
+              </>
+            ) : (
+              <>
+                <strong>Ultron Plus</strong> runs deep 3-agent verification and may take <strong>~1–2 min</strong> to generate. We&apos;ll email the complete report to{" "}
+                <strong>{userEmail || "your account email"}</strong> as soon as it&apos;s ready.
+              </>
+            )}
+          </span>
+        </div>
+      )}
 
       {turn.answer && (
         <AnswerView
@@ -1465,10 +1721,17 @@ export function AnswerView({
           <span>{AGENT_NAME}</span>
           {turn.ultron && (
             <span className={styles.ultronBannerPill} style={{ padding: "2px 8px", fontSize: 10 }}>
-              Ultron
+              <ModelTierMark mode={normalizeAgentMode(turn.mode)} size={12} />
+              <span>{normalizeAgentMode(turn.mode) === "ultron_pro" ? "Ultron Pro" : "Ultron Plus"}</span>
             </span>
           )}
           {turn.usage && <span className={styles.replyBrandMeta}>· {turn.usage.seconds}s</span>}
+          {turn.emailed?.sent && (
+            <span className={styles.emailedPill}>
+              <Mail size={12} aria-hidden />
+              <span>Sent to {turn.emailed.to}</span>
+            </span>
+          )}
         </span>
         <StatusBadge status={answer.summaryStatus} />
       </div>
@@ -1711,7 +1974,7 @@ export function AnswerView({
               onClick={() => onRerunUltron(turn.question)}
             >
               <Flame size={13} aria-hidden />
-              <span>Re-run in Ultron</span>
+              <span>Re-run in Ultron Pro</span>
             </button>
           )}
         </div>
@@ -1720,7 +1983,13 @@ export function AnswerView({
           <div className={styles.metaFoot}>
             {turn.usage && (
               <span>
-                {turn.mode === "ultron" ? "Ultron mode" : turn.mode === "deep" ? "Deep mode" : "Standard mode"}
+                {normalizeAgentMode(turn.mode) === "ultron_pro"
+                  ? "Ultron Pro (High Reasoning)"
+                  : isUltronMode(turn.mode)
+                    ? "Ultron Plus"
+                    : turn.mode === "deep"
+                      ? "Deep mode"
+                      : "Standard mode"}
               </span>
             )}
             {answer.dropped > 0 && (

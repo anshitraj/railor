@@ -43,6 +43,8 @@ export interface AgentRequest {
   deep: boolean;
   /** Maximum-power mode: higher thinking depth, wider parallel agent budgets, deeper synthesis. */
   ultron?: boolean;
+  /** Ultron effort level: `"plus"` (medium-high reasoning) or `"pro"` (high reasoning). */
+  ultronEffort?: "plus" | "pro";
   organizationId: string | null;
   workspace: WorkspaceProfile | null;
   now?: Date;
@@ -89,6 +91,7 @@ export type AgentEvent =
   | { type: "evidence"; task: string; items: PublicEvidence[] }
   | { type: "preview"; headline: string; options: AnswerOption[]; evidence: PublicEvidence[] }
   | { type: "answer"; answer: AgentAnswer; model: string }
+  | { type: "emailed"; to: string; sent: boolean }
   | { type: "usage"; costUsd: number; inputTokens: number; outputTokens: number; models: string[]; seconds: number }
   | { type: "error"; message: string };
 
@@ -302,28 +305,33 @@ const KINDS: WorkerKind[] = ["railor", "web", "community"];
 export const BUDGETS = {
   fast: { steps: 3, toolCalls: 7, workerMs: 28_000, totalMs: 135_000 },
   deep: { steps: 4, toolCalls: 9, workerMs: 40_000, totalMs: 210_000 },
-  ultron: { steps: 5, toolCalls: 11, workerMs: 48_000, totalMs: 265_000 },
+  ultron: { steps: 5, toolCalls: 11, workerMs: 48_000, totalMs: 250_000 },
+  ultronPro: { steps: 6, toolCalls: 14, workerMs: 56_000, totalMs: 288_000 },
 } as const;
-const budgetFor = (request: AgentRequest) => BUDGETS[request.ultron ? "ultron" : request.deep ? "deep" : "fast"];
+const budgetFor = (request: AgentRequest) =>
+  BUDGETS[request.ultron ? (request.ultronEffort === "pro" ? "ultronPro" : "ultron") : request.deep ? "deep" : "fast"];
 
 /** What the writer sees: findings per worker, and the sources they cite. */
 const WRITER_LIMITS = { findingsPerWorker: 14, statementChars: 750, sources: 70 } as const;
 const ULTRON_WRITER_LIMITS = { findingsPerWorker: 20, statementChars: 900, sources: 100 } as const;
 
 async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model: string }> {
-  const modeDirective = request.ultron
-    ? "\n\nULTRON OVERDRIVE MODE: Maximum-depth institutional run. Dispatch all three specialist agents (railor, web, community) in parallel whenever relevant so every fee, FX margin, regulatory rule, and real user report is cross-verified."
-    : request.deep
-      ? "\n\nDEEP RESEARCH MODE: Cross-verify Railor's internal pricing/guides with official web pages and real user community reports wherever helpful."
-      : "\n\nSTANDARD MODE: Be surgical and fast. Always put Railor data first; only add web or community tasks when Railor's database + guides alone cannot cover recent news, external rules, or real user reliability.";
+  const isPro = Boolean(request.ultron && request.ultronEffort === "pro");
+  const modeDirective = isPro
+    ? "\n\nULTRON PRO (HIGH REASONING) MODE: Institutional maximum-effort run. Dispatch all three specialist agents (railor, web, community) with surgical, multi-angle verification goals covering live pricing, multi-tier break-evens, regulatory/tax compliance, and real user edge cases."
+    : request.ultron
+      ? "\n\nULTRON PLUS MODE: Deep cross-verification run. Dispatch all three specialist agents (railor, web, community) in parallel whenever relevant so every fee, FX margin, regulatory rule, and real user report is cross-verified."
+      : request.deep
+        ? "\n\nDEEP RESEARCH MODE: Cross-verify Railor's internal pricing/guides with official web pages and real user community reports wherever helpful."
+        : "\n\nSTANDARD MODE: Be surgical and fast. Always put Railor data first; only add web or community tasks when Railor's database + guides alone cannot cover recent news, external rules, or real user reliability.";
   const isFast = !request.deep && !request.ultron;
   const result = await generate(isFast ? "worker" : "coordinator", {
     system: `${PLANNER_SYSTEM}${modeDirective}`,
     contents: [{ role: "user", parts: [{ text: `${context(request)}\n\nQuestion: ${request.question}` }] }],
     json: PLAN_SCHEMA,
-    thinking: request.ultron ? "medium" : "low",
+    thinking: isPro ? "high" : request.ultron ? "medium" : "low",
     signal: request.signal,
-    timeoutMs: isFast ? 15_000 : 30_000,
+    timeoutMs: isFast ? 15_000 : isPro ? 42_000 : 30_000,
   });
   meter.add(result.model, result.usage);
   const parsed = parseJson<{ understanding?: string; assumptions?: string[]; tasks?: Array<{ agent?: string; goal?: string }> }>(result.text) ?? {};
@@ -588,8 +596,13 @@ async function write(request: AgentRequest, planned: Plan, reports: WorkerReport
       // Standard mode uses the fast worker model while keeping full draft & figure verification.
       return await attempt("worker", "low", Math.min(45_000, Math.max(20_000, remaining() - 15_000)));
     }
-    // Deep & Ultron synthesize on the deep reasoning chain with bounded medium thinking so they never stall near 300s; fast worker model backs them up.
-    return await attempt("deep", "medium", Math.min(75_000, Math.max(30_000, remaining() - 45_000)));
+    const isPro = Boolean(request.ultron && request.ultronEffort === "pro");
+    // Ultron Pro runs High Reasoning on the deep reasoning chain; Ultron Plus & Deep run Medium; fast worker backs them up so a run never stalls out.
+    return await attempt(
+      "deep",
+      isPro ? "high" : "medium",
+      isPro ? Math.min(115_000, Math.max(40_000, remaining() - 35_000)) : Math.min(75_000, Math.max(30_000, remaining() - 40_000)),
+    );
   } catch (error) {
     if (request.signal?.aborted) throw error;
     console.error(JSON.stringify({ event: "agent_writer_fallback", deep: deepWrite, ultron: Boolean(request.ultron), message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
@@ -775,7 +788,14 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
       }
     }
 
-    emit({ type: "status", text: request.ultron ? "Ultron overdrive — planning maximum-depth parallel research" : "Thinking and planning parallel research" });
+    emit({
+      type: "status",
+      text: request.ultron
+        ? request.ultronEffort === "pro"
+          ? "Ultron Pro — running High Reasoning & planning deep parallel verification"
+          : "Ultron Plus — planning deep parallel cross-verification"
+        : "Thinking and planning parallel research",
+    });
     const planned = await plan(request, meter);
     emit({ type: "plan", understanding: planned.understanding, assumptions: planned.assumptions, tasks: planned.tasks, model: planned.model });
 

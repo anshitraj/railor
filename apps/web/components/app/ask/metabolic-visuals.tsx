@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { Player } from "@remotion/player";
+import type { AgentMode } from "../../../lib/agent/brand";
 
 export type OrbPhase = "thinking" | "parallel" | "writing";
 
@@ -37,61 +38,61 @@ export function MetabolicLogo({
         display: "inline-block",
         flexShrink: 0,
         filter: ultron
-          ? "drop-shadow(0 0 10px rgba(239, 68, 68, 0.72))"
-          : "drop-shadow(0 0 8px rgba(255, 255, 255, 0.22))",
+          ? "drop-shadow(0 0 8px rgba(220, 38, 38, 0.32))"
+          : "drop-shadow(0 2px 6px rgba(21, 19, 16, 0.1))",
       }}
     >
       <defs>
         <linearGradient id={gradId} x1="4" y1="6" x2="36" y2="36" gradientUnits="userSpaceOnUse">
           {ultron ? (
             <>
-              <stop offset="0%" stopColor="#fecaca" />
-              <stop offset="48%" stopColor="#ef4444" />
+              <stop offset="0%" stopColor="#ef4444" />
+              <stop offset="52%" stopColor="#dc2626" />
               <stop offset="100%" stopColor="#991b1b" />
             </>
           ) : (
             <>
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="55%" stopColor="#d4d4d8" />
-              <stop offset="100%" stopColor="#71717a" />
+              <stop offset="0%" stopColor="#151310" />
+              <stop offset="55%" stopColor="#44403c" />
+              <stop offset="100%" stopColor="#78716c" />
             </>
           )}
         </linearGradient>
         <linearGradient id={slashId} x1="8" y1="33" x2="34" y2="7" gradientUnits="userSpaceOnUse">
           {ultron ? (
             <>
-              <stop offset="0%" stopColor="#b91c1c" />
-              <stop offset="52%" stopColor="#ff453a" />
-              <stop offset="100%" stopColor="#fff1f2" />
+              <stop offset="0%" stopColor="#991b1b" />
+              <stop offset="52%" stopColor="#ef4444" />
+              <stop offset="100%" stopColor="#dc2626" />
             </>
           ) : (
             <>
-              <stop offset="0%" stopColor="#a1a1aa" />
-              <stop offset="50%" stopColor="#ffffff" />
-              <stop offset="100%" stopColor="#e4e4e7" />
+              <stop offset="0%" stopColor="#57534e" />
+              <stop offset="52%" stopColor="#151310" />
+              <stop offset="100%" stopColor="#e9562a" />
             </>
           )}
         </linearGradient>
         <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={ultron ? "rgba(239,68,68,0.42)" : "rgba(255,255,255,0.2)"} />
-          <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+          <stop offset="0%" stopColor={ultron ? "rgba(239,68,68,0.18)" : "rgba(233,86,42,0.12)"} />
+          <stop offset="100%" stopColor="rgba(255,255,255,0)" />
         </radialGradient>
       </defs>
 
-      {/* Soft translucent obsidian capsule */}
+      {/* Crisp light porcelain / rose capsule */}
       <rect
         x="1.5"
         y="1.5"
         width="37"
         height="37"
         rx="11"
-        fill={ultron ? "rgba(38, 10, 14, 0.92)" : "rgba(22, 23, 29, 0.92)"}
-        stroke={ultron ? "rgba(248, 113, 113, 0.55)" : "rgba(255, 255, 255, 0.16)"}
+        fill={ultron ? "#fff1f2" : "#ffffff"}
+        stroke={ultron ? "rgba(220, 38, 38, 0.35)" : "rgba(21, 19, 16, 0.14)"}
         strokeWidth="1.25"
       />
       <circle cx="20" cy="20" r="14" fill={`url(#${glowId})`} />
 
-      {/* Grok-style tilted orbital ring / black-hole crescent */}
+      {/* Grok-style tilted orbital ring / crescent */}
       <path
         d="M28.6 14.3A10.2 10.2 0 1 1 25.1 10.8"
         stroke={`url(#${gradId})`}
@@ -108,13 +109,13 @@ export function MetabolicLogo({
       {/* Precision inner orbital arc */}
       <path
         d="M15.8 17.6A5.2 5.2 0 0 1 23.4 14.7"
-        stroke={ultron ? "#fca5a5" : "#e4e4e7"}
+        stroke={ultron ? "#dc2626" : "#44403c"}
         strokeWidth="1.35"
         strokeLinecap="round"
         opacity="0.72"
       />
       {/* Active singularity spark at slash apex */}
-      <circle cx="30.4" cy="9.2" r="1.7" fill={ultron ? "#fecaca" : "#ffffff"} />
+      <circle cx="30.4" cy="9.2" r="1.7" fill={ultron ? "#ef4444" : "#e9562a"} />
     </svg>
   );
 }
@@ -162,13 +163,13 @@ export function MetabolicOrbComposition({ ultron, phase }: OrbInputProps) {
   const coreScale = interpolate(pulse, [0, 1], [0.92, ultron ? 1.16 : 1.08]);
   const haloOpacity = interpolate(pulse, [0, 1], [ultron ? 0.52 : 0.34, ultron ? 0.85 : 0.62]);
 
-  const primaryStroke = ultron ? "rgba(254, 202, 202, 0.92)" : "rgba(248, 250, 252, 0.88)";
-  const secondaryStroke = ultron ? "rgba(239, 68, 68, 0.82)" : "rgba(196, 181, 253, 0.58)";
-  const tertiaryStroke = ultron ? "rgba(255, 92, 92, 0.75)" : "rgba(125, 211, 252, 0.58)";
-  const coreInner = ultron ? "#fff1f2" : "#ffffff";
-  const coreMid = ultron ? "rgba(239, 68, 68, 0.82)" : "rgba(226, 232, 240, 0.72)";
-  const coreOuter = ultron ? "rgba(153, 27, 27, 0)" : "rgba(148, 163, 184, 0)";
-  const auraColor = ultron ? "rgba(220, 38, 38, 0.68)" : "rgba(203, 213, 225, 0.42)";
+  const primaryStroke = ultron ? "rgba(220, 38, 38, 0.88)" : "rgba(21, 19, 16, 0.72)";
+  const secondaryStroke = ultron ? "rgba(239, 68, 68, 0.72)" : "rgba(233, 86, 42, 0.62)";
+  const tertiaryStroke = ultron ? "rgba(220, 38, 38, 0.65)" : "rgba(124, 58, 237, 0.52)";
+  const coreInner = ultron ? "#dc2626" : "#e9562a";
+  const coreMid = ultron ? "rgba(239, 68, 68, 0.45)" : "rgba(233, 86, 42, 0.34)";
+  const coreOuter = ultron ? "rgba(220, 38, 38, 0)" : "rgba(233, 86, 42, 0)";
+  const auraColor = ultron ? "rgba(239, 68, 68, 0.28)" : "rgba(233, 86, 42, 0.22)";
 
   return (
     <AbsoluteFill style={{ backgroundColor: "transparent", alignItems: "center", justifyContent: "center" }}>
@@ -176,8 +177,8 @@ export function MetabolicOrbComposition({ ultron, phase }: OrbInputProps) {
         <defs>
           <radialGradient id={auraId} cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor={auraColor} />
-            <stop offset="55%" stopColor={ultron ? "rgba(185, 28, 28, 0.24)" : "rgba(148, 163, 184, 0.14)"} />
-            <stop offset="100%" stopColor="rgba(0, 0, 0, 0)" />
+            <stop offset="55%" stopColor={ultron ? "rgba(220, 38, 38, 0.1)" : "rgba(124, 58, 237, 0.08)"} />
+            <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
           </radialGradient>
           <radialGradient id={coreId} cx="46%" cy="44%" r="54%">
             <stop offset="0%" stopColor={coreInner} />
@@ -185,8 +186,8 @@ export function MetabolicOrbComposition({ ultron, phase }: OrbInputProps) {
             <stop offset="100%" stopColor={coreOuter} />
           </radialGradient>
           <radialGradient id={fillId} cx="35%" cy="30%" r="70%">
-            <stop offset="0%" stopColor={ultron ? "rgba(254, 202, 202, 0.26)" : "rgba(255, 255, 255, 0.22)"} />
-            <stop offset="65%" stopColor={ultron ? "rgba(220, 38, 38, 0.1)" : "rgba(148, 163, 184, 0.08)"} />
+            <stop offset="0%" stopColor={ultron ? "rgba(239, 68, 68, 0.14)" : "rgba(21, 19, 16, 0.08)"} />
+            <stop offset="65%" stopColor={ultron ? "rgba(220, 38, 38, 0.06)" : "rgba(233, 86, 42, 0.05)"} />
             <stop offset="100%" stopColor="rgba(255, 255, 255, 0.02)" />
           </radialGradient>
           <filter id={blurId} x="-30%" y="-30%" width="160%" height="160%">
@@ -246,8 +247,8 @@ export function MetabolicOrbComposition({ ultron, phase }: OrbInputProps) {
                   cx={sx}
                   cy={sy}
                   r={ultron ? 3.8 : 3}
-                  fill={ultron ? "#fecaca" : "#ffffff"}
-                  opacity={0.9}
+                  fill={ultron ? "#dc2626" : "#151310"}
+                  opacity={0.85}
                 />
               );
             })}
@@ -302,7 +303,7 @@ export function MetabolicParallelWave({ ultron, activeCount }: WaveInputProps) {
               width={4.2}
               height={h}
               rx={2.1}
-              fill={ultron ? (i % 3 === 0 ? "#fca5a5" : "#ef4444") : i % 3 === 0 ? "#ffffff" : "#94a3b8"}
+              fill={ultron ? (i % 3 === 0 ? "#ef4444" : "#dc2626") : i % 3 === 0 ? "#151310" : "#8c857d"}
               opacity={opacity}
             />
           );
@@ -354,19 +355,19 @@ export function MetabolicOrbPlayer({
             cx="19"
             cy="20"
             r="11"
-            fill={ultron ? "rgba(239,68,68,0.22)" : "rgba(255,255,255,0.12)"}
-            stroke={ultron ? "rgba(254,202,202,0.9)" : "rgba(255,255,255,0.78)"}
+            fill={ultron ? "rgba(239,68,68,0.14)" : "rgba(21,19,16,0.06)"}
+            stroke={ultron ? "rgba(220,38,38,0.82)" : "rgba(21,19,16,0.72)"}
             strokeWidth="1.4"
           />
           <circle
             cx="25"
             cy="24"
             r="10"
-            fill={ultron ? "rgba(220,38,38,0.18)" : "rgba(203,213,225,0.12)"}
-            stroke={ultron ? "rgba(239,68,68,0.8)" : "rgba(203,213,225,0.6)"}
+            fill={ultron ? "rgba(220,38,38,0.1)" : "rgba(233,86,42,0.1)"}
+            stroke={ultron ? "rgba(239,68,68,0.72)" : "rgba(233,86,42,0.68)"}
             strokeWidth="1.3"
           />
-          <circle cx="22" cy="22" r="4.5" fill={ultron ? "#fecaca" : "#ffffff"} opacity="0.88" />
+          <circle cx="22" cy="22" r="4.5" fill={ultron ? "#dc2626" : "#e9562a"} opacity="0.9" />
         </svg>
       </span>
     );
@@ -432,7 +433,7 @@ export function MetabolicParallelWavePlayer({
               width: 3,
               height: h,
               borderRadius: 99,
-              background: ultron ? "#ef4444" : "rgba(255,255,255,0.55)",
+              background: ultron ? "#dc2626" : "rgba(21,19,16,0.45)",
             }}
           />
         ))}
@@ -459,5 +460,115 @@ export function MetabolicParallelWavePlayer({
         style={{ width: 120, height: 16, background: "transparent" }}
       />
     </span>
+  );
+}
+
+/**
+ * Distinct vector model emblems for Metabolic's model selector menu & chat tags:
+ *   - `standard` (Metabolic Fast): iridescent 4-point velocity spark
+ *   - `deep` (Metabolic Deep): sapphire-violet faceted prism
+ *   - `ultron_plus` / `ultron` (Ultron Plus): radiant coral-amber 10-ray sunburst
+ *   - `ultron_pro` (Ultron Pro): crimson-gold 12-ray High Reasoning supernova
+ */
+export function ModelTierMark({
+  mode,
+  size = 18,
+}: {
+  mode: AgentMode;
+  size?: number;
+}) {
+  const uid = useId().replace(/:/g, "");
+  const gradId = `tier-grad-${uid}`;
+
+  if (mode === "ultron_pro") {
+    const rays = Array.from({ length: 12 }, (_, idx) => {
+      const angle = (idx * 30 * Math.PI) / 180;
+      const inner = idx % 2 === 0 ? 2.6 : 3.4;
+      const outer = idx % 2 === 0 ? 9.6 : 7.4;
+      return {
+        x1: 12 + Math.cos(angle) * inner,
+        y1: 12 + Math.sin(angle) * inner,
+        x2: 12 + Math.cos(angle) * outer,
+        y2: 12 + Math.sin(angle) * outer,
+        w: idx % 2 === 0 ? 1.85 : 1.35,
+      };
+    });
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" data-tier-logo="ultron_pro" style={{ flexShrink: 0 }}>
+        <defs>
+          <linearGradient id={gradId} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fde047" />
+            <stop offset="48%" stopColor="#f97316" />
+            <stop offset="100%" stopColor="#ef4444" />
+          </linearGradient>
+        </defs>
+        {rays.map((r, i) => (
+          <line key={i} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} stroke={`url(#${gradId})`} strokeWidth={r.w} strokeLinecap="round" />
+        ))}
+        <circle cx="12" cy="12" r="2.6" fill="#fef08a" />
+      </svg>
+    );
+  }
+
+  if (mode === "ultron_plus" || mode === "ultron") {
+    const rays = Array.from({ length: 10 }, (_, idx) => {
+      const angle = (idx * 36 * Math.PI) / 180;
+      return {
+        x1: 12 + Math.cos(angle) * 2.8,
+        y1: 12 + Math.sin(angle) * 2.8,
+        x2: 12 + Math.cos(angle) * 9.2,
+        y2: 12 + Math.sin(angle) * 9.2,
+      };
+    });
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" data-tier-logo="ultron_plus" style={{ flexShrink: 0 }}>
+        <defs>
+          <linearGradient id={gradId} x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fb923c" />
+            <stop offset="55%" stopColor="#f97316" />
+            <stop offset="100%" stopColor="#dc2626" />
+          </linearGradient>
+        </defs>
+        {rays.map((r, i) => (
+          <line key={i} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} stroke={`url(#${gradId})`} strokeWidth="1.75" strokeLinecap="round" />
+        ))}
+        <circle cx="12" cy="12" r="2.2" fill="#fdba74" />
+      </svg>
+    );
+  }
+
+  if (mode === "deep") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" data-tier-logo="deep" style={{ flexShrink: 0 }}>
+        <defs>
+          <linearGradient id={gradId} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#38bdf8" />
+            <stop offset="50%" stopColor="#6366f1" />
+            <stop offset="100%" stopColor="#a855f7" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M12 2.4C12.7 7.2 16.8 11.3 21.6 12C16.8 12.7 12.7 16.8 12 21.6C11.3 16.8 7.2 12.7 2.4 12C7.2 11.3 11.3 7.2 12 2.4Z"
+          fill={`url(#${gradId})`}
+        />
+        <circle cx="18.4" cy="5.8" r="1.5" fill="#38bdf8" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" data-tier-logo="standard" style={{ flexShrink: 0 }}>
+      <defs>
+        <linearGradient id={gradId} x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#34d399" />
+          <stop offset="48%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#fbbf24" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 2.6C12.6 7.5 16.5 11.4 21.4 12C16.5 12.6 12.6 16.5 12 21.4C11.4 16.5 7.5 12.6 2.6 12C7.5 11.4 11.4 7.5 12 2.6Z"
+        fill={`url(#${gradId})`}
+      />
+    </svg>
   );
 }

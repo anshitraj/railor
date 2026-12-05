@@ -13,5 +13,5 @@ export default async function AskPage() {
   const session = await requireSession();
   if (isFeatureClosed("ask", session.user.isAdmin)) return <ComingSoon feature="ask" />;
   if (!session.organization) redirect("/welcome");
-  return <AskAgent storageKey={`railor-ask:${session.organization.id}:${session.user.id}`} />;
+  return <AskAgent storageKey={`railor-ask:${session.organization.id}:${session.user.id}`} userEmail={session.user.email} />;
 }
