@@ -34,7 +34,7 @@ export const OAUTH_CLIENTS: readonly SetupClient[] = ["Claude", "ChatGPT"];
 export const usesOAuth = (client: SetupClient) => OAUTH_CLIENTS.includes(client);
 /** Setting up an agent lives on the Connect via AI page. */
 export const AGENT_SETUP_PATH = "/app/developers/ai";
-export const AGENT_KEY_PLACEHOLDER = "YOUR_RAILOR_TEST_KEY";
+export const AGENT_KEY_PLACEHOLDER = "YOUR_RAILOR_API_KEY";
 export const AGENT_FIRST_REQUEST = "Use Railor to compare sending 1,000 USD to INR as a personal transfer from the United States, funded by local bank transfer. Show the source for each price and flag any fee that still needs confirmation.";
 
 export const MCP_CLIENT_INSTRUCTIONS: Record<SetupClient, string> = {
@@ -55,7 +55,7 @@ export function agentSetupPrompt(client: SetupClient, baseUrl: string) {
   const endpoint = mcpEndpoint(baseUrl);
   return `Help me connect Railor to ${client}. Railor compares cross-border transfer prices and provider coverage.
 
-${usesOAuth(client) ? `Use the Streamable HTTP MCP endpoint ${endpoint}. ${client} signs in to Railor with OAuth when I connect, so there is no key to paste.` : `Use the Streamable HTTP MCP endpoint ${endpoint} with an Authorization: Bearer header. Show me where to enter my Railor test key in my client or local environment. Keep the key out of this conversation and source control.`}
+${usesOAuth(client) ? `Use the Streamable HTTP MCP endpoint ${endpoint}. ${client} signs in to Railor with OAuth when I connect, so there is no key to paste.` : `Use the Streamable HTTP MCP endpoint ${endpoint} with an Authorization: Bearer header. Show me where to enter my Railor API key in my client or local environment. Keep the key out of this conversation and source control.`}
 
 Once Railor is connected, check that its tools are available. Then guide me through a read-only price comparison using compare_prices. Include the pricing source and any unconfirmed fees.`;
 }

@@ -91,6 +91,14 @@ async function insertApiKey(db: RailorDb, organizationId: string, userId: string
   return { key, secret };
 }
 
+/** Provisions a live workspace API key for AI/MCP setup (shown once when created). */
+export async function createAgentLiveKey(organizationId: string, userId: string) {
+  return withOrgLock(organizationId, async (db) => {
+    const { secret } = await insertApiKey(db, organizationId, userId, "AI & MCP live key", "live");
+    return { secret, created: true };
+  });
+}
+
 /** Concurrent setup attempts share an existing active test credential. */
 export async function ensureAgentTestKey(organizationId: string, userId: string) {
   return withOrgLock(organizationId, async (db) => {

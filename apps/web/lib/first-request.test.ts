@@ -52,12 +52,13 @@ describe("sign-in to the first authenticated API request", () => {
     expect(await keys()).toHaveLength(0);
     const prepared = await prepareAgentKey();
     expect(prepared).toMatchObject({ ok: true, created: true });
-    if (!prepared.ok) throw new Error("Test key setup failed");
+    if (!prepared.ok) throw new Error("Live key setup failed");
+    expect(prepared.secret).toMatch(/^rail_live_/);
     const [key] = await keys();
-    expect(key).toMatchObject({ mode: "test", revealableSecret: prepared.secret });
+    expect(key).toMatchObject({ mode: "live", revealableSecret: null });
     const [route] = await state.db.select().from(db.savedCorridors).where(eq(db.savedCorridors.organizationId, org.id));
     const query = developerExampleQuery(org, { ...route.query, namedRail: "SWIFT", endpointType: "bank_account" });
-    const request = () => new Request("https://www.railor.xyz/v1/corridors/search", { method: "POST", headers: { Authorization: `Bearer ${key.revealableSecret}`, "Content-Type": "application/json" }, body: JSON.stringify(query) });
+    const request = () => new Request("https://www.railor.xyz/v1/corridors/search", { method: "POST", headers: { Authorization: `Bearer ${prepared.secret}`, "Content-Type": "application/json" }, body: JSON.stringify(query) });
     const response = await search(request());
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ object: "corridor_search", query: { customer_type: customerType, entity_country: "IN", destination_country: "AE", destination_currency: "AED", named_rail: "SWIFT", endpoint_type: "bank_account" } });

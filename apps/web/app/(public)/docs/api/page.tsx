@@ -59,7 +59,7 @@ export default async function ApiDocs() {
   -H "Authorization: Bearer RAILOR_API_KEY"`,
             },
           ]}
-          caption="Test keys (rail_test_…) stay revealable in the dashboard. Live keys (rail_live_…) are shown once and stored hashed."
+          caption="Live keys (rail_live_…) authenticate real requests, are shown once when created, and are stored hashed."
         />
       </section>
 

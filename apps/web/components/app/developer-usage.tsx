@@ -88,7 +88,7 @@ export function DeveloperUsage({ keys, usage: endpoints, dailySeries, quota }: {
           <ul className={usage.keys}>
             {activeKeys.map((key) => (
               <li key={key.id}>
-                <div className={styles.keyMeta}><strong>{key.label}</strong><small><code>{key.prefix}…</code> · <span className={styles.mode} data-mode={key.mode}>{key.mode === "live" ? "Live" : "Test"}</span></small></div>
+                <div className={styles.keyMeta}><strong>{key.label}</strong><small><code>{key.prefix}…</code> · <span className={styles.mode} data-mode={key.mode}>{key.mode === "live" ? "Live" : "Legacy"}</span></small></div>
                 <div className={styles.keyUsage}>
                   <small>{number(key.monthlyUsed ?? 0)}{key.monthlyCap ? ` / ${number(key.monthlyCap)} requests` : " requests"}</small>
                   {key.monthlyCap ? <div className={styles.miniMeter} aria-hidden><span style={{ width: `${Math.min(100, ((key.monthlyUsed ?? 0) / Math.max(1, key.monthlyCap)) * 100)}%` }} /></div> : null}

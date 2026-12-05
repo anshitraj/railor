@@ -6,23 +6,23 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { apiKeys, getDb } from "@railor/database";
 import { requireSession, hashApiKey } from "../../../lib/auth";
-import { createApiKey, ensureAgentTestKey } from "../../../lib/org";
+import { createAgentLiveKey, createApiKey } from "../../../lib/org";
 
 export async function prepareAgentKey() {
   const session = await requireSession();
   if (!session.organization || (session.role !== "owner" && session.role !== "admin")) {
     return { ok: false as const };
   }
-  const key = await ensureAgentTestKey(session.organization.id, session.user.id);
+  const key = await createAgentLiveKey(session.organization.id, session.user.id);
   if (key.created) revalidatePath("/app/developers");
   return { ok: true as const, ...key };
 }
 
 /**
- * Creates a key. Test keys stay revealable so the docs can keep rendering with
- * them; live keys are returned exactly once and only their hash is stored.
+ * Creates a workspace API key (defaults to live). Live keys are returned
+ * once and only their hash is stored.
  */
-export async function createKey(label: string, mode: "test" | "live") {
+export async function createKey(label: string, mode: "test" | "live" = "live") {
   const session = await requireSession();
   if (!session.organization) return { ok: false as const };
   if (session.role !== "owner" && session.role !== "admin") {

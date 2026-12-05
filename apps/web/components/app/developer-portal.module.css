@@ -57,7 +57,7 @@
 .modeSwitch button[aria-pressed="true"] { background: var(--color-ink); color: #fff; }
 .newKeyActions { display: flex; align-items: center; gap: 6px; }
 .keyList { display: grid; margin-top: 10px; }
-.keyList > li { display: grid; grid-template-columns: minmax(0, 1.6fr) 64px minmax(0, 1fr) 40px; align-items: center; gap: 12px; min-height: 60px; padding: 8px 2px; border-bottom: 1px solid var(--color-line); }
+.keyList > li { display: grid; grid-template-columns: minmax(0, 1.6fr) 74px minmax(0, 1fr) 40px; align-items: center; gap: 12px; min-height: 60px; padding: 8px 2px; border-bottom: 1px solid var(--color-line); }
 .keyList > li:last-child { border-bottom: 0; }
 .keyList > li[data-revoked] { opacity: .55; }
 .keyMeta strong { display: block; color: var(--color-ink); font-size: 14.5px; font-weight: 600; }
@@ -88,7 +88,7 @@
   .keyListHead { display: none !important; }
   .keyUsage { grid-column: 1 / -1; grid-row: 2; }
 }@media (min-width: 720px) {
-  .newKey { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; }
+  .newKey { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .newKey > .note { grid-column: 1 / -1; margin-top: 0; }
 }
 @media (max-width: 600px) {

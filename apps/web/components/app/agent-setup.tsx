@@ -56,13 +56,13 @@ export function AgentSetup({ baseUrl, canManage, initialClient, embedded = false
       try {
         const result = await prepareAgentKey();
         if (!result.ok) {
-          setError("Ask a workspace owner or admin to prepare a test key.");
+          setError("Ask a workspace owner or admin to prepare a live API key.");
           return;
         }
         setKey(result);
         go(1);
       } catch {
-        setError("Railor couldn’t prepare the test key. Try again.");
+        setError("Railor couldn’t prepare the API key. Try again.");
       }
     });
   }
@@ -100,19 +100,19 @@ export function AgentSetup({ baseUrl, canManage, initialClient, embedded = false
                     <span className={styles.clientTile}><ClientMark client={option} />{option}<Check size={16} className={styles.selectedIcon} aria-hidden /></span>
                   </label>)}
                 </fieldset>
-                <p className={styles.note}>{usesOAuth(client) ? `${client} asks you to sign in to Railor when you connect. No key to paste.` : canManage ? "Railor prepares a workspace test key when you continue." : "Ask a workspace owner or admin for a test key before you connect."}</p>
+                <p className={styles.note}>{usesOAuth(client) ? `${client} asks you to sign in to Railor when you connect. No key to paste.` : canManage ? "Railor prepares a live workspace API key when you continue." : "Ask a workspace owner or admin for an API key before you connect."}</p>
               </>
             ) : step === 1 ? (
               <>
-                {usesOAuth(client) ? <section className={styles.keyBox} aria-labelledby="agent-oauth"><div className={styles.boxHead}><h2 id="agent-oauth"><KeyRound size={16} aria-hidden /> Sign in with Railor</h2></div><p className={styles.note}>When you connect, {client} sends you to Railor to sign in and approve. There is no key to copy, and you can disconnect it later under Developers → All keys.</p></section> : key ? <section className={styles.keyBox} aria-labelledby="agent-test-key">
-                  <div className={styles.boxHead}><h2 id="agent-test-key"><KeyRound size={16} aria-hidden /> Your test API key</h2><span>{key.created ? "New key" : "Existing key"}</span></div>
+                {usesOAuth(client) ? <section className={styles.keyBox} aria-labelledby="agent-oauth"><div className={styles.boxHead}><h2 id="agent-oauth"><KeyRound size={16} aria-hidden /> Sign in with Railor</h2></div><p className={styles.note}>When you connect, {client} sends you to Railor to sign in and approve. There is no key to copy, and you can disconnect it later under Developers → All keys.</p></section> : key ? <section className={styles.keyBox} aria-labelledby="agent-live-key">
+                  <div className={styles.boxHead}><h2 id="agent-live-key"><KeyRound size={16} aria-hidden /> Your live API key</h2><span>Live key</span></div>
                   <div className={styles.keyLine}>
                     <code>{revealed ? key.secret : `${key.secret.slice(0, 12)}••••••••••••`}</code>
-                    <button type="button" className={styles.iconAction} aria-label={revealed ? "Hide test key" : "Reveal test key"} aria-pressed={revealed} onClick={() => setRevealed(!revealed)}>{revealed ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}</button>
-                    <button type="button" className={styles.iconAction} aria-label="Copy test key" onClick={() => copy(key.secret, "Test key")}><Copy size={17} aria-hidden /></button>
+                    <button type="button" className={styles.iconAction} aria-label={revealed ? "Hide API key" : "Reveal API key"} aria-pressed={revealed} onClick={() => setRevealed(!revealed)}>{revealed ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}</button>
+                    <button type="button" className={styles.iconAction} aria-label="Copy API key" onClick={() => copy(key.secret, "API key")}><Copy size={17} aria-hidden /></button>
                   </div>
-                  <p className={styles.note}>Enter the key in your client or local environment. Keep it out of chat.</p>
-                </section> : <p className={styles.note}>Use a workspace test key supplied by your owner or admin.</p>}
+                  <p className={styles.note}>Save this key now — live keys are shown once. Enter it in your client or local environment and keep it out of chat.</p>
+                </section> : <p className={styles.note}>Use a workspace API key supplied by your owner or admin.</p>}
                 <div className={styles.promptBox}>
                   <div className={styles.boxHead}><h2>Setup prompt</h2></div>
                   <div className={styles.promptText} tabIndex={0} aria-label="Setup prompt">{prompt}</div>
@@ -131,7 +131,7 @@ export function AgentSetup({ baseUrl, canManage, initialClient, embedded = false
                 <details className={styles.snippetBox}>
                   <summary>Install manually</summary>
                   <p className={styles.note}>{MCP_CLIENT_INSTRUCTIONS[client]}</p>
-                  {usesOAuth(client) ? null : <p className={styles.note}>Replace <code>{AGENT_KEY_PLACEHOLDER}</code> locally with your test key.</p>}
+                  {usesOAuth(client) ? null : <p className={styles.note}>Replace <code>{AGENT_KEY_PLACEHOLDER}</code> locally with your live API key.</p>}
                   {client === "Codex" ? <div className={styles.platform} role="group" aria-label="Terminal type">
                     <button type="button" aria-pressed={powershell} onClick={() => setPowershell(true)}>PowerShell</button>
                     <button type="button" aria-pressed={!powershell} onClick={() => setPowershell(false)}>macOS / Linux</button>
@@ -152,7 +152,7 @@ export function AgentSetup({ baseUrl, canManage, initialClient, embedded = false
             <div className={styles.actions}>
               {step > 0 ? <button type="button" className={styles.back} onClick={() => go(step - 1)}><ArrowLeft size={16} aria-hidden /> Back</button> : null}
               {step === 2 ? <Link className={styles.primary} href="/app/developers">Back to Developers<ArrowRight size={17} aria-hidden /></Link>
-                : <button type="button" className={styles.primary} disabled={pending} onClick={step === 0 ? connect : () => go(2)}>{pending ? "Preparing test key…" : "Continue"}<ArrowRight size={17} aria-hidden /></button>}
+                : <button type="button" className={styles.primary} disabled={pending} onClick={step === 0 ? connect : () => go(2)}>{pending ? "Preparing live key…" : "Continue"}<ArrowRight size={17} aria-hidden /></button>}
             </div>
           </div>
         </div>

@@ -29,14 +29,15 @@ export function DeveloperPortal({ keys, quota, baseUrl, canManage = false }: {
   const router = useRouter();
   const [fresh, setFresh] = useState<KeyRow | null>(null);
   const active = keys.filter((key) => !key.revoked);
-  const primary = (fresh && !keys.find((key) => key.id === fresh.id)?.revoked ? fresh : null) ?? active.find((key) => key.mode === "live") ?? active[0];
+  const primary =
+    (fresh && fresh.mode === "live" && !keys.find((key) => key.id === fresh.id)?.revoked ? fresh : null) ??
+    active.find((key) => key.mode === "live");
   const secret = primary?.id === fresh?.id ? fresh?.secret ?? undefined : primary?.secret ?? undefined;
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [label, setLabel] = useState("");
-  const [mode, setMode] = useState<"test" | "live">("test");
   const [creating, setCreating] = useState(false);
   const stamp = (value: string | null | undefined) => value ? new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "Never";
 
@@ -65,17 +66,17 @@ export function DeveloperPortal({ keys, quota, baseUrl, canManage = false }: {
     });
   }
 
-  /** `quick` makes a test key in one click, with no form. */
+  /** `quick` makes a live API key in one click, with no form. */
   function create(quick = false) {
-    const keyMode = quick ? "test" : mode;
-    const name = quick ? "Test key" : label.trim() || `${keyMode === "live" ? "Live" : "Test"} key`;
+    const keyMode = "live" as const;
+    const name = quick ? "Live API key" : label.trim() || "Live API key";
     start(async () => {
       try {
         const result = await createKey(name, keyMode);
         if (!result.ok) { toast.error("Couldn’t create the key", why("error" in result ? result.error : undefined, "Please try again.")); return; }
         setFresh({ id: result.id, label: name, mode: keyMode, prefix: result.secret.slice(0, 12), secret: result.secret, revoked: false, createdAt: new Date().toISOString(), lastUsedAt: null, monthlyUsed: 0, monthlyCap: null });
         setLabel(""); setCreating(false); setRevealed(true);
-        toast.success(`${keyMode === "live" ? "Live" : "Test"} key created`, keyMode === "live" ? "Copy it now — live keys are shown only once." : "It’s now your key at the top of this page.");
+        toast.success("Live API key created", "Copy it now — live keys are shown only once.");
         router.refresh();
       } catch { toast.error("Couldn’t create the key", "The connection dropped. Please try again."); }
     });
@@ -104,7 +105,7 @@ export function DeveloperPortal({ keys, quota, baseUrl, canManage = false }: {
       <section className={styles.card} aria-labelledby="primary-api-key">
         <div className={styles.cardHeading}>
           <h2 id="primary-api-key"><KeyRound size={18} aria-hidden />Secret key</h2>
-          {primary ? <span className={styles.mode} data-mode={primary.mode}>{primary.mode === "live" ? "Live" : "Test"} key</span> : null}
+          <span className={styles.mode} data-mode="live">Live key</span>
         </div>
         {primary ? (
           <>
@@ -146,8 +147,8 @@ export function DeveloperPortal({ keys, quota, baseUrl, canManage = false }: {
           </>
         ) : (
           <div className={styles.emptyKey}>
-            <p>No active key yet.</p>
-            {canManage ? <button type="button" className={`${styles.primary} press`} disabled={pending} onClick={() => create(true)}><Plus size={15} aria-hidden />{pending ? "Creating…" : "Create a test key"}</button> : <p className={styles.note}>Ask your workspace admin for access.</p>}
+            <p>No active live API key yet. Create one to authenticate live API and MCP requests.</p>
+            {canManage ? <button type="button" className={`${styles.primary} press`} disabled={pending} onClick={() => create(true)}><Plus size={15} aria-hidden />{pending ? "Creating…" : "Create live key"}</button> : <p className={styles.note}>Ask your workspace admin for access.</p>}
           </div>
         )}
       </section>
@@ -190,18 +191,11 @@ print(response.json())` },
               <span>Name</span>
               <input autoFocus maxLength={100} placeholder="e.g. Production server" value={label} onChange={(event) => setLabel(event.target.value)} />
             </label>
-            <div className={styles.field}>
-              <span>Type</span>
-              <div className={styles.modeSwitch} role="group" aria-label="Key type">
-                <button type="button" aria-pressed={mode === "test"} onClick={() => setMode("test")}>Test</button>
-                <button type="button" aria-pressed={mode === "live"} onClick={() => setMode("live")}>Live</button>
-              </div>
-            </div>
             <div className={styles.newKeyActions}>
-              <button type="submit" className={`${styles.primary} press`} disabled={pending}>{pending ? "Creating…" : "Create key"}</button>
+              <button type="submit" className={`${styles.primary} press`} disabled={pending}>{pending ? "Creating…" : "Create live key"}</button>
               <button type="button" className={styles.iconButton} aria-label="Cancel new key" onClick={() => setCreating(false)}><X size={16} aria-hidden /></button>
             </div>
-            <p className={styles.note}>{mode === "live" ? "Live keys are shown once. Store it somewhere safe." : "Test keys stay viewable here and work with sandbox data."}</p>
+            <p className={styles.note}>Live keys work across all Railor API endpoints and AI tools. Store it somewhere safe — it is shown once when created.</p>
           </form>
         ) : null}
         <ul className={styles.keyList}>
@@ -212,7 +206,7 @@ print(response.json())` },
                 <strong>{key.label}</strong>
                 <small><code>{key.prefix}…</code> · {key.revoked ? "Revoked" : `Last used ${stamp(key.lastUsedAt)}`}</small>
               </div>
-              <span className={styles.mode} data-mode={key.mode}>{key.mode === "live" ? "Live" : "Test"}</span>
+              <span className={styles.mode} data-mode={key.mode}>{key.mode === "live" ? "Live" : "Legacy"}</span>
               <div className={styles.keyUsage}>
                 {key.revoked ? <small>—</small> : <>
                   <small>{number(key.monthlyUsed)}{key.monthlyCap ? ` / ${number(key.monthlyCap)}` : ""}</small>
