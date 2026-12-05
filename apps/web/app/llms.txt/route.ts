@@ -24,6 +24,7 @@ export function GET() {
     `- [Market Coverage](${absoluteUrl("/coverage")}): Country-by-country payout and entity onboarding coverage map.`,
     `- [All ${COUNTRY_SEO_PAGES.length} Destination Countries](${absoluteUrl("/guides/countries")}): Directory of every supported country page.`,
     `- [Guides Hub](${absoluteUrl("/guides")}): Plain-language transfer guides and live route tables.`,
+    `- [Full Knowledge Digest (llms-full.txt)](${absoluteUrl("/llms-full.txt")}): Complete plain-text takeaways, FAQs, verified dates and source citations across all ${GUIDES.length} guides and ${COUNTRY_SEO_PAGES.length} country corridors.`,
     `- [Pricing & Sources Methodology](${absoluteUrl("/docs/pricing")}): How Railor collects, labels and verifies quotes without fabricating missing fees or assuming 1:1 parity.`,
     `- [Plans & Pricing](${absoluteUrl("/pricing")}): Free comparison plus optional alerts, invoice tracking and API plans.`,
     "",

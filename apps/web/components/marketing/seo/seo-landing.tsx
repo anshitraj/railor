@@ -24,7 +24,7 @@ export function SeoLanding({ page, live, after }: { page: SeoPage; live?: ReactN
   return (
     <article className="flex max-w-4xl flex-col gap-9">
       <JsonLd data={[
-        webPageJsonLd({ name: page.h1, description: page.description, path: page.path }),
+        webPageJsonLd({ name: page.h1, description: page.description, path: page.path, dateModified: page.updated }),
         breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: page.eyebrow, path: page.path }]),
         faqJsonLd(page.faq),
       ]} />

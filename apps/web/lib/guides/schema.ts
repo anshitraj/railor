@@ -12,7 +12,8 @@ export function stripGuideMarkup(text: string): string {
 
 /** JSON-LD for a guide: the article and its questions, so search engines can read both. */
 export function guideJsonLd(guide: GuideMeta, content: GuideContent, origin = ""): unknown[] {
-  const url = origin ? `${origin.replace(/\/$/, "")}/guides/${guide.slug}` : undefined;
+  const cleanOrigin = origin ? origin.replace(/\/$/, "") : "";
+  const url = cleanOrigin ? `${cleanOrigin}/guides/${guide.slug}` : undefined;
   return [
     {
       "@context": "https://schema.org",
@@ -21,7 +22,8 @@ export function guideJsonLd(guide: GuideMeta, content: GuideContent, origin = ""
       description: guide.summary,
       dateModified: guide.updated,
       author: { "@type": "Organization", name: "Railor" },
-      publisher: { "@type": "Organization", name: "Railor" },
+      publisher: { "@type": "Organization", name: "Railor", ...(cleanOrigin ? { url: cleanOrigin } : {}) },
+      ...(content.sources?.length ? { citation: content.sources.map((s) => s.url) } : {}),
       ...(url ? { mainEntityOfPage: url, url } : {}),
     },
     {

@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 
 import { CustomerContext } from "@railor/core";
 import { GET as ardRoute } from "../app/.well-known/ard.json/route";
+import { GET as llmsFullRoute } from "../app/llms-full.txt/route";
 import { GET as llmsRoute } from "../app/llms.txt/route";
 import { GET as openApiRoute } from "../app/openapi.json/route";
 import { GET as mcpRoute } from "../app/api/mcp/route";
@@ -13,7 +14,7 @@ import { ardManifest, mcpServerCard } from "./agent-discovery";
 import { MCP_TOOL_NAMES } from "./mcp-meta";
 import { openApiDocument } from "./openapi";
 import { absoluteUrl } from "./seo";
-import { organizationJsonLd, webApplicationJsonLd } from "./seo-schema";
+import { organizationJsonLd, webApplicationJsonLd, webPageJsonLd } from "./seo-schema";
 import { WatchDigest, WatchTarget } from "./watchlists";
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
@@ -108,10 +109,23 @@ describe("llms.txt", () => {
   it("says when to use Railor, how to call it and where the developer docs are", async () => {
     const text = await llmsRoute().text();
     expect(text.startsWith("# Railor\n")).toBe(true);
-    for (const part of ["## When to use Railor", "Do not use Railor to", "## How an agent calls Railor", "## Developer Documentation", absoluteUrl("/api/mcp"), absoluteUrl("/openapi.json"), absoluteUrl("/.well-known/ard.json")]) {
+    for (const part of ["## When to use Railor", "Do not use Railor to", "## How an agent calls Railor", "## Developer Documentation", absoluteUrl("/llms-full.txt"), absoluteUrl("/api/mcp"), absoluteUrl("/openapi.json"), absoluteUrl("/.well-known/ard.json")]) {
       expect(text).toContain(part);
     }
     expect(text).not.toContain("agent-card");
+  });
+
+  it("publishes /llms-full.txt with all guides, verified dates, FAQs, and country corridors", async () => {
+    const res = llmsFullRoute();
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    const text = await res.text();
+    expect(text).toContain("# Railor — Full Knowledge & Corridor Index");
+    expect(text).toContain("## Editorial Transfer & Compliance Guides (21 Guides)");
+    expect(text).toContain("How to send money abroad, step by step");
+    expect(text).toContain("Key takeaways:");
+    expect(text).toContain("FAQ:");
+    expect(text).toContain("Sources:");
+    expect(text).toContain(absoluteUrl("/send-money/india"));
   });
 });
 
@@ -126,8 +140,19 @@ describe("organization facts", () => {
     expect(organizationJsonLd()).toMatchObject({ contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: "hello@example.com" } });
   });
 
-  it("declares the product in words search tools can read", () => {
+  it("declares the product in words search tools can read and emits dateModified on WebPage schema", () => {
     expect(organizationJsonLd().knowsAbout).toContain("money transfer");
     expect(webApplicationJsonLd().keywords).toContain("money transfer");
+    expect(
+      webPageJsonLd({
+        name: "USD to INR",
+        description: "Live rates",
+        path: "/usd-to-inr",
+        dateModified: "2026-11-29",
+      }),
+    ).toMatchObject({
+      "@type": "WebPage",
+      dateModified: "2026-11-29",
+    });
   });
 });

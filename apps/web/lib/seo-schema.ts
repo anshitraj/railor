@@ -81,7 +81,17 @@ export function faqJsonLd(items: readonly Faq[]) {
   };
 }
 
-export function webPageJsonLd({ name, description, path }: { name: string; description: string; path: string }) {
+export function webPageJsonLd({
+  name,
+  description,
+  path,
+  dateModified,
+}: {
+  name: string;
+  description: string;
+  path: string;
+  dateModified?: string;
+}) {
   return {
     "@context": CONTEXT,
     "@type": "WebPage",
@@ -90,6 +100,7 @@ export function webPageJsonLd({ name, description, path }: { name: string; descr
     url: absoluteUrl(path),
     isPartOf: { "@id": `${siteOrigin()}/#website` },
     inLanguage: "en",
+    ...(dateModified ? { dateModified } : {}),
   };
 }
 

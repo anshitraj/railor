@@ -1,18 +1,18 @@
 /**
- * Keeps Railor's curated prices and provider data from being harvested in bulk.
+ * Keeps Railor's curated prices and provider data from being harvested in bulk,
+ * while letting AI search & live-browse bots discover and cite Railor's public pages.
  *
  * Three cheap layers, each honest about what it stops:
  *
- *  1. AI and scraping crawlers that announce themselves (GPTBot, ClaudeBot,
- *     CCBot, Bytespider, SEO harvesters…) are refused outright. robots.txt asks
- *     the same, but only this refuses the ones that ignore it. Search engines and
- *     link-preview bots (Googlebot, Bingbot, Twitterbot, facebookexternalhit…)
- *     are not on the list.
+ *  1. Model-training crawlers and bulk scrapers that announce themselves (GPTBot,
+ *     ClaudeBot, CCBot, Bytespider, SEO harvesters…) are refused outright. AI search
+ *     and live user-triggered retrieval bots (OAI-SearchBot, ChatGPT-User,
+ *     Claude-SearchBot, Claude-User, PerplexityBot, Perplexity-User) plus traditional
+ *     search engines and link-preview bots (Googlebot, Bingbot, Twitterbot…) are
+ *     allowed on public pages.
  *  2. The data endpoints behind the price page answer a browser on this site,
- *     not a script. Browsers send `Sec-Fetch-Site` (or an Origin/Referer) with
- *     every request their pages make; curl and HTTP libraries do not. A scraper
- *     can fake those headers, so this removes casual and lazy scraping, nothing
- *     more: the per-address limits in the routes are what slow the rest.
+ *     not a script or crawler. Browsers send `Sec-Fetch-Site` (or an Origin/Referer) with
+ *     every request their pages make; curl, bots, and HTTP libraries do not.
  *  3. The real controls for a determined scraper are Vercel's Firewall
  *     (rate limits, bot protection) and not putting the curated data in a public
  *     repository.
@@ -21,10 +21,30 @@
  * imports.
  */
 
+/** User-agent substrings (lower case) of AI search and live-citation bots allowed on public pages. */
+export const AI_SEARCH_BOT_AGENTS = [
+  "oai-searchbot",
+  "chatgpt-user",
+  "claude-searchbot",
+  "claude-user",
+  "perplexitybot",
+  "perplexity-user",
+] as const;
+
+/** Robots.txt tokens for AI search and live-citation bots allowed on public pages. */
+export const AI_SEARCH_BOT_ROBOTS_NAMES = [
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "Claude-SearchBot",
+  "Claude-User",
+  "PerplexityBot",
+  "Perplexity-User",
+] as const;
+
 /** User-agent substrings (lower case) of crawlers that train models, resell data or harvest SEO data. */
 export const AI_CRAWLER_AGENTS = [
-  "gptbot", "chatgpt-user", "oai-searchbot", "claudebot", "claude-web", "claude-user", "claude-searchbot", "anthropic-ai",
-  "ccbot", "perplexitybot", "perplexity-user", "bytespider", "amazonbot", "meta-externalagent", "meta-externalfetcher",
+  "gptbot", "claudebot", "claude-web", "anthropic-ai",
+  "ccbot", "bytespider", "amazonbot", "meta-externalagent", "meta-externalfetcher",
   "cohere-ai", "cohere-training-data-crawler", "diffbot", "imagesiftbot", "omgili", "timpibot", "velenpublicwebcrawler",
   "webzio", "youbot", "ai2bot", "duckassistbot", "mistralai-user", "petalbot", "semrushbot", "ahrefsbot", "mj12bot",
   "dotbot", "dataforseobot", "blexbot", "barkrowler", "seekport", "scrapy", "bright data", "brightdata", "apify",
@@ -33,10 +53,10 @@ export const AI_CRAWLER_AGENTS = [
 /** Robots tokens that never appear as a user agent (the crawl runs under another name) but robots.txt can still refuse. */
 export const ROBOTS_ONLY_TOKENS = ["Google-Extended", "Applebot-Extended", "FacebookBot", "GoogleOther", "Omgilibot"] as const;
 
-/** The robots.txt names for the crawlers above, as their operators publish them. */
+/** The robots.txt names for blocked training/scraping crawlers above, as their operators publish them. */
 export const AI_CRAWLER_ROBOTS_NAMES = [
-  "GPTBot", "ChatGPT-User", "OAI-SearchBot", "ClaudeBot", "Claude-Web", "Claude-User", "Claude-SearchBot", "anthropic-ai",
-  "CCBot", "PerplexityBot", "Perplexity-User", "Bytespider", "Amazonbot", "meta-externalagent", "meta-externalfetcher",
+  "GPTBot", "ClaudeBot", "Claude-Web", "anthropic-ai",
+  "CCBot", "Bytespider", "Amazonbot", "meta-externalagent", "meta-externalfetcher",
   "cohere-ai", "cohere-training-data-crawler", "Diffbot", "ImagesiftBot", "Omgili", "Timpibot", "VelenPublicWebCrawler",
   "Webzio", "YouBot", "AI2Bot", "DuckAssistBot", "MistralAI-User", "PetalBot", "SemrushBot", "AhrefsBot", "MJ12bot",
   "DotBot", "DataForSeoBot", "BLEXBot", "Barkrowler", "SeekportBot", ...ROBOTS_ONLY_TOKENS,

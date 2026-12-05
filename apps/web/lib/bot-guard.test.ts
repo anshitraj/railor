@@ -1,19 +1,46 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { middleware } from "../middleware";
-import { AI_CRAWLER_ROBOTS_NAMES, isBlockedCrawler, isBrowserOnlyPath, isSameSiteBrowserRequest } from "./bot-guard";
+import {
+  AI_CRAWLER_ROBOTS_NAMES,
+  AI_SEARCH_BOT_ROBOTS_NAMES,
+  isBlockedCrawler,
+  isBrowserOnlyPath,
+  isSameSiteBrowserRequest,
+} from "./bot-guard";
 import robots from "../app/robots";
 
 const get = (path: string, headers: Record<string, string> = {}) => middleware(new NextRequest(`https://www.example.com${path}`, { headers }));
 
 describe("crawler refusal", () => {
-  it("refuses model and data crawlers by their announced user agent", () => {
+  it("refuses model-training and data-scraper crawlers by their announced user agent", () => {
     for (const ua of [
       "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.1; +https://openai.com/gptbot)",
       "Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
       "CCBot/2.0 (https://commoncrawl.org/faq/)", "Bytespider; spider-feedback@bytedance.com", "Mozilla/5.0 (compatible; AhrefsBot/7.0)",
-      "Mozilla/5.0 (compatible; PerplexityBot/1.0)", "Scrapy/2.11 (+https://scrapy.org)",
+      "Scrapy/2.11 (+https://scrapy.org)",
     ]) expect(isBlockedCrawler(ua), ua).toBe(true);
+  });
+  it("allows AI search and live-browse citation bots on public pages while keeping /api/prices protected", () => {
+    const searchBots = [
+      "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)",
+      "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ChatGPT-User/1.0; +https://openai.com/bot)",
+      "Claude-SearchBot/1.0 (+https://support.anthropic.com)",
+      "Claude-User/1.0 (+https://support.anthropic.com)",
+      "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)",
+      "Perplexity-User/1.0 (+https://perplexity.ai/perplexity-user)",
+    ];
+    for (const ua of searchBots) {
+      expect(isBlockedCrawler(ua), ua).toBe(false);
+      expect(get("/", { "user-agent": ua }).status, ua).toBe(200);
+      expect(get("/prices", { "user-agent": ua }).status, ua).toBe(200);
+      expect(get("/guides/how-to-send-money-abroad", { "user-agent": ua }).status, ua).toBe(200);
+      expect(get("/coverage", { "user-agent": ua }).status, ua).toBe(200);
+      expect(get("/llms.txt", { "user-agent": ua }).status, ua).toBe(200);
+      expect(get("/llms-full.txt", { "user-agent": ua }).status, ua).toBe(200);
+      expect(get("/docs/pricing", { "user-agent": ua }).status, ua).toBe(200);
+      expect(get("/api/prices?from=USD&to=INR&amount=1000", { "user-agent": ua }).status, ua).toBe(403);
+    }
   });
   it("lets search engines, link previews and ordinary browsers through", () => {
     for (const ua of [
@@ -23,14 +50,22 @@ describe("crawler refusal", () => {
     ]) expect(isBlockedCrawler(ua), ua).toBe(false);
   });
   it("answers a blocked crawler with 403 on pages and APIs, but still serves robots.txt", () => {
-    const ua = { "user-agent": "Mozilla/5.0 (compatible; GPTBot/1.1)" };
-    expect(get("/", ua).status).toBe(403);
-    expect(get("/prices?from=USD&to=INR", ua).status).toBe(403);
-    expect(get("/api/prices?from=USD&to=INR&amount=1", ua).status).toBe(403);
-    expect(get("/robots.txt", ua).status).toBe(200);
+    for (const bot of ["Mozilla/5.0 (compatible; GPTBot/1.1)", "Mozilla/5.0 (compatible; ClaudeBot/1.0)", "CCBot/2.0"]) {
+      const ua = { "user-agent": bot };
+      expect(get("/", ua).status, bot).toBe(403);
+      expect(get("/prices?from=USD&to=INR", ua).status, bot).toBe(403);
+      expect(get("/api/prices?from=USD&to=INR&amount=1", ua).status, bot).toBe(403);
+      expect(get("/robots.txt", ua).status, bot).toBe(200);
+    }
   });
-  it("asks the same crawlers to stay out in robots.txt while search engines keep the public pages", () => {
+  it("allows AI search bots in robots.txt while training crawlers remain disallowed", () => {
     const rules = robots().rules as Array<{ userAgent: string | string[]; disallow?: string | string[]; allow?: string }>;
+    const searchRule = rules.find((rule) => Array.isArray(rule.userAgent) && rule.userAgent.includes("OAI-SearchBot"))!;
+    expect(searchRule.allow).toBe("/");
+    for (const token of AI_SEARCH_BOT_ROBOTS_NAMES) {
+      expect(searchRule.userAgent).toContain(token);
+      expect(AI_CRAWLER_ROBOTS_NAMES).not.toContain(token);
+    }
     const ai = rules.find((rule) => Array.isArray(rule.userAgent) && rule.userAgent.includes("GPTBot"))!;
     expect(ai.disallow).toBe("/");
     expect(AI_CRAWLER_ROBOTS_NAMES).toContain("ClaudeBot");
