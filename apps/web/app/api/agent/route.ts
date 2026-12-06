@@ -20,6 +20,7 @@ const Body = z.object({
   deep: z.boolean().optional(),
   ultron: z.boolean().optional(),
   ultronEffort: z.enum(["plus", "pro"]).optional(),
+  product: z.enum(["metabolic", "sunday"]).optional(),
   history: z.array(z.object({ question: z.string().max(2_000), answer: z.string().max(4_000) })).max(6).optional(),
 });
 
@@ -36,9 +37,6 @@ export async function POST(request: Request) {
   const session = await getSession();
   const org = session?.organization;
   if (!session || !org) return json({ error: "Sign in to ask the agent." }, 401);
-  if (isFeatureClosed("ask", session.user.isAdmin) && isFeatureClosed("agent", session.user.isAdmin)) {
-    return json({ error: "This feature is not launched yet." }, 403);
-  }
   if (!geminiConfigured()) return json({ error: "The agent is not configured on this server." }, 503);
 
   let input: z.infer<typeof Body>;
@@ -49,7 +47,14 @@ export async function POST(request: Request) {
     return json({ error: message ?? "Send a question." }, 400);
   }
 
-  const ultron = Boolean(input.ultron || input.ultronEffort);
+  const product = input.product ?? "metabolic";
+  const closed = product === "sunday"
+    ? isFeatureClosed("sunday", session.user.isAdmin)
+    : isFeatureClosed("ask", session.user.isAdmin) && isFeatureClosed("agent", session.user.isAdmin);
+  if (closed) return json({ error: "This feature is not launched yet." }, 403);
+
+  // Ultron (and its emailed report) belongs to Metabolic; Sunday offers Standard and Deep.
+  const ultron = product === "metabolic" && Boolean(input.ultron || input.ultronEffort);
   const ultronEffort = ultron ? (input.ultronEffort ?? "plus") : undefined;
   const deep = Boolean(input.deep || ultron);
 
@@ -84,6 +89,7 @@ export async function POST(request: Request) {
           deep,
           ultron,
           ultronEffort,
+          product,
           organizationId: org.id,
           workspace: {
             name: org.name,

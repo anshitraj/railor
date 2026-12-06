@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -33,19 +33,23 @@ import type { PublicEvidence } from "../../../lib/agent/evidence";
 import type { WorkerKind } from "../../../lib/agent/tools";
 import {
   AGENT_NAME,
-  AGENT_TAGLINE,
+  AGENT_PRODUCTS,
+  agentProduct,
+  agentThemeFor,
   isUltronMode,
   normalizeAgentMode,
   type AgentMode,
+  type AgentProduct,
+  type AgentProductSpec,
   type SelectableAgentMode,
   type UltronEffort,
 } from "../../../lib/agent/brand";
 import { providerFacts } from "../../../lib/provider-facts";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
+import { AgentLogo, AgentRiver, useAgentTheme } from "./agent-identity";
 import {
   MetabolicLiveBackdrop,
-  MetabolicLogo,
   MetabolicOrbPlayer,
   MetabolicParallelWavePlayer,
   ModelTierMark,
@@ -159,6 +163,12 @@ const MODE_ETA_TARGETS: Record<SelectableAgentMode, { totalSec: number; fastTota
   ultron_pro: { totalSec: 180, fastTotalSec: 180, writeSec: 30, range: "~2–4 min" },
 };
 
+/** Sunday always plans and runs workers (no fast path), so its runs take longer than Metabolic's. */
+const SUNDAY_ETA_TARGETS: Partial<Record<SelectableAgentMode, { totalSec: number; fastTotalSec: number; writeSec: number; range: string }>> = {
+  standard: { totalSec: 45, fastTotalSec: 45, writeSec: 10, range: "~30–60s" },
+  deep: { totalSec: 90, fastTotalSec: 90, writeSec: 15, range: "~1–2 min" },
+};
+
 /**
  * Computes a calm, live-updating estimated time remaining for every Metabolic & Ultron model
  * across both research and finalizing phases.
@@ -169,9 +179,11 @@ export function estimateDeliveryWait(params: {
   elapsedSec?: number;
   finalizingElapsedSec?: number;
   isFastRouter?: boolean;
+  product?: AgentProduct;
 }): { label: string; range: string; title: string } {
   const normalized = normalizeAgentMode(params.mode);
-  const spec = MODE_ETA_TARGETS[normalized];
+  const spec = (params.product === "sunday" ? SUNDAY_ETA_TARGETS[normalized] : undefined) ?? MODE_ETA_TARGETS[normalized];
+  const getModelOption = (mode: SelectableAgentMode) => getModelOptionFor(mode, params.product);
   const elapsed = Math.max(0, Math.floor(params.elapsedSec ?? 0));
   const finElapsed = Math.max(0, Math.floor(params.finalizingElapsedSec ?? 0));
 
@@ -229,6 +241,18 @@ export function getModelOption(mode?: AgentMode | null): ModelOptionSpec {
   return MODEL_OPTIONS.find((item) => item.id === normalized) ?? MODEL_OPTIONS[0]!;
 }
 
+const SUNDAY_MODEL_COPY: Partial<Record<SelectableAgentMode, Pick<ModelOptionSpec, "name" | "effort" | "etaRange" | "badge" | "subtitle" | "powerHint">>> = {
+  standard: { name: "Sunday Brief", effort: "Medium", etaRange: "~30–60s", badge: null, subtitle: "Prices, history & news on your corridor · ~30–60s · 1 unit", powerHint: "~30–60s · 1 unit" },
+  deep: { name: "Sunday Deep", effort: "High", etaRange: "~1–2 min", badge: "Deep", subtitle: "Adds user complaints per competitor · ~1–2 min · 3 units", powerHint: "~1–2 min · 3 units" },
+};
+
+/** The menu entry for a mode as one product names it. */
+export function getModelOptionFor(mode?: AgentMode | null, product?: AgentProduct | null): ModelOptionSpec {
+  const base = getModelOption(mode);
+  const copy = product === "sunday" ? SUNDAY_MODEL_COPY[base.id] : undefined;
+  return copy ? { ...base, ...copy, emailsReport: false } : base;
+}
+
 export function ModelSelector({
   mode,
   open,
@@ -237,7 +261,9 @@ export function ModelSelector({
   onToggle,
   onSelect,
   containerRef,
+  product = "metabolic",
 }: {
+  product?: AgentProduct;
   mode: SelectableAgentMode;
   open: boolean;
   placement: "up" | "down";
@@ -246,9 +272,11 @@ export function ModelSelector({
   onSelect: (mode: SelectableAgentMode) => void;
   containerRef?: RefObject<HTMLDivElement | null>;
 }) {
-  const active = getModelOption(mode);
-  const metabolicOptions = MODEL_OPTIONS.filter((opt) => opt.group === "metabolic");
-  const ultronOptions = MODEL_OPTIONS.filter((opt) => opt.group === "ultron");
+  const spec = AGENT_PRODUCTS[product];
+  const active = getModelOptionFor(mode, product);
+  const offered = MODEL_OPTIONS.filter((opt) => spec.modes.includes(opt.id)).map((opt) => getModelOptionFor(opt.id, product));
+  const metabolicOptions = offered.filter((opt) => opt.group === "metabolic");
+  const ultronOptions = offered.filter((opt) => opt.group === "ultron");
 
   const renderOption = (opt: ModelOptionSpec) => {
     const selected = opt.id === mode;
@@ -308,25 +336,29 @@ export function ModelSelector({
         <div
           className={styles.modelPopover}
           role="listbox"
-          aria-label="Select Metabolic model"
+          aria-label={`Select ${spec.name} model`}
           data-placement={placement}
         >
           <div className={styles.modelPopoverHeader}>Model</div>
           <div className={styles.modelOptionGroup}>{metabolicOptions.map(renderOption)}</div>
 
-          <div className={styles.modelPopoverDivider} />
-          <div className={styles.modelPopoverSectionLabel}>Ultron Effort · Emails full report</div>
-          <div className={styles.modelOptionGroup}>{ultronOptions.map(renderOption)}</div>
+          {ultronOptions.length > 0 && (
+            <>
+              <div className={styles.modelPopoverDivider} />
+              <div className={styles.modelPopoverSectionLabel}>Ultron Effort · Emails full report</div>
+              <div className={styles.modelOptionGroup}>{ultronOptions.map(renderOption)}</div>
 
-          <div className={styles.modelPopoverFooter}>
-            <Mail size={13} aria-hidden style={{ flexShrink: 0 }} />
-            <span>
-              Ultron Plus &amp; Pro email finished reports to{" "}
-              <strong style={{ color: "#f5f5f7", fontWeight: 550 }}>
-                {userEmail || "your account email"}
-              </strong>
-            </span>
-          </div>
+              <div className={styles.modelPopoverFooter}>
+                <Mail size={13} aria-hidden style={{ flexShrink: 0 }} />
+                <span>
+                  Ultron Plus &amp; Pro email finished reports to{" "}
+                  <strong style={{ color: "#f5f5f7", fontWeight: 550 }}>
+                    {userEmail || "your account email"}
+                  </strong>
+                </span>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -342,11 +374,11 @@ interface ChatThread {
   turns: Turn[];
 }
 
-const EXAMPLES = [
-  "I'm a freelancer in India. Cheapest way for my US client to pay me $1,700 with e-FIRA?",
-  "Compare Wise, Skydo, Payoneer, and Xflow for $5,000 USD to INR — fees, FX margin & Reddit issues.",
-  "Best FEMA-compliant way to cash out $10,000 USDC to an Indian bank account right now?",
-];
+/** Which product the chat on screen belongs to: names, labels and colours follow it. */
+const ProductContext = createContext<AgentProductSpec>(AGENT_PRODUCTS.metabolic);
+const useProduct = () => useContext(ProductContext);
+/** Answers that have finished typing in once; reopening the chat shows them whole. */
+const typedTurns = new Set<string>();
 
 const AGENT_META: Record<WorkerKind, { label: string; activeTitle: string }> = {
   railor: { label: "Railor data", activeTitle: "Checking verified Railor prices & KYC" },
@@ -413,6 +445,23 @@ export function formatReceivesDisplay(raw: string | null | undefined): string {
   const value = Number(bareMatch[1]);
   if (!Number.isFinite(value)) return trimmed;
   return `${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${bareMatch[2]}`;
+}
+
+/**
+ * "1,440.76 INR less than #1" when both payouts are plain amounts in the same
+ * currency; null for ranges, multi-amount rows or anything else it cannot
+ * compare exactly. Plain subtraction of two checked figures, nothing estimated.
+ */
+export function payoutGapLabel(best: Pick<AnswerOption, "receives">, option: Pick<AnswerOption, "receives">): string | null {
+  const parse = (raw: string | null | undefined) => {
+    const match = formatReceivesDisplay(raw).match(/^([\d,]+(?:\.\d+)?)\s+([A-Z]{3})$/);
+    return match ? { value: Number(match[1]!.replace(/,/g, "")), currency: match[2]! } : null;
+  };
+  const top = parse(best.receives);
+  const mine = parse(option.receives);
+  if (!top || !mine || top.currency !== mine.currency || !(top.value > mine.value)) return null;
+  const diff = Math.round((top.value - mine.value) * 100) / 100;
+  return `${diff.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${top.currency} less than #1`;
 }
 
 function inferCorridorFromText(text: string): { from: string; to: string } {
@@ -633,10 +682,15 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
 export function AskAgent({
   storageKey,
   userEmail = null,
+  product = "metabolic",
 }: {
   storageKey: string;
   userEmail?: string | null;
+  /** Metabolic (default) or Sunday: the same chat, named and coloured for that product. */
+  product?: AgentProduct;
 }) {
+  const spec = agentProduct(product);
+  const AGENT_NAME = spec.name;
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -651,6 +705,8 @@ export function AskAgent({
   const [sharedThread, setSharedThread] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  /** Turns asked in this visit: only these type their answer in; history opens fully written. */
+  const liveTurnIds = useRef(new Set<string>());
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -678,7 +734,9 @@ export function AskAgent({
   const turns = activeThread?.turns ?? [];
   const busy = turns.some((t) => t.status === "running");
   const isUltron = isUltronMode(mode);
-  const activeModel = getModelOption(mode);
+  const activeModel = getModelOptionFor(mode, product);
+  const theme = agentThemeFor(product, mode);
+  useAgentTheme(theme);
 
   useEffect(() => {
     if (!modelMenuOpen) return;
@@ -760,7 +818,8 @@ export function AskAgent({
   function selectThread(thread: ChatThread) {
     abortRef.current?.abort();
     setActiveThreadId(thread.id);
-    setMode(normalizeAgentMode(thread.mode));
+    const threadMode = normalizeAgentMode(thread.mode);
+    setMode(spec.modes.includes(threadMode) ? threadMode : "standard");
     setModelMenuOpen(false);
     setMobileHistoryOpen(false);
   }
@@ -787,6 +846,7 @@ export function AskAgent({
       .map((t) => ({ question: t.question, answer: `${t.answer!.headline} ${t.answer!.summary}` }));
 
     const turnId = replaceTurnId ?? `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    liveTurnIds.current.add(turnId);
     const newTurn: Turn = {
       id: turnId,
       question,
@@ -864,6 +924,7 @@ export function AskAgent({
           deep: runDeep,
           ultron: runUltron,
           ultronEffort: runUltronEffort,
+          product,
           history,
         }),
         signal: controller.signal,
@@ -969,12 +1030,12 @@ export function AskAgent({
         }}
         placeholder={
           turns.length
-            ? `Ask ${AGENT_NAME} a follow-up...`
+            ? spec.labels.followUpPlaceholder
             : mode === "ultron_pro"
               ? `Ask ${AGENT_NAME} with Ultron Pro (High Reasoning)...`
               : isUltron
                 ? `Ask ${AGENT_NAME} with Ultron Plus...`
-                : `Ask ${AGENT_NAME} anything about cross-border money...`
+                : spec.labels.placeholder
         }
         rows={turns.length ? 2 : 3}
         aria-label={`Ask ${AGENT_NAME}`}
@@ -1000,6 +1061,7 @@ export function AskAgent({
       )}
       <div className={styles.composerFooter}>
         <ModelSelector
+          product={product}
           mode={mode}
           open={modelMenuOpen}
           placement={turns.length > 0 ? "up" : "down"}
@@ -1041,8 +1103,11 @@ export function AskAgent({
   );
 
   return (
+    <ProductContext.Provider value={spec}>
+    {theme && <AgentRiver theme={theme} />}
     <div
       className={styles.studio}
+      data-product={product}
       data-mode={isUltron ? "ultron" : mode}
       data-sidebar={sidebarOpen ? "open" : "closed"}
       data-mobile-history={mobileHistoryOpen ? "open" : "closed"}
@@ -1073,7 +1138,7 @@ export function AskAgent({
               <span>New chat</span>
             </button>
             <span className={styles.brandPill}>
-              <MetabolicLogo size={20} ultron={isUltron} />
+              <AgentLogo product={product} size={20} ultron={isUltron} live={busy} />
               <span>{AGENT_NAME}</span>
             </span>
           </div>
@@ -1115,7 +1180,7 @@ export function AskAgent({
             <div className={styles.hero}>
               <h1 className={styles.heroTitle}>
                 <span>Start talking to</span>
-                <MetabolicLogo size={42} ultron={isUltron} />
+                <AgentLogo product={product} size={42} ultron={isUltron} />
                 <span className={styles.heroBrandName}>{AGENT_NAME}</span>
               </h1>
               <p className={styles.heroSub}>
@@ -1123,7 +1188,7 @@ export function AskAgent({
                   ? `Ultron Pro (High Reasoning) engaged — takes ~2–4 min for an exhaustive multi-agent audit and emails the report to ${userEmail || "your inbox"}.`
                   : isUltron
                     ? `Ultron Plus engaged — takes ~1–2 min for deep 3-agent cross-verification and emails the report to ${userEmail || "your inbox"}.`
-                    : AGENT_TAGLINE}
+                    : spec.tagline}
               </p>
             </div>
 
@@ -1132,10 +1197,10 @@ export function AskAgent({
               <div className={styles.promptTray}>
                 <span className={styles.promptTrayLabel}>
                   <Zap size={12} aria-hidden />
-                  Quick corridors & comparisons
+                  {spec.labels.examplesTitle}
                 </span>
                 <div className={styles.promptGrid}>
-                  {EXAMPLES.map((prompt) => (
+                  {spec.examples.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
@@ -1191,6 +1256,7 @@ export function AskAgent({
                     turn={turn}
                     busy={busy}
                     userEmail={userEmail}
+                    reveal={liveTurnIds.current.has(turn.id) && !typedTurns.has(turn.id)}
                     onFollowUp={(q) => ask(q)}
                     onRetry={(target, nextMode) => ask(target.question, nextMode ?? target.mode, target.id)}
                     onRerunUltron={(q) => ask(q, "ultron_pro")}
@@ -1225,7 +1291,7 @@ export function AskAgent({
           {filteredThreads.length === 0 ? (
             <p className={styles.historyEmpty}>
               {threads.length === 0
-                ? `Your ${AGENT_NAME} research history will appear here.`
+                ? spec.labels.historyEmpty
                 : "No matching chats."}
             </p>
           ) : (
@@ -1349,6 +1415,7 @@ export function AskAgent({
         )}
       </aside>
     </div>
+    </ProductContext.Provider>
   );
 }
 
@@ -1360,6 +1427,7 @@ export function TurnView({
   turn,
   busy = false,
   userEmail = null,
+  reveal = false,
   onFollowUp,
   onRetry,
   onRerunUltron,
@@ -1367,14 +1435,17 @@ export function TurnView({
   turn: Turn;
   busy?: boolean;
   userEmail?: string | null;
+  /** Type the answer in as it arrives (turns asked in this visit). */
+  reveal?: boolean;
   onFollowUp: (q: string) => void;
   onRetry?: (turn: Turn, modeOverride?: AgentMode) => void;
   onRerunUltron: (q: string) => void;
 }) {
+  const spec = useProduct();
   const normMode = normalizeAgentMode(turn.mode);
   const isPro = normMode === "ultron_pro";
   return (
-    <article className={styles.turn}>
+    <article className={styles.turn} data-product={spec.id}>
       <div className={styles.questionRow}>
         <div className={styles.questionBubble} data-ultron={turn.ultron ? "true" : "false"}>
           {turn.ultron && (
@@ -1413,6 +1484,7 @@ export function TurnView({
           turn={turn}
           answer={turn.answer}
           busy={busy}
+          reveal={reveal}
           onFollowUp={onFollowUp}
           onRetry={onRetry}
           onRerunUltron={onRerunUltron}
@@ -1499,6 +1571,8 @@ function AgentKindIcon({ kind }: { kind: WorkerKind }) {
 }
 
 function MetabolicWork({ turn }: { turn: Turn }) {
+  const spec = useProduct();
+  const AGENT_NAME = spec.name;
   const [expanded, setExpanded] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => turn.startedAt ?? Date.now());
   const mountStartRef = useRef<number>(turn.startedAt ?? Date.now());
@@ -1714,9 +1788,10 @@ function MetabolicWork({ turn }: { turn: Turn }) {
       elapsedSec,
       finalizingElapsedSec,
       isFastRouter: turn.model === "fast-router",
+      product: spec.id,
     });
 
-    const activeModel = getModelOption(turn.mode);
+    const activeModel = getModelOptionFor(turn.mode, spec.id);
     const stageStates = {
       plan: turn.agents.length > 0 ? "done" : "active",
       research: allAgentsDone ? "done" : turn.agents.length > 0 ? "active" : "waiting",
@@ -1729,7 +1804,10 @@ function MetabolicWork({ turn }: { turn: Turn }) {
         <MetabolicLiveBackdrop ultron={turn.ultron} phase={orbPhase} className={styles.workBackdrop} />
         <div className={styles.thinkingHeader}>
           <div className={styles.thinkingLeft}>
-            <MetabolicOrbPlayer size={44} ultron={turn.ultron} phase={orbPhase} />
+            <span className={styles.thinkingAvatar}>
+              <MetabolicOrbPlayer size={44} ultron={turn.ultron} phase={orbPhase} />
+              <AgentLogo product={spec.id} size={20} ultron={turn.ultron} live className={styles.thinkingAvatarMark} />
+            </span>
             <div className={styles.thinkingTitleWrap}>
               <div className={styles.thinkingTitleRow}>
                 <span className={styles.thinkingShimmer}>
@@ -1801,7 +1879,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
         aria-expanded={showLivePanel}
       >
         <span className={styles.workToggleLeft}>
-          <MetabolicLogo size={18} ultron={turn.ultron} />
+          <AgentLogo product={spec.id} size={18} ultron={turn.ultron} />
           <span>
             {AGENT_NAME} researched with {turn.agents.length} parallel agent{turn.agents.length === 1 ? "" : "s"}
           </span>
@@ -1890,10 +1968,52 @@ function ProviderMark({ name, slug, size = 34 }: { name: string; slug?: string |
   return <ProviderLogo slug={effectiveSlug} name={name} size={size} className="!rounded-xl" />;
 }
 
+/** Words per tick and tick length for the typed-in lead: about 1.2–2.5 s for a typical summary. */
+const REVEAL_WORDS_PER_TICK = 2;
+const REVEAL_TICK_MS = 28;
+
+/**
+ * Types the headline and summary in, word by word, the way a chat reply
+ * streams. The answer is already checked when it arrives (figures are verified
+ * before it is sent), so nothing unverified is ever shown mid-stream.
+ */
+function useWordReveal(texts: string[], enabled: boolean) {
+  const words = useMemo(() => texts.map((text) => text.split(/(\s+)/)), [texts]);
+  const total = useMemo(() => words.reduce((sum, parts) => sum + parts.length, 0), [words]);
+  const [shown, setShown] = useState(enabled ? 0 : total);
+  useEffect(() => {
+    if (!enabled) {
+      setShown(total);
+      return;
+    }
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setShown(total);
+      return;
+    }
+    setShown(0);
+    const id = window.setInterval(() => {
+      setShown((current) => {
+        const next = current + REVEAL_WORDS_PER_TICK * 2;
+        if (next >= total) window.clearInterval(id);
+        return Math.min(total, next);
+      });
+    }, REVEAL_TICK_MS);
+    return () => window.clearInterval(id);
+  }, [enabled, total]);
+  let budget = shown;
+  const visible = words.map((parts) => {
+    const take = Math.max(0, Math.min(parts.length, budget));
+    budget -= take;
+    return parts.slice(0, take).join("");
+  });
+  return { visible, done: shown >= total, typingIndex: visible.findIndex((text, i) => text.length < texts[i]!.length) };
+}
+
 export function AnswerView({
   turn,
   answer,
   busy = false,
+  reveal = false,
   onFollowUp,
   onRetry,
   onRerunUltron,
@@ -1901,15 +2021,26 @@ export function AnswerView({
   turn: Turn;
   answer: AgentAnswer;
   busy?: boolean;
+  /** Type the lead in and let the sections rise in after it. */
+  reveal?: boolean;
   onFollowUp: (q: string) => void;
   onRetry?: (turn: Turn, modeOverride?: AgentMode) => void;
   onRerunUltron?: (q: string) => void;
 }) {
+  const spec = useProduct();
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const sourceVisuals = useMemo(() => collectSourceVisuals(answer.evidence), [answer.evidence]);
   const summaryParagraphs = useMemo(() => splitReadableParagraphs(answer.summary), [answer.summary]);
+  const leadTexts = useMemo(() => [answer.headline, ...summaryParagraphs], [answer.headline, summaryParagraphs]);
+  const lead = useWordReveal(leadTexts, reveal);
+  useEffect(() => {
+    if (lead.done) typedTurns.add(turn.id);
+  }, [lead.done, turn.id]);
+  // Sections after the lead rise in one after another once it has finished typing.
+  let block = 0;
+  const rise = (): CSSProperties => ({ ["--rise-i" as string]: block++ });
   const inferredCorridor = useMemo(
     () => inferCorridorFromText(`${turn.question} ${answer.headline}`),
     [turn.question, answer.headline],
@@ -1937,12 +2068,17 @@ export function AnswerView({
   }
 
   return (
-    <div className={styles.replyFlow} data-ultron={turn.ultron ? "true" : "false"}>
+    <div
+      className={styles.replyFlow}
+      data-ultron={turn.ultron ? "true" : "false"}
+      data-product={spec.id}
+      data-reveal={reveal ? "true" : "false"}
+    >
       {/* Assistant identity row (ChatGPT style — open on canvas) */}
       <div className={styles.replyHeader}>
         <span className={styles.replyBrand}>
-          <MetabolicLogo size={24} ultron={turn.ultron} />
-          <span>{AGENT_NAME}</span>
+          <AgentLogo product={spec.id} size={24} ultron={turn.ultron} live={!lead.done} />
+          <span>{spec.name}</span>
           {turn.ultron && (
             <span className={styles.ultronBannerPill} style={{ padding: "2px 8px", fontSize: 10 }}>
               <ModelTierMark mode={normalizeAgentMode(turn.mode)} size={12} />
@@ -1979,21 +2115,30 @@ export function AnswerView({
         </div>
       )}
 
-      {/* Clean Editorial Lead */}
-      <div className={styles.replyLead}>
-        <h2 className={styles.headline}>{answer.headline}</h2>
+      {/* Clean Editorial Lead — typed in like a streamed reply */}
+      <div className={styles.replyLead} aria-busy={!lead.done}>
+        <h2 className={styles.headline}>
+          {lead.visible[0]}
+          {lead.typingIndex === 0 && <span className={styles.caret} aria-hidden />}
+        </h2>
         <div className={styles.summaryStack}>
-          {summaryParagraphs.map((paragraph, idx) => (
-            <p key={idx} className={styles.summary}>
-              {paragraph}
-            </p>
-          ))}
+          {summaryParagraphs.map((paragraph, idx) =>
+            lead.visible[idx + 1] ? (
+              <p key={idx} className={styles.summary}>
+                {lead.visible[idx + 1]}
+                {lead.typingIndex === idx + 1 && <span className={styles.caret} aria-hidden />}
+              </p>
+            ) : null,
+          )}
         </div>
       </div>
 
+      {lead.done && (
+      <>
+
       {/* #1 Best Pick Spotlight */}
       {answer.recommendation && (
-        <div className={styles.bestPickCard}>
+        <div className={`${styles.bestPickCard} ${styles.rise}`} style={rise()}>
           <div className={styles.bestPickTop}>
             <div className={styles.bestPickIdentity}>
               <ProviderMark
@@ -2002,7 +2147,7 @@ export function AnswerView({
                 size={42}
               />
               <div className={styles.bestPickTitleGroup}>
-                <span className={styles.bestPickEyebrow}>Best pick</span>
+                <span className={styles.bestPickEyebrow}>{spec.labels.recommendation}</span>
                 <span className={styles.bestPickNameRow}>
                   <span className={styles.bestPickName}>{answer.recommendation.name}</span>
                   <StatusBadge status={answer.recommendation.status} />
@@ -2040,12 +2185,10 @@ export function AnswerView({
 
       {/* Spacious Fee & Payout Breakdown Cards (1 Provider per Row — Proper Logos & Clean Fees) */}
       {answer.options.length > 0 && (
-        <section className={styles.optionsSection} aria-label="Fee and payout breakdown">
+        <section className={`${styles.optionsSection} ${styles.rise}`} style={rise()} aria-label={spec.labels.options}>
           <div className={styles.sectionHeaderRow}>
-            <h3 className={styles.sectionLabel}>Fee & payout breakdown</h3>
-            <span className={styles.replyBrandMeta}>
-              {answer.options.length} provider{answer.options.length === 1 ? "" : "s"} compared
-            </span>
+            <h3 className={styles.sectionLabel}>{spec.labels.options}</h3>
+            <span className={styles.replyBrandMeta}>{spec.labels.optionsCount(answer.options.length)}</span>
           </div>
 
           <div className={styles.optionList}>
@@ -2054,88 +2197,86 @@ export function AnswerView({
               const parsed = splitOptionFees(opt);
               const speedLabel = resolveOptionSpeed(opt, inferredCorridor);
               const receivesLabel = formatReceivesDisplay(opt.receives);
+              const gap = idx > 0 ? payoutGapLabel(answer.options[0]!, opt) : null;
+              const facts = [
+                { label: "Transfer fee", value: parsed.feeLabel },
+                { label: "Exchange rate", value: parsed.fxLabel },
+                { label: "Tax & paperwork", value: parsed.taxLabel },
+                { label: "Speed", value: speedLabel },
+              ].filter((fact): fact is { label: string; value: string } => Boolean(fact.value && fact.value !== "—"));
+              const details = [
+                { label: "Funding", value: opt.funding },
+                { label: "Limits", value: opt.limits },
+                { label: "KYC", value: opt.kycNote },
+              ].filter((detail): detail is { label: string; value: string } => Boolean(detail.value));
 
               return (
-                <div key={`${opt.name}-${idx}`} className={styles.optionCard} data-rank={idx + 1}>
-                  <div className={styles.optionHead}>
-                    <div className={styles.optionBrand}>
-                      <span className={styles.rankPill}>#{idx + 1}</span>
-                      <ProviderMark name={opt.name} slug={opt.slug} size={34} />
-                      <span className={styles.optionName}>{opt.name}</span>
-                      <StatusBadge status={opt.status} />
+                <article key={`${opt.name}-${idx}`} className={styles.providerRow} data-rank={idx + 1}>
+                  {/* Who, and what arrives: the two things people compare first. */}
+                  <div className={styles.providerTop}>
+                    <span className={styles.providerRank} aria-label={`Rank ${idx + 1}`}>{idx + 1}</span>
+                    <ProviderMark name={opt.name} slug={opt.slug} size={36} />
+                    <div className={styles.providerId}>
+                      <span className={styles.providerName}>{opt.name}</span>
+                      <span className={styles.providerTags}>
+                        {idx === 0 && <span className={styles.providerBest}>{spec.id === "sunday" ? "Leader" : "Most arrives"}</span>}
+                        <StatusBadge status={opt.status} />
+                      </span>
                     </div>
-                    {resolved?.site && (
-                      <a
-                        href={resolved.site}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={styles.visitLink}
-                      >
-                        <span>Visit {opt.name}</span>
-                        <ExternalLink size={12} aria-hidden />
-                      </a>
-                    )}
+                    <div className={styles.providerAmount}>
+                      <span className={styles.providerAmountLabel}>Recipient gets</span>
+                      <span className={styles.providerAmountValue}>{receivesLabel}</span>
+                      {gap && <span className={styles.providerGap}>{gap}</span>}
+                    </div>
                   </div>
 
-                  <div className={styles.optionMetrics}>
-                    <div className={styles.metricCell}>
-                      <span className={styles.metricLabel}>Recipient gets</span>
-                      <span className={styles.metricValueStrong}>{receivesLabel}</span>
-                    </div>
-
-                    <div className={styles.metricCell}>
-                      <span className={styles.metricLabel}>Transfer fee</span>
-                      <span className={styles.metricValue}>{parsed.feeLabel}</span>
-                    </div>
-
-                    <div className={styles.metricCell}>
-                      <span className={styles.metricLabel}>FX & tax</span>
-                      {parsed.fxLabel || parsed.taxLabel ? (
-                        <div className={styles.metricSubTags}>
-                          {parsed.fxLabel && <span className={styles.metricChip}>{parsed.fxLabel}</span>}
-                          {parsed.taxLabel && <span className={styles.metricChip}>{parsed.taxLabel}</span>}
+                  {facts.length > 0 && (
+                    <dl className={styles.providerFacts}>
+                      {facts.map((fact) => (
+                        <div key={fact.label} className={styles.providerFact}>
+                          <dt>{fact.label}</dt>
+                          <dd>{fact.value}</dd>
                         </div>
-                      ) : (
-                        <span className={styles.metricValue}>—</span>
-                      )}
-                    </div>
-
-                    <div className={styles.metricCell}>
-                      <span className={styles.metricLabel}>Speed</span>
-                      <span className={styles.metricValue}>{speedLabel}</span>
-                    </div>
-                  </div>
-
-                  {(opt.funding || opt.limits || opt.kycNote) && (
-                    <div className={styles.optionMetaStrip}>
-                      {opt.funding && (
-                        <span className={styles.optionMetaChip}>
-                          <span className={styles.optionMetaChipLabel}>Funding</span>
-                          <span>{opt.funding}</span>
-                        </span>
-                      )}
-                      {opt.limits && (
-                        <span className={styles.optionMetaChip}>
-                          <span className={styles.optionMetaChipLabel}>Limits</span>
-                          <span>{opt.limits}</span>
-                        </span>
-                      )}
-                      {opt.kycNote && (
-                        <span className={styles.optionMetaChip}>
-                          <span className={styles.optionMetaChipLabel}>KYC</span>
-                          <span>{opt.kycNote}</span>
-                        </span>
-                      )}
-                    </div>
+                      ))}
+                    </dl>
                   )}
 
                   {opt.note && (
-                    <p className={styles.optionFootNote}>
+                    <p className={styles.providerNote}>
                       {opt.note}
                       <Cites ids={opt.evidence} evidence={answer.evidence} />
                     </p>
                   )}
-                </div>
+
+                  {(details.length > 0 || resolved?.site) && (
+                    <div className={styles.providerFoot}>
+                      {details.length > 0 ? (
+                        <details className={styles.providerDetails}>
+                          <summary>
+                            <ChevronRight size={13} aria-hidden className={styles.providerDetailsChevron} />
+                            {details.map((detail) => detail.label).join(", ").replace(/, ([^,]*)$/, " & $1")}
+                          </summary>
+                          <dl className={styles.providerDetailList}>
+                            {details.map((detail) => (
+                              <div key={detail.label}>
+                                <dt>{detail.label}</dt>
+                                <dd>{detail.value}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </details>
+                      ) : (
+                        <span />
+                      )}
+                      {resolved?.site && (
+                        <a href={resolved.site} target="_blank" rel="noopener noreferrer" className={styles.providerVisit}>
+                          <span>Visit {opt.name}</span>
+                          <ExternalLink size={12} aria-hidden />
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </article>
               );
             })}
           </div>
@@ -2144,22 +2285,22 @@ export function AnswerView({
 
       {/* Key Details — Structured Insight Cards */}
       {answer.claims.length > 0 && (
-        <section className={styles.sectionBlock}>
+        <section className={`${styles.sectionBlock} ${styles.rise}`} style={rise()}>
           <div className={styles.sectionHeaderRow}>
-            <h3 className={styles.sectionLabel}>Key details</h3>
+            <h3 className={styles.sectionLabel}>{spec.labels.claims}</h3>
             <span className={styles.replyBrandMeta}>
-              {answer.claims.length} verified insight{answer.claims.length === 1 ? "" : "s"}
+              {answer.claims.length} checked point{answer.claims.length === 1 ? "" : "s"}
             </span>
           </div>
-          <div className={styles.insightGrid}>
+          {/* A plain list reads top to bottom like prose; the tag is a quiet prefix, not a card. */}
+          <ul className={styles.claimList}>
             {answer.claims.map((claim, idx) => {
               const tag = classifyClaimTag(claim.text);
               return (
-                <div key={idx} className={styles.insightCard}>
-                  <span className={styles.insightTag} data-kind={tag.kind}>
-                    {tag.label}
-                  </span>
-                  <p className={styles.insightText}>
+                <li key={idx} className={styles.claimItem}>
+                  <span className={styles.claimDot} data-kind={tag.kind} aria-hidden />
+                  <p className={styles.claimText}>
+                    <span className={styles.claimTag} data-kind={tag.kind}>{tag.label}</span>
                     {claim.text}
                     <Cites ids={claim.evidence} evidence={answer.evidence} />
                     {claim.status === "unverified" && (
@@ -2168,17 +2309,17 @@ export function AnswerView({
                       </span>
                     )}
                   </p>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </section>
       )}
 
       {/* Community & Risk Warnings */}
       {answer.warnings.length > 0 && (
-        <section className={styles.sectionBlock}>
-          <h3 className={styles.sectionLabel}>Watch out for</h3>
+        <section className={`${styles.sectionBlock} ${styles.rise}`} style={rise()}>
+          <h3 className={styles.sectionLabel}>{spec.labels.warnings}</h3>
           <div className={styles.warningList}>
             {answer.warnings.map((warning, idx) => {
               const isReddit = /reddit|trustpilot|technofino/i.test(warning.text);
@@ -2205,7 +2346,7 @@ export function AnswerView({
 
       {/* Unknowns / Confirm — Compact Callout Only When Genuinely Needed */}
       {answer.unknowns.length > 0 && (
-        <section className={styles.sectionBlock}>
+        <section className={`${styles.sectionBlock} ${styles.rise}`} style={rise()}>
           <h3 className={styles.sectionLabel}>Still to confirm</h3>
           <div className={styles.unknownBox}>
             <ul className={styles.factList}>
@@ -2218,7 +2359,7 @@ export function AnswerView({
       )}
 
       {/* ChatGPT-Style Action Footer + Interactive Sources Pill */}
-      <div className={styles.replyActions}>
+      <div className={`${styles.replyActions} ${styles.rise}`} style={rise()}>
         <div className={styles.replyActionLeft}>
           <button type="button" className={styles.actionPill} onClick={copyAnswer}>
             {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -2253,7 +2394,7 @@ export function AnswerView({
             </button>
           )}
 
-          {!turn.ultron && onRerunUltron && (
+          {!turn.ultron && onRerunUltron && spec.modes.includes("ultron_pro") && (
             <button
               type="button"
               className={`${styles.actionPill} ${styles.actionPillUltron}`}
@@ -2330,7 +2471,7 @@ export function AnswerView({
 
       {/* Follow-up Prompts */}
       {answer.followUps.length > 0 && (
-        <div className={styles.followUpSection}>
+        <div className={`${styles.followUpSection} ${styles.rise}`} style={rise()}>
           <h3 className={styles.sectionLabel}>Follow-ups</h3>
           {answer.followUps.map((question) => (
             <button key={question} type="button" className={styles.followUpBtn} onClick={() => onFollowUp(question)}>
@@ -2339,6 +2480,8 @@ export function AnswerView({
             </button>
           ))}
         </div>
+      )}
+      </>
       )}
     </div>
   );

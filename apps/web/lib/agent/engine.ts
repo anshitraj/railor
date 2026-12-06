@@ -4,6 +4,8 @@ import { buildFastRailorFindings, buildFastStablecoinFindings, buildPricePreview
 import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiContent, type ThinkingLevel, type Usage } from "./gemini";
 import { declarationsFor, runTool, type ToolOutcome, type WorkerKind } from "./tools";
 import { providerFacts } from "../provider-facts";
+import type { AgentProduct } from "./brand";
+import { SUNDAY_PLANNER_SYSTEM, SUNDAY_WRITER_SYSTEM, sundayWorkerSystem } from "./sunday";
 
 /**
  * Metabolic — Railor's multi-agent cross-border money intelligence engine.
@@ -46,6 +48,8 @@ export interface AgentRequest {
   ultron?: boolean;
   /** Ultron effort level: `"plus"` (medium-high reasoning) or `"pro"` (high reasoning). */
   ultronEffort?: "plus" | "pro";
+  /** Which product is asking: Metabolic (default) or Sunday, competitive intelligence for fintechs. */
+  product?: AgentProduct;
   organizationId: string | null;
   workspace: WorkspaceProfile | null;
   now?: Date;
@@ -344,7 +348,7 @@ async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model
         : "\n\nSTANDARD MODE: Be surgical and fast. Always put Railor data first; only add web or community tasks when Railor's database + guides alone cannot cover recent news, external rules, or real user reliability.";
   const isFast = !request.deep && !request.ultron;
   const result = await generate(isFast ? "worker" : "coordinator", {
-    system: `${PLANNER_SYSTEM}${modeDirective}`,
+    system: `${request.product === "sunday" ? SUNDAY_PLANNER_SYSTEM : PLANNER_SYSTEM}${modeDirective}`,
     contents: [{ role: "user", parts: [{ text: `${context(request)}\n\nQuestion: ${request.question}` }] }],
     json: PLAN_SCHEMA,
     thinking: isPro ? "high" : request.ultron ? "medium" : "low",
@@ -402,7 +406,7 @@ async function runWorker(
     let result: Awaited<ReturnType<typeof generate>>;
     try {
       result = await generate("worker", {
-        system: WORKER_SYSTEM[task.agent],
+        system: request.product === "sunday" ? sundayWorkerSystem(task.agent, WORKER_SYSTEM[task.agent]) : WORKER_SYSTEM[task.agent],
         contents,
         functions,
         forceFunctions: last ? [SUBMIT.name] : undefined,
@@ -634,7 +638,9 @@ function validateDraft(draft: Record<string, unknown>, ledgerSize: number): stri
 /** A writer that misses its time, or returns something unreadable, gives way to the fast coordinator so the run still ends with an answer. */
 async function write(request: AgentRequest, planned: Plan, reports: WorkerReport[], ledger: EvidenceLedger, meter: Meter, emit: Emit, deadline: number) {
   const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger, { ultron: request.ultron })}`;
-  const writerSystem = request.ultron ? `${WRITER_SYSTEM}${ULTRON_WRITER_ADDENDUM}` : WRITER_SYSTEM;
+  const writerSystem = request.product === "sunday"
+    ? SUNDAY_WRITER_SYSTEM
+    : request.ultron ? `${WRITER_SYSTEM}${ULTRON_WRITER_ADDENDUM}` : WRITER_SYSTEM;
   const attempt = async (role: "deep" | "coordinator" | "worker", thinking: ThinkingLevel, timeoutMs: number) => {
     const result = await generate(role, {
       system: writerSystem,
@@ -952,6 +958,37 @@ function ensureMultiAgentCoverage(planned: Plan & { model: string }, request: Ag
 }
 
 /**
+ * Sunday always measures prices from Railor's snapshots and checks the news;
+ * deep runs also read user complaints about each competitor.
+ */
+function ensureSundayCoverage(planned: Plan & { model: string }, request: AgentRequest): Plan & { model: string } {
+  const tasks = [...planned.tasks];
+  const hasKind = (kind: WorkerKind) => tasks.some((t) => t.agent === kind);
+  if (!hasKind("railor")) {
+    tasks.unshift({
+      id: "T0",
+      agent: "railor",
+      goal: `Measure competitor pricing for: ${request.question}. Use compare_price_tiers at 2-4 amounts, provider_price_history over 90 days, and get_provider_profile for the top competitors. Report the price leader per amount and each competitor's gap in bps.`,
+    });
+  }
+  if (!hasKind("web")) {
+    tasks.push({
+      id: "T0",
+      agent: "web",
+      goal: `Find competitor news from the last 180 days (launches, fee or FX-margin changes, funding, licences, enforcement) relevant to: ${request.question}`,
+    });
+  }
+  if (request.deep && !hasKind("community")) {
+    tasks.push({
+      id: "T0",
+      agent: "community",
+      goal: `Find recurring user complaints (holds, delays, hidden FX, KYC friction, support) about the competitors in: ${request.question}`,
+    });
+  }
+  return { ...planned, tasks: tasks.slice(0, 5).map((t, idx) => ({ ...t, id: `T${idx + 1}` })) };
+}
+
+/**
  * Targeted gap-closing pass for Deep, Ultron Plus, and Ultron Pro:
  * if Round 1 left explicit gaps (e.g. missing returning-user fees, missing FX spreads, or
  * promo-only quotes), dispatches a surgical web verification sweep so nothing avoidable is
@@ -967,6 +1004,8 @@ async function closeResearchGaps(
   deadline: number,
 ): Promise<WorkerReport | null> {
   if (!request.deep && !request.ultron) return null;
+  // Its gap prompts are about sending money; Sunday's deep runs already cover the web.
+  if (request.product === "sunday") return null;
   if (request.signal?.aborted || deadline - Date.now() < 45_000) return null;
 
   const explicitGaps = reports
@@ -1014,7 +1053,7 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
   const usage = () => emit({ type: "usage", costUsd: Math.round(meter.cost * 10_000) / 10_000, inputTokens: meter.input, outputTokens: meter.output, models: [...meter.models], seconds: Math.round((Date.now() - started) / 100) / 10 });
   try {
     // Standard fast-path: skip planning LLM & multi-turn worker loops for direct corridor/stablecoin queries.
-    if (!request.deep && !request.ultron && request.history.length === 0) {
+    if (request.product !== "sunday" && !request.deep && !request.ultron && request.history.length === 0) {
       const fastIntent = parseFastIntent(request.question, request.workspace);
       if (fastIntent) {
         emit({ type: "status", text: "Fast-routing corridor across 3 parallel agents" });
@@ -1026,14 +1065,16 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
 
     emit({
       type: "status",
-      text: request.ultron
+      text: request.product === "sunday"
+        ? "Sunday — planning competitor price, news and complaint checks"
+        : request.ultron
         ? request.ultronEffort === "pro"
           ? "Ultron Pro — running High Reasoning & planning deep parallel verification"
           : "Ultron Plus — planning deep parallel cross-verification"
         : "Thinking and planning parallel research",
     });
     const rawPlanned = await plan(request, meter);
-    const planned = ensureMultiAgentCoverage(rawPlanned, request);
+    const planned = request.product === "sunday" ? ensureSundayCoverage(rawPlanned, request) : ensureMultiAgentCoverage(rawPlanned, request);
     emit({ type: "plan", understanding: planned.understanding, assumptions: planned.assumptions, tasks: planned.tasks, model: planned.model });
 
     const reports = await Promise.all(
@@ -1056,7 +1097,9 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
 
     emit({
       type: "status",
-      text: request.ultron
+      text: request.product === "sunday"
+        ? `Writing the competitive brief from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure`
+        : request.ultron
         ? `Compiling Ultron executive dossier from ${ledger.size} verified source${ledger.size === 1 ? "" : "s"}`
         : `Writing the answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure`,
     });

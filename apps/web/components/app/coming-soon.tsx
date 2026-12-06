@@ -12,6 +12,12 @@ const COPY: Record<ComingSoonFeature, { title: string; line: string; icon: typeo
     icon: Sparkles,
     points: ["Live Railor payout math", "Verified provider & forum sources", "Direct links to compare rates"],
   },
+  sunday: {
+    title: "Sunday is coming soon",
+    line: "Competitive intelligence for fintechs: who leads on price, who changed fees, who launched or got flagged on your corridors.",
+    icon: Sparkles,
+    points: ["Price leader per corridor and amount", "Fee and FX-margin changes over time", "Launches, enforcement and complaints"],
+  },
   agent: {
     title: "The Railor agent is coming soon",
     line: "Describe a payment in plain words and let Railor find the route. We’re still building it, so it isn’t open yet.",

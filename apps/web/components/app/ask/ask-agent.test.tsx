@@ -328,7 +328,7 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("Fee & payout breakdown");
     expect(text).toContain("Recipient gets");
     expect(text).toContain("Transfer fee");
-    expect(text).toContain("FX & tax");
+    expect(text).toContain("Exchange rate");
     expect(text).toContain("$5.95 USD (0.35%)");
     expect(text).toContain("0% FX margin");
     expect(text).toContain("includes 18% GST");

@@ -1,0 +1,152 @@
+/* ==========================================================================
+   Agent identity: the assistant avatar and the whole-app river backdrop.
+   ========================================================================== */
+
+.avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  isolation: isolate;
+}
+
+.avatar > svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* A slow conic ring that turns around the mark while the agent works. */
+.avatarRing {
+  position: absolute;
+  inset: -4px;
+  z-index: 0;
+  border-radius: 34%;
+  background: conic-gradient(from 0deg, transparent 0deg, var(--ring, #0ea5e9) 120deg, transparent 240deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: avatarSpin 1.6s linear infinite;
+}
+
+.avatar[data-live="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  z-index: -1;
+  border-radius: 40%;
+  background: radial-gradient(closest-side, var(--halo, rgba(14, 165, 233, 0.28)), transparent);
+  animation: avatarBreathe 2.2s ease-in-out infinite;
+}
+
+.avatar[data-tone="metabolic"] { --ring: #0ea5e9; --halo: rgba(14, 165, 233, 0.26); }
+.avatar[data-tone="ultron"] { --ring: #ff1f3a; --halo: rgba(255, 31, 58, 0.3); }
+.avatar[data-tone="sunday"] { --ring: #a855f7; --halo: rgba(168, 85, 247, 0.3); }
+
+@keyframes avatarSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes avatarBreathe {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+/* -------------------------------------------------------------------------- */
+/* River backdrop                                                              */
+/* -------------------------------------------------------------------------- */
+
+.river {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  animation: riverIn 0.6s ease-out both;
+}
+
+.riverBase {
+  position: absolute;
+  inset: 0;
+}
+
+.river[data-theme="ultron"] .riverBase {
+  background:
+    radial-gradient(120% 90% at 12% 8%, #8f0016 0%, transparent 58%),
+    radial-gradient(90% 80% at 92% 96%, rgba(255, 42, 61, 0.42) 0%, transparent 62%),
+    linear-gradient(165deg, #2b0006 0%, #5c000d 42%, #9e0018 100%);
+}
+
+.river[data-theme="sunday"] .riverBase {
+  background:
+    radial-gradient(120% 90% at 12% 8%, #3b0f7a 0%, transparent 58%),
+    radial-gradient(90% 80% at 92% 96%, rgba(168, 85, 247, 0.42) 0%, transparent 62%),
+    linear-gradient(165deg, #12062b 0%, #2e1065 42%, #5b21b6 100%);
+}
+
+/* A wide light that drifts slowly across the river. */
+.riverGlow {
+  position: absolute;
+  inset: -20%;
+  opacity: 0.55;
+  animation: riverGlow 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.river[data-theme="ultron"] .riverGlow {
+  background: radial-gradient(40% 30% at 30% 40%, rgba(255, 77, 94, 0.35), transparent 70%);
+}
+
+.river[data-theme="sunday"] .riverGlow {
+  background: radial-gradient(40% 30% at 30% 40%, rgba(192, 132, 252, 0.35), transparent 70%);
+}
+
+.riverLayer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 200%;
+  height: 100%;
+  animation-name: riverFlow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.riverSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Fine noise keeps the gradients from banding on large screens. */
+.riverGrain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.12;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px);
+  background-size: 3px 3px;
+  mix-blend-mode: overlay;
+}
+
+@keyframes riverFlow {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes riverGlow {
+  from { transform: translate3d(-8%, -4%, 0) scale(1); }
+  to { transform: translate3d(14%, 8%, 0) scale(1.15); }
+}
+
+@keyframes riverIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riverLayer,
+  .riverGlow,
+  .avatarRing,
+  .avatar[data-live="true"]::after {
+    animation: none;
+  }
+}

@@ -29,7 +29,7 @@ import mobileStyles from "./mobile-navigation.module.css";
 import walletStyles from "./wallet/wallet.module.css";
 import { formatCents } from "../../lib/wallet-options";
 import { recordRecentView } from "../../lib/recent-views";
-import { AGENT_NAME } from "../../lib/agent/brand";
+import { AGENT_NAME, AGENT_PRODUCTS } from "../../lib/agent/brand";
 import sidebarStyles from "./workspace-sidebar.module.css";
 
 interface NavItem {
@@ -50,6 +50,7 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
   { title: null, items: [
     { href: "/app", label: "Home", glyph: "home", exact: true },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
+    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", adminOnly: true },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
     { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
@@ -94,6 +95,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   ] },
   { title: "Business", items: [
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
+    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", adminOnly: true },
     { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/audit", label: "Company", glyph: "company" },
