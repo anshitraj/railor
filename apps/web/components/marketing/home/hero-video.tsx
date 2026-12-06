@@ -61,7 +61,7 @@ export function HeroVideo({ showToggle = true }: { showToggle?: boolean } = {}) 
         <picture>
           <source media="(max-width: 719px)" srcSet="/video/hero-film-m.jpg" />
           {/* eslint-disable-next-line @next/next/no-img-element -- first-frame hero film poster */}
-          <img className={styles.poster} src="/video/hero-film.jpg" alt="" fetchPriority="high" decoding="async" data-settle />
+          <img className={styles.poster} src="/video/hero-film.jpg" alt="Railor international money transfer comparison" fetchPriority="high" decoding="async" data-settle />
         </picture>
         <video
           ref={videoRef}

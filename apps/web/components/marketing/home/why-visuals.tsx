@@ -98,7 +98,7 @@ function WhyLoopVideo({ videoSrc, posterSrc, tint }: { videoSrc: string; posterS
   return (
     <div className={styles.videoVisual} style={{ "--tint": tint } as CSSProperties} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element -- static poster frame for looping product video */}
-      <img className={styles.videoPoster} src={posterSrc} alt="" width={1080} height={840} loading="lazy" decoding="async" />
+      <img className={styles.videoPoster} src={posterSrc} alt="Railor comparison feature preview" width={1080} height={840} loading="lazy" decoding="async" />
       <video
         ref={videoRef}
         className={styles.videoLoop}

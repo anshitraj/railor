@@ -59,7 +59,7 @@ export function ProviderLogo({
         key={url}
         ref={img}
         src={url}
-        alt=""
+        alt={`${name} logo`}
         width={size}
         height={size}
         loading={loading}

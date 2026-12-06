@@ -9,7 +9,7 @@ export function GuideArt({ guide }: { guide: GuideMeta }) {
     return (
       <div className={`${styles.art} ${styles.artBanner}`} data-topic={guide.topic} aria-hidden>
         {/* eslint-disable-next-line @next/next/no-img-element -- a small static vector illustration */}
-        <img src={guide.banner} alt="" width={1200} height={440} loading="lazy" decoding="async" />
+        <img src={guide.banner} alt={guide.title} width={1200} height={440} loading="lazy" decoding="async" />
       </div>
     );
   }
@@ -47,7 +47,7 @@ export function GuideCard({ guide }: { guide: GuideMeta }) {
         <span className={styles.byline}>
           <span className={styles.avatar} aria-hidden>
             {/* eslint-disable-next-line @next/next/no-img-element -- the small static brand mark */}
-            <img src="/brand/railor-r.png" alt="" width={20} height={26} loading="lazy" decoding="async" />
+            <img src="/brand/railor-r.png" alt="Railor" width={20} height={26} loading="lazy" decoding="async" />
           </span>
           <span className={styles.bylineText}>
             <strong>Railor</strong>

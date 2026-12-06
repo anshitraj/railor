@@ -80,7 +80,7 @@ export function CollageSection() {
               {[...PHOTOS, ...PHOTOS].map((photo, index) => (
                 <div key={`${photo.src}-${index}`} className={styles.mobileCard}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 640x760 editorial JPEGs */}
-                  <img src={photo.src} alt="" width={640} height={760} loading="lazy" decoding="async" />
+                  <img src={photo.src} alt={photo.alt} width={640} height={760} loading="lazy" decoding="async" />
                 </div>
               ))}
             </div>

@@ -31,7 +31,7 @@ export function Flag({
     // eslint-disable-next-line @next/next/no-img-element -- static same-origin SVG; next/image adds nothing for vectors
     <img
       src={`${base}/${clean}.svg`}
-      alt=""
+      alt={`${clean} flag`}
       aria-hidden
       loading="lazy"
       decoding="async"

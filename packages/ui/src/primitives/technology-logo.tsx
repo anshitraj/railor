@@ -59,7 +59,7 @@ export function TechnologyLogo({ name, fallbackName, size = 20, className, label
       className={cn("inline-flex shrink-0 items-center justify-center rounded-[22%] bg-white p-[2px] ring-1 ring-black/10", className)}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- small static same-origin brand assets */}
-      <img src={`/brand/technology/${mark.file}`} alt="" width={size} height={size} decoding="async" className="h-full w-full object-contain" />
+      <img src={`/brand/technology/${mark.file}`} alt={`${mark.name} logo`} width={size} height={size} decoding="async" className="h-full w-full object-contain" />
     </span>
   );
 }

@@ -69,7 +69,7 @@ export function MarketingFooter(_props: { counts?: unknown } = {}) {
       <div className={styles.scene} aria-hidden="true">
         <div className={styles.planet}>
           {/* eslint-disable-next-line @next/next/no-img-element -- a static decorative SVG; nothing to optimise */}
-          <img className={styles.planetDots} src="/images/footer-horizon.svg" alt="" width={HORIZON_SIZE.width} height={HORIZON_SIZE.height} loading="lazy" decoding="async" />
+          <img className={styles.planetDots} src="/images/footer-horizon.svg" alt="Global money transfer network horizon" width={HORIZON_SIZE.width} height={HORIZON_SIZE.height} loading="lazy" decoding="async" />
           <svg className={styles.planetRoutes} viewBox={`0 0 ${HORIZON_SIZE.width} ${HORIZON_SIZE.height}`} preserveAspectRatio="xMidYMax slice" focusable="false">
             {HORIZON_ARCS.map((arc, index) => (
               <g key={`${arc.from}-${arc.to}`} style={{ "--route": index } as React.CSSProperties}>

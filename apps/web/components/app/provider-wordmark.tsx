@@ -18,7 +18,7 @@ export function ProviderWordmark({ slug, name, src, size = "regular", decorative
       {logo ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element -- bundled, optimised brand assets */}
-          <img src={`/brand/provider-wordmarks/${logo.file}`} alt={decorative ? "" : qualifier ? logo.name : name} width={logo.width} height={logo.height} decoding="async" />
+          <img src={`/brand/provider-wordmarks/${logo.file}`} alt={qualifier ? logo.name : name} width={logo.width} height={logo.height} decoding="async" />
           {qualifier && <span className={styles.qualifier}>{qualifier}</span>}
         </>
       ) : (

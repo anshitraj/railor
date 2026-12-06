@@ -81,7 +81,7 @@ export function OnePlaceSection() {
           <p className={styles.lead}>See the exchange rate, the fee and what your recipient gets, before you choose.</p>
           <div className={`${styles.stage} ${styles.globeStage}`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a cached dotted globe */}
-            <img className={styles.globe} src="/images/globe-dots.svg" alt="" width={640} height={640} loading="lazy" decoding="async" />
+            <img className={styles.globe} src="/images/globe-dots.svg" alt="Global transfer corridors across supported countries" width={640} height={640} loading="lazy" decoding="async" />
             <div className={styles.ribbons} aria-label={`${countries.length} countries in the World Bank fee survey`}>
               {rows.map((row, r) => (
                 <div key={r} className={styles.ribbon} data-reverse={r === 1 || undefined}>
@@ -98,7 +98,7 @@ export function OnePlaceSection() {
 
         <article className={`${styles.card} ${styles.photoCard}`} aria-labelledby="op-paid">
           {/* eslint-disable-next-line @next/next/no-img-element -- a stock photo (Pexels licence, see public/images/audiences/SOURCES.md) */}
-          <img className={styles.photo} src="/images/audiences/freelancer.jpg" alt="" loading="lazy" decoding="async" />
+          <img className={styles.photo} src="/images/audiences/freelancer.jpg" alt="Freelancer comparing international invoice payout rates on Railor" loading="lazy" decoding="async" />
           <div className={styles.photoText}>
             <p className={styles.eyebrow}>Get paid</p>
             <h3 id="op-paid">Paid from abroad? Keep more of it.</h3>

@@ -50,7 +50,7 @@ export function StepLoopVideo({
       <img
         className={styles.stepPoster}
         src={posterSrc}
-        alt=""
+        alt="Step-by-step international transfer comparison preview"
         width={960}
         height={720}
         loading="lazy"

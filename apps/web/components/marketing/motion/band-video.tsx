@@ -31,7 +31,7 @@ export function BandVideo({ name, className, opacity = 1 }: { name: string; clas
   return (
     <div className={className} aria-hidden="true" style={{ position: "absolute", inset: 0, zIndex: 0, overflow: "hidden", pointerEvents: "none", opacity }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- the poster of a decorative background video */}
-      <img src={`/video/${name}.jpg`} alt="" loading="lazy" decoding="async" style={fill} />
+      <img src={`/video/${name}.jpg`} alt="Railor global corridor backdrop" loading="lazy" decoding="async" style={fill} />
       <video
         ref={video}
         src={load ? `/video/${name}.mp4` : undefined}

@@ -5,7 +5,7 @@ export function RailorMark({ size = 22 }: { size?: number }) {
     <span className="absolute inset-0 rounded-[24%] bg-[var(--color-orange)]" style={{ transform: `translate(${lift}px, ${lift}px)` }} />
     <span className="relative flex h-full w-full items-center justify-center rounded-[24%] bg-[var(--color-brand)]">
       {/* eslint-disable-next-line @next/next/no-img-element -- bundled same-origin brand artwork */}
-      <img src="/brand/railor-r.png" alt="" width={250} height={320} className="h-[72%] w-auto" />
+      <img src="/brand/railor-r.png" alt="Railor" width={250} height={320} className="h-[72%] w-auto" />
     </span>
   </span>;
 }
