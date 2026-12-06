@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
+import { isAdminHost, sharedSessionCookieDomain } from "../../../../../lib/admin-host";
 import { buildAuthorizeUrl, isOAuthConfigured, isOAuthProvider } from "../../../../../lib/oauth";
 import { appOrigin, safeReturnPath, requestOrigin } from "../../../../../lib/security";
 import { consumeLimit, requestIdentity } from "../../../../../lib/rate-limit";
@@ -31,18 +32,23 @@ export async function GET(request: Request, context: { params: Promise<{ provide
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
 
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const onAdminHost = isAdminHost(host);
   const returnToParam = url.searchParams.get("returnTo");
-  const returnTo = safeReturnPath(returnToParam);
+  const returnTo = safeReturnPath(returnToParam, onAdminHost ? "/admin" : "/welcome");
+  const adminFlag = onAdminHost ? "host" : returnTo === "/admin" || returnTo.startsWith("/admin/") ? "path" : "";
+  const cookieDomain = process.env.NODE_ENV === "production" ? sharedSessionCookieDomain(host) : undefined;
 
   const state = randomBytes(24).toString("base64url");
   const redirectUri = `${appOrigin()}/api/auth/oauth/${provider}/callback`;
 
   const response = NextResponse.redirect(buildAuthorizeUrl(provider, redirectUri, state));
-  response.cookies.set(STATE_COOKIE, `${provider}|${state}|${Date.now()}|${encodeURIComponent(returnTo)}`, {
+  response.cookies.set(STATE_COOKIE, `${provider}|${state}|${Date.now()}|${encodeURIComponent(returnTo)}|${adminFlag}`, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
+    ...(cookieDomain ? { domain: cookieDomain } : {}),
     maxAge: STATE_MINUTES * 60,
   });
   return response;

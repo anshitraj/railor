@@ -1,40 +1,69 @@
-import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import { getPlatformPaymentFlags } from "@railor/core";
-import { changeEvents, getDb, payments, providerAlerts } from "@railor/database";
+import { changeEvents, getDb, payments, providerAlerts, providerCandidates } from "@railor/database";
 import { getSession } from "../../lib/auth";
+import { adminRouteHref, isAdminHost, resolveMainOrigin } from "../../lib/admin-host";
+import { appOrigin } from "../../lib/security";
 import { AdminShell } from "../../components/admin/admin-shell";
 
 export const dynamic = "force-dynamic";
 
-/** Every /admin page is operator-only; the check is here on the server, never in the client shell. */
+/** Every /admin page is operator-only; the check runs here on the server, never in the client shell. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
-  if (!session) redirect("/login?next=/admin");
-  if (!session.user.isAdmin) {
-    return (
-      <main id="main" className="mx-auto flex w-[min(700px,calc(100%-2rem))] flex-col gap-3 py-24">
-        <h1 className="text-[24px] font-semibold">Operations console</h1>
-        <p className="text-[14px] text-[var(--color-muted)]">
-          This console is restricted to Railor operators. Your account ({session.user.email}) isn’t one of them.
-        </p>
-        <Link href="/app" className="text-[13.5px] font-medium text-[var(--color-purple)]">
-          ← Back to the workspace
-        </Link>
-      </main>
-    );
+  const h = await headers();
+  const reqPath = h.get("x-railor-path") ?? "";
+  const reqHost = h.get("x-forwarded-host") ?? h.get("host");
+  const onAdminHost = h.get("x-railor-admin-host") === "1" || isAdminHost(reqHost);
+
+  // The dedicated operator login page renders its own full-screen auth portal without the sidebar shell.
+  if (reqPath === "/admin/login" || reqPath.startsWith("/admin/login/")) {
+    return <>{children}</>;
   }
+
+  const session = await getSession();
+  if (!session) {
+    const nextParam = reqPath && reqPath !== "/admin" ? `?next=${encodeURIComponent(reqPath)}` : "";
+    redirect(adminRouteHref(`/admin/login${nextParam}`, onAdminHost));
+  }
+  if (!session.user.isAdmin) {
+    redirect(adminRouteHref("/admin/login?error=not_operator", onAdminHost));
+  }
+
+  let mainOrigin = "https://www.railor.xyz";
+  try {
+    mainOrigin = resolveMainOrigin(reqHost, appOrigin());
+  } catch {
+    mainOrigin = resolveMainOrigin(reqHost, mainOrigin);
+  }
+
   const db = await getDb();
-  const [[unknown], [pending], flags] = await Promise.all([
+  const [[unknown], [pending], [discoveryPending], flags] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(payments).where(eq(payments.status, "unknown")),
     db.select({ n: sql<number>`count(*)::int` }).from(changeEvents).where(eq(changeEvents.reviewStatus, "pending")),
+    db.select({ n: sql<number>`count(*)::int` }).from(providerCandidates).where(eq(providerCandidates.status, "pending")),
     getPlatformPaymentFlags(),
   ]);
-  const newsDrafts = await db.select({ n: sql<number>`count(*)::int` }).from(providerAlerts).where(eq(providerAlerts.status, "draft"))
+  const newsDrafts = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(providerAlerts)
+    .where(eq(providerAlerts.status, "draft"))
     .then(([row]) => row?.n ?? 0, () => 0);
+
   return (
-    <AdminShell email={session.user.email} alerts={{ unknownPayments: unknown?.n ?? 0, pendingReview: pending?.n ?? 0, newsDrafts, paused: flags.paused }}>
+    <AdminShell
+      email={session.user.email}
+      onAdminHost={onAdminHost}
+      mainOrigin={mainOrigin}
+      alerts={{
+        unknownPayments: unknown?.n ?? 0,
+        pendingReview: pending?.n ?? 0,
+        newsDrafts,
+        discoveryPending: discoveryPending?.n ?? 0,
+        paused: flags.paused,
+      }}
+    >
       {children}
     </AdminShell>
   );

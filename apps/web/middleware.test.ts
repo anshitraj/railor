@@ -78,3 +78,35 @@ describe("cookie API origin check", () => {
     expect(post("https://www.example.com/api/internal/payments-reconcile", {}).status).toBe(200);
   });
 });
+
+describe("admin.railor.xyz subdomain routing", () => {
+  it("keeps admin.railor.xyz on its own host without redirecting to www.railor.xyz", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("APP_ORIGIN", "https://www.railor.xyz");
+
+    const rootRes = middleware(new NextRequest("https://admin.railor.xyz/"));
+    expect(rootRes.status).toBe(200);
+    expect(rootRes.headers.get("location")).toBeNull();
+    expect(rootRes.headers.get("x-middleware-rewrite")).toBe("https://admin.railor.xyz/admin");
+    expect(rootRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(rootRes.headers.get("cache-control")).toBe("private, no-store");
+
+    const loginRes = middleware(new NextRequest("https://admin.railor.xyz/login"));
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.headers.get("x-middleware-rewrite")).toBe("https://admin.railor.xyz/admin/login");
+
+    const paymentsRes = middleware(new NextRequest("https://admin.railor.xyz/payments?status=unknown"));
+    expect(paymentsRes.status).toBe(200);
+    expect(paymentsRes.headers.get("x-middleware-rewrite")).toBe("https://admin.railor.xyz/admin/payments?status=unknown");
+  });
+
+  it("does not double-prefix /admin paths or rewrite APIs on admin.railor.xyz", () => {
+    const alreadyAdmin = middleware(new NextRequest("https://admin.railor.xyz/admin/tools"));
+    expect(alreadyAdmin.status).toBe(200);
+    expect(alreadyAdmin.headers.get("x-middleware-rewrite")).toBeNull();
+
+    const magicPost = post("https://admin.railor.xyz/api/auth/magic", { origin: "https://admin.railor.xyz" });
+    expect(magicPost.status).toBe(200);
+    expect(magicPost.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { findOrCreateUserByEmail, getSession, startSession } from "../../../../../../lib/auth";
+import { adminPublicOrigin, adminRouteHref, sharedSessionCookieDomain } from "../../../../../../lib/admin-host";
 import { createOrganizationForUser } from "../../../../../../lib/org";
 import { completeOAuthExchange, isOAuthProvider } from "../../../../../../lib/oauth";
 import { appOrigin, safeReturnPath, signInDestination, requestOrigin } from "../../../../../../lib/security";
@@ -27,9 +28,15 @@ export async function GET(request: Request, context: { params: Promise<{ provide
 
   const stateCookie = (await cookies()).get(STATE_COOKIE)?.value;
 
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const cookieDomain = process.env.NODE_ENV === "production" ? sharedSessionCookieDomain(host) : undefined;
+
   const clearState = (redirectUrl: URL) => {
     const response = NextResponse.redirect(redirectUrl);
     response.cookies.delete(STATE_COOKIE);
+    if (cookieDomain) {
+      response.cookies.set(STATE_COOKIE, "", { path: "/", domain: cookieDomain, maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
+    }
     return response;
   };
 
@@ -44,7 +51,7 @@ export async function GET(request: Request, context: { params: Promise<{ provide
     return clearState(new URL("/login?error=oauth_state", here));
   }
 
-  const [expectedProvider, expectedState, issuedAt, encodedReturnTo] = stateCookie.split("|");
+  const [expectedProvider, expectedState, issuedAt, encodedReturnTo, adminFlag = ""] = stateCookie.split("|");
   const age = Date.now() - Number(issuedAt);
   if (provider !== expectedProvider || !expectedState || !Number.isFinite(age) || age < 0 || age > 600_000 ||
       Buffer.byteLength(state) !== Buffer.byteLength(expectedState) || !timingSafeEqual(Buffer.from(state), Buffer.from(expectedState))) {
@@ -64,6 +71,17 @@ export async function GET(request: Request, context: { params: Promise<{ provide
     await startSession(user.id);
 
     const session = await getSession();
+    const isAdminFlow = adminFlag === "host" || adminFlag === "path" || returnTo === "/admin" || returnTo.startsWith("/admin/");
+    if (isAdminFlow) {
+      const onAdminHost = adminFlag === "host";
+      const targetOrigin = onAdminHost ? adminPublicOrigin(here) : appOrigin();
+      if (!session?.user.isAdmin) {
+        return clearState(new URL(adminRouteHref("/admin/login?error=not_operator", onAdminHost), targetOrigin));
+      }
+      const targetPath = returnTo.startsWith("/admin") ? returnTo : "/admin";
+      return clearState(new URL(adminRouteHref(targetPath, onAdminHost), targetOrigin));
+    }
+
     if (session && !session.organization && !returnTo.startsWith("/invite/")) {
       await createOrganizationForUser(user.id, user.email);
     }

@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { ensureMigrated, getDb, users } from "@railor/database";
 import { createMagicLink } from "../../../../lib/auth";
+import { isAdminHost } from "../../../../lib/admin-host";
 import { sendMail, smtpConfigured } from "../../../../lib/mail";
+import { isOperatorAccount } from "../../../../lib/operators";
 import { consumeLimit, requestIdentity } from "../../../../lib/rate-limit";
 import { createSignInEmail } from "../../../../lib/emails/sign-in";
+import { requestOrigin } from "../../../../lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +17,7 @@ export const maxDuration = 60;
 const Body = z.object({
   email: z.string().trim().toLowerCase().email(),
   returnTo: z.string().max(500).optional(),
+  adminOnly: z.boolean().optional(),
 });
 
 /**
@@ -43,10 +49,30 @@ async function issueLink(request: Request, transport: string) {
     return NextResponse.json({ error: "invalid_email" }, { status: 400 });
   }
 
-  if (!await consumeLimit("magic-email", parsed.data.email.trim().toLowerCase(), 3, 900_000)) {
+  const email = parsed.data.email.trim().toLowerCase();
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const onAdminHost = isAdminHost(host);
+
+  if (parsed.data.adminOnly || onAdminHost) {
+    let allowed = isOperatorAccount({ email, isAdmin: false });
+    if (!allowed && !process.env.DATABASE_URL?.trim() && !process.env.VERCEL && !process.env.K_SERVICE) {
+      await ensureMigrated();
+      const db = await getDb();
+      const [existing] = await db.select({ email: users.email, isAdmin: users.isAdmin }).from(users).where(eq(users.email, email)).limit(1);
+      if (existing && isOperatorAccount(existing)) allowed = true;
+    }
+    if (!allowed) {
+      return NextResponse.json({ error: "admin_only" }, { status: 403 });
+    }
+  }
+
+  if (!await consumeLimit("magic-email", email, 3, 900_000)) {
     return NextResponse.json({ sent: true });
   }
-  const { url } = await createMagicLink(parsed.data.email, parsed.data.returnTo);
+  const returnTo = parsed.data.returnTo ?? (onAdminHost ? "/admin" : undefined);
+  const { url } = onAdminHost
+    ? await createMagicLink(email, returnTo, requestOrigin(request))
+    : await createMagicLink(email, returnTo);
 
   if (transport === "console") {
     console.log(`\n▸ Railor sign-in link for ${parsed.data.email}:\n  ${url}\n`);

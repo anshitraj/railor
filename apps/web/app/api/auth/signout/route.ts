@@ -1,18 +1,22 @@
 import { NextResponse } from "next/server";
 import { signOut } from "../../../../lib/auth";
-import { appOrigin, safeReturnPath } from "../../../../lib/security";
+import { isAdminHost } from "../../../../lib/admin-host";
+import { appOrigin, requestOrigin, safeReturnPath } from "../../../../lib/security";
 
 export const runtime = "nodejs";
 
-/** Signs out, then returns home — or to a same-origin `next` path (e.g. switching accounts to accept an invite). */
+/** Signs out, then returns home — or to a same-origin `next` path (e.g. switching accounts or returning to /login on admin.railor.xyz). */
 export async function POST(request: Request) {
   await signOut();
-  let next = "/";
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const onAdminHost = isAdminHost(host);
+  let next = onAdminHost ? "/login" : "/";
   try {
     const form = await request.formData();
-    next = safeReturnPath(form.get("next"), "/");
+    next = safeReturnPath(form.get("next"), next);
   } catch {
     /* no body: go home */
   }
-  return NextResponse.redirect(new URL(next, appOrigin()), { status: 303 });
+  const destOrigin = onAdminHost ? requestOrigin(request) : appOrigin();
+  return NextResponse.redirect(new URL(next, destOrigin), { status: 303 });
 }

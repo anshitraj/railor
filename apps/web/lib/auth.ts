@@ -1,9 +1,10 @@
 import "server-only";
 import { randomBytes, createHash } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { appOrigin, safeReturnPath } from "./security";
+import { sharedSessionCookieDomain } from "./admin-host";
 import { MAGIC_LINK_MINUTES } from "./auth-constants";
 import { isOperatorAccount } from "./operators";
 import {
@@ -65,7 +66,7 @@ export function suggestedOrgName(email: string): string {
     .trim();
 }
 
-export async function createMagicLink(email: string, returnTo?: string) {
+export async function createMagicLink(email: string, returnTo?: string, originOverride?: string) {
   await ensureMigrated();
   const db = await getDb();
   const value = token();
@@ -75,7 +76,7 @@ export async function createMagicLink(email: string, returnTo?: string) {
     returnTo: safeReturnPath(returnTo),
     expiresAt: new Date(Date.now() + MAGIC_LINK_MINUTES * 60_000),
   });
-  const base = appOrigin();
+  const base = originOverride || appOrigin();
   return { token: value, url: `${base}/auth/verify?token=${value}` };
 }
 
@@ -120,6 +121,16 @@ export async function findOrCreateUserByEmail(email: string, name?: string | nul
   return user ?? null;
 }
 
+async function requestCookieDomain(): Promise<string | undefined> {
+  if (process.env.NODE_ENV !== "production") return undefined;
+  try {
+    const h = await headers();
+    return sharedSessionCookieDomain(h.get("x-forwarded-host") ?? h.get("host"));
+  } catch {
+    return undefined;
+  }
+}
+
 export async function startSession(userId: string) {
   const db = await getDb();
   const jar = await cookies();
@@ -127,12 +138,14 @@ export async function startSession(userId: string) {
   if (previous) await db.delete(sessions).where(eq(sessions.token, previous));
   const value = token();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
+  const domain = await requestCookieDomain();
   await db.insert(sessions).values({ token: value, userId, expiresAt });
   jar.set(SESSION_COOKIE, value, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
+    ...(domain ? { domain } : {}),
     expires: expiresAt,
   });
   await db.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, userId));
@@ -142,11 +155,13 @@ export async function startSession(userId: string) {
 /** Remembers which workspace to open. Membership is re-checked on every request, so a stale cookie grants nothing. */
 export async function setActiveOrganization(organizationId: string) {
   const jar = await cookies();
+  const domain = await requestCookieDomain();
   jar.set(ORG_COOKIE, organizationId, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
+    ...(domain ? { domain } : {}),
     maxAge: SESSION_DAYS * 86_400,
   });
 }
@@ -160,6 +175,11 @@ export async function signOut() {
   }
   jar.delete(SESSION_COOKIE);
   jar.delete(ORG_COOKIE);
+  const domain = await requestCookieDomain();
+  if (domain) {
+    jar.set(SESSION_COOKIE, "", { path: "/", domain, maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
+    jar.set(ORG_COOKIE, "", { path: "/", domain, maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
+  }
 }
 
 /** Current user + their active organization, or null for anonymous visitors. */

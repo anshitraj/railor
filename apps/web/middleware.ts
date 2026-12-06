@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appOrigin, requestOrigin } from "./lib/security";
+import { adminPublicOrigin, isAdminHost, rewriteAdminSubdomainPath } from "./lib/admin-host";
 import { canonicalRedirectEnabled } from "./lib/deploy-env";
 import { isPrivatePath } from "./lib/seo";
 import { isBlockedCrawler, isBrowserOnlyPath, isSameSiteBrowserRequest } from "./lib/bot-guard";
@@ -19,14 +20,18 @@ function originAllowed(request: NextRequest): boolean {
   const proto = (request.headers.get("x-forwarded-proto") ?? request.nextUrl.protocol.replace(":", "")).split(",")[0]?.trim();
   if (host && proto && origin === `${proto}://${host}`) return true;
   try {
-    return origin === appOrigin();
-  } catch {
-    return false;
-  }
+    if (origin === appOrigin()) return true;
+  } catch { /* ignore */ }
+  try {
+    if (origin === adminPublicOrigin()) return true;
+  } catch { /* ignore */ }
+  return false;
 }
 
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  const requestHost = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? request.nextUrl.host;
+  const adminHost = isAdminHost(requestHost);
   // Crawlers that train models or harvest data are refused everywhere except robots.txt, which tells them so.
   if (path !== "/robots.txt" && isBlockedCrawler(request.headers.get("user-agent"))) {
     return new NextResponse("Automated collection of this site is not permitted.", { status: 403, headers: { "Cache-Control": "private, no-store", "Content-Type": "text/plain; charset=utf-8" } });
@@ -49,7 +54,8 @@ export function middleware(request: NextRequest) {
   const api = path.startsWith("/api/") || path.startsWith("/v1/") || path.startsWith("/.well-known/") || path === "/oauth/token" || path === "/oauth/register";
   // Canonicalize pages and auth before issuing host-bound cookies. API requests
   // stay on their original host: fetch drops bearer credentials across hosts.
-  if (canonicalRedirectEnabled() && (!api || path.startsWith("/api/auth/"))) {
+  // Dedicated admin subdomain (`admin.railor.xyz`) keeps its own host.
+  if (!adminHost && canonicalRedirectEnabled() && (!api || path.startsWith("/api/auth/"))) {
     try {
       const canonical = new URL(appOrigin());
       if (requestOrigin(request) !== canonical.origin) {
@@ -85,15 +91,21 @@ export function middleware(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'", "img-src 'self' data: https:", "font-src 'self' data:",
     "connect-src 'self'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; ");
+  const rewrittenAdminPath = adminHost ? rewriteAdminSubdomainPath(path) : null;
+  const effectivePath = rewrittenAdminPath ?? path;
   const headers = new Headers(request.headers);
   headers.delete("x-railor-ip-country");
+  headers.delete("x-railor-admin-host");
   const geoCountry = edgeGeoCountry(request.headers);
   if (geoCountry) headers.set("x-railor-ip-country", geoCountry);
   headers.set("x-nonce", nonce);
-  // Lets the /app layout tell which page it wraps (it only gets children): /app/prices is open to visitors who haven't signed in.
-  headers.set("x-railor-path", path);
+  // Lets layouts tell which page they wrap (they only get children): /app/prices is open to visitors, /admin/login bypasses the console gate.
+  headers.set("x-railor-path", effectivePath);
+  if (adminHost) headers.set("x-railor-admin-host", "1");
   headers.set("Content-Security-Policy", policy);
-  const response = NextResponse.next({ request: { headers } });
+  const response = rewrittenAdminPath
+    ? NextResponse.rewrite(Object.assign(request.nextUrl.clone(), { pathname: rewrittenAdminPath }), { request: { headers } })
+    : NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
@@ -103,10 +115,10 @@ export function middleware(request: NextRequest) {
   if (process.env.NODE_ENV === "production") response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   // The product itself is never search content. A header covers pages and route handlers alike, and
   // robots.txt leaves sign-in, setup, invites and shared comparisons crawlable so this header can be read.
-  if (isPrivatePath(path)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (adminHost || isPrivatePath(effectivePath)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   // Two public, same-for-everyone price feeds set their own caching so repeats don't run a function.
   const publicFeed = request.method === "GET" && (path === "/api/prices/ticker" || path === "/api/prices/promotions");
-  if (!publicFeed && (api || path.startsWith("/app") || path.startsWith("/admin") || path.startsWith("/auth"))) {
+  if (!publicFeed && (adminHost || api || effectivePath.startsWith("/app") || effectivePath.startsWith("/admin") || effectivePath.startsWith("/auth"))) {
     response.headers.set("Cache-Control", "private, no-store");
   }
   return response;
