@@ -214,8 +214,10 @@ function ManualDetailsDialog({ open, onClose, onSubmit, locked, busy, error, dra
   countries: Option[]; currencies: Option[]; receivingCountry: string;
 }) {
   const reduce = useReducedMotion();
+  const [mounted, setMounted] = useState(false);
   const panel = useModalFocus<HTMLDivElement>(open, onClose);
-  if (typeof document === "undefined") return null;
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return null;
   return createPortal(
     <AnimatePresence>
       {open ? (
