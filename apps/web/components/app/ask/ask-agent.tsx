@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -17,6 +17,7 @@ import {
   Loader2,
   Mail,
   MessageSquare,
+  MoreHorizontal,
   PanelRight,
   Pencil,
   Pin,
@@ -28,7 +29,15 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import type { AgentAnswer, AgentEvent, AgentTask, AnswerOption } from "../../../lib/agent/engine";
+import type {
+  AgentAnswer,
+  AgentEvent,
+  AgentTask,
+  AnswerOption,
+  CompetitiveBrief,
+  MarketPosition,
+  ThreatLevel,
+} from "../../../lib/agent/engine";
 import type { PublicEvidence } from "../../../lib/agent/evidence";
 import type { WorkerKind } from "../../../lib/agent/tools";
 import {
@@ -65,7 +74,9 @@ import {
   resolveSourceVisual,
   splitOptionFees,
 } from "./source-visuals";
+import { SiriOrb } from "./siri-orb";
 import styles from "./ask-agent.module.css";
+import briefStyles from "./competitive-brief.module.css";
 
 interface AgentState {
   task: AgentTask;
@@ -374,6 +385,20 @@ interface ChatThread {
   turns: Turn[];
 }
 
+/** True on phones and small tablets, where the chat shows its app-style layout. False while rendering on the server. */
+const COMPACT_QUERY = "(max-width: 767px)";
+function useCompactViewport(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia(COMPACT_QUERY);
+      query.addEventListener("change", notify);
+      return () => query.removeEventListener("change", notify);
+    },
+    () => window.matchMedia(COMPACT_QUERY).matches,
+    () => false,
+  );
+}
+
 /** Which product the chat on screen belongs to: names, labels and colours follow it. */
 const ProductContext = createContext<AgentProductSpec>(AGENT_PRODUCTS.metabolic);
 const useProduct = () => useContext(ProductContext);
@@ -494,7 +519,37 @@ export function resolveOptionSpeed(
 function formatAnswerMarkdown(question: string, answer: AgentAnswer): string {
   const corridor = inferCorridorFromText(`${question} ${answer.headline}`);
   const lines: string[] = [`# ${answer.headline}`, "", `> **Question:** ${question}`, "", answer.summary];
-  if (answer.recommendation) {
+  const brief = answer.brief;
+  if (brief) {
+    const you = brief.company;
+    if (you && brief.position) {
+      lines.push("", `## Your position — ${you}: ${POSITION_COPY[brief.position].you}`, ...(brief.positionNote ? [brief.positionNote] : []));
+    }
+    if (brief.corridors.length) {
+      lines.push("", "## Who wins each corridor");
+      if (you) {
+        lines.push(`| Corridor | Leader | ${you} | Gap to leader |`, "| --- | --- | --- | --- |");
+        for (const row of brief.corridors) {
+          const lead = sameProvider(row.leader, you);
+          lines.push(`| ${row.corridor} | ${row.leader} | ${row.you ?? "Not priced"} | ${lead ? "Leading" : row.gap ?? "—"} |`);
+        }
+      } else {
+        lines.push("| Corridor | Leader |", "| --- | --- |", ...brief.corridors.map((row) => `| ${row.corridor} | ${row.leader} |`));
+      }
+    }
+    if (brief.competitors.length) {
+      lines.push("", you ? `## Rivals vs ${you}` : "## Rivals");
+      for (const rival of brief.competitors) {
+        lines.push("", `### ${rival.name} — ${THREAT_COPY[rival.threat]}`);
+        if (rival.winsOn) lines.push(`- ${you ? "Beats you on" : "Strength"}: ${rival.winsOn}`);
+        if (rival.losesOn) lines.push(`- ${you ? "You win on" : "Weakness"}: ${rival.losesOn}`);
+      }
+    }
+    if (brief.actions.length) {
+      lines.push("", you ? "## Your next moves" : "## Moves to consider", ...brief.actions.map((action, idx) => `${idx + 1}. ${action.text}`));
+    }
+  }
+  if (answer.recommendation && !brief) {
     lines.push("", `## Best Pick — ${answer.recommendation.name}`, answer.recommendation.text);
   }
   if (answer.options.length) {
@@ -703,6 +758,8 @@ export function AskAgent({
   const [renameDraft, setRenameDraft] = useState("");
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [sharedThread, setSharedThread] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
   const [loaded, setLoaded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   /** Turns asked in this visit: only these type their answer in; history opens fully written. */
@@ -755,6 +812,22 @@ export function AskAgent({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [modelMenuOpen]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const handlePointer = (event: PointerEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointer);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointer);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
@@ -1118,20 +1191,22 @@ export function AskAgent({
           <div className={styles.topLeft}>
             <button
               type="button"
-              className={styles.iconBtn}
+              className={`${styles.iconBtn} ${styles.historyBtn}`}
               onClick={() => {
                 setSidebarOpen((v) => !v);
                 setMobileHistoryOpen((v) => !v);
               }}
               aria-label="Toggle chat history"
+              aria-expanded={mobileHistoryOpen}
               title="Toggle history"
             >
               <PanelRight size={15} />
             </button>
             <button
               type="button"
-              className={styles.iconBtn}
+              className={`${styles.iconBtn} ${styles.newChatBtn}`}
               onClick={startNewChat}
+              aria-label="New chat"
               title="Start a new chat"
             >
               <Plus size={15} />
@@ -1153,7 +1228,7 @@ export function AskAgent({
             {activeThread && activeThread.turns.some((t) => t.answer) && (
               <button
                 type="button"
-                className={styles.iconBtn}
+                className={`${styles.iconBtn} ${styles.deskAction}`}
                 onClick={shareActiveThread}
                 title="Copy conversation as Markdown"
               >
@@ -1164,13 +1239,57 @@ export function AskAgent({
             {activeThread && (
               <button
                 type="button"
-                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                className={`${styles.iconBtn} ${styles.iconBtnDanger} ${styles.deskAction}`}
                 onClick={() => deleteThread(activeThread.id)}
                 title="Delete this chat"
               >
                 <Trash2 size={14} />
                 <span>Delete</span>
               </button>
+            )}
+            {activeThread && (
+              <div className={styles.moreWrap} ref={moreRef}>
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  onClick={() => setMoreOpen((v) => !v)}
+                  aria-label="More chat actions"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                >
+                  <MoreHorizontal size={16} />
+                </button>
+                {moreOpen && (
+                  <div className={styles.moreMenu} role="menu">
+                    {activeThread.turns.some((t) => t.answer) && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={styles.moreItem}
+                        onClick={() => {
+                          shareActiveThread();
+                          setMoreOpen(false);
+                        }}
+                      >
+                        {sharedThread ? <Check size={16} /> : <Share2 size={16} />}
+                        <span>{sharedThread ? "Copied" : "Copy as Markdown"}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={`${styles.moreItem} ${styles.moreItemDanger}`}
+                      onClick={() => {
+                        setMoreOpen(false);
+                        deleteThread(activeThread.id);
+                      }}
+                    >
+                      <Trash2 size={16} />
+                      <span>Delete chat</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </header>
@@ -1570,10 +1689,37 @@ function AgentKindIcon({ kind }: { kind: WorkerKind }) {
   );
 }
 
+type StageKey = "plan" | "research" | "verify" | "write";
+const STAGE_ORDER: readonly StageKey[] = ["plan", "research", "verify", "write"];
+const STAGE_LABEL: Record<StageKey, string> = { plan: "Plan", research: "Research", verify: "Verify", write: "Write" };
+
+/** One short line that changes with the stage, shown beside the thinking orb on phones. */
+export function stageStatusCopy(stage: StageKey, agents: number, ultron: boolean): string {
+  const lead = ultron ? "Ultron · " : "";
+  switch (stage) {
+    case "plan":
+      return `${lead}Planning your corridor…`;
+    case "research":
+      return agents > 1 ? `${lead}Researching with ${agents} agents…` : `${lead}Researching live sources…`;
+    case "verify":
+      return `${lead}Verifying every figure…`;
+    default:
+      return `${lead}Writing your answer…`;
+  }
+}
+
+/** The spinner at the head of a timeline step: the Remotion orb on desktop, a light pulsing dot on phones. */
+function LiveMarker({ compact, size, ultron, phase }: { compact: boolean; size: number; ultron: boolean; phase: OrbPhase }) {
+  if (compact) return <span className={styles.liveDot} data-ultron={ultron ? "true" : "false"} />;
+  return <MetabolicOrbPlayer size={size} ultron={ultron} phase={phase} />;
+}
+
 function MetabolicWork({ turn }: { turn: Turn }) {
   const spec = useProduct();
   const AGENT_NAME = spec.name;
   const [expanded, setExpanded] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const compact = useCompactViewport();
   const [nowMs, setNowMs] = useState<number>(() => turn.startedAt ?? Date.now());
   const mountStartRef = useRef<number>(turn.startedAt ?? Date.now());
   const finalizingStartRef = useRef<number | null>(null);
@@ -1635,7 +1781,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
           {turn.agents.length > 0 ? (
             <span className={styles.timelineDot} />
           ) : (
-            <MetabolicOrbPlayer size={22} ultron={turn.ultron} phase="thinking" />
+            <LiveMarker compact={compact} size={22} ultron={turn.ultron} phase="thinking" />
           )}
         </span>
         <div className={styles.timelineHeading}>
@@ -1661,7 +1807,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
             {allAgentsDone ? (
               <span className={styles.timelineDot} />
             ) : (
-              <MetabolicOrbPlayer size={24} ultron={turn.ultron} phase="parallel" />
+              <LiveMarker compact={compact} size={24} ultron={turn.ultron} phase="parallel" />
             )}
           </span>
           <div className={styles.timelineHeading}>
@@ -1757,7 +1903,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
           {turn.status === "done" ? (
             <span className={styles.timelineDot} />
           ) : allAgentsDone ? (
-            <MetabolicOrbPlayer size={22} ultron={turn.ultron} phase="writing" />
+            <LiveMarker compact={compact} size={22} ultron={turn.ultron} phase="writing" />
           ) : (
             <span className={styles.timelineWaitDots}>•••</span>
           )}
@@ -1798,6 +1944,47 @@ function MetabolicWork({ turn }: { turn: Turn }) {
       verify: allAgentsDone ? "active" : "waiting",
       write: allAgentsDone && /writing|compiling/i.test(turn.statusText) ? "active" : "waiting",
     } as const;
+
+    if (compact) {
+      const stage: StageKey = stageStates.write === "active" ? "write" : allAgentsDone ? "verify" : turn.agents.length > 0 ? "research" : "plan";
+      const stageIndex = STAGE_ORDER.indexOf(stage);
+      return (
+        <section
+          className={styles.thinkCompact}
+          data-ultron={turn.ultron ? "true" : "false"}
+          aria-label={`${AGENT_NAME} thinking`}
+        >
+          <div className={styles.thinkRow}>
+            <SiriOrb size={56} ultron={turn.ultron} phase={orbPhase} />
+            <div className={styles.thinkText}>
+              <span key={stage} className={styles.thinkStatus} aria-live="polite">
+                {stageStatusCopy(stage, turn.agents.length, turn.ultron)}
+              </span>
+              <span className={styles.thinkMeta} title={eta.title}>
+                {activeModel.name} · {eta.label}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className={styles.stepsToggle}
+            onClick={() => setStepsOpen((v) => !v)}
+            aria-expanded={stepsOpen}
+          >
+            <span className={styles.stepDots} aria-hidden>
+              {STAGE_ORDER.map((key, index) => (
+                <span key={key} data-state={index < stageIndex ? "done" : index === stageIndex ? "active" : "waiting"} />
+              ))}
+            </span>
+            <span className={styles.stepsLabel}>
+              Step {stageIndex + 1} of {STAGE_ORDER.length} · {STAGE_LABEL[stage]}
+            </span>
+            <ChevronDown size={15} aria-hidden className={styles.stepsChevron} data-open={stepsOpen ? "true" : "false"} />
+          </button>
+          {stepsOpen && <div className={styles.stepsBody}>{timelineContent}</div>}
+        </section>
+      );
+    }
 
     return (
       <section className={styles.workCard} data-ultron={turn.ultron ? "true" : "false"} aria-label={`${AGENT_NAME} thinking`}>
@@ -2009,6 +2196,194 @@ function useWordReveal(texts: string[], enabled: boolean) {
   return { visible, done: shown >= total, typingIndex: visible.findIndex((text, i) => text.length < texts[i]!.length) };
 }
 
+const POSITION_COPY: Record<MarketPosition, { you: string; field: string }> = {
+  leading: { you: "You lead", field: "Clear leader" },
+  contested: { you: "Contested", field: "Contested" },
+  behind: { you: "You trail", field: "Fragmented" },
+};
+
+const THREAT_COPY: Record<ThreatLevel, string> = {
+  high: "High threat",
+  medium: "Medium threat",
+  low: "Low threat",
+};
+
+/** "Wise", "wise", "Wise (Business)" all name the same provider. */
+export function sameProvider(a: string | null | undefined, b: string | null | undefined): boolean {
+  const key = (value: string) => value.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, "");
+  return Boolean(a && b && key(a) && key(a) === key(b));
+}
+
+/**
+ * Sunday's brief, read from the asking company's seat: where you stand, who
+ * wins each corridor, how each rival compares to you, and what to do next.
+ */
+export function CompetitiveBriefView({
+  brief,
+  evidence,
+  rise,
+}: {
+  brief: CompetitiveBrief;
+  evidence: PublicEvidence[];
+  rise: () => CSSProperties;
+}) {
+  const you = brief.company;
+  const corridorsLed = you ? brief.corridors.filter((row) => sameProvider(row.leader, you)).length : 0;
+  const highThreats = brief.competitors.filter((rival) => rival.threat === "high").length;
+
+  return (
+    <>
+      {(you || brief.position) && (
+        <section
+          className={`${briefStyles.briefPosition} ${styles.rise}`}
+          style={rise()}
+          data-position={brief.position ?? "none"}
+          aria-label={you ? "Your position" : "Market position"}
+        >
+          <div className={briefStyles.briefPositionMain}>
+            {you && <ProviderMark name={you} slug={brief.companySlug} size={44} />}
+            <div className={briefStyles.briefPositionText}>
+              <span className={briefStyles.briefEyebrow}>{you ? "Your position" : "Market position"}</span>
+              <span className={briefStyles.briefPositionRow}>
+                <strong>{you ?? "The field"}</strong>
+                {brief.position && (
+                  <span className={briefStyles.briefPositionPill} data-position={brief.position}>
+                    {you ? POSITION_COPY[brief.position].you : POSITION_COPY[brief.position].field}
+                  </span>
+                )}
+              </span>
+              {brief.positionNote && <span className={briefStyles.briefPositionNote}>{brief.positionNote}</span>}
+            </div>
+          </div>
+          <dl className={briefStyles.briefStats}>
+            {brief.corridors.length > 0 && you && (
+              <div>
+                <dt>Corridors you lead</dt>
+                <dd>
+                  {corridorsLed}
+                  <small> of {brief.corridors.length}</small>
+                </dd>
+              </div>
+            )}
+            {brief.competitors.length > 0 && (
+              <div>
+                <dt>Rivals tracked</dt>
+                <dd>{brief.competitors.length}</dd>
+              </div>
+            )}
+            {brief.competitors.length > 0 && (
+              <div data-alert={highThreats > 0 ? "true" : "false"}>
+                <dt>High threats</dt>
+                <dd>{highThreats}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      )}
+
+      {brief.corridors.length > 0 && (
+        <section className={`${styles.sectionBlock} ${styles.rise}`} style={rise()} aria-label="Who wins each corridor">
+          <div className={styles.sectionHeaderRow}>
+            <h3 className={styles.sectionLabel}>Who wins each corridor</h3>
+            <span className={styles.replyBrandMeta}>
+              {brief.corridors.length} checked
+            </span>
+          </div>
+          <div className={briefStyles.corridorTable} role="table">
+            <div className={briefStyles.corridorHead} role="row">
+              <span role="columnheader">Corridor</span>
+              <span role="columnheader">Leader</span>
+              {you && <span role="columnheader">{you}</span>}
+              {you && <span role="columnheader">Gap to leader</span>}
+            </div>
+            {brief.corridors.map((row, idx) => {
+              const youLead = sameProvider(row.leader, you);
+              return (
+                <div key={`${row.corridor}-${idx}`} className={briefStyles.corridorRow} role="row" data-you-lead={youLead ? "true" : "false"} data-has-you={you ? "true" : "false"}>
+                  <span role="cell" className={briefStyles.corridorName}>
+                    <span className={briefStyles.corridorLabel}>{row.corridor}</span>
+                    <Cites ids={row.evidence} evidence={evidence} />
+                  </span>
+                  <span role="cell" className={briefStyles.corridorLeader}>
+                    <ProviderMark name={row.leader} slug={row.leaderSlug} size={22} />
+                    <span>{row.leader}</span>
+                    {youLead && <span className={briefStyles.corridorYouTag}>You</span>}
+                  </span>
+                  {you && (
+                    <span role="cell" className={briefStyles.corridorYou} data-label={you}>
+                      {row.you ?? "Not priced"}
+                    </span>
+                  )}
+                  {you && (
+                    <span role="cell" className={briefStyles.corridorGap} data-label="Gap to leader" data-lead={youLead ? "true" : "false"}>
+                      {youLead ? "Leading" : row.gap ?? "—"}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {brief.competitors.length > 0 && (
+        <section className={`${styles.sectionBlock} ${styles.rise}`} style={rise()} aria-label={you ? "Rivals vs you" : "Rivals"}>
+          <div className={styles.sectionHeaderRow}>
+            <h3 className={styles.sectionLabel}>{you ? `Rivals vs ${you}` : "Rivals"}</h3>
+            <span className={styles.replyBrandMeta}>Ranked by threat</span>
+          </div>
+          <div className={briefStyles.rivalGrid}>
+            {brief.competitors.map((rival, idx) => (
+              <article key={`${rival.name}-${idx}`} className={briefStyles.rivalCard} data-threat={rival.threat}>
+                <div className={briefStyles.rivalTop}>
+                  <ProviderMark name={rival.name} slug={rival.slug} size={32} />
+                  <span className={briefStyles.rivalName}>{rival.name}</span>
+                  <span className={briefStyles.threatPill} data-threat={rival.threat}>
+                    {THREAT_COPY[rival.threat]}
+                  </span>
+                </div>
+                {rival.winsOn && (
+                  <div className={briefStyles.rivalLine} data-side="them">
+                    <span className={briefStyles.rivalLineLabel}>{you ? "Beats you on" : "Strength"}</span>
+                    <p>{rival.winsOn}</p>
+                  </div>
+                )}
+                {rival.losesOn && (
+                  <div className={briefStyles.rivalLine} data-side="you">
+                    <span className={briefStyles.rivalLineLabel}>{you ? "You win on" : "Weakness"}</span>
+                    <p>{rival.losesOn}</p>
+                  </div>
+                )}
+                <div className={briefStyles.rivalFoot}>
+                  <Cites ids={rival.evidence} evidence={evidence} />
+                  {rival.status === "unverified" && <StatusBadge status={rival.status} />}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {brief.actions.length > 0 && (
+        <section className={`${styles.sectionBlock} ${styles.rise}`} style={rise()} aria-label="Your next moves">
+          <h3 className={styles.sectionLabel}>{you ? "Your next moves" : "Moves to consider"}</h3>
+          <ol className={briefStyles.actionList}>
+            {brief.actions.map((action, idx) => (
+              <li key={idx} className={briefStyles.actionItem}>
+                <span className={briefStyles.actionNumber} aria-hidden>{idx + 1}</span>
+                <p>
+                  {action.text}
+                  <Cites ids={action.evidence} evidence={evidence} />
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </>
+  );
+}
+
 export function AnswerView({
   turn,
   answer,
@@ -2136,8 +2511,11 @@ export function AnswerView({
       {lead.done && (
       <>
 
-      {/* #1 Best Pick Spotlight */}
-      {answer.recommendation && (
+      {/* Sunday: the competitive brief from the asking company's seat */}
+      {answer.brief && <CompetitiveBriefView brief={answer.brief} evidence={answer.evidence} rise={rise} />}
+
+      {/* #1 Best Pick Spotlight (a consumer verdict, so never shown above a competitive brief) */}
+      {answer.recommendation && !answer.brief && (
         <div className={`${styles.bestPickCard} ${styles.rise}`} style={rise()}>
           <div className={styles.bestPickTop}>
             <div className={styles.bestPickIdentity}>
@@ -2198,6 +2576,7 @@ export function AnswerView({
               const speedLabel = resolveOptionSpeed(opt, inferredCorridor);
               const receivesLabel = formatReceivesDisplay(opt.receives);
               const gap = idx > 0 ? payoutGapLabel(answer.options[0]!, opt) : null;
+              const isYou = sameProvider(opt.name, answer.brief?.company);
               const facts = [
                 { label: "Transfer fee", value: parsed.feeLabel },
                 { label: "Exchange rate", value: parsed.fxLabel },
@@ -2211,7 +2590,7 @@ export function AnswerView({
               ].filter((detail): detail is { label: string; value: string } => Boolean(detail.value));
 
               return (
-                <article key={`${opt.name}-${idx}`} className={styles.providerRow} data-rank={idx + 1}>
+                <article key={`${opt.name}-${idx}`} className={`${styles.providerRow} ${isYou ? briefStyles.youRow : ""}`} data-rank={idx + 1}>
                   {/* Who, and what arrives: the two things people compare first. */}
                   <div className={styles.providerTop}>
                     <span className={styles.providerRank} aria-label={`Rank ${idx + 1}`}>{idx + 1}</span>
@@ -2220,6 +2599,7 @@ export function AnswerView({
                       <span className={styles.providerName}>{opt.name}</span>
                       <span className={styles.providerTags}>
                         {idx === 0 && <span className={styles.providerBest}>{spec.id === "sunday" ? "Leader" : "Most arrives"}</span>}
+                        {isYou && <span className={briefStyles.providerYou}>You</span>}
                         <StatusBadge status={opt.status} />
                       </span>
                     </div>

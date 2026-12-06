@@ -1,0 +1,391 @@
+/* ==========================================================================
+   Sunday's competitive brief: your position, who wins each corridor, rivals
+   vs you, and your next moves. Violet to match Sunday; green = you win,
+   amber/red = a rival beats you.
+   ========================================================================== */
+
+/* ---------- Your position ---------- */
+
+.briefPosition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 18px 20px;
+  border: 1px solid rgba(124, 58, 237, 0.22);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #f7f2ff 0%, #ffffff 70%);
+}
+
+.briefPosition[data-position="leading"] { border-color: rgba(22, 163, 74, 0.3); background: linear-gradient(135deg, #effbf3 0%, #ffffff 70%); }
+.briefPosition[data-position="behind"] { border-color: rgba(220, 38, 38, 0.26); background: linear-gradient(135deg, #fff3f2 0%, #ffffff 70%); }
+
+.briefPositionMain {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.briefPositionText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.briefEyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6d28d9;
+}
+
+.briefPositionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.briefPositionRow strong {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: #151310;
+}
+
+.briefPositionPill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.briefPositionPill[data-position="leading"] { background: #dcfce7; color: #166534; }
+.briefPositionPill[data-position="behind"] { background: #fee2e2; color: #b91c1c; }
+.briefPositionPill[data-position="contested"] { background: #fef3c7; color: #92400e; }
+
+.briefPositionNote {
+  font-size: 13.5px;
+  color: #57524b;
+}
+
+.briefStats {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+
+.briefStats > div {
+  min-width: 92px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(21, 19, 16, 0.08);
+}
+
+.briefStats dt {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6b655e;
+}
+
+.briefStats dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 750;
+  color: #151310;
+  font-variant-numeric: tabular-nums;
+}
+
+.briefStats dd small {
+  font-size: 13px;
+  font-weight: 600;
+  color: #8a847c;
+}
+
+.briefStats > div[data-alert="true"] dd { color: #b91c1c; }
+
+/* ---------- Who wins each corridor ---------- */
+
+.corridorTable {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(21, 19, 16, 0.1);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.corridorHead,
+.corridorRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+}
+
+.corridorRow[data-has-you="false"] { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+
+.corridorHead {
+  padding-block: 9px;
+  background: #faf8f5;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b655e;
+}
+
+.corridorRow + .corridorRow,
+.corridorHead + .corridorRow {
+  border-top: 1px solid rgba(21, 19, 16, 0.07);
+}
+
+.corridorRow[data-you-lead="true"] { background: #f3fcf6; }
+
+.corridorName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #151310;
+}
+
+.corridorLabel {
+  white-space: nowrap;
+}
+
+.corridorLeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.corridorLeader > span:not(.corridorYouTag) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.corridorYouTag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.corridorYou {
+  font-size: 14px;
+  color: #3d3934;
+  font-variant-numeric: tabular-nums;
+}
+
+.corridorGap {
+  font-size: 14px;
+  font-weight: 650;
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
+}
+
+.corridorGap[data-lead="true"] { color: #15803d; }
+
+/* ---------- Rivals vs you ---------- */
+
+.rivalGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.rivalCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid rgba(21, 19, 16, 0.1);
+  border-left: 4px solid #a78bfa;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.rivalCard[data-threat="high"] { border-left-color: #dc2626; }
+.rivalCard[data-threat="medium"] { border-left-color: #f59e0b; }
+.rivalCard[data-threat="low"] { border-left-color: #22c55e; }
+
+.rivalTop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rivalName {
+  flex: 1;
+  min-width: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #151310;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.threatPill {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.threatPill[data-threat="high"] { background: #fee2e2; color: #b91c1c; }
+.threatPill[data-threat="medium"] { background: #fef3c7; color: #92400e; }
+.threatPill[data-threat="low"] { background: #dcfce7; color: #166534; }
+
+.rivalLine {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 11px;
+}
+
+.rivalLine[data-side="them"] { background: #fff7ed; }
+.rivalLine[data-side="you"] { background: #f0fdf4; }
+
+.rivalLineLabel {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.rivalLine[data-side="them"] .rivalLineLabel { color: #c2410c; }
+.rivalLine[data-side="you"] .rivalLineLabel { color: #15803d; }
+
+.rivalLine p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #2b2824;
+}
+
+.rivalFoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+}
+
+.rivalFoot:empty { display: none; }
+
+/* ---------- Your next moves ---------- */
+
+.actionList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actionItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(124, 58, 237, 0.16);
+  border-radius: 14px;
+  background: #faf7ff;
+}
+
+.actionNumber {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #7c3aed;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.actionItem p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #2b2824;
+}
+
+/* ---------- Your row in the price table ---------- */
+
+.youRow {
+  border-color: rgba(124, 58, 237, 0.45) !important;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.08);
+}
+
+.providerYou {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #7c3aed;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 560px) {
+  .briefPosition { padding: 14px; gap: 12px; }
+  .briefPositionRow strong { font-size: 18px; }
+  .briefStats { width: 100%; }
+  .briefStats > div { flex: 1; min-width: 0; padding: 8px 10px; }
+  .briefStats dd { font-size: 19px; }
+
+  /* Each corridor becomes a 2x2 card: corridor and leader on top, you and gap below. */
+  .corridorHead { display: none; }
+  .corridorRow,
+  .corridorRow[data-has-you="false"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 12px 14px;
+  }
+  .corridorYou::before,
+  .corridorGap::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #8a847c;
+  }
+
+  .rivalGrid { grid-template-columns: minmax(0, 1fr); }
+  .rivalCard { padding: 14px; }
+}
+
+@media (max-width: 560px) {
+  .briefPositionNote { font-size: 12.5px; }
+  .corridorName,
+  .corridorLeader,
+  .corridorYou,
+  .corridorGap { font-size: 13px; }
+  .rivalName { font-size: 14.5px; }
+  .rivalLine p { font-size: 13px; line-height: 1.5; }
+  .actionItem p { font-size: 13.5px; line-height: 1.52; }
+  .actionItem { padding: 10px 12px; gap: 10px; }
+}
