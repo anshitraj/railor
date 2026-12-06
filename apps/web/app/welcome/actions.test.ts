@@ -52,4 +52,13 @@ describe("onboarding completion", () => {
     expect(mocks.materialize).toHaveBeenCalledOnce();
     expect(mocks.redirect).toHaveBeenCalledWith("/app/developers");
   });
+  it("blocks Personal workspaces from escalating to a Business building via server action", async () => {
+    mocks.session.mockResolvedValue({
+      user: { id: "user-test", isAdmin: false },
+      organization: { id: "org-test", building: "personal", businessStatus: "none" },
+    });
+    await expect(actions.completeOnboarding({ ...answers, building: "payments" })).rejects.toThrow(/Verify your company email/i);
+    await expect(actions.saveStep(1, { building: "payments" })).rejects.toThrow(/Verify your company email/i);
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
 });

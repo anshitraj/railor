@@ -87,4 +87,15 @@ describe("payroll pricing of net pay", () => {
     expect(body.quotes[0].netPay).toBeUndefined();
     expect(mocks.target).not.toHaveBeenCalled();
   });
+
+  it("blocks Personal workspaces from calling payroll pricing directly", async () => {
+    mocks.session.mockResolvedValueOnce({
+      user: { id: "USER", email: "bob@gmail.com", isAdmin: false },
+      organization: { id: "ORG", building: "personal", businessStatus: "none", entityCountry: "IN" },
+      role: "owner",
+    });
+    const response = await POST(post({ sourceCurrency: "USD", payouts: [{ id: "r1", amount: 1000, currency: "INR", country: "IN" }] }));
+    expect(response.status).toBe(403);
+    expect(mocks.price).not.toHaveBeenCalled();
+  });
 });

@@ -31,7 +31,6 @@ import { completeOnboarding, saveStep } from "../../app/welcome/actions";
 import { AGENT_SETUP_PATH } from "../../lib/developer-setup";
 import {
   BUSINESS_ONBOARDING_PLANS,
-  DEFAULT_ADMIN_CONTACT_EMAIL,
   PERSONAL_ONBOARDING_PLANS,
   TEAM_SIZES,
   extractEmailDomain,
@@ -42,7 +41,7 @@ import {
   type TeamSize,
 } from "../../lib/business-rules";
 import { CurrencyLogo } from "../marketing/currency-logo";
-import { BusinessPendingReview, OnboardingComplete, WorkspacePreview } from "./onboarding-feedback";
+import { OnboardingComplete, WorkspacePreview } from "./onboarding-feedback";
 import styles from "./onboarding.module.css";
 
 export interface OnboardingSeed {
@@ -78,7 +77,7 @@ const ACCOUNT_TYPES: Choice[] = [
   {
     value: "business",
     label: "Business",
-    hint: "Company email & verified domain required. Unlocks Payment Audit, Payroll, Company Rules & Approvals.",
+    hint: "Company email & active domain required. Instantly unlocks Payment Audit, Payroll, Company Rules & Team tools.",
     icon: <Building2 size={22} aria-hidden />,
   },
 ];
@@ -147,26 +146,22 @@ export function OnboardingFlow({
     message?: string;
   }>({ status: "idle" });
 
-  // Shared referral & plan selection
+  // Shared referral, plan selection & optional work-email 6-digit OTP when logged in with a personal email
   const [referralSource, setReferral] = useState<ReferralSource | undefined>(seed.referralSource);
   const [selectedPlan, setSelectedPlan] = useState<OnboardingPlanOption["id"]>("free");
   const [setupApi, setSetupApi] = useState(seed.returnTo === "/app/developers" || seed.returnTo === AGENT_SETUP_PATH);
+  const [otpPrompt, setOtpPrompt] = useState<{ workEmail: string; message: string; planChoice: OnboardingPlanOption["id"] } | null>(null);
+  const [otpCode, setOtpCode] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
-  // Terminal states
+  // Terminal state (Party Popper!)
   const [completed, setCompleted] = useState<{
     destination: string;
     markets: string[];
     creditCents: number;
     accountType: "personal" | "business";
     planName: string;
-  } | null>(null);
-  const [businessPending, setBusinessPending] = useState<{
-    companyName: string;
-    companyDomain: string;
-    workEmail: string;
-    contactEmail: string;
   } | null>(null);
 
   const apiPreferenceKey = seed.workspaceId ? `railor:onboarding:${seed.workspaceId}:api` : null;
@@ -330,7 +325,7 @@ export function OnboardingFlow({
     });
   };
 
-  const finishBusiness = (planChoice: OnboardingPlanOption["id"]) => {
+  const finishBusiness = (planChoice: OnboardingPlanOption["id"], verificationCode?: string) => {
     if (pending) return;
     setError("");
     setSelectedPlan(planChoice);
@@ -354,61 +349,68 @@ export function OnboardingFlow({
             teamSize: teamSize || "1-5",
             referralSource: referralSource ?? null,
             selectedPlan: planChoice === "plus" ? "pro" : planChoice,
+            verificationCode: verificationCode?.trim() || undefined,
+            returnTo: seed.returnTo ?? "/app",
           }),
         });
         const body = (await response.json()) as {
           ok?: boolean;
-          status?: "pending" | "approved";
-          companyName?: string;
-          companyDomain?: string;
+          status?: "verify_email" | "approved";
+          destination?: string;
+          creditCents?: number;
           workEmail?: string;
-          contactEmail?: string;
+          message?: string;
           error?: string;
           field?: string;
         };
 
         if (!response.ok || !body.ok) {
           setError(body.error ?? "We couldn’t verify your company details. Check your email and domain.");
-          if (body.field === "companyDomain" || body.field === "workEmail") setStep(1);
+          if (body.field === "companyDomain" || body.field === "workEmail") {
+            setOtpPrompt(null);
+            setStep(1);
+          }
           return;
         }
 
-        if (body.status === "approved") {
-          const baseReturn = planChoice !== "free" ? `/app/wallet?plan=${planChoice}` : seed.returnTo ?? "/app";
-          const result = await completeOnboarding(
-            {
-              building: "payments",
-              entityCountry: entityCountry[0] ?? seed.detectedCountry,
-              targetCountries: targets,
-              settlementCurrencies: settlement,
-              interests: ["bank_payouts"],
-              assumptions: [],
-              referralSource: referralSource ?? undefined,
-            },
-            baseReturn,
-          );
-          const chosenPlanObj = BUSINESS_ONBOARDING_PLANS.find((p) => p.id === planChoice) ?? BUSINESS_ONBOARDING_PLANS[0]!;
-          setCompleted({
-            destination: result.destination,
-            markets: targets,
-            creditCents: result.creditCents,
-            accountType: "business",
-            planName: chosenPlanObj.name,
+        if (body.status === "verify_email") {
+          setOtpPrompt({
+            workEmail: body.workEmail ?? emailCheck.email,
+            message: body.message ?? `Enter the 6-digit code sent to ${emailCheck.email} to confirm ownership.`,
+            planChoice,
           });
           return;
         }
 
-        setBusinessPending({
-          companyName: body.companyName ?? companyName.trim(),
-          companyDomain: body.companyDomain ?? companyDomain.trim(),
-          workEmail: body.workEmail ?? emailCheck.email,
-          contactEmail: body.contactEmail ?? seed.contactEmail ?? DEFAULT_ADMIN_CONTACT_EMAIL,
+        // Instant Business activation — materialize corridors & trigger Party Popper!
+        const baseReturn = body.destination ?? (planChoice !== "free" ? `/app/wallet?plan=${planChoice}` : seed.returnTo ?? "/app");
+        const result = await completeOnboarding(
+          {
+            building: "payments",
+            entityCountry: entityCountry[0] ?? seed.detectedCountry,
+            targetCountries: targets,
+            settlementCurrencies: settlement,
+            interests: ["bank_payouts"],
+            assumptions: [],
+            referralSource: referralSource ?? undefined,
+          },
+          baseReturn,
+        ).catch(() => ({ destination: baseReturn, creditCents: body.creditCents ?? 0 }));
+
+        const chosenPlanObj = BUSINESS_ONBOARDING_PLANS.find((p) => p.id === planChoice) ?? BUSINESS_ONBOARDING_PLANS[0]!;
+        setOtpPrompt(null);
+        setCompleted({
+          destination: result.destination,
+          markets: targets,
+          creditCents: result.creditCents || (body.creditCents ?? 0),
+          accountType: "business",
+          planName: chosenPlanObj.name,
         });
       } catch (cause) {
         if (cause && typeof cause === "object" && "digest" in cause && String(cause.digest).startsWith("NEXT_REDIRECT")) {
           throw cause;
         }
-        setError("We couldn’t submit your company request. Please try again.");
+        setError("We couldn’t create your Business workspace. Please try again.");
       }
     });
   };
@@ -454,7 +456,11 @@ export function OnboardingFlow({
         return;
       }
       if (step === 2) {
-        finishBusiness(selectedPlan);
+        if (otpPrompt) {
+          finishBusiness(otpPrompt.planChoice, otpCode);
+        } else {
+          finishBusiness(selectedPlan);
+        }
       }
       return;
     }
@@ -481,20 +487,19 @@ export function OnboardingFlow({
   };
 
   if (completed) return <OnboardingComplete {...completed} />;
-  if (businessPending) return <BusinessPendingReview {...businessPending} />;
 
   const titleAndSub: [string, string] =
     step === 0
-      ? ["Are you Business or Personal?", "Choose how you’ll use Railor. Business accounts unlock all company tools after quick verification."]
+      ? ["Are you Business or Personal?", "Choose how you’ll use Railor. Business accounts unlock all company tools instantly after domain verification."]
       : isBusiness
         ? step === 1
-          ? ["Tell us about your company", "Use your company email and active domain so we can verify your business and prevent spam."]
-          : ["Choose your Business plan", "Start on Free anytime — or pick a plan built for finance teams."]
+          ? ["Tell us about your company", "Use your company email and active domain so we can verify your business instantly and prevent spam."]
+          : ["Choose your Business plan", "Continue on Free right away, or upgrade anytime to unlock higher limits and team volume."]
         : step === 1
           ? ["Where are you based & sending?", "Your country and target markets let us show providers you can actually use."]
           : step === 2
             ? ["Where did you hear about us?", "Pick the option that best describes how you found Railor."]
-            : ["Choose your Personal plan", "Every plan includes unlimited live price comparisons. You can continue on Free right now."];
+            : ["Choose your Personal plan", "Every plan includes unlimited live price comparisons. Continue on Free or upgrade for smart alerts."];
 
   const nameOf = (code: string) => countries.find((item) => item.value === code)?.label ?? code;
   const profileLabel =
@@ -530,27 +535,25 @@ export function OnboardingFlow({
           nextLabel={
             pending
               ? isBusiness
-                ? "Verifying & submitting…"
+                ? "Creating Business workspace…"
                 : "Creating workspace…"
               : isPlanStep
-                ? selectedPlan === "free"
-                  ? isBusiness && !seed.isAdmin && seed.businessStatus !== "approved"
-                    ? "Submit request · Continue on Free"
-                    : "Continue on Free"
-                  : isBusiness && !seed.isAdmin && seed.businessStatus !== "approved"
-                    ? `Submit request · ${activePlan.name}`
-                    : `Start ${activePlan.name}`
+                ? otpPrompt
+                  ? "Verify code & create workspace"
+                  : selectedPlan === "free"
+                    ? "Continue on Free"
+                    : `Continue with ${activePlan.name}`
                 : "Continue"
           }
-          nextDisabled={pending || !canContinue}
+          nextDisabled={pending || !canContinue || (Boolean(otpPrompt) && otpCode.trim().length < 6)}
           skipLabel="Skip question"
           footnote={
             step === 0
-              ? "Personal accounts work with any email. Business accounts require a verified company email & domain."
+              ? "Personal accounts work with any email. Business accounts verify your company email & domain instantly."
               : isBusiness && step === 1
-                ? "Only approved companies can unlock Business accounts. Our admin team reviews requests within 24 hours."
+                ? "Your Business workspace activates immediately once your domain passes DNS verification."
                 : isPlanStep
-                  ? "No credit card required to continue on Free."
+                  ? "No credit card required to continue on Free. Pay anytime to unlock higher limits."
                   : "Your answers save automatically."
           }
         >
@@ -589,9 +592,9 @@ export function OnboardingFlow({
                   <div className={styles.businessNotice}>
                     <ShieldCheck size={18} aria-hidden />
                     <div>
-                      <strong>Verified company access</strong>
+                      <strong>Instant company verification</strong>
                       <p>
-                        We’ll verify your work email and company domain via DNS in the next step. Once approved by our admin team (within 24h), all company tools unlock automatically.
+                        Enter your work email and active company domain in the next step — we verify DNS automatically and unlock your Business workspace right away.
                       </p>
                     </div>
                   </div>
@@ -847,7 +850,36 @@ export function OnboardingFlow({
                   })}
                 </div>
 
-                {selectedPlan !== "free" ? (
+                {otpPrompt ? (
+                  <div className={styles.businessNotice}>
+                    <Mail size={18} aria-hidden />
+                    <div className="flex-1 space-y-2">
+                      <strong>Confirm {otpPrompt.workEmail}</strong>
+                      <p>{otpPrompt.message}</p>
+                      <div className={styles.domainRow}>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                          placeholder="6-digit code"
+                          aria-label="Work email verification code"
+                        />
+                        <button
+                          type="button"
+                          className={styles.verifyBtn}
+                          disabled={pending}
+                          onClick={() => finishBusiness(otpPrompt.planChoice)}
+                        >
+                          Resend
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {selectedPlan !== "free" && !otpPrompt ? (
                   <button
                     type="button"
                     className={styles.freeSkipLink}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { fxTicker, wisePublicTargetQuote, type WiseTargetQuote } from "@railor/core";
 import { getSession } from "../../../lib/auth";
+import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import { runPriceCheck } from "../../../lib/pricing";
 import { priceView } from "../../../lib/price-view";
 import { benchmarkCost } from "../../../lib/price-cost";
@@ -49,6 +50,9 @@ export async function POST(request: Request) {
   if (origin && origin !== requestOrigin(request)) return error("Open payroll pricing from Railor.", 403);
   const session = await getSession();
   if (!session?.organization) return error("Sign in to a workspace first.", 401);
+  if (!hasCompanyAccess(session.organization, session.user.isAdmin)) {
+    return error("Payroll pricing is only available to Business accounts.", 403);
+  }
   const org = session.organization;
   const text = await request.text();
   if (text.length > 20_000) return error("Send up to 50 payouts at a time.", 413);

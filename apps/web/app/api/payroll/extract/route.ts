@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { extractPayslipDocument, MAX_INVOICE_BYTES, validateInvoiceFile } from "@railor/core";
 import { getSession } from "../../../../lib/auth";
+import { hasCompanyAccess } from "../../../../lib/workspace-profile";
 import { InvoiceError } from "../../../../lib/freelancer";
 import { limitedBody } from "../../../../lib/freelancer-http";
 import { consumeLimit } from "../../../../lib/rate-limit";
@@ -25,6 +26,9 @@ export async function POST(request: Request) {
     if (origin && origin !== requestOrigin(request)) throw new InvoiceError("Open payroll pricing from Railor.", 403);
     const session = await getSession();
     if (!session?.organization) throw new InvoiceError("Sign in to a workspace first.", 401);
+    if (!hasCompanyAccess(session.organization, session.user.isAdmin)) {
+      throw new InvoiceError("Payroll pricing is only available to Business accounts.", 403);
+    }
     if (!["owner", "admin", "member"].includes(session.role ?? "")) throw new InvoiceError("Your workspace role can price payroll but can’t upload documents.", 403);
     if (session.user.email === "demo@railor.dev") throw new InvoiceError("The public demo is shared. Create your own workspace before importing payslips.", 403);
     const body = await limitedBody(request, MAX_INVOICE_BYTES + 65_536);

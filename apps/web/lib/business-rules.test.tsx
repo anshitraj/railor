@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+
 import {
   BUSINESS_ONBOARDING_PLANS,
   PERSONAL_ONBOARDING_PLANS,
@@ -7,14 +11,15 @@ import {
   normalizeDomain,
   validateWorkEmail,
 } from "./business-rules";
+import { createWorkEmailOtp, verifyWorkEmailOtp } from "./business-otp";
 import { hasCompanyAccess } from "./workspace-profile";
 import { CompanyGate } from "../components/app/company-gate";
-import { BusinessPendingReview, OnboardingComplete } from "../components/onboarding/onboarding-feedback";
+import { OnboardingComplete } from "../components/onboarding/onboarding-feedback";
 
 const plainText = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
 
-describe("Business email & domain validation rules", () => {
+describe("Business email, domain & OTP verification", () => {
   it("normalizes company website domains and blocks reserved or malformed hosts", () => {
     expect(normalizeDomain("https://www.Acme.com/pricing?ref=1")).toBe("acme.com");
     expect(normalizeDomain("  railor.dev ")).toBe("railor.dev");
@@ -42,6 +47,15 @@ describe("Business email & domain validation rules", () => {
     expect(validateWorkEmail("ops@other.io", "acme.com").ok).toBe(false);
   });
 
+  it("issues and verifies signed 6-digit work-email OTP tokens securely", () => {
+    const otp = createWorkEmailOtp("user-1", "founder@acme.com");
+    expect(otp.code).toMatch(/^\d{6}$/);
+    expect(verifyWorkEmailOtp(otp.cookieValue, "user-1", "founder@acme.com", otp.code)).toBe(true);
+    expect(verifyWorkEmailOtp(otp.cookieValue, "user-1", "founder@acme.com", "000000")).toBe(false);
+    expect(verifyWorkEmailOtp(otp.cookieValue, "user-2", "founder@acme.com", otp.code)).toBe(false);
+    expect(verifyWorkEmailOtp(otp.cookieValue, "user-1", "ceo@stripe.com", otp.code)).toBe(false);
+  });
+
   it("provides separate Personal and Business plans, both with Continue on Free", () => {
     expect(PERSONAL_ONBOARDING_PLANS.map((p) => p.id)).toEqual(["free", "plus", "pro"]);
     expect(BUSINESS_ONBOARDING_PLANS.map((p) => p.id)).toEqual(["free", "pro", "business"]);
@@ -50,42 +64,29 @@ describe("Business email & domain validation rules", () => {
   });
 });
 
-describe("Company access approval gate", () => {
-  it("grants company access only to approved businesses and admins, blocking pending/personal users", () => {
+describe("Company access gate & instant upgrade UI", () => {
+  it("grants company access only to verified businesses and admins, blocking personal workspaces", () => {
     expect(hasCompanyAccess({ building: "personal", businessStatus: "none" }, false)).toBe(false);
-    expect(hasCompanyAccess({ building: "payments", businessStatus: "pending" }, false)).toBe(false);
-    expect(hasCompanyAccess({ building: "payments", businessStatus: "rejected" }, false)).toBe(false);
+    expect(hasCompanyAccess({ building: "payments", businessStatus: "none" }, false)).toBe(false);
     expect(hasCompanyAccess({ building: "personal", businessStatus: "approved" }, false)).toBe(true);
-    expect(hasCompanyAccess({ building: "personal", businessStatus: "pending" }, true)).toBe(true);
+    expect(hasCompanyAccess({ building: "personal", businessStatus: "none" }, true)).toBe(true);
   });
 
-  it("renders the translucent CompanyGate with companies-only message and apply CTA", () => {
-    const html = renderToStaticMarkup(<CompanyGate feature="Payment audit" contactEmail="anshitraj0@gmail.com" />);
+  it("renders the translucent CompanyGate with instant upgrade CTA and zero admin wait copy", () => {
+    const html = renderToStaticMarkup(<CompanyGate feature="Payment audit" next="/app/audit" />);
     const text = plainText(html);
     expect(text).toContain("Sorry, you can’t view payment audit");
-    expect(text).toContain("approved Business accounts");
-    expect(text).toContain("Apply for a Business account");
+    expect(text).toContain("Upgrade to Business");
+    expect(text).not.toContain("24 hours");
   });
 
-  it("renders the 24-hour BusinessPendingReview confirmation and party popper OnboardingComplete", () => {
-    const pendingHtml = renderToStaticMarkup(
-      <BusinessPendingReview
-        companyName="Acme Inc"
-        companyDomain="acme.com"
-        workEmail="ceo@acme.com"
-        contactEmail="anshitraj0@gmail.com"
-      />,
-    );
-    const pendingText = plainText(pendingHtml);
-    expect(pendingText).toContain("24 hours");
-    expect(pendingText).toContain("acme.com");
-    expect(pendingText).toContain("anshitraj0@gmail.com");
-
+  it("renders Party Popper OnboardingComplete for both Personal and Business workspaces", () => {
     const doneHtml = renderToStaticMarkup(
-      <OnboardingComplete destination="/app" markets={["IN"]} creditCents={1000} accountType="personal" planName="Personal Free" />,
+      <OnboardingComplete destination="/app" markets={["IN"]} creditCents={1000} accountType="business" planName="Business Free" />,
     );
     const doneText = plainText(doneHtml);
     expect(doneText).toContain("You’re all set!");
-    expect(doneText).toContain("Personal Free");
+    expect(doneText).toContain("Business Free");
+    expect(doneText).toContain("Business workspace");
   });
 });

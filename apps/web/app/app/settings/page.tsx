@@ -9,7 +9,7 @@ import { ProfileNameForm, ProfilePhoto, SettingsNav } from "../../../components/
 import { inviteUrl, listPendingInvites, listUserWorkspaces } from "../../../lib/invites";
 import { getEntitlement } from "../../../lib/entitlements";
 import { planName } from "../../../lib/plans";
-import { isCompanyWorkspace } from "../../../lib/workspace-profile";
+import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import styles from "../../../components/app/settings/settings.module.css";
 import { COMING_SOON } from "../../../lib/coming-soon";
 
@@ -49,7 +49,7 @@ export default async function SettingsPage() {
   const org = session.organization;
   const user = session.user;
   const canManage = session.role === "owner" || session.role === "admin";
-  const company = isCompanyWorkspace(org.building);
+  const company = hasCompanyAccess(org, user.isAdmin);
 
   const [members, entitlement, invites, workspaces] = await Promise.all([
     getOrgMembers(org.id),
@@ -90,7 +90,10 @@ export default async function SettingsPage() {
             </Row>
             <Row label="Type" hint="Company turns on rules, team reviews, payment audit and payroll.">
               <span className={styles.value}>
-                <span className={styles.badge}><Building2 size={13} aria-hidden />{company ? "Company" : PROFILE_LABEL[org.building ?? ""] ?? "Personal"}</span>
+                <span className={styles.badge}>
+                  <Building2 size={13} aria-hidden />
+                  {company ? (org.companyDomain ? `Business · ${org.companyDomain}` : "Company") : PROFILE_LABEL[org.building ?? ""] ?? "Personal"}
+                </span>
                 <Link href="/welcome" className={styles.textLink}><RotateCcw size={13} aria-hidden />Change</Link>
               </span>
             </Row>

@@ -8,6 +8,7 @@ import {
   getDb,
   freelancerInvoices,
   orgKybItems,
+  orgPaymentSettings,
   organizationMembers,
   organizations,
   providers,
@@ -17,7 +18,11 @@ import {
   watchlists,
   type RailorDb,
 } from "@railor/database";
-import { corridorLabel } from "@railor/core";
+import {
+  corridorLabel,
+  DEFAULT_LIVE_DAILY_PAYMENT_AMOUNT,
+  DEFAULT_LIVE_MAX_PAYMENT_AMOUNT,
+} from "@railor/core";
 import { withOrgLock } from "./entitlements";
 import type { CorridorQuery, OnboardingAnswers } from "@railor/types";
 import { randomBytes } from "node:crypto";
@@ -49,6 +54,9 @@ export async function createOrganizationForUser(
       name: orgName,
       slug,
       emailDomain: email.split("@")[1] ?? null,
+      // New workspaces start as Personal until verified Business onboarding completes.
+      building: "personal",
+      businessStatus: "none",
     })
     .returning();
   if (!org) throw new Error("organization insert failed");
@@ -58,6 +66,18 @@ export async function createOrganizationForUser(
     userId,
     role: "owner",
   });
+
+  await db
+    .insert(orgPaymentSettings)
+    .values({
+      organizationId: org.id,
+      liveEnabled: true,
+      liveEnabledAt: new Date(),
+      liveNote: "Enabled by default on workspace creation",
+      maxPaymentAmount: DEFAULT_LIVE_MAX_PAYMENT_AMOUNT,
+      dailyPaymentAmount: DEFAULT_LIVE_DAILY_PAYMENT_AMOUNT,
+    })
+    .onConflictDoNothing();
 
   return org;
 }

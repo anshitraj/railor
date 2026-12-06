@@ -87,7 +87,6 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Dashboard", items: [
     { href: "/app", label: "Home", glyph: "home", exact: true },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
-    { href: "/app/admin/business-requests", label: "Business requests", glyph: "company", adminOnly: true },
     { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
     { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -9,20 +10,21 @@ import {
   Building2,
   Check,
   CheckCircle2,
-  Clock,
   Globe,
   Loader2,
   Lock,
   Mail,
+  PartyPopper,
   Users,
 } from "lucide-react";
 import {
-  DEFAULT_ADMIN_CONTACT_EMAIL,
+  BUSINESS_ONBOARDING_PLANS,
   TEAM_SIZES,
   extractEmailDomain,
   isFreeEmailDomain,
   normalizeDomain,
   validateWorkEmail,
+  type OnboardingPlanOption,
   type TeamSize,
 } from "../../lib/business-rules";
 import styles from "./company-gate.module.css";
@@ -38,32 +40,34 @@ const REFERRAL_CHOICES = [
 ];
 
 /**
- * Translucent Companies-Only gate shown whenever a Personal (or pending) user
- * opens a Company feature. Includes an inline translucent Business application
- * form with live DNS domain verification and 24-hour admin review status.
+ * Translucent Companies-Only gate shown whenever a Personal user opens a
+ * Company feature. Lets them verify their company email + live DNS domain right
+ * inline and unlock Business access instantly (zero admin wait).
  */
 export function CompanyGate({
   feature,
-  contactEmail: initialContactEmail = DEFAULT_ADMIN_CONTACT_EMAIL,
+  next,
 }: {
   feature: string;
   next?: string;
   contactEmail?: string;
 }) {
-  const [view, setView] = useState<"locked" | "apply" | "submitted">("locked");
-  const [contactEmail, setContactEmail] = useState(initialContactEmail);
-  const [submittedInfo, setSubmittedInfo] = useState<{
-    companyName: string;
-    companyDomain: string;
-    workEmail: string;
-  } | null>(null);
-
+  const router = useRouter();
+  const [view, setView] = useState<"locked" | "apply" | "unlocked">("locked");
   const [workEmail, setWorkEmail] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [companyDomain, setCompanyDomain] = useState("");
   const [teamSize, setTeamSize] = useState<TeamSize | "">("");
   const [referralSource, setReferralSource] = useState("google_search");
+  const [selectedPlan, setSelectedPlan] = useState<OnboardingPlanOption["id"]>("free");
   const [note, setNote] = useState("");
+  const [otpPrompt, setOtpPrompt] = useState<{ workEmail: string; message: string } | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [unlockedInfo, setUnlockedInfo] = useState<{
+    companyName: string;
+    companyDomain: string;
+    destination: string;
+  } | null>(null);
   const [domainCheck, setDomainCheck] = useState<{
     status: "idle" | "checking" | "verified" | "invalid";
     domain?: string;
@@ -71,36 +75,6 @@ export function CompanyGate({
   }>({ status: "idle" });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/business/apply", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          data: {
-            businessStatus?: string | null;
-            contactEmail?: string;
-            request?: { companyName: string; companyDomain: string; workEmail: string; status: string } | null;
-          } | null,
-        ) => {
-          if (!active || !data) return;
-          if (data.contactEmail) setContactEmail(data.contactEmail);
-          if (data.businessStatus === "pending" && data.request) {
-            setSubmittedInfo({
-              companyName: data.request.companyName,
-              companyDomain: data.request.companyDomain,
-              workEmail: data.request.workEmail,
-            });
-            setView("submitted");
-          }
-        },
-      )
-      .catch(() => null);
-    return () => {
-      active = false;
-    };
-  }, []);
 
   async function verifyDomainNow(rawDomain = companyDomain, rawEmail = workEmail): Promise<boolean> {
     const normalized = normalizeDomain(rawDomain);
@@ -137,8 +111,7 @@ export function CompanyGate({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitUpgrade(codeOverride?: string) {
     if (submitting) return;
     setError("");
 
@@ -172,29 +145,43 @@ export function CompanyGate({
           companyDomain: normalizeDomain(companyDomain) ?? companyDomain.trim(),
           teamSize,
           referralSource,
+          selectedPlan: selectedPlan === "plus" ? "pro" : selectedPlan,
           note: note.trim() || null,
+          verificationCode: (codeOverride ?? otpCode).trim() || undefined,
+          returnTo: next ?? "/app/audit",
         }),
       });
       const body = (await response.json()) as {
         ok?: boolean;
-        status?: string;
+        status?: "verify_email" | "approved";
         companyName?: string;
         companyDomain?: string;
         workEmail?: string;
-        contactEmail?: string;
+        destination?: string;
+        message?: string;
         error?: string;
       };
       if (!response.ok || !body.ok) {
-        setError(body.error ?? "We couldn’t submit your application. Check your email and domain.");
+        setError(body.error ?? "We couldn’t verify your company details. Check your email and domain.");
         return;
       }
-      if (body.contactEmail) setContactEmail(body.contactEmail);
-      setSubmittedInfo({
+      if (body.status === "verify_email") {
+        setOtpPrompt({
+          workEmail: body.workEmail ?? emailCheck.email,
+          message: body.message ?? `Enter the 6-digit code sent to ${emailCheck.email}.`,
+        });
+        return;
+      }
+
+      const destination = body.destination ?? next ?? "/app/audit";
+      setOtpPrompt(null);
+      setUnlockedInfo({
         companyName: body.companyName ?? companyName.trim(),
         companyDomain: body.companyDomain ?? companyDomain.trim(),
-        workEmail: body.workEmail ?? emailCheck.email,
+        destination,
       });
-      setView("submitted");
+      setView("unlocked");
+      router.refresh();
     } catch {
       setError("Could not reach the server. Try again.");
     } finally {
@@ -218,7 +205,7 @@ export function CompanyGate({
               Sorry, you can’t view {feature.toLowerCase()}
             </h1>
             <p className={styles.lead}>
-              This page is only available to approved <strong>Business</strong> accounts. Your Personal workspace includes live comparisons, saved corridors, rate alerts, and freelancer invoice routing.
+              This page is only available to <strong>Business</strong> accounts. Upgrade right now with your company email and domain to unlock it instantly.
             </p>
             <ul className={styles.perks}>
               <li>
@@ -231,12 +218,12 @@ export function CompanyGate({
               </li>
               <li>
                 <Check size={15} aria-hidden />
-                <span>Company rules, rule checks & team approval controls</span>
+                <span>Company rules, rule checks & team approvals</span>
               </li>
             </ul>
             <div className={styles.actions}>
               <button type="button" className={styles.primaryBtn} onClick={() => setView("apply")}>
-                Apply for a Business account
+                Upgrade to Business
                 <ArrowRight size={15} aria-hidden />
               </button>
               <Link href="/app/prices" className={styles.ghostBtn}>
@@ -250,16 +237,22 @@ export function CompanyGate({
           <>
             <span className={styles.badge}>
               <Building2 size={12} aria-hidden />
-              Apply for Business access
+              Instant Business upgrade
             </span>
             <h1 id="company-gate-title" className={styles.title}>
               Verify your company
             </h1>
             <p className={styles.lead}>
-              Enter your company email and active website domain. Only approved businesses unlock company accounts.
+              Enter your company email and active domain — we check DNS live and unlock your Business workspace immediately.
             </p>
 
-            <form className={styles.form} onSubmit={handleSubmit}>
+            <form
+              className={styles.form}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitUpgrade();
+              }}
+            >
               <div className={styles.grid2}>
                 <div className={styles.field}>
                   <label htmlFor="gate-work-email">
@@ -273,6 +266,7 @@ export function CompanyGate({
                     onChange={(e) => {
                       const val = e.target.value;
                       setWorkEmail(val);
+                      setOtpPrompt(null);
                       setError("");
                       const extracted = extractEmailDomain(val);
                       if (extracted && !isFreeEmailDomain(extracted) && !companyDomain.trim()) {
@@ -378,6 +372,25 @@ export function CompanyGate({
                 </div>
               </div>
 
+              <div className={styles.field}>
+                <span className={styles.fieldLabel}>Business plan</span>
+                <div className={styles.chipRow} role="radiogroup" aria-label="Business plan">
+                  {BUSINESS_ONBOARDING_PLANS.map((plan) => (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedPlan === plan.id}
+                      data-active={selectedPlan === plan.id}
+                      className={styles.chip}
+                      onClick={() => setSelectedPlan(plan.id)}
+                    >
+                      {plan.name} · {plan.price}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className={styles.grid2}>
                 <div className={styles.field}>
                   <label htmlFor="gate-referral">Where did you hear about us?</label>
@@ -406,6 +419,39 @@ export function CompanyGate({
                 </div>
               </div>
 
+              {otpPrompt ? (
+                <div className={styles.contactBox} style={{ flexDirection: "column", gap: 8 }}>
+                  <span>{otpPrompt.message}</span>
+                  <div className={styles.domainRow} style={{ width: "100%" }}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="Enter 6-digit code"
+                      aria-label="Work email verification code"
+                      style={{
+                        flex: 1,
+                        padding: "9px 12px",
+                        borderRadius: 10,
+                        border: "1px solid rgba(255,255,255,0.2)",
+                        background: "rgba(0,0,0,0.5)",
+                        color: "#fff",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={styles.verifyBtn}
+                      disabled={submitting}
+                      onClick={() => void submitUpgrade("")}
+                    >
+                      Resend
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
               {error ? (
                 <div className={styles.errorBox} role="alert">
                   <AlertCircle size={15} aria-hidden />
@@ -414,14 +460,28 @@ export function CompanyGate({
               ) : null}
 
               <div className={styles.actions}>
-                <button type="submit" className={styles.primaryBtn} disabled={submitting}>
+                <button
+                  type="submit"
+                  className={styles.primaryBtn}
+                  disabled={submitting || (Boolean(otpPrompt) && otpCode.trim().length < 6)}
+                >
                   {submitting ? (
                     <>
-                      <Loader2 size={15} className={styles.spin} /> Submitting request…
+                      <Loader2 size={15} className={styles.spin} /> Activating Business…
+                    </>
+                  ) : otpPrompt ? (
+                    <>
+                      Verify code & unlock
+                      <ArrowRight size={15} aria-hidden />
+                    </>
+                  ) : selectedPlan === "free" ? (
+                    <>
+                      Unlock Business on Free
+                      <ArrowRight size={15} aria-hidden />
                     </>
                   ) : (
                     <>
-                      Submit company request
+                      Unlock Business & upgrade
                       <ArrowRight size={15} aria-hidden />
                     </>
                   )}
@@ -434,45 +494,26 @@ export function CompanyGate({
           </>
         ) : null}
 
-        {view === "submitted" ? (
+        {view === "unlocked" && unlockedInfo ? (
           <>
-            <span className={`${styles.badge} ${styles.badgePending}`}>
-              <Clock size={12} aria-hidden />
-              Request received · Under review
+            <span className={`${styles.badge} ${styles.badgeApproved}`}>
+              <PartyPopper size={12} aria-hidden />
+              Business unlocked
             </span>
             <div className={styles.iconTile} aria-hidden>
-              <CheckCircle2 size={24} />
+              <PartyPopper size={26} />
             </div>
             <h1 id="company-gate-title" className={styles.title}>
-              Request received
+              Welcome, {unlockedInfo.companyName}!
             </h1>
             <p className={styles.lead}>
-              {submittedInfo ? (
-                <>
-                  We’ve received your Business request for <strong>{submittedInfo.companyName}</strong> (
-                  <strong>{submittedInfo.companyDomain}</strong> · {submittedInfo.workEmail}). Our admin team will review and approve it within <strong>24 hours</strong>.
-                </>
-              ) : (
-                <>
-                  Our admin team will review your company request within <strong>24 hours</strong>. Once approved, all Company tools unlock automatically.
-                </>
-              )}
+              <strong>{unlockedInfo.companyDomain}</strong> is verified and all Company features are now unlocked on your workspace.
             </p>
-            <div className={styles.contactBox}>
-              <Mail size={16} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                If we don’t reply within 24 hours, please email us directly at{" "}
-                <a href={`mailto:${contactEmail}?subject=${encodeURIComponent("Railor Business approval follow-up")}`}>
-                  {contactEmail}
-                </a>
-                .
-              </span>
-            </div>
             <div className={styles.actions}>
-              <Link href="/app/prices" className={styles.primaryBtn}>
-                Back to Personal dashboard
+              <a href={unlockedInfo.destination} className={styles.primaryBtn}>
+                {selectedPlan === "free" ? `Open ${feature}` : "Continue to upgrade plan"}
                 <ArrowRight size={15} aria-hidden />
-              </Link>
+              </a>
             </div>
           </>
         ) : null}

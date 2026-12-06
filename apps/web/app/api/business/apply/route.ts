@@ -1,10 +1,14 @@
+import { cookies } from "next/headers";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { businessAccessRequests, ensureMigrated, getDb, organizations } from "@railor/database";
+import { SIGNUP_CREDIT_CENTS, businessAccessRequests, ensureMigrated, getDb, organizations } from "@railor/database";
 import { getSession } from "../../../../lib/auth";
 import { consumeLimit } from "../../../../lib/rate-limit";
-import { businessReviewContactEmail, verifyBusinessIdentity } from "../../../../lib/business-verification";
-import { appOrigin } from "../../../../lib/security";
+import { BUSINESS_OTP_COOKIE, createWorkEmailOtp, verifyWorkEmailOtp } from "../../../../lib/business-otp";
+import { verifyBusinessIdentity } from "../../../../lib/business-verification";
+import { sendMail, smtpConfigured } from "../../../../lib/mail";
+import { ensureWallet } from "../../../../lib/wallet";
+import { onboardingFinishPath } from "../../../../lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +21,8 @@ const ApplyBody = z.object({
   referralSource: z.string().trim().max(80).optional().nullable(),
   selectedPlan: z.enum(["free", "pro", "business"]).optional(),
   note: z.string().trim().max(1_000).optional().nullable(),
+  verificationCode: z.string().trim().max(12).optional().nullable(),
+  returnTo: z.string().trim().max(200).optional().nullable(),
 });
 
 const json = (body: unknown, status = 200) =>
@@ -25,7 +31,7 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json", "cache-control": "private, no-store" },
   });
 
-/** Returns the current workspace's latest business access request, if any. */
+/** Returns the current workspace's Business status and verified company metadata. */
 export async function GET() {
   const session = await getSession();
   if (!session?.organization) return json({ error: "Sign in first." }, 401);
@@ -41,7 +47,8 @@ export async function GET() {
 
   return json({
     businessStatus: session.organization.businessStatus ?? null,
-    contactEmail: businessReviewContactEmail(),
+    companyDomain: session.organization.companyDomain ?? null,
+    teamSize: session.organization.teamSize ?? null,
     request: latest
       ? {
           id: latest.id,
@@ -58,17 +65,18 @@ export async function GET() {
 }
 
 /**
- * POST /api/business/apply — submits a verified company application (during Business
- * onboarding or when a Personal user applies from a locked Company feature).
- * Validates company email + live DNS domain before recording; non-admin accounts
- * stay in "pending" until reviewed and approved by a Railor admin.
+ * POST /api/business/apply — verifies company email + live DNS domain and
+ * INSTANTLY unlocks the Business workspace (no manual admin approval needed).
+ * When a user logged in with a personal email enters a different work email
+ * and SMTP is configured, sends a quick 6-digit OTP to prove ownership and
+ * prevent domain spoofing.
  */
 export async function POST(request: Request) {
   const session = await getSession();
-  if (!session?.organization) return json({ error: "Sign in to apply for a Business account." }, 401);
+  if (!session?.organization) return json({ error: "Sign in to set up a Business workspace." }, 401);
 
-  if (!(await consumeLimit("business_apply", `org:${session.organization.id}`, 10, 3_600_000))) {
-    return json({ error: "Too many submissions. Please wait a bit before trying again." }, 429);
+  if (!(await consumeLimit("business_apply", `org:${session.organization.id}`, 12, 3_600_000))) {
+    return json({ error: "Too many attempts. Please wait a bit before trying again." }, 429);
   }
 
   let input: z.infer<typeof ApplyBody>;
@@ -84,12 +92,52 @@ export async function POST(request: Request) {
     return json({ error: verified.reason, field: verified.field }, 400);
   }
 
+  const loginMatchesWorkEmail = session.user.email.trim().toLowerCase() === verified.email;
+  const needsEmailOtp = !session.user.isAdmin && !loginMatchesWorkEmail && smtpConfigured();
+
+  if (needsEmailOtp) {
+    const cookieStore = await cookies();
+    const enteredCode = input.verificationCode?.trim() ?? "";
+
+    if (!enteredCode) {
+      const otp = createWorkEmailOtp(session.user.id, verified.email);
+      const sent = await sendMail({
+        to: verified.email,
+        subject: `${otp.code} is your Railor Business verification code`,
+        text: `Enter code ${otp.code} in Railor to verify ${verified.email} and unlock your ${input.companyName} Business workspace. This code expires in 10 minutes.`,
+      });
+      if (sent.sent) {
+        cookieStore.set(BUSINESS_OTP_COOKIE, otp.cookieValue, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: otp.maxAgeSeconds,
+        });
+        return json({
+          ok: true,
+          status: "verify_email",
+          workEmail: verified.email,
+          companyDomain: verified.domain,
+          message: `We sent a 6-digit verification code to ${verified.email}. Enter it below to unlock your Business workspace instantly.`,
+        });
+      }
+      // If SMTP delivery fails unexpectedly, continue with DNS-verified instant activation rather than deadlocking the user.
+    } else {
+      const cookieVal = cookieStore.get(BUSINESS_OTP_COOKIE)?.value;
+      if (!verifyWorkEmailOtp(cookieVal, session.user.id, verified.email, enteredCode)) {
+        return json({ error: "That verification code is invalid or expired. Check your work inbox or resend a new code.", field: "verificationCode" }, 400);
+      }
+      cookieStore.delete(BUSINESS_OTP_COOKIE);
+    }
+  }
+
   await ensureMigrated();
   const db = await getDb();
   const orgId = session.organization.id;
-  const autoApprove = session.user.isAdmin || session.organization.businessStatus === "approved";
-  const nextStatus = autoApprove ? "approved" : "pending";
   const now = new Date();
+  const firstTime = !session.organization.onboardingCompletedAt;
+  const selectedPlan = input.selectedPlan ?? "free";
 
   const [created] = await db
     .insert(businessAccessRequests)
@@ -102,98 +150,60 @@ export async function POST(request: Request) {
       domainVerified: true,
       teamSize: input.teamSize,
       referralSource: input.referralSource ?? null,
-      selectedPlan: input.selectedPlan ?? "free",
+      selectedPlan,
       note: input.note ?? null,
-      status: nextStatus,
-      ...(autoApprove ? { reviewedBy: session.user.id, reviewedAt: now, reviewNote: "Auto-approved" } : {}),
+      status: "approved",
+      reviewedBy: session.user.id,
+      reviewedAt: now,
+      reviewNote: loginMatchesWorkEmail ? "Instant verification (work email login + DNS)" : "Instant verification (DNS / OTP)",
     })
     .returning();
 
-  // Keep non-approved applicants on Personal building so Company features stay gated until admin approval.
   await db
     .update(organizations)
     .set({
       name: input.companyName,
       companyDomain: verified.domain,
+      emailDomain: verified.domain,
       teamSize: input.teamSize,
       referralSource: input.referralSource ?? session.organization.referralSource ?? undefined,
-      businessStatus: nextStatus,
-      ...(autoApprove
-        ? {
-            building: "payments",
-            businessApprovedAt: now,
-            businessApprovedBy: session.user.id,
-            onboardingCompletedAt: session.organization.onboardingCompletedAt ?? now,
-          }
-        : {
-            building: session.organization.building === "freelancer" ? "freelancer" : "personal",
-            onboardingCompletedAt: session.organization.onboardingCompletedAt ?? now,
-          }),
+      building: "payments",
+      businessStatus: "approved",
+      businessApprovedAt: now,
+      businessApprovedBy: session.user.id,
+      onboardingStep: 5,
+      onboardingCompletedAt: session.organization.onboardingCompletedAt ?? now,
       updatedAt: now,
     })
     .where(eq(organizations.id, orgId));
 
-  // Best-effort admin notification email if SMTP/Resend is configured.
-  const adminEmail = businessReviewContactEmail();
-  if (!autoApprove) {
-    void notifyAdmin({
-      to: adminEmail,
-      companyName: input.companyName,
-      companyDomain: verified.domain,
-      workEmail: verified.email,
-      teamSize: input.teamSize,
-      selectedPlan: input.selectedPlan ?? "free",
-      referralSource: input.referralSource ?? "Not specified",
-      note: input.note ?? "",
-      reviewUrl: `${appOrigin()}/app/admin/business-requests`,
-    });
+  let creditCents = 0;
+  if (firstTime) {
+    try {
+      const totals = await ensureWallet(orgId, session.user.id);
+      creditCents = totals.signupCreditGranted ? SIGNUP_CREDIT_CENTS : 0;
+    } catch {
+      creditCents = 0;
+    }
   }
+
+  const destination =
+    selectedPlan !== "free"
+      ? `/app/wallet?plan=${selectedPlan}`
+      : onboardingFinishPath(input.returnTo ?? undefined);
 
   return json(
     {
       ok: true,
-      status: nextStatus,
+      status: "approved",
       requestId: created?.id ?? null,
       companyName: input.companyName,
       companyDomain: verified.domain,
       workEmail: verified.email,
-      contactEmail: adminEmail,
+      selectedPlan,
+      creditCents,
+      destination,
     },
     201,
   );
-}
-
-async function notifyAdmin(info: {
-  to: string;
-  companyName: string;
-  companyDomain: string;
-  workEmail: string;
-  teamSize: string;
-  selectedPlan: string;
-  referralSource: string;
-  note: string;
-  reviewUrl: string;
-}) {
-  try {
-    const { sendMail } = await import("../../../../lib/mail");
-    await sendMail({
-      to: info.to,
-      subject: `New Railor Business request: ${info.companyName} (${info.companyDomain})`,
-      text: [
-        `Company: ${info.companyName}`,
-        `Domain (DNS verified): ${info.companyDomain}`,
-        `Work email: ${info.workEmail}`,
-        `Team size: ${info.teamSize}`,
-        `Plan interest: ${info.selectedPlan}`,
-        `Heard about us: ${info.referralSource}`,
-        info.note ? `Note: ${info.note}` : null,
-        "",
-        `Review & approve: ${info.reviewUrl}`,
-      ]
-        .filter((line) => line !== null)
-        .join("\n"),
-    });
-  } catch {
-    /* mail is optional */
-  }
 }

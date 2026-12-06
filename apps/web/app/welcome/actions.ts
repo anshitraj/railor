@@ -8,12 +8,25 @@ import { requireSession } from "../../lib/auth";
 import { ensureWallet } from "../../lib/wallet";
 import { materializeWorkspace, saveOnboarding } from "../../lib/org";
 import { appOrigin, onboardingFinishPath } from "../../lib/security";
+import { hasCompanyAccess, isCompanyWorkspace } from "../../lib/workspace-profile";
+
+function assertAllowedBuilding(
+  building: string | undefined,
+  org: { building?: string | null; businessStatus?: string | null },
+  isAdmin: boolean,
+) {
+  if (!building) return;
+  if (isCompanyWorkspace(building) && !hasCompanyAccess(org, isAdmin)) {
+    throw new Error("Verify your company email and domain to unlock a Business workspace.");
+  }
+}
 
 /** Autosave after every answer, so a reload never costs the user their work. */
 export async function saveStep(step: number, answers: unknown) {
   const session = await requireSession();
   if (!session.organization) return { ok: false as const };
   const parsed = OnboardingAnswers.partial().parse(answers);
+  assertAllowedBuilding(parsed.building, session.organization, Boolean(session.user?.isAdmin));
   await saveOnboarding(session.organization.id, parsed, step);
   return { ok: true as const };
 }
@@ -26,6 +39,7 @@ export async function completeOnboarding(answers: unknown, returnTo?: string) {
   const session = await requireSession();
   if (!session.organization) throw new Error("Workspace unavailable");
   const parsed = OnboardingAnswers.parse(answers);
+  assertAllowedBuilding(parsed.building, session.organization, Boolean(session.user?.isAdmin));
   const firstTime = !session.organization.onboardingCompletedAt;
   await saveOnboarding(session.organization.id, parsed, 5);
   const savedRoutes = await materializeWorkspace(session.organization.id, session.user.id, parsed);
