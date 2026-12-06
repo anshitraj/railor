@@ -182,7 +182,10 @@ export function AppShell({
     items: group.items.filter((item) => isAdmin || !item.adminOnly),
   }));
   const walletActive = pathname === "/app/wallet" || pathname.startsWith("/app/wallet/");
-  const currentPage = currentGroup?.items.find((item) => isActive(pathname, item))?.label ?? (walletActive ? "Wallet" : "Settings");
+  const corridorActive = pathname === "/app/corridors" || pathname.startsWith("/app/corridors/");
+  const currentPage =
+    currentGroup?.items.find((item) => isActive(pathname, item))?.label ??
+    (walletActive ? "Wallet" : corridorActive ? "Why this route" : "Settings");
   const compact = collapsed && !mobileOpen;
 
   useEffect(() => setMobileOpen(false), [pathname]);

@@ -10,7 +10,7 @@ import { FIELD_LABELS, getReferenceOptions, optionsByField } from "../../../lib/
 import { CorridorExplorer } from "../../../components/app/corridor-explorer";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Routes" };
+export const metadata = { title: "Why this route" };
 
 export default async function CorridorsPage({
   searchParams,
