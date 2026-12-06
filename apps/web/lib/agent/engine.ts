@@ -224,8 +224,8 @@ WRITING STYLE (SHARP, DECISIVE, ZERO FLUFF):
 - headline: One decisive line naming the exact winner or verdict and the key number (e.g. "DashX lands the most for $1,700: ₹1,57,578 (35 bps, free e-FIRA)" or "FY 2026-27 LRS TCS: 0% for Section 80E loans, 2% self-funded study/medical above ₹10 lakh, 20% gifts").
 - summary: 2-4 dense, razor-sharp sentences explaining WHY this wins, the concrete delta vs runner-up or bank wire, any amount-tier break-even or FX timing percentile signal, and the #1 compliance/operational catch.
 - recommendation: Single crisp verdict citing all supporting evidence ids. recommendation.name MUST be ONLY a concise 1–5 word provider or route name (e.g. "DashX", "Skydo", "FCNR(B) USD Fixed Deposit") — NEVER a paragraph or multi-provider slash list (put alternatives and reasoning in recommendation.text and options). Omit (null) if no single provider should be recommended (e.g. sanctioned/impossible request or pure regulatory explainer).
-- options: Best complete compliant providers/routes first (up to 8), with structured slug (Railor provider slug like "dashx", "skydo", "wise", "remitly" when known), receives, fee (explicit provider fee, e.g. "$5.95 USD (0.35%)"), fxRate (exchange rate or FX margin, e.g. "93.00 INR · 0% FX margin"), taxNote (GST/TCS/TDS/e-FIRA status, e.g. "No GST · Free e-FIRA"), cost (total all-in cost in % / bps when in evidence), speed, and a crisp decision note (e.g. "Partial reference — live FX unconfirmed" or "First-transfer promo only"). Leave unknown fields empty rather than guessing.
-- claims: High-signal non-redundant intelligence — exact tax/TCS/GST/FEMA rules, KYC documents + approval times + named verifiers, per-currency limits, FX 90-day high/low/percentile timing, multi-amount break-even tiers, or banking codes. Never duplicate an option row verbatim.
+- options: Best complete compliant providers/routes first (up to 8), with structured slug (Railor provider slug like "dashx", "skydo", "wise", "remitly" when known), receives (formatted cleanly with commas and 2 decimals, e.g. "93,565.61 INR"), fee (explicit provider fee, e.g. "$5.95 USD (0.35%)"), fxRate (exchange rate or FX margin, e.g. "93.00 INR · 0% FX margin"), taxNote (GST/TCS/TDS/e-FIRA status, e.g. "No GST · Free e-FIRA"), cost (total all-in cost in % / bps when in evidence), speed (ALWAYS populate from the provider's delivery speed in findings whenever present, e.g. "Minutes to 1–4 business days"), and a crisp decision note (e.g. "First-transfer promo only (US bank account)" or "Missing live withdrawal FX rate"). NEVER call a "complete quote" a "partial schedule (missing components)" — only mention missing components when "MISSING COMPONENTS:" is explicitly stated in the findings, and name the exact missing item(s). Leave genuinely unknown fields empty rather than guessing.
+- claims: High-signal non-redundant intelligence — exact tax/TCS/GST/FEMA rules, KYC documents + approval times + named verifiers, per-currency transfer limits, funding methods, FX 90-day high/low/percentile timing, multi-amount break-even tiers, recent news/fee changes, or banking codes. Never duplicate an option row verbatim.
 - warnings: Put active ED/FEMA/RBI enforcement alerts FIRST, then structural traps (SWIFT SHA deductions, credit-card cash advances, weekend FX markups, hawala/P2P swap legality), then recurring Reddit/Trustpilot/TechnoFino reliability patterns phrased honestly as "Users on Reddit/Trustpilot report...".
 - unknowns: Only concrete decision-changing unknowns (e.g. whether the sender's bank adds an outgoing wire fee).
 - followUps: Three sharp, high-value follow-up questions tailored to what the user would realistically investigate next.
@@ -655,7 +655,7 @@ async function runFastPath(
     emit({ type: "agent", task: "T1", state: "start" });
     const findings: Finding[] = [];
     if (intent.kind === "fiat") {
-      const [priceRes, guideRes, alertRes] = await Promise.all([
+      const [priceRes, guideRes, alertRes, fxRes] = await Promise.all([
         invoke("T1", "compare_prices", {
           source_currency: intent.from,
           destination_currency: intent.to,
@@ -671,10 +671,37 @@ async function runFastPath(
         }),
         invoke("T1", "search_railor_guides", { query: intent.guideQuery, limit: 2 }).catch(() => null),
         invoke("T1", "get_regulatory_alerts", { country: intent.country, currency: intent.to, alerts_only: true }).catch(() => null),
+        invoke("T1", "fx_history", { from: intent.from, to: intent.to, days: 90 }).catch(() => null),
       ]);
 
       if (priceRes.evidenceIds[0]) {
         findings.push(...buildFastRailorFindings((priceRes.data as Record<string, unknown>) ?? priceRes.response, priceRes.evidenceIds[0]));
+      }
+      if (fxRes?.evidenceIds[0] && typeof fxRes.response.result === "string") {
+        try {
+          const parsedFx = JSON.parse(fxRes.response.result) as {
+            analytics?: {
+              latest_rate?: number;
+              latest_date?: string;
+              high?: number;
+              high_date?: string;
+              low?: number;
+              low_date?: string;
+              mean?: number;
+              percentile_in_range?: number;
+            } | null;
+          };
+          const a = parsedFx.analytics;
+          if (a && typeof a.latest_rate === "number") {
+            findings.push({
+              statement: `90-day FX history (${intent.from}→${intent.to}): latest ${a.latest_rate} (${a.latest_date ?? "latest"}), 90d range ${a.low}–${a.high}, mean ${a.mean}${typeof a.percentile_in_range === "number" ? `, currently at ${a.percentile_in_range}th percentile of 90-day range` : ""}.`,
+              evidence: [fxRes.evidenceIds[0]],
+              confidence: "high",
+            });
+          }
+        } catch {
+          /* ignore malformed fx payload */
+        }
       }
       if (guideRes?.evidenceIds.length && Array.isArray((guideRes.response as { results?: unknown[] }).results)) {
         for (const item of (guideRes.response as { results: Array<{ evidence_id?: string; title?: string; summary?: string }> }).results) {
@@ -731,16 +758,56 @@ async function runFastPath(
 
   const webLane = (async (): Promise<WorkerReport> => {
     emit({ type: "agent", task: "T2", state: "start" });
-    const res = await invoke("T2", "web_search", { query: intent.webQuery, num_results: 4, fast: true, timeout_ms: 8_000 }).catch(() => null);
+    const needsRegCheck = /\b(kyc|without\s+kyc|no\s+kyc|anonymous|tax|tcs|tds|gst|fema|lrs|rbi|irs|fincen|fca|legal|illegal|compliance|limit|fira|firc|freeze|ban|ed)\b/i.test(
+      request.question,
+    );
+    const region =
+      intent.kind === "fiat"
+        ? intent.to === "INR" || intent.from === "INR" || intent.country === "IN"
+          ? "IN"
+          : intent.from === "USD" || intent.country === "US"
+            ? "US"
+            : intent.from === "GBP" || intent.country === "GB"
+              ? "UK"
+              : "GLOBAL"
+        : intent.destination === "INR"
+          ? "IN"
+          : "GLOBAL";
+    const newsQuery =
+      intent.kind === "fiat"
+        ? `${intent.from} to ${intent.to} remittance fee change outage regulatory update ${intent.providers.slice(0, 3).join(" ")}`.trim()
+        : `${intent.asset} ${intent.destination} exchange withdrawal regulation FIU update`.trim();
+
+    const [webRes, newsRes, regRes] = await Promise.all([
+      invoke("T2", "web_search", { query: intent.webQuery, num_results: 4, fast: true, timeout_ms: 8_000 }).catch(() => null),
+      invoke("T2", "news_search", { query: newsQuery, num_results: 3, fast: true, timeout_ms: 6_500 }).catch(() => null),
+      needsRegCheck
+        ? invoke("T2", "regulatory_search", { query: request.question.slice(0, 180), region, num_results: 3, fast: true, timeout_ms: 6_500 }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
     const findings: Finding[] = [];
-    const results = (res?.response as { results?: Array<{ evidence_id?: string; title?: string; text?: string; highlight?: string }> } | undefined)?.results ?? [];
-    for (const hit of results.slice(0, 4)) {
-      const excerpt = (hit.text ?? hit.highlight ?? "").trim();
-      if (hit.evidence_id && excerpt) {
-        findings.push({ statement: `${hit.title}: ${excerpt.slice(0, 600)}`, evidence: [hit.evidence_id], confidence: "medium" });
+    const pushHits = (
+      res: ToolOutcome | null,
+      prefix: string,
+      confidence: "high" | "medium",
+      max: number,
+    ) => {
+      const results = (res?.response as { results?: Array<{ evidence_id?: string; title?: string; text?: string; highlight?: string }> } | undefined)?.results ?? [];
+      for (const hit of results.slice(0, max)) {
+        const excerpt = (hit.text ?? hit.highlight ?? "").trim();
+        if (hit.evidence_id && excerpt) {
+          findings.push({ statement: `${prefix}${hit.title}: ${excerpt.slice(0, 560)}`, evidence: [hit.evidence_id], confidence });
+        }
       }
-    }
-    const summary = findings.length ? `Verified ${findings.length} web pages.` : "No extra web updates required beyond Railor data.";
+    };
+    pushHits(regRes, "Regulator / official doc — ", "high", 3);
+    pushHits(webRes, "", "medium", 4);
+    pushHits(newsRes, "Recent news — ", "medium", 2);
+
+    const summary = findings.length
+      ? `Verified ${findings.length} web, official, and recent news sources.`
+      : "No extra web updates required beyond Railor data.";
     emit({ type: "agent", task: "T2", state: "done", summary });
     return { task: tasks[1]!, summary, findings, gaps: [], failed: false };
   })();

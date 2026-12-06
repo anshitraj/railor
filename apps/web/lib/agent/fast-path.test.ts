@@ -174,4 +174,62 @@ describe("buildPricePreview & buildFastRailorFindings", () => {
     expect(findings.length).toBeGreaterThanOrEqual(3);
     expect(findings[0]!.statement).toContain("93.0425");
   });
+
+  it("distinguishes complete promo quotes from actual missing components and surfaces speed, KYC, limits, and formatted amounts", () => {
+    const payload = {
+      source_currency: "USD",
+      destination_currency: "INR",
+      amount: 1000,
+      reference: { rate: 93.0, mid_market_value: 93000 },
+      prices: [
+        {
+          provider: "ria",
+          provider_name: "Ria Money Transfer",
+          recipient_amount: 93565.61,
+          fee_amount: 0.99,
+          fee_currency: "USD",
+          rate: 93.65833,
+          total_cost_pct: -0.61,
+          cost_complete: true,
+          needs_confirmation: true,
+          is_first_transfer_offer: true,
+          offer_terms: "first-transfer (Bank account → Bank deposit)",
+          delivery: "Minutes (card/cash) to 1–4 business days",
+          funding: "Bank account",
+          limits: "US online transfers start at $1 and are capped by tier (up to $2,999.99 per day).",
+          kyc: {
+            approval_time: "Minutes to 1 business day",
+            documents: ["Government-issued photo ID", "Proof of address if asked"],
+          },
+          missing: [],
+        },
+        {
+          provider: "xflow",
+          provider_name: "Xflow",
+          recipient_amount: 92900,
+          fee_amount: 10,
+          fee_currency: "USD",
+          cost_complete: false,
+          missing: ["live USD→INR withdrawal FX rate"],
+          delivery: "Within 1 business day",
+        },
+      ],
+    };
+
+    const findings = buildFastRailorFindings({ result: JSON.stringify(payload) }, "E1");
+    const riaLine = findings.find((f) => f.statement.includes("Ria Money Transfer"))!.statement;
+    expect(riaLine).toContain("arrives: 93,565.61 INR");
+    expect(riaLine).toContain("speed: Minutes (card/cash) to 1–4 business days");
+    expect(riaLine).toContain("funding: Bank account");
+    expect(riaLine).toContain("limits: US online transfers");
+    expect(riaLine).toContain("KYC: approval Minutes to 1 business day");
+    expect(riaLine).toContain("complete quote");
+    expect(riaLine).toContain("FIRST-TRANSFER PROMO OFFER");
+    expect(riaLine).not.toContain("PARTIAL");
+    expect(riaLine).not.toContain("MISSING COMPONENTS");
+
+    const xflowLine = findings.find((f) => f.statement.includes("Xflow"))!.statement;
+    expect(xflowLine).toContain("MISSING COMPONENTS: live USD→INR withdrawal FX rate");
+    expect(xflowLine).toContain("arrives: 92,900.00 INR");
+  });
 });

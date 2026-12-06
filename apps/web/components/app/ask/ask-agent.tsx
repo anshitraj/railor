@@ -40,6 +40,7 @@ import {
   type SelectableAgentMode,
   type UltronEffort,
 } from "../../../lib/agent/brand";
+import { providerFacts } from "../../../lib/provider-facts";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 import {
@@ -304,12 +305,18 @@ function bucketForTimestamp(timestamp: number): "TODAY" | "YESTERDAY" | "EARLIER
   return "EARLIER";
 }
 
-/** Splits dense single-block summaries into crisp 2-sentence editorial paragraphs without changing any numbers. */
+/**
+ * Splits dense single-block summaries into crisp 2-sentence editorial paragraphs
+ * without ever dropping text or breaking inside decimal numbers like `$3.42` or `93,565.61`.
+ */
 export function splitReadableParagraphs(text: string): string[] {
   const clean = text.trim();
   if (!clean) return [];
   if (clean.includes("\n")) return clean.split(/\n+/).map((p) => p.trim()).filter(Boolean);
-  const sentences = clean.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [clean];
+  const sentences = clean
+    .split(/(?<!\b(?:e\.g|i\.e|vs|Dr|Mr|Mrs|Ms|St|U\.S|U\.K|No)\.)(?<=[.!?]|[.!?]["')\]])\s+(?=[A-Z₹$£€("'])/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (sentences.length <= 2) return [clean];
   const paragraphs: string[] = [];
   for (let i = 0; i < sentences.length; i += 2) {
@@ -318,7 +325,46 @@ export function splitReadableParagraphs(text: string): string[] {
   return paragraphs;
 }
 
+/** Formats bare unformatted amounts like `93565.61 INR` -> `93,565.61 INR` without altering numbers. */
+export function formatReceivesDisplay(raw: string | null | undefined): string {
+  if (!raw) return "—";
+  const trimmed = raw.trim();
+  const bareMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s+([A-Z]{3})$/);
+  if (!bareMatch) return trimmed;
+  const value = Number(bareMatch[1]);
+  if (!Number.isFinite(value)) return trimmed;
+  return `${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${bareMatch[2]}`;
+}
+
+function inferCorridorFromText(text: string): { from: string; to: string } {
+  const match = text.match(
+    /\b(USD|EUR|GBP|CAD|AUD|AED|SGD|INR|PHP|MXN|JPY|CHF|NZD|HKD|NGN|KES)\s*(?:to|->|→|\/|-)\s*(USD|EUR|GBP|CAD|AUD|AED|SGD|INR|PHP|MXN|JPY|CHF|NZD|HKD|NGN|KES)\b/i,
+  );
+  if (match && match[1]!.toUpperCase() !== match[2]!.toUpperCase()) {
+    return { from: match[1]!.toUpperCase(), to: match[2]!.toUpperCase() };
+  }
+  return { from: "USD", to: "INR" };
+}
+
+/** Returns the option's speed, falling back strictly to Railor's first-party `providerFacts` delivery label. */
+export function resolveOptionSpeed(
+  opt: Pick<AnswerOption, "name" | "slug" | "speed">,
+  corridor: { from: string; to: string } = { from: "USD", to: "INR" },
+): string {
+  const explicit = opt.speed?.trim();
+  if (explicit && explicit !== "—" && explicit !== "-" && explicit.toLowerCase() !== "n/a") {
+    return explicit;
+  }
+  const resolved = resolveProviderSlug(opt.name, opt.slug);
+  if (resolved?.slug) {
+    const facts = providerFacts(resolved.slug, corridor);
+    if (facts?.delivery?.label) return facts.delivery.label;
+  }
+  return "—";
+}
+
 function formatAnswerMarkdown(question: string, answer: AgentAnswer): string {
+  const corridor = inferCorridorFromText(`${question} ${answer.headline}`);
   const lines: string[] = [`# ${answer.headline}`, "", `> **Question:** ${question}`, "", answer.summary];
   if (answer.recommendation) {
     lines.push("", `## Best Pick — ${answer.recommendation.name}`, answer.recommendation.text);
@@ -328,7 +374,8 @@ function formatAnswerMarkdown(question: string, answer: AgentAnswer): string {
     for (const opt of answer.options) {
       const parsed = splitOptionFees(opt);
       const fxTax = [parsed.fxLabel, parsed.taxLabel].filter(Boolean).join(" · ") || "—";
-      lines.push(`| ${opt.name} | ${opt.receives ?? "—"} | ${parsed.feeLabel} | ${fxTax} | ${opt.speed ?? "—"} |`);
+      const speed = resolveOptionSpeed(opt, corridor);
+      lines.push(`| ${opt.name} | ${formatReceivesDisplay(opt.receives)} | ${parsed.feeLabel} | ${fxTax} | ${speed} |`);
     }
   }
   if (answer.claims.length) {
@@ -1690,6 +1737,10 @@ export function AnswerView({
 
   const sourceVisuals = useMemo(() => collectSourceVisuals(answer.evidence), [answer.evidence]);
   const summaryParagraphs = useMemo(() => splitReadableParagraphs(answer.summary), [answer.summary]);
+  const inferredCorridor = useMemo(
+    () => inferCorridorFromText(`${turn.question} ${answer.headline}`),
+    [turn.question, answer.headline],
+  );
 
   // Match the recommendation against the top option so Best Pick shows exact payout + fee clearly.
   const recOption = useMemo(() => {
@@ -1770,7 +1821,7 @@ export function AnswerView({
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               {recOption?.receives && (
                 <div className={styles.bestPickNumbers}>
-                  <span className={styles.bestPickPayout}>{recOption.receives}</span>
+                  <span className={styles.bestPickPayout}>{formatReceivesDisplay(recOption.receives)}</span>
                   <span className={styles.bestPickFee}>{splitOptionFees(recOption).feeLabel}</span>
                 </div>
               )}
@@ -1809,6 +1860,8 @@ export function AnswerView({
             {answer.options.map((opt, idx) => {
               const resolved = resolveProviderSlug(opt.name, opt.slug);
               const parsed = splitOptionFees(opt);
+              const speedLabel = resolveOptionSpeed(opt, inferredCorridor);
+              const receivesLabel = formatReceivesDisplay(opt.receives);
 
               return (
                 <div key={`${opt.name}-${idx}`} className={styles.optionCard} data-rank={idx + 1}>
@@ -1835,7 +1888,7 @@ export function AnswerView({
                   <div className={styles.optionMetrics}>
                     <div className={styles.metricCell}>
                       <span className={styles.metricLabel}>Recipient gets</span>
-                      <span className={styles.metricValueStrong}>{opt.receives ?? "—"}</span>
+                      <span className={styles.metricValueStrong}>{receivesLabel}</span>
                     </div>
 
                     <div className={styles.metricCell}>
@@ -1857,7 +1910,7 @@ export function AnswerView({
 
                     <div className={styles.metricCell}>
                       <span className={styles.metricLabel}>Speed</span>
-                      <span className={styles.metricValue}>{opt.speed ?? "—"}</span>
+                      <span className={styles.metricValue}>{speedLabel}</span>
                     </div>
                   </div>
 

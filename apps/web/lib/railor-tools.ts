@@ -14,6 +14,8 @@ import {
 import { CorridorQuery } from "@railor/types";
 import { camelQuery } from "./api-auth";
 import { runPriceCheck } from "./pricing";
+import { priceStatus } from "./price-display";
+import { providerFacts } from "./provider-facts";
 import { camelTop } from "./v1";
 import { indiaExchangeQuotes } from "./india-exchange-quotes";
 import { stablecoinCashOutQuote } from "./stablecoin-cash-out-quotes";
@@ -227,6 +229,12 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           : null,
         prices: result.rows.map((r) => {
           const compliance = complianceFor(r.providerSlug, complianceRoute, liveAlerts);
+          const facts = providerFacts(r.providerSlug, {
+            from: result.input.sourceCurrency,
+            to: result.input.destinationCurrency,
+          });
+          const status = priceStatus(r);
+          const costComplete = r.costComplete !== undefined ? r.costComplete : !r.partial;
           const bps = r.totalCostPct !== null ? Math.round(r.totalCostPct * 100) : null;
           const costAmountDest =
             midMarketValue !== null && r.recipientAmount !== null ? round2(midMarketValue - r.recipientAmount) : null;
@@ -244,7 +252,9 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
             bps,
             cost_amount_destination: costAmountDest,
             shortfall_vs_best: r.shortfall ?? null,
-            cost_complete: !r.partial,
+            cost_complete: costComplete,
+            needs_confirmation: Boolean(r.partial),
+            price_status: status,
             missing: r.missing ?? [],
             side: r.side ?? null,
             funding: r.fundingLabel ?? (r.paymentMethods?.length ? r.paymentMethods.join(", ") : null),
@@ -254,7 +264,10 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
               : null,
             sender_country_restriction: r.senderCountry ?? null,
             tax_included: r.taxNote ?? r.taxIncluded ?? null,
+            tax_detail: facts?.tax?.lines?.[0] ?? null,
             receipt: r.receipt ?? null,
+            paperwork: facts?.paperwork?.lines?.[0] ?? null,
+            limits: facts?.limits?.lines?.[0] ?? null,
             eligibility: r.profileAssessment?.status ?? null,
             eligibility_note: r.profileAssessment?.reasons?.[0] ?? null,
             kyc: r.profileAssessment?.kyc
@@ -262,12 +275,14 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
                   approval_time: r.profileAssessment.kyc.approvalTime?.label ?? null,
                   verified_by: r.profileAssessment.kyc.verifiedBy ?? [],
                   documents_count: r.profileAssessment.kyc.documents.length,
+                  documents: r.profileAssessment.kyc.documents.slice(0, 4),
                 }
               : null,
             compliance: compliance
               ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
               : null,
-            delivery: r.delivery,
+            delivery: r.delivery ?? facts?.delivery?.label ?? null,
+            delivery_detail: facts?.delivery?.detail ?? null,
             notes: r.notes.slice(0, 3),
             observed_at: r.observedAt || null,
             source: r.source,

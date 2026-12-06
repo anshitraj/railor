@@ -691,9 +691,18 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         const query = str(args.query);
         const region = str(args.region).toUpperCase() || "GLOBAL";
         const extraDomains = strings(args.extra_domains);
+        const fast = Boolean(args.fast);
+        const timeoutMs = Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : undefined;
         const label = `Exa official/regulator search (${region}): ${query}`;
         if (!query) return failure(label, "query is required");
-        const found = await exaRegulatorySearch(query, { region, extraDomains, numResults: 5, signal: ctx.signal });
+        const found = await exaRegulatorySearch(query, {
+          region,
+          extraDomains,
+          numResults: Number(args.num_results) || (fast ? 3 : 5),
+          fast,
+          timeoutMs,
+          signal: ctx.signal,
+        });
         if (!found.ok) return failure(label, found.reason);
         const results = await recordHits(found.value, "web", ctx);
         return { response: { results }, label, evidenceIds: results.map((r) => r.evidence_id) };
@@ -701,15 +710,19 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
 
       case "news_search": {
         const query = str(args.query);
+        const fast = Boolean(args.fast);
+        const timeoutMs = Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : undefined;
         const label = `Exa news search: ${query}`;
         if (!query) return failure(label, "query is required");
         const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
         const found = await exaSearch(query, {
+          type: fast ? "fast" : "auto",
           category: "news",
           startPublishedDate: since,
-          numResults: 5,
-          livecrawl: "preferred",
+          numResults: Number(args.num_results) || (fast ? 3 : 5),
+          livecrawl: fast ? "never" : "preferred",
           highlightQuery: `${query} fee change launch regulatory enforcement alert`,
+          timeoutMs,
           signal: ctx.signal,
         });
         if (!found.ok) return failure(label, found.reason);

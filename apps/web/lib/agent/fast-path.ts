@@ -327,15 +327,29 @@ interface RawPriceRow {
   cost_amount_destination?: number | null;
   shortfall_vs_best?: number | null;
   cost_complete?: boolean;
+  needs_confirmation?: boolean;
+  price_status?: { kind?: string; label?: string; reason?: string } | null;
+  missing?: string[];
+  funding?: string | null;
   is_first_transfer_offer?: boolean;
   offer_terms?: string | null;
   sender_country_restriction?: string | null;
   tax_included?: string | boolean | null;
+  tax_detail?: string | null;
   receipt?: string | null;
+  paperwork?: string | null;
+  limits?: string | null;
   eligibility?: string | null;
   eligibility_note?: string | null;
+  kyc?: {
+    approval_time?: string | null;
+    verified_by?: string[];
+    documents_count?: number;
+    documents?: string[];
+  } | null;
   compliance?: { status?: string; label?: string; title?: string } | null;
   delivery?: string | null;
+  delivery_detail?: string | null;
   notes?: string[];
   basis?: string;
 }
@@ -448,8 +462,16 @@ export function buildPricePreview(
     const taxNote = taxBits.length ? taxBits.join(" · ") : null;
 
     const noteBits: string[] = [];
-    if (row.is_first_transfer_offer) noteBits.push("First-transfer promo offer");
-    if (row.notes?.[0]) noteBits.push(row.notes[0]);
+    if (row.is_first_transfer_offer) {
+      noteBits.push(row.offer_terms ? `First-transfer promo (${row.offer_terms})` : "First-transfer promo offer");
+    } else if (row.funding) {
+      noteBits.push(`Funding: ${row.funding}`);
+    }
+    if (row.missing?.length) {
+      noteBits.push(`Missing: ${row.missing.join(", ")}`);
+    } else if (row.notes?.[0]) {
+      noteBits.push(row.notes[0]);
+    }
     const note = noteBits.length ? noteBits.join(" · ") : null;
 
     return {
@@ -494,19 +516,40 @@ export function buildFastRailorFindings(
 
   for (const row of payload.prices.slice(0, 12)) {
     if (!row.provider_name) continue;
+    const missingList = Array.isArray(row.missing) ? row.missing.filter(Boolean) : [];
+    const completenessLabel = missingList.length
+      ? `MISSING COMPONENTS: ${missingList.join("; ")}`
+      : row.cost_complete === false
+        ? `PARTIAL (${row.price_status?.reason ?? "final fee or FX rate must be confirmed at provider"})`
+        : row.needs_confirmation && row.price_status?.reason && !row.is_first_transfer_offer
+          ? `complete quote (${row.price_status.reason})`
+          : "complete quote";
+
+    const kycBits: string[] = [];
+    if (row.kyc?.approval_time) kycBits.push(`approval ${row.kyc.approval_time}`);
+    if (row.kyc?.documents?.length) {
+      kycBits.push(`docs: ${row.kyc.documents.slice(0, 2).join("; ").slice(0, 120)}`);
+    }
+
     const parts = [
       `${row.provider_name} (slug: ${row.provider})`,
-      typeof row.recipient_amount === "number" ? `arrives: ${row.recipient_amount} ${payload.destination_currency}` : null,
-      typeof row.fee_amount === "number" ? `fee: ${row.fee_amount} ${row.fee_currency || payload.source_currency}` : null,
+      typeof row.recipient_amount === "number" ? `arrives: ${formatNumber(row.recipient_amount, 2)} ${payload.destination_currency}` : null,
+      typeof row.fee_amount === "number" ? `fee: ${formatNumber(row.fee_amount, 2)} ${row.fee_currency || payload.source_currency}` : null,
       typeof row.total_cost_pct === "number" ? `total cost: ${row.total_cost_pct}%${typeof row.bps === "number" ? ` (${row.bps} bps)` : ""}` : null,
-      typeof row.shortfall_vs_best === "number" && row.shortfall_vs_best > 0 ? `shortfall vs best: ${row.shortfall_vs_best} ${payload.destination_currency}` : null,
+      typeof row.shortfall_vs_best === "number" && row.shortfall_vs_best > 0
+        ? `shortfall vs best: ${formatNumber(row.shortfall_vs_best, 2)} ${payload.destination_currency}`
+        : null,
       typeof row.rate === "number" ? `rate: ${row.rate}` : null,
       row.delivery ? `speed: ${row.delivery}` : null,
+      row.funding ? `funding: ${row.funding}` : null,
       row.tax_included ? `tax: ${String(row.tax_included)}` : null,
       row.receipt ? `receipt: ${row.receipt}` : null,
-      row.cost_complete === false ? "PARTIAL schedule (missing components)" : "complete quote",
+      completenessLabel,
       row.is_first_transfer_offer ? `FIRST-TRANSFER PROMO OFFER${row.offer_terms ? ` (${row.offer_terms})` : ""}` : null,
       row.sender_country_restriction ? `SENDER COUNTRY RESTRICTION: ${row.sender_country_restriction}` : null,
+      row.limits ? `limits: ${row.limits.slice(0, 110)}` : null,
+      kycBits.length ? `KYC: ${kycBits.join(" · ")}` : null,
+      row.paperwork && !row.receipt ? `paperwork: ${row.paperwork.slice(0, 100)}` : null,
       row.eligibility_note ? `eligibility: ${row.eligibility_note}` : null,
       row.compliance?.status === "alert" ? `ACTIVE ALERT: ${row.compliance.title}` : null,
     ].filter(Boolean);

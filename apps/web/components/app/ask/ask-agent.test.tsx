@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AGENT_NAME, isUltronMode, normalizeAgentMode } from "../../../lib/agent/brand";
-import { AnswerView, AskAgent, ModelSelector, TurnView, splitReadableParagraphs, type Turn } from "./ask-agent";
+import {
+  AnswerView,
+  AskAgent,
+  ModelSelector,
+  TurnView,
+  formatReceivesDisplay,
+  resolveOptionSpeed,
+  splitReadableParagraphs,
+  type Turn,
+} from "./ask-agent";
 import { MetabolicLogo, MetabolicOrbPlayer, MetabolicParallelWavePlayer, ModelTierMark } from "./metabolic-visuals";
 import {
   SourceLogoStack,
@@ -407,5 +416,26 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("1 source read");
     expect(text).not.toContain("Live verified rates");
     expect(text).not.toContain("927,000 INR");
+  });
+
+  it("never drops text around decimal prices in splitReadableParagraphs, formats bare payouts, and resolves verified speed fallbacks", () => {
+    const summary =
+      "Regulated USD-to-INR providers require KYC verification, so an anonymous $1,000 transfer is not supported on compliant rails. Skydo charges a flat fee ($22.42 USD fee) while Ria leads on first-transfer promos (93,565.61 INR). Standard returning users typically pay 0.35% to 0.85% total cost. Always check delivery speed and limits before funding.";
+    const paragraphs = splitReadableParagraphs(summary);
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0]).toContain("($22.42 USD fee)");
+    expect(paragraphs[0]).toContain("(93,565.61 INR)");
+    expect(paragraphs.join(" ")).toBe(summary);
+
+    expect(formatReceivesDisplay("93565.61 INR")).toBe("93,565.61 INR");
+    expect(formatReceivesDisplay("93390 INR")).toBe("93,390.00 INR");
+    expect(formatReceivesDisplay("92988.2 INR")).toBe("92,988.20 INR");
+    expect(formatReceivesDisplay("157,618.65 INR")).toBe("157,618.65 INR");
+
+    expect(resolveOptionSpeed({ name: "Ria Money Transfer", slug: "ria", speed: null })).toMatch(/business days|minutes/i);
+    expect(resolveOptionSpeed({ name: "Remitly", slug: "remitly", speed: "—" })).toMatch(/business days|minutes/i);
+    expect(resolveOptionSpeed({ name: "Xe", slug: "xe", speed: null })).toMatch(/business days|minutes/i);
+    expect(resolveOptionSpeed({ name: "Currencies Direct", slug: "currencies-direct", speed: null })).toMatch(/working days|seconds/i);
+    expect(resolveOptionSpeed({ name: "Wise", slug: "wise", speed: "4 hours" })).toBe("4 hours");
   });
 });

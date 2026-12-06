@@ -226,17 +226,19 @@ export async function exaSearch(query: string, options: ExaSearchOptions = {}): 
 /** Exa search scoped strictly to official regulators, tax agencies, and primary financial institutions. */
 export async function exaRegulatorySearch(
   query: string,
-  options: { region?: string; extraDomains?: string[]; numResults?: number; signal?: AbortSignal } = {},
+  options: { region?: string; extraDomains?: string[]; numResults?: number; fast?: boolean; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<WebResult<SearchHit[]>> {
   const region = (options.region || "GLOBAL").toUpperCase();
   const base = REGULATORY_DOMAINS[region] ?? REGULATORY_DOMAINS.GLOBAL!;
   const includeDomains = [...new Set([...base, ...(options.extraDomains ?? [])])];
   return exaSearch(query, {
+    type: options.fast ? "fast" : "auto",
     includeDomains,
-    numResults: options.numResults ?? 6,
+    numResults: options.numResults ?? (options.fast ? 3 : 6),
     highlightQuery: `${query} exact rate threshold limit percentage fee rule effective date`,
-    livecrawl: "preferred",
-    maxTextChars: 4_000,
+    livecrawl: options.fast ? "never" : "preferred",
+    maxTextChars: options.fast ? 2_400 : 4_000,
+    timeoutMs: options.timeoutMs,
     signal: options.signal,
   });
 }
