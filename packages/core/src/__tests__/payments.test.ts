@@ -321,11 +321,14 @@ describe("payment lifecycle (test mode)", () => {
 });
 
 describe("live mode gates", () => {
-  it("refuses live payments until the deployment, the workspace and a production connection all allow it", async () => {
+  it("enables live access by default with safe limits, respects explicit disable, and supports bulk enable", async () => {
     await expect(payments.createPayment(org, actor(), { mode: "live", intent, beneficiaryId })).rejects.toMatchObject({ code: "live_payments_disabled" });
     process.env.RAILOR_LIVE_PAYMENTS = "enabled";
+    // Default org has live access enabled with default 10,000 per-payment limit.
+    await expect(payments.createPayment(org, actor(), { mode: "live", intent: { ...intent, amount: 15_000 }, beneficiaryId })).rejects.toMatchObject({ code: "amount_above_limit" });
+    await payments.setOrgLiveAccess(org, owner, { liveEnabled: false });
     await expect(payments.createPayment(org, actor(), { mode: "live", intent, beneficiaryId })).rejects.toMatchObject({ code: "live_access_required" });
-    await payments.setOrgLiveAccess(org, owner, { liveEnabled: true, maxPaymentAmount: 5000, dailyPaymentAmount: 10_000 });
+    await payments.enableAllOrgsLiveAccess(owner, { maxPaymentAmount: 5000, dailyPaymentAmount: 10_000, note: "Bulk enabled for all workspaces" });
     await expect(payments.createPayment(org, actor(), { mode: "live", intent: { ...intent, amount: 6000 }, beneficiaryId })).rejects.toMatchObject({ code: "amount_above_limit" });
     const { payment } = await payments.createPayment(org, actor(), { mode: "live", intent, beneficiaryId });
     // No production connection exists, and the sandbox rail can never carry live money.

@@ -98,18 +98,22 @@ export async function setPlatformSetting(key: "payments.paused" | "payments.live
     .onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedBy: adminUserId, updatedAt: new Date() } });
 }
 
+export const DEFAULT_LIVE_ENABLED = true;
+export const DEFAULT_LIVE_MAX_PAYMENT_AMOUNT = "10000";
+export const DEFAULT_LIVE_DAILY_PAYMENT_AMOUNT = "100000";
+
 export async function getOrgPaymentSettings(organizationId: string) {
   const db = await getDb();
   const [row] = await db.select().from(orgPaymentSettings).where(eq(orgPaymentSettings.organizationId, organizationId)).limit(1);
   return (
     row ?? {
       organizationId,
-      liveEnabled: false,
+      liveEnabled: DEFAULT_LIVE_ENABLED,
       liveEnabledBy: null,
       liveEnabledAt: null,
       liveNote: null,
-      maxPaymentAmount: null,
-      dailyPaymentAmount: null,
+      maxPaymentAmount: DEFAULT_LIVE_MAX_PAYMENT_AMOUNT,
+      dailyPaymentAmount: DEFAULT_LIVE_DAILY_PAYMENT_AMOUNT,
       routingPreset: "balanced",
       preferredProviders: [] as string[],
       blockedProviders: [] as string[],
@@ -157,6 +161,46 @@ export async function setOrgLiveAccess(
     .insert(orgPaymentSettings)
     .values({ organizationId, ...values })
     .onConflictDoUpdate({ target: orgPaymentSettings.organizationId, set: { ...values, updatedAt: new Date() } });
+}
+
+/** Railor-admin only: enable live payments with uniform limits across every organization. */
+export async function enableAllOrgsLiveAccess(
+  adminUserId: string,
+  input: { maxPaymentAmount?: number | null; dailyPaymentAmount?: number | null; note?: string },
+): Promise<{ updatedCount: number }> {
+  const db = await getDb();
+  const orgs = await db.select({ id: organizations.id }).from(organizations);
+  if (orgs.length === 0) return { updatedCount: 0 };
+
+  const now = new Date();
+  const values = {
+    liveEnabled: true,
+    liveEnabledBy: adminUserId,
+    liveEnabledAt: now,
+    liveNote: input.note?.trim().slice(0, 500) || "Enabled for all workspaces",
+    maxPaymentAmount:
+      input.maxPaymentAmount === undefined
+        ? DEFAULT_LIVE_MAX_PAYMENT_AMOUNT
+        : input.maxPaymentAmount === null
+          ? null
+          : String(input.maxPaymentAmount),
+    dailyPaymentAmount:
+      input.dailyPaymentAmount === undefined
+        ? DEFAULT_LIVE_DAILY_PAYMENT_AMOUNT
+        : input.dailyPaymentAmount === null
+          ? null
+          : String(input.dailyPaymentAmount),
+    updatedAt: now,
+  };
+
+  for (const org of orgs) {
+    await db
+      .insert(orgPaymentSettings)
+      .values({ organizationId: org.id, ...values })
+      .onConflictDoUpdate({ target: orgPaymentSettings.organizationId, set: values });
+  }
+
+  return { updatedCount: orgs.length };
 }
 
 /* ----------------------------------------------------------------------------
