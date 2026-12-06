@@ -1,5 +1,6 @@
 import type { PriceRow } from "@railor/core";
 import { formatCurrencyMoney } from "./format-provider-facts";
+import { hasMissingFee, isPartialPublishedReference } from "./price-sort";
 
 export type PresetRegion = "all" | "from-india" | "to-india" | "us-europe" | "global";
 
@@ -504,22 +505,29 @@ export function computeRateMarkupPct(providerRate: number | null, midRate: numbe
   return Math.round((1 - providerRate / midRate) * 10_000) / 100;
 }
 
-/** Selects up to `limit` distinct priced providers, ranking complete quotes ahead of partial references. */
+/** Selects up to `limit` distinct priced providers, strictly ranking complete and live quotes ahead of partial published schedules. */
 export function pickTopComparisonRows(rows: readonly PriceRow[], limit = 2): PriceRow[] {
+  const rankTier = (row: PriceRow): number => {
+    if (isPartialPublishedReference(row)) return 3;
+    if (hasMissingFee(row)) return 2;
+    if (!row.partial && row.costComplete !== false) return 0;
+    return 1;
+  };
+
   const ranked = [...rows]
-    .filter((row) => row.recipientAmount !== null && Number.isFinite(row.recipientAmount))
+    .filter((row) => row.recipientAmount !== null && Number.isFinite(row.recipientAmount) && row.profileAssessment?.status !== "not_supported")
     .sort((a, b) => {
-      const aComplete = !a.partial && a.costComplete !== false ? 0 : 1;
-      const bComplete = !b.partial && b.costComplete !== false ? 0 : 1;
-      if (aComplete !== bComplete) return aComplete - bComplete;
+      const tierDiff = rankTier(a) - rankTier(b);
+      if (tierDiff !== 0) return tierDiff;
       return (b.recipientAmount ?? 0) - (a.recipientAmount ?? 0);
     });
 
   const picked: PriceRow[] = [];
   const seen = new Set<string>();
   for (const row of ranked) {
-    if (seen.has(row.providerSlug)) continue;
-    seen.add(row.providerSlug);
+    const key = row.providerSlug.replace(/^market:/, "");
+    if (seen.has(key)) continue;
+    seen.add(key);
     picked.push(row);
     if (picked.length >= limit) break;
   }
@@ -544,6 +552,20 @@ export function paymentMethodLabel(row: Pick<PriceRow, "fundingLabel" | "payment
   const first = row.paymentMethods?.[0];
   if (!first) return "Bank transfer";
   return PAYMENT_LABELS[first] ?? first.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
+export function presetPricesQuery(preset: PresetComparison): URLSearchParams {
+  return new URLSearchParams({
+    from: preset.from,
+    to: preset.to,
+    amount: String(preset.amount),
+    market: "1",
+    profile: "personal",
+    country: preset.fromCountry,
+    destinationCountry: preset.toCountry,
+    direction: "send",
+    purpose: "personal",
+  });
 }
 
 export function formatFeeAmountCell(row: Pick<PriceRow, "feeAmount" | "feeCurrency" | "feeBreakdown">, fromCurrency: string): string {

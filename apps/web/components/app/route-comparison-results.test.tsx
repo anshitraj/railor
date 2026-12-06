@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
+vi.mock("server-only", () => ({}));
 vi.mock("../../app/app/compare/actions", () => ({
   refreshRouteComparison: vi.fn(),
   shareRouteComparison: vi.fn(),
 }));
 
+import { PRESET_COMPARISONS, pickTopComparisonRows, presetPricesQuery } from "../../lib/compare-presets";
+import { parsePriceQuery } from "../../lib/pricing";
 import type { RouteComparison } from "../../lib/route-comparison-model";
 import { PresetCorridorComparisons } from "./preset-corridor-comparisons";
 import { RouteComparisonResults } from "./route-comparison-results";
@@ -110,5 +113,72 @@ describe("PresetCorridorComparisons", () => {
     expect(markup).toContain("Instarem");
     expect(markup).toContain("AUD");
     expect(markup).toContain("JPY");
+  });
+
+  it("builds valid /api/prices queries accepted by parsePriceQuery for every preset corridor", () => {
+    for (const preset of PRESET_COMPARISONS) {
+      const parsed = parsePriceQuery(presetPricesQuery(preset));
+      expect(parsed, preset.id).not.toBeNull();
+      expect(parsed).toMatchObject({
+        sourceCurrency: preset.from,
+        destinationCurrency: preset.to,
+        destinationCountry: preset.toCountry,
+        amount: preset.amount,
+        includeMarket: true,
+        context: {
+          profile: "personal",
+          country: preset.fromCountry,
+          direction: "send",
+          purpose: "personal",
+        },
+      });
+    }
+  });
+
+  it("never lets partial published reference schedules outrank live quotes in top preset comparison rows", () => {
+    const baseSource = { label: "Source", url: "https://example.com", verifiedAt: null };
+    const top = pickTopComparisonRows([
+      {
+        providerSlug: "hiwipay",
+        providerName: "HiWiPay",
+        basis: "published",
+        partial: true,
+        costComplete: false,
+        recipientAmount: 414.02,
+        feeAmount: 0,
+        feeCurrency: "INR",
+        rate: 0.00828031,
+        delivery: null,
+        source: baseSource,
+      } as never,
+      {
+        providerSlug: "wise",
+        providerName: "Wise",
+        basis: "live_public",
+        partial: true,
+        costComplete: false,
+        recipientAmount: 406.11,
+        feeAmount: 954.7,
+        feeCurrency: "INR",
+        rate: 0.00828031,
+        delivery: "1 day",
+        source: baseSource,
+      } as never,
+      {
+        providerSlug: "western-union",
+        providerName: "Western Union",
+        basis: "live_public",
+        partial: true,
+        costComplete: false,
+        recipientAmount: 406.92,
+        feeAmount: 0,
+        feeCurrency: "INR",
+        rate: 0.0081384,
+        delivery: "Minutes",
+        source: baseSource,
+      } as never,
+    ], 2);
+
+    expect(top.map((r) => r.providerSlug)).toEqual(["western-union", "wise"]);
   });
 });

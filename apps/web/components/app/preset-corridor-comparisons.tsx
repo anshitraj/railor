@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown, Scale, Search } from "lucide-react";
+import { ArrowUpRight, ChevronDown, RotateCcw, Scale, Search } from "lucide-react";
 import type { PriceCheckResult } from "@railor/core";
 import { Flag } from "@railor/ui";
 import {
@@ -11,6 +11,7 @@ import {
   formatFeeAmountCell,
   paymentMethodLabel,
   pickTopComparisonRows,
+  presetPricesQuery,
   type PresetComparison,
   type PresetRegion,
 } from "../../lib/compare-presets";
@@ -69,7 +70,10 @@ export function PresetCorridorComparisons({
   const [region, setRegion] = useState<PresetRegion>("all");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(PRESET_COMPARISONS[0]?.id ?? null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [cache, setCache] = useState<Record<string, CacheEntry>>({});
+  const cacheRef = useRef<Record<string, CacheEntry>>({});
+  cacheRef.current = cache;
 
   const visible = useMemo(() => {
     const clean = query.trim().toUpperCase();
@@ -90,24 +94,12 @@ export function PresetCorridorComparisons({
     if (!expandedId) return;
     const preset = PRESET_COMPARISONS.find((item) => item.id === expandedId);
     if (!preset) return;
-    const existing = cache[expandedId];
-    if (existing?.status === "ready" || existing?.status === "loading") return;
+    if (cacheRef.current[expandedId]?.status === "ready") return;
 
     const controller = new AbortController();
-    setCache((prev) => ({ ...prev, [expandedId]: { status: "loading" } }));
+    setCache((prev) => (prev[expandedId]?.status === "ready" ? prev : { ...prev, [expandedId]: { status: "loading" } }));
 
-    const params = new URLSearchParams({
-      from: preset.from,
-      to: preset.to,
-      amount: String(preset.amount),
-      market: "1",
-      profile: "personal",
-      country: preset.fromCountry,
-      destinationCountry: preset.toCountry,
-      direction: "send",
-    });
-
-    fetch(`/api/prices?${params.toString()}`, { signal: controller.signal, cache: "no-store" })
+    fetch(`/api/prices?${presetPricesQuery(preset).toString()}`, { signal: controller.signal, cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return (await res.json()) as PriceCheckResult;
@@ -124,7 +116,7 @@ export function PresetCorridorComparisons({
       });
 
     return () => controller.abort();
-  }, [expandedId, cache]);
+  }, [expandedId, retryNonce]);
 
   function togglePreset(preset: PresetComparison) {
     setExpandedId((current) => (current === preset.id ? null : preset.id));
@@ -235,12 +227,21 @@ export function PresetCorridorComparisons({
                   ) : entry.status === "error" || !liveTop.length ? (
                     <div className={styles.presetError}>
                       <span>Live provider quotes for {preset.from} → {preset.to} are temporarily unavailable here.</span>
-                      <Link
-                        className={styles.presetBodyLink}
-                        href={`/app/prices?from=${preset.from}&to=${preset.to}&amount=${preset.amount}`}
-                      >
-                        Open live calculator <ArrowUpRight size={13} aria-hidden />
-                      </Link>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className={styles.presetInspectBtn}
+                          onClick={() => setRetryNonce((n) => n + 1)}
+                        >
+                          <RotateCcw size={12} aria-hidden /> Try again
+                        </button>
+                        <Link
+                          className={styles.presetBodyLink}
+                          href={`/app/prices?from=${preset.from}&to=${preset.to}&amount=${preset.amount}`}
+                        >
+                          Open live calculator <ArrowUpRight size={13} aria-hidden />
+                        </Link>
+                      </div>
                     </div>
                   ) : (
                     <>
