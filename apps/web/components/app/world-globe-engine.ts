@@ -50,12 +50,12 @@ export interface EngineOptions {
 /* ───────────────────────────────── palette ───────────────────────────────── */
 
 const COLOR = {
-  hub: 0x9fe3ff,
-  origin: 0xff8a50,
-  destination: 0x34d399,
-  hover: 0x9bdcff,
-  priced: [0xff8a50, 0xffd9b8] as const,
-  mapped: [0x3d8fb5, 0x8fe0ff] as const,
+  hub: 0x9ba4b2,
+  origin: 0xe86b35,
+  destination: 0x22a673,
+  hover: 0xe5e7eb,
+  priced: [0xd95f2b, 0xf2a57c] as const,
+  mapped: [0x5b6778, 0x9aa6b8] as const,
 };
 
 const BASE_W = 4096;
@@ -104,28 +104,28 @@ const GLOBE_FRAG = /* glsl */ `
     float covered = valid * texture2D(uCoverage, vec2((id + 0.5) / 256.0, 0.5)).r;
 
     vec3 col = base;
-    col = mix(col, vec3(0.13, 0.42, 0.55), covered * 0.34);
+    col = mix(col, vec3(0.22, 0.25, 0.30), covered * 0.42);
     float o = max(isId(id, uOrigin, valid), isId(id, uFocus, valid));
     float d = isId(id, uDest, valid);
     float h = isId(id, uHover, valid);
-    col = mix(col, vec3(1.0, 0.46, 0.2), o * 0.46);
-    col = mix(col, vec3(0.2, 0.86, 0.6), d * 0.46);
-    col = mix(col, vec3(0.55, 0.84, 1.0), h * 0.34);
+    col = mix(col, vec3(0.86, 0.39, 0.19), o * 0.52);
+    col = mix(col, vec3(0.15, 0.63, 0.45), d * 0.48);
+    col = mix(col, vec3(0.76, 0.79, 0.84), h * 0.24);
 
     vec3 n = normalize(vNormalV);
     vec3 v = normalize(vViewDir);
     float ndv = clamp(dot(n, v), 0.0, 1.0);
-    vec3 L = normalize(vec3(-0.5, 0.55, 0.68));
+    vec3 L = normalize(vec3(-0.48, 0.52, 0.72));
     float diff = clamp(dot(n, L), 0.0, 1.0);
-    float light = 0.44 + 0.82 * diff;
+    float light = 0.52 + 0.62 * diff;
 
-    float fres = pow(1.0 - ndv, 2.7);
-    vec3 rim = vec3(0.2, 0.52, 0.98) * fres * 0.95;
+    float fres = pow(1.0 - ndv, 4.0);
+    vec3 rim = vec3(0.56, 0.60, 0.66) * fres * 0.28;
 
     vec3 H = normalize(L + v);
-    float spec = pow(clamp(dot(n, H), 0.0, 1.0), 70.0) * (1.0 - valid) * 0.42;
+    float spec = pow(clamp(dot(n, H), 0.0, 1.0), 64.0) * (1.0 - valid) * 0.12;
 
-    gl_FragColor = vec4(col * light + rim + vec3(0.55, 0.78, 1.0) * spec, 1.0);
+    gl_FragColor = vec4(col * light + rim + vec3(0.82, 0.84, 0.88) * spec, 1.0);
   }
 `;
 
@@ -142,8 +142,8 @@ const ATMOSPHERE_FRAG = /* glsl */ `
   uniform float uPower;
   uniform float uStrength;
   void main() {
-    float i = pow(clamp(0.74 - dot(vN, vec3(0.0, 0.0, 1.0)), 0.0, 1.0), uPower);
-    gl_FragColor = vec4(uColor, 1.0) * clamp(i * uStrength, 0.0, 1.0);
+    float i = pow(clamp(0.66 - dot(vN, vec3(0.0, 0.0, 1.0)), 0.0, 1.0), uPower);
+    gl_FragColor = vec4(uColor, clamp(i * uStrength, 0.0, 0.35));
   }
 `;
 
@@ -158,8 +158,8 @@ const HUB_VERT = /* glsl */ `
   void main() {
     vColor = aColor;
     vPulse = aPulse;
-    float p = aPulse * (0.5 + 0.5 * sin(uTime * 3.2));
-    gl_PointSize = aSize * uPx * (1.0 + 0.85 * p);
+    float p = aPulse * (0.5 + 0.5 * sin(uTime * 2.4));
+    gl_PointSize = aSize * uPx * (1.0 + 0.25 * p);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -169,11 +169,10 @@ const HUB_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
-    float core = 1.0 - smoothstep(0.2, 0.3, d);
-    float ring = (1.0 - smoothstep(0.0, 0.09, abs(d - 0.76))) * vPulse;
-    float glow = exp(-d * d * 4.2) * 0.6;
-    float a = clamp(core + ring * 0.95 + glow, 0.0, 1.0);
-    vec3 c = mix(vColor, vec3(1.0), core * 0.4);
+    float core = 1.0 - smoothstep(0.26, 0.38, d);
+    float ring = (1.0 - smoothstep(0.0, 0.11, abs(d - 0.78))) * vPulse * 0.65;
+    float a = clamp(core + ring, 0.0, 1.0);
+    vec3 c = mix(vColor, vec3(0.98), core * 0.22);
     gl_FragColor = vec4(c, a);
   }
 `;
@@ -194,8 +193,8 @@ const FLOW_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
-    float a = exp(-d * d * 3.4);
-    gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.55 * a), a);
+    float a = 1.0 - smoothstep(0.25, 0.95, d);
+    gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.35 * a), a * 0.92);
   }
 `;
 
@@ -425,49 +424,44 @@ export class GlobeEngine {
   /* ─────────────────────────── scene construction ─────────────────────────── */
 
   private buildBackdrop() {
-    // Distant stars: a quiet sparkle that parallaxes as the camera orbits.
-    const count = 1100;
+    // Subtle studio dust field for quiet depth without sci-fi clutter.
+    const count = 240;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     for (let index = 0; index < count; index += 1) {
       const u = Math.random() * 2 - 1;
       const theta = Math.random() * Math.PI * 2;
       const r = Math.sqrt(1 - u * u);
-      const radius = 40 + Math.random() * 20;
+      const radius = 42 + Math.random() * 18;
       positions.set([r * Math.cos(theta) * radius, u * radius, r * Math.sin(theta) * radius], index * 3);
-      const warm = Math.random() < 0.18;
-      const tint = 0.45 + Math.random() * 0.55;
-      colors.set(warm ? [tint, tint * 0.82, tint * 0.62] : [tint * 0.7, tint * 0.84, tint], index * 3);
+      const tint = 0.45 + Math.random() * 0.35;
+      colors.set([tint, tint, tint * 0.98], index * 3);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    const material = new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false });
+    const material = new THREE.PointsMaterial({ size: 1.25, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.25, depthWrite: false });
     const stars = new THREE.Points(geometry, material);
     stars.frustumCulled = false;
     this.scene.add(stars);
     this.disposables.push(geometry, material);
 
-    // Atmosphere: a soft additive shell hugging the limb, plus a wide faint halo.
-    const shell = (scale: number, color: number, power: number, strength: number) => {
-      const shellGeometry = new THREE.SphereGeometry(1, 96, 64);
-      const shellMaterial = new THREE.ShaderMaterial({
-        vertexShader: ATMOSPHERE_VERT,
-        fragmentShader: ATMOSPHERE_FRAG,
-        uniforms: { uColor: { value: new THREE.Color(color) }, uPower: { value: power }, uStrength: { value: strength } },
-        side: THREE.BackSide,
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(shellGeometry, shellMaterial);
-      mesh.scale.setScalar(scale);
-      mesh.renderOrder = -1;
-      this.scene.add(mesh);
-      this.disposables.push(shellGeometry, shellMaterial);
-    };
-    shell(1.13, 0x2f7bff, 3.4, 1.55);
-    shell(1.32, 0x1c4fb3, 5.4, 0.9);
+    // Subtle matte horizon silhouette — gives spherical depth without any neon halo.
+    const shellGeometry = new THREE.SphereGeometry(1, 96, 64);
+    const shellMaterial = new THREE.ShaderMaterial({
+      vertexShader: ATMOSPHERE_VERT,
+      fragmentShader: ATMOSPHERE_FRAG,
+      uniforms: { uColor: { value: new THREE.Color(0x647082) }, uPower: { value: 4.8 }, uStrength: { value: 0.45 } },
+      side: THREE.BackSide,
+      blending: THREE.NormalBlending,
+      transparent: true,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(shellGeometry, shellMaterial);
+    mesh.scale.setScalar(1.032);
+    mesh.renderOrder = -1;
+    this.scene.add(mesh);
+    this.disposables.push(shellGeometry, shellMaterial);
   }
 
   private async loadWorld(url: string) {
@@ -552,31 +546,31 @@ export class GlobeEngine {
     if (!ctx) throw new Error("2D canvas unavailable");
 
     const ocean = ctx.createLinearGradient(0, 0, 0, BASE_H);
-    ocean.addColorStop(0, "#050b16");
-    ocean.addColorStop(0.28, "#071423");
-    ocean.addColorStop(0.5, "#08192c");
-    ocean.addColorStop(0.72, "#071423");
-    ocean.addColorStop(1, "#050b16");
+    ocean.addColorStop(0, "#0b0d11");
+    ocean.addColorStop(0.28, "#0f1218");
+    ocean.addColorStop(0.5, "#12161d");
+    ocean.addColorStop(0.72, "#0f1218");
+    ocean.addColorStop(1, "#0b0d11");
     ctx.fillStyle = ocean;
     ctx.fillRect(0, 0, BASE_W, BASE_H);
 
-    ctx.lineWidth = 1.1;
-    ctx.strokeStyle = "rgba(112, 168, 226, 0.085)";
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
     ctx.stroke(graticule);
 
     const land = ctx.createLinearGradient(0, 0, 0, BASE_H);
-    land.addColorStop(0, "#0e1a2a");
-    land.addColorStop(0.5, "#16283b");
-    land.addColorStop(1, "#0e1a2a");
+    land.addColorStop(0, "#1a1e26");
+    land.addColorStop(0.5, "#222731");
+    land.addColorStop(1, "#1a1e26");
 
     const dots = document.createElement("canvas");
     dots.width = 8;
     dots.height = 8;
     const dotContext = dots.getContext("2d");
     if (dotContext) {
-      dotContext.fillStyle = "rgba(150, 205, 245, 0.34)";
+      dotContext.fillStyle = "rgba(255, 255, 255, 0.11)";
       dotContext.beginPath();
-      dotContext.arc(4, 4, 0.95, 0, Math.PI * 2);
+      dotContext.arc(4, 4, 0.72, 0, Math.PI * 2);
       dotContext.fill();
     }
     const pattern = ctx.createPattern(dots, "repeat");
@@ -590,8 +584,8 @@ export class GlobeEngine {
       }
     }
     ctx.lineJoin = "round";
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = "rgba(124, 196, 238, 0.34)";
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.17)";
     for (const country of this.countries) ctx.stroke(country.path);
     return canvas;
   }
@@ -685,7 +679,7 @@ export class GlobeEngine {
       const point = this.centroids[code]!;
       positions.set(latLngToVector(point, 1.006), index * 3);
       const primary = code === origin || code === destination || code === focus;
-      sizes[index] = primary ? 17 : 8;
+      sizes[index] = primary ? 13 : 5.5;
       pulses[index] = primary ? 1 : 0;
       tint.setHex(code === destination ? COLOR.destination : code === origin || code === focus ? COLOR.origin : COLOR.hub);
       colors.set([tint.r, tint.g, tint.b], index * 3);
@@ -701,7 +695,7 @@ export class GlobeEngine {
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     });
     this.hubs = new THREE.Points(geometry, material);
     this.hubs.frustumCulled = false;
@@ -717,7 +711,7 @@ export class GlobeEngine {
       transparent: true,
       opacity: options.opacity,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     });
     material.resolution.set(this.width, this.height);
     this.lineMaterials.push(material);
@@ -782,13 +776,13 @@ export class GlobeEngine {
       }
     }
     if (positions.length) {
-      const dim = activeKey ? 0.2 : packed ? 0.42 : 0.9;
-      this.arcs = this.makeSegments(positions, colors, this.lineMaterial({ width: packed ? 0.9 : 1.5, opacity: dim, vertexColors: true }), 2);
+      const dim = activeKey ? 0.24 : packed ? 0.36 : 0.72;
+      this.arcs = this.makeSegments(positions, colors, this.lineMaterial({ width: packed ? 0.9 : 1.35, opacity: dim, vertexColors: true }), 2);
     }
 
     const active = this.samples.find(sample => sample.key === activeKey);
     if (active) {
-      const gradient = (halo: boolean) => {
+      const gradient = () => {
         const out: number[] = [];
         const pos: number[] = [];
         const a = new THREE.Color(COLOR.origin);
@@ -798,16 +792,14 @@ export class GlobeEngine {
           const q = active.points[index + 1]!;
           pos.push(p[0], p[1], p[2], q[0], q[1], q[2]);
           for (const t of [index / (active.points.length - 1), (index + 1) / (active.points.length - 1)]) {
-            const k = halo ? 1 : 1.15;
-            out.push((a.r + (b.r - a.r) * t) * k, (a.g + (b.g - a.g) * t) * k, (a.b + (b.b - a.b) * t) * k);
+            out.push(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
           }
         }
         return { pos, out };
       };
-      const halo = gradient(true);
-      this.activeHalo = this.makeSegments(halo.pos, halo.out, this.lineMaterial({ width: 9, opacity: 0.2, vertexColors: true }), 3);
-      const core = gradient(false);
-      this.activeLine = this.makeSegments(core.pos, core.out, this.lineMaterial({ width: 2.8, opacity: 1, vertexColors: true }), 5);
+      const core = gradient();
+      this.activeHalo = this.makeSegments(core.pos, core.out, this.lineMaterial({ width: 4.5, opacity: 0.16, vertexColors: true }), 3);
+      this.activeLine = this.makeSegments(core.pos, core.out, this.lineMaterial({ width: 2.3, opacity: 0.96, vertexColors: true }), 5);
     }
     this.buildFlow(activeKey, packed);
     this.syncHoverLine();
@@ -816,14 +808,14 @@ export class GlobeEngine {
   private buildFlow(activeKey: string | null, packed: boolean) {
     const particles: Particle[] = [];
     const orange = new THREE.Color(COLOR.origin);
-    const teal = new THREE.Color(COLOR.mapped[1]);
-    const white = new THREE.Color(0xfff1e0);
+    const slate = new THREE.Color(COLOR.mapped[1]);
+    const pearl = new THREE.Color(0xf6f3ee);
     for (const [index, sample] of this.samples.entries()) {
       if (sample.key === activeKey) {
-        for (let n = 0; n < 4; n += 1) particles.push({ samples: sample.points, offset: n / 4, speed: 0.26, r: white.r, g: white.g, b: white.b, size: 12 });
-      } else if (!packed && !activeKey && index < 40) {
-        const tint = sample.priced ? orange : teal;
-        particles.push({ samples: sample.points, offset: (index * 0.37) % 1, speed: 0.1 + (index % 5) * 0.012, r: tint.r, g: tint.g, b: tint.b, size: 8 });
+        for (let n = 0; n < 3; n += 1) particles.push({ samples: sample.points, offset: n / 3, speed: 0.22, r: pearl.r, g: pearl.g, b: pearl.b, size: 6.5 });
+      } else if (!packed && !activeKey && index < 32) {
+        const tint = sample.priced ? orange : slate;
+        particles.push({ samples: sample.points, offset: (index * 0.37) % 1, speed: 0.09 + (index % 5) * 0.01, r: tint.r, g: tint.g, b: tint.b, size: 4.8 });
       }
     }
     this.particles = particles;
@@ -836,7 +828,7 @@ export class GlobeEngine {
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
     geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
-    const material = new THREE.ShaderMaterial({ vertexShader: FLOW_VERT, fragmentShader: FLOW_FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const material = new THREE.ShaderMaterial({ vertexShader: FLOW_VERT, fragmentShader: FLOW_FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.NormalBlending });
     this.flow = new THREE.Points(geometry, material);
     this.flow.frustumCulled = false;
     this.flow.renderOrder = 6;
@@ -888,7 +880,7 @@ export class GlobeEngine {
       const q = sample.points[index + 1]!;
       positions.push(p[0], p[1], p[2], q[0], q[1], q[2]);
     }
-    this.hoverLine = this.makeSegments(positions, null, this.lineMaterial({ width: 2.6, opacity: 1, color: sample.priced ? 0xffb386 : 0x9fe3ff }), 4);
+    this.hoverLine = this.makeSegments(positions, null, this.lineMaterial({ width: 2.2, opacity: 0.95, color: sample.priced ? 0xf29f73 : 0xd1d7e0 }), 4);
   }
 
   /* ───────────────────────────── labels & picking ──────────────────────────── */
