@@ -50,7 +50,7 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
     { href: "/app", label: "Home", glyph: "home", exact: true },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
-    { href: "/app/agent", label: "Use AI to find route", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
+    { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
   { title: "Transfer", glyph: "convert", items: [
     { href: "/app/prices", label: "Compare & send", glyph: "convert" },
@@ -84,23 +84,25 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
 ];
 
 const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
-  { title: "Dashboard", items: [
+  { title: "Personal", items: [
     { href: "/app", label: "Home", glyph: "home", exact: true },
-    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
     { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
-    { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
-    { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/compare", label: "Compare providers", glyph: "compare" },
     { href: "/app/map", label: "Route map", glyph: "map" },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
-    { href: "/app/agent", label: "Use AI to find route", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
-  { title: "Operations", items: [
+  { title: "Business", items: [
+    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
+    { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
+    { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/audit", label: "Company", glyph: "company" },
+    { href: "/app/payments", label: "Activity", glyph: "activity" },
+    { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
     // Parked with the company tools until it is reviewed.
     { href: "/app/search", label: "Find my route", glyph: "find-route", stage: "soon" },
-    { href: "/app/payments", label: "Activity", glyph: "activity" },
-    { href: "/app/developers", label: "Developers", glyph: "developers" },
+  ] },
+  { title: "Developers", items: [
+    { href: "/app/developers", label: "API & keys", glyph: "developers" },
     { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
   ] },
 ];
@@ -381,17 +383,6 @@ export function AppShell({
               {planUsage.accessUntil ? <p>Access through {planUsage.accessUntil}</p> : null}
             </section>
           )}
-          {!guest && <Link
-            href="/app/settings"
-            title={compact ? "Settings" : undefined}
-            aria-label={compact ? "Settings" : undefined}
-            aria-current={settingsActive ? "page" : undefined}
-            className={cn(sidebarStyles.link, sidebarStyles.settings)}
-            onClick={() => setMobileOpen(false)}
-          >
-            <span className={sidebarStyles.linkIcon}><NavGlyph name="settings" active={settingsActive} tone="dark" size={18} /></span>
-            {!compact && <span className={sidebarStyles.linkLabel}>Settings</span>}
-          </Link>}
           <Link
             href="/help"
             title={compact ? "Help centre" : undefined}
@@ -419,14 +410,33 @@ export function AppShell({
               </>}
             </Link>
           ) : null}
-          {!compact && !guest && (
-            <Link href="/app/settings" className={sidebarStyles.account} onClick={() => setMobileOpen(false)} aria-label="Your profile and settings">
-              <UserAvatar src={userAvatar} name={userName} email={userEmail} size={32} />
-              <span className={sidebarStyles.accountText}>
-                <strong title={userName ?? orgName}>{userName ?? orgName}</strong>
-                <small title={userEmail}>{userEmail}</small>
-              </span>
-            </Link>
+          {!guest && (
+            compact ? (
+              <Link
+                href="/app/settings"
+                className={sidebarStyles.accountCompact}
+                aria-current={settingsActive ? "page" : undefined}
+                aria-label="Your profile and settings"
+                title={`${userName ?? orgName} · Profile & settings`}
+                onClick={() => setMobileOpen(false)}
+              >
+                <UserAvatar src={userAvatar} name={userName} email={userEmail} size={32} />
+              </Link>
+            ) : (
+              <Link
+                href="/app/settings"
+                className={sidebarStyles.account}
+                aria-current={settingsActive ? "page" : undefined}
+                onClick={() => setMobileOpen(false)}
+                aria-label="Your profile and settings"
+              >
+                <UserAvatar src={userAvatar} name={userName} email={userEmail} size={32} />
+                <span className={sidebarStyles.accountText}>
+                  <strong title={userName ?? orgName}>{userName ?? orgName}</strong>
+                  <small title={userEmail}>{userEmail}</small>
+                </span>
+              </Link>
+            )
           )}
           {!guest && <form action="/api/auth/signout" method="post" className="md:hidden">
             <button type="submit" className={sidebarStyles.link}>

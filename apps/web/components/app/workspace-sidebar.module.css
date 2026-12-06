@@ -9,7 +9,7 @@
   inset: max(var(--nav-inset), env(safe-area-inset-top)) auto max(var(--nav-inset), env(safe-area-inset-bottom)) var(--nav-inset);
   z-index: 50;
   display: flex;
-  width: min(302px, calc(100vw - 48px));
+  width: min(312px, calc(100vw - 44px));
   height: auto;
   flex: none;
   flex-direction: column;
@@ -33,23 +33,23 @@
 .control { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--nav-muted); }
 .control:hover { background: #ffffff10; color: var(--nav-ink); }
 .collapse { display: none; }
-.nav { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff36 transparent; padding: 15px 2px; }
-.group + .group { margin-top: 17px; padding-top: 14px; border-top: 1px solid var(--nav-border); }
+.nav { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; color-scheme: dark; scrollbar-width: thin; scrollbar-color: #ffffff28 transparent; padding: 12px 4px 12px 2px; }
+.group + .group { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--nav-border); }
 .group ul { display: grid; gap: 2px; }
-.groupTitle { padding: 0 9px 6px; color: var(--nav-muted); font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+.groupTitle { padding: 0 10px 6px; color: var(--nav-muted); font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .link {
   position: relative;
   display: flex;
   isolation: isolate;
   width: 100%;
   min-width: 0;
-  min-height: 45px;
+  min-height: 40px;
   align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
+  gap: 9px;
+  padding: 6px 10px;
   border-radius: 11px;
   color: var(--nav-ink);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 540;
   text-align: left;
   transition: background-color .16s ease;
@@ -75,7 +75,10 @@
 .planMeter { height: 4px; overflow: hidden; border-radius: 99px; background: #ffffff1b; }
 .planMeter span { display: block; height: 100%; border-radius: inherit; background: var(--nav-accent); }
 .settings[aria-current="page"] { background: #59392e; }
-.account { display: flex; min-width: 0; align-items: center; gap: 9px; margin-top: 5px; padding: 8px; border: 1px solid var(--nav-border); border-radius: 12px; background: #170e0a45; }
+.account { display: flex; min-width: 0; align-items: center; gap: 10px; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--nav-border); border-radius: 12px; background: #170e0a45; }
+.account[aria-current="page"] { border-color: #ffb79055; background: #59392e70; }
+.accountCompact { display: grid; place-items: center; width: 44px; height: 44px; margin: 4px auto 0; border: 1px solid var(--nav-border); border-radius: 12px; background: #170e0a45; transition: border-color .15s ease, background-color .15s ease; }
+.accountCompact:hover, .accountCompact[aria-current="page"] { border-color: #ffb79055; background: #59392e70; }
 .avatar { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 9px; background: #eec2a9; color: #48271d; font-size: 13px; font-weight: 750; }
 .accountText { min-width: 0; }
 .accountText > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -85,7 +88,7 @@
 
 @media (hover: hover) and (pointer: fine) { .brand:hover .mark { transform: rotate(0); } }
 @media (min-width: 768px) {
-  .sidebar, .sidebar[data-open="true"] { position: sticky; inset: var(--nav-inset) auto auto 0; z-index: 0; width: 238px; height: calc(100dvh - 2 * var(--nav-inset)); align-self: start; margin: var(--nav-inset) 0 var(--nav-inset) var(--nav-inset); visibility: visible; pointer-events: auto; overflow-x: hidden; transform: none; }
+  .sidebar, .sidebar[data-open="true"] { position: sticky; inset: var(--nav-inset) auto auto 0; z-index: 0; width: 280px; height: calc(100dvh - 2 * var(--nav-inset)); align-self: start; margin: var(--nav-inset) 0 var(--nav-inset) var(--nav-inset); visibility: visible; pointer-events: auto; overflow-x: hidden; transform: none; }
   .sidebar[data-compact="true"] { width: 72px; padding-inline: 9px; }
   .sidebar[data-compact="true"] .brandRow { flex-direction: column; padding-inline: 0; }
   .sidebar[data-compact="true"] .link { justify-content: center; padding-inline: 0; }
