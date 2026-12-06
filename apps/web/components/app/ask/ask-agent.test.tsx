@@ -6,6 +6,7 @@ import {
   AskAgent,
   ModelSelector,
   TurnView,
+  estimateDeliveryWait,
   formatReceivesDisplay,
   resolveOptionSpeed,
   splitReadableParagraphs,
@@ -437,5 +438,41 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(resolveOptionSpeed({ name: "Xe", slug: "xe", speed: null })).toMatch(/business days|minutes/i);
     expect(resolveOptionSpeed({ name: "Currencies Direct", slug: "currencies-direct", speed: null })).toMatch(/working days|seconds/i);
     expect(resolveOptionSpeed({ name: "Wise", slug: "wise", speed: "4 hours" })).toBe("4 hours");
+  });
+
+  it("estimates delivery wait times for all 4 models and displays the live ETA pill beside Thinking and Finalizing answer", () => {
+    expect(estimateDeliveryWait({ mode: "standard", phase: "thinking", elapsedSec: 0 }).label).toBe("Est. ~20s left");
+    expect(estimateDeliveryWait({ mode: "standard", phase: "thinking", elapsedSec: 0, isFastRouter: true }).label).toBe("Est. ~15s left");
+    expect(estimateDeliveryWait({ mode: "standard", phase: "writing", finalizingElapsedSec: 0 }).label).toBe("Est. ~10s left");
+    expect(estimateDeliveryWait({ mode: "standard", phase: "writing", finalizingElapsedSec: 4 }).label).toBe("Almost ready…");
+    expect(estimateDeliveryWait({ mode: "deep", phase: "thinking", elapsedSec: 0 }).label).toBe("Est. ~45s left");
+    expect(estimateDeliveryWait({ mode: "deep", phase: "writing", finalizingElapsedSec: 0 }).label).toBe("Est. ~15s left");
+    expect(estimateDeliveryWait({ mode: "ultron_plus", phase: "thinking", elapsedSec: 0 }).label).toBe("Est. ~1–2 min left");
+    expect(estimateDeliveryWait({ mode: "ultron_plus", phase: "writing", finalizingElapsedSec: 0 }).label).toBe("Est. ~20s left");
+    expect(estimateDeliveryWait({ mode: "ultron_pro", phase: "thinking", elapsedSec: 0 }).label).toBe("Est. ~3 min left");
+    expect(estimateDeliveryWait({ mode: "ultron_pro", phase: "writing", finalizingElapsedSec: 0 }).label).toBe("Est. ~30s left");
+
+    const finalizingTurn: Turn = {
+      id: "turn-eta",
+      question: "Best way to send $1,000 USD to INR?",
+      mode: "deep",
+      deep: true,
+      ultron: false,
+      status: "running",
+      startedAt: Date.now(),
+      statusText: "Writing verified answer from 6 sources",
+      assumptions: [],
+      agents: [
+        { task: { id: "T1", agent: "railor", goal: "Prices" }, state: "done", tools: ["Railor price check"], sources: 1, evidenceItems: [] },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <TurnView turn={finalizingTurn} onFollowUp={() => {}} onRerunUltron={() => {}} />,
+    );
+    const text = plainText(html);
+    expect(text).toContain("Finalizing answer...");
+    expect(text).toContain("Est. ~15s left");
+    expect(text).toContain("Completed 1 research agent");
+    expect(text).not.toContain("1 agents");
   });
 });

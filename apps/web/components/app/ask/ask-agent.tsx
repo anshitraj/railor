@@ -80,6 +80,7 @@ export interface Turn {
   ultronEffort?: UltronEffort;
   status: "running" | "done" | "error";
   statusText: string;
+  startedAt?: number;
   understanding?: string;
   assumptions: string[];
   agents: AgentState[];
@@ -95,6 +96,7 @@ export interface ModelOptionSpec {
   id: SelectableAgentMode;
   name: string;
   effort: string;
+  etaRange: string;
   badge: string | null;
   subtitle: string;
   powerHint: string;
@@ -107,9 +109,10 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     id: "standard",
     name: "Metabolic Fast",
     effort: "Low",
+    etaRange: "~10–20s",
     badge: "Fast",
-    subtitle: "Quick live corridor check · 1 unit",
-    powerHint: "Balanced · 1 unit",
+    subtitle: "Quick live corridor check · ~10–20s · 1 unit",
+    powerHint: "~10–20s · 1 unit",
     emailsReport: false,
     group: "metabolic",
   },
@@ -117,9 +120,10 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     id: "deep",
     name: "Metabolic Deep",
     effort: "Medium",
+    etaRange: "~35–55s",
     badge: null,
-    subtitle: "Extended multi-source research · 3 units",
-    powerHint: "Extended research · 3 units",
+    subtitle: "Extended multi-source research · ~35–55s · 3 units",
+    powerHint: "~35–55s · 3 units",
     emailsReport: false,
     group: "metabolic",
   },
@@ -127,6 +131,7 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     id: "ultron_plus",
     name: "Ultron Plus",
     effort: "Medium-High",
+    etaRange: "~1–2 min",
     badge: "Email",
     subtitle: "3-agent cross-check · ~1–2 min · emails report · 5 units",
     powerHint: "~1–2 min · Emails report · 5 units",
@@ -137,6 +142,7 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     id: "ultron_pro",
     name: "Ultron Pro",
     effort: "High Reasoning",
+    etaRange: "~2–4 min",
     badge: "Pro",
     subtitle: "High-reasoning deep audit · ~2–4 min · emails report · 8 units",
     powerHint: "~2–4 min · High Reasoning · Emails report · 8 units",
@@ -144,6 +150,78 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     group: "ultron",
   },
 ];
+
+const MODE_ETA_TARGETS: Record<SelectableAgentMode, { totalSec: number; fastTotalSec: number; writeSec: number; range: string }> = {
+  standard: { totalSec: 20, fastTotalSec: 12, writeSec: 6, range: "~10–20s" },
+  deep: { totalSec: 45, fastTotalSec: 45, writeSec: 12, range: "~35–55s" },
+  ultron_plus: { totalSec: 95, fastTotalSec: 95, writeSec: 20, range: "~1–2 min" },
+  ultron_pro: { totalSec: 180, fastTotalSec: 180, writeSec: 30, range: "~2–4 min" },
+};
+
+/**
+ * Computes a calm, live-updating estimated time remaining for every Metabolic & Ultron model
+ * across both research and finalizing phases.
+ */
+export function estimateDeliveryWait(params: {
+  mode?: AgentMode | null;
+  phase: OrbPhase;
+  elapsedSec?: number;
+  finalizingElapsedSec?: number;
+  isFastRouter?: boolean;
+}): { label: string; range: string; title: string } {
+  const normalized = normalizeAgentMode(params.mode);
+  const spec = MODE_ETA_TARGETS[normalized];
+  const elapsed = Math.max(0, Math.floor(params.elapsedSec ?? 0));
+  const finElapsed = Math.max(0, Math.floor(params.finalizingElapsedSec ?? 0));
+
+  if (params.phase === "writing") {
+    const remaining = spec.writeSec - finElapsed;
+    if (remaining <= 3) {
+      return {
+        label: "Almost ready…",
+        range: spec.range,
+        title: `Finalizing verified answer (${getModelOption(normalized).name}, typical total ${spec.range})`,
+      };
+    }
+    const bucket = remaining <= 10 ? Math.max(5, Math.ceil(remaining / 5) * 5) : Math.ceil(remaining / 5) * 5;
+    return {
+      label: `Est. ~${bucket}s left`,
+      range: spec.range,
+      title: `Finalizing verified answer (${getModelOption(normalized).name}, typical total ${spec.range})`,
+    };
+  }
+
+  const target = params.isFastRouter ? spec.fastTotalSec : spec.totalSec;
+  const remaining = target - elapsed;
+  if (remaining <= 0) {
+    return {
+      label: "Wrapping up…",
+      range: spec.range,
+      title: `${getModelOption(normalized).name} typical delivery ${spec.range} (${elapsed}s elapsed)`,
+    };
+  }
+  if (remaining >= 105) {
+    const mins = Math.ceil(remaining / 60);
+    return {
+      label: `Est. ~${mins} min left`,
+      range: spec.range,
+      title: `${getModelOption(normalized).name} typical delivery ${spec.range}`,
+    };
+  }
+  if (remaining >= 60) {
+    return {
+      label: "Est. ~1–2 min left",
+      range: spec.range,
+      title: `${getModelOption(normalized).name} typical delivery ${spec.range}`,
+    };
+  }
+  const bucket = Math.max(5, Math.ceil(remaining / 5) * 5);
+  return {
+    label: `Est. ~${bucket}s left`,
+    range: spec.range,
+    title: `${getModelOption(normalized).name} typical delivery ${spec.range}`,
+  };
+}
 
 export function getModelOption(mode?: AgentMode | null): ModelOptionSpec {
   const normalized = normalizeAgentMode(mode);
@@ -716,6 +794,7 @@ export function AskAgent({
       ultron: runUltron,
       ultronEffort: runUltronEffort,
       status: "running",
+      startedAt: Date.now(),
       statusText:
         runMode === "ultron_pro"
           ? "Ultron Pro (High Reasoning) — deep parallel audit in progress"
@@ -1420,10 +1499,29 @@ function AgentKindIcon({ kind }: { kind: WorkerKind }) {
 
 function MetabolicWork({ turn }: { turn: Turn }) {
   const [expanded, setExpanded] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => turn.startedAt ?? Date.now());
+  const mountStartRef = useRef<number>(turn.startedAt ?? Date.now());
+  const finalizingStartRef = useRef<number | null>(null);
 
   const runningAgents = turn.agents.filter((a) => a.state === "running").length;
   const doneAgents = turn.agents.filter((a) => a.state === "done" || a.state === "failed").length;
   const allAgentsDone = turn.agents.length > 0 && doneAgents === turn.agents.length;
+
+  useEffect(() => {
+    if (turn.status !== "running") return;
+    if (allAgentsDone && finalizingStartRef.current === null) {
+      finalizingStartRef.current = Date.now();
+    } else if (!allAgentsDone) {
+      finalizingStartRef.current = null;
+    }
+  }, [turn.status, allAgentsDone]);
+
+  useEffect(() => {
+    if (turn.status !== "running") return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, [turn.status]);
 
   const allEvidence = useMemo(() => {
     const seen = new Set<string>();
@@ -1494,8 +1592,11 @@ function MetabolicWork({ turn }: { turn: Turn }) {
           <div className={styles.timelineHeading}>
             <span className={styles.timelineTitle}>
               {allAgentsDone
-                ? `Completed ${turn.agents.length} parallel research agents`
-                : `Running ${Math.max(runningAgents, turn.agents.length)} agents in parallel...`}
+                ? `Completed ${turn.agents.length} ${turn.agents.length === 1 ? "research agent" : "parallel research agents"}`
+                : (() => {
+                    const count = Math.max(runningAgents, turn.agents.length);
+                    return count === 1 ? "Running 1 research agent..." : `Running ${count} agents in parallel...`;
+                  })()}
             </span>
             <span className={styles.sourceSummaryPill}>
               <SourceLogoStack visuals={aggregateVisuals} max={5} size={18} />
@@ -1600,6 +1701,20 @@ function MetabolicWork({ turn }: { turn: Turn }) {
   );
 
   if (turn.status === "running") {
+    const startMs = turn.startedAt ?? mountStartRef.current;
+    const elapsedSec = Math.max(0, Math.floor((nowMs - startMs) / 1_000));
+    const finalizingElapsedSec =
+      allAgentsDone && finalizingStartRef.current !== null
+        ? Math.max(0, Math.floor((nowMs - finalizingStartRef.current) / 1_000))
+        : 0;
+    const eta = estimateDeliveryWait({
+      mode: turn.mode,
+      phase: orbPhase,
+      elapsedSec,
+      finalizingElapsedSec,
+      isFastRouter: turn.model === "fast-router",
+    });
+
     return (
       <section className={styles.workCard} data-ultron={turn.ultron ? "true" : "false"} aria-label={`${AGENT_NAME} thinking`}>
         <div className={styles.thinkingHeader}>
@@ -1623,6 +1738,15 @@ function MetabolicWork({ turn }: { turn: Turn }) {
             {turn.agents.length > 0 && !allAgentsDone && (
               <MetabolicParallelWavePlayer ultron={turn.ultron} activeCount={Math.max(1, runningAgents)} />
             )}
+            <span
+              className={styles.etaPill}
+              data-phase={orbPhase}
+              title={eta.title}
+              aria-live="polite"
+            >
+              <Clock size={12} aria-hidden />
+              <span>{eta.label}</span>
+            </span>
           </div>
         </div>
 
