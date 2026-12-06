@@ -1,11 +1,13 @@
 import "server-only";
 import { TOKENS, type Network, type Stablecoin } from "./stablecoin-routes";
 
+export type SwapAsset = Stablecoin | "EURC";
+
 export interface SwapQuote {
   dex: "Jupiter" | "KyberSwap";
   network: Network;
-  fromAsset: Stablecoin;
-  toAsset: "EURC";
+  fromAsset: SwapAsset;
+  toAsset: SwapAsset;
   inAmount: number;
   outAmount: number;
   effectiveRate: number;
@@ -24,14 +26,20 @@ const KYBERSWAP_CHAINS: Partial<Record<Network, string>> = {
 };
 
 /**
- * Live on-chain swap quotes for USDC/USDT -> EURC:
+ * Live on-chain swap quotes across USDC, USDT, and EURC (e.g. USDC -> EURC or EURC -> USDC):
  *   - Solana via Jupiter public quote API (verified HTTP 200)
  *   - Ethereum, Base & Avalanche via KyberSwap public aggregator API (verified HTTP 200)
  */
-export async function liveEurcSwapQuote(asset: Stablecoin, network: Network, amount: number, fetcher: typeof fetch = fetch): Promise<SwapQuote | null> {
-  if (!(amount > 0) || !Number.isFinite(amount)) return null;
-  const inputAddr = TOKENS[asset].addresses[network];
-  const outputAddr = TOKENS.EURC.addresses[network];
+export async function liveStablecoinSwapQuote(
+  fromAsset: SwapAsset,
+  toAsset: SwapAsset,
+  network: Network,
+  amount: number,
+  fetcher: typeof fetch = fetch,
+): Promise<SwapQuote | null> {
+  if (!(amount > 0) || !Number.isFinite(amount) || fromAsset === toAsset) return null;
+  const inputAddr = TOKENS[fromAsset]?.addresses[network];
+  const outputAddr = TOKENS[toAsset]?.addresses[network];
   if (!inputAddr || !outputAddr) return null;
   const rawIn = Math.round(amount * DECIMALS);
   if (!(rawIn > 0)) return null;
@@ -66,12 +74,12 @@ export async function liveEurcSwapQuote(asset: Stablecoin, network: Network, amo
       return {
         dex: "Jupiter",
         network: "solana",
-        fromAsset: asset,
-        toAsset: "EURC",
+        fromAsset,
+        toAsset,
         inAmount: amount,
         outAmount,
-        effectiveRate: outAmount / amount,
-        priceImpactPct: Number.isFinite(impact) ? impact * 100 : null,
+        effectiveRate: Math.round((outAmount / amount) * 1_000_000) / 1_000_000,
+        priceImpactPct: Number.isFinite(impact) ? Math.round(impact * 100 * 10_000) / 10_000 : null,
         routeLabels,
         observedAt: new Date().toISOString(),
         sourceUrl: "https://jup.ag/",
@@ -125,11 +133,11 @@ export async function liveEurcSwapQuote(asset: Stablecoin, network: Network, amo
     return {
       dex: "KyberSwap",
       network,
-      fromAsset: asset,
-      toAsset: "EURC",
+      fromAsset,
+      toAsset,
       inAmount: amount,
       outAmount,
-      effectiveRate: outAmount / amount,
+      effectiveRate: Math.round((outAmount / amount) * 1_000_000) / 1_000_000,
       priceImpactPct,
       gasUsd,
       routeLabels,
@@ -139,4 +147,9 @@ export async function liveEurcSwapQuote(asset: Stablecoin, network: Network, amo
   } catch {
     return null;
   }
+}
+
+/** Backwards-compatible helper for USDC/USDT -> EURC live DEX quotes. */
+export async function liveEurcSwapQuote(asset: Stablecoin, network: Network, amount: number, fetcher: typeof fetch = fetch): Promise<SwapQuote | null> {
+  return liveStablecoinSwapQuote(asset, "EURC", network, amount, fetcher);
 }

@@ -62,8 +62,13 @@ describe("printedFigures", () => {
       { value: 35, decimals: 0, unit: "bps" },
     ]);
   });
-  it("skips years, small counts, legal section/form numbers, calendar dates, fiscal ranges, and evidence ids", () => {
-    expect(printedFigures("In FY 2026-27 on April 15 (December 8-9), 3 providers (E12) under Section 80E and Form 15CA took 1-2 days")).toEqual([]);
+  it("skips years, small counts, legal section/form numbers, calendar dates, ISO dates, fiscal ranges, and evidence ids", () => {
+    expect(printedFigures("In FY 2026-27 on April 15 (December 8-9) and 2026-10-15 through 2026-11-27, 3 providers (E12) under Section 80E, IRC §4475, and Form 15CA took 1-2 days")).toEqual([]);
+    expect(printedFigures("On 2026-10-15, fees moved to €0.10–€2.90 and 120,654 INR on 2026-11-25")).toEqual([
+      { value: 0.1, decimals: 2 },
+      { value: 2.9, decimals: 2 },
+      { value: 120654, decimals: 0 },
+    ]);
   });
 });
 
@@ -96,6 +101,18 @@ describe("checkStatement", () => {
     expect(checkStatement("Your $15,000 balance exceeds the $10,000 FBAR threshold due April 15", ["E1"], l, qNums).status).toBe("verified");
     expect(checkStatement("Your $15,000 balance exceeds the $25,000 FBAR threshold", ["E1"], l, qNums).status).toBe("unverified");
     expect(checkStatement("Your $15,000 balance", [], l, qNums).status).toBe("uncited");
+  });
+  it("never collides distinct Railor tool datasets sharing a deep-link URL, while still deduplicating external web URLs", () => {
+    const l = new EvidenceLedger();
+    const hist = l.add({ kind: "railor", title: "Railor price history: 500 USD→MXN, 90 days", url: "/app/prices?from=USD&to=MXN&amount=500", observedAt: "2026-12-06", content: "long history ".repeat(200) + " 19937.00" });
+    const tiers = l.add({ kind: "railor", title: "Railor multi-tier check: 500/2000 USD → MXN", url: "/app/prices?from=USD&to=MXN&amount=500", observedAt: "2026-12-06", content: JSON.stringify({ xoom: 10025.95, wise: 9695.85 }) });
+    expect(hist.id).not.toBe(tiers.id);
+    expect(checkStatement("Xoom delivers 10,025.95 MXN", [tiers.id], l).status).toBe("verified");
+
+    const web1 = l.add({ kind: "web", title: "Wise pricing snippet", url: "https://wise.com/us/pricing", observedAt: null, content: "0.23%" });
+    const web2 = l.add({ kind: "web", title: "Wise pricing full", url: "https://wise.com/us/pricing", observedAt: null, content: "Full page: fees from 0.23% up to 1.13%" });
+    expect(web1.id).toBe(web2.id);
+    expect(checkStatement("Fees up to 1.13%", [web1.id], l).status).toBe("verified");
   });
 });
 

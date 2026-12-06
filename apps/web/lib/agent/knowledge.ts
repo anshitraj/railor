@@ -471,17 +471,23 @@ export type IndiaRemittancePurpose =
  *   3. 18% GST on bank wire commission (optional `bankFeeInr`)
  *   4. Section 194S 1% TDS on VDA / crypto liquidation (when `purpose === "vda_crypto"`)
  */
+export interface PanAllocationInput {
+  label?: string;
+  amountInr: number;
+  priorLrsUsedInr?: number;
+}
+
 export function calculateIndiaRemittanceTaxes(opts: {
   amountInr: number;
   purpose: IndiaRemittancePurpose;
   priorLrsUsedInr?: number;
   numPans?: number;
+  panAllocations?: PanAllocationInput[];
   bankFeeInr?: number;
 }) {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const amount = Math.max(0, opts.amountInr);
   const prior = Math.max(0, opts.priorLrsUsedInr ?? 0);
-  const pans = Math.max(1, Math.min(4, Math.floor(opts.numPans ?? 1)));
   const threshold = 1_000_000; // ₹10 lakh per PAN per FY (FY 2026-27)
 
   const calcForexGst = (grossInr: number) => {
@@ -526,9 +532,79 @@ export function calculateIndiaRemittanceTaxes(opts: {
 
   const singlePan = calcSinglePanTcs(amount, prior);
   const forexGstSingle = calcForexGst(amount);
-  const perPanAmount = r2(amount / pans);
-  const splitPerPan = pans > 1 ? calcSinglePanTcs(perPanAmount, 0) : null;
-  const splitForexGstTotal = pans > 1 ? r2(calcForexGst(perPanAmount).gstInr * pans) : null;
+
+  const validAllocations = (opts.panAllocations ?? [])
+    .filter((p) => Number.isFinite(p.amountInr) && p.amountInr > 0)
+    .slice(0, 4);
+  const pans = validAllocations.length > 1 ? validAllocations.length : Math.max(1, Math.min(4, Math.floor(opts.numPans ?? 1)));
+
+  const buildAllocationSummary = (allocs: Array<{ label: string; amountInr: number; priorLrsUsedInr: number }>) => {
+    const perPan = allocs.map((a) => {
+      const tcs = calcSinglePanTcs(a.amountInr, a.priorLrsUsedInr);
+      const gst = calcForexGst(a.amountInr);
+      return {
+        label: a.label,
+        amount_inr: r2(a.amountInr),
+        prior_lrs_used_inr: r2(a.priorLrsUsedInr),
+        cumulative_lrs_inr: r2(a.priorLrsUsedInr + a.amountInr),
+        taxable_excess_inr: tcs.taxableExcessInr,
+        tcs_inr: tcs.tcsInr,
+        forex_gst_inr: gst.gstInr,
+        forex_gst_slab: gst.slab,
+      };
+    });
+    const totalTcs = r2(perPan.reduce((sum, p) => sum + p.tcs_inr, 0));
+    const totalGst = r2(perPan.reduce((sum, p) => sum + p.forex_gst_inr, 0));
+    const allEqual = perPan.every((p) => p.amount_inr === perPan[0]!.amount_inr);
+    return {
+      pans: perPan.length,
+      ...(allEqual ? { amount_per_pan_inr: perPan[0]!.amount_inr, tcs_per_pan_inr: perPan[0]!.tcs_inr } : {}),
+      per_pan_breakdown: perPan,
+      total_tcs_inr: totalTcs,
+      tcs_cashflow_saved_inr: r2(singlePan.tcsInr - totalTcs),
+      total_forex_gst_across_splits_inr: totalGst,
+      extra_forex_gst_vs_single_inr: r2(totalGst - forexGstSingle.gstInr),
+      condition:
+        "Valid only if each remitter sends from their own bank account using their own PAN with independent source of funds and honors their own cumulative FY 2026-27 ₹10,00,000 LRS threshold.",
+    };
+  };
+
+  let splitSummary: ReturnType<typeof buildAllocationSummary> | null = null;
+  if (validAllocations.length > 1) {
+    splitSummary = buildAllocationSummary(
+      validAllocations.map((a, idx) => ({
+        label: a.label?.trim() || `PAN ${idx + 1}`,
+        amountInr: a.amountInr,
+        priorLrsUsedInr: Math.max(0, a.priorLrsUsedInr ?? 0),
+      })),
+    );
+  } else if (pans > 1) {
+    if (prior === 0) {
+      const perPanAmount = r2(amount / pans);
+      splitSummary = buildAllocationSummary(
+        Array.from({ length: pans }, (_, idx) => ({
+          label: `PAN ${idx + 1}`,
+          amountInr: perPanAmount,
+          priorLrsUsedInr: 0,
+        })),
+      );
+    } else {
+      // Optimal asymmetric split: fill each secondary PAN's ₹10L zero-TCS headroom first before overflowing PAN 1 (which already has prior LRS).
+      let remaining = amount;
+      const allocs: Array<{ label: string; amountInr: number; priorLrsUsedInr: number }> = [];
+      for (let i = 2; i <= pans; i += 1) {
+        const take = Math.min(remaining, threshold);
+        if (take > 0) {
+          allocs.push({ label: `PAN ${i} (zero prior LRS)`, amountInr: r2(take), priorLrsUsedInr: 0 });
+          remaining = r2(remaining - take);
+        }
+      }
+      if (remaining > 0) {
+        allocs.unshift({ label: "PAN 1 (primary with prior LRS)", amountInr: r2(remaining), priorLrsUsedInr: prior });
+      }
+      splitSummary = buildAllocationSummary(allocs);
+    }
+  }
 
   const bankFee = typeof opts.bankFeeInr === "number" && opts.bankFeeInr > 0 ? r2(opts.bankFeeInr) : null;
   const bankFeeGst = bankFee !== null ? r2(bankFee * 0.18) : null;
@@ -541,11 +617,13 @@ export function calculateIndiaRemittanceTaxes(opts: {
       amount_inr: r2(amount),
       purpose: opts.purpose,
       prior_lrs_used_inr: r2(prior),
+      cumulative_lrs_after_remittance_inr: r2(prior + amount),
       num_pans: pans,
       ...(bankFee !== null ? { bank_fee_inr: bankFee } : {}),
     },
     single_pan_tcs: {
       zero_tcs_threshold_inr: threshold,
+      cumulative_lrs_inr: r2(prior + amount),
       taxable_excess_inr: singlePan.taxableExcessInr,
       tcs_rate_pct: singlePan.tcsRatePct,
       tcs_amount_inr: singlePan.tcsInr,
@@ -554,20 +632,7 @@ export function calculateIndiaRemittanceTaxes(opts: {
           ? "TCS is an advance tax credit visible in Form 26AS / AIS and adjustable/refundable via ITR (not a permanent expense)."
           : "₹0 TCS applies under FY 2026-27 rules.",
     },
-    ...(pans > 1 && splitPerPan
-      ? {
-          split_across_pans: {
-            pans,
-            amount_per_pan_inr: perPanAmount,
-            tcs_per_pan_inr: splitPerPan.tcsInr,
-            total_tcs_inr: r2(splitPerPan.tcsInr * pans),
-            tcs_cashflow_saved_inr: r2(singlePan.tcsInr - splitPerPan.tcsInr * pans),
-            total_forex_gst_across_splits_inr: splitForexGstTotal,
-            condition:
-              "Valid only if each remitter sends from their own bank account using their own PAN with independent source of funds and cumulative FY 2026-27 LRS under ₹10,00,000 per PAN.",
-          },
-        }
-      : {}),
+    ...(splitSummary ? { split_across_pans: splitSummary } : {}),
     forex_conversion_gst: {
       rule: "CGST Rule 32(2)(b)",
       slab: forexGstSingle.slab,

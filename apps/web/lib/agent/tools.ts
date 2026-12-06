@@ -70,7 +70,7 @@ const intelligenceDeclarations: FunctionDeclaration[] = [
   {
     name: "compare_price_tiers",
     description:
-      "Compare the SAME corridor across 2 to 4 different transfer amounts in parallel (e.g. [100, 1000, 10000] or [1000, 5000, 10000]) to find exact break-even inflection points where flat-fee providers beat percentage-fee providers. Always prefer this over calling compare_prices multiple times.",
+      "Compare the SAME corridor across 2 to 4 different transfer amounts in parallel (e.g. [100, 1000, 10000] or [1000, 5000, 25000]) to find exact break-even inflection points, non-promo leaders, direct-live leaders, excluded first-transfer promos, and partial reference schedules. Always prefer this over calling compare_prices multiple times. Pass focus_providers (e.g. ['wise', 'skydo', 'instarem']) so key companies are ALWAYS included with their exact rank and gap even if they rank outside top 8 or are partial.",
     parameters: {
       type: "object",
       required: ["source_currency", "destination_currency", "amounts"],
@@ -80,6 +80,11 @@ const intelligenceDeclarations: FunctionDeclaration[] = [
         amounts: { type: "array", items: { type: "number" }, description: "2 to 4 amounts in source currency, sorted low to high" },
         destination_country: { type: "string", description: "ISO 3166-1 alpha-2, e.g. IN" },
         include_market: { type: "boolean" },
+        focus_providers: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional provider slugs to guarantee inclusion in every tier (e.g. the user's company and named rivals).",
+        },
         context: {
           type: "object",
           properties: {
@@ -141,19 +146,32 @@ const intelligenceDeclarations: FunctionDeclaration[] = [
   {
     name: "calculate_india_remittance_taxes",
     description:
-      "Deterministic FY 2026-27 India outbound remittance tax calculator: computes exact Section 206C(1G) LRS TCS (0% Sec 80E loan, 2% self-funded education/medical above ₹10L, 20% gift/other LRS above ₹10L, plus exact multi-PAN split comparison), exact CGST Rule 32(2)(b) forex conversion GST slab, 18% GST on bank wire commission, and Section 194S 1% VDA TDS. ALWAYS call this instead of doing mental arithmetic on Indian TCS/GST/TDS.",
+      "Deterministic FY 2026-27 India outbound remittance tax calculator: computes exact Section 206C(1G) LRS TCS (0% Sec 80E loan, 2% self-funded education/medical above ₹10L, 20% gift/other LRS above ₹10L, plus exact even or asymmetric multi-PAN splits via pan_allocations with TCS savings and extra GST delta), exact CGST Rule 32(2)(b) forex conversion GST slab, 18% GST on bank wire commission, and Section 194S 1% VDA TDS. ALWAYS call this in ONE call (passing pan_allocations when remitters have different amounts or prior LRS) instead of doing mental arithmetic.",
     parameters: {
       type: "object",
       required: ["amount_inr", "purpose"],
       properties: {
-        amount_inr: { type: "number", description: "Gross INR remittance amount (e.g. 1800000 for ₹18 lakh, 800000 for ₹8 lakh)" },
+        amount_inr: { type: "number", description: "Gross INR remittance amount (e.g. 1500000 for ₹15 lakh, 800000 for ₹8 lakh)" },
         purpose: {
           type: "string",
           enum: ["education_loan_80e", "education_self_funded", "medical", "gift_or_other_lrs", "tour_package", "vda_crypto"],
           description: "Remittance purpose category under FY 2026-27 rules",
         },
-        prior_lrs_used_inr: { type: "number", description: "Optional prior FY 2026-27 LRS already used under the same PAN (default 0)" },
-        num_pans: { type: "number", description: "Optional number of remitters/PANs splitting the remittance (e.g. 2 for both parents)" },
+        prior_lrs_used_inr: { type: "number", description: "Optional prior FY 2026-27 LRS already used under the primary PAN (default 0)" },
+        num_pans: { type: "number", description: "Optional number of remitters/PANs splitting the remittance (e.g. 2 for spouse/parents; automatically computes optimal split when prior_lrs_used_inr > 0)" },
+        pan_allocations: {
+          type: "array",
+          description: "Optional exact per-PAN split amounts & prior LRS (e.g. [{ label: 'Primary', amount_inr: 500000, prior_lrs_used_inr: 700000 }, { label: 'Spouse', amount_inr: 1000000, prior_lrs_used_inr: 0 }]).",
+          items: {
+            type: "object",
+            required: ["amount_inr"],
+            properties: {
+              label: { type: "string" },
+              amount_inr: { type: "number" },
+              prior_lrs_used_inr: { type: "number" },
+            },
+          },
+        },
         bank_fee_inr: { type: "number", description: "Optional base bank wire fee in INR (e.g. 1000) to compute exact 18% GST total" },
       },
     },
@@ -373,12 +391,18 @@ function formatPriceResultForModel(raw: Record<string, unknown>) {
       recipient_amount: p.recipient_amount,
       fee_amount: p.fee_amount,
       fee_currency: p.fee_currency,
+      fee_pct_of_send: p.fee_pct_of_send,
       fee_breakdown: p.fee_breakdown,
       rate: p.rate,
       total_cost_pct: p.total_cost_pct,
       bps: p.bps,
       cost_amount_destination: p.cost_amount_destination,
       shortfall_vs_best: p.shortfall_vs_best,
+      rank_non_promo: p.rank_non_promo,
+      shortfall_vs_best_non_promo: p.shortfall_vs_best_non_promo,
+      bps_vs_best_non_promo: p.bps_vs_best_non_promo,
+      shortfall_vs_best_direct: p.shortfall_vs_best_direct,
+      bps_vs_best_direct: p.bps_vs_best_direct,
       cost_complete: p.cost_complete,
       needs_confirmation: p.needs_confirmation,
       price_status: p.price_status,
@@ -418,9 +442,10 @@ function formatPriceResultForModel(raw: Record<string, unknown>) {
     destination_country: raw.destination_country,
     scope: raw.scope,
     reference: raw.reference,
-    ranking_rule: "Rank ONLY complete_eligible_quotes as #1/recommended. Never crown partial_or_restricted_references or active ED/FEMA alert providers over complete compliant quotes.",
+    benchmarks: raw.benchmarks,
+    ranking_rule: "Rank ONLY complete_eligible_quotes as #1/recommended. Never crown partial_or_restricted_references or active ED/FEMA alert providers over complete compliant quotes. Use shortfall_vs_best_non_promo and bps_vs_best_non_promo for non-promo leader gaps, and shortfall_vs_best_direct / bps_vs_best_direct for direct-quote leader gaps.",
     complete_eligible_quotes: completeEligible.slice(0, 12),
-    partial_or_restricted_references: partialOrRestricted.slice(0, 6),
+    partial_or_restricted_references: partialOrRestricted.slice(0, 8),
     promotions: raw.promotions,
     unavailable: Array.isArray(raw.unavailable) ? raw.unavailable.slice(0, 8) : [],
     ...(completeEligible.length < 6 ? { market_coverage_highlights: raw.market_coverage_highlights } : {}),
@@ -487,8 +512,36 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         const to = str(args.destination_currency).toUpperCase();
         const rawAmounts = Array.isArray(args.amounts) ? args.amounts.map(Number).filter((n) => Number.isFinite(n) && n > 0 && n <= 10_000_000) : [];
         const amounts = [...new Set(rawAmounts)].sort((a, b) => a - b).slice(0, 4);
+        const focusSet = new Set(strings(args.focus_providers).map((s) => s.toLowerCase()));
         const label = SUMMARY_TITLE.compare_price_tiers!({ ...args, amounts });
         if (!from || !to || amounts.length < 2) return failure(label, "Provide source_currency, destination_currency, and 2-4 positive amounts.");
+
+        // Compact row shape so 3-4 tiers + focus_providers fit well under MODEL_LIMIT (28k) with zero truncation.
+        const shapeTierRow = (p: Record<string, unknown>) => {
+          const compliance = p.compliance as { status?: string; title?: string } | null | undefined;
+          return {
+            provider: p.provider,
+            provider_name: p.provider_name,
+            basis: p.basis,
+            recipient_amount: p.recipient_amount,
+            ...(p.fee_amount !== null && p.fee_amount !== undefined ? { fee_amount: p.fee_amount, fee_currency: p.fee_currency } : {}),
+            ...(p.fee_pct_of_send !== null && p.fee_pct_of_send !== undefined ? { fee_pct_of_send: p.fee_pct_of_send } : {}),
+            ...(p.rate !== null && p.rate !== undefined ? { rate: p.rate } : {}),
+            ...(p.bps !== null && p.bps !== undefined ? { bps: p.bps } : {}),
+            ...(p.total_cost_pct !== null && p.total_cost_pct !== undefined ? { total_cost_pct: p.total_cost_pct } : {}),
+            ...(p.cost_amount_destination !== null && p.cost_amount_destination !== undefined ? { cost_amount_destination: p.cost_amount_destination } : {}),
+            ...(p.rank_non_promo !== null && p.rank_non_promo !== undefined ? { rank_non_promo: p.rank_non_promo } : {}),
+            ...(p.shortfall_vs_best_non_promo !== null && p.shortfall_vs_best_non_promo !== undefined ? { shortfall_vs_best_non_promo: p.shortfall_vs_best_non_promo } : {}),
+            ...(p.bps_vs_best_non_promo !== null && p.bps_vs_best_non_promo !== undefined ? { bps_vs_best_non_promo: p.bps_vs_best_non_promo } : {}),
+            ...(p.shortfall_vs_best_direct !== null && p.shortfall_vs_best_direct !== undefined ? { shortfall_vs_best_direct: p.shortfall_vs_best_direct } : {}),
+            ...(p.bps_vs_best_direct !== null && p.bps_vs_best_direct !== undefined ? { bps_vs_best_direct: p.bps_vs_best_direct } : {}),
+            ...(p.is_first_transfer_offer ? { is_first_transfer_offer: true, ...(p.offer_terms ? { offer_terms: p.offer_terms } : {}) } : {}),
+            ...(p.sender_country_restriction ? { sender_country_restriction: p.sender_country_restriction } : {}),
+            ...(p.delivery ? { delivery: p.delivery } : {}),
+            ...(p.receipt ? { receipt: p.receipt } : {}),
+            ...(compliance?.status === "alert" ? { compliance_alert: compliance.title } : {}),
+          };
+        };
 
         const tierResults = await Promise.all(
           amounts.map(async (amount) => {
@@ -509,30 +562,35 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
               (p) => p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null,
             );
             const partial = prices.filter((p) => p.cost_complete === false && p.recipient_amount !== null);
+            const topComplete = complete.slice(0, 6);
+            const topSlugs = new Set(topComplete.map((p) => String(p.provider ?? "").toLowerCase()));
+            const extraFocusComplete = focusSet.size
+              ? complete.filter((p) => focusSet.has(String(p.provider ?? "").toLowerCase()) && !topSlugs.has(String(p.provider ?? "").toLowerCase()))
+              : [];
+            const topPartial = partial.slice(0, 4);
+            const partialSlugs = new Set(topPartial.map((p) => String(p.provider ?? "").toLowerCase()));
+            const extraFocusPartial = focusSet.size
+              ? partial.filter((p) => focusSet.has(String(p.provider ?? "").toLowerCase()) && !partialSlugs.has(String(p.provider ?? "").toLowerCase()))
+              : [];
+            const benchmarks = (raw.benchmarks ?? null) as {
+              best_non_promo?: Record<string, unknown> | null;
+              best_direct_non_promo?: Record<string, unknown> | null;
+              excluded_first_transfer_promos?: Array<{ provider_name?: string; recipient_amount?: number | null }>;
+              excluded_partial_references?: Array<{ provider_name?: string; missing?: string[] }>;
+            } | null;
+
             return {
               amount,
               reference: raw.reference,
-              top_complete: complete.slice(0, 6).map((p) => ({
+              benchmarks,
+              top_complete: [...topComplete, ...extraFocusComplete].map(shapeTierRow),
+              partial_references: [...topPartial, ...extraFocusPartial].map((p) => ({
                 provider: p.provider,
                 provider_name: p.provider_name,
+                basis: p.basis,
                 recipient_amount: p.recipient_amount,
-                fee_amount: p.fee_amount,
-                fee_currency: p.fee_currency,
-                fee_breakdown: p.fee_breakdown,
-                total_cost_pct: p.total_cost_pct,
-                bps: p.bps,
-                cost_amount_destination: p.cost_amount_destination,
-                shortfall_vs_best: p.shortfall_vs_best,
-                is_first_transfer_offer: p.is_first_transfer_offer,
-                funding: p.funding,
-                receipt: p.receipt,
-                compliance: p.compliance,
-              })),
-              partial_references: partial.slice(0, 3).map((p) => ({
-                provider: p.provider,
-                provider_name: p.provider_name,
-                recipient_amount: p.recipient_amount,
-                missing: p.missing,
+                ...(p.fee_amount !== null && p.fee_amount !== undefined ? { fee_amount: p.fee_amount, fee_currency: p.fee_currency } : {}),
+                ...(p.missing ? { missing: p.missing } : {}),
               })),
             };
           }),
@@ -540,15 +598,17 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
 
         const winnersByTier = tierResults.map((t) => ({
           amount: t.amount,
-          best_complete_provider: t.top_complete[0]?.provider_name ?? null,
-          best_recipient_amount: t.top_complete[0]?.recipient_amount ?? null,
-          best_bps: t.top_complete[0]?.bps ?? null,
-          is_offer: t.top_complete[0]?.is_first_transfer_offer ?? false,
+          best_non_promo: t.benchmarks?.best_non_promo ?? null,
+          best_direct_non_promo: t.benchmarks?.best_direct_non_promo ?? null,
+          excluded_first_transfer_promos: (t.benchmarks?.excluded_first_transfer_promos ?? []).slice(0, 5).map((p) => p.provider_name ?? "").filter(Boolean),
+          excluded_partial_references: (t.benchmarks?.excluded_partial_references ?? []).slice(0, 6).map((p) =>
+            p.missing?.length ? `${p.provider_name} (missing: ${p.missing.join(", ")})` : p.provider_name ?? "",
+          ).filter(Boolean),
         }));
         const payload = {
           corridor: `${from} → ${to}`,
           winners_by_tier: winnersByTier,
-          tiers: tierResults,
+          tiers: tierResults.map(({ benchmarks: _b, ...rest }) => rest),
           generated_at: new Date().toISOString(),
         };
         const json = JSON.stringify(payload);
@@ -635,11 +695,21 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         if (!Number.isFinite(amountInr) || amountInr <= 0) {
           return failure(label, "Provide a positive amount_inr (e.g. 1800000 for ₹18 lakh).");
         }
+        const panAllocations = Array.isArray(args.pan_allocations)
+          ? (args.pan_allocations as Array<Record<string, unknown>>)
+              .filter((p) => Number.isFinite(Number(p.amount_inr)) && Number(p.amount_inr) > 0)
+              .map((p) => ({
+                label: typeof p.label === "string" ? p.label : undefined,
+                amountInr: Number(p.amount_inr),
+                priorLrsUsedInr: Number.isFinite(Number(p.prior_lrs_used_inr)) ? Number(p.prior_lrs_used_inr) : 0,
+              }))
+          : undefined;
         const data = calculateIndiaRemittanceTaxes({
           amountInr,
           purpose,
           priorLrsUsedInr: Number.isFinite(Number(args.prior_lrs_used_inr)) ? Number(args.prior_lrs_used_inr) : 0,
           numPans: Number.isFinite(Number(args.num_pans)) ? Number(args.num_pans) : 1,
+          panAllocations,
           bankFeeInr: Number.isFinite(Number(args.bank_fee_inr)) ? Number(args.bank_fee_inr) : undefined,
         });
         const json = JSON.stringify(data);

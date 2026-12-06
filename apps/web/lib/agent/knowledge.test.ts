@@ -97,5 +97,33 @@ describe("Metabolic internal Railor knowledge engine", () => {
     expect(wire8L.single_pan_tcs.tcs_amount_inr).toBe(0);
     expect(wire8L.forex_conversion_gst.gst_amount_inr).toBe(810);
     expect(wire8L.bank_fee_with_gst?.total_fee_incl_gst_inr).toBe(1_180);
+
+    // Asymmetric multi-PAN split with prior ₹7L LRS used on primary PAN + ₹15L UK gift
+    const giftSplit = calculateIndiaRemittanceTaxes({
+      amountInr: 1_500_000,
+      purpose: "gift_or_other_lrs",
+      priorLrsUsedInr: 700_000,
+      panAllocations: [
+        { label: "Primary", amountInr: 500_000, priorLrsUsedInr: 700_000 },
+        { label: "Spouse", amountInr: 1_000_000, priorLrsUsedInr: 0 },
+      ],
+    });
+    expect(giftSplit.single_pan_tcs.cumulative_lrs_inr).toBe(2_200_000);
+    expect(giftSplit.single_pan_tcs.tcs_amount_inr).toBe(240_000);
+    expect(giftSplit.forex_conversion_gst.gst_amount_inr).toBe(1_080);
+    expect(giftSplit.split_across_pans?.total_tcs_inr).toBe(40_000);
+    expect(giftSplit.split_across_pans?.tcs_cashflow_saved_inr).toBe(200_000);
+    expect(giftSplit.split_across_pans?.total_forex_gst_across_splits_inr).toBe(1_530);
+    expect(giftSplit.split_across_pans?.extra_forex_gst_vs_single_inr).toBe(450);
+
+    // Automatic optimal multi-PAN split when numPans=2 and priorLrsUsedInr > 0
+    const autoOptimal = calculateIndiaRemittanceTaxes({
+      amountInr: 1_500_000,
+      purpose: "gift_or_other_lrs",
+      priorLrsUsedInr: 700_000,
+      numPans: 2,
+    });
+    expect(autoOptimal.split_across_pans?.total_tcs_inr).toBe(40_000);
+    expect(autoOptimal.split_across_pans?.tcs_cashflow_saved_inr).toBe(200_000);
   });
 });

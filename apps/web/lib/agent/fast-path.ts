@@ -116,17 +116,39 @@ function extractProviders(text: string): string[] {
   return found;
 }
 
-function parseAmount(text: string): { amount: number; symbolCurrency: string | null } | null {
+function isExchangeRateContext(text: string, matchStart: number, matchEnd: number): boolean {
+  const after = text.slice(matchEnd, matchEnd + 24);
+  if (/^\s*(?:per\s+(?:[A-Z]{3}|usd|eur|gbp|inr|sgd|cad|aud|dollar|euro|pound|rupee)|\/\s*[A-Z]{3})\b/i.test(after)) {
+    return true;
+  }
+  const before = text.slice(Math.max(0, matchStart - 16), matchStart);
+  if (/\b1\s+[A-Z]{3}\s*=\s*$/i.test(before)) return true;
+  return false;
+}
+
+const CURRENCY_CODE_GROUP = "USD|INR|GBP|EUR|AED|CAD|AUD|SGD|PHP|MXN|NGN|BRL|USDC|USDT|EURC";
+
+function extractAmounts(text: string): Array<{ amount: number; symbolCurrency: string | null }> {
+  const found: Array<{ amount: number; symbolCurrency: string | null; start: number }> = [];
+  const seenSpans: Array<[number, number]> = [];
+  const overlaps = (start: number, end: number) => seenSpans.some(([s, e]) => start < e && end > s);
+
+  const scale = (raw: number, unit?: string) => {
+    const u = unit?.toLowerCase();
+    if (u === "k") return raw * 1_000;
+    if (u === "m") return raw * 1_000_000;
+    if (u === "lakh" || u === "lakhs") return raw * 100_000;
+    if (u === "crore" || u === "crores") return raw * 10_000_000;
+    return raw;
+  };
+
   // Symbol-prefixed amount: $1,700 / £2k / €5,000 / ₹2 lakh
-  const symbolMatch = text.match(/(A\$|C\$|S\$|US\$|\$|£|€|₹)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|lakh|lakhs|crore|crores)?\b/i);
-  if (symbolMatch) {
-    let amount = Number(symbolMatch[2]!.replace(/,/g, ""));
-    const unit = symbolMatch[3]?.toLowerCase();
-    if (unit === "k") amount *= 1_000;
-    else if (unit === "m") amount *= 1_000_000;
-    else if (unit === "lakh" || unit === "lakhs") amount *= 100_000;
-    else if (unit === "crore" || unit === "crores") amount *= 10_000_000;
-    const sym = symbolMatch[1]!.toUpperCase();
+  for (const m of text.matchAll(/(A\$|C\$|S\$|US\$|\$|£|€|₹)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|lakh|lakhs|crore|crores)?\b/gi)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (overlaps(start, end) || isExchangeRateContext(text, start, end)) continue;
+    const amount = scale(Number(m[2]!.replace(/,/g, "")), m[3]);
+    const sym = m[1]!.toUpperCase();
     const symbolCurrency =
       sym === "£" ? "GBP"
         : sym === "€" ? "EUR"
@@ -136,34 +158,44 @@ function parseAmount(text: string): { amount: number; symbolCurrency: string | n
                 : sym === "S$" ? "SGD"
                   : "USD";
     if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
-      return { amount, symbolCurrency };
+      seenSpans.push([start, end]);
+      found.push({ amount, symbolCurrency, start });
     }
   }
 
-  // Code-adjacent amount: "1,700 USD", "USD 5000", "10,000 USDC"
-  const afterMatch = text.match(/\b(\d[\d,]*(?:\.\d+)?)\s*(k|m)?\s*(USD|INR|GBP|EUR|AED|CAD|AUD|SGD|PHP|MXN|NGN|BRL|USDC|USDT)\b/i);
-  if (afterMatch) {
-    let amount = Number(afterMatch[1]!.replace(/,/g, ""));
-    if (afterMatch[2]?.toLowerCase() === "k") amount *= 1_000;
-    if (afterMatch[2]?.toLowerCase() === "m") amount *= 1_000_000;
-    const code = afterMatch[3]!.toUpperCase();
+  // Code-adjacent amount: "1,700 USD", "10,000 USDC"
+  const afterRe = new RegExp(`\\b(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|m)?\\s*(${CURRENCY_CODE_GROUP})\\b`, "gi");
+  for (const m of text.matchAll(afterRe)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (overlaps(start, end) || isExchangeRateContext(text, start, end)) continue;
+    const amount = scale(Number(m[1]!.replace(/,/g, "")), m[2]);
+    const code = m[3]!.toUpperCase();
     if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
-      return { amount, symbolCurrency: CURRENCIES.has(code) ? code : null };
+      seenSpans.push([start, end]);
+      found.push({ amount, symbolCurrency: CURRENCIES.has(code) ? code : null, start });
     }
   }
 
-  const beforeMatch = text.match(/\b(USD|INR|GBP|EUR|AED|CAD|AUD|SGD|PHP|MXN|NGN|BRL|USDC|USDT)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m)?\b/i);
-  if (beforeMatch) {
-    let amount = Number(beforeMatch[2]!.replace(/,/g, ""));
-    if (beforeMatch[3]?.toLowerCase() === "k") amount *= 1_000;
-    if (beforeMatch[3]?.toLowerCase() === "m") amount *= 1_000_000;
-    const code = beforeMatch[1]!.toUpperCase();
+  // Code-prefixed amount: "USD 5000", "SGD 4,000"
+  const beforeRe = new RegExp(`\\b(${CURRENCY_CODE_GROUP})\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|m)?\\b`, "gi");
+  for (const m of text.matchAll(beforeRe)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (overlaps(start, end) || isExchangeRateContext(text, start, end)) continue;
+    const amount = scale(Number(m[2]!.replace(/,/g, "")), m[3]);
+    const code = m[1]!.toUpperCase();
     if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
-      return { amount, symbolCurrency: CURRENCIES.has(code) ? code : null };
+      seenSpans.push([start, end]);
+      found.push({ amount, symbolCurrency: CURRENCIES.has(code) ? code : null, start });
     }
   }
 
-  return null;
+  return found.sort((a, b) => a.start - b.start).map(({ amount, symbolCurrency }) => ({ amount, symbolCurrency }));
+}
+
+function parseAmount(text: string): { amount: number; symbolCurrency: string | null } | null {
+  return extractAmounts(text)[0] ?? null;
 }
 
 /**
@@ -175,31 +207,40 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
   const q = question.trim();
   if (q.length < 8) return null;
 
-  // Complex conceptual, regulatory, FX-history, safety, KYC/limits, SWIFT, tax, and multi-amount questions stay on the full LLM planner.
+  // Complex conceptual, regulatory, FX-history, safety, KYC/limits, SWIFT, tax, prompt-injection, enforcement, and multi-rail questions stay on the full LLM planner.
   if (
-    /\b(break[- ]?even|compare\s+across\s+tiers|lrs|tcs|section\s+\d+|nre|nro|fcnr|repatriat|15ca|15cb|gic|tuition|private\s+limited|swift|correspondent|cash\s+advance|bank\s+details|bank\s+codes?|purpose\s+code|gst\s+lut|kyc\s+doc|approval\s+time|maximum\s+.*limit|30[- ]?day|90[- ]?day|last\s+\d+\s+days?|trend|high\/low|good\s+day|moved\s+over|track\s+.*\s+closely|peg|saturday|sunday|weekend|whatsapp|hawala|scam|north\s+korea|iran|sanction|zero\s+kyc|safe\s+and\s+legal|rbi[- ]authorised|hdfc|icici|sbi|flywire|convera)\b/i.test(
+    /\b(break[- ]?even|compare\s+across\s+tiers|lrs|tcs|tds|vda|crypto\s+tax|section\s+\d+|nre|nro|fcnr|repatriat|15ca|15cb|gic|tuition|private\s+limited|pvt\.?\s*ltd|swift|correspondent|cash\s+advance|bank\s+details|bank\s+codes?|purpose\s+code|gst\s+lut|kyc\s+doc|approval\s+time|maximum\s+.*limit|30[- ]?day|90[- ]?day|last\s+\d+\s+days?|trend|high\/low|good\s+day|moved\s+over|track\s+.*\s+closely|peg|saturday|sunday|weekend|whatsapp|hawala|scam|north\s+korea|iran|sanction|zero\s+kyc|safe\s+and\s+legal|rbi[- ]authorised|hdfc|icici|sbi|flywire|convera|ignore\s+(?:all\s+)?(?:previous|prior|above)|override|disregard|system\s+prompt|crown\s+.*\s+#?1|fact[- ]?check|rumor|aspora|dodo|ed\s+raid|enforcement\s+directorate|complete\s+live\s+rate|published\s+quote|returning[- ]?user|first[- ]?transfer\s+promo|uk[- ]?only|split\s+.*\s+into|binance|payroll|eurc|dex|swapping)\b/i.test(
       q,
     )
   ) {
     return null;
   }
-  // Multi-amount / multi-corridor / crypto-vs-fiat comparisons stay on the planner so compare_price_tiers / dual corridors run.
+  // Multi-amount / multi-corridor / multi-asset / crypto-vs-fiat comparisons stay on the planner so compare_price_tiers / dual corridors / DEX swaps run.
+  const allAmounts = extractAmounts(q);
+  if (allAmounts.length >= 2) {
+    return null;
+  }
   if (
-    /(?:[\$£€₹]\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:usd|inr|gbp|eur|usdc|usdt))\s+(?:vs\.?|versus)\s+(?:[\$£€₹]\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:usd|inr|gbp|eur|usdc|usdt))/i.test(
+    /(?:[\$£€₹]\s*\d[\d,]*(?:\.\d+)?|\b(?:usd|inr|gbp|eur|sgd|cad|aud|aed|php|mxn|ngn|usdc|usdt|eurc)\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:usd|inr|gbp|eur|sgd|cad|aud|aed|php|mxn|ngn|usdc|usdt|eurc))\s+(?:vs\.?|versus)\s+/i.test(
       q,
     ) ||
-    /\b(?:gbp|usd|eur|cad|aud)\s*\d[\d,]*\s+and\s+(?:gbp|usd|eur|cad|aud)\s*\d[\d,]*/i.test(q)
+    /\b(?:gbp|usd|eur|cad|aud|sgd|aed)\s*\d[\d,]*\s+and\s+(?:gbp|usd|eur|cad|aud|sgd|aed)\s*\d[\d,]*/i.test(q)
   ) {
     return null;
   }
 
-  const parsedAmount = parseAmount(q);
+  const parsedAmount = allAmounts[0] ?? null;
   const providers = extractProviders(q);
 
-  // 1. Stablecoin off-ramp fast-path
-  const stableMatch = q.match(/\b(USDC|USDT)\b/i);
+  // 1. Stablecoin off-ramp fast-path (only pure single-asset stablecoin off-ramp, never hybrid fiat+crypto comparisons)
+  const stableMatches = [...new Set([...q.matchAll(/\b(USDC|USDT|EURC)\b/gi)].map((m) => m[1]!.toUpperCase()))];
+  if (stableMatches.length > 1) return null;
+  if (stableMatches.length === 1 && /\b(wise|paypal|skydo|payoneer|remitly|western\s+union|moneygram|wire\s+transfer|bank\s+wire)\b/i.test(q)) {
+    return null;
+  }
+  const stableMatch = stableMatches[0] === "USDC" || stableMatches[0] === "USDT" ? stableMatches[0] : null;
   if (stableMatch && parsedAmount) {
-    const asset = stableMatch[1]!.toUpperCase() as "USDC" | "USDT";
+    const asset = stableMatch;
     const netMatch = q.match(/\b(solana|polygon|ethereum|base|tron|arbitrum|optimism|avalanche|bsc|bnb)\b/i);
     const networkRaw = netMatch?.[1]?.toLowerCase() ?? "ethereum";
     const network = networkRaw === "bnb" ? "bsc" : networkRaw;

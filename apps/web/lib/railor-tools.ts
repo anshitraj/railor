@@ -19,7 +19,7 @@ import { providerFacts } from "./provider-facts";
 import { camelTop } from "./v1";
 import { indiaExchangeQuotes } from "./india-exchange-quotes";
 import { stablecoinCashOutQuote } from "./stablecoin-cash-out-quotes";
-import { liveEurcSwapQuote } from "./stablecoin-swap-quotes";
+import { liveEurcSwapQuote, liveStablecoinSwapQuote } from "./stablecoin-swap-quotes";
 import { NETWORKS, isCashOutCurrency, networksFor, stablecoinRoutes, type Network, type Stablecoin } from "./stablecoin-routes";
 import { safeLoadLiveAlerts } from "./agent/knowledge";
 
@@ -63,15 +63,15 @@ export const RAILOR_TOOLS = [
   {
     name: "stablecoin_offramps",
     description:
-      "Ways to turn USDT or USDC on a given network into money in a bank (INR, EUR, USD, GBP, etc.) or EURC via live DEX swap (Jupiter on Solana, KyberSwap on Ethereum/Base/Avalanche): Indian exchanges with live sell prices after published fees and 1% TDS, compliance/ED alerts, plus collection and issuer routes. Railor never treats a stablecoin as 1 USD.",
+      "Ways to turn USDT, USDC, or EURC on a given network into money in a bank (INR, EUR, USD, GBP, etc.) OR swap between USDC/USDT/EURC via live DEX quotes (Jupiter on Solana, KyberSwap on Ethereum/Base/Avalanche, including EURC→USDC and USDC→EURC): Indian exchanges with live sell prices after published fees and 1% TDS, compliance/ED alerts, plus collection and issuer routes. Railor never treats a stablecoin as 1 USD.",
     inputSchema: {
       type: "object",
       required: ["asset", "network", "amount"],
       properties: {
-        asset: { type: "string", enum: ["USDT", "USDC"] },
+        asset: { type: "string", enum: ["USDT", "USDC", "EURC"] },
         network: { type: "string", description: `One of: ${Object.keys(NETWORKS).join(", ")}` },
         amount: { type: "number", description: "Amount of the stablecoin" },
-        destination: { type: "string", description: "Bank currency or EURC, default INR" },
+        destination: { type: "string", description: "Bank currency (INR, EUR, USD, GBP, etc.) or swap token (EURC, USDC, USDT); default INR" },
       },
     },
   },
@@ -213,6 +213,135 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         ...(result.input.destinationCountry ? { destinationCountry: result.input.destinationCountry } : {}),
       };
 
+      const rawPrices = result.rows.map((r) => {
+        const compliance = complianceFor(r.providerSlug, complianceRoute, liveAlerts);
+        const facts = providerFacts(r.providerSlug, {
+          from: result.input.sourceCurrency,
+          to: result.input.destinationCurrency,
+        });
+        const status = priceStatus(r);
+        const costComplete = r.costComplete !== undefined ? r.costComplete : !r.partial;
+        const costAmountDest =
+          midMarketValue !== null && r.recipientAmount !== null ? round2(midMarketValue - r.recipientAmount) : null;
+        const exactBps =
+          midMarketValue !== null && midMarketValue > 0 && r.recipientAmount !== null
+            ? round2(((midMarketValue - r.recipientAmount) / midMarketValue) * 10_000)
+            : r.totalCostPct !== null
+              ? round2(r.totalCostPct * 100)
+              : null;
+        const exactTotalCostPct =
+          r.totalCostPct !== null
+            ? r.totalCostPct
+            : exactBps !== null
+              ? round2(exactBps / 100)
+              : null;
+        const feePctOfSend =
+          r.feeAmount !== null &&
+          r.feeCurrency?.toUpperCase() === result.input.sourceCurrency &&
+          result.input.amount > 0
+            ? Math.round((r.feeAmount / result.input.amount) * 100_000) / 1_000
+            : null;
+        return {
+          provider: r.providerSlug,
+          provider_name: r.providerName,
+          product: r.product?.label ?? null,
+          basis: r.basis,
+          recipient_amount: r.recipientAmount,
+          fee_amount: r.feeAmount,
+          fee_currency: r.feeCurrency,
+          fee_pct_of_send: feePctOfSend,
+          fee_breakdown: r.feeBreakdown ?? null,
+          rate: r.rate,
+          total_cost_pct: exactTotalCostPct,
+          bps: exactBps,
+          cost_amount_destination: costAmountDest,
+          shortfall_vs_best: r.shortfall ?? null,
+          cost_complete: costComplete,
+          needs_confirmation: Boolean(r.partial),
+          price_status: status,
+          missing: r.missing ?? [],
+          side: r.side ?? null,
+          funding: r.fundingLabel ?? (r.paymentMethods?.length ? r.paymentMethods.join(", ") : null),
+          is_first_transfer_offer: Boolean(r.publicOffer),
+          offer_terms: r.publicOffer
+            ? `${r.publicOffer.kind} (${r.publicOffer.fundingMethod} → ${r.publicOffer.payoutMethod})`
+            : null,
+          sender_country_restriction: r.senderCountry ?? null,
+          tax_included: r.taxNote ?? r.taxIncluded ?? null,
+          tax_detail: facts?.tax?.lines?.[0] ?? null,
+          receipt: r.receipt ?? null,
+          paperwork: facts?.paperwork?.lines?.[0] ?? null,
+          limits: facts?.limits?.lines?.[0] ?? null,
+          eligibility: r.profileAssessment?.status ?? null,
+          eligibility_note: r.profileAssessment?.reasons?.[0] ?? null,
+          kyc: r.profileAssessment?.kyc
+            ? {
+                approval_time: r.profileAssessment.kyc.approvalTime?.label ?? null,
+                verified_by: r.profileAssessment.kyc.verifiedBy ?? [],
+                documents_count: r.profileAssessment.kyc.documents.length,
+                documents: r.profileAssessment.kyc.documents.slice(0, 4),
+              }
+            : null,
+          compliance: compliance
+            ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
+            : null,
+          delivery: r.delivery ?? facts?.delivery?.label ?? null,
+          delivery_detail: facts?.delivery?.detail ?? null,
+          notes: r.notes.slice(0, 3),
+          observed_at: r.observedAt || null,
+          source: r.source,
+        };
+      });
+
+      const isCompleteCompliant = (p: (typeof rawPrices)[number]) =>
+        p.cost_complete === true &&
+        p.eligibility !== "not_supported" &&
+        p.recipient_amount !== null &&
+        p.compliance?.status !== "alert";
+      const nonPromoComplete = rawPrices
+        .filter((p) => isCompleteCompliant(p) && !p.is_first_transfer_offer)
+        .sort((a, b) => (b.recipient_amount ?? 0) - (a.recipient_amount ?? 0));
+      const directNonPromoComplete = nonPromoComplete.filter((p) => p.basis !== "market_estimate");
+      const bestNonPromo = nonPromoComplete[0] ?? null;
+      const bestDirect = directNonPromoComplete[0] ?? null;
+      const nonPromoRankByKey = new Map<string, number>();
+      nonPromoComplete.forEach((p, idx) => nonPromoRankByKey.set(`${p.provider}:${p.recipient_amount}`, idx + 1));
+
+      const prices = rawPrices.map((p) => {
+        const rankNonPromo = nonPromoRankByKey.get(`${p.provider}:${p.recipient_amount}`) ?? null;
+        const shortfallNonPromo =
+          bestNonPromo && p.recipient_amount !== null && bestNonPromo.recipient_amount !== null
+            ? round2(Math.max(0, bestNonPromo.recipient_amount - p.recipient_amount))
+            : null;
+        const bpsVsNonPromo =
+          bestNonPromo && p.bps !== null && bestNonPromo.bps !== null
+            ? round2(p.bps - bestNonPromo.bps)
+            : null;
+        const shortfallDirect =
+          bestDirect && p.recipient_amount !== null && bestDirect.recipient_amount !== null
+            ? round2(Math.max(0, bestDirect.recipient_amount - p.recipient_amount))
+            : null;
+        const bpsVsDirect =
+          bestDirect && p.bps !== null && bestDirect.bps !== null
+            ? round2(p.bps - bestDirect.bps)
+            : null;
+        return {
+          ...p,
+          rank_non_promo: rankNonPromo,
+          shortfall_vs_best_non_promo: shortfallNonPromo,
+          bps_vs_best_non_promo: bpsVsNonPromo,
+          shortfall_vs_best_direct: shortfallDirect,
+          bps_vs_best_direct: bpsVsDirect,
+        };
+      });
+
+      const excludedPromos = rawPrices
+        .filter((p) => p.is_first_transfer_offer)
+        .map((p) => ({ provider: p.provider, provider_name: p.provider_name, recipient_amount: p.recipient_amount, offer_terms: p.offer_terms }));
+      const excludedPartial = rawPrices
+        .filter((p) => !p.cost_complete)
+        .map((p) => ({ provider: p.provider, provider_name: p.provider_name, missing: p.missing }));
+
       return {
         source_currency: result.input.sourceCurrency,
         destination_currency: result.input.destinationCurrency,
@@ -227,67 +356,29 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
               observed_at: result.reference.observedAt,
             }
           : null,
-        prices: result.rows.map((r) => {
-          const compliance = complianceFor(r.providerSlug, complianceRoute, liveAlerts);
-          const facts = providerFacts(r.providerSlug, {
-            from: result.input.sourceCurrency,
-            to: result.input.destinationCurrency,
-          });
-          const status = priceStatus(r);
-          const costComplete = r.costComplete !== undefined ? r.costComplete : !r.partial;
-          const bps = r.totalCostPct !== null ? Math.round(r.totalCostPct * 100) : null;
-          const costAmountDest =
-            midMarketValue !== null && r.recipientAmount !== null ? round2(midMarketValue - r.recipientAmount) : null;
-          return {
-            provider: r.providerSlug,
-            provider_name: r.providerName,
-            product: r.product?.label ?? null,
-            basis: r.basis,
-            recipient_amount: r.recipientAmount,
-            fee_amount: r.feeAmount,
-            fee_currency: r.feeCurrency,
-            fee_breakdown: r.feeBreakdown ?? null,
-            rate: r.rate,
-            total_cost_pct: r.totalCostPct,
-            bps,
-            cost_amount_destination: costAmountDest,
-            shortfall_vs_best: r.shortfall ?? null,
-            cost_complete: costComplete,
-            needs_confirmation: Boolean(r.partial),
-            price_status: status,
-            missing: r.missing ?? [],
-            side: r.side ?? null,
-            funding: r.fundingLabel ?? (r.paymentMethods?.length ? r.paymentMethods.join(", ") : null),
-            is_first_transfer_offer: Boolean(r.publicOffer),
-            offer_terms: r.publicOffer
-              ? `${r.publicOffer.kind} (${r.publicOffer.fundingMethod} → ${r.publicOffer.payoutMethod})`
-              : null,
-            sender_country_restriction: r.senderCountry ?? null,
-            tax_included: r.taxNote ?? r.taxIncluded ?? null,
-            tax_detail: facts?.tax?.lines?.[0] ?? null,
-            receipt: r.receipt ?? null,
-            paperwork: facts?.paperwork?.lines?.[0] ?? null,
-            limits: facts?.limits?.lines?.[0] ?? null,
-            eligibility: r.profileAssessment?.status ?? null,
-            eligibility_note: r.profileAssessment?.reasons?.[0] ?? null,
-            kyc: r.profileAssessment?.kyc
-              ? {
-                  approval_time: r.profileAssessment.kyc.approvalTime?.label ?? null,
-                  verified_by: r.profileAssessment.kyc.verifiedBy ?? [],
-                  documents_count: r.profileAssessment.kyc.documents.length,
-                  documents: r.profileAssessment.kyc.documents.slice(0, 4),
-                }
-              : null,
-            compliance: compliance
-              ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
-              : null,
-            delivery: r.delivery ?? facts?.delivery?.label ?? null,
-            delivery_detail: facts?.delivery?.detail ?? null,
-            notes: r.notes.slice(0, 3),
-            observed_at: r.observedAt || null,
-            source: r.source,
-          };
-        }),
+        benchmarks: {
+          best_non_promo: bestNonPromo
+            ? {
+                provider: bestNonPromo.provider,
+                provider_name: bestNonPromo.provider_name,
+                basis: bestNonPromo.basis,
+                recipient_amount: bestNonPromo.recipient_amount,
+                bps: bestNonPromo.bps,
+              }
+            : null,
+          best_direct_non_promo: bestDirect
+            ? {
+                provider: bestDirect.provider,
+                provider_name: bestDirect.provider_name,
+                basis: bestDirect.basis,
+                recipient_amount: bestDirect.recipient_amount,
+                bps: bestDirect.bps,
+              }
+            : null,
+          excluded_first_transfer_promos: excludedPromos,
+          excluded_partial_references: excludedPartial,
+        },
+        prices,
         promotions: result.promotions?.offers?.slice(0, 5) ?? [],
         unavailable: result.unavailable.slice(0, 15).map((u) => ({ provider: u.providerSlug, provider_name: u.providerName, reason: u.reason })),
         market_coverage_highlights: (result.marketCoverage?.providers ?? [])
@@ -309,15 +400,34 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
       const asset = String(args.asset ?? "").toUpperCase();
       const network = String(args.network ?? "").toLowerCase();
       const amount = Number(args.amount);
-      const destination = String(args.destination ?? "INR").toUpperCase();
-      if (asset !== "USDT" && asset !== "USDC") throw new ToolError("asset must be USDT or USDC.");
+      const destination = String(args.destination ?? (asset === "EURC" ? "USDC" : "INR")).toUpperCase();
+      if (asset !== "USDT" && asset !== "USDC" && asset !== "EURC") throw new ToolError("asset must be USDT, USDC, or EURC.");
       if (!Object.hasOwn(NETWORKS, network)) throw new ToolError(`network must be one of: ${Object.keys(NETWORKS).join(", ")}.`);
+      if (!(amount > 0) || amount > 10_000_000) throw new ToolError("amount must be above zero.");
+
+      // Live DEX stablecoin-to-stablecoin swap (e.g. EURC -> USDC on Base, or USDC -> EURC on Solana/Base/Ethereum/Avalanche)
+      if (asset === "EURC" || destination === "USDC" || destination === "USDT") {
+        const targetToken: "USDC" | "USDT" | "EURC" =
+          destination === "USDT" || destination === "EURC" || destination === "USDC" ? destination : "USDC";
+        if (asset === targetToken) throw new ToolError(`Cannot swap ${asset} to ${targetToken}; choose a different destination token or bank currency.`);
+        const swapQuote = await liveStablecoinSwapQuote(asset, targetToken, network as Network, amount).catch(() => null);
+        return {
+          asset,
+          network,
+          amount,
+          destination: targetToken,
+          dex_swap: swapQuote,
+          note: swapQuote
+            ? `Live ${swapQuote.dex} DEX swap quote on ${network}: ${amount} ${asset} → ${swapQuote.outAmount} ${targetToken} (effective rate ${swapQuote.effectiveRate}, price impact ${swapQuote.priceImpactPct ?? "unknown"}%). Never assume 1:1 parity.`
+            : `No live ${asset} → ${targetToken} DEX liquidity route returned on ${network} right now.`,
+        };
+      }
+
       if (!networksFor(asset as Stablecoin).includes(network as Network)) {
         throw new ToolError(`${asset} isn't issued on ${network}. Try: ${networksFor(asset as Stablecoin).join(", ")}.`);
       }
-      if (!(amount > 0) || amount > 10_000_000) throw new ToolError("amount must be above zero.");
       if (destination !== "INR" && destination !== "EURC" && !isCashOutCurrency(destination)) {
-        throw new ToolError("destination must be INR, EURC, or a supported bank currency.");
+        throw new ToolError("destination must be INR, EURC, USDC, USDT, or a supported bank currency.");
       }
 
       const routes = stablecoinRoutes(
@@ -338,13 +448,29 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
 
       if (destination === "INR") {
         const { quotes, reference } = await indiaExchangeQuotes(asset as Stablecoin, network as Network, amount);
-        const enrichedQuotes = quotes.map((q) => {
+        const withCompliance = quotes.map((q) => {
           const compliance = complianceFor(q.slug, { to: "INR", destinationCountry: "IN" }, liveAlerts);
           return {
             ...q,
             compliance: compliance
               ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
               : null,
+          };
+        });
+        const compliantPriced = withCompliance.filter(
+          (q) => q.status === "priced" && q.breakdown && q.compliance?.status !== "alert",
+        );
+        const bestInBank = compliantPriced[0]?.breakdown?.inBank ?? null;
+        const runnerUpInBank = compliantPriced[1]?.breakdown?.inBank ?? null;
+        const enrichedQuotes = withCompliance.map((q) => {
+          const inBank = q.status === "priced" && q.breakdown ? q.breakdown.inBank : null;
+          return {
+            ...q,
+            shortfall_vs_best_inr: bestInBank !== null && inBank !== null ? round2(Math.max(0, bestInBank - inBank)) : null,
+            ahead_of_runner_up_inr:
+              bestInBank !== null && runnerUpInBank !== null && inBank === bestInBank
+                ? round2(bestInBank - runnerUpInBank)
+                : null,
           };
         });
         return {

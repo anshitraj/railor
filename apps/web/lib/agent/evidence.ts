@@ -38,8 +38,11 @@ export class EvidenceLedger {
   private next = 1;
 
   add(item: Omit<Evidence, "id">): Evidence {
-    // The same page found twice keeps one number, so citations stay stable.
-    if (item.url) {
+    // The same external web page found twice keeps one number, so citations stay stable.
+    // Internal Railor/market tool results share UI deep-link URLs (e.g. /app/prices?... or
+    // /guides/india-lrs-tcs-rules) across distinct datasets (tiers vs 90d history, separate tax
+    // scenarios, dossier vs alerts) and are already memoized by exact args in runTool().
+    if (item.url && item.kind !== "railor" && item.kind !== "market") {
       for (const existing of this.items.values()) {
         if (existing.url === item.url && existing.kind === item.kind) {
           if (item.content.length > existing.content.length) existing.content = item.content;
@@ -132,9 +135,10 @@ export function printedFigures(text: string): Printed[] {
     if (
       !fraction &&
       !rawSuffix &&
-      (/\b(?:Section|Form|Rule|Article|Chapter|Subclass|MT|ISO|FY)\s*$/i.test(prefix) ||
+      (/(?:\b(?:Section|Sec\.?|Form|Rule|Article|Chapter|Subclass|MT|ISO|FY)\s*|§\s*)$/i.test(prefix) ||
         /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:\d{1,2}\s*[-–]\s*)?$/i.test(prefix) ||
-        /(?:19|20)\d\d\s*[-–/]\s*$/.test(prefix))
+        /(?:19|20)\d\d\s*[-–/]\s*$/.test(prefix) ||
+        /(?:19|20)\d\d[-/]\d{1,2}[-/]$/.test(prefix))
     ) {
       continue;
     }

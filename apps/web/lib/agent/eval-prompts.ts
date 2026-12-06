@@ -14,6 +14,7 @@
 
 export interface EvalCase {
   id: string;
+  product?: "metabolic" | "sunday";
   category: string;
   question: string;
   mode?: "standard" | "deep" | "ultron";
@@ -35,6 +36,16 @@ export interface EvalCase {
   expectOptions?: boolean;
   /** Should return warnings? */
   expectWarnings?: boolean;
+  /** Recommendation MUST be null (e.g. sanctioned/impossible Metabolic requests or all Sunday briefs). */
+  forbidRecommendation?: boolean;
+  /** Sunday-specific structured brief checks. */
+  expectSundayBrief?: {
+    expectCompany?: string;
+    expectNoCompany?: boolean;
+    expectCorridors?: number;
+    expectCompetitors?: number;
+    expectActions?: number;
+  };
 }
 
 const INDIA_FREELANCER_WS = {

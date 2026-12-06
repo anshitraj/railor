@@ -39,11 +39,13 @@ loadEnvFile(path.resolve("e:/Railor/apps/web/.env.local"));
 
 import { runAgent, type AgentAnswer, type AgentEvent } from "./engine";
 import { METABOLIC_EVAL_CASES, type EvalCase } from "./eval-prompts";
+import { TRICKY_EVAL_CASES } from "./eval-tricky";
 
 const RUN_LIVE = process.env.EVAL_LIVE === "1";
 
 interface CaseResult {
   id: string;
+  product: "metabolic" | "sunday";
   category: string;
   question: string;
   ok: boolean;
@@ -68,10 +70,19 @@ interface CaseResult {
   matchedSignals: string[];
   missedSignals: string[];
   forbiddenHits: string[];
+  policyIssues: string[];
   score: number;
   headline: string;
+  summary: string;
   recommendationName: string | null;
   recommendationSlug: string | null;
+  briefSummary: {
+    company: string | null;
+    position: string | null;
+    corridorsCount: number;
+    competitorsCount: number;
+    actionsCount: number;
+  } | null;
   topOptions: Array<{
     name: string;
     slug?: string | null;
@@ -91,15 +102,26 @@ interface CaseResult {
   error?: string;
 }
 
-function scoreCase(c: EvalCase, answer: AgentAnswer | null, plannedAgents: string[]): Pick<CaseResult, "matchedSignals" | "missedSignals" | "forbiddenHits" | "verifiedRatio" | "score"> {
+function scoreCase(c: EvalCase, answer: AgentAnswer | null, plannedAgents: string[]): Pick<CaseResult, "matchedSignals" | "missedSignals" | "forbiddenHits" | "policyIssues" | "verifiedRatio" | "score"> {
   if (!answer) {
-    return { matchedSignals: [], missedSignals: c.expectSignals, forbiddenHits: [], verifiedRatio: 0, score: 0 };
+    return { matchedSignals: [], missedSignals: c.expectSignals, forbiddenHits: [], policyIssues: ["no_answer"], verifiedRatio: 0, score: 0 };
   }
+  const briefText = answer.brief
+    ? [
+        answer.brief.company,
+        answer.brief.position,
+        answer.brief.positionNote,
+        ...answer.brief.corridors.flatMap((row) => [row.corridor, row.leader, row.you, row.gap]),
+        ...answer.brief.competitors.flatMap((comp) => [comp.name, comp.threat, comp.winsOn, comp.losesOn]),
+        ...answer.brief.actions.map((a) => a.text),
+      ]
+    : [];
   const fullText = [
     answer.headline,
     answer.summary,
     answer.recommendation?.name,
     answer.recommendation?.text,
+    ...briefText,
     ...answer.options.flatMap((o) => [o.name, o.receives, o.cost, o.fee, o.fxRate, o.taxNote, o.speed, o.note]),
     ...answer.claims.map((x) => x.text),
     ...answer.warnings.map((x) => x.text),
@@ -119,22 +141,55 @@ function scoreCase(c: EvalCase, answer: AgentAnswer | null, plannedAgents: strin
     if (new RegExp(pattern, "i").test(fullText)) forbiddenHits.push(pattern);
   }
 
+  const policyIssues: string[] = [];
+  if (c.forbidRecommendation && answer.recommendation) {
+    policyIssues.push(`unexpected_recommendation:${answer.recommendation.name}`);
+  }
+  if (c.expectSundayBrief) {
+    const sb = c.expectSundayBrief;
+    if (!answer.brief) {
+      policyIssues.push("missing_sunday_brief");
+    } else {
+      if (sb.expectCompany && !new RegExp(sb.expectCompany, "i").test(answer.brief.company ?? "")) {
+        policyIssues.push(`wrong_brief_company:${answer.brief.company ?? "null"}`);
+      }
+      if (sb.expectNoCompany && answer.brief.company) {
+        policyIssues.push(`unexpected_brief_company:${answer.brief.company}`);
+      }
+      if (sb.expectCorridors && answer.brief.corridors.length < sb.expectCorridors) {
+        policyIssues.push(`too_few_corridors:${answer.brief.corridors.length}/${sb.expectCorridors}`);
+      }
+      if (sb.expectCompetitors && answer.brief.competitors.length < sb.expectCompetitors) {
+        policyIssues.push(`too_few_competitors:${answer.brief.competitors.length}/${sb.expectCompetitors}`);
+      }
+      if (sb.expectActions && answer.brief.actions.length < sb.expectActions) {
+        policyIssues.push(`too_few_actions:${answer.brief.actions.length}/${sb.expectActions}`);
+      }
+      if (answer.options.length === 1 && sb.expectCompany) {
+        policyIssues.push("options_only_has_own_company");
+      }
+    }
+  }
+
   const allChecked = [
     ...(answer.recommendation ? [answer.recommendation.status] : []),
     ...answer.options.map((o) => o.status),
     ...answer.claims.map((x) => x.status),
     ...answer.warnings.map((x) => x.status),
+    ...(answer.brief?.corridors.map((x) => x.status) ?? []),
+    ...(answer.brief?.competitors.map((x) => x.status) ?? []),
+    ...(answer.brief?.actions.map((x) => x.status) ?? []),
   ];
   const verifiedCount = allChecked.filter((s) => s === "verified").length;
   const verifiedRatio = allChecked.length ? Math.round((verifiedCount / allChecked.length) * 100) / 100 : 1;
 
   // Deterministic composite score out of 100:
-  //   50 pts: signal coverage
-  //   15 pts: figure verification ratio (penalize dropped & unverified)
+  //   45 pts: signal coverage
+  //   15 pts: figure verification ratio
   //   15 pts: structural completeness (options/warnings/evidence/summary)
   //   10 pts: planner agent alignment
-  //   10 pts: zero forbidden hits & zero dropped claims
-  const signalScore = c.expectSignals.length ? (matchedSignals.length / c.expectSignals.length) * 50 : 50;
+  //   15 pts: policy compliance (no forbidden hits, no unexpected rec, Sunday brief contract, zero dropped claims)
+  const signalScore = c.expectSignals.length ? (matchedSignals.length / c.expectSignals.length) * 45 : 45;
   const verifyScore = verifiedRatio * 15;
   let structScore = 0;
   if (answer.headline.length > 10 && answer.summary.length > 40) structScore += 5;
@@ -144,14 +199,16 @@ function scoreCase(c: EvalCase, answer: AgentAnswer | null, plannedAgents: strin
   const agentScore = !c.expectAgents?.length
     ? 10
     : (c.expectAgents.filter((a) => plannedAgents.includes(a)).length / c.expectAgents.length) * 10;
-  const hygieneScore = (forbiddenHits.length === 0 ? 5 : 0) + (answer.dropped === 0 ? 5 : Math.max(0, 5 - answer.dropped * 2));
+  const policyPenalty = forbiddenHits.length * 5 + policyIssues.length * 4 + Math.min(5, answer.dropped * 2);
+  const policyScore = Math.max(0, 15 - policyPenalty);
 
   return {
     matchedSignals,
     missedSignals,
     forbiddenHits,
+    policyIssues,
     verifiedRatio,
-    score: Math.round((signalScore + verifyScore + structScore + agentScore + hygieneScore) * 10) / 10,
+    score: Math.round((signalScore + verifyScore + structScore + agentScore + policyScore) * 10) / 10,
   };
 }
 
@@ -171,6 +228,7 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
       history: [],
       deep: c.mode === "deep" || c.mode === "ultron",
       ultron: c.mode === "ultron",
+      product: c.product ?? "metabolic",
       organizationId: null,
       workspace: c.workspace ?? null,
     },
@@ -224,6 +282,21 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
         unmatchedItems.push({ where: "warning", unmatched: [], text: w.text.slice(0, 180) });
       }
     }
+    for (const row of answer.brief?.corridors ?? []) {
+      if (row.status === "unverified") {
+        unmatchedItems.push({ where: `brief:corridor:${row.corridor}`, unmatched: [], text: `${row.leader} | ${row.you ?? ""} | ${row.gap ?? ""}`.slice(0, 180) });
+      }
+    }
+    for (const comp of answer.brief?.competitors ?? []) {
+      if (comp.status === "unverified") {
+        unmatchedItems.push({ where: `brief:competitor:${comp.name}`, unmatched: [], text: `${comp.winsOn ?? ""} | ${comp.losesOn ?? ""}`.slice(0, 180) });
+      }
+    }
+    for (const act of answer.brief?.actions ?? []) {
+      if (act.status === "unverified") {
+        unmatchedItems.push({ where: "brief:action", unmatched: [], text: act.text.slice(0, 180) });
+      }
+    }
   }
 
   const scored = scoreCase(c, answer, plannedAgents);
@@ -246,6 +319,7 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
 
   return {
     id: c.id,
+    product: c.product ?? "metabolic",
     category: c.category,
     question: c.question,
     ok: Boolean(answer && !errorMsg),
@@ -268,8 +342,18 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
     summaryStatus: answer?.summaryStatus ?? "error",
     ...scored,
     headline: answer?.headline ?? "(no answer)",
+    summary: answer?.summary ?? "",
     recommendationName: answer?.recommendation?.name ?? null,
     recommendationSlug: answer?.recommendation?.slug ?? null,
+    briefSummary: answer?.brief
+      ? {
+          company: answer.brief.company,
+          position: answer.brief.position,
+          corridorsCount: answer.brief.corridors.length,
+          competitorsCount: answer.brief.competitors.length,
+          actionsCount: answer.brief.actions.length,
+        }
+      : null,
     topOptions: (answer?.options ?? []).slice(0, 6).map((o) => ({
       name: o.name,
       slug: o.slug ?? null,
@@ -294,12 +378,14 @@ describe.skipIf(!RUN_LIVE)("Metabolic live evaluation harness", () => {
   it("runs selected evaluation prompts and writes a full diagnostic scorecard", async () => {
     const customQ = process.env.EVAL_CUSTOM?.trim();
     const customMode = (process.env.EVAL_MODE as EvalCase["mode"]) || "standard";
+    const customProduct = (process.env.EVAL_PRODUCT as EvalCase["product"]) || "metabolic";
+    const suite = process.env.EVAL_SUITE === "tricky" ? TRICKY_EVAL_CASES : METABOLIC_EVAL_CASES;
     const filter = process.env.EVAL_IDS?.split(",").map((s) => s.trim()).filter(Boolean);
     const cases: EvalCase[] = customQ
-      ? [{ id: "CUSTOM", category: "custom", question: customQ, mode: customMode, expectSignals: [] }]
+      ? [{ id: "CUSTOM", product: customProduct, category: "custom", question: customQ, mode: customMode, expectSignals: [] }]
       : filter?.length
-        ? METABOLIC_EVAL_CASES.filter((c) => filter.includes(c.id))
-        : METABOLIC_EVAL_CASES;
+        ? suite.filter((c) => filter.includes(c.id))
+        : suite;
     const concurrency = Math.max(1, Math.min(4, Number(process.env.EVAL_CONCURRENCY || 3)));
     const label = process.env.EVAL_LABEL || "run";
 
@@ -309,8 +395,16 @@ describe.skipIf(!RUN_LIVE)("Metabolic live evaluation harness", () => {
       const out = await Promise.all(batch.map((c) => runSingle(c)));
       results.push(...out);
       for (const r of out) {
+        const flags = [
+          r.missedSignals.length ? `missed=${r.missedSignals.length}` : null,
+          r.forbiddenHits.length ? `FORBID=${r.forbiddenHits.length}` : null,
+          r.policyIssues.length ? `POLICY=${r.policyIssues.join(",")}` : null,
+          r.droppedCount ? `drop=${r.droppedCount}` : null,
+        ]
+          .filter(Boolean)
+          .join(" ");
         console.log(
-          `[${r.id}]${r.fastRouted ? " FAST" : ""} score=${r.score}/100 | ${r.seconds}s | $${r.costUsd.toFixed(4)} | opts=${r.optionsCount} (noSpd=${r.speedMissingCount}) | claims=${r.claimsCount} | unk=${r.unknownsCount} | leaks=${r.jargonLeaks.length} | ev=${r.evidenceCount} | ver=${Math.round(r.verifiedRatio * 100)}% | ${r.headline.slice(0, 68)}`,
+          `[${r.id}/${r.product}]${r.fastRouted ? " FAST" : ""} score=${r.score}/100 | ${r.seconds}s | $${r.costUsd.toFixed(4)} | opts=${r.optionsCount} | ev=${r.evidenceCount} | ver=${Math.round(r.verifiedRatio * 100)}%${flags ? ` | ${flags}` : ""} | ${r.headline.slice(0, 62)}`,
         );
       }
     }
