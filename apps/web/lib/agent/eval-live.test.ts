@@ -57,8 +57,11 @@ interface CaseResult {
   evidenceCount: number;
   evidenceByKind: Record<string, number>;
   optionsCount: number;
+  speedMissingCount: number;
   claimsCount: number;
   warningsCount: number;
+  unknownsCount: number;
+  jargonLeaks: string[];
   droppedCount: number;
   summaryStatus: string;
   verifiedRatio: number;
@@ -77,8 +80,13 @@ interface CaseResult {
     fee?: string | null;
     fxRate?: string | null;
     taxNote?: string | null;
+    speed?: string | null;
+    funding?: string | null;
+    limits?: string | null;
+    kycNote?: string | null;
     status: string;
   }>;
+  unknowns: string[];
   unmatchedItems: Array<{ where: string; unmatched: string[]; text: string }>;
   error?: string;
 }
@@ -219,6 +227,23 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
   }
 
   const scored = scoreCase(c, answer, plannedAgents);
+  const fullRendered = answer
+    ? [
+        answer.headline,
+        answer.summary,
+        answer.recommendation?.text,
+        ...answer.options.flatMap((o) => [o.note, o.fee, o.fxRate, o.speed]),
+        ...answer.claims.map((x) => x.text),
+        ...answer.warnings.map((x) => x.text),
+        ...answer.unknowns,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "";
+  const jargonLeaks =
+    fullRendered.match(/\b(partial_or_restricted_references|complete_eligible_quotes|is_first_transfer_offer|cost_complete|sender_country_restriction|local_bank)\b/g) ?? [];
+  const speedMissingCount = (answer?.options ?? []).filter((o) => !o.speed || o.speed === "—" || o.speed === "-").length;
+
   return {
     id: c.id,
     category: c.category,
@@ -234,15 +259,18 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
     evidenceCount: answer?.evidence.length ?? 0,
     evidenceByKind,
     optionsCount: answer?.options.length ?? 0,
+    speedMissingCount,
     claimsCount: answer?.claims.length ?? 0,
     warningsCount: answer?.warnings.length ?? 0,
+    unknownsCount: answer?.unknowns.length ?? 0,
+    jargonLeaks: [...new Set(jargonLeaks)],
     droppedCount: answer?.dropped ?? 0,
     summaryStatus: answer?.summaryStatus ?? "error",
     ...scored,
     headline: answer?.headline ?? "(no answer)",
     recommendationName: answer?.recommendation?.name ?? null,
     recommendationSlug: answer?.recommendation?.slug ?? null,
-    topOptions: (answer?.options ?? []).slice(0, 5).map((o) => ({
+    topOptions: (answer?.options ?? []).slice(0, 6).map((o) => ({
       name: o.name,
       slug: o.slug ?? null,
       receives: o.receives ?? null,
@@ -250,8 +278,13 @@ async function runSingle(c: EvalCase): Promise<CaseResult> {
       fee: o.fee ?? null,
       fxRate: o.fxRate ?? null,
       taxNote: o.taxNote ?? null,
+      speed: o.speed ?? null,
+      funding: o.funding ?? null,
+      limits: o.limits ?? null,
+      kycNote: o.kycNote ?? null,
       status: o.status,
     })),
+    unknowns: answer?.unknowns ?? [],
     unmatchedItems,
     ...(errorMsg ? { error: errorMsg } : {}),
   };
@@ -277,7 +310,7 @@ describe.skipIf(!RUN_LIVE)("Metabolic live evaluation harness", () => {
       results.push(...out);
       for (const r of out) {
         console.log(
-          `[${r.id}]${r.fastRouted ? " FAST" : ""} score=${r.score}/100 | ${r.seconds}s | $${r.costUsd.toFixed(4)} | prev=${r.previewCount} | ev=${r.evidenceCount} (${JSON.stringify(r.evidenceByKind)}) | ver=${Math.round(r.verifiedRatio * 100)}% | drop=${r.droppedCount} | miss=[${r.missedSignals.join(",")}] | ${r.headline.slice(0, 72)}`,
+          `[${r.id}]${r.fastRouted ? " FAST" : ""} score=${r.score}/100 | ${r.seconds}s | $${r.costUsd.toFixed(4)} | opts=${r.optionsCount} (noSpd=${r.speedMissingCount}) | claims=${r.claimsCount} | unk=${r.unknownsCount} | leaks=${r.jargonLeaks.length} | ev=${r.evidenceCount} | ver=${Math.round(r.verifiedRatio * 100)}% | ${r.headline.slice(0, 68)}`,
         );
       }
     }

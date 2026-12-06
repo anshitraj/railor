@@ -38,56 +38,56 @@ export function MetabolicLogo({
         display: "inline-block",
         flexShrink: 0,
         filter: ultron
-          ? "drop-shadow(0 0 8px rgba(220, 38, 38, 0.32))"
-          : "drop-shadow(0 2px 6px rgba(21, 19, 16, 0.1))",
+          ? "drop-shadow(0 0 10px rgba(255, 0, 30, 0.42))"
+          : "drop-shadow(0 2px 8px rgba(14, 165, 233, 0.22))",
       }}
     >
       <defs>
         <linearGradient id={gradId} x1="4" y1="6" x2="36" y2="36" gradientUnits="userSpaceOnUse">
           {ultron ? (
             <>
-              <stop offset="0%" stopColor="#ef4444" />
-              <stop offset="52%" stopColor="#dc2626" />
-              <stop offset="100%" stopColor="#991b1b" />
+              <stop offset="0%" stopColor="#ff001e" />
+              <stop offset="52%" stopColor="#e10019" />
+              <stop offset="100%" stopColor="#a80014" />
             </>
           ) : (
             <>
-              <stop offset="0%" stopColor="#151310" />
-              <stop offset="55%" stopColor="#44403c" />
-              <stop offset="100%" stopColor="#78716c" />
+              <stop offset="0%" stopColor="#0f172a" />
+              <stop offset="55%" stopColor="#0369a1" />
+              <stop offset="100%" stopColor="#0ea5e9" />
             </>
           )}
         </linearGradient>
         <linearGradient id={slashId} x1="8" y1="33" x2="34" y2="7" gradientUnits="userSpaceOnUse">
           {ultron ? (
             <>
-              <stop offset="0%" stopColor="#991b1b" />
-              <stop offset="52%" stopColor="#ef4444" />
-              <stop offset="100%" stopColor="#dc2626" />
+              <stop offset="0%" stopColor="#b80014" />
+              <stop offset="52%" stopColor="#ff001e" />
+              <stop offset="100%" stopColor="#ff2940" />
             </>
           ) : (
             <>
-              <stop offset="0%" stopColor="#57534e" />
-              <stop offset="52%" stopColor="#151310" />
-              <stop offset="100%" stopColor="#e9562a" />
+              <stop offset="0%" stopColor="#0284c7" />
+              <stop offset="52%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#38bdf8" />
             </>
           )}
         </linearGradient>
         <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={ultron ? "rgba(239,68,68,0.18)" : "rgba(233,86,42,0.12)"} />
+          <stop offset="0%" stopColor={ultron ? "rgba(255,0,30,0.24)" : "rgba(14,165,233,0.18)"} />
           <stop offset="100%" stopColor="rgba(255,255,255,0)" />
         </radialGradient>
       </defs>
 
-      {/* Crisp light porcelain / rose capsule */}
+      {/* Crisp light porcelain / pure-crimson capsule */}
       <rect
         x="1.5"
         y="1.5"
         width="37"
         height="37"
         rx="11"
-        fill={ultron ? "#fff1f2" : "#ffffff"}
-        stroke={ultron ? "rgba(220, 38, 38, 0.35)" : "rgba(21, 19, 16, 0.14)"}
+        fill={ultron ? "#fff0f2" : "#ffffff"}
+        stroke={ultron ? "rgba(255, 0, 30, 0.42)" : "rgba(14, 165, 233, 0.28)"}
         strokeWidth="1.25"
       />
       <circle cx="20" cy="20" r="14" fill={`url(#${glowId})`} />
@@ -109,13 +109,13 @@ export function MetabolicLogo({
       {/* Precision inner orbital arc */}
       <path
         d="M15.8 17.6A5.2 5.2 0 0 1 23.4 14.7"
-        stroke={ultron ? "#dc2626" : "#44403c"}
+        stroke={ultron ? "#ff001e" : "#0ea5e9"}
         strokeWidth="1.35"
         strokeLinecap="round"
-        opacity="0.72"
+        opacity="0.78"
       />
       {/* Active singularity spark at slash apex */}
-      <circle cx="30.4" cy="9.2" r="1.7" fill={ultron ? "#ef4444" : "#e9562a"} />
+      <circle cx="30.4" cy="9.2" r="1.7" fill={ultron ? "#ff001e" : "#0ea5e9"} />
     </svg>
   );
 }
@@ -159,17 +159,21 @@ export function MetabolicOrbComposition({ ultron, phase }: OrbInputProps) {
   const r3x = 80 + Math.cos(a3) * (orbitR * 1.15);
   const r3y = 80 + Math.sin(a3) * (orbitR * 0.85);
 
-  const pulse = 0.5 + 0.5 * Math.sin(t * (ultron ? 4 : 2));
-  const coreScale = interpolate(pulse, [0, 1], [0.92, ultron ? 1.16 : 1.08]);
-  const haloOpacity = interpolate(pulse, [0, 1], [ultron ? 0.52 : 0.34, ultron ? 0.85 : 0.62]);
+  const pulse = 0.5 + 0.5 * Math.sin(t * (ultron ? 4 : 2.5));
+  const coreScale = interpolate(pulse, [0, 1], [0.92, ultron ? 1.18 : 1.12]);
+  const haloOpacity = interpolate(pulse, [0, 1], [ultron ? 0.62 : 0.48, ultron ? 0.94 : 0.8]);
+  const hudDeg = (frame / durationInFrames) * 360 * (ultron ? 2 : 1);
+  const hudRevDeg = -hudDeg * 1.5;
 
-  const primaryStroke = ultron ? "rgba(220, 38, 38, 0.88)" : "rgba(21, 19, 16, 0.72)";
-  const secondaryStroke = ultron ? "rgba(239, 68, 68, 0.72)" : "rgba(233, 86, 42, 0.62)";
-  const tertiaryStroke = ultron ? "rgba(220, 38, 38, 0.65)" : "rgba(124, 58, 237, 0.52)";
-  const coreInner = ultron ? "#dc2626" : "#e9562a";
-  const coreMid = ultron ? "rgba(239, 68, 68, 0.45)" : "rgba(233, 86, 42, 0.34)";
-  const coreOuter = ultron ? "rgba(220, 38, 38, 0)" : "rgba(233, 86, 42, 0)";
-  const auraColor = ultron ? "rgba(239, 68, 68, 0.28)" : "rgba(233, 86, 42, 0.22)";
+  // Jarvis Holographic Electric Blue for Normal/Deep; 100% Pure Vivid Red for Ultron.
+  const primaryStroke = ultron ? "rgba(255, 0, 30, 0.95)" : "rgba(14, 165, 233, 0.92)";
+  const secondaryStroke = ultron ? "rgba(230, 0, 25, 0.82)" : "rgba(37, 99, 235, 0.82)";
+  const tertiaryStroke = ultron ? "rgba(255, 26, 51, 0.78)" : "rgba(56, 189, 248, 0.78)";
+  const coreInner = ultron ? "#ff001e" : "#0ea5e9";
+  const coreHot = ultron ? "#ff4d5e" : "#7dd3fc";
+  const coreMid = ultron ? "rgba(255, 0, 30, 0.52)" : "rgba(14, 165, 233, 0.44)";
+  const coreOuter = ultron ? "rgba(255, 0, 30, 0)" : "rgba(14, 165, 233, 0)";
+  const auraColor = ultron ? "rgba(255, 0, 30, 0.36)" : "rgba(14, 165, 233, 0.32)";
 
   return (
     <AbsoluteFill style={{ backgroundColor: "transparent", alignItems: "center", justifyContent: "center" }}>
@@ -177,17 +181,18 @@ export function MetabolicOrbComposition({ ultron, phase }: OrbInputProps) {
         <defs>
           <radialGradient id={auraId} cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor={auraColor} />
-            <stop offset="55%" stopColor={ultron ? "rgba(220, 38, 38, 0.1)" : "rgba(124, 58, 237, 0.08)"} />
+            <stop offset="55%" stopColor={ultron ? "rgba(220, 0, 22, 0.16)" : "rgba(37, 99, 235, 0.14)"} />
             <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
           </radialGradient>
           <radialGradient id={coreId} cx="46%" cy="44%" r="54%">
-            <stop offset="0%" stopColor={coreInner} />
-            <stop offset="46%" stopColor={coreMid} />
+            <stop offset="0%" stopColor={coreHot} />
+            <stop offset="32%" stopColor={coreInner} />
+            <stop offset="68%" stopColor={coreMid} />
             <stop offset="100%" stopColor={coreOuter} />
           </radialGradient>
           <radialGradient id={fillId} cx="35%" cy="30%" r="70%">
-            <stop offset="0%" stopColor={ultron ? "rgba(239, 68, 68, 0.14)" : "rgba(21, 19, 16, 0.08)"} />
-            <stop offset="65%" stopColor={ultron ? "rgba(220, 38, 38, 0.06)" : "rgba(233, 86, 42, 0.05)"} />
+            <stop offset="0%" stopColor={ultron ? "rgba(255, 0, 30, 0.18)" : "rgba(14, 165, 233, 0.15)"} />
+            <stop offset="65%" stopColor={ultron ? "rgba(210, 0, 20, 0.08)" : "rgba(37, 99, 235, 0.07)"} />
             <stop offset="100%" stopColor="rgba(255, 255, 255, 0.02)" />
           </radialGradient>
           <filter id={blurId} x="-30%" y="-30%" width="160%" height="160%">
@@ -196,75 +201,296 @@ export function MetabolicOrbComposition({ ultron, phase }: OrbInputProps) {
         </defs>
 
         {/* Atmospheric halo */}
-        <circle cx="80" cy="80" r="68" fill={`url(#${auraId})`} opacity={haloOpacity} filter={`url(#${blurId})`} />
+        <circle cx="80" cy="80" r="70" fill={`url(#${auraId})`} opacity={haloOpacity} filter={`url(#${blurId})`} />
+
+        {/* Outer Jarvis / Ultron rotating holographic segmented HUD ring */}
+        <g transform={`rotate(${hudDeg} 80 80)`}>
+          <circle
+            cx="80"
+            cy="80"
+            r="60"
+            fill="none"
+            stroke={tertiaryStroke}
+            strokeWidth="2.2"
+            strokeDasharray="24 10 8 10"
+            strokeLinecap="round"
+            opacity="0.88"
+          />
+        </g>
+        <g transform={`rotate(${hudRevDeg} 80 80)`}>
+          <circle
+            cx="80"
+            cy="80"
+            r="51"
+            fill="none"
+            stroke={secondaryStroke}
+            strokeWidth="1.5"
+            strokeDasharray="10 14 4 14"
+            strokeLinecap="round"
+            opacity="0.72"
+          />
+        </g>
 
         {/* Luminous intersection core */}
         <g transform={`translate(80 80) scale(${coreScale}) translate(-80 -80)`}>
-          <circle cx={(r1x + r2x) / 2} cy={(r1y + r2y) / 2} r={phase === "writing" ? 30 : 25} fill={`url(#${coreId})`} filter={`url(#${blurId})`} />
+          <circle cx={(r1x + r2x) / 2} cy={(r1y + r2y) / 2} r={phase === "writing" ? 32 : 26} fill={`url(#${coreId})`} filter={`url(#${blurId})`} />
         </g>
 
-        {/* Ring A (Primary frosted translucent sphere) */}
+        {/* Ring A (Primary frosted holographic sphere) */}
         <circle
           cx={r1x}
           cy={r1y}
-          r={38}
+          r={36}
           fill={`url(#${fillId})`}
           stroke={primaryStroke}
-          strokeWidth={ultron ? 2.8 : 2.2}
-          opacity={0.92}
+          strokeWidth={ultron ? 2.8 : 2.4}
+          opacity={0.94}
         />
 
         {/* Ring B (Counter-orbiting overlapping refraction sphere) */}
         <circle
           cx={r2x}
           cy={r2y}
-          r={35}
+          r={33}
           fill={`url(#${fillId})`}
           stroke={secondaryStroke}
-          strokeWidth={ultron ? 2.5 : 2}
-          opacity={0.86}
+          strokeWidth={ultron ? 2.5 : 2.2}
+          opacity={0.88}
         />
 
         {/* Ring C (Tri-agent parallel resonance ring + 3 orbiting agent sparks) */}
-        {(phase === "parallel" || ultron) && (
-          <g opacity={phase === "parallel" ? 0.92 : 0.6}>
-            <circle
-              cx={r3x}
-              cy={r3y}
-              r={32}
-              fill="none"
-              stroke={tertiaryStroke}
-              strokeWidth={1.6}
-              strokeDasharray="16 10"
-            />
-            {[0, 1, 2].map((idx) => {
-              const sparkAngle = a1 + (idx * Math.PI * 2) / 3;
-              const sx = 80 + Math.cos(sparkAngle) * 44;
-              const sy = 80 + Math.sin(sparkAngle) * 44;
-              return (
-                <circle
-                  key={idx}
-                  cx={sx}
-                  cy={sy}
-                  r={ultron ? 3.8 : 3}
-                  fill={ultron ? "#dc2626" : "#151310"}
-                  opacity={0.85}
-                />
-              );
-            })}
-          </g>
-        )}
+        <g opacity={phase === "parallel" ? 0.96 : 0.72}>
+          <circle
+            cx={r3x}
+            cy={r3y}
+            r={30}
+            fill="none"
+            stroke={tertiaryStroke}
+            strokeWidth={1.8}
+            strokeDasharray="14 9"
+          />
+          {[0, 1, 2].map((idx) => {
+            const sparkAngle = a1 + (idx * Math.PI * 2) / 3;
+            const sx = 80 + Math.cos(sparkAngle) * 46;
+            const sy = 80 + Math.sin(sparkAngle) * 46;
+            return (
+              <circle
+                key={idx}
+                cx={sx}
+                cy={sy}
+                r={ultron ? 4 : 3.4}
+                fill={ultron ? "#ff001e" : "#0ea5e9"}
+                opacity={0.92}
+              />
+            );
+          })}
+        </g>
 
-        {/* Specular white-hot crescent shimmer at core */}
+        {/* Specular hot core */}
         <circle
           cx={(r1x + r2x) / 2}
           cy={(r1y + r2y) / 2}
-          r={ultron ? 11.5 : 9.5}
+          r={ultron ? 11.5 : 10}
           fill={coreInner}
+          opacity={interpolate(pulse, [0, 1], [0.65, 0.96])}
+        />
+        <circle
+          cx={(r1x + r2x) / 2}
+          cy={(r1y + r2y) / 2}
+          r={4.5}
+          fill="#ffffff"
           opacity={interpolate(pulse, [0, 1], [0.55, 0.92])}
         />
       </svg>
     </AbsoluteFill>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Remotion Live Ambient HUD Backdrop (Jarvis Blue vs Pure Red Ultron)        */
+/* -------------------------------------------------------------------------- */
+
+type BackdropInputProps = {
+  ultron: boolean;
+  phase: OrbPhase;
+};
+
+/**
+ * Full-bleed live animated background for the thinking/generating card:
+ * - Normal / Metabolic: Jarvis-style electric blue holographic HUD rings, radar sweep,
+ *   and flowing cyan-blue energy ribbons.
+ * - Ultron Plus / Ultron Pro: 100% pure vivid crimson-red live plasma waves, rotating
+ *   sharp Ultron reactor arcs, and pulsing neural energy filaments.
+ */
+export function MetabolicLiveBackdropComposition({ ultron, phase }: BackdropInputProps) {
+  const uid = useId().replace(/:/g, "");
+  const auraAId = `bg-aura-a-${uid}`;
+  const auraBId = `bg-aura-b-${uid}`;
+  const sweepId = `bg-sweep-${uid}`;
+  const waveGradId = `bg-wave-${uid}`;
+  const frame = useCurrentFrame();
+  const { durationInFrames } = useVideoConfig();
+
+  const t = (frame / durationInFrames) * Math.PI * 2;
+  const speed = ultron ? 2 : phase === "parallel" ? 1.5 : 1;
+  const rot1 = (frame / durationInFrames) * 360 * (ultron ? 1 : 0.5);
+  const rot2 = -(frame / durationInFrames) * 360 * (ultron ? 1.5 : 0.75);
+  const sweepAngle = (frame / durationInFrames) * 360 * (ultron ? 2 : 1);
+
+  const auraAx = 160 + Math.cos(t * speed) * 75;
+  const auraAy = 80 + Math.sin(t * speed) * 36;
+  const auraBx = 720 + Math.sin(t * speed * 0.85) * 65;
+  const auraBy = 150 + Math.cos(t * speed * 0.85) * 42;
+  const pulse = 0.5 + 0.5 * Math.sin(t * (ultron ? 4 : 2));
+
+  // Build 3 live-rippling neural wave paths across the 960x360 canvas
+  const buildWave = (baseY: number, amp: number, freq: number, phaseOffset: number) => {
+    const pts: string[] = [];
+    for (let x = 0; x <= 960; x += 30) {
+      const y =
+        baseY +
+        Math.sin((x / 960) * Math.PI * 2 * freq + t * speed + phaseOffset) * amp +
+        Math.cos((x / 960) * Math.PI * 3 - t * speed * 1.2 + phaseOffset) * (amp * 0.45);
+      pts.push(`${x === 0 ? "M" : "L"}${x} ${y.toFixed(1)}`);
+    }
+    return pts.join(" ");
+  };
+
+  const wave1 = buildWave(215, ultron ? 22 : 18, 2.2, 0);
+  const wave2 = buildWave(248, ultron ? 18 : 14, 1.8, 1.9);
+  const wave3 = buildWave(178, ultron ? 14 : 11, 2.7, 3.6);
+
+  const primary = ultron ? "#ff001e" : "#0ea5e9";
+  const secondary = ultron ? "#d90018" : "#2563eb";
+  const bright = ultron ? "#ff3347" : "#38bdf8";
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: "transparent" }}>
+      <svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 960 360"
+        preserveAspectRatio="xMidYMid slice"
+        fill="none"
+      >
+        <defs>
+          <radialGradient id={auraAId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={ultron ? "rgba(255, 0, 30, 0.24)" : "rgba(14, 165, 233, 0.22)"} />
+            <stop offset="55%" stopColor={ultron ? "rgba(220, 0, 22, 0.09)" : "rgba(37, 99, 235, 0.08)"} />
+            <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
+          </radialGradient>
+          <radialGradient id={auraBId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={ultron ? "rgba(255, 17, 34, 0.28)" : "rgba(56, 189, 248, 0.24)"} />
+            <stop offset="60%" stopColor={ultron ? "rgba(190, 0, 20, 0.08)" : "rgba(2, 132, 199, 0.08)"} />
+            <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
+          </radialGradient>
+          <linearGradient id={waveGradId} x1="0" y1="0" x2="960" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={primary} stopOpacity="0" />
+            <stop offset="28%" stopColor={bright} stopOpacity={ultron ? "0.55" : "0.48"} />
+            <stop offset="62%" stopColor={primary} stopOpacity={ultron ? "0.68" : "0.52"} />
+            <stop offset="100%" stopColor={secondary} stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={sweepId} x1="780" y1="120" x2="930" y2="120" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={primary} stopOpacity="0.28" />
+            <stop offset="100%" stopColor={primary} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        {/* Drifting volumetric ambient glow clouds */}
+        <circle cx={auraAx} cy={auraAy} r={220} fill={`url(#${auraAId})`} opacity={interpolate(pulse, [0, 1], [0.72, 1])} />
+        <circle cx={auraBx} cy={auraBy} r={250} fill={`url(#${auraBId})`} opacity={interpolate(pulse, [0, 1], [0.78, 1])} />
+
+        {/* Live flowing neural wave ribbons */}
+        <path d={wave1} stroke={`url(#${waveGradId})`} strokeWidth={ultron ? 2.2 : 1.9} fill="none" />
+        <path d={wave2} stroke={`url(#${waveGradId})`} strokeWidth={ultron ? 1.5 : 1.3} opacity="0.72" fill="none" />
+        <path d={wave3} stroke={`url(#${waveGradId})`} strokeWidth={1.1} opacity="0.52" fill="none" />
+
+        {/* Jarvis / Ultron Holographic Concentric HUD Reactor on the right side */}
+        <g transform="translate(790, 128)" opacity={ultron ? 0.42 : 0.36}>
+          {/* Radar sweep sector */}
+          <g transform={`rotate(${sweepAngle})`}>
+            <path d="M0 0 L155 -28 A158 158 0 0 1 155 28 Z" fill={`url(#${sweepId})`} />
+          </g>
+
+          {/* Outer segmented telemetry arc */}
+          <g transform={`rotate(${rot1})`}>
+            <circle cx="0" cy="0" r="144" stroke={primary} strokeWidth="2" strokeDasharray="36 16 10 16" />
+            <circle cx="0" cy="0" r="126" stroke={bright} strokeWidth="1.2" strokeDasharray="4 10" opacity="0.8" />
+          </g>
+
+          {/* Mid counter-rotating reactor arc */}
+          <g transform={`rotate(${rot2})`}>
+            <circle cx="0" cy="0" r="98" stroke={secondary} strokeWidth="2.4" strokeDasharray="52 22 14 22" strokeLinecap="round" />
+            <circle cx="0" cy="0" r="74" stroke={primary} strokeWidth="1.4" strokeDasharray="18 12" />
+            {[0, 1, 2, 3].map((idx) => {
+              const ang = (idx * Math.PI) / 2;
+              return <circle key={idx} cx={Math.cos(ang) * 98} cy={Math.sin(ang) * 98} r="3.5" fill={bright} />;
+            })}
+          </g>
+
+          {/* Pulsing inner core ring */}
+          <circle
+            cx="0"
+            cy="0"
+            r={interpolate(pulse, [0, 1], [38, 46])}
+            stroke={bright}
+            strokeWidth="1.6"
+            opacity={interpolate(pulse, [0, 1], [0.45, 0.9])}
+          />
+        </g>
+      </svg>
+    </AbsoluteFill>
+  );
+}
+
+/** Client-mounted full-bleed live animated background for the thinking card (Jarvis Blue / Pure Red Ultron). */
+export function MetabolicLiveBackdrop({
+  ultron = false,
+  phase = "thinking",
+  className = "",
+}: {
+  ultron?: boolean;
+  phase?: OrbPhase;
+  className?: string;
+}) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return (
+      <div
+        aria-hidden="true"
+        className={className}
+        data-metabolic-backdrop="fallback"
+        data-theme={ultron ? "ultron-red" : "jarvis-blue"}
+        data-phase={phase}
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className={className}
+      data-metabolic-backdrop="remotion"
+      data-theme={ultron ? "ultron-red" : "jarvis-blue"}
+      data-phase={phase}
+    >
+      <Player
+        component={MetabolicLiveBackdropComposition}
+        inputProps={{ ultron, phase }}
+        durationInFrames={180}
+        fps={30}
+        compositionWidth={960}
+        compositionHeight={360}
+        loop
+        autoPlay
+        controls={false}
+        style={{ width: "100%", height: "100%", background: "transparent" }}
+      />
+    </div>
   );
 }
 
@@ -303,7 +529,7 @@ export function MetabolicParallelWave({ ultron, activeCount }: WaveInputProps) {
               width={4.2}
               height={h}
               rx={2.1}
-              fill={ultron ? (i % 3 === 0 ? "#ef4444" : "#dc2626") : i % 3 === 0 ? "#151310" : "#8c857d"}
+              fill={ultron ? (i % 3 === 0 ? "#ff001e" : "#d90018") : i % 3 === 0 ? "#0ea5e9" : "#2563eb"}
               opacity={opacity}
             />
           );
@@ -352,22 +578,31 @@ export function MetabolicOrbPlayer({
       >
         <svg width={size} height={size} viewBox="0 0 44 44" fill="none">
           <circle
+            cx="22"
+            cy="22"
+            r="17"
+            fill="none"
+            stroke={ultron ? "rgba(255,0,30,0.55)" : "rgba(14,165,233,0.55)"}
+            strokeWidth="1.2"
+            strokeDasharray="8 4 3 4"
+          />
+          <circle
             cx="19"
             cy="20"
             r="11"
-            fill={ultron ? "rgba(239,68,68,0.14)" : "rgba(21,19,16,0.06)"}
-            stroke={ultron ? "rgba(220,38,38,0.82)" : "rgba(21,19,16,0.72)"}
+            fill={ultron ? "rgba(255,0,30,0.16)" : "rgba(14,165,233,0.14)"}
+            stroke={ultron ? "rgba(255,0,30,0.9)" : "rgba(14,165,233,0.88)"}
             strokeWidth="1.4"
           />
           <circle
             cx="25"
             cy="24"
             r="10"
-            fill={ultron ? "rgba(220,38,38,0.1)" : "rgba(233,86,42,0.1)"}
-            stroke={ultron ? "rgba(239,68,68,0.72)" : "rgba(233,86,42,0.68)"}
+            fill={ultron ? "rgba(217,0,24,0.12)" : "rgba(37,99,235,0.12)"}
+            stroke={ultron ? "rgba(255,26,51,0.8)" : "rgba(37,99,235,0.78)"}
             strokeWidth="1.3"
           />
-          <circle cx="22" cy="22" r="4.5" fill={ultron ? "#dc2626" : "#e9562a"} opacity="0.9" />
+          <circle cx="22" cy="22" r="4.5" fill={ultron ? "#ff001e" : "#0ea5e9"} opacity="0.95" />
         </svg>
       </span>
     );
@@ -433,7 +668,7 @@ export function MetabolicParallelWavePlayer({
               width: 3,
               height: h,
               borderRadius: 99,
-              background: ultron ? "#dc2626" : "rgba(21,19,16,0.45)",
+              background: ultron ? "#ff001e" : "#0ea5e9",
             }}
           />
         ))}
@@ -497,15 +732,15 @@ export function ModelTierMark({
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" data-tier-logo="ultron_pro" style={{ flexShrink: 0 }}>
         <defs>
           <linearGradient id={gradId} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#fde047" />
-            <stop offset="48%" stopColor="#f97316" />
-            <stop offset="100%" stopColor="#ef4444" />
+            <stop offset="0%" stopColor="#ff3347" />
+            <stop offset="48%" stopColor="#ff001e" />
+            <stop offset="100%" stopColor="#b80014" />
           </linearGradient>
         </defs>
         {rays.map((r, i) => (
           <line key={i} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} stroke={`url(#${gradId})`} strokeWidth={r.w} strokeLinecap="round" />
         ))}
-        <circle cx="12" cy="12" r="2.6" fill="#fef08a" />
+        <circle cx="12" cy="12" r="2.6" fill="#ff001e" />
       </svg>
     );
   }
@@ -524,15 +759,15 @@ export function ModelTierMark({
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" data-tier-logo="ultron_plus" style={{ flexShrink: 0 }}>
         <defs>
           <linearGradient id={gradId} x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#fb923c" />
-            <stop offset="55%" stopColor="#f97316" />
-            <stop offset="100%" stopColor="#dc2626" />
+            <stop offset="0%" stopColor="#ff2940" />
+            <stop offset="55%" stopColor="#ff001e" />
+            <stop offset="100%" stopColor="#c40014" />
           </linearGradient>
         </defs>
         {rays.map((r, i) => (
           <line key={i} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} stroke={`url(#${gradId})`} strokeWidth="1.75" strokeLinecap="round" />
         ))}
-        <circle cx="12" cy="12" r="2.2" fill="#fdba74" />
+        <circle cx="12" cy="12" r="2.2" fill="#ff001e" />
       </svg>
     );
   }

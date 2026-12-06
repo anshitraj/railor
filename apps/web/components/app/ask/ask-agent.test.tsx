@@ -164,7 +164,7 @@ describe("Metabolic agent UI", () => {
     const ultronLogo = renderToStaticMarkup(<MetabolicLogo size={36} ultron />);
     expect(standardLogo).toContain('data-ultron="false"');
     expect(ultronLogo).toContain('data-ultron="true"');
-    expect(ultronLogo).toContain("#ef4444");
+    expect(ultronLogo).toContain("#ff001e");
 
     const thinkingOrb = renderToStaticMarkup(<MetabolicOrbPlayer size={44} phase="thinking" />);
     const ultronOrb = renderToStaticMarkup(<MetabolicOrbPlayer size={44} ultron phase="parallel" />);
@@ -474,5 +474,72 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("Est. ~15s left");
     expect(text).toContain("Completed 1 research agent");
     expect(text).not.toContain("1 agents");
+    expect(html).toContain('data-theme="jarvis-blue"');
+    expect(text).toContain("1. Plan");
+    expect(text).toContain("4. Write response");
+
+    const ultronRunningHtml = renderToStaticMarkup(
+      <TurnView
+        turn={{ ...finalizingTurn, mode: "ultron_pro", ultron: true, ultronEffort: "pro" }}
+        onFollowUp={() => {}}
+        onRerunUltron={() => {}}
+      />,
+    );
+    expect(ultronRunningHtml).toContain('data-theme="ultron-red"');
+    expect(plainText(ultronRunningHtml)).toContain("Ultron Pro");
+
+    const ultronAnswerHtml = renderToStaticMarkup(
+      <AnswerView
+        turn={{
+          ...finalizingTurn,
+          mode: "ultron_pro",
+          ultron: true,
+          ultronEffort: "pro",
+          status: "done",
+          usage: { costUsd: 0.04, seconds: 84, models: ["gemini-4-neon"] },
+        }}
+        onFollowUp={() => {}}
+        answer={{
+          headline: "Wise leads returning-user USD to INR transfers",
+          summary: "Wise delivers the strongest returning-user rate with transparent fees.",
+          summaryStatus: "verified",
+          recommendation: null,
+          options: [
+            {
+              name: "Wise",
+              slug: "wise",
+              receives: "92,180.50 INR",
+              fee: "6.42 USD",
+              fxRate: "92.9882 INR",
+              taxNote: "No extra tax",
+              cost: "0.64%",
+              speed: "Seconds to 2 working days",
+              funding: "US bank ACH",
+              limits: "Up to $1,000,000 USD per wire",
+              kycNote: "10 min to 2 working days",
+              note: "Returning-user standard quote",
+              evidence: ["E1"],
+              status: "verified",
+            },
+          ],
+          claims: [
+            { text: "KYC requires government photo ID and takes 10 minutes to 2 working days.", evidence: ["E1"], status: "verified" },
+          ],
+          warnings: [
+            { text: "ED FEMA enforcement alert applies to unlicensed P2P intermediaries.", evidence: ["E1"], status: "verified" },
+          ],
+          unknowns: [],
+          followUps: [],
+          evidence: [{ id: "E1", kind: "railor", title: "Railor prices", url: "/app/prices", observedAt: "2026-12-06", snippet: "Wise" }],
+          dropped: 0,
+        }}
+      />,
+    );
+    const ultronAnswerText = plainText(ultronAnswerHtml);
+    expect(ultronAnswerText).toContain("Ultron Pro · High-Reasoning Executive Audit");
+    expect(ultronAnswerText).toContain("Funding");
+    expect(ultronAnswerText).toContain("US bank ACH");
+    expect(ultronAnswerText).toContain("KYC & Limits");
+    expect(ultronAnswerHtml).toContain('data-severity="alert"');
   });
 });

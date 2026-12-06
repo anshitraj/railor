@@ -52,8 +52,8 @@ export interface ToolOutcome {
   evidenceIds: string[];
 }
 
-const MODEL_LIMIT = 22_000;
-const EVIDENCE_LIMIT = 80_000;
+const MODEL_LIMIT = 28_000;
+const EVIDENCE_LIMIT = 90_000;
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…[cut]` : text);
 
 /* -------------------------------------------------------------------------- */
@@ -363,10 +363,48 @@ function railorLink(name: string, args: Record<string, unknown>): string | null 
 /** Compact view of compare_prices that splits complete vs partial/ineligible quotes clearly so nothing vital gets clipped. */
 function formatPriceResultForModel(raw: Record<string, unknown>) {
   const prices = Array.isArray(raw.prices) ? (raw.prices as Array<Record<string, unknown>>) : [];
-  const trimRow = (p: Record<string, unknown>) => ({
-    ...p,
-    notes: Array.isArray(p.notes) ? p.notes.slice(0, 1) : [],
-  });
+  const trimRow = (p: Record<string, unknown>) => {
+    const kyc = p.kyc as { approval_time?: string | null; verified_by?: string[]; documents?: string[]; documents_count?: number } | null | undefined;
+    return {
+      provider: p.provider,
+      provider_name: p.provider_name,
+      product: p.product,
+      basis: p.basis,
+      recipient_amount: p.recipient_amount,
+      fee_amount: p.fee_amount,
+      fee_currency: p.fee_currency,
+      fee_breakdown: p.fee_breakdown,
+      rate: p.rate,
+      total_cost_pct: p.total_cost_pct,
+      bps: p.bps,
+      cost_amount_destination: p.cost_amount_destination,
+      shortfall_vs_best: p.shortfall_vs_best,
+      cost_complete: p.cost_complete,
+      needs_confirmation: p.needs_confirmation,
+      price_status: p.price_status,
+      missing: p.missing,
+      funding: p.funding,
+      delivery: p.delivery,
+      limits: typeof p.limits === "string" ? p.limits.slice(0, 160) : null,
+      is_first_transfer_offer: p.is_first_transfer_offer,
+      offer_terms: p.offer_terms,
+      sender_country_restriction: p.sender_country_restriction,
+      tax_included: p.tax_included,
+      receipt: p.receipt,
+      paperwork: typeof p.paperwork === "string" ? p.paperwork.slice(0, 140) : null,
+      eligibility: p.eligibility,
+      eligibility_note: p.eligibility_note,
+      kyc: kyc
+        ? {
+            approval_time: kyc.approval_time ?? null,
+            verified_by: kyc.verified_by ?? [],
+            documents: Array.isArray(kyc.documents) ? kyc.documents.slice(0, 2) : [],
+          }
+        : null,
+      compliance: p.compliance,
+      notes: Array.isArray(p.notes) ? p.notes.slice(0, 1) : [],
+    };
+  };
   const completeEligible = prices
     .filter((p) => p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null)
     .map(trimRow);

@@ -3,6 +3,7 @@ import { checkStatement, evidenceNumbers, EvidenceLedger, type CheckStatus, type
 import { buildFastRailorFindings, buildFastStablecoinFindings, buildPricePreview, parseFastIntent, type FastIntent } from "./fast-path";
 import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiContent, type ThinkingLevel, type Usage } from "./gemini";
 import { declarationsFor, runTool, type ToolOutcome, type WorkerKind } from "./tools";
+import { providerFacts } from "../provider-facts";
 
 /**
  * Metabolic — Railor's multi-agent cross-border money intelligence engine.
@@ -63,6 +64,9 @@ export interface AnswerOption {
   taxNote?: string | null;
   cost: string | null;
   speed: string | null;
+  funding?: string | null;
+  limits?: string | null;
+  kycNote?: string | null;
   note: string | null;
   evidence: string[];
   status: CheckStatus;
@@ -128,8 +132,8 @@ const PLANNER_SYSTEM = `You are the chief research coordinator for Metabolic, Ra
 
 Decompose the user's question into 1-4 sharp, non-overlapping parallel tasks across specialist agents:
 - "railor": ALWAYS use FIRST for ANY question about pricing, multi-amount break-even, cheapest/fastest routes, provider limits, KYC/KYB docs & approval times, ED/FEMA/RBI safety alerts, FX timing/percentiles, stablecoin off-ramps/DEX swaps, India LRS/TCS, NRE/NRO, SWIFT OUR/SHA/BEN, bank codes, or Indian freelancer receiving. Railor is the fastest and highest-trust source.
-- "web": Exa-first open web, official regulator/tax search, and recent 180-day news. Dispatch when external official verification, very recent 2026 law/enforcement/fee changes, or corridors/banks outside Railor's live calculators add real decision value. Give narrow, specific goals — NEVER tell web to re-scrape fee pages for 5 providers that railor already prices.
-- "community": Dual-engine Reddit + Trustpilot + TechnoFino + Quora/HN user reports. Dispatch ONLY when real-world operational reliability (held transfers, freezes, delays, intermediary deductions, support quality, scam reports) materially changes the user's decision — skip on pure factual definitions (e.g. bank codes or pure tax slab lookups).
+- "web": Exa-first open web, official regulator/tax search, and recent 180-day news. ALWAYS dispatch on corridor comparisons, returning-user rate checks, FX-broker spread checks (Xe, Currencies Direct, TorFX, Remitly, Wise, Ria), external official verification, or 2026 law/enforcement/fee changes so NO gaps are left to confirm! Give surgical, specific goals naming exact providers and details to verify (returning-user fees, published FX margins, delivery times, limits).
+- "community": Dual-engine Reddit + Trustpilot + TechnoFino + Quora/HN user reports. Dispatch on every provider comparison, reliability/safety question, and ALWAYS in Deep / Ultron runs to surface real-world delays, freezes, hidden spreads, and support patterns — skip only on pure definitions (e.g. bank codes or pure tax slab lookups).
 
 Rules:
 - Make every goal self-contained with exact amounts, currencies, countries, user profile (business, freelancer, sole_proprietor, personal), direction (send vs receive), and named providers. Workers cannot see the user's message.
@@ -169,14 +173,15 @@ Tool selection playbook (batch independent tool calls in parallel on Turn 1 so y
 - Stablecoins (USDT/USDC -> INR/EUR/USD/EURC) -> call stablecoin_offramps (returns live exchange quotes + compliance alerts + live Jupiter/KyberSwap DEX EURC swap when applicable!).
 
 Strict reporting discipline:
-- Quote exact figures as returned (recipient_amount, bps, total_cost_pct, cost_amount_destination, shortfall_vs_best, approval_time, limits, dates).
-- ALWAYS distinguish complete_eligible_quotes from partial_or_restricted_references, flag is_first_transfer_offer promos, flag sender_country_restriction mismatches, and prominently report any compliance.status === "alert" (e.g. ED FEMA raids).
+- Quote exact figures as returned (recipient_amount, bps, total_cost_pct, cost_amount_destination, shortfall_vs_best, delivery speed, funding rail, KYC approval time & documents, limits, dates).
+- ALWAYS distinguish complete live/comparable quotes from reference-only schedules, flag first-transfer promo offers vs returning-user pricing, flag sender-country restrictions, and prominently report any active ED/FEMA/RBI enforcement alerts — using plain English (NEVER copy raw JSON field names like partial_or_restricted_references, complete_eligible_quotes, is_first_transfer_offer, or local_bank into prose).
+- If any compared provider is missing delivery speed, transfer limits, or KYC details, call get_provider_profile in parallel for those top providers so NOTHING is left missing!
 - Never repeat an identical tool call. Call submit_findings as soon as you have complete, high-signal findings.`,
 
   web: `You are Metabolic's Exa-first web & regulatory research agent for cross-border payments.
-- Batch 2-3 targeted searches in parallel on Turn 1: use regulatory_search for laws, taxes (TCS, TDS, GST, IRS, FEMA), RBI/FCA/CFPB rules, and primary bank schedules; use web_search with domains + fresh: true for specific provider fee/limit pages; use news_search for recent 180-day enforcement actions, fee hikes, or launches.
-- Exa already returns rich query-focused highlights + up to 4,000 chars of page text per hit — ONLY call read_page (1-2 URLs max) if a critical table or exact fee was cut off in the highlights.
-- Prioritize primary regulators and official provider pages over SEO blogs; note publication/effective dates; quote figures verbatim with evidence_ids. Finish promptly in 1-2 turns once you have solid primary evidence.`,
+- Batch 2-4 targeted searches in parallel on Turn 1: use web_search with fresh: true to fill ANY missing returning-user fees, typical FX spread/margin percentages (e.g. Xe, Currencies Direct, TorFX, Remitly standard vs promo, Ria returning-user fees), delivery speeds, and transfer limits; use regulatory_search for laws, taxes (TCS, TDS, GST, IRS, FEMA), RBI/FCA/CFPB rules, and primary bank schedules; use news_search for recent 180-day enforcement actions, fee hikes, or launches.
+- Exa already returns rich query-focused highlights + up to 4,000 chars of page text per hit — call read_page (1-2 URLs max) if an exact fee table, FX spread, or returning-user rate was cut off in the highlights.
+- Prioritize primary regulators and official provider pages over SEO blogs; note publication/effective dates; quote figures verbatim with evidence_ids. Your mission is to leave ZERO avoidable unknowns! Finish promptly in 1-2 turns once you have solid primary evidence.`,
 
   community: `You are Metabolic's real-world community intelligence agent.
 - Each community_search call searches BOTH Reddit AND Trustpilot, TechnoFino, Quora, Hacker News & IndieHackers in parallel!
@@ -224,13 +229,23 @@ WRITING STYLE (SHARP, DECISIVE, ZERO FLUFF):
 - headline: One decisive line naming the exact winner or verdict and the key number (e.g. "DashX lands the most for $1,700: ₹1,57,578 (35 bps, free e-FIRA)" or "FY 2026-27 LRS TCS: 0% for Section 80E loans, 2% self-funded study/medical above ₹10 lakh, 20% gifts").
 - summary: 2-4 dense, razor-sharp sentences explaining WHY this wins, the concrete delta vs runner-up or bank wire, any amount-tier break-even or FX timing percentile signal, and the #1 compliance/operational catch.
 - recommendation: Single crisp verdict citing all supporting evidence ids. recommendation.name MUST be ONLY a concise 1–5 word provider or route name (e.g. "DashX", "Skydo", "FCNR(B) USD Fixed Deposit") — NEVER a paragraph or multi-provider slash list (put alternatives and reasoning in recommendation.text and options). Omit (null) if no single provider should be recommended (e.g. sanctioned/impossible request or pure regulatory explainer).
-- options: Best complete compliant providers/routes first (up to 8), with structured slug (Railor provider slug like "dashx", "skydo", "wise", "remitly" when known), receives (formatted cleanly with commas and 2 decimals, e.g. "93,565.61 INR"), fee (explicit provider fee, e.g. "$5.95 USD (0.35%)"), fxRate (exchange rate or FX margin, e.g. "93.00 INR · 0% FX margin"), taxNote (GST/TCS/TDS/e-FIRA status, e.g. "No GST · Free e-FIRA"), cost (total all-in cost in % / bps when in evidence), speed (ALWAYS populate from the provider's delivery speed in findings whenever present, e.g. "Minutes to 1–4 business days"), and a crisp decision note (e.g. "First-transfer promo only (US bank account)" or "Missing live withdrawal FX rate"). NEVER call a "complete quote" a "partial schedule (missing components)" — only mention missing components when "MISSING COMPONENTS:" is explicitly stated in the findings, and name the exact missing item(s). Leave genuinely unknown fields empty rather than guessing.
-- claims: High-signal non-redundant intelligence — exact tax/TCS/GST/FEMA rules, KYC documents + approval times + named verifiers, per-currency transfer limits, funding methods, FX 90-day high/low/percentile timing, multi-amount break-even tiers, recent news/fee changes, or banking codes. Never duplicate an option row verbatim.
-- warnings: Put active ED/FEMA/RBI enforcement alerts FIRST, then structural traps (SWIFT SHA deductions, credit-card cash advances, weekend FX markups, hawala/P2P swap legality), then recurring Reddit/Trustpilot/TechnoFino reliability patterns phrased honestly as "Users on Reddit/Trustpilot report...".
-- unknowns: Only concrete decision-changing unknowns (e.g. whether the sender's bank adds an outgoing wire fee).
+- options: Best complete compliant providers/routes first (up to 8), with structured slug (Railor provider slug like "dashx", "skydo", "wise", "remitly", "ria", "xe", "currencies-direct", "torfx" when known), receives (formatted cleanly with commas and 2 decimals, e.g. "93,565.61 INR"), fee (explicit provider fee, e.g. "$5.95 USD (0.35%)"), fxRate (exchange rate or FX margin, e.g. "93.00 INR · 0% FX margin"), taxNote (GST/TCS/TDS/e-FIRA status, e.g. "No GST · Free e-FIRA"), cost (total all-in cost in % / bps when in evidence), speed (ALWAYS populate from the provider's delivery speed in findings whenever present, e.g. "Minutes to 1–4 business days"), funding (e.g. "US bank ACH / debit card"), limits (concise transfer limit summary when in evidence), kycNote (concise KYC turnaround/doc summary when in evidence), and a crisp plain-English decision note (e.g. "First-transfer promo only (US bank account)" or "Missing live withdrawal FX rate"). NEVER call a "complete quote" a "partial schedule (missing components)" — only mention missing components when "MISSING COMPONENTS:" is explicitly stated in the findings, and name the exact missing item(s). Leave genuinely unknown fields empty rather than guessing.
+- claims: High-signal non-redundant intelligence — exact mid-market rate & 90-day FX timing, returning-user vs promo differences, published FX spread/margin benchmarks, exact tax/TCS/GST/FEMA rules, KYC documents + approval times + named verifiers, per-currency transfer limits, funding methods, multi-amount break-even tiers, recent news/fee changes, or banking codes. Never duplicate an option row verbatim.
+- warnings: Put active ED/FEMA/RBI enforcement alerts FIRST, then structural traps (SWIFT SHA deductions, credit-card cash advances, weekend FX markups, hawala/P2P swap legality, unquoted FX broker spreads), then recurring Reddit/Trustpilot/TechnoFino reliability patterns phrased honestly as "Users on Reddit/Trustpilot report...".
+- unknowns: Keep EMPTY ([]) whenever the core decision is answered! NEVER pad unknowns with generic boilerplate, missing providers already covered by web research, or items already noted in warnings/claims. Only include an item if it is a genuinely private, account-specific variable that cannot be verified publicly.
 - followUps: Three sharp, high-value follow-up questions tailored to what the user would realistically investigate next.
+- PLAIN ENGLISH ONLY (CRITICAL): NEVER leak raw internal JSON field names or code identifiers such as "partial_or_restricted_references", "complete_eligible_quotes", "is_first_transfer_offer", "cost_complete", "sender_country_restriction", or "local_bank" in ANY output field! Write clean, institutional human prose ("reference-only schedule", "complete live quote", "first-transfer offer", "local bank transfer").
 - Zero AI meta-chatter, zero disclaimers about being an AI, zero generic "do your own research".
 If there are no findings (a greeting or meta-question about Metabolic), reply concisely explaining what Metabolic researches in parallel.`;
+
+const ULTRON_WRITER_ADDENDUM = `
+
+ULTRON EXECUTIVE DOSSIER STANDARDS (ACTIVE):
+- Produce a deeply thorough, zero-gap institutional briefing that leaves NOTHING unnecessarily left "to confirm".
+- summary: 4–6 dense, high-conviction sentences covering (1) the decisive #1 returning-user winner and exact net payout delta vs runner-ups and traditional banks, (2) promo vs returning-user reality, (3) FX spread & 90-day rate timing context, (4) speed, KYC, and compliance/tax takeaways.
+- options: Populate EVERY relevant field cleanly (receives, fee, fxRate, taxNote, speed, funding, limits, kycNote, note) for up to 8 providers so the comparison table is exhaustive.
+- claims: Deliver 6–12 high-signal, non-redundant insights across FX & spread math, returning-user fees, KYC docs & approval times, per-currency limits, tax/e-FIRA/compliance, and real-world reliability.
+- unknowns: Return an EMPTY array [] unless a genuinely private/custom-quoted parameter (like a bespoke corporate treasury wire rate) cannot be established from public data.`;
 
 const ANSWER_SCHEMA = {
   type: "object",
@@ -263,14 +278,17 @@ const ANSWER_SCHEMA = {
           taxNote: { type: "string", description: "Tax & receipt note as stated, e.g. +18% GST on fee · Free e-FIRA." },
           cost: { type: "string" },
           speed: { type: "string" },
+          funding: { type: "string", description: "Funding / payment method, e.g. US bank ACH, debit card, wire." },
+          limits: { type: "string", description: "Concise published transfer limit when in evidence." },
+          kycNote: { type: "string", description: "Concise KYC approval time / key ID doc when in evidence." },
           note: { type: "string" },
           evidence: { type: "array", items: { type: "string" } },
         },
       },
     },
-    claims: { type: "array", maxItems: 10, items: { type: "object", required: ["text", "evidence"], properties: { text: { type: "string" }, evidence: { type: "array", items: { type: "string" } } } } },
-    warnings: { type: "array", maxItems: 6, items: { type: "object", required: ["text", "evidence"], properties: { text: { type: "string" }, evidence: { type: "array", items: { type: "string" } } } } },
-    unknowns: { type: "array", maxItems: 5, items: { type: "string" } },
+    claims: { type: "array", maxItems: 14, items: { type: "object", required: ["text", "evidence"], properties: { text: { type: "string" }, evidence: { type: "array", items: { type: "string" } } } } },
+    warnings: { type: "array", maxItems: 8, items: { type: "object", required: ["text", "evidence"], properties: { text: { type: "string" }, evidence: { type: "array", items: { type: "string" } } } } },
+    unknowns: { type: "array", maxItems: 4, items: { type: "string" } },
     followUps: { type: "array", maxItems: 3, items: { type: "string" } },
   },
 };
@@ -491,11 +509,48 @@ export function findingsBrief(reports: WorkerReport[], ledger: EvidenceLedger, o
   return `Evidence:\n${sources || "(none)"}\n\nFindings:\n${body || "(none)"}`;
 }
 
+/** Humanizes any accidentally leaked internal schema field names in generated prose. */
+function cleanInternalJargon(raw: string): string {
+  return raw
+    .replace(/\bpartial_or_restricted_references\b/g, "reference-only schedules")
+    .replace(/\bcomplete_eligible_quotes\b/g, "complete live quotes")
+    .replace(/\bis_first_transfer_offer\s*:\s*true\b/gi, "first-transfer promo offer")
+    .replace(/\bis_first_transfer_offer\b/g, "first-transfer offer")
+    .replace(/\bcost_complete\s*:\s*false\b/gi, "incomplete cost schedule")
+    .replace(/\bcost_complete\s*:\s*true\b/gi, "complete cost schedule")
+    .replace(/\bsender_country_restriction\b/g, "sender-country restriction")
+    .replace(/\blocal_bank\b/g, "local bank transfer");
+}
+
+function inferCorridorFromQuestion(text?: string): { from: string; to: string } {
+  const m = (text ?? "").match(
+    /\b(USD|EUR|GBP|CAD|AUD|AED|SGD|INR|PHP|MXN|JPY|CHF|NZD|HKD|NGN|KES)\s*(?:to|->|→|\/|-)\s*(USD|EUR|GBP|CAD|AUD|AED|SGD|INR|PHP|MXN|JPY|CHF|NZD|HKD|NGN|KES)\b/i,
+  );
+  if (m && m[1]!.toUpperCase() !== m[2]!.toUpperCase()) {
+    return { from: m[1]!.toUpperCase(), to: m[2]!.toUpperCase() };
+  }
+  return { from: "USD", to: "INR" };
+}
+
+function fallbackVerifiedSpeed(name: string, slug: string | null, corridor: { from: string; to: string }): string | null {
+  const candidates = [
+    slug,
+    name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+    name.trim().toLowerCase().split(/\s+/)[0] ?? null,
+  ].filter((x): x is string => Boolean(x));
+  for (const key of candidates) {
+    const facts = providerFacts(key, corridor);
+    if (facts?.delivery?.label) return facts.delivery.label;
+  }
+  return null;
+}
+
 /** Turns the writer's draft into a checked answer. Exported for tests. */
 export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedger, question?: string): AgentAnswer {
-  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const text = (value: unknown) => (typeof value === "string" ? cleanInternalJargon(value.trim()) : "");
   const ids = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
   const questionNums = question ? evidenceNumbers(question) : [];
+  const corridor = inferCorridorFromQuestion(`${question ?? ""} ${typeof draft.headline === "string" ? draft.headline : ""}`);
   let dropped = 0;
   const cited = new Set<string>();
   const item = (raw: unknown): AnswerItem | null => {
@@ -513,19 +568,25 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
     const name = text(entry.name);
     if (!name) return [];
     const slug = text(entry.slug).toLowerCase() || null;
+    const rawSpeed = text(entry.speed);
     const fields = {
       receives: text(entry.receives) || null,
       fee: text(entry.fee) || null,
       fxRate: text(entry.fxRate) || null,
       taxNote: text(entry.taxNote) || null,
       cost: text(entry.cost) || null,
-      speed: text(entry.speed) || null,
+      speed: rawSpeed && rawSpeed !== "—" && rawSpeed !== "-" ? rawSpeed : null,
+      funding: text(entry.funding) || null,
+      limits: text(entry.limits) || null,
+      kycNote: text(entry.kycNote) || null,
       note: text(entry.note) || null,
     };
     const check = checkStatement(Object.values(fields).filter(Boolean).join(" · "), ids(entry.evidence), ledger, questionNums);
     if (check.status === "uncited" && check.unmatched.length) { dropped += 1; return []; }
     check.evidence.forEach((id) => cited.add(id));
-    return [{ name, ...(slug ? { slug } : {}), ...fields, evidence: check.evidence, status: check.status }];
+    // Deterministically backfill verified first-party delivery speed when the model left speed blank.
+    const verifiedSpeed = fields.speed ?? fallbackVerifiedSpeed(name, slug, corridor);
+    return [{ name, ...(slug ? { slug } : {}), ...fields, speed: verifiedSpeed, evidence: check.evidence, status: check.status }];
   });
   const rec = draft.recommendation as Record<string, unknown> | undefined;
   const recommendationItem = rec && text(rec.name) ? item(rec) : null;
@@ -545,7 +606,7 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
     options,
     claims,
     warnings,
-    unknowns: (Array.isArray(draft.unknowns) ? draft.unknowns : []).map(text).filter(Boolean).slice(0, 5),
+    unknowns: (Array.isArray(draft.unknowns) ? draft.unknowns : []).map(text).filter(Boolean).slice(0, 4),
     followUps: (Array.isArray(draft.followUps) ? draft.followUps : []).map(text).filter(Boolean).slice(0, 3),
     evidence: ledger.toPublic(cited.size ? cited : undefined),
     dropped,
@@ -573,9 +634,10 @@ function validateDraft(draft: Record<string, unknown>, ledgerSize: number): stri
 /** A writer that misses its time, or returns something unreadable, gives way to the fast coordinator so the run still ends with an answer. */
 async function write(request: AgentRequest, planned: Plan, reports: WorkerReport[], ledger: EvidenceLedger, meter: Meter, emit: Emit, deadline: number) {
   const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger, { ultron: request.ultron })}`;
+  const writerSystem = request.ultron ? `${WRITER_SYSTEM}${ULTRON_WRITER_ADDENDUM}` : WRITER_SYSTEM;
   const attempt = async (role: "deep" | "coordinator" | "worker", thinking: ThinkingLevel, timeoutMs: number) => {
     const result = await generate(role, {
-      system: WRITER_SYSTEM,
+      system: writerSystem,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       json: ANSWER_SCHEMA,
       thinking,
@@ -837,6 +899,113 @@ async function runFastPath(
   return answer;
 }
 
+/**
+ * Guarantees Deep & Ultron runs always dispatch all 3 specialist lanes (railor, web, community)
+ * and ensures corridor/comparison runs in Standard never rely solely on Railor when web
+ * cross-verification can fill returning-user rates & FX spreads.
+ */
+function ensureMultiAgentCoverage(planned: Plan & { model: string }, request: AgentRequest): Plan & { model: string } {
+  if (!planned.tasks.length) return planned;
+  const tasks = [...planned.tasks];
+  const hasKind = (kind: WorkerKind) => tasks.some((t) => t.agent === kind);
+  const nextId = () => `T${tasks.length + 1}`;
+
+  const isComparisonOrPricing =
+    /\b(usd|inr|eur|gbp|cad|aud|aed|sgd|usdc|usdt|wise|remitly|skydo|ria|xe|torfx|currencies\s+direct|payoneer|dashx|infinity|compare|cheapest|rate|fee|spread|margin|returning|standard|send|receive)\b/i.test(
+      request.question,
+    );
+
+  if (request.deep || request.ultron) {
+    if (!hasKind("railor")) {
+      tasks.unshift({
+        id: nextId(),
+        agent: "railor",
+        goal: `Check Railor live/published pricing, provider profiles (limits, KYC, delivery speeds), guides, FX history, and regulatory alerts for: ${request.question}`,
+      });
+    }
+    if (!hasKind("web")) {
+      tasks.push({
+        id: nextId(),
+        agent: "web",
+        goal: `Verify official returning-user fees, published FX spread/margin percentages, delivery times, limits, and recent 2026 regulatory/fee updates for: ${request.question}`,
+      });
+    }
+    if (!hasKind("community")) {
+      tasks.push({
+        id: nextId(),
+        agent: "community",
+        goal: `Check recent Reddit, Trustpilot, and TechnoFino user experiences (hidden FX spreads, holds, delays, returning-user costs, support) for: ${request.question}`,
+      });
+    }
+  } else if (isComparisonOrPricing && !hasKind("web")) {
+    tasks.push({
+      id: nextId(),
+      agent: "web",
+      goal: `Verify standard returning-user fees, FX margins/spreads, delivery speeds, and any missing provider details for: ${request.question}`,
+    });
+  }
+
+  return {
+    ...planned,
+    tasks: tasks.slice(0, 5).map((t, idx) => ({ ...t, id: `T${idx + 1}` })),
+  };
+}
+
+/**
+ * Targeted gap-closing pass for Deep, Ultron Plus, and Ultron Pro:
+ * if Round 1 left explicit gaps (e.g. missing returning-user fees, missing FX spreads, or
+ * promo-only quotes), dispatches a surgical web verification sweep so nothing avoidable is
+ * left in "Still to confirm".
+ */
+async function closeResearchGaps(
+  request: AgentRequest,
+  reports: WorkerReport[],
+  ledger: EvidenceLedger,
+  toolCache: Map<string, ToolOutcome>,
+  meter: Meter,
+  emit: Emit,
+  deadline: number,
+): Promise<WorkerReport | null> {
+  if (!request.deep && !request.ultron) return null;
+  if (request.signal?.aborted || deadline - Date.now() < 45_000) return null;
+
+  const explicitGaps = reports
+    .flatMap((r) => r.gaps)
+    .map((g) => g.trim())
+    .filter((g) => g.length > 8 && !/could not finish/i.test(g));
+
+  const combinedFindings = reports.flatMap((r) => r.findings.map((f) => f.statement)).join("\n");
+  const implicitGaps: string[] = [];
+  if (/missing.*fx|fx margin.*missing|live.*fx.*unconfirmed|partial/i.test(combinedFindings)) {
+    implicitGaps.push("Verify typical published FX spread / margin percentages and returning-user fees for partial FX-broker schedules mentioned in Round 1.");
+  }
+  if (/first-transfer promo|promo only|no standard returning-user/i.test(combinedFindings)) {
+    implicitGaps.push("Verify standard returning-user (non-promotional) transfer fees and exchange rate margins for Remitly, Ria, Wise, and Instarem on this corridor.");
+  }
+
+  const allGaps = [...new Set([...explicitGaps, ...implicitGaps])].slice(0, 4);
+  if (!allGaps.length) return null;
+
+  emit({
+    type: "status",
+    text: request.ultron
+      ? "Ultron gap-closer — resolving missing rates, FX spreads & returning-user fees"
+      : "Resolving remaining rate, FX margin & fee gaps across official sources",
+  });
+
+  const gapTask: AgentTask = {
+    id: `T${reports.length + 1}`,
+    agent: "web",
+    goal: `GAP-CLOSING AUDIT for "${request.question}". Resolve these specific missing details via official provider pages and fresh web search so NOTHING is left unconfirmed:\n- ${allGaps.join("\n- ")}`,
+  };
+
+  try {
+    return await runWorker(gapTask, request, ledger, toolCache, meter, emit);
+  } catch {
+    return null;
+  }
+}
+
 export async function runAgent(request: AgentRequest, emit: Emit): Promise<AgentAnswer | null> {
   const started = Date.now();
   const meter = new Meter();
@@ -863,7 +1032,8 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
           : "Ultron Plus — planning deep parallel cross-verification"
         : "Thinking and planning parallel research",
     });
-    const planned = await plan(request, meter);
+    const rawPlanned = await plan(request, meter);
+    const planned = ensureMultiAgentCoverage(rawPlanned, request);
     emit({ type: "plan", understanding: planned.understanding, assumptions: planned.assumptions, tasks: planned.tasks, model: planned.model });
 
     const reports = await Promise.all(
@@ -879,8 +1049,18 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
     );
     if (request.signal?.aborted) return null;
 
-    emit({ type: "status", text: `Writing the answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure` });
-    const { answer, model } = await write(request, planned, reports, ledger, meter, emit, started + budgetFor(request).totalMs);
+    const totalDeadline = started + budgetFor(request).totalMs;
+    const gapReport = await closeResearchGaps(request, reports, ledger, toolCache, meter, emit, totalDeadline);
+    const allReports = gapReport && gapReport.findings.length ? [...reports, gapReport] : reports;
+    if (request.signal?.aborted) return null;
+
+    emit({
+      type: "status",
+      text: request.ultron
+        ? `Compiling Ultron executive dossier from ${ledger.size} verified source${ledger.size === 1 ? "" : "s"}`
+        : `Writing the answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure`,
+    });
+    const { answer, model } = await write(request, planned, allReports, ledger, meter, emit, totalDeadline);
     emit({ type: "answer", answer, model });
     usage();
     return answer;

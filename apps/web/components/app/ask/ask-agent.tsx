@@ -44,6 +44,7 @@ import { providerFacts } from "../../../lib/provider-facts";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 import {
+  MetabolicLiveBackdrop,
   MetabolicLogo,
   MetabolicOrbPlayer,
   MetabolicParallelWavePlayer,
@@ -1715,21 +1716,36 @@ function MetabolicWork({ turn }: { turn: Turn }) {
       isFastRouter: turn.model === "fast-router",
     });
 
+    const activeModel = getModelOption(turn.mode);
+    const stageStates = {
+      plan: turn.agents.length > 0 ? "done" : "active",
+      research: allAgentsDone ? "done" : turn.agents.length > 0 ? "active" : "waiting",
+      verify: allAgentsDone ? "active" : "waiting",
+      write: allAgentsDone && /writing|compiling/i.test(turn.statusText) ? "active" : "waiting",
+    } as const;
+
     return (
       <section className={styles.workCard} data-ultron={turn.ultron ? "true" : "false"} aria-label={`${AGENT_NAME} thinking`}>
+        <MetabolicLiveBackdrop ultron={turn.ultron} phase={orbPhase} className={styles.workBackdrop} />
         <div className={styles.thinkingHeader}>
           <div className={styles.thinkingLeft}>
             <MetabolicOrbPlayer size={44} ultron={turn.ultron} phase={orbPhase} />
             <div className={styles.thinkingTitleWrap}>
-              <span className={styles.thinkingShimmer}>
-                {allAgentsDone
-                  ? turn.ultron
-                    ? "Ultron Finalizing..."
-                    : "Finalizing answer..."
-                  : turn.ultron
-                    ? "Ultron Thinking..."
-                    : "Thinking..."}
-              </span>
+              <div className={styles.thinkingTitleRow}>
+                <span className={styles.thinkingShimmer}>
+                  {allAgentsDone
+                    ? turn.ultron
+                      ? "Ultron Finalizing..."
+                      : "Finalizing answer..."
+                    : turn.ultron
+                      ? "Ultron Thinking..."
+                      : "Thinking..."}
+                </span>
+                <span className={styles.modeLiveBadge}>
+                  <ModelTierMark mode={normalizeAgentMode(turn.mode)} size={12} />
+                  <span>{activeModel.name}</span>
+                </span>
+              </div>
               <span className={styles.thinkingSub}>{turn.statusText}</span>
             </div>
           </div>
@@ -1747,6 +1763,25 @@ function MetabolicWork({ turn }: { turn: Turn }) {
               <Clock size={12} aria-hidden />
               <span>{eta.label}</span>
             </span>
+          </div>
+        </div>
+
+        <div className={styles.stageStrip} aria-label="Research stages">
+          <div className={styles.stageItem} data-state={stageStates.plan}>
+            <span className={styles.stageBar} />
+            <span className={styles.stageLabel}>1. Plan</span>
+          </div>
+          <div className={styles.stageItem} data-state={stageStates.research}>
+            <span className={styles.stageBar} />
+            <span className={styles.stageLabel}>2. Parallel research</span>
+          </div>
+          <div className={styles.stageItem} data-state={stageStates.verify}>
+            <span className={styles.stageBar} />
+            <span className={styles.stageLabel}>3. Verify figures</span>
+          </div>
+          <div className={styles.stageItem} data-state={stageStates.write}>
+            <span className={styles.stageBar} />
+            <span className={styles.stageLabel}>4. Write response</span>
           </div>
         </div>
 
@@ -1810,7 +1845,8 @@ function Cites({ ids, evidence }: { ids: string[]; evidence: PublicEvidence[] })
   const byId = new Map(evidence.map((e) => [e.id, e]));
   if (!ids.length) return null;
   return (
-    <span>
+    <span className={styles.citeWrap}>
+      {"\u00A0"}
       {ids.map((id) => {
         const item = byId.get(id);
         const label = id.replace(/^E/i, "");
@@ -1833,6 +1869,19 @@ function Cites({ ids, evidence }: { ids: string[]; evidence: PublicEvidence[] })
       })}
     </span>
   );
+}
+
+function classifyClaimTag(text: string): { kind: "fx" | "fees" | "kyc" | "compliance"; label: string } {
+  if (/\b(fema|rbi|lrs|tcs|tds|ed\b|enforcement|sanction|legal|illegal|e-?fira|firc|fiu|compliance|gst|tax)\b/i.test(text)) {
+    return { kind: "compliance", label: "Compliance & Tax" };
+  }
+  if (/\b(kyc|kyb|passport|pan|aadhaar|id\b|verif|limit|cap|maximum|minimum|approval)\b/i.test(text)) {
+    return { kind: "kyc", label: "KYC & Limits" };
+  }
+  if (/\b(fee|bps|spread|margin|promo|returning|cost|cheaper|flat|wire|ach)\b/i.test(text)) {
+    return { kind: "fees", label: "Fees & Spread" };
+  }
+  return { kind: "fx", label: "FX & Market" };
 }
 
 function ProviderMark({ name, slug, size = 34 }: { name: string; slug?: string | null; size?: number }) {
@@ -1910,6 +1959,25 @@ export function AnswerView({
         </span>
         <StatusBadge status={answer.summaryStatus} />
       </div>
+
+      {/* Ultron Executive Audit Framing */}
+      {turn.ultron && (
+        <div className={styles.ultronDossierBar}>
+          <span className={styles.ultronDossierLeft}>
+            <ModelTierMark mode={normalizeAgentMode(turn.mode)} size={15} />
+            <span>
+              {normalizeAgentMode(turn.mode) === "ultron_pro"
+                ? "Ultron Pro · High-Reasoning Executive Audit"
+                : "Ultron Plus · Deep Multi-Agent Audit"}
+            </span>
+          </span>
+          <span className={styles.ultronDossierMeta}>
+            <span>{answer.evidence.length} verified sources</span>
+            {answer.options.length > 0 && <span>· {answer.options.length} providers audited</span>}
+            {turn.usage && <span>· {turn.usage.seconds}s</span>}
+          </span>
+        </div>
+      )}
 
       {/* Clean Editorial Lead */}
       <div className={styles.replyLead}>
@@ -2038,6 +2106,29 @@ export function AnswerView({
                     </div>
                   </div>
 
+                  {(opt.funding || opt.limits || opt.kycNote) && (
+                    <div className={styles.optionMetaStrip}>
+                      {opt.funding && (
+                        <span className={styles.optionMetaChip}>
+                          <span className={styles.optionMetaChipLabel}>Funding</span>
+                          <span>{opt.funding}</span>
+                        </span>
+                      )}
+                      {opt.limits && (
+                        <span className={styles.optionMetaChip}>
+                          <span className={styles.optionMetaChipLabel}>Limits</span>
+                          <span>{opt.limits}</span>
+                        </span>
+                      )}
+                      {opt.kycNote && (
+                        <span className={styles.optionMetaChip}>
+                          <span className={styles.optionMetaChipLabel}>KYC</span>
+                          <span>{opt.kycNote}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {opt.note && (
                     <p className={styles.optionFootNote}>
                       {opt.note}
@@ -2051,23 +2142,36 @@ export function AnswerView({
         </section>
       )}
 
-      {/* Key Details */}
+      {/* Key Details — Structured Insight Cards */}
       {answer.claims.length > 0 && (
         <section className={styles.sectionBlock}>
-          <h3 className={styles.sectionLabel}>Key details</h3>
-          <ul className={styles.factList}>
-            {answer.claims.map((claim, idx) => (
-              <li key={idx}>
-                {claim.text}
-                <Cites ids={claim.evidence} evidence={answer.evidence} />
-                {claim.status === "unverified" && (
-                  <span style={{ marginLeft: 6 }}>
-                    <StatusBadge status={claim.status} />
+          <div className={styles.sectionHeaderRow}>
+            <h3 className={styles.sectionLabel}>Key details</h3>
+            <span className={styles.replyBrandMeta}>
+              {answer.claims.length} verified insight{answer.claims.length === 1 ? "" : "s"}
+            </span>
+          </div>
+          <div className={styles.insightGrid}>
+            {answer.claims.map((claim, idx) => {
+              const tag = classifyClaimTag(claim.text);
+              return (
+                <div key={idx} className={styles.insightCard}>
+                  <span className={styles.insightTag} data-kind={tag.kind}>
+                    {tag.label}
                   </span>
-                )}
-              </li>
-            ))}
-          </ul>
+                  <p className={styles.insightText}>
+                    {claim.text}
+                    <Cites ids={claim.evidence} evidence={answer.evidence} />
+                    {claim.status === "unverified" && (
+                      <span style={{ marginLeft: 6 }}>
+                        <StatusBadge status={claim.status} />
+                      </span>
+                    )}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
 
@@ -2077,9 +2181,12 @@ export function AnswerView({
           <h3 className={styles.sectionLabel}>Watch out for</h3>
           <div className={styles.warningList}>
             {answer.warnings.map((warning, idx) => {
-              const isReddit = /reddit/i.test(warning.text);
+              const isReddit = /reddit|trustpilot|technofino/i.test(warning.text);
+              const isAlert = /\b(ed\b|fema\s+raid|enforcement\s+directorate|rbi\s+alert|seiz|illegal|sanction|frozen)\b/i.test(
+                warning.text,
+              );
               return (
-                <div key={idx} className={styles.warningItem}>
+                <div key={idx} className={styles.warningItem} data-severity={isAlert ? "alert" : "caution"}>
                   {isReddit ? (
                     <RedditMark size={18} />
                   ) : (
@@ -2096,15 +2203,17 @@ export function AnswerView({
         </section>
       )}
 
-      {/* Unknowns / Confirm */}
+      {/* Unknowns / Confirm — Compact Callout Only When Genuinely Needed */}
       {answer.unknowns.length > 0 && (
         <section className={styles.sectionBlock}>
           <h3 className={styles.sectionLabel}>Still to confirm</h3>
-          <ul className={styles.factList}>
-            {answer.unknowns.map((item, idx) => (
-              <li key={idx}>{item}</li>
-            ))}
-          </ul>
+          <div className={styles.unknownBox}>
+            <ul className={styles.factList}>
+              {answer.unknowns.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          </div>
         </section>
       )}
 
