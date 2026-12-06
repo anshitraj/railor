@@ -1,32 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { RecentHistoryItem } from "../../../lib/recent-views";
 import { PaymentHistory } from "./payment-history";
 
-describe("PaymentHistory (live only)", () => {
-  it("renders live history without any Test/Sandbox environment switcher or simulator banner", () => {
+const makeItem = (idx: number): RecentHistoryItem => ({
+  id: `item-${idx}`,
+  href: `/app/prices?from=USD&to=INR&amount=${1000 + idx}`,
+  kind: "price_check",
+  title: `Price check #${idx}`,
+  subtitle: `Checked USD → INR quote ${idx}`,
+  viewedAt: new Date(Date.UTC(2026, 11, 6, 12, idx)).toISOString(),
+  source: "workspace",
+});
+
+describe("PaymentHistory (last 10 viewed + payments disabled)", () => {
+  it("shows the live-payments-disabled notice and caps displayed history strictly to the last 10 items", () => {
     const html = renderToStaticMarkup(
-      <PaymentHistory
-        summary={{ counts: { completed: 2 }, total: 2, completed: 2, open: 0, connectedProviders: 1, successRate: 100 }}
-        filters={[
-          { value: "ready", label: "Ready", count: 0 },
-          { value: "completed", label: "Completed", count: 2 },
-        ]}
-        rows={[]}
-        paused={false}
-      />,
+      <PaymentHistory initialItems={Array.from({ length: 14 }, (_, i) => makeItem(i + 1))} />,
     );
 
-    expect(html).toContain("Live history");
-    expect(html).toContain("Production payment records");
-    expect(html).toContain("Active in live mode");
-    expect(html).toContain("Live records only");
-    expect(html).toContain('href="/app/payments?status=completed"');
-
-    expect(html).not.toContain("Sandbox history");
-    expect(html).not.toContain("You’re viewing test history");
-    expect(html).not.toContain("Test outcomes, explained");
-    expect(html).not.toContain("Choose an environment");
-    expect(html).not.toContain("mode=test");
-    expect(html).not.toContain("mode=live");
+    expect(html).toContain("Live payments are currently disabled");
+    expect(html).toContain("Payments paused");
+    expect(html).toContain("10 / 10");
+    // Newest 10 (#14 down to #5) appear; oldest (#1..#4) are trimmed out
+    expect(html).toContain("Price check #14");
+    expect(html).toContain("Price check #5");
+    expect(html).not.toContain("Price check #4");
+    expect(html).not.toContain("Completed payments");
+    expect(html).not.toContain("Production payment records");
   });
 });

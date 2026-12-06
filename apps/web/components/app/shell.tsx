@@ -28,6 +28,7 @@ import { NavGlyph, type NavIconKey } from "./nav-icons";
 import mobileStyles from "./mobile-navigation.module.css";
 import walletStyles from "./wallet/wallet.module.css";
 import { formatCents } from "../../lib/wallet-options";
+import { recordRecentView } from "../../lib/recent-views";
 import { AGENT_NAME } from "../../lib/agent/brand";
 import sidebarStyles from "./workspace-sidebar.module.css";
 
@@ -191,6 +192,10 @@ export function AppShell({
   const compact = collapsed && !mobileOpen;
 
   useEffect(() => setMobileOpen(false), [pathname]);
+  useEffect(() => {
+    if (guest || typeof window === "undefined") return;
+    recordRecentView(pathname, window.location.search);
+  }, [guest, pathname]);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
