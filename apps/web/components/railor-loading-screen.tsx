@@ -30,6 +30,8 @@ export interface RailorLoadingScreenProps {
   steps?: readonly string[];
   currencies?: readonly string[];
   showOrbiters?: boolean;
+  /** "dark" for night-themed surfaces such as the globe: a smoked-glass card and the white wordmark. */
+  tone?: "light" | "dark";
   className?: string;
 }
 
@@ -40,6 +42,7 @@ export function RailorLoadingScreen({
   steps = DEFAULT_STEPS,
   currencies = [],
   showOrbiters = true,
+  tone = "light",
   className,
 }: RailorLoadingScreenProps) {
   const reduce = useReducedMotion();
@@ -78,7 +81,7 @@ export function RailorLoadingScreen({
       exit={reduce ? undefined : { opacity: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <div className={styles.card} data-compact={compact || undefined}>
+      <div className={styles.card} data-compact={compact || undefined} data-tone={tone === "dark" ? "dark" : undefined}>
         <div
           className={styles.orbit}
           data-reduce={reduce || undefined}
@@ -113,7 +116,7 @@ export function RailorLoadingScreen({
         </div>
 
         <div className={styles.logoRow}>
-          <RailorLogo height={compact ? 19 : 23} priority />
+          <RailorLogo height={compact ? 19 : 23} priority tone={tone === "dark" ? "light" : "dark"} />
         </div>
 
         <strong className={styles.title}>{title}</strong>

@@ -9,7 +9,7 @@ import { COUNTRY_CENTROIDS } from "@railor/core/geo";
 import type { GlobalRoute } from "@railor/core/route-map";
 import { ProviderLogo } from "./provider-logo";
 import { routeKey } from "./route-globe";
-import { WorldCorridorMap } from "./world-corridor-map";
+import { WorldCorridorGlobe } from "./world-corridor-globe";
 import styles from "./global-route-map.module.css";
 
 export interface GlobalRouteMapProps {
@@ -271,7 +271,7 @@ export function GlobalRouteMap({ routes, countries, preset, presets, providersCh
             </div>
           </div>
 
-          <WorldCorridorMap
+          <WorldCorridorGlobe
             routes={mapped}
             selected={selected}
             focus={focus}
@@ -294,7 +294,7 @@ export function GlobalRouteMap({ routes, countries, preset, presets, providersCh
             <span>
               <i className={styles.legendDest} /> Destination
             </span>
-            <span className={styles.dragHint}>Scroll to zoom · Drag to pan</span>
+            <span className={styles.dragHint}>Drag to rotate · Scroll to zoom</span>
           </div>
         </div>
 
