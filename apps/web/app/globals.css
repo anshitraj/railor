@@ -776,6 +776,14 @@ html[data-keyboard-open="true"] .railor-toaster { bottom: calc(12px + var(--kb-o
 .workspace-frame .product-header { padding-top: 0; border-bottom-color: var(--color-line); }
 .workspace-frame .product-header h1 { font-weight: 650; letter-spacing: -.03em; }
 .workspace-frame .product-header p { font-size: .95rem; }
+@media (max-width: 640px) {
+  .workspace-frame .product-header,
+  .workspace-frame .workspace-heading { gap: .85rem; padding-bottom: 1rem; }
+  .workspace-frame .product-header h1,
+  .workspace-frame .workspace-heading h1 { font-size: 1.35rem; line-height: 1.18; letter-spacing: -.025em; }
+  .workspace-frame .product-header p,
+  .workspace-frame .workspace-heading p { margin-top: .4rem; font-size: .8rem; line-height: 1.5; }
+}
 
 /* Saved routes: one-tap shortcuts above the route explorer. */
 .saved-routes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

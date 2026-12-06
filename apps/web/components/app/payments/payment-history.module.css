@@ -512,17 +512,244 @@
 }
 
 @media (max-width: 640px) {
-  .aside {
-    grid-template-columns: 1fr;
+  .page {
+    padding: 0 0 18px;
+    gap: 12px;
+  }
+
+  .header {
+    gap: 4px;
+  }
+
+  .header h1 {
+    font-size: 21px;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+  }
+
+  .header > p:last-child {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .disabledBanner {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+    padding: 12px 13px;
+    border-radius: 16px;
+  }
+
+  .disabledIcon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .disabledIcon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .disabledCopy {
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .disabledTitleRow {
+    gap: 6px;
+    align-items: center;
+  }
+
+  .disabledTitleRow h2 {
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+
+  .disabledPill {
+    font-size: 9.5px;
+    padding: 2px 7px;
+  }
+
+  .disabledCopy p {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .disabledActions {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .bannerPrimary,
+  .bannerSecondary {
+    justify-content: center;
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .records {
+    padding: 13px;
+    border-radius: 16px;
+  }
+
+  .listHeading {
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+
+  .listHeadingLeft {
+    gap: 7px;
+  }
+
+  .listHeading h2 {
+    font-size: 14px;
+  }
+
+  .countChip {
+    font-size: 10.5px;
+    padding: 2px 7px;
+  }
+
+  .clearBtn {
+    font-size: 11px;
+    padding: 4px 9px;
+  }
+
+  .historyList {
+    gap: 7px;
   }
 
   .historyRow {
-    grid-template-columns: 36px minmax(0, 1fr) auto;
-    gap: 10px;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    padding: 10px;
+    border-radius: 12px;
   }
 
   .historyIndex {
     display: none;
+  }
+
+  .itemMark {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .itemBody {
+    gap: 3px;
+  }
+
+  .itemTopLine {
+    flex-wrap: nowrap;
+    gap: 5px;
+    align-items: center;
+  }
+
+  .itemTopLine strong {
+    font-size: 12.5px;
+    line-height: 1.3;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .kindChip {
+    font-size: 9.5px;
+    padding: 1px 6px;
+    flex: none;
+  }
+
+  .itemBody small {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+
+  .itemRight {
+    gap: 4px;
+  }
+
+  .itemRight time {
+    font-size: 10.5px;
+    gap: 3px;
+  }
+
+  .itemRight time svg {
+    display: none;
+  }
+
+  .empty {
+    min-height: 185px;
+    padding: 20px 14px;
+    border-radius: 14px;
+  }
+
+  .emptyIcon {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 10px;
+    border-radius: 12px;
+  }
+
+  .empty h3 {
+    font-size: 14.5px;
+  }
+
+  .empty p {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .emptyActions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .primary,
+  .secondary {
+    justify-content: center;
+    min-height: 36px;
+    font-size: 12px;
+  }
+
+  .aside {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .statusCard,
+  .infoCard {
+    padding: 13px 14px;
+    border-radius: 16px;
+    gap: 8px;
+  }
+
+  .statusHead h2,
+  .infoCard h2 {
+    font-size: 13px;
+  }
+
+  .statusTag {
+    font-size: 10px;
+    padding: 2px 7px;
+  }
+
+  .statusCard p,
+  .infoCard p,
+  .availableList {
+    font-size: 12px;
+    line-height: 1.45;
   }
 }
 
