@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auditLogs, getDb } from "@railor/database";
-import { getPlatformPaymentFlags, reconcilePayment, resolveUnknownPayment, setOrgLiveAccess, setPlatformSetting } from "@railor/core";
+import { enableAllOrgsLiveAccess, getPlatformPaymentFlags, reconcilePayment, resolveUnknownPayment, setOrgLiveAccess, setPlatformSetting } from "@railor/core";
 import { requireSession } from "../../lib/auth";
 
 /**
@@ -74,6 +74,21 @@ export async function setOrgLiveAction(organizationId: string, input: { liveEnab
     if (parsed.liveEnabled && parsed.note.length < 10) throw new Error("Record the review behind enabling live payments (10+ characters).");
     await setOrgLiveAccess(org, session.user.id, parsed);
     await audit(session.user.id, parsed.liveEnabled ? "org.live_enabled" : "org.live_disabled", org, parsed, org);
+  });
+}
+
+export async function enableAllOrgsLiveAction(input: { maxPaymentAmount: number | null; dailyPaymentAmount: number | null; note: string }) {
+  return guarded(async () => {
+    const session = await requireAdmin();
+    const parsed = z
+      .object({
+        maxPaymentAmount: z.number().positive().nullable(),
+        dailyPaymentAmount: z.number().positive().nullable(),
+        note: z.string().trim().max(500),
+      })
+      .parse(input);
+    const result = await enableAllOrgsLiveAccess(session.user.id, parsed);
+    await audit(session.user.id, "org.live_enabled_all", null, { ...parsed, updatedCount: result.updatedCount });
   });
 }
 

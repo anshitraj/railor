@@ -1,8 +1,9 @@
 import { desc, eq, sql } from "drizzle-orm";
+import { DEFAULT_LIVE_DAILY_PAYMENT_AMOUNT, DEFAULT_LIVE_MAX_PAYMENT_AMOUNT } from "@railor/core";
 import { getDb, organizationEntitlements, organizationMembers, orgPaymentSettings, organizations, payments, providerConnections } from "@railor/database";
 import { effectivePlan, planName } from "../../../lib/plans";
 import { AdminHeader } from "../../../components/admin/admin-shell";
-import { OrgLiveEditor } from "../../../components/admin/payment-controls";
+import { EnableAllOrgsLiveControl, OrgLiveEditor } from "../../../components/admin/payment-controls";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Organizations" };
@@ -33,13 +34,15 @@ export default async function AdminOrganizationsPage({ searchParams }: { searchP
   const payMap = by(paymentCounts);
   const connMap = by(connectionCounts);
   const visible = orgs.filter((o) => !q || `${o.name} ${o.slug} ${o.emailDomain ?? ""}`.toLowerCase().includes(q));
+  const disabledCount = orgs.filter((o) => settingMap.get(o.id)?.liveEnabled === false).length;
 
   return (
     <>
       <AdminHeader
         title="Organizations"
-        description="Workspaces, their plan, connections and payment activity. Enable live payments only after reviewing the business — limits are mandatory and every change is audited."
+        description="Workspaces, their plan, connections and payment activity. Live access is enabled by default for all workspaces — edit or turn off per workspace anytime, and every change is audited."
       />
+      <EnableAllOrgsLiveControl disabledCount={disabledCount} totalCount={orgs.length} />
       <form className="flex max-w-xl gap-2">
         <input name="q" defaultValue={params.q} placeholder="Search name, slug or email domain" aria-label="Search organizations" className="product-field !mt-0 min-w-0 flex-1" />
         <button className="rounded-lg border border-[var(--color-line-strong)] bg-white px-5 text-sm font-semibold">Search</button>
@@ -51,6 +54,9 @@ export default async function AdminOrganizationsPage({ searchParams }: { searchP
           const plan = effectivePlan(e ?? null);
           const pc = payMap.get(o.id);
           const cc = connMap.get(o.id);
+          const liveEnabled = s ? s.liveEnabled : true;
+          const maxPaymentAmount = s ? (s.maxPaymentAmount ? Number(s.maxPaymentAmount) : null) : Number(DEFAULT_LIVE_MAX_PAYMENT_AMOUNT);
+          const dailyPaymentAmount = s ? (s.dailyPaymentAmount ? Number(s.dailyPaymentAmount) : null) : Number(DEFAULT_LIVE_DAILY_PAYMENT_AMOUNT);
           return (
             <li key={o.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-ink)] text-[13px] font-bold uppercase text-white">{o.name.charAt(0)}</span>
@@ -64,15 +70,19 @@ export default async function AdminOrganizationsPage({ searchParams }: { searchP
               <Stat label="Plan" value={planName(plan)} />
               <Stat label="Connections" value={`${cc?.production ?? 0} prod · ${cc?.sandbox ?? 0} sbx`} />
               <Stat label="Payments" value={`${pc?.live ?? 0} live · ${pc?.test ?? 0} test`} />
-              <span className={`rounded-full px-2.5 py-1 text-[12.5px] font-bold uppercase ${s?.liveEnabled ? "bg-[var(--color-ok-bg)] text-[var(--color-ok)]" : "bg-[var(--color-canvas)] text-[var(--color-muted)]"}`}>
-                {s?.liveEnabled ? `Live · ≤${Number(s.maxPaymentAmount ?? 0).toLocaleString("en-US")}/payment` : "Live off"}
+              <span className={`rounded-full px-2.5 py-1 text-[12.5px] font-bold uppercase ${liveEnabled ? "bg-[var(--color-ok-bg)] text-[var(--color-ok)]" : "bg-[var(--color-canvas)] text-[var(--color-muted)]"}`}>
+                {liveEnabled
+                  ? maxPaymentAmount !== null
+                    ? `Live · ≤${maxPaymentAmount.toLocaleString("en-US")}/payment`
+                    : "Live · No limit"
+                  : "Live off"}
               </span>
               <OrgLiveEditor
                 organizationId={o.id}
                 initial={{
-                  liveEnabled: s?.liveEnabled ?? false,
-                  maxPaymentAmount: s?.maxPaymentAmount ? Number(s.maxPaymentAmount) : null,
-                  dailyPaymentAmount: s?.dailyPaymentAmount ? Number(s.dailyPaymentAmount) : null,
+                  liveEnabled,
+                  maxPaymentAmount,
+                  dailyPaymentAmount,
                   note: s?.liveNote ?? "",
                 }}
               />

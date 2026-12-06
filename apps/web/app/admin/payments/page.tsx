@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { eq, sql } from "drizzle-orm";
-import { getDb, orgPaymentSettings } from "@railor/database";
+import { getDb, orgPaymentSettings, organizations } from "@railor/database";
 import { getPlatformPaymentFlags, liveMoneyMovementEnabled, listAllPayments, paymentStats } from "@railor/core";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { KillSwitch, UnknownPaymentResolver } from "../../../components/admin/payment-controls";
@@ -16,13 +16,14 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
   const status = FILTERS.includes(params.status ?? "") ? params.status : undefined;
   const mode = params.mode === "live" || params.mode === "test" ? params.mode : undefined;
   const db = await getDb();
-  const [flags, rows, stats, [liveOrgs]] = await Promise.all([
+  const [flags, rows, stats, [totalOrgs], [disabledOrgs]] = await Promise.all([
     getPlatformPaymentFlags(),
     listAllPayments({ status, mode, limit: 150 }),
     paymentStats({ sinceDays: 30 }),
-    db.select({ n: sql<number>`count(*)::int` }).from(orgPaymentSettings).where(eq(orgPaymentSettings.liveEnabled, true)),
+    db.select({ n: sql<number>`count(*)::int` }).from(organizations),
+    db.select({ n: sql<number>`count(*)::int` }).from(orgPaymentSettings).where(eq(orgPaymentSettings.liveEnabled, false)),
   ]);
-  const liveOrgCount = liveOrgs?.n ?? 0;
+  const liveOrgCount = Math.max(0, (totalOrgs?.n ?? 0) - (disabledOrgs?.n ?? 0));
   const tally = (s: string) => stats.filter((x) => x.status === s).reduce((a, x) => a + x.count, 0);
   const qs = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(Object.entries({ status, mode, ...patch }).filter((e): e is [string, string] => Boolean(e[1])));

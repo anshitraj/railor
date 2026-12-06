@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, cn } from "@railor/ui";
-import { adminReconcileAction, resolveUnknownAction, setOrgLiveAction, setPaymentsPausedAction, setProviderLiveAction } from "../../app/admin/payments-actions";
+import { adminReconcileAction, enableAllOrgsLiveAction, resolveUnknownAction, setOrgLiveAction, setPaymentsPausedAction, setProviderLiveAction } from "../../app/admin/payments-actions";
 import { NumberWithPresets, PresetChip, Toggle } from "../app/form-kit";
 
 function useAdminAction() {
@@ -132,6 +132,92 @@ export function OrgLiveEditor({
         </Button>
       </div>
       <Feedback error={a.error} done={a.done} />
+    </div>
+  );
+}
+
+export function EnableAllOrgsLiveControl({
+  disabledCount,
+  totalCount,
+}: {
+  disabledCount: number;
+  totalCount: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const [maxPaymentAmount, setMaxPaymentAmount] = useState<number | null>(10_000);
+  const [dailyPaymentAmount, setDailyPaymentAmount] = useState<number | null>(100_000);
+  const [note, setNote] = useState("Enabled for all workspaces");
+  const a = useAdminAction();
+
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <p className="text-[13.5px] font-semibold">
+            {disabledCount > 0
+              ? `${disabledCount} of ${totalCount} workspaces currently have live disabled`
+              : `All ${totalCount} workspaces have live access enabled`}
+          </p>
+          <p className="text-[12.5px] text-[var(--color-muted)]">
+            Live access is on by default. Persist uniform limits or re-enable every workspace in one audited action.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] px-3.5 py-1.5 text-[12px] font-semibold hover:border-[var(--color-line-strong)]"
+        >
+          {disabledCount > 0 ? "Enable live for all…" : "Update live limits for all…"}
+        </button>
+      </div>
+      {open ? (
+        <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-paper)] p-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <NumberWithPresets
+              label="Per-payment limit"
+              value={maxPaymentAmount ?? undefined}
+              onChange={(v) => setMaxPaymentAmount(v ?? null)}
+              presets={[{ value: 1_000, label: "1K" }, { value: 10_000, label: "10K" }, { value: 100_000, label: "100K" }]}
+              offLabel="No limit"
+            />
+            <NumberWithPresets
+              label="Rolling 24h limit"
+              value={dailyPaymentAmount ?? undefined}
+              onChange={(v) => setDailyPaymentAmount(v ?? null)}
+              presets={[{ value: 10_000, label: "10K" }, { value: 100_000, label: "100K" }, { value: 1_000_000, label: "1M" }]}
+              offLabel="No limit"
+            />
+          </div>
+          <label className="flex flex-col gap-1 text-[12px] font-bold text-[var(--color-ink-soft)]">
+            Audit note
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+              className="product-field !mt-0 font-normal"
+              placeholder="Enabled for all workspaces"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              disabled={a.pending}
+              onClick={() =>
+                a.run(
+                  () => enableAllOrgsLiveAction({ maxPaymentAmount, dailyPaymentAmount, note }),
+                  `Enabled live access across ${totalCount} workspaces.`,
+                )
+              }
+            >
+              Enable live for all ({totalCount})
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+              Close
+            </Button>
+          </div>
+          <Feedback error={a.error} done={a.done} />
+        </div>
+      ) : null}
     </div>
   );
 }
