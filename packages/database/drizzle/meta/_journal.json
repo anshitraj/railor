@@ -288,6 +288,20 @@
       "when": 1796342400000,
       "tag": "0040_provider_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796428800000,
+      "tag": "0041_enable_live_for_all_orgs",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796515200000,
+      "tag": "0042_business_access_requests",
+      "breakpoints": true
     }
   ]
 }

@@ -1051,6 +1051,12 @@ export const organizations = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     emailDomain: text("email_domain"),
+    companyDomain: text("company_domain"),
+    teamSize: text("team_size"),
+    /** Approval state for business accounts: null (legacy), "none", "pending", "approved", "rejected". */
+    businessStatus: text("business_status"),
+    businessApprovedAt: timestamp("business_approved_at", { withTimezone: true }),
+    businessApprovedBy: uuid("business_approved_by").references(() => users.id),
     entityCountry: text("entity_country").references(() => countries.code),
     building: text("building"),
     targetCountries: jsonb("target_countries").$type<string[]>().default([]).notNull(),
@@ -1115,6 +1121,38 @@ export const invites = pgTable("invites", {
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   createdAt: now(),
 });
+
+/** Business onboarding & Personal-to-Business upgrade applications reviewed by Railor admins. */
+export const businessAccessRequests = pgTable(
+  "business_access_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workEmail: text("work_email").notNull(),
+    companyName: text("company_name").notNull(),
+    companyDomain: text("company_domain").notNull(),
+    domainVerified: boolean("domain_verified").default(false).notNull(),
+    teamSize: text("team_size").notNull(),
+    referralSource: text("referral_source"),
+    selectedPlan: text("selected_plan").default("free").notNull(),
+    note: text("note"),
+    status: text("status").default("pending").notNull(),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    createdAt: now(),
+    updatedAt: updated(),
+  },
+  (t) => ({
+    orgIdx: index("business_access_requests_org_idx").on(t.organizationId, t.createdAt),
+    statusIdx: index("business_access_requests_status_idx").on(t.status, t.createdAt),
+  }),
+);
 
 /* -------------------------------------------------------------------------- */
 /* Organization workspace data                                                 */
@@ -1504,8 +1542,8 @@ export const orgPaymentSettings = pgTable("org_payment_settings", {
   organizationId: uuid("organization_id")
     .primaryKey()
     .references(() => organizations.id, { onDelete: "cascade" }),
-  /** Set only by a Railor admin after reviewing the organization. Live payments are impossible while false. */
-  liveEnabled: boolean("live_enabled").default(false).notNull(),
+  /** Defaults to true for all workspaces with safe default limits; a Railor admin can revoke or edit per organization. */
+  liveEnabled: boolean("live_enabled").default(true).notNull(),
   liveEnabledBy: uuid("live_enabled_by").references(() => users.id),
   liveEnabledAt: timestamp("live_enabled_at", { withTimezone: true }),
   liveNote: text("live_note"),

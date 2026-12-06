@@ -1,17 +1,59 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Banknote, Wallet, Landmark, Store, CreditCard, Vault, Coins, ArrowLeftRight, CircleHelp, ArrowDownToLine, ArrowUpFromLine, ShieldCheck, Building2, BriefcaseBusiness, UserRound, Check, Code2, MessagesSquare, Search, Twitter, Linkedin, Youtube, Mic, Terminal, Users, CalendarDays, Ellipsis } from "lucide-react";
+import {
+  AlertCircle,
+  BriefcaseBusiness,
+  Building2,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Code2,
+  Ellipsis,
+  Globe,
+  Linkedin,
+  Loader2,
+  Mail,
+  MessagesSquare,
+  Mic,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Terminal,
+  Twitter,
+  UserRound,
+  Users,
+  Youtube,
+} from "lucide-react";
 import type { ReferralSource } from "@railor/types";
 import { ChoiceGrid, SmartPicker, StepFlow, Flag, type Choice, type PickerOption } from "@railor/ui";
 import { completeOnboarding, saveStep } from "../../app/welcome/actions";
 import { AGENT_SETUP_PATH } from "../../lib/developer-setup";
+import {
+  BUSINESS_ONBOARDING_PLANS,
+  DEFAULT_ADMIN_CONTACT_EMAIL,
+  PERSONAL_ONBOARDING_PLANS,
+  TEAM_SIZES,
+  extractEmailDomain,
+  isFreeEmailDomain,
+  normalizeDomain,
+  validateWorkEmail,
+  type OnboardingPlanOption,
+  type TeamSize,
+} from "../../lib/business-rules";
 import { CurrencyLogo } from "../marketing/currency-logo";
-import { OnboardingComplete, WorkspacePreview } from "./onboarding-feedback";
+import { BusinessPendingReview, OnboardingComplete, WorkspacePreview } from "./onboarding-feedback";
 import styles from "./onboarding.module.css";
 
 export interface OnboardingSeed {
   workspaceId?: string;
+  userEmail?: string;
+  isAdmin?: boolean;
+  businessStatus?: string | null;
+  companyName?: string;
+  companyDomain?: string;
+  teamSize?: string;
+  contactEmail?: string;
   building?: string;
   entityCountry?: string;
   detectedCountry?: string;
@@ -26,174 +68,819 @@ export interface OnboardingSeed {
   returnTo?: string;
 }
 
-const PROFILES: Choice[] = [
-  { value: "business", label: "Company", hint: "Everything, plus company tools: rules, team reviews, payment audit and payroll pricing", icon: <Building2 size={22} aria-hidden /> },
-  { value: "freelancer", label: "Freelancer", hint: "Get paid by clients across borders, with invoices. No company tools", icon: <BriefcaseBusiness size={22} aria-hidden /> },
-  { value: "personal", label: "Personal", hint: "Prices, routes and alerts for your own transfers. No company tools", icon: <UserRound size={22} aria-hidden /> },
-];
-const FREELANCER_TYPES: Choice[] = [
-  { value: "freelancer", label: "Independent freelancer", hint: "Explore options available to individuals" },
-  { value: "freelancer_business", label: "Registered business", hint: "Explore options available to businesses" },
+const ACCOUNT_TYPES: Choice[] = [
+  {
+    value: "personal",
+    label: "Personal",
+    hint: "Any email works. Live rate comparisons, saved corridors, alerts & freelancer invoice routing.",
+    icon: <UserRound size={22} aria-hidden />,
+  },
+  {
+    value: "business",
+    label: "Business",
+    hint: "Company email & verified domain required. Unlocks Payment Audit, Payroll, Company Rules & Approvals.",
+    icon: <Building2 size={22} aria-hidden />,
+  },
 ];
 
-const BUILDING: Choice[] = [
-  { value: "payments", label: "Payments", hint: "Move money for customers", icon: <Banknote size={20} aria-hidden /> },
-  { value: "wallet", label: "Wallet", hint: "Balances and transfers", icon: <Wallet size={20} aria-hidden /> },
-  { value: "neobank", label: "Neobank", hint: "Accounts and cards", icon: <Landmark size={20} aria-hidden /> },
-  { value: "marketplace", label: "Marketplace", hint: "Pay sellers or vendors", icon: <Store size={20} aria-hidden /> },
-  { value: "card_program", label: "Card program", hint: "Issue and fund cards", icon: <CreditCard size={20} aria-hidden /> },
-  { value: "treasury", label: "Treasury", hint: "Manage company balances", icon: <Vault size={20} aria-hidden /> },
-  { value: "stablecoin_infrastructure", label: "Stablecoin infrastructure", hint: "Build rails for others", icon: <Coins size={20} aria-hidden /> },
-  { value: "remittances", label: "Remittances", hint: "Cross-border transfers", icon: <ArrowLeftRight size={20} aria-hidden /> },
-  { value: "other", label: "Something else", hint: "Start exploring", icon: <CircleHelp size={20} aria-hidden /> },
+const PERSONAL_SUBTYPES: Choice[] = [
+  { value: "personal", label: "Personal transfers", hint: "Send money abroad or compare personal FX rates", icon: <UserRound size={18} aria-hidden /> },
+  { value: "freelancer", label: "Independent freelancer", hint: "Receive client payments & invoice routes", icon: <BriefcaseBusiness size={18} aria-hidden /> },
 ];
-const INTERESTS: Choice[] = [
-  { value: "stablecoin_to_fiat", label: "Stablecoin → fiat", icon: <ArrowDownToLine size={20} aria-hidden /> },
-  { value: "fiat_to_stablecoin", label: "Fiat → stablecoin", icon: <ArrowUpFromLine size={20} aria-hidden /> },
-  { value: "cards", label: "Cards", icon: <CreditCard size={20} aria-hidden /> },
-  { value: "bank_payouts", label: "Bank payouts", icon: <Landmark size={20} aria-hidden /> },
-  { value: "collections", label: "Collections", icon: <Banknote size={20} aria-hidden /> },
-  { value: "virtual_accounts", label: "Virtual accounts", icon: <Building2 size={20} aria-hidden /> },
-  { value: "kyc_kyb", label: "KYC / KYB", icon: <ShieldCheck size={20} aria-hidden /> },
-  { value: "treasury", label: "Treasury", icon: <Vault size={20} aria-hidden /> },
-  { value: "wallet_infrastructure", label: "Wallet infrastructure", icon: <Wallet size={20} aria-hidden /> },
-];
+
 const REFERRAL_OPTIONS = [
-  { value: "ai_assistant", label: "AI assistant", hint: "ChatGPT, Claude, and others", icon: <MessagesSquare size={20} aria-hidden /> },
-  { value: "google_search", label: "Google Search", icon: <Search size={20} aria-hidden /> },
-  { value: "x", label: "X (Twitter)", icon: <Twitter size={20} aria-hidden /> },
-  { value: "linkedin", label: "LinkedIn", icon: <Linkedin size={20} aria-hidden /> },
-  { value: "youtube", label: "YouTube", icon: <Youtube size={20} aria-hidden /> },
-  { value: "podcast", label: "Podcast", icon: <Mic size={20} aria-hidden /> },
-  { value: "coding_agent", label: "Coding agent", hint: "Codex, Cursor, and others", icon: <Terminal size={20} aria-hidden /> },
-  { value: "friend_or_colleague", label: "Friend or colleague", icon: <Users size={20} aria-hidden /> },
-  { value: "event", label: "At an event", icon: <CalendarDays size={20} aria-hidden /> },
-  { value: "other", label: "Other", icon: <Ellipsis size={20} aria-hidden /> },
+  { value: "x", label: "X (Twitter)", icon: <Twitter size={18} aria-hidden /> },
+  { value: "google_search", label: "Google Search", icon: <Search size={18} aria-hidden /> },
+  { value: "ai_assistant", label: "AI assistant", hint: "ChatGPT, Claude, etc.", icon: <MessagesSquare size={18} aria-hidden /> },
+  { value: "linkedin", label: "LinkedIn", icon: <Linkedin size={18} aria-hidden /> },
+  { value: "friend_or_colleague", label: "Friend or colleague", icon: <Users size={18} aria-hidden /> },
+  { value: "youtube", label: "YouTube", icon: <Youtube size={18} aria-hidden /> },
+  { value: "podcast", label: "Podcast", icon: <Mic size={18} aria-hidden /> },
+  { value: "coding_agent", label: "Coding agent", hint: "Codex, Cursor, etc.", icon: <Terminal size={18} aria-hidden /> },
+  { value: "event", label: "At an event", icon: <CalendarDays size={18} aria-hidden /> },
+  { value: "other", label: "Other", icon: <Ellipsis size={18} aria-hidden /> },
 ] satisfies Array<Choice & { value: ReferralSource }>;
-const QUESTIONS = [
-  ["How will you use Railor?", "Let’s find the right providers for you. Choose the closest fit."],
-  ["Where is your company based?", "This helps us find providers that can work with your business."],
-  ["Where does money need to go?", "Choose the markets you want to reach."],
-  ["How did you hear about us?", "Pick the one that best describes how you found Railor."],
-] as const;
-const SKIPPED = [
-  "Account use not specified — Railor assumed general business payments. Confirm your customer type.",
-  "Home country not specified — Railor used US for suggested routes. Confirm your country.",
-  "Target markets not specified — Railor suggested the United Arab Emirates.",
-];
 
-export function OnboardingFlow({ seed, countries, currencies }: { seed: OnboardingSeed; countries: PickerOption[]; currencies: PickerOption[] }) {
-  const lastStep = seed.collectReferral ? 3 : 2;
-  const [step, setStep] = useState(Math.max(0, Math.min(lastStep, seed.initialStep ?? 0)));
-  const [building, setBuilding] = useState<string[]>(seed.building ? [seed.building] : []);
-  const [entityCountry, setEntityCountry] = useState<string[]>(seed.entityCountry ? [seed.entityCountry] : seed.detectedCountry ? [seed.detectedCountry] : []);
+export function OnboardingFlow({
+  seed,
+  countries,
+  currencies,
+}: {
+  seed: OnboardingSeed;
+  countries: PickerOption[];
+  currencies: PickerOption[];
+}) {
+  const initialAccountType: "personal" | "business" | null =
+    seed.building === "personal" || seed.building === "freelancer"
+      ? "personal"
+      : seed.businessStatus === "pending" || seed.businessStatus === "approved"
+        ? "business"
+        : null;
+
+  const seedEmailDomain = seed.userEmail ? extractEmailDomain(seed.userEmail) : null;
+  const seedIsWorkEmail = Boolean(seedEmailDomain && !isFreeEmailDomain(seedEmailDomain));
+
+  const [step, setStep] = useState(0);
+  const [accountType, setAccountType] = useState<"personal" | "business" | null>(initialAccountType);
+  const [personalKind, setPersonalKind] = useState<"personal" | "freelancer">(
+    seed.building === "freelancer" ? "freelancer" : "personal",
+  );
+
+  // Personal corridor preferences
+  const [entityCountry, setEntityCountry] = useState<string[]>(
+    seed.entityCountry ? [seed.entityCountry] : seed.detectedCountry ? [seed.detectedCountry] : [],
+  );
   const [targets, setTargets] = useState(seed.targetCountries);
   const [settlement, setSettlement] = useState(seed.settlementCurrencies);
-  const [interests, setInterests] = useState(seed.interests);
-  const [referralSource, setReferral] = useState(seed.referralSource);
-  const [assumptions, setAssumptions] = useState(seed.assumptions ?? []);
+
+  // Business verification & company metadata
+  const [workEmail, setWorkEmail] = useState(seedIsWorkEmail ? (seed.userEmail ?? "") : "");
+  const [companyName, setCompanyName] = useState(seedIsWorkEmail ? (seed.companyName ?? "") : "");
+  const [companyDomain, setCompanyDomain] = useState(
+    seed.companyDomain ?? (seedIsWorkEmail && seedEmailDomain ? seedEmailDomain : ""),
+  );
+  const [teamSize, setTeamSize] = useState<TeamSize | "">((seed.teamSize as TeamSize) || "");
+  const [domainState, setDomainState] = useState<{
+    status: "idle" | "checking" | "verified" | "invalid";
+    domain?: string;
+    hasMx?: boolean;
+    message?: string;
+  }>({ status: "idle" });
+
+  // Shared referral & plan selection
+  const [referralSource, setReferral] = useState<ReferralSource | undefined>(seed.referralSource);
+  const [selectedPlan, setSelectedPlan] = useState<OnboardingPlanOption["id"]>("free");
+  const [setupApi, setSetupApi] = useState(seed.returnTo === "/app/developers" || seed.returnTo === AGENT_SETUP_PATH);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
-  const [setupApi, setSetupApi] = useState(seed.returnTo === "/app/developers" || seed.returnTo === AGENT_SETUP_PATH);
-  const [completed, setCompleted] = useState<{ destination: string; markets: string[]; creditCents: number } | null>(null);
+
+  // Terminal states
+  const [completed, setCompleted] = useState<{
+    destination: string;
+    markets: string[];
+    creditCents: number;
+    accountType: "personal" | "business";
+    planName: string;
+  } | null>(null);
+  const [businessPending, setBusinessPending] = useState<{
+    companyName: string;
+    companyDomain: string;
+    workEmail: string;
+    contactEmail: string;
+  } | null>(null);
+
   const apiPreferenceKey = seed.workspaceId ? `railor:onboarding:${seed.workspaceId}:api` : null;
   useEffect(() => {
     if (!apiPreferenceKey) return;
     try {
       const saved = sessionStorage.getItem(apiPreferenceKey);
       if (saved !== null) setSetupApi(saved === "true");
-    } catch { /* Storage can be disabled; in-memory setup still works. */ }
+    } catch {
+      /* ignore */
+    }
   }, [apiPreferenceKey]);
+
   const toggleApi = () => {
     const next = !setupApi;
     setSetupApi(next);
-    if (apiPreferenceKey) try { sessionStorage.setItem(apiPreferenceKey, String(next)); } catch { /* Optional preference only. */ }
+    if (apiPreferenceKey) {
+      try {
+        sessionStorage.setItem(apiPreferenceKey, String(next));
+      } catch {
+        /* ignore */
+      }
+    }
   };
-  const selectedBuilding = building[0];
-  const profile = selectedBuilding === "personal" ? "personal" : selectedBuilding?.startsWith("freelancer") ? "freelancer" : selectedBuilding ? "business" : undefined;
-  const isBusiness = Boolean(selectedBuilding && selectedBuilding !== "personal" && selectedBuilding !== "freelancer");
-  const quickCountries = countries.filter((item) => [seed.detectedCountry, "IN", "US", "GB", "AE", "SG", "DE"].includes(item.value));
-  const choices = (items: PickerOption[]): Choice[] => items.map((item) => ({ value: item.value, label: item.label, hint: item.value, icon: <Flag code={item.value} size={20} /> }));
-  const selections = [building, entityCountry, targets, referralSource ? [referralSource] : []];
-  const answers = () => ({ building: building[0], entityCountry: entityCountry[0], targetCountries: targets, settlementCurrencies: settlement, interests: interests.length ? interests : ["bank_payouts"], assumptions, referralSource: seed.collectReferral ? referralSource : undefined });
 
-  const advance = (skip = false) => {
+  const isBusiness = accountType === "business";
+  const plans = isBusiness ? BUSINESS_ONBOARDING_PLANS : PERSONAL_ONBOARDING_PLANS;
+  const activePlan = plans.find((p) => p.id === selectedPlan) ?? plans[0]!;
+  // Personal: 0 (Account type) -> 1 (Country & markets) -> 2 (Referral) -> 3 (Personal Plans)
+  // Business: 0 (Account type) -> 1 (Company email, name, domain DNS check, team size & referral) -> 2 (Business Plans)
+  const lastStep = isBusiness ? 2 : 3;
+
+  const quickCountries = countries.filter((item) =>
+    [seed.detectedCountry, "IN", "US", "GB", "AE", "SG", "DE"].includes(item.value),
+  );
+  const choices = (items: PickerOption[]): Choice[] =>
+    items.map((item) => ({
+      value: item.value,
+      label: item.label,
+      hint: item.value,
+      icon: <Flag code={item.value} size={20} />,
+    }));
+
+  async function verifyDomainNow(rawDomain = companyDomain, rawEmail = workEmail): Promise<boolean> {
+    const normalized = normalizeDomain(rawDomain);
+    if (!normalized) {
+      setDomainState({ status: "invalid", message: "Enter a valid company domain (e.g. acme.com)." });
+      return false;
+    }
+    if (isFreeEmailDomain(normalized)) {
+      setDomainState({ status: "invalid", message: "Use your company’s own domain, not a free email provider." });
+      return false;
+    }
+    setDomainState({ status: "checking", domain: normalized, message: `Checking DNS for ${normalized}…` });
+    try {
+      const response = await fetch("/api/business/verify-domain", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ domain: normalized, email: rawEmail.trim() || undefined }),
+      });
+      const body = (await response.json()) as { ok?: boolean; domain?: string; hasMx?: boolean; reason?: string };
+      if (body.ok && body.domain) {
+        setCompanyDomain(body.domain);
+        setDomainState({
+          status: "verified",
+          domain: body.domain,
+          hasMx: body.hasMx,
+          message: body.hasMx ? `${body.domain} verified (active DNS & mail records)` : `${body.domain} verified (active DNS)`,
+        });
+        return true;
+      }
+      setDomainState({ status: "invalid", message: body.reason ?? `Couldn’t verify ${normalized}.` });
+      return false;
+    } catch {
+      setDomainState({ status: "invalid", message: "Could not reach domain verifier. Try again." });
+      return false;
+    }
+  }
+
+  function handleWorkEmailChange(nextEmail: string) {
+    setWorkEmail(nextEmail);
+    setError("");
+    const extracted = extractEmailDomain(nextEmail);
+    if (extracted && !isFreeEmailDomain(extracted) && !companyDomain.trim()) {
+      setCompanyDomain(extracted);
+      setDomainState({ status: "idle" });
+    }
+  }
+
+  function handleDomainChange(nextDomain: string) {
+    setCompanyDomain(nextDomain);
+    setDomainState({ status: "idle" });
+    setError("");
+  }
+
+  const businessStep1Ready = Boolean(
+    workEmail.trim() &&
+      companyName.trim().length >= 2 &&
+      companyDomain.trim().length >= 3 &&
+      teamSize &&
+      referralSource,
+  );
+
+  const canContinue =
+    step === 0
+      ? Boolean(accountType)
+      : isBusiness
+        ? step === 1
+          ? businessStep1Ready && domainState.status !== "checking"
+          : true
+        : step === 1
+          ? entityCountry.length > 0
+          : step === 2
+            ? Boolean(referralSource)
+            : true;
+
+  const personalAnswers = () => ({
+    building: personalKind,
+    entityCountry: entityCountry[0],
+    targetCountries: targets,
+    settlementCurrencies: settlement,
+    interests: ["bank_payouts"],
+    assumptions: seed.assumptions ?? [],
+    referralSource: referralSource ?? undefined,
+  });
+
+  const finishPersonal = (planChoice: OnboardingPlanOption["id"]) => {
     if (pending) return;
     setError("");
-    const skippedAnswer = SKIPPED[step];
-    const nextAssumptions = skippedAnswer ? [...new Set([...assumptions.filter((item) => item !== skippedAnswer), ...(skip ? [skippedAnswer] : [])])] : assumptions;
-    const nextAnswers = { ...answers(), assumptions: nextAssumptions };
-    if (skip) {
-      // A skipped answer must not remain populated from a previous visit.
-      if (step === 0) nextAnswers.building = undefined;
-      if (step === 1) nextAnswers.entityCountry = undefined;
-      if (step === 2) nextAnswers.targetCountries = [];
-      if (step === 3) nextAnswers.referralSource = undefined;
-    }
+    setSelectedPlan(planChoice);
     startTransition(async () => {
       try {
-        if (step === lastStep) {
-          const returnTo = setupApi && (!seed.returnTo || seed.returnTo === "/app" || seed.returnTo === "/app/developers") ? AGENT_SETUP_PATH : seed.returnTo;
-          const result = await completeOnboarding(step === 3 && skip ? { ...nextAnswers, referralSource: null } : nextAnswers, returnTo);
-          if (apiPreferenceKey) try { sessionStorage.removeItem(apiPreferenceKey); } catch { /* Optional preference only. */ }
-          setCompleted({ destination: result.destination, markets: nextAnswers.targetCountries, creditCents: result.creditCents });
-        }
-        else {
-          const result = await saveStep(step + 1, nextAnswers);
-          if (!result.ok) throw new Error("Workspace unavailable");
-          if (skip) {
-            if (step === 0) setBuilding([]);
-            if (step === 1) setEntityCountry([]);
-            if (step === 2) setTargets([]);
+        const baseReturn =
+          planChoice !== "free"
+            ? `/app/wallet?plan=${planChoice}`
+            : setupApi && (!seed.returnTo || seed.returnTo === "/app" || seed.returnTo === "/app/developers")
+              ? AGENT_SETUP_PATH
+              : seed.returnTo;
+        const result = await completeOnboarding(personalAnswers(), baseReturn);
+        if (apiPreferenceKey) {
+          try {
+            sessionStorage.removeItem(apiPreferenceKey);
+          } catch {
+            /* ignore */
           }
-          setAssumptions(nextAssumptions);
-          setStep(step + 1);
         }
+        const chosenPlanObj = PERSONAL_ONBOARDING_PLANS.find((p) => p.id === planChoice) ?? PERSONAL_ONBOARDING_PLANS[0]!;
+        setCompleted({
+          destination: result.destination,
+          markets: targets,
+          creditCents: result.creditCents,
+          accountType: "personal",
+          planName: chosenPlanObj.name,
+        });
       } catch (cause) {
-        // Next.js server-action redirects are successful control flow.
-        if (cause && typeof cause === "object" && "digest" in cause && String(cause.digest).startsWith("NEXT_REDIRECT")) throw cause;
-        setError("We couldn’t save your answers. Please try again.");
+        if (cause && typeof cause === "object" && "digest" in cause && String(cause.digest).startsWith("NEXT_REDIRECT")) {
+          throw cause;
+        }
+        setError("We couldn’t save your workspace. Please try again.");
       }
     });
   };
 
-  const question = step === 1 && !isBusiness
-    ? ["Where are you based?", "Your home country helps us check which providers are available to you."]
-    : QUESTIONS[step]!;
-  const labelFor = (options: PickerOption[], values: string[]) => values.map((value) => options.find((item) => item.value === value)?.label ?? value).join(", ") || "Decide later";
-  const review = [
-    { label: "Using Railor for", value: selectedBuilding === "freelancer_business" ? "Freelancer · registered business" : selectedBuilding === "freelancer" ? "Freelancer · independent" : profile === "business" ? `Company · ${BUILDING.find((item) => item.value === selectedBuilding)?.label ?? "Payments"}` : PROFILES.find((item) => item.value === profile)?.label ?? "Decide later", step: 0 },
-    { label: isBusiness ? "Company country" : "Home country", value: labelFor(countries, entityCountry), step: 1 },
-    { label: "Destination markets", value: labelFor(countries, targets), step: 2 },
-    { label: "Currencies", value: labelFor(currencies, settlement), step: 3 },
-  ];
+  const finishBusiness = (planChoice: OnboardingPlanOption["id"]) => {
+    if (pending) return;
+    setError("");
+    setSelectedPlan(planChoice);
+
+    const emailCheck = validateWorkEmail(workEmail, companyDomain);
+    if (!emailCheck.ok) {
+      setError(emailCheck.reason);
+      setStep(1);
+      return;
+    }
+
+    startTransition(async () => {
+      try {
+        const response = await fetch("/api/business/apply", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            workEmail: emailCheck.email,
+            companyName: companyName.trim(),
+            companyDomain: normalizeDomain(companyDomain) ?? companyDomain.trim(),
+            teamSize: teamSize || "1-5",
+            referralSource: referralSource ?? null,
+            selectedPlan: planChoice === "plus" ? "pro" : planChoice,
+          }),
+        });
+        const body = (await response.json()) as {
+          ok?: boolean;
+          status?: "pending" | "approved";
+          companyName?: string;
+          companyDomain?: string;
+          workEmail?: string;
+          contactEmail?: string;
+          error?: string;
+          field?: string;
+        };
+
+        if (!response.ok || !body.ok) {
+          setError(body.error ?? "We couldn’t verify your company details. Check your email and domain.");
+          if (body.field === "companyDomain" || body.field === "workEmail") setStep(1);
+          return;
+        }
+
+        if (body.status === "approved") {
+          const baseReturn = planChoice !== "free" ? `/app/wallet?plan=${planChoice}` : seed.returnTo ?? "/app";
+          const result = await completeOnboarding(
+            {
+              building: "payments",
+              entityCountry: entityCountry[0] ?? seed.detectedCountry,
+              targetCountries: targets,
+              settlementCurrencies: settlement,
+              interests: ["bank_payouts"],
+              assumptions: [],
+              referralSource: referralSource ?? undefined,
+            },
+            baseReturn,
+          );
+          const chosenPlanObj = BUSINESS_ONBOARDING_PLANS.find((p) => p.id === planChoice) ?? BUSINESS_ONBOARDING_PLANS[0]!;
+          setCompleted({
+            destination: result.destination,
+            markets: targets,
+            creditCents: result.creditCents,
+            accountType: "business",
+            planName: chosenPlanObj.name,
+          });
+          return;
+        }
+
+        setBusinessPending({
+          companyName: body.companyName ?? companyName.trim(),
+          companyDomain: body.companyDomain ?? companyDomain.trim(),
+          workEmail: body.workEmail ?? emailCheck.email,
+          contactEmail: body.contactEmail ?? seed.contactEmail ?? DEFAULT_ADMIN_CONTACT_EMAIL,
+        });
+      } catch (cause) {
+        if (cause && typeof cause === "object" && "digest" in cause && String(cause.digest).startsWith("NEXT_REDIRECT")) {
+          throw cause;
+        }
+        setError("We couldn’t submit your company request. Please try again.");
+      }
+    });
+  };
+
+  const advance = async (skip = false) => {
+    if (pending) return;
+    setError("");
+
+    if (step === 0) {
+      if (!accountType) return;
+      setSelectedPlan("free");
+      if (accountType === "personal") {
+        startTransition(async () => {
+          await saveStep(1, { building: personalKind }).catch(() => null);
+          setStep(1);
+        });
+      } else {
+        setStep(1);
+      }
+      return;
+    }
+
+    if (isBusiness) {
+      if (step === 1) {
+        const emailCheck = validateWorkEmail(workEmail, companyDomain);
+        if (!emailCheck.ok) {
+          setError(emailCheck.reason);
+          return;
+        }
+        if (companyName.trim().length < 2) {
+          setError("Enter your company name.");
+          return;
+        }
+        if (!teamSize) {
+          setError("Select your team size.");
+          return;
+        }
+        if (domainState.status !== "verified" || domainState.domain !== normalizeDomain(companyDomain)) {
+          const ok = await verifyDomainNow(companyDomain, emailCheck.email);
+          if (!ok) return;
+        }
+        setStep(2);
+        return;
+      }
+      if (step === 2) {
+        finishBusiness(selectedPlan);
+      }
+      return;
+    }
+
+    // Personal branch
+    if (step === 1) {
+      startTransition(async () => {
+        await saveStep(2, personalAnswers()).catch(() => null);
+        setStep(2);
+      });
+      return;
+    }
+    if (step === 2) {
+      if (skip) setReferral(undefined);
+      startTransition(async () => {
+        await saveStep(3, { ...personalAnswers(), referralSource: skip ? null : referralSource }).catch(() => null);
+        setStep(3);
+      });
+      return;
+    }
+    if (step === 3) {
+      finishPersonal(selectedPlan);
+    }
+  };
+
   if (completed) return <OnboardingComplete {...completed} />;
-  const profileLabel = selectedBuilding === "freelancer_business" ? "Freelancer · business" : selectedBuilding === "freelancer" ? "Freelancer" : profile === "business" ? "Company" : profile === "personal" ? "Personal" : undefined;
+  if (businessPending) return <BusinessPendingReview {...businessPending} />;
+
+  const titleAndSub: [string, string] =
+    step === 0
+      ? ["Are you Business or Personal?", "Choose how you’ll use Railor. Business accounts unlock all company tools after quick verification."]
+      : isBusiness
+        ? step === 1
+          ? ["Tell us about your company", "Use your company email and active domain so we can verify your business and prevent spam."]
+          : ["Choose your Business plan", "Start on Free anytime — or pick a plan built for finance teams."]
+        : step === 1
+          ? ["Where are you based & sending?", "Your country and target markets let us show providers you can actually use."]
+          : step === 2
+            ? ["Where did you hear about us?", "Pick the option that best describes how you found Railor."]
+            : ["Choose your Personal plan", "Every plan includes unlimited live price comparisons. You can continue on Free right now."];
+
   const nameOf = (code: string) => countries.find((item) => item.value === code)?.label ?? code;
-  return <section className={styles.shell} aria-label="Personalize your workspace">
-    <div className={styles.columns}>
-    <StepFlow className={`onboarding-screen ${styles.flow}`} step={step} total={lastStep + 1} title={question[0]} subtitle={question[1]}
-    onBack={step > 0 && !pending ? () => { setError(""); setStep(step - 1); } : undefined}
-    onNext={() => advance()} onSkip={!pending ? () => advance(true) : undefined}
-    nextLabel={pending ? (step === lastStep ? "Preparing your workspace…" : "Saving…") : step === lastStep ? "Finish setup" : "Continue"}
-    nextDisabled={pending || !selections[step]!.length} skipLabel={step === 3 ? "Skip question" : "Decide later"}
-    footnote={step === 3 ? "This question is optional." : step === 0 && seed.fromQuery ? <>Pre-filled from your search: “{seed.fromQuery}”.</> : <>Your answers save as you continue. You can change them later.</>}>
-    <fieldset disabled={pending} className="min-w-0">
-      {step === 0 ? <div className="space-y-6">
-        <ChoiceGrid className="onboarding-choices onboarding-profiles" options={PROFILES} value={profile ? [profile] : []} onChange={([value]) => setBuilding([value === "business" ? "payments" : value!])} columns={3} name="How will you use Railor" />
-        {profile === "business" ? <details className="rounded-xl border border-[var(--color-line)] p-4 text-sm"><summary className="cursor-pointer">Company purpose · optional</summary><div className="railor-step-in mt-4 space-y-3"><h2 className="text-sm font-semibold">What are you building or managing?</h2><ChoiceGrid className="onboarding-choices" options={BUILDING} value={building} onChange={setBuilding} columns={3} name="Business purpose" /></div></details> : null}
-        {profile === "freelancer" ? <div className="railor-step-in space-y-3"><h2 className="text-sm font-semibold">How do you work with clients?</h2><ChoiceGrid className="onboarding-choices" options={FREELANCER_TYPES} value={building} onChange={setBuilding} columns={2} name="Freelancer customer type" /></div> : null}
-        <button type="button" role="checkbox" aria-checked={setupApi} onClick={toggleApi} className={styles.apiChoice}><Code2 size={21} aria-hidden /><span><strong>Set up the API or an AI agent</strong><small>Compare and explore routes from your own tools.</small></span><i aria-hidden>{setupApi && <Check size={12} />}</i></button>
-      </div> : null}
-      {step === 1 ? <div className="space-y-5"><ChoiceGrid className="onboarding-choices onboarding-quick" options={choices(quickCountries)} value={entityCountry} onChange={setEntityCountry} name="Common home countries" /><SmartPicker suggestionCount={0} label={isBusiness ? "Company country" : "Home country"} options={countries} value={entityCountry} onChange={setEntityCountry} detected={seed.detectedCountry} placeholder="Search all countries" /></div> : null}
-      {step === 2 ? <div className="space-y-5"><ChoiceGrid className="onboarding-choices onboarding-quick" options={choices(quickCountries)} value={targets} onChange={setTargets} multiple name="Common destination markets" /><p className={styles.selectionHint} role="status"><Check size={13} aria-hidden />{targets.length ? `${targets.length} market${targets.length === 1 ? "" : "s"} selected. You can choose more than one.` : "Choose as many as you like. You can add more later."}</p><SmartPicker suggestionCount={0} label="Target markets" options={countries} value={targets} onChange={setTargets} multiple placeholder="Search all markets" /></div> : null}
-      {step === 2 ? <details className="rounded-xl border border-[var(--color-line)] p-4 text-sm"><summary className="cursor-pointer">Currency & product preferences · optional</summary><div className="mt-4 space-y-5"><SmartPicker suggestionCount={0} label="Receiving currencies" options={currencies} value={settlement} onChange={setSettlement} multiple placeholder="Choose currencies" renderMark={option => <CurrencyLogo symbol={option.value} size={20} />} /><ChoiceGrid className="onboarding-choices onboarding-interests" options={INTERESTS} value={interests} onChange={setInterests} multiple columns={3} name="Which infrastructure matters" /></div></details> : null}
-      {step === 3 ? <ChoiceGrid className="onboarding-choices" options={REFERRAL_OPTIONS} value={selections[3]!} onChange={([value]) => setReferral(REFERRAL_OPTIONS.find((source) => source.value === value)?.value)} columns={2} name="How did you hear about us" /> : null}
-    </fieldset>
-    {error ? <p role="alert" className="text-sm text-[var(--color-bad)]">{error}</p> : null}
-    {step === 2 ? <details className="onboarding-review" aria-label="Review your answers"><summary className="cursor-pointer text-sm font-semibold">Review your answers</summary><section><div className="mb-3 flex items-center gap-2 text-sm font-semibold"><Check size={16} aria-hidden />Your workspace, at a glance</div><dl>{review.map((item) => <div key={item.label} className="onboarding-review-row"><div><dt className="text-xs text-[var(--color-muted)]">{item.label}</dt><dd className="mt-1 text-sm">{item.value}</dd></div><button type="button" disabled={pending} className="text-xs font-medium text-[var(--color-purple)]" aria-label={`Edit ${item.label.toLowerCase()}`} onClick={() => setStep(Math.min(2, item.step))}>Edit</button></div>)}</dl></section></details> : null}
-    {step === 2 && assumptions.length ? <details className="rounded-xl border border-[var(--color-line)] p-4 text-xs text-[var(--color-muted)]"><summary className="cursor-pointer">Review skipped answers ({assumptions.length})</summary><ul className="mt-3 space-y-2">{assumptions.map((item) => <li key={item}>{item}</li>)}</ul></details> : null}
-  </StepFlow>
-    <WorkspacePreview step={step} profile={profileLabel} country={entityCountry[0] ? { code: entityCountry[0], name: nameOf(entityCountry[0]) } : undefined} targets={targets.map((code) => ({ code, name: nameOf(code) }))} api={setupApi} />
-    </div></section>;
+  const profileLabel =
+    accountType === "business"
+      ? "Business"
+      : accountType === "personal"
+        ? personalKind === "freelancer"
+          ? "Personal · Freelancer"
+          : "Personal"
+        : undefined;
+
+  const isPlanStep = step === lastStep;
+
+  return (
+    <section className={styles.shell} aria-label="Personalize your workspace">
+      <div className={styles.columns}>
+        <StepFlow
+          className={`onboarding-screen ${styles.flow}`}
+          step={step}
+          total={lastStep + 1}
+          title={titleAndSub[0]}
+          subtitle={titleAndSub[1]}
+          onBack={
+            step > 0 && !pending
+              ? () => {
+                  setError("");
+                  setStep(step - 1);
+                }
+              : undefined
+          }
+          onNext={() => void advance()}
+          onSkip={!isBusiness && step === 2 && !pending ? () => void advance(true) : undefined}
+          nextLabel={
+            pending
+              ? isBusiness
+                ? "Verifying & submitting…"
+                : "Creating workspace…"
+              : isPlanStep
+                ? selectedPlan === "free"
+                  ? isBusiness && !seed.isAdmin && seed.businessStatus !== "approved"
+                    ? "Submit request · Continue on Free"
+                    : "Continue on Free"
+                  : isBusiness && !seed.isAdmin && seed.businessStatus !== "approved"
+                    ? `Submit request · ${activePlan.name}`
+                    : `Start ${activePlan.name}`
+                : "Continue"
+          }
+          nextDisabled={pending || !canContinue}
+          skipLabel="Skip question"
+          footnote={
+            step === 0
+              ? "Personal accounts work with any email. Business accounts require a verified company email & domain."
+              : isBusiness && step === 1
+                ? "Only approved companies can unlock Business accounts. Our admin team reviews requests within 24 hours."
+                : isPlanStep
+                  ? "No credit card required to continue on Free."
+                  : "Your answers save automatically."
+          }
+        >
+          <fieldset disabled={pending} className="min-w-0">
+            {/* STEP 0: Business vs Personal */}
+            {step === 0 ? (
+              <div className="space-y-5">
+                <ChoiceGrid
+                  className="onboarding-choices"
+                  options={ACCOUNT_TYPES}
+                  value={accountType ? [accountType] : []}
+                  onChange={([val]) => {
+                    const next = val === "business" ? "business" : "personal";
+                    setAccountType(next);
+                    setError("");
+                  }}
+                  columns={2}
+                  name="Account type"
+                />
+
+                {accountType === "personal" ? (
+                  <div className="railor-step-in space-y-3">
+                    <h2 className="text-sm font-semibold">How will you use your Personal account?</h2>
+                    <ChoiceGrid
+                      className="onboarding-choices"
+                      options={PERSONAL_SUBTYPES}
+                      value={[personalKind]}
+                      onChange={([val]) => setPersonalKind(val === "freelancer" ? "freelancer" : "personal")}
+                      columns={2}
+                      name="Personal subtype"
+                    />
+                  </div>
+                ) : null}
+
+                {accountType === "business" ? (
+                  <div className={styles.businessNotice}>
+                    <ShieldCheck size={18} aria-hidden />
+                    <div>
+                      <strong>Verified company access</strong>
+                      <p>
+                        We’ll verify your work email and company domain via DNS in the next step. Once approved by our admin team (within 24h), all company tools unlock automatically.
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={setupApi}
+                  onClick={toggleApi}
+                  className={styles.apiChoice}
+                >
+                  <Code2 size={21} aria-hidden />
+                  <span>
+                    <strong>Set up the API or an AI agent</strong>
+                    <small>Compare and explore routes from your own tools.</small>
+                  </span>
+                  <i aria-hidden>{setupApi && <Check size={12} />}</i>
+                </button>
+              </div>
+            ) : null}
+
+            {/* BUSINESS STEP 1: Company email + name + domain DNS check + team size + referral */}
+            {isBusiness && step === 1 ? (
+              <div className={styles.bizForm}>
+                <div className={styles.bizGrid}>
+                  <label className={styles.field}>
+                    <span>
+                      <Mail size={14} aria-hidden /> Company email <em>*</em>
+                    </span>
+                    <input
+                      type="email"
+                      value={workEmail}
+                      onChange={(e) => handleWorkEmailChange(e.target.value)}
+                      placeholder="you@company.com"
+                      autoComplete="email"
+                      required
+                    />
+                    <small>Work email only — Gmail, Outlook, Yahoo & disposable addresses aren’t accepted.</small>
+                  </label>
+
+                  <label className={styles.field}>
+                    <span>
+                      <Building2 size={14} aria-hidden /> Company name <em>*</em>
+                    </span>
+                    <input
+                      type="text"
+                      value={companyName}
+                      onChange={(e) => {
+                        setCompanyName(e.target.value);
+                        setError("");
+                      }}
+                      placeholder="Acme Global Inc."
+                      autoComplete="organization"
+                      required
+                    />
+                  </label>
+                </div>
+
+                <div className={styles.field}>
+                  <span>
+                    <Globe size={14} aria-hidden /> Company website domain <em>*</em>
+                  </span>
+                  <div className={styles.domainRow}>
+                    <input
+                      type="text"
+                      value={companyDomain}
+                      onChange={(e) => handleDomainChange(e.target.value)}
+                      onBlur={() => {
+                        if (companyDomain.trim().length >= 3 && domainState.status === "idle") {
+                          void verifyDomainNow(companyDomain, workEmail);
+                        }
+                      }}
+                      placeholder="acme.com"
+                      aria-label="Company website domain"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className={styles.verifyBtn}
+                      disabled={domainState.status === "checking" || companyDomain.trim().length < 3}
+                      onClick={() => void verifyDomainNow(companyDomain, workEmail)}
+                    >
+                      {domainState.status === "checking" ? (
+                        <>
+                          <Loader2 size={14} className={styles.spin} /> Checking…
+                        </>
+                      ) : domainState.status === "verified" ? (
+                        <>
+                          <CheckCircle2 size={14} /> Verified
+                        </>
+                      ) : (
+                        "Verify domain"
+                      )}
+                    </button>
+                  </div>
+                  {domainState.message ? (
+                    <p className={styles.domainStatus} data-status={domainState.status} role="status">
+                      {domainState.status === "verified" ? (
+                        <CheckCircle2 size={14} aria-hidden />
+                      ) : domainState.status === "invalid" ? (
+                        <AlertCircle size={14} aria-hidden />
+                      ) : (
+                        <Loader2 size={14} className={styles.spin} aria-hidden />
+                      )}
+                      <span>{domainState.message}</span>
+                    </p>
+                  ) : (
+                    <small>We check live DNS records to confirm your domain is active and stop spam.</small>
+                  )}
+                </div>
+
+                <div className={styles.field}>
+                  <span>
+                    <Users size={14} aria-hidden /> Team size <em>*</em>
+                  </span>
+                  <div className={styles.chipRow} role="radiogroup" aria-label="Team size">
+                    {TEAM_SIZES.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={teamSize === option.value}
+                        data-active={teamSize === option.value}
+                        className={styles.chipBtn}
+                        onClick={() => setTeamSize(option.value)}
+                      >
+                        <strong>{option.label}</strong>
+                        <small>{option.hint}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className={styles.field}>
+                  <span>
+                    <Sparkles size={14} aria-hidden /> Where did you hear about us? <em>*</em>
+                  </span>
+                  <div className={styles.referralGrid} role="radiogroup" aria-label="Where did you hear about us">
+                    {REFERRAL_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={referralSource === option.value}
+                        data-active={referralSource === option.value}
+                        className={styles.refChip}
+                        onClick={() => setReferral(option.value)}
+                      >
+                        {option.icon}
+                        <span>{option.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* PERSONAL STEP 1: Country + Target markets */}
+            {!isBusiness && step === 1 ? (
+              <div className="space-y-5">
+                <ChoiceGrid
+                  className="onboarding-choices onboarding-quick"
+                  options={choices(quickCountries)}
+                  value={entityCountry}
+                  onChange={setEntityCountry}
+                  name="Common home countries"
+                />
+                <SmartPicker
+                  suggestionCount={0}
+                  label="Home country"
+                  options={countries}
+                  value={entityCountry}
+                  onChange={setEntityCountry}
+                  detected={seed.detectedCountry}
+                  placeholder="Search all countries"
+                />
+                <SmartPicker
+                  suggestionCount={0}
+                  label="Countries you send to or receive from (optional)"
+                  options={countries}
+                  value={targets}
+                  onChange={setTargets}
+                  multiple
+                  placeholder="Search target countries"
+                />
+                <details className="rounded-xl border border-[var(--color-line)] p-4 text-sm">
+                  <summary className="cursor-pointer font-medium">Preferred currencies · optional</summary>
+                  <div className="mt-4">
+                    <SmartPicker
+                      suggestionCount={0}
+                      label="Currencies"
+                      options={currencies}
+                      value={settlement}
+                      onChange={setSettlement}
+                      multiple
+                      placeholder="Choose currencies"
+                      renderMark={(option) => <CurrencyLogo symbol={option.value} size={20} />}
+                    />
+                  </div>
+                </details>
+              </div>
+            ) : null}
+
+            {/* PERSONAL STEP 2: Where did you hear about us? */}
+            {!isBusiness && step === 2 ? (
+              <ChoiceGrid
+                className="onboarding-choices"
+                options={REFERRAL_OPTIONS}
+                value={referralSource ? [referralSource] : []}
+                onChange={([value]) => setReferral(REFERRAL_OPTIONS.find((source) => source.value === value)?.value)}
+                columns={2}
+                name="How did you hear about us"
+              />
+            ) : null}
+
+            {/* FINAL STEP (Personal Step 3 / Business Step 2): Distinct Subscription Plans + Continue on Free */}
+            {isPlanStep ? (
+              <div className={styles.planWrap}>
+                <div className={styles.planGrid} role="radiogroup" aria-label={isBusiness ? "Business plans" : "Personal plans"}>
+                  {plans.map((plan) => {
+                    const active = selectedPlan === plan.id;
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-active={active}
+                        className={styles.planCard}
+                        onClick={() => setSelectedPlan(plan.id)}
+                      >
+                        <div className={styles.planTop}>
+                          <span className={styles.planName}>{plan.name}</span>
+                          {plan.badge ? <span className={styles.planBadge}>{plan.badge}</span> : null}
+                        </div>
+                        <div className={styles.planPrice}>
+                          <strong>{plan.price}</strong>
+                          <span>{plan.cadence}</span>
+                        </div>
+                        <p className={styles.planTagline}>{plan.tagline}</p>
+                        <ul className={styles.planList}>
+                          {plan.features.map((feat) => (
+                            <li key={feat}>
+                              <Check size={14} aria-hidden />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <span className={styles.planSelectPill}>{active ? "Selected" : plan.cta}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedPlan !== "free" ? (
+                  <button
+                    type="button"
+                    className={styles.freeSkipLink}
+                    onClick={() => (isBusiness ? finishBusiness("free") : finishPersonal("free"))}
+                  >
+                    Or continue on Free right now →
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </fieldset>
+
+          {error ? (
+            <p role="alert" className={styles.errorBanner}>
+              <AlertCircle size={15} aria-hidden />
+              <span>{error}</span>
+            </p>
+          ) : null}
+        </StepFlow>
+
+        <WorkspacePreview
+          step={step}
+          profile={profileLabel}
+          country={entityCountry[0] ? { code: entityCountry[0], name: nameOf(entityCountry[0]) } : undefined}
+          targets={targets.map((code) => ({ code, name: nameOf(code) }))}
+          api={setupApi}
+          companyName={isBusiness ? companyName : undefined}
+          companyDomain={isBusiness ? companyDomain : undefined}
+          domainVerified={domainState.status === "verified"}
+          teamSize={isBusiness ? teamSize || undefined : undefined}
+          planLabel={isPlanStep ? activePlan.name : undefined}
+        />
+      </div>
+    </section>
+  );
 }

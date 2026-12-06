@@ -12,6 +12,24 @@ export function isCompanyWorkspace(building?: string | null): boolean {
   return !INDIVIDUAL.has(building ?? "");
 }
 
+/**
+ * Effective company feature gate:
+ * - Admin/operator accounts always have full company access.
+ * - Explicitly approved business orgs unlock all company tools.
+ * - Pending or rejected business applicants stay on Personal access until admin approval.
+ * - Legacy company orgs without a businessStatus keep existing behavior.
+ */
+export function hasCompanyAccess(
+  org: { building?: string | null; businessStatus?: string | null } | null | undefined,
+  isAdmin = false,
+): boolean {
+  if (isAdmin) return true;
+  if (!org) return false;
+  if (org.businessStatus === "approved") return true;
+  if (org.businessStatus === "pending" || org.businessStatus === "rejected" || org.businessStatus === "none") return false;
+  return isCompanyWorkspace(org.building);
+}
+
 export function isCompanyPath(href: string): boolean {
   const path = href.split(/[?#]/, 1)[0]!;
   return COMPANY_PATHS.some((company) => path === company || path.startsWith(`${company}/`));

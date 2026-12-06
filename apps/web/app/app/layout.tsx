@@ -9,7 +9,7 @@ import { getWorkspaceApiUsage } from "../../lib/entitlements";
 import { planName } from "../../lib/plans";
 import { isFeatureClosed } from "../../lib/coming-soon";
 import { AppShell } from "../../components/app/shell";
-import { isCompanyPath, isCompanyWorkspace } from "../../lib/workspace-profile";
+import { hasCompanyAccess } from "../../lib/workspace-profile";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getWorkspaceApiUsage(session.organization.id),
   ]);
 
-  const company = isCompanyWorkspace(session.organization.building);
+  const company = hasCompanyAccess(session.organization, session.user.isAdmin);
   const palette = [
     ...corridors.map((c) => ({
       id: `corridor:${c.id}`,
@@ -88,7 +88,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         accessUntil: entitlement.plan === "free" || !entitlement.validUntil ? null :
           new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(entitlement.validUntil),
       }}
-      palette={company ? palette : palette.filter((item) => !isCompanyPath(item.href))}
+      palette={palette}
     >
       {children}
     </AppShell>

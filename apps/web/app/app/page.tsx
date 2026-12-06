@@ -15,7 +15,7 @@ import { greeting, summaryLine } from "../../lib/dashboard-metrics";
 import { shellWalletBalance } from "../../lib/wallet";
 import { getWorkspaceApiUsage } from "../../lib/entitlements";
 import { planName } from "../../lib/plans";
-import { isCompanyWorkspace } from "../../lib/workspace-profile";
+import { hasCompanyAccess } from "../../lib/workspace-profile";
 import { SavedPairsList } from "../../components/app/saved-pairs-list";
 import { ActivityCards } from "../../components/app/activity-cards";
 import { QuickQuote, QuickQuoteSkeleton } from "../../components/price/quick-quote";
@@ -66,7 +66,7 @@ export default async function HomePage() {
   ]);
   const name = (session.user.name ?? session.user.email.split("@")[0] ?? "there").split(" ")[0];
   const business = onboardingPriceProfile(org.building) === "business";
-  const company = isCompanyWorkspace(org.building);
+  const company = hasCompanyAccess(org, session.user.isAdmin);
   const savedPolicy = activePolicy?.policy ?? policies.find((policy) => policy.status === "draft" || policy.status === "active") ?? null;
   const timeZone = TIME_ZONE[org.entityCountry ?? ""] ?? "UTC";
 

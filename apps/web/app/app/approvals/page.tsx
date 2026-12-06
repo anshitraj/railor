@@ -4,8 +4,9 @@ import { loadProviderInputs } from "@railor/core";
 import { requireSession } from "../../../lib/auth";
 import { loadReviews, loadRuleSets, type ReviewItem } from "../../../lib/company-rules";
 import { reviewStatus, span } from "../../../lib/rule-checks";
+import { businessReviewContactEmail } from "../../../lib/business-verification";
 import { CompanyGate } from "../../../components/app/company-gate";
-import { isCompanyWorkspace } from "../../../lib/workspace-profile";
+import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { LocalTime } from "../../../components/app/rules/local-time";
 import { ReviewQueue, type QueueItem } from "../../../components/app/rules/review-queue";
@@ -21,7 +22,7 @@ const URGENT_MS = 60 * 60_000;
 
 async function ApprovalsPageLive() {
   const session = await requireSession(); if (!session.organization) return null;
-  if (!isCompanyWorkspace(session.organization.building)) return <div className="product-page"><CompanyGate feature="Team reviews" next="/app/approvals" /></div>;
+  if (!hasCompanyAccess(session.organization, session.user.isAdmin)) return <div className="product-page"><CompanyGate feature="Team reviews" next="/app/approvals" contactEmail={businessReviewContactEmail()} /></div>;
   const org = session.organization.id;
   const [reviews, sets, providerInputs] = await Promise.all([loadReviews(org, session.user.id), loadRuleSets(org), loadProviderInputs()]);
   const provider = (slug: string | null) => slug ? { slug, name: providerInputs.find((p) => p.slug === slug)?.name ?? slug } : null;

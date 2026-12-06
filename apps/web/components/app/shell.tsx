@@ -87,6 +87,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Dashboard", items: [
     { href: "/app", label: "Home", glyph: "home", exact: true },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
+    { href: "/app/admin/business-requests", label: "Business requests", glyph: "company", adminOnly: true },
     { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
     { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
@@ -176,10 +177,10 @@ export function AppShell({
     items: group.items.filter((item) => isAdmin || !item.adminOnly),
   })).filter((group) => group.items.length > 0);
   const currentGroup = NAV_GROUPS.find((group) => group.items.some((item) => isActive(pathname, item)));
-  const groups = company ? visibleGroups : visibleGroups.filter((group) => !group.items.every((item) => isCompanyPath(item.href)));
+  const groups = visibleGroups;
   const primary = PRIMARY_NAV.map((group) => ({
     ...group,
-    items: group.items.filter((item) => (isAdmin || !item.adminOnly) && (company || !isCompanyPath(item.href))),
+    items: group.items.filter((item) => isAdmin || !item.adminOnly),
   }));
   const walletActive = pathname === "/app/wallet" || pathname.startsWith("/app/wallet/");
   const currentPage = currentGroup?.items.find((item) => isActive(pathname, item))?.label ?? (walletActive ? "Wallet" : "Settings");

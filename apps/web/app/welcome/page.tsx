@@ -7,6 +7,7 @@ import { getReferenceOptions } from "../../lib/reference";
 import { createOrganizationForUser } from "../../lib/org";
 import { OnboardingFlow } from "../../components/onboarding/onboarding-flow";
 import { RailorBrand } from "../../components/brand";
+import { businessReviewContactEmail } from "../../lib/business-verification";
 import { onboardingFinishPath } from "../../lib/security";
 
 export const dynamic = "force-dynamic";
@@ -85,6 +86,13 @@ export default async function WelcomePage({
           currencies={reference.currencies}
           seed={{
             workspaceId: org.id,
+            userEmail: session.user.email,
+            isAdmin: session.user.isAdmin,
+            businessStatus: org.businessStatus ?? null,
+            companyName: org.name,
+            companyDomain: org.companyDomain ?? undefined,
+            teamSize: org.teamSize ?? undefined,
+            contactEmail: businessReviewContactEmail(),
             initialStep: org.onboardingCompletedAt ? 0 : org.onboardingStep,
             assumptions: org.assumptions ?? [],
             building: org.building ?? undefined,

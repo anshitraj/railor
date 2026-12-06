@@ -4,8 +4,9 @@ import { DecisionListQuery, listDecisions, listPolicies, loadProviderInputs } fr
 import { requireSession } from "../../../lib/auth";
 import { countPendingReviews } from "../../../lib/company-rules";
 import { CHECK_STATUSES, checkStatus, intentSummary } from "../../../lib/rule-checks";
+import { businessReviewContactEmail } from "../../../lib/business-verification";
 import { CompanyGate } from "../../../components/app/company-gate";
-import { isCompanyWorkspace } from "../../../lib/workspace-profile";
+import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import { DecisionForm } from "../../../components/app/control-forms";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { ProviderLogo } from "../../../components/app/provider-logo";
@@ -20,7 +21,7 @@ export const metadata = { title: "Check history" };
 export const dynamic = "force-dynamic";
 export default async function DecisionsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await requireSession(); if (!session.organization) return null;
-  if (!isCompanyWorkspace(session.organization.building)) return <div className="product-page"><CompanyGate feature="Rule checks" next="/app/decisions" /></div>;
+  if (!hasCompanyAccess(session.organization, session.user.isAdmin)) return <div className="product-page"><CompanyGate feature="Rule checks" next="/app/decisions" contactEmail={businessReviewContactEmail()} /></div>;
   const org = session.organization.id;
   const params = await searchParams;
   const query = DecisionListQuery.safeParse({ search: params.q, before: params.before, beforeId: params.beforeId, status: params.status });
