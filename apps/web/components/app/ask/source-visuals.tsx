@@ -402,7 +402,7 @@ export function SourceAvatar({ visual, size = 20, className = "" }: { visual: So
     inner = <QuoraMark size={size} />;
   } else if (visual.kind === "railor") {
     inner = (
-      <span style={{ ...ringStyle, background: "#141418", border: "1px solid rgba(255,255,255,0.16)" }}>
+      <span style={{ ...ringStyle, background: "#ffffff", border: "1px solid rgba(21,19,16,0.12)" }}>
         <RailorMark size={Math.round(size * 0.72)} />
       </span>
     );
@@ -457,12 +457,12 @@ export function SourceLogoStack({
           width: size,
           height: size,
           borderRadius: "999px",
-          background: "rgba(255,255,255,0.08)",
-          border: "1px solid rgba(255,255,255,0.14)",
+          background: "rgba(21,19,16,0.05)",
+          border: "1px solid rgba(21,19,16,0.12)",
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
-          color: "rgba(255,255,255,0.65)",
+          color: "#6b655e",
         }}
       >
         <Globe size={Math.round(size * 0.58)} />
@@ -480,7 +480,7 @@ export function SourceLogoStack({
             marginLeft: index === 0 ? 0 : -Math.round(size * 0.28),
             zIndex: shown.length - index,
             borderRadius: "999px",
-            boxShadow: "0 0 0 2px #121318",
+            boxShadow: "0 0 0 2px #ffffff",
             display: "inline-flex",
           }}
         >
