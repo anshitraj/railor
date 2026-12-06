@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Flag, currencyFlagCode } from "@railor/ui";
 import { FEE_GAUGE_MAX_BPS, FEE_LOW_BPS, FEE_MODERATE_BPS } from "../../lib/fee-level";
-import type { ExtractedLimitsSummary } from "../../lib/format-provider-facts";
+import { RichFactText, type ExtractedLimitsSummary } from "../../lib/format-provider-facts";
 import type { OverviewJourney, OverviewStepIcon } from "../../lib/overview-journey";
 import { ProviderLogo } from "../app/provider-logo";
 import { RollingPrice } from "./animated-amount";
@@ -144,9 +144,22 @@ export function CostBreakdown({
   const cy = 136;
   const arcR = 104;
 
-  const hasLimits = Boolean(limitsSummary && (limitsSummary.min || limitsSummary.max));
-  const minText = limitsSummary?.min ? limitsSummary.min.formatted : hasLimits ? "No minimum" : "Not published";
-  const maxText = limitsSummary?.max ? limitsSummary.max.formatted : hasLimits ? "Tiered by account" : "Check provider";
+  const hasStructuredLimits = Boolean(limitsSummary && (limitsSummary.min || limitsSummary.max));
+  const minText = limitsSummary?.min
+    ? limitsSummary.min.formatted
+    : limitsSummary?.max?.amount === "dynamic"
+      ? "Varies by rail"
+      : "No published min";
+  const maxText = limitsSummary?.max ? limitsSummary.max.formatted : "Tiered by account";
+  const primaryLimitNote = limitsSummary?.bullets?.[0] ?? null;
+  const showLimitFootnote = Boolean(
+    primaryLimitNote &&
+      (!limitsSummary?.min ||
+        !limitsSummary?.max ||
+        limitsSummary.min.amount === "none" ||
+        limitsSummary.max.amount === "none" ||
+        limitsSummary.max.amount === "dynamic"),
+  );
 
   return (
     <div className={styles.wrap}>
@@ -382,24 +395,46 @@ export function CostBreakdown({
           ) : null}
         </div>
 
-        <div className={styles.limitsRange}>
-          <div className={styles.limitBox}>
-            <span>Minimum transfer</span>
-            <strong>{minText}</strong>
+        {hasStructuredLimits ? (
+          <>
+            <div className={styles.limitsRange}>
+              <div className={styles.limitBox}>
+                <span>Minimum transfer</span>
+                <strong>{minText}</strong>
+                {limitsSummary?.min?.qualifier ? <small>{limitsSummary.min.qualifier}</small> : null}
+              </div>
+              <div className={styles.limitConnector} aria-hidden="true">
+                <motion.i
+                  initial={reduce ? false : { scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: reduce ? 0 : 0.45, delay: reduce ? 0 : 0.18, ease: EASE }}
+                />
+              </div>
+              <div className={styles.limitBox} data-end>
+                <span>Maximum transfer</span>
+                <strong>{maxText}</strong>
+                {limitsSummary?.max?.qualifier ? <small>{limitsSummary.max.qualifier}</small> : null}
+              </div>
+            </div>
+            {showLimitFootnote && primaryLimitNote ? (
+              <p className={styles.limitsFootnote}>
+                <RichFactText text={primaryLimitNote} />
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <div className={styles.limitsFallback}>
+            {primaryLimitNote ? (
+              <p className={styles.limitsFootnote}>
+                <RichFactText text={primaryLimitNote} />
+              </p>
+            ) : (
+              <p className={styles.limitsFootnote}>
+                Account-specific limits · Confirmed inside <strong>{providerName}</strong> before you fund.
+              </p>
+            )}
           </div>
-          <div className={styles.limitConnector} aria-hidden="true">
-            <motion.i
-              initial={reduce ? false : { scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ duration: reduce ? 0 : 0.45, delay: reduce ? 0 : 0.18, ease: EASE }}
-            />
-          </div>
-          <div className={styles.limitBox} data-end>
-            <span>Maximum transfer</span>
-            <strong>{maxText}</strong>
-            {limitsSummary?.max?.qualifier ? <small>{limitsSummary.max.qualifier}</small> : null}
-          </div>
-        </div>
+        )}
       </motion.section>
 
       {/* 4. 3-Step Send / Receive Journey with Provider Logo */}

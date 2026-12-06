@@ -29,7 +29,7 @@ import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
 import { RailorLoadingScreen } from "../railor-loading-screen";
 import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
-import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
+import { deliveryMinutes, hasMissingFee, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
 import { approxDelivery, cashNeededInfo, isCashFirstProvider, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
 import { feeLevel, feeMoney, feePercent, isUnquotedFxSpread } from "../../lib/fee-level";
@@ -179,8 +179,10 @@ export function PriceProviderBrowser(props: Props) {
     return easy.length ? easy : live.length ? live : rows;
   }, [rows]);
   const topPayoutKey = useMemo(() => {
+    const withFee = liveOrCompleteRows.filter((row) => !hasMissingFee(row));
+    const pool = withFee.length ? withFee : liveOrCompleteRows;
     let winner: { key: string; amount: number } | null = null;
-    for (const row of liveOrCompleteRows) {
+    for (const row of pool) {
       if (row.recipientAmount != null && (!winner || row.recipientAmount > winner.amount)) {
         winner = { key: priceRowKey(row), amount: row.recipientAmount };
       }
@@ -584,6 +586,9 @@ function fundingBadges(quote: PriceRow): FundingBadgeInfo[] {
   }
   return specific.map((method, index) => {
     const name = METHOD_NAME[method] ?? method;
+    if (method === "transfer_service") {
+      return makeFundingBadge(index === 0 ? "Pay in app" : "or in app", name);
+    }
     return makeFundingBadge(index === 0 ? `Pay via ${name}` : `or ${name}`, name);
   });
 }

@@ -61,4 +61,30 @@ describe("sortPriceEntries", () => {
     const fast = sortPriceEntries([partialRef, wise, sendwave], { sort: "fastest", amount: 1000, referenceRate: 92.91 });
     expect(fast.map((e) => e.providerSlug)).toEqual(["sendwave", "wise", "currencies-direct"]);
   });
+
+  it("ranks fee-included live quotes ahead of rate-only quotes with null feeAmount under cheapest", () => {
+    const rateOnly = make("taptap-send", "Taptap Send", {
+      basis: "live_public",
+      partial: true,
+      recipientAmount: 916.0,
+      feeAmount: null,
+      delivery: null,
+    });
+    const feeIncluded = make("wise", "Wise", {
+      basis: "live_public",
+      partial: false,
+      recipientAmount: 915.1,
+      feeAmount: 5.21,
+      delivery: "in 24 minutes",
+    });
+    const partialRef = make("currencies-direct", "Currencies Direct", {
+      basis: "published",
+      partial: true,
+      recipientAmount: 923.57,
+      feeAmount: 0,
+      delivery: "Seconds to 3 working days",
+    });
+    const out = sortPriceEntries([partialRef, rateOnly, feeIncluded], { sort: "cheapest", amount: 1000, referenceRate: 0.9236 });
+    expect(out.map((e) => e.providerSlug)).toEqual(["wise", "taptap-send", "currencies-direct"]);
+  });
 });

@@ -101,7 +101,9 @@ export function buildOverviewJourney({
   const receiptText = row.profileAssessment?.payment?.receipt?.label ?? row.receipt ?? null;
   const supportsUpi = channels.includes("upi_mobile") && upperTo === "INR";
   const supportsCash = channels.includes("cash");
-  const cleanFunding = fundingMethod?.trim() || "bank transfer";
+  const rawFunding = fundingMethod?.trim() || "";
+  const isGenericAppFunding = /^transfer\s+app$/i.test(rawFunding);
+  const cleanFunding = !rawFunding || isGenericAppFunding ? "bank transfer" : rawFunding;
 
   if (isCryptoProvider(row, fundingMethod)) {
     return {
@@ -193,10 +195,16 @@ export function buildOverviewJourney({
     whereBadge: supportsUpi ? `${upperTo} bank or UPI` : `${upperTo} bank account`,
     steps: [
       {
-        title: receiving ? `Share your ${upperTo} bank details` : `Pay ${upperFrom} via ${cleanFunding}`,
+        title: receiving
+          ? `Share your ${upperTo} bank details`
+          : isGenericAppFunding
+            ? `Pay ${upperFrom} in ${name}`
+            : `Pay ${upperFrom} via ${cleanFunding}`,
         detail: receiving
           ? `Give the sender your ${upperTo} bank details${supportsUpi ? " or UPI ID" : ""}; only the sender needs a ${name} login.`
-          : `Start the transfer on ${name} and fund ${upperFrom} with ${cleanFunding}.`,
+          : isGenericAppFunding
+            ? `Start the transfer in the ${name} app and fund ${upperFrom} with your linked debit card or bank account.`
+            : `Start the transfer on ${name} and fund ${upperFrom} with ${cleanFunding}.`,
         icon: "send",
       },
       {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PriceRow } from "@railor/core";
 import { buildOverviewJourney, isCryptoProvider } from "../../lib/overview-journey";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import { CostBreakdown } from "./cost-breakdown";
 import { PricingMethodologyCard } from "./pricing-methodology-card";
 
@@ -115,6 +117,116 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
     expect(journey.requirementLabel).toContain("No Remitly account needed");
     expect(journey.steps).toHaveLength(3);
     expect(journey.steps[2].title).toContain("INR bank");
+  });
+
+  it("uses natural in-app funding copy for Transfer app providers like Taptap Send", () => {
+    const row = makeRow({
+      providerSlug: "taptap-send",
+      providerName: "Taptap Send",
+      side: "payer",
+      paymentMethods: ["transfer_service"],
+    });
+    const journey = buildOverviewJourney({ row, from: "USD", to: "EUR", fundingMethod: "Transfer app", receiving: false });
+    expect(journey.kind).toBe("bank");
+    expect(journey.steps[0].title).toBe("Pay USD in Taptap Send");
+    expect(journey.steps[0].detail).toContain("in the Taptap Send app");
+    expect(journey.steps[0].detail).not.toContain("with Transfer app");
+  });
+
+  it("renders structured policy limits for DashX and clean fallback when no limits are published", () => {
+    const dashxFacts = providerFacts("dashx", { from: "USD", to: "INR" });
+    const dashxLimits = extractTransferLimits(dashxFacts?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    const dashxHtml = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="USD"
+        to="INR"
+        recipient={92662.74}
+        rate={92.9882}
+        midRate={92.9882}
+        complete
+        receiveLabel="Estimated payout"
+        providerSlug="dashx"
+        providerName="DashX"
+        limitsSummary={dashxLimits}
+        journey={buildOverviewJourney({ row: makeRow(), from: "USD", to: "INR", receiving: true })}
+      />,
+    );
+    const dashxPlain = text(dashxHtml);
+    expect(dashxPlain).toContain("No fixed cap");
+    expect(dashxPlain).toContain("RBI/FEMA & AD-I bank rules");
+    expect(dashxPlain).toContain("Within limit");
+    expect(dashxPlain).toContain("No published min");
+    expect(dashxPlain).not.toContain("Not published");
+    expect(dashxPlain).not.toContain("Check provider");
+
+    const zendtHtml = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="USD"
+        to="INR"
+        recipient={92439.57}
+        rate={92.9882}
+        midRate={92.9882}
+        complete
+        receiveLabel="Estimated payout"
+        providerSlug="zendt"
+        providerName="Zendt"
+        limitsSummary={null}
+        journey={buildOverviewJourney({ row: makeRow({ providerSlug: "zendt", providerName: "Zendt" }), from: "USD", to: "INR", receiving: true })}
+      />,
+    );
+    const zendtPlain = text(zendtHtml);
+    expect(zendtPlain).toContain("Account-specific limits");
+    expect(zendtPlain).toContain("Confirmed inside Zendt");
+    expect(zendtPlain).not.toContain("Not published");
+    expect(zendtPlain).not.toContain("Check provider");
+  });
+});
+
+describe("extractTransferLimits across key real provider schedules", () => {
+  it("parses DashX, Taptap Send, Instarem, Skydo, Currencies Direct, Mulya, Sendwave, and Wise accurately", () => {
+    const dashx = extractTransferLimits(providerFacts("dashx", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(dashx.min).toBeNull();
+    expect(dashx.max).toMatchObject({ amount: "none", formatted: "No fixed cap", qualifier: "RBI/FEMA & AD-I bank rules" });
+    expect(dashx.status).toBe("within");
+
+    const taptap = extractTransferLimits(providerFacts("taptap-send", { from: "USD", to: "EUR" })?.limits?.lines ?? [], { from: "USD", to: "EUR", amount: 1000 });
+    expect(taptap.max).toMatchObject({ amount: 10000, currency: "USD", formatted: "$10,000", qualifier: "/ transfer" });
+    expect(taptap.status).toBe("within");
+
+    const instarem = extractTransferLimits(providerFacts("instarem", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(instarem.min).toMatchObject({ amount: 1, currency: "USD", formatted: "$1" });
+    expect(instarem.max).toMatchObject({ amount: 12000, currency: "USD", formatted: "$12,000", qualifier: "/ month" });
+    expect(instarem.status).toBe("within");
+
+    const skydo = extractTransferLimits(providerFacts("skydo", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(skydo.min).toMatchObject({ amount: 50, currency: "USD", formatted: "$50" });
+    expect(skydo.max).toMatchObject({ amount: 2500000, currency: "INR", formatted: "₹2,500,000", qualifier: "/ transfer" });
+    expect(skydo.status).toBe("within");
+
+    const cdGbp = extractTransferLimits(providerFacts("currencies-direct", { from: "GBP", to: "EUR" })?.limits?.lines ?? [], { from: "GBP", to: "EUR", amount: 1000 });
+    expect(cdGbp.min).toMatchObject({ amount: 10, currency: "GBP", formatted: "£10" });
+    expect(cdGbp.max).toMatchObject({ amount: 500000, currency: "GBP", formatted: "£500,000", qualifier: "/ transfer" });
+
+    const cdUsd = extractTransferLimits(providerFacts("currencies-direct", { from: "USD", to: "EUR" })?.limits?.lines ?? [], { from: "USD", to: "EUR", amount: 1000 });
+    expect(cdUsd.min).toMatchObject({ amount: 10, currency: "GBP", formatted: "£10" });
+    expect(cdUsd.max).toMatchObject({ amount: "none", formatted: "No upper limit", qualifier: "Larger transfers by phone" });
+
+    const mulya = extractTransferLimits(providerFacts("mulya", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(mulya.min).toMatchObject({ amount: "none", formatted: "No minimum" });
+    expect(mulya.max).toMatchObject({ amount: 1000000, currency: "USD", formatted: "$1,000,000", qualifier: "/ transfer" });
+
+    const sendwaveUsd = extractTransferLimits(providerFacts("sendwave", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(sendwaveUsd.max).toMatchObject({ amount: "dynamic", formatted: "Tiered by KYC" });
+
+    const sendwaveCad = extractTransferLimits(providerFacts("sendwave", { from: "CAD", to: "INR" })?.limits?.lines ?? [], { from: "CAD", to: "INR", amount: 1000 });
+    expect(sendwaveCad.max).toMatchObject({ amount: 12000, currency: "CAD", formatted: "C$12,000", qualifier: "/ month" });
+
+    const wise = extractTransferLimits(providerFacts("wise", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(wise.min).toBeNull();
+    expect(wise.max).toMatchObject({ amount: 20000000, currency: "USD", formatted: "$20,000,000" });
+    expect(wise.status).toBe("within");
   });
 });
 

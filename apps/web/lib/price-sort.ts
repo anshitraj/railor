@@ -63,6 +63,13 @@ export function isPartialPublishedReference(
   return Boolean(row && row.basis === "published" && row.partial);
 }
 
+/** Rate-only quotes omit `feeAmount`, so `recipientAmount` is before upfront transfer fees. */
+export function hasMissingFee(
+  row: { feeAmount?: number | null; recipientAmount?: number | null } | null | undefined,
+): boolean {
+  return Boolean(row && row.recipientAmount != null && (row.feeAmount == null || !Number.isFinite(row.feeAmount)));
+}
+
 export function sortPriceEntries<T extends SortablePriceEntry>(
   entries: T[],
   options: {
@@ -78,6 +85,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
 
   const hasPayout = (e: T) => (e.quote?.recipientAmount != null ? 0 : 1);
   const isPartialReference = (e: T) => (isPartialPublishedReference(e.quote) ? 1 : 0);
+  const missingFee = (e: T) => (hasMissingFee(e.quote) ? 1 : 0);
   const payout = (e: T) => e.quote?.recipientAmount ?? Number.NEGATIVE_INFINITY;
   const fee = (e: T) => (e.quote?.feeAmount != null && Number.isFinite(e.quote.feeAmount) ? e.quote.feeAmount : Number.POSITIVE_INFINITY);
   const speed = (e: T) => deliveryMinutes(deliveryFor ? deliveryFor(e) : e.quote?.delivery);
@@ -87,6 +95,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
     list.sort((a, b) =>
       hasPayout(a) - hasPayout(b)
       || isPartialReference(a) - isPartialReference(b)
+      || missingFee(a) - missingFee(b)
       || payout(b) - payout(a)
       || fee(a) - fee(b)
       || speed(a) - speed(b)

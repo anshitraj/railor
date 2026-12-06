@@ -74,6 +74,8 @@ function expandMagnitude(numStr: string, mag?: string): number {
   const base = Number(numStr.replaceAll(",", ""));
   if (!Number.isFinite(base)) return NaN;
   const m = mag?.toLowerCase();
+  if (m === "lakh" || m === "lakhs") return base * 100_000;
+  if (m === "crore" || m === "crores") return base * 10_000_000;
   if (m === "million") return base * 1_000_000;
   if (m === "billion") return base * 1_000_000_000;
   return base;
@@ -151,13 +153,14 @@ export function symbolizeCurrencies(text: string): string {
 }
 
 export interface ExtractedLimitPoint {
-  amount: number;
-  currency: string;
+  amount: number | "none";
+  currency?: string;
   formatted: string;
+  qualifier?: string;
 }
 
 export interface ExtractedMaxLimit {
-  amount: number | "none";
+  amount: number | "none" | "dynamic";
   currency?: string;
   formatted: string;
   qualifier?: string;
@@ -226,17 +229,89 @@ function parseMonetaryHit(rawSymOrCode: string, numStr: string, mag?: string, tr
   };
 }
 
-const AMOUNT_TOKEN_RE = /(?:(AED|SAR|CHF|USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|C\$|A\$|NZ\$|S\$|HK\$|MX\$|R\$|RM|Rp|Rs|S\/|[$€£₹¥₱฿₩₦zł৳])\s*(\d[\d,]*(?:\.\d+)?)(?:\s*(million|billion))?|(\d[\d,]*(?:\.\d+)?)(?:\s*(million|billion))?\s*(USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|CHF|AED|SAR)\b)/gi;
+const AMOUNT_TOKEN_RE = /(?:(?:\b(AED|SAR|CHF|USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|QAR|BHD|KWD|OMR|ILS|TWD|LKR|TRY|RM|Rp|Rs)\b|(C\$|A\$|NZ\$|S\$|HK\$|MX\$|R\$|S\/|[$€£₹¥₱฿₩₦zł৳]))\s*(\d[\d,]*(?:\.\d+)?)(?:\s*(lakhs?|crores?|million|billion))?|(\d[\d,]*(?:\.\d+)?)(?:\s*(lakhs?|crores?|million|billion))?\s*(USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|CHF|AED|SAR|QAR|BHD|KWD|OMR|ILS|TWD|LKR|TRY)\b)/gi;
+
+const NO_MAX_CAP_RE = /\bno\s+(?:(?:single|fixed|preset|hard|low|global|overall|standalone|universal|strict|numeric|public|standard|stablecoin|platform|[A-Z]{3})\s+)*(?:maximum|upper\s+(?:maximum\s+)?(?:(?:transfer|transaction)\s+)?(?:cap|limit)s?|sending\s+maximum|(?:transfer|transaction|volume|send|daily|withdrawal)\s+(?:cap|limit)s?|platform\s+(?:withdrawal\s+)?(?:cap|limit)s?|cumulative\s+ceiling|Rextie\s+upper|cap\s+on\s+(?:standard|incoming))/i;
+const NO_MIN_RE = /\bno\s+(?:(?:fixed|preset|strict)\s+)?(?:minimum|min\b)(?:\s+(?:transfer|amount|balance))?/i;
+const DYNAMIC_LIMIT_RE = /\b(?:tiered\s+by\s+kyc|depend\s+on\s+(?:your\s+)?kyc|set\s+(?:dynamically|per\s+kyb)|assigned\s+dynamically|dynamic\s+(?:per[-\s]user|by\s+kyc|per\s+verified\s+account|wallet|b2b|ach)|verification\s+(?:level|tier)|account-specific|shown\s+(?:in-app|inside\s+the\s+app|upfront\s+on\s+the\s+quote)|visible\s+in-app|displayed\s+in\s+the\s+\w+|appear\s+in\s+the\s+app|configurable.*(?:caps?|limits?)|configured\s+per\s+(?:account|product|mandate|program|enterprise)|tailored\s+per|managed\s+per\s+partner|no\s+static\s+public\s+min\/max)\b/i;
+
+function pickBestRouteToken(
+  tokens: Array<{ amount: number; currency: string; formatted: string; index: number }>,
+  from: string,
+  to: string,
+  preferLargest = false,
+) {
+  if (!tokens.length) return null;
+  const fromHits = tokens.filter((t) => t.currency === from);
+  const toHits = tokens.filter((t) => t.currency === to);
+  const pool = fromHits.length ? fromHits : toHits.length ? toHits : tokens;
+  if (preferLargest) return [...pool].sort((a, b) => b.amount - a.amount)[0]!;
+  return pool[0]!;
+}
+
+function matchPeriodWord(scope: string): string | null {
+  if (/per[-\s]+(?:single\s+)?(?:transfer|transaction|invoice)|\/\s*(?:tx|transfer|transaction)\b|single[-\s]+transfer/i.test(scope)) return "/ transfer";
+  if (/per\s+financial\s+year|\/\s*FY\b/i.test(scope)) return "/ financial year";
+  if (/per\s+30\s+days|\b30d\b/i.test(scope)) return "/ 30 days";
+  if (/\/\s*day|\bper\s+day\b|\bdaily\b|\b24\s*h/i.test(scope)) return "/ day";
+  if (/\/\s*week|\bper\s+week\b|\bweekly\b/i.test(scope)) return "/ week";
+  if (/\/\s*(?:mo(?:nth)?)\b|\bper\s+month\b|\bmonthly\b/i.test(scope)) return "/ month";
+  if (/\/\s*(?:yr|year|365d)\b|\bper\s+year\b|\bannual/i.test(scope)) return "/ year";
+  if (/\/\s*quarter|\bper\s+quarter\b/i.test(scope)) return "/ quarter";
+  return null;
+}
+
+function periodQualifier(text: string, hitIndex?: number, fallbackClause?: string): string {
+  const stripNegated = (s: string) =>
+    s
+      .replace(/\bno\s+(?:monthly|annual|daily|weekly)(?:\s+or\s+(?:monthly|annual|daily|weekly))?\s+(?:cap|limit)s?\b/gi, "")
+      .replace(/\([^)]*\)/g, " ");
+
+  // 1. Check the immediate trailing text AFTER the matched amount first (up to the next comma/semicolon/open-paren/"and"),
+  // so "2,999 CAD/day and 12,000 CAD/month" picks "/ month" for 12,000 and "(cards 1,000 USD/transfer)" never pollutes "12,000 USD/month".
+  if (typeof hitIndex === "number") {
+    const afterFull = stripNegated(text.slice(hitIndex, Math.min(text.length, hitIndex + 48)));
+    const afterSegment = afterFull.split(/(?:,\s+|;\s+|\(|\band\b)/i)[0] ?? afterFull;
+    const trailingHit = matchPeriodWord(afterSegment);
+    if (trailingHit) return trailingHit;
+  }
+
+  // 2. Check the surrounding clause prefix (e.g. "Published per-transfer sending limits: US 10,000 USD").
+  if (fallbackClause) {
+    const clauseHit = matchPeriodWord(stripNegated(fallbackClause));
+    if (clauseHit) return clauseHit;
+  }
+
+  // 3. Fall back to the cleaned span itself.
+  return matchPeriodWord(stripNegated(text)) ?? "/ transfer";
+}
+
+function noCapQualifier(fullText: string): string | undefined {
+  const customMatch = fullText.match(/above\s+([^;.]+?)\s+use\s+custom\s+pricing/i);
+  if (customMatch?.[1]) {
+    const tok = findMoneyTokens(customMatch[1])[0];
+    if (tok) return `Custom pricing above ${tok.formatted}`;
+  }
+  if (/RBI\s*PA-CB|PA-CB/i.test(fullText)) {
+    const capTok = findMoneyTokens(fullText).find((t) => t.currency === "INR");
+    return capTok ? `RBI PA-CB ${capTok.formatted} cap` : "RBI PA-CB rules apply";
+  }
+  if (/RBI\/FEMA|AD\s+Category-I|AD-I/i.test(fullText)) return "RBI/FEMA & AD-I bank rules";
+  if (/booked\s+by\s+phone|arranged\s+by\s+phone/i.test(fullText)) return "Larger transfers by phone";
+  if (/dynamic\s+per\s+verified\s+account/i.test(fullText)) return "Dynamic per verified account";
+  if (/banking\s+partner|compliance\s+limits|local\s+clearing/i.test(fullText)) return "Partner & compliance rules";
+  return undefined;
+}
 
 function findMoneyTokens(clause: string): Array<{ amount: number; currency: string; formatted: string; index: number }> {
   const results: Array<{ amount: number; currency: string; formatted: string; index: number }> = [];
   for (const m of clause.matchAll(AMOUNT_TOKEN_RE)) {
-    const pre = m[1];
-    const num1 = m[2];
-    const mag1 = m[3];
-    const num2 = m[4];
-    const mag2 = m[5];
-    const post = m[6];
+    const pre = m[1] || m[2];
+    const num1 = m[3];
+    const mag1 = m[4];
+    const num2 = m[5];
+    const mag2 = m[6];
+    const post = m[7];
     const hit = pre && num1
       ? parseMonetaryHit(pre, num1, mag1)
       : num2 && post
@@ -261,9 +336,9 @@ export function extractTransferLimits(
   const concreteLines = cleaned.filter((l) => !GENERIC_LIMIT_INTRO.test(l));
   const lines = concreteLines.length ? concreteLines : cleaned;
 
-  // Score clauses by route currency relevance (`from` higher than `to`, fallback general).
+  // Split clauses on semicolons / newlines, EXCEPT keep parenthetical groups intact.
   const clauses = lines
-    .flatMap((l) => l.split(/(?<=[;])\s+|\n+/))
+    .flatMap((l) => l.split(/;\s+(?![^()]*\))|\n+/))
     .map((c) => c.trim())
     .filter(Boolean);
 
@@ -281,57 +356,131 @@ export function extractTransferLimits(
 
   let min: ExtractedLimitPoint | null = null;
   let max: ExtractedMaxLimit | null = null;
+  let bestFromMax: (ExtractedMaxLimit & { amount: number }) | null = null;
+  let bestOtherMax: (ExtractedMaxLimit & { amount: number }) | null = null;
 
   const inspectClauses = [
     ...scoredClauses.filter((c) => c.hasFrom || c.hasTo).map((c) => c.clause),
     ...clauses,
   ];
+  const seenClauses = new Set<string>();
 
   for (const clause of inspectClauses) {
-    const tokens = findMoneyTokens(clause);
+    if (seenClauses.has(clause)) continue;
+    seenClauses.add(clause);
 
-    // Explicit "X minimum" or "minimum: X" or "from X minimum" or "X–Y"
+    // Ignore clauses strictly scoped to sending FROM a different source currency (e.g. "sending from INR is 5,000–375,000 INR" on a USD→INR route).
+    const otherSendFrom = clause.match(/\bsending\s+from\s+(INR|USD|EUR|GBP|AUD|CAD|SGD|AED|JPY|NZD)\b/i);
+    if (otherSendFrom && otherSendFrom[1]!.toUpperCase() !== from) continue;
+
+    // Strip parenthetical method-specific notes (like "(3,000 USD min wire)") when extracting overall minimums.
+    const noParenClause = clause.replace(/\([^)]*\)/g, " ");
+    const tokens = findMoneyTokens(noParenClause);
+
+    // Explicit minimum transfer extraction (never treat "from the UK" or "ID verification starts at 800 GBP" as a min!)
     if (!min) {
-      const trailingMin = clause.match(/([^;().]+?)\s+minimum\b/i);
-      if (trailingMin?.[1]) {
-        const hit = findMoneyTokens(trailingMin[1]).at(-1);
-        if (hit) min = hit;
-      }
-      if (!min) {
-        const minMatch = clause.match(/(?:minimum(?:\s+transfer(?:\s+amounts?)?)?(?:\s*[:=]|\s+(?:is|of|amount))?\s+|from\s+)(?!up\s+to\b)([^;.()]+)/i);
-        if (minMatch?.[1]) {
-          const hit = findMoneyTokens(minMatch[1])[0];
+      if (NO_MIN_RE.test(noParenClause)) {
+        min = { amount: "none", formatted: "No minimum" };
+      } else if (/\bminimum\s+1\s+unit\s+of\s+local\s+currency\b/i.test(noParenClause)) {
+        min = { amount: 1, currency: from, formatted: formatCurrencyMoney(1, from, { trimZeroCents: true }) };
+      } else {
+        const trailingMin = noParenClause.match(/((?:[^;.,]|,(?=\d))+?)\s+minimum\b/i);
+        if (trailingMin?.[1]) {
+          const hit = findMoneyTokens(trailingMin[1]).at(-1);
           if (hit) min = hit;
         }
-      }
-      if (!min && tokens.length >= 2 && /\d[\d,]*\s*(?:–|-|to)\s*(?:up to\s*)?\d/.test(clause)) {
-        const first = tokens[0]!;
-        const second = tokens[1]!;
-        if (first.currency === second.currency && first.amount < second.amount) {
-          min = first;
-          if (!max) max = { ...second, qualifier: "/ transfer" };
+        if (!min) {
+          const minListMatch = noParenClause.match(/\bminimums\s*:\s*([^;.]+)/i);
+          if (minListMatch?.[1]) {
+            const hit = pickBestRouteToken(findMoneyTokens(minListMatch[1]), from, to, false);
+            if (hit) min = hit;
+          }
         }
-      }
-    }
-
-    if (!max) {
-      if (/\bno\s+(?:fixed\s+)?(?:maximum|upper\s+(?:cap|limit)|hard\s+(?:maximum|cap)|Rextie\s+upper|cap\s+on\s+standard)/i.test(clause) &&
-        !/conversion/i.test(clause)) {
-        max = { amount: "none", formatted: "No upper limit" };
-      } else {
-        const maxClause = clause.match(/(?:up to|maximum(?:\s+(?:of|per\s+\w+))?|max\.?)\s+([^;.()]+)/i);
-        if (maxClause?.[1]) {
-          const hit = findMoneyTokens(maxClause[1])[0];
-          if (hit && (!min || hit.amount >= min.amount || hit.currency !== min.currency)) {
-            const perDay = /\/\s*day|\bper\s+day\b|\bdaily\b/i.test(clause);
-            const perMonth = /\/\s*mo(?:nth)?|\bper\s+month\b|\bmonthly\b|\b30d\b/i.test(clause);
-            const qualifier = perDay ? "/ day" : perMonth ? "/ month" : "/ transfer";
-            max = { ...hit, qualifier };
+        if (!min) {
+          const minMatch = noParenClause.match(
+            /\bminimum(?:\s+(?:[A-Z]{3}\s+)?(?:transfer|withdrawal|threshold|bank\s+settlement|balance|online)?(?:\s+amounts?)?)?(?:\s*[:=]|\s+(?:is|of|amount|threshold\s+is|typically|usually|around|about))*\s+(?!to\b)((?:[^;.,]|,(?=\d))+)/i,
+          );
+          if (minMatch?.[1]) {
+            const hit = findMoneyTokens(minMatch[1])[0];
+            if (hit) min = hit;
+          }
+        }
+        if (!min && tokens.length >= 2 && /\d[\d,]*\s*(?:–|-|to)\s*(?:up to\s*)?\d/.test(noParenClause) && !/\b(?:level\s+\d|id\s+verification|entry\s+limits)\b/i.test(noParenClause)) {
+          const first = tokens[0]!;
+          const second = tokens[1]!;
+          if (first.currency === second.currency && first.amount < second.amount && (first.currency === from || !scoredClauses.some((c) => c.hasFrom))) {
+            min = first;
           }
         }
       }
     }
-    if (min && max) break;
+
+    // Explicit max extraction — collect best `from`-currency cap across clauses (so Level 3 beats Level 1 on Xoom!)
+    if (!max && NO_MAX_CAP_RE.test(clause) && !/conversion/i.test(clause)) {
+      const qualifier = noCapQualifier(lines.join(" "));
+      max = {
+        amount: "none",
+        formatted: /\bno\s+(?:fixed|single|preset|low\s+fixed)\b/i.test(clause) ? "No fixed cap" : "No upper limit",
+        ...(qualifier ? { qualifier } : {}),
+      };
+    } else {
+      const maxClause = clause.match(
+        /(?:up\s+to|maximum(?:\s+(?:of|per\s+\w+))?|max\.?|caps?(?:ped)?\s+(?:at|of|is|are)?\s*:?|ceiling(?:\s+of)?|quotas?(?:\s+of)?|limits?(?:\s+(?:of|is|are|typically|around))*\s*:?|defaults?\s+(?:to|up\s+to)|to)\s+(.+)/i,
+      );
+      const rawSpan = maxClause?.[1] ?? (/\b(?:maximum|max\.?|ceiling|cap|quota)\b/i.test(clause) ? clause : null);
+      if (rawSpan) {
+        const cleanSpan = (s: string) =>
+          s
+            .replace(/\([^)]*\bmin(?:imum)?\b[^)]*\)/gi, "")
+            .replace(/\([^)]*\/(?:day|14d|30d)[^)]*\)/gi, "");
+        let cleanedMaxSpan = cleanSpan(rawSpan);
+        let spanTokens = findMoneyTokens(cleanedMaxSpan);
+        if (!spanTokens.length && rawSpan !== clause && /\b(?:maximum|max\.?|ceiling|cap|quota)\b/i.test(clause)) {
+          cleanedMaxSpan = cleanSpan(clause);
+          spanTokens = findMoneyTokens(cleanedMaxSpan);
+        }
+        const hit = pickBestRouteToken(spanTokens, from, to, true);
+        const minNum = min && typeof min.amount === "number" ? min.amount : null;
+        if (hit && (minNum === null || hit.amount >= minNum || hit.currency !== min?.currency)) {
+          const candidate: ExtractedMaxLimit & { amount: number } = {
+            ...hit,
+            qualifier: periodQualifier(cleanedMaxSpan, hit.index, clause),
+          };
+          if (hit.currency === from) {
+            if (!bestFromMax || candidate.amount > bestFromMax.amount) bestFromMax = candidate;
+          } else if (!bestOtherMax || (hit.currency === to && bestOtherMax.currency !== to)) {
+            bestOtherMax = candidate;
+          }
+        }
+      }
+    }
+  }
+
+  const allText = lines.join(" ");
+  const rawAllText = cleaned.join(" ");
+  if (!max) {
+    // If limits are explicitly dynamic per user and the only numeric cap we saw belongs to an unrelated currency
+    // (e.g. Sendwave Canada CAD entry caps when sending USD→INR), prefer "Tiered by KYC" over another country's cap.
+    const otherMatchesRoute = Boolean(bestOtherMax && (bestOtherMax.currency === from || bestOtherMax.currency === to));
+    if (bestFromMax) {
+      max = bestFromMax;
+    } else if (otherMatchesRoute) {
+      max = bestOtherMax;
+    } else if (DYNAMIC_LIMIT_RE.test(rawAllText)) {
+      max = { amount: "dynamic", formatted: "Tiered by KYC", qualifier: "Shown before transfer" };
+    } else {
+      max = bestOtherMax;
+    }
+  } else if (max.amount === "none" && bestFromMax && /\b(?:per[-\s]+(?:single\s+)?(?:transaction|transfer|invoice)|online\s+transfers)\b/i.test(allText) && !/above\s+\d[\d,]*.*custom\s+pricing/i.test(allText)) {
+    // e.g. Currencies Direct ("Online transfers 10 GBP min to 500,000 GBP max; phone no strict cap")
+    // or Mulya ("up to 1,000,000 USD per single transaction and no monthly or annual cap")
+    // or Karbon ("No overall cumulative ceiling, though Karbon's guide cites a 10,000 USD per-transaction cap")
+    max = bestFromMax;
+  }
+
+  // Fallback for dynamic/KYC-tiered providers when no fixed numeric cap or "no upper limit" was published.
+  if (!max && DYNAMIC_LIMIT_RE.test(rawAllText)) {
+    max = { amount: "dynamic", formatted: "Tiered by KYC", qualifier: "Shown before transfer" };
   }
 
   // Extract rail/period chips relevant to the active route.
@@ -362,7 +511,7 @@ export function extractTransferLimits(
 
   let status: ExtractedLimitsSummary["status"] = null;
   if (route.amount && route.amount > 0) {
-    const minSameCcy = min && min.currency === from ? min.amount : null;
+    const minSameCcy = min && typeof min.amount === "number" && min.currency === from ? min.amount : null;
     const maxSameCcy = max && typeof max.amount === "number" && max.currency === from ? max.amount : null;
     if (minSameCcy !== null && route.amount < minSameCcy) {
       status = "below_min";

@@ -321,7 +321,7 @@ export async function taptapSendPublicPrice(input: PriceCheckInput, fetcher: typ
   const isIndia = corridor.isoCountryCode === "IN" || input.destinationCurrency === "INR";
   return {
     ...publicPrice(now), providerSlug: "taptap-send", providerName: "Taptap Send", senderCountry: sender.isoCountryCode,
-    product: { id: "taptap-send:public-rates", label: "Taptap Send · published rate and fee" },
+    product: { id: "taptap-send:public-rates", label: fee === null ? "Taptap Send · published rate" : "Taptap Send · published rate and fee" },
     recipientAmount, feeAmount: fee, feeCurrency: input.sourceCurrency, rate: corridor.fxRate,
     ...(isIndia ? { fundingLabel: "UPI" } : {}),
     paymentMethods: ["transfer_service"], delivery: null,
@@ -330,7 +330,9 @@ export async function taptapSendPublicPrice(input: PriceCheckInput, fetcher: typ
     notes: [
       fee !== null && fee > 0
         ? `Rate and fee as Taptap Send publishes them for sending from ${sender.isoCountryCode}. Net payout reflects the ${fee} ${input.sourceCurrency} fee deducted from a ${input.amount} ${input.sourceCurrency} budget (Taptap Send adds the fee on top at checkout).`
-        : `Rate and fee as Taptap Send publishes them for sending from ${sender.isoCountryCode}.`,
+        : fee !== null
+          ? `Rate and fee as Taptap Send publishes them for sending from ${sender.isoCountryCode}.`
+          : `Rate as Taptap Send publishes it for sending from ${sender.isoCountryCode}. Confirm any transfer fee in the Taptap Send app.`,
     ],
   };
 }
