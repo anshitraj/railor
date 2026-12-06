@@ -44,6 +44,23 @@ describe("sign-in to the first authenticated API request", () => {
     expect(state.cookies.get("railor_session")?.options).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax" });
     expect((await verify(new Request(link.url))).headers.get("location")).toContain("error=expired");
 
+    if (building === "payments") {
+      await expect(
+        completeOnboarding({ building, entityCountry: "IN", targetCountries: ["AE"], settlementCurrencies: ["AED"], interests: ["bank_payouts"] }, AGENT_SETUP_PATH),
+      ).rejects.toThrow("Verify your company email and domain to unlock a Business workspace.");
+      const preSession = await auth.getSession();
+      await state.db
+        .update(db.organizations)
+        .set({
+          accountType: "business",
+          companyEmail: `${building}-flow@test.invalid`,
+          companyDomain: "test.invalid",
+          companyDomainVerifiedAt: new Date(),
+          businessStatus: "approved",
+        })
+        .where(eq(db.organizations.id, preSession!.organization!.id));
+    }
+
     expect(await completeOnboarding({ building, entityCountry: "IN", targetCountries: ["AE"], settlementCurrencies: ["AED"], interests: ["bank_payouts"] }, AGENT_SETUP_PATH)).toMatchObject({ destination: AGENT_SETUP_PATH, creditCents: 1000 });
     const session = await auth.getSession();
     expect(session?.organization?.onboardingCompletedAt).toBeInstanceOf(Date);
