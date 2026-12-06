@@ -118,6 +118,17 @@ describe("recording activity", () => {
     expect(data.stuckPayments.map((payment) => payment.status)).toEqual(["awaiting_funds"]);
     expect(data.daily.reduce((sum, day) => sum + day.checks, 0)).toBe(3);
     expect(data.timeline[0]?.title).toMatch(/Compared 1,000 USD → INR|Went to Wise/);
+    expect(data.timeline[0]?.providerSlug).toBe("wise");
+    expect(data.timeline[0]?.providerName).toBe("Wise");
     expect(data.timeline.some((item) => item.title.includes("GBP"))).toBe(false);
+  });
+
+  it("maps provider display names to logo slugs for Activity timeline rows", () => {
+    expect(dashboard.providerSlugFromName("Wise")).toBe("wise");
+    expect(dashboard.providerSlugFromName("Skydo")).toBe("skydo");
+    expect(dashboard.providerSlugFromName("DashX")).toBe("dashx");
+    expect(dashboard.providerSlugFromName("Ria Money Transfer")).toBe("ria");
+    expect(dashboard.providerSlugFromName("HDFC Bank")).toBe("hdfc-bank");
+    expect(dashboard.providerSlugFromName(null)).toBeNull();
   });
 });

@@ -5,6 +5,9 @@ import {
   DASHBOARD_DAYS, changePct, dailySeries, extraFound, topShares,
   type DayPoint, type PriceCheckData, type ProviderOpenData, type Share,
 } from "./dashboard-metrics";
+import logoManifest from "./provider-logo-manifest.json";
+import { providerSite } from "./provider-sites";
+import { providerWordmark } from "./provider-wordmarks";
 
 const DAY = 86_400_000;
 
@@ -15,7 +18,41 @@ export interface RecentPayment {
   recipientAmount: number | null; provider: string | null; createdAt: Date;
 }
 
-export interface TimelineItem { id: string; kind: "check" | "visit" | "payment" | "action"; title: string; detail: string | null; at: Date; href: string }
+export interface TimelineItem {
+  id: string;
+  kind: "check" | "visit" | "payment" | "action";
+  title: string;
+  detail: string | null;
+  at: Date;
+  href: string;
+  providerSlug: string | null;
+  providerName: string | null;
+}
+
+const NAME_TO_SLUG_ALIASES: Record<string, string> = {
+  "ria money transfer": "ria",
+  "xe money transfer": "xe",
+  "sbi": "state-bank-of-india",
+  "settle by ledgerpe": "ledgerpe",
+  "world remit": "worldremit",
+  "taptap send": "taptap-send",
+  "hdfc": "hdfc-bank",
+  "icici": "icici-bank",
+  "idfc first": "idfc-first-bank",
+  "canara": "canara-bank",
+};
+
+/** Maps a recorded provider display name (e.g. "Wise", "DashX", "Ria Money Transfer") to its logo slug. */
+export function providerSlugFromName(name: string | null | undefined): string | null {
+  const raw = name?.trim();
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (Object.hasOwn(NAME_TO_SLUG_ALIASES, lower)) return NAME_TO_SLUG_ALIASES[lower]!;
+  const slug = lower.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (!slug) return null;
+  if (Object.hasOwn(logoManifest, slug) || providerSite(slug)) return slug;
+  return slug;
+}
 
 export interface DashboardData {
   days: number;
@@ -95,21 +132,36 @@ export async function loadDashboard(organizationId: string, now = new Date()): P
   const timeline: TimelineItem[] = [
     ...checks.slice(0, 8).map((event) => {
       const data = event.data as unknown as PriceCheckData;
+      const optLabel = `${data.options} ${data.options === 1 ? "option" : "options"}`;
       return {
         id: event.id, kind: "check" as const, at: event.createdAt, href: `/app/prices?from=${data.from}&to=${data.to}&amount=${data.amount}`,
         title: `Compared ${money(data.amount, data.from)} → ${data.to}`,
-        detail: data.best !== null && data.bestProvider ? `Best: ${data.bestProvider}, ${money(data.best, data.to)} · ${data.options} options` : `${data.options} options priced`,
+        detail: data.best !== null && data.bestProvider ? `Best: ${data.bestProvider}, ${money(data.best, data.to)} · ${optLabel}` : `${optLabel} priced`,
+        providerSlug: providerSlugFromName(data.bestProvider),
+        providerName: data.bestProvider ?? null,
       };
     }),
     ...visits.slice(0, 8).map((event) => {
       const data = event.data as unknown as ProviderOpenData;
-      return { id: event.id, kind: "visit" as const, at: event.createdAt, href: "/app/prices", title: `Went to ${data.name}`, detail: data.from && data.to ? `${data.from} → ${data.to}` : null };
+      return {
+        id: event.id, kind: "visit" as const, at: event.createdAt, href: "/app/prices",
+        title: `Went to ${data.name}`,
+        detail: data.from && data.to ? `${data.from} → ${data.to}` : null,
+        providerSlug: data.provider || providerSlugFromName(data.name),
+        providerName: data.name ?? null,
+      };
     }),
     ...recentPayments.slice(0, 8).map((row) => ({
       id: row.id, kind: "payment" as const, at: row.createdAt, href: `/app/payments/${row.id}`,
       title: `Payment of ${money(row.amount, row.from)} → ${row.to}`, detail: `${row.status.replace(/_/g, " ")}${row.mode === "test" ? " · test" : ""}`,
+      providerSlug: row.provider,
+      providerName: row.provider ? (providerWordmark(row.provider)?.name ?? row.provider) : null,
     })),
-    ...actions.map((row) => ({ id: row.id, kind: "action" as const, at: row.createdAt, href: ACTION_TITLE[row.action]!.href, title: ACTION_TITLE[row.action]!.title, detail: null })),
+    ...actions.map((row) => ({
+      id: row.id, kind: "action" as const, at: row.createdAt, href: ACTION_TITLE[row.action]!.href,
+      title: ACTION_TITLE[row.action]!.title, detail: null,
+      providerSlug: null, providerName: null,
+    })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 6);
 
   return {

@@ -6,6 +6,7 @@ import { loadRateHistory } from "../../../lib/rate-history";
 import { providerWordmark } from "../../../lib/provider-wordmarks";
 import { isCompanyPath } from "../../../lib/workspace-profile";
 import { CountUp } from "../../marketing/home/count-up";
+import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 import { ActivityChart } from "./activity-chart";
 import { RateSparkline } from "./rate-sparkline";
@@ -181,7 +182,13 @@ export function Timeline({ items, index = 0 }: { items: TimelineItem[]; index?: 
         <div className={styles.list}>
           {items.map((item) => (
             <Link key={`${item.kind}-${item.id}`} href={item.href} className={styles.row}>
-              <span className={styles.dot} data-tone={TIMELINE_TONE[item.kind] || undefined} aria-hidden />
+              {item.providerSlug && item.providerName ? (
+                <ProviderLogo slug={item.providerSlug} name={item.providerName} size={30} />
+              ) : (
+                <span className={styles.activityMark} data-tone={TIMELINE_TONE[item.kind] || undefined} aria-hidden>
+                  <RailorMark size={16} />
+                </span>
+              )}
               <span><span className={styles.rowTitle}>{item.title}</span>{item.detail ? <span className={styles.rowDetail}>{item.detail}</span> : null}</span>
               <span className={styles.rowEnd}><Freshness date={item.at} prefix="" /></span>
             </Link>
