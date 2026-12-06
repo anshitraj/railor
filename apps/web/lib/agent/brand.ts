@@ -24,8 +24,8 @@ export function isUltronMode(mode?: AgentMode | null): boolean {
  * competitors. Sunday never feeds Metabolic's rankings: it only reads.
  */
 export type AgentProduct = "metabolic" | "sunday";
-/** The whole-app backdrop a chat asks for: Ultron is red, Sunday is purple. */
-export type AgentTheme = "ultron" | "sunday";
+/** The whole-app backdrop a chat asks for: Metabolic is blue, Ultron is red, Sunday is purple. */
+export type AgentTheme = "metabolic" | "ultron" | "sunday";
 
 export interface AgentProductSpec {
   id: AgentProduct;
@@ -101,8 +101,8 @@ export function agentProduct(product?: string | null): AgentProductSpec {
   return product === "sunday" ? AGENT_PRODUCTS.sunday : AGENT_PRODUCTS.metabolic;
 }
 
-/** The backdrop a chat paints behind the whole app, or null for the plain one. */
-export function agentThemeFor(product: AgentProduct, mode?: AgentMode | null): AgentTheme | null {
+/** The backdrop a chat paints behind the whole app: blue for Metabolic, red once Ultron is switched on, violet for Sunday. */
+export function agentThemeFor(product: AgentProduct, mode?: AgentMode | null): AgentTheme {
   if (product === "sunday") return "sunday";
-  return isUltronMode(mode) ? "ultron" : null;
+  return isUltronMode(mode) ? "ultron" : "metabolic";
 }

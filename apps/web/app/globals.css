@@ -834,6 +834,7 @@ main[data-curtain] + footer { position: relative; z-index: 0; margin-top: -56px;
    (AgentRiver, fixed behind everything) showing through. The chrome turns to
    glass so the river reads without hurting legibility.
    -------------------------------------------------------------------------- */
+html[data-agent-theme="metabolic"] body { background: #061a47; }
 html[data-agent-theme="ultron"] body { background: #3a0009; }
 html[data-agent-theme="sunday"] body { background: #1c0a3d; }
 html[data-agent-theme] .workspace-frame { background: transparent; }
@@ -841,6 +842,15 @@ html[data-agent-theme] .workspace-topbar {
   background: rgb(255 255 255 / .74);
   border-bottom-color: rgb(255 255 255 / .35);
   box-shadow: 0 10px 30px -18px rgb(0 0 0 / .45);
+}
+html[data-agent-theme="metabolic"] .workspace-sidebar {
+  --nav-base: #06142f;
+  --nav-border: #60a5fa24;
+  --nav-muted: #b6cdf5;
+  --nav-accent: #7dd3fc;
+  background: radial-gradient(ellipse at 12% 0, #0b3d91 0, transparent 42%), var(--nav-base);
+  border-color: #020a1a;
+  box-shadow: 0 18px 44px -18px #38bdf866;
 }
 html[data-agent-theme="ultron"] .workspace-sidebar {
   --nav-base: #1d0307;
@@ -865,6 +875,7 @@ html[data-agent-theme] .workspace-topbar,
 html[data-agent-theme] .workspace-frame {
   transition: background-color .45s ease, border-color .45s ease, box-shadow .45s ease;
 }
+html[data-agent-theme="metabolic"] .workspace-sidebar [class*="activePlate"] { border-color: #60a5fa40; background: linear-gradient(100deg, #1d4ed8, #0a2a6b); }
 html[data-agent-theme="ultron"] .workspace-sidebar [class*="activePlate"] { border-color: #ff4d5e40; background: linear-gradient(100deg, #7a0d1b, #3d050c); }
 html[data-agent-theme="sunday"] .workspace-sidebar [class*="activePlate"] { border-color: #c084fc40; background: linear-gradient(100deg, #5b21b6, #2e1065); }
 html[data-agent-theme] .workspace-sidebar [class*="stageBadge"] > span { border-color: color-mix(in srgb, var(--nav-accent) 30%, transparent); background: color-mix(in srgb, var(--nav-accent) 10%, transparent); }

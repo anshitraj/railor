@@ -6,8 +6,8 @@ import { AgentLogo, SundayLogo } from "./agent-identity";
 
 describe("Metabolic and Sunday share one chat", () => {
   it("paints Ultron red and Sunday purple, and nothing for plain Metabolic", () => {
-    expect(agentThemeFor("metabolic", "standard")).toBeNull();
-    expect(agentThemeFor("metabolic", "deep")).toBeNull();
+    expect(agentThemeFor("metabolic", "standard")).toBe("metabolic");
+    expect(agentThemeFor("metabolic", "deep")).toBe("metabolic");
     expect(agentThemeFor("metabolic", "ultron_plus")).toBe("ultron");
     expect(agentThemeFor("metabolic", "ultron_pro")).toBe("ultron");
     expect(agentThemeFor("sunday", "standard")).toBe("sunday");

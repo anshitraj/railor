@@ -68,6 +68,13 @@
   inset: 0;
 }
 
+.river[data-theme="metabolic"] .riverBase {
+  background:
+    radial-gradient(120% 90% at 12% 8%, #0b3d91 0%, transparent 58%),
+    radial-gradient(90% 80% at 92% 96%, rgba(56, 189, 248, 0.4) 0%, transparent 62%),
+    linear-gradient(165deg, #04122e 0%, #0a2a6b 42%, #1d4ed8 100%);
+}
+
 .river[data-theme="ultron"] .riverBase {
   background:
     radial-gradient(120% 90% at 12% 8%, #8f0016 0%, transparent 58%),
@@ -89,6 +96,10 @@
   opacity: 0.55;
   animation: riverGlow 26s ease-in-out infinite alternate;
   will-change: transform;
+}
+
+.river[data-theme="metabolic"] .riverGlow {
+  background: radial-gradient(40% 30% at 30% 40%, rgba(125, 211, 252, 0.35), transparent 70%);
 }
 
 .river[data-theme="ultron"] .riverGlow {

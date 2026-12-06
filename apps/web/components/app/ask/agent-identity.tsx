@@ -118,6 +118,7 @@ const RIVERS: RiverSpec[] = [
 ];
 
 const PALETTES: Record<AgentTheme, string[]> = {
+  metabolic: ["#38bdf8", "#60a5fa", "#2563eb", "#dbeafe"],
   ultron: ["#ff1f3a", "#ff5a6a", "#d0001f", "#ffc2c9"],
   sunday: ["#a855f7", "#c084fc", "#7c3aed", "#ede9fe"],
 };

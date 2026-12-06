@@ -10,9 +10,11 @@ import {
   formatReceivesDisplay,
   resolveOptionSpeed,
   splitReadableParagraphs,
+  stageStatusCopy,
   type Turn,
 } from "./ask-agent";
 import { MetabolicLogo, MetabolicOrbPlayer, MetabolicParallelWavePlayer, ModelTierMark } from "./metabolic-visuals";
+import { SiriOrb } from "./siri-orb";
 import {
   SourceLogoStack,
   collectSourceVisuals,
@@ -175,6 +177,23 @@ describe("Metabolic agent UI", () => {
 
     const wave = renderToStaticMarkup(<MetabolicParallelWavePlayer ultron activeCount={3} />);
     expect(wave).toContain('data-metabolic-wave="fallback"');
+  });
+
+  it("renders the Siri-style thinking orb in blue and Ultron red, one status line per stage", () => {
+    const blue = renderToStaticMarkup(<SiriOrb size={56} phase="parallel" />);
+    const red = renderToStaticMarkup(<SiriOrb size={56} ultron phase="writing" />);
+    expect(blue).toContain("data-siri-orb");
+    expect(blue).toContain('data-ultron="false"');
+    expect(blue).toContain('data-phase="parallel"');
+    expect(blue).toContain("--orb:56px");
+    expect(red).toContain('data-ultron="true"');
+    expect(red).toContain('data-phase="writing"');
+
+    expect(stageStatusCopy("plan", 0, false)).toBe("Planning your corridor…");
+    expect(stageStatusCopy("research", 3, false)).toBe("Researching with 3 agents…");
+    expect(stageStatusCopy("research", 1, false)).toBe("Researching live sources…");
+    expect(stageStatusCopy("verify", 3, false)).toBe("Verifying every figure…");
+    expect(stageStatusCopy("write", 3, true)).toBe("Ultron · Writing your answer…");
   });
 });
 
