@@ -8,7 +8,7 @@ import { waysToSend } from "../../lib/ways-to-send";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, ChevronDown, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
 import { Flag } from "@railor/ui";
 import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
@@ -18,17 +18,21 @@ import { ComplianceBadge, ComplianceNotice } from "./compliance-badge";
 import { BpsBadge } from "./bps-badge";
 import { useChipTooltip } from "./use-chip-tooltip";
 import { CostBreakdown } from "../price/cost-breakdown";
+import { PricingMethodologyCard, type MethodologySourceItem } from "../price/pricing-methodology-card";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
 import { DeliveryAndPaperwork, FeesAndLimits, hasDeliveryContent, hasKycContent, KycGuide } from "./provider-detail-panels";
-import { providerFacts } from "../../lib/provider-facts";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { buildOverviewJourney } from "../../lib/overview-journey";
+import type { Plan } from "../../lib/plans";
+import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
 import { RailorLoadingScreen } from "../railor-loading-screen";
 import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
 import { approxDelivery, cashNeededInfo, isCashFirstProvider, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
-import { feeGaugePosition, feeLevel, feeMoney, feePercent, isUnquotedFxSpread, type FeeLevel } from "../../lib/fee-level";
+import { feeLevel, feeMoney, feePercent, isUnquotedFxSpread } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 
@@ -64,6 +68,8 @@ type Props = {
   estimates?: PriceRow[];
   /** Whether "get paid from abroad" accounts apply: the person is receiving, or isn't a personal sender. */
   receiving?: boolean;
+  /** Signed-in workspace plan; paid plans unlock the revamped Pricing methodology & sources audit card. */
+  plan?: Plan;
   /** Provider offers for this corridor: shown beside prices, never folded into them. */
   promotions?: PricePromotions;
 };
@@ -401,7 +407,7 @@ export function PriceProviderBrowser(props: Props) {
       </div>
       <motion.div id="price-panel-3" role="tabpanel" aria-labelledby="price-tab-3" hidden={tab !== "Historical data"} initial={false} animate={{ opacity: tab === "Historical data" ? 1 : 0 }} transition={{ duration: reduce ? 0 : .18 }} className={styles.contextPanel}>{tab === "Historical data" ? props.history : null}</motion.div>
     </section>
-    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} best={best} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} />}
+    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} best={best} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.receiving} plan={props.plan} />}
   </>;
 }
 
@@ -612,23 +618,6 @@ function signedPercent(bps: number) {
   return `${sign}${(Math.abs(bps) / 100).toFixed(2)}%`;
 }
 
-/** A compass-style bar: green for a low fee, yellow for a moderate one, red for a high one, with a pin where this fee lands. */
-function FeeGauge({ fee, money }: { fee: FeeLevel; money: string }) {
-  return (
-    <div className={styles.feeGauge} data-fee={fee.level} role="img" aria-label={`${fee.label}: ${money}, ${fee.bps} basis points of the amount sent`}>
-      <div className={styles.feeGaugeHead}><strong>{fee.label}</strong><span>{money} · {fee.bps} bps ({feePercent(fee.share)})</span></div>
-      <div className={styles.feeGaugeTrack}><span className={styles.feeGaugePin} style={{ left: `${feeGaugePosition(fee.bps)}%` }} /></div>
-      <div className={styles.feeGaugeScale} aria-hidden="true"><span>Low</span><span>Moderate</span><span>High</span></div>
-    </div>
-  );
-}
-
-function QuoteFacts({ items }: { items: Array<[string, ReactNode]> }) {
-  return <dl className={styles.factList}>{items.map(([label, value]) => (
-    <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
-  ))}</dl>;
-}
-
 function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer }: {
   slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; basis?: PriceRow["basis"]; offer?: boolean;
 }) {
@@ -646,7 +635,7 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer }: 
   );
 }
 
-function SelectedProvider({ row, offer, best, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark }: { row: PriceRow | null; offer?: Offer; best: PriceRow | null; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode }) {
+function SelectedProvider({ row, offer, best, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free" }: { row: PriceRow | null; offer?: Offer; best: PriceRow | null; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan }) {
   const [tab, setTab] = useState<DetailTab>("Overview");
   const liveAlerts = useProviderAlerts();
   const reduce = useReducedMotion();
@@ -691,41 +680,52 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, loadi
   const activeTab: DetailTab = visibleTabs.includes(tab) ? tab : "Overview";
   const cost = benchmarkCost(row, amount, reference?.rate, to);
   const difference = benchmarkPayoutDifference(row.recipientAmount, amount, reference?.rate, to);
-  const sendFee = feeLevel(row.feeAmount, row.feeCurrency, from, amount);
   const isPartialRef = row.basis === "published" && Boolean(row.partial);
-  const unquotedFx = isUnquotedFxSpread(row);
-  const percent = difference.kind === "cost" ? `${(Math.abs(difference.bps) / 100).toFixed(2)}%` : null;
   const receiveLabel = row.partial || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
   const sourceLabel = pricingSourceLabel(row);
   const sourceTime = priceSourceTime(row.observedAt, row.basis);
   const providerName = row.providerName.split(" · ")[0]!;
-  const requirements = <ProviderRequirements assessment={assessment} feeTax={feeTax} receipt={receipt} delivery={delivery} provider={providerName} facts={facts} />;
-  // Every source for this provider is listed once, here: the tabs carry no links of their own.
+  const isPremium = plan !== "free";
+  const rawLimitLines = (
+    facts?.limits?.lines?.length
+      ? facts.limits.lines
+      : assessment?.limits
+        ? [assessment.limits]
+        : []
+  )
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !isPlaceholder(line));
+  const limitsSummary = rawLimitLines.length ? extractTransferLimits(rawLimitLines, { from, to, amount }) : null;
+  const overviewJourney = buildOverviewJourney({
+    row,
+    from,
+    to,
+    fundingMethod: fundingMethod(row),
+    receiving,
+  });
+  // Every source for this provider is listed once in the premium methodology card.
   const kyc = assessment?.kyc;
   const providerSources = Array.from(new Map([
     ...(assessment?.sources ?? []),
     ...(kyc ? [{ label: `${providerName} · KYC documents`, url: kyc.documentsUrl }, ...(kyc.approvalTime ? [{ label: `${providerName} · KYC approval time`, url: kyc.approvalTime.url }] : [])] : []),
     ...(facts ? [...(facts.fees?.sources ?? []), ...(facts.limits?.sources ?? []), ...(facts.tax?.sources ?? []), ...(facts.delivery?.sources ?? []), ...(facts.paperwork?.sources ?? [])] : []),
   ].map(source => [source.url, source])).values());
-  const sourceDetails = (
-    <div className={styles.quoteSources}>
-      <QuoteFacts items={[
-        ["Data status", sourceLabel],
-        ["Source time", sourceTime],
-        ["Panel checked", checked],
-        ...(row.expiresAt ? [["Quote valid until", row.expiresAt] satisfies [string, string]] : []),
-        ["Mid-market source", reference ? <>{reference.source} · {priceSourceTime(reference.observedAt, "reference")}</> : "No benchmark rate available"],
-      ]} />
-      {row.source.url ? <a className={styles.sourceLink} href={row.source.url} target="_blank" rel="noreferrer noopener">{row.source.label}<ArrowUpRight size={12} aria-hidden /></a> : <p className={styles.detailIntro}>{row.source.label}</p>}
-      {row.rateSource && <a className={styles.sourceLink} href={row.rateSource.url} target="_blank" rel="noreferrer noopener">{row.rateSource.label} · {priceSourceTime(row.rateSource.observedAt, "reference")}<ArrowUpRight size={12} aria-hidden /></a>}
-      {payment && ([
-        ["Delivery timing", payment.delivery], ["Remittance proof", payment.receipt],
-        ["Tax on provider fees", payment.feeTax], ["Export GST and LUT", payment.exportTax],
-      ] as const).map(([label, fact]) => fact && <a className={styles.sourceLink} key={label} href={fact.url} target="_blank" rel="noreferrer noopener">{label}<ArrowUpRight size={12} aria-hidden /></a>)}
-      {providerSources.map(source => <a key={source.url} className={styles.sourceLink} href={source.url} target="_blank" rel="noreferrer noopener">{source.label}<ArrowUpRight size={12} aria-hidden /></a>)}
-      {webEvidence}
-    </div>
-  );
+  const methodologySources: MethodologySourceItem[] = [
+    ...(row.source.url ? [{ label: row.source.label, url: row.source.url }] : []),
+    ...(row.rateSource ? [{ label: row.rateSource.label, url: row.rateSource.url, sublabel: priceSourceTime(row.rateSource.observedAt, "reference") }] : []),
+    ...(payment
+      ? ([
+          ["Delivery timing", payment.delivery],
+          ["Remittance proof", payment.receipt],
+          ["Tax on provider fees", payment.feeTax],
+          ["Export GST and LUT", payment.exportTax],
+        ] as const).flatMap(([label, fact]) => (fact ? [{ label, url: fact.url }] : []))
+      : []),
+    ...providerSources.map((source) => ({ label: source.label, url: source.url })),
+  ];
+  const midMarketSourceText = reference
+    ? `${reference.source} · ${priceSourceTime(reference.observedAt, "reference")}`
+    : "No benchmark rate available";
 
   return (
     <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider">
@@ -808,86 +808,42 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, loadi
       >
         {activeTab === "Overview" && (
           <>
-            {difference.kind === "cost" && row.recipientAmount !== null && reference ? (
-              <>
-                <CostBreakdown amount={amount} from={from} to={to} recipient={row.recipientAmount} rate={row.rate} midRate={reference.rate}
-                  fee={unquotedFx ? 0 : row.feeAmount !== null && (row.feeCurrency ?? from).toUpperCase() === from.toUpperCase() ? row.feeAmount : null}
-                  feeKnown={!unquotedFx && row.feeAmount !== null && (row.feeCurrency ?? from).toUpperCase() === from.toUpperCase()}
-                  complete={cost.kind === "cost"} receiveLabel={receiveLabel} />
-              {offer ? <div className={styles.offerBox}>
+            <CostBreakdown
+              amount={amount}
+              from={from}
+              to={to}
+              recipient={row.recipientAmount}
+              rate={row.rate}
+              midRate={reference?.rate ?? null}
+              complete={cost.kind === "cost"}
+              receiveLabel={receiveLabel}
+              providerSlug={row.providerSlug}
+              providerName={providerName}
+              providerLogo={row.logoUrl}
+              limitsSummary={limitsSummary}
+              journey={overviewJourney}
+            />
+            {offer ? (
+              <div className={styles.offerBox}>
                 <span><Gift size={14} aria-hidden />Offer{offer.newCustomersOnly ? " · new customers" : ""}{offerEnds(offer) ? ` · ${offerEnds(offer)}` : ""}</span>
                 <strong>{offer.headline}</strong>
                 <p>{offer.terms} The price above doesn’t include it.</p>
                 <a href={offer.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms on the provider’s site<ArrowUpRight size={12} aria-hidden /></a>
-              </div> : null}
-              </>
-            ) : (
-            <div className={styles.overviewGrid}>
-              <section>
-                <h3><span data-tone="accent"><Wallet size={16} aria-hidden /></span>Fee calculation</h3>
-                <QuoteFacts items={[
-                  ["You send", <><RollingNumber value={amount} /> {from}</>],
-                  ["Known provider fee", unquotedFx ? <><RollingNumber value={0} /> {row.feeCurrency ?? from} upfront · custom FX spread</> : row.feeAmount !== null ? <><RollingNumber value={row.feeAmount} /> {row.feeCurrency ?? ""}</> : (row.feeBreakdown ?? "Confirm at checkout")],
-                  ...(unquotedFx
-                    ? [["FX spread", "Quoted by provider (not published)"] as [string, ReactNode]]
-                    : sendFee ? [["Fee as share of amount", <span key="share" className={styles.feeShare} data-fee={sendFee.level}>{`${sendFee.bps} bps (${feePercent(sendFee.share)})`}</span>] as [string, ReactNode]] : []),
-                  ["Exchange rate used", row.rate === null ? "Not supplied" : <>1 {from} = <RollingRate value={row.rate} /> {to}</>],
-                  [receiveLabel, row.recipientAmount === null ? "Unavailable" : <><RollingNumber value={row.recipientAmount} /> {to}</>],
-                ]} />
-                {sendFee && row.feeAmount !== null && !unquotedFx && <FeeGauge fee={sendFee} money={feeMoney(row.feeAmount, from)} />}
-              </section>
-              <section>
-                <h3><span><Banknote size={16} aria-hidden /></span>Benchmark vs. mid-market</h3>
-                <QuoteFacts items={[
-                  ["Mid-market amount", difference.kind === "cost" ? <><RollingNumber value={difference.baselineMinor / 100} /> {to}</> : "Unavailable"],
-                  [receiveLabel, row.recipientAmount === null ? "Unavailable" : <><RollingNumber value={row.recipientAmount} /> {to}</>],
-                  [difference.kind === "cost" && difference.costMinor < 0 ? "Above mid-market" : "Difference", difference.kind === "cost" ? <><RollingNumber value={Math.abs(difference.costMinor) / 100} /> {to} (<RollingNumber value={Math.abs(difference.bps)} format={{ maximumFractionDigits: 0 }} suffix=" bps" />)</> : "Unavailable"],
-                ]} />
-                {difference.kind === "cost" && <div className={styles.benchmarkScale} data-better={difference.costMinor < 0 || undefined} title="Bar shows the size of the difference on a 0% to 10% scale">
-                  <span aria-hidden><i style={{ width: `${Math.min(100, Math.abs(difference.bps) / 10)}%` }} /></span><strong>{difference.kind === "cost" ? <RollingNumber value={Math.abs(difference.bps) / 10_000} format={{ style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }} /> : percent}</strong>
-                </div>}
-                {cost.kind === "gap" && <p className={styles.gapNote}><Info size={14} aria-hidden />{cost.reason}</p>}
-                {offer ? <div className={styles.offerBox}>
-                  <span><Gift size={14} aria-hidden />Offer{offer.newCustomersOnly ? " · new customers" : ""}{offerEnds(offer) ? ` · ${offerEnds(offer)}` : ""}</span>
-                  <strong>{offer.headline}</strong>
-                  <p>{offer.terms} The price above doesn’t include it.</p>
-                  <a href={offer.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms on the provider’s site<ArrowUpRight size={12} aria-hidden /></a>
-                </div> : null}
-              </section>
-            </div>
-            )}
-            <div className={styles.overviewDisclosures}>
-              <div className={styles.overviewDisclosure}>
-                <details>
-                  <summary>
-                    <span className={styles.disclosureIcon}><Layers3 size={17} aria-hidden /></span>
-                    <strong>Pricing methodology &amp; source<small>{sourceTime}</small></strong>
-                    <ChevronDown size={16} aria-hidden />
-                  </summary>
-                  <div className={styles.overviewBody}>
-                    {sourceDetails}
-                    <p className={styles.detailIntro}>Railor compares the quoted payout with the amount at the mid-market rate. One basis point (bps) equals 0.01 percentage points.</p>
-                  </div>
-                </details>
-                {row.source.url && <a className={styles.overviewSource} href={row.source.url} target="_blank" rel="noreferrer noopener">View source <ArrowUpRight size={13} aria-hidden /></a>}
               </div>
-              <div className={styles.overviewDisclosure}>
-                <details>
-                  <summary>
-                    <span className={styles.disclosureIcon}><ShieldCheck size={17} aria-hidden /></span>
-                    <strong>Transfer requirements</strong>
-                    <ChevronDown size={16} aria-hidden />
-                  </summary>
-                  <div className={styles.overviewBody}>
-                    <QuoteFacts items={[
-                      ["Payment method", fundingMethod(row) ?? "Confirm with provider"],
-                      ["Who pays the fee", row.side === "payer" ? "Sender" : row.side === "recipient" ? "Deducted before payout" : "Confirm with provider"],
-                    ]} />
-                    {requirements}
-                  </div>
-                </details>
-              </div>
-            </div>
+            ) : null}
+            {isPremium ? (
+              <PricingMethodologyCard
+                sourceLabel={sourceLabel}
+                sourceTime={sourceTime}
+                checked={checked}
+                expiresAt={row.expiresAt}
+                midMarketSource={midMarketSourceText}
+                primarySourceUrl={row.source.url}
+                primarySourceNote={row.source.label}
+                sources={methodologySources}
+                webEvidence={webEvidence}
+              />
+            ) : null}
           </>
         )}
         {activeTab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
