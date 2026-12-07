@@ -37,7 +37,8 @@ function agent(byHost: Record<string, unknown>) {
   return { fetcher, calls };
 }
 
-describe("reading provider calculators for a price check", () => {
+// Each calculator read waits out the agent's real 3 s poll, so a slow CI runner needs more than vitest's 5 s default.
+describe("reading provider calculators for a price check", { timeout: 20_000 }, () => {
   // Alternate spellings and fallback scraper keys are cleared so developer .env values never leak into these tests.
   beforeEach(async () => {
     await ensureMigrated();
