@@ -15,6 +15,8 @@ import {
   COMPARISON_WIDTH,
   MOBILE_VIDEO_HEIGHT,
   MOBILE_VIDEO_WIDTH,
+  QUOTE_REVEAL_FRAME,
+  ULTRON_START_FRAME,
   MetabolicComparisonVideo,
   SinglePhoneComparisonVideo,
   type ComparisonPhone,
@@ -131,6 +133,8 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
   };
 
   const activeChapter = activeChapterForFrame(currentFrame);
+  const quoteRevealed = currentFrame >= QUOTE_REVEAL_FRAME;
+  const ultronActive = currentFrame >= ULTRON_START_FRAME;
 
   return (
     <section className={`${home.section} ${styles.section}`} aria-labelledby="metabolic-vs-ai-title">
@@ -160,25 +164,93 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
         </div>
 
         {/* Interactive Remotion Stage */}
-        <div ref={stageRef} className={styles.stageCard}>
+        <div ref={stageRef} className={styles.stageCard} data-ultron={ultronActive || undefined}>
+          {/* Before / After · Cost Saved Strip */}
+          <div className={styles.beforeAfterBar} aria-label="Before and after fee savings on $5,000 USD to INR">
+            <div className={styles.baSide} data-kind="before">
+              <div className={styles.baTop}>
+                <span className={styles.baTag} data-tone="before">Before</span>
+                <span className={styles.baLogos} aria-hidden>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
+                  <img src="/brand/technology/claude.svg" alt="" className={styles.baLogoTile} data-brand="claude" />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
+                  <img src="/brand/technology/chatgpt.svg" alt="" className={styles.baLogoTile} data-brand="chatgpt" />
+                </span>
+                <span className={styles.baBrand}>Claude / ChatGPT</span>
+              </div>
+              <div className={styles.baMetricRow}>
+                <span className={styles.baFee} data-struck={quoteRevealed || undefined}>~$220.00</span>
+                <span className={styles.baMeta}>~4.4% PayPal guess on $5,000 · unverified</span>
+              </div>
+            </div>
+
+            <div className={styles.baCenter} data-revealed={quoteRevealed || undefined}>
+              <span className={styles.baArrowRow} aria-hidden>
+                <span>Before</span>
+                <ArrowRight size={13} />
+                <span>After</span>
+              </span>
+              <span className={styles.baSavedAmount}>$202.50 saved</span>
+              <span className={styles.baSavedSub}>92% lower fee · per $5,000</span>
+            </div>
+
+            <div className={styles.baSide} data-kind="after" data-ultron={ultronActive || undefined}>
+              <div className={styles.baTop}>
+                <span className={styles.baTag} data-tone={ultronActive ? "ultron" : "after"}>
+                  {ultronActive ? (
+                    <>
+                      <span className={styles.ultronPulseDot} aria-hidden />
+                      Ultron
+                    </>
+                  ) : (
+                    "After"
+                  )}
+                </span>
+                <span className={styles.baRailorMark} data-ultron={ultronActive || undefined} aria-hidden>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local Railor brand mark */}
+                  <img src="/brand/railor-r.png" alt="" />
+                </span>
+                <span className={styles.baBrand}>Railor</span>
+              </div>
+              <div className={styles.baMetricRow}>
+                <span className={styles.baFee} data-tone="after">$17.50</span>
+                <span className={styles.baMeta}>DashX 0.35% · free e-FIRA · P0802 + LUT</span>
+              </div>
+            </div>
+          </div>
+
           {isMobile ? (
             <div className={styles.mobileTabs} role="tablist" aria-label="Switch comparison phone">
-              {([
-                { id: "chatbot", label: "Ask a chatbot" },
-                { id: "railor", label: "Ask Railor" },
-              ] as const).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={mobilePhone === tab.id}
-                  data-active={mobilePhone === tab.id || undefined}
-                  data-tone={tab.id}
-                  onClick={() => setMobilePhone(tab.id)}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobilePhone === "chatbot"}
+                data-active={mobilePhone === "chatbot" || undefined}
+                data-tone="chatbot"
+                onClick={() => setMobilePhone("chatbot")}
+              >
+                <span className={styles.tabIconStack} aria-hidden>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local brand mark */}
+                  <img src="/brand/technology/claude.svg" alt="" />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local brand mark */}
+                  <img src="/brand/technology/chatgpt.svg" alt="" />
+                </span>
+                Claude / ChatGPT
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobilePhone === "railor"}
+                data-active={mobilePhone === "railor" || undefined}
+                data-tone={ultronActive ? "ultron" : "railor"}
+                onClick={() => setMobilePhone("railor")}
+              >
+                <span className={styles.tabRailorBadge} data-ultron={ultronActive || undefined} aria-hidden>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local brand mark */}
+                  <img src="/brand/railor-r.png" alt="" />
+                </span>
+                {ultronActive ? "Railor · Ultron" : "Railor"}
+              </button>
             </div>
           ) : null}
 
@@ -231,8 +303,12 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
                   type="button"
                   className={styles.chapterBtn}
                   data-active={activeChapter === chapter.id || undefined}
+                  data-ultron={(chapter.id === "deeper" && ultronActive) || (chapter.id === "verdict" && activeChapter === "verdict") ? "true" : undefined}
                   onClick={() => jumpToFrame(chapter.frame)}
                 >
+                  {chapter.id === "deeper" ? (
+                    <span className={styles.chapterUltronDot} data-live={ultronActive || undefined} aria-hidden />
+                  ) : null}
                   {chapter.label}
                 </button>
               ))}

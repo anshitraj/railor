@@ -6,13 +6,17 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } fr
 /**
  * The homepage comparison: one question, two chats. Drawn like a messaging app
  * so it reads at a glance, and paced slowly enough to follow each message.
- * The chatbot side is an illustration of a general answer, not a transcript.
+ * The Claude / ChatGPT side is an illustration of a general answer, not a transcript.
+ * When "Dig deeper" triggers at frame 345, the Railor phone transitions into
+ * Ultron crimson overdrive mode.
  */
 export const COMPARISON_FPS = 30;
 export const COMPARISON_DURATION = 780; // 26s @ 30fps
 export const COMPARISON_WIDTH = 1180;
 export const COMPARISON_HEIGHT = 900;
 export const COMPARISON_STILL_FRAME = 735; // everything said, for reduced motion
+export const ULTRON_START_FRAME = 345; // right after "any holds? dig deeper"
+export const QUOTE_REVEAL_FRAME = 186; // when DashX $17.50 price card lands
 
 export const MOBILE_VIDEO_WIDTH = 440;
 export const MOBILE_VIDEO_HEIGHT = 900;
@@ -32,6 +36,7 @@ const INK = "#14130f";
 const MUTED = "#8e8a83";
 const GREY_BUBBLE = "#ededf0";
 const BLUE = "linear-gradient(180deg, #3fa9ff 0%, #0a84ff 100%)";
+const ULTRON_BUBBLE = "linear-gradient(180deg, #ff334b 0%, #c8102e 100%)";
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
 /** A gentle spring that starts at `at`. */
@@ -41,13 +46,111 @@ function useEnter(at: number): number {
   return spring({ frame: frame - at, fps, config: { damping: 200, stiffness: 90, mass: 0.9 }, durationInFrames: 24 });
 }
 
+/** 0 before Ultron engages, smoothly easing to 1 when Ultron overdrive takes over the Railor phone. */
+function useUltron(enabled: boolean): { level: number; scanPulse: number; sheenX: number } {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  if (!enabled || frame < ULTRON_START_FRAME) {
+    return { level: 0, scanPulse: 0, sheenX: -120 };
+  }
+  const level = spring({
+    frame: frame - ULTRON_START_FRAME,
+    fps,
+    config: { damping: 26, stiffness: 120, mass: 0.85 },
+    durationInFrames: 30,
+  });
+  const scanActive = interpolate(frame, [ULTRON_START_FRAME, 370, 500, 560], [0, 1, 1, 0.35], clamp);
+  const wave = 0.5 + 0.5 * Math.sin((frame - ULTRON_START_FRAME) / 7);
+  const sheenX = interpolate(frame, [ULTRON_START_FRAME + 2, ULTRON_START_FRAME + 38], [-120, 160], clamp);
+  return { level, scanPulse: scanActive * wave, sheenX };
+}
+
+/* ───────────────────────────── brand marks ───────────────────────────── */
+
+function ClaudeBadge({ size = 34, radius }: { size?: number; radius?: number }) {
+  return (
+    <span
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius ?? Math.round(size * 0.28),
+        background: "#fff5f0",
+        border: "1.5px solid #f0d7c9",
+        boxShadow: "0 4px 12px -6px rgba(217,119,87,.35)",
+        display: "grid",
+        placeItems: "center",
+        overflow: "hidden",
+        flexShrink: 0,
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- local official SVG inside Remotion canvas */}
+      <img src="/brand/technology/claude.svg" alt="Claude" style={{ width: "68%", height: "68%", objectFit: "contain" }} />
+    </span>
+  );
+}
+
+function ChatGptBadge({ size = 34, radius }: { size?: number; radius?: number }) {
+  return (
+    <span
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius ?? Math.round(size * 0.28),
+        background: "#ffffff",
+        border: "1.5px solid #e2dfd7",
+        boxShadow: "0 4px 12px -6px rgba(20,19,15,.22)",
+        display: "grid",
+        placeItems: "center",
+        overflow: "hidden",
+        flexShrink: 0,
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- local official SVG inside Remotion canvas */}
+      <img src="/brand/technology/chatgpt.svg" alt="ChatGPT" style={{ width: "68%", height: "68%", objectFit: "contain" }} />
+    </span>
+  );
+}
+
+function RailorBadge({ size = 34, radius, ultron = 0 }: { size?: number; radius?: number; ultron?: number }) {
+  const r = radius ?? Math.round(size * 0.28);
+  return (
+    <span
+      style={{
+        position: "relative",
+        width: size,
+        height: size,
+        borderRadius: r,
+        background: "#5a0f23",
+        boxShadow: ultron > 0.01
+          ? `0 0 ${Math.round(18 * ultron)}px rgba(255,31,58,${(0.55 * ultron).toFixed(2)}), 0 4px 12px -6px rgba(90,15,35,.4)`
+          : "0 4px 12px -6px rgba(90,15,35,.4)",
+        display: "grid",
+        placeItems: "center",
+        overflow: "hidden",
+        flexShrink: 0,
+      }}
+    >
+      <span
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "linear-gradient(135deg, #ff1f3a 0%, #c8102e 55%, #7f0c1b 100%)",
+          opacity: ultron,
+        }}
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element -- bundled brand artwork */}
+      <img src="/brand/railor-r.png" alt="Railor" style={{ position: "relative", height: Math.round(size * 0.68), objectFit: "contain" }} />
+    </span>
+  );
+}
+
 /* ───────────────────────────── chat pieces ───────────────────────────── */
 
 type Item =
   | { kind: "time"; at: number; text: string }
-  | { kind: "me"; at: number; lines: string[]; reaction?: { at: number; emoji: string } }
-  | { kind: "them"; at: number; lines: string[] }
-  | { kind: "typing"; at: number; until: number }
+  | { kind: "me"; at: number; lines: string[]; reaction?: { at: number; emoji: string }; ultronStyled?: boolean }
+  | { kind: "them"; at: number; lines: string[]; ultronStyled?: boolean }
+  | { kind: "typing"; at: number; until: number; ultronStyled?: boolean }
   | { kind: "card"; at: number; height: number; node: ReactNode };
 
 const LINE = 27;
@@ -58,27 +161,29 @@ const heightOf = (item: Item): number => {
   return item.lines.length * LINE + 22 + 10;
 };
 
-function Tail({ side }: { side: "left" | "right" }) {
+function Tail({ side, fill }: { side: "left" | "right"; fill: string }) {
   return (
     <svg width="18" height="20" viewBox="0 0 18 20" style={{ position: "absolute", bottom: 0, [side]: -6, transform: side === "left" ? "scaleX(-1)" : undefined }}>
-      <path d="M0 0C1 11 7 18 18 20C9 21 2 19 0 16Z" fill={side === "right" ? "#0a84ff" : GREY_BUBBLE} />
+      <path d="M0 0C1 11 7 18 18 20C9 21 2 19 0 16Z" fill={fill} />
     </svg>
   );
 }
 
-function TypingDots() {
+function TypingDots({ ultron = false }: { ultron?: boolean }) {
   const frame = useCurrentFrame();
+  const bg = ultron ? "#ffe4e8" : GREY_BUBBLE;
+  const dotColor = ultron ? "#dc2626" : "#8e8e93";
   return (
-    <div style={{ position: "relative", display: "inline-flex", gap: 6, padding: "16px 18px", borderRadius: 22, background: GREY_BUBBLE }}>
+    <div style={{ position: "relative", display: "inline-flex", gap: 6, padding: "16px 18px", borderRadius: 22, background: bg, border: ultron ? "1px solid rgba(220,38,38,.28)" : undefined }}>
       {[0, 1, 2].map((dot) => (
-        <span key={dot} style={{ width: 9, height: 9, borderRadius: 9, background: "#8e8e93", opacity: 0.35 + 0.65 * Math.max(0, Math.sin(frame / 5 - dot * 0.9)) }} />
+        <span key={dot} style={{ width: 9, height: 9, borderRadius: 9, background: dotColor, opacity: 0.35 + 0.65 * Math.max(0, Math.sin(frame / 5 - dot * 0.9)) }} />
       ))}
-      <Tail side="left" />
+      <Tail side="left" fill={bg} />
     </div>
   );
 }
 
-function ChatItem({ item }: { item: Item }) {
+function ChatItem({ item, ultronLevel = 0 }: { item: Item; ultronLevel?: number }) {
   const frame = useCurrentFrame();
   const enter = useEnter(item.at);
   const reaction = useEnter(item.kind === "me" && item.reaction ? item.reaction.at : 1e6);
@@ -100,18 +205,65 @@ function ChatItem({ item }: { item: Item }) {
   };
 
   if (item.kind === "time") {
-    return <div style={box}><span style={{ ...pop, paddingTop: 10, fontSize: 14, fontWeight: 600, color: MUTED }}>{item.text}</span></div>;
+    return (
+      <div style={box}>
+        <span style={{ ...pop, paddingTop: 10, fontSize: 14, fontWeight: 600, color: ultronLevel > 0.5 ? "#9f1239" : MUTED }}>
+          {item.text}
+        </span>
+      </div>
+    );
   }
-  if (item.kind === "typing") return <div style={box}><div style={pop}><TypingDots /></div></div>;
+  if (item.kind === "typing") return <div style={box}><div style={pop}><TypingDots ultron={Boolean(item.ultronStyled)} /></div></div>;
   if (item.kind === "card") return <div style={box}><div style={{ ...pop, height: item.height, width: 312 }}>{item.node}</div></div>;
+
+  const isUltronMine = mine && Boolean(item.ultronStyled);
+  const isUltronThem = !mine && Boolean(item.ultronStyled);
+  const bg = mine ? (isUltronMine ? ULTRON_BUBBLE : BLUE) : isUltronThem ? "#ffffff" : GREY_BUBBLE;
+  const tailFill = mine ? (isUltronMine ? "#c8102e" : "#0a84ff") : isUltronThem ? "#ffffff" : GREY_BUBBLE;
 
   return (
     <div style={box}>
-      <div style={{ ...pop, position: "relative", maxWidth: 304, padding: "11px 17px", borderRadius: 22, background: mine ? BLUE : GREY_BUBBLE, color: mine ? "#fff" : INK, fontSize: 18.5, lineHeight: `${LINE}px`, letterSpacing: "-0.008em" }}>
+      <div
+        style={{
+          ...pop,
+          position: "relative",
+          maxWidth: 304,
+          padding: "11px 17px",
+          borderRadius: 22,
+          background: bg,
+          border: isUltronThem ? "1.5px solid rgba(220,38,38,.30)" : undefined,
+          boxShadow: isUltronThem
+            ? "0 8px 20px -14px rgba(185,28,28,.38)"
+            : isUltronMine
+              ? "0 10px 22px -12px rgba(220,38,38,.55)"
+              : undefined,
+          color: mine ? "#fff" : INK,
+          fontSize: 18.5,
+          lineHeight: `${LINE}px`,
+          letterSpacing: "-0.008em",
+        }}
+      >
         {item.lines.map((line) => <div key={line} style={{ whiteSpace: "nowrap" }}>{line}</div>)}
-        <Tail side={mine ? "right" : "left"} />
+        <Tail side={mine ? "right" : "left"} fill={tailFill} />
         {item.kind === "me" && item.reaction ? (
-          <span style={{ position: "absolute", left: -20, top: -22, width: 40, height: 40, borderRadius: 40, background: "#e9e9ee", border: "3px solid #fff", display: "grid", placeItems: "center", fontSize: 19, transform: `scale(${reaction})` }}>{item.reaction.emoji}</span>
+          <span
+            style={{
+              position: "absolute",
+              left: -20,
+              top: -22,
+              width: 40,
+              height: 40,
+              borderRadius: 40,
+              background: isUltronMine ? "#fff1f2" : "#e9e9ee",
+              border: isUltronMine ? "3px solid #dc2626" : "3px solid #fff",
+              display: "grid",
+              placeItems: "center",
+              fontSize: 19,
+              transform: `scale(${reaction})`,
+            }}
+          >
+            {item.reaction.emoji}
+          </span>
         ) : null}
       </div>
     </div>
@@ -160,16 +312,53 @@ function ResearchCard({ start }: { start: number }) {
     { emoji: "🏛️", text: "Checking RBI payment rules" },
     { emoji: "🧊", text: "Looking for fund-hold reports" },
   ];
+  const progress = interpolate(frame, [start, start + 104], [8, 100], clamp);
+  const pulse = 0.55 + 0.45 * Math.sin((frame - start) / 4.5);
   return (
-    <div style={{ ...cardShell, padding: "12px 16px" }}>
-      <div style={{ fontFamily: HEADING, fontSize: 17, fontWeight: 700, letterSpacing: "-0.02em", color: INK, marginBottom: 6 }}>Ultron is digging in 🕵️</div>
+    <div
+      style={{
+        position: "relative",
+        height: "100%",
+        borderRadius: 22,
+        padding: "13px 16px 12px",
+        background: "linear-gradient(155deg, #2b040b 0%, #520715 58%, #2e040c 100%)",
+        border: "1.5px solid rgba(255, 62, 85, 0.72)",
+        boxShadow: "0 16px 32px -14px rgba(220, 38, 38, 0.65), inset 0 1px 0 rgba(255, 148, 162, 0.3)",
+        overflow: "hidden",
+      }}
+    >
+      {/* Top crimson laser progress bar */}
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, background: "rgba(255,255,255,.08)" }}>
+        <div style={{ height: "100%", width: `${progress}%`, background: "linear-gradient(90deg, #ff1f3a 0%, #ff758f 100%)", boxShadow: "0 0 10px #ff1f3a" }} />
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 7 }}>
+        <span style={{ fontFamily: HEADING, fontSize: 16.5, fontWeight: 700, letterSpacing: "-0.02em", color: "#ffffff", display: "inline-flex", alignItems: "center", gap: 7 }}>
+          <span style={{ width: 8, height: 8, borderRadius: 8, background: "#ff2e4c", boxShadow: `0 0 ${Math.round(8 + 6 * pulse)}px #ff2e4c`, opacity: pulse }} />
+          Ultron is digging in
+        </span>
+        <span style={{ fontSize: 10, fontWeight: 750, letterSpacing: "0.08em", color: "#fecdd3", background: "rgba(255,31,58,.24)", border: "1px solid rgba(255,107,129,.45)", borderRadius: 999, padding: "2px 8px" }}>
+          RED MODE
+        </span>
+      </div>
       {steps.map((step, index) => {
         const done = frame >= start + 36 + index * 28;
         return (
-          <div key={step.text} style={{ display: "flex", alignItems: "center", gap: 10, height: 30, fontSize: 15, color: done ? INK : MUTED, opacity: interpolate(frame, [start + index * 28, start + index * 28 + 14], [0.25, 1], clamp) }}>
-            <span style={{ fontSize: 16 }}>{step.emoji}</span>
+          <div
+            key={step.text}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              height: 30,
+              fontSize: 14.5,
+              fontWeight: done ? 600 : 450,
+              color: done ? "#ffffff" : "#fda4af",
+              opacity: interpolate(frame, [start + index * 28, start + index * 28 + 14], [0.28, 1], clamp),
+            }}
+          >
+            <span style={{ fontSize: 15 }}>{step.emoji}</span>
             <span style={{ flex: 1 }}>{step.text}</span>
-            <span>{done ? "✅" : "⏳"}</span>
+            <span style={{ fontSize: 14 }}>{done ? "✅" : "🔴"}</span>
           </div>
         );
       })}
@@ -202,24 +391,50 @@ const RAILOR: Item[] = [
   { kind: "them", at: 150, lines: ["checked today's fee pages 🔎"] },
   { kind: "card", at: 186, height: 200, node: <PriceCard /> },
   { kind: "me", at: 318, lines: ["any holds? dig deeper 👀"] },
-  { kind: "card", at: 360, height: 140, node: <ResearchCard start={366} /> },
-  { kind: "typing", at: 462, until: 492 },
-  { kind: "them", at: 492, lines: ["heads up ⚠️ above $6,100", "PayGlocal gets cheaper"] },
-  { kind: "them", at: 564, lines: ["send invoice + code P0802", "+ your LUT to avoid delays ✅"] },
-  { kind: "me", at: 636, lines: ["LET'S GOOO"], reaction: { at: 672, emoji: "🎉" } },
+  { kind: "card", at: 360, height: 144, node: <ResearchCard start={366} /> },
+  { kind: "typing", at: 462, until: 492, ultronStyled: true },
+  { kind: "them", at: 492, lines: ["heads up ⚠️ above $6,100", "PayGlocal gets cheaper"], ultronStyled: true },
+  { kind: "them", at: 564, lines: ["send invoice + code P0802", "+ your LUT to avoid delays ✅"], ultronStyled: true },
+  { kind: "me", at: 636, lines: ["LET'S GOOO"], reaction: { at: 672, emoji: "🎉" }, ultronStyled: true },
 ];
 
 /* ───────────────────────────── the phone ───────────────────────────── */
 
-function StatusBar() {
+function StatusBar({ ultron = 0, pulse = 0 }: { ultron?: number; pulse?: number }) {
+  const inkColor = ultron > 0.5 ? "#5c0917" : INK;
   return (
-    <div style={{ position: "relative", height: 50, padding: "0 28px", display: "flex", alignItems: "center", justifyContent: "space-between", color: INK }}>
+    <div style={{ position: "relative", height: 50, padding: "0 28px", display: "flex", alignItems: "center", justifyContent: "space-between", color: inkColor, zIndex: 2 }}>
       <span style={{ fontSize: 17, fontWeight: 700 }}>9:41</span>
-      <span style={{ position: "absolute", left: "50%", top: 11, width: 112, height: 32, marginLeft: -56, borderRadius: 20, background: "#000" }} />
-      <svg width="70" height="14" viewBox="0 0 70 14" fill={INK}>
+      {/* Dynamic Island — widens slightly and pulses crimson in Ultron mode */}
+      <span
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: 11,
+          width: 112 + Math.round(30 * ultron),
+          height: 32,
+          transform: "translateX(-50%)",
+          borderRadius: 20,
+          background: ultron > 0.25 ? "#1c0308" : "#000",
+          boxShadow: ultron > 0.05 ? `0 0 ${Math.round(14 * ultron + 6 * pulse)}px rgba(255,31,58,${(0.7 * ultron).toFixed(2)}), inset 0 0 0 1px rgba(255,80,104,${(0.55 * ultron).toFixed(2)})` : undefined,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          overflow: "hidden",
+        }}
+      >
+        {ultron > 0.15 ? (
+          <span style={{ opacity: ultron, display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", color: "#ffccd5" }}>
+            <span style={{ width: 6.5, height: 6.5, borderRadius: 6.5, background: "#ff1f3a", boxShadow: "0 0 8px #ff1f3a", opacity: 0.65 + 0.35 * pulse }} />
+            ULTRON
+          </span>
+        ) : null}
+      </span>
+      <svg width="70" height="14" viewBox="0 0 70 14" fill={inkColor}>
         <rect x="0" y="9" width="3.5" height="5" rx="1" /><rect x="5" y="6" width="3.5" height="8" rx="1" /><rect x="10" y="3" width="3.5" height="11" rx="1" /><rect x="15" y="0" width="3.5" height="14" rx="1" />
         <path d="M33 2c3.2 0 6.1 1.2 8.3 3.2l-1.6 1.8C37.9 5.4 35.6 4.5 33 4.5s-4.9.9-6.7 2.5l-1.6-1.8C26.9 3.2 29.8 2 33 2Zm0 5c1.9 0 3.6.7 4.9 1.9L33 14l-4.9-5.1C29.4 7.7 31.1 7 33 7Z" />
-        <rect x="45" y="1" width="22" height="12" rx="3.5" fill="none" stroke={INK} strokeOpacity=".4" /><rect x="47" y="3" width="18" height="8" rx="2" /><rect x="68" y="5" width="2" height="4" rx="1" fillOpacity=".4" />
+        <rect x="45" y="1" width="22" height="12" rx="3.5" fill="none" stroke={inkColor} strokeOpacity=".4" /><rect x="47" y="3" width="18" height="8" rx="2" /><rect x="68" y="5" width="2" height="4" rx="1" fillOpacity=".4" />
       </svg>
     </div>
   );
@@ -233,36 +448,234 @@ function VerdictRoom() {
 
 const roundButton: CSSProperties = { width: 46, height: 46, borderRadius: 46, background: "#fff", boxShadow: "0 4px 16px -6px rgba(20,19,15,.25)", border: "1px solid #eeeae3", display: "grid", placeItems: "center" };
 
-function Phone({ who, items }: { who: ComparisonPhone; items: Item[] }) {
+function Phone({ who, items, ultron, pulse, sheenX }: { who: ComparisonPhone; items: Item[]; ultron: number; pulse: number; sheenX: number }) {
   const railor = who === "railor";
+  const red = railor ? ultron : 0;
+  const iconStroke = red > 0.5 ? "#b91c1c" : INK;
+  const navBtnStyle: CSSProperties = red > 0.05
+    ? {
+        ...roundButton,
+        background: `rgba(255, 255, 255, ${(0.95).toFixed(2)})`,
+        border: `1px solid rgba(220, 38, 38, ${(0.12 + 0.28 * red).toFixed(2)})`,
+        boxShadow: `0 4px 16px -6px rgba(220, 38, 38, ${(0.18 + 0.25 * red).toFixed(2)})`,
+      }
+    : roundButton;
+
   return (
-    <div style={{ width: 392, height: 804, padding: 11, borderRadius: 62, background: "#101010", boxShadow: "0 40px 70px -40px rgba(20,19,15,.55), inset 0 0 0 2px #3a3a3a", fontFamily: SANS }}>
-      <div style={{ height: "100%", borderRadius: 52, background: "#fff", overflow: "hidden", display: "flex", flexDirection: "column" }}>
-        <StatusBar />
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", padding: "4px 16px 8px", borderBottom: "1px solid #f1eee8" }}>
-          <span style={roundButton}><svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2 2 10l8 8" stroke={INK} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
-          <span style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-            <span style={{ ...roundButton, width: 56, height: 56, background: railor ? "#5a0f23" : "#f1f1f4" }}>
-              {railor
-                // eslint-disable-next-line @next/next/no-img-element -- bundled brand artwork
-                ? <img src="/brand/railor-r.png" alt="Railor" style={{ height: 38 }} />
-                : <span style={{ fontSize: 30 }}>🤖</span>}
+    <div style={{ position: "relative" }}>
+      {/* Ambient Ultron crimson halo behind the right phone */}
+      {railor && red > 0.01 ? (
+        <div
+          style={{
+            position: "absolute",
+            inset: -34,
+            borderRadius: 88,
+            background: "radial-gradient(closest-side, rgba(255, 31, 58, 0.42) 0%, rgba(220, 38, 38, 0.20) 56%, rgba(220, 38, 38, 0) 100%)",
+            opacity: red * (0.72 + 0.28 * pulse),
+            transform: `scale(${0.96 + 0.04 * red + 0.018 * pulse})`,
+            pointerEvents: "none",
+          }}
+        />
+      ) : null}
+
+      {/* Outer iPhone Chassis (black -> anodized metallic Ultron red!) */}
+      <div
+        style={{
+          position: "relative",
+          width: 392,
+          height: 800,
+          padding: 12,
+          borderRadius: 62,
+          background: "#101010",
+          boxShadow: red > 0.02
+            ? `0 42px 80px -28px rgba(200, 16, 46, ${(0.58 * red + 0.12).toFixed(2)}), 0 0 ${Math.round(32 * red + 14 * pulse)}px rgba(255, 31, 58, ${(0.42 * red).toFixed(2)}), inset 0 0 0 2px #3a3a3a`
+            : "0 40px 70px -40px rgba(20,19,15,.55), inset 0 0 0 2px #3a3a3a",
+          fontFamily: SANS,
+          overflow: "hidden",
+        }}
+      >
+        {/* Cross-fading Product(RED) / Ultron anodized crimson metal shell */}
+        {railor ? (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              borderRadius: 62,
+              background: "linear-gradient(150deg, #5e0512 0%, #c8102e 26%, #ff2a46 48%, #a60c22 72%, #3d030b 100%)",
+              boxShadow: "inset 0 0 0 2.5px rgba(255, 134, 150, 0.85), inset 0 0 18px rgba(255, 31, 58, 0.55)",
+              opacity: red,
+              pointerEvents: "none",
+            }}
+          />
+        ) : null}
+
+        {/* One-shot metallic light sheen sweeping across bezel on Ultron activation */}
+        {railor && sheenX > -115 && sheenX < 155 ? (
+          <div
+            style={{
+              position: "absolute",
+              inset: -40,
+              background: "linear-gradient(115deg, transparent 38%, rgba(255,214,220,0.62) 50%, transparent 62%)",
+              transform: `translateX(${sheenX}%)`,
+              pointerEvents: "none",
+            }}
+          />
+        ) : null}
+
+        {/* Inner Phone Screen */}
+        <div
+          style={{
+            position: "relative",
+            height: "100%",
+            borderRadius: 51,
+            background: "#fff",
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+            boxShadow: red > 0.05 ? `inset 0 0 0 2px rgba(220, 38, 38, ${(0.48 * red).toFixed(2)})` : undefined,
+          }}
+        >
+          {/* Cross-fading warm crimson-rose Ultron Overdrive screen surface */}
+          {railor ? (
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                background:
+                  "radial-gradient(360px 260px at 50% 0%, rgba(239, 68, 68, 0.34), transparent 72%), linear-gradient(180deg, #ffd6db 0%, #fff0f2 34%, #ffe2e6 78%, #ffd2d8 100%)",
+                opacity: red,
+                pointerEvents: "none",
+              }}
+            />
+          ) : null}
+
+          <StatusBar ultron={red} pulse={pulse} />
+
+          {/* Contact header bar */}
+          <div
+            style={{
+              position: "relative",
+              zIndex: 2,
+              display: "flex",
+              alignItems: "flex-start",
+              justifyContent: "space-between",
+              padding: "4px 16px 8px",
+              borderBottom: red > 0.2 ? `1px solid rgba(220,38,38,${(0.24 * red).toFixed(2)})` : "1px solid #f1eee8",
+            }}
+          >
+            <span style={navBtnStyle}>
+              <svg width="12" height="20" viewBox="0 0 12 20" fill="none">
+                <path d="M10 2 2 10l8 8" stroke={iconStroke} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </span>
-            <span style={{ marginTop: -6, padding: "3px 14px", borderRadius: 20, background: "#fff", border: "1px solid #eeeae3", boxShadow: "0 4px 14px -8px rgba(20,19,15,.3)", fontSize: 14.5, fontWeight: 650, color: INK, position: "relative" }}>
-              {railor ? "Railor" : "Chatbot"} <span style={{ color: MUTED }}>›</span>
+
+            <span style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+              {railor ? (
+                <span style={{ position: "relative", display: "grid", placeItems: "center" }}>
+                  {red > 0.05 ? (
+                    <span
+                      style={{
+                        position: "absolute",
+                        inset: -6,
+                        borderRadius: 999,
+                        border: `2px solid rgba(255, 31, 58, ${(0.65 * red * (0.6 + 0.4 * pulse)).toFixed(2)})`,
+                        boxShadow: `0 0 ${Math.round(16 * red)}px rgba(255, 31, 58, 0.45)`,
+                      }}
+                    />
+                  ) : null}
+                  <RailorBadge size={56} radius={56} ultron={red} />
+                </span>
+              ) : (
+                <span style={{ display: "inline-flex", alignItems: "center", height: 56 }}>
+                  <span style={{ zIndex: 2, borderRadius: 56, boxShadow: "0 0 0 3px #fff" }}>
+                    <ClaudeBadge size={44} radius={44} />
+                  </span>
+                  <span style={{ marginLeft: -12, zIndex: 1, borderRadius: 56, boxShadow: "0 0 0 3px #fff" }}>
+                    <ChatGptBadge size={44} radius={44} />
+                  </span>
+                </span>
+              )}
+              <span
+                style={{
+                  marginTop: -6,
+                  padding: "3px 13px",
+                  borderRadius: 20,
+                  background: red > 0.5 ? "#fff5f6" : "#fff",
+                  border: red > 0.3 ? `1.5px solid rgba(220,38,38,${(0.45 * red).toFixed(2)})` : "1px solid #eeeae3",
+                  boxShadow: "0 4px 14px -8px rgba(20,19,15,.3)",
+                  fontSize: 13.5,
+                  fontWeight: 680,
+                  color: red > 0.5 ? "#b91c1c" : INK,
+                  position: "relative",
+                  zIndex: 3,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {railor ? (
+                  red > 0.5 ? (
+                    <>
+                      <span style={{ width: 6.5, height: 6.5, borderRadius: 6.5, background: "#ff1f3a", boxShadow: "0 0 6px #ff1f3a" }} />
+                      Railor · Ultron <span style={{ color: "#e11d48" }}>›</span>
+                    </>
+                  ) : (
+                    <>Railor <span style={{ color: MUTED }}>›</span></>
+                  )
+                ) : (
+                  <>Claude / ChatGPT <span style={{ color: MUTED }}>›</span></>
+                )}
+              </span>
             </span>
-          </span>
-          <span style={roundButton}><svg width="22" height="16" viewBox="0 0 22 16" fill="none" stroke={INK} strokeWidth="1.9"><rect x="1" y="2" width="13" height="12" rx="3.5" /><path d="m14 7 6-4v10l-6-4Z" strokeLinejoin="round" /></svg></span>
+
+            <span style={navBtnStyle}>
+              <svg width="22" height="16" viewBox="0 0 22 16" fill="none" stroke={iconStroke} strokeWidth="1.9">
+                <rect x="1" y="2" width="13" height="12" rx="3.5" />
+                <path d="m14 7 6-4v10l-6-4Z" strokeLinejoin="round" />
+              </svg>
+            </span>
+          </div>
+
+          {/* Chat messages */}
+          <div style={{ position: "relative", zIndex: 2, flex: 1, minHeight: 0, display: "flex", flexDirection: "column", justifyContent: "flex-end", overflow: "hidden", padding: "0 18px 6px" }}>
+            {items.map((item) => <ChatItem key={`${item.kind}-${item.at}`} item={item} ultronLevel={red} />)}
+            <VerdictRoom />
+          </div>
+
+          {/* Composer bar */}
+          <div style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center", gap: 10, padding: "8px 16px 8px" }}>
+            <span style={{ ...navBtnStyle, width: 38, height: 38, fontSize: 24, color: red > 0.5 ? "#dc2626" : "#6b6b70", fontWeight: 300 }}>+</span>
+            <span
+              style={{
+                flex: 1,
+                height: 40,
+                borderRadius: 24,
+                background: red > 0.3 ? "rgba(255,255,255,0.88)" : "transparent",
+                border: red > 0.3 ? `1.5px solid rgba(220,38,38,${(0.45 * red).toFixed(2)})` : "1px solid #dedbd4",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "0 14px",
+                fontSize: 15,
+                color: red > 0.5 ? "#b91c1c" : "#b4b1aa",
+                fontWeight: red > 0.5 ? 600 : 400,
+              }}
+            >
+              {red > 0.5 ? (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13.5 }}>
+                  <span style={{ width: 7, height: 7, borderRadius: 7, background: "#ff1f3a", boxShadow: "0 0 6px #ff1f3a", opacity: 0.6 + 0.4 * pulse }} />
+                  Ultron mode active
+                </span>
+              ) : (
+                "Message"
+              )}
+              <span style={{ fontSize: 15 }}>🎙️</span>
+            </span>
+          </div>
+
+          <span style={{ position: "relative", zIndex: 2, alignSelf: "center", width: 130, height: 5, borderRadius: 5, background: red > 0.5 ? "#9f1239" : "#000", marginBottom: 8 }} />
         </div>
-        <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", justifyContent: "flex-end", overflow: "hidden", padding: "0 18px 6px" }}>
-          {items.map((item) => <ChatItem key={`${item.kind}-${item.at}`} item={item} />)}
-          <VerdictRoom />
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 16px 8px" }}>
-          <span style={{ ...roundButton, width: 38, height: 38, fontSize: 24, color: "#6b6b70", fontWeight: 300 }}>+</span>
-          <span style={{ flex: 1, height: 40, borderRadius: 24, border: "1px solid #dedbd4", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 14px", fontSize: 16, color: "#b4b1aa" }}>Message <span style={{ fontSize: 15 }}>🎙️</span></span>
-        </div>
-        <span style={{ alignSelf: "center", width: 130, height: 5, borderRadius: 5, background: "#000", marginBottom: 8 }} />
       </div>
     </div>
   );
@@ -272,15 +685,114 @@ function Column({ who }: { who: ComparisonPhone }) {
   const railor = who === "railor";
   const verdict = useEnter(690);
   const title = useEnter(0);
+  const { level: ultron, scanPulse, sheenX } = useUltron(railor);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
-      <div style={{ fontFamily: HEADING, fontSize: 34, fontWeight: 700, letterSpacing: "-0.035em", color: INK, opacity: title }}>
-        {railor ? <>Ask <span style={{ color: "#c84420" }}>Railor</span> ⚡</> : <>Ask a chatbot 🤷</>}
+      {/* Column Header with Real Brand Logos */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 10,
+          height: 44,
+          opacity: title,
+          whiteSpace: "nowrap",
+        }}
+      >
+        {railor ? (
+          <>
+            <RailorBadge size={36} radius={10} ultron={ultron} />
+            <span style={{ fontFamily: HEADING, fontSize: 31, fontWeight: 700, letterSpacing: "-0.035em", color: ultron > 0.5 ? "#b91c1c" : INK }}>
+              Railor
+            </span>
+            {ultron > 0.08 ? (
+              <span
+                style={{
+                  opacity: ultron,
+                  transform: `scale(${0.82 + 0.18 * ultron})`,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "4px 11px",
+                  borderRadius: 999,
+                  background: "linear-gradient(135deg, #ff1f3a 0%, #b91c1c 100%)",
+                  color: "#ffffff",
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  letterSpacing: "0.08em",
+                  boxShadow: `0 6px 18px -6px rgba(220,38,38,${(0.75 * ultron).toFixed(2)})`,
+                }}
+              >
+                <span style={{ width: 6.5, height: 6.5, borderRadius: 6.5, background: "#fff", opacity: 0.6 + 0.4 * scanPulse }} />
+                ULTRON
+              </span>
+            ) : (
+              <span
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  background: "#e8f7ee",
+                  border: "1px solid #bfe8ce",
+                  color: "#0b7a43",
+                  fontSize: 11.5,
+                  fontWeight: 750,
+                  letterSpacing: "0.06em",
+                }}
+              >
+                AFTER
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span style={{ display: "inline-flex", alignItems: "center" }}>
+              <ClaudeBadge size={34} radius={10} />
+              <span style={{ marginLeft: -7 }}>
+                <ChatGptBadge size={34} radius={10} />
+              </span>
+            </span>
+            <span style={{ fontFamily: HEADING, fontSize: 28, fontWeight: 700, letterSpacing: "-0.035em", color: INK }}>
+              Claude <span style={{ color: MUTED, fontWeight: 500 }}>/</span> ChatGPT
+            </span>
+          </>
+        )}
       </div>
+
+      {/* Phone + Floating Verdict Pill */}
       <div style={{ position: "relative" }}>
-        <Phone who={who} items={railor ? RAILOR : CHATBOT} />
-        <div style={{ position: "absolute", left: "50%", bottom: 80, transform: `translate(-50%, ${(1 - verdict) * 18}px) rotate(${railor ? -2 : 2}deg)`, opacity: verdict, whiteSpace: "nowrap", padding: "12px 20px", borderRadius: 18, background: railor ? "#14130f" : "#fff", color: railor ? "#fff" : INK, border: railor ? "0" : "2px solid #14130f", boxShadow: "0 18px 34px -18px rgba(20,19,15,.6)", fontFamily: HEADING, fontSize: 22, fontWeight: 700, letterSpacing: "-0.025em" }}>
-          {railor ? "$17.50 fee, paperwork sorted ✅" : "Costs $220+ and still guessing 💸"}
+        <Phone who={who} items={railor ? RAILOR : CHATBOT} ultron={ultron} pulse={scanPulse} sheenX={sheenX} />
+        <div
+          style={{
+            position: "absolute",
+            left: "50%",
+            bottom: 80,
+            transform: `translate(-50%, ${(1 - verdict) * 18}px) rotate(${railor ? -2 : 2}deg)`,
+            opacity: verdict,
+            whiteSpace: "nowrap",
+            padding: "11px 18px",
+            borderRadius: 18,
+            background: railor ? "#24040a" : "#ffffff",
+            color: railor ? "#ffffff" : INK,
+            border: railor ? "2px solid #ff3b52" : "2px solid #e11d48",
+            boxShadow: railor
+              ? "0 20px 38px -14px rgba(200,16,46,.72)"
+              : "0 18px 34px -18px rgba(20,19,15,.45)",
+            fontFamily: HEADING,
+            fontSize: 20,
+            fontWeight: 700,
+            letterSpacing: "-0.025em",
+            zIndex: 5,
+          }}
+        >
+          {railor ? (
+            <>
+              $17.50 fee · <span style={{ color: "#4ade80" }}>Save $202.50</span> ✅
+            </>
+          ) : (
+            <>~$220 fee · still guessing 💸</>
+          )}
         </div>
       </div>
     </div>
@@ -289,7 +801,7 @@ function Column({ who }: { who: ComparisonPhone }) {
 
 export function MetabolicComparisonVideo() {
   return (
-    <AbsoluteFill style={{ background: "#f6f2ea", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 120 }}>
+    <AbsoluteFill style={{ background: "#f6f2ea", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 112 }}>
       <Column who="chatbot" />
       <Column who="railor" />
     </AbsoluteFill>
