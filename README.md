@@ -1,18 +1,21 @@
 # Railor
 
-**Financial infrastructure, mapped.**
-Discover, compare and monitor the stablecoin, banking, card and compliance rails powering global money movement — backed by verifiable sources.
+**Compare international money transfers and see what actually arrives.**
 
-Railor answers one question well: *which providers can serve this corridor, why, and what supports that answer?* Every verdict carries a reason, a source, a verification time and a confidence score that decays with age.
+[Railor](https://www.railor.xyz) is a price comparison site for sending and receiving money across borders. Enter an amount and two currencies to compare the exchange rate, the fee and what the recipient gets from banks, transfer apps, cash services, brokers and stablecoin rails.
 
-> It is better for Railor to say “unknown” than to confidently provide incorrect financial infrastructure information.
+- **People** sending money to family or paying costs abroad
+- **Freelancers** getting paid by clients in another country
+- **Businesses** comparing supplier payments, business accounts and export payments
+- **Developers and AI agents** using the REST API (beta) or the read-only MCP server
 
-**Current release:** early-access provider comparison and route intelligence for
-businesses, freelancers, developers and AI agents. Public references, published
-fee estimates and authorized account quotes retain their source and limitations.
-Creating recipients and executing new payments are paused. Railor does not promise
-complete live prices for every provider. Release checks and remaining operational
-limits are tracked privately.
+Each price shows its source and the time it was seen. When Railor does not know a value, it says so. Comparing is free.
+
+Railor is a comparison platform, not a bank or a payment provider. It never holds or moves your money. Railor (railor.xyz) is not affiliated with Railor.eu, the Lithuanian e-money company.
+
+[Compare prices](https://www.railor.xyz/prices) · [Guides](https://www.railor.xyz/guides) · [API docs](https://www.railor.xyz/docs/api) · [MCP server](https://www.railor.xyz/docs/mcp)
+
+**Current release:** early access. Not every provider has a complete live price. Public references, published fee estimates and account quotes are each labelled with their source and limits.
 
 ---
 
