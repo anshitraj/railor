@@ -1,0 +1,326 @@
+/* YC-grade Remotion Comparison Showcase: Generic AI vs Metabolic vs Metabolic Ultron */
+.section {
+  position: relative;
+  padding: 96px 0;
+}
+
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 24px 48px;
+  align-items: end;
+  margin-bottom: 34px;
+}
+
+.headerLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-orange-deep);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: clamp(32px, 4vw, 50px);
+  font-weight: 700;
+  letter-spacing: -0.036em;
+  line-height: 1.04;
+}
+
+.title span {
+  color: var(--color-orange-deep);
+}
+
+.headerRight {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lead {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 16px;
+  line-height: 1.62;
+}
+
+.headerCtas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ctaPrimary,
+.ctaSecondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 660;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.ctaPrimary {
+  background: var(--color-ink);
+  color: #ffffff;
+}
+
+.ctaPrimary:hover {
+  background: #2b2723;
+  transform: translateY(-1px);
+}
+
+.ctaSecondary {
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.ctaSecondary:hover {
+  border-color: var(--color-ink);
+}
+
+/* Framed Remotion Video Stage */
+.stageCard {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 28px;
+  background: var(--color-surface);
+  overflow: hidden;
+  box-shadow: 0 28px 64px -38px rgba(21, 19, 16, 0.28), 0 1px 2px rgba(21, 19, 16, 0.04);
+}
+
+.mobileTabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 10px 10px 0;
+  background: #fdfbf7;
+}
+
+.mobileTabs button {
+  padding: 9px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: #ffffff;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.mobileTabs button[data-active] {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: #ffffff;
+}
+
+.mobileTabs button[data-active][data-tone="metabolic"] {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.mobileTabs button[data-active][data-tone="ultron"] {
+  background: #be123c;
+  border-color: #be123c;
+}
+
+.playerFrame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1360 / 760;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fdfbf7 0%, #f4efe6 100%);
+}
+
+.playerFrame[data-mobile="true"] {
+  aspect-ratio: 420 / 690;
+  max-width: 420px;
+  margin-inline: auto;
+}
+
+.playerPlaceholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.controlBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+.chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chapterBtn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  background: var(--color-paper);
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.chapterBtn:hover {
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+}
+
+.chapterBtn[data-active] {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: #ffffff;
+}
+
+.playbackActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 660;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.iconBtn:hover {
+  border-color: var(--color-ink);
+  background: var(--color-paper);
+}
+
+/* 3 Takeaway Cards */
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.summaryCard {
+  display: grid;
+  gap: 8px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  align-content: start;
+}
+
+.summaryIcon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+}
+
+.summaryCard[data-tone="generic"] .summaryIcon {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.summaryCard[data-tone="metabolic"] .summaryIcon {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.summaryCard[data-tone="ultron"] .summaryIcon {
+  background: #fff1f2;
+  color: #e11d48;
+}
+
+.summaryCard h3 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 15.5px;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+}
+
+.summaryCard p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13.5px;
+  line-height: 1.56;
+}
+
+.footnote {
+  margin: 14px 4px 0;
+  color: var(--color-faint);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+@media (max-width: 960px) {
+  .header {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .section {
+    padding: 72px 0;
+  }
+
+  .stageCard {
+    border-radius: 20px;
+  }
+
+  .controlBar {
+    padding: 12px;
+  }
+}
