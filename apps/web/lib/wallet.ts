@@ -24,7 +24,7 @@ import {
 } from "./wallet-options";
 
 /**
- * Totals for a workspace, granting the one-time $10.00 signup credit on the
+ * Totals for a workspace, granting the one-time $1.00 signup credit on the
  * first signed-in visit. Called on every app page (the sidebar pill), so the
  * common path is a single read; the grant is an idempotent insert.
  */

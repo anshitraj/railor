@@ -61,7 +61,7 @@ describe("sign-in to the first authenticated API request", () => {
         .where(eq(db.organizations.id, preSession!.organization!.id));
     }
 
-    expect(await completeOnboarding({ building, entityCountry: "IN", targetCountries: ["AE"], settlementCurrencies: ["AED"], interests: ["bank_payouts"] }, AGENT_SETUP_PATH)).toMatchObject({ destination: AGENT_SETUP_PATH, creditCents: 1000 });
+    expect(await completeOnboarding({ building, entityCountry: "IN", targetCountries: ["AE"], settlementCurrencies: ["AED"], interests: ["bank_payouts"] }, AGENT_SETUP_PATH)).toMatchObject({ destination: AGENT_SETUP_PATH, creditCents: 100 });
     const session = await auth.getSession();
     expect(session?.organization?.onboardingCompletedAt).toBeInstanceOf(Date);
     const org = session!.organization!;

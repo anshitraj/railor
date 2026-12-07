@@ -19,8 +19,8 @@ import {
   type WalletEntryStatus,
 } from "./schema.js";
 
-/** $10.00 of credit, granted once on a workspace's first signed-in visit. */
-export const SIGNUP_CREDIT_CENTS = 1000;
+/** $1.00 of credit, granted once on a workspace's first signed-in visit. Earlier workspaces keep the $10.00 they got. */
+export const SIGNUP_CREDIT_CENTS = 100;
 export const SIGNUP_CREDIT_KEY = "signup_credit";
 
 export type WalletEntry = typeof walletEntries.$inferSelect;

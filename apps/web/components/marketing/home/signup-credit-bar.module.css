@@ -1,0 +1,7 @@
+/* 40px is also the offset the floating nav pill starts at (nav.module.css, data-below-bar). */
+/* z-index 1 like main[data-curtain]: without it the sticky footer paints over the strip. */
+.bar { position: relative; z-index: 1; display: flex;flex-wrap: wrap; align-items: center; justify-content: center; column-gap: .45em; min-height: 40px; margin: 0; padding: 6px 12px; background: var(--color-ink); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.35; text-align: center; }
+.bar a { color: var(--color-accent-light, #ffb08a); font: 600 13.5px var(--font-mono, ui-monospace, monospace); text-underline-offset: 3px; }
+.bar a:hover { text-decoration: underline; }
+.bar a:focus-visible { outline: 2px solid var(--color-orange); outline-offset: 2px; }
+@media (max-width: 480px) { .bar { font-size: 12.5px; } .bar a { font-size: 12px; } }

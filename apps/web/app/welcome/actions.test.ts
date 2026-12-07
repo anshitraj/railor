@@ -35,7 +35,7 @@ describe("onboarding completion", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
   it("credits $10 the first time and says so", async () => {
-    expect(await actions.completeOnboarding(answers)).toMatchObject({ creditCents: 1000 });
+    expect(await actions.completeOnboarding(answers)).toMatchObject({ creditCents: 100 });
     expect(mocks.wallet).toHaveBeenCalledWith("org-test", "user-test");
   });
   it("does not announce a credit when onboarding is redone", async () => {

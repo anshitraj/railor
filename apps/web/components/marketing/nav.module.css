@@ -5,6 +5,9 @@
 .header[data-over-hero] .bar { width: min(1160px, calc(100% - 24px)); height: 56px; padding: 0 7px 0 16px; border-color: rgb(255 255 255 / .62); border-radius: 999px; background: rgb(255 255 255 / .76); box-shadow: 0 12px 32px -14px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .75); backdrop-filter: saturate(165%) blur(18px); -webkit-backdrop-filter: saturate(165%) blur(18px); }
 .header[data-over-hero] .cta, .header[data-over-hero] .signIn, .header[data-over-hero] .iconButton { height: 40px; }
 .header[data-over-hero][data-scrolled] { padding-top: 10px; }
+/* A strip above the page: start under it, then take the top of the window once scrolling. */
+.header[data-over-hero][data-below-bar] { transition: top .3s var(--ease-out), padding .3s var(--ease-out); }
+.header[data-over-hero][data-below-bar]:not([data-scrolled]) { top: 40px; }
 .header[data-over-hero][data-scrolled] .bar { background: rgb(255 254 251 / .96); border-color: color-mix(in srgb, var(--color-line) 85%, transparent); box-shadow: 0 10px 30px -16px rgb(21 19 16 / .28), inset 0 1px 0 rgb(255 255 255 / .9); }
 .header[data-scrolled] { padding-top: 7px; }
 .bar { position: relative; display: flex; align-items: center; gap: 8px; width: min(1240px, calc(100% - 32px)); height: 68px; margin-inline: auto; padding: 0 2px; border: 1px solid transparent; border-radius: 22px; transition: height .3s var(--ease-out), width .3s var(--ease-out), padding .3s var(--ease-out), background-color .25s ease, border-color .25s ease, box-shadow .3s var(--ease-out); }

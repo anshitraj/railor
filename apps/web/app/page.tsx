@@ -20,6 +20,7 @@ import homeStyles from "../components/marketing/home/home.module.css";
 import { CompanyRulesSection } from "../components/marketing/home/company-rules";
 import { TestimonialsSection } from "../components/marketing/home/testimonials";
 import { siteStats } from "../lib/site-stats";
+import { SignupCreditBar } from "../components/marketing/home/signup-credit-bar";
 import { GuidesSection } from "../components/marketing/guides/home-guides";
 import { loadGuideDestinations } from "../lib/guides/load";
 import { QuickQuote, QuickQuoteSkeleton } from "../components/price/quick-quote";
@@ -64,7 +65,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <>
       <JsonLd data={[organizationJsonLd(), websiteJsonLd(), webApplicationJsonLd()]} />
-      <MarketingNav overHero signedIn={Boolean(session)} guideCountries={destinations.popular} />
+      <SignupCreditBar signedIn={Boolean(session)} />
+      <MarketingNav overHero belowBar signedIn={Boolean(session)} guideCountries={destinations.popular} />
       <main id="main" className={homeStyles.motionPage} data-curtain>
         <SmoothScroll />
         <HomeScrollMotion />

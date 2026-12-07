@@ -49,7 +49,7 @@ export async function completeOnboarding(answers: unknown, returnTo?: string) {
   if (firstTime) {
     await scheduleWelcomeEmail({ to: session.user.email, name: session.user.name, dashboardName: session.organization.name, savedRoutes, appUrl: appOrigin() });
   }
-  // The $10 signup credit lands here, so the finish screen can say so truthfully.
+  // The signup credit lands here, so the finish screen can say so truthfully.
   const creditCents = firstTime ? await grantedSignupCredit(session.organization.id, session.user.id) : 0;
   return { destination: onboardingFinishPath(returnTo), creditCents };
 }

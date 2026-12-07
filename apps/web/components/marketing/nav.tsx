@@ -78,10 +78,13 @@ export function MarketingNav({
   signedIn = false,
   guideCountries = [],
   overHero = false,
+  belowBar = false,
 }: {
   signedIn?: boolean;
   guideCountries?: readonly Destination[];
   overHero?: boolean;
+  /** A 40px strip sits above the page, so the floating bar starts under it. */
+  belowBar?: boolean;
 }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
@@ -129,6 +132,7 @@ export function MarketingNav({
       ref={header}
       className={styles.header}
       data-over-hero={overHero || undefined}
+      data-below-bar={belowBar || undefined}
       data-scrolled={scrolled || mobileOpen || undefined}
       onKeyDown={(event) => { if (event.key === "Escape") { setOpen(null); setMobileOpen(false); } }}
     >
