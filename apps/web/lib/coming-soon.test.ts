@@ -9,8 +9,6 @@ describe("unreleased feature gating for admin vs normal users", () => {
     expect(isFeatureClosed("approvals", false)).toBe(true);
     expect(comingSoonFeatureFor("/app/ask", false)).toBe("ask");
     expect(isComingSoonPath("/app/ask", false)).toBe(true);
-    expect(isFeatureClosed("sunday", false)).toBe(true);
-    expect(comingSoonFeatureFor("/app/sunday", false)).toBe("sunday");
   });
 
   it("opens unreleased preview features for admin accounts", () => {
@@ -20,7 +18,5 @@ describe("unreleased feature gating for admin vs normal users", () => {
     expect(isFeatureClosed("approvals", true)).toBe(false);
     expect(comingSoonFeatureFor("/app/ask", true)).toBeNull();
     expect(isComingSoonPath("/app/ask", true)).toBe(false);
-    expect(isFeatureClosed("sunday", true)).toBe(false);
-    expect(comingSoonFeatureFor("/app/sunday", true)).toBeNull();
   });
 });

@@ -34,7 +34,12 @@ function tiers(): Tier[] {
  * tier leads with that; paid plans add what you keep and what Railor watches.
  * `action` renders each card's button (checkout in the app, sign-up in public).
  */
-export function PlanCards({ current, action }: { current?: Plan; action: (tier: Plan | "enterprise") => React.ReactNode }) {
+export function PlanCards({ current, action, forSale = [] }: {
+  current?: Plan;
+  action: (tier: Plan | "enterprise") => React.ReactNode;
+  /** Paid plans that can be bought right now; the others are marked coming soon. */
+  forSale?: PaidPlan[];
+}) {
   return (
     <div className={styles.wrap}>
       <p className={styles.free}><Sparkles size={15} aria-hidden />Checking what arrives is free on every plan, signed in or not. Plans add alerts, saved transfers, monitoring and API volume.</p>
@@ -48,7 +53,7 @@ export function PlanCards({ current, action }: { current?: Plan; action: (tier: 
                   <h2>{tier.name}</h2>
                   <div className={styles.badges}>
                     {active ? <span className={styles.badge}>Your plan</span> : tier.popular ? <span className={styles.badge} data-tone="accent">Most popular</span> : null}
-                    {tier.id !== "free" && !active ? <span className={styles.soon}>Coming soon</span> : null}
+                    {tier.id !== "free" && !active && !forSale.includes(tier.id as PaidPlan) ? <span className={styles.soon}>Coming soon</span> : null}
                   </div>
                 </div>
                 <p className={styles.price}>{tier.price}{tier.per ? <small>{tier.per}</small> : null}</p>

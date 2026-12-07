@@ -10,31 +10,21 @@ process.env.DATABASE_URL = "";
 const database = await import("@railor/database");
 const { ensureMigrated, getDb, getDbHandle, organizations, users, organizationEntitlements, billingCheckouts, discountCodes, discountRedemptions, walletBalanceCents, walletHistory } = database;
 const { eq } = await import("drizzle-orm");
-const { verifyDodoWebhook } = await import("./dodo");
+const { verifyCreemWebhook } = await import("./creem");
 const { centsToDecimal, decimalToCents, verifyArcWebhook } = await import("./arcpay");
-const { availableMethods, dodoConfig } = await import("./config");
-const { BillingError, handleArcEvent, handleDodoEvent, refreshCheckout, startCheckout } = await import("./service");
-
-const DODO_SECRET = `whsec_${Buffer.from("dodo-test-signing-key-0123456789").toString("base64")}`;
+const { availableMethods, creemConfig } = await import("./config");
+const { BillingError, handleArcEvent, handleCreemEvent, refreshCheckout, setRenewal, startCheckout } = await import("./service");
 
 describe("webhook signatures", () => {
-  const body = JSON.stringify({ type: "payment.succeeded", data: { payment_id: "pay_1" } });
-  const now = 1_795_600_000_000;
-  const sign = (id: string, ts: string, raw: string) => `v1,${createHmac("sha256", Buffer.from(DODO_SECRET.slice(6), "base64")).update(`${id}.${ts}.${raw}`).digest("base64")}`;
-  const ts = String(Math.floor(now / 1000));
+  const body = JSON.stringify({ eventType: "checkout.completed", object: { id: "ch_1" } });
 
-  it("accepts Dodo's Standard Webhooks signature, including one of several", () => {
-    expect(verifyDodoWebhook(body, { id: "msg_1", timestamp: ts, signature: sign("msg_1", ts, body) }, DODO_SECRET, now)).toBe(true);
-    expect(verifyDodoWebhook(body, { id: "msg_1", timestamp: ts, signature: `v1,AAAA ${sign("msg_1", ts, body)}` }, DODO_SECRET, now)).toBe(true);
-  });
-
-  it("rejects a changed body, a different message id, a stale timestamp and a missing header", () => {
-    const signature = sign("msg_1", ts, body);
-    expect(verifyDodoWebhook(body.replace("pay_1", "pay_2"), { id: "msg_1", timestamp: ts, signature }, DODO_SECRET, now)).toBe(false);
-    expect(verifyDodoWebhook(body, { id: "msg_2", timestamp: ts, signature }, DODO_SECRET, now)).toBe(false);
-    expect(verifyDodoWebhook(body, { id: "msg_1", timestamp: ts, signature }, DODO_SECRET, now + 6 * 60_000)).toBe(false);
-    expect(verifyDodoWebhook(body, { id: "msg_1", timestamp: ts, signature: null }, DODO_SECRET, now)).toBe(false);
-    expect(verifyDodoWebhook(body, { id: "msg_1", timestamp: ts, signature: signature.replace("v1,", "v2,") }, DODO_SECRET, now)).toBe(false);
+  it("checks Creem's hex HMAC of the raw body", () => {
+    const good = createHmac("sha256", "creem-secret").update(body).digest("hex");
+    expect(verifyCreemWebhook(body, good, "creem-secret")).toBe(true);
+    expect(verifyCreemWebhook(body.replace("ch_1", "ch_2"), good, "creem-secret")).toBe(false);
+    expect(verifyCreemWebhook(body, good, "other-secret")).toBe(false);
+    expect(verifyCreemWebhook(body, null, "creem-secret")).toBe(false);
+    expect(verifyCreemWebhook(body, "zz", "creem-secret")).toBe(false);
   });
 
   it("checks ArcPay's hex HMAC of the raw body", () => {
@@ -58,14 +48,13 @@ describe("webhook signatures", () => {
 });
 
 /* -------------------------------------------------------------------------- */
-/* Checkout flows against a fake Dodo and a fake ArcPay                        */
+/* Checkout flows against a fake Creem and a fake ArcPay                       */
 /* -------------------------------------------------------------------------- */
 
 type Call = { method: string; url: string; body: Record<string, unknown> | null };
 let calls: Call[] = [];
-let dodoSessions: Record<string, { payment_id?: string; payment_status?: string }> = {};
-let dodoPayments: Record<string, Record<string, unknown>> = {};
-let dodoSubscriptions: Record<string, Record<string, unknown>> = {};
+let creemCheckouts: Record<string, Record<string, unknown>> = {};
+let creemSubscriptions: Record<string, Record<string, unknown>> = {};
 let arcPayments: Record<string, Record<string, unknown>> = {};
 let sessionCount = 0;
 
@@ -76,21 +65,29 @@ function fakeProviders() {
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
     calls.push({ method, url: url.toString(), body });
     const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
-    if (url.hostname === "test.dodopayments.com") {
-      if (method === "POST" && url.pathname === "/checkouts") {
-        const id = `cks_${++sessionCount}`;
-        dodoSessions[id] = {};
-        return json({ session_id: id, checkout_url: `https://test.checkout.dodopayments.com/session/${id}` });
+    if (url.hostname === "test-api.creem.io") {
+      if (method === "POST" && url.pathname === "/v1/checkouts") {
+        const id = `ch_${++sessionCount}`;
+        creemCheckouts[id] = { id, status: "pending", request_id: body!.request_id, product: body!.product_id, metadata: body!.metadata };
+        return json({ ...creemCheckouts[id], checkout_url: `https://checkout.creem.io/${id}` });
       }
-      const [, kind, id, action] = url.pathname.split("/");
-      if (kind === "checkouts" && dodoSessions[id!]) return json({ id, ...dodoSessions[id!] });
-      if (kind === "payments" && dodoPayments[id!]) return json(dodoPayments[id!]);
-      if (kind === "subscriptions" && dodoSubscriptions[id!]) {
-        if (method === "POST" && action === "change-plan") { dodoSubscriptions[id!]!.product_id = body!.product_id; return json({}); }
-        if (method === "PATCH") { dodoSubscriptions[id!]!.cancel_at_next_billing_date = body!.cancel_at_next_billing_date; return json({}); }
-        return json(dodoSubscriptions[id!]);
+      if (url.pathname === "/v1/checkouts") {
+        const found = creemCheckouts[url.searchParams.get("checkout_id")!];
+        return found ? json(found) : json({ error: "not found" }, 404);
       }
-      return json({ message: "not found" }, 404);
+      if (url.pathname === "/v1/subscriptions") {
+        const found = creemSubscriptions[url.searchParams.get("subscription_id")!];
+        return found ? json(found) : json({ error: "not found" }, 404);
+      }
+      const [, , kind, id, action] = url.pathname.split("/");
+      const subscription = kind === "subscriptions" ? creemSubscriptions[id!] : undefined;
+      if (subscription && method === "POST") {
+        if (action === "upgrade") subscription.product = body!.product_id;
+        if (action === "cancel") subscription.status = "scheduled_cancel";
+        if (action === "resume") subscription.status = "active";
+        return json(subscription);
+      }
+      return json({ error: "not found" }, 404);
     }
     if (url.hostname === "arcpay.test") {
       if (method === "POST" && url.pathname === "/api/payments/create") {
@@ -138,17 +135,17 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  calls = []; dodoSessions = {}; dodoPayments = {}; dodoSubscriptions = {}; arcPayments = {};
+  calls = []; creemCheckouts = {}; creemSubscriptions = {}; arcPayments = {};
   vi.stubGlobal("fetch", fakeProviders());
   vi.stubEnv("APP_ORIGIN", "https://railor.test");
   vi.stubEnv("VERCEL_ENV", "");
-  vi.stubEnv("DODO_PAYMENTS_API_KEY", "dodo_test_key");
-  vi.stubEnv("DODO_PAYMENTS_WEBHOOK_KEY", DODO_SECRET);
-  vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "test_mode");
-  vi.stubEnv("DODO_PRODUCT_PLUS", "pdt_plus");
-  vi.stubEnv("DODO_PRODUCT_PRO", "pdt_pro");
-  vi.stubEnv("DODO_PRODUCT_BUSINESS", "pdt_business");
-  vi.stubEnv("DODO_PRODUCT_TOP_UP", "pdt_topup");
+  vi.stubEnv("CREEM_API_KEY", "creem_test_key");
+  vi.stubEnv("CREEM_WEBHOOK_SECRET", "creem-secret");
+  vi.stubEnv("CREEM_PRODUCT_PLUS", "prod_plus");
+  vi.stubEnv("CREEM_PRODUCT_PRO", "prod_pro");
+  vi.stubEnv("CREEM_PRODUCT_BUSINESS", "prod_business");
+  vi.stubEnv("CREEM_PRODUCT_TOP_UP", "prod_topup");
+  vi.stubEnv("CRYPTO_PAYMENTS", "enabled");
   vi.stubEnv("ARCPAY_API_KEY", "sk_arc_test_123");
   vi.stubEnv("ARCPAY_WEBHOOK_SECRET", "arc-secret");
   vi.stubEnv("ARCPAY_BASE_URL", "https://arcpay.test");
@@ -160,68 +157,80 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe("which ways to pay are on", () => {
   it("offers a method only when its keys and product are set", () => {
     expect(availableMethods("plan", "pro")).toMatchObject({ card: true, usdc: true, cardTest: true, usdcTest: true });
-    vi.stubEnv("DODO_PRODUCT_PRO", "");
+    vi.stubEnv("CREEM_PRODUCT_PRO", "");
     vi.stubEnv("ARCPAY_API_KEY", "");
     expect(availableMethods("plan", "pro")).toMatchObject({ card: false, usdc: false });
   });
 
+  it("keeps crypto closed until it is switched on, even with ArcPay keys", () => {
+    vi.stubEnv("CRYPTO_PAYMENTS", "");
+    expect(availableMethods("plan", "pro")).toMatchObject({ card: true, usdc: false });
+  });
+
   it("never offers test-mode payments on production unless told to", () => {
     vi.stubEnv("VERCEL_ENV", "production");
-    expect(dodoConfig()).toBeNull();
+    expect(creemConfig()).toBeNull();
     expect(availableMethods("top_up")).toMatchObject({ card: false, usdc: false });
     vi.stubEnv("BILLING_ALLOW_TEST_MODE", "enabled");
     expect(availableMethods("top_up")).toMatchObject({ card: true, usdc: true });
   });
 });
 
+/** What Creem reports once a one-time checkout is paid: the priced amount, plus tax on top. */
+const paidOrder = (cents: number, transaction: string) => ({ id: `ord_${transaction}`, status: "paid", sub_total: cents, amount: cents, currency: "USD", transaction });
+const completeCheckout = (sessionId: string, extra: Record<string, unknown>) => Object.assign(creemCheckouts[sessionId]!, { status: "completed", ...extra });
+
 describe("a card top-up", () => {
-  it("opens a Dodo checkout for the exact amount and credits the wallet once the payment reads back as paid", async () => {
+  it("opens a Creem checkout for the exact amount and credits the wallet once it reads back as paid", async () => {
     const { redirect } = await startCheckout(session(), { purpose: "top_up", amountCents: 2500, method: "card" });
-    expect(redirect).toMatch(/^https:\/\/test\.checkout\.dodopayments\.com\/session\/cks_/);
-    const created = calls.find((call) => call.method === "POST" && call.url.endsWith("/checkouts"))!;
+    expect(redirect).toMatch(/^https:\/\/checkout\.creem\.io\/ch_/);
+    const created = calls.find((call) => call.method === "POST" && call.url.endsWith("/v1/checkouts"))!;
     const checkout = await checkoutBySession(checkoutIdFrom(redirect));
     expect(created.body).toMatchObject({
-      product_cart: [{ product_id: "pdt_topup", quantity: 1, amount: 2500 }],
+      product_id: "prod_topup",
+      custom_price: 2500,
+      request_id: checkout.id,
       customer: { email: "owner@railor.test" },
-      return_url: `https://railor.test/app/billing/return?checkout=${checkout.id}`,
+      success_url: `https://railor.test/app/billing/return?checkout=${checkout.id}`,
       metadata: { railor_checkout: checkout.id, railor_org: orgRow.id, railor_purpose: "top_up" },
     });
-    expect(calls[0]!.url).not.toContain("dodo_test_key");
+    expect(calls[0]!.url).not.toContain("creem_test_key");
 
     // Not paid yet: nothing credited.
     expect((await refreshCheckout(checkout, { force: true })).status).toBe("pending");
     expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(0);
 
-    dodoSessions[checkout.providerSessionId!] = { payment_id: "pay_top", payment_status: "succeeded" };
-    dodoPayments.pay_top = { payment_id: "pay_top", status: "succeeded", total_amount: 2500, currency: "USD", metadata: { railor_checkout: checkout.id }, checkout_session_id: checkout.providerSessionId };
+    completeCheckout(checkout.providerSessionId!, { order: paidOrder(2500, "tran_top") });
     // A webhook and two polls race; the wallet still gets $25 once.
     await Promise.all([
       refreshCheckout(checkout, { force: true }),
       refreshCheckout(checkout, { force: true }),
-      handleDodoEvent({ type: "payment.succeeded", data: { payment_id: "pay_top", metadata: { railor_checkout: checkout.id } } }),
+      handleCreemEvent({ eventType: "checkout.completed", object: { id: checkout.providerSessionId, request_id: checkout.id } }),
     ]);
     const db = await getDb();
     expect(await walletBalanceCents(db, orgRow.id)).toBe(2500);
     const [entry] = await walletHistory(db, orgRow.id);
-    expect(entry).toMatchObject({ kind: "top_up", amountCents: 2500, label: "Top-up · card (test)", reference: "pay_top" });
+    expect(entry).toMatchObject({ kind: "top_up", amountCents: 2500, label: "Top-up · card (test)", reference: "tran_top" });
   });
 
-  it("never credits a payment that belongs to another checkout", async () => {
+  it("never credits a checkout that Creem ties to someone else", async () => {
     const { redirect } = await startCheckout(session(), { purpose: "top_up", amountCents: 1000, method: "card" });
     const checkout = await checkoutBySession(checkoutIdFrom(redirect));
-    dodoSessions[checkout.providerSessionId!] = { payment_id: "pay_other", payment_status: "succeeded" };
-    dodoPayments.pay_other = { payment_id: "pay_other", status: "succeeded", total_amount: 1000, currency: "USD", metadata: { railor_checkout: "00000000-0000-0000-0000-000000000000" }, checkout_session_id: "cks_someone_else" };
+    completeCheckout(checkout.providerSessionId!, { request_id: "00000000-0000-0000-0000-000000000000", order: paidOrder(1000, "tran_other") });
     expect((await refreshCheckout(checkout, { force: true })).status).toBe("pending");
     expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(0);
   });
 
-  it("records a declined card as failed with Dodo's reason", async () => {
-    const { redirect } = await startCheckout(session(), { purpose: "top_up", amountCents: 1000, method: "card" });
-    const checkout = await checkoutBySession(checkoutIdFrom(redirect));
-    dodoSessions[checkout.providerSessionId!] = { payment_id: "pay_declined", payment_status: "failed" };
-    dodoPayments.pay_declined = { payment_id: "pay_declined", status: "failed", total_amount: 1000, currency: "USD", metadata: { railor_checkout: checkout.id }, error_message: "Card declined" };
-    const after = await refreshCheckout(checkout, { force: true });
-    expect(after).toMatchObject({ status: "failed", failureReason: "Card declined" });
+  it("refuses a payment for less than Railor priced, and records an expired checkout", async () => {
+    const first = await startCheckout(session(), { purpose: "top_up", amountCents: 5000, method: "card" });
+    const cheap = await checkoutBySession(checkoutIdFrom(first.redirect));
+    completeCheckout(cheap.providerSessionId!, { order: paidOrder(100, "tran_cheap") });
+    expect((await refreshCheckout(cheap, { force: true })).status).toBe("failed");
+    const second = await startCheckout(session(), { purpose: "top_up", amountCents: 1000, method: "card" });
+    const expired = await checkoutBySession(checkoutIdFrom(second.redirect));
+    creemCheckouts[expired.providerSessionId!]!.status = "expired";
+    expect(await refreshCheckout(expired, { force: true })).toMatchObject({ status: "failed", failureReason: "The checkout expired before it was paid." });
+    expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(0);
   });
 
   it("refuses amounts that aren't on the menu, and members who can't manage billing", async () => {
@@ -235,17 +244,17 @@ describe("a card plan", () => {
   async function subscribe(planId: "plus" | "pro") {
     const { redirect } = await startCheckout(session(), { purpose: "plan", plan: planId, method: "card" });
     const checkout = await checkoutBySession(checkoutIdFrom(redirect));
-    dodoSessions[checkout.providerSessionId!] = { payment_id: `pay_${checkout.id.slice(0, 6)}`, payment_status: "succeeded" };
-    dodoPayments[`pay_${checkout.id.slice(0, 6)}`] = { payment_id: `pay_${checkout.id.slice(0, 6)}`, status: "succeeded", total_amount: 299, currency: "USD", metadata: { railor_checkout: checkout.id }, subscription_id: `sub_${checkout.id.slice(0, 6)}` };
-    dodoSubscriptions[`sub_${checkout.id.slice(0, 6)}`] = { subscription_id: `sub_${checkout.id.slice(0, 6)}`, status: "active", product_id: `pdt_${planId}`, next_billing_date: "2027-01-01T00:00:00Z", cancel_at_next_billing_date: false, metadata: { railor_checkout: checkout.id, railor_org: orgRow.id }, customer: { customer_id: "cus_1" } };
-    return { checkout, subscriptionId: `sub_${checkout.id.slice(0, 6)}` };
+    const subscriptionId = `sub_${checkout.id.slice(0, 6)}`;
+    completeCheckout(checkout.providerSessionId!, { order: paidOrder(299, `tran_${checkout.id.slice(0, 6)}`), subscription: { id: subscriptionId } });
+    creemSubscriptions[subscriptionId] = { id: subscriptionId, status: "active", product: { id: `prod_${planId}` }, customer: "cust_1", current_period_end_date: "2027-01-01T00:00:00Z", metadata: { railor_checkout: checkout.id, railor_org: orgRow.id } };
+    return { checkout, subscriptionId };
   }
 
-  it("subscribes with the plan's product and turns the plan on from the subscription Dodo reports", async () => {
+  it("subscribes with the plan's product and turns the plan on from the subscription Creem reports", async () => {
     const { checkout } = await subscribe("plus");
-    const created = calls.find((call) => call.method === "POST" && call.url.endsWith("/checkouts"))!;
-    expect(created.body).toMatchObject({ product_cart: [{ product_id: "pdt_plus", quantity: 1 }] });
-    expect((created.body!.product_cart as Array<Record<string, unknown>>)[0]).not.toHaveProperty("amount");
+    const created = calls.find((call) => call.method === "POST" && call.url.endsWith("/v1/checkouts"))!;
+    expect(created.body).toMatchObject({ product_id: "prod_plus" });
+    expect(created.body).not.toHaveProperty("custom_price");
     expect(checkout.amountCents).toBe(299);
     await refreshCheckout(checkout, { force: true });
     const row = await plan();
@@ -256,9 +265,21 @@ describe("a card plan", () => {
   it("a renewal webhook moves the paid-through date on", async () => {
     const { checkout, subscriptionId } = await subscribe("plus");
     await refreshCheckout(checkout, { force: true });
-    dodoSubscriptions[subscriptionId]!.next_billing_date = "2027-02-01T00:00:00Z";
-    await handleDodoEvent({ type: "subscription.renewed", data: { subscription_id: subscriptionId } });
+    creemSubscriptions[subscriptionId]!.current_period_end_date = "2027-02-01T00:00:00Z";
+    await handleCreemEvent({ eventType: "subscription.paid", object: { id: subscriptionId } });
     expect((await plan())!.validUntil!.toISOString()).toBe("2027-02-03T00:00:00.000Z");
+  });
+
+  it("cancelling schedules the end of renewal and keeps the paid time, and it can be turned back on", async () => {
+    const { checkout, subscriptionId } = await subscribe("plus");
+    await refreshCheckout(checkout, { force: true });
+    await setRenewal(session(), true);
+    expect(calls.some((call) => call.url.endsWith(`/v1/subscriptions/${subscriptionId}/cancel`) && call.body?.mode === "scheduled")).toBe(true);
+    const db = await getDb();
+    expect(await database.currentBillingSubscription(db, orgRow.id)).toMatchObject({ status: "active", cancelAtPeriodEnd: true });
+    expect((await plan())!.plan).toBe("plus");
+    await setRenewal(session(), false);
+    expect(await database.currentBillingSubscription(db, orgRow.id)).toMatchObject({ cancelAtPeriodEnd: false });
   });
 
   it("switching plans changes the one subscription instead of opening a second", async () => {
@@ -267,8 +288,8 @@ describe("a card plan", () => {
     calls = [];
     const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "pro", method: "card" });
     expect(redirect).toBe("/app/upgrade?billing=changed");
-    expect(calls.some((call) => call.url.endsWith(`/subscriptions/${subscriptionId}/change-plan`) && call.body?.product_id === "pdt_pro")).toBe(true);
-    expect(calls.some((call) => call.url.endsWith("/checkouts") && call.method === "POST")).toBe(false);
+    expect(calls.some((call) => call.url.endsWith(`/v1/subscriptions/${subscriptionId}/upgrade`) && call.body?.product_id === "prod_pro")).toBe(true);
+    expect(calls.some((call) => call.url.endsWith("/v1/checkouts") && call.method === "POST")).toBe(false);
     expect((await plan())!.plan).toBe("pro");
     await expect(startCheckout(session(), { purpose: "plan", plan: "pro", method: "usdc" })).rejects.toMatchObject({ code: "has_subscription" });
   });
@@ -341,10 +362,10 @@ describe("discount codes at checkout", () => {
     expect(used[0]!.discountCents).toBe(500);
   });
 
-  it("passes the code to Dodo for card checkouts once it exists there, and refuses it before", async () => {
-    const synced = await addCode({ code: `CARD${sessionCount}`, dodoDiscountId: "dsc_123" });
+  it("passes the code to Creem for card checkouts once it exists there, and refuses it before", async () => {
+    const synced = await addCode({ code: `CARD${sessionCount}`, creemDiscountId: "dis_123" });
     await startCheckout(session(), { purpose: "plan", plan: "plus", method: "card", discountCode: synced.code });
-    expect(calls.find((call) => call.url.endsWith("/checkouts"))!.body).toMatchObject({ discount_codes: [synced.code], feature_flags: { allow_discount_code: false } });
+    expect(calls.find((call) => call.url.endsWith("/v1/checkouts"))!.body).toMatchObject({ discount_code: synced.code });
     const usdcOnly = await addCode({ code: `USDC${sessionCount}` });
     await expect(startCheckout(session(), { purpose: "plan", plan: "plus", method: "card", discountCode: usdcOnly.code })).rejects.toMatchObject({ code: "discount_card_unavailable" });
   });

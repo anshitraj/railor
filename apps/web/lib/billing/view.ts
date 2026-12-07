@@ -29,7 +29,7 @@ export async function checkoutView(checkout: BillingCheckout, db: RailorDb, now 
     status: checkout.status,
     purpose: checkout.purpose,
     plan: checkout.plan,
-    method: checkout.provider === "dodo" ? "card" : "usdc",
+    method: checkout.provider === "arcpay" ? "usdc" : "card",
     amountCents: checkout.amountCents,
     testMode: checkout.testMode,
     failureReason: checkout.status === "failed" ? checkout.failureReason : null,

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getSession } from "../../../lib/auth";
 import { isFeatureClosed } from "../../../lib/coming-soon";
+import { getSundayAccess } from "../../../lib/sunday-access";
 import { runAgent, type AgentEvent } from "../../../lib/agent/engine";
 import { geminiConfigured } from "../../../lib/agent/gemini";
 import { createMetabolicReportEmail } from "../../../lib/emails/metabolic-report";
@@ -48,10 +49,11 @@ export async function POST(request: Request) {
   }
 
   const product = input.product ?? "metabolic";
-  const closed = product === "sunday"
-    ? isFeatureClosed("sunday", session.user.isAdmin)
-    : isFeatureClosed("ask", session.user.isAdmin) && isFeatureClosed("agent", session.user.isAdmin);
-  if (closed) return json({ error: "This feature is not launched yet." }, 403);
+  const sunday = product === "sunday" ? await getSundayAccess(session.user, org) : null;
+  if (sunday && !sunday.allowed) return json({ error: "Sunday is invite only." }, 403);
+  if (!sunday && isFeatureClosed("ask", session.user.isAdmin) && isFeatureClosed("agent", session.user.isAdmin)) {
+    return json({ error: "This feature is not launched yet." }, 403);
+  }
 
   // Ultron (and its emailed report) belongs to Metabolic; Sunday offers Standard and Deep.
   const ultron = product === "metabolic" && Boolean(input.ultron || input.ultronEffort);
@@ -93,6 +95,7 @@ export async function POST(request: Request) {
           organizationId: org.id,
           workspace: {
             name: org.name,
+            company: sunday?.company ?? null,
             entityCountry: org.entityCountry,
             targetCountries: org.targetCountries,
             settlementCurrencies: org.settlementCurrencies,

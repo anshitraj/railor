@@ -738,11 +738,14 @@ export function AskAgent({
   storageKey,
   userEmail = null,
   product = "metabolic",
+  company = null,
 }: {
   storageKey: string;
   userEmail?: string | null;
   /** Metabolic (default) or Sunday: the same chat, named and coloured for that product. */
   product?: AgentProduct;
+  /** Sunday: the company the answers are written for. */
+  company?: string | null;
 }) {
   const spec = agentProduct(product);
   const AGENT_NAME = spec.name;
@@ -1302,6 +1305,7 @@ export function AskAgent({
                 <AgentLogo product={product} size={42} ultron={isUltron} />
                 <span className={styles.heroBrandName}>{AGENT_NAME}</span>
               </h1>
+              {company ? <p className={styles.heroCompany}>for <strong>{company}</strong></p> : null}
               <p className={styles.heroSub}>
                 {mode === "ultron_pro"
                   ? `Ultron Pro (High Reasoning) engaged — takes ~2–4 min for an exhaustive multi-agent audit and emails the report to ${userEmail || "your inbox"}.`

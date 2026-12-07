@@ -70,6 +70,7 @@ const ICONS: Record<AdminToolItem["icon"], LucideIcon> = {
 
 const STATUS_STYLE: Record<AdminToolItem["status"], string> = {
   "Admin Console": "border-slate-200 bg-slate-100 text-slate-700",
+  "Invite only": "border-[#6c5ce7]/30 bg-[#f1efff] text-[#4a3bc4]",
   "Admin Preview": "border-[#ff7a3d]/30 bg-[#fff3ec] text-[#c94a1f]",
   Live: "border-emerald-200 bg-emerald-50 text-emerald-700",
 };

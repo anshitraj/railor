@@ -31,6 +31,8 @@ import { SUNDAY_PLANNER_SYSTEM, SUNDAY_WRITER_SYSTEM, sundayWorkerSystem } from 
 
 export interface WorkspaceProfile {
   name: string | null;
+  /** Sunday: the user's company, as their invite spells it. */
+  company?: string | null;
   entityCountry: string | null;
   targetCountries: string[];
   settlementCurrencies: string[];
@@ -158,6 +160,7 @@ function context(request: AgentRequest) {
   const workspace = w
     ? [
         w.name ? `Workspace: ${w.name}` : null,
+        w.company ? `THE USER'S COMPANY: ${w.company} (use this exact spelling; a company the question says they work at replaces it)` : null,
         w.entityCountry ? `Registered in: ${w.entityCountry}` : null,
         w.targetCountries.length ? `Pays or gets paid in: ${w.targetCountries.join(", ")}` : null,
         w.settlementCurrencies.length ? `Settles in: ${w.settlementCurrencies.join(", ")}` : null,
@@ -685,6 +688,13 @@ export function shortSentence(raw: string, max = 200): string {
   return cut > max / 3 ? head.slice(0, cut + 1).replace(/;$/, ".") : `${head.trimEnd()}…`;
 }
 
+/** The user's own company always reads as their invite spells it, whatever casing the model used. */
+export function spellCompany(answer: AgentAnswer, company: string | null | undefined): AgentAnswer {
+  const brief = answer.brief;
+  if (!company || !brief?.company || brief.company.toLowerCase() !== company.toLowerCase()) return answer;
+  return { ...answer, brief: { ...brief, company } };
+}
+
 /** Turns the writer's draft into a checked answer. Exported for tests. */
 export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedger, question?: string, product?: AgentProduct): AgentAnswer {
   const text = (value: unknown) => (typeof value === "string" ? cleanInternalJargon(value.trim()) : "");
@@ -862,7 +872,8 @@ async function write(request: AgentRequest, planned: Plan, reports: WorkerReport
     if (!draft) throw new Error("The answer could not be read.");
     const bad = validateDraft(draft, ledger.size, request.product);
     if (bad) throw new Error(bad);
-    return { answer: checkAnswer(draft, ledger, request.question, request.product), model: result.model };
+    const checkedDraft = checkAnswer(draft, ledger, request.question, request.product);
+    return { answer: spellCompany(checkedDraft, request.workspace?.company), model: result.model };
   };
   const remaining = () => deadline - Date.now();
   const deepWrite = Boolean(request.deep || request.ultron);

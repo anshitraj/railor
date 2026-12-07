@@ -126,19 +126,23 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
                       <input type="hidden" name="amount" value={amount} />
                       {methods.card ? (
                         <button type="submit" name="method" value="card" className={styles.primary} aria-disabled={leaving || undefined}>
-                          <CreditCard size={16} aria-hidden />{leaving ? "Opening checkout…" : `Pay ${formatCents(amount)} by card or UPI`}{methods.cardTest ? <span className={styles.testTag}>TEST</span> : null}
+                          <CreditCard size={16} aria-hidden />{leaving ? "Opening checkout…" : `Pay ${formatCents(amount)} by card`}{methods.cardTest ? <span className={styles.testTag}>TEST</span> : null}
                         </button>
                       ) : null}
                       {methods.usdc ? (
                         <button type="submit" name="method" value="usdc" className={methods.card ? styles.ghost : styles.primary} aria-disabled={leaving || undefined}>
                           <CircleDollarSign size={16} aria-hidden />Pay {formatCents(amount)} in USDC{methods.usdcTest ? <span className={styles.testTag}>TEST</span> : null}
                         </button>
-                      ) : null}
+                      ) : (
+                        <button type="button" className={styles.ghost} disabled>
+                          <CircleDollarSign size={16} aria-hidden />Pay with crypto<span className={styles.testTag}>SOON</span>
+                        </button>
+                      )}
                     </form>
                   ) : canManage ? (
                     <div className={styles.soon}>
                       <LockKeyhole size={17} aria-hidden />
-                      <span><strong>Card payments are coming soon</strong>Get an email when you can top up at checkout.</span>
+                      <span><strong>Card and crypto payments are coming soon</strong>Get an email when you can top up at checkout.</span>
                     </div>
                   ) : null}
                   {error ? <p role="alert" className={styles.status} data-tone="bad">{error}</p> : null}
@@ -154,7 +158,7 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
                       </button>
                     ) : null}
                   </div>
-                  {canPay ? <p className={styles.footnote}>{[methods.card ? "Card and UPI payments go through Dodo Payments" : null, methods.usdc ? "USDC goes through ArcPay" : null].filter(Boolean).join("; ")}. Credit lands as soon as the payment confirms.</p> : null}
+                  {canPay ? <p className={styles.footnote}>{[methods.card ? "Card payments go through Creem, which adds any tax at checkout" : null, methods.usdc ? "USDC goes through ArcPay" : null].filter(Boolean).join("; ")}. Credit lands as soon as the payment confirms.</p> : null}
                   {testMode && canManage ? <p className={styles.footnote}>Test credit appears as “Test top-up” in billing history.</p> : null}
                   {!canManage ? <p className={styles.footnote}>Only owners and admins can add money.</p> : null}
                 </div>

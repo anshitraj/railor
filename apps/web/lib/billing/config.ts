@@ -1,13 +1,12 @@
 /**
  * Which ways to pay are switched on, read from the environment.
  *
- *   Card and UPI (Dodo Payments, merchant of record):
- *     DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY,
- *     DODO_PAYMENTS_ENVIRONMENT = test_mode | live_mode (default test_mode),
- *     DODO_PRODUCT_PLUS / _PRO / _BUSINESS  — monthly subscription products,
- *     DODO_PRODUCT_TOP_UP                   — one-time, pay-what-you-want product.
- *   USDC (ArcPay, on Arc):
- *     ARCPAY_API_KEY (sk_arc_test_… or sk_arc_live_…), ARCPAY_WEBHOOK_SECRET,
+ *   Card (Creem, merchant of record):
+ *     CREEM_API_KEY (creem_test_… or a live key), CREEM_WEBHOOK_SECRET,
+ *     CREEM_PRODUCT_PLUS / _PRO / _BUSINESS  — monthly subscription products,
+ *     CREEM_PRODUCT_TOP_UP                   — one-time product; Railor sets the price.
+ *   Crypto (USDC through ArcPay): shown as "coming soon" until
+ *     CRYPTO_PAYMENTS=enabled, then ARCPAY_API_KEY, ARCPAY_WEBHOOK_SECRET,
  *     ARCPAY_BASE_URL (default https://arcpay.systems).
  *
  * A production deployment never offers a test-mode provider unless
@@ -19,9 +18,9 @@ import { isProductionDeployment } from "../deploy-env";
 export type PayMethod = "card" | "usdc";
 export const PAY_METHODS: readonly PayMethod[] = ["card", "usdc"];
 
-export interface DodoConfig {
+export interface CreemConfig {
   apiKey: string;
-  webhookKey: string | null;
+  webhookSecret: string | null;
   baseUrl: string;
   testMode: boolean;
   products: Record<BillingPlan | "topUp", string | null>;
@@ -41,26 +40,30 @@ export function testModeAllowed(): boolean {
   return !isProductionDeployment() || read("BILLING_ALLOW_TEST_MODE")?.toLowerCase() === "enabled";
 }
 
-export function dodoConfig(): DodoConfig | null {
-  const apiKey = read("DODO_PAYMENTS_API_KEY");
+export function creemConfig(): CreemConfig | null {
+  const apiKey = read("CREEM_API_KEY");
   if (!apiKey) return null;
-  const testMode = read("DODO_PAYMENTS_ENVIRONMENT") !== "live_mode";
+  const testMode = apiKey.startsWith("creem_test_");
   if (testMode && !testModeAllowed()) return null;
   return {
     apiKey,
-    webhookKey: read("DODO_PAYMENTS_WEBHOOK_KEY"),
-    baseUrl: testMode ? "https://test.dodopayments.com" : "https://live.dodopayments.com",
+    webhookSecret: read("CREEM_WEBHOOK_SECRET"),
+    baseUrl: testMode ? "https://test-api.creem.io" : "https://api.creem.io",
     testMode,
     products: {
-      plus: productId("DODO_PRODUCT_PLUS"),
-      pro: productId("DODO_PRODUCT_PRO"),
-      business: productId("DODO_PRODUCT_BUSINESS"),
-      topUp: productId("DODO_PRODUCT_TOP_UP"),
+      plus: productId("CREEM_PRODUCT_PLUS"),
+      pro: productId("CREEM_PRODUCT_PRO"),
+      business: productId("CREEM_PRODUCT_BUSINESS"),
+      topUp: productId("CREEM_PRODUCT_TOP_UP"),
     },
   };
 }
 
+/** Crypto is built but not open: the buttons say "coming soon" until this is switched on. */
+export const cryptoPaymentsEnabled = () => read("CRYPTO_PAYMENTS")?.toLowerCase() === "enabled";
+
 export function arcpayConfig(): ArcPayConfig | null {
+  if (!cryptoPaymentsEnabled()) return null;
   const apiKey = read("ARCPAY_API_KEY");
   if (!apiKey) return null;
   const testMode = !apiKey.startsWith("sk_arc_live_");
@@ -75,8 +78,8 @@ export function arcpayConfig(): ArcPayConfig | null {
   return { apiKey, webhookSecret: read("ARCPAY_WEBHOOK_SECRET"), baseUrl, testMode };
 }
 
-/** The plan a Dodo product sells, or null for a product Railor doesn't know. */
-export function planForDodoProduct(config: DodoConfig, product: string | null | undefined): BillingPlan | null {
+/** The plan a Creem product sells, or null for a product Railor doesn't know. */
+export function planForCreemProduct(config: CreemConfig, product: string | null | undefined): BillingPlan | null {
   if (!product) return null;
   for (const plan of ["plus", "pro", "business"] as const) if (config.products[plan] === product) return plan;
   return null;
@@ -86,10 +89,10 @@ export interface MethodAvailability { card: boolean; usdc: boolean; cardTest: bo
 
 /** Which methods can pay for this thing right now. */
 export function availableMethods(purpose: "plan" | "top_up", plan?: BillingPlan): MethodAvailability {
-  let dodo: DodoConfig | null = null;
+  let creem: CreemConfig | null = null;
   let arc: ArcPayConfig | null = null;
-  try { dodo = dodoConfig(); } catch { dodo = null; }
+  try { creem = creemConfig(); } catch { creem = null; }
   try { arc = arcpayConfig(); } catch { arc = null; }
-  const product = dodo ? (purpose === "plan" ? (plan ? dodo.products[plan] : null) : dodo.products.topUp) : null;
-  return { card: Boolean(product), usdc: Boolean(arc), cardTest: Boolean(product && dodo?.testMode), usdcTest: Boolean(arc?.testMode) };
+  const product = creem ? (purpose === "plan" ? (plan ? creem.products[plan] : null) : creem.products.topUp) : null;
+  return { card: Boolean(product), usdc: Boolean(arc), cardTest: Boolean(product && creem?.testMode), usdcTest: Boolean(arc?.testMode) };
 }

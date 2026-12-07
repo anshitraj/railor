@@ -302,6 +302,13 @@
       "when": 1796515200000,
       "tag": "0042_business_access_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796601600000,
+      "tag": "0043_creem_and_feature_invites",
+      "breakpoints": true
     }
   ]
 }

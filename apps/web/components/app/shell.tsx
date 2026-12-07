@@ -39,6 +39,8 @@ interface NavItem {
   stage?: "beta" | "soon";
   /** Only shown when the signed-in user is an operator/admin account. */
   adminOnly?: boolean;
+  /** Sunday: shown to the people invited to it, and to operators. */
+  inviteOnly?: boolean;
   /** Only the exact path counts as active (the Overview root would otherwise match every page). */
   exact?: boolean;
   /** Kept for the breadcrumb, but not offered in the menus: the page isn't needed yet. */
@@ -50,7 +52,7 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
   { title: null, items: [
     { href: "/app", label: "Home", glyph: "home", exact: true },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
-    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", adminOnly: true },
+    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
     { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
@@ -95,7 +97,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   ] },
   { title: "Business", items: [
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
-    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", adminOnly: true },
+    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
     { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/audit", label: "Company", glyph: "company" },
@@ -142,6 +144,7 @@ export function AppShell({
   userAvatar = null,
   isDemo = false,
   isAdmin = false,
+  sundayInvited = false,
   company = true,
   walletBalanceCents = null,
   planUsage,
@@ -157,6 +160,8 @@ export function AppShell({
   isDemo?: boolean;
   /** Operator/admin account: sees unreleased internal testing features. */
   isAdmin?: boolean;
+  /** Holds a Sunday invite. */
+  sundayInvited?: boolean;
   /** Company tools (rules, reviews, audit, payroll) show only in company workspaces. */
   company?: boolean;
   /** Prepaid credit shown in the sidebar pill; null hides it (wallet unavailable). */
@@ -176,15 +181,16 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keyboard, setKeyboard] = useState({ open: false, height: 0 });
   const drawerRef = useModalFocus<HTMLElement>(mobileOpen, () => setMobileOpen(false));
+  const allowed = (item: NavItem) => (item.inviteOnly ? isAdmin || sundayInvited : isAdmin || !item.adminOnly);
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => isAdmin || !item.adminOnly),
+    items: group.items.filter(allowed),
   })).filter((group) => group.items.length > 0);
   const currentGroup = NAV_GROUPS.find((group) => group.items.some((item) => isActive(pathname, item)));
   const groups = visibleGroups;
   const primary = PRIMARY_NAV.map((group) => ({
     ...group,
-    items: group.items.filter((item) => isAdmin || !item.adminOnly),
+    items: group.items.filter(allowed),
   }));
   const walletActive = pathname === "/app/wallet" || pathname.startsWith("/app/wallet/");
   const corridorActive = pathname === "/app/corridors" || pathname.startsWith("/app/corridors/");

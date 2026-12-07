@@ -55,9 +55,9 @@ describe("calendar months", () => {
 describe("wallet top-up checkouts", () => {
   it("credits the priced amount once, however many times it is settled", async () => {
     const o = await org("Top up once");
-    const checkout = await createBillingCheckout(db, { organizationId: o, userId: null, provider: "dodo", purpose: "top_up", amountCents: 2500, testMode: true });
-    await attachCheckoutSession(db, checkout.id, { providerSessionId: "cks_once", checkoutUrl: "https://test.checkout.dodopayments.com/session/cks_once" });
-    assert.equal((await findCheckoutBySession(db, "dodo", "cks_once"))?.id, checkout.id);
+    const checkout = await createBillingCheckout(db, { organizationId: o, userId: null, provider: "creem", purpose: "top_up", amountCents: 2500, testMode: true });
+    await attachCheckoutSession(db, checkout.id, { providerSessionId: "cks_once", checkoutUrl: "https://checkout.creem.io/cks_once" });
+    assert.equal((await findCheckoutBySession(db, "creem", "cks_once"))?.id, checkout.id);
     const settle = () => settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: "pay_1", effect: { kind: "top_up", label: "Top-up · card" }, now: NOW });
     const results = await Promise.all([settle(), settle(), settle()]);
     assert.equal(results.filter((r) => r.settled).length, 1);
@@ -82,8 +82,8 @@ describe("wallet top-up checkouts", () => {
 
   it("rejects a plan checkout with no plan and a top-up of nothing", async () => {
     const o = await org("Bad checkouts");
-    await assert.rejects(createBillingCheckout(db, { organizationId: o, userId: null, provider: "dodo", purpose: "plan", amountCents: 999, testMode: true }));
-    await assert.rejects(createBillingCheckout(db, { organizationId: o, userId: null, provider: "dodo", purpose: "top_up", amountCents: 0, testMode: true }));
+    await assert.rejects(createBillingCheckout(db, { organizationId: o, userId: null, provider: "creem", purpose: "plan", amountCents: 999, testMode: true }));
+    await assert.rejects(createBillingCheckout(db, { organizationId: o, userId: null, provider: "creem", purpose: "top_up", amountCents: 0, testMode: true }));
   });
 });
 
@@ -127,14 +127,14 @@ describe("card subscriptions", () => {
 
   it("a paid subscription checkout turns the plan on through its period plus a short grace", async () => {
     const o = await org("Card sub");
-    const checkout = await createBillingCheckout(db, { organizationId: o, userId: null, provider: "dodo", purpose: "plan", plan: "plus", amountCents: 299, testMode: true });
+    const checkout = await createBillingCheckout(db, { organizationId: o, userId: null, provider: "creem", purpose: "plan", plan: "plus", amountCents: 299, testMode: true });
     const { organizationId: _, ...sub } = snapshot(o);
     const result = await settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: "pay_sub", effect: { kind: "subscription", subscription: sub }, now: NOW });
     assert.equal(result.settled, true);
     const row = await entitlement(o);
     assert.equal(row!.plan, "plus");
     assert.equal(row!.validUntil!.getTime(), periodEnd.getTime() + SUBSCRIPTION_GRACE_MS);
-    assert.equal(row!.activationReference, `dodo:${sub.providerSubscriptionId}`);
+    assert.equal(row!.activationReference, `creem:${sub.providerSubscriptionId}`);
     const current = await currentBillingSubscription(db, o, NOW);
     assert.equal(current?.providerSubscriptionId, sub.providerSubscriptionId);
     const [paid] = await db.select().from(schema.billingCheckouts).where(eq(schema.billingCheckouts.id, checkout.id));

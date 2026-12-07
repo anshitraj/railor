@@ -10,6 +10,7 @@ import { planName } from "../../lib/plans";
 import { isFeatureClosed } from "../../lib/coming-soon";
 import { AppShell } from "../../components/app/shell";
 import { hasCompanyAccess } from "../../lib/workspace-profile";
+import { getSundayAccess } from "../../lib/sunday-access";
 
 export const dynamic = "force-dynamic";
 
@@ -29,12 +30,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   if (!session.organization) redirect("/welcome");
 
-  const [providers, corridors, walletBalanceCents, { entitlement, used }] = await Promise.all([
+  const [providers, corridors, walletBalanceCents, { entitlement, used }, sunday] = await Promise.all([
     loadProviderNavigation(),
     getSavedCorridors(session.organization.id),
     // First signed-in visit also grants the one-time signup credit.
     shellWalletBalance(session.organization.id, session.user.id),
     getWorkspaceApiUsage(session.organization.id),
+    getSundayAccess(session.user, session.organization),
   ]);
 
   const company = hasCompanyAccess(session.organization, session.user.isAdmin);
@@ -80,6 +82,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       isDemo={session.user.email === DEMO_EMAIL}
       isAdmin={session.user.isAdmin}
       company={company}
+      sundayInvited={sunday.allowed}
       walletBalanceCents={walletBalanceCents}
       planUsage={{
         name: planName(entitlement.plan),

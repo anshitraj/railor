@@ -52,7 +52,7 @@ export function CheckoutStatus({ id, initial }: { id: string; initial: CheckoutV
   return (
     <section className={styles.card} data-state={state} aria-live="polite">
       <div className={styles.meta}>
-        <span>{view.method === "card" ? "Card or UPI" : "USDC on Arc"}</span>
+        <span>{view.method === "card" ? "Card" : "USDC on Arc"}</span>
         <span aria-hidden>·</span>
         <span>{what}</span>
         {view.testMode ? <span className={styles.test}>Test payment</span> : null}

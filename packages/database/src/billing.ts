@@ -200,7 +200,7 @@ async function syncSubscriptionTx(tx: Tx, snapshot: SubscriptionSnapshot, now: D
   // The workspace a subscription belongs to is fixed at its first record: an
   // update claiming another workspace changes nothing and returns no row.
   const [row] = await tx.insert(billingSubscriptions)
-    .values({ organizationId: snapshot.organizationId, provider: "dodo", providerSubscriptionId: snapshot.providerSubscriptionId, ...values })
+    .values({ organizationId: snapshot.organizationId, provider: "creem", providerSubscriptionId: snapshot.providerSubscriptionId, ...values })
     .onConflictDoUpdate({
       target: [billingSubscriptions.provider, billingSubscriptions.providerSubscriptionId],
       set: values,
@@ -214,7 +214,7 @@ async function syncSubscriptionTx(tx: Tx, snapshot: SubscriptionSnapshot, now: D
     organizationId: snapshot.organizationId,
     plan: snapshot.plan,
     period: { mode: "until", until: new Date(snapshot.currentPeriodEnd.getTime() + SUBSCRIPTION_GRACE_MS) },
-    reference: `dodo:${snapshot.providerSubscriptionId}`,
+    reference: `creem:${snapshot.providerSubscriptionId}`,
     now,
   });
 }
@@ -230,7 +230,7 @@ export async function syncBillingSubscription(db: RailorDb, snapshot: Subscripti
 
 export async function findBillingSubscription(db: RailorDb, providerSubscriptionId: string): Promise<BillingSubscription | null> {
   const [row] = await db.select().from(billingSubscriptions)
-    .where(and(eq(billingSubscriptions.provider, "dodo"), eq(billingSubscriptions.providerSubscriptionId, providerSubscriptionId)))
+    .where(and(eq(billingSubscriptions.provider, "creem"), eq(billingSubscriptions.providerSubscriptionId, providerSubscriptionId)))
     .limit(1);
   return row ?? null;
 }
@@ -240,7 +240,7 @@ export async function currentBillingSubscription(db: RailorDb, organizationId: s
   const [row] = await db.select().from(billingSubscriptions)
     .where(and(
       eq(billingSubscriptions.organizationId, organizationId),
-      inArray(billingSubscriptions.status, ["active", "on_hold", "past_due", "paused"]),
+      inArray(billingSubscriptions.status, ["active", "on_hold", "past_due", "paused", "unpaid"]),
       sql`(${billingSubscriptions.currentPeriodEnd} is null or ${billingSubscriptions.currentPeriodEnd} > ${now})`,
     ))
     .orderBy(desc(billingSubscriptions.updatedAt))

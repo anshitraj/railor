@@ -18,6 +18,7 @@ const NOTIFY_FEATURES = [
   "provider_connection",
   "execution",
   "wallet-top-up",
+  "sunday",
 ] as const;
 
 const Body = z.object({

@@ -1,7 +1,7 @@
 import "server-only";
 /**
- * Paying Railor: plans and wallet top-ups by card or UPI (Dodo Payments) or
- * USDC (ArcPay).
+ * Paying Railor: plans and wallet top-ups by card (Creem), and later by USDC
+ * (ArcPay, switched off until crypto payments open).
  *
  * Railor never takes a provider's word from a redirect or a webhook body.
  * Both only say which checkout to look at; Railor then reads the payment (and,
@@ -31,8 +31,9 @@ import { PAID_PLANS, PLAN_PRICES, planName } from "../plans";
 import { appOrigin } from "../security";
 import { TOP_UP_AMOUNTS_CENTS } from "../wallet-options";
 import { arcCheckoutId, createArcPayment, decimalToCents, getArcPayment } from "./arcpay";
-import { arcpayConfig, dodoConfig, planForDodoProduct, type DodoConfig, type PayMethod } from "./config";
-import { BillingProviderError, changeDodoPlan, createDodoCheckout, getDodoCheckout, getDodoPayment, getDodoSubscription, setDodoCancelAtPeriodEnd, type DodoSubscription } from "./dodo";
+import { arcpayConfig, creemConfig, planForCreemProduct, type CreemConfig, type PayMethod } from "./config";
+import { changeCreemPlan, createCreemCheckout, creemId, getCreemCheckout, getCreemSubscription, setCreemCancelAtPeriodEnd, type CreemSubscription } from "./creem";
+import { BillingProviderError } from "./provider-error";
 
 import { BILLING_ERROR_TEXT, BillingError } from "./errors";
 
@@ -81,7 +82,7 @@ export async function startCheckout(session: SessionContext, request: CheckoutRe
     amountCents = Number(request.amountCents);
     if (!(TOP_UP_AMOUNTS_CENTS as readonly number[]).includes(amountCents)) throw new BillingError("bad_amount", BILLING_ERROR_TEXT.bad_amount);
   }
-  let discount: { codeId: string; code: string; chargeCents: number; onDodo: boolean } | null = null;
+  let discount: { codeId: string; code: string; chargeCents: number; onCard: boolean } | null = null;
   if (request.discountCode?.trim()) {
     const checked = await checkDiscountCode(db, { code: request.discountCode, organizationId: organization.id, purpose: request.purpose, plan });
     if (!checked.ok) {
@@ -89,7 +90,7 @@ export async function startCheckout(session: SessionContext, request: CheckoutRe
       throw new BillingError(misplaced ? "discount_not_here" : "discount_invalid", BILLING_ERROR_TEXT[misplaced ? "discount_not_here" : "discount_invalid"]);
     }
     const { chargeCents } = priceWithDiscount(checked.code, amountCents);
-    discount = { codeId: checked.code.id, code: checked.code.code, chargeCents, onDodo: Boolean(checked.code.dodoDiscountId) };
+    discount = { codeId: checked.code.id, code: checked.code.code, chargeCents, onCard: Boolean(checked.code.creemDiscountId) };
   }
   const subscription = plan ? await currentBillingSubscription(db, organization.id) : null;
   const renewing = subscription?.status === "active" ? subscription : null;
@@ -97,28 +98,28 @@ export async function startCheckout(session: SessionContext, request: CheckoutRe
   const metadata = (id: string) => ({ railor_checkout: id, railor_org: organization.id, railor_purpose: request.purpose, ...(plan ? { railor_plan: plan } : {}) });
 
   if (request.method === "card") {
-    const config = dodoConfig();
+    const config = creemConfig();
     const product = config ? (plan ? config.products[plan] : config.products.topUp) : null;
     if (!config || !product) throw new BillingError("method_unavailable", BILLING_ERROR_TEXT.method_unavailable);
-    if (discount && !discount.onDodo) throw new BillingError("discount_card_unavailable", BILLING_ERROR_TEXT.discount_card_unavailable);
+    if (discount && !discount.onCard) throw new BillingError("discount_card_unavailable", BILLING_ERROR_TEXT.discount_card_unavailable);
     if (plan && renewing) {
       // One subscription per workspace: changing plan moves it rather than opening a second one.
       if (discount) throw new BillingError("discount_not_here", BILLING_ERROR_TEXT.discount_not_here);
       if (renewing.plan === plan) throw new BillingError("already_on_plan", BILLING_ERROR_TEXT.already_on_plan);
       try {
-        await changeDodoPlan(config, renewing.providerSubscriptionId, product);
-        await reconcileDodoSubscription(renewing.providerSubscriptionId);
+        await changeCreemPlan(config, renewing.providerSubscriptionId, product);
+        await reconcileCreemSubscription(renewing.providerSubscriptionId);
       } catch (error) { providerFailed(error); }
       return { redirect: "/app/upgrade?billing=changed" };
     }
-    const checkout = await createBillingCheckout(db, { organizationId: organization.id, userId: session.user.id, provider: "dodo", purpose: request.purpose, plan, amountCents, testMode: config.testMode, discount: discount ? { codeId: discount.codeId, chargeCents: discount.chargeCents } : null });
+    const checkout = await createBillingCheckout(db, { organizationId: organization.id, userId: session.user.id, provider: "creem", purpose: request.purpose, plan, amountCents, testMode: config.testMode, discount: discount ? { codeId: discount.codeId, chargeCents: discount.chargeCents } : null });
     try {
-      const created = await createDodoCheckout(config, {
+      const created = await createCreemCheckout(config, {
         productId: product,
         amountCents: plan ? undefined : amountCents,
-        customer: { email: session.user.email, name: session.user.name },
-        returnUrl: `${origin}/app/billing/return?checkout=${checkout.id}`,
-        cancelUrl: `${origin}${plan ? "/app/upgrade" : "/app/wallet"}`,
+        requestId: checkout.id,
+        customerEmail: session.user.email,
+        successUrl: `${origin}/app/billing/return?checkout=${checkout.id}`,
         metadata: metadata(checkout.id),
         discountCode: discount?.code ?? null,
       });
@@ -147,48 +148,62 @@ export async function startCheckout(session: SessionContext, request: CheckoutRe
   return { redirect: `/app/billing/return?checkout=${checkout.id}` };
 }
 
-function snapshotFrom(subscription: DodoSubscription, plan: BillingPlan, testMode: boolean): Omit<SubscriptionSnapshot, "organizationId"> {
-  const end = new Date(subscription.next_billing_date);
+/** Creem's status words, in the ones Railor's records use: only "active" turns plan time on. */
+function snapshotFrom(subscription: CreemSubscription, plan: BillingPlan, testMode: boolean): Omit<SubscriptionSnapshot, "organizationId"> {
+  const end = subscription.current_period_end_date ? new Date(subscription.current_period_end_date) : null;
+  // A scheduled cancellation is still paid and running; it just won't renew.
+  const stopping = subscription.status === "scheduled_cancel";
   return {
-    providerSubscriptionId: subscription.subscription_id,
-    providerCustomerId: subscription.customer?.customer_id ?? null,
+    providerSubscriptionId: subscription.id,
+    providerCustomerId: creemId(subscription.customer),
     plan,
-    status: subscription.status,
-    currentPeriodEnd: Number.isNaN(end.getTime()) ? null : end,
-    cancelAtPeriodEnd: subscription.cancel_at_next_billing_date === true,
+    status: stopping || subscription.status === "trialing" ? "active" : subscription.status,
+    currentPeriodEnd: end && !Number.isNaN(end.getTime()) ? end : null,
+    cancelAtPeriodEnd: stopping,
     testMode,
   };
 }
 
-const topUpLabel = (checkout: BillingCheckout) => `Top-up · ${checkout.provider === "dodo" ? "card" : "USDC"}${checkout.testMode ? " (test)" : ""}`;
+const topUpLabel = (checkout: BillingCheckout) => `Top-up · ${checkout.provider === "arcpay" ? "USDC" : "card"}${checkout.testMode ? " (test)" : ""}`;
 
-async function refreshDodo(config: DodoConfig, checkout: BillingCheckout, now: Date): Promise<void> {
+async function refreshCreem(config: CreemConfig, checkout: BillingCheckout, now: Date): Promise<void> {
   const db = await getDb();
   const sessionId = checkout.providerSessionId!;
-  const status = await getDodoCheckout(config, sessionId);
-  if (!status.payment_id) { await noteCheckoutChecked(db, checkout.id, { now }); return; }
-  const payment = await getDodoPayment(config, status.payment_id);
-  const belongs = payment.metadata?.railor_checkout === checkout.id || payment.checkout_session_id === sessionId;
-  if (!belongs) {
-    console.error("[billing] Dodo payment does not belong to the checkout it was found on", { checkout: checkout.id });
+  const remote = await getCreemCheckout(config, sessionId);
+  const tagged = remote.request_id ?? (typeof remote.metadata?.railor_checkout === "string" ? remote.metadata.railor_checkout : null);
+  if (remote.id !== sessionId || (tagged && tagged !== checkout.id)) {
+    console.error("[billing] Creem checkout does not match Railor's", { checkout: checkout.id });
     await noteCheckoutChecked(db, checkout.id, { now });
     return;
   }
-  const paymentStatus = payment.status ?? status.payment_status;
-  if (paymentStatus === "failed" || paymentStatus === "cancelled") {
-    await noteCheckoutChecked(db, checkout.id, { failed: payment.error_message?.slice(0, 200) || "The payment didn’t go through.", now });
+  if (remote.status === "expired") {
+    await noteCheckoutChecked(db, checkout.id, { failed: "The checkout expired before it was paid.", now });
     return;
   }
-  if (paymentStatus !== "succeeded") { await noteCheckoutChecked(db, checkout.id, { now }); return; }
+  const order = remote.order;
+  if (remote.status !== "completed" || (order?.status && order.status !== "paid")) { await noteCheckoutChecked(db, checkout.id, { now }); return; }
+  const paymentId = order?.transaction ?? order?.id ?? remote.id;
   if (checkout.purpose === "top_up") {
-    await settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: payment.payment_id, effect: { kind: "top_up", label: topUpLabel(checkout) }, now });
+    // Credit only what was priced here: the right product, in dollars, at the amount Railor set (tax comes on top).
+    const priced = order?.sub_total ?? order?.amount;
+    if (creemId(remote.product) !== config.products.topUp || String(order?.currency).toUpperCase() !== "USD" || priced !== checkout.amountCents) {
+      console.error("[billing] Creem payment differs from what Railor priced", { checkout: checkout.id, priced, currency: order?.currency });
+      await noteCheckoutChecked(db, checkout.id, { failed: "The payment didn’t match the amount due. Contact us and we’ll sort it out.", now });
+      return;
+    }
+    await settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: paymentId, effect: { kind: "top_up", label: topUpLabel(checkout) }, now });
     return;
   }
-  const subscriptionId = payment.subscription_id ?? payment.subscription_ids?.[0];
+  const subscriptionId = creemId(remote.subscription);
   if (!subscriptionId) { await noteCheckoutChecked(db, checkout.id, { now }); return; }
-  const subscription = await getDodoSubscription(config, subscriptionId);
-  const plan = planForDodoProduct(config, subscription.product_id) ?? checkout.plan!;
-  await settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: payment.payment_id, effect: { kind: "subscription", subscription: snapshotFrom(subscription, plan, config.testMode) }, now });
+  const subscription = await getCreemSubscription(config, subscriptionId);
+  const plan = planForCreemProduct(config, creemId(subscription.product));
+  if (plan !== checkout.plan) {
+    console.error("[billing] Creem subscription is for a different plan than the checkout", { checkout: checkout.id });
+    await noteCheckoutChecked(db, checkout.id, { failed: "The payment didn’t match the plan chosen. Contact us and we’ll sort it out.", now });
+    return;
+  }
+  await settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: paymentId, effect: { kind: "subscription", subscription: snapshotFrom(subscription, plan!, config.testMode) }, now });
 }
 
 async function refreshArc(checkout: BillingCheckout, now: Date): Promise<void> {
@@ -231,10 +246,10 @@ export async function refreshCheckout(checkout: BillingCheckout, options: { forc
   if (checkout.status === "paid" || !checkout.providerSessionId) return checkout;
   if (!options.force && checkout.lastCheckedAt && now.getTime() - checkout.lastCheckedAt.getTime() < MIN_CHECK_GAP_MS) return checkout;
   try {
-    if (checkout.provider === "dodo") {
-      const config = dodoConfig();
-      if (config) await refreshDodo(config, checkout, now);
-    } else {
+    if (checkout.provider === "creem") {
+      const config = creemConfig();
+      if (config) await refreshCreem(config, checkout, now);
+    } else if (checkout.provider === "arcpay") {
       await refreshArc(checkout, now);
     }
   } catch (error) {
@@ -245,19 +260,19 @@ export async function refreshCheckout(checkout: BillingCheckout, options: { forc
   return (await getBillingCheckout(await getDb(), checkout.id)) ?? checkout;
 }
 
-/** Reads a card subscription from Dodo and keeps the workspace's plan in step with it. */
-export async function reconcileDodoSubscription(subscriptionId: string): Promise<void> {
-  const config = dodoConfig();
+/** Reads a card subscription from Creem and keeps the workspace's plan in step with it. */
+export async function reconcileCreemSubscription(subscriptionId: string): Promise<void> {
+  const config = creemConfig();
   if (!config) return;
   const db = await getDb();
-  const subscription = await getDodoSubscription(config, subscriptionId);
-  const plan = planForDodoProduct(config, subscription.product_id);
-  if (!plan) { console.error("[billing] Dodo subscription for a product Railor doesn't sell", { product: subscription.product_id }); return; }
+  const subscription = await getCreemSubscription(config, subscriptionId);
+  const plan = planForCreemProduct(config, creemId(subscription.product));
+  if (!plan) { console.error("[billing] Creem subscription for a product Railor doesn't sell", { product: creemId(subscription.product) }); return; }
   let organizationId = (await findBillingSubscription(db, subscriptionId))?.organizationId ?? null;
   if (!organizationId) {
     const checkoutId = typeof subscription.metadata?.railor_checkout === "string" ? subscription.metadata.railor_checkout : null;
     const checkout = checkoutId ? await getBillingCheckout(db, checkoutId) : null;
-    if (!checkout || checkout.provider !== "dodo" || checkout.purpose !== "plan" || subscription.metadata?.railor_org !== checkout.organizationId) return;
+    if (!checkout || checkout.provider !== "creem" || checkout.purpose !== "plan" || subscription.metadata?.railor_org !== checkout.organizationId) return;
     if (checkout.status !== "paid") await refreshCheckout(checkout, { force: true });
     organizationId = checkout.organizationId;
   }
@@ -267,21 +282,25 @@ export async function reconcileDodoSubscription(subscriptionId: string): Promise
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
 const text = (value: unknown) => (typeof value === "string" && value.length <= 200 ? value : null);
 
-/** A verified Dodo webhook: find what it is about, then read it back from Dodo. */
-export async function handleDodoEvent(event: unknown): Promise<void> {
+/** A verified Creem webhook: find what it is about, then read it back from Creem. */
+export async function handleCreemEvent(event: unknown): Promise<void> {
   const body = record(event);
-  const type = text(body.type) ?? "";
-  const data = record(body.data);
-  const db = await getDb();
-  const subscriptionId = text(data.subscription_id);
-  if (type.startsWith("payment.")) {
-    const checkoutId = text(record(data.metadata).railor_checkout);
-    const sessionId = text(data.checkout_session_id);
-    const checkout = (checkoutId ? await getBillingCheckout(db, checkoutId) : null) ?? (sessionId ? await findCheckoutBySession(db, "dodo", sessionId) : null);
+  const type = text(body.eventType) ?? "";
+  const data = record(body.object);
+  if (type === "checkout.completed") {
+    const db = await getDb();
+    const checkoutId = text(data.request_id) ?? text(record(data.metadata).railor_checkout);
+    const sessionId = text(data.id);
+    const byId = checkoutId && /^[0-9a-f-]{36}$/i.test(checkoutId) ? await getBillingCheckout(db, checkoutId) : null;
+    const checkout = byId ?? (sessionId ? await findCheckoutBySession(db, "creem", sessionId) : null);
     if (checkout) await refreshCheckout(checkout, { force: true });
+    return;
   }
-  // Renewals, plan changes and cancellations all arrive with the subscription's id.
-  if (subscriptionId && (type.startsWith("subscription.") || type === "payment.succeeded")) await reconcileDodoSubscription(subscriptionId);
+  // Renewals, plan changes and cancellations all arrive as the subscription itself.
+  const subscriptionId = text(data.id);
+  if (type.startsWith("subscription.") && subscriptionId) { await reconcileCreemSubscription(subscriptionId); return; }
+  // Money going back is not undone automatically: an operator decides what to take away.
+  if (type === "refund.created" || type === "dispute.created") console.error("[billing] Creem needs an operator", { type, event: text(body.id) });
 }
 
 /** A verified ArcPay webhook: look the payment up and apply it. */
@@ -296,11 +315,11 @@ export async function handleArcEvent(event: unknown): Promise<void> {
 /** Stops or restarts the card plan's renewal at the end of the paid period. */
 export async function setRenewal(session: SessionContext, cancel: boolean): Promise<void> {
   const organization = requireManager(session);
-  const config = dodoConfig();
+  const config = creemConfig();
   const subscription = await currentBillingSubscription(await getDb(), organization.id);
   if (!config || !subscription) throw new BillingError("no_subscription", BILLING_ERROR_TEXT.no_subscription);
   try {
-    await setDodoCancelAtPeriodEnd(config, subscription.providerSubscriptionId, cancel);
-    await reconcileDodoSubscription(subscription.providerSubscriptionId);
+    await setCreemCancelAtPeriodEnd(config, subscription.providerSubscriptionId, cancel);
+    await reconcileCreemSubscription(subscription.providerSubscriptionId);
   } catch (error) { providerFailed(error); }
 }

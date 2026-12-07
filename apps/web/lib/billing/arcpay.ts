@@ -8,7 +8,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ArcPayConfig } from "./config";
-import { BillingProviderError } from "./dodo";
+import { BillingProviderError } from "./provider-error";
 
 const TIMEOUT_MS = 12_000;
 

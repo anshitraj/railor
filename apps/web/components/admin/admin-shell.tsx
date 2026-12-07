@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LogOut,
+  MailPlus,
   Megaphone,
   Menu,
   Newspaper,
@@ -70,6 +71,7 @@ const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = 
   {
     label: "Growth & Audit",
     items: [
+      { href: "/admin/invites", label: "Sunday invites", icon: MailPlus },
       { href: "/admin/promotions", label: "Promotions", icon: Megaphone },
       { href: "/admin/usage", label: "Usage & demand", icon: Activity },
       { href: "/admin/audit", label: "Audit log", icon: ScrollText },

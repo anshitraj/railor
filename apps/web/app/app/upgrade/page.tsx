@@ -10,8 +10,6 @@ import { ProductHeader } from "../../../components/app/product-ui";
 import { PlanCards } from "../../../components/plans/plan-cards";
 import styles from "../../../components/plans/billing.module.css";
 
-const PAYMENTS_ENABLED = false;
-
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Plans" };
 
@@ -44,13 +42,13 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
         ? <form action="/api/billing/checkout" method="post"><input type="hidden" name="purpose" value="plan" /><input type="hidden" name="plan" value={tier} /><button type="submit" name="method" value="card">Switch to {planName(tier)}</button><span className="muted">Prorated on your card today</span></form>
         : <span className="muted">Card payments are paused. Write to us to switch plans.</span>;
     }
-    if (!methods.card && !methods.usdc) return <span className="muted">Checkout is opening soon.</span>;
+    if (!methods.card && !methods.usdc) return <><button type="button" disabled>Coming soon</button><span className="muted">Card and crypto payments are coming soon</span></>;
     return (
       <form action="/api/billing/checkout" method="post" className={styles.payForm}>
         <input type="hidden" name="purpose" value="plan" />
         <input type="hidden" name="plan" value={tier} />
-        {methods.card ? <button type="submit" name="method" value="card" aria-label={`Pay for ${planName(tier)} by card or UPI`}><CreditCard size={15} aria-hidden />Card or UPI{methods.cardTest ? <small className={styles.test}>Test</small> : null}</button> : null}
-        {methods.usdc ? <button type="submit" name="method" value="usdc" data-quiet={methods.card || undefined} aria-label={`Pay $${PLAN_PRICES[tier].monthlyUsd} for ${planName(tier)} in USDC`}><CircleDollarSign size={15} aria-hidden />USDC{methods.usdcTest ? <small className={styles.test}>Test</small> : null}</button> : null}
+        {methods.card ? <button type="submit" name="method" value="card" aria-label={`Pay for ${planName(tier)} by card`}><CreditCard size={15} aria-hidden />Pay by card{methods.cardTest ? <small className={styles.test}>Test</small> : null}</button> : null}
+        {methods.usdc ? <button type="submit" name="method" value="usdc" data-quiet={methods.card || undefined} aria-label={`Pay $${PLAN_PRICES[tier].monthlyUsd} for ${planName(tier)} in USDC`}><CircleDollarSign size={15} aria-hidden />USDC{methods.usdcTest ? <small className={styles.test}>Test</small> : null}</button> : <button type="button" disabled data-quiet><CircleDollarSign size={15} aria-hidden />Crypto<small className={styles.test}>Coming soon</small></button>}
         <span className="muted">{[methods.card ? "Card renews monthly" : null, methods.usdc ? "USDC pays one month" : null].filter(Boolean).join(" · ")}</span>
         <details className={styles.codeField} open={Boolean(returnedCode) || undefined}>
           <summary>Have a discount code?</summary>
@@ -73,7 +71,7 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
               ? subscription.cancelAtPeriodEnd
                 ? `Renewal is off. Your plan ends on ${subscription.currentPeriodEnd ? day(subscription.currentPeriodEnd) : "the last day you paid for"}.`
                 : `Renews on ${subscription.currentPeriodEnd ? day(subscription.currentPeriodEnd) : "the same day next month"}. Cancel any time; you keep what you paid for.`
-              : `The last renewal payment didn’t go through, so Dodo Payments will try again.${entitlement.validUntil ? ` Your plan stays on until ${day(entitlement.validUntil)}.` : ""}`}
+              : `The last renewal payment didn’t go through, so Creem will try again.${entitlement.validUntil ? ` Your plan stays on until ${day(entitlement.validUntil)}.` : ""}`}
           </p>
         </div>
         {canBuy && subscription.status === "active" ? (
@@ -84,17 +82,16 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
         ) : null}
       </section>
     ) : null}
-    <PlanCards current={entitlement.plan} action={(tier) => {
+    <PlanCards current={entitlement.plan} forSale={(["plus", "pro", "business"] as const).filter((tier) => { const methods = availableMethods("plan", tier); return methods.card || methods.usdc; })} action={(tier) => {
       if (tier === "free") return <span className="muted">Always free</span>;
       if (tier === "founding") return null;
       if (entitlement.plan === "founding") return <span className="muted">Included in your Founding plan</span>;
-      if (!PAYMENTS_ENABLED) return <><button type="button" disabled>Coming soon</button><span className="muted">Payment gateway coming soon</span></>;
       if (tier === "enterprise") return <span className="muted">Sales contact is opening soon.</span>;
       if (!canBuy) return <span className="muted">Ask a workspace owner or admin to upgrade.</span>;
       return payButtons(tier);
     }} />
     <p className="text-sm text-[var(--color-muted)]">
-      Paid plan checkouts are coming soon while payment gateway setup is in progress. Your Free plan stays active with 30 monthly API requests and unlimited price checks.
+      {availableMethods("plan", "plus").card ? "Card payments are handled by Creem, which adds any tax at checkout." : "Paid plan checkouts are coming soon."} Crypto payments are coming soon. The Free plan keeps 30 monthly API requests and unlimited price checks.
       {entitlement.validUntil && entitlement.plan !== "free" && !subscription ? <> Your {planName(entitlement.plan)} plan runs until {day(entitlement.validUntil)}.</> : null}
     </p>
   </div>;

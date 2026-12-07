@@ -7,8 +7,9 @@ import { z } from "zod";
 import { DISCOUNT_CODE_PATTERN, auditLogs, currencies, discountCodes, getDb, normalizeDiscountCode, providerOffers, providerPromotions, providers, walletPromoCodes } from "@railor/database";
 import { requireSession } from "../../../lib/auth";
 import { consumeLimit } from "../../../lib/rate-limit";
-import { dodoConfig } from "../../../lib/billing/config";
-import { BillingProviderError, createDodoDiscount, deleteDodoDiscount } from "../../../lib/billing/dodo";
+import { creemConfig } from "../../../lib/billing/config";
+import { createCreemDiscount, deleteCreemDiscount } from "../../../lib/billing/creem";
+import { BillingProviderError } from "../../../lib/billing/provider-error";
 
 /**
  * Operator actions for promotions. Every change is audited. Provider offers only
@@ -110,31 +111,32 @@ export async function createDiscountCode(form: FormData) {
   const [existing] = await db.select({ id: discountCodes.id }).from(discountCodes).where(eq(discountCodes.code, input.code)).limit(1);
   if (existing) failed("codes", `${input.code} already exists.`);
 
-  // Card checkouts charge through Dodo, so the same code is created there; without Dodo keys it works for USDC only.
-  let dodoDiscountId: string | null = null;
-  const config = dodoConfig();
-  if (config) {
-    const products = [
-      ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "pro", "business"]).map((plan) => config.products[plan as "plus" | "pro" | "business"]) : []),
-      ...(input.appliesTo !== "plan" ? [config.products.topUp] : []),
-    ].filter((id): id is string => Boolean(id));
+  // Card checkouts charge through Creem, so the same code is created there; without Creem it can't be used by card.
+  let creemDiscountId: string | null = null;
+  const config = creemConfig();
+  const products = config ? [
+    ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "pro", "business"]).map((plan) => config.products[plan as "plus" | "pro" | "business"]) : []),
+    ...(input.appliesTo !== "plan" ? [config.products.topUp] : []),
+  ].filter((id): id is string => Boolean(id)) : [];
+  if (config && products.length) {
+    // Creem has no start date for a code, so a future start is enforced by Railor, which applies the code itself.
     try {
-      dodoDiscountId = await createDodoDiscount(config, {
+      creemDiscountId = await createCreemDiscount(config, {
         code: input.code, name: input.description ?? input.code, kind: input.kind, percentBps, amountOffCents,
-        productIds: products, cycles: input.cycles, usageLimit: input.maxRedemptions, startsAt: input.startsAt, endsAt: input.endsAt,
+        productIds: products, cycles: input.cycles, usageLimit: input.maxRedemptions, endsAt: input.endsAt,
       });
     } catch (error) {
-      console.error("[admin] dodo discount", error instanceof BillingProviderError ? error.message : error);
-      failed("codes", "Dodo Payments didn’t accept the code, so nothing was saved. Check the Dodo dashboard and try again.");
+      console.error("[admin] creem discount", error instanceof BillingProviderError ? error.message : error);
+      failed("codes", "Creem didn’t accept the code, so nothing was saved. Check the Creem dashboard and try again.");
     }
   }
   const [row] = await db.insert(discountCodes).values({
     code: input.code, description: input.description, kind: input.kind, percentBps, amountOffCents, appliesTo: input.appliesTo,
     plans: input.plans, cycles: input.cycles, maxRedemptions: input.maxRedemptions, startsAt: input.startsAt, endsAt: input.endsAt,
-    dodoDiscountId, createdBy: session.user.id,
+    creemDiscountId, createdBy: session.user.id,
   }).returning({ id: discountCodes.id });
-  await audit(session.user.id, "promotion.discount_created", input.code, { id: row!.id, kind: input.kind, percentBps, amountOffCents, appliesTo: input.appliesTo, dodo: Boolean(dodoDiscountId) });
-  done("codes", dodoDiscountId ? `${input.code} is live for card and USDC.` : `${input.code} is live for USDC. Card checkouts need Dodo keys first.`);
+  await audit(session.user.id, "promotion.discount_created", input.code, { id: row!.id, kind: input.kind, percentBps, amountOffCents, appliesTo: input.appliesTo, creem: Boolean(creemDiscountId) });
+  done("codes", creemDiscountId ? `${input.code} is live for card payments.` : `${input.code} is saved, but card checkouts need Creem keys and products first.`);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -183,18 +185,18 @@ export async function setPromotionActive(form: FormData) {
   else {
     const [code] = await db.select().from(discountCodes).where(eq(discountCodes.id, id)).limit(1);
     if (!code) failed("codes", "That code no longer exists.");
-    if (!on && code!.dodoDiscountId) {
-      // Switching a code off also removes it at Dodo, so card checkouts stop honouring it.
-      const config = dodoConfig();
+    if (!on && code!.creemDiscountId) {
+      // Switching a code off also removes it at Creem, so card checkouts stop honouring it.
+      const config = creemConfig();
       if (config) {
-        try { await deleteDodoDiscount(config, code!.dodoDiscountId); } catch (error) {
-          console.error("[admin] dodo discount delete", error instanceof BillingProviderError ? error.message : error);
-          failed("codes", "Dodo Payments didn’t remove the code, so it stays on. Try again.");
+        try { await deleteCreemDiscount(config, code!.creemDiscountId); } catch (error) {
+          console.error("[admin] creem discount delete", error instanceof BillingProviderError ? error.message : error);
+          failed("codes", "Creem didn’t remove the code, so it stays on. Try again.");
         }
       }
     }
-    // Switched back on, a code that was removed at Dodo works for USDC only; create a new code for card.
-    await db.update(discountCodes).set({ active: on, ...(on ? {} : { dodoDiscountId: null }), updatedAt: now }).where(eq(discountCodes.id, id));
+    // Switched back on, a code that was removed at Creem can't be used by card; create a new code for that.
+    await db.update(discountCodes).set({ active: on, ...(on ? {} : { creemDiscountId: null }), updatedAt: now }).where(eq(discountCodes.id, id));
   }
   await audit(session.user.id, `promotion.${kind}_${on ? "enabled" : "disabled"}`, id, {});
   done(TAB[kind], on ? "Switched on." : "Switched off.");

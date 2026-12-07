@@ -11,7 +11,7 @@ export interface AdminToolItem {
   /** "admin" stays on admin.railor.xyz (clean path); "app" opens on the main Railor app origin. */
   scope: "admin" | "app";
   category: AdminToolCategory;
-  status: "Live" | "Admin Console" | "Admin Preview";
+  status: "Live" | "Admin Console" | "Admin Preview" | "Invite only";
   icon:
     | "layout"
     | "banknote"
@@ -206,7 +206,7 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
     id: "promotions",
     name: "Promotions & Wallet Credits",
     tagline: "Offers, placements & promo codes",
-    description: "Manage published provider offers, labelled corridor placements, Dodo discount codes, and one-time wallet credit codes.",
+    description: "Manage published provider offers, labelled corridor placements, Creem discount codes, and one-time wallet credit codes.",
     href: "/admin/promotions",
     scope: "admin",
     category: "intelligence",
@@ -239,6 +239,17 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
     featured: true,
   },
   {
+    id: "sunday-invites",
+    name: "Sunday Invites",
+    tagline: "Who can open Sunday, and for which company",
+    description: "Invite an email address to Sunday with its company name, answer access requests, and revoke invites. Every change is audited.",
+    href: "/admin/invites",
+    scope: "admin",
+    category: "preview",
+    status: "Admin Console",
+    icon: "sparkles",
+  },
+  {
     id: "sunday",
     name: "Sunday — Competitive Intelligence",
     tagline: "Competitor pricing, moves and complaints for fintechs",
@@ -246,7 +257,7 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
     href: "/app/sunday",
     scope: "app",
     category: "preview",
-    status: "Admin Preview",
+    status: "Invite only",
     icon: "sparkles",
   },
   {
@@ -356,7 +367,7 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
     id: "wallet-connections",
     name: "Wallet & Provider Connections",
     tagline: "Credits, billing & live adapters",
-    description: "Inspect workspace wallet credits, Dodo billing top-ups, and sandbox/production provider API connections.",
+    description: "Inspect workspace wallet credits, Creem billing top-ups, and sandbox/production provider API connections.",
     href: "/app/wallet",
     scope: "app",
     category: "product",

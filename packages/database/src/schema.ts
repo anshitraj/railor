@@ -1750,6 +1750,30 @@ export const featureInterest = pgTable(
   (t) => ({ featureEmailIdx: uniqueIndex("feature_interest_feature_email_provider_idx").on(t.feature, t.email, sql`coalesce(${t.providerRequested}, '')`, sql`coalesce(${t.organizationId}, '00000000-0000-0000-0000-000000000000'::uuid)`) }),
 );
 
+/**
+ * Features that open by invitation. An invite is for one signed-in email address
+ * and carries the company that address works for, spelled as the company writes it.
+ */
+export const featureInvites = pgTable(
+  "feature_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    feature: text("feature").notNull(),
+    /** Lower case, matched against the verified email the person signs in with. */
+    email: text("email").notNull(),
+    companyName: text("company_name").notNull(),
+    invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: now(),
+    updatedAt: updated(),
+  },
+  (t) => ({
+    featureEmailIdx: uniqueIndex("feature_invites_feature_email_idx").on(t.feature, t.email),
+    featureCheck: check("feature_invites_feature_check", sql`${t.feature} in ('sunday')`),
+    emailCheck: check("feature_invites_email_check", sql`${t.email} = lower(${t.email})`),
+  }),
+);
+
 export const sharedComparisons = pgTable("shared_comparisons", {
   id: text("id").primaryKey(),
   organizationId: uuid("organization_id").references(() => organizations.id, {
@@ -2567,7 +2591,8 @@ export const walletSettings = pgTable("wallet_settings", {
 /* Billing: card (Dodo Payments) and USDC (ArcPay) checkouts                  */
 /* -------------------------------------------------------------------------- */
 
-export const BILLING_PROVIDERS = ["dodo", "arcpay"] as const;
+// "dodo" stays allowed for rows written before cards moved to Creem.
+export const BILLING_PROVIDERS = ["creem", "dodo", "arcpay"] as const;
 export type BillingProvider = (typeof BILLING_PROVIDERS)[number];
 export const BILLING_PURPOSES = ["plan", "top_up"] as const;
 export type BillingPurpose = (typeof BILLING_PURPOSES)[number];
@@ -2609,7 +2634,7 @@ export const billingCheckouts = pgTable(
   (t) => ({
     sessionIdx: uniqueIndex("billing_checkouts_session_idx").on(t.provider, t.providerSessionId).where(sql`provider_session_id is not null`),
     orgIdx: index("billing_checkouts_org_idx").on(t.organizationId, t.createdAt),
-    providerCheck: check("billing_checkouts_provider_check", sql`provider in ('dodo','arcpay')`),
+    providerCheck: check("billing_checkouts_provider_check", sql`provider in ('creem','dodo','arcpay')`),
     purposeCheck: check("billing_checkouts_purpose_check", sql`purpose in ('plan','top_up')`),
     planCheck: check("billing_checkouts_plan_check", sql`(purpose = 'plan') = (plan is not null) and (plan is null or plan in ('plus','pro','business'))`),
     statusCheck: check("billing_checkouts_status_check", sql`status in ('pending','paid','failed')`),
@@ -2623,7 +2648,7 @@ export const billingSubscriptions = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
-    provider: text("provider").$type<"dodo">().notNull(),
+    provider: text("provider").$type<"creem" | "dodo">().notNull(),
     providerSubscriptionId: text("provider_subscription_id").notNull(),
     providerCustomerId: text("provider_customer_id"),
     plan: text("plan").$type<BillingPlan>().notNull(),
@@ -2638,7 +2663,7 @@ export const billingSubscriptions = pgTable(
   (t) => ({
     providerIdx: uniqueIndex("billing_subscriptions_provider_idx").on(t.provider, t.providerSubscriptionId),
     orgIdx: index("billing_subscriptions_org_idx").on(t.organizationId, t.updatedAt),
-    providerCheck: check("billing_subscriptions_provider_check", sql`provider in ('dodo')`),
+    providerCheck: check("billing_subscriptions_provider_check", sql`provider in ('creem','dodo')`),
     planCheck: check("billing_subscriptions_plan_check", sql`plan in ('plus','pro','business')`),
   }),
 );
@@ -2717,6 +2742,7 @@ export const discountCodes = pgTable(
     endsAt: timestamp("ends_at", { withTimezone: true }),
     active: boolean("active").default(true).notNull(),
     dodoDiscountId: text("dodo_discount_id"),
+    creemDiscountId: text("creem_discount_id"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: now(),
     updatedAt: updated(),

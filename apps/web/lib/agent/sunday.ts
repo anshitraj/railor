@@ -19,7 +19,9 @@ const SUNDAY_PITCH =
 const YOUR_COMPANY_RULE = `THE USER'S COMPANY:
 - If the user says they found, run, own or work at a company ("I am the founder of Wise", "we are Skydo", "I'm PM at Remitly"), that company is THE USER'S COMPANY. Everything is measured against it: its rank, its gap to the leader, which rivals beat it and on what.
 - Treat the user exactly as who they say they are. Never answer as if they were a consumer choosing an app to send money.
-- If no company is named, measure the field against the corridor leader instead.`;
+- Otherwise, if the context carries a "THE USER'S COMPANY:" line, that is their company, even though the question does not name it.
+- Spell every company the way it writes its own name (Wise, PayPal, Skydo), never in the user's casing.
+- If there is no company either way, measure the field against the corridor leader instead.`;
 
 export const SUNDAY_PLANNER_SYSTEM = `You are the research coordinator for Sunday. ${SUNDAY_PITCH}
 
