@@ -295,7 +295,25 @@ function PriceCard() {
         <div key={row.name} style={{ display: "flex", alignItems: "center", gap: 12, height: 66, padding: "0 14px", borderTop: index ? "1px solid #f0ede7" : undefined, background: row.best ? "#effaf2" : "#fff" }}>
           <Logo src={row.logo} alt={row.name} />
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: "block", fontSize: 17, fontWeight: 650, color: INK }}>{row.name}{row.best ? " 🏆" : ""}</span>
+            <span style={{ display: "inline-flex", alignItems: "center", fontSize: 17, fontWeight: 650, color: INK }}>
+              {row.name}
+              {row.best ? (
+                <span
+                  style={{
+                    marginLeft: 7,
+                    padding: "2px 7px",
+                    borderRadius: 999,
+                    background: "#0b7a43",
+                    color: "#ffffff",
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: "0.02em",
+                  }}
+                >
+                  Best
+                </span>
+              ) : null}
+            </span>
             <span style={{ display: "block", fontSize: 12.5, color: MUTED }}>{row.note}</span>
           </span>
           <span style={{ fontFamily: HEADING, fontSize: 21, fontWeight: 700, letterSpacing: "-0.03em", color: row.best ? "#0b7a43" : INK }}>{row.fee}</span>
@@ -305,12 +323,90 @@ function PriceCard() {
   );
 }
 
+function RedditIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
+      <circle cx="12" cy="12" r="11" fill="#FF4500" />
+      <circle cx="8.1" cy="12" r="1.4" fill="#FFFFFF" />
+      <circle cx="15.9" cy="12" r="1.4" fill="#FFFFFF" />
+      <ellipse cx="12" cy="13.2" rx="5.2" ry="3.8" fill="#FFFFFF" />
+      <path d="M12 9.4 13.4 5.4l2.7.6" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="16.9" cy="6.2" r="1.15" fill="#FFFFFF" />
+      <circle cx="10.1" cy="12.9" r="0.85" fill="#FF4500" />
+      <circle cx="13.9" cy="12.9" r="0.85" fill="#FF4500" />
+      <path d="M10.1 14.9c.6.55 1.25.8 1.9.8s1.3-.25 1.9-.8" stroke="#FF4500" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function BankRuleIcon() {
+  return (
+    <span
+      style={{
+        width: 18,
+        height: 18,
+        borderRadius: 5,
+        background: "rgba(255,255,255,0.12)",
+        border: "1px solid rgba(255,255,255,0.2)",
+        display: "grid",
+        placeItems: "center",
+        flexShrink: 0,
+      }}
+    >
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+        <path d="M2 6h12L8 2.4 2 6Z" stroke="#FFFFFF" strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M4 6v5.2M8 6v5.2M12 6v5.2M2.4 12.8h11.2" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+function HoldShieldIcon() {
+  return (
+    <span
+      style={{
+        width: 18,
+        height: 18,
+        borderRadius: 5,
+        background: "rgba(255,46,76,0.22)",
+        border: "1px solid rgba(255,107,129,0.4)",
+        display: "grid",
+        placeItems: "center",
+        flexShrink: 0,
+      }}
+    >
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+        <path d="M8 2.2 13 4.1v3.7c0 3-2.1 5.1-5 6-2.9-.9-5-3-5-6V4.1L8 2.2Z" stroke="#FECDD3" strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M8 5.6v2.9M8 10.6h.01" stroke="#FECDD3" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+function StepStatusGlyph({ done, frame }: { done: boolean; frame: number }) {
+  if (done) {
+    return (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" style={{ flexShrink: 0 }}>
+        <circle cx="9" cy="9" r="7.5" fill="rgba(16, 185, 129, 0.22)" stroke="rgba(52, 211, 153, 0.6)" strokeWidth="1.2" />
+        <path d="m5.7 9.2 2.2 2.2 4.4-4.5" stroke="#4ADE80" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  const rot = (frame * 14) % 360;
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" style={{ flexShrink: 0, transform: `rotate(${rot}deg)` }}>
+      <circle cx="9" cy="9" r="6.8" stroke="rgba(255,255,255,0.18)" strokeWidth="1.8" />
+      <path d="M9 2.2A6.8 6.8 0 0 1 15.8 9" stroke="#FF4D63" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function ResearchCard({ start }: { start: number }) {
   const frame = useCurrentFrame();
-  const steps = [
-    { emoji: "💬", text: "Reading r/developersIndia" },
-    { emoji: "🏛️", text: "Checking RBI payment rules" },
-    { emoji: "🧊", text: "Looking for fund-hold reports" },
+  const steps: { icon: "reddit" | "rbi" | "hold"; text: string }[] = [
+    { icon: "reddit", text: "Reading r/developersIndia" },
+    { icon: "rbi", text: "Checking RBI payment rules" },
+    { icon: "hold", text: "Looking for fund-hold reports" },
   ];
   const progress = interpolate(frame, [start, start + 104], [8, 100], clamp);
   const pulse = 0.55 + 0.45 * Math.sin((frame - start) / 4.5);
@@ -356,9 +452,15 @@ function ResearchCard({ start }: { start: number }) {
               opacity: interpolate(frame, [start + index * 28, start + index * 28 + 14], [0.28, 1], clamp),
             }}
           >
-            <span style={{ fontSize: 15 }}>{step.emoji}</span>
+            {step.icon === "reddit" ? (
+              <RedditIcon />
+            ) : step.icon === "rbi" ? (
+              <BankRuleIcon />
+            ) : (
+              <HoldShieldIcon />
+            )}
             <span style={{ flex: 1 }}>{step.text}</span>
-            <span style={{ fontSize: 14 }}>{done ? "✅" : "🔴"}</span>
+            <StepStatusGlyph done={done} frame={frame} />
           </div>
         );
       })}

@@ -21,17 +21,26 @@ describe("MetabolicVsAiSection (Remotion homepage comparison)", () => {
     }
   });
 
-  it("renders the YC comparison headline, interactive chapter controls, and all 3 AI takeaway cards", () => {
+  it("renders the minimal Introducing Metabolic header without control bars and with logo-backed takeaway cards", () => {
     const html = renderToStaticMarkup(<MetabolicVsAiSection />);
 
-    expect(html).toContain("ChatGPT guesses.");
-    expect(html).toContain("Metabolic verifies. Ultron investigates.");
-    for (const chapter of COMPARISON_CHAPTERS) expect(html).toContain(chapter.label);
-    expect(html).toContain("illustration of a general answer, not a transcript");
-    expect(html).toContain("Why generic AI gets it wrong");
-    expect(html).toContain("Metabolic · Verified first-party fees");
-    expect(html).toContain("Metabolic Ultron · Deep investigation");
-    expect(html).toContain("DashX (0.35%, $17.50)");
-    expect(html).toContain("r/developersIndia");
+    expect(html).toContain("Introducing");
+    expect(html).toContain("Metabolic");
+    expect(html).not.toContain("Same question, two answers");
+    expect(html).not.toContain("Jump to video step");
+    expect(html).not.toContain("Pause comparison video");
+    expect(html).not.toContain("Replay comparison video");
+    expect(html).not.toContain("🤖");
+    expect(html).not.toContain("✅");
+    expect(html).not.toContain("🕵️");
+    expect(html).toContain("/brand/technology/claude.svg");
+    expect(html).toContain("/brand/technology/chatgpt.svg");
+    expect(html).toContain('data-ultron="false"');
+    expect(html).toContain('data-ultron="true"');
+    expect(html).toContain("ChatGPT / Claude");
+    expect(html).toContain("Metabolic Ultron");
+    expect(html).toContain("DashX 0.35% ($17.50)");
+    expect(html).toContain("P0802/LUT");
+    expect(html).toContain("illustrative, not a transcript");
   });
 });

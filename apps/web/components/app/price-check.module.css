@@ -554,8 +554,17 @@
 .empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 35px 20px; text-align: center; color: var(--color-muted); }
 .empty > svg { color: var(--color-orange-deep); }
 .empty strong { color: var(--color-ink-soft); font-size: 13px; font-weight: 600; }
-.empty p { max-width: 300px; font-size: 13px; line-height: 1.8; }
+.empty p { max-width: 360px; font-size: 13px; line-height: 1.75; }
 .empty > button { color: var(--color-orange-deep); font-size: 13px; text-decoration: underline; }
+.emptyActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
+.emptyActionPrimary, .emptyActionSecondary {
+  display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px;
+  border-radius: 999px; font-size: 12.5px; font-weight: 600; transition: background-color 140ms ease, border-color 140ms ease;
+}
+.emptyActionPrimary { background: var(--color-ink); color: #fff; }
+.emptyActionPrimary:hover { background: var(--color-orange-deep); }
+.emptyActionSecondary { border: 1px solid var(--color-line); background: var(--color-paper); color: var(--color-ink-soft); }
+.emptyActionSecondary:hover { background: var(--color-canvas); color: var(--color-ink); }
 .moreContext { grid-column: 1 / -1; display: grid; gap: 12px; min-width: 0; }
 .priceFootnote { color: var(--color-muted); font-size: 12.5px; line-height: 1.8; }
 .webSummary { display: inline-flex; width: fit-content; color: var(--color-muted); font-size: 12.5px; }

@@ -224,6 +224,8 @@ interface PublishedSchedule {
   taxNote?: string;
   /** For partial schedules: the exact input the source leaves out. */
   missing?: string[];
+  /** Whether the published price describes the payer's send product or recipient's receiving account on receive checks. */
+  side?: "payer" | "recipient" | ((input: PriceCheckInput) => "payer" | "recipient");
 }
 
 const intoIndia = (input: PriceCheckInput) =>
@@ -232,6 +234,25 @@ const intoIndia = (input: PriceCheckInput) =>
     : "Published pricing covers money arriving in India (INR) only.";
 
 const commercialIntoIndia = (input: PriceCheckInput) => input.context?.country === "IN" && input.context.direction === "receive" && input.context.profile !== "personal" && input.context.purpose === "services" ? intoIndia(input) : "This published model requires an Indian commercial service-export recipient.";
+
+const senderCorridor = (
+  input: PriceCheckInput,
+  options: { countries?: readonly string[]; personalOnly?: boolean } = {},
+): boolean => {
+  const ctx = input.context;
+  if (!ctx) return false;
+  if (options.personalOnly && ctx.profile !== "personal") return false;
+  if (ctx.direction === "send") {
+    return !options.countries || options.countries.includes(ctx.country);
+  }
+  if (ctx.direction === "receive") {
+    // On "Getting paid", the overseas sender's country is implied by sourceCurrency.
+    // Keep commercial local_bank receiving tables clean by only activating sender-side
+    // schedules on personal receives or when the user asks for transfer_service / wire.
+    return ctx.profile === "personal" || ctx.paymentMethod === "transfer_service" || ctx.paymentMethod === "wire";
+  }
+  return false;
+};
 
 /**
  * What Wise's pricing-page calculator for Indian businesses showed for USD to INR
@@ -501,7 +522,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "remitbee", product: "RemitBee · send from Canada", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null, name: "RemitBee",
     sourceUrl: "https://www.remitbee.com/our-fees", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "CAD" && input.destinationCurrency !== "CAD"
-      && input.context?.country === "CA" && input.context.direction === "send"
+      && senderCorridor(input, { countries: ["CA"] })
       ? null : "RemitBee published transfer fees here cover senders in Canada sending CAD abroad.",
     fee: input => ({ amount: input.amount >= 500 ? 0 : 2.99, currency: "CAD", parts: [input.amount >= 500 ? "CAD 0 transfer fee on transfers of CAD 500 or more (EFT/Interac/Bill Pay)" : "CAD 2.99 transfer fee below CAD 500 (EFT/Interac/Bill Pay)"] }),
     partial: true,
@@ -512,7 +533,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "deemoney", product: "DeeMoney · send from Thailand", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null, name: "DeeMoney",
     sourceUrl: "https://www.deemoney.com/", observedAt: "2026-11-26",
     appliesTo: input => input.sourceCurrency === "THB" && input.destinationCurrency !== "THB"
-      && input.context?.country === "TH" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["TH"], personalOnly: true })
       ? null : "DeeMoney published personal transfer fee covers Thailand outbound THB sends.",
     fee: () => ({ amount: 133.75, currency: "THB", parts: ["THB 125 flat fee + 7% VAT (THB 133.75 total; select corridors up to THB 150)"] }),
     partial: true,
@@ -552,7 +573,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "sunway-money", product: "Sunway Money · send from Malaysia", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Sunway Money", sourceUrl: "https://sunwaymoney.com/", observedAt: "2026-11-26",
     appliesTo: input => input.sourceCurrency === "MYR" && input.destinationCurrency !== "MYR"
-      && input.context?.country === "MY" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["MY"], personalOnly: true })
       ? null : "Sunway Money's published flat fee covers personal outbound MYR sends from Malaysia.",
     fee: () => ({ amount: 8, currency: "MYR", parts: ["MYR 8 flat standard remittance fee"] }),
     partial: true,
@@ -563,7 +584,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "eand-money", product: "e& money · send from UAE", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "e& money", sourceUrl: "https://www.eandmoney.com/en/send-abroad.html", observedAt: "2026-11-26",
     appliesTo: input => input.sourceCurrency === "AED" && input.destinationCurrency !== "AED" && input.amount <= 25_000
-      && input.context?.country === "AE" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["AE"], personalOnly: true })
       ? null : "e& money's published remittance fee covers personal UAE AED sends up to AED 25,000.",
     fee: () => ({ amount: 15.75, currency: "AED", parts: ["AED 15 transfer fee + 5% UAE VAT (AED 15.75 total)"] }),
     partial: true,
@@ -574,7 +595,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "stc-bank", product: "STC Bank · send from Saudi Arabia", payMethods: ["local_bank", "transfer_service"], taxIncluded: false, receipt: null,
     name: "STC Bank", sourceUrl: "https://stcbank.com.sa/", observedAt: "2026-11-26",
     appliesTo: input => input.sourceCurrency === "SAR" && input.destinationCurrency !== "SAR"
-      && input.context?.country === "SA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
       ? null : "STC Bank's published Western Union transfer schedule covers personal SAR sends from Saudi Arabia.",
     fee: input => {
       const dest = input.destinationCurrency;
@@ -592,7 +613,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "walletii", product: "walletii · send from Oman", payMethods: ["local_bank", "transfer_service"], taxIncluded: false, receipt: null,
     name: "walletii", sourceUrl: "https://www.walletii.om/", observedAt: "2026-11-26",
     appliesTo: input => input.sourceCurrency === "OMR" && input.destinationCurrency !== "OMR" && input.amount <= 1_000
-      && input.context?.country === "OM" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["OM"], personalOnly: true })
       ? null : "walletii's published tariff covers personal Oman OMR sends up to OMR 1,000 per transfer.",
     fee: input => {
       const dest = input.destinationCurrency;
@@ -708,7 +729,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "paysend", product: "Paysend · flat-fee transfer", payMethods: ["card", "local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Paysend", sourceUrl: "https://paysend.com/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "CHF", "AED", "PLN", "SEK", "NOK", "DKK", "CZK", "HUF", "RON", "SAR", "QAR", "SGD", "JPY", "NZD"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "Paysend's published flat transfer fee covers personal sends across its 50+ supported sending countries.",
     fee: input => {
       const flat: Record<string, number> = {
@@ -723,7 +744,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Paysend publishes fixed flat fees across 50+ sending countries to 170+ receiving countries (some bank transfers are free) plus an exchange-rate spread. Illustrated at Railor's reference rate before that spread."],
   },
   {
-    slug: "uption", product: "UPTION · Turkey international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    slug: "uption", product: "UPTION · Turkey international transfer", payMethods: ["local_bank", "transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "UPTION", sourceUrl: "https://www.uption.com.tr/", observedAt: "2026-11-26",
     appliesTo: input => (input.sourceCurrency === "EUR" || input.sourceCurrency === "GBP") && input.destinationCurrency === "TRY"
       && input.context?.country === "TR" && input.context.direction === "receive"
@@ -737,8 +758,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "xe", product: "Xe · international money transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Xe", sourceUrl: "https://www.xe.com/send-money/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "NZD", "CHF", "AED"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send"
-      && ["US", "GB", "CA", "AU", "NZ", "CH", "AE", "DE", "FR", "ES", "IT", "NL", "IE", "BE", "PT", "AT", "FI", "SE", "NO", "DK"].includes(input.context.country)
+      && senderCorridor(input, { countries: ["US", "GB", "CA", "AU", "NZ", "CH", "AE", "DE", "FR", "ES", "IT", "NL", "IE", "BE", "PT", "AT", "FI", "SE", "NO", "DK"] })
       ? null : "Xe's published transfer schedule covers personal and business sends from US, UK, Canada, Australia, New Zealand, Switzerland, UAE and Europe.",
     fee: input => {
       const thresh = input.sourceCurrency === "AED" ? 2000 : 500;
@@ -1001,7 +1021,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "PayPal", sourceUrl: "https://www.paypal.com/us/digital-wallet/paypal-consumer-fees", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "SGD", "HKD", "JPY", "CHF"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send"
+      && senderCorridor(input)
       ? null : "PayPal's published international fee covers outbound sends in major PayPal currencies.",
     fee: input => {
       const cap: Record<string, number> = { USD: 4.99, GBP: 2.99, EUR: 3.99, CAD: 4.99, AUD: 5.99, SGD: 5.99, HKD: 39, JPY: 499, CHF: 4.99 };
@@ -1018,7 +1038,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "OrbitRemit", sourceUrl: "https://www.orbitremit.com/fees", observedAt: "2026-11-29",
     appliesTo: input => ["AUD", "NZD"].includes(input.sourceCurrency)
       && ["INR", "PKR", "BDT", "LKR", "NPR", "PHP", "VND", "IDR", "MYR", "THB", "CNY", "GBP", "EUR", "USD", "CAD", "ZAR", "FJD", "KES", "NGN", "GHS"].includes(input.destinationCurrency)
-      && input.context?.direction === "send" && ["AU", "NZ"].includes(input.context.country)
+      && senderCorridor(input, { countries: ["AU", "NZ"] })
       ? null : "OrbitRemit published fees cover transfers sent from Australia (AUD) and New Zealand (NZD).",
     fee: input => ({ amount: input.amount >= 10_000 ? 0 : 4, currency: input.sourceCurrency, parts: [input.amount >= 10_000 ? `${input.sourceCurrency} 0 fee on transfers of 10,000+ (FX spread additional)` : `${input.sourceCurrency} 4.00 flat standard transfer fee (FX spread additional)`] }),
     partial: true,
@@ -1031,7 +1051,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["USD", "GBP", "EUR", "AUD", "SGD", "HKD", "CAD", "JPY"].includes(input.sourceCurrency)
       && ["CNY", "INR", "PKR", "PHP", "BDT", "NPR", "LKR", "THB", "VND", "IDR", "MYR", "KRW", "JPY", "NGN", "KES", "GHS", "MXN", "BRL", "USD", "GBP", "EUR", "AUD", "CAD", "SGD"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "PandaRemit published flat fees cover personal cross-border sends across its supported corridors.",
     fee: input => {
       const flat: Record<string, number> = { USD: 2.99, GBP: 1.99, EUR: 1.99, AUD: 3.99, SGD: 2.99, HKD: 20, CAD: 2.99, JPY: 500 };
@@ -1047,7 +1067,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Afriex", sourceUrl: "https://www.afriex.com/", observedAt: "2026-11-30",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD"].includes(input.sourceCurrency)
       && ["NGN", "KES", "GHS", "UGX", "XAF", "XOF", "ZAR", "EGP", "PKR", "INR", "BDT", "PHP", "MXN", "BRL"].includes(input.destinationCurrency)
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "Afriex covers personal sends from the US, UK, Canada and Europe to Africa, South Asia and LatAm.",
     fee: input => {
       const flat = input.sourceCurrency === "GBP" || input.sourceCurrency === "EUR" ? 1 : 0;
@@ -1078,7 +1098,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "MoneyGram", sourceUrl: "https://www.moneygram.com/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "NZD", "AED", "SAR", "QAR", "KWD", "BHD", "OMR", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "SGD", "HKD", "JPY", "MYR", "ZAR", "TWD", "THB", "PHP", "TRY", "CNY", "VND", "EGP", "MAD", "KRW", "CLP", "NGN", "KES", "GHS"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "MoneyGram baseline schedule covers personal online transfers across MoneyGram's major sending markets.",
     fee: input => {
       const flat: Record<string, number> = {
@@ -1098,7 +1118,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "lulu-exchange", product: "LuLu Money · GCC outbound transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "LuLu Exchange", sourceUrl: "https://luluexchange.com/", observedAt: "2026-11-29",
     appliesTo: input => ["AED", "QAR", "KWD", "BHD", "OMR"].includes(input.sourceCurrency) && ["INR", "PKR", "PHP", "BDT", "NPR", "LKR", "EGP", "GBP", "EUR", "USD", "KES", "NGN"].includes(input.destinationCurrency)
-      && ["AE", "QA", "KW", "BH", "OM"].includes(input.context?.country ?? "") && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["AE", "QA", "KW", "BH", "OM"], personalOnly: true })
       ? null : "LuLu Money covers personal GCC remittances sent from the UAE, Qatar, Kuwait, Bahrain and Oman.",
     fee: input => {
       const f: Record<string, number> = { AED: 15.75, QAR: 15, KWD: 1.25, BHD: 1.5, OMR: 1.5 };
@@ -1113,7 +1133,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "botim", product: "Botim Pay · UAE international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "Botim Pay", sourceUrl: "https://botim.me/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "AED" && ["INR", "PKR", "PHP", "BDT", "EGP", "NPR", "LKR", "GBP", "EUR", "USD"].includes(input.destinationCurrency)
-      && input.context?.country === "AE" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["AE"], personalOnly: true })
       ? null : "Botim Pay covers personal AED transfers sent from the UAE.",
     fee: () => ({ amount: 10.5, currency: "AED", parts: ["From AED 10 + 5% VAT standard bank transfer fee (select corridors zero-fee; FX spread additional)"] }),
     partial: true,
@@ -1125,8 +1145,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Global66", sourceUrl: "https://www.global66.com/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "EUR", "CLP", "COP", "MXN", "PEN", "BRL", "ARS"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send"
-      && ["CL", "CO", "MX", "PE", "BR", "AR", "EC", "US", "ES"].includes(input.context.country)
+      && senderCorridor(input, { countries: ["CL", "CO", "MX", "PE", "BR", "AR", "EC", "US", "ES"] })
       ? null : "Global66 covers transfers from Chile, Colombia, Mexico, Peru, Brazil, Argentina, Ecuador, US and Spain.",
     fee: input => ({ amount: round(input.amount * 0.008), currency: input.sourceCurrency, parts: ["Indicative ~0.80% Global66 cross-border FX/transfer margin (varies by corridor)"] }),
     partial: true,
@@ -1306,8 +1325,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Profee", sourceUrl: "https://www.profee.com/", observedAt: "2026-11-29",
     appliesTo: input => ["EUR", "GBP", "PLN", "CZK", "HUF", "RON", "SEK", "NOK", "DKK", "CHF", "BGN"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
-      && ["GB", "DE", "FR", "ES", "IT", "NL", "BE", "IE", "PT", "AT", "FI", "PL", "RO", "BG", "CZ", "HU", "SK", "SI", "LT", "LV", "EE", "GR", "CY", "SE", "NO", "DK", "CH"].includes(input.context.country)
+      && senderCorridor(input, { countries: ["GB", "DE", "FR", "ES", "IT", "NL", "BE", "IE", "PT", "AT", "FI", "PL", "RO", "BG", "CZ", "HU", "SK", "SI", "LT", "LV", "EE", "GR", "CY", "SE", "NO", "DK", "CH"], personalOnly: true })
       ? null : "Profee covers personal instant transfers from EEA, UK and Switzerland to 65+ countries.",
     fee: input => ({ amount: input.sourceCurrency === "EUR" || input.sourceCurrency === "GBP" ? 1 : 0, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} 0–1 published card/bank transfer fee (FX rate additional)`] }),
     partial: true,
@@ -1319,7 +1337,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "stc-bank", product: "stc bank (stc pay) · Saudi international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "stc bank", sourceUrl: "https://stcbank.com.sa/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "SAR" && input.destinationCurrency !== "SAR"
-      && input.context?.country === "SA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
       ? null : "stc bank covers personal SAR international transfers from Saudi Arabia.",
     fee: () => ({ amount: 17.25, currency: "SAR", parts: ["SAR 15 + 15% VAT standard international transfer fee (select bank corridors lower; FX spread additional)"] }),
     partial: true,
@@ -1330,7 +1348,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "urpay", product: "urpay · Saudi international remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "urpay", sourceUrl: "https://urpay.com.sa/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "SAR" && ["INR", "PKR", "PHP", "EGP", "BDT", "NPR", "LKR", "IDR", "KES", "UGX", "NGN", "GBP", "EUR", "USD", "JOD", "MAD"].includes(input.destinationCurrency)
-      && input.context?.country === "SA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
       ? null : "urpay covers personal SAR remittances from Saudi Arabia.",
     fee: () => ({ amount: 11.5, currency: "SAR", parts: ["From SAR 10 + 15% VAT standard MoneyGram/bank transfer fee (promotional zero-fee corridors vary)"] }),
     partial: true,
@@ -1341,7 +1359,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "enjaz", product: "Enjaz · Bank Albilad Saudi remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "Enjaz", sourceUrl: "https://www.bankalbilad.com/en/personal/enjaz/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "SAR" && ["INR", "PKR", "PHP", "EGP", "BDT", "NPR", "LKR", "IDR", "JOD", "MAD", "SDG", "GBP", "EUR", "USD"].includes(input.destinationCurrency)
-      && input.context?.country === "SA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
       ? null : "Enjaz covers personal SAR international remittances from Saudi Arabia.",
     fee: () => ({ amount: 17.25, currency: "SAR", parts: ["SAR 15 + 15% VAT Enjaz Easy online bank transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1352,7 +1370,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "ooredoo-money", product: "Ooredoo Money · Qatar remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Ooredoo Money", sourceUrl: "https://www.ooredoo.qa/web/en/ooredoo-money/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "QAR" && ["INR", "PKR", "PHP", "BDT", "NPR", "LKR", "EGP", "IDR", "KES", "NGN", "GBP", "EUR", "USD"].includes(input.destinationCurrency)
-      && input.context?.country === "QA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["QA"], personalOnly: true })
       ? null : "Ooredoo Money covers personal QAR remittances from Qatar.",
     fee: () => ({ amount: 15, currency: "QAR", parts: ["From QAR 15 standard international bank transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1363,7 +1381,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "al-fardan-exchange", product: "Al Fardan Exchange · UAE / Qatar remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "Al Fardan Exchange", sourceUrl: "https://alfardanexchange.com/", observedAt: "2026-11-29",
     appliesTo: input => ["AED", "QAR"].includes(input.sourceCurrency) && ["INR", "PKR", "PHP", "BDT", "NPR", "LKR", "EGP", "GBP", "EUR", "USD", "KES", "NGN", "JOD", "MAD"].includes(input.destinationCurrency)
-      && ["AE", "QA"].includes(input.context?.country ?? "") && input.context?.direction === "send"
+      && senderCorridor(input, { countries: ["AE", "QA"] })
       ? null : "Al Fardan Exchange covers AED and QAR remittances sent from the UAE and Qatar.",
     fee: input => ({ amount: input.sourceCurrency === "AED" ? 15.75 : 15, currency: input.sourceCurrency, parts: [input.sourceCurrency === "AED" ? "AED 15 + 5% VAT AlfaPay app standard transfer fee (FX spread additional)" : "QAR 15 standard online transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1374,7 +1392,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "bfc-pay", product: "BFC Pay · Bahrain / Kuwait remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "BFC Pay", sourceUrl: "https://www.bfc.com.bh/", observedAt: "2026-11-29",
     appliesTo: input => ["BHD", "KWD"].includes(input.sourceCurrency) && ["INR", "PKR", "PHP", "BDT", "NPR", "LKR", "EGP", "GBP", "EUR", "USD"].includes(input.destinationCurrency)
-      && ["BH", "KW"].includes(input.context?.country ?? "") && input.context?.direction === "send"
+      && senderCorridor(input, { countries: ["BH", "KW"] })
       ? null : "BFC Payments covers BHD/KWD remittances from Bahrain and Kuwait.",
     fee: input => ({ amount: input.sourceCurrency === "BHD" ? 1.5 : 1.25, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} ${input.sourceCurrency === "BHD" ? "1.50" : "1.25"} online bank transfer fee (FX spread additional)`] }),
     partial: true,
@@ -1386,7 +1404,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "sentbe", product: "SentBe · Korea / Singapore remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "SentBe", sourceUrl: "https://www.sentbe.com/en", observedAt: "2026-11-29",
     appliesTo: input => ["KRW", "SGD"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && ["KR", "SG"].includes(input.context?.country ?? "") && input.context?.direction === "send"
+      && senderCorridor(input, { countries: ["KR", "SG"] })
       ? null : "SentBe covers personal and business transfers from South Korea (KRW) and Singapore (SGD) to 50+ countries.",
     fee: input => ({ amount: input.sourceCurrency === "KRW" ? 5_000 : 3, currency: input.sourceCurrency, parts: [input.sourceCurrency === "KRW" ? "KRW 5,000 standard transfer fee (KRW 2,500 economy; FX spread additional)" : "SGD 3.00 standard transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1397,7 +1415,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "gme-remit", product: "GME Remittance · South Korea transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "GME Remittance", sourceUrl: "https://www.gmeremit.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "KRW" && input.destinationCurrency !== "KRW"
-      && input.context?.country === "KR" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["KR"], personalOnly: true })
       ? null : "GME Remittance covers personal KRW transfers from South Korea to 200+ countries.",
     fee: () => ({ amount: 5_000, currency: "KRW", parts: ["From KRW 5,000 standard bank transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1408,7 +1426,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "sbi-remit", product: "SBI Remit · Japan international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "SBI Remit", sourceUrl: "https://www.remit.co.jp/en/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "JPY" && input.destinationCurrency !== "JPY"
-      && input.context?.country === "JP" && input.context.direction === "send"
+      && senderCorridor(input, { countries: ["JP"] })
       ? null : "SBI Remit covers international JPY transfers from Japan to 200+ countries.",
     fee: input => {
       const f = input.amount <= 10_000 ? 460 : input.amount <= 50_000 ? 880 : input.amount <= 250_000 ? 1_480 : 1_980;
@@ -1423,7 +1441,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Smiles Remittance", sourceUrl: "https://www.smileswallet.com/", observedAt: "2026-11-29",
     appliesTo: input => ["JPY", "CAD", "SGD"].includes(input.sourceCurrency)
       && ["PHP", "VND", "IDR", "NPR", "INR", "PKR", "BDT", "LKR", "THB", "MYR", "CNY", "BRL", "PE", "PEN", "USD"].includes(input.destinationCurrency)
-      && ["JP", "CA", "SG"].includes(input.context?.country ?? "") && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["JP", "CA", "SG"], personalOnly: true })
       ? null : "Smiles Mobile Remittance covers personal transfers from Japan, Canada and Singapore.",
     fee: input => ({ amount: input.sourceCurrency === "JPY" ? 800 : input.sourceCurrency === "CAD" ? 3.99 : 4, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} ${input.sourceCurrency === "JPY" ? "800" : "3.99–4.00"} app transfer fee (FX spread additional)`] }),
     partial: true,
@@ -1436,7 +1454,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["MYR", "SGD"].includes(input.sourceCurrency)
       && ["INR", "IDR", "PHP", "BDT", "NPR", "PKR", "VND", "THB", "CNY", "SGD", "MYR", "GBP", "EUR", "AUD", "USD"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && ["MY", "SG"].includes(input.context?.country ?? "") && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["MY", "SG"], personalOnly: true })
       ? null : "BigPay covers personal MYR and SGD international transfers from Malaysia and Singapore.",
     fee: input => ({ amount: input.sourceCurrency === "MYR" ? 5 : 3, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} ${input.sourceCurrency === "MYR" ? "5.00" : "3.00"} corridor transfer fee (FX spread additional)`] }),
     partial: true,
@@ -1448,7 +1466,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Merchantrade", sourceUrl: "https://www.merchantrademoney.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "MYR"
       && ["INR", "IDR", "PHP", "BDT", "NPR", "PKR", "LKR", "VND", "THB", "CNY", "SGD", "GBP", "EUR", "AUD", "USD"].includes(input.destinationCurrency)
-      && input.context?.country === "MY" && input.context.direction === "send"
+      && senderCorridor(input, { countries: ["MY"] })
       ? null : "Merchantrade Money covers MYR outbound remittances from Malaysia.",
     fee: () => ({ amount: 8, currency: "MYR", parts: ["From MYR 8.00 standard eRemit bank transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1461,7 +1479,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["KRW", "AUD", "NZD", "USD", "CAD", "GBP", "HKD"].includes(input.sourceCurrency)
       && ["KRW", "INR", "PKR", "PHP", "VND", "IDR", "THB", "MYR", "CNY", "JPY", "SGD", "HKD", "AUD", "NZD", "USD", "CAD", "GBP", "EUR", "NPR", "BDT", "LKR"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && ["KR", "AU", "NZ", "US", "CA", "GB", "HK"].includes(input.context?.country ?? "") && input.context?.direction === "send"
+      && senderCorridor(input, { countries: ["KR", "AU", "NZ", "US", "CA", "GB", "HK"] })
       ? null : "WireBarley covers transfers from South Korea, Australia, New Zealand, US, Canada, UK and Hong Kong.",
     fee: input => {
       const f: Record<string, number> = { KRW: 5000, AUD: 3.99, NZD: 3.99, USD: 2.99, CAD: 2.99, GBP: 1.99, HKD: 25 };
@@ -1474,7 +1492,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   // --- LatAm & Africa Specialists ---
   {
-    slug: "arq", product: "DolarApp (ARQ) · LatAm USD account", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    slug: "arq", product: "DolarApp (ARQ) · LatAm USD account", payMethods: ["local_bank", "transfer_service"], side: input => (input.context?.direction === "receive" ? "recipient" : "payer"), taxIncluded: null, receipt: null,
     name: "DolarApp (ARQ)", sourceUrl: "https://www.dolarapp.com/", observedAt: "2026-11-29",
     appliesTo: input => (input.sourceCurrency === "USD" && ["MXN", "COP", "ARS", "BRL"].includes(input.destinationCurrency) && input.context?.direction === "receive" && ["MX", "CO", "AR", "BR"].includes(input.context.country))
       || (["MXN", "COP", "BRL"].includes(input.sourceCurrency) && input.destinationCurrency === "USD" && input.context?.direction === "send" && ["MX", "CO", "BR"].includes(input.context.country))
@@ -1501,7 +1519,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["ZAR", "GBP", "EUR", "USD"].includes(input.sourceCurrency)
       && ["ZMW", "MWK", "KES", "NGN", "GHS", "UGX", "TZS", "BWP", "MZN", "CDF", "ZAR", "INR", "PKR", "BDT", "PHP"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "Mukuru covers personal remittances from South Africa, UK, Europe and US into Southern, East and West Africa and South Asia.",
     fee: input => ({ amount: input.sourceCurrency === "ZAR" ? round(input.amount * 0.05) : 3.99, currency: input.sourceCurrency, parts: [input.sourceCurrency === "ZAR" ? "Indicative ~5% South Africa outbound cash/wallet corridor fee (FX spread additional)" : `From ${input.sourceCurrency} 3.99 corridor transfer fee (FX spread additional)`] }),
     partial: true,
@@ -1514,7 +1532,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["CAD", "GBP", "USD", "EUR"].includes(input.sourceCurrency)
       && ["NGN", "GHS", "KES", "UGX", "TZS", "RWF", "ZAR", "INR", "PKR", "PHP", "BDT", "USD", "GBP", "EUR", "CAD"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && ["CA", "GB", "US", "DE", "FR", "ES", "IT", "NL", "IE"].includes(input.context?.country ?? "") && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["CA", "GB", "US", "DE", "FR", "ES", "IT", "NL", "IE"], personalOnly: true })
       ? null : "Pesa covers personal zero-fee transfers from Canada, UK, US and Europe to Africa, South Asia and major currencies.",
     fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: [`${input.sourceCurrency} 0 transfer fee (FX spread additional)`] }),
     partial: true,
@@ -1527,7 +1545,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["USD", "GBP", "EUR", "NGN", "KES", "UGX", "GHS", "RWF", "ZAR"].includes(input.sourceCurrency)
       && ["NGN", "KES", "UGX", "GHS", "RWF", "TZS", "XOF", "XAF", "ZAR", "USD", "GBP", "EUR"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "Eversend covers pan-African and diaspora multi-currency mobile money and bank transfers.",
     fee: input => ({ amount: round(input.amount * 0.01), currency: input.sourceCurrency, parts: ["Indicative ~1.00% FX/transfer fee (mobile-money/bank rails vary)"] }),
     partial: true,
@@ -1551,7 +1569,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "mobily-pay", product: "Mobily Pay · Saudi international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "Mobily Pay", sourceUrl: "https://mobilypay.sa/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "SAR" && input.destinationCurrency !== "SAR"
-      && input.context?.country === "SA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
       ? null : "Mobily Pay covers personal SAR international transfers from Saudi Arabia.",
     fee: () => ({ amount: 11.5, currency: "SAR", parts: ["From SAR 10 + 15% VAT MoneyGram/bank transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1573,7 +1591,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "barq", product: "barq · Saudi instant remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "barq", sourceUrl: "https://barq.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "SAR" && input.destinationCurrency !== "SAR"
-      && input.context?.country === "SA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
       ? null : "barq covers personal SAR international transfers from Saudi Arabia.",
     fee: () => ({ amount: 0, currency: "SAR", parts: ["SAR 0 promotional bank-transfer fee on major corridors (FX spread additional)"] }),
     partial: true,
@@ -1584,7 +1602,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "tiqmo", product: "tiqmo · Saudi digital remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "tiqmo", sourceUrl: "https://tiqmo.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "SAR" && input.destinationCurrency !== "SAR"
-      && input.context?.country === "SA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
       ? null : "tiqmo covers personal SAR international remittances from Saudi Arabia.",
     fee: () => ({ amount: 11.5, currency: "SAR", parts: ["From SAR 10 + 15% VAT international transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1595,7 +1613,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "hanpass", product: "Hanpass · South Korea remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Hanpass", sourceUrl: "https://www.hanpass.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "KRW" && input.destinationCurrency !== "KRW"
-      && input.context?.country === "KR" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["KR"], personalOnly: true })
       ? null : "Hanpass covers personal KRW international transfers from South Korea to 200+ countries.",
     fee: () => ({ amount: 5_000, currency: "KRW", parts: ["From KRW 5,000 standard bank/wallet transfer fee (FX spread additional)"] }),
     partial: true,
@@ -1606,7 +1624,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "moin", product: "MOIN · South Korea overseas transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "MOIN", sourceUrl: "https://www.themoin.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "KRW" && input.destinationCurrency !== "KRW"
-      && input.context?.country === "KR" && input.context.direction === "send"
+      && senderCorridor(input, { countries: ["KR"] })
       ? null : "MOIN covers personal and business KRW overseas transfers from South Korea.",
     fee: () => ({ amount: 5_000, currency: "KRW", parts: ["From KRW 5,000 standard transfer fee (low FX markup; varies by destination)"] }),
     partial: true,
@@ -1640,7 +1658,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "mama-money", product: "Mama Money · South Africa outbound transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Mama Money", sourceUrl: "https://www.mamamoney.co.za/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "ZAR" && input.destinationCurrency !== "ZAR"
-      && input.context?.country === "ZA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["ZA"], personalOnly: true })
       ? null : "Mama Money covers personal ZAR outbound transfers from South Africa to 70+ countries.",
     fee: input => ({ amount: round(input.amount * 0.05), currency: "ZAR", parts: ["Indicative ~5.00% transfer fee (corridor-dependent; FX spread additional)"] }),
     partial: true,
@@ -1671,7 +1689,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Leatherback (FCA/FINTRAC regulated) offers multi-currency accounts and cross-border payouts across the UK, Canada, Nigeria, Kenya, Ghana, South Africa and India. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "accrue", product: "Accrue · USD receiving into Africa", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    slug: "accrue", product: "Accrue · USD receiving into Africa", payMethods: ["local_bank", "transfer_service"], side: input => (input.context?.direction === "receive" ? "recipient" : "payer"), taxIncluded: null, receipt: null,
     name: "Accrue", sourceUrl: "https://useaccrue.com/", observedAt: "2026-11-29",
     appliesTo: input => (input.sourceCurrency === "USD" && ["NGN", "GHS", "KES", "ZAR"].includes(input.destinationCurrency) && input.context?.direction === "receive")
       || (["NGN", "GHS", "KES", "ZAR"].includes(input.sourceCurrency) && input.destinationCurrency === "USD" && input.context?.direction === "send")
@@ -1789,7 +1807,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "icici-bank", product: "ICICI Money2India · send to India", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "ICICI Money2India", sourceUrl: "https://www.icicibank.com/nri-banking/money-transfer/money2india", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "SGD", "AED"].includes(input.sourceCurrency) && input.destinationCurrency === "INR"
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "ICICI Money2India covers NRI personal remittances to India from the US, UK, Europe, Canada, Australia, Singapore and UAE.",
     fee: (input, amountUsd) => {
       const free = amountUsd !== null && amountUsd >= 1_000;
@@ -1863,7 +1881,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "abound", product: "Abound · zero-fee US to India transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Abound", sourceUrl: "https://www.joinabound.com/send-money-to-india", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "USD" && input.destinationCurrency === "INR"
-      && input.context?.country === "US" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Abound covers personal USD-to-INR transfers sent from the United States.",
     fee: () => ({ amount: 0, currency: "USD", parts: ["USD 0 transfer fee (ultra-tight or promotional FX rate in the Abound app)"] }),
     partial: true,
@@ -1874,7 +1892,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "remit2any", product: "Remit2Any (Xpat) · US to India transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Remit2Any", sourceUrl: "https://www.remit2any.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "USD" && input.destinationCurrency === "INR"
-      && input.context?.country === "US" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Remit2Any covers personal USD-to-INR transfers from the United States.",
     fee: () => ({ amount: 0, currency: "USD", parts: ["USD 0 transfer fee on standard US ACH transfers (live FX rate in app)"] }),
     partial: true,
@@ -1885,7 +1903,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "rupeeflo", product: "RupeeFlo · NRI send to India", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "RupeeFlo", sourceUrl: "https://www.rupeeflo.com/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "AED"].includes(input.sourceCurrency) && input.destinationCurrency === "INR"
-      && ["US", "GB", "AE"].includes(input.context?.country ?? "") && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US", "GB", "AE"], personalOnly: true })
       ? null : "RupeeFlo covers NRI transfers into Indian NRE/NRO and domestic accounts.",
     fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: [`${input.sourceCurrency} 0 transfer fee (competitive FX rate in app)`] }),
     partial: true,
@@ -1897,7 +1915,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "ACE Money Transfer", sourceUrl: "https://acemoneytransfer.com/", observedAt: "2026-11-29",
     appliesTo: input => ["GBP", "EUR", "CAD", "AUD", "CHF", "SEK", "NOK", "DKK", "PLN"].includes(input.sourceCurrency)
       && ["PKR", "INR", "NGN", "BDT", "GHS", "PHP", "NPR", "LKR", "KES", "UGX", "GM", "GMD", "XOF", "XAF", "EGP", "MAD", "TRY", "VND", "IDR"].includes(input.destinationCurrency)
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "ACE Money Transfer covers personal sends from UK, Europe, Switzerland, Canada and Australia to South Asia, Africa and SE Asia.",
     fee: input => {
       const freePk = input.destinationCurrency === "PKR" && input.amount >= 100;
@@ -1911,7 +1929,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "felix-pago", product: "Félix Pago · WhatsApp US to LatAm transfer", payMethods: ["card", "local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Félix Pago", sourceUrl: "https://www.felixpago.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "USD" && ["MXN", "GTQ", "HNL", "COP", "DOP", "NIO", "SVC"].includes(input.destinationCurrency)
-      && input.context?.country === "US" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Félix Pago covers personal USD transfers from the US to Mexico, Guatemala, Honduras, Colombia and Dominican Republic.",
     fee: () => ({ amount: 2.99, currency: "USD", parts: ["USD 2.99 flat bank-deposit fee (first transfer USD 0; FX spread additional)"] }),
     partial: true,
@@ -1922,7 +1940,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "boss-money", product: "BOSS Money · US international transfer", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
     name: "BOSS Money", sourceUrl: "https://www.bossmoney.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "USD" && ["MXN", "GTQ", "HNL", "COP", "DOP", "PEN", "BRL", "NGN", "GHS", "KES", "INR", "PKR", "PHP", "BDT", "VND", "JMD"].includes(input.destinationCurrency)
-      && input.context?.country === "US" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "BOSS Money (IDT) covers personal USD transfers from the US to 50+ countries.",
     fee: () => ({ amount: 0, currency: "USD", parts: ["USD 0 bank-funded fee on eligible corridors (first 3 transfers often $0; FX spread additional)"] }),
     partial: true,
@@ -1933,7 +1951,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "pangea", product: "Pangea Money Transfer · US outbound", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Pangea", sourceUrl: "https://www.pangeamoneytransfer.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "USD" && ["MXN", "COP", "GTQ", "HNL", "DOP", "PEN", "BRL", "PHP", "INR", "VND", "THB", "IDR", "KES", "NGN", "GHS", "UGX"].includes(input.destinationCurrency)
-      && input.context?.country === "US" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Pangea Money Transfer covers personal USD transfers from the US to 40+ countries.",
     fee: () => ({ amount: 4.95, currency: "USD", parts: ["From USD 4.95 debit-card/bank transfer fee (first transfer often waived; FX spread additional)"] }),
     partial: true,
@@ -1945,7 +1963,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "TalkRemit", sourceUrl: "https://www.talkremit.com/", observedAt: "2026-11-29",
     appliesTo: input => ["GBP", "EUR", "CAD", "AUD", "SEK", "NOK", "DKK", "CHF"].includes(input.sourceCurrency)
       && ["NGN", "KES", "GHS", "UGX", "TZS", "ETB", "PKR", "INR", "BDT", "PHP", "NPR", "LKR", "VND", "MAD", "EGP"].includes(input.destinationCurrency)
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "TalkRemit covers personal sends from the UK, Europe, Canada and Australia to Africa and Asia.",
     fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} 0–1.99 corridor transfer fee (first 3 transfers often zero-fee; FX spread additional)`] }),
     partial: true,
@@ -1958,7 +1976,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["GBP", "EUR"].includes(input.sourceCurrency)
       && ["EUR", "GBP", "PLN", "RON", "BGN", "CZK", "HUF", "UAH", "MDL", "CHF", "SEK", "NOK", "DKK"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "Opal Transfer covers UK and European personal bank transfers across Europe.",
     fee: input => ({ amount: input.sourceCurrency === "GBP" ? 0.99 : 0.99, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} 0.99 flat European transfer fee (FX spread additional)`] }),
     partial: true,
@@ -1969,7 +1987,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "kabayan-remit", product: "Kabayan Remit · UK to Philippines", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Kabayan Remit", sourceUrl: "https://www.kabayanremit.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "GBP" && input.destinationCurrency === "PHP"
-      && input.context?.country === "GB" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["GB"], personalOnly: true })
       ? null : "Kabayan Remit covers personal GBP-to-PHP transfers from the UK.",
     fee: () => ({ amount: 2.99, currency: "GBP", parts: ["GBP 2.99 flat bank-deposit fee (zero fee on select promotions; FX spread additional)"] }),
     partial: true,
@@ -1981,7 +1999,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "al-mulla-exchange", product: "Al Mulla Exchange · Kuwait / Oman remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Al Mulla Exchange", sourceUrl: "https://www.almullaexchange.com/", observedAt: "2026-11-29",
     appliesTo: input => ["KWD", "OMR"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && ["KW", "OM"].includes(input.context?.country ?? "") && input.context?.direction === "send"
+      && senderCorridor(input, { countries: ["KW", "OM"] })
       ? null : "Al Mulla Exchange covers KWD and OMR remittances from Kuwait and Oman.",
     fee: input => ({ amount: input.sourceCurrency === "KWD" ? 1 : 1.5, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} ${input.sourceCurrency === "KWD" ? "1.00" : "1.50"} online bank transfer fee (FX spread additional)`] }),
     partial: true,
@@ -1992,7 +2010,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "al-muzaini", product: "Al Muzaini Exchange · Kuwait remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Al Muzaini Exchange", sourceUrl: "https://www.muzaini.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "KWD" && input.destinationCurrency !== "KWD"
-      && input.context?.country === "KW" && input.context.direction === "send"
+      && senderCorridor(input, { countries: ["KW"] })
       ? null : "Al Muzaini Exchange covers KWD remittances sent from Kuwait.",
     fee: () => ({ amount: 1, currency: "KWD", parts: ["From KWD 1.00 online app transfer fee (FX spread additional)"] }),
     partial: true,
@@ -2003,7 +2021,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "beyon-money", product: "Beyon Money · Bahrain / UAE remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Beyon Money", sourceUrl: "https://www.beyonmoney.com/", observedAt: "2026-11-29",
     appliesTo: input => ["BHD", "AED"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && ["BH", "AE"].includes(input.context?.country ?? "") && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["BH", "AE"], personalOnly: true })
       ? null : "Beyon Money covers personal BHD and AED international transfers from Bahrain and the UAE.",
     fee: input => ({ amount: input.sourceCurrency === "BHD" ? 1.1 : 10, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} ${input.sourceCurrency === "BHD" ? "1.10" : "10.00"} app transfer fee (FX spread additional)`] }),
     partial: true,
@@ -2014,7 +2032,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "walletii", product: "walletii · Oman digital remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "walletii", sourceUrl: "https://walletii.om/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "OMR" && input.destinationCurrency !== "OMR"
-      && input.context?.country === "OM" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["OM"], personalOnly: true })
       ? null : "walletii (Ooredoo Oman) covers personal OMR international transfers from Oman.",
     fee: () => ({ amount: 1.5, currency: "OMR", parts: ["From OMR 1.50 standard international remittance fee (FX spread additional)"] }),
     partial: true,
@@ -2025,7 +2043,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "thawani", product: "Thawani Pay · Oman international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Thawani Pay", sourceUrl: "https://thawani.om/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "OMR" && input.destinationCurrency !== "OMR"
-      && input.context?.country === "OM" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["OM"], personalOnly: true })
       ? null : "Thawani Pay covers personal OMR international remittances from Oman.",
     fee: () => ({ amount: 1.5, currency: "OMR", parts: ["From OMR 1.50 international transfer fee (FX spread additional)"] }),
     partial: true,
@@ -2036,7 +2054,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "neema", product: "Neema · Israel international remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Neema", sourceUrl: "https://www.getneema.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "ILS" && input.destinationCurrency !== "ILS"
-      && input.context?.country === "IL" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["IL"], personalOnly: true })
       ? null : "Neema covers personal ILS remittances sent from Israel.",
     fee: () => ({ amount: 15, currency: "ILS", parts: ["From ILS 15 standard transfer fee (FX spread additional)"] }),
     partial: true,
@@ -2058,7 +2076,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "kyodai-remittance", product: "Kyodai Remittance · Japan outbound", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Kyodai Remittance", sourceUrl: "https://kyodairemittance.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "JPY" && input.destinationCurrency !== "JPY"
-      && input.context?.country === "JP" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["JP"], personalOnly: true })
       ? null : "Kyodai Remittance covers personal JPY transfers from Japan to 200+ countries.",
     fee: input => ({ amount: input.amount <= 50_000 ? 600 : 1_200, currency: "JPY", parts: [`From JPY ${input.amount <= 50_000 ? "600" : "1,200"} transfer fee (FX spread additional)`] }),
     partial: true,
@@ -2091,7 +2109,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "flip", product: "Flip Globe · Indonesia outbound transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Flip Globe", sourceUrl: "https://flip.id/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "IDR" && input.destinationCurrency !== "IDR"
-      && input.context?.country === "ID" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["ID"], personalOnly: true })
       ? null : "Flip Globe covers personal IDR outbound transfers from Indonesia to 55+ countries.",
     fee: () => ({ amount: 45_000, currency: "IDR", parts: ["From IDR 45,000 flat Flip Globe transfer fee (FX spread additional)"] }),
     partial: true,
@@ -2102,7 +2120,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "topremit", product: "Topremit · Indonesia outbound transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Topremit", sourceUrl: "https://topremit.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "IDR" && input.destinationCurrency !== "IDR"
-      && input.context?.country === "ID" && input.context.direction === "send"
+      && senderCorridor(input, { countries: ["ID"] })
       ? null : "Topremit covers IDR outbound transfers from Indonesia to 80+ countries.",
     fee: () => ({ amount: 45_000, currency: "IDR", parts: ["From IDR 45,000 flat transfer fee (FX spread additional)"] }),
     partial: true,
@@ -2169,7 +2187,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "bcremit", product: "BCRemit · send to Philippines", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
     name: "BCRemit", sourceUrl: "https://www.bcremit.com/", observedAt: "2026-11-29",
     appliesTo: input => ["GBP", "EUR", "CAD", "AUD", "USD"].includes(input.sourceCurrency) && input.destinationCurrency === "PHP"
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "BCRemit covers personal remittances to the Philippines from UK, Europe, Canada, Australia and US.",
     fee: input => ({ amount: input.sourceCurrency === "GBP" ? 2.99 : 3.99, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} ${input.sourceCurrency === "GBP" ? "2.99" : "3.99"} flat fee (FX spread additional)`] }),
     partial: true,
@@ -2182,7 +2200,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["GBP", "USD", "EUR", "CAD", "AUD", "AED", "SEK", "NOK"].includes(input.sourceCurrency)
       && ["KES", "UGX", "TZS", "ETB", "NGN", "GHS", "ZAR", "EGP", "RWF", "PKR", "INR", "BDT", "USD"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "Dahabshiil covers global diaspora remittances into East/West Africa and South Asia.",
     fee: input => ({ amount: 2.99, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} 2.99 corridor transfer fee (FX spread additional)`] }),
     partial: true,
@@ -2290,7 +2308,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Vita Wallet", sourceUrl: "https://vitawallet.io/", observedAt: "2026-11-29",
     appliesTo: input => ["CLP", "COP", "ARS", "MXN", "USD"].includes(input.sourceCurrency)
       && ["USD", "EUR", "GBP", "COP", "CLP", "ARS", "MXN", "PEN", "BRL", "CNY"].includes(input.destinationCurrency)
-      && input.sourceCurrency !== input.destinationCurrency && input.context?.direction === "send"
+      && input.sourceCurrency !== input.destinationCurrency && senderCorridor(input)
       ? null : "Vita Wallet covers cross-border transfers from Chile, Colombia, Argentina and Mexico.",
     fee: input => ({ amount: round(input.amount * 0.01), currency: input.sourceCurrency, parts: ["Indicative ~1.0% FX spread / transfer fee (0% on select local routes)"] }),
     partial: true,
@@ -2348,7 +2366,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "al-ansari-exchange", product: "Al Ansari Exchange · UAE & GCC remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "Al Ansari Exchange", sourceUrl: "https://alansariexchange.com/", observedAt: "2026-11-29",
     appliesTo: input => ["AED", "KWD"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && ["AE", "KW"].includes(input.context?.country ?? "") && input.context?.direction === "send"
+      && senderCorridor(input, { countries: ["AE", "KW"] })
       ? null : "Al Ansari Exchange covers UAE (AED) and Kuwait (KWD) outward remittances.",
     fee: input => ({ amount: input.sourceCurrency === "AED" ? 15.75 : 1, currency: input.sourceCurrency, parts: [input.sourceCurrency === "AED" ? "From AED 15 + 5% VAT app bank-transfer fee (FX spread additional)" : "From KWD 1.00 app transfer fee (FX spread additional)"] }),
     partial: true,
@@ -2359,7 +2377,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "careem-pay", product: "Careem Pay · UAE instant remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "Careem Pay", sourceUrl: "https://www.careem.com/en-AE/send-money-faqs/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "AED" && ["INR", "PKR", "PHP", "GBP", "EUR", "EGP", "LBP", "CAD", "AUD", "USD"].includes(input.destinationCurrency)
-      && input.context?.country === "AE" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["AE"], personalOnly: true })
       ? null : "Careem Pay covers personal UAE (AED) transfers to India, Pakistan, Philippines, UK, Europe and MENA.",
     fee: () => ({ amount: 0, currency: "AED", parts: ["AED 0 transfer fee on Careem Plus / eligible corridors (up to AED 10–15 standard; FX spread additional)"] }),
     partial: true,
@@ -2370,7 +2388,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "hubpay", product: "Hubpay · UAE ADGM remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
     name: "Hubpay", sourceUrl: "https://www.hubpay.ae/", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "AED" && ["INR", "PKR", "PHP", "GBP", "EUR", "USD", "EGP", "BDT", "LKR", "NPR"].includes(input.destinationCurrency)
-      && input.context?.country === "AE" && input.context.direction === "send"
+      && senderCorridor(input, { countries: ["AE"] })
       ? null : "Hubpay (ADGM-regulated) covers UAE AED transfers to South Asia, Philippines, UK, Europe and US.",
     fee: () => ({ amount: 27.3, currency: "AED", parts: ["From AED 26 + 5% VAT flat international transfer fee (Starter plan; FX spread additional)"] }),
     partial: true,
@@ -2635,7 +2653,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "wafacash", product: "Wafacash · Morocco international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Wafacash", sourceUrl: "https://www.wafacash.com/", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "MAD" && input.destinationCurrency !== "MAD"
-      && input.context?.country === "MA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["MA"], personalOnly: true })
       ? null : "Wafacash covers licensed personal outward money transfers from Morocco.",
     fee: () => ({ amount: 80, currency: "MAD", parts: ["From MAD 80 tiered transfer fee (FX spread & Office des Changes cap apply)"] }),
     partial: true,
@@ -2646,7 +2664,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "cash-plus-ma", product: "Cash Plus · Morocco international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Cash Plus", sourceUrl: "https://www.cashplus.ma/", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "MAD" && input.destinationCurrency !== "MAD"
-      && input.context?.country === "MA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["MA"], personalOnly: true })
       ? null : "Cash Plus covers licensed personal money transfers from Morocco.",
     fee: () => ({ amount: 80, currency: "MAD", parts: ["From MAD 80 tiered international transfer fee (FX spread additional)"] }),
     partial: true,
@@ -2701,7 +2719,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "alipay-cn", product: "Alipay · Shangyin Cross-Border Remit (China)", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Alipay", sourceUrl: "https://global.alipay.com/", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "CNY" && ["USD", "GBP", "EUR", "AUD", "CAD", "HKD", "SGD", "JPY", "NZD"].includes(input.destinationCurrency)
-      && input.context?.country === "CN" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["CN"], personalOnly: true })
       ? null : "Alipay Shangyin Remit covers personal CNY outbound wires from mainland China.",
     fee: () => ({ amount: 50, currency: "CNY", parts: ["CNY 50 flat Alipay cross-border remittance fee (partner bank FX rate additional)"] }),
     partial: true,
@@ -2734,7 +2752,9 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "papara", product: "Papara · Turkey international money transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Papara", sourceUrl: "https://www.papara.com/", observedAt: "2026-11-30",
     appliesTo: input => ["TRY", "EUR", "USD", "GBP"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.country === "TR" && input.context.direction === "send" && input.context.profile === "personal"
+      // On "Getting paid" the sender's country is unknown: only lira shows they are in Turkey.
+      && (input.context?.direction !== "receive" || input.sourceCurrency === "TRY")
+      && senderCorridor(input, { countries: ["TR"], personalOnly: true })
       ? null : "Papara covers personal international money transfers from Turkey to 100+ countries.",
     fee: input => ({ amount: input.sourceCurrency === "TRY" ? 35 : 1, currency: input.sourceCurrency, parts: ["From EUR 1 / ~TRY 35 international bank transfer fee (FX spread additional)"] }),
     partial: true,
@@ -2805,35 +2825,41 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   // --- Caucasus & Eastern Europe (Georgia, Armenia, Azerbaijan, Ukraine, Serbia, Albania, Bulgaria) ---
   {
-    slug: "bank-of-georgia", product: "Bank of Georgia · Georgian international transfer", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    slug: "bank-of-georgia", product: "Bank of Georgia · Georgian international transfer", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "GEL" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
     name: "Bank of Georgia", sourceUrl: "https://bankofgeorgia.ge/en", observedAt: "2026-11-30",
-    appliesTo: input => (input.sourceCurrency === "GEL" || input.destinationCurrency === "GEL")
-      && ["GEL", "USD", "EUR", "GBP", "TRY", "AMD", "AZN"].includes(input.sourceCurrency)
-      && ["GEL", "USD", "EUR", "GBP", "TRY", "AMD", "AZN"].includes(input.destinationCurrency)
-      && input.sourceCurrency !== input.destinationCurrency
-      && (input.context?.country === "GE" || input.destinationCountry === "GE")
-      ? null : "Bank of Georgia covers GEL/USD/EUR/GBP transfers to and from Georgia.",
-    fee: input => ({ amount: input.sourceCurrency === "GEL" ? 35 : 12, currency: input.sourceCurrency, parts: ["0.2% (min EUR/USD 12 / ~GEL 35) outward SWIFT fee or free/low inbound instant remittance pickup (BOG FX rate additional)"] }),
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "GEL" && input.destinationCurrency !== "GEL" && senderCorridor(input, { countries: ["GE"] });
+      const inbound = input.destinationCurrency === "GEL" && ["USD", "EUR", "GBP", "TRY", "AMD", "AZN"].includes(input.sourceCurrency) && (input.context?.country === "GE" || input.destinationCountry === "GE");
+      return outbound || inbound ? null : "Bank of Georgia covers outward GEL SWIFT wires globally and GEL/USD/EUR/GBP transfers into Georgia.";
+    },
+    fee: input => ({
+      amount: input.sourceCurrency === "GEL" ? Math.max(35, round(input.amount * 0.002)) : 12,
+      currency: input.sourceCurrency,
+      parts: ["0.2% (min EUR/USD 12 / ~GEL 35) outward SWIFT fee or free/low inbound instant remittance pickup (BOG FX rate & correspondent fees additional)"],
+    }),
     partial: true,
-    missing: ["Bank of Georgia's live GEL exchange rate and correspondent SHA/OUR fee."],
-    notes: ["Bank of Georgia supports digital mBank SWIFT wires and instant international money-transfer payouts directly in GEL, USD and EUR. Illustrated at Railor's reference rate."],
+    missing: ["Bank of Georgia's live GEL/USD/EUR conversion spread, correspondent SHA/OUR deductions, and receiving-bank FX spread on non-USD/EUR destinations (such as INR)."],
+    notes: ["Bank of Georgia supports digital mBank SWIFT wires from GEL worldwide (typically routed via USD/EUR correspondent banks for destinations like India) and instant inbound payouts in GEL, USD and EUR. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "tbc-bank", product: "TBC Bank · Georgia SWIFT & remittance", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    slug: "tbc-bank", product: "TBC Bank · Georgia SWIFT & remittance", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "GEL" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
     name: "TBC Bank", sourceUrl: "https://www.tbcbank.ge/web/en", observedAt: "2026-11-30",
-    appliesTo: input => (input.sourceCurrency === "GEL" || input.destinationCurrency === "GEL")
-      && ["GEL", "USD", "EUR", "GBP"].includes(input.sourceCurrency)
-      && ["GEL", "USD", "EUR", "GBP"].includes(input.destinationCurrency)
-      && input.sourceCurrency !== input.destinationCurrency
-      && (input.context?.country === "GE" || input.destinationCountry === "GE")
-      ? null : "TBC Bank covers Georgia international transfers involving GEL.",
-    fee: input => ({ amount: input.sourceCurrency === "GEL" ? 35 : 12, currency: input.sourceCurrency, parts: ["0.2% (min ~USD/EUR 12 / GEL 35) SWIFT fee or instant app remittance conversion (TBC FX spread additional)"] }),
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "GEL" && input.destinationCurrency !== "GEL" && senderCorridor(input, { countries: ["GE"] });
+      const inbound = input.destinationCurrency === "GEL" && ["USD", "EUR", "GBP"].includes(input.sourceCurrency) && (input.context?.country === "GE" || input.destinationCountry === "GE");
+      return outbound || inbound ? null : "TBC Bank covers outward GEL SWIFT transfers worldwide and Georgia inbound remittances.";
+    },
+    fee: input => ({
+      amount: input.sourceCurrency === "GEL" ? Math.max(35, round(input.amount * 0.002)) : 12,
+      currency: input.sourceCurrency,
+      parts: ["0.2% (min ~USD/EUR 12 / GEL 35) SWIFT fee or instant app remittance conversion (TBC FX spread & correspondent fees additional)"],
+    }),
     partial: true,
-    missing: ["TBC Bank's live GEL FX spread and intermediary wire charge."],
-    notes: ["TBC Bank is Georgia’s leading digital bank for outward SWIFT transfers and instant inbound GEL/USD/EUR remittances. Illustrated at Railor's reference rate."],
+    missing: ["TBC Bank's live GEL conversion spread, intermediary SWIFT charges, and receiving-bank FX conversion on non-USD/EUR destinations (such as INR)."],
+    notes: ["TBC Bank is Georgia’s leading digital bank for outward SWIFT wires (routed via USD/EUR correspondent rails for destinations such as India) and instant inbound GEL/USD/EUR remittances. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "rico-express", product: "Rico Express · Caucasus remittance network", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    slug: "rico-express", product: "Rico Express · Caucasus remittance network", payMethods: ["local_bank", "transfer_service"], side: input => (input.sourceCurrency === "GEL" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
     name: "Rico Express", sourceUrl: "https://www.rico.ge/en", observedAt: "2026-11-30",
     appliesTo: input => ["GEL", "AMD", "AZN", "USD", "EUR", "GBP", "UAH"].includes(input.destinationCurrency)
       && ["USD", "EUR", "GBP", "GEL"].includes(input.sourceCurrency)
@@ -2859,7 +2885,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Inecobank supports SWIFT and instant mobile remittance payouts in AMD, USD and EUR across Armenia. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "idram", product: "Idram · Armenia wallet & remittance payout", payMethods: ["transfer_service", "local_bank"], taxIncluded: null, receipt: null,
+    slug: "idram", product: "Idram · Armenia wallet & remittance payout", payMethods: ["transfer_service", "local_bank"], side: "recipient", taxIncluded: null, receipt: null,
     name: "Idram", sourceUrl: "https://www.idram.am/en/", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "AMD" && ["USD", "EUR", "GBP"].includes(input.sourceCurrency)
       ? null : "Idram covers inbound international transfers into Armenian Dram (AMD) wallets.",
@@ -2982,7 +3008,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Freedom Bank Kazakhstan offers multi-currency KZT/USD/EUR/CNY/AED accounts with online SWIFT and instant P2P transfers. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "payme-uz", product: "Payme · Uzbekistan wallet & remittance", payMethods: ["transfer_service", "card"], taxIncluded: null, receipt: null,
+    slug: "payme-uz", product: "Payme · Uzbekistan wallet & remittance", payMethods: ["transfer_service", "card"], side: "recipient", taxIncluded: null, receipt: null,
     name: "Payme Uzbekistan", sourceUrl: "https://payme.uz", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "UZS"
       && ["USD", "EUR", "GBP", "KZT", "AED"].includes(input.sourceCurrency)
@@ -3036,7 +3062,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   // --- MENA (Tunisia, Algeria, Lebanon, Jordan) ---
   {
-    slug: "flouci", product: "Flouci · Tunisia wallet & remittance", payMethods: ["transfer_service", "local_bank"], taxIncluded: null, receipt: null,
+    slug: "flouci", product: "Flouci · Tunisia wallet & remittance", payMethods: ["transfer_service", "local_bank"], side: "recipient", taxIncluded: null, receipt: null,
     name: "Flouci", sourceUrl: "https://flouci.com", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "TND"
       && ["EUR", "USD", "GBP", "CAD", "CHF"].includes(input.sourceCurrency)
@@ -3060,7 +3086,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Whish Money operates 1,000+ locations and mobile wallets across Lebanon for international remittances. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "omt-lebanon", product: "OMT Lebanon · Western Union & cash payout", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    slug: "omt-lebanon", product: "OMT Lebanon · Western Union & cash payout", payMethods: ["transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "OMT Lebanon", sourceUrl: "https://www.omt.com.lb", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "LBP"
       && ["USD", "EUR", "GBP", "AED", "SAR", "CAD", "AUD"].includes(input.sourceCurrency)
@@ -3117,7 +3143,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Hello Paisa", sourceUrl: "https://www.hellopaisa.co.za", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "ZAR"
       && ["MWK", "MZN", "ZMW", "BWP", "ETB", "CDF", "NGN", "KES", "UGX", "TZS", "GHS", "INR", "PKR", "BDT", "USD"].includes(input.destinationCurrency)
-      && input.context?.country === "ZA" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["ZA"], personalOnly: true })
       ? null : "Hello Paisa covers personal outbound ZAR remittances from South Africa.",
     fee: input => ({ amount: round(input.amount * 0.045), currency: "ZAR", parts: ["Indicative ~4.5% corridor service fee (varies by cash/wallet/bank payout; FX spread additional)"] }),
     partial: true,
@@ -3125,7 +3151,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Hello Paisa (Daytona / SARB-authorised ADLA) sends cash, bank and mobile-wallet remittances across Africa and South Asia from South Africa. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "ecocash", product: "EcoCash · Zimbabwe mobile wallet remittance", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    slug: "ecocash", product: "EcoCash · Zimbabwe mobile wallet remittance", payMethods: ["transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "EcoCash Zimbabwe", sourceUrl: "https://www.ecocash.co.zw", observedAt: "2026-11-30",
     appliesTo: input => (input.destinationCountry === "ZW" || input.destinationCurrency === "ZMW" || input.destinationCurrency === "ZAR")
       && ["USD", "GBP", "ZAR", "EUR"].includes(input.sourceCurrency)
@@ -3137,7 +3163,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["EcoCash is Zimbabwe’s largest mobile money wallet receiving international USD remittances instantly from global partners. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "dashen-bank", product: "Dashen Bank · Ethiopia inward/SWIFT transfer", payMethods: ["local_bank", "wire", "transfer_service"], taxIncluded: null, receipt: null,
+    slug: "dashen-bank", product: "Dashen Bank · Ethiopia inward/SWIFT transfer", payMethods: ["local_bank", "wire", "transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "Dashen Bank", sourceUrl: "https://dashenbanksc.com", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "ETB"
       && ["USD", "EUR", "GBP", "AED", "SAR", "ZAR", "CAD"].includes(input.sourceCurrency)
@@ -3148,7 +3174,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Dashen Bank partners with global MTOs (Western Union, MoneyGram, Ria, WorldRemit, Dahabshiil) for instant ETB deposits and Amole wallet credits. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "chapa-et", product: "Chapa · Ethiopia payment & diaspora rail", payMethods: ["transfer_service", "local_bank"], taxIncluded: null, receipt: null,
+    slug: "chapa-et", product: "Chapa · Ethiopia payment & diaspora rail", payMethods: ["transfer_service", "local_bank"], side: "recipient", taxIncluded: null, receipt: null,
     name: "Chapa Ethiopia", sourceUrl: "https://chapa.co", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "ETB"
       && ["USD", "EUR", "GBP", "CAD"].includes(input.sourceCurrency)
@@ -3159,7 +3185,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Chapa connects international card and diaspora payments directly into Ethiopian bank accounts and mobile wallets. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "airtel-money", product: "Airtel Money Africa · mobile wallet payout", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    slug: "airtel-money", product: "Airtel Money Africa · mobile wallet payout", payMethods: ["transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "Airtel Money", sourceUrl: "https://www.airtel.africa", observedAt: "2026-11-30",
     appliesTo: input => ["MWK", "ZMW", "CDF", "UGX", "TZS", "KES", "RWF", "XAF", "NGN"].includes(input.destinationCurrency)
       && ["USD", "GBP", "EUR", "ZAR", "AED", "CAD"].includes(input.sourceCurrency)
@@ -3176,7 +3202,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => ["USD", "GBP", "CAD"].includes(input.sourceCurrency)
       && ["JMD", "DOP", "GHS", "NGN", "GBP", "USD", "CAD"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && ["US", "GB", "CA"].includes(input.context?.country ?? "") && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US", "GB", "CA"], personalOnly: true })
       ? null : "JN Money covers remittances from the US, UK and Canada into Jamaica and partner corridors.",
     fee: input => ({ amount: input.sourceCurrency === "GBP" ? 3 : 4.99, currency: input.sourceCurrency, parts: [`From ${input.sourceCurrency} 3–5 online transfer fee (FX spread additional)`] }),
     partial: true,
@@ -3184,7 +3210,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["JN Money Online (Jamaica National Group) sends directly to JN Bank accounts, JN Money cards and cash-pickup outlets across Jamaica. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "caribe-express", product: "Caribe Express · Dominican Republic remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    slug: "caribe-express", product: "Caribe Express · Dominican Republic remittance", payMethods: ["local_bank", "transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "Caribe Express", sourceUrl: "https://www.caribeexpress.com.do", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "DOP"
       && ["USD", "EUR", "GBP", "CAD"].includes(input.sourceCurrency)
@@ -3206,7 +3232,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["BAC Credomatic connects Costa Rica (CRC), Guatemala (GTQ), Honduras (HNL), El Salvador and Panama (USD/PAB) with instant AmeriTransfer and SWIFT rails. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "meru", product: "Meru · LatAm USD account & local payout", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
+    slug: "meru", product: "Meru · LatAm USD account & local payout", payMethods: ["local_bank", "transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "Meru", sourceUrl: "https://www.getmeru.com", observedAt: "2026-11-30",
     appliesTo: input => ["USD", "EUR"].includes(input.sourceCurrency)
       && ["BOB", "PYG", "CRC", "PAB", "UYU", "DOP", "GTQ", "HNL", "PEN", "COP", "MXN", "ARS", "BRL"].includes(input.destinationCurrency)
@@ -3370,7 +3396,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Intermex", sourceUrl: "https://www.intermexonline.com", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "USD"
       && ["MXN", "GTQ", "HNL", "DOP", "COP", "PEN", "CRC", "BRL", "ARS", "CLP", "BOB", "PYG", "UYU", "NGN", "GHS", "KES", "XOF", "PHP", "INR"].includes(input.destinationCurrency)
-      && input.context?.country === "US" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Intermex covers personal USD remittances to Latin America, Africa and Asia.",
     fee: () => ({ amount: 2.99, currency: "USD", parts: ["From USD 2.99 online transfer fee ($0 first-transfer offers often available; FX spread additional)"] }),
     partial: true,
@@ -3382,7 +3408,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Viamericas", sourceUrl: "https://www.viamericas.com", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "USD"
       && ["MXN", "GTQ", "HNL", "DOP", "COP", "PEN", "BRL", "CRC", "PHP", "INR", "PKR", "VND", "NGN", "GHS", "KES"].includes(input.destinationCurrency)
-      && input.context?.country === "US" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Viamericas covers personal USD remittances to Latin America, Asia and Africa.",
     fee: () => ({ amount: 3.99, currency: "USD", parts: ["From USD 3.99 standard online transfer fee (varies by payout method; FX spread additional)"] }),
     partial: true,
@@ -3394,7 +3420,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Sharemoney", sourceUrl: "https://www.sharemoney.com", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "USD"
       && ["MXN", "BRL", "COP", "DOP", "GTQ", "HNL", "PEN", "PHP", "VND", "NGN", "GHS", "KES", "INR"].includes(input.destinationCurrency)
-      && input.context?.country === "US" && input.context.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Sharemoney covers personal USD transfers to Latin America, Asia and Africa.",
     fee: () => ({ amount: 2.99, currency: "USD", parts: ["From USD 2.99 online transfer fee ($0 first-transfer offer on select corridors; FX spread additional)"] }),
     partial: true,
@@ -3418,7 +3444,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Skrill", sourceUrl: "https://www.skrill.com/en/siteinformation/fees/", observedAt: "2026-11-30",
     appliesTo: input => ["USD", "EUR", "GBP", "CAD", "AUD", "CHF", "PLN", "SEK", "NOK", "DKK", "SGD", "AED"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "Skrill Money Transfer covers international bank and wallet transfers across major global currencies.",
     fee: input => ({ amount: round(input.amount * 0.0399), currency: input.sourceCurrency, parts: ["3.99% published Skrill currency conversion markup (0% bank-funded send fee; up to 4.99% card fee)"] }),
     partial: true,
@@ -3448,7 +3474,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Monzo partners with Wise inside the Monzo app for international transfers at the mid-market exchange rate plus Wise's fixed and variable fee. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "wave-africa", product: "Wave Mobile Money · West & East Africa", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    slug: "wave-africa", product: "Wave Mobile Money · West & East Africa", payMethods: ["transfer_service"], side: input => (["XOF", "UGX"].includes(input.sourceCurrency) ? "payer" : "recipient"), taxIncluded: null, receipt: null,
     name: "Wave Mobile Money", sourceUrl: "https://www.wave.com", observedAt: "2026-11-30",
     appliesTo: input => (["XOF", "UGX"].includes(input.sourceCurrency) || ["XOF", "UGX"].includes(input.destinationCurrency))
       && input.sourceCurrency !== input.destinationCurrency
@@ -3463,7 +3489,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Orange Money", sourceUrl: "https://orangemoney.fr", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "EUR"
       && ["XOF", "XAF", "MAD", "TND", "DZD", "EGP", "CDF", "GNF", "MGA"].includes(input.destinationCurrency)
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "Orange Money Europe covers EUR transfers to Orange Money mobile wallets across West, Central and North Africa.",
     fee: input => ({ amount: input.amount <= 100 ? 1.99 : 2.99, currency: "EUR", parts: ["EUR 1.99 up to EUR 100 / EUR 2.99 above EUR 100 via Orange Money Europe (FX spread additional)"] }),
     partial: true,
@@ -3471,7 +3497,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Orange Money Europe sends instant EUR transfers from Europe to Orange Money mobile wallets and partner cash outlets in XOF, XAF, MAD, TND, CDF, GNF and MGA. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "mpesa-global", product: "M-Pesa Global · Kenya & East Africa cross-border", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    slug: "mpesa-global", product: "M-Pesa Global · Kenya & East Africa cross-border", payMethods: ["transfer_service"], side: input => (input.sourceCurrency === "KES" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
     name: "M-Pesa Global", sourceUrl: "https://www.safaricom.co.ke/personal/m-pesa/do-more-with-m-pesa/m-pesa-global", observedAt: "2026-11-30",
     appliesTo: input => (input.sourceCurrency === "KES" || input.destinationCurrency === "KES")
       && ["KES", "UGX", "TZS", "RWF", "USD", "GBP", "EUR", "AED", "PKR", "BDT", "INR"].includes(input.sourceCurrency)
@@ -3484,7 +3510,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Safaricom M-Pesa Global connects 30M+ Kenyan M-Pesa wallets with regional East African networks, bank accounts and PayPal/Western Union partners. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "bkash", product: "bKash · Bangladesh mobile wallet remittance", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    slug: "bkash", product: "bKash · Bangladesh mobile wallet remittance", payMethods: ["transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "bKash", sourceUrl: "https://www.bkash.com/en/products-services/remittance", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "BDT"
       && ["USD", "GBP", "EUR", "AED", "SAR", "MYR", "SGD", "AUD", "CAD"].includes(input.sourceCurrency)
@@ -3495,7 +3521,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["bKash credits international remittances directly in BDT with 0% wallet receipt fee (partner ATM cash-out BDT 7/1,000) via authorized global transfer partners. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "gcash", product: "GCash · Philippines mobile wallet remittance", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    slug: "gcash", product: "GCash · Philippines mobile wallet remittance", payMethods: ["transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "GCash", sourceUrl: "https://www.gcash.com", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "PHP"
       && ["USD", "GBP", "EUR", "AED", "SAR", "SGD", "HKD", "JPY", "AUD", "CAD"].includes(input.sourceCurrency)
@@ -3506,7 +3532,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["GCash receives international PHP remittances directly into verified wallets in seconds with 0% GCash receipt fee across global remittance partners. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "easypaisa", product: "easypaisa · Pakistan mobile wallet remittance", payMethods: ["transfer_service"], taxIncluded: null, receipt: null,
+    slug: "easypaisa", product: "easypaisa · Pakistan mobile wallet remittance", payMethods: ["transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
     name: "easypaisa", sourceUrl: "https://easypaisa.com.pk", observedAt: "2026-11-30",
     appliesTo: input => input.destinationCurrency === "PKR"
       && ["USD", "GBP", "EUR", "AED", "SAR", "QAR", "KWD", "OMR", "AUD", "CAD"].includes(input.sourceCurrency)
@@ -3614,7 +3640,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "ZoltMoney", sourceUrl: "https://zoltmoney.com/", observedAt: "2026-11-30",
     appliesTo: input => ["USD", "GBP", "EUR"].includes(input.sourceCurrency)
       && ["INR", "VND", "PHP"].includes(input.destinationCurrency)
-      && input.context?.direction === "send" && input.context.profile === "personal"
+      && senderCorridor(input, { personalOnly: true })
       ? null : "ZoltMoney covers personal remittances from the US, UK and Europe to India, Vietnam and the Philippines.",
     fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 upfront platform fee on eligible corridors (live ZoltMoney FX rate applies)"] }),
     partial: true,
@@ -3677,9 +3703,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   {
     slug: "passto", product: "PassTo · UK to Africa & Asia remittance", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
     name: "PassTo", sourceUrl: "https://www.passto.co.uk/", observedAt: "2026-11-30",
-    appliesTo: input => input.sourceCurrency === "GBP" && input.context?.country === "GB"
-      && input.context.direction === "send" && input.context.profile === "personal"
-      && ["NGN", "GHS", "KES", "UGX", "RWF", "ZAR", "INR", "PKR", "BDT", "PHP", "VND"].includes(input.destinationCurrency)
+    appliesTo: input => input.sourceCurrency === "GBP" && ["NGN", "GHS", "KES", "UGX", "RWF", "ZAR", "INR", "PKR", "BDT", "PHP", "VND"].includes(input.destinationCurrency)
+      && senderCorridor(input, { countries: ["GB"], personalOnly: true })
       ? null : "PassTo covers UK GBP remittances to Africa and Asia.",
     fee: () => ({ amount: 1.4, currency: "GBP", parts: ["From GBP 1.40 online transfer fee (£0 first transfer offer often available; FX spread additional)"] }),
     partial: true,
@@ -3690,7 +3715,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "transfez", product: "Transfez · Indonesia international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Transfez", sourceUrl: "https://transfez.com/", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "IDR" && input.destinationCurrency !== "IDR"
-      && input.context?.country === "ID" && input.context.direction === "send"
+      && senderCorridor(input, { countries: ["ID"] })
       ? null : "Transfez covers Bank Indonesia-licensed outbound transfers from IDR.",
     fee: () => ({ amount: 99_000, currency: "IDR", parts: ["Published IDR 99,000 flat transfer fee (IDR 0 first-transfer offer; live FX rate additional)"] }),
     partial: true,
@@ -3752,7 +3777,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   {
     slug: "aussie-forex", product: "Aussie Forex · Australian international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
     name: "Aussie Forex", sourceUrl: "https://aussieforex.com.au/", observedAt: "2026-11-30",
-    appliesTo: input => input.sourceCurrency === "AUD" && input.context?.country === "AU" && input.context.direction === "send"
+    appliesTo: input => input.sourceCurrency === "AUD" && senderCorridor(input, { countries: ["AU"] })
       && ["INR", "PHP", "VND", "LKR", "NPR", "PKR", "USD", "GBP", "EUR", "NZD", "SGD", "MYR", "IDR", "THB"].includes(input.destinationCurrency)
       ? null : "Aussie Forex covers AUSTRAC-regulated AUD transfers to South Asia, SE Asia and major currencies.",
     fee: () => ({ amount: 0, currency: "AUD", parts: ["AUD 0 online transfer fee on eligible corridors (~0.8%–1.1% indicative FX spread additional)"] }),
@@ -4038,10 +4063,14 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   }
 
   const amountUsd = usdRate ? input.amount * usdRate : null;
+  const receiving = input.context?.direction === "receive";
   for (const schedule of PUBLISHED_PRICING) {
     if (connectedSlugs.has(schedule.slug) || liveRetailSlugs.has(schedule.slug) || (schedule.slug !== "wise" && rows.some((r) => r.providerSlug === schedule.slug))) continue;
     const reason = schedule.appliesTo(input);
     if (reason) continue;
+    const scheduleSide = typeof schedule.side === "function"
+      ? schedule.side(input)
+      : schedule.side ?? (receiving && schedule.payMethods.includes("transfer_service") ? "payer" : undefined);
     const rawFx = schedule.slug === "skydo" ? skydoFx : schedule.slug === "mulya" ? mulyaFx ? { ...mulyaFx, usdRate: usdRate ?? null } : null : null;
     // A wildly inconsistent public widget must not manufacture a winning price.
     const ownFx = rawFx && (!reference || Math.abs(rawFx.rate / reference.rate - 1) <= .05) ? rawFx : null;
@@ -4062,6 +4091,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       providerSlug: schedule.slug,
       providerName: schedule.name,
       basis: "published",
+      ...(scheduleSide ? { side: scheduleSide } : {}),
       recipientAmount: recipient,
       feeAmount: fee.amount,
       feeCurrency: fee.currency,
@@ -4138,7 +4168,6 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       }
     }
   }
-  const receiving = input.context?.direction === "receive";
   for (const row of rows) {
     row.costComplete = !row.partial && row.recipientAmount !== null;
     // Public quotes and market estimates carry no tax or receipt data of their own: fill what each provider's pages state.
@@ -4151,7 +4180,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
         row.notes.push(`Tax and receipt facts read ${PAYER_FACTS_CHECKED}: ${facts.sources.map((source) => `${source.label} (${source.url})`).join("; ")}.`);
       }
     }
-    if (receiving) row.side = row.basis === "published" || row.basis === "exact" ? "recipient" : "payer";
+    if (receiving && !row.side) row.side = row.basis === "published" || row.basis === "exact" ? "recipient" : "payer";
     // Name the product, so a sender's service is never mistaken for the recipient's account.
     if (!row.product) {
       const name = row.providerName.split(" · ")[0]!;
@@ -4229,11 +4258,17 @@ const METHOD_LABEL: Record<PaymentMethod, string> = {
 export function applyPaymentMethod(input: PriceCheckInput, rows: PriceRow[], unavailable: PriceUnavailable[]) {
   const method = input.context?.paymentMethod;
   if (!method || input.context?.direction !== "receive") return;
+  const commercial = input.context.profile !== "personal";
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
     const payerService = row.side === "payer";
-    // Keep sender prices when the quote explicitly identifies local bank funding.
-    if (method === "local_bank" && payerService && (row.paymentMethods?.includes("local_bank") || row.product?.id === "wise:usd-eur-bank")) continue;
+    // Keep sender prices when the quote explicitly identifies local bank funding,
+    // except keep commercial local_bank receiving tables focused on receiving accounts + live bank quotes.
+    if (method === "local_bank" && payerService) {
+      const keepPublishedLocalBank = !(commercial && row.basis === "published" && row.paymentMethods?.includes("transfer_service"));
+      if (keepPublishedLocalBank && (row.paymentMethods?.includes("local_bank") || row.product?.id === "wise:usd-eur-bank")) continue;
+    }
+    if (method === "wire" && payerService && row.paymentMethods?.includes("wire")) continue;
     if (method === "transfer_service" ? !payerService : payerService) {
       rows.splice(i, 1);
       continue;

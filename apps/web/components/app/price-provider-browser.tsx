@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
 import { Flag } from "@railor/ui";
-import type { MarketCoverageProvider, PricePromotions, PriceRow } from "@railor/core";
+import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
 import { complianceFor } from "@railor/core/compliance";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
@@ -68,6 +68,13 @@ type Props = {
   estimates?: PriceRow[];
   /** Whether "get paid from abroad" accounts apply: the person is receiving, or isn't a personal sender. */
   receiving?: boolean;
+  /** Active transfer direction & funding rail, used to explain empty states and offer one-click switches. */
+  direction?: CustomerContext["direction"];
+  paymentMethod?: PaymentMethod;
+  onChangePaymentMethod?: (method: PaymentMethod) => void;
+  /** Rows excluded for eligibility rules (e.g. Revolut into India) or returned as unavailable. */
+  excluded?: PriceRow[];
+  unavailable?: PriceUnavailable[];
   /** Signed-in workspace plan; paid plans unlock the revamped Pricing methodology & sources audit card. */
   plan?: Plan;
   /** Provider offers for this corridor: shown beside prices, never folded into them. */
@@ -392,7 +399,65 @@ export function PriceProviderBrowser(props: Props) {
             </li>;
           })}
         </ol>
-        {!filtered.length && <div className={styles.empty}>{props.loading && !query ? <RailorLoadingScreen variant="inline" compact title={`Checking ${from} → ${to} prices`} steps={PRICE_LOADING_STEPS} currencies={[from, to]} /> : <><FileSearch size={22} /><strong>{query ? "No providers match your search" : "No provider price for this setup yet"}</strong><p>{query ? "Try another name or clear your search." : "Try another currency pair, or explore payout rails in How to receive."}</p>{query && <button type="button" onClick={() => setQuery("")}>Clear search</button>}</>}</div>}
+        {!filtered.length && (() => {
+          if (props.loading && !query) {
+            return <div className={styles.empty}><RailorLoadingScreen variant="inline" compact title={`Checking ${from} → ${to} prices`} steps={PRICE_LOADING_STEPS} currencies={[from, to]} /></div>;
+          }
+          if (query) {
+            return (
+              <div className={styles.empty}>
+                <FileSearch size={22} />
+                <strong>No providers match your search</strong>
+                <p>Try another name or clear your search.</p>
+                <button type="button" onClick={() => setQuery("")}>Clear search</button>
+              </div>
+            );
+          }
+          const skipped = [...new Set([
+            ...(props.excluded ?? []).map((row) => row.providerName.split(" · ")[0]!),
+            ...(props.unavailable ?? []).filter((item) => /not\.supported|not supported|No public quote/i.test(item.reason)).map((item) => item.providerName.split(" · ")[0]!),
+          ])].filter(Boolean).slice(0, 3);
+          const skippedText = skipped.length ? ` (${skipped.join(", ")} don’t publish an eligible payout quote here.)` : "";
+          const isReceiveTransferApp = props.direction === "receive" && props.paymentMethod === "transfer_service";
+          const isReceiveWire = props.direction === "receive" && props.paymentMethod === "wire";
+          return (
+            <div className={styles.empty}>
+              <FileSearch size={22} />
+              <strong>
+                {isReceiveTransferApp
+                  ? `No transfer app publishes a live or verified rate for ${from} → ${to} yet`
+                  : isReceiveWire
+                    ? `No international wire tariff published for ${from} → ${to} yet`
+                    : "No provider price for this setup yet"}
+              </strong>
+              <p>
+                {isReceiveTransferApp
+                  ? `Instant transfer apps don’t publish a live or verified rate on ${from} → ${to} yet.${skippedText} Try International wire for SWIFT bank tariffs, or check Ways to send and How to receive.`
+                  : isReceiveWire
+                    ? `No outward SWIFT bank fee schedule is published for ${from} → ${to} yet.${skippedText} Switch back to Transfer app or inspect Ways to send and How to receive.`
+                    : `Try another currency pair, or explore payout rails in Ways to send and How to receive.`}
+              </p>
+              <div className={styles.emptyActions}>
+                {isReceiveTransferApp && props.onChangePaymentMethod ? (
+                  <button type="button" className={styles.emptyActionPrimary} onClick={() => props.onChangePaymentMethod!("wire")}>
+                    Try International wire
+                  </button>
+                ) : null}
+                {isReceiveWire && props.onChangePaymentMethod ? (
+                  <button type="button" className={styles.emptyActionPrimary} onClick={() => props.onChangePaymentMethod!("transfer_service")}>
+                    Try Transfer app
+                  </button>
+                ) : null}
+                <button type="button" className={styles.emptyActionSecondary} onClick={() => setTab("Ways to send")}>
+                  Ways to send
+                </button>
+                <button type="button" className={styles.emptyActionSecondary} onClick={() => setTab("How to receive")}>
+                  How to receive
+                </button>
+              </div>
+            </div>
+          );
+        })()}
         <div className={styles.tableFooter}>
           <span>{priceCount} {priceCount === 1 ? "live price" : "live prices"}</span>
         </div>
