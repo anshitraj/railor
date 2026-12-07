@@ -271,4 +271,39 @@ describe("US bank-funded remittances", () => {
       providerSlug: "xoom", recipientAmount: 366000, feeAmount: 0, feeCurrency: "GBP", partial: true,
     });
   });
+
+  it("supports expanded global Remitly JP->AE and OFX JP->AED corridors", async () => {
+    const remFetcher = vi.fn<typeof fetch>(async (url) => {
+      expect(String(url)).toContain("conduit=JPN%3AJPY-ARE%3AAED");
+      return Response.json({
+        estimate: {
+          conduit: {
+            source_country: "JPN", target_country: "ARE",
+            source_currency: { alpha3: "JPY" }, target_currency: { alpha3: "AED" },
+          },
+          pay_in_method: "BANK", pay_out_method: "BANK_DEPOSIT",
+          send_amount: "10000", receive_amount: "219.50", total_charge_amount: "10340",
+          exchange_rate: { base_rate: "0.02195" },
+          fee: { total_fee_amount: "340" },
+        },
+      });
+    });
+    const jpAe: PriceCheckInput = {
+      sourceCurrency: "JPY", destinationCurrency: "AED", destinationCountry: "AE", amount: 10000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "JP", paymentMethod: "local_bank" },
+    };
+    expect(await remitlyPublicPrice(jpAe, remFetcher, now)).toMatchObject({
+      providerSlug: "remitly", senderCountry: "JP", feeAmount: 340, feeCurrency: "JPY", recipientAmount: 212.04,
+    });
+
+    const ofxFetcher = vi.fn<typeof fetch>(async (url) => String(url) === "https://api.ofx.com/PublicSite.ApiService/OFX/spotrate/Corporate/JPY/AED/10000"
+      ? Response.json({ CustomerRate: 0.021886, CustomerAmount: 218.86, Fee: 1500, DeliveryTime: 1 })
+      : new Response(null, { status: 404 }));
+    expect(await ofxPublicPrice({
+      sourceCurrency: "JPY", destinationCurrency: "AED", destinationCountry: "AE", amount: 10000,
+      context: { profile: "business", purpose: "services", direction: "send", country: "JP", paymentMethod: "local_bank" },
+    }, ofxFetcher, now)).toMatchObject({
+      providerSlug: "ofx", senderCountry: "JP", feeAmount: 1500, feeCurrency: "JPY", recipientAmount: 186.03,
+    });
+  });
 });

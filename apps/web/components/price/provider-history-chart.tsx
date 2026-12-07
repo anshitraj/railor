@@ -11,6 +11,17 @@ const RANGES = [[7, "1W"], [30, "1M"], [90, "3M"]] as const;
 type Range = (typeof RANGES)[number][0];
 const money = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const whole = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+export function formatRate(value: number): string {
+  const abs = Math.abs(value);
+  const digits = abs === 0 ? 4 : abs >= 0.05 ? 4 : abs >= 0.005 ? 5 : abs >= 0.0005 ? 6 : abs >= 0.00005 ? 7 : 8;
+  return value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+export function formatAxisTick(value: number, span: number, max: number): string {
+  if (span < 0.1) return value.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  if (max < 100 || span < 10) return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (span < 100) return value.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return whole(value);
+}
 /** Index of the last item matching, or -1 (Array#findLastIndex without needing ES2023 types). */
 function lastIndexWhere<T>(items: readonly T[], test: (item: T) => boolean): number {
   for (let index = items.length - 1; index >= 0; index -= 1) if (test(items[index]!)) return index;
@@ -109,12 +120,12 @@ export function ProviderHistoryChart({ from, to, amount, profile = "personal" }:
         />
       )
         : error || !data ? <div className={styles.state} role="status"><strong>History unavailable</strong><p>{error}</p><button type="button" onClick={() => { setResponse(null); setRetry((value) => value + 1); }}><RefreshCw size={14} />Try again</button></div>
-          : <Plot key={key} data={data} />}
+          : <ProviderHistoryPlot key={key} data={data} />}
     </section>
   );
 }
 
-function Plot({ data }: { data: ProviderHistory }) {
+export function ProviderHistoryPlot({ data }: { data: ProviderHistory }) {
   const id = useId();
   const { days, from, to } = data;
   const series = useMemo(() => seriesOf(days), [days]);
@@ -160,11 +171,20 @@ function Plot({ data }: { data: ProviderHistory }) {
   type EndLabel = { kind: "best" | "mid" | "bank"; label: string; top: number };
   const labelled: Array<[EndLabel["kind"], string]> = [["best", "Cheapest option"], ["mid", "Mid-market rate"], ["bank", series.bankIsBank.some(Boolean) ? "With a bank" : "Lowest option"]];
   const endLabels = labelled
-    .map(([kind, label]): EndLabel | null => { const values = series[kind]; const at = lastIndex(values); return at < 0 ? null : { kind, label, top: y(values[at]!) }; })
+    .map(([kind, label]): EndLabel | null => { const values = series[kind]; const at = lastIndex(values); return at < 0 ? null : { kind, label, top: Math.min(94, Math.max(6, y(values[at]!))) }; })
     .filter((item): item is EndLabel => item !== null)
     .sort((a, b) => a.top - b.top);
-  // Keep end labels from overlapping.
-  for (let index = 1; index < endLabels.length; index += 1) endLabels[index]!.top = Math.max(endLabels[index]!.top, endLabels[index - 1]!.top + 9);
+  // Keep end labels from overlapping AND keep all labels inside [6%, 94%] so the lowest label never clips below the X-axis.
+  const minGap = 11;
+  for (let index = 1; index < endLabels.length; index += 1) {
+    endLabels[index]!.top = Math.max(endLabels[index]!.top, endLabels[index - 1]!.top + minGap);
+  }
+  if (endLabels.length && endLabels[endLabels.length - 1]!.top > 94) {
+    endLabels[endLabels.length - 1]!.top = 94;
+    for (let index = endLabels.length - 2; index >= 0; index -= 1) {
+      endLabels[index]!.top = Math.max(6, Math.min(endLabels[index]!.top, endLabels[index + 1]!.top - minGap));
+    }
+  }
 
   const recorded = days.filter((item) => item.quotes.length).length;
   return (
@@ -178,7 +198,7 @@ function Plot({ data }: { data: ProviderHistory }) {
       </dl>
 
       <div className={styles.frame}>
-        <div className={styles.yAxis} aria-hidden="true">{ticks.map((tick) => <span key={tick} style={{ top: `${y(tick)}%` }}>{whole(tick)}</span>)}</div>
+        <div className={styles.yAxis} aria-hidden="true">{ticks.map((tick) => <span key={tick} style={{ top: `${y(tick)}%` }}>{formatAxisTick(tick, high - low, high)}</span>)}</div>
         <div
           className={styles.plot}
           tabIndex={0}
@@ -263,7 +283,7 @@ function DayTable({ day, from, to }: { day: ProviderHistoryDay; from: string; to
         <tbody>
           <tr data-row="mid">
             <th scope="row"><span className={styles.midIcon} aria-hidden="true">···</span><span className={styles.who}><span>Mid-market rate</span></span></th>
-            <td>{day.midMarketRate === null ? "—" : day.midMarketRate.toFixed(4)}</td>
+            <td>{day.midMarketRate === null ? "—" : formatRate(day.midMarketRate)}</td>
             <td>—</td>
             <td><strong>{day.midMarket === null ? "—" : `${money(day.midMarket)} ${to}`}</strong></td>
             <td />
@@ -280,7 +300,7 @@ function DayTable({ day, from, to }: { day: ProviderHistoryDay; from: string; to
                     {quote.basis === "market_estimate" ? <em className={styles.estimate} title="A comparison feed’s estimate, not the provider’s own quote">Estimate</em> : null}
                   </span>
                 </th>
-                <td>{quote.rate === null ? "—" : quote.rate.toFixed(4)}</td>
+                <td>{quote.rate === null ? "—" : formatRate(quote.rate)}</td>
                 <td>{quote.fee === null ? "—" : quote.fee === 0 ? "Free" : `${money(quote.fee)} ${quote.feeCurrency ?? from}`}</td>
                 <td><strong>{money(quote.recipientAmount)} {to}</strong>{difference !== null && Math.abs(difference) >= 0.005 ? <small className={styles.delta} data-sign={difference > 0 ? "up" : "down"}>{difference > 0 ? "+" : "−"}{money(Math.abs(difference))} vs mid-market</small> : null}</td>
                 <td data-sign={difference === null ? undefined : difference > 0.004 ? "up" : difference < -0.004 ? "down" : "same"}>{difference === null ? "—" : Math.abs(difference) < 0.005 ? "Same" : `${difference > 0 ? "+" : "−"}${money(Math.abs(difference))}`}</td>

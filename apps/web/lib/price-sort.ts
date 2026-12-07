@@ -63,6 +63,13 @@ export function isPartialPublishedReference(
   return Boolean(row && row.basis === "published" && row.partial);
 }
 
+/** FX-converter-only live observations omit outbound transfer fees and must rank behind transfer quotes. */
+export function isFxOnlyReference(
+  row: { providerSlug?: string | null; basis?: string | null; partial?: boolean | null } | null | undefined,
+): boolean {
+  return Boolean(row && row.providerSlug === "revolut" && row.basis === "live_public" && row.partial);
+}
+
 /** Rate-only quotes omit `feeAmount`, so `recipientAmount` is before upfront transfer fees. */
 export function hasMissingFee(
   row: { feeAmount?: number | null; recipientAmount?: number | null } | null | undefined,
@@ -85,6 +92,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
 
   const hasPayout = (e: T) => (e.quote?.recipientAmount != null ? 0 : 1);
   const isPartialReference = (e: T) => (isPartialPublishedReference(e.quote) ? 1 : 0);
+  const isFxOnly = (e: T) => (isFxOnlyReference(e.quote) ? 1 : 0);
   const missingFee = (e: T) => (hasMissingFee(e.quote) ? 1 : 0);
   const payout = (e: T) => e.quote?.recipientAmount ?? Number.NEGATIVE_INFINITY;
   const fee = (e: T) => (e.quote?.feeAmount != null && Number.isFinite(e.quote.feeAmount) ? e.quote.feeAmount : Number.POSITIVE_INFINITY);
@@ -95,6 +103,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
     list.sort((a, b) =>
       hasPayout(a) - hasPayout(b)
       || isPartialReference(a) - isPartialReference(b)
+      || isFxOnly(a) - isFxOnly(b)
       || missingFee(a) - missingFee(b)
       || payout(b) - payout(a)
       || fee(a) - fee(b)
@@ -104,6 +113,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
     list.sort((a, b) =>
       hasPayout(a) - hasPayout(b)
       || isPartialReference(a) - isPartialReference(b)
+      || isFxOnly(a) - isFxOnly(b)
       || speed(a) - speed(b)
       || payout(b) - payout(a)
       || fee(a) - fee(b)
@@ -112,6 +122,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
     list.sort((a, b) =>
       hasPayout(a) - hasPayout(b)
       || isPartialReference(a) - isPartialReference(b)
+      || isFxOnly(a) - isFxOnly(b)
       || fee(a) - fee(b)
       || payout(b) - payout(a)
       || speed(a) - speed(b)

@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./geo": "./src/geo.ts",
+    "./vocab": "./src/vocab.ts",
     "./connector-protocol": "./src/connector-protocol.ts",
     "./adapters": "./src/adapters.ts",
     "./route-map": "./src/route-map.ts",

@@ -4,7 +4,7 @@ import type { PriceRow } from "@railor/core";
 import { buildOverviewJourney, isCryptoProvider } from "../../lib/overview-journey";
 import { extractTransferLimits } from "../../lib/format-provider-facts";
 import { providerFacts } from "../../lib/provider-facts";
-import { CostBreakdown } from "./cost-breakdown";
+import { bpsToNeedleAngle, CostBreakdown, GAUGE_SEGMENTS } from "./cost-breakdown";
 import { PricingMethodologyCard } from "./pricing-methodology-card";
 
 const text = (markup: string) =>
@@ -181,6 +181,87 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
     expect(zendtPlain).toContain("Confirmed inside Zendt");
     expect(zendtPlain).not.toContain("Not published");
     expect(zendtPlain).not.toContain("Check provider");
+  });
+
+  it("maps every BPS band cleanly onto its matching colored gauge segment and formats negative & large bps without overflow", () => {
+    const samples: Array<[number, number]> = [
+      [-25, 0],
+      [0, 0],
+      [35, 0],
+      [75, 1],
+      [162, 2],
+      [250, 3],
+      [420, 4],
+      [1250, 4],
+    ];
+    for (const [bps, expectedSegIdx] of samples) {
+      const rotate = bpsToNeedleAngle(bps);
+      const polarDeg = rotate - 90;
+      const seg = GAUGE_SEGMENTS[expectedSegIdx]!;
+      expect(polarDeg).toBeGreaterThanOrEqual(seg.start - 0.01);
+      expect(polarDeg).toBeLessThanOrEqual(seg.end + 0.01);
+    }
+
+    const journey = buildOverviewJourney({ row: makeRow(), from: "JPY", to: "AED", receiving: false });
+    const promoHtml = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="JPY"
+        to="AED"
+        recipient={22.89}
+        rate={0.02289}
+        midRate={0.02286}
+        complete={false}
+        receiveLabel="Reference amount"
+        providerSlug="remitly"
+        providerName="Remitly"
+        journey={journey}
+      />,
+    );
+    const promoPlain = text(promoHtml);
+    expect(promoPlain).toContain("−13 bps");
+    expect(promoPlain).toContain("0.13% better");
+    expect(promoPlain).toContain("Better than mid-market");
+
+    const highHtml = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="JPY"
+        to="AED"
+        recipient={20.0}
+        rate={0.02}
+        midRate={0.02286}
+        complete
+        receiveLabel="Estimated payout"
+        providerSlug="bank"
+        providerName="Bank"
+        journey={journey}
+      />,
+    );
+    const highPlain = text(highHtml);
+    expect(highPlain).toContain("1,251 bps");
+    expect(highPlain).toContain("12.51% total cost");
+    expect(highHtml).toContain('data-size="sm"');
+
+    // Low-unit rates like JPY -> GBP (0.004753 vs 0.004791) keep 6 decimals instead of collapsing both to 0.0048.
+    const smallRateHtml = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="JPY"
+        to="GBP"
+        recipient={4.75}
+        rate={0.00475333}
+        midRate={0.004791}
+        complete={false}
+        receiveLabel="Reference amount"
+        providerSlug="airwallex"
+        providerName="Airwallex"
+        journey={buildOverviewJourney({ row: makeRow({ providerSlug: "airwallex", providerName: "Airwallex" }), from: "JPY", to: "GBP", receiving: false })}
+      />,
+    );
+    const smallRatePlain = text(smallRateHtml);
+    expect(smallRatePlain).toContain("0.004753");
+    expect(smallRatePlain).toContain("0.004791");
   });
 });
 

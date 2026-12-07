@@ -77,8 +77,8 @@ export function OnePlaceSection() {
 
         <article className={styles.card} aria-labelledby="op-countries">
           <p className={styles.eyebrow}>Countries</p>
-          <h3 id="op-countries">Compare prices to {countries.length} countries.</h3>
-          <p className={styles.lead}>See the exchange rate, the fee and what your recipient gets, before you choose.</p>
+          <h3 id="op-countries">Surveyed fees for {countries.length} countries.</h3>
+          <p className={styles.lead}>Past fees from the World Bank survey. For your route, see today’s rate, fee and what arrives before you choose.</p>
           <div className={`${styles.stage} ${styles.globeStage}`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a cached dotted globe */}
             <img className={styles.globe} src="/images/globe-dots.svg" alt="Global transfer corridors across supported countries" width={640} height={640} loading="lazy" decoding="async" />

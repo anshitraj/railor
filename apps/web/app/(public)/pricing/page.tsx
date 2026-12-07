@@ -6,10 +6,11 @@ import { getEntitlement } from "../../../lib/entitlements";
 import { availableMethods } from "../../../lib/billing/config";
 import { PLAN_PRICES, type PaidPlan } from "../../../lib/plans";
 import { pageMetadata } from "../../../lib/seo";
+import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
 export const metadata = pageMetadata({
   title: "Pricing & Plans",
-  description: "Comparing what arrives across 109 countries is free. Paid plans start at $2.99/month.",
+  description: `Comparing what arrives across ${COUNTRY_PAGE_COUNT} countries is free. Paid plans start at $2.99/month.`,
   path: "/pricing",
 });
 export const dynamic = "force-dynamic";

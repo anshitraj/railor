@@ -27,9 +27,10 @@ const MAJOR_CURRENCIES = new Set([
 const AIRWALLEX_CURRENCIES = new Set([
   "USD", "EUR", "GBP", "AUD", "CAD", "SGD", "HKD", "JPY", "CHF", "NZD",
   "INR", "PHP", "MXN", "IDR", "MYR", "VND", "THB", "KRW", "PLN", "SEK", "NOK", "DKK", "AED", "CNY", "ZAR",
-  // Verified live HTTP 200 on airwallex.com/api/fx/fxRate/indicativeQuote (2026-11-29)
+  // Verified live HTTP 200 on airwallex.com/api/fx/fxRate/indicativeQuote (2026-11-29 & 2026-12-06)
   "PKR", "NGN", "BDT", "KES", "BRL", "COP", "TRY", "GHS", "EGP", "LKR", "NPR", "PEN", "SAR",
   "CLP", "TWD", "CZK", "HUF", "RON", "ILS", "QAR", "OMR", "BHD", "KWD",
+  "UAH", "JOD", "TZS", "UGX", "XOF", "MUR",
 ]);
 
 const US_LOCAL_1 = new Set(["AUD", "BRL", "EUR", "GBP", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SGD"]);

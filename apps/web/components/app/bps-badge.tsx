@@ -16,6 +16,9 @@ export function BpsBadge({
   detail: string;
 }) {
   const { coords, chipProps } = useChipTooltip({ width: 242, height: 125, minTop: 140 });
+  const formatted = bps < 0
+    ? `−${Math.abs(bps).toLocaleString("en-US")}`
+    : bps.toLocaleString("en-US");
 
   return (
     <span
@@ -23,9 +26,9 @@ export function BpsBadge({
       className={styles.feeBps}
       data-fee={level}
       role="note"
-      aria-label={`BPS = ${bps}. Basis points: 1 BPS equals 0.01% of your transfer amount. ${detail}`}
+      aria-label={`BPS = ${formatted}. Basis points: 1 BPS equals 0.01% of your transfer amount. ${detail}`}
     >
-      <span>BPS = {bps}</span>
+      <span>BPS = {formatted}</span>
       <span className={styles.bpsInfo} aria-hidden>
         <Info size={10.5} />
       </span>
@@ -42,7 +45,7 @@ export function BpsBadge({
                 <strong>Basis points (BPS)</strong>
               </div>
               <p className={styles.bpsDialogBody}>
-                1 BPS = 0.01% fee (100 BPS = 1% of your transfer). {detail}
+                1 BPS = 0.01% of your transfer (100 BPS = 1%). {detail}
               </p>
             </div>,
             document.body,

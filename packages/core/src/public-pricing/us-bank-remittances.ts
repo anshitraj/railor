@@ -472,7 +472,7 @@ const OFX_ORIGINS: Record<string, { currency: string; minAmount: number; site: s
   // Verified live HTTP 200 on api.ofx.com/PublicSite.ApiService/OFX/spotrate (2026-11-29)
   CH: { currency: "CHF", minAmount: 150, site: "https://www.ofx.com/en-gb/", label: "OFX · Switzerland transfer" },
   AE: { currency: "AED", minAmount: 500, site: "https://www.ofx.com/en-gb/", label: "OFX · UAE transfer" },
-  JP: { currency: "JPY", minAmount: 20000, site: "https://www.ofx.com/en-au/", label: "OFX · Japan transfer" },
+  JP: { currency: "JPY", minAmount: 5000, site: "https://www.ofx.com/en-au/", label: "OFX · Japan transfer" },
   SE: { currency: "SEK", minAmount: 1500, site: "https://www.ofx.com/en-ie/", label: "OFX · Sweden transfer" },
   NO: { currency: "NOK", minAmount: 1500, site: "https://www.ofx.com/en-ie/", label: "OFX · Norway transfer" },
   DK: { currency: "DKK", minAmount: 1000, site: "https://www.ofx.com/en-ie/", label: "OFX · Denmark transfer" },
@@ -502,8 +502,8 @@ const OFX_ORIGINS: Record<string, { currency: string; minAmount: number; site: s
 const OFX_TARGETS = new Set([
   "USD", "EUR", "GBP", "INR", "AUD", "CAD", "NZD", "SGD", "HKD", "JPY", "CHF",
   "PHP", "MXN", "BRL", "ZAR", "AED", "THB", "PLN", "NOK", "SEK", "DKK", "ILS",
-  // Verified live HTTP 200 on api.ofx.com/PublicSite.ApiService/OFX/spotrate (2026-11-29)
-  "PKR", "LKR", "VND", "IDR", "MYR", "CNY", "KRW", "EGP", "TRY", "PEN", "BHD", "OMR", "CZK", "HUF", "MAD", "FJD", "XPF",
+  // Verified live HTTP 200 on api.ofx.com/PublicSite.ApiService/OFX/spotrate (2026-11-29 & 2026-12-06)
+  "PKR", "LKR", "VND", "IDR", "MYR", "CNY", "KRW", "EGP", "TRY", "PEN", "BHD", "OMR", "CZK", "HUF", "MAD", "FJD", "XPF", "XOF",
 ]);
 
 /** Multi-corridor OFX live public spotrate calculator (Individual & Corporate verified live HTTP 200 on 2026-11-29). */
@@ -666,6 +666,7 @@ const REMITLY_ORIGINS: Record<string, { iso3: string; currency: string; path: st
   NZ: { iso3: "NZL", currency: "NZD", path: "nz" },
   AE: { iso3: "ARE", currency: "AED", path: "ae" },
   SG: { iso3: "SGP", currency: "SGD", path: "sg" },
+  JP: { iso3: "JPN", currency: "JPY", path: "jp" },
   CH: { iso3: "CHE", currency: "CHF", path: "ch" },
   DE: { iso3: "DEU", currency: "EUR", path: "de" },
   FR: { iso3: "FRA", currency: "EUR", path: "fr" },
@@ -732,6 +733,20 @@ const REMITLY_TARGETS: Record<string, { iso3: string; currency: string; slug: st
   CA: { iso3: "CAN", currency: "CAD", slug: "canada" },
   US: { iso3: "USA", currency: "USD", slug: "united-states" },
   EG: { iso3: "EGY", currency: "EGP", slug: "egypt" },
+  // Expanded global destinations verified live HTTP 200 on api.remitly.com/v3/calculator/estimate (2026-12-06)
+  AE: { iso3: "ARE", currency: "AED", slug: "united-arab-emirates" },
+  JP: { iso3: "JPN", currency: "JPY", slug: "japan" },
+  KR: { iso3: "KOR", currency: "KRW", slug: "south-korea" },
+  NZ: { iso3: "NZL", currency: "NZD", slug: "new-zealand" },
+  SA: { iso3: "SAU", currency: "SAR", slug: "saudi-arabia" },
+  QA: { iso3: "QAT", currency: "QAR", slug: "qatar" },
+  BH: { iso3: "BHR", currency: "BHD", slug: "bahrain" },
+  JO: { iso3: "JOR", currency: "JOD", slug: "jordan" },
+  IL: { iso3: "ISR", currency: "ILS", slug: "israel" },
+  SE: { iso3: "SWE", currency: "SEK", slug: "sweden" },
+  DK: { iso3: "DNK", currency: "DKK", slug: "denmark" },
+  CZ: { iso3: "CZE", currency: "CZK", slug: "czech-republic" },
+  HU: { iso3: "HUN", currency: "HUF", slug: "hungary" },
 };
 const remitlyMultiQuote = z.object({
   estimate: z.object({
@@ -928,6 +943,20 @@ const XOOM_TARGETS: Record<string, { currency: string; path: string; inc: number
   PL: { currency: "PLN", path: "poland", inc: 0.01 },
   AU: { currency: "AUD", path: "australia", inc: 0.01 },
   CA: { currency: "CAD", path: "canada", inc: 0.01 },
+  // Expanded global destinations verified live HTTP 200 + CSRF on xoom.com (2026-12-06)
+  AE: { currency: "AED", path: "united-arab-emirates", inc: 0.01 },
+  NZ: { currency: "NZD", path: "new-zealand", inc: 0.01 },
+  CH: { currency: "CHF", path: "switzerland", inc: 0.01 },
+  HK: { currency: "HKD", path: "hong-kong", inc: 0.01 },
+  SE: { currency: "SEK", path: "sweden", inc: 0.01 },
+  NO: { currency: "NOK", path: "norway", inc: 0.01 },
+  DK: { currency: "DKK", path: "denmark", inc: 0.01 },
+  CZ: { currency: "CZK", path: "czech-republic", inc: 0.01 },
+  HU: { currency: "HUF", path: "hungary", inc: 1 },
+  RO: { currency: "RON", path: "romania", inc: 0.01 },
+  TR: { currency: "TRY", path: "turkey", inc: 0.01 },
+  QA: { currency: "QAR", path: "qatar", inc: 0.01 },
+  IL: { currency: "ILS", path: "israel", inc: 0.01 },
 };
 const xoomMultiResponse = z.object({
   sourceCurrency: z.string().regex(/^[A-Z]{3}$/),

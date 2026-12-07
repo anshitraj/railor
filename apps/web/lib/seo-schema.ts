@@ -1,6 +1,7 @@
 import { contactEmail } from "./security";
 import { PRODUCT_TERMS, SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
 import { socialProfiles } from "./social";
+import { COUNTRY_PAGE_COUNT } from "./coverage-counts";
 
 const CONTEXT = "https://schema.org";
 /** How people type the name into a search box: "railor xyz", "railor.xyz". */
@@ -23,7 +24,7 @@ export function organizationJsonLd() {
     alternateName: SITE_ALTERNATE_NAMES,
     url: siteOrigin(),
     logo: absoluteUrl("/icon.png"),
-    description: "Railor compares international payment routes across 100+ countries: live exchange rates, fees, payout speeds and stablecoin cash-out rails. Railor is a comparison platform, not a bank or a payment provider.",
+    description: `Railor compares international payment routes across ${COUNTRY_PAGE_COUNT} countries: live exchange rates, fees, payout speeds and stablecoin cash-out rails. Railor is a comparison platform, not a bank or a payment provider.`,
     knowsAbout: PRODUCT_TERMS,
     ...(socialProfiles().length ? { sameAs: socialProfiles() } : {}),
     ...(email ? { contactPoint: { "@type": "ContactPoint", contactType: "customer support", email, url: absoluteUrl("/help") } } : {}),

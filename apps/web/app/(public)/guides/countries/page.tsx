@@ -13,7 +13,7 @@ import { breadcrumbJsonLd, itemListJsonLd } from "../../../../lib/seo-schema";
 
 export const metadata = pageMetadata({
   title: "Send Money Abroad: Every Country Railor Compares",
-  description: "Browse 100+ destination countries Railor compares. Open live exchange rates, provider fees, local payout rails and KYC checklists for any corridor.",
+  description: "Browse the destination countries Railor compares. Open live exchange rates, provider fees, local payout rails and KYC checklists for any corridor.",
   path: "/guides/countries",
 });
 
@@ -36,7 +36,7 @@ export default async function CountriesPage() {
         <p>Choose where the money is going. Railor opens the comparison with the country and its currency already selected, so you only add the amount.</p>
       </PageHeader>
       <section className={styles.block} aria-labelledby="all-title">
-        <h2 id="all-title">{destinations.all.length ? `${destinations.all.length} countries` : "Countries"}</h2>
+        <h2 id="all-title">{destinations.all.length ? `${destinations.all.length} destinations to choose from` : "Countries"}</h2>
         {destinations.all.length ? (
           <CountryLinks destinations={destinations.all} signedIn={Boolean(session)} />
         ) : (

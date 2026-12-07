@@ -58,8 +58,8 @@ describe("payroll sheets: what you send or what each person receives", () => {
 describe("payroll estimates only use prices the company can get", () => {
   const now = new Date("2026-11-18T10:00:00Z");
   const wise = { rate: 93.75, sourceCurrency: "USD", expirationTime: "2099-01-01T00:00:00Z", paymentOptions: [{ payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", disabled: false, sourceAmount: 1600, targetAmount: 148_800, fee: { total: 12.8 } }] };
-  // Revolut's UK converter: FX only, and higher than anything with a fee in it.
-  const revolut = { sender: { amount: 1600, currency: "USD" }, recipient: { amount: 150_400, currency: "INR" }, rate: { from: "USD", to: "INR", rate: 94, timestamp: now.getTime() }, plans: [{ id: "STANDARD", fees: { total: { amount: 0, currency: "USD" } } }] };
+  // Revolut's UK converter (wire format is ISO 4217 minor units): FX only, and higher than anything with a fee in it.
+  const revolut = { sender: { amount: 160_000, currency: "USD" }, recipient: { amount: 15_040_000, currency: "INR" }, rate: { from: "USD", to: "INR", rate: 94, timestamp: now.getTime() }, plans: [{ id: "STANDARD", fees: { total: { amount: 0, currency: "USD" } } }] };
   const fetcher = (wiseUp = true): typeof fetch => async (url) => {
     const href = String(url);
     if (href.startsWith("https://api.wise.com/v3/quotes")) return wiseUp ? Response.json(wise) : new Response("{}", { status: 503 });
@@ -96,7 +96,7 @@ describe("payroll estimates only use prices the company can get", () => {
 
   it("leaves receiving untouched: there the price is the payer's", async () => {
     const result = await comparePrices({ sourceCurrency: "USD", destinationCurrency: "EUR", amount: 1600, context: { profile: "freelancer", country: "DE", direction: "receive", purpose: "services" } }, {
-      fetcher: async (url) => String(url).startsWith("https://www.revolut.com/") ? Response.json({ ...revolut, recipient: { amount: 1450, currency: "EUR" }, rate: { ...revolut.rate, to: "EUR", rate: 0.91 } }) : new Response("{}", { status: 404 }),
+      fetcher: async (url) => String(url).startsWith("https://www.revolut.com/") ? Response.json({ ...revolut, recipient: { amount: 145_000, currency: "EUR" }, rate: { ...revolut.rate, to: "EUR", rate: 0.91 } }) : new Response("{}", { status: 404 }),
       now,
     });
     expect(result.rows.find((row) => row.providerSlug === "revolut")?.profileAssessment?.status).not.toBe("not_supported");

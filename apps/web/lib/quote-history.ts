@@ -22,10 +22,41 @@ function providerCategory(row: Pick<PriceRow, "providerName">): "bank" | "transf
 const BASIS_RANK: Record<string, number> = { live_public: 0, published: 1, market_estimate: 2 };
 const nameKey = (name: string) => (name.split(" · ")[0] ?? name).toLowerCase().replace(/\s*\(.*?\)\s*/g, "").replace(/[^a-z0-9]+/g, "");
 
-/** The rows worth keeping: a real amount, usable by this profile, one per provider. */
+/** Reject corrupt quotes (e.g. 100x minor-unit bugs) before persisting to daily history. */
+function isSaneSnapshotRow(row: PriceRow, amount: number, sourceCurrency: string, referenceRate: number | null): boolean {
+  if (row.recipientAmount === null || !Number.isFinite(row.recipientAmount) || row.recipientAmount <= 0) return false;
+  if (!referenceRate || !Number.isFinite(referenceRate) || referenceRate <= 0) return true;
+  const expected = amount * referenceRate;
+  if (!(expected > 0)) return true;
+  const ratio = row.recipientAmount / expected;
+  const rateRatio = row.rate !== null && row.rate > 0 ? row.rate / referenceRate : null;
+  const feeExplained = row.feeAmount !== null && row.feeAmount > 0 && row.feeCurrency === sourceCurrency
+    && row.feeAmount < amount
+    && (() => {
+      const afterFeeExpected = (amount - row.feeAmount) * referenceRate;
+      const netRatio = afterFeeExpected > 0 ? row.recipientAmount! / afterFeeExpected : 0;
+      return netRatio >= 0.60 && netRatio <= 1.15;
+    })();
+  if (ratio > 1.15 || (ratio < 0.35 && !feeExplained)) return false;
+  if (rateRatio !== null && (rateRatio > 1.18 || rateRatio < 0.70)) return false;
+  return true;
+}
+
+/** Partial published schedules (unquoted FX spread) and FX-only converters (transfer fee omitted) must not pose as all-in history quotes. */
+function isIncompleteHistoryRow(row: PriceRow): boolean {
+  if (row.basis === "published" && row.partial) return true;
+  if (row.providerSlug === "revolut" && row.basis === "live_public" && row.partial) return true;
+  return false;
+}
+
+/** The rows worth keeping: a real, sane, fee-aware amount usable by this profile, one per provider. */
 export function snapshotRows(input: Pick<PriceCheckInput, "sourceCurrency" | "destinationCurrency" | "amount"> & { profile?: string | null }, rows: PriceRow[], referenceRate: number | null): QuoteSnapshotInput[] {
   const usable = rows
-    .filter((row) => row.recipientAmount !== null && row.recipientAmount > 0 && RECORDED_BASES.has(row.basis) && row.profileAssessment?.status !== "not_supported")
+    .filter((row) =>
+      RECORDED_BASES.has(row.basis)
+      && row.profileAssessment?.status !== "not_supported"
+      && !isIncompleteHistoryRow(row)
+      && isSaneSnapshotRow(row, input.amount, input.sourceCurrency, referenceRate))
     .sort((a, b) => (BASIS_RANK[a.basis] ?? 9) - (BASIS_RANK[b.basis] ?? 9) || b.recipientAmount! - a.recipientAmount!);
   const seen = new Set<string>();
   const out: QuoteSnapshotInput[] = [];

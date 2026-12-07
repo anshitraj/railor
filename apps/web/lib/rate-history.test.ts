@@ -73,6 +73,22 @@ describe("daily rate history", () => {
     expect(result.note).toContain("Exchange history unavailable");
   });
 
+  it("falls back to public daily CDN snapshots for non-ECB currencies that Frankfurter does not cover", async () => {
+    const fetcher = vi.fn(async (url: string | URL | Request) => {
+      const s = String(url);
+      if (s.includes("frankfurter.dev")) return new Response(JSON.stringify({ message: "not found" }), { status: 404 });
+      if (s.includes("@2026-11-18/")) return reply({ date: "2026-11-18", jpy: { aed: 0.02286 } });
+      if (s.includes("@2026-11-12/")) return reply({ date: "2026-11-12", jpy: { aed: 0.02301 } });
+      return new Response("", { status: 404 });
+    });
+    const result = await loadRateHistory({ mode: "bank", from: "JPY", to: "AED", days: 7 }, fetcher, now);
+    expect(result.source).toBe("Public daily reference rates");
+    expect(result.points).toHaveLength(7);
+    expect(result.points[0]).toEqual({ date: "2026-11-12", rate: 0.02301 });
+    expect(result.points[1]).toEqual({ date: "2026-11-13", rate: null });
+    expect(result.points[6]).toEqual({ date: "2026-11-18", rate: 0.02286 });
+  });
+
   it("rejects failed responses and never turns malformed rates into prices", async () => {
     await expect(loadRateHistory({ mode: "bank", from: "USD", to: "INR" }, async () => new Response("", { status: 503 }), now)).rejects.toThrow();
     const result = await loadRateHistory({ mode: "bank", from: "USD", to: "INR" }, async () => reply([{ date: "2026-11-18", base: "USD", quote: "INR", rate: -1 }]), now);

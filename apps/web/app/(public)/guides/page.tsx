@@ -8,10 +8,11 @@ import { getSession } from "../../../lib/auth";
 import { GUIDE_TOPICS, guidesInTopic } from "../../../lib/guides/catalog";
 import { loadGuideDestinations } from "../../../lib/guides/load";
 import { pageMetadata } from "../../../lib/seo";
+import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
 export const metadata = pageMetadata({
   title: "Money Transfer Guides: Rates, Fees & Bank Details",
-  description: "Plain-language guides to sending money abroad across 109 countries, what it really costs and which bank details you need, each with a live comparison.",
+  description: `Plain-language guides to sending money abroad across ${COUNTRY_PAGE_COUNT} countries, what it really costs and which bank details you need, each with a live comparison.`,
   path: "/guides",
 });
 

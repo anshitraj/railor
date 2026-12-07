@@ -7,7 +7,7 @@ const personal: CustomerContext = { profile: "personal", country: "IN", directio
 const business: CustomerContext = { profile: "business", country: "IN", direction: "receive", purpose: "services" };
 const wiseBody = { id: "q", sourceAmount: 1000, sourceCurrency: "USD", targetCurrency: "INR", rate: 96, expirationTime: "2099-01-01T00:00:00Z", paymentOptions: [{ payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", disabled: false, sourceAmount: 1000, targetAmount: 95000, fee: { total: 11 } }] };
 const now = new Date("2026-10-08T09:00:00Z");
-const revolutBody = { sender: { amount: 1000, currency: "USD" }, recipient: { amount: 96600, currency: "INR" }, rate: { from: "USD", to: "INR", rate: 96.6, timestamp: now.getTime() }, plans: [{ id: "STANDARD", fees: { total: { amount: 0, currency: "USD" } } }] };
+const revolutBody = { sender: { amount: 100_000, currency: "USD" }, recipient: { amount: 9_660_000, currency: "INR" }, rate: { from: "USD", to: "INR", rate: 96.6, timestamp: now.getTime() }, plans: [{ id: "STANDARD", fees: { total: { amount: 0, currency: "USD" } } }] };
 const fetcher: typeof fetch = async (url) => {
   if (String(url).includes("revolut.com")) return Response.json(revolutBody);
   if (String(url).includes("/v4/comparisons")) return Response.json({ providers: [{ alias: "remitly", name: "Remitly", quotes: [{ receivedAmount: 96500, rate: 96.5, fee: 0 }] }] });

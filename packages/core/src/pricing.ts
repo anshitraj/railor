@@ -11,7 +11,7 @@ import { mulyaPublicFx } from "./public-pricing/mulya.js";
 import { comparisonRows, type ComparisonFeed } from "./public-pricing/comparisons.js";
 import { asporaBankQuote, asporaQuoteCurrency, ofxPublicPrice, remitlyPublicPrice, usBankRemittanceCorridor, usBankRemittanceRows, worldRemitPublicPrice, xoomPublicPrice } from "./public-pricing/us-bank-remittances.js";
 import { publicOfferRows } from "./public-pricing/offers.js";
-import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
+import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, paysendPublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
@@ -3929,12 +3929,15 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       flutterwaveSendPublicPrice(input, fetcher, now, !deps.fetcher),
       cache(`pandaremit:${consumerPair}`, 60_000, () => pandaRemitPublicPrice(input, fetcher, now)),
       cache(`koronapay:${consumerPair}`, 60_000, () => koronaPayPublicPrice(input, fetcher, now)),
+      cache(`paysend:${consumerPair}`, 60_000, () => paysendPublicPrice(input, fetcher, now)),
+      smilesRemitPublicPrice(input, fetcher, now, !deps.fetcher),
       bookMyForexPublicPrice(input, fetcher, now, !deps.fetcher),
     ] : []),
     cache(`ofx:${consumerPair}:${input.context?.profile ?? ""}`, 60_000, () => ofxPublicPrice(input, fetcher, now)),
     cache(`instarem:${consumerPair}`, 60_000, () => instaremPublicPrice(input, fetcher, now)),
     cache(`atlantic-money:${consumerPair}`, 60_000, () => atlanticMoneyPublicPrice(input, fetcher, now)),
     cache(`singx:${consumerPair}:${input.context?.profile ?? ""}`, 60_000, () => singxPublicPrice(input, fetcher, now)),
+    cache(`moneymatch:${consumerPair}:${input.context?.profile ?? ""}`, 60_000, () => moneyMatchPublicPrice(input, fetcher, now)),
     cache(`transfergo:${consumerPair}`, 60_000, () => transferGoPublicPrice(input, fetcher, now)),
     cache(`rextie:${consumerPair}`, 60_000, () => rextiePublicPrice(input, fetcher, now)),
     cache(`kambista:${consumerPair}`, 60_000, () => kambistaPublicPrice(input, fetcher, now)),
@@ -4107,7 +4110,34 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   // product is unconfirmed for this profile, then FX-only figures (their
   // amount leaves a fee out, so it must not outrank a full price), then rows
   // with no amount.
+  // Deterministic quote sanity guard: never let a mis-scaled or corrupt public/third-party quote
+  // (e.g. minor-unit 100x bug, inverted FX rate, or stale broken feed) appear in rankings.
   const expected = reference ? input.amount * reference.rate : null;
+  if (expected && expected > 0 && reference) {
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      const row = rows[i]!;
+      if (row.basis === "exact" || row.recipientAmount === null) continue;
+      const ratio = row.recipientAmount / expected;
+      const rateRatio = row.rate !== null && row.rate > 0 ? row.rate / reference.rate : null;
+      const feeExplained = row.feeAmount !== null && row.feeAmount > 0 && row.feeCurrency === input.sourceCurrency
+        && row.feeAmount < input.amount
+        && (() => {
+          const afterFeeExpected = (input.amount - row.feeAmount) * reference.rate;
+          const netRatio = afterFeeExpected > 0 ? row.recipientAmount / afterFeeExpected : 0;
+          return netRatio >= 0.60 && netRatio <= 1.15;
+        })();
+      const corruptPayout = ratio > 1.15 || (ratio < 0.40 && !feeExplained);
+      const corruptRate = rateRatio !== null && (rateRatio > 1.18 || rateRatio < 0.70);
+      if (corruptPayout || corruptRate) {
+        rows.splice(i, 1);
+        unavailable.push({
+          providerSlug: row.providerSlug,
+          providerName: row.providerName,
+          reason: "Public quote failed mid-market sanity validation and was excluded.",
+        });
+      }
+    }
+  }
   const receiving = input.context?.direction === "receive";
   for (const row of rows) {
     row.costComplete = !row.partial && row.recipientAmount !== null;

@@ -27,6 +27,13 @@ function fmt(value: number, digits = 2) {
   return value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+/** Adaptive precision for FX rates so low-unit pairs (e.g. JPY→GBP 0.004753 vs 0.004791) never collapse to identical 4-decimal numbers. */
+function fmtRate(value: number): string {
+  const abs = Math.abs(value);
+  const digits = abs === 0 ? 4 : abs >= 0.05 ? 4 : abs >= 0.005 ? 5 : abs >= 0.0005 ? 6 : abs >= 0.00005 ? 7 : 8;
+  return fmt(value, digits);
+}
+
 function CurrencyFlag({ code }: { code: string }) {
   const flag = currencyFlagCode(code);
   return flag ? <Flag code={flag} size={20} round /> : null;
@@ -45,14 +52,32 @@ function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: nu
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 }
 
-/** 5 crisp pill segments mirroring the Crypto Fear & Greed / Speedometer gauge aesthetic. */
-const GAUGE_SEGMENTS = [
-  { id: "ultra", start: -176, end: -152, color: "#15803d" },
-  { id: "low", start: -139, end: -115, color: "#22a35a" },
-  { id: "moderate", start: -102, end: -78, color: "#eab308" },
-  { id: "elevated", start: -65, end: -41, color: "#f97316" },
-  { id: "high", start: -28, end: -4, color: "#dc2626" },
+/**
+ * 5 crisp speedometer bands aligned 1:1 with Railor's BPS cost tiers:
+ *   0–50 (deep green), 50–100 (green / Low), 100–200 (amber / Moderate),
+ *   200–300 (orange / Elevated), 300–500+ (red / High).
+ * Each arc spans 25.6° with 11° gaps so rounded caps never collide.
+ */
+export const GAUGE_SEGMENTS = [
+  { id: "ultra", min: 0, max: 50, start: -176, end: -150.4, color: "#15803d", accent: "#15803d" },
+  { id: "low", min: 50, max: FEE_LOW_BPS, start: -139.4, end: -113.8, color: "#22a35a", accent: "#15803d" },
+  { id: "moderate", min: FEE_LOW_BPS, max: 200, start: -102.8, end: -77.2, color: "#eab308", accent: "#ca8a04" },
+  { id: "elevated", min: 200, max: FEE_MODERATE_BPS, start: -66.2, end: -40.6, color: "#f97316", accent: "#ea580c" },
+  { id: "high", min: FEE_MODERATE_BPS, max: FEE_GAUGE_MAX_BPS, start: -29.6, end: -4, color: "#dc2626", accent: "#dc2626" },
 ] as const;
+
+/** Maps any bps value piecewise onto its matching colored segment (in CSS rotation degrees, -86° left to +86° right). */
+export function bpsToNeedleAngle(bps: number): number {
+  if (!Number.isFinite(bps) || bps <= 0) return GAUGE_SEGMENTS[0].start + 90;
+  for (const seg of GAUGE_SEGMENTS) {
+    if (bps <= seg.max) {
+      const span = seg.max - seg.min;
+      const t = span > 0 ? Math.min(1, Math.max(0, (bps - seg.min) / span)) : 0;
+      return Math.round((seg.start + t * (seg.end - seg.start) + 90) * 100) / 100;
+    }
+  }
+  return GAUGE_SEGMENTS[GAUGE_SEGMENTS.length - 1]!.end + 90;
+}
 
 const COMPASS_TICKS = Array.from({ length: 19 }, (_, idx) => {
   const deg = -180 + idx * 10;
@@ -135,10 +160,21 @@ export function CostBreakdown({
       : { low: "Small gap", moderate: "Moderate gap", high: "Large gap" }[level];
   const effective = rate ?? (recipient !== null && amount > 0 ? recipient / amount : null);
 
-  // Speedometer needle angle: -86deg (left, 0 bps) to +86deg (right, FEE_GAUGE_MAX_BPS)
-  const ratio = Math.min(1, Math.max(0, Math.max(0, bps) / FEE_GAUGE_MAX_BPS));
-  const needleRotate = -86 + ratio * 172;
+  // Piecewise needle angle keeps the puck cleanly inside its matching colored segment.
+  const needleRotate = bpsToNeedleAngle(better ? 0 : bps);
   const dialAccent = zoneColor(bps, better);
+  const formattedBps = bps < 0
+    ? `−${Math.abs(bps).toLocaleString("en-US")} bps`
+    : `${bps.toLocaleString("en-US")} bps`;
+  const numberSize = formattedBps.length >= 11 ? "xs" : formattedBps.length >= 9 ? "sm" : undefined;
+  const atMidMarket = hasBenchmark && Math.abs(gap) < 0.005;
+  const pctLabel = better
+    ? `${(Math.abs(bps) / 100).toFixed(2)}% better`
+    : bps === 0
+      ? "0.00% · mid-market"
+      : complete
+        ? `${(bps / 100).toFixed(2)}% total cost`
+        : `${(bps / 100).toFixed(2)}% payout gap`;
 
   const cx = 140;
   const cy = 136;
@@ -218,11 +254,11 @@ export function CostBreakdown({
         {effective !== null ? (
           <div className={styles.heroRateBar}>
             <span>
-              Rate: <strong>1 {from} = {fmt(effective, 4)} {to}</strong>
+              Rate: <strong>1 {from} = {fmtRate(effective)} {to}</strong>
             </span>
             {midRate !== null ? (
               <span className={styles.heroMidHint}>
-                Mid-market: {fmt(midRate, 4)} {to}
+                Mid-market: {fmtRate(midRate)} {to}
               </span>
             ) : null}
           </div>
@@ -247,8 +283,9 @@ export function CostBreakdown({
               <div>
                 <h3>{complete ? "Cost index vs mid-market" : "Payout gap index"}</h3>
                 <p>
-                  {better ? "+" : ""}
-                  {fmt(Math.abs(gap))} {to} {better ? "above" : "vs"} mid-market
+                  {atMidMarket
+                    ? "At mid-market"
+                    : `${better ? "+" : ""}${fmt(Math.abs(gap))} ${to} ${better ? "above" : "below"} mid-market`}
                 </p>
               </div>
             </div>
@@ -260,7 +297,7 @@ export function CostBreakdown({
           <div
             className={styles.speedoDialWrap}
             role="img"
-            aria-label={`${levelLabel}: ${Math.abs(bps)} basis points (${(Math.abs(bps) / 100).toFixed(2)}%)`}
+            aria-label={`${levelLabel}: ${formattedBps} (${pctLabel})`}
           >
             <svg viewBox="0 0 280 158" className={styles.speedoSvg} aria-hidden="true">
               {/* Subtle compass inner ring */}
@@ -297,7 +334,7 @@ export function CostBreakdown({
                   d={arcPath(cx, cy, arcR, seg.start, seg.end)}
                   fill="none"
                   stroke={seg.color}
-                  strokeWidth="15"
+                  strokeWidth="13"
                   strokeLinecap="round"
                   opacity={0.94}
                 />
@@ -318,28 +355,28 @@ export function CostBreakdown({
                   <circle cx={0} cy={0} r={arcR + 10} fill="none" stroke="transparent" strokeWidth="1" />
                   {/* Precision compass pointer triangle pointing outward to the colored segment */}
                   <polygon
-                    points={`0,${-arcR + 12} -5.5,${-arcR + 24} 5.5,${-arcR + 24}`}
+                    points={`0,${-arcR + 11} -5.5,${-arcR + 23} 5.5,${-arcR + 23}`}
                     fill="#151310"
                   />
                   {/* Crisp white-ringed dial puck directly on the colored arc */}
                   <circle
                     cx={0}
                     cy={-arcR}
-                    r="8.5"
+                    r="8"
                     fill="#ffffff"
                     stroke="#151310"
-                    strokeWidth="2.5"
+                    strokeWidth="2.4"
                   />
-                  <circle cx={0} cy={-arcR} r="3.4" fill={dialAccent} />
+                  <circle cx={0} cy={-arcR} r="3.2" fill={dialAccent} />
                 </motion.g>
               </g>
 
               {/* Center readout inside the speedometer pocket */}
-              <text x={cx} y={102} textAnchor="middle" className={styles.speedoNumber}>
-                {Math.abs(bps)} bps
+              <text x={cx} y={103} textAnchor="middle" className={styles.speedoNumber} data-size={numberSize}>
+                {formattedBps}
               </text>
-              <text x={cx} y={121} textAnchor="middle" className={styles.speedoPercent} fill={dialAccent}>
-                {(Math.abs(bps) / 100).toFixed(2)}% {better ? "better" : "spread"}
+              <text x={cx} y={122} textAnchor="middle" className={styles.speedoPercent} fill={dialAccent}>
+                {pctLabel}
               </text>
 
               {/* Endpoint scale labels */}

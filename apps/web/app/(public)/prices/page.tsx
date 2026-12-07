@@ -11,11 +11,12 @@ import { JsonLd } from "../../../components/seo/json-ld";
 import { pageMetadata } from "../../../lib/seo";
 import { breadcrumbJsonLd, webPageJsonLd } from "../../../lib/seo-schema";
 import styles from "../../../components/app/price-check.module.css";
+import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
 export const dynamic = "force-dynamic";
 export const metadata = pageMetadata({
   title: "Compare International Money Transfer & Stablecoin Prices",
-  description: "Compare live exchange rates, transfer fees and payout speeds across 109 countries — live provider calculators, 240+ fee schedules and 32 crypto exchanges.",
+  description: `Compare live exchange rates, transfer fees and payout speeds across ${COUNTRY_PAGE_COUNT} countries — live provider calculators, 240+ fee schedules and 32 crypto exchanges.`,
   path: "/prices",
 });
 
@@ -46,7 +47,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
       <JsonLd data={[
         webPageJsonLd({
           name: "Compare International Money Transfer & Stablecoin Prices",
-          description: "Compare live exchange rates, transfer fees and payout speeds across 109 countries — live provider calculators, 240+ fee schedules and 32 crypto exchanges.",
+          description: `Compare live exchange rates, transfer fees and payout speeds across ${COUNTRY_PAGE_COUNT} countries — live provider calculators, 240+ fee schedules and 32 crypto exchanges.`,
           path: "/prices",
         }),
         breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: "Prices", path: "/prices" }]),

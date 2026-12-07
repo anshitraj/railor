@@ -29,10 +29,10 @@ import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
 import { RailorLoadingScreen } from "../railor-loading-screen";
 import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
-import { deliveryMinutes, hasMissingFee, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
+import { deliveryMinutes, hasMissingFee, isFxOnlyReference, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
 import { approxDelivery, cashNeededInfo, isCashFirstProvider, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
-import { feeLevel, feeMoney, feePercent, isUnquotedFxSpread } from "../../lib/fee-level";
+import { FEE_LOW_BPS, FEE_MODERATE_BPS, feeLevel, feeMoney, feePercent, isUnquotedFxSpread } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 
@@ -179,8 +179,9 @@ export function PriceProviderBrowser(props: Props) {
     return easy.length ? easy : live.length ? live : rows;
   }, [rows]);
   const topPayoutKey = useMemo(() => {
+    const transferWithFee = liveOrCompleteRows.filter((row) => !hasMissingFee(row) && !isFxOnlyReference(row));
     const withFee = liveOrCompleteRows.filter((row) => !hasMissingFee(row));
-    const pool = withFee.length ? withFee : liveOrCompleteRows;
+    const pool = transferWithFee.length ? transferWithFee : withFee.length ? withFee : liveOrCompleteRows;
     let winner: { key: string; amount: number } | null = null;
     for (const row of pool) {
       if (row.recipientAmount != null && (!winner || row.recipientAmount > winner.amount)) {
@@ -320,6 +321,18 @@ export function PriceProviderBrowser(props: Props) {
                             <strong>Custom FX spread</strong>
                             <span className={styles.fxSpreadPill} title="Provider charges $0 upfront wire/transfer fee and earns its fee in an unquoted FX spread">{feeMoney(0, from)} transfer fee</span>
                           </>
+                        ) : !isPartialReference && difference?.kind === "cost" ? (
+                          <BpsBadge
+                            bps={difference.bps}
+                            level={difference.bps <= FEE_LOW_BPS ? "low" : difference.bps <= FEE_MODERATE_BPS ? "moderate" : "high"}
+                            detail={
+                              difference.bps < 0
+                                ? `${(Math.abs(difference.bps) / 100).toFixed(2)}% above mid-market (promo or better-than-benchmark rate).`
+                                : cost?.kind === "cost"
+                                  ? `Total cost vs mid-market: ${(difference.bps / 100).toFixed(2)}% all-in (upfront fee + FX spread).`
+                                  : `Visible payout gap vs mid-market: ${(difference.bps / 100).toFixed(2)}% (includes rate and stated fees).`
+                            }
+                          />
                         ) : fee && quote?.feeAmount != null ? (
                           <BpsBadge bps={fee.bps} level={fee.level} detail={`${fee.label}: ${feePercent(fee.share)} of the amount sent.`} />
                         ) : quote?.feeAmount != null ? (
@@ -328,13 +341,6 @@ export function PriceProviderBrowser(props: Props) {
                           <>
                             {/* A quote's fee wording is shown once, in the footer: repeating it here squeezed it into a thin column. */}
                             {quote?.feeBreakdown ? null : <strong>{candidate?.feeHighlight ?? "Check fee"}</strong>}
-                            {!isPartialReference && difference?.kind === "cost" && (
-                              <BpsBadge
-                                bps={Math.max(0, difference.bps)}
-                                level={difference.bps <= 100 ? "low" : difference.bps <= 300 ? "moderate" : "high"}
-                                detail="Implied FX spread vs mid-market."
-                              />
-                            )}
                           </>
                         )}
                       </span>

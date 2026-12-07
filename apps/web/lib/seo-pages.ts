@@ -1,4 +1,5 @@
 import type { Faq } from "./seo-schema";
+import { COUNTRY_PAGE_COUNT, CURRENCY_COUNT } from "./coverage-counts";
 
 /**
  * The search landing pages. Each answers a different question, so no two repeat each
@@ -361,15 +362,15 @@ export const SEO_PAGES: readonly SeoPage[] = [
   {
     id: "send-money-abroad",
     path: "/send-money-abroad",
-    title: "Send Money Abroad: Live Rates Across 100+ Countries",
-    description: "Compare live international money transfer rates, stated fees and payout speeds across 100+ countries, with every price labelled by its source.",
+    title: `Send Money Abroad: Live Rates Across ${COUNTRY_PAGE_COUNT} Countries`,
+    description: `Compare live international money transfer rates, stated fees and payout speeds across ${COUNTRY_PAGE_COUNT} countries, with every price labelled by its source.`,
     eyebrow: "Global transfers",
-    h1: "Send money abroad across 100+ countries with live rate & fee comparisons",
+    h1: `Send money abroad across ${COUNTRY_PAGE_COUNT} countries with live rate & fee comparisons`,
     intro: [
-      "Sending money internationally shouldn't mean guessing how much the bank or app keeps in the exchange rate. Railor tracks live transfer calculators, bank FX quotes and published fee schedules across 109 countries and 86 currencies.",
+      `Sending money internationally shouldn't mean guessing how much the bank or app keeps in the exchange rate. Railor tracks live transfer calculators, bank FX quotes and published fee schedules across ${COUNTRY_PAGE_COUNT} countries and ${CURRENCY_COUNT} currencies.`,
     ],
     updated: "2026-11-30",
-    cta: { label: "Compare international rates", href: "/prices", hint: "Pick any of 100+ countries and see what arrives." },
+    cta: { label: "Compare international rates", href: "/prices", hint: `Pick any of ${COUNTRY_PAGE_COUNT} countries and see what arrives.` },
     sections: [
       {
         id: "global-coverage",
@@ -390,13 +391,13 @@ export const SEO_PAGES: readonly SeoPage[] = [
       },
     ],
     faq: [
-      { q: "How many countries can Railor compare?", a: "Railor maps 109 destination countries across 86 currencies, combining live public transfer calculators, multi-exchange stablecoin books and published regional bank and MTO fee schedules." },
+      { q: "How many countries can Railor compare?", a: `Railor has comparison pages for ${COUNTRY_PAGE_COUNT} destination countries, which receive ${CURRENCY_COUNT} currencies. Prices come from live public transfer calculators, multi-exchange stablecoin books and published regional bank and MTO fee schedules, and how many providers have one differs by route.` },
       { q: "Why do some zero-fee providers cost more?", a: "Providers often move their charge into the exchange-rate spread. Comparing the final recipient payout against the mid-market rate exposes the real cost." },
       { q: "Does Railor mark incomplete fee schedules?", a: "Yes. Where a provider publishes its transfer fee without its live FX spread, Railor labels the estimate partial and ranks verified live quotes first." },
       { q: "Does Railor require an account to compare international transfers?", a: "No. Public transfer rate and fee comparison is free without signing in. Creating an account adds saved corridors, rate alerts and API/invoice tools." },
     ],
     related: [
-      { href: "/guides/countries", label: "Browse all 109 countries", note: "Open country-by-country rate pages." },
+      { href: "/guides/countries", label: "Browse destination countries", note: "Open country-by-country rate pages." },
       { href: "/compare-payment-providers", label: "How to compare providers", note: "What makes prices comparable." },
       { href: "/coverage", label: "Global market coverage", note: "Provider depth by country." },
       { href: "/stablecoin-cash-out", label: "Stablecoin cash-out routes", note: "USDC & USDT across 27 currencies." },

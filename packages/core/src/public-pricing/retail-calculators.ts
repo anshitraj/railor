@@ -788,6 +788,9 @@ const tgDestinations: Record<string, string> = {
   MX: "MXN", BR: "BRL", CO: "COP", PE: "PEN", CL: "CLP",
   AU: "AUD", NZ: "NZD", CA: "CAD", US: "USD", SG: "SGD", MY: "MYR", TH: "THB", VN: "VND", ID: "IDR", CN: "CNY", AE: "AED",
   CH: "CHF", SE: "SEK", NO: "NOK", DK: "DKK",
+  // Expanded global destinations verified live HTTP 200 on my.transfergo.com/api/booking/quotes (2026-12-06)
+  JP: "JPY", KR: "KRW", HK: "HKD", SA: "SAR", QA: "QAR", IL: "ILS", TW: "TWD",
+  KZ: "KZT", UZ: "UZS", AM: "AMD", AZ: "AZN", KG: "KGS", AL: "ALL", DO: "DOP", EC: "USD", UY: "UYU", PY: "PYG",
 };
 const tgNumber = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]).transform(Number).pipe(z.number().finite());
 const tgQuoteShape = z.object({
@@ -1258,7 +1261,7 @@ const ATLANTIC_ORIGINS: Record<string, string> = {
   IE: "EUR", IT: "EUR", NL: "EUR", PT: "EUR", LU: "EUR", GR: "EUR", SK: "EUR", SI: "EUR",
   EE: "EUR", LV: "EUR", LT: "EUR", CY: "EUR", MT: "EUR",
 };
-const ATLANTIC_TARGETS = new Set(["AUD", "CAD", "DKK", "EUR", "GBP", "NOK", "PLN", "SEK", "USD"]);
+const ATLANTIC_TARGETS = new Set(["AUD", "CAD", "CZK", "DKK", "EUR", "GBP", "INR", "NOK", "PLN", "SEK", "USD"]);
 const atlanticMoneyValue = z.object({ amount: tgNumber, currency: z.object({ code: z.string().length(3) }) });
 const atlanticEstimateShape = z.object({
   payload: z.object({
@@ -1557,6 +1560,8 @@ const PANDAREMIT_ORIGINS: Record<string, string> = {
 const PANDAREMIT_TARGETS = new Set([
   "CNY", "INR", "PKR", "PHP", "BDT", "NPR", "LKR", "VND", "IDR", "THB", "MYR", "KRW",
   "GHS", "MXN", "BRL", "USD", "GBP", "EUR", "AUD", "CAD", "SGD", "HKD", "JPY",
+  // Verified live HTTP 200 on prod.pandaremit.com/pricing/rate (2026-12-06)
+  "AED", "NZD", "TRY", "EGP", "COP", "PEN", "TWD",
 ]);
 const pandaRateShape = z.object({
   code: z.number(),
@@ -1732,6 +1737,12 @@ export async function koronaPayPublicPrice(input: PriceCheckInput, fetcher: type
     const recvMajor = Math.round(t.receivingAmount) / 100;
     if (Math.abs(sendMajor - input.amount) > 0.05 || !(recvMajor > 0) || !(netSendMajor > 0)) continue;
     const effectiveRate = recvMajor / netSendMajor;
+    // Cross-check against KoronaPay's reported exchangeRate (direct or inverse) to guard against minor-unit scaling mismatches.
+    if (t.exchangeRate && t.exchangeRate > 0) {
+      const directErr = Math.abs(effectiveRate / t.exchangeRate - 1);
+      const inverseErr = Math.abs(effectiveRate * t.exchangeRate - 1);
+      if (directErr > 0.03 && inverseErr > 0.03) continue;
+    }
     const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
     const payoutLabel = method === "card" ? "Card deposit" : "Cash pickup";
     return {
@@ -1818,6 +1829,306 @@ export async function kambistaPublicPrice(input: PriceCheckInput, fetcher: typeo
     missing: ["Requires Peruvian bank accounts (BCP, Interbank, BBVA, Scotiabank or BanBif); interbank transfers outside BCP/Interbank may carry bank fees."],
     notes: [
       `Read directly from Kambista’s live Peru exchange API for ${input.amount} ${input.sourceCurrency} → ${input.destinationCurrency}.`,
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Paysend (verified live HTTP 200 global calculator API on 2026-12-06)       */
+/* -------------------------------------------------------------------------- */
+
+const PAYSEND_ORIGINS: Record<string, string> = {
+  US: "USD", GB: "GBP", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF",
+  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR",
+  GR: "EUR", LU: "EUR", SK: "EUR", SI: "EUR", LT: "EUR", LV: "EUR", EE: "EUR", CY: "EUR", MT: "EUR", HR: "EUR",
+  PL: "PLN", SE: "SEK", NO: "NOK", DK: "DKK", CZ: "CZK", HU: "HUF", RO: "RON", BG: "BGN", TR: "TRY", KZ: "KZT",
+};
+const PAYSEND_TARGETS: Record<string, string> = {
+  US: "USD", GB: "GBP", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF", SG: "SGD", HK: "HKD", JP: "JPY", KR: "KRW",
+  AE: "AED", SA: "SAR", QA: "QAR", KW: "KWD", BH: "BHD", OM: "OMR", JO: "JOD", IL: "ILS", TR: "TRY",
+  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR",
+  GR: "EUR", SK: "EUR", SI: "EUR", LT: "EUR", LV: "EUR", EE: "EUR", CY: "EUR", MT: "EUR", HR: "EUR",
+  PL: "PLN", SE: "SEK", NO: "NOK", DK: "DKK", CZ: "CZK", HU: "HUF", RO: "RON", UA: "UAH", GE: "GEL", MD: "MDL",
+  KZ: "KZT", UZ: "UZS", AM: "AMD", AZ: "AZN",
+  IN: "INR", PK: "PKR", BD: "BDT", NP: "NPR", LK: "LKR", PH: "PHP", VN: "VND", ID: "IDR", TH: "THB", MY: "MYR", CN: "CNY", TW: "TWD",
+  MX: "MXN", BR: "BRL", CO: "COP", PE: "PEN", CL: "CLP", AR: "ARS", DO: "DOP", GT: "GTQ",
+  NG: "NGN", KE: "KES", GH: "GHS", ZA: "ZAR", EG: "EGP", MA: "MAD",
+};
+const paysendTariffRule = z.object({
+  percent: z.number().finite().nonnegative().nullish(),
+  fix: z.number().finite().nonnegative().nullish(),
+  minAmount: z.number().finite().nonnegative().nullish(),
+  maxAmount: z.number().finite().positive().nullish(),
+});
+const paysendTxShape = z.object({
+  amountToBeDebited: tgNumber,
+  amountToBeCredited: tgNumber,
+  currencyToBeDebited: z.string().length(3),
+  currencyToBeCredited: z.string().length(3),
+  conversionRate: tgNumber,
+  commissionAmount: tgNumber,
+  commissionCurrency: z.string().length(3).optional(),
+  bonusSpecialCommission: tgNumber.nullish(),
+  bonusSpecialRate: z.boolean().nullish(),
+  appliedTariffFrom: z.array(paysendTariffRule).nullish(),
+});
+const paysendCalcShape = z.object({
+  _extra: z.object({
+    calculator: z.object({
+      transaction: paysendTxShape.optional(),
+      error: z.unknown().nullish(),
+    }).optional(),
+  }).optional(),
+  calculator: z.object({
+    transaction: paysendTxShape.optional(),
+    error: z.unknown().nullish(),
+  }).optional(),
+});
+
+/**
+ * Paysend live public calculator API across 36 US/UK/EU/CA/AU/NZ/CH origins ->
+ * 70+ global destinations (verified live HTTP 200 across US->AE, GB->AU, DE->JP,
+ * CA->DE, CH->US, AU->GB, US->MX, GB->AE on 2026-12-06).
+ */
+export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || (context.paymentMethod && !["local_bank", "card", "transfer_service"].includes(context.paymentMethod))) return null;
+  const originMatches = Object.entries(PAYSEND_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const originEntry = context.direction === "send"
+    ? originMatches.find(([code]) => code === context.country)
+    : originMatches.length === 1 ? originMatches[0] : undefined;
+  if (!originEntry) return null;
+  const [origin] = originEntry;
+
+  const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  const targetMatches = Object.entries(PAYSEND_TARGETS).filter(([, ccy]) => ccy === input.destinationCurrency);
+  const targetEntry = wantedDest
+    ? targetMatches.find(([code]) => code === wantedDest)
+    : targetMatches.length === 1 ? targetMatches[0] : undefined;
+  if (!targetEntry || targetEntry[0] === origin) return null;
+  const [destCountry] = targetEntry;
+
+  const params = new URLSearchParams({
+    language: "en",
+    country: origin.toLowerCase(),
+    operation: "send",
+    amount: String(input.amount),
+    sourceCountry: origin.toLowerCase(),
+    sourceCurrency: input.sourceCurrency.toLowerCase(),
+    targetCountry: destCountry.toLowerCase(),
+    targetCurrency: input.destinationCurrency.toLowerCase(),
+  });
+  const response = await fetcher(`https://paysend.com/api/calculator?${params}`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) return null;
+  const parsed = paysendCalcShape.safeParse(await response.json());
+  if (!parsed.success) return null;
+  const calc = parsed.data._extra?.calculator ?? parsed.data.calculator;
+  const tx = calc?.transaction;
+  if (!tx || calc?.error) return null;
+
+  // Paysend falls back to a default GBP->CNY corridor for unsupported origins; reject any currency mismatch.
+  if (tx.currencyToBeDebited.toUpperCase() !== input.sourceCurrency
+    || tx.currencyToBeCredited.toUpperCase() !== input.destinationCurrency) return null;
+  if (tx.commissionCurrency && tx.commissionCurrency.toUpperCase() !== input.sourceCurrency) return null;
+  if (!(tx.conversionRate > 0) || !(tx.amountToBeDebited > 0) || !(tx.amountToBeCredited > 0)) return null;
+
+  const regularFee = Math.round(tx.commissionAmount * 100) / 100;
+  const hasFeePromo = tx.bonusSpecialCommission != null && tx.bonusSpecialCommission >= 0 && tx.bonusSpecialCommission < regularFee;
+  const appliedFee = hasFeePromo ? Math.round(tx.bonusSpecialCommission! * 100) / 100 : regularFee;
+
+  let recipientAmount: number | null = null;
+  let finalFee = appliedFee;
+  const exactAmount = Math.abs(tx.amountToBeDebited - input.amount) <= Math.max(0.05, input.amount * 0.001);
+  if (exactAmount) {
+    const expectedFeeInside = (tx.amountToBeDebited - appliedFee) * tx.conversionRate;
+    const expectedFeeOnTop = tx.amountToBeDebited * tx.conversionRate;
+    const tol = Math.max(tx.amountToBeCredited * 0.01, 1);
+    if (Math.abs(tx.amountToBeCredited - expectedFeeInside) > tol && Math.abs(tx.amountToBeCredited - expectedFeeOnTop) > tol) {
+      return null;
+    }
+    recipientAmount = normalizeFeeOnTopPayout(tx.amountToBeCredited, input.amount, appliedFee, tx.conversionRate);
+  } else {
+    // Some Paysend corridors return a fixed preview amount alongside an explicit tariff rule; only rescale when the rule matches verbatim.
+    const rule = tx.appliedTariffFrom?.[0];
+    if (!rule) return null;
+    if ((rule.minAmount != null && input.amount < rule.minAmount) || (rule.maxAmount != null && input.amount > rule.maxAmount)) return null;
+    const pct = rule.percent ?? 0;
+    const fix = rule.fix ?? 0;
+    const previewExpectedFee = Math.round((tx.amountToBeDebited * (pct / 100) + fix) * 100) / 100;
+    if (Math.abs(previewExpectedFee - regularFee) > 0.05) return null;
+    finalFee = hasFeePromo ? appliedFee : Math.round((input.amount * (pct / 100) + fix) * 100) / 100;
+    recipientAmount = feeDeductedPayout(input.amount, finalFee, tx.conversionRate);
+  }
+  if (!recipientAmount) return null;
+
+  const isPromo = hasFeePromo || Boolean(tx.bonusSpecialRate);
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "paysend",
+    providerName: "Paysend",
+    senderCountry: origin,
+    fundingLabel: "Card or bank transfer",
+    product: { id: `paysend:${origin.toLowerCase()}-${destCountry.toLowerCase()}`, label: isPromo ? "Paysend · intro transfer quote" : "Paysend · international transfer" },
+    recipientAmount,
+    feeAmount: finalFee,
+    feeCurrency: input.sourceCurrency,
+    rate: tx.conversionRate,
+    paymentMethods: ["local_bank", "card", "transfer_service"],
+    delivery: "Minutes to 1–3 business days",
+    source: { label: "Paysend public calculator", url: "https://paysend.com/" },
+    ...(isPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "Card or bank", payoutMethod: "Card or bank deposit", displayUntil: expiresAt } } : {}),
+    missing: ["Confirm card-vs-bank payout option and account limits in Paysend."],
+    notes: [
+      `Read directly from Paysend’s live calculator API for ${origin} (${input.sourceCurrency}) → ${destCountry} (${input.destinationCurrency}).`,
+      ...(hasFeePromo ? [`Includes Paysend’s promotional ${input.sourceCurrency} ${finalFee.toFixed(2)} transfer fee (regular fee shown is ${input.sourceCurrency} ${regularFee.toFixed(2)}).`] : []),
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* MoneyMatch (verified live HTTP 200 Malaysia MYR -> global API 2026-12-06)   */
+/* -------------------------------------------------------------------------- */
+
+const MONEYMATCH_TARGETS = new Set([
+  "USD", "AED", "JPY", "SGD", "GBP", "EUR", "AUD", "NZD", "CAD", "CHF", "HKD",
+  "INR", "PHP", "IDR", "THB", "VND", "CNY", "KRW", "PKR", "BDT", "NPR", "LKR",
+  "SAR", "QAR", "KWD", "BHD", "OMR", "ZAR", "TRY", "PLN", "SEK", "NOK", "DKK", "TWD",
+]);
+
+/**
+ * MoneyMatch live public Malaysia (MYR) exchange rate + fee API across 34+ global
+ * payout currencies for both personal and business bank transfers. Verified live
+ * HTTP 200 across MYR -> USD, AED, JPY, SGD, GBP, EUR, AUD, INR on 2026-12-06.
+ */
+export async function moneyMatchPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = input.context;
+  if (!context || input.sourceCurrency !== "MYR" || input.destinationCurrency === "MYR") return null;
+  if (context.direction === "send" && context.country !== "MY") return null;
+  if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
+  if (!MONEYMATCH_TARGETS.has(input.destinationCurrency)) return null;
+
+  const headers = {
+    Accept: "application/json",
+    Referer: "https://transfer.moneymatch.co/",
+    Origin: "https://transfer.moneymatch.co",
+    "X-Requested-With": "XMLHttpRequest",
+  };
+  const [rateRes, feeRes] = await Promise.all([
+    fetcher(`https://transfer.moneymatch.co/utility/rate/MYR/${input.destinationCurrency}`, {
+      redirect: "error", signal: AbortSignal.timeout(4_500), cache: "no-store", headers,
+    }),
+    fetcher(`https://transfer.moneymatch.co/fees?from=MYR&to=${input.destinationCurrency}`, {
+      redirect: "error", signal: AbortSignal.timeout(4_500), cache: "no-store", headers,
+    }),
+  ]);
+  if (!rateRes.ok || !feeRes.ok) return null;
+  const rate = Number((await rateRes.text()).trim());
+  const fee = Number((await feeRes.text()).trim());
+  if (!Number.isFinite(rate) || !(rate > 0) || !Number.isFinite(fee) || fee < 0 || fee >= input.amount) return null;
+
+  const feeAmount = Math.round(fee * 100) / 100;
+  const recipientAmount = feeDeductedPayout(input.amount, feeAmount, rate);
+  if (!recipientAmount) return null;
+
+  const isBusiness = context.profile !== "personal" || context.purpose !== "personal";
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "moneymatch",
+    providerName: isBusiness ? "MoneyMatch Business" : "MoneyMatch",
+    senderCountry: "MY",
+    fundingLabel: "FPX / Bank transfer",
+    product: { id: `moneymatch:my-${isBusiness ? "business" : "personal"}`, label: isBusiness ? "MoneyMatch Business · MYR transfer" : "MoneyMatch · MYR bank transfer" },
+    recipientAmount,
+    feeAmount,
+    feeCurrency: "MYR",
+    rate,
+    paymentMethods: ["local_bank", "transfer_service"],
+    delivery: "Same day to 2 business days",
+    source: { label: "MoneyMatch live rate & fee API", url: "https://transfer.moneymatch.co/" },
+    missing: ["Confirm account verification and any receiving-bank intermediary charges."],
+    notes: [
+      `Read directly from MoneyMatch’s live Malaysia FX API (1 MYR = ${rate} ${input.destinationCurrency}, MYR ${feeAmount.toFixed(2)} transfer fee).`,
+      "Net payout reflects MoneyMatch’s MYR transfer fee deducted from the total MYR budget for apples-to-apples comparison.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Smiles Mobile Remittance Japan (verified live HTTP 200 JPY table 2026-12-06)*/
+/* -------------------------------------------------------------------------- */
+
+const SMILES_JP_TARGETS: Record<string, string> = {
+  PH: "PHP", US: "USD", NP: "NPR", VN: "VND", ID: "IDR", IN: "INR", BD: "BDT",
+};
+
+async function loadSmilesJapanRates(fetcher: typeof fetch): Promise<Map<string, number> | null> {
+  const res = await fetcher("https://www.smileswallet.com/japan/exchange-rates/", {
+    redirect: "error", signal: AbortSignal.timeout(4_500), cache: "no-store", headers: { Accept: "text/html" },
+  });
+  if (!res.ok) return null;
+  const html = await res.text();
+  const rates = new Map<string, number>();
+  for (const match of html.matchAll(/href=['"]https:\/\/www\.smileswallet\.com\/japan\/exchange-rates\/jpy-to-([a-z]{3})\/['"][^>]*class=['"]exchange_rate['"][^>]*>\s*([\d,.]+)\s*([A-Z]{3})\s*<\/a>/gi)) {
+    const slugCcy = match[1]!.toUpperCase();
+    const rate = Number(match[2]!.replaceAll(",", ""));
+    const labelCcy = match[3]!.toUpperCase();
+    if (slugCcy === labelCcy && Number.isFinite(rate) && rate > 0) {
+      rates.set(slugCcy, rate);
+    }
+  }
+  return rates.size ? rates : null;
+}
+
+/**
+ * Smiles Mobile Remittance live Japan outbound JPY exchange-rate table
+ * (JPY -> PHP, USD, NPR, VND, IDR, INR, BDT). Verified live HTTP 200 on 2026-12-06.
+ * Returns the live exchange rate without fabricating corridor-tiered fees.
+ */
+export async function smilesRemitPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache = true): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || input.sourceCurrency !== "JPY") return null;
+  if (context.direction === "send" && context.country !== "JP") return null;
+  if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
+  const targetMatch = Object.entries(SMILES_JP_TARGETS).find(([, ccy]) => ccy === input.destinationCurrency);
+  if (!targetMatch) return null;
+  if (input.destinationCountry && input.destinationCountry !== targetMatch[0]) return null;
+
+  const rates = await (cache ? shared("smiles:jp-rates", 60_000, () => loadSmilesJapanRates(fetcher)) : loadSmilesJapanRates(fetcher)).catch(() => null);
+  const rate = rates?.get(input.destinationCurrency);
+  if (!rate || !(rate > 0)) return null;
+  const recipientAmount = Math.round(input.amount * rate * 100) / 100;
+  if (!(recipientAmount > 0)) return null;
+
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "smiles-remit",
+    providerName: "Smiles Mobile Remittance",
+    senderCountry: "JP",
+    fundingLabel: "Smiles wallet / JP ATM or bank",
+    product: { id: `smiles-remit:jp-${input.destinationCurrency.toLowerCase()}`, label: "Smiles Japan · live FX rate" },
+    recipientAmount,
+    feeAmount: null,
+    feeCurrency: "JPY",
+    feeBreakdown: "Tiered JPY remittance fee (confirm in Smiles app)",
+    rate,
+    paymentMethods: ["local_bank", "transfer_service"],
+    delivery: "Minutes to 1 business day",
+    source: { label: "Smiles Japan live exchange rates", url: "https://www.smileswallet.com/japan/exchange-rates/" },
+    missing: ["Tiered JPY transfer fee (depends on amount band and payout channel in the Smiles app)."],
+    notes: [
+      `Read directly from Smiles Mobile Remittance Japan’s live exchange-rate board (1 JPY = ${rate} ${input.destinationCurrency}).`,
+      "Exchange rate only; confirm the exact JPY transfer fee band in the Smiles app before sending.",
     ],
   };
 }

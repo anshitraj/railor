@@ -25,7 +25,7 @@ const DLOCAL_CURRENCIES = new Set([
   "BRL", "MXN", "ARS", "COP", "CLP", "PEN", "UYU", "PYG", "BOB", "CRC", "DOP", "GTQ", "HNL",
   "INR", "IDR", "MYR", "PHP", "THB", "VND", "ZAR", "NGN", "KES", "GHS", "EGP", "MAD", "TRY", "PKR", "BDT",
 ]);
-const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", "world-remit", "sendwave", "lemfi", "careem-pay", "taptap-send", "instarem", "ria", "western-union", "transfergo", "nala", "bookmyforex", "rextie", "walutomat", "bitso", "airwallex", "al-ansari-exchange", "atlantic-money", "flutterwave", "singx", "pandaremit", "koronapay", "kambista"]);
+const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", "world-remit", "sendwave", "lemfi", "careem-pay", "taptap-send", "instarem", "ria", "western-union", "transfergo", "nala", "bookmyforex", "rextie", "walutomat", "bitso", "airwallex", "al-ansari-exchange", "atlantic-money", "flutterwave", "singx", "pandaremit", "koronapay", "kambista", "paysend", "moneymatch", "smiles-remit"]);
 
 /**
  * Price check for a workspace: its own connected accounts first (production

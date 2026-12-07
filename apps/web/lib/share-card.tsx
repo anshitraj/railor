@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import { SITE_NAME, SITE_TAGLINE } from "./seo";
+import { COUNTRY_PAGE_COUNT } from "./coverage-counts";
 
 export const SHARE_CARD_SIZE = { width: 1200, height: 630 } as const;
 export const SHARE_CARD_ALT = `${SITE_NAME}: ${SITE_TAGLINE}`;
@@ -24,7 +25,7 @@ export async function renderShareCard(): Promise<ImageResponse> {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div style={{ display: "flex", fontSize: 80, fontWeight: 700, lineHeight: 1.04, letterSpacing: -3, maxWidth: 980 }}>Compare global transfer rates, fees and payouts.</div>
-          <div style={{ display: "flex", fontSize: 32, color: "#5d564d", maxWidth: 900 }}>100+ countries · banks, transfer apps and stablecoin rails.</div>
+          <div style={{ display: "flex", fontSize: 32, color: "#5d564d", maxWidth: 900 }}>{`${COUNTRY_PAGE_COUNT} countries · banks, transfer apps and stablecoin rails.`}</div>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 28, color: "#5d564d" }}>
           <div style={{ display: "flex" }}>www.railor.xyz</div>

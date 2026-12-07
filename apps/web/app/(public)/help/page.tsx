@@ -7,10 +7,11 @@ import styles from "../../../components/marketing/help/help.module.css";
 import { getSession } from "../../../lib/auth";
 import { HELP_ARTICLES, HELP_TOPICS, helpHref } from "../../../lib/help/catalog";
 import { pageMetadata } from "../../../lib/seo";
+import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
 export const metadata = pageMetadata({
   title: "Help Centre",
-  description: "Answers about comparing international transfer prices across 109 countries, invoices, payroll, rate alerts, plans and the API.",
+  description: `Answers about comparing international transfer prices across ${COUNTRY_PAGE_COUNT} countries, invoices, payroll, rate alerts, plans and the API.`,
   path: "/help",
 });
 

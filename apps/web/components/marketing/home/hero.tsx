@@ -30,9 +30,9 @@ export function HomeHero({
 }) {
   const figures = stats
     ? [
-        { value: stats.providers, label: "providers" },
-        { value: stats.countries, label: "countries" },
-        { value: stats.currencies, label: "currencies" },
+        { value: stats.providers, label: "providers listed" },
+        { value: stats.countries, label: "countries with mapped providers" },
+        { value: stats.currencies, label: "payout currencies mapped" },
       ].filter((figure) => figure.value > 0)
     : [];
 
@@ -50,7 +50,7 @@ export function HomeHero({
                   ))}
                 </span>
                 <span>
-                  <strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")}+ providers` : "Every provider"}</strong>
+                  <strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")} providers` : "Every provider"}</strong>
                   {" · "}free to compare
                 </span>
                 <ArrowRight size={13} aria-hidden />
@@ -79,7 +79,7 @@ export function HomeHero({
                 <ul className={styles.meta} aria-label="Live Railor coverage">
                   {figures.map((figure) => (
                     <li key={figure.label}>
-                      <strong>{figure.value.toLocaleString("en-US")}+</strong> {figure.label}
+                      <strong>{figure.value.toLocaleString("en-US")}</strong> {figure.label}
                     </li>
                   ))}
                   <li>Rechecked every minute</li>

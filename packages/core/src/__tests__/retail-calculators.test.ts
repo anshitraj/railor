@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "../public-pricing/retail-calculators.js";
+import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, paysendPublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "../public-pricing/retail-calculators.js";
 
 const now = new Date("2026-11-19T13:00:00Z");
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "GHS", destinationCountry: "GH", amount: 1000,
@@ -427,6 +427,76 @@ describe("retail publisher calculators", () => {
     };
     expect(await kambistaPublicPrice(usPe, kambistaFetcher, now)).toMatchObject({
       providerSlug: "kambista", basis: "live_public", recipientAmount: 3436, feeAmount: 0, rate: 3.436, partial: true,
+    });
+  });
+
+  it("reads Paysend global calculator quotes, rejects GBP->CNY fallbacks, and reads MoneyMatch and Smiles Japan", async () => {
+    const psFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      _extra: {
+        calculator: {
+          transaction: {
+            amountToBeDebited: "1000.00",
+            amountToBeCredited: "4660.72",
+            currencyToBeDebited: "GBP",
+            currencyToBeCredited: "AED",
+            conversionRate: "4.665387",
+            commissionAmount: 1,
+            commissionCurrency: "GBP",
+            bonusSpecialCommission: null,
+            bonusSpecialRate: false,
+          },
+          error: null,
+        },
+      },
+    }));
+    const gbAe: PriceCheckInput = {
+      sourceCurrency: "GBP", destinationCurrency: "AED", destinationCountry: "AE", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "GB", paymentMethod: "local_bank" },
+    };
+    expect(await paysendPublicPrice(gbAe, psFetcher, now)).toMatchObject({
+      providerSlug: "paysend", basis: "live_public", recipientAmount: 4660.72, feeAmount: 1, feeCurrency: "GBP", rate: 4.665387, partial: true,
+    });
+    // Reject mismatched GBP->CNY fallback returned by Paysend for unsupported routes.
+    const psFallback = vi.fn<typeof fetch>(async () => Response.json({
+      _extra: { calculator: { transaction: { amountToBeDebited: "1000.00", amountToBeCredited: "8645.52", currencyToBeDebited: "GBP", currencyToBeCredited: "CNY", conversionRate: "8.645518", commissionAmount: 4.9, commissionCurrency: "GBP" } } },
+    }));
+    expect(await paysendPublicPrice(gbAe, psFallback, now)).toBeNull();
+
+    // MoneyMatch Malaysia MYR -> AED for Business & Personal
+    const mmFetcher = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes("/utility/rate/MYR/AED")) return new Response("0.8466588");
+      if (String(url).includes("/fees?from=MYR&to=AED")) return new Response("10");
+      return new Response(null, { status: 404 });
+    });
+    const myAeBiz: PriceCheckInput = {
+      sourceCurrency: "MYR", destinationCurrency: "AED", destinationCountry: "AE", amount: 1000,
+      context: { profile: "business", purpose: "services", direction: "send", country: "MY", paymentMethod: "local_bank" },
+    };
+    expect(await moneyMatchPublicPrice(myAeBiz, mmFetcher, now)).toMatchObject({
+      providerSlug: "moneymatch", providerName: "MoneyMatch Business", basis: "live_public", recipientAmount: 838.19, feeAmount: 10, feeCurrency: "MYR", partial: true,
+    });
+
+    // Smiles Japan JPY -> USD rate table
+    const smilesFetcher = vi.fn<typeof fetch>(async () => new Response(
+      `<a href="https://www.smileswallet.com/japan/exchange-rates/jpy-to-usd/" class="exchange_rate">0.0062 USD</a>`,
+    ));
+    const jpUs: PriceCheckInput = {
+      sourceCurrency: "JPY", destinationCurrency: "USD", destinationCountry: "US", amount: 10000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "JP", paymentMethod: "local_bank" },
+    };
+    expect(await smilesRemitPublicPrice(jpUs, smilesFetcher, now, false)).toMatchObject({
+      providerSlug: "smiles-remit", basis: "live_public", recipientAmount: 62, feeAmount: null, rate: 0.0062, partial: true,
+    });
+
+    // Expanded global corridors: PandaRemit JPY -> AED
+    const pandaJpAe = vi.fn<typeof fetch>(async () => Response.json({
+      code: 0, model: { code: "JPY", target: "AED", huiOut: "0.02217700" },
+    }));
+    expect(await pandaRemitPublicPrice({
+      sourceCurrency: "JPY", destinationCurrency: "AED", destinationCountry: "AE", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "JP", paymentMethod: "local_bank" },
+    }, pandaJpAe, now)).toMatchObject({
+      providerSlug: "pandaremit", recipientAmount: 22.18, rate: 0.022177,
     });
   });
 });

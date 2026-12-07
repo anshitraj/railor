@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Card } from "@railor/ui";
 import { PageHeader } from "../../../components/marketing/page-header";
 import { pageMetadata } from "../../../lib/seo";
+import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
 export const metadata = pageMetadata({
   title: "About Railor",
-  description: "What is Railor (railor.xyz)? A price comparison for international money transfers and stablecoin cash-outs: fees, exchange rates and what actually arrives, across 100+ countries.",
+  description: `What is Railor (railor.xyz)? A price comparison for international money transfers and stablecoin cash-outs: fees, exchange rates and what actually arrives, across ${COUNTRY_PAGE_COUNT} countries.`,
   path: "/company",
 });
 

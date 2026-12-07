@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { COUNTRY_TERMS } from "@railor/core/vocab";
 
 export const SITE_NAME = "Railor";
 export const SITE_TAGLINE = "Compare Global Money Transfer Rates, Fees & Payouts";
-export const SITE_DESCRIPTION = "Compare live exchange rates, transfer fees, payout speeds and payment providers across 100+ countries — banks, transfer apps and stablecoin rails.";
+export const SITE_DESCRIPTION = `Compare live exchange rates, transfer fees, payout speeds and payment providers across ${COUNTRY_TERMS.length} countries — banks, transfer apps and stablecoin rails.`;
 /** What the product is, in the words people search with. Each one also appears in the homepage's own text. */
 export const PRODUCT_TERMS = ["money transfer", "exchange rates", "stablecoin"];
 

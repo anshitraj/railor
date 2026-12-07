@@ -31,6 +31,34 @@ const DAY = 86_400_000;
 const dateOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 /**
+ * Filters out corrupt historical snapshots (e.g. legacy 100x minor-unit quotes saved
+ * before the Revolut scaling fix) so a single poisoned database row never blows up
+ * the chart's Y-axis or poses as the day's cheapest option.
+ */
+export function isSaneHistoricalQuote(
+  quote: SnapshotDay["quotes"][number],
+  amount: number,
+  sourceCurrency: string,
+  midMarketRate: number | null,
+): boolean {
+  if (!Number.isFinite(quote.recipientAmount) || quote.recipientAmount <= 0) return false;
+  if (!midMarketRate || !Number.isFinite(midMarketRate) || midMarketRate <= 0 || !(amount > 0)) return true;
+  const expected = amount * midMarketRate;
+  const ratio = quote.recipientAmount / expected;
+  const rateRatio = quote.rate !== null && quote.rate > 0 ? quote.rate / midMarketRate : null;
+  const feeExplained = quote.fee !== null && quote.fee > 0 && (!quote.feeCurrency || quote.feeCurrency === sourceCurrency)
+    && quote.fee < amount
+    && (() => {
+      const afterFeeExpected = (amount - quote.fee) * midMarketRate;
+      const netRatio = afterFeeExpected > 0 ? quote.recipientAmount / afterFeeExpected : 0;
+      return netRatio >= 0.60 && netRatio <= 1.15;
+    })();
+  if (ratio > 1.15 || (ratio < 0.35 && !feeExplained)) return false;
+  if (rateRatio !== null && (rateRatio > 1.18 || rateRatio < 0.70)) return false;
+  return true;
+}
+
+/**
  * What arrived through each provider on each day Railor priced this pair,
  * beside the mid-market value of the same amount. Days without a recorded
  * quote come back with no quotes; nothing is filled in.
@@ -50,13 +78,22 @@ export async function loadProviderHistory(input: { from: string; to: string; amo
   ]);
   const byDate = new Map(recorded.map((day) => [day.date, day.quotes]));
   const rateOn = new Map((reference?.points ?? []).map((point) => [point.date, point.rate]));
+  // Median published rate over the window, used ONLY to reject extreme legacy outliers (e.g. 100x bugs)
+  // on weekend days that lack both a published reference rate and a stored midMarketRate.
+  const knownRates = [...rateOn.values()].filter((v): v is number => v !== null && Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  const windowMedianRate = knownRates.length ? knownRates[Math.floor(knownRates.length / 2)]! : null;
   const days = Array.from({ length: input.days }, (_, index) => {
     const date = dateOf(start + index * DAY);
-    const quotes = (byDate.get(date) ?? []).sort((a, b) => b.recipientAmount - a.recipientAmount);
+    const rawQuotes = byDate.get(date) ?? [];
     // The day's reference rate; where the published series has a gap, the rate Railor recorded with that day's quotes.
-    const rate = rateOn.get(date) ?? quotes.find((quote) => quote.midMarketRate !== null)?.midMarketRate ?? null;
+    const rate = rateOn.get(date) ?? rawQuotes.find((quote) => quote.midMarketRate !== null && quote.midMarketRate > 0)?.midMarketRate ?? null;
+    const sanityRate = rate ?? windowMedianRate;
+    const quotes = rawQuotes
+      .filter((quote) => isSaneHistoricalQuote(quote, amount, input.from, sanityRate))
+      .sort((a, b) => b.recipientAmount - a.recipientAmount);
     return { date, midMarketRate: rate, midMarket: rate === null ? null : Math.round(amount * rate * 100) / 100, quotes };
   });
+  const recordedDays = days.filter((day) => day.quotes.length > 0).length;
   return {
     from: input.from,
     to: input.to,
@@ -65,7 +102,7 @@ export async function loadProviderHistory(input: { from: string; to: string; amo
     profile: input.profile,
     amounts: available.map((row) => row.amount).sort((a, b) => a - b).slice(0, 8),
     days,
-    recordedDays: recorded.length,
+    recordedDays,
     reference: { source: reference?.source ?? "Railor price checks", sourceUrl: reference?.sourceUrl ?? "https://frankfurter.dev/" },
   };
 }

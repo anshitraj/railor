@@ -37,10 +37,38 @@ export async function loadRateHistory(request: HistoryRequest, fetcher: typeof f
 
   if (request.mode === "bank") {
     const params = new URLSearchParams({ from: start, to: end, base: request.from, quotes: request.to });
-    const rows = await json(`https://api.frankfurter.dev/v2/rates?${params}`);
+    const frankfurterRes = await fetcher(`https://api.frankfurter.dev/v2/rates?${params}`, {
+      signal: AbortSignal.timeout(10_000), headers: { accept: "application/json" }, cache: "no-store",
+    });
+    const unsupportedByFrankfurter = frankfurterRes.status === 404 || frankfurterRes.status === 422;
+    if (!frankfurterRes.ok && !unsupportedByFrankfurter) {
+      throw new Error("Historical rates are temporarily unavailable.");
+    }
+    const rows = frankfurterRes.ok ? await frankfurterRes.json() : [];
     const values = new Map<string, number>();
     if (Array.isArray(rows)) for (const row of rows) {
       if (row && dates.has(row.date) && row.base === request.from && row.quote === request.to && positive(row.rate)) values.set(row.date, row.rate);
+    }
+    // Only fall back to public daily CDN snapshots when Frankfurter genuinely does not cover the pair (404/422 or empty array).
+    if (values.size === 0 && (unsupportedByFrankfurter || (Array.isArray(rows) && rows.length === 0))) {
+      const fromCode = request.from.toLowerCase();
+      const toCode = request.to.toLowerCase();
+      const stride = days > 90 ? 7 : days > 30 ? 3 : 1;
+      const sampleDates = slots.filter((_, idx) => idx % stride === 0 || idx === slots.length - 1);
+      const fallback = new Map<string, number>();
+      for (let i = 0; i < sampleDates.length; i += 6) {
+        const batch = sampleDates.slice(i, i + 6);
+        await Promise.all(batch.map(async (d) => {
+          try {
+            const body = await json(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${d}/v1/currencies/${fromCode}.json`) as Record<string, unknown>;
+            const rate = (body[fromCode] as Record<string, unknown> | undefined)?.[toCode];
+            if (positive(rate)) fallback.set(d, rate);
+          } catch { /* preserve gaps for dates without a published snapshot */ }
+        }));
+      }
+      if (fallback.size > 0) {
+        return finish(fallback, "Public daily reference rates", "https://github.com/fawazahmed0/exchange-api", "Daily mid-market snapshots for currencies outside Frankfurter coverage, excluding provider fees. Missing dates remain empty.");
+      }
     }
     return finish(values, "Frankfurter daily reference rates", "https://frankfurter.dev/", "Reference rates, excluding provider fees. Dates without a published observation remain empty.");
   }

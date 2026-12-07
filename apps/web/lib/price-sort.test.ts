@@ -87,4 +87,23 @@ describe("sortPriceEntries", () => {
     const out = sortPriceEntries([partialRef, rateOnly, feeIncluded], { sort: "cheapest", amount: 1000, referenceRate: 0.9236 });
     expect(out.map((e) => e.providerSlug)).toEqual(["wise", "taptap-send", "currencies-direct"]);
   });
+
+  it("ranks complete transfer quotes ahead of FX-converter-only Revolut references under cheapest", () => {
+    const revolutFx = make("revolut", "Revolut · Japan Standard", {
+      basis: "live_public",
+      partial: true,
+      recipientAmount: 22.54,
+      feeAmount: 10,
+      feeCurrency: "JPY",
+    });
+    const wiseTransfer = make("wise", "Wise", {
+      basis: "live_public",
+      partial: false,
+      recipientAmount: 22.10,
+      feeAmount: 35,
+      feeCurrency: "JPY",
+    });
+    const out = sortPriceEntries([revolutFx, wiseTransfer], { sort: "cheapest", amount: 1000, referenceRate: 0.02286 });
+    expect(out.map((e) => e.providerSlug)).toEqual(["wise", "revolut"]);
+  });
 });
