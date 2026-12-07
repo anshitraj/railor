@@ -13,7 +13,7 @@ import { GET as mcpRoute } from "../app/api/mcp/route";
 import { ardManifest, mcpServerCard } from "./agent-discovery";
 import { MCP_TOOL_NAMES } from "./mcp-meta";
 import { openApiDocument } from "./openapi";
-import { absoluteUrl } from "./seo";
+import { NAME_DISAMBIGUATION, absoluteUrl } from "./seo";
 import { organizationJsonLd, webApplicationJsonLd, webPageJsonLd } from "./seo-schema";
 import { WatchDigest, WatchTarget } from "./watchlists";
 
@@ -65,6 +65,16 @@ describe("MCP server card", () => {
   });
 });
 
+describe("MCP registry file", () => {
+  it("says the same about the server as the card agents read from the site", () => {
+    const published = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "server.json"), "utf8"));
+    const card = mcpServerCard();
+    for (const key of ["name", "title", "description", "version"] as const) expect(published[key], key).toBe(card[key]);
+    expect(published.remotes[0].url).toBe("https://www.railor.xyz/api/mcp");
+    expect(published.remotes[0].headers).toEqual(card.remotes[0]!.headers);
+  });
+});
+
 describe("OpenAPI document", () => {
   const spec = openApiDocument();
   const paths = spec.paths as Record<string, Record<string, { operationId?: string }>>;
@@ -113,6 +123,12 @@ describe("llms.txt", () => {
       expect(text).toContain(part);
     }
     expect(text).not.toContain("agent-card");
+  });
+
+  it("tells Railor at railor.xyz apart from the other business of the same name", async () => {
+    expect(await llmsRoute().text()).toContain(NAME_DISAMBIGUATION);
+    expect(await llmsFullRoute().text()).toContain(NAME_DISAMBIGUATION);
+    expect(organizationJsonLd().disambiguatingDescription).toBe(NAME_DISAMBIGUATION);
   });
 
   it("publishes /llms-full.txt with all guides, verified dates, FAQs, and country corridors", async () => {

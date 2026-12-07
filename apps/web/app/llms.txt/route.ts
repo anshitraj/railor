@@ -2,7 +2,7 @@ import { agentGuidanceLines, developerResourceLines } from "../../lib/agent-disc
 import { COUNTRY_SEO_PAGES, countrySeoPath } from "../../lib/country-seo";
 import { GUIDES } from "../../lib/guides/catalog";
 import { SEO_PAGES } from "../../lib/seo-pages";
-import { SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "../../lib/seo";
+import { NAME_DISAMBIGUATION, SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "../../lib/seo";
 import { coverageCountLines } from "../../lib/coverage-count-notes";
 import { CURRENCY_COUNT } from "../../lib/coverage-counts";
 
@@ -15,6 +15,8 @@ export function GET() {
     `> ${SITE_DESCRIPTION}`,
     "",
     `Railor compares live exchange rates, transfer fees, payout speeds, KYC requirements and stablecoin cash-out routes across ${COUNTRY_SEO_PAGES.length} countries and ${CURRENCY_COUNT} currencies. Railor is a comparison platform — it never holds or moves user money.`,
+    "",
+    NAME_DISAMBIGUATION,
     "",
     ...coverageCountLines(),
     "",

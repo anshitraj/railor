@@ -1,19 +1,17 @@
 /**
- * Keeps Railor's curated prices and provider data from being harvested in bulk,
- * while letting AI search & live-browse bots discover and cite Railor's public pages.
+ * Lets every AI assistant and AI company crawler read Railor's public pages, while
+ * keeping scripts off the live price endpoints and bulk harvesters off the site.
  *
  * Three cheap layers, each honest about what it stops:
  *
- *  1. Model-training crawlers and bulk scrapers that announce themselves (GPTBot,
- *     ClaudeBot, CCBot, Bytespider, SEO harvesters…) are refused outright. AI search
- *     and live user-triggered retrieval bots (OAI-SearchBot, ChatGPT-User,
- *     Claude-SearchBot, Claude-User, PerplexityBot, Perplexity-User) plus traditional
- *     search engines and link-preview bots (Googlebot, Bingbot, Twitterbot…) are
- *     allowed on public pages.
+ *  1. SEO harvesters, data resellers and scraping tools that announce themselves
+ *     (AhrefsBot, Webz.io, Scrapy…) are refused outright. AI crawlers, including
+ *     model-training ones (GPTBot, ClaudeBot, CCBot…), search engines and
+ *     link-preview bots are allowed on public pages.
  *  2. The data endpoints behind the price page answer a browser on this site,
  *     not a script or crawler. Browsers send `Sec-Fetch-Site` (or an Origin/Referer) with
  *     every request their pages make; curl, bots, and HTTP libraries do not.
- *  3. The real controls for a determined scraper are Vercel's Firewall
+ *  3. The real controls for a determined scraper are a firewall in front of the app
  *     (rate limits, bot protection) and not putting the curated data in a public
  *     repository.
  *
@@ -21,50 +19,36 @@
  * imports.
  */
 
-/** User-agent substrings (lower case) of AI search and live-citation bots allowed on public pages. */
-export const AI_SEARCH_BOT_AGENTS = [
-  "oai-searchbot",
-  "chatgpt-user",
-  "claude-searchbot",
-  "claude-user",
-  "perplexitybot",
-  "perplexity-user",
+/**
+ * Robots.txt tokens of the AI assistants, AI search engines and AI model crawlers that are welcome on public pages.
+ * Anything not listed anywhere here (Grok, a new agent) is welcome too, under the `*` rule.
+ */
+export const AI_BOT_ROBOTS_NAMES = [
+  "OAI-SearchBot", "ChatGPT-User", "GPTBot",
+  "Claude-SearchBot", "Claude-User", "ClaudeBot", "Claude-Web", "anthropic-ai",
+  "PerplexityBot", "Perplexity-User",
+  "Google-Extended", "GoogleOther", "Applebot-Extended",
+  "meta-externalagent", "meta-externalfetcher", "FacebookBot",
+  "Amazonbot", "MistralAI-User", "DuckAssistBot", "cohere-ai", "cohere-training-data-crawler",
+  "CCBot", "Bytespider", "AI2Bot", "YouBot", "Diffbot", "Timpibot", "PetalBot",
 ] as const;
 
-/** Robots.txt tokens for AI search and live-citation bots allowed on public pages. */
-export const AI_SEARCH_BOT_ROBOTS_NAMES = [
-  "OAI-SearchBot",
-  "ChatGPT-User",
-  "Claude-SearchBot",
-  "Claude-User",
-  "PerplexityBot",
-  "Perplexity-User",
+/** User-agent substrings (lower case) of SEO harvesters, data resellers and scraping tools. */
+export const SCRAPER_AGENTS = [
+  "imagesiftbot", "omgili", "velenpublicwebcrawler", "webzio",
+  "semrushbot", "ahrefsbot", "mj12bot", "dotbot", "dataforseobot", "blexbot", "barkrowler", "seekport",
+  "scrapy", "bright data", "brightdata", "apify",
 ] as const;
 
-/** User-agent substrings (lower case) of crawlers that train models, resell data or harvest SEO data. */
-export const AI_CRAWLER_AGENTS = [
-  "gptbot", "claudebot", "claude-web", "anthropic-ai",
-  "ccbot", "bytespider", "amazonbot", "meta-externalagent", "meta-externalfetcher",
-  "cohere-ai", "cohere-training-data-crawler", "diffbot", "imagesiftbot", "omgili", "timpibot", "velenpublicwebcrawler",
-  "webzio", "youbot", "ai2bot", "duckassistbot", "mistralai-user", "petalbot", "semrushbot", "ahrefsbot", "mj12bot",
-  "dotbot", "dataforseobot", "blexbot", "barkrowler", "seekport", "scrapy", "bright data", "brightdata", "apify",
-] as const;
-
-/** Robots tokens that never appear as a user agent (the crawl runs under another name) but robots.txt can still refuse. */
-export const ROBOTS_ONLY_TOKENS = ["Google-Extended", "Applebot-Extended", "FacebookBot", "GoogleOther", "Omgilibot"] as const;
-
-/** The robots.txt names for blocked training/scraping crawlers above, as their operators publish them. */
-export const AI_CRAWLER_ROBOTS_NAMES = [
-  "GPTBot", "ClaudeBot", "Claude-Web", "anthropic-ai",
-  "CCBot", "Bytespider", "Amazonbot", "meta-externalagent", "meta-externalfetcher",
-  "cohere-ai", "cohere-training-data-crawler", "Diffbot", "ImagesiftBot", "Omgili", "Timpibot", "VelenPublicWebCrawler",
-  "Webzio", "YouBot", "AI2Bot", "DuckAssistBot", "MistralAI-User", "PetalBot", "SemrushBot", "AhrefsBot", "MJ12bot",
-  "DotBot", "DataForSeoBot", "BLEXBot", "Barkrowler", "SeekportBot", ...ROBOTS_ONLY_TOKENS,
+/** The robots.txt names for the harvesters above, as their operators publish them. */
+export const SCRAPER_ROBOTS_NAMES = [
+  "ImagesiftBot", "Omgili", "Omgilibot", "VelenPublicWebCrawler", "Webzio",
+  "SemrushBot", "AhrefsBot", "MJ12bot", "DotBot", "DataForSeoBot", "BLEXBot", "Barkrowler", "SeekportBot",
 ] as const;
 
 export function isBlockedCrawler(userAgent: string | null | undefined): boolean {
   const ua = (userAgent ?? "").toLowerCase();
-  return Boolean(ua) && AI_CRAWLER_AGENTS.some((token) => ua.includes(token));
+  return Boolean(ua) && SCRAPER_AGENTS.some((token) => ua.includes(token));
 }
 
 /** Endpoints that return Railor's data to the pages of this site. Only a browser on this site may call them. */

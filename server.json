@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "xyz.railor/railor",
+  "title": "Railor",
+  "description": "Read-only: compare money transfer and stablecoin prices, provider coverage and requirements.",
+  "version": "0.2.0",
+  "websiteUrl": "https://www.railor.xyz/docs/mcp",
+  "repository": {
+    "url": "https://github.com/anshitraj/railor",
+    "source": "github"
+  },
+  "icons": [{ "src": "https://www.railor.xyz/icon.png", "mimeType": "image/png" }],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://www.railor.xyz/api/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "A Railor API key as a bearer token. Not needed when the client signs in with OAuth.",
+          "isRequired": false,
+          "isSecret": true,
+          "value": "Bearer {api_key}",
+          "variables": {
+            "api_key": { "description": "Railor API key (rail_test_… or rail_live_…).", "isSecret": true }
+          }
+        }
+      ]
+    }
+  ]
+}

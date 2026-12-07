@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card } from "@railor/ui";
 import { PageHeader } from "../../../components/marketing/page-header";
-import { pageMetadata } from "../../../lib/seo";
+import { NAME_DISAMBIGUATION, pageMetadata } from "../../../lib/seo";
 import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
 export const metadata = pageMetadata({
@@ -25,6 +25,7 @@ export default function CompanyPage() {
           payment provider and never holds your money; you finish the transfer with the provider
           you choose.
         </p>
+        <p>{NAME_DISAMBIGUATION}</p>
       </PageHeader>
 
       <div className="grid gap-3 sm:grid-cols-3">

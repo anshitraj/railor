@@ -1,5 +1,5 @@
 import { contactEmail } from "./security";
-import { PRODUCT_TERMS, SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
+import { NAME_DISAMBIGUATION, PRODUCT_TERMS, SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
 import { socialProfiles } from "./social";
 import { COUNTRY_PAGE_COUNT } from "./coverage-counts";
 
@@ -25,6 +25,7 @@ export function organizationJsonLd() {
     url: siteOrigin(),
     logo: absoluteUrl("/icon.png"),
     description: `Railor compares international payment routes across ${COUNTRY_PAGE_COUNT} countries: live exchange rates, fees, payout speeds and stablecoin cash-out rails. Railor is a comparison platform, not a bank or a payment provider.`,
+    disambiguatingDescription: NAME_DISAMBIGUATION,
     knowsAbout: PRODUCT_TERMS,
     ...(socialProfiles().length ? { sameAs: socialProfiles() } : {}),
     ...(email ? { contactPoint: { "@type": "ContactPoint", contactType: "customer support", email, url: absoluteUrl("/help") } } : {}),

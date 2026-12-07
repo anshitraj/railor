@@ -4,7 +4,7 @@ import { GUIDES } from "../../lib/guides/catalog";
 import { GUIDE_CONTENT } from "../../lib/guides/content";
 import { stripGuideMarkup } from "../../lib/guides/schema";
 import { SEO_PAGES } from "../../lib/seo-pages";
-import { SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "../../lib/seo";
+import { NAME_DISAMBIGUATION, SITE_DESCRIPTION, SITE_NAME, absoluteUrl, siteOrigin } from "../../lib/seo";
 import { coverageCountLines } from "../../lib/coverage-count-notes";
 
 /** Full Markdown/plain-text knowledge digest of Railor's guides, corridors, FAQs, and citations for AI search engines. */
@@ -14,6 +14,8 @@ export function GET() {
     `# ${SITE_NAME} — Full Knowledge & Corridor Index`,
     "",
     `> ${SITE_DESCRIPTION}`,
+    "",
+    NAME_DISAMBIGUATION,
     "",
     `Canonical origin: ${origin}`,
     `Summary index: ${absoluteUrl("/llms.txt")}`,

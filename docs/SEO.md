@@ -163,3 +163,21 @@ Search Console is already verified; do not create another property. Things only 
 13. Plan month 2: a corridor page only where there is real, distinct data (for example USD→PHP or USD→NGN if those are priced), not more INR keyword variants.
 
 **Success measures (honest).** Branded searches ("Railor"), impressions and average position for "USD to INR" cluster queries, number of referring domains, indexed pages in Search Console. Do not expect rankings for "USD to INR" within 30 days; that query is dominated by large currency sites. The realistic month-one goal is correct indexing, a recognisable brand, and long-tail traffic for fees / freelancer / stablecoin questions.
+
+## 10. AI assistants and agents
+
+**In the code.** Every AI bot may read public pages, training crawlers included; only SEO harvesters, data resellers and scraping tools are refused (`lib/bot-guard.ts`). Live price endpoints still answer only this site's own pages. `/llms.txt`, `/llms-full.txt`, the About page and Organization JSON-LD say that railor.xyz is not affiliated with railor.eu. `server.json` at the repository root describes the MCP server for the official registry. IndexNow runs daily from Cloud Scheduler (`railor-indexnow`), so Bing gets new URLs without extra work.
+
+**Needs an account holder (once).**
+
+1. **Bing Webmaster Tools** (https://www.bing.com/webmasters): sign in, choose "Import from Google Search Console", then check `sitemap.xml` is listed.
+2. **Official MCP registry.** Install `mcp-publisher`, then in Git Bash from the repository root, keeping `key.pem` outside the repository:
+   - `openssl genpkey -algorithm Ed25519 -out ~/railor-mcp-key.pem`
+   - `echo "v=MCPv1; k=ed25519; p=$(openssl pkey -in ~/railor-mcp-key.pem -pubout -outform DER | tail -c 32 | base64)"` and add that text as a TXT record on `railor.xyz` itself.
+   - `MCP_PRIVATE_KEY="$(openssl pkey -in ~/railor-mcp-key.pem -noout -text | sed -n '/priv:/,/pub:/p' | sed '1d;$d' | tr -d ' :\n')" mcp-publisher login dns --domain railor.xyz`
+   - `mcp-publisher publish`
+3. **Other directories:** submit `https://www.railor.xyz/api/mcp` to Glama, Smithery and cursor.directory.
+4. **SDKs.** `.github/workflows/sdk-release.yml` publishes them. npm: create the `railor` organization and add an automation token as the `NPM_TOKEN` repository secret, then push the tag `sdk-npm-v0.2.0`. PyPI: add that workflow as a pending trusted publisher for project `railor` (environment `pypi`), then push `sdk-python-v0.2.0`.
+5. **Mentions by others** (what moves AI answers most): Product Hunt, Show HN, relevant Reddit threads and "money transfer comparison" lists. Write the name as "Railor.xyz".
+
+**Check again** two to four weeks after deploy: ask each assistant "What is Railor.xyz?" and a few buyer questions, and compare with 8 December 2026, when four clean Claude answers named railor.xyz in none.

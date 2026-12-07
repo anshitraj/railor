@@ -1,13 +1,13 @@
 import type { MetadataRoute } from "next";
-import { AI_CRAWLER_ROBOTS_NAMES, AI_SEARCH_BOT_ROBOTS_NAMES } from "../lib/bot-guard";
+import { AI_BOT_ROBOTS_NAMES, SCRAPER_ROBOTS_NAMES } from "../lib/bot-guard";
 import { absoluteUrl, siteOrigin } from "../lib/seo";
 
 const PRIVATE_DISALLOW = ["/app/", "/admin/", "/api/", "/v1/", "/auth/", "/go/", "/monitoring", "/ingest/"];
 
 /**
- * Public pages are crawlable by search engines and AI search/retrieval bots.
- * The signed-in product, admin, APIs and one-time links are disallowed, and
- * model-training / scraper crawlers are refused entirely.
+ * Public pages are crawlable by search engines and every AI bot, training crawlers included.
+ * The signed-in product, admin, APIs and one-time links are disallowed, and SEO
+ * harvesters and data resellers are refused entirely.
  *
  * Sign-in, setup, invites and shared comparisons are deliberately NOT disallowed:
  * they carry a noindex header (see middleware), and a crawler can only obey noindex
@@ -18,10 +18,10 @@ const PRIVATE_DISALLOW = ["/app/", "/admin/", "/api/", "/v1/", "/auth/", "/go/",
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      // AI search and live-browse citation bots can index public guides, corridors, and llms.txt.
-      { userAgent: [...AI_SEARCH_BOT_ROBOTS_NAMES], allow: "/", disallow: PRIVATE_DISALLOW },
-      // Model-training and data-harvesting crawlers are asked to stay out entirely (middleware refuses the ones that ignore this).
-      { userAgent: [...AI_CRAWLER_ROBOTS_NAMES], disallow: "/" },
+      // AI bots are named so the welcome is explicit: public guides, corridors, docs and llms.txt.
+      { userAgent: [...AI_BOT_ROBOTS_NAMES], allow: "/", disallow: PRIVATE_DISALLOW },
+      // Harvesters are asked to stay out entirely (middleware refuses the ones that ignore this).
+      { userAgent: [...SCRAPER_ROBOTS_NAMES], disallow: "/" },
       { userAgent: "*", allow: "/", disallow: PRIVATE_DISALLOW },
     ],
     sitemap: absoluteUrl("/sitemap.xml"),
