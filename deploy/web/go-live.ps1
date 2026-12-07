@@ -126,7 +126,8 @@ $secret = (& gcloud secrets versions access latest --secret=railor-web-CRON_SECR
 if (-not $secret) { throw "Could not read the CRON_SECRET secret." }
 $crons = (Get-Content -LiteralPath "deploy\web\crons.json" -Raw | ConvertFrom-Json).crons
 foreach ($cron in $crons) {
-  $job = "railor-" + ($cron.path -split "/")[-1]
+  # A job may name itself ("name"), so one route can run as two jobs with different query strings.
+  $job = if ($cron.name) { "railor-" + $cron.name } else { "railor-" + ($cron.path -split "/")[-1] }
   $verb = if (Test-Gcloud scheduler jobs describe $job "--location=$SchedulerRegion" "--project=$Project") { "update" } else { "create" }
   $headerFlag = if ($verb -eq "create") { "--headers" } else { "--update-headers" }
   Invoke-Gcloud scheduler jobs $verb http $job "--location=$SchedulerRegion" "--project=$Project" "--schedule=$($cron.schedule)" --time-zone=Etc/UTC "--uri=https://$www$($cron.path)" --http-method=GET "$headerFlag=Authorization=Bearer $secret" --attempt-deadline=320s "--format=none"

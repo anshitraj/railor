@@ -11,6 +11,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Flag,
   Flame,
   Globe,
   Layers,
@@ -26,6 +27,8 @@ import {
   Search,
   Share2,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -75,6 +78,7 @@ import {
   splitOptionFees,
 } from "./source-visuals";
 import { SiriOrb } from "./siri-orb";
+import { SundayWatchPanel, WatchFromBrief } from "./sunday-watch-panel";
 import styles from "./ask-agent.module.css";
 import briefStyles from "./competitive-brief.module.css";
 
@@ -106,6 +110,14 @@ export interface Turn {
   model?: string;
   usage?: { costUsd: number; seconds: number; models: string[] };
   error?: string;
+  /** The server's id for this answer, used to send feedback on it. */
+  answerId?: string;
+  /** Facts from earlier checked answers the agents were given. */
+  recalled?: number;
+  /** Facts this answer taught the agents. */
+  learned?: number;
+  vote?: "up" | "down" | null;
+  flagged?: boolean;
 }
 
 export interface ModelOptionSpec {
@@ -729,6 +741,10 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
       return { ...turn, emailed: { to: event.to, sent: event.sent } };
     case "usage":
       return { ...turn, usage: { costUsd: event.costUsd, seconds: event.seconds, models: event.models } };
+    case "memory":
+      return { ...turn, recalled: event.count };
+    case "learned":
+      return { ...turn, learned: event.count };
     case "error":
       return { ...turn, status: "error", error: event.message };
   }
@@ -1033,8 +1049,9 @@ export function AskAgent({
             const rawEvent = line.slice(5).trim();
             if (!rawEvent) continue;
             try {
-              const event = JSON.parse(rawEvent) as AgentEvent | { type: "ready" };
-              if (event.type !== "ready") updateTurn((t) => applyEvent(t, event));
+              const event = JSON.parse(rawEvent) as AgentEvent | { type: "ready"; requestId: string };
+              if (event.type === "ready") updateTurn((t) => ({ ...t, answerId: event.requestId }));
+              else updateTurn((t) => applyEvent(t, event));
             } catch {
               /* ignore malformed event */
             }
@@ -1085,6 +1102,17 @@ export function AskAgent({
     }
     return groups;
   }, [filteredThreads]);
+
+  /** Saves feedback on an answer into the thread it belongs to. */
+  const patchTurn = (turnId: string, patch: Partial<Turn>) => {
+    setThreads((prev) =>
+      prev.map((thread) =>
+        thread.turns.some((t) => t.id === turnId)
+          ? { ...thread, turns: thread.turns.map((t) => (t.id === turnId ? { ...t, ...patch } : t)) }
+          : thread,
+      ),
+    );
+  };
 
   const composerEl = (
     <form
@@ -1337,6 +1365,8 @@ export function AskAgent({
               </div>
             </div>
 
+            {product === "sunday" && <SundayWatchPanel company={company} />}
+
             {threads.length > 0 && (
               <div className={styles.recentSection}>
                 <h2 className={styles.recentHeading}>Recent Chat</h2>
@@ -1383,6 +1413,7 @@ export function AskAgent({
                     onFollowUp={(q) => ask(q)}
                     onRetry={(target, nextMode) => ask(target.question, nextMode ?? target.mode, target.id)}
                     onRerunUltron={(q) => ask(q, "ultron_pro")}
+                    onFeedback={patchTurn}
                   />
                 ))}
                 <div ref={endRef} />
@@ -1554,6 +1585,7 @@ export function TurnView({
   onFollowUp,
   onRetry,
   onRerunUltron,
+  onFeedback,
 }: {
   turn: Turn;
   busy?: boolean;
@@ -1563,6 +1595,7 @@ export function TurnView({
   onFollowUp: (q: string) => void;
   onRetry?: (turn: Turn, modeOverride?: AgentMode) => void;
   onRerunUltron: (q: string) => void;
+  onFeedback?: (turnId: string, patch: Partial<Turn>) => void;
 }) {
   const spec = useProduct();
   const normMode = normalizeAgentMode(turn.mode);
@@ -1611,6 +1644,7 @@ export function TurnView({
           onFollowUp={onFollowUp}
           onRetry={onRetry}
           onRerunUltron={onRerunUltron}
+          onFeedback={onFeedback}
         />
       )}
 
@@ -2388,6 +2422,75 @@ export function CompetitiveBriefView({
   );
 }
 
+/**
+ * Thumbs up, thumbs down, and "a figure is wrong". Every vote moves the facts the
+ * answer used or taught, so the next answer on the topic is better.
+ */
+function AnswerFeedback({ turn, onFeedback }: { turn: Turn; onFeedback?: (turnId: string, patch: Partial<Turn>) => void }) {
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const send = async (vote: "up" | "down" | null, wrong: boolean) => {
+    if (!turn.answerId || sending) return;
+    setSending(true);
+    setFailed(false);
+    try {
+      const response = await fetch("/api/agent/feedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answerId: turn.answerId, vote, wrong }),
+      });
+      if (!response.ok) throw new Error("feedback failed");
+      onFeedback?.(turn.id, { vote, flagged: Boolean(turn.flagged || wrong) });
+    } catch {
+      setFailed(true);
+    } finally {
+      setSending(false);
+    }
+  };
+  const vote = turn.vote ?? null;
+  return (
+    <span className={styles.feedbackGroup} role="group" aria-label="Rate this answer">
+      <button
+        type="button"
+        className={styles.feedbackBtn}
+        data-on={vote === "up" ? "true" : "false"}
+        aria-pressed={vote === "up"}
+        aria-label="Good answer"
+        title="Good answer: the agents trust these facts more"
+        disabled={sending}
+        onClick={() => send(vote === "up" ? null : "up", false)}
+      >
+        <ThumbsUp size={14} />
+      </button>
+      <button
+        type="button"
+        className={styles.feedbackBtn}
+        data-on={vote === "down" ? "true" : "false"}
+        aria-pressed={vote === "down"}
+        aria-label="Bad answer"
+        title="Bad answer: the agents trust these facts less"
+        disabled={sending}
+        onClick={() => send(vote === "down" ? null : "down", false)}
+      >
+        <ThumbsDown size={14} />
+      </button>
+      <button
+        type="button"
+        className={`${styles.feedbackBtn} ${styles.feedbackFlag}`}
+        data-on={turn.flagged ? "true" : "false"}
+        aria-pressed={Boolean(turn.flagged)}
+        disabled={sending || turn.flagged}
+        onClick={() => send("down", true)}
+        title="A figure or fact is wrong: it is taken out of the agents' memory"
+      >
+        <Flag size={13} />
+        <span>{turn.flagged ? "Reported" : "Wrong number?"}</span>
+      </button>
+      {failed && <span className={styles.feedbackError}>Not sent, try again</span>}
+    </span>
+  );
+}
+
 export function AnswerView({
   turn,
   answer,
@@ -2396,6 +2499,7 @@ export function AnswerView({
   onFollowUp,
   onRetry,
   onRerunUltron,
+  onFeedback,
 }: {
   turn: Turn;
   answer: AgentAnswer;
@@ -2405,6 +2509,7 @@ export function AnswerView({
   onFollowUp: (q: string) => void;
   onRetry?: (turn: Turn, modeOverride?: AgentMode) => void;
   onRerunUltron?: (q: string) => void;
+  onFeedback?: (turnId: string, patch: Partial<Turn>) => void;
 }) {
   const spec = useProduct();
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -2517,6 +2622,7 @@ export function AnswerView({
 
       {/* Sunday: the competitive brief from the asking company's seat */}
       {answer.brief && <CompetitiveBriefView brief={answer.brief} evidence={answer.evidence} rise={rise} />}
+      {answer.brief && <WatchFromBrief brief={answer.brief} />}
 
       {/* #1 Best Pick Spotlight (a consumer verdict, so never shown above a competitive brief) */}
       {answer.recommendation && !answer.brief && (
@@ -2788,9 +2894,11 @@ export function AnswerView({
               <span>Re-run in Ultron Pro</span>
             </button>
           )}
+
+          {turn.answerId && <AnswerFeedback turn={turn} onFeedback={onFeedback} />}
         </div>
 
-        {(turn.usage || answer.dropped > 0) && (
+        {(turn.usage || answer.dropped > 0 || turn.recalled || turn.learned) && (
           <div className={styles.metaFoot}>
             {turn.usage && (
               <span>
@@ -2806,6 +2914,16 @@ export function AnswerView({
             {answer.dropped > 0 && (
               <span>
                 · {answer.dropped} unbacked claim{answer.dropped === 1 ? "" : "s"} filtered
+              </span>
+            )}
+            {Boolean(turn.recalled) && (
+              <span className={styles.memoryNote}>
+                · Used {turn.recalled} fact{turn.recalled === 1 ? "" : "s"} from earlier checked answers
+              </span>
+            )}
+            {Boolean(turn.learned) && (
+              <span className={styles.memoryNote}>
+                · Learned {turn.learned} new sourced fact{turn.learned === 1 ? "" : "s"}
               </span>
             )}
           </div>

@@ -4,6 +4,8 @@ import { getSession } from "../../../lib/auth";
 import { isFeatureClosed } from "../../../lib/coming-soon";
 import { getSundayAccess } from "../../../lib/sunday-access";
 import { runAgent, type AgentEvent } from "../../../lib/agent/engine";
+import type { Evidence } from "../../../lib/agent/evidence";
+import { recallLearnings, recordAnswer } from "../../../lib/agent/memory-store";
 import { geminiConfigured } from "../../../lib/agent/gemini";
 import { createMetabolicReportEmail } from "../../../lib/emails/metabolic-report";
 import { sendMail } from "../../../lib/mail";
@@ -83,6 +85,15 @@ export async function POST(request: Request) {
       const heartbeat = setInterval(() => { if (open) try { controller.enqueue(encoder.encode(": keep-alive\n\n")); } catch { open = false; } }, 15_000);
       const startedAt = Date.now();
       send({ type: "ready", requestId });
+      // Facts earlier checked answers established on this topic: the agents get smarter with every answer.
+      const memory = await recallLearnings(input.question);
+      let gathered: Evidence[] = [];
+      let costUsd: number | null = null;
+      let seconds: number | null = null;
+      const track = (event: AgentEvent) => {
+        if (event.type === "usage") { costUsd = event.costUsd; seconds = event.seconds; }
+        send(event);
+      };
       try {
         // Ultron Plus & Ultron Pro stay alive on the server even if the browser tab closes so the finished report still emails cleanly.
         const answer = await runAgent({
@@ -103,7 +114,26 @@ export async function POST(request: Request) {
             building: org.building,
           },
           signal: ultron ? AbortSignal.timeout(292_000) : request.signal,
-        }, send);
+          memory,
+          onEvidence: (items) => { gathered = items; },
+        }, track);
+
+        if (answer) {
+          const learned = await recordAnswer({
+            id: requestId,
+            organizationId: org.id,
+            userId: session.user.id,
+            product,
+            mode: ultronEffort ? `ultron_${ultronEffort}` : deep ? "deep" : "standard",
+            question: input.question,
+            answer,
+            ledger: gathered,
+            usedLearningIds: memory.map((m) => m.id),
+            costUsd,
+            seconds,
+          });
+          send({ type: "learned", count: learned });
+        }
 
         if (ultron && ultronEffort && answer && session.user.email) {
           const seconds = Math.round((Date.now() - startedAt) / 100) / 10;

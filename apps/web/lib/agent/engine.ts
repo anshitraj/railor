@@ -1,5 +1,6 @@
 import "server-only";
-import { checkStatement, evidenceNumbers, EvidenceLedger, type CheckStatus, type PublicEvidence } from "./evidence";
+import { checkStatement, evidenceNumbers, EvidenceLedger, type CheckStatus, type Evidence, type PublicEvidence } from "./evidence";
+import type { MemoryItem } from "./memory";
 import { buildFastRailorFindings, buildFastStablecoinFindings, buildPricePreview, parseFastIntent, type FastIntent } from "./fast-path";
 import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiContent, type ThinkingLevel, type Usage } from "./gemini";
 import { declarationsFor, runTool, type ToolOutcome, type WorkerKind } from "./tools";
@@ -56,6 +57,10 @@ export interface AgentRequest {
   workspace: WorkspaceProfile | null;
   now?: Date;
   signal?: AbortSignal;
+  /** Sourced facts earlier answers established on this topic (see memory.ts). Re-checked like fresh evidence. */
+  memory?: MemoryItem[];
+  /** Receives every piece of evidence the run gathered once the answer is written, so it can be learned from. */
+  onEvidence?: (items: Evidence[]) => void;
 }
 
 export interface AgentTask { id: string; agent: WorkerKind; goal: string }
@@ -142,6 +147,8 @@ export type AgentEvent =
   | { type: "preview"; headline: string; options: AnswerOption[]; evidence: PublicEvidence[] }
   | { type: "answer"; answer: AgentAnswer; model: string }
   | { type: "emailed"; to: string; sent: boolean }
+  | { type: "memory"; count: number }
+  | { type: "learned"; count: number }
   | { type: "usage"; costUsd: number; inputTokens: number; outputTokens: number; models: string[]; seconds: number }
   | { type: "error"; message: string };
 
@@ -853,7 +860,8 @@ function validateDraft(draft: Record<string, unknown>, ledgerSize: number, produ
 }
 
 /** A writer that misses its time, or returns something unreadable, gives way to the fast coordinator so the run still ends with an answer. */
-async function write(request: AgentRequest, planned: Plan, reports: WorkerReport[], ledger: EvidenceLedger, meter: Meter, emit: Emit, deadline: number) {
+async function write(request: AgentRequest, planned: Plan, workerReports: WorkerReport[], ledger: EvidenceLedger, meter: Meter, emit: Emit, deadline: number, memoryReport?: WorkerReport | null) {
+  const reports = memoryReport ? [...workerReports, memoryReport] : workerReports;
   const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger, { ultron: request.ultron })}`;
   const writerSystem = request.product === "sunday"
     ? SUNDAY_WRITER_SYSTEM
@@ -913,6 +921,7 @@ async function runFastPath(
   meter: Meter,
   emit: Emit,
   started: number,
+  memoryReport: WorkerReport | null,
 ): Promise<AgentAnswer | null> {
   const tasks: AgentTask[] = [
     { id: "T1", agent: "railor", goal: intent.understanding },
@@ -1120,7 +1129,7 @@ async function runFastPath(
   if (request.signal?.aborted) return null;
 
   emit({ type: "status", text: `Writing verified answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"}` });
-  const { answer, model } = await write(request, planned, reports, ledger, meter, emit, started + BUDGETS.fast.totalMs);
+  const { answer, model } = await write(request, planned, reports, ledger, meter, emit, started + BUDGETS.fast.totalMs, memoryReport);
   emit({ type: "answer", answer, model });
   return answer;
 }
@@ -1265,11 +1274,42 @@ async function closeResearchGaps(
   }
 }
 
+/**
+ * Puts what earlier answers established back in front of the writer. Each fact
+ * enters the ledger with the source text it was first checked against (never
+ * the statement itself), so its figures must match that source again.
+ */
+export function recallIntoLedger(memory: MemoryItem[], ledger: EvidenceLedger): WorkerReport | null {
+  const findings: Finding[] = [];
+  for (const item of memory) {
+    if (!item.excerpt.trim()) continue;
+    const evidence = ledger.add({
+      kind: item.sourceKind,
+      title: item.sourceTitle,
+      url: item.sourceUrl,
+      observedAt: item.sourceObservedAt,
+      content: item.excerpt,
+    });
+    const dated = item.sourceObservedAt ? ` (source seen ${item.sourceObservedAt.slice(0, 10)})` : "";
+    findings.push({ statement: `Established in an earlier checked answer${dated}: ${item.statement}`, evidence: [evidence.id], confidence: "medium" });
+  }
+  if (!findings.length) return null;
+  return {
+    task: { id: "MEM", agent: "web", goal: "Facts Railor verified in earlier answers. Use them when relevant; fresh research wins where they disagree." },
+    summary: `${findings.length} fact${findings.length === 1 ? "" : "s"} recalled from earlier checked answers.`,
+    findings,
+    gaps: [],
+    failed: false,
+  };
+}
+
 export async function runAgent(request: AgentRequest, emit: Emit): Promise<AgentAnswer | null> {
   const started = Date.now();
   const meter = new Meter();
   const ledger = new EvidenceLedger();
   const toolCache = new Map<string, ToolOutcome>();
+  const memoryReport = recallIntoLedger(request.memory ?? [], ledger);
+  if (memoryReport) emit({ type: "memory", count: memoryReport.findings.length });
   const usage = () => emit({ type: "usage", costUsd: Math.round(meter.cost * 10_000) / 10_000, inputTokens: meter.input, outputTokens: meter.output, models: [...meter.models], seconds: Math.round((Date.now() - started) / 100) / 10 });
   try {
     // Standard fast-path: skip planning LLM & multi-turn worker loops for direct corridor/stablecoin queries.
@@ -1277,7 +1317,8 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
       const fastIntent = parseFastIntent(request.question, request.workspace);
       if (fastIntent) {
         emit({ type: "status", text: "Fast-routing corridor across 3 parallel agents" });
-        const answer = await runFastPath(fastIntent, request, ledger, toolCache, meter, emit, started);
+        const answer = await runFastPath(fastIntent, request, ledger, toolCache, meter, emit, started, memoryReport);
+        if (answer) request.onEvidence?.(ledger.all());
         usage();
         return answer;
       }
@@ -1323,8 +1364,9 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
         ? `Compiling Ultron executive dossier from ${ledger.size} verified source${ledger.size === 1 ? "" : "s"}`
         : `Writing the answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure`,
     });
-    const { answer, model } = await write(request, planned, allReports, ledger, meter, emit, totalDeadline);
+    const { answer, model } = await write(request, planned, allReports, ledger, meter, emit, totalDeadline, memoryReport);
     emit({ type: "answer", answer, model });
+    request.onEvidence?.(ledger.all());
     usage();
     return answer;
   } catch (error) {

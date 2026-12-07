@@ -309,6 +309,13 @@
       "when": 1796601600000,
       "tag": "0043_creem_and_feature_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796688000000,
+      "tag": "0044_agent_memory_and_sunday_watch",
+      "breakpoints": true
     }
   ]
 }

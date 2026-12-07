@@ -3254,3 +3254,39 @@
   .recommendationText { font-size: 13.5px; }
   .sectionLabel { font-size: 11px; }
 }
+
+/* ==========================================================================
+   Answer feedback: every vote teaches the agents.
+   ========================================================================== */
+
+.feedbackGroup { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+
+.feedbackBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--m-border);
+  background: #ffffff;
+  color: #57534e;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.feedbackBtn:hover:not(:disabled) { background: var(--m-surface-hover); color: #151310; }
+.feedbackBtn:disabled { cursor: default; opacity: 0.85; }
+.feedbackBtn[data-on="true"] { background: #151310; border-color: #151310; color: #ffffff; }
+.feedbackFlag[data-on="true"] { background: #fef2f2; border-color: rgba(220, 38, 38, 0.35); color: #b91c1c; }
+.feedbackError { font-size: 12px; color: #b91c1c; }
+.memoryNote { color: #2563eb; }
+
+@media (max-width: 767px) {
+  .feedbackBtn { min-width: 40px; height: 40px; }
+}

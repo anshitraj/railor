@@ -2905,3 +2905,159 @@ export const providerNewsItems = pgTable("provider_news_items", {
   relevant: boolean("relevant").default(false).notNull(),
   seenAt: timestamp("seen_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => ({ seenIdx: index("provider_news_items_seen_idx").on(t.seenAt) }));
+
+/* -------------------------------------------------------------------------- */
+/* Agent memory: every checked answer, what people said about it, and the     */
+/* sourced facts it taught the agents.                                         */
+/* -------------------------------------------------------------------------- */
+
+export type AgentProductName = "metabolic" | "sunday";
+export type AgentVote = "up" | "down";
+
+/** One finished answer from Metabolic or Sunday. Its id is the request id the browser already holds. */
+export const agentAnswers = pgTable(
+  "agent_answers",
+  {
+    id: uuid("id").primaryKey(),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    product: text("product").$type<AgentProductName>().notNull(),
+    mode: text("mode").notNull(),
+    question: text("question").notNull(),
+    headline: text("headline").notNull(),
+    answer: jsonb("answer").notNull(),
+    /** Learnings the agent was given before it answered. */
+    usedLearningIds: uuid("used_learning_ids").array().default(sql`'{}'::uuid[]`).notNull(),
+    vote: text("vote").$type<AgentVote>(),
+    /** The person marked a figure or fact as wrong. */
+    flaggedWrong: boolean("flagged_wrong").default(false).notNull(),
+    feedbackNote: text("feedback_note"),
+    feedbackAt: timestamp("feedback_at", { withTimezone: true }),
+    costUsd: numeric("cost_usd", { precision: 10, scale: 4 }),
+    seconds: numeric("seconds", { precision: 8, scale: 1 }),
+    createdAt: now(),
+  },
+  (t) => ({
+    orgIdx: index("agent_answers_org_idx").on(t.organizationId, t.createdAt),
+    feedbackIdx: index("agent_answers_feedback_idx").on(t.flaggedWrong, t.vote, t.createdAt),
+    productCheck: check("agent_answers_product_check", sql`${t.product} in ('metabolic','sunday')`),
+    voteCheck: check("agent_answers_vote_check", sql`${t.vote} is null or ${t.vote} in ('up','down')`),
+  }),
+);
+
+export type AgentLearningStatus = "active" | "rejected";
+
+/**
+ * A sourced fact a checked answer established (a KYC time, a limit, a fee change, an enforcement
+ * action), kept with the source text that proves it. Later questions on the same topic get it as
+ * evidence, and its figures are still checked against that source text. Only public sources
+ * (official pages and news) are kept, never the question or anything private to a workspace.
+ */
+export const agentLearnings = pgTable(
+  "agent_learnings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** sha256 of the normalised statement, so the same fact found again is confirmed, not duplicated. */
+    statementHash: text("statement_hash").notNull(),
+    statement: text("statement").notNull(),
+    /** Lower-case topic words: providers, currencies, rules. Retrieval matches on these. */
+    keys: text("keys").array().default(sql`'{}'::text[]`).notNull(),
+    sourceKind: text("source_kind").notNull(),
+    sourceTitle: text("source_title").notNull(),
+    sourceUrl: text("source_url"),
+    sourceObservedAt: text("source_observed_at"),
+    /** The source text the statement was checked against. Figures are re-checked against this. */
+    excerpt: text("excerpt").notNull(),
+    originAnswerId: uuid("origin_answer_id").references(() => agentAnswers.id, { onDelete: "set null" }),
+    status: text("status").$type<AgentLearningStatus>().default("active").notNull(),
+    /** Answers that established or confirmed it, minus answers marked wrong while using it. */
+    confirmations: integer("confirmations").default(1).notNull(),
+    timesUsed: integer("times_used").default(0).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastConfirmedAt: timestamp("last_confirmed_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: now(),
+  },
+  (t) => ({
+    hashIdx: uniqueIndex("agent_learnings_hash_idx").on(t.statementHash),
+    statusIdx: index("agent_learnings_status_idx").on(t.status, t.expiresAt),
+    statusCheck: check("agent_learnings_status_check", sql`${t.status} in ('active','rejected')`),
+  }),
+);
+
+/** What a company asked Sunday to keep an eye on: itself, its rivals, and the corridors it sells. */
+/** One payout partner a company uses on a corridor, and what it charges. */
+export interface SundayPartner {
+  from: string;
+  to: string;
+  name: string;
+  /** Percentage fee, in basis points of the amount sent. */
+  feeBps: number;
+  /** Markup on the mid-market rate, in basis points. */
+  fxMarkupBps: number;
+  /** Flat fee per transfer, in the sending currency. */
+  fixedFee: number;
+  /** Amount sent through this partner each month, in the sending currency. */
+  monthlyVolume: number;
+  /** Typical transfer size, in the sending currency. */
+  typicalAmount: number;
+}
+
+export const sundayWatches = pgTable(
+  "sunday_watches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    companySlug: text("company_slug").notNull(),
+    companyName: text("company_name").notNull(),
+    rivals: text("rivals").array().default(sql`'{}'::text[]`).notNull(),
+    corridors: jsonb("corridors").$type<Array<{ from: string; to: string }>>().default([]).notNull(),
+    profile: text("profile").default("business").notNull(),
+    /** Smallest move, in basis points of the recipient amount, worth telling them about. */
+    thresholdBps: integer("threshold_bps").default(10).notNull(),
+    emailEnabled: boolean("email_enabled").default(true).notNull(),
+    /** What the company pays its own payout partners, so Sunday can show what switching would save. */
+    partners: jsonb("partners").$type<SundayPartner[]>().default([]).notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    lastRunOn: date("last_run_on"),
+    createdAt: now(),
+    updatedAt: updated(),
+  },
+  (t) => ({ orgIdx: uniqueIndex("sunday_watches_org_idx").on(t.organizationId) }),
+);
+
+export type SundayAlertKind = "price_move" | "new_leader" | "rank_change";
+
+/** Something Sunday noticed in the daily prices and told the company about. */
+export const sundayAlerts = pgTable(
+  "sunday_alerts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    watchId: uuid("watch_id").notNull().references(() => sundayWatches.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    observedOn: date("observed_on").notNull(),
+    previousOn: date("previous_on").notNull(),
+    kind: text("kind").$type<SundayAlertKind>().notNull(),
+    providerSlug: text("provider_slug").notNull(),
+    providerName: text("provider_name").notNull(),
+    corridor: text("corridor").notNull(),
+    amount: numeric("amount", { precision: 18, scale: 2 }).notNull(),
+    beforeAmount: numeric("before_amount", { precision: 20, scale: 2 }),
+    afterAmount: numeric("after_amount", { precision: 20, scale: 2 }),
+    deltaBps: integer("delta_bps"),
+    headline: text("headline").notNull(),
+    detail: text("detail").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    emailedAt: timestamp("emailed_at", { withTimezone: true }),
+    createdAt: now(),
+  },
+  (t) => ({
+    uniqueIdx: uniqueIndex("sunday_alerts_unique_idx").on(t.watchId, t.observedOn, t.kind, t.providerSlug, t.corridor, t.amount),
+    orgIdx: index("sunday_alerts_org_idx").on(t.organizationId, t.createdAt),
+    kindCheck: check("sunday_alerts_kind_check", sql`${t.kind} in ('price_move','new_leader','rank_change')`),
+  }),
+);
+
+export type AgentAnswerRow = typeof agentAnswers.$inferSelect;
+export type AgentLearning = typeof agentLearnings.$inferSelect;
+export type SundayWatch = typeof sundayWatches.$inferSelect;
+export type SundayAlert = typeof sundayAlerts.$inferSelect;

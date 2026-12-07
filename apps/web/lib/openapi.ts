@@ -251,6 +251,26 @@ export function openApiDocument() {
           responses: { "200": json("Change events.", object({ object: choice(["list"]), has_more: { type: "boolean" }, data: list({ type: "object" }) })), ...ERRORS },
         },
       },
+      "/v1/sunday": {
+        get: {
+          tags: ["Monitoring"],
+          operationId: "getSundayWatch",
+          summary: "Your Sunday watch: standing on each corridor and send amount, payout-partner savings, latest alerts",
+          responses: { "200": json("The watch.", object({ object: choice(["sunday_watch"]), standing: list({ type: "object" }), savings: list({ type: "object" }), alerts: list({ type: "object" }) })), ...ERRORS },
+        },
+      },
+      "/v1/sunday/alerts": {
+        get: {
+          tags: ["Monitoring"],
+          operationId: "listSundayAlerts",
+          summary: "Price moves, lead changes and rank changes Sunday found, newest first",
+          parameters: [
+            query("since", "Only alerts observed on or after this date, YYYY-MM-DD."),
+            query("limit", "Default 100.", { type: "integer", maximum: 200 }),
+          ],
+          responses: { "200": json("Sunday alerts.", object({ object: choice(["list"]), has_more: { type: "boolean" }, data: list({ type: "object" }) })), ...ERRORS },
+        },
+      },
       "/v1/watchlists": {
         get: {
           tags: ["Monitoring"],

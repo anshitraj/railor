@@ -20,6 +20,24 @@ const CORRIDORS: Array<[string, string]> = [
 ];
 const AMOUNT = 1_000;
 
+/**
+ * The "size" run (`?tier=size`, its own daily job) prices business sends at
+ * about $10,000 and $100,000, since business prices change with size. Amounts
+ * are round figures in the sending currency, close to those dollar values.
+ */
+const SIZE_AMOUNTS: Record<string, [number, number]> = {
+  USD: [10_000, 100_000], EUR: [10_000, 100_000], GBP: [10_000, 100_000], CHF: [10_000, 100_000],
+  CAD: [15_000, 150_000], AUD: [15_000, 150_000], SGD: [15_000, 150_000],
+  AED: [40_000, 400_000], MYR: [45_000, 450_000], INR: [800_000, 8_000_000], JPY: [1_500_000, 15_000_000],
+};
+
+function tasksFor(tier: string | null): Array<{ from: string; to: string; profile: "personal" | "business"; amount: number }> {
+  if (tier === "size") {
+    return CORRIDORS.flatMap(([from, to]) => (SIZE_AMOUNTS[from] ?? []).map((amount) => ({ from, to, profile: "business" as const, amount })));
+  }
+  return CORRIDORS.map(([from, to]) => ({ from, to, profile: "personal" as const, amount: AMOUNT }));
+}
+
 export async function POST(request: Request) {
   const denied = cronGuard(request);
   if (denied) return denied;
@@ -28,22 +46,23 @@ export async function POST(request: Request) {
   let checked = 0;
   let recorded = 0;
   const failed: string[] = [];
-  for (const [from, to] of CORRIDORS) {
+  const tier = new URL(request.url).searchParams.get("tier");
+  for (const { from, to, profile, amount } of tasksFor(tier)) {
     if (Date.now() - started > 240_000) break;
     try {
       // The same input a signed-out visitor's check for this pair resolves to.
-      const input = await resolvePriceInput({ from, to, amount: String(AMOUNT) }, null, "personal");
+      const input = await resolvePriceInput({ from, to, amount: String(amount) }, null, profile);
       const result = await runPriceCheck(null, {
         sourceCurrency: input.from, destinationCurrency: input.to, destinationCountry: input.destinationCountry, amount: input.amount, includeMarket: input.market, context: input.context,
       });
       // Recorded here directly too, since `after()` work may not finish inside a cron invocation.
-      recorded += await recordPriceCheck({ ...result.input, profile: "personal" }, result.rows, result.reference?.rate ?? null);
+      recorded += await recordPriceCheck({ ...result.input, profile }, result.rows, result.reference?.rate ?? null);
       checked += 1;
     } catch {
-      failed.push(`${from}-${to}`);
+      failed.push(`${from}-${to}:${profile}:${amount}`);
     }
   }
-  console.log(JSON.stringify({ event: "quote_snapshots_recorded", checked, recorded, failed }));
+  console.log(JSON.stringify({ event: "quote_snapshots_recorded", tier: tier ?? "standard", checked, recorded, failed }));
   return NextResponse.json({ ok: true, checked, recorded, failed });
 }
 
