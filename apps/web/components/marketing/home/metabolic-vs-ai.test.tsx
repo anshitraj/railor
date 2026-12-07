@@ -12,9 +12,9 @@ import { MetabolicVsAiSection } from "./metabolic-vs-ai";
 describe("MetabolicVsAiSection (Remotion homepage comparison)", () => {
   it("defines valid 30fps Remotion timeline chapters within composition bounds", () => {
     expect(COMPARISON_FPS).toBe(30);
-    expect(COMPARISON_WIDTH).toBe(1360);
-    expect(COMPARISON_HEIGHT).toBe(760);
-    expect(COMPARISON_DURATION).toBe(510);
+    expect(COMPARISON_WIDTH).toBe(1180);
+    expect(COMPARISON_HEIGHT).toBe(900);
+    expect(COMPARISON_DURATION).toBe(780);
     for (const chapter of COMPARISON_CHAPTERS) {
       expect(chapter.frame).toBeGreaterThanOrEqual(0);
       expect(chapter.frame).toBeLessThan(COMPARISON_DURATION);
@@ -26,10 +26,8 @@ describe("MetabolicVsAiSection (Remotion homepage comparison)", () => {
 
     expect(html).toContain("ChatGPT guesses.");
     expect(html).toContain("Metabolic verifies. Ultron investigates.");
-    expect(html).toContain("1. Prompt &amp; Send");
-    expect(html).toContain("2. Thinking &amp; Reddit Scan");
-    expect(html).toContain("3. Generic AI Fails");
-    expect(html).toContain("4. Metabolic + Ultron");
+    for (const chapter of COMPARISON_CHAPTERS) expect(html).toContain(chapter.label);
+    expect(html).toContain("illustration of a general answer, not a transcript");
     expect(html).toContain("Why generic AI gets it wrong");
     expect(html).toContain("Metabolic · Verified first-party fees");
     expect(html).toContain("Metabolic Ultron · Deep investigation");

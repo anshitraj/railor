@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Player, type PlayerRef } from "@remotion/player";
-import { ArrowRight, Pause, Play, RotateCcw, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Pause, Play, RotateCcw } from "lucide-react";
 import home from "./home.module.css";
 import styles from "./metabolic-vs-ai.module.css";
 import {
@@ -11,14 +11,14 @@ import {
   COMPARISON_DURATION,
   COMPARISON_FPS,
   COMPARISON_HEIGHT,
+  COMPARISON_STILL_FRAME,
   COMPARISON_WIDTH,
   MOBILE_VIDEO_HEIGHT,
   MOBILE_VIDEO_WIDTH,
   MetabolicComparisonVideo,
   SinglePhoneComparisonVideo,
+  type ComparisonPhone,
 } from "./metabolic-comparison-video";
-
-type MobilePhoneTab = "generic" | "metabolic" | "ultron";
 
 function activeChapterForFrame(frame: number): string {
   for (let i = COMPARISON_CHAPTERS.length - 1; i >= 0; i -= 1) {
@@ -28,9 +28,7 @@ function activeChapterForFrame(frame: number): string {
 }
 
 /**
- * YC-style landing page showcase built on Remotion:
- * Left: Generic AI (ChatGPT / Claude) failing on a real USD -> INR export query.
- * Right: Metabolic (live verified pricing) + Metabolic Ultron (deep Reddit & RBI investigation).
+ * One question, two chats: a general chatbot and Railor, played by Remotion.
  */
 export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -39,7 +37,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
 
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [mobilePhone, setMobilePhone] = useState<MobilePhoneTab>("metabolic");
+  const [mobilePhone, setMobilePhone] = useState<ComparisonPhone>("railor");
   const [playing, setPlaying] = useState(true);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -53,7 +51,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
       setIsMobile(mqMobile.matches);
       if (mqMotion.matches) {
         setPlaying(false);
-        setCurrentFrame(395);
+        setCurrentFrame(COMPARISON_STILL_FRAME);
       }
     };
     sync();
@@ -139,10 +137,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
       <div className={home.container}>
         <div className={styles.header}>
           <div className={styles.headerLeft}>
-            <span className={styles.eyebrow}>
-              <Sparkles size={13} aria-hidden />
-              Why Railor Intelligence
-            </span>
+            <span className={styles.eyebrow}>Same question, two answers</span>
             <h2 id="metabolic-vs-ai-title" className={styles.title}>
               ChatGPT guesses.
               <br />
@@ -151,7 +146,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
           </div>
           <div className={styles.headerRight}>
             <p className={styles.lead}>
-              Ask a general AI how to move $5,000 USD to India and it repeats stale rates, PayPal, and broken export advice. Watch the exact same prompt run on Railor — backed by live verified schedules, Reddit hold reports, and RBI compliance rules.
+              Ask a chatbot how to get $5,000 into India and you get a guess. Ask Railor and you get today’s published fees, the catch at higher amounts, and the paperwork to send.
             </p>
             <div className={styles.headerCtas}>
               <Link href="/prices?from=USD&to=INR&amount=5000" className={styles.ctaPrimary}>
@@ -169,9 +164,8 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
           {isMobile ? (
             <div className={styles.mobileTabs} role="tablist" aria-label="Switch comparison phone">
               {([
-                { id: "generic", label: "ChatGPT / Claude" },
-                { id: "metabolic", label: "Metabolic" },
-                { id: "ultron", label: "Metabolic Ultron" },
+                { id: "chatbot", label: "Ask a chatbot" },
+                { id: "railor", label: "Ask Railor" },
               ] as const).map((tab) => (
                 <button
                   key={tab.id}
@@ -203,7 +197,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
                 compositionWidth={MOBILE_VIDEO_WIDTH}
                 compositionHeight={MOBILE_VIDEO_HEIGHT}
                 fps={COMPARISON_FPS}
-                initialFrame={reducedMotion ? 395 : 0}
+                initialFrame={reducedMotion ? COMPARISON_STILL_FRAME : 0}
                 loop
                 autoPlay={!reducedMotion}
                 numberOfSharedAudioTags={0}
@@ -218,7 +212,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
                 compositionWidth={COMPARISON_WIDTH}
                 compositionHeight={COMPARISON_HEIGHT}
                 fps={COMPARISON_FPS}
-                initialFrame={reducedMotion ? 395 : 0}
+                initialFrame={reducedMotion ? COMPARISON_STILL_FRAME : 0}
                 loop
                 autoPlay={!reducedMotion}
                 numberOfSharedAudioTags={0}
@@ -270,9 +264,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
         {/* 3 Crisp Takeaway Cards */}
         <div className={styles.summaryGrid}>
           <article className={styles.summaryCard} data-tone="generic">
-            <span className={styles.summaryIcon} aria-hidden>
-              <ShieldAlert size={16} />
-            </span>
+            <span className={styles.summaryIcon} aria-hidden>🤖</span>
             <h3>Why generic AI gets it wrong</h3>
             <p>
               ChatGPT and Claude answer from stale training text — guessing old ₹83/USD rates, suggesting PayPal (~4.4%), and missing Indian export e-FIRA rules.
@@ -280,9 +272,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
           </article>
 
           <article className={styles.summaryCard} data-tone="metabolic">
-            <span className={styles.summaryIcon} aria-hidden>
-              <ShieldCheck size={16} />
-            </span>
+            <span className={styles.summaryIcon} aria-hidden>✅</span>
             <h3>Metabolic · Verified first-party fees</h3>
             <p>
               Reads Railor’s 300+ tracked providers, GST rules, and published fee schedules — ranking DashX (0.35%, $17.50), PayGlocal ($18 + GST), and Infinity (0.50% all-in) cleanly.
@@ -290,9 +280,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
           </article>
 
           <article className={styles.summaryCard} data-tone="ultron">
-            <span className={styles.summaryIcon} aria-hidden>
-              <Sparkles size={16} />
-            </span>
+            <span className={styles.summaryIcon} aria-hidden>🕵️</span>
             <h3>Metabolic Ultron · Deep investigation</h3>
             <p>
               Scans r/developersIndia, RBI PA-CB notices, and provider docs in parallel — catching fund-hold risks, discontinued INR payouts, exact $6,100 break-evens, and P0802 / LUT paperwork.
@@ -301,7 +289,7 @@ export function MetabolicVsAiSection({ signedIn = false }: { signedIn?: boolean 
         </div>
 
         <p className={styles.footnote}>
-          Published fee comparison illustration using Railor’s verified first-party India receiving schedules (DashX 0.35% flat no GST, PayGlocal $18 + 18% GST up to $7,500, Infinity 0.50% GST included). Confirm live FX quotes before sending.
+          Published fee comparison illustration using Railor’s verified first-party India receiving schedules (DashX 0.35% flat no GST, PayGlocal $18 + 18% GST up to $7,500, Infinity 0.50% GST included). The chatbot replies are an illustration of a general answer, not a transcript. Confirm live FX quotes before sending.
         </p>
       </div>
     </section>
