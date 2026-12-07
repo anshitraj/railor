@@ -20,7 +20,7 @@ import { camelTop } from "./v1";
 import { indiaExchangeQuotes } from "./india-exchange-quotes";
 import { stablecoinCashOutQuote } from "./stablecoin-cash-out-quotes";
 import { liveEurcSwapQuote, liveStablecoinSwapQuote } from "./stablecoin-swap-quotes";
-import { NETWORKS, isCashOutCurrency, networksFor, stablecoinRoutes, type Network, type Stablecoin } from "./stablecoin-routes";
+import { NETWORKS, isExchangeCashOutCurrency, networksFor, stablecoinRoutes, type Network, type Stablecoin } from "./stablecoin-routes";
 import { safeLoadLiveAlerts } from "./agent/knowledge";
 
 /**
@@ -189,6 +189,42 @@ const PriceArgs = z.object({
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+const CORE_COST_MISSING_RE =
+  /\b(transfer fee|wire fee|trading fee|fx margin|exchange rate spread|withdrawal.*rate|vat\b|doesn’t publish a fee|doesn't publish a fee|outbound transfer fee|payout fee|partner bank rate|corridor-specific .* fee)\b/i;
+
+/**
+ * True when a quote carries an actionable all-in payout (live fee + live rate +
+ * live recipient amount, or a complete published/exact quote). Live public
+ * calculators (Atlantic Money, Sendwave, LemFi, SingX, Ria, Remitly, Xoom,
+ * TransferGo, Paysend, Western Union, WorldRemit, OFX, Walutomat, MoneyMatch,
+ * Smiles Remit, Wise) often carry minor checkout caveats in `partial: true`,
+ * whereas genuinely incomplete quotes omit fees, FX margins, or VAT.
+ */
+export function isActionableCompleteQuote(r: {
+  basis: string;
+  providerSlug: string;
+  recipientAmount: number | null;
+  feeAmount: number | null;
+  rate: number | null;
+  partial: boolean;
+  costComplete?: boolean;
+  missing?: string[];
+}): boolean {
+  if (r.recipientAmount === null || !(r.recipientAmount > 0)) return false;
+  if (r.costComplete === true) return true;
+  if (r.basis === "exact") return true;
+  if (r.basis === "published" || r.basis === "market_estimate") return !r.partial;
+  if (r.basis === "live_public") {
+    // Revolut public API is an FX converter that omits outbound transfer fees/plan charges.
+    if (r.providerSlug === "revolut" && r.partial) return false;
+    if (r.feeAmount === null || !Number.isFinite(r.feeAmount)) return false;
+    if (r.rate === null || !(r.rate > 0)) return false;
+    if ((r.missing ?? []).some((m) => CORE_COST_MISSING_RE.test(m))) return false;
+    return true;
+  }
+  return false;
+}
+
 /** A tool answer an agent should treat as an error (isError: true) rather than data. */
 export class ToolError extends Error {}
 
@@ -220,21 +256,29 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           to: result.input.destinationCurrency,
         });
         const status = priceStatus(r);
-        const costComplete = r.costComplete !== undefined ? r.costComplete : !r.partial;
+        const costComplete = isActionableCompleteQuote(r);
+        // Never emit synthetic 0 bps / 0% cost on partial published schedules illustrated at mid-market!
+        const isPartialMidMarketRef = r.basis === "published" && !costComplete;
         const costAmountDest =
-          midMarketValue !== null && r.recipientAmount !== null ? round2(midMarketValue - r.recipientAmount) : null;
+          !isPartialMidMarketRef && midMarketValue !== null && r.recipientAmount !== null
+            ? round2(midMarketValue - r.recipientAmount)
+            : null;
         const exactBps =
-          midMarketValue !== null && midMarketValue > 0 && r.recipientAmount !== null
-            ? round2(((midMarketValue - r.recipientAmount) / midMarketValue) * 10_000)
-            : r.totalCostPct !== null
-              ? round2(r.totalCostPct * 100)
-              : null;
+          isPartialMidMarketRef
+            ? null
+            : midMarketValue !== null && midMarketValue > 0 && r.recipientAmount !== null
+              ? round2(((midMarketValue - r.recipientAmount) / midMarketValue) * 10_000)
+              : r.totalCostPct !== null
+                ? round2(r.totalCostPct * 100)
+                : null;
         const exactTotalCostPct =
-          r.totalCostPct !== null
-            ? r.totalCostPct
-            : exactBps !== null
-              ? round2(exactBps / 100)
-              : null;
+          isPartialMidMarketRef
+            ? null
+            : r.totalCostPct !== null
+              ? r.totalCostPct
+              : exactBps !== null
+                ? round2(exactBps / 100)
+                : null;
         const feePctOfSend =
           r.feeAmount !== null &&
           r.feeCurrency?.toUpperCase() === result.input.sourceCurrency &&
@@ -303,37 +347,104 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         .sort((a, b) => (b.recipient_amount ?? 0) - (a.recipient_amount ?? 0));
       const directNonPromoComplete = nonPromoComplete.filter((p) => p.basis !== "market_estimate");
       const bestNonPromo = nonPromoComplete[0] ?? null;
+      const runnerUpNonPromo = nonPromoComplete[1] ?? null;
       const bestDirect = directNonPromoComplete[0] ?? null;
+      const runnerUpDirect = directNonPromoComplete[1] ?? null;
       const nonPromoRankByKey = new Map<string, number>();
       nonPromoComplete.forEach((p, idx) => nonPromoRankByKey.set(`${p.provider}:${p.recipient_amount}`, idx + 1));
 
-      const prices = rawPrices.map((p) => {
-        const rankNonPromo = nonPromoRankByKey.get(`${p.provider}:${p.recipient_amount}`) ?? null;
-        const shortfallNonPromo =
-          bestNonPromo && p.recipient_amount !== null && bestNonPromo.recipient_amount !== null
-            ? round2(Math.max(0, bestNonPromo.recipient_amount - p.recipient_amount))
-            : null;
-        const bpsVsNonPromo =
-          bestNonPromo && p.bps !== null && bestNonPromo.bps !== null
-            ? round2(p.bps - bestNonPromo.bps)
-            : null;
-        const shortfallDirect =
-          bestDirect && p.recipient_amount !== null && bestDirect.recipient_amount !== null
-            ? round2(Math.max(0, bestDirect.recipient_amount - p.recipient_amount))
-            : null;
-        const bpsVsDirect =
-          bestDirect && p.bps !== null && bestDirect.bps !== null
-            ? round2(p.bps - bestDirect.bps)
-            : null;
-        return {
-          ...p,
-          rank_non_promo: rankNonPromo,
-          shortfall_vs_best_non_promo: shortfallNonPromo,
-          bps_vs_best_non_promo: bpsVsNonPromo,
-          shortfall_vs_best_direct: shortfallDirect,
-          bps_vs_best_direct: bpsVsDirect,
-        };
-      });
+      // Optional subject provider (auto-passed for Sunday competitive intelligence) so EVERY competitor's
+      // exact pairwise gap vs the user's own company is pre-computed deterministically (zero LLM mental math).
+      const rawSubject = typeof args.subject_provider === "string" ? args.subject_provider.trim().toLowerCase() : "";
+      const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const subjectNeedle = rawSubject ? normKey(rawSubject) : "";
+      const subjectRow = subjectNeedle
+        ? (nonPromoComplete.find((p) => normKey(p.provider) === subjectNeedle || normKey(p.provider_name) === subjectNeedle) ??
+            rawPrices.find(
+              (p) =>
+                p.recipient_amount !== null &&
+                (normKey(p.provider) === subjectNeedle || normKey(p.provider_name) === subjectNeedle),
+            ) ??
+            null)
+        : null;
+
+      const prices = rawPrices
+        .map((p) => {
+          const rankNonPromo = nonPromoRankByKey.get(`${p.provider}:${p.recipient_amount}`) ?? null;
+          const shortfallNonPromo =
+            bestNonPromo && p.recipient_amount !== null && bestNonPromo.recipient_amount !== null
+              ? round2(Math.max(0, bestNonPromo.recipient_amount - p.recipient_amount))
+              : null;
+          const bpsVsNonPromo =
+            bestNonPromo && p.bps !== null && bestNonPromo.bps !== null
+              ? round2(p.bps - bestNonPromo.bps)
+              : null;
+          const shortfallDirect =
+            bestDirect && p.recipient_amount !== null && bestDirect.recipient_amount !== null
+              ? round2(Math.max(0, bestDirect.recipient_amount - p.recipient_amount))
+              : null;
+          const bpsVsDirect =
+            bestDirect && p.bps !== null && bestDirect.bps !== null
+              ? round2(p.bps - bestDirect.bps)
+              : null;
+          const aheadOfRunnerUp =
+            bestDirect &&
+            runnerUpDirect &&
+            p.provider === bestDirect.provider &&
+            p.recipient_amount === bestDirect.recipient_amount &&
+            bestDirect.recipient_amount !== null &&
+            runnerUpDirect.recipient_amount !== null
+              ? round2(bestDirect.recipient_amount - runnerUpDirect.recipient_amount)
+              : bestNonPromo &&
+                  runnerUpNonPromo &&
+                  p.provider === bestNonPromo.provider &&
+                  p.recipient_amount === bestNonPromo.recipient_amount &&
+                  bestNonPromo.recipient_amount !== null &&
+                  runnerUpNonPromo.recipient_amount !== null
+                ? round2(bestNonPromo.recipient_amount - runnerUpNonPromo.recipient_amount)
+                : null;
+          const deltaVsSubjectAmt =
+            subjectRow && subjectRow.recipient_amount !== null && p.recipient_amount !== null && p.provider !== subjectRow.provider
+              ? round2(p.recipient_amount - subjectRow.recipient_amount)
+              : null;
+          const deltaVsSubjectBps =
+            subjectRow && subjectRow.bps !== null && p.bps !== null && p.provider !== subjectRow.provider
+              ? round2(subjectRow.bps - p.bps)
+              : null;
+          return {
+            ...p,
+            rank_non_promo: rankNonPromo,
+            shortfall_vs_best_non_promo: shortfallNonPromo,
+            bps_vs_best_non_promo: bpsVsNonPromo,
+            shortfall_vs_best_direct: shortfallDirect,
+            bps_vs_best_direct: bpsVsDirect,
+            ...(aheadOfRunnerUp !== null ? { ahead_of_runner_up_amount: aheadOfRunnerUp } : {}),
+            ...(deltaVsSubjectAmt !== null
+              ? {
+                  delta_vs_subject_amount: deltaVsSubjectAmt,
+                  abs_delta_vs_subject_amount: round2(Math.abs(deltaVsSubjectAmt)),
+                }
+              : {}),
+            ...(deltaVsSubjectBps !== null
+              ? {
+                  delta_vs_subject_bps: deltaVsSubjectBps,
+                  abs_delta_vs_subject_bps: round2(Math.abs(deltaVsSubjectBps)),
+                }
+              : {}),
+          };
+        })
+        .sort((a, b) => {
+          // Order: complete compliant direct > complete compliant market_estimate > live rate-only > partial published > ineligible/null
+          const rankTier = (x: typeof rawPrices[number]) => {
+            if (x.recipient_amount === null || x.eligibility === "not_supported") return 5;
+            if (x.compliance?.status === "alert") return 4;
+            if (x.cost_complete && x.basis !== "market_estimate") return x.is_first_transfer_offer ? 1 : 0;
+            if (x.cost_complete && x.basis === "market_estimate") return 2;
+            if (x.basis === "live_public") return 3;
+            return 4;
+          };
+          return rankTier(a) - rankTier(b) || (b.recipient_amount ?? 0) - (a.recipient_amount ?? 0);
+        });
 
       const excludedPromos = rawPrices
         .filter((p) => p.is_first_transfer_offer)
@@ -375,6 +486,23 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
                 bps: bestDirect.bps,
               }
             : null,
+          ...(subjectRow
+            ? {
+                subject_standing: {
+                  provider: subjectRow.provider,
+                  provider_name: subjectRow.provider_name,
+                  rank_non_promo: nonPromoRankByKey.get(`${subjectRow.provider}:${subjectRow.recipient_amount}`) ?? null,
+                  recipient_amount: subjectRow.recipient_amount,
+                  bps: subjectRow.bps,
+                  gap_to_best_direct_amount:
+                    bestDirect?.recipient_amount != null && subjectRow.recipient_amount != null
+                      ? round2(bestDirect.recipient_amount - subjectRow.recipient_amount)
+                      : null,
+                  gap_to_best_direct_bps:
+                    bestDirect?.bps != null && subjectRow.bps != null ? round2(subjectRow.bps - bestDirect.bps) : null,
+                },
+              }
+            : {}),
           excluded_first_transfer_promos: excludedPromos,
           excluded_partial_references: excludedPartial,
         },
@@ -426,8 +554,8 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
       if (!networksFor(asset as Stablecoin).includes(network as Network)) {
         throw new ToolError(`${asset} isn't issued on ${network}. Try: ${networksFor(asset as Stablecoin).join(", ")}.`);
       }
-      if (destination !== "INR" && destination !== "EURC" && !isCashOutCurrency(destination)) {
-        throw new ToolError("destination must be INR, EURC, USDC, USDT, or a supported bank currency.");
+      if (destination !== "INR" && destination !== "EURC" && !isExchangeCashOutCurrency(destination)) {
+        throw new ToolError("destination must be INR, EURC, USDC, USDT, or a supported bank currency (EUR, USD, GBP, CAD, AUD, CHF, JPY, SGD, BRL, MXN, PHP, COP, NGN, ZAR, etc.).");
       }
 
       const routes = stablecoinRoutes(
@@ -491,12 +619,40 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         destination as Parameters<typeof stablecoinCashOutQuote>[2],
         amount,
       );
+      const venues = cashOut.venues ?? [];
+      const pricedVenues = venues.filter((v) => v.quote !== null);
+      const bestPayout = pricedVenues[0]?.quote?.payout ?? null;
+      const runnerUpPayout = pricedVenues[1]?.quote?.payout ?? null;
+      const enrichedVenues = venues.map((v) => {
+        if (!v.quote) return v;
+        const totalFee = round2(v.quote.tradingFee + v.quote.withdrawalFee);
+        return {
+          ...v,
+          quote: {
+            ...v.quote,
+            totalFee,
+          },
+          total_fee_fiat: totalFee,
+          shortfall_vs_best_fiat: bestPayout !== null ? round2(Math.max(0, bestPayout - v.quote.payout)) : null,
+          ahead_of_runner_up_fiat:
+            bestPayout !== null && runnerUpPayout !== null && v.quote.payout === bestPayout
+              ? round2(bestPayout - runnerUpPayout)
+              : null,
+        };
+      });
+      const enrichedCashOut = {
+        ...cashOut,
+        quote: cashOut.quote
+          ? { ...cashOut.quote, totalFee: round2(cashOut.quote.tradingFee + cashOut.quote.withdrawalFee) }
+          : null,
+        venues: enrichedVenues,
+      };
       return {
         asset,
         network,
         amount,
         destination,
-        cash_out: cashOut,
+        cash_out: enrichedCashOut,
         other_routes: routes,
         ...(dexEurcSwap ? { dex_eurc_swap: dexEurcSwap } : {}),
       };

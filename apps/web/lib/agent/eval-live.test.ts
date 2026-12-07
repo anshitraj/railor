@@ -26,6 +26,7 @@ function loadEnvFile(filePath: string) {
     const eq = line.indexOf("=");
     if (eq <= 0) continue;
     const key = line.slice(0, eq).trim();
+    if (key === "DATABASE_URL" && process.env.EVAL_USE_PGLITE === "1") continue;
     let val = line.slice(eq + 1).trim();
     if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
       val = val.slice(1, -1);
@@ -34,12 +35,23 @@ function loadEnvFile(filePath: string) {
   }
 }
 
+if (process.env.EVAL_USE_PGLITE === "1") {
+  delete process.env.DATABASE_URL;
+  if (!process.env.PGLITE_DATA_DIR) {
+    process.env.PGLITE_DATA_DIR = path.resolve(
+      "C:/Users/hiii/.gemini/antigravity/brain/c3745f40-2cb3-4a6f-b760-fefc4f65878a/scratch",
+      `pglite-eval-${process.pid}`,
+    );
+  }
+}
 loadEnvFile(path.resolve("e:/Railor/.env"));
 loadEnvFile(path.resolve("e:/Railor/apps/web/.env.local"));
 
 import { runAgent, type AgentAnswer, type AgentEvent } from "./engine";
 import { METABOLIC_EVAL_CASES, type EvalCase } from "./eval-prompts";
 import { TRICKY_EVAL_CASES } from "./eval-tricky";
+import { GLOBAL_EVAL_CASES } from "./eval-global";
+import { GLOBAL_WAVE2_EVAL_CASES } from "./eval-global-wave2";
 
 const RUN_LIVE = process.env.EVAL_LIVE === "1";
 
@@ -379,7 +391,14 @@ describe.skipIf(!RUN_LIVE)("Metabolic live evaluation harness", () => {
     const customQ = process.env.EVAL_CUSTOM?.trim();
     const customMode = (process.env.EVAL_MODE as EvalCase["mode"]) || "standard";
     const customProduct = (process.env.EVAL_PRODUCT as EvalCase["product"]) || "metabolic";
-    const suite = process.env.EVAL_SUITE === "tricky" ? TRICKY_EVAL_CASES : METABOLIC_EVAL_CASES;
+    const suite =
+      process.env.EVAL_SUITE === "tricky"
+        ? TRICKY_EVAL_CASES
+        : process.env.EVAL_SUITE === "global"
+          ? GLOBAL_EVAL_CASES
+          : process.env.EVAL_SUITE === "global2"
+            ? GLOBAL_WAVE2_EVAL_CASES
+            : METABOLIC_EVAL_CASES;
     const filter = process.env.EVAL_IDS?.split(",").map((s) => s.trim()).filter(Boolean);
     const cases: EvalCase[] = customQ
       ? [{ id: "CUSTOM", product: customProduct, category: "custom", question: customQ, mode: customMode, expectSignals: [] }]

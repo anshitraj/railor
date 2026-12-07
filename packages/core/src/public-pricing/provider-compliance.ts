@@ -39,6 +39,8 @@ const ALIASES: Record<string, string> = {
   vertofx: "verto",
   "saber-money": "mudrex",
   saber: "mudrex",
+  cinkciarz: "conotoxia",
+  "cinkciarz-pl": "conotoxia",
 };
 
 const ALERTS: ComplianceRule[] = [
@@ -125,6 +127,20 @@ const ALERTS: ComplianceRule[] = [
     sourceLabel: "Central Bank of Nigeria (CBN)",
     sourceUrl: "https://www.cbn.gov.ng/",
     updatedAt: COMPLIANCE_REVIEWED_AT,
+  },
+  {
+    slug: "conotoxia",
+    currencies: ["PLN", "EUR", "GBP", "USD", "CHF"],
+    countries: ["PL"],
+    status: "alert",
+    label: "KNF license revoked",
+    regime: "PL · KNF",
+    title: "KNF license revoked (Oct 2024) · Cinkciarz.pl insolvency & fraud probe",
+    detail: "Poland’s Financial Supervision Authority (KNF) revoked Conotoxia sp. z o.o.’s national payment institution license on Oct 2, 2024 (immediately enforceable) over customer-fund safeguarding violations, freezing Cinkciarz.pl operations; the Warsaw Administrative Court (WSA) dismissed the appeal, and Poznań prosecutors launched criminal fraud proceedings alongside insolvency.",
+    extra: "Do not transfer funds via Cinkciarz.pl or Conotoxia. Use licensed alternatives (e.g. Atlantic Money, Walutomat, Wise, TransferGo).",
+    sourceLabel: "KNF (Polish Financial Supervision Authority)",
+    sourceUrl: "https://www.knf.gov.pl/en/",
+    updatedAt: "2026-12-07",
   },
 ];
 
@@ -425,7 +441,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
     [
       "wise", "remessa-online", "husky", "techfx", "higlobe", "arq",
       "global66", "bitso", "foxbit", "western-union", "moneygram",
-      "remitly", "payoneer", "dlocal",
+      "remitly", "lemfi", "sendwave", "taptap-send", "payoneer", "dlocal",
     ],
     {
       currencies: ["BRL"],
@@ -442,7 +458,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   // Mexico — CNBV / Banxico
   ...addRegime(
     [
-      "bitso", "arq", "global66", "higlobe", "wise", "remitly", "xoom",
+      "bitso", "arq", "global66", "higlobe", "wise", "remitly", "sendwave", "xoom",
       "western-union", "moneygram", "ria", "intermex", "viamericas", "sharemoney", "dlocal",
     ],
     {
@@ -460,7 +476,8 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   // Philippines — BSP
   ...addRegime(
     [
-      "gcash", "bdo-unibank", "bpi-ph", "coins-ph", "wise", "remitly",
+      "gcash", "bdo-unibank", "bpi-ph", "coins-ph", "wise", "remitly", "taptap-send",
+      "sendwave", "al-ansari-exchange", "careem-pay",
       "western-union", "moneygram", "ria", "world-remit", "xoom", "instarem", "pouch-ph",
     ],
     {
@@ -528,7 +545,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   }),
 
   // Malaysia — BNM
-  ...addRegime(["maybank", "sunway-money", "wise", "instarem", "western-union", "moneygram"], {
+  ...addRegime(["maybank", "sunway-money", "moneymatch", "wise", "instarem", "western-union", "moneygram"], {
     currencies: ["MYR"],
     countries: ["MY"],
     label: "BNM licensed",
@@ -576,7 +593,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   }),
 
   // Switzerland — FINMA / SRO
-  ...addRegime(["b-sharpe", "wise", "revolut", "interactive-brokers", "western-union", "moneygram"], {
+  ...addRegime(["b-sharpe", "alpian", "yuh", "wise", "revolut", "interactive-brokers", "western-union", "moneygram"], {
     currencies: ["CHF"],
     countries: ["CH"],
     label: "FINMA / SRO",
@@ -588,7 +605,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   }),
 
   // Japan — FSA Japan
-  ...addRegime(["wise", "revolut", "remitly", "western-union", "moneygram", "interactive-brokers"], {
+  ...addRegime(["wise", "revolut", "remitly", "smiles-remit", "western-union", "moneygram", "interactive-brokers"], {
     currencies: ["JPY"],
     countries: ["JP"],
     label: "FSA Japan",

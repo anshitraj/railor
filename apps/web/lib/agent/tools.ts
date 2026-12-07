@@ -8,6 +8,10 @@ import { loadProviderHistory, PROVIDER_HISTORY_RANGES, type ProviderHistoryDays 
 import type { EvidenceKind, EvidenceLedger } from "./evidence";
 import type { FunctionDeclaration } from "./gemini";
 import {
+  calculateGlobalTransferCosts,
+  getCorridorIntelligence,
+} from "./global-corridors";
+import {
   buildProviderProfile,
   calculateIndiaRemittanceTaxes,
   computeFxAnalytics,
@@ -40,6 +44,8 @@ export interface ToolContext {
   signal?: AbortSignal;
   /** Per-run exact-call memoization cache so workers never repeat the same call. */
   cache?: Map<string, ToolOutcome>;
+  /** Optional subject provider/company (auto-passed for Sunday competitive intelligence) to pre-compute exact pairwise deltas vs competitors. */
+  subjectCompany?: string | null;
 }
 
 export interface ToolOutcome {
@@ -176,6 +182,46 @@ const intelligenceDeclarations: FunctionDeclaration[] = [
       },
     },
   },
+  {
+    name: "get_corridor_intelligence",
+    description:
+      "Railor's verified first-party Global Corridor Intelligence Atlas covering 30 major economies (US, UK, EU/SEPA, Japan, UAE, Saudi Arabia, Singapore, Malaysia, Philippines, China, Hong Kong, Indonesia, Vietnam, Thailand, South Korea, Brazil, Mexico, Colombia, Nigeria, Kenya, Ghana, South Africa, Pakistan, Switzerland, Canada, Australia, New Zealand, Poland, Turkey, India). Returns exact domestic payment rails & instant caps (SEPA Instant Reg 2024/886, UK FPS, PayNow–DuitNow S$1k/RM3k cap, BSP InstaPay ₱50k cap vs PESONet, Saudi SARIE SAR 20k, China Alipay/WeChat CNY 50k/tx, Kenya M-Pesa KES 250k/tx & 500k wallet balance vs PesaLink, Indonesia BI-FAST Rp 250M, Vietnam NAPAS 247 VND 500M, Thailand PromptPay, Colombia Bre-B 1,000 UVB, Ghana GIP, Turkey FAST TRY 300k, Mexico SPEI/CLABE, Brazil Pix/CPF/CNPJ, Nigeria NIP/NUBAN), exact 2025–2026 statutory taxes & FX controls (US 2026 1% cash excise, Brazil IOF 0% export vs 0.38% personal vs 3.5% outbound, UAE 5% VAT, Saudi 15% ZATCA VAT, South Africa April 2026 SARB R2M SDA vs R10M FIA + SARS AIT, South Korea MOEF ORIS + $50k expat vs $100k resident, Pakistan PRI $200 / Pasban / RDA, China SAFE $50k quota), enforcement alerts (Poland KNF Conotoxia/Cinkciarz license revocation, Nigeria Binance NGN halt), and Wise outbound availability caveats (SAR/ZAR/KRW unsupported). ALWAYS call this on Turn 1 for EVERY non-trivial corridor question!",
+    parameters: {
+      type: "object",
+      properties: {
+        from_country: { type: "string", description: "ISO 3166-1 alpha-2 origin country, e.g. GB, US, JP, AE, SA, SG, CH, CA, PT, ZA, KR, HK, AU, DE" },
+        to_country: { type: "string", description: "ISO 3166-1 alpha-2 destination country, e.g. DE, PL, MX, GB, PH, MY, BR, NG, KE, PK, CN, ID, VN, TH, CO, GH, TR, AU, NZ" },
+        from_currency: { type: "string", description: "ISO 4217 source currency, e.g. GBP, USD, JPY, AED, SAR, ZAR, KRW, HKD, SGD, CHF, CAD, AUD, EUR, NZD" },
+        to_currency: { type: "string", description: "ISO 4217 destination currency, e.g. EUR, PLN, MXN, GBP, PHP, MYR, BRL, NGN, KES, PKR, CNY, IDR, VND, THB, COP, GHS, TRY, AUD" },
+      },
+    },
+  },
+  {
+    name: "calculate_global_transfer_costs",
+    description:
+      "Deterministic calculator for non-India transfer taxes, VAT on fees, weekend markups, flat-fee vs % break-even, and wallet balance/transaction cap overflow checks (Brazil IOF 0%/0.38%/1.1%/3.5%; UAE 5% VAT; Saudi 15% ZATCA VAT; US 1% cash excise; Revolut/weekend surcharges; flat vs % break-even; M-Pesa/Alipay/GCash wallet overflow & max existing balance headroom). Call this instead of doing mental arithmetic so every printed figure is 100% verified!",
+    parameters: {
+      type: "object",
+      required: ["amount", "currency", "scenario"],
+      properties: {
+        amount: { type: "number", description: "Transfer amount (or incoming destination amount for wallet_cap_check)" },
+        currency: { type: "string", description: "ISO 4217 currency code, e.g. GBP, USD, AED, SAR, CHF, BRL, KES, CNY, PHP" },
+        scenario: {
+          type: "string",
+          enum: ["brazil_iof", "uae_vat_fee", "saudi_vat_fee", "us_cash_excise", "flat_vs_pct_breakeven", "weekend_markup", "wallet_cap_check"],
+        },
+        brazil_flow: { type: "string", enum: ["export_inflow", "personal_inflow", "outbound_general", "outbound_investment"] },
+        base_fee: { type: "number", description: "For uae_vat_fee / saudi_vat_fee: base service fee before VAT (e.g. 10, 15, or 20)" },
+        flat_fee: { type: "number", description: "For flat_vs_pct_breakeven: flat fee amount (e.g. 3 for Atlantic Money £3)" },
+        pct_rate: { type: "number", description: "Percentage fee rate (e.g. 0.33 for 0.33%, or 1 for 1% fair-usage fee)" },
+        free_allowance: { type: "number", description: "For weekend_markup: monthly free FX allowance (e.g. 1000 GBP or 1250 CHF)" },
+        weekend_pct: { type: "number", description: "For weekend_markup: weekend surcharge % (e.g. 1 for 1% Standard or 0.5 for Plus)" },
+        existing_balance: { type: "number", description: "For wallet_cap_check: recipient's existing wallet balance (e.g. 150000 KES)" },
+        tx_cap: { type: "number", description: "For wallet_cap_check: single-transaction cap (e.g. 250000 KES or 50000 CNY/PHP)" },
+        wallet_cap: { type: "number", description: "For wallet_cap_check: max cumulative wallet balance cap (e.g. 500000 KES)" },
+      },
+    },
+  },
 ];
 
 const historyDeclarations: FunctionDeclaration[] = [
@@ -235,7 +281,11 @@ const webDeclarations: FunctionDeclaration[] = [
       required: ["query"],
       properties: {
         query: { type: "string" },
-        region: { type: "string", enum: ["IN", "US", "UK", "SG", "AE", "GLOBAL"], description: "Jurisdiction to focus official domains on" },
+        region: {
+          type: "string",
+          enum: ["IN", "US", "UK", "EU", "PL", "JP", "SG", "MY", "AE", "SA", "PH", "CN", "KR", "PK", "ID", "VN", "TH", "BR", "MX", "CO", "NG", "KE", "GH", "ZA", "CH", "CA", "AU", "NZ", "TR", "GLOBAL"],
+          description: "Jurisdiction to focus official regulator, central-bank, and tax domains on",
+        },
         extra_domains: { type: "array", items: { type: "string" }, description: "Optional extra first-party domains to include" },
       },
     },
@@ -256,13 +306,13 @@ const readDeclaration: FunctionDeclaration = {
 const communityDeclaration: FunctionDeclaration = {
   name: "community_search",
   description:
-    "Dual-engine real user research: searches BOTH Reddit (via Firecrawl) AND Trustpilot, TechnoFino (India banking forum), Quora, Hacker News & IndieHackers (via Exa) in parallel in a single call. Surfaces held transfers, surprise SWIFT deductions, freezes, real settlement times, and support patterns.",
+    "Dual-engine real user research: searches BOTH Reddit (via Firecrawl) AND Trustpilot + region-matched finance forums (MoneySavingExpert UK, HardwareZone SG/MY, RedFlagDeals CA, Whirlpool AU, TechnoFino IN) + Quora, Hacker News & IndieHackers (via Exa) in parallel in a single call. Surfaces held transfers, surprise SWIFT deductions, freezes, real settlement times, and support patterns.",
   parameters: {
     type: "object",
     required: ["query"],
     properties: {
-      query: { type: "string", description: "Short natural query, e.g. \"skydo vs wise india freelancer delay review\". No personal details." },
-      sites: { type: "array", items: { type: "string" }, description: "Optional site override; omit to search Reddit + Trustpilot + TechnoFino + Quora + HN in parallel." },
+      query: { type: "string", description: "Short natural query, e.g. \"atlantic money vs wise uk eur delay review\" or \"skydo vs wise india freelancer delay review\". No personal details." },
+      sites: { type: "array", items: { type: "string" }, description: "Optional site override; omit to search Reddit + Trustpilot + region-matched finance forums + Quora + HN in parallel." },
       recent: { type: "string", enum: ["month", "year", "any"] },
     },
   },
@@ -285,14 +335,60 @@ const REGULATOR_DOMAINS = [
   "dgft.gov.in",
   "fca.org.uk",
   "gov.uk",
+  "wearepay.uk",
+  "ecb.europa.eu",
+  "eur-lex.europa.eu",
+  "eba.europa.eu",
   "consumerfinance.gov",
   "fincen.gov",
   "irs.gov",
   "mas.gov.sg",
+  "abs.org.sg",
+  "bnm.gov.my",
   "centralbank.ae",
+  "tax.gov.ae",
+  "bsp.gov.ph",
+  "bcb.gov.br",
+  "planalto.gov.br",
+  "banxico.org.mx",
+  "cbn.gov.ng",
+  "sec.gov.ng",
+  "fsa.go.jp",
+  "boj.or.jp",
+  "nta.go.jp",
+  "finma.ch",
+  "six-group.com",
   "sec.gov",
   "fintrac-canafe.gc.ca",
+  "fintrac-canafe.canada.ca",
+  "canada.ca",
   "austrac.gov.au",
+  "ato.gov.au",
+  "asic.gov.au",
+  "rba.gov.au",
+  "resbank.co.za",
+  "sars.gov.za",
+  "fsca.co.za",
+  "centralbank.go.ke",
+  "safaricom.co.ke",
+  "knf.gov.pl",
+  "nbp.pl",
+  "sama.gov.sa",
+  "zatca.gov.sa",
+  "safe.gov.cn",
+  "pbc.gov.cn",
+  "moef.go.kr",
+  "bok.or.kr",
+  "fss.or.kr",
+  "sbp.org.pk",
+  "bi.go.id",
+  "ojk.go.id",
+  "sbv.gov.vn",
+  "bot.or.th",
+  "banrep.gov.co",
+  "bog.gov.gh",
+  "tcmb.gov.tr",
+  "rbnz.govt.nz",
   "hdfcbank.com",
   "hdfc.bank.in",
   "icicibank.com",
@@ -304,8 +400,36 @@ const REGULATOR_DOMAINS = [
   "revolut.com",
   "westernunion.com",
   "moneygram.com",
+  "riamoneytransfer.com",
   "instarem.com",
   "atlantic.money",
+  "transfergo.com",
+  "paysend.com",
+  "sendwave.com",
+  "lemfi.com",
+  "taptapsend.com",
+  "nala.com",
+  "singx.co",
+  "moneymatch.co",
+  "smileswallet.com",
+  "alansariexchange.com",
+  "careem.com",
+  "eandmoney.com",
+  "airwallex.com",
+  "payoneer.com",
+  "ofx.com",
+  "xe.com",
+  "worldremit.com",
+  "flutterwave.com",
+  "walutomat.pl",
+  "alpian.com",
+  "yuh.com",
+  "remitbee.com",
+  "remessaonline.com.br",
+  "bitso.com",
+  "kraken.com",
+  "coinbase.com",
+  "coins.ph",
   "skydo.com",
   "dashx.xyz",
   "infinityapp.in",
@@ -315,6 +439,7 @@ const REGULATOR_DOMAINS = [
   "flywire.com",
   "convera.com",
   "bookmyforex.com",
+  "mercury.com",
 ];
 
 let officialDomains: { at: number; domains: Set<string> } | null = null;
@@ -352,6 +477,8 @@ const SUMMARY_TITLE: Record<string, (args: Record<string, unknown>) => string> =
   search_railor_guides: (a) => `Railor verified guides: ${String(a.query ?? "").slice(0, 60)}`,
   get_regulatory_alerts: (a) => `Railor regulatory alerts${a.provider ? `: ${a.provider}` : a.country ? ` (${a.country})` : ""}`,
   calculate_india_remittance_taxes: (a) => `India FY 2026-27 TCS & GST calculator: ₹${Number(a.amount_inr || 0).toLocaleString("en-IN")} (${a.purpose ?? "lrs"})`,
+  get_corridor_intelligence: (a) => `Railor global corridor playbook: ${a.from_currency ?? a.from_country ?? ""} → ${a.to_currency ?? a.to_country ?? ""}`,
+  calculate_global_transfer_costs: (a) => `Global cost/tax calculator (${a.scenario ?? "fx"}): ${a.amount ?? ""} ${a.currency ?? ""}`,
   stablecoin_offramps: (a) => `Railor stablecoin cash-out: ${a.amount ?? ""} ${a.asset ?? ""} on ${a.network ?? ""} → ${a.destination ?? "INR"}`,
   search_corridors: () => "Railor corridor coverage",
   check_eligibility: (a) => `Railor eligibility: ${a.provider ?? ""}`,
@@ -403,10 +530,23 @@ function formatPriceResultForModel(raw: Record<string, unknown>) {
       bps_vs_best_non_promo: p.bps_vs_best_non_promo,
       shortfall_vs_best_direct: p.shortfall_vs_best_direct,
       bps_vs_best_direct: p.bps_vs_best_direct,
+      ...(p.ahead_of_runner_up_amount !== undefined ? { ahead_of_runner_up_amount: p.ahead_of_runner_up_amount } : {}),
+      ...(p.delta_vs_subject_amount !== undefined
+        ? {
+            delta_vs_subject_amount: p.delta_vs_subject_amount,
+            abs_delta_vs_subject_amount: p.abs_delta_vs_subject_amount,
+          }
+        : {}),
+      ...(p.delta_vs_subject_bps !== undefined
+        ? {
+            delta_vs_subject_bps: p.delta_vs_subject_bps,
+            abs_delta_vs_subject_bps: p.abs_delta_vs_subject_bps,
+          }
+        : {}),
       cost_complete: p.cost_complete,
-      needs_confirmation: p.needs_confirmation,
+      needs_confirmation: p.cost_complete === true ? false : p.needs_confirmation,
       price_status: p.price_status,
-      missing: p.missing,
+      missing: p.cost_complete === true ? [] : p.missing,
       funding: p.funding,
       delivery: p.delivery,
       limits: typeof p.limits === "string" ? p.limits.slice(0, 160) : null,
@@ -434,6 +574,11 @@ function formatPriceResultForModel(raw: Record<string, unknown>) {
     .map(trimRow);
   const partialOrRestricted = prices
     .filter((p) => !(p.cost_complete === true && p.eligibility !== "not_supported" && p.recipient_amount !== null))
+    .sort((a, b) => {
+      // Surface live rate-only public observations (Al Ansari, Careem, Revolut, NALA, PandaRemit, TapTap Send, Airwallex) ahead of static published bank schedules.
+      const rank = (x: Record<string, unknown>) => (x.basis === "live_public" ? 0 : x.basis === "market_estimate" ? 1 : 2);
+      return rank(a) - rank(b) || Number(b.recipient_amount ?? 0) - Number(a.recipient_amount ?? 0);
+    })
     .map(trimRow);
   return {
     source_currency: raw.source_currency,
@@ -443,9 +588,9 @@ function formatPriceResultForModel(raw: Record<string, unknown>) {
     scope: raw.scope,
     reference: raw.reference,
     benchmarks: raw.benchmarks,
-    ranking_rule: "Rank ONLY complete_eligible_quotes as #1/recommended. Never crown partial_or_restricted_references or active ED/FEMA alert providers over complete compliant quotes. Use shortfall_vs_best_non_promo and bps_vs_best_non_promo for non-promo leader gaps, and shortfall_vs_best_direct / bps_vs_best_direct for direct-quote leader gaps.",
-    complete_eligible_quotes: completeEligible.slice(0, 12),
-    partial_or_restricted_references: partialOrRestricted.slice(0, 8),
+    ranking_rule: "Rank ONLY complete_eligible_quotes as #1/recommended (preferring non-promo live quotes for returning users; clearly label first-transfer promos). Never crown partial_or_restricted_references or active ED/FEMA/CBN alert providers over complete compliant quotes. Never claim a partial reference has 0 bps cost.",
+    complete_eligible_quotes: completeEligible.slice(0, 14),
+    partial_or_restricted_references: partialOrRestricted.slice(0, 12),
     promotions: raw.promotions,
     unavailable: Array.isArray(raw.unavailable) ? raw.unavailable.slice(0, 8) : [],
     ...(completeEligible.length < 6 ? { market_coverage_highlights: raw.market_coverage_highlights } : {}),
@@ -498,7 +643,11 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
   try {
     if (isRailorTool(name)) {
       const title = SUMMARY_TITLE[name]?.(args) ?? `Railor ${name}`;
-      const result = await callRailorTool(name, args, { organizationId: ctx.organizationId });
+      const effectiveArgs =
+        name === "compare_prices" && ctx.subjectCompany && !args.subject_provider
+          ? { ...args, subject_provider: ctx.subjectCompany }
+          : args;
+      const result = await callRailorTool(name, effectiveArgs, { organizationId: ctx.organizationId });
       const shaped = name === "compare_prices" ? formatPriceResultForModel(result as Record<string, unknown>) : result;
       const json = JSON.stringify(shaped);
       const observed = (result as { generated_at?: string }).generated_at ?? new Date().toISOString();
@@ -723,6 +872,61 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
       }
 
+      case "get_corridor_intelligence": {
+        const label = SUMMARY_TITLE.get_corridor_intelligence!(args);
+        const data = getCorridorIntelligence({
+          fromCountry: str(args.from_country) || undefined,
+          toCountry: str(args.to_country) || undefined,
+          fromCurrency: str(args.from_currency) || undefined,
+          toCurrency: str(args.to_currency) || undefined,
+        });
+        if (!data.origin && !data.destination) {
+          return failure(label, "Specify at least one supported country or currency (e.g. from_currency: 'GBP', to_currency: 'EUR').");
+        }
+        const json = JSON.stringify(data);
+        const evidence = ctx.ledger.add({
+          kind: "railor",
+          title: label,
+          url: "/guides/how-to-send-money-abroad",
+          observedAt: data.reviewed_at,
+          content: clip(json, EVIDENCE_LIMIT),
+        });
+        return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, data, label, evidenceIds: [evidence.id] };
+      }
+
+      case "calculate_global_transfer_costs": {
+        const amount = Number(args.amount);
+        const currency = str(args.currency).toUpperCase();
+        const scenario = str(args.scenario) as Parameters<typeof calculateGlobalTransferCosts>[0]["scenario"];
+        const label = SUMMARY_TITLE.calculate_global_transfer_costs!(args);
+        if (!Number.isFinite(amount) || amount <= 0 || !currency) {
+          return failure(label, "Provide positive amount, currency, and scenario.");
+        }
+        const data = calculateGlobalTransferCosts({
+          amount,
+          currency,
+          scenario,
+          brazilFlow: (str(args.brazil_flow) as Parameters<typeof calculateGlobalTransferCosts>[0]["brazilFlow"]) || undefined,
+          baseFee: Number.isFinite(Number(args.base_fee)) ? Number(args.base_fee) : undefined,
+          flatFee: Number.isFinite(Number(args.flat_fee)) ? Number(args.flat_fee) : undefined,
+          pctRate: Number.isFinite(Number(args.pct_rate)) ? Number(args.pct_rate) : undefined,
+          freeAllowance: Number.isFinite(Number(args.free_allowance)) ? Number(args.free_allowance) : undefined,
+          weekendPct: Number.isFinite(Number(args.weekend_pct)) ? Number(args.weekend_pct) : undefined,
+          existingBalance: Number.isFinite(Number(args.existing_balance)) ? Number(args.existing_balance) : undefined,
+          txCap: Number.isFinite(Number(args.tx_cap)) ? Number(args.tx_cap) : undefined,
+          walletCap: Number.isFinite(Number(args.wallet_cap)) ? Number(args.wallet_cap) : undefined,
+        });
+        const json = JSON.stringify(data);
+        const evidence = ctx.ledger.add({
+          kind: "railor",
+          title: label,
+          url: "/guides/real-cost-of-sending-money",
+          observedAt: new Date().toISOString().slice(0, 10),
+          content: clip(json, EVIDENCE_LIMIT),
+        });
+        return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, data, label, evidenceIds: [evidence.id] };
+      }
+
       case "fx_history": {
         const from = str(args.from).toUpperCase();
         const to = str(args.to).toUpperCase();
@@ -843,7 +1047,7 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         const sites = strings(args.sites);
         const fast = Boolean(args.fast);
         const timeoutMs = Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : undefined;
-        const label = `Community search (${sites.length ? sites.join(", ") : "Reddit + Trustpilot + TechnoFino"}): ${query}`;
+        const label = `Community search (${sites.length ? sites.join(", ") : "Reddit + Trustpilot + regional forums"}): ${query}`;
         if (!query) return failure(label, "query is required");
         const recent = args.recent === "month" || args.recent === "any" ? args.recent : "year";
         const found = await communitySearch(query, {
@@ -856,7 +1060,7 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         });
         if (!found.ok) return failure(label, found.reason);
         const results = await recordHits(found.value, "community", ctx);
-        return { response: { results, note: "These are user reports (Reddit, Trustpilot, TechnoFino, forums), not verified facts." }, label, evidenceIds: results.map((r) => r.evidence_id) };
+        return { response: { results, note: "These are real user reports (Reddit, Trustpilot, and regional finance forums), not verified facts." }, label, evidenceIds: results.map((r) => r.evidence_id) };
       }
 
       case "read_page": {

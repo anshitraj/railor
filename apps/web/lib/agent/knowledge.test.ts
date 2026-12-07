@@ -76,6 +76,24 @@ describe("Metabolic internal Railor knowledge engine", () => {
     expect(stats?.percentile_in_range).toBe(100);
     expect(stats?.timing_signal).toContain("Near the top");
     expect(stats?.annualized_volatility_pct).toBeGreaterThan(0);
+
+    // Preserves 6-decimal precision on weak-unit source currencies like JPY -> GBP (never rounded to 0.0048)
+    const jpyStats = computeFxAnalytics({
+      from: "JPY",
+      to: "GBP",
+      start: "2026-12-01",
+      end: "2026-12-03",
+      source: "Frankfurter",
+      sourceUrl: "https://frankfurter.dev/",
+      note: "ref",
+      points: [
+        { date: "2026-12-01", rate: 0.00475333 },
+        { date: "2026-12-02", rate: 0.00479112 },
+        { date: "2026-12-03", rate: 0.00480139 },
+      ],
+    });
+    expect(jpyStats?.period_low.rate).toBe(0.004753);
+    expect(jpyStats?.latest_rate).toBe(0.004801);
   });
 
   it("computes exact FY 2026-27 India LRS TCS, multi-PAN split, and CGST Rule 32(2)(b) forex GST", () => {

@@ -252,9 +252,12 @@ export async function buildProviderProfile(
 ) {
   const clean = slug.trim().toLowerCase();
   const from = (opts.from || "USD").toUpperCase();
-  const to = (opts.to || "INR").toUpperCase();
+  const to = (opts.to || (from === "INR" ? "USD" : "INR")).toUpperCase();
   const profile = opts.profile ?? "personal";
-  const country = (opts.country || "IN").toUpperCase();
+  const inferredCountry =
+    opts.country ||
+    (from === "GBP" ? "GB" : from === "EUR" ? "DE" : from === "JPY" ? "JP" : from === "AED" ? "AE" : from === "SGD" ? "SG" : from === "CHF" ? "CH" : from === "CAD" ? "CA" : from === "AUD" ? "AU" : from === "USD" && to !== "INR" ? "US" : "IN");
+  const country = inferredCountry.toUpperCase();
   const direction = opts.direction ?? "send";
 
   const [dbRow, liveAlerts] = await Promise.all([
@@ -376,7 +379,11 @@ export interface FxAnalytics {
   largest_daily_move: { date: string; change_pct: number } | null;
 }
 
-const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
+function roundRate(n: number): number {
+  const abs = Math.abs(n);
+  const factor = abs === 0 ? 10_000 : abs >= 0.05 ? 10_000 : abs >= 0.005 ? 100_000 : abs >= 0.0005 ? 1_000_000 : abs >= 0.00005 ? 10_000_000 : 100_000_000;
+  return Math.round(n * factor) / factor;
+}
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Deterministic quantitative FX summary computed in code (never LLM guesswork). */
@@ -425,21 +432,21 @@ export function computeFxAnalytics(history: RateHistory): FxAnalytics | null {
   } else if (percentile <= 20) {
     timingSignal = `Near the bottom of its range (${percentile}th percentile): weaker for ${history.from} → ${history.to} senders, stronger for ${history.to} → ${history.from}.`;
   } else {
-    timingSignal = `Middle of its range (${percentile}th percentile): near the period average of ${r4(mean)}.`;
+    timingSignal = `Middle of its range (${percentile}th percentile): near the period average of ${roundRate(mean)}.`;
   }
 
   return {
     pair: `${history.from}/${history.to}`,
     observations: valid.length,
     start_date: first.date,
-    start_rate: r4(first.rate),
+    start_rate: roundRate(first.rate),
     latest_date: latest.date,
-    latest_rate: r4(latest.rate),
-    period_change_abs: r4(changeAbs),
+    latest_rate: roundRate(latest.rate),
+    period_change_abs: roundRate(changeAbs),
     period_change_pct: r2(changePct),
-    period_high: { rate: r4(high.rate), date: high.date },
-    period_low: { rate: r4(low.rate), date: low.date },
-    period_mean: r4(mean),
+    period_high: { rate: roundRate(high.rate), date: high.date },
+    period_low: { rate: roundRate(low.rate), date: low.date },
+    period_mean: roundRate(mean),
     percentile_in_range: percentile,
     timing_signal: timingSignal,
     daily_volatility_pct: dailyVol,

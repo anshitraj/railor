@@ -29,6 +29,12 @@ describe("provider compliance & enforcement alerts", () => {
     const binanceIn = complianceFor("binance", { from: "USDT", to: "INR" });
     expect(binanceIn?.status).toBe("compliant");
     expect(binanceIn?.label).toBe("FIU-IND registered");
+
+    for (const slug of ["conotoxia", "cinkciarz"]) {
+      const knf = complianceFor(slug, { from: "EUR", to: "PLN", destinationCountry: "PL" });
+      expect(knf?.status, slug).toBe("alert");
+      expect(knf?.label, slug).toBe("KNF license revoked");
+    }
   });
 
   it("marks RBI PA-CB, AD-I banks and banking-rail India partners as FEMA compliant", () => {

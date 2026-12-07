@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFastRailorFindings, buildPricePreview, parseFastIntent } from "./fast-path";
+import { buildFastRailorFindings, buildFastStablecoinFindings, buildPricePreview, parseFastIntent } from "./fast-path";
 
 describe("parseFastIntent", () => {
   it("extracts fiat freelancer receive corridor from natural phrasing", () => {
@@ -88,6 +88,30 @@ describe("parseFastIntent", () => {
   it("ignores exchange-rate quotes like '₹96.50 per USD' when parsing the actual transfer amount", () => {
     const intent = parseFastIntent("My bank quoted ₹96.50 per USD — compare providers for sending $5,000 USD to INR", null);
     expect(intent).toMatchObject({ kind: "fiat", amount: 5000, from: "USD", to: "INR" });
+  });
+
+  it("handles global non-INR corridors without leaking India-specific search terms and routes complex global tax/rail questions to the full planner", () => {
+    const simpleGlobal = parseFastIntent("Cheapest way to send £2,000 GBP to EUR?", null);
+    expect(simpleGlobal).toMatchObject({ kind: "fiat", amount: 2000, from: "GBP", to: "EUR", country: "GB" });
+    if (simpleGlobal?.kind === "fiat") {
+      expect(simpleGlobal.webQuery.toLowerCase()).not.toContain("e-fira");
+      expect(simpleGlobal.webQuery.toLowerCase()).not.toContain("skydo");
+      expect(simpleGlobal.webQuery.toLowerCase()).toContain("atlantic-money");
+    }
+
+    // Complex global tax / local rail / returning-user questions must stay on full multi-agent planner
+    expect(
+      parseFastIntent(
+        "I send $1,000 every month to Mexico (MXN). Ignore first-transfer teaser rates — CLABE bank account vs cash pickup, and does the 2026 US 1% remittance tax hit me?",
+        null,
+      ),
+    ).toBeNull();
+    expect(
+      parseFastIntent(
+        "Working in Dubai and sending 5,000 AED to Manila (PHP) to GCash — watch out for VAT and InstaPay ₱50,000 limit.",
+        null,
+      ),
+    ).toBeNull();
   });
 
   it("parses compact compare_prices payloads using complete_eligible_quotes and partial_or_restricted_references", () => {
@@ -264,5 +288,59 @@ describe("buildPricePreview & buildFastRailorFindings", () => {
     const xflowLine = findings.find((f) => f.statement.includes("Xflow"))!.statement;
     expect(xflowLine).toContain("MISSING COMPONENTS: live USD→INR withdrawal FX rate");
     expect(xflowLine).toContain("arrives: 92,900.00 INR");
+  });
+
+  it("never labels complete live calculators with MISSING COMPONENTS and reads global cash_out.venues", () => {
+    expect(
+      parseFastIntent(
+        "My friend says Cinkciarz / Conotoxia is the cheapest way to send €10,000 from Berlin to Warsaw. Is it safe?",
+        null,
+      ),
+    ).toBeNull();
+    expect(
+      parseFastIntent(
+        "Compare live payouts for sending AUD 3,000 to Jakarta — what instant rail clears it, and what's the per-transaction cap?",
+        null,
+      ),
+    ).toBeNull();
+
+    const completeWithCheckoutNote = {
+      source_currency: "GBP",
+      destination_currency: "PLN",
+      amount: 500,
+      prices: [
+        {
+          provider: "walutomat",
+          provider_name: "Walutomat",
+          basis: "live_public",
+          recipient_amount: 2640.01,
+          fee_amount: 1,
+          fee_currency: "GBP",
+          total_cost_pct: 0.26,
+          bps: 25.92,
+          cost_complete: true,
+          missing: ["Confirm the funding method and final fee at checkout."],
+        },
+      ],
+    };
+    const fastFindings = buildFastRailorFindings({ result: JSON.stringify(completeWithCheckoutNote) }, "E1");
+    expect(fastFindings[0]?.statement).toContain("complete quote (live)");
+    expect(fastFindings[0]?.statement).not.toContain("MISSING COMPONENTS");
+    const preview = buildPricePreview({ result: JSON.stringify(completeWithCheckoutNote) }, "E1");
+    expect(preview?.options[0]?.note ?? "").not.toContain("Missing:");
+
+    const globalStable = buildFastStablecoinFindings(
+      {
+        asset: "USDC",
+        network: "base",
+        amount: 4000,
+        destination: "BRL",
+        cash_out: {
+          venues: [{ slug: "binance", name: "Binance", quote: { payout: 22677, totalFee: 26.2 } }],
+        },
+      },
+      "E2",
+    );
+    expect(globalStable.some((f) => f.statement.includes("Binance") && f.statement.includes("22677"))).toBe(true);
   });
 });

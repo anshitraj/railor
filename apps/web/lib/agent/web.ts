@@ -110,42 +110,130 @@ const REGULATORY_DOMAINS: Record<string, string[]> = {
     "remitly.com",
     "paypal.com",
     "xoom.com",
+    "sendwave.com",
+    "riamoneytransfer.com",
     "moneytransfers.com",
   ],
   UK: [
     "fca.org.uk",
     "gov.uk",
+    "wearepay.uk",
     "wise.com",
     "revolut.com",
     "atlantic.money",
+    "transfergo.com",
+    "paysend.com",
     "moneytransfers.com",
   ],
-  SG: ["mas.gov.sg", "dbs.com.sg", "ocbc.com", "uob.com.sg", "wise.com"],
-  AE: ["centralbank.ae", "wise.com", "alansariexchange.com"],
+  EU: [
+    "ecb.europa.eu",
+    "eur-lex.europa.eu",
+    "eba.europa.eu",
+    "wise.com",
+    "revolut.com",
+    "atlantic.money",
+    "airwallex.com",
+    "transfergo.com",
+    "payoneer.com",
+  ],
+  JP: [
+    "fsa.go.jp",
+    "boj.or.jp",
+    "nta.go.jp",
+    "mufg.jp",
+    "smbc.co.jp",
+    "moneykit.net",
+    "wise.com",
+    "revolut.com",
+    "smileswallet.com",
+  ],
+  SG: ["mas.gov.sg", "abs.org.sg", "dbs.com.sg", "ocbc.com", "uob.com.sg", "wise.com", "singx.co", "airwallex.com"],
+  MY: ["bnm.gov.my", "paynet.my", "maybank2u.com.my", "wise.com", "moneymatch.co", "singx.co"],
+  AE: ["centralbank.ae", "tax.gov.ae", "wise.com", "alansariexchange.com", "careem.com", "eandmoney.com"],
+  PH: ["bsp.gov.ph", "gcash.com", "maya.ph", "bdo.com.ph", "wise.com", "remitly.com", "coins.ph"],
+  BR: ["bcb.gov.br", "planalto.gov.br", "gov.br", "wise.com", "remessaonline.com.br", "remitly.com", "lemfi.com"],
+  MX: ["banxico.org.mx", "gob.mx", "wise.com", "remitly.com", "sendwave.com", "xoom.com", "bitso.com"],
+  NG: ["cbn.gov.ng", "sec.gov.ng", "wise.com", "lemfi.com", "sendwave.com", "taptapsend.com", "nala.com", "flutterwave.com"],
+  CH: ["finma.ch", "six-group.com", "wise.com", "revolut.com", "alpian.com", "yuh.com", "ubs.com", "postfinance.ch"],
+  CA: ["fintrac-canafe.canada.ca", "fintrac-canafe.gc.ca", "canada.ca", "wise.com", "ofx.com", "remitbee.com", "remitly.com"],
+  AU: ["austrac.gov.au", "ato.gov.au", "asic.gov.au", "rba.gov.au", "wise.com", "ofx.com", "remitly.com", "airwallex.com"],
+  ZA: ["resbank.co.za", "sars.gov.za", "fsca.co.za", "wise.com", "getshyft.co.za", "valr.com", "luno.com"],
+  KE: ["centralbank.go.ke", "safaricom.co.ke", "sendwave.com", "lemfi.com", "nala.com", "wise.com"],
+  PL: ["knf.gov.pl", "nbp.pl", "walutomat.pl", "wise.com", "atlantic.money", "transfergo.com", "revolut.com"],
+  SA: ["sama.gov.sa", "zatca.gov.sa", "stcbank.com.sa", "urpay.com.sa", "alrajhibank.com.sa", "wise.com"],
+  CN: ["safe.gov.cn", "pbc.gov.cn", "wise.com", "remitly.com", "westernunion.com", "alipay.com"],
+  KR: ["moef.go.kr", "bok.or.kr", "fss.or.kr", "wise.com", "sentbe.com", "wirebarley.com", "hanpass.com"],
+  PK: ["sbp.org.pk", "pakistanbanks.org.pk", "wise.com", "worldremit.com", "remitly.com", "lemfi.com", "taptapsend.com"],
+  ID: ["bi.go.id", "ojk.go.id", "wise.com", "worldremit.com", "remitly.com", "singx.co"],
+  VN: ["sbv.gov.vn", "napas.com.vn", "wise.com", "lemfi.com", "remitly.com", "worldremit.com"],
+  TH: ["bot.or.th", "wise.com", "taptapsend.com", "sendwave.com", "worldremit.com"],
+  CO: ["banrep.gov.co", "wise.com", "sendwave.com", "worldremit.com", "bitso.com"],
+  GH: ["bog.gov.gh", "ghipss.net", "sendwave.com", "worldremit.com", "lemfi.com", "wise.com"],
+  TR: ["tcmb.gov.tr", "bddk.org.tr", "wise.com", "walutomat.pl", "transfergo.com"],
+  NZ: ["rbnz.govt.nz", "fma.govt.nz", "dia.govt.nz", "wise.com", "ofx.com", "worldremit.com"],
   GLOBAL: [
     "rbi.org.in",
     "incometax.gov.in",
     "fca.org.uk",
+    "ecb.europa.eu",
+    "knf.gov.pl",
     "consumerfinance.gov",
+    "fincen.gov",
     "irs.gov",
     "mas.gov.sg",
+    "centralbank.ae",
+    "sama.gov.sa",
+    "zatca.gov.sa",
+    "bsp.gov.ph",
+    "bcb.gov.br",
+    "banxico.org.mx",
+    "cbn.gov.ng",
+    "fsa.go.jp",
+    "moef.go.kr",
+    "resbank.co.za",
+    "sars.gov.za",
+    "sbp.org.pk",
+    "centralbank.go.ke",
+    "safe.gov.cn",
+    "fintrac-canafe.canada.ca",
+    "austrac.gov.au",
+    "finma.ch",
     "wise.com",
     "remitly.com",
-    "paypal.com",
     "revolut.com",
-    "moneytransfers.com",
-    "cleartax.in",
+    "atlantic.money",
+    "airwallex.com",
   ],
 };
 
-/** High-signal non-Reddit user review & fintech community domains indexed cleanly by Exa. */
-const EXA_COMMUNITY_DOMAINS = [
+/** High-signal global non-Reddit user review & personal-finance community domains indexed cleanly by Exa. */
+const EXA_COMMUNITY_GLOBAL = [
   "trustpilot.com",
-  "technofino.in",
   "quora.com",
   "news.ycombinator.com",
   "indiehackers.com",
 ];
+
+function communityDomainsForQuery(query: string): string[] {
+  const q = query.toLowerCase();
+  const extra: string[] = [];
+  if (/\b(india|inr|hdfc|icici|sbi|skydo|dashx|infinity|zendt|lrs|tcs|fira|firc|technofino)\b/.test(q)) {
+    extra.push("technofino.in");
+  }
+  if (/\b(uk|gbp|london|barclays|hsbc|monzo|starling|atlantic\s*money|chaps|fps)\b/.test(q)) {
+    extra.push("moneysavingexpert.com");
+  }
+  if (/\b(singapore|sgd|malaysia|myr|paynow|duitnow|maybank|dbs|ocbc|uob|singx)\b/.test(q)) {
+    extra.push("forums.hardwarezone.com.sg");
+  }
+  if (/\b(canada|cad|toronto|interac|fintrac|remitbee|rbc|td|scotiabank)\b/.test(q)) {
+    extra.push("forums.redflagdeals.com");
+  }
+  if (/\b(australia|aud|sydney|melbourne|austrac|bsb|osko|payid|commbank|anz|nab|westpac)\b/.test(q)) {
+    extra.push("forums.whirlpool.net.au");
+  }
+  return [...new Set([...EXA_COMMUNITY_GLOBAL, ...extra])];
+}
 
 export interface ExaSearchOptions {
   numResults?: number;
@@ -331,7 +419,7 @@ export async function communitySearch(
   const wantReddit = !requested || requested.some((s) => s.includes("reddit.com"));
   const exaDomains = requested
     ? requested.filter((s) => !s.includes("reddit.com"))
-    : EXA_COMMUNITY_DOMAINS;
+    : communityDomainsForQuery(query);
   const recent = options.recent ?? "year";
   const startPublishedDate =
     recent === "month"

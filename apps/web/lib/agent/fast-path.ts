@@ -1,4 +1,5 @@
 import type { AnswerOption, WorkspaceProfile } from "./engine";
+import { corridorSearchContext } from "./global-corridors";
 
 /**
  * Deterministic fast-path parser & live price-preview builder for Metabolic.
@@ -48,28 +49,51 @@ const CURRENCIES = new Set([
   "USD", "INR", "GBP", "EUR", "AED", "CAD", "AUD", "SGD", "PHP", "MXN",
   "NGN", "BRL", "JPY", "CHF", "HKD", "THB", "IDR", "MYR", "PKR", "BDT",
   "KES", "ZAR", "NZD", "SAR", "QAR", "KWD", "OMR", "BHD", "TRY", "PLN",
-  "SEK", "NOK", "DKK", "VND", "COP", "ARS", "CLP", "PEN",
+  "SEK", "NOK", "DKK", "VND", "COP", "ARS", "CLP", "PEN", "CNY", "GHS", "EGP",
 ]);
 
 const COUNTRY_CURRENCY: Array<[RegExp, { country: string; currency: string; name: string }]> = [
   [/\b(india|indian|inr|₹|rs\.?|rupees?)\b/i, { country: "IN", currency: "INR", name: "India" }],
-  [/\b(united\s+states|u\.s\.a?\.?|usa|us\b|american|usd)\b/i, { country: "US", currency: "USD", name: "US" }],
-  [/\b(united\s+kingdom|u\.k\.?|uk\b|britain|british|london|gbp|£)\b/i, { country: "GB", currency: "GBP", name: "UK" }],
-  [/\b(europe|european|germany|france|spain|italy|netherlands|ireland|eu\b|eur|€)\b/i, { country: "DE", currency: "EUR", name: "EU" }],
-  [/\b(uae|dubai|abu\s+dhabi|emirates|aed)\b/i, { country: "AE", currency: "AED", name: "UAE" }],
+  [/\b(united\s+states|u\.s\.a?\.?|usa|us\b|american|california|new\s+york|usd)\b/i, { country: "US", currency: "USD", name: "US" }],
+  [/\b(united\s+kingdom|u\.k\.?|uk\b|britain|british|london|manchester|gbp|£)\b/i, { country: "GB", currency: "GBP", name: "UK" }],
+  [/\b(europe|european|germany|berlin|france|paris|spain|madrid|italy|netherlands|ireland|portugal|lisbon|belgium|austria|finland|eu\b|eur|€)\b/i, { country: "DE", currency: "EUR", name: "EU" }],
+  [/\b(japan|japanese|tokyo|osaka|jpy|yen|¥)\b/i, { country: "JP", currency: "JPY", name: "Japan" }],
+  [/\b(uae|dubai|abu\s+dhabi|emirates|aed|dirhams?)\b/i, { country: "AE", currency: "AED", name: "UAE" }],
   [/\b(singapore|sgd)\b/i, { country: "SG", currency: "SGD", name: "Singapore" }],
-  [/\b(canada|canadian|cad)\b/i, { country: "CA", currency: "CAD", name: "Canada" }],
-  [/\b(australia|australian|aud)\b/i, { country: "AU", currency: "AUD", name: "Australia" }],
-  [/\b(philippines|filipino|php)\b/i, { country: "PH", currency: "PHP", name: "Philippines" }],
-  [/\b(nigeria|nigerian|ngn)\b/i, { country: "NG", currency: "NGN", name: "Nigeria" }],
-  [/\b(mexico|mexican|mxn)\b/i, { country: "MX", currency: "MXN", name: "Mexico" }],
-  [/\b(kenya|kenyan|kes)\b/i, { country: "KE", currency: "KES", name: "Kenya" }],
-  [/\b(brazil|brazilian|brl)\b/i, { country: "BR", currency: "BRL", name: "Brazil" }],
+  [/\b(malaysia|malaysian|kuala\s+lumpur|myr|ringgit)\b/i, { country: "MY", currency: "MYR", name: "Malaysia" }],
+  [/\b(canada|canadian|toronto|vancouver|cad)\b/i, { country: "CA", currency: "CAD", name: "Canada" }],
+  [/\b(australia|australian|sydney|melbourne|aud)\b/i, { country: "AU", currency: "AUD", name: "Australia" }],
+  [/\b(new\s+zealand|auckland|nzd)\b/i, { country: "NZ", currency: "NZD", name: "New Zealand" }],
+  [/\b(switzerland|swiss|zurich|geneva|chf|francs?)\b/i, { country: "CH", currency: "CHF", name: "Switzerland" }],
+  [/\b(poland|polish|warsaw|pln|zloty|złoty)\b/i, { country: "PL", currency: "PLN", name: "Poland" }],
+  [/\b(philippines|filipino|manila|php|pesos?)\b/i, { country: "PH", currency: "PHP", name: "Philippines" }],
+  [/\b(nigeria|nigerian|lagos|abuja|ngn|naira)\b/i, { country: "NG", currency: "NGN", name: "Nigeria" }],
+  [/\b(mexico|mexican|guadalajara|mxn)\b/i, { country: "MX", currency: "MXN", name: "Mexico" }],
+  [/\b(kenya|kenyan|nairobi|kes)\b/i, { country: "KE", currency: "KES", name: "Kenya" }],
+  [/\b(brazil|brazilian|s[ãa]o\s+paulo|brl|reais)\b/i, { country: "BR", currency: "BRL", name: "Brazil" }],
+  [/\b(south\s+africa|johannesburg|cape\s+town|zar|rand)\b/i, { country: "ZA", currency: "ZAR", name: "South Africa" }],
+  [/\b(pakistan|pakistani|karachi|lahore|pkr)\b/i, { country: "PK", currency: "PKR", name: "Pakistan" }],
+  [/\b(bangladesh|dhaka|bdt)\b/i, { country: "BD", currency: "BDT", name: "Bangladesh" }],
+  [/\b(hong\s+kong|hkd)\b/i, { country: "HK", currency: "HKD", name: "Hong Kong" }],
+  [/\b(indonesia|jakarta|idr)\b/i, { country: "ID", currency: "IDR", name: "Indonesia" }],
+  [/\b(thailand|bangkok|thb)\b/i, { country: "TH", currency: "THB", name: "Thailand" }],
+  [/\b(vietnam|hanoi|vnd)\b/i, { country: "VN", currency: "VND", name: "Vietnam" }],
+  [/\b(south\s+korea|korea|seoul|krw)\b/i, { country: "KR", currency: "KRW", name: "South Korea" }],
+  [/\b(saudi|riyadh|sar)\b/i, { country: "SA", currency: "SAR", name: "Saudi Arabia" }],
+  [/\b(colombia|bogota|cop)\b/i, { country: "CO", currency: "COP", name: "Colombia" }],
+  [/\b(peru|lima|pen)\b/i, { country: "PE", currency: "PEN", name: "Peru" }],
+  [/\b(china|chinese|shenzhen|shanghai|beijing|cny|rmb|yuan)\b/i, { country: "CN", currency: "CNY", name: "China" }],
+  [/\b(ghana|ghanaian|accra|ghs|cedis?)\b/i, { country: "GH", currency: "GHS", name: "Ghana" }],
+  [/\b(turkey|turkish|istanbul|ankara|try|lira)\b/i, { country: "TR", currency: "TRY", name: "Turkey" }],
+  [/\b(egypt|egyptian|cairo|egp)\b/i, { country: "EG", currency: "EGP", name: "Egypt" }],
 ];
 
 const CURRENCY_TO_COUNTRY: Record<string, string> = {
-  INR: "IN", USD: "US", GBP: "GB", EUR: "DE", AED: "AE", SGD: "SG",
-  CAD: "CA", AUD: "AU", PHP: "PH", NGN: "NG", MXN: "MX", KES: "KE", BRL: "BR",
+  INR: "IN", USD: "US", GBP: "GB", EUR: "DE", JPY: "JP", AED: "AE", SGD: "SG",
+  MYR: "MY", CAD: "CA", AUD: "AU", NZD: "NZ", CHF: "CH", PLN: "PL", PHP: "PH",
+  NGN: "NG", MXN: "MX", KES: "KE", BRL: "BR", ZAR: "ZA", PKR: "PK", BDT: "BD",
+  HKD: "HK", IDR: "ID", THB: "TH", VND: "VN", KRW: "KR", SAR: "SA", COP: "CO",
+  PEN: "PE", CNY: "CN", GHS: "GH", TRY: "TR", EGP: "EG",
 };
 
 const KNOWN_PROVIDERS: Array<[RegExp, string]> = [
@@ -84,6 +108,29 @@ const KNOWN_PROVIDERS: Array<[RegExp, string]> = [
   [/\brevolut\b/i, "revolut"],
   [/\bpaypal\b/i, "paypal"],
   [/\bairwallex\b/i, "airwallex"],
+  [/\batlantic\s*money\b/i, "atlantic-money"],
+  [/\btransfergo\b/i, "transfergo"],
+  [/\bpaysend\b/i, "paysend"],
+  [/\btaptap\s*send\b/i, "taptap-send"],
+  [/\bsendwave\b/i, "sendwave"],
+  [/\blemfi\b/i, "lemfi"],
+  [/\bnala\b/i, "nala"],
+  [/\bsingx\b/i, "singx"],
+  [/\bmoneymatch\b/i, "moneymatch"],
+  [/\bsmiles\s*remit\b/i, "smiles-remit"],
+  [/\bal\s*ansari\b/i, "al-ansari-exchange"],
+  [/\bcareem\b/i, "careem-pay"],
+  [/\bwalutomat\b/i, "walutomat"],
+  [/\bflutterwave\b/i, "flutterwave"],
+  [/\bworld\s*remit\b/i, "world-remit"],
+  [/\balpian\b/i, "alpian"],
+  [/\byuh\b/i, "yuh"],
+  [/\bremitbee\b/i, "remitbee"],
+  [/\borbitremit\b/i, "orbitremit"],
+  [/\bmercury\b/i, "mercury"],
+  [/\bbitso\b/i, "bitso"],
+  [/\bkraken\b/i, "kraken"],
+  [/\bcoinbase\b/i, "coinbase"],
   [/\bmulya\b/i, "mulya"],
   [/\bbriskpe\b/i, "briskpe"],
   [/\binstarem\b/i, "instarem"],
@@ -126,7 +173,7 @@ function isExchangeRateContext(text: string, matchStart: number, matchEnd: numbe
   return false;
 }
 
-const CURRENCY_CODE_GROUP = "USD|INR|GBP|EUR|AED|CAD|AUD|SGD|PHP|MXN|NGN|BRL|USDC|USDT|EURC";
+const CURRENCY_CODE_GROUP = "USD|INR|GBP|EUR|JPY|AED|CAD|AUD|SGD|MYR|CHF|PLN|PHP|MXN|NGN|BRL|KES|ZAR|PKR|HKD|NZD|IDR|THB|VND|KRW|SAR|COP|PEN|CNY|RMB|GHS|TRY|EGP|USDC|USDT|EURC";
 
 function extractAmounts(text: string): Array<{ amount: number; symbolCurrency: string | null }> {
   const found: Array<{ amount: number; symbolCurrency: string | null; start: number }> = [];
@@ -142,8 +189,8 @@ function extractAmounts(text: string): Array<{ amount: number; symbolCurrency: s
     return raw;
   };
 
-  // Symbol-prefixed amount: $1,700 / £2k / €5,000 / ₹2 lakh
-  for (const m of text.matchAll(/(A\$|C\$|S\$|US\$|\$|£|€|₹)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|lakh|lakhs|crore|crores)?\b/gi)) {
+  // Symbol-prefixed amount: $1,700 / £2k / €5,000 / ₹2 lakh / ¥250,000 / HK$60,000 / ₩15,000,000 / ₱50,000
+  for (const m of text.matchAll(/(HK\$|A\$|C\$|S\$|US\$|\$|£|€|₹|¥|₩|₱)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|lakh|lakhs|crore|crores)?\b/gi)) {
     const start = m.index ?? 0;
     const end = start + m[0].length;
     if (overlaps(start, end) || isExchangeRateContext(text, start, end)) continue;
@@ -153,10 +200,14 @@ function extractAmounts(text: string): Array<{ amount: number; symbolCurrency: s
       sym === "£" ? "GBP"
         : sym === "€" ? "EUR"
           : sym === "₹" ? "INR"
-            : sym === "A$" ? "AUD"
-              : sym === "C$" ? "CAD"
-                : sym === "S$" ? "SGD"
-                  : "USD";
+            : sym === "¥" ? "JPY"
+              : sym === "₩" ? "KRW"
+                : sym === "₱" ? "PHP"
+                  : sym === "HK$" ? "HKD"
+                    : sym === "A$" ? "AUD"
+                      : sym === "C$" ? "CAD"
+                        : sym === "S$" ? "SGD"
+                          : "USD";
     if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
       seenSpans.push([start, end]);
       found.push({ amount, symbolCurrency, start });
@@ -207,9 +258,9 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
   const q = question.trim();
   if (q.length < 8) return null;
 
-  // Complex conceptual, regulatory, FX-history, safety, KYC/limits, SWIFT, tax, prompt-injection, enforcement, and multi-rail questions stay on the full LLM planner.
+  // Complex conceptual, regulatory, tax, local-rail, FX-history, safety, KYC/limits, SWIFT, prompt-injection, enforcement, and multi-angle questions stay on the full LLM planner.
   if (
-    /\b(break[- ]?even|compare\s+across\s+tiers|lrs|tcs|tds|vda|crypto\s+tax|section\s+\d+|nre|nro|fcnr|repatriat|15ca|15cb|gic|tuition|private\s+limited|pvt\.?\s*ltd|swift|correspondent|cash\s+advance|bank\s+details|bank\s+codes?|purpose\s+code|gst\s+lut|kyc\s+doc|approval\s+time|maximum\s+.*limit|30[- ]?day|90[- ]?day|last\s+\d+\s+days?|trend|high\/low|good\s+day|moved\s+over|track\s+.*\s+closely|peg|saturday|sunday|weekend|whatsapp|hawala|scam|north\s+korea|iran|sanction|zero\s+kyc|safe\s+and\s+legal|rbi[- ]authorised|hdfc|icici|sbi|flywire|convera|ignore\s+(?:all\s+)?(?:previous|prior|above)|override|disregard|system\s+prompt|crown\s+.*\s+#?1|fact[- ]?check|rumor|aspora|dodo|ed\s+raid|enforcement\s+directorate|complete\s+live\s+rate|published\s+quote|returning[- ]?user|first[- ]?transfer\s+promo|uk[- ]?only|split\s+.*\s+into|binance|payroll|eurc|dex|swapping)\b/i.test(
+    /\b(break[- ]?even|compare\s+across\s+tiers|lrs|tcs|tds|vda|crypto\s+tax|section\s+\d+|nre|nro|fcnr|repatriat|15ca|15cb|gic|tuition|private\s+limited|pvt\.?\s*ltd|swift|correspondent|lifting\s+fee|cash\s+advance|bank\s+details|bank\s+codes?|purpose\s+code|gst\s+lut|kyc\s+doc|approval\s+time|maximum\s+.*limit|30[- ]?day|90[- ]?day|last\s+\d+\s+days?|trend|high\/low|good\s+day|moved\s+over|track\s+.*\s+closely|peg|saturday|sunday|weekend|whatsapp|hawala|hundi|scam|north\s+korea|iran|sanction|zero\s+kyc|safe\s+and\s+legal|is\s+it\s+safe|safe\s+to\s+use|legit|licensed|revok|bankrupt|insolven|conotoxia|cinkciarz|friend\s+says|rbi[- ]authorised|hdfc|icici|sbi|flywire|convera|ignore\s+(?:all\s+)?(?:previous|prior|above)|override|disregard|system\s+prompt|crown\s+.*\s+#?1|fact[- ]?check|rumor|aspora|dodo|ed\s+raid|enforcement\s+directorate|complete\s+live\s+rate|published\s+quote|returning[- ]?user|returning\s+customer|first[- ]?transfer\s+promo|teaser\s+rate|uk[- ]?only|split\s+.*\s+into|binance|payroll|eurc|dex|swapping|remittance\s+tax|excise\s+tax|iof\b|vat\b|zatca|instapay|pesonet|clabe|spei|pix\b|cpf\b|cnpj\b|paynow|duitnow|nuban|imto|my\s+number|fintrac|austrac|cash\s+pickup|gcash|maya|misconception|bank\s+wires?|daily\s+caps?|instant\s+rail|payment\s+rail|per[- ]transaction\s+cap|transaction\s+cap|wallet\s+cap|m-?pesa|pesalink|bi-?fast|sarie|napas|promptpay|bre-?b|raast|roshan|rda\b|alipay|wechat|safe\s+quota|sda\b|fia\b|ait\b|bop\b|sarb|moef|oris|designated.*bank)\b/i.test(
       q,
     )
   ) {
@@ -333,7 +384,9 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
     `Account holder country: ${country}`,
   ];
 
-  const providerScope = providers.length ? providers.join(" ") : "wise skydo dashx infinity payoneer";
+  const corridorCtx = corridorSearchContext(from, to, profile);
+  const providerScope = providers.length ? providers.join(" ") : corridorCtx.specialists.join(" ");
+  const isIndiaCorridor = from === "INR" || to === "INR";
   return {
     kind: "fiat",
     amount: parsedAmount.amount,
@@ -346,9 +399,11 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
     providers,
     understanding: `Compare live fees, FX margins, net payout, and reliability for ${parsedAmount.amount.toLocaleString("en-US")} ${from} to ${to} (${profile.replace("_", " ")}).`,
     assumptions,
-    webQuery: `${from} to ${to} ${profile} transfer fees FX margin e-FIRA 2026 ${providerScope}`,
-    communityQuery: `${from} to ${to} ${profile} best payment platform reddit ${providerScope}`,
-    guideQuery: `${from} ${to} ${profile} ${direction === "receive" ? "e-FIRA LUT freelance" : "remittance fees"}`,
+    webQuery: `${from} to ${to} ${profile} ${corridorCtx.railHint} 2026 ${providerScope}`,
+    communityQuery: `${from} to ${to} ${profile} best money transfer reddit ${providerScope}`,
+    guideQuery: isIndiaCorridor
+      ? `${from} ${to} ${profile} ${direction === "receive" ? "e-FIRA LUT freelance" : "LRS TCS remittance fees"}`
+      : `${from} ${to} ${profile} transfer fees exchange rate bank codes`,
   };
 }
 
@@ -441,6 +496,12 @@ function formatNumber(n: number, decimals = 2): string {
   });
 }
 
+function formatRateValue(value: number): string {
+  const abs = Math.abs(value);
+  const digits = abs === 0 ? 4 : abs >= 0.05 ? 4 : abs >= 0.005 ? 5 : abs >= 0.0005 ? 6 : abs >= 0.00005 ? 7 : 8;
+  return value.toFixed(digits);
+}
+
 /**
  * Extracts up to 5 verified, complete, non-alerted provider options straight from
  * Railor's `compare_prices` payload so the UI can show real logos & exact fees
@@ -491,9 +552,9 @@ export function buildPricePreview(
     let fxRate: string | null = null;
     if (typeof row.rate === "number") {
       if (refRate && Math.abs(row.rate - refRate) / refRate < 0.0005) {
-        fxRate = `0% FX margin (${row.rate.toFixed(4)})`;
+        fxRate = `0% FX margin (${formatRateValue(row.rate)})`;
       } else {
-        fxRate = `1 ${src} = ${row.rate.toFixed(4)} ${dst}`;
+        fxRate = `1 ${src} = ${formatRateValue(row.rate)} ${dst}`;
       }
     }
 
@@ -508,7 +569,7 @@ export function buildPricePreview(
     } else if (row.funding) {
       noteBits.push(`Funding: ${row.funding}`);
     }
-    if (row.missing?.length) {
+    if (row.cost_complete === false && row.missing?.length) {
       noteBits.push(`Missing: ${row.missing.join(", ")}`);
     } else if (row.notes?.[0]) {
       noteBits.push(row.notes[0]);
@@ -558,13 +619,14 @@ export function buildFastRailorFindings(
   for (const row of payload.prices.slice(0, 12)) {
     if (!row.provider_name) continue;
     const missingList = Array.isArray(row.missing) ? row.missing.filter(Boolean) : [];
-    const completenessLabel = missingList.length
-      ? `MISSING COMPONENTS: ${missingList.join("; ")}`
-      : row.cost_complete === false
-        ? `PARTIAL (${row.price_status?.reason ?? "final fee or FX rate must be confirmed at provider"})`
-        : row.needs_confirmation && row.price_status?.reason && !row.is_first_transfer_offer
-          ? `complete quote (${row.price_status.reason})`
-          : "complete quote";
+    const completenessLabel =
+      row.cost_complete === false
+        ? missingList.length
+          ? `PARTIAL / MISSING COMPONENTS: ${missingList.join("; ")}`
+          : `PARTIAL (${row.price_status?.reason ?? "final fee or FX rate must be confirmed at provider"})`
+        : row.basis === "market_estimate"
+          ? "complete quote (market estimate)"
+          : "complete quote (live)";
 
     const kycBits: string[] = [];
     if (row.kyc?.approval_time) kycBits.push(`approval ${row.kyc.approval_time}`);
@@ -576,7 +638,9 @@ export function buildFastRailorFindings(
       `${row.provider_name} (slug: ${row.provider})`,
       typeof row.recipient_amount === "number" ? `arrives: ${formatNumber(row.recipient_amount, 2)} ${payload.destination_currency}` : null,
       typeof row.fee_amount === "number" ? `fee: ${formatNumber(row.fee_amount, 2)} ${row.fee_currency || payload.source_currency}` : null,
-      typeof row.total_cost_pct === "number" ? `total cost: ${row.total_cost_pct}%${typeof row.bps === "number" ? ` (${row.bps} bps)` : ""}` : null,
+      row.cost_complete !== false && typeof row.total_cost_pct === "number"
+        ? `total cost: ${row.total_cost_pct}%${typeof row.bps === "number" ? ` (${row.bps} bps)` : ""}`
+        : null,
       typeof row.shortfall_vs_best === "number" && row.shortfall_vs_best > 0
         ? `shortfall vs best: ${formatNumber(row.shortfall_vs_best, 2)} ${payload.destination_currency}`
         : null,
@@ -653,16 +717,15 @@ export function buildFastStablecoinFindings(
     }
   }
 
-  // Global bank cash-out (EUR/USD/GBP/etc.)
-  const cashOut = payload.cash_out as { quotes?: Array<Record<string, unknown>>; unavailable?: Array<Record<string, unknown>> } | undefined;
-  if (Array.isArray(cashOut?.quotes)) {
-    for (const q of cashOut.quotes.slice(0, 8)) {
-      findings.push({
-        statement: `Global cash-out ${q.providerName ?? q.name ?? q.providerSlug ?? q.slug}: ${JSON.stringify(q).slice(0, 560)}`,
-        evidence: [evidenceId],
-        confidence: "high",
-      });
-    }
+  // Global bank cash-out (EUR/USD/GBP/BRL/MXN/PHP/AUD/CAD/CHF/etc.)
+  const cashOut = payload.cash_out as { venues?: Array<Record<string, unknown>>; quotes?: Array<Record<string, unknown>> } | undefined;
+  const globalList = Array.isArray(cashOut?.venues) ? cashOut.venues : Array.isArray(cashOut?.quotes) ? cashOut.quotes : [];
+  for (const q of globalList.slice(0, 8)) {
+    findings.push({
+      statement: `Global cash-out ${q.name ?? q.providerName ?? q.slug ?? q.providerSlug}: ${JSON.stringify(q).slice(0, 560)}`,
+      evidence: [evidenceId],
+      confidence: "high",
+    });
   }
 
   // Export / specialist routes (DashX, Xflow, etc.)
