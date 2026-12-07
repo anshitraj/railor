@@ -179,6 +179,12 @@ export async function priceWebChecks(claims: WebCheckClaim[], deps?: WebCheckDep
   return { results, pending, configured, paused: configured && Date.now() < outage.until };
 }
 
+/** The price check's view without starting anything: saved results only, so nothing is paid for. */
+export async function savedWebChecks(claims: WebCheckClaim[]): Promise<{ results: WebCheckResult[]; pending: Set<string>; configured: boolean; paused: boolean }> {
+  const results = await readWebChecks(claims.map(claim => claim.key));
+  return { results, pending: new Set(), configured: webCheckConfigured(), paused: false };
+}
+
 /** Reads completed checks without scheduling searches, including on public requests. */
 export async function readWebChecks(keys: string[]): Promise<WebCheckResult[]> {
   const now = Date.now();

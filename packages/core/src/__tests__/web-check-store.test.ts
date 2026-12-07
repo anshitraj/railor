@@ -9,7 +9,7 @@ process.env.PGLITE_DATA_DIR = dataDir;
 process.env.DATABASE_URL = "";
 
 const { getDbHandle, ensureMigrated } = await import("@railor/database");
-const { priceWebChecks, recentWebChecks, resetWebCheckState, waitForWebChecks } = await import("../web-check-store.js");
+const { priceWebChecks, recentWebChecks, resetWebCheckState, savedWebChecks, waitForWebChecks } = await import("../web-check-store.js");
 
 beforeAll(async () => {
   await ensureMigrated();
@@ -77,6 +77,15 @@ describe("web check store", () => {
     const result = await priceWebChecks([claim(5)], { model: null });
     expect(result).toMatchObject({ configured: false, paused: false });
     expect(result.pending.size).toBe(0);
+  });
+
+  it("serves saved verdicts without starting anything for the rest", async () => {
+    resetWebCheckState();
+    const view = await savedWebChecks([claim(1), claim(200)]);
+    expect(view.results.map((r) => r.key)).toEqual([claim(1).key]);
+    expect(view.pending.size).toBe(0);
+    await waitForWebChecks();
+    expect((await recentWebChecks(100)).some((r) => r.key === claim(200).key)).toBe(false);
   });
 
   it("retains its daily budget across a simulated serverless restart", async () => {
