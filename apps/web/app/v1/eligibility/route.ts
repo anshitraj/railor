@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   const started = Date.now();
   let context: ApiContext | null = null;
   try {
-    context = await authenticate(request);
+    context = await authenticate(request, { meter: "lookup" });
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 
     const { provider: providerSlug, satisfied_requirements: override, ...rest } = body;

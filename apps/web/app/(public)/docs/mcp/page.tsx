@@ -2,6 +2,7 @@ import { Card, CodeSample, TechnologyLogo } from "@railor/ui";
 import { DocsHeader } from "../../../../components/docs/docs-header";
 import { getSession } from "../../../../lib/auth";
 import { getOrgTestKey } from "../../../../lib/org";
+import { COMPARISON_PRICE_USD, FREE_LOOKUPS_PER_DAY, FREE_PROVIDER_CHECKS_PER_DAY } from "../../../../lib/plans";
 import { pageMetadata } from "../../../../lib/seo";
 
 export const metadata = pageMetadata({
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
 const TOOLS: Array<[string, string]> = [
   ["compare_prices", "What arrives through each provider for an amount, with each number labelled and sourced."],
   ["stablecoin_offramps", "USDT or USDC on a network to a bank: live Indian exchange prices after fees and TDS, plus other routes."],
+  ["check_provider_price", "One named provider's price, without the comparison. Free, with a daily limit."],
   ["search_corridors", "Evaluate every mapped provider against a corridor."],
   ["check_eligibility", "Ask about one provider and get the reason, not just a verdict."],
   ["search_providers", "List providers filtered by product, asset or network."],
@@ -125,8 +127,10 @@ bearer_token_env_var = "RAILOR_KEY"`,
         </Card>
         <p className="text-[13px] text-[var(--color-muted)]">
           Every request needs credentials: an API key, or an OAuth token from signing in. A request with neither gets a{" "}
-          <code>401</code> whose <code>WWW-Authenticate</code> header points at the OAuth discovery document. Each tool call
-          counts toward the workspace&apos;s monthly API allowance, and against its wallet once API calls are priced.
+          <code>401</code> whose <code>WWW-Authenticate</code> header points at the OAuth discovery document.{" "}
+          <code>compare_prices</code> and <code>stablecoin_offramps</code> each count as one comparison: from the plan first,
+          then ${COMPARISON_PRICE_USD} from the wallet, and free when they return no price. <code>check_provider_price</code> is
+          free {FREE_PROVIDER_CHECKS_PER_DAY} times a day, and the other tools are free {FREE_LOOKUPS_PER_DAY.toLocaleString("en-US")} times a day.
         </p>
       </section>
     </>

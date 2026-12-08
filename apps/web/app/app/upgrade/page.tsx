@@ -5,7 +5,7 @@ import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { availableMethods } from "../../../lib/billing/config";
 import { billingErrorText } from "../../../lib/billing/errors";
-import { PLAN_PRICES, planName, type PaidPlan } from "../../../lib/plans";
+import { PLAN_PRICES, planName, type PaidPlan, PAID_PLANS, PLAN_LIMITS } from "../../../lib/plans";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { PlanCards } from "../../../components/plans/plan-cards";
 import styles from "../../../components/plans/billing.module.css";
@@ -82,7 +82,7 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
         ) : null}
       </section>
     ) : null}
-    <PlanCards current={entitlement.plan} forSale={(["plus", "pro", "business"] as const).filter((tier) => { const methods = availableMethods("plan", tier); return methods.card || methods.usdc; })} action={(tier) => {
+    <PlanCards current={entitlement.plan} forSale={PAID_PLANS.filter((tier) => { const methods = availableMethods("plan", tier); return methods.card || methods.usdc; })} action={(tier) => {
       if (tier === "free") return <span className="muted">Always free</span>;
       if (tier === "founding") return null;
       if (entitlement.plan === "founding") return <span className="muted">Included in your Founding plan</span>;
@@ -91,7 +91,7 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
       return payButtons(tier);
     }} />
     <p className="text-sm text-[var(--color-muted)]">
-      {availableMethods("plan", "plus").card ? "Card payments are handled by Creem, which adds any tax at checkout." : "Paid plan checkouts are coming soon."} Crypto payments are coming soon. The Free plan keeps 30 monthly API requests and unlimited price checks.
+      {availableMethods("plan", "plus").card ? "Card payments are handled by Creem, which adds any tax at checkout." : "Paid plan checkouts are coming soon."} Crypto payments are coming soon. The Free plan keeps {PLAN_LIMITS.free.apiRequests} monthly API requests and unlimited price checks.
       {entitlement.validUntil && entitlement.plan !== "free" && !subscription ? <> Your {planName(entitlement.plan)} plan runs until {day(entitlement.validUntil)}.</> : null}
     </p>
   </div>;

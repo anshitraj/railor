@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
-import { apiKeys, getDb } from "@railor/database";
-import { getMonthlyUsageCount, getUsageByEndpoint, getUsageDailySeries } from "@railor/core";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { apiKeys, getDb, rateLimitBuckets } from "@railor/database";
+import { getUsageByEndpoint, getUsageDailySeries } from "@railor/core";
 import { getSession } from "../../../lib/auth";
 import { getWorkspaceApiUsage } from "../../../lib/entitlements";
 import { appOrigin } from "../../../lib/security";
@@ -24,10 +24,11 @@ export async function loadDeveloperData() {
   ]);
 
   // Every active key gets its own count, so a test-only workspace still shows real numbers.
+  // It is the counter the cap is enforced with: free lookups and provider checks are not in it.
   const activeKeys = rows.filter((k) => !k.revokedAt);
-  const usageByKey = new Map(
-    await Promise.all(activeKeys.map(async (k) => [k.id, await getMonthlyUsageCount(k.id, since)] as const)),
-  );
+  const counters = await db.select().from(rateLimitBuckets)
+    .where(and(eq(rateLimitBuckets.windowStart, since), inArray(rateLimitBuckets.key, activeKeys.map((k) => `api-month-key:${k.id}`))));
+  const usageByKey = new Map(counters.map((row) => [row.key.replace("api-month-key:", ""), row.count]));
 
   const primaryKey = activeKeys.find((k) => k.mode === "live") ?? activeKeys.find((k) => k.mode === "test");
   const quota = primaryKey ? { used, cap: entitlement.limits.apiRequests, mode: primaryKey.mode } : null;

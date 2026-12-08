@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RankingPreset } from "@railor/types";
 import { loadProviderInputs, routeQuote } from "@railor/core";
-import { ApiError, authenticate, recordUsage, normalizeApiError, snake, type ApiContext } from "../../../lib/api-auth";
+import { ApiError, authenticate, recordUsage, releaseComparison, normalizeApiError, snake, type ApiContext } from "../../../lib/api-auth";
 import { getConnectableProviders, getConnectionCredentials } from "../../../lib/connections";
 import { getEntitlement } from "../../../lib/entitlements";
 import { consumeLimit } from "../../../lib/rate-limit";
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   const started = Date.now();
   let context: ApiContext | null = null;
   try {
-    context = await authenticate(request);
+    context = await authenticate(request, { meter: "comparison" });
     if (!(await getEntitlement(context.organizationId)).limits.providerConnections) throw new ApiError(403, "founding_required", "Live quotes need the Pro plan or above.");
     if (!await consumeLimit("live-quotes", context.organizationId, 10, 60_000)) throw new ApiError(429, "rate_limited", "Please retry shortly.");
     const parsed = Body.safeParse(await request.json().catch(() => ({})));
@@ -82,9 +82,11 @@ export async function POST(request: Request) {
       generated_at: new Date().toISOString(),
     };
 
+    if (!result.selected) await releaseComparison(context);
     await recordUsage(context, "/v1/quote", "POST", 200, Date.now() - started);
     return NextResponse.json(payload);
   } catch (error) {
+    await releaseComparison(context);
     const { status, code, message } = normalizeApiError(error, context?.requestId);
     await recordUsage(context, "/v1/quote", "POST", status, Date.now() - started);
     return NextResponse.json({ object: "error", request_id: context?.requestId, error: { code, message } }, { status });

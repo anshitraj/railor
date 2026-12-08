@@ -1,32 +1,24 @@
-import { z } from "zod";
-import { CustomerContext } from "@railor/core";
 import { ApiError, snake } from "../../../lib/api-auth";
 import { runPriceCheck } from "../../../lib/pricing";
+import { PriceBody } from "../../../lib/provider-price";
 import { camelTop, jsonBody, v1Route } from "../../../lib/v1";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const Body = z.object({
-  sourceCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/),
-  destinationCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/),
-  destinationCountry: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(),
-  amount: z.coerce.number().positive().max(10_000_000),
-  includeMarket: z.boolean().optional(),
-  context: CustomerContext.optional(),
-});
-
 /**
  * POST /v1/prices — { source_currency, destination_currency, amount, destination_country?, include_market?, context? }.
  * Every row says where its number came from (`basis`: exact | live_public | published | market_estimate);
  * rows are ranked by recipient_amount, incomplete-cost rows after complete ones.
+ * One comparison per call; a call that returns no priced row is free.
  */
 export const POST = v1Route("/v1/prices", "POST", async (context, request) => {
-  const input = Body.parse(camelTop(await jsonBody(request)));
+  const input = PriceBody.parse(camelTop(await jsonBody(request)));
   if (input.sourceCurrency.toUpperCase() === input.destinationCurrency.toUpperCase()) throw new ApiError(400, "invalid_request", "Pick two different currencies.");
   const result = await runPriceCheck(context.organizationId, input);
   return {
+    billable: result.rows.some((row) => row.recipientAmount !== null),
     body: {
       object: "price_check",
       source_currency: result.input.sourceCurrency,
@@ -64,4 +56,4 @@ export const POST = v1Route("/v1/prices", "POST", async (context, request) => {
       generated_at: result.generatedAt,
     },
   };
-});
+}, { meter: "comparison" });

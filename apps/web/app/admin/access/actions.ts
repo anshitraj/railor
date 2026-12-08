@@ -8,7 +8,7 @@ import { requireSession } from "../../../lib/auth";
 import { consumeLimit } from "../../../lib/rate-limit";
 import { PLAN_LIMITS } from "../../../lib/plans";
 
-const Activation = z.object({ plan: z.enum(["plus", "pro", "business", "founding"]).default("business"), slug: z.string().trim().min(1).max(120), reference: z.string().trim().min(4).max(160), validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).transform((s) => new Date(`${s}:00Z`)).refine((d) => Number.isFinite(d.getTime())) });
+const Activation = z.object({ plan: z.enum(["plus", "pro", "business", "scale", "founding"]).default("business"), slug: z.string().trim().min(1).max(120), reference: z.string().trim().min(4).max(160), validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).transform((s) => new Date(`${s}:00Z`)).refine((d) => Number.isFinite(d.getTime())) });
 export async function activateFounding(form: FormData) {
   const session = await requireSession();
   if (!session.user.isAdmin) throw new Error("Forbidden");

@@ -168,7 +168,7 @@ export const requirementKindEnum = pgEnum("requirement_kind", ["kyc", "kyb", "te
 
 export const apiKeyModeEnum = pgEnum("api_key_mode", ["test", "live"]);
 
-export const entitlementPlanEnum = pgEnum("entitlement_plan", ["free", "founding", "plus", "pro", "business"]);
+export const entitlementPlanEnum = pgEnum("entitlement_plan", ["free", "founding", "plus", "pro", "business", "scale"]);
 export const entitlementStatusEnum = pgEnum("entitlement_status", ["active", "expired", "revoked"]);
 export const providerResearchStatusEnum = pgEnum("provider_research_status", [
   "pending",
@@ -2613,7 +2613,7 @@ export const BILLING_PROVIDERS = ["creem", "dodo", "arcpay"] as const;
 export type BillingProvider = (typeof BILLING_PROVIDERS)[number];
 export const BILLING_PURPOSES = ["plan", "top_up"] as const;
 export type BillingPurpose = (typeof BILLING_PURPOSES)[number];
-export type BillingPlan = "plus" | "pro" | "business";
+export type BillingPlan = "plus" | "pro" | "business" | "scale";
 export type BillingCheckoutStatus = "pending" | "paid" | "failed";
 
 /**
@@ -2653,7 +2653,7 @@ export const billingCheckouts = pgTable(
     orgIdx: index("billing_checkouts_org_idx").on(t.organizationId, t.createdAt),
     providerCheck: check("billing_checkouts_provider_check", sql`provider in ('creem','dodo','arcpay')`),
     purposeCheck: check("billing_checkouts_purpose_check", sql`purpose in ('plan','top_up')`),
-    planCheck: check("billing_checkouts_plan_check", sql`(purpose = 'plan') = (plan is not null) and (plan is null or plan in ('plus','pro','business'))`),
+    planCheck: check("billing_checkouts_plan_check", sql`(purpose = 'plan') = (plan is not null) and (plan is null or plan in ('plus','pro','business','scale'))`),
     statusCheck: check("billing_checkouts_status_check", sql`status in ('pending','paid','failed')`),
     amountCheck: check("billing_checkouts_amount_check", sql`amount_cents > 0`),
   }),
@@ -2681,7 +2681,7 @@ export const billingSubscriptions = pgTable(
     providerIdx: uniqueIndex("billing_subscriptions_provider_idx").on(t.provider, t.providerSubscriptionId),
     orgIdx: index("billing_subscriptions_org_idx").on(t.organizationId, t.updatedAt),
     providerCheck: check("billing_subscriptions_provider_check", sql`provider in ('creem','dodo')`),
-    planCheck: check("billing_subscriptions_plan_check", sql`plan in ('plus','pro','business')`),
+    planCheck: check("billing_subscriptions_plan_check", sql`plan in ('plus','pro','business','scale')`),
   }),
 );
 

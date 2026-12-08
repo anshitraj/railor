@@ -31,7 +31,7 @@ import { appendWalletEntry } from "./wallet.js";
 /** A renewal is charged on the period's last day; this covers the hours until its webhook lands. */
 export const SUBSCRIPTION_GRACE_MS = 2 * 86_400_000;
 
-const PLANS: readonly BillingPlan[] = ["plus", "pro", "business"];
+const PLANS: readonly BillingPlan[] = ["plus", "pro", "business", "scale"];
 export const isBillingPlan = (value: unknown): value is BillingPlan => typeof value === "string" && (PLANS as readonly string[]).includes(value);
 
 type Tx = RailorDb;

@@ -19,6 +19,7 @@ const { GET: verify } = await import("../app/auth/verify/route");
 const { completeOnboarding } = await import("../app/welcome/actions");
 const { prepareAgentKey, revokeKey } = await import("../app/app/developers/actions");
 const { POST: search } = await import("../app/v1/corridors/search/route");
+const { GET: listMonitors } = await import("../app/v1/watchlists/route");
 const { AGENT_SETUP_PATH, developerExampleQuery } = await import("./developer-setup");
 const { getWorkspaceApiUsage } = await import("./entitlements");
 const client = new PGlite();
@@ -83,11 +84,16 @@ describe("sign-in to the first authenticated API request", () => {
     expect(usedKey.lastUsedAt).toBeInstanceOf(Date);
     const usage = await state.db.select().from(db.apiUsage).where(eq(db.apiUsage.apiKeyId, key.id));
     expect(usage).toHaveLength(1); expect(usage[0]).toMatchObject({ status: 200, endpoint: "/v1/corridors/search" });
-    expect(await getWorkspaceApiUsage(org.id)).toMatchObject({ used: 1 });
+    // A coverage lookup is free: it does not use the plan's requests.
+    expect(await getWorkspaceApiUsage(org.id)).toMatchObject({ used: 0 });
 
     await state.db.update(db.apiKeys).set({ monthlyRequestCap: 1 }).where(eq(db.apiKeys.id, key.id));
-    const capped = await search(request()); expect(capped.status).toBe(429);
+    const monitors = () => listMonitors(new Request("https://www.railor.xyz/v1/watchlists", { headers: { Authorization: `Bearer ${prepared.secret}` } }));
+    expect((await monitors()).status).toBe(200);
+    expect(await getWorkspaceApiUsage(org.id)).toMatchObject({ used: 1 });
+    const capped = await monitors(); expect(capped.status).toBe(429);
     expect(await capped.json()).toMatchObject({ error: { code: "quota_exceeded" } });
+    expect((await search(request())).status).toBe(200);
     expect(await revokeKey(key.id)).toMatchObject({ ok: true });
     const revoked = await search(request()); expect(revoked.status).toBe(401);
     expect(await revoked.json()).toMatchObject({ error: { code: "invalid_api_key" } });

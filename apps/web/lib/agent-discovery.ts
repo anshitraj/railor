@@ -1,5 +1,5 @@
 import { MCP_PATH, MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION, MCP_TOOL_NAMES } from "./mcp-meta";
-import { PLAN_LIMITS } from "./plans";
+import { PLAN_LIMITS, COMPARISON_PRICE_USD } from "./plans";
 import { SITE_NAME, absoluteUrl } from "./seo";
 
 /**
@@ -106,7 +106,7 @@ export function agentGuidanceLines(): string[] {
     "  - Start with `compare_prices` for \"how much arrives\" and `stablecoin_offramps` for stablecoin to bank.",
     `- REST API (beta): \`POST ${absoluteUrl("/v1/prices")}\` with {"source_currency":"USD","destination_currency":"INR","amount":1000}. Every endpoint: ${absoluteUrl(OPENAPI_PATH)}`,
     "- Authentication: `Authorization: Bearer <API key>`. MCP clients can sign in with OAuth instead of a key.",
-    `- Getting access: the person signs in at ${absoluteUrl("/login")} and creates a key under Developers. The Free plan includes ${PLAN_LIMITS.free.apiRequests} API requests a month; each MCP tool call counts as one.`,
+    `- Getting access: the person signs in at ${absoluteUrl("/login")} and creates a key under Developers. The Free plan includes ${PLAN_LIMITS.free.apiRequests} API requests a month; each price comparison counts as one, then costs $${COMPARISON_PRICE_USD}. Checking one provider's price (check_provider_price) and lookups are free, with daily limits.`,
     "- The website's own /api data endpoints are for its pages, not for agents. Use the MCP server or the REST API.",
   ];
 }

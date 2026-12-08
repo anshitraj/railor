@@ -1,0 +1,58 @@
+import "server-only";
+import { z } from "zod";
+import { CustomerContext, type PriceCheckInput } from "@railor/core";
+import { providerIdentity } from "./price-display";
+import { priceView } from "./price-view";
+import { runPriceCheck } from "./pricing";
+
+/** The body /v1/prices and /v1/prices/provider both take. */
+export const PriceBody = z.object({
+  sourceCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/),
+  destinationCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/),
+  destinationCountry: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(),
+  amount: z.coerce.number().positive().max(10_000_000),
+  includeMarket: z.boolean().optional(),
+  context: CustomerContext.optional(),
+});
+
+/**
+ * The free check: one named provider's price for one transfer. It returns no
+ * ranking and no other provider, and never starts paid work (web checks,
+ * calculator runs).
+ */
+export async function providerPrice(organizationId: string | null, provider: string, input: PriceCheckInput) {
+  const result = await runPriceCheck(organizationId, { ...input, includeMarket: true }, { paidWork: false });
+  const slug = providerIdentity(provider);
+  const mine = (row: { providerSlug: string }) => providerIdentity(row.providerSlug) === slug;
+  const { quotes, excluded } = priceView(result, Date.now());
+  const priced = quotes.filter((row) => mine(row) && row.recipientAmount !== null);
+  const row = priced.find((candidate) => candidate.basis !== "market_estimate") ?? priced[0] ?? null;
+
+  return {
+    provider: slug,
+    source_currency: result.input.sourceCurrency,
+    destination_currency: result.input.destinationCurrency,
+    amount: result.input.amount,
+    destination_country: result.input.destinationCountry ?? null,
+    price: row ? {
+      provider_name: row.providerName,
+      basis: row.basis,
+      recipient_amount: row.recipientAmount,
+      fee_amount: row.feeAmount,
+      fee_currency: row.feeCurrency,
+      rate: row.rate,
+      total_cost_pct: row.totalCostPct,
+      cost_complete: !row.partial,
+      delivery: row.delivery,
+      observed_at: row.observedAt,
+      expires_at: row.expiresAt ?? null,
+      source: row.source,
+      notes: row.notes,
+    } : null,
+    reason: row ? null
+      : excluded.find(mine)?.profileAssessment?.reasons[0]
+        ?? result.unavailable.find(mine)?.reason
+        ?? "Railor has no public total from this provider for this transfer. Check the provider slug and the route.",
+    generated_at: result.generatedAt,
+  };
+}

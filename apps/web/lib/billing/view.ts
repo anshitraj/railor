@@ -1,12 +1,12 @@
 import "server-only";
-import type { BillingCheckout, RailorDb } from "@railor/database";
+import type { BillingCheckout, BillingPlan, RailorDb } from "@railor/database";
 import { getEntitlement } from "../entitlements";
 
 /** What the payment status page shows. Never carries provider ids or anything the browser could replay. */
 export interface CheckoutView {
   status: "pending" | "paid" | "failed";
   purpose: "plan" | "top_up";
-  plan: "plus" | "pro" | "business" | null;
+  plan: BillingPlan | null;
   method: "card" | "usdc";
   amountCents: number;
   testMode: boolean;

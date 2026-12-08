@@ -186,7 +186,7 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
             <label className={label}>Use limit <span className={hint}>Blank for unlimited</span><input name="maxRedemptions" type="number" min={1} className={input} /></label>
           </div>
           <fieldset className="grid gap-2"><legend className={label}>Plans <span className={hint}>None ticked means every plan</span></legend>
-            <div className="flex flex-wrap gap-4 text-[13.5px]">{["plus", "pro", "business"].map((plan) => <label key={plan} className="inline-flex items-center gap-2 capitalize"><input type="checkbox" name="plans" value={plan} />{plan}</label>)}</div>
+            <div className="flex flex-wrap gap-4 text-[13.5px]">{["plus", "pro", "business", "scale"].map((plan) => <label key={plan} className="inline-flex items-center gap-2 capitalize"><input type="checkbox" name="plans" value={plan} />{plan}</label>)}</div>
           </fieldset>
           <Window />
           <button className={submit}>Create code</button>

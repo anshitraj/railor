@@ -1,5 +1,5 @@
 import { ChangeKind, CustomerType, PaymentMethod, ProductType, RankingPreset, ReceivingEndpointType } from "@railor/types";
-import { PLAN_LIMITS } from "./plans";
+import { COMPARISON_PRICE_USD, FREE_LOOKUPS_PER_DAY, FREE_PROVIDER_CHECKS_PER_DAY, PLAN_LIMITS } from "./plans";
 import { SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
 
 /**
@@ -87,6 +87,7 @@ export function openApiDocument() {
         "REST API (beta) for Railor's price comparison, provider coverage, eligibility and change monitoring.",
         "Railor is a comparison platform, not a bank or a payment provider. A missing value means unknown: Railor does not infer prices or capability.",
         `Authentication: send an API key as \`Authorization: Bearer rail_…\`. Create one under Developers after signing in. The Free plan includes ${PLAN_LIMITS.free.apiRequests} requests a month.`,
+        `Pricing: one price comparison is one request; after the plan's requests it costs $${COMPARISON_PRICE_USD} from the wallet. A comparison that fails or returns no price is free. Provider and coverage lookups are free (${FREE_LOOKUPS_PER_DAY.toLocaleString("en-US")} a day), and so is checking one provider's price (${FREE_PROVIDER_CHECKS_PER_DAY} a day).`,
       ].join("\n\n"),
       contact: { name: SITE_NAME, url: absoluteUrl("/help") },
       termsOfService: absoluteUrl("/legal/terms"),
@@ -145,6 +146,35 @@ export function openApiDocument() {
                 unavailable: list(object({ provider: str(), provider_name: str(), reason: open("Why there is no price."), connectable: { type: "boolean" } })),
                 generated_at: open("When this answer was built."),
               }),
+            ),
+            "402": json("insufficient_balance: the plan's comparisons are used and the wallet is empty.", { $ref: "#/components/schemas/Error" }),
+            ...ERRORS,
+          },
+        },
+      },
+      "/v1/prices/provider": {
+        post: {
+          tags: ["Prices"],
+          operationId: "checkProviderPrice",
+          summary: `One provider's price for an amount and a currency pair. Free, ${FREE_PROVIDER_CHECKS_PER_DAY} a day`,
+          requestBody: jsonBody(
+            object(
+              {
+                provider: str("Provider slug, e.g. wise."),
+                source_currency: currency("Currency sent"),
+                destination_currency: currency("Currency received. Must differ from source_currency"),
+                amount: { type: "number", exclusiveMinimum: 0, maximum: 10_000_000, description: "Amount in the source currency." },
+                destination_country: country("When the currency is used in several countries"),
+                context: object({}, [], "Same fields as `context` on /v1/prices."),
+              },
+              ["provider", "source_currency", "destination_currency", "amount"],
+            ),
+            { provider: "wise", source_currency: "USD", destination_currency: "INR", amount: 1000 },
+          ),
+          responses: {
+            "200": json(
+              "One provider's price, or why there is none.",
+              object({ object: choice(["provider_price"]), request_id: str(), provider: str(), price: open("The price with its basis and source, or null."), reason: open("Why there is no price."), generated_at: open("When this answer was built.") }),
             ),
             ...ERRORS,
           },
@@ -331,7 +361,7 @@ export function openApiDocument() {
         InvalidRequest: json("A field is missing or malformed.", { $ref: "#/components/schemas/Error" }),
         Unauthorized: json("missing_api_key or invalid_api_key.", { $ref: "#/components/schemas/Error" }),
         NotFound: json("No such record for this workspace.", { $ref: "#/components/schemas/Error" }),
-        TooManyRequests: json("rate_limited (short window) or quota_exceeded (monthly allowance).", { $ref: "#/components/schemas/Error" }),
+        TooManyRequests: json("rate_limited (short window), quota_exceeded (monthly allowance) or daily_limit_reached (free calls).", { $ref: "#/components/schemas/Error" }),
       },
     },
   };

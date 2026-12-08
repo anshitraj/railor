@@ -123,8 +123,8 @@ export async function addTestTopUp(organizationId: string, userId: string, amoun
 /* Metered usage hook                                                          */
 /* -------------------------------------------------------------------------- */
 
-/** Actions that could draw on credit. Nothing is metered until it has a price. */
-export type WalletMeteredAction = "price_check" | "api_request" | "agent_message" | "payroll_sheet" | "daily_update";
+/** Actions that could draw on credit. Nothing is metered until it has a price. API comparisons are billed in lib/entitlements. */
+export type WalletMeteredAction = "price_check" | "agent_message" | "payroll_sheet" | "daily_update";
 
 /**
  * Price per unit in cents. `null` means "not metered": the action stays free
@@ -133,7 +133,6 @@ export type WalletMeteredAction = "price_check" | "api_request" | "agent_message
  */
 export const WALLET_USAGE_PRICE_CENTS: Record<WalletMeteredAction, number | null> = {
   price_check: null,
-  api_request: null,
   agent_message: null,
   payroll_sheet: null,
   /** One daily price-update email: $0.01 from the wallet. */
@@ -142,7 +141,6 @@ export const WALLET_USAGE_PRICE_CENTS: Record<WalletMeteredAction, number | null
 
 const USAGE_LABEL: Record<WalletMeteredAction, string> = {
   price_check: "Price check",
-  api_request: "API request",
   agent_message: "Agent message",
   payroll_sheet: "Payroll sheet",
   daily_update: "Daily price update",
@@ -156,7 +154,7 @@ export type WalletCharge =
 /**
  * The one place a metered feature calls to pay for billable work.
  * `idempotencyKey` must identify the unit of work (a request id), so a retry
- * is charged once. Only daily price updates are priced today ($0.01 each).
+ * is charged once. Of these, only daily price updates are priced ($0.01 each).
  */
 export async function chargeWalletUsage(
   organizationId: string,

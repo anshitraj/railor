@@ -3,6 +3,7 @@ import { DocsHeader } from "../../../../components/docs/docs-header";
 import { InlineCode } from "../../../../components/docs/inline-code";
 import { getSession } from "../../../../lib/auth";
 import { getOrgTestKey } from "../../../../lib/org";
+import { COMPARISON_PRICE_USD, FREE_LOOKUPS_PER_DAY, FREE_PROVIDER_CHECKS_PER_DAY, PLAN_LIMITS } from "../../../../lib/plans";
 import { pageMetadata } from "../../../../lib/seo";
 
 export const metadata = pageMetadata({
@@ -19,6 +20,7 @@ const ENDPOINTS: Array<{
   stage: "live" | "beta" | "soon";
 }> = [
   { method: "POST", path: "/v1/prices", summary: "What arrives through each provider for an amount and a currency pair, with where each number came from.", stage: "beta" },
+  { method: "POST", path: "/v1/prices/provider", summary: `One named provider's price, without the comparison. Free, ${FREE_PROVIDER_CHECKS_PER_DAY} a day.`, stage: "beta" },
   { method: "POST", path: "/v1/corridors/search", summary: "Evaluate every provider against a corridor.", stage: "beta" },
   { method: "GET", path: "/v1/providers", summary: "List mapped providers, filterable by product or country.", stage: "beta" },
   { method: "GET", path: "/v1/providers/{id}", summary: "One provider by slug: products, coverage, requirements, verified limits and fees, sources and recent changes.", stage: "beta" },
@@ -92,6 +94,23 @@ export default async function ApiDocs() {
       </section>
 
       <section className="flex flex-col gap-3">
+        <h2 className="text-[20px] font-semibold">What a call costs</h2>
+        <Card className="divide-y divide-[var(--color-line)] p-0 text-[14px]">
+          {[
+            ["Price comparison, every provider", `$${COMPARISON_PRICE_USD} after your plan's requests (Free: ${PLAN_LIMITS.free.apiRequests} a month)`],
+            ["One provider's price", `Free, ${FREE_PROVIDER_CHECKS_PER_DAY} a day`],
+            ["Provider and coverage lookups", `Free, ${FREE_LOOKUPS_PER_DAY.toLocaleString("en-US")} a day`],
+            ["A comparison that fails or finds no price", "Free"],
+          ].map(([what, cost]) => (
+            <div key={what} className="flex flex-wrap justify-between gap-2 p-4">
+              <span>{what}</span>
+              <span className="text-[var(--color-muted)]">{cost}</span>
+            </div>
+          ))}
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-3">
         <h2 className="text-[20px] font-semibold">Errors</h2>
         <CodeSample
           variants={[
@@ -107,7 +126,7 @@ export default async function ApiDocs() {
 }`,
             },
           ]}
-          caption="401 missing_api_key · 401 invalid_api_key · 400 invalid_request · 404 provider_not_found · 404 watchlist_not_found · 404 target_not_found"
+          caption="401 missing_api_key · 401 invalid_api_key · 400 invalid_request · 404 provider_not_found · 404 watchlist_not_found · 404 target_not_found · 402 insufficient_balance · 429 quota_exceeded · 429 daily_limit_reached"
         />
       </section>
     </>

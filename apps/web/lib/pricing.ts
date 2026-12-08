@@ -31,8 +31,9 @@ const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", 
  * Price check for a workspace: its own connected accounts first (production
  * connections only — sandbox prices aren't real), then public and published
  * prices. Credentials are decrypted here and never leave the server.
+ * `paidWork: false` (the free API check) starts no web check or calculator run.
  */
-export async function runPriceCheck(organizationId: string | null, input: PriceCheckInput) {
+export async function runPriceCheck(organizationId: string | null, input: PriceCheckInput, { paidWork = true }: { paidWork?: boolean } = {}) {
   const options = await getIntentOptions();
   input = { ...input, destinationCountry: priceDestination(input, options.currencyByCountry) };
   const bankEvidence = money2IndiaEvidence(input).catch(() => []);
@@ -58,7 +59,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     // Each new check is paid, so only a signed-in workspace starts one. Public pages,
     // anonymous requests and jobs without a workspace show what is already saved.
     webChecks: async (claims) => {
-      if (!organizationId) return savedWebChecks(claims);
+      if (!organizationId || !paidWork) return savedWebChecks(claims);
       const checks = await priceWebChecks(claims);
       if (checks.pending.size) after(() => waitForWebChecks());
       return checks;
@@ -108,7 +109,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   // Background calculator warming is opt-in (RAILOR_AUTO_WARM_CALCULATORS=true or RAILOR_AUTO_WARM_TINYFISH=true)
   // so page views, bots, 20s polling, and daily crons never silently burn credits. On-demand "Get quote" still works.
   const autoWarm = process.env.RAILOR_AUTO_WARM_CALCULATORS === "true" || process.env.RAILOR_AUTO_WARM_TINYFISH === "true";
-  if (autoWarm && input.includeMarket && calculatorSlugsFor(result.input).some(slug => !found.has(slug) && !cachedQuotes.some(row => providerIdentity(row.providerSlug) === slug))) {
+  if (paidWork && autoWarm && input.includeMarket && calculatorSlugsFor(result.input).some(slug => !found.has(slug) && !cachedQuotes.some(row => providerIdentity(row.providerSlug) === slug))) {
     const present = new Set([...found, ...cachedQuotes.map(row => providerIdentity(row.providerSlug))]);
     const referenceRate = result.reference?.rate ?? null;
     try { after(() => warmProviderCalculators(result.input, referenceRate, present).catch(() => undefined)); } catch { /* outside a request: nothing to warm for */ }

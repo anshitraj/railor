@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const started = Date.now();
   let context: ApiContext | null = null;
   try {
-    context = await authenticate(request);
+    context = await authenticate(request, { meter: "lookup" });
     const { id } = await params;
     const row = await loadProviderBySlug(decodeURIComponent(id).toLowerCase());
     if (!row) throw new ApiError(404, "provider_not_found", `No provider with slug "${id}".`);

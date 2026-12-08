@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { ApiError, authenticate, type ApiContext } from "../../../lib/api-auth";
+import { ApiError, authenticate, releaseComparison, type ApiContext, type Meter } from "../../../lib/api-auth";
 import { keyForAccessToken, OAUTH_SCOPE, protectedResourceMetadataUrl, TOKEN_PREFIX } from "../../../lib/oauth-server";
-import { chargeWalletUsage } from "../../../lib/wallet";
 import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION } from "../../../lib/mcp-meta";
-import { RAILOR_TOOLS as TOOLS, ToolError, callRailorTool, isRailorTool, type RailorToolName as ToolName } from "../../../lib/railor-tools";
+import { RAILOR_TOOLS as TOOLS, ToolError, callRailorTool, isRailorTool, returnedPrice, type RailorToolName as ToolName } from "../../../lib/railor-tools";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,28 +49,34 @@ async function challenge(request: Request, id: JsonRpcId): Promise<NextResponse 
 }
 
 
-/** Tool calls are metered against the workspace wallet once `api_request` has a price (free until then). */
+/** Comparing providers is paid; one provider's price and every catalog lookup are free, with daily limits. */
+const TOOL_METER: Partial<Record<ToolName, Meter>> = {
+  compare_prices: "comparison",
+  stablecoin_offramps: "comparison",
+  check_provider_price: "provider_check",
+};
+
 async function handleToolCall(request: Request, message: JsonRpcMessage) {
   const id = message.id ?? null;
+  const name = message.params?.name as ToolName | undefined;
   let ctx: ApiContext;
   try {
-    ctx = await authenticate(request, { oauth: true });
+    ctx = await authenticate(request, { oauth: true, meter: (isRailorTool(name) && TOOL_METER[name]) || "lookup" });
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 401;
+    // Out of comparisons: the agent should read why, as the tool's own answer.
+    if (status === 402) return rpcResult(id, toolText((error as Error).message, true));
     return rpcError(id, -32001, (error as Error).message, status, status === 401 ? { "WWW-Authenticate": bearerChallenge("invalid_token") } : undefined);
   }
-  const name = message.params?.name as ToolName | undefined;
   const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
   if (!isRailorTool(name)) return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
 
-  const charge = await chargeWalletUsage(ctx.organizationId, "api_request", { idempotencyKey: ctx.requestId });
-  if (!charge.charged && charge.reason === "insufficient_balance") {
-    return rpcResult(id, toolText("Your Railor wallet balance is too low for this call. Add credit on the Wallet page and try again.", true));
-  }
-
   try {
-    return rpcResult(id, toolText(await callRailorTool(name, args, ctx), false));
+    const result = await callRailorTool(name, args, ctx);
+    if (!returnedPrice(result)) await releaseComparison(ctx);
+    return rpcResult(id, toolText(result, false));
   } catch (error) {
+    await releaseComparison(ctx);
     if (error instanceof ToolError) return rpcResult(id, toolText(error.message, true));
     console.error(JSON.stringify({ event: "mcp_tool_failed", tool: name, requestId: ctx.requestId, errorType: error instanceof Error ? error.name : "UnknownError" }));
     return rpcResult(id, toolText(`Railor could not complete ${name}. Try again shortly.`, true));

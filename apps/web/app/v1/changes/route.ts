@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const started = Date.now();
   let context: ApiContext | null = null;
   try {
-    context = await authenticate(request);
+    context = await authenticate(request, { meter: "lookup" });
     const url = new URL(request.url);
     const limit = Math.min(Number(url.searchParams.get("limit") ?? 25) || 25, 100);
     const provider = url.searchParams.get("provider");

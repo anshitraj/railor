@@ -22,6 +22,7 @@ import { stablecoinCashOutQuote } from "./stablecoin-cash-out-quotes";
 import { liveEurcSwapQuote, liveStablecoinSwapQuote } from "./stablecoin-swap-quotes";
 import { NETWORKS, isExchangeCashOutCurrency, networksFor, stablecoinRoutes, type Network, type Stablecoin } from "./stablecoin-routes";
 import { safeLoadLiveAlerts } from "./agent/knowledge";
+import { providerPrice } from "./provider-price";
 
 /**
  * Railor's read-only tools: what the MCP server offers to outside agents and
@@ -72,6 +73,23 @@ export const RAILOR_TOOLS = [
         network: { type: "string", description: `One of: ${Object.keys(NETWORKS).join(", ")}` },
         amount: { type: "number", description: "Amount of the stablecoin" },
         destination: { type: "string", description: "Bank currency (INR, EUR, USD, GBP, etc.) or swap token (EURC, USDC, USDT); default INR" },
+      },
+    },
+  },
+  {
+    name: "check_provider_price",
+    description:
+      "Free: what arrives through one named provider for one amount, with its fee, rate and source. No ranking and no other providers; use compare_prices to compare. 100 a day per account.",
+    inputSchema: {
+      type: "object",
+      required: ["provider", "source_currency", "destination_currency", "amount"],
+      properties: {
+        provider: { type: "string", description: "Provider slug, e.g. wise" },
+        source_currency: { type: "string", description: "ISO 4217, e.g. USD" },
+        destination_currency: { type: "string", description: "ISO 4217, e.g. INR" },
+        amount: { type: "number", description: "Amount in the source currency" },
+        destination_country: { type: "string", description: "ISO 3166-1 alpha-2, when the currency is used in several countries" },
+        context: CONTEXT_SCHEMA,
       },
     },
   },
@@ -228,15 +246,46 @@ export function isActionableCompleteQuote(r: {
 /** A tool answer an agent should treat as an error (isError: true) rather than data. */
 export class ToolError extends Error {}
 
+function priceArgs(args: Record<string, unknown>) {
+  const parsed = PriceArgs.safeParse(camelTop(args));
+  if (!parsed.success) throw new ToolError(parsed.error.issues[0]?.message ?? "Check the arguments.");
+  const { context: rawContext, ...rest } = parsed.data;
+  const context = rawContext ? CustomerContext.safeParse(camelTop(rawContext)) : null;
+  if (context && !context.success) throw new ToolError(`context: ${context.error.issues[0]?.message ?? "check the fields"}`);
+  if (rest.sourceCurrency === rest.destinationCurrency) throw new ToolError("Pick two different currencies.");
+  return { rest, context };
+}
+
+/** Whether a comparison tool really returned a price; one that returned none is not billed. */
+export function returnedPrice(result: unknown): boolean {
+  const r = result as {
+    prices?: { recipient_amount: number | null }[];
+    dex_swap?: unknown;
+    dex_eurc_swap?: unknown;
+    exchanges?: { status: string }[];
+    cash_out?: { quote?: unknown; venues?: { quote?: unknown }[] };
+  };
+  return Boolean(
+    r.prices?.some((price) => price.recipient_amount !== null) ||
+    r.dex_swap ||
+    r.dex_eurc_swap ||
+    r.exchanges?.some((quote) => quote.status === "priced") ||
+    r.cash_out?.quote ||
+    r.cash_out?.venues?.some((venue) => venue.quote),
+  );
+}
+
 export async function callRailorTool(name: RailorToolName, args: Record<string, unknown>, ctx: { organizationId: string | null }) {
   switch (name) {
+    case "check_provider_price": {
+      const provider = String(args.provider ?? "").trim().toLowerCase();
+      if (!provider) throw new ToolError("provider is required, e.g. wise.");
+      const { rest, context } = priceArgs(args);
+      return providerPrice(ctx.organizationId, provider, { ...rest, ...(context?.success ? { context: context.data } : {}) });
+    }
+
     case "compare_prices": {
-      const parsed = PriceArgs.safeParse(camelTop(args));
-      if (!parsed.success) throw new ToolError(parsed.error.issues[0]?.message ?? "Check the arguments.");
-      const { context: rawContext, ...rest } = parsed.data;
-      const context = rawContext ? CustomerContext.safeParse(camelTop(rawContext)) : null;
-      if (context && !context.success) throw new ToolError(`context: ${context.error.issues[0]?.message ?? "check the fields"}`);
-      if (rest.sourceCurrency === rest.destinationCurrency) throw new ToolError("Pick two different currencies.");
+      const { rest, context } = priceArgs(args);
       const [result, liveAlerts] = await Promise.all([
         runPriceCheck(ctx.organizationId, { ...rest, ...(context?.success ? { context: context.data } : {}) }),
         safeLoadLiveAlerts(),

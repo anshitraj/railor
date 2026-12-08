@@ -3,7 +3,7 @@
  *
  *   Card (Creem, merchant of record):
  *     CREEM_API_KEY (creem_test_… or a live key), CREEM_WEBHOOK_SECRET,
- *     CREEM_PRODUCT_PLUS / _PRO / _BUSINESS  — monthly subscription products,
+ *     CREEM_PRODUCT_PLUS / _PRO / _BUSINESS / _SCALE — monthly subscription products,
  *     CREEM_PRODUCT_TOP_UP                   — one-time product; Railor sets the price.
  *   Crypto (USDC through ArcPay): shown as "coming soon" until
  *     CRYPTO_PAYMENTS=enabled, then ARCPAY_API_KEY, ARCPAY_WEBHOOK_SECRET,
@@ -14,6 +14,7 @@
  */
 import type { BillingPlan } from "@railor/database";
 import { isProductionDeployment } from "../deploy-env";
+import { PAID_PLANS } from "../plans";
 
 export type PayMethod = "card" | "usdc";
 export const PAY_METHODS: readonly PayMethod[] = ["card", "usdc"];
@@ -54,6 +55,7 @@ export function creemConfig(): CreemConfig | null {
       plus: productId("CREEM_PRODUCT_PLUS"),
       pro: productId("CREEM_PRODUCT_PRO"),
       business: productId("CREEM_PRODUCT_BUSINESS"),
+      scale: productId("CREEM_PRODUCT_SCALE"),
       topUp: productId("CREEM_PRODUCT_TOP_UP"),
     },
   };
@@ -81,7 +83,7 @@ export function arcpayConfig(): ArcPayConfig | null {
 /** The plan a Creem product sells, or null for a product Railor doesn't know. */
 export function planForCreemProduct(config: CreemConfig, product: string | null | undefined): BillingPlan | null {
   if (!product) return null;
-  for (const plan of ["plus", "pro", "business"] as const) if (config.products[plan] === product) return plan;
+  for (const plan of PAID_PLANS) if (config.products[plan] === product) return plan;
   return null;
 }
 

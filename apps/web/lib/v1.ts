@@ -2,7 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { PaymentError } from "@railor/core";
 import { ZodError } from "zod";
-import { ApiError, authenticate, recordUsage, type ApiContext } from "./api-auth";
+import { ApiError, authenticate, recordUsage, releaseComparison, type ApiContext, type Meter } from "./api-auth";
 
 /**
  * One wrapper for /v1 handlers: bearer auth, usage metering, and a single
@@ -12,7 +12,8 @@ import { ApiError, authenticate, recordUsage, type ApiContext } from "./api-auth
 export function v1Route<P extends Record<string, string> = Record<string, string>>(
   endpoint: string,
   method: string,
-  handler: (context: ApiContext, request: Request, params: P) => Promise<{ status?: number; body: unknown }>,
+  handler: (context: ApiContext, request: Request, params: P) => Promise<{ status?: number; body: unknown; billable?: boolean }>,
+  options: { meter?: Meter } = {},
 ) {
   // Next always passes the route context (params is {} on static routes); typed as required so its route-type check passes.
   return async (request: Request, extra: { params: Promise<P> }) => {
@@ -27,12 +28,15 @@ export function v1Route<P extends Record<string, string> = Record<string, string
       }
     }
     try {
-      context = await authenticate(request);
+      context = await authenticate(request, options);
       const params = ((await extra?.params) ?? {}) as P;
-      const { status = 200, body } = await handler(context, request, params);
+      const { status = 200, body, billable = true } = await handler(context, request, params);
+      // A comparison that failed or found no price is free.
+      if (!billable || status >= 400) await releaseComparison(context);
       await record(status);
       return NextResponse.json(typeof body === "object" && body !== null ? { request_id: context.requestId, ...body } : body, { status });
     } catch (error) {
+      await releaseComparison(context);
       const { status, code, message, fields } =
         error instanceof ApiError
           ? { status: error.status, code: error.code, message: error.message, fields: undefined }

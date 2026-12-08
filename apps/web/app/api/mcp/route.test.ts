@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
-  charge: vi.fn(),
+  release: vi.fn(),
   priceCheck: vi.fn(),
   quotes: vi.fn(),
   cashOut: vi.fn(),
@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("../../../lib/api-auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../lib/api-auth")>()), authenticate: mocks.authenticate }));
-vi.mock("../../../lib/wallet", () => ({ chargeWalletUsage: mocks.charge }));
 vi.mock("../../../lib/pricing", () => ({ runPriceCheck: mocks.priceCheck }));
 vi.mock("../../../lib/india-exchange-quotes", () => ({ indiaExchangeQuotes: mocks.quotes }));
 vi.mock("../../../lib/stablecoin-cash-out-quotes", () => ({ stablecoinCashOutQuote: mocks.cashOut }));
@@ -39,7 +38,6 @@ const toolBody = async (response: Response) => {
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.authenticate.mockResolvedValue(ctx);
-  mocks.charge.mockResolvedValue({ charged: false, reason: "not_metered" });
 });
 
 describe("MCP protocol", () => {
@@ -135,22 +133,54 @@ describe("MCP tools", () => {
   });
 });
 
-describe("MCP wallet metering", () => {
-  it("charges each tool call once, by request id, and stops when the wallet is empty", async () => {
-    mocks.providerBySlug.mockResolvedValue(null);
-    await call("get_provider_capabilities", { provider: "x" });
-    expect(mocks.charge).toHaveBeenCalledWith("org-1", "api_request", { idempotencyKey: "req_1" });
+describe("MCP metering", () => {
+  const meterFor = async (name: string) => {
+    mocks.authenticate.mockClear();
+    await call(name);
+    return mocks.authenticate.mock.calls[0]?.[1];
+  };
 
-    mocks.charge.mockResolvedValue({ charged: false, reason: "insufficient_balance", balanceCents: 0 });
-    mocks.providerBySlug.mockClear();
-    const result = await toolBody(await call("get_provider_capabilities", { provider: "wise" }));
-    expect(result).toMatchObject({ isError: true, data: expect.stringContaining("wallet balance is too low") });
-    expect(mocks.providerBySlug).not.toHaveBeenCalled();
+  it("bills comparisons, and keeps one-provider checks and lookups free", async () => {
+    expect(await meterFor("compare_prices")).toEqual({ oauth: true, meter: "comparison" });
+    expect(await meterFor("stablecoin_offramps")).toEqual({ oauth: true, meter: "comparison" });
+    expect(await meterFor("check_provider_price")).toEqual({ oauth: true, meter: "provider_check" });
+    expect(await meterFor("get_supported_countries")).toEqual({ oauth: true, meter: "lookup" });
+    expect(await meterFor("toString")).toEqual({ oauth: true, meter: "lookup" });
   });
 
-  it("does not charge discovery calls", async () => {
+  it("gives the comparison back when the tool fails or finds no price", async () => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, release: mocks.release });
+    const args = { source_currency: "USD", destination_currency: "INR", amount: 100 };
+    const answer = (rows: unknown[]) => ({ input: { sourceCurrency: "USD", destinationCurrency: "INR", amount: 100 }, reference: null, rows, unavailable: [], generatedAt: "2026-12-01T00:00:00Z" });
+
+    await call("compare_prices", { ...args, destination_currency: "USD" });
+    expect(mocks.release).toHaveBeenCalledTimes(1);
+    mocks.priceCheck.mockResolvedValue(answer([]));
+    await call("compare_prices", args);
+    expect(mocks.release).toHaveBeenCalledTimes(2);
+    mocks.priceCheck.mockResolvedValue(answer([{ providerSlug: "wise", providerName: "Wise", basis: "live_public", recipientAmount: 9_000, feeAmount: 1, feeCurrency: "USD", rate: 91, totalCostPct: 1, partial: false, notes: [], source: { label: "Wise" }, observedAt: "2026-12-01T00:00:00Z" }]));
+    expect((await toolBody(await call("compare_prices", args))).isError).toBe(false);
+    expect(mocks.release).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks one provider only, without starting paid work", async () => {
+    const row = (providerSlug: string, recipientAmount: number) => ({ providerSlug, providerName: providerSlug, basis: "live_public", recipientAmount, feeAmount: 1, feeCurrency: "USD", rate: 91, totalCostPct: 1, partial: false, notes: [], source: { label: providerSlug }, observedAt: "2026-12-01T00:00:00Z" });
+    mocks.priceCheck.mockResolvedValue({ input: { sourceCurrency: "USD", destinationCurrency: "INR", amount: 100 }, reference: null, rows: [row("remitly", 9_100), row("wise", 9_000)], unavailable: [], generatedAt: "2026-12-01T00:00:00Z" });
+    const result = await toolBody(await call("check_provider_price", { provider: "Wise", source_currency: "USD", destination_currency: "INR", amount: 100 }));
+    expect(result).toMatchObject({ isError: false, data: { provider: "wise", price: { recipient_amount: 9_000 }, reason: null } });
+    expect(JSON.stringify(result.data)).not.toContain("remitly");
+    expect(mocks.priceCheck).toHaveBeenCalledWith("org-1", expect.objectContaining({ includeMarket: true }), { paidWork: false });
+  });
+
+  it("answers an empty wallet as a tool error the agent can read", async () => {
+    mocks.authenticate.mockRejectedValue(new ApiError(402, "insufficient_balance", "the wallet is empty"));
+    expect(await toolBody(await call("compare_prices", {}))).toMatchObject({ isError: true, data: "the wallet is empty" });
+    expect(mocks.priceCheck).not.toHaveBeenCalled();
+  });
+
+  it("does not meter discovery calls", async () => {
     await rpc({ jsonrpc: "2.0", id: 9, method: "tools/list" });
     await rpc({ jsonrpc: "2.0", id: 10, method: "ping" }, {});
-    expect(mocks.charge).not.toHaveBeenCalled();
+    expect(mocks.authenticate).not.toHaveBeenCalled();
   });
 });

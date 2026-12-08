@@ -5,6 +5,7 @@ import { getSession } from "../../../lib/auth";
 import { validateAuthorizeRequest } from "../../../lib/oauth-server";
 import { ConsentActions } from "../../../components/oauth/consent-actions";
 import styles from "../../../components/oauth/oauth.module.css";
+import { COMPARISON_PRICE_USD } from "../../../lib/plans";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Connect an app", robots: { index: false } };
@@ -52,7 +53,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
       </div>
       <ul className={styles.list}>
         <li className={styles.yes}><Check size={16} aria-hidden /><span>Compare transfer prices and look up provider coverage, fees and requirements.</span></li>
-        <li className={styles.yes}><Check size={16} aria-hidden /><span>Each request counts toward your workspace’s monthly API allowance.</span></li>
+        <li className={styles.yes}><Check size={16} aria-hidden /><span>Price comparisons count toward your plan’s monthly requests, then cost ${COMPARISON_PRICE_USD} each from your wallet.</span></li>
         <li className={styles.no}><X size={16} aria-hidden /><span>It can’t send money, connect provider accounts, or change your workspace.</span></li>
       </ul>
       {canApprove ? null : <p className={styles.warn}>Only a workspace owner or admin can connect an app. Ask one of them to approve this.</p>}

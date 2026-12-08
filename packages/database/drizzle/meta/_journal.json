@@ -323,6 +323,13 @@
       "when": 1796774400000,
       "tag": "0045_message_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796860800000,
+      "tag": "0046_scale_plan",
+      "breakpoints": true
     }
   ]
 }

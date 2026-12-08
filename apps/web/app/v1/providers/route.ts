@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const started = Date.now();
   let context: ApiContext | null = null;
   try {
-    context = await authenticate(request);
+    context = await authenticate(request, { meter: "lookup" });
     const url = new URL(request.url);
     const product = url.searchParams.get("product");
     const country = url.searchParams.get("country");

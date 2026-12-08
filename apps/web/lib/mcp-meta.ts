@@ -14,6 +14,7 @@ export const MCP_SERVER_VERSION = "0.2.0";
 export const MCP_TOOL_NAMES = [
   "compare_prices",
   "stablecoin_offramps",
+  "check_provider_price",
   "search_corridors",
   "check_eligibility",
   "search_providers",

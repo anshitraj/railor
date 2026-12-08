@@ -66,7 +66,8 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 /* Declarations                                                                */
 /* -------------------------------------------------------------------------- */
 
-const railorDeclarations: FunctionDeclaration[] = RAILOR_TOOLS.map((tool) => ({
+// check_provider_price is the free API tier; the in-app agent already has the full comparison.
+const railorDeclarations: FunctionDeclaration[] = RAILOR_TOOLS.filter((tool) => tool.name !== "check_provider_price").map((tool) => ({
   name: tool.name,
   description: tool.description,
   parameters: JSON.parse(JSON.stringify(tool.inputSchema)) as Record<string, unknown>,

@@ -2,26 +2,36 @@
  * What each plan includes. Price checks are free on every plan, signed in or
  * not; plans add saved state, alerts, monitoring and API volume.
  *
- * "founding" is the original $29 plan. It keeps working and gets Business
- * limits, so nobody who paid early loses anything.
+ * "founding" is the original $29 plan. It keeps working with Business limits
+ * and its original 100,000 API calls, so nobody who paid early loses anything.
  */
 export const PLAN_LIMITS = {
-  free: { savedCorridors: 3, savedPairs: 12, rateAlerts: 1, monitors: 1, apiRequests: 30, emailAlerts: false, messageAlerts: false, comparisonExports: false, providerConnections: false },
-  plus: { savedCorridors: 5, savedPairs: 25, rateAlerts: 10, monitors: 3, apiRequests: 1_000, emailAlerts: true, messageAlerts: true, comparisonExports: false, providerConnections: false },
-  pro: { savedCorridors: 25, savedPairs: 50, rateAlerts: 25, monitors: 10, apiRequests: 10_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
-  business: { savedCorridors: 50, savedPairs: 200, rateAlerts: 100, monitors: 25, apiRequests: 100_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
+  free: { savedCorridors: 3, savedPairs: 12, rateAlerts: 1, monitors: 1, apiRequests: 100, emailAlerts: false, messageAlerts: false, comparisonExports: false, providerConnections: false },
+  plus: { savedCorridors: 5, savedPairs: 25, rateAlerts: 10, monitors: 3, apiRequests: 600, emailAlerts: true, messageAlerts: true, comparisonExports: false, providerConnections: false },
+  pro: { savedCorridors: 25, savedPairs: 50, rateAlerts: 25, monitors: 10, apiRequests: 3_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
+  business: { savedCorridors: 50, savedPairs: 200, rateAlerts: 100, monitors: 25, apiRequests: 10_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
+  scale: { savedCorridors: 100, savedPairs: 400, rateAlerts: 200, monitors: 50, apiRequests: 50_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
   founding: { savedCorridors: 50, savedPairs: 200, rateAlerts: 100, monitors: 25, apiRequests: 100_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
 } as const;
 export type Plan = keyof typeof PLAN_LIMITS;
 export type PaidPlan = Exclude<Plan, "free" | "founding">;
 
-export const PAID_PLANS: PaidPlan[] = ["plus", "pro", "business"];
+export const PAID_PLANS: PaidPlan[] = ["plus", "pro", "business", "scale"];
+
+/** One comparison of every provider for a transfer, in US dollars, once the plan's comparisons are used. */
+export const COMPARISON_PRICE_USD = 0.005;
+/** The wallet holds whole cents, so one cent buys this many comparisons. */
+export const COMPARISONS_PER_CENT = 2;
+/** Free per account each day: catalog lookups, and one-provider price checks. */
+export const FREE_LOOKUPS_PER_DAY = 1_000;
+export const FREE_PROVIDER_CHECKS_PER_DAY = 100;
 
 /** Public price and name of each self-serve plan, in US dollars a month. */
 export const PLAN_PRICES: Record<PaidPlan, { name: string; monthlyUsd: number }> = {
   plus: { name: "Plus", monthlyUsd: 2.99 },
   pro: { name: "Pro", monthlyUsd: 9.99 },
   business: { name: "Business", monthlyUsd: 29 },
+  scale: { name: "Scale", monthlyUsd: 99 },
 };
 
 export function planName(plan: Plan): string {

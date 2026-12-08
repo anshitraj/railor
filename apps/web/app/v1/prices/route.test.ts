@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), usage: vi.fn(), prices: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), usage: vi.fn(), prices: vi.fn(), release: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("../../../lib/api-auth", async original => ({ ...await original<typeof import("../../../lib/api-auth")>(), authenticate: mocks.auth, recordUsage: mocks.usage }));
 vi.mock("../../../lib/pricing", () => ({ runPriceCheck: mocks.prices }));
@@ -8,10 +8,20 @@ const body = { source_currency: "usd", destination_currency: "inr", amount: 1000
 const context = { profile: "personal", country: "IN", direction: "receive", purpose: "personal" };
 async function call(input: unknown) { return POST(new Request("https://railor.test/v1/prices", { method: "POST", body: JSON.stringify(input) }), { params: Promise.resolve({}) }); }
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.auth.mockResolvedValue({ organizationId: "org-price-test", mode: "test", requestId: "req-price-test" });
+  vi.clearAllMocks(); mocks.auth.mockResolvedValue({ organizationId: "org-price-test", mode: "test", requestId: "req-price-test", release: mocks.release });
   mocks.prices.mockImplementation(async (_org, input) => ({ input, reference: null, rows: [], unavailable: [], generatedAt: "2026-10-31T00:00:00Z" }));
 });
 describe("profile-aware pricing API", () => {
+  it("bills a comparison only when it returns a price", async () => {
+    expect((await call(body)).status).toBe(200);
+    expect(mocks.auth).toHaveBeenCalledWith(expect.any(Request), { meter: "comparison" });
+    expect(mocks.release).toHaveBeenCalledTimes(1);
+    mocks.prices.mockImplementation(async (_org, input) => ({ input, reference: null, rows: [{ providerSlug: "wise", basis: "live_public", recipientAmount: 91_000, partial: false, notes: [] }], unavailable: [], generatedAt: "2026-10-31T00:00:00Z" }));
+    expect((await call(body)).status).toBe(200);
+    expect(mocks.release).toHaveBeenCalledTimes(1);
+    expect((await call({ ...body, amount: 0 })).status).toBe(400);
+    expect(mocks.release).toHaveBeenCalledTimes(2);
+  });
   it("passes the complete customer context to the same engine as the app", async () => {
     const response = await call({ ...body, context }); expect(response.status).toBe(200);
     expect(mocks.prices).toHaveBeenCalledWith("org-price-test", expect.objectContaining({ sourceCurrency: "USD", destinationCurrency: "INR", context }));

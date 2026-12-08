@@ -4,7 +4,7 @@ import { PlanCards } from "../../../components/plans/plan-cards";
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { availableMethods } from "../../../lib/billing/config";
-import { PLAN_PRICES, type PaidPlan } from "../../../lib/plans";
+import { PLAN_PRICES, type PaidPlan, PAID_PLANS } from "../../../lib/plans";
 import { pageMetadata } from "../../../lib/seo";
 import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function PricingPage() {
   const session = await getSession().catch(() => null);
   const current = session?.organization ? (await getEntitlement(session.organization.id).catch(() => null))?.plan : undefined;
-  const forSale = (["plus", "pro", "business"] as const).filter((tier) => { const methods = availableMethods("plan", tier); return methods.card || methods.usdc; });
+  const forSale = PAID_PLANS.filter((tier) => { const methods = availableMethods("plan", tier); return methods.card || methods.usdc; });
   return (
     <div className="flex flex-col gap-10">
       <PageHeader eyebrow="Pricing" title="Checking prices is free. Watching them costs less than a coffee.">

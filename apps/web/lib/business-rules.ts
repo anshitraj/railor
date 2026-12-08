@@ -3,6 +3,8 @@
  * Personal vs Business onboarding and company verification.
  */
 
+import { PLAN_LIMITS } from "./plans";
+
 export const TEAM_SIZES = [
   { value: "1-5", label: "1–5 people", hint: "Founders & early team" },
   { value: "6-20", label: "6–20 people", hint: "Growing startup" },
@@ -177,7 +179,7 @@ export const PERSONAL_ONBOARDING_PLANS: OnboardingPlanOption[] = [
       "25 saved pairs & 5 corridors",
       "10 smart email rate alerts",
       "3 live provider monitors",
-      "1,000 API calls / month",
+      `${PLAN_LIMITS.plus.apiRequests.toLocaleString("en-US")} API calls / month`,
     ],
     cta: "Choose Plus",
   },
@@ -191,7 +193,7 @@ export const PERSONAL_ONBOARDING_PLANS: OnboardingPlanOption[] = [
       "50 saved pairs & 25 daily alerts",
       "10 provider monitors",
       "CSV comparison exports",
-      "10,000 API calls / month",
+      `${PLAN_LIMITS.pro.apiRequests.toLocaleString("en-US")} API calls / month`,
     ],
     cta: "Choose Pro",
   },
@@ -208,7 +210,7 @@ export const BUSINESS_ONBOARDING_PLANS: OnboardingPlanOption[] = [
       "Verified company workspace",
       "Live business & B2B fee comparison",
       "12 saved pairs & 3 corridors",
-      "30 API requests / month",
+      `${PLAN_LIMITS.free.apiRequests.toLocaleString("en-US")} API requests / month`,
     ],
     cta: "Continue on Free",
   },
@@ -222,22 +224,22 @@ export const BUSINESS_ONBOARDING_PLANS: OnboardingPlanOption[] = [
       "50 saved pairs & 25 corridors",
       "25 daily & smart rate alerts",
       "Comparison exports & provider links",
-      "10,000 API requests / month",
+      `${PLAN_LIMITS.pro.apiRequests.toLocaleString("en-US")} API requests / month`,
     ],
     cta: "Select Pro",
   },
   {
     id: "business",
-    name: "Business Scale",
+    name: "Business",
     price: "$29",
     cadence: "/ month",
     badge: "Most popular",
-    tagline: "Full company finance stack: audit, payroll, rules & 100k API calls.",
+    tagline: "Full company finance stack: audit, payroll and rules.",
     features: [
       "200 saved pairs & 50 corridors",
       "100 rate alerts & 25 monitors",
       "Payment audit, payroll pricing & rules",
-      "100,000 API requests / month",
+      `${PLAN_LIMITS.business.apiRequests.toLocaleString("en-US")} API requests / month`,
     ],
     cta: "Select Business",
   },

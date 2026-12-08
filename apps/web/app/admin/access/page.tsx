@@ -46,6 +46,7 @@ export default async function AccessPage() {
               <option value="plus">Plus · $2.99</option>
               <option value="pro">Pro · $9.99</option>
               <option value="business">Business · $29</option>
+              <option value="scale">Scale · $99</option>
               <option value="founding">Founding (legacy)</option>
             </select>
           </label>

@@ -6,7 +6,7 @@ import { ArrowUpRight, CircleAlert, CircleCheck, CreditCard, ExternalLink, Loade
 import type { CheckoutView } from "../../../lib/billing/view";
 import styles from "./checkout-status.module.css";
 
-const PLAN_NAMES = { plus: "Plus", pro: "Pro", business: "Business" } as const;
+const PLAN_NAMES = { plus: "Plus", pro: "Pro", business: "Business", scale: "Scale" } as const;
 const POLL_MS = 2_500;
 const GIVE_UP_MS = 15 * 60_000;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

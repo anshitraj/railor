@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   const started = Date.now();
   let context: ApiContext | null = null;
   try {
-    context = await authenticate(request);
+    context = await authenticate(request, { meter: "lookup" });
     const parsed = Body.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) throw new ApiError(400, "invalid_request", "Send `providers`: an array of 2–4 provider slugs.");
 
