@@ -2,16 +2,30 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
+import { SceneActiveContext } from "./why-visuals";
 import styles from "./why-story.module.css";
 
 export interface StoryChapter {
   id: string;
   label: string;
   title: string;
-  lead: string;
+  /** The problem, and what changes with Railor. */
+  without: string;
+  withRailor: string;
+  /** The picture already shows both sides, so a phone card does not repeat them in words. */
+  drawn?: boolean;
   cta: { label: string; href: string };
   visual: React.ReactNode;
+}
+
+function Sides({ chapter }: { chapter: StoryChapter }) {
+  return (
+    <ul className={styles.sides}>
+      <li><X aria-hidden /><span><b>Without Railor</b>{chapter.without}</span></li>
+      <li data-with><Check aria-hidden /><span><b>With Railor</b>{chapter.withRailor}</span></li>
+    </ul>
+  );
 }
 
 /**
@@ -60,13 +74,15 @@ export function WhyStory({ chapters }: { chapters: StoryChapter[] }) {
             </ol>
             <div className={styles.detail} key={chapter.id}>
               <h3>{chapter.title}</h3>
-              <p>{chapter.lead}</p>
+              <Sides chapter={chapter} />
               <Link href={chapter.cta.href} className={`${styles.cta} press`}>{chapter.cta.label}<ArrowRight size={16} aria-hidden /></Link>
             </div>
           </div>
           <div className={styles.pictures}>
             {chapters.map((item, index) => (
-              <div key={item.id} className={styles.picture} data-active={index === active || undefined} aria-hidden={index !== active}>{item.visual}</div>
+              <div key={item.id} className={styles.picture} data-active={index === active || undefined} aria-hidden={index !== active}>
+                <SceneActiveContext.Provider value={index === active}>{item.visual}</SceneActiveContext.Provider>
+              </div>
             ))}
           </div>
           <div className={styles.progress} aria-hidden>
@@ -80,7 +96,7 @@ export function WhyStory({ chapters }: { chapters: StoryChapter[] }) {
           <article key={item.id} className={styles.card} aria-labelledby={`why-${item.id}`} data-home-reveal>
             <p className={styles.cardLabel}>{item.label}</p>
             <h3 id={`why-${item.id}`}>{item.title}</h3>
-            <p className={styles.cardLead}>{item.lead}</p>
+            {item.drawn ? null : <Sides chapter={item} />}
             <div className={styles.cardPicture}>{item.visual}</div>
             <Link href={item.cta.href} className={`${styles.cta} press`}>{item.cta.label}<ArrowRight size={16} aria-hidden /></Link>
           </article>

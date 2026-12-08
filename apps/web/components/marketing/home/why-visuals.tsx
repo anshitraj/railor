@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Bell, Check, Mail } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Bell, Check, FileText, Hourglass, Landmark, Mail, X, Zap } from "lucide-react";
 import { Flag } from "@railor/ui";
 import { ProviderLogo } from "../../app/provider-logo";
 import { RailorMark } from "../../brand";
@@ -9,17 +9,18 @@ import styles from "./why-rows.module.css";
 
 /**
  * The moving pictures beside each "Why Railor" row. Each one plays when it is
- * mostly on screen, holds so it can be read, rewinds and plays again for as
- * long as it stays in view; off screen it rests as a finished still. Figures
+ * the chapter being read and on screen, holds so it can be read, rewinds and
+ * plays again; otherwise it rests. Figures
  * are examples, labelled as such. With reduced motion nothing is hidden or
  * animated: the finished picture is simply there.
  */
 
-const SeenContext = createContext(false);
+/** False for the pinned pictures that are hidden behind the chapter being read. */
+export const SceneActiveContext = createContext(true);
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** How long a picture holds once played, and how long its rewind takes. */
-const HOLD_MS = 5200;
+const HOLD_MS = 6400;
 const REWIND_MS = 750;
 
 /** The tinted panel a picture sits on. It arms its children, then plays them on a loop while it is on screen. */
@@ -27,11 +28,15 @@ export function Scene({ tint, label, tone, children }: { tint: string; label?: s
   const node = useRef<HTMLDivElement>(null);
   const [armed, setArmed] = useState(false);
   const [seen, setSeen] = useState(false);
+  const active = useContext(SceneActiveContext);
 
   useEffect(() => {
     const element = node.current;
     if (!element || typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
     setArmed(true);
+    if (!active) return;
+    // Start the story from the top each time this chapter comes up.
+    setSeen(false);
     let timer = 0;
     let visible = false;
     const play = () => {
@@ -48,7 +53,7 @@ export function Scene({ tint, label, tone, children }: { tint: string; label?: s
       if (now === visible) return;
       visible = now;
       window.clearTimeout(timer);
-      if (visible) play();
+      if (visible) timer = window.setTimeout(play, 180);
       // Leaving the screen: stop the loop on the finished picture.
       else setSeen(true);
     }, { threshold: 0.18, rootMargin: "0px 0px -6% 0px" });
@@ -57,66 +62,39 @@ export function Scene({ tint, label, tone, children }: { tint: string; label?: s
       watcher.disconnect();
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [active]);
 
   return (
-    <SeenContext.Provider value={seen}>
       <div ref={node} className={styles.visual} style={{ "--tint": tint } as CSSProperties} data-tone={tone} data-armed={armed || undefined} data-in={seen || undefined}>
         {label ? <span className={styles.tag}>{label}</span> : null}
         <div className={styles.stack} aria-hidden>{children}</div>
       </div>
-    </SeenContext.Provider>
-  );
-}
-
-/** Seamless looping Remotion showcase frame for a Why Railor chapter. */
-function WhyLoopVideo({ videoSrc, posterSrc, tint }: { videoSrc: string; posterSrc: string; tint: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [src, setSrc] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(false);
-
-  useEffect(() => {
-    const element = videoRef.current;
-    if (!element) return;
-    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (prefersReducedMotion() || saveData) return;
-
-    setSrc(videoSrc);
-
-    const watcher = new IntersectionObserver(
-      ([entry]) => {
-        if (!element) return;
-        if (entry?.isIntersecting) element.play().catch(() => undefined);
-        else element.pause();
-      },
-      { threshold: 0.15 },
-    );
-    watcher.observe(element);
-    return () => watcher.disconnect();
-  }, [videoSrc]);
-
-  return (
-    <div className={styles.videoVisual} style={{ "--tint": tint } as CSSProperties} aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element -- static poster frame for looping product video */}
-      <img className={styles.videoPoster} src={posterSrc} alt="Railor comparison feature preview" width={1080} height={840} loading="lazy" decoding="async" />
-      <video
-        ref={videoRef}
-        className={styles.videoLoop}
-        src={src ?? undefined}
-        poster={posterSrc}
-        data-playing={playing || undefined}
-        muted
-        loop
-        playsInline
-        autoPlay
-        preload="metadata"
-        onPlaying={() => setPlaying(true)}
-      />
-    </div>
   );
 }
 
 const at = (index: number) => ({ "--i": index }) as CSSProperties;
+
+/** The top half of a picture: how it goes by hand. */
+function Without({ children }: { children: ReactNode }) {
+  return (
+    <div className={`${styles.without} ${styles.item}`} style={at(0)}>
+      <p className={styles.sideHead}><span>Without Railor</span><span className={styles.pace}><Hourglass size={11} aria-hidden />Slow</span></p>
+      {children}
+    </div>
+  );
+}
+
+/** The bottom half: the same job with Railor. */
+function WithRailor({ children }: { children: ReactNode }) {
+  return (
+    <div className={`${styles.card} ${styles.answer}`}>
+      <p className={styles.sideHead}><span><RailorMark size={15} />With Railor</span><span className={styles.pace} data-fast><Zap size={11} aria-hidden />Fast</span></p>
+      {children}
+    </div>
+  );
+}
+
+const Pair = () => <span className={styles.pair}><span className={styles.flags}><Flag code="US" size={22} round /><Flag code="IN" size={22} round /></span>USD to INR</span>;
 
 const NETWORK = [
   ["wise", "Wise"],
@@ -158,39 +136,103 @@ export function CompareVisual() {
   );
 }
 
-/** 2. The real cost, not just the fee. Remotion seamless loop comparing upfront fees vs hidden FX spread. */
+/** 2. The real cost, not just the fee: what "$0 fee" shows, then what each option really delivers. */
 export function CostVisual() {
   return (
-    <WhyLoopVideo
-      videoSrc="/video/why-railor/why-cost.mp4"
-      posterSrc="/video/why-railor/why-cost.jpg"
-      tint="#f4e5d8"
-    />
+    <Scene tint="#f4e5d9" label="Illustrative figures">
+      <div className={styles.versus}>
+        <Without>
+          <p className={`${styles.claim} ${styles.beat}`} style={at(1)}><b>“$0 fee”</b>Looks free. The weak rate stays out of sight.</p>
+        </Without>
+        <WithRailor>
+          <div className={styles.cardTop}><Pair /><span className={styles.pill}>Mid-market 93.00</span></div>
+          <ul className={styles.quotes}>
+            <li className={`${styles.quote} ${styles.item}`} style={at(1)}>
+              <div className={styles.quoteRow}>
+                <span className={styles.tile} data-tone="grey">A</span>
+                <span className={styles.rowText}><strong>“$0 fee” app</strong><small>No fee · rate 91.00</small></span>
+                <span className={styles.amount}><b>₹91,000</b><small data-tone="down">−₹2,000</small></span>
+              </div>
+              <div className={styles.track}><i className={styles.seg} data-kind="rate" style={{ "--w": 1, "--i": 2 } as CSSProperties} /></div>
+            </li>
+            <li className={`${styles.quote} ${styles.item}`} style={at(3)} data-best>
+              <div className={styles.quoteRow}>
+                <span className={styles.tile} data-tone="ink">B</span>
+                <span className={styles.rowText}><strong>$5 fee app <em className={styles.best}>Best</em></strong><small>$5 fee · rate 92.60</small></span>
+                <span className={styles.amount}><b>₹92,137</b><small data-tone="down">−₹863</small></span>
+              </div>
+              <div className={styles.track}>
+                <i className={styles.seg} data-kind="fee" style={{ "--w": 0.2325, "--i": 4 } as CSSProperties} />
+                <i className={styles.seg} data-kind="rate" style={{ "--w": 0.199, "--i": 5 } as CSSProperties} />
+              </div>
+            </li>
+          </ul>
+          <div className={`${styles.legend} ${styles.item}`} style={at(5)}><span data-kind="fee">Fee</span><span data-kind="rate">Hidden in the exchange rate</span></div>
+        </WithRailor>
+      </div>
+    </Scene>
   );
 }
 
-/** 3. Only the prices you can use. Remotion seamless loop switching live between Personal and Business profiles. */
+/** 3. Only the prices you can use: finding out after signing up, then knowing before. */
 export function EligibilityVisual() {
+  const rows = [
+    // Real services, with what is true for a personal sender: Skydo serves businesses and exporters only.
+    { slug: "wise", name: "Wise", ok: true, note: "Can serve you" },
+    { slug: "skydo", name: "Skydo", ok: false, note: "Business accounts only" },
+    { slug: null, name: "Your bank", ok: true, note: "Can serve you" },
+  ];
   return (
-    <WhyLoopVideo
-      videoSrc="/video/why-railor/why-eligibility.mp4"
-      posterSrc="/video/why-railor/why-eligibility.jpg"
-      tint="#e3ece0"
-    />
+    <Scene tint="linear-gradient(160deg, #e9ebe3, #d3dac8)" label="Example">
+      <div className={styles.versus}>
+        <Without>
+          <p className={styles.steps}>
+            <span className={styles.beat} style={at(1)}>Sign up</span>
+            <span className={styles.beat} style={at(2)}>Upload ID</span>
+            <span className={styles.beat} style={at(3)}>Wait</span>
+            <span className={styles.beat} style={at(4)} data-bad><X size={12} strokeWidth={3} aria-hidden />Not for you</span>
+          </p>
+        </Without>
+        <WithRailor>
+          <div className={styles.chips}><span data-on>Personal</span><span>Freelancer</span><span>Business</span></div>
+          <ul className={styles.list}>
+            {rows.map((row, index) => (
+              <li key={row.name} className={`${styles.row} ${styles.item}`} style={at(index + 1)} data-out={!row.ok || undefined}>
+                {row.slug
+                  ? <span className={styles.logo}><ProviderLogo slug={row.slug} name={row.name} size={34} loading="eager" /></span>
+                  : <span className={styles.avatar} data-tone="2"><Landmark size={17} aria-hidden /></span>}
+                <span className={styles.rowText}><strong>{row.name}</strong><small>{row.note}</small></span>
+                {row.ok
+                  ? <span className={styles.mark}><Check size={15} strokeWidth={3} /></span>
+                  : <span className={styles.stamp}><X size={12} strokeWidth={3} />Hidden for you</span>}
+              </li>
+            ))}
+          </ul>
+        </WithRailor>
+      </div>
+    </Scene>
   );
 }
 
-/** 4. Know when it is worth sending. A saved pair, its target, and the email that arrives when the rate gets there. */
+/** 4. Know when it is worth sending: checking by hand, then one target and the email that arrives. */
 export function AlertVisual() {
   return (
     <Scene tint="#dde8f6" label="Illustrative figures">
-      <div className={styles.stage}>
-        <div className={styles.card}>
+      <div className={styles.versus}>
+        <Without>
+          <p className={styles.steps}>
+            <span className={styles.beat} style={at(1)}>Mon: check</span>
+            <span className={styles.beat} style={at(2)}>Tue: check</span>
+            <span className={styles.beat} style={at(3)} data-bad><X size={12} strokeWidth={3} aria-hidden />Wed: forgot</span>
+            <span className={styles.beat} style={at(4)}>Thu: gone</span>
+          </p>
+        </Without>
+        <div className={styles.stage}>
+        <WithRailor>
           <div className={styles.cardTop}>
-            <span className={styles.pair}><span className={styles.flags}><Flag code="US" size={22} round /><Flag code="IN" size={22} round /></span>USD to INR</span>
+            <Pair />
             <span className={styles.pill} data-tone="blue"><Bell size={12} aria-hidden />Alert at 93.00</span>
           </div>
-          <div className={styles.rateRow}><b>93.04</b><span className={styles.up}>+0.9% this week</span></div>
           <svg className={`${styles.chart} ${styles.item}`} style={at(1)} viewBox="0 0 340 152" role="presentation">
             <defs><linearGradient id="alert-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2f6fd6" stopOpacity=".2" /><stop offset="1" stopColor="#2f6fd6" stopOpacity="0" /></linearGradient></defs>
             {[130, 100, 70, 40].map((y) => <line key={y} className={styles.grid} x1="34" y1={y} x2="334" y2={y} />)}
@@ -203,7 +245,7 @@ export function AlertVisual() {
             <text className={styles.axis} x="34" y="148">7 days ago</text>
             <text className={styles.axis} x="334" y="148" textAnchor="end">Today</text>
           </svg>
-        </div>
+        </WithRailor>
         <div className={`${styles.toast} ${styles.push} ${styles.item}`} style={at(6)}>
           <span className={styles.pushMark}><RailorMark size={22} /></span>
           <span className={styles.pushText}>
@@ -212,18 +254,37 @@ export function AlertVisual() {
             <small>1,000 USD would be ₹93,000 today.</small>
           </span>
         </div>
+        </div>
       </div>
     </Scene>
   );
 }
 
-/** 5. Get paid, then check the money arrived. Remotion seamless loop of invoice-to-bank reconciliation. */
+/** 5. Get paid, then check the money arrived: a bare bank line, then the same credit matched to its invoice. */
 export function MatchVisual() {
   return (
-    <WhyLoopVideo
-      videoSrc="/video/why-railor/why-match.mp4"
-      posterSrc="/video/why-railor/why-match.jpg"
-      tint="#eae4f5"
-    />
+    <Scene tint="#e8e2f4" label="Illustrative figures">
+      <div className={styles.versus}>
+        <Without>
+          <p className={`${styles.statement} ${styles.beat}`} style={at(1)}><span>NEFT CR · INWARD REM</span><b>₹91,677</b></p>
+          <p className={styles.steps}>
+            <span className={styles.beat} style={at(2)} data-bad>Which invoice?</span>
+            <span className={styles.beat} style={at(3)} data-bad>Why short?</span>
+          </p>
+        </Without>
+        <WithRailor>
+          <div className={styles.cardTop}>
+            <span className={styles.invoice}><span className={styles.tile} data-tone="lilac"><FileText size={15} aria-hidden /></span><span><strong>Invoice 1042</strong><small>Acme Studio · $1,000</small></span></span>
+            <span className={styles.pill} data-tone="green"><Check size={12} strokeWidth={3} aria-hidden />Matched</span>
+          </div>
+          <ul className={styles.ledger}>
+            <li className={styles.item} style={at(1)}><span>Expected</span><b>₹92,137</b></li>
+            <li className={styles.item} data-tone="down" style={at(2)}><span>Exchange rate moved</span><b>−₹310</b></li>
+            <li className={styles.item} data-tone="down" style={at(3)}><span>Provider fee</span><b>−₹150</b></li>
+            <li className={`${styles.total} ${styles.item}`} style={at(4)}><span>Arrived in your bank</span><b>₹91,677</b></li>
+          </ul>
+        </WithRailor>
+      </div>
+    </Scene>
   );
 }

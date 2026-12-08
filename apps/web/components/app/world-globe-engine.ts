@@ -324,6 +324,7 @@ export class GlobeEngine {
   private raf = 0;
   private lastFrame = 0;
   private dirty = true;
+  private readonly pinState = new WeakMap<HTMLElement, string>();
   private autoRotate = true;
   private lastInteraction = -1e9;
   private fly: { start: THREE.Vector3; end: THREE.Vector3; startDistance: number; endDistance: number; t0: number; duration: number } | null = null;
@@ -359,7 +360,8 @@ export class GlobeEngine {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setClearColor(0x000000, 0);
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    // A globe inside a page is scenery: fewer pixels keep scrolling smooth on dense screens.
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, this.embedded ? 1.5 : 2);
     this.renderer.setPixelRatio(pixelRatio);
     this.uniforms.uPx.value = pixelRatio;
     const canvas = this.renderer.domElement;
@@ -554,8 +556,11 @@ export class GlobeEngine {
     this.disposables.push(baseTexture, idTexture, this.coverageTexture, geometry, material);
 
     // Cache the picking raster once: lookups afterwards are O(1) with no GPU readback.
-    const context = ids.getContext("2d", { willReadFrequently: true });
-    this.idPixels = context ? context.getImageData(0, 0, ID_W, ID_H).data : new Uint8ClampedArray(0);
+    // An embedded globe cannot be picked, so it skips the 8 MB copy.
+    if (!this.embedded) {
+      const context = ids.getContext("2d", { willReadFrequently: true });
+      this.idPixels = context ? context.getImageData(0, 0, ID_W, ID_H).data : new Uint8ClampedArray(0);
+    }
 
     this.applyState();
     this.updateLabels();
@@ -566,11 +571,14 @@ export class GlobeEngine {
   }
 
   private paintBase(graticule: Path2D): HTMLCanvasElement {
+    // A small embedded globe cannot show 4096 px of map, and painting it stalls phones.
+    const scale = this.embedded && this.width < 760 ? 0.5 : 1;
     const canvas = document.createElement("canvas");
-    canvas.width = BASE_W;
-    canvas.height = BASE_H;
+    canvas.width = BASE_W * scale;
+    canvas.height = BASE_H * scale;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas unavailable");
+    ctx.scale(scale, scale);
 
     const ocean = ctx.createLinearGradient(0, 0, 0, BASE_H);
     ocean.addColorStop(0, "#0b0d11");
@@ -933,15 +941,28 @@ export class GlobeEngine {
     for (const pin of this.pins) {
       const [x, y, z] = latLngToVector(pin, 1.012);
       vector.set(x, y, z);
-      if (this.occluded(vector)) { pin.element.style.visibility = "hidden"; continue; }
+      if (this.occluded(vector)) {
+        if (this.pinState.get(pin.element) !== "hidden") {
+          pin.element.style.visibility = "hidden";
+          this.pinState.set(pin.element, "hidden");
+        }
+        continue;
+      }
       vector.project(this.camera);
       const screenX = (vector.x * 0.5 + 0.5) * this.width;
       const screenY = (-vector.y * 0.5 + 0.5) * this.height;
-      const crowded = placed.some((other) => Math.abs(other.x - screenX) * 2 < other.width + pin.width && Math.abs(other.y - screenY) * 2 < other.height + pin.height);
+      // A label the edge of the map would slice becomes a dot too.
+      const crowded = screenX < pin.width / 2 || screenX > this.width - pin.width / 2
+        || placed.some((other) => Math.abs(other.x - screenX) * 2 < other.width + pin.width && Math.abs(other.y - screenY) * 2 < other.height + pin.height);
       if (!crowded) placed.push({ x: screenX, y: screenY, width: pin.width, height: pin.height });
+      // Writing unchanged styles every frame makes the browser restyle all the pins for nothing.
+      const transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0)`;
+      const next = `${crowded} ${transform}`;
+      if (this.pinState.get(pin.element) === next) continue;
+      this.pinState.set(pin.element, next);
       pin.element.style.visibility = "visible";
       pin.element.dataset.compact = String(crowded);
-      pin.element.style.transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0)`;
+      pin.element.style.transform = transform;
     }
   }
 
@@ -1176,6 +1197,9 @@ export class GlobeEngine {
   private readonly frame = (time: number) => {
     this.raf = 0;
     if (this.disposed) return;
+    // An embedded globe only drifts when left alone, so half the frame rate is enough then.
+    const idle = this.embedded && !this.fly && !this.pointer.down && performance.now() - this.lastInteraction > 1500;
+    if (idle && !this.dirty && this.lastFrame && time - this.lastFrame < 30) { this.schedule(); return; }
     const delta = this.lastFrame ? Math.min(0.05, (time - this.lastFrame) / 1000) : 0.016;
     this.lastFrame = time;
     const now = performance.now();

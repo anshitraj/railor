@@ -3,8 +3,8 @@ import { WhyStory, type StoryChapter } from "./why-story";
 import home from "./home.module.css";
 
 /**
- * Why Railor, told as five short chapters. Each one is a word, a sentence and a
- * moving picture of the product doing it; WhyStory pins them on wide screens and
+ * Why Railor, told as five short chapters. Each one is a word, the problem
+ * without Railor, the fix with it, and a moving picture of both; WhyStory pins them on wide screens and
  * stacks them as cards on phones.
  */
 export function WhyRailor({ signedIn = false }: { signedIn?: boolean }) {
@@ -13,7 +13,8 @@ export function WhyRailor({ signedIn = false }: { signedIn?: boolean }) {
       id: "compare",
       label: "Compare",
       title: "Every provider, one list.",
-      lead: "Apps, banks and payment platforms side by side, ranked by what actually arrives.",
+      without: "Ten websites, and the same amount typed ten times.",
+      withRailor: "Type it once. Everything side by side, ranked by what arrives.",
       cta: { label: "Compare prices", href: "/app/prices" },
       visual: <CompareVisual />,
     },
@@ -21,7 +22,9 @@ export function WhyRailor({ signedIn = false }: { signedIn?: boolean }) {
       id: "cost",
       label: "See the cost",
       title: "See the real cost, not just the fee.",
-      lead: "A low fee can hide a weak exchange rate. Railor measures every option against the fair mid-market rate.",
+      without: "A “zero fee” offer takes its cut inside the exchange rate.",
+      withRailor: "Fee and rate counted together, against the mid-market rate.",
+      drawn: true,
       cta: { label: "How the cost is worked out", href: "/guides/real-cost-of-sending-money" },
       visual: <CostVisual />,
     },
@@ -29,7 +32,9 @@ export function WhyRailor({ signedIn = false }: { signedIn?: boolean }) {
       id: "profile",
       label: "Fit your profile",
       title: "Only the prices you can use.",
-      lead: "Services that can’t serve your profile are hidden, and Railor tells you why.",
+      without: "Sign up first, find out later you don’t qualify.",
+      withRailor: "Services that can’t serve you are hidden, with the reason.",
+      drawn: true,
       cta: { label: "Where prices come from", href: "/company/trust" },
       visual: <EligibilityVisual />,
     },
@@ -37,7 +42,9 @@ export function WhyRailor({ signedIn = false }: { signedIn?: boolean }) {
       id: "alerts",
       label: "Watch the rate",
       title: "Know when it’s worth sending.",
-      lead: "Save a route and get daily, weekly or smart updates by email, with the 30-day chart and the best price that day.",
+      without: "Checking the rate every day, and still missing the good one.",
+      withRailor: "Set a target once. Railor emails you when the rate gets there.",
+      drawn: true,
       cta: { label: "Set a rate alert", href: signedIn ? "/app/saved" : "/login?intent=start" },
       visual: <AlertVisual />,
     },
@@ -45,7 +52,9 @@ export function WhyRailor({ signedIn = false }: { signedIn?: boolean }) {
       id: "paid",
       label: "Get paid",
       title: "Get paid, then check the money arrived.",
-      lead: "Upload an invoice, compare ways to get paid and match the credit when it lands.",
+      without: "Digging through bank statements, guessing why it’s short.",
+      withRailor: "The credit is matched to the invoice and any gap is shown.",
+      drawn: true,
       cta: { label: "Try invoice matching", href: signedIn ? "/app/freelancer" : "/login?intent=start&next=%2Fapp%2Ffreelancer" },
       visual: <MatchVisual />,
     },

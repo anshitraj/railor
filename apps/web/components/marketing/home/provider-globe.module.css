@@ -8,14 +8,10 @@
 .pin button { display: grid; justify-items: center; transform: translate(-50%, -50%); padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 .pin button:focus-visible { outline: 2px solid #e86b35; outline-offset: 3px; border-radius: 12px; }
 
-.full { display: grid; justify-items: center; gap: 3px; transition: transform .18s ease; }
+.full { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 9px; border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; background: rgb(16 14 13 / .9); font-size: 11.5px; font-weight: 650; line-height: 16px; white-space: nowrap; transition: transform .18s ease; }
+.full b { min-width: 16px; padding: 0 4px; border-radius: 999px; background: rgb(255 255 255 / .12); font-size: 10.5px; text-align: center; }
 .pin button:hover .full { transform: scale(1.08); }
-.logos { display: flex; align-items: center; padding: 3px 4px; border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; background: rgb(16 14 13 / .9); box-shadow: 0 12px 24px -12px rgb(0 0 0 / .9); }
-.pin[data-active="true"] .logos { border-color: #e86b35; }
-.logos .logo { border-radius: 999px; box-shadow: 0 0 0 2px #100e0d; }
-.logos .logo + .logo { margin-left: -8px; }
-.more { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 5px; font-size: 11.5px; font-weight: 700; }
-.city { padding: 1px 7px; border-radius: 999px; background: rgb(16 14 13 / .78); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.pin[data-active="true"] .full { border-color: #e86b35; }
 
 .dot { display: none; width: 9px; height: 9px; border: 2px solid #100e0d; border-radius: 999px; background: #f29f73; box-sizing: content-box; }
 .pin[data-compact="true"] .full { display: none; }
@@ -38,7 +34,7 @@
 .card header span { color: rgb(250 246 239 / .6); font-size: 12.5px; }
 .card header button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: rgb(255 255 255 / .08); color: #fff; cursor: pointer; }
 .card ul { margin: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
-.card li > * { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: 12px; font-size: 14px; font-weight: 600; }
+.card li > * { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 12px; font-size: 14px; font-weight: 600; }
 .card li a:hover { background: rgb(255 255 255 / .08); }
 .card li a svg { margin-left: auto; color: rgb(250 246 239 / .55); }
 

@@ -11,19 +11,21 @@ const MARK_LABEL: Record<Mark, string> = { yes: "Yes", part: "Partly", no: "No",
 
 /**
  * Railor's headline features, one mark per column in header order:
- * Railor, AI chatbots, Google, Wise, MoneyTransfers.com. Only payouts is not
- * open yet. Marks for Wise and MoneyTransfers.com follow their own public pages,
- * read 8 December 2026: recheck them before editing.
+ * Railor, AI chatbots, Google, Monito, MoneyTransfers.com. Only payouts is not
+ * open yet. Marks for Monito and MoneyTransfers.com follow their own public
+ * pages, read 8 December 2026: recheck them before editing. (Monito: 200+
+ * providers in all, 15 for USD to INR, cheapest and fastest picks, rate alerts, a
+ * ChatGPT app but no public developer API, and it is not a money transfer company.)
  */
 const ROWS: { icon: LucideIcon; label: string; detail: string; marks: [Mark, Mark, Mark, Mark, Mark] }[] = [
   { icon: Zap, label: "Live pricing", detail: "Your exact amount, today’s rate", marks: ["yes", "part", "yes", "yes", "yes"] },
-  { icon: Route, label: "Smart routing", detail: "Cheapest or fastest way for your case", marks: ["yes", "part", "no", "part", "yes"] },
-  { icon: FileText, label: "Invoice routing", detail: "Best way to get paid from abroad", marks: ["yes", "part", "no", "part", "no"] },
+  { icon: Route, label: "Smart routing", detail: "Cheapest or fastest way for your case", marks: ["yes", "part", "no", "yes", "yes"] },
+  { icon: FileText, label: "Invoice routing", detail: "Best way to get paid from abroad", marks: ["yes", "part", "no", "no", "no"] },
   { icon: BellRing, label: "Rate alerts", detail: "Daily, weekly or smart, by email", marks: ["yes", "no", "no", "yes", "yes"] },
   { icon: Braces, label: "API and MCP", detail: "Prices inside your app or AI tool", marks: ["yes", "no", "no", "part", "part"] },
-  { icon: Users, label: "Payroll pricing and audit", detail: "A whole file priced, then checked", marks: ["yes", "no", "no", "part", "no"] },
+  { icon: Users, label: "Payroll pricing and audit", detail: "A whole file priced, then checked", marks: ["yes", "no", "no", "no", "no"] },
   { icon: SearchCheck, label: "Missing money check", detail: "Why less arrived than quoted", marks: ["yes", "part", "no", "no", "no"] },
-  { icon: Send, label: "Payouts", detail: "Send with the provider you pick", marks: ["soon", "no", "no", "yes", "no"] },
+  { icon: Send, label: "Payouts", detail: "Send with the provider you pick", marks: ["soon", "no", "no", "no", "no"] },
 ];
 
 /** Drawn as one 24px SVG each, so yes, partly and no share a size, weight and centre. */
@@ -63,7 +65,7 @@ export function HowRailorCompares() {
       <div className={home.container}>
         <div className={styles.head} data-home-reveal>
           <div>
-            <h2 id="compare-table-title" className={styles.title}>How Railor compares.</h2>
+            <h2 id="compare-table-title" className={styles.title}>Railor vs competitors.</h2>
           </div>
           <Link href="/app/prices" className={home.textLink}>
             Get started <ArrowRight size={16} aria-hidden />
@@ -107,10 +109,9 @@ export function HowRailorCompares() {
                 <th scope="col">
                   <span className={styles.brand}>
                     <span className={styles.logos} aria-hidden>
-                      {/* eslint-disable-next-line @next/next/no-img-element -- local Wise mark */}
-                      <img src="/brand/providers/wise.png" alt="" />
+                      <b className={styles.letter}>M</b>
                     </span>
-                    <span className={styles.name}>Wise</span>
+                    <span className={styles.name}>Monito</span>
                   </span>
                 </th>
                 <th scope="col">

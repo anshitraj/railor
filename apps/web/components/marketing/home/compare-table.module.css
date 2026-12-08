@@ -141,6 +141,19 @@
   margin-left: 4px;
 }
 
+/* A letter tile for a column whose mark we don't ship. */
+.letter {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--color-ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
 .feature {
   display: flex;
   align-items: center;
@@ -342,9 +355,15 @@
     height: 19px;
   }
 
-  .logos img {
+  .logos img,
+  .letter {
     width: 17px;
     height: 17px;
+  }
+
+  .letter {
+    border-radius: 5px;
+    font-size: 10px;
   }
 
   .usLogo {

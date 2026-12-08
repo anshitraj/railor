@@ -16,10 +16,6 @@
 /* The picture panel */
 .picture { position: relative; min-width: 0; }
 .visual { position: relative; display: grid; min-height: 400px; place-items: center; padding: clamp(18px, 4vw, 44px) clamp(18px, 4vw, 44px) clamp(40px, 5vw, 56px); overflow: hidden; border-radius: 28px; background: var(--tint, #f4e8d0); }
-.videoVisual { position: relative; width: 100%; aspect-ratio: 9 / 7; overflow: hidden; border: 1px solid rgb(21 19 16 / .06); border-radius: 28px; background: var(--tint, #f4e5d8); box-shadow: 0 1px 2px rgb(21 19 16 / .04), 0 22px 44px -30px rgb(21 19 16 / .25); }
-.videoPoster, .videoLoop { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
-.videoLoop { opacity: 0; transition: opacity .3s ease; }
-.videoLoop[data-playing] { opacity: 1; }
 /* A faint dot grid, like the world map of a finished product page: it fades out toward the edges. */
 .visual:not([data-tone="dark"])::before { position: absolute; inset: 0; content: ""; background-image: radial-gradient(rgb(21 19 16 / .12) 1px, transparent 1.2px); background-size: 18px 18px; mask-image: radial-gradient(ellipse at 50% 45%, black 20%, transparent 75%); pointer-events: none; }
 /* A quiet caption, not a badge: the figures are examples, and it says so without shouting. */
@@ -167,7 +163,6 @@
   .icon svg { width: 15px; height: 15px; }
   .cta { height: 44px; margin-top: 16px; padding: 0; background: transparent; color: var(--color-orange-deep); font-size: 15px; font-weight: 650; }
   .visual { min-height: 0; padding: 26px 14px 46px; border-radius: 24px; }
-  .videoVisual { border-radius: 22px; }
   .tag { bottom: 14px; }
   .rateRow b { font-size: 26px; }
   .toast { max-width: 100%; margin-right: 6px; }
@@ -214,4 +209,41 @@
 @media (max-width: 719px) {
   .pchip { gap: 5px; padding: 7px 6px; font-size: 11.5px; }
   .pchip img, .pchip > :first-child { width: 20px !important; height: 20px !important; }
+}
+
+/* Without / With: the slow way on top, then Railor doing the same job. */
+.versus { display: grid; gap: 10px; }
+.without { display: grid; gap: 8px; padding: 10px 12px 11px; border: 1px dashed rgb(21 19 16 / .28); border-radius: 14px; background: rgb(255 255 255 / .6); }
+.sideHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--color-muted); font-size: 12px; font-weight: 700; }
+.sideHead > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.pace { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: rgb(21 19 16 / .08); color: var(--color-ink-soft); font-size: 11px; }
+.pace[data-fast] { background: #e3f5ea; color: #1b6b3c; }
+.card.answer { gap: 10px; padding: 12px 14px 14px; }
+.answer > .sideHead { color: var(--color-ink); }
+.answer .chart { max-height: 128px; }
+.claim { display: flex; align-items: center; gap: 10px; color: var(--color-muted); font-size: 12.5px; line-height: 1.35; }
+.claim b { flex: none; color: var(--color-ink-soft); font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.steps { display: flex; flex-wrap: wrap; gap: 5px; }
+.steps span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 8px; background: #fff; color: var(--color-ink-soft); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.steps span[data-bad] { background: #fbe9e5; color: #a83a24; }
+.statement { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: #fff; color: var(--color-muted); font-size: 12.5px; }
+.statement b { color: var(--color-ink); font-variant-numeric: tabular-nums; }
+
+/* Short laptop screens: the pinned picture is lower, so give the two halves the room. */
+@media (min-width: 1000px) and (max-height: 860px) { .visual { padding-top: 16px; padding-bottom: 36px; } }
+@media (min-width: 1000px) and (max-height: 740px) { .versus { zoom: .86; } }
+
+/* The slow side arrives one step at a time; Railor's answer lands after it, all at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .beat { transition: opacity .3s var(--ease-out), transform .35s var(--ease-out); transition-delay: calc(var(--i, 0) * 300ms); }
+  .answer { transition: opacity .4s var(--ease-out) 1.35s, transform .5s var(--ease-out) 1.35s; }
+  .answer .item { transition-delay: calc(1.45s + var(--i, 0) * 70ms); }
+  .answer .seg { transition-delay: calc(1.65s + var(--i, 0) * 100ms); }
+  .answer :is(.mark, .best, .stamp) { transition-delay: 1.9s; }
+  .answer .line { transition-delay: 1.5s; }
+  .answer .area { transition-delay: 2.2s; }
+  .answer .hit { transition-delay: 2.65s; }
+  .answer + .push { transition-delay: 2.8s; }
+  .visual[data-in] .answer .pulse { animation-delay: 2.7s; }
+  .visual[data-armed]:not([data-in]) :is(.beat, .answer) { opacity: 0; transform: translateY(10px); transition-duration: .28s; transition-delay: 0s; }
 }

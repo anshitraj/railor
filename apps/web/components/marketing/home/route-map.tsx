@@ -8,7 +8,8 @@ import styles from "./home.module.css";
 export function RouteMapSection() {
   return (
     <section className={styles.mapSection} aria-labelledby="routes-title">
-      <BandVideo name="night-corridors" opacity={0.28} />
+      {/* Still: a video decoding behind the 3D globe made this section stutter. */}
+      <BandVideo name="night-corridors" opacity={0.28} still />
       <div className={styles.container}>
         <div className={styles.head}>
           <div>

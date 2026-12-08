@@ -6,7 +6,6 @@ import { ArrowUpRight, LocateFixed, Minus, Pause, Play, Plus, X } from "lucide-r
 import { Flag } from "@railor/ui";
 import { COUNTRY_CENTROIDS } from "@railor/core/geo";
 import { PROVIDER_HUBS, type ProviderHub } from "../../../lib/provider-hubs";
-import { ProviderLogo } from "../../app/provider-logo";
 import type { EngineRoute, GlobeEngine } from "../../app/world-globe-engine";
 import styles from "./provider-globe.module.css";
 
@@ -17,19 +16,16 @@ const CORRIDORS: EngineRoute[] = [
   ["SG", "IN"], ["AU", "IN"], ["US", "PH"], ["US", "MX"], ["GB", "NG"],
 ].map(([origin, destination]) => ({ key: `${origin}-${destination}`, origin: origin!, destination: destination!, priced: true }));
 
-const LOGOS_PER_PIN = 3;
-/** Bengaluru, then the busiest cities, so these keep their logos when pins crowd each other. */
+/** Bengaluru, then the busiest cities, so these keep their names when pins crowd each other. */
 const rank = (hub: ProviderHub) => (hub.city === "Bengaluru" ? Infinity : hub.providers.length);
 const HUBS = [...PROVIDER_HUBS].sort((a, b) => rank(b) - rank(a));
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 const companies = (count: number) => `${count} ${count === 1 ? "company" : "companies"}`;
 
-/** Size of a pin with its logos showing; the engine uses it to stop pins overlapping. */
+/** Size of a pin with its name showing; the engine uses it to stop pins overlapping. */
 function pinSize(hub: ProviderHub) {
-  const shown = Math.min(hub.providers.length, LOGOS_PER_PIN);
-  const logos = 28 + (shown - 1) * 20 + (hub.providers.length > shown ? 28 : 0) + 8;
-  return { width: Math.max(logos, hub.city.length * 6.5 + 12), height: 52 };
+  return { width: (hub.city.length + String(hub.providers.length).length) * 6.5 + 26, height: 24 };
 }
 
 export function ProviderGlobe() {
@@ -145,19 +141,14 @@ export function ProviderGlobe() {
             ref={(element) => { if (element) pinRefs.current.set(hub.city, element); else pinRefs.current.delete(hub.city); }}
             className={styles.pin}
             data-active={selected === hub}
-            // Starts as a dot so no logo is fetched until the globe has placed the pin; the engine owns it after that.
+            // Starts as a dot; the engine decides which names fit once it has placed the pin.
             data-compact="true"
           >
             <button type="button" onClick={() => open(hub)} aria-label={`${hub.city}: ${companies(hub.providers.length)}`} title={hub.city}>
               <span className={styles.dot} aria-hidden />
               <span className={styles.full}>
-                <span className={styles.logos}>
-                  {hub.providers.slice(0, LOGOS_PER_PIN).map(([slug, name]) => (
-                    <ProviderLogo key={slug} slug={slug} name={name} size={28} className={styles.logo} />
-                  ))}
-                  {hub.providers.length > LOGOS_PER_PIN ? <span className={styles.more}>+{hub.providers.length - LOGOS_PER_PIN}</span> : null}
-                </span>
-                <span className={styles.city}>{hub.city}</span>
+                {hub.city}
+                <b>{hub.providers.length}</b>
               </span>
             </button>
           </div>
@@ -198,15 +189,11 @@ export function ProviderGlobe() {
               <li key={slug}>
                 {profile ? (
                   <Link href={`/providers/${slug}`}>
-                    <ProviderLogo slug={slug} name={name} size={30} />
                     {name}
                     <ArrowUpRight size={14} aria-hidden />
                   </Link>
                 ) : (
-                  <span>
-                    <ProviderLogo slug={slug} name={name} size={30} />
-                    {name}
-                  </span>
+                  <span>{name}</span>
                 )}
               </li>
             ))}
