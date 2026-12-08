@@ -1,5 +1,6 @@
 import "server-only";
 import { findPartners, PARTNER_REGISTERS } from "./partners";
+import { DIRECTORY_NEEDS, isDirectoryListing, searchDirectories } from "./directories";
 import { findGateways } from "./gateway-search";
 import { businessEmails, contactPages, isMissingPage, knownCompany, searchDirectory } from "./contacts";
 import { loadDirectoryCatalog } from "../provider-directory-catalog";
@@ -380,10 +381,25 @@ const gatewayDeclaration: FunctionDeclaration = {
   },
 };
 
+const partnerDirectoryDeclaration: FunctionDeclaration = {
+  name: "search_partner_directories",
+  description:
+    "Searches public partner directories live: the Circle Alliance Directory (about 1,500 companies in stablecoin payments, ramps, payouts, wallets, cards, banking and compliance) plus Visa, Mastercard, Open Banking Tracker or Fireblocks pages for the topic you name. Use it to find providers for any building block, and to find companies that could become the user's customers or partners. Each listing is written by the company itself and nobody has checked it. Call it once per need.",
+  parameters: {
+    type: "object",
+    required: ["need"],
+    properties: {
+      need: { type: "string", description: "What the listed company should do, in plain words, e.g. \"stablecoin off-ramp to local bank accounts\" or \"wallet or neobank that pays out to Africa\". Never the user's name or email." },
+      country: { type: "string", description: "Market as an ISO code, country name or region, e.g. NG, Israel, LatAm" },
+      topic: { type: "string", enum: [...DIRECTORY_NEEDS], description: "Adds the directories that specialise in this. buyers = companies that could buy from the user." },
+    },
+  },
+};
+
 export function declarationsFor(kind: WorkerKind, product?: "metabolic" | "sunday"): FunctionDeclaration[] {
   const sunday = product === "sunday";
-  if (kind === "railor") return [...(sunday ? [gatewayDeclaration, partnerDeclaration, directoryDeclaration, contactDeclaration] : []), ...intelligenceDeclarations, ...railorDeclarations, ...historyDeclarations];
-  if (kind === "web") return [...(sunday ? [contactDeclaration] : []), ...webDeclarations, readDeclaration];
+  if (kind === "railor") return [...(sunday ? [gatewayDeclaration, partnerDeclaration, partnerDirectoryDeclaration, directoryDeclaration, contactDeclaration] : []), ...intelligenceDeclarations, ...railorDeclarations, ...historyDeclarations];
+  if (kind === "web") return [...(sunday ? [partnerDirectoryDeclaration, contactDeclaration] : []), ...webDeclarations, readDeclaration];
   return [communityDeclaration, readDeclaration];
 }
 
@@ -397,6 +413,9 @@ const REGULATOR_DOMAINS = [
   "enforcementdirectorate.gov.in",
   "dgft.gov.in",
   "fca.org.uk",
+  "bankofengland.co.uk",
+  "fscs.org.uk",
+  "legislation.gov.uk",
   "gov.uk",
   "wearepay.uk",
   "ecb.europa.eu",
@@ -664,7 +683,8 @@ function formatPriceResultForModel(raw: Record<string, unknown>) {
 async function recordHits(hits: SearchHit[], kind: EvidenceKind, ctx: ToolContext) {
   const domains = kind === "web" || kind === "official" ? await providerDomains() : null;
   return hits.map((hit) => {
-    const official = kind === "official" || (domains?.has(registrableDomain(hit.url)) ?? false);
+    // A directory listing is the listed company's own claim, whoever runs the directory.
+    const official = !isDirectoryListing(hit.url) && (kind === "official" || (domains?.has(registrableDomain(hit.url)) ?? false));
     const storedKind: EvidenceKind = official ? "official" : kind;
     const evidence = ctx.ledger.add({ kind: storedKind, title: hit.title, url: hit.url, observedAt: hit.publishedAt, content: clip(hit.text, EVIDENCE_LIMIT) });
     return {
@@ -795,6 +815,39 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
           return { evidence_id: evidence.id, ...row };
         });
         return { response: { total_matches: found.total, providers: rows }, label, evidenceIds: rows.map((row) => row.evidence_id) };
+      }
+
+      case "search_partner_directories": {
+        const query = str(args.need);
+        const country = str(args.country);
+        const label = `Searched partner directories: ${query || "nothing named"}${country ? ` (${country})` : ""}`;
+        if (!query) return failure(label, "need is required");
+        const found = await searchDirectories(
+          (text, domains, numResults) => exaSearch(text, { type: "auto", includeDomains: domains, numResults, plainText: true, livecrawl: "fallback", signal: ctx.signal }),
+          { query, need: str(args.topic), country },
+        );
+        if (!found.listings.length && found.failure) return failure(label, found.failure);
+        const listings = found.listings.map(({ page, ...row }) => {
+          const updated = row.listing_updated ? new Date(row.listing_updated) : null;
+          const evidence = ctx.ledger.add({
+            kind: "web",
+            title: `${row.directory}: ${row.company}`,
+            url: row.url,
+            observedAt: updated && !Number.isNaN(updated.getTime()) ? updated.toISOString() : null,
+            content: clip(`${JSON.stringify(row)}\n${page}`, EVIDENCE_LIMIT),
+          });
+          return { evidence_id: evidence.id, ...row };
+        });
+        return {
+          response: {
+            market: found.market,
+            searched: found.searched,
+            listings,
+            note: "Each listing is the company's own claim; no directory or Railor has checked it, so write 'lists' or 'says', never 'licensed' or 'verified'. names_market true means the company's own list includes the market, false means its list leaves it out, null means it cannot be told. This is a search result, not the whole directory.",
+          },
+          label,
+          evidenceIds: listings.map((row) => row.evidence_id),
+        };
       }
 
       case "find_company_contact": {
@@ -1255,7 +1308,7 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         if (!page.ok) return failure(label, page.reason);
         const domains = await providerDomains();
         const domain = registrableDomain(url);
-        const kind: EvidenceKind = domains.has(domain) ? "official" : /(^|\.)(reddit|trustpilot|technofino|quora)\.com$|\.in$/i.test(domain) && /reddit|trustpilot|technofino|quora/i.test(domain) ? "community" : "web";
+        const kind: EvidenceKind = isDirectoryListing(url) ? "web" : domains.has(domain) ? "official" : /(^|\.)(reddit|trustpilot|technofino|quora)\.com$|\.in$/i.test(domain) && /reddit|trustpilot|technofino|quora/i.test(domain) ? "community" : "web";
         const evidence = ctx.ledger.add({ kind, title: page.value.title, url, observedAt: new Date().toISOString(), content: clip(page.value.text, EVIDENCE_LIMIT) });
         return { response: { evidence_id: evidence.id, source: kind === "official" ? "official / regulator site" : kind, title: page.value.title, text: clip(page.value.text, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
       }

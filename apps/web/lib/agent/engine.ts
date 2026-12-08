@@ -7,7 +7,9 @@ import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiC
 import { declarationsFor, runTool, type ToolOutcome, type WorkerKind } from "./tools";
 import { providerFacts } from "../provider-facts";
 import type { AgentProduct } from "./brand";
-import { isContactQuestion, isGatewayQuestion, isPartnerQuestion } from "./partners";
+import { isGatewayQuestion } from "./partners";
+import { sundayAsk, type SundayAsk } from "./sunday-ask";
+import { circleContactForm } from "./directories";
 import { isWorkaroundOffer, tradingGatewayWarning, WORKAROUND_WARNING } from "./gateway-search";
 import { scrubEmails } from "./contacts";
 import { SUNDAY_PLANNER_SYSTEM, SUNDAY_WRITER_SYSTEM, sundayWorkerSystem } from "./sunday";
@@ -138,6 +140,8 @@ export interface AgentAnswer {
   evidence: PublicEvidence[];
   /** Sunday only: options are companies that can do the job, not a price ranking. */
   partnerList?: boolean;
+  /** Sunday only: the heading over that list when "can do this" is not what the companies are. */
+  listTitle?: string;
   /** Sunday only: the competitive brief, from the asking company's seat. */
   brief?: CompetitiveBrief | null;
   /** Statements removed because they cited nothing real and carried figures. */
@@ -167,8 +171,32 @@ export const agentLabel = (kind: WorkerKind) => AGENT_LABEL[kind];
 /* Prompts                                                                     */
 /* -------------------------------------------------------------------------- */
 
+/** The names the Sunday instructions give each kind of question. */
+const SUNDAY_SECTIONS: Record<SundayAsk, string> = {
+  price: "COMPETITIVE",
+  partner: "PARTNER",
+  gateway: "GATEWAY",
+  contact: "CONTACT",
+  clients: "CLIENT",
+  build: "BUILD",
+  research: "RESEARCH",
+};
+
+const SUNDAY_PLANNING: Record<SundayAsk, string> = {
+  price: "competitor price, news and complaint checks",
+  partner: "the company, licence and directory checks",
+  gateway: "the gateway fee and rule checks",
+  contact: "the contact lookups",
+  clients: "where to look for buyers",
+  build: "the licence, provider and directory checks",
+  research: "the source checks",
+};
+
+const sundayKind = (request: AgentRequest) => sundayAsk(request.question, request.history);
+
 function context(request: AgentRequest) {
   const today = (request.now ?? new Date()).toISOString().slice(0, 10);
+  const type = request.product === "sunday" ? `\nQUESTION TYPE: ${SUNDAY_SECTIONS[sundayKind(request)]} QUESTIONS` : "";
   const w = request.workspace;
   const workspace = w
     ? [
@@ -182,7 +210,7 @@ function context(request: AgentRequest) {
       ].filter(Boolean).join("\n")
     : "Workspace: unknown";
   const history = request.history.slice(-4).map((turn, index) => `Earlier question ${index + 1}: ${turn.question}\nEarlier answer: ${turn.answer.slice(0, 1_200)}`).join("\n\n");
-  return `Today is ${today}.\n${workspace}${history ? `\n\nConversation so far:\n${history}` : ""}`;
+  return `Today is ${today}.${type}\n${workspace}${history ? `\n\nConversation so far:\n${history}` : ""}`;
 }
 
 const RAILOR_PITCH =
@@ -413,7 +441,7 @@ const SUNDAY_ANSWER_SCHEMA = {
       items: {
         type: "object",
         required: ["name", "evidence"],
-        properties: { name: str, slug: str, receives: str, fee: str, fxRate: str, cost: str, speed: str, note: str, evidence: evidenceIds },
+        properties: { name: str, slug: str, receives: str, fee: str, fxRate: str, cost: str, speed: str, limits: str, note: str, evidence: evidenceIds },
       },
     },
     claims: statementList,
@@ -456,8 +484,9 @@ export const BUDGETS = {
   ultron: { steps: 5, toolCalls: 11, workerMs: 48_000, totalMs: 250_000 },
   ultronPro: { steps: 6, toolCalls: 14, workerMs: 56_000, totalMs: 288_000 },
 } as const;
+// Finding companies takes a directory search and a contact lookup each, so those Sunday runs get the longer budget.
 const budgetFor = (request: AgentRequest) =>
-  BUDGETS[request.ultron ? (request.ultronEffort === "pro" ? "ultronPro" : "ultron") : request.deep ? "deep" : "fast"];
+  BUDGETS[request.ultron ? (request.ultronEffort === "pro" ? "ultronPro" : "ultron") : request.deep || (request.product === "sunday" && sundayKind(request) !== "price") ? "deep" : "fast"];
 
 /** What the writer sees: findings per worker, and the sources they cite. */
 const WRITER_LIMITS = { findingsPerWorker: 14, statementChars: 750, sources: 70 } as const;
@@ -479,7 +508,7 @@ async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model
     json: PLAN_SCHEMA,
     thinking: isPro ? "high" : request.ultron ? "medium" : "low",
     signal: request.signal,
-    timeoutMs: isFast ? 15_000 : isPro ? 42_000 : 30_000,
+    timeoutMs: isFast ? (request.product === "sunday" ? 25_000 : 15_000) : isPro ? 42_000 : 30_000,
   });
   meter.add(result.model, result.usage);
   const parsed = parseJson<{ understanding?: string; assumptions?: string[]; tasks?: Array<{ agent?: string; goal?: string }> }>(result.text) ?? {};
@@ -720,7 +749,7 @@ export function spellCompany(answer: AgentAnswer, company: string | null | undef
 }
 
 /** Turns the writer's draft into a checked answer. Exported for tests. */
-export function checkAnswer(rawDraft: Record<string, unknown>, ledger: EvidenceLedger, question?: string, product?: AgentProduct): AgentAnswer {
+export function checkAnswer(rawDraft: Record<string, unknown>, ledger: EvidenceLedger, question?: string, product?: AgentProduct, history: AgentTurn[] = []): AgentAnswer {
   // Sunday hands out contacts: only shared business addresses a source actually showed get through.
   const draft = product === "sunday" ? scrubEmails(rawDraft, ledger.all().map((entry) => entry.content).join(" ")) : rawDraft;
   const text = (value: unknown) => (typeof value === "string" ? cleanInternalJargon(value.trim()) : "");
@@ -729,8 +758,12 @@ export function checkAnswer(rawDraft: Record<string, unknown>, ledger: EvidenceL
   const corridor = inferCorridorFromQuestion(`${question ?? ""} ${typeof draft.headline === "string" ? draft.headline : ""}`);
   let dropped = 0;
   const cited = new Set<string>();
-  // "Who can do this for us?" lists companies, so it has no price ranking and no position of your own.
-  const partnerAnswer = product === "sunday" && Boolean(question) && isPartnerQuestion(question!);
+  // Only a competitive question is a price ranking. The others list companies (or none), with no position of your own.
+  const ask = product === "sunday" && question ? sundayAsk(question, history) : null;
+  const partnerAnswer = ask !== null && ask !== "price";
+  // "Launching a neobank" has several parts; "which KYC vendors" is one list.
+  const wholeProduct = ask === "build" && /\b(launch(ing)?|build(ing)?|start(ing)?|set(ting)? up|what (do )?we need)\b/i.test(question ?? "");
+  const listTitle = ask === "clients" ? "Companies to approach" : wholeProduct ? "Companies for each part" : ask === "research" ? "Companies mentioned" : null;
   const item = (raw: unknown): AnswerItem | null => {
     const entry = (raw ?? {}) as Record<string, unknown>;
     const body = text(entry.text);
@@ -750,7 +783,7 @@ export function checkAnswer(rawDraft: Record<string, unknown>, ledger: EvidenceL
     if (base.length >= 2 && base.length <= 44) return base;
     return shortCell(base || trimmed, 44);
   };
-  const options: AnswerOption[] = (Array.isArray(draft.options) ? draft.options : []).slice(0, partnerAnswer ? 12 : 8).flatMap((raw) => {
+  const options: AnswerOption[] = (Array.isArray(draft.options) ? draft.options : []).slice(0, partnerAnswer ? 14 : 8).flatMap((raw) => {
     const entry = (raw ?? {}) as Record<string, unknown>;
     const name = cleanOptionName(text(entry.name));
     if (!name) return [];
@@ -776,6 +809,14 @@ export function checkAnswer(rawDraft: Record<string, unknown>, ledger: EvidenceL
     const verifiedSpeed = partnerAnswer ? fields.speed : fields.speed ?? fallbackVerifiedSpeed(name, slug, corridor);
     return [{ name, ...(slug ? { slug } : {}), ...fields, speed: verifiedSpeed, evidence: check.evidence, status: check.status }];
   });
+  // A company found in the Circle directory can always be messaged there, whether or not the writer said how.
+  if (partnerAnswer) {
+    const pages = ledger.all().map((entry) => entry.url);
+    for (const option of options) {
+      const listing = /https?:\/\/|\bwww\.|@|\b[a-z0-9-]+\.(com|io|ai|co|ae|ng|in|net|org|xyz)\b/i.test(option.note ?? "") ? null : circleContactForm(option.name, pages);
+      if (listing) option.note = `${option.note ? `${option.note.replace(/([^.!?])$/, "$1.")} ` : ""}Message them through the Circle directory: ${listing.form}`;
+    }
+  }
   const rec = draft.recommendation as Record<string, unknown> | undefined;
   const recommendationItem = rec && text(rec.name) ? item(rec) : null;
   const recSlug = rec ? text(rec.slug).toLowerCase() || null : null;
@@ -878,7 +919,7 @@ export function checkAnswer(rawDraft: Record<string, unknown>, ledger: EvidenceL
     ...(brief ? { brief } : {}),
     dropped,
     ...(partnerAnswer
-      ? { partnerList: true, ...(brief ? { brief: { ...brief, company: null, companySlug: undefined, position: null, positionNote: null, corridors: [], competitors: [] } } : {}) }
+      ? { partnerList: true, ...(listTitle ? { listTitle } : {}), ...(brief ? { brief: { ...brief, company: null, companySlug: undefined, position: null, positionNote: null, corridors: [], competitors: [] } } : {}) }
       : {}),
   };
 }
@@ -925,7 +966,7 @@ async function write(request: AgentRequest, planned: Plan, workerReports: Worker
     if (!draft) throw new Error("The answer could not be read.");
     const bad = validateDraft(draft, ledger.size, request.product);
     if (bad) throw new Error(bad);
-    const checkedDraft = checkAnswer(draft, ledger, request.question, request.product);
+    const checkedDraft = checkAnswer(draft, ledger, request.question, request.product, request.history);
     return { answer: spellCompany(checkedDraft, request.workspace?.company), model: result.model };
   };
   const remaining = () => deadline - Date.now();
@@ -1246,31 +1287,67 @@ function ensureMultiAgentCoverage(planned: Plan & { model: string }, request: Ag
   };
 }
 
+/** What the two main agents must do when the planner leaves one out, for questions that are not about price. */
+const SUNDAY_GOALS: Record<Exclude<SundayAsk, "price">, { railor: string; web: string }> = {
+  partner: {
+    railor: "Call find_partners, search_directory and search_partner_directories for the market, currency and service. Report every company they return with licence status where checked, services, published fees and limits, contact and caveat.",
+    web: "Find companies that can do this, from their own pages and the market regulator's register, with each company's published business contact.",
+  },
+  gateway: {
+    railor: "Call find_gateways for every market named, with what the business does. Report fees per method, settlement time, payout fees, rules for this kind of business and contacts.",
+    web: "Check each candidate's own restricted-business list for this kind of business and the regulator's rules.",
+  },
+  contact: {
+    railor: "Call find_company_contact once for each company meant and report the business emails and pages exactly as returned.",
+    web: "Find the official website and business contact page of any company meant that Railor holds no website for.",
+  },
+  clients: {
+    railor: "Work out what the user's company sells and which kinds of business buy it (not other sellers of it). Call search_partner_directories once per buyer kind with topic buyers and the market, and search_directory for the market, then find_company_contact for the 5 best fits.",
+    web: "Find companies of those buyer kinds that launched, raised money or entered the market in the last 12 months, each with the date and why it could use this, then call find_company_contact for the 3 best of them.",
+  },
+  build: {
+    railor: "List the building blocks needed (licence or sponsor, accounts, cards, KYC and AML, payout rails, stablecoin ramps and custody) and call search_partner_directories once per block that applies, with the market. Call find_partners and get_regulatory_alerts for the market, then find_company_contact for the best fits.",
+    web: "Use regulatory_search for the licence and sponsor routes in this market, then find local providers for each building block from their own pages.",
+  },
+  research: {
+    railor: "Report only what Railor holds about the companies or market named: get_provider_profile, search_directory, find_partners, get_regulatory_alerts.",
+    web: "Answer exactly this from the official pages of the regulator, network or company named, using regulatory_search first for any licence or rule, with dates.",
+  },
+};
+
 /**
- * Sunday always measures prices from Railor's snapshots and checks the news;
- * deep runs also read user complaints about each competitor.
+ * A competitive question always measures prices from Railor's snapshots and
+ * checks the news; deep runs also read user complaints about each competitor.
+ * Every other question gets the research its kind needs.
  */
 function ensureSundayCoverage(planned: Plan & { model: string }, request: AgentRequest): Plan & { model: string } {
   let tasks = [...planned.tasks];
   const hasKind = (kind: WorkerKind) => tasks.some((t) => t.agent === kind);
-  if (isGatewayQuestion(request.question) && !tasks.some((t) => t.goal.includes("find_gateways"))) {
+  const ask = sundayKind(request);
+  if (ask === "gateway" && !tasks.some((t) => t.goal.includes("find_gateways"))) {
     tasks = [
       { id: "T0", agent: "railor", goal: `Call find_gateways for every market named in: ${request.question} (pass what the business does). Also call search_directory and find_partners for mobile money or payout companies in those markets, and find_company_contact for up to 5 of the best fits. Report fees per method, settlement time, payout fees, rules for this kind of business, and contacts, each with its evidence_id.` },
       ...tasks.filter((t) => t.agent !== "railor"),
     ];
   }
-  if (isPartnerQuestion(request.question)) {
-    if (isContactQuestion(request.question) && !tasks.some((t) => t.goal.includes("find_company_contact"))) {
+  if (ask !== "price") {
+    if (ask === "contact" && !tasks.some((t) => t.goal.includes("find_company_contact"))) {
       tasks = [
         { id: "T0", agent: "railor", goal: `Find business contact channels for: ${request.question} (resolve "them" or "their" from the conversation so far). Call find_company_contact once for each company meant. If no company is named, list the market's companies with find_partners and search_directory, then call find_company_contact for up to 5 of them.` },
         ...tasks.filter((t) => t.agent !== "railor"),
       ];
     }
-    if (!hasKind("railor")) {
-      tasks.unshift({ id: "T0", agent: "railor", goal: `Call find_partners and search_directory for the market, currency and service in: ${request.question}. Report every company they return with licence status where checked, services, published fees and limits, contact and caveat.` });
-    }
-    if (!hasKind("web")) {
-      tasks.push({ id: "T0", agent: "web", goal: `Find companies that can do this, from their own pages and the market regulator's register, with each company's published business contact: ${request.question}` });
+    const goals = SUNDAY_GOALS[ask];
+    const subject = `Question: ${request.question}`;
+    if (!hasKind("railor")) tasks.unshift({ id: "T0", agent: "railor", goal: `${goals.railor} ${subject}` });
+    if (!hasKind("web")) tasks.push({ id: "T0", agent: "web", goal: `${goals.web} ${subject}` });
+    // Finding companies must reach the partner directories and end in a way to contact them, even when the planner forgets.
+    if (ask === "partner" || ask === "clients" || ask === "build") {
+      const missing = [
+        ["search_partner_directories", "Also call search_partner_directories for this need and market."],
+        ["find_company_contact", "Then call find_company_contact for up to 5 of the best fits."],
+      ].filter(([tool]) => !tasks.some((t) => t.goal.includes(tool!)));
+      if (missing.length) tasks = tasks.map((t) => (t.agent === "railor" ? { ...t, goal: [t.goal, ...missing.map(([, sentence]) => sentence)].join(" ") } : t));
     }
     return { ...planned, tasks: tasks.slice(0, 5).map((t, idx) => ({ ...t, id: `T${idx + 1}` })) };
   }
@@ -1408,14 +1485,19 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
     emit({
       type: "status",
       text: request.product === "sunday"
-        ? "Sunday — planning competitor price, news and complaint checks"
+        ? `Sunday — planning ${SUNDAY_PLANNING[sundayKind(request)]}`
         : request.ultron
         ? request.ultronEffort === "pro"
           ? "Ultron Pro — running High Reasoning & planning deep parallel verification"
           : "Ultron Plus — planning deep parallel cross-verification"
         : "Thinking and planning parallel research",
     });
-    const rawPlanned = await plan(request, meter);
+    const rawPlanned = await plan(request, meter).catch((error: unknown) => {
+      // Sunday knows what each kind of question needs, so a planner that runs out of time need not end the run.
+      if (request.signal?.aborted || request.product !== "sunday") throw error;
+      console.error(JSON.stringify({ event: "agent_planner_fallback", message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+      return { understanding: request.question, assumptions: [], tasks: [], model: "fallback" };
+    });
     const planned = request.product === "sunday" ? ensureSundayCoverage(rawPlanned, request) : ensureMultiAgentCoverage(rawPlanned, request);
     emit({ type: "plan", understanding: planned.understanding, assumptions: planned.assumptions, tasks: planned.tasks, model: planned.model });
 
@@ -1440,7 +1522,7 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
     emit({
       type: "status",
       text: request.product === "sunday"
-        ? `Writing the competitive brief from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure`
+        ? `Writing the ${sundayKind(request) === "price" ? "competitive brief" : "answer"} from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure`
         : request.ultron
         ? `Compiling Ultron executive dossier from ${ledger.size} verified source${ledger.size === 1 ? "" : "s"}`
         : `Writing the answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure`,

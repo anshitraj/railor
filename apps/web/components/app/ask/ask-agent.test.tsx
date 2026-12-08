@@ -386,7 +386,7 @@ describe("Metabolic live source & provider logo resolution", () => {
             recommendation: null,
             partnerList: true,
             options: [
-              { name: "Nomba", note: "On the register. Collect and payout by API.", evidence: ["E1"], status: "verified" },
+              { name: "Nomba", speed: "T+1", note: "On the register. Collect and payout by API.", evidence: ["E1"], status: "verified" },
               { name: "Monerails", fee: "Collections 5%, payouts 4%", note: "Not on the register.", evidence: ["E1"], status: "verified" },
             ] as never,
             claims: [],
@@ -403,8 +403,38 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("2 companies");
     expect(text).toContain("Published fees");
     expect(text).toContain("Collections 5%, payouts 4%");
+    expect(text).toContain("Settlement");
+    expect(text).toContain("T+1");
     expect(text).not.toContain("Recipient gets");
     expect(text).not.toContain("Leader");
+
+    const clients = plainText(
+      renderToStaticMarkup(
+        <AnswerView
+          turn={turn}
+          onFollowUp={() => {}}
+          onRetry={() => {}}
+          onRerunUltron={() => {}}
+          answer={{
+            headline: "One company could use this",
+            summary: "Approach it first.",
+            summaryStatus: "verified",
+            recommendation: null,
+            partnerList: true,
+            listTitle: "Companies to approach",
+            options: [{ name: "Example Pay", note: "A wallet that could use this.", evidence: [], status: "verified" }] as never,
+            claims: [],
+            warnings: [],
+            unknowns: [],
+            followUps: [],
+            evidence: [],
+            dropped: 0,
+          }}
+        />,
+      ),
+    );
+    expect(clients).toContain("Companies to approach");
+    expect(clients).not.toContain("Companies that can do this");
   });
 
   it("deduplicates overlapping source badges in SourceLogoStack", () => {

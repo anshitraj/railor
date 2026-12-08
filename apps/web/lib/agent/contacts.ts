@@ -11,7 +11,7 @@ import { PARTNERS } from "./partners";
  */
 
 // Words a shared mailbox is made of. "jane.sales" is a person and does not pass: every part must be one.
-const ROLE_WORD = /^(contact|contactus|contacto|support|sales|partners?|partnerships?|business|bizdev|bd|hello|hi|info|enquiries|enquiry|inquiries|inquiry|help|helpdesk|api|dev|devs|developers?|tech|integrations?|merchants?|customers?|care|customercare|service|services|team|office|admin|onboarding|compliance|legal|privacy|dpo|security|billing|accounts?|finance|press|media|investors?|[a-z]{2})$/i;
+const ROLE_WORD = /^(contact|contactus|contacto|support|sales|partners?|partnerships?|business|bizdev|bd|hello|hi|info|enquiries|enquiry|inquiries|inquiry|help|helpdesk|api|dev|devs|developers?|tech|integrations?|merchants?|customers?|care|customercare|service|services|team|office|admin|onboarding|compliance|legal|privacy|dpo|security|billing|accounts?|finance|press|media|investors?|licen[cs](e|ing)|new|apply|applications?|applicants?|newapplicants?|authori[sz]ations?|registrations?|supervision|fintech|innovation|sandbox|ask|enquire|payments?|psp|[a-z]{2})$/i;
 const EMAIL = /[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)+/gi;
 
 export function isRoleEmail(address: string): boolean {

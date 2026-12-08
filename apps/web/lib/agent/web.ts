@@ -116,6 +116,8 @@ const REGULATORY_DOMAINS: Record<string, string[]> = {
   ],
   UK: [
     "fca.org.uk",
+    "bankofengland.co.uk",
+    "fscs.org.uk",
     "gov.uk",
     "wearepay.uk",
     "wise.com",
@@ -250,7 +252,24 @@ export interface ExaSearchOptions {
   maxTextChars?: number;
   /** Hard HTTP timeout in ms (default 11_000). */
   timeoutMs?: number;
+  /** The page's own text, longer and without excerpts in front: for pages whose lists must be read whole. */
+  plainText?: boolean;
   signal?: AbortSignal;
+}
+
+// A question that searches several directories at once can pass Exa's per-second limit.
+const RATE_LIMIT_WAITS_MS = [600, 1_400, 2_600];
+
+/** Sends the request again, a little later each time, while the answer is "too many requests". */
+async function patiently(send: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
+  let response = await send();
+  for (const wait of RATE_LIMIT_WAITS_MS) {
+    if (response.status !== 429 || signal?.aborted) break;
+    // Spread the retries so searches that failed together do not fail together again.
+    await new Promise((resolve) => setTimeout(resolve, wait + Math.random() * 500));
+    response = await send();
+  }
+  return response;
 }
 
 export async function exaSearch(query: string, options: ExaSearchOptions = {}): Promise<WebResult<SearchHit[]>> {
@@ -262,14 +281,14 @@ export async function exaSearch(query: string, options: ExaSearchOptions = {}): 
     : options.excludeDomains?.length
       ? options.excludeDomains
       : undefined;
-  const maxChars = Math.min(Math.max(options.maxTextChars ?? 3_200, 1_200), 6_000);
+  const maxChars = options.plainText ? 12_000 : Math.min(Math.max(options.maxTextChars ?? 3_200, 1_200), 6_000);
   const numResults = Math.min(Math.max(options.numResults ?? 6, 1), 10);
   const searchType = options.type ?? "auto";
-  const cacheKey = `exa:${searchType}:${options.category ?? ""}:${numResults}:${options.livecrawl ?? ""}:${(includeDomains ?? []).join(",")}:${options.startPublishedDate?.slice(0, 10) ?? ""}:${query.trim().toLowerCase()}`;
+  const cacheKey = `exa:${searchType}:${options.plainText ? "plain:" : ""}${options.category ?? ""}:${numResults}:${options.livecrawl ?? ""}:${(includeDomains ?? []).join(",")}:${options.startPublishedDate?.slice(0, 10) ?? ""}:${query.trim().toLowerCase()}`;
 
   return cachedFetch(cacheKey, SEARCH_CACHE_TTL_MS, async () => {
     try {
-      const response = await fetch("https://api.exa.ai/search", {
+      const response = await patiently(() => fetch("https://api.exa.ai/search", {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": key },
         body: JSON.stringify({
@@ -281,17 +300,21 @@ export async function exaSearch(query: string, options: ExaSearchOptions = {}): 
           ...(excludeDomains ? { excludeDomains } : {}),
           ...(options.startPublishedDate ? { startPublishedDate: options.startPublishedDate } : {}),
           contents: {
-            highlights: {
-              numSentences: 5,
-              highlightsPerUrl: 3,
-              ...(options.highlightQuery ? { query: options.highlightQuery } : {}),
-            },
+            ...(options.plainText
+              ? {}
+              : {
+                  highlights: {
+                    numSentences: 5,
+                    highlightsPerUrl: 3,
+                    ...(options.highlightQuery ? { query: options.highlightQuery } : {}),
+                  },
+                }),
             text: { maxCharacters: maxChars },
             ...(options.livecrawl ? { livecrawl: options.livecrawl } : {}),
           },
         }),
         signal: withTimeout(options.signal, Math.max(3_000, options.timeoutMs ?? 11_000)),
-      });
+      }), options.signal);
       if (!response.ok) return { ok: false, reason: `Web search answered HTTP ${response.status}.` };
       const body = (await response.json()) as {
         results?: Array<{ title?: string; url?: string; publishedDate?: string; highlights?: string[]; text?: string }>;
@@ -302,7 +325,10 @@ export async function exaSearch(query: string, options: ExaSearchOptions = {}): 
           title: r.title?.trim() || r.url!,
           url: r.url!,
           publishedAt: r.publishedDate ?? null,
-          text: clip([...(r.highlights ?? []), r.text ?? ""].filter(Boolean).join("\n…\n"), 5_000),
+          // Exa stops at maxCharacters without saying so; mark a full-length page as cut.
+          text: options.plainText
+            ? `${r.text ?? ""}${(r.text?.length ?? 0) >= maxChars ? "…" : ""}`
+            : clip([...(r.highlights ?? []), r.text ?? ""].filter(Boolean).join("\n…\n"), 5_000),
         })),
       };
     } catch (error) {
