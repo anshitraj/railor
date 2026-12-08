@@ -5,11 +5,13 @@ import { isAdminHost, resolveMainOrigin } from "../../../lib/admin-host";
 import { appOrigin } from "../../../lib/security";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { ToolsDirectory } from "../../../components/admin/tools-directory";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · All tools" };
 
 export default async function AdminToolsPage() {
+  if (!(await isOperatorRequest())) return null;
   const h = await headers();
   const reqHost = h.get("x-forwarded-host") ?? h.get("host");
   const onAdminHost = h.get("x-railor-admin-host") === "1" || isAdminHost(reqHost);

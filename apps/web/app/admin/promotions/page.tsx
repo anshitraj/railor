@@ -6,6 +6,7 @@ import { AdminHeader } from "../../../components/admin/admin-shell";
 import { ProviderLogo } from "../../../components/app/provider-logo";
 import { creemConfig } from "../../../lib/billing/config";
 import { activatePromotion, createCreditCode, createDiscountCode, createOffer, revokePromotion, setPromotionActive } from "./actions";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Promotions" };
@@ -64,6 +65,7 @@ const card = "grid gap-4 rounded-2xl border border-[var(--color-line)] bg-[var(-
 const submit = "min-h-11 w-fit rounded-full bg-[var(--color-ink)] px-5 text-[14px] font-semibold text-white";
 
 export default async function PromotionsPage({ searchParams }: { searchParams: Promise<{ tab?: string; notice?: string; error?: string }> }) {
+  if (!(await isOperatorRequest())) return null;
   const params = await searchParams;
   const tab: Tab = TABS.some((item) => item.id === params.tab) ? (params.tab as Tab) : "offers";
   const db = await getDb();

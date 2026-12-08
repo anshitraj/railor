@@ -4,11 +4,13 @@ import { getDb, organizationEntitlements, organizationMembers, orgPaymentSetting
 import { effectivePlan, planName } from "../../../lib/plans";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { EnableAllOrgsLiveControl, OrgLiveEditor } from "../../../components/admin/payment-controls";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Organizations" };
 
 export default async function AdminOrganizationsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  if (!(await isOperatorRequest())) return null;
   const params = await searchParams;
   const q = params.q?.trim().toLowerCase();
   const db = await getDb();

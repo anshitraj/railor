@@ -3,11 +3,13 @@ import { RESEARCHABLE_COUNTRIES, loadLatestCountryResearchRuns } from "@railor/c
 import { countries as countriesTable, countryProfiles, getDb } from "@railor/database";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { CountryResearchPanel } from "../../../components/admin/country-research-panel";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Country research" };
 
 export default async function ResearchPage() {
+  if (!(await isOperatorRequest())) return null;
   const db = await getDb();
   const [researched, latestRuns, names] = await Promise.all([
     db.select({ iso2: countryProfiles.iso2, lastResearchedAt: countryProfiles.lastResearchedAt }).from(countryProfiles).where(inArray(countryProfiles.iso2, [...RESEARCHABLE_COUNTRIES])),

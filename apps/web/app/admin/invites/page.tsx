@@ -6,6 +6,7 @@ import { getSession } from "../../../lib/auth";
 import { adminRouteHref, isAdminHost } from "../../../lib/admin-host";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { inviteToSunday, revokeSundayInvite } from "./actions";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Sunday invites" };
@@ -15,6 +16,7 @@ const card = "flex flex-col gap-4 rounded-2xl border border-[#e5e0d6] bg-white p
 const primary = "min-h-10 rounded-full bg-[var(--color-ink)] px-5 text-[13.5px] font-semibold text-white transition hover:bg-[#2a2520]";
 
 export default async function InvitesPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  if (!(await isOperatorRequest())) return null;
   const h = await headers();
   const onAdminHost = h.get("x-railor-admin-host") === "1" || isAdminHost(h.get("x-forwarded-host") ?? h.get("host"));
   const session = await getSession();

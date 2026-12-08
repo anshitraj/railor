@@ -1,10 +1,12 @@
 import { getAuditLog } from "@railor/core";
 import { AdminHeader } from "../../../components/admin/admin-shell";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Audit log" };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  if (!(await isOperatorRequest())) return null;
   const params = await searchParams;
   const q = params.q?.trim().toLowerCase();
   const rows = (await getAuditLog(300)).filter(

@@ -4,6 +4,7 @@ import { AdminHeader } from "../../../components/admin/admin-shell";
 import { CandidateReview, DiscoveryQueueForm } from "../../../components/admin/discovery-controls";
 import { ProviderLogo } from "../../../components/app/provider-logo";
 import { getIntentOptions } from "../../../lib/reference";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Web discovery" };
@@ -22,6 +23,7 @@ function describe(kind: string, q: Record<string, unknown>) {
 }
 
 export default async function AdminDiscoveryPage() {
+  if (!(await isOperatorRequest())) return null;
   const db = await getDb();
   const [options, jobs, candidates, providerRows, [railStats]] = await Promise.all([
     getIntentOptions(),

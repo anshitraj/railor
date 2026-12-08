@@ -3,6 +3,7 @@ import { feeWatchStatus, listFeeChanges } from "@railor/core";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { FeeChangeAnswer, FeeWatchButtons } from "../../../components/admin/fee-controls";
 import { ProviderLogo } from "../../../components/app/provider-logo";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 // "Check 10 now" reads live pages from here, which can take a minute or two.
@@ -13,6 +14,7 @@ const card = "rounded-2xl border border-[var(--color-line)] bg-[var(--color-surf
 const path = (url: string) => url.replace(/^https:\/\/(www\.)?/, "");
 
 export default async function FeeChangesPage() {
+  if (!(await isOperatorRequest())) return null;
   const [status, changes] = await Promise.all([feeWatchStatus(), listFeeChanges()]);
   const keys = status.readers.length ? status.readers.map((reader) => (reader === "exa" ? "Exa" : "Firecrawl")).join(" and ") : null;
   return (

@@ -7,6 +7,7 @@ import { getPartnerLinks } from "../../../lib/affiliates";
 import { providerSite } from "../../../lib/provider-sites";
 import { providerWordmark } from "../../../lib/provider-wordmarks";
 import { removePartnerLink, savePartnerLink } from "./actions";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Partner links" };
@@ -19,6 +20,7 @@ const hint = "text-[12px] font-normal text-[var(--color-muted)]";
 const nameOf = (slug: string) => providerWordmark(slug)?.name ?? slug;
 
 export default async function PartnerLinksPage({ searchParams }: { searchParams: Promise<{ notice?: string; error?: string }> }) {
+  if (!(await isOperatorRequest())) return null;
   const params = await searchParams;
   const db = await getDb();
   const since = new Date(Date.now() - 30 * 86_400_000);

@@ -6,6 +6,7 @@ import { getSession } from "../../../lib/auth";
 import { adminRouteHref, isAdminHost } from "../../../lib/admin-host";
 import { activateFounding } from "./actions";
 import { AdminHeader } from "../../../components/admin/admin-shell";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Plan access" };
@@ -14,6 +15,7 @@ const field =
   "h-10 w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-paper)] px-3 text-[13.5px] outline-none transition focus:border-[var(--color-ink)] focus:bg-white";
 
 export default async function AccessPage() {
+  if (!(await isOperatorRequest())) return null;
   const h = await headers();
   const onAdminHost = h.get("x-railor-admin-host") === "1" || isAdminHost(h.get("x-forwarded-host") ?? h.get("host"));
   const session = await getSession();

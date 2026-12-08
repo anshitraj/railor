@@ -3,11 +3,13 @@ import { changeEvents, evidence as evidenceTable, getDb, providers, sourceDocume
 import { Card, Freshness, SectionLabel } from "@railor/ui";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { ReviewQueue } from "../../../components/admin/review-queue";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Review queue" };
 
 export default async function ReviewPage() {
+  if (!(await isOperatorRequest())) return null;
   const db = await getDb();
   const [pending, crawlers] = await Promise.all([
     db

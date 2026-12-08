@@ -5,6 +5,7 @@ import { getPlatformPaymentFlags, liveMoneyMovementEnabled, listAllPayments, pay
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { KillSwitch, UnknownPaymentResolver } from "../../../components/admin/payment-controls";
 import { ModeChip, PaymentStatusBadge, formatAmount } from "../../../components/app/payments/payment-status";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Payments" };
@@ -12,6 +13,7 @@ export const metadata = { title: "Operations · Payments" };
 const FILTERS = ["unknown", "processing", "awaiting_funds", "failed", "returned", "completed", "requires_approval", "ready", "blocked"];
 
 export default async function AdminPaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  if (!(await isOperatorRequest())) return null;
   const params = await searchParams;
   const status = FILTERS.includes(params.status ?? "") ? params.status : undefined;
   const mode = params.mode === "live" || params.mode === "test" ? params.mode : undefined;

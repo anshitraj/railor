@@ -4,11 +4,13 @@ import { getDb, paymentAttempts, providerConnections, providers } from "@railor/
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { ProviderLiveToggle } from "../../../components/admin/payment-controls";
 import { ProviderLogo } from "../../../components/app/provider-logo";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Providers" };
 
 export default async function AdminProvidersPage() {
+  if (!(await isOperatorRequest())) return null;
   const db = await getDb();
   const [flags, all, connections, sandboxAttempts, liveAttempts] = await Promise.all([
     getPlatformPaymentFlags(),

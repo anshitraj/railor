@@ -5,6 +5,7 @@ import { AdminHeader } from "../../../components/admin/admin-shell";
 import { ProviderLogo } from "../../../components/app/provider-logo";
 import { updateProviderAlert } from "./actions";
 import { RunScanButton } from "./run-button";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Provider news" };
@@ -24,6 +25,7 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 export default async function ProviderNewsPage() {
+  if (!(await isOperatorRequest())) return null;
   const db = await getDb();
   let alerts: Alert[] = [];
   let missing = false;

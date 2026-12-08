@@ -40,11 +40,13 @@ import { appOrigin } from "../../lib/security";
 import { AdminHeader } from "../../components/admin/admin-shell";
 import { Sparkline, dailyCounts } from "../../components/app/sparkline";
 import { ModeChip, PaymentStatusBadge, formatAmount } from "../../components/app/payments/payment-status";
+import { isOperatorRequest } from "../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Overview" };
 
 export default async function AdminOverview() {
+  if (!(await isOperatorRequest())) return null;
   const h = await headers();
   const reqHost = h.get("x-forwarded-host") ?? h.get("host");
   const onAdminHost = h.get("x-railor-admin-host") === "1" || isAdminHost(reqHost);

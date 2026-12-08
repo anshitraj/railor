@@ -4,6 +4,7 @@ import { featureInterest, getDb } from "@railor/database";
 import { Card, SectionLabel } from "@railor/ui";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { UsageMaintenance } from "../../../components/admin/usage-maintenance";
+import { isOperatorRequest } from "../../../lib/operator-page";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Usage & demand" };
@@ -16,6 +17,7 @@ function relativeTime(date: Date): string {
 }
 
 export default async function UsagePage() {
+  if (!(await isOperatorRequest())) return null;
   const db = await getDb();
   const [platformUsage, topDemand, roadmapDemand, providerDemand] = await Promise.all([
     getPlatformUsageSummary(30, 50),
