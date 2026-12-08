@@ -8,16 +8,13 @@ import styles from "./guides.module.css";
 /**
  * The home page's guides: people search "how to send money abroad" before they
  * search for a provider, so the answers sit next to the calculator, and each
- * one ends in a live comparison. Only six sit here; the full index and the country
+ * one ends in a live comparison. Only three sit here; the full index and the country
  * list live in the Guides menu and on /guides.
  */
 const HOME_GUIDES = [
   "how-to-send-money-abroad",
   "real-cost-of-sending-money",
   "best-money-transfer-services",
-  "usd-to-inr",
-  "send-money-to-india",
-  "send-money-from-india-to-usa",
 ];
 
 export function GuidesSection() {

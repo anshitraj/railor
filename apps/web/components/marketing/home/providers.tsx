@@ -39,7 +39,7 @@ export function ProvidersSection({ trackedCount }: { trackedCount: number }) {
           </li>
         </ul>
         <div className={styles.providerFoot}>
-          <p>{trackedCount > 0 ? `${trackedCount.toLocaleString("en-US")} providers in the directory, with dated fee samples and sources.` : "Browse the full directory, with dated fee samples and sources."}</p>
+          <p>{trackedCount > 0 ? `${trackedCount.toLocaleString("en-US")}+ providers in the directory, with dated fee samples and sources.` : "Browse the full directory, with dated fee samples and sources."}</p>
           <Link href="/providers" className={styles.textLink}>Browse all providers<ArrowRight size={16} aria-hidden /></Link>
         </div>
       </div>

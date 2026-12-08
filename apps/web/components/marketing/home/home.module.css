@@ -90,7 +90,6 @@
 
 /* ── How it works ─────────────────────────────────────────────────── */
 .steps { display: grid; gap: 18px; }
-.stepControls { display: none; }
 .step { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-line); border-radius: 26px; background: var(--color-surface); box-shadow: 0 1px 2px rgb(21 19 16 / .04), 0 14px 30px -24px rgb(21 19 16 / .24); transition: border-color .2s ease, transform .22s var(--ease-out), box-shadow .22s ease; }
 @media (hover: hover) and (pointer: fine) {
   .step:hover { border-color: var(--color-line-strong); transform: translateY(-2px); box-shadow: 0 2px 4px rgb(21 19 16 / .05), 0 22px 42px -26px rgb(21 19 16 / .32); }
@@ -137,7 +136,6 @@
 
 /* ── Audiences ────────────────────────────────────────────────────── */
 .audiences { display: grid; gap: 16px; }
-.profileControls { display: none; }
 .audience { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-line); border-radius: 28px; background: var(--color-surface); }
 .audienceArt { position: relative; overflow: hidden; height: 210px; background: var(--color-canvas); }
 .audiencePhoto { object-fit: cover; transition: transform .6s var(--ease-out); }
@@ -270,26 +268,16 @@
   .basisGrid > li { flex: 0 0 min(74vw, 280px); scroll-snap-align: start; }
   /* Final call: a warm glow instead of coin art. */
   .final::before { position: absolute; z-index: -1; inset: -50%; background: conic-gradient(from 90deg, transparent 0 62%, rgb(255 255 255 / .2) 74%, transparent 86%); pointer-events: none; content: ""; }
-  .steps, .audiences { position: relative; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; overscroll-behavior-inline: contain; }
-  .step, .audience { min-width: 0; flex: 0 0 100%; scroll-snap-align: start; }
-  .profileControls { display: grid; grid-template-columns: .92fr 1.15fr 1.08fr; gap: 3px; padding: 3px; margin-bottom: 12px; border: 1px solid var(--color-line); border-radius: 14px; background: var(--color-canvas); }
-  .profileControls button { min-height: 44px; padding-inline: 5px; border-radius: 10px; color: var(--color-muted); font-size: clamp(11px, 3.35vw, 14px); font-weight: 650; transition: background-color .2s ease, color .2s ease; }
-  .profileControls button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-surface); }
-  .profileControls button:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }
+  .audiences { position: relative; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; overscroll-behavior-inline: contain; }
+  .audience { min-width: 0; flex: 0 0 100%; scroll-snap-align: start; }
   .audience { border-radius: 22px; }
   .audienceArt { height: 132px; }
   .audienceBody { padding: 17px 16px 14px; }
   .audienceBody .textLink { min-height: 44px; }
-  .stepControls { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
-  .stepControls button { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 11px; color: var(--color-ink); }
-  .stepControls > button { border: 1px solid var(--color-line); background: var(--color-canvas); }
-  .stepControls > button:disabled { opacity: .38; }
-  .stepControls button:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }
-  .stepDots { display: flex; }
-  .stepDots button span { width: 7px; height: 7px; border-radius: 99px; background: var(--color-line-strong); transition: width .24s var(--ease-out), background-color .24s ease; }
-  .stepDots button[aria-current] span { width: 21px; background: var(--color-orange-deep); }
-  .stepBody { padding: 16px 18px 22px; }
-  .stepBody h3 { margin-top: 10px; }
+  .steps { gap: 12px; }
+  .stepBody { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding: 14px 16px 16px; }
+  .stepBody h3 { margin-top: 0; font-size: 18px; }
+  .stepBody p { grid-column: 1 / -1; font-size: 14px; }
   .logos { margin-top: 44px; }
   .dev { gap: 24px; padding: 28px 14px 14px; }
   .dev > :first-child { padding-inline: 6px; }
@@ -319,7 +307,6 @@
   .heroBadge, .heroTitle > span, .heroLead, .heroActions, .heroFeatures, .heroCalc, .globeDots { animation: none; }
   .globeArc { stroke-dashoffset: 0; animation: none; }
   .globeComet, .globeHalo { display: none; }
-  .stepDots button span, .profileControls button { transition: none; }
   .faqItem[open] .faqAnswer { animation: none; }
 }
 
@@ -379,4 +366,13 @@
 @media (max-width: 719px) {
   .title,
   .dev .title { font-size: 25px; line-height: 1.12; }
+}
+
+/* Phones: a tighter FAQ, so more questions fit on one screen. */
+@media (max-width: 719px) {
+  .faq { gap: 14px; }
+  .faqItem summary { min-height: 46px; gap: 12px; padding: 9px 2px; font-size: 14.5px; line-height: 1.35; }
+  .faqIcon { width: 24px; height: 24px; }
+  .faqIcon::before, .faqIcon::after { width: 10px; }
+  .faqAnswer { padding: 0 2px 12px; font-size: 13.5px; line-height: 1.5; }
 }

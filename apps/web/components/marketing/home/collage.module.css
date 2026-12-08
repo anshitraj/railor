@@ -122,6 +122,115 @@
   }
 }
 
+/* "Personal", "Freelancers", "Business": a label pinned to the foot of one photo each. */
+.inner {
+  position: relative;
+}
+
+/* Kept narrow: the next photo overlaps the right quarter of each tile. */
+.tag {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  max-width: calc(100% - 12px);
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / .94);
+  box-shadow: 0 6px 16px -8px rgb(21 19 16 / .45);
+  backdrop-filter: blur(6px);
+  color: var(--color-ink);
+}
+
+.tagIcon {
+  display: inline-grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--color-ink);
+  color: #fff;
+}
+
+.tagText {
+  display: grid;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.tagText strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+
+.tagText small {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 10.5px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Narrow desktops: the photos shrink, so the tag keeps only its label. */
+@media (max-width: 1100px) {
+  .tag .tagText small { display: none; }
+}
+
+/* The same three, as links under the collage. */
+.profiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: min(720px, calc(100vw - 32px));
+}
+
+.profiles a {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  text-align: left;
+  transition: border-color .2s ease, transform .2s var(--ease-out);
+}
+
+.profiles a > span:nth-child(2) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.profiles strong {
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.profiles small {
+  color: var(--color-muted);
+  font-size: 12.5px;
+}
+
+.profiles a > svg {
+  flex: none;
+  color: var(--color-muted);
+  transition: transform .2s var(--ease-out), color .2s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profiles a:hover { border-color: var(--color-ink); }
+  .profiles a:hover > svg { color: var(--color-ink); transform: translateX(3px); }
+}
+
 /* Mobile continuous marquee strip */
 .mobileStrip {
   display: none;
@@ -211,7 +320,29 @@
     width: max-content;
     gap: 12px;
   }
+  .profiles {
+    width: 100%;
+    gap: 8px;
+  }
+  .profiles a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 4px;
+    text-align: center;
+  }
+  .profiles a > span:nth-child(2) {
+    flex: none;
+  }
+  .profiles strong {
+    font-size: 13px;
+  }
+  .profiles small,
+  .profiles a > svg {
+    display: none;
+  }
   .mobileCard {
+    position: relative;
     width: 176px;
     aspect-ratio: 0.84;
     overflow: hidden;

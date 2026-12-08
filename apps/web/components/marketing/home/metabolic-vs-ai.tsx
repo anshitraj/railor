@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlayerRef } from "@remotion/player";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
-import { FeeCompare } from "./fee-compare";
 import home from "./home.module.css";
 import styles from "./metabolic-vs-ai.module.css";
 import {
@@ -15,13 +14,12 @@ import {
   MOBILE_VIDEO_HEIGHT,
   MOBILE_VIDEO_WIDTH,
   ULTRON_START_FRAME,
-  type ComparisonPhone,
 } from "./metabolic-comparison-timing";
 
 /** The player and the drawing code, fetched together once the section is close. */
 async function loadComparison() {
   const [player, video] = await Promise.all([import("@remotion/player"), import("./metabolic-comparison-video")]);
-  return { Player: player.Player, Desktop: video.MetabolicComparisonVideo, Single: video.SinglePhoneComparisonVideo };
+  return { Player: player.Player, Desktop: video.MetabolicComparisonVideo, Paired: video.PairedPhoneComparisonVideo };
 }
 
 /**
@@ -34,7 +32,6 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
 
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [mobilePhone, setMobilePhone] = useState<ComparisonPhone>("railor");
   const [currentFrame, setCurrentFrame] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [comparison, setComparison] = useState<Awaited<ReturnType<typeof loadComparison>> | null>(null);
@@ -95,7 +92,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
     observer.observe(el);
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, comparison, isMobile, mobilePhone, reducedMotion]);
+  }, [mounted, comparison, isMobile, reducedMotion]);
 
   // Track current frame for the Ultron state of the stage and tabs.
   useEffect(() => {
@@ -108,7 +105,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
       player.removeEventListener("frameupdate", onFrame);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, comparison, isMobile, mobilePhone]);
+  }, [mounted, comparison, isMobile]);
 
   const ultronActive = currentFrame >= ULTRON_START_FRAME;
 
@@ -122,45 +119,8 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
           </h2>
         </div>
 
-        <FeeCompare />
-
         {/* Interactive Remotion Stage */}
         <div ref={stageRef} className={styles.stageCard} data-ultron={ultronActive || undefined}>
-          {isMobile ? (
-            <div className={styles.mobileTabs} role="tablist" aria-label="Switch comparison phone">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobilePhone === "chatbot"}
-                data-active={mobilePhone === "chatbot" || undefined}
-                data-tone="chatbot"
-                onClick={() => setMobilePhone("chatbot")}
-              >
-                <span className={styles.tabIconStack} aria-hidden>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local brand mark */}
-                  <img src="/brand/technology/claude.svg" alt="" />
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local brand mark */}
-                  <img src="/brand/technology/chatgpt.svg" alt="" />
-                </span>
-                Claude / ChatGPT
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobilePhone === "railor"}
-                data-active={mobilePhone === "railor" || undefined}
-                data-tone={ultronActive ? "ultron" : "railor"}
-                onClick={() => setMobilePhone("railor")}
-              >
-                <span className={styles.tabRailorBadge} data-ultron={ultronActive || undefined} aria-hidden>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local brand mark */}
-                  <img src="/brand/railor-r.png" alt="" />
-                </span>
-                {ultronActive ? "Railor · Ultron" : "Railor"}
-              </button>
-            </div>
-          ) : null}
-
           <div className={styles.playerFrame} data-mobile={isMobile ? "true" : undefined}>
             {!mounted || !comparison ? (
               <div className={styles.playerPlaceholder} aria-hidden>
@@ -168,10 +128,9 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
               </div>
             ) : isMobile ? (
               <comparison.Player
-                key={`mobile-${mobilePhone}`}
+                key="mobile"
                 ref={mobilePlayerRef}
-                component={comparison.Single}
-                inputProps={{ phone: mobilePhone }}
+                component={comparison.Paired}
                 durationInFrames={COMPARISON_DURATION}
                 compositionWidth={MOBILE_VIDEO_WIDTH}
                 compositionHeight={MOBILE_VIDEO_HEIGHT}
@@ -238,8 +197,9 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
         </div>
 
         <p className={styles.footnote}>
-          Published fees from each provider’s own page, checked 4 December 2026 (Wise 18 November, PayPal 8 December). Fees only: the exchange rate and bank charges can change what arrives. The chatbot reply is illustrative, not a transcript.
+          Published fees from each provider’s own page, checked 4 December 2026 (PayPal 8 December). Fees only: the exchange rate and bank charges can change what arrives. The chatbot reply is illustrative, not a transcript.
         </p>
+        <p className={styles.footnoteShort}>Fees checked December 2026. Chatbot reply is illustrative.</p>
       </div>
     </section>
   );

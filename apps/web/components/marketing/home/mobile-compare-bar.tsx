@@ -46,7 +46,7 @@ export function MobileCompareBar({ providerCount }: { providerCount: number }) {
         <span className={styles.compareBarMark}><RailorMark size={22} /></span>
         <span className={styles.compareBarText}>
           <strong>Compare prices</strong>
-          <small>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")} providers · free` : "Free · no account needed"}</small>
+          <small>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")}+ providers · free` : "Free · no account needed"}</small>
         </span>
         <span className={styles.compareBarGo}>Compare<ArrowRight size={15} aria-hidden /></span>
       </Link>

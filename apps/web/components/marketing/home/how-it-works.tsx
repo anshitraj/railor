@@ -1,26 +1,25 @@
-import { MobileCardSlider } from "./mobile-card-slider";
 import { StepLoopVideo } from "./step-loop-video";
 import styles from "./home.module.css";
 
 const STEPS = [
   {
     number: 1,
-    title: "Choose an amount",
-    description: "Tap a preset or type any amount, then pick the two currencies.",
+    title: "Enter your amount",
+    description: "Pick how much you’re sending and where it’s going.",
     video: "/video/how-it-works/step-1-amount.mp4",
     poster: "/video/how-it-works/step-1-amount.jpg",
   },
   {
     number: 2,
-    title: "Compare providers",
-    description: "See live quotes, published fees and recent estimates for your transfer.",
+    title: "See who delivers more",
+    description: "Live quotes and published fees, ranked by what actually arrives.",
     video: "/video/how-it-works/step-2-compare.mp4",
     poster: "/video/how-it-works/step-2-compare.jpg",
   },
   {
     number: 3,
-    title: "Check the details",
-    description: "Open a price to see the exchange rate, fee, delivery estimate and source.",
+    title: "Check the hidden fees",
+    description: "Open a price to see the rate markup, fee, delivery time and source.",
     video: "/video/how-it-works/step-3-details.mp4",
     poster: "/video/how-it-works/step-3-details.jpg",
   },
@@ -42,7 +41,7 @@ export function HowItWorks() {
           <p className={styles.lead}>See how much arrives, what it costs and where each price comes from.</p>
         </div>
 
-        <MobileCardSlider mode="steps" label="How Railor works" labels={STEPS.map((s) => s.title)}>
+        <ol className={styles.steps} aria-label="How Railor works">
           {STEPS.map((step) => (
             <li key={step.number} className={styles.step}>
               <StepLoopVideo videoSrc={step.video} posterSrc={step.poster} />
@@ -53,7 +52,7 @@ export function HowItWorks() {
               </div>
             </li>
           ))}
-        </MobileCardSlider>
+        </ol>
       </div>
     </section>
   );

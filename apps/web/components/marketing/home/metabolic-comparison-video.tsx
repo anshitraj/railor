@@ -893,10 +893,11 @@ export function MetabolicComparisonVideo() {
   );
 }
 
-export function SinglePhoneComparisonVideo({ phone = "railor" }: { phone?: ComparisonPhone }) {
+export function PairedPhoneComparisonVideo() {
   return (
-    <AbsoluteFill style={{ background: "#f6f2ea", alignItems: "center", justifyContent: "center" }}>
-      <Column who={phone} />
+    <AbsoluteFill style={{ background: "#f6f2ea", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 }}>
+      <Column who="chatbot" />
+      <Column who="railor" />
     </AbsoluteFill>
   );
 }

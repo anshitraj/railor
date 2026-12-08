@@ -1,70 +1,8 @@
-import Image from "next/image";
 import Link from "next/link";
 import { BandVideo } from "../motion/band-video";
-import { ArrowRight, Bot, Check, Code2, Package } from "lucide-react";
+import { ArrowRight, Bot, Code2, Package } from "lucide-react";
 import { DeveloperDemo } from "./developer-demo";
-import { MobileCardSlider } from "./mobile-card-slider";
 import styles from "./home.module.css";
-
-const AUDIENCES = [
-  {
-    title: "Personal",
-    line: "Sending money to family or yourself abroad.",
-    points: ["See exactly what your family receives", "Apps and banks compared side by side", "Know when the money will arrive"],
-    cta: "Compare personal transfers",
-    href: "/app/prices?from=USD&to=INR&amount=1000&market=1&profile=personal&country=IN&direction=receive&purpose=personal",
-    photo: "/images/audiences/personal.jpg", alt: "A couple checking a money transfer together on a phone",
-  },
-  {
-    title: "Freelancers",
-    line: "Getting paid by clients in other countries.",
-    points: ["Services that accept your client’s currency", "Fees you can check before you invoice", "Invoices and receipts in one place"],
-    cta: "Compare ways to get paid",
-    href: "/app/prices?from=USD&to=INR&amount=1000&market=1&profile=freelancer&country=IN&direction=receive&purpose=services",
-    photo: "/images/audiences/freelancer.jpg", alt: "A freelancer working on a laptop at a home desk",
-  },
-  {
-    title: "Businesses",
-    line: "Paying suppliers and collecting from customers.",
-    points: ["Providers that serve your type of company", "Company rules for routes and limits", "Alerts when fees or coverage change"],
-    cta: "Create a business account",
-    href: "/login?intent=start",
-    photo: "/images/audiences/business.jpg", alt: "A team in an office working through a payment on a laptop",
-  },
-] as const;
-
-export function AudiencesSection() {
-  return (
-    <section className={`${styles.section} ${styles.sectionAlt}`} aria-labelledby="audience-title">
-      <div className={styles.container}>
-        <div className={styles.head}>
-          <div>
-            <p className={styles.eyebrow}>Made for you</p>
-            <h2 id="audience-title" className={styles.title}>One app. Three ways to use it.</h2>
-          </div>
-          <p className={styles.lead}>Compare providers for a family transfer, a client payment, or a supplier payout.</p>
-        </div>
-        <MobileCardSlider mode="profiles" label="Transfer profiles" labels={AUDIENCES.map(audience => audience.title)}>
-          {AUDIENCES.map((audience) => (
-            <li key={audience.title} className={styles.audience}>
-              <div className={styles.audienceArt}>
-                <Image src={audience.photo} alt={audience.alt} fill sizes="(max-width: 720px) 92vw, (max-width: 1200px) 33vw, 380px" className={styles.audiencePhoto} />
-              </div>
-              <div className={styles.audienceBody}>
-                <h3>{audience.title}</h3>
-                <p>{audience.line}</p>
-                <ul className={styles.checks}>
-                  {audience.points.map((point) => <li key={point}><Check size={16} aria-hidden />{point}</li>)}
-                </ul>
-                <Link href={audience.href} className={styles.textLink}>{audience.cta}<ArrowRight size={16} aria-hidden /></Link>
-              </div>
-            </li>
-          ))}
-        </MobileCardSlider>
-      </div>
-    </section>
-  );
-}
 
 export function DevelopersSection() {
   return (

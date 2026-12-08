@@ -7,7 +7,8 @@ export const COMPARISON_STILL_FRAME = 735; // everything said, for reduced motio
 export const ULTRON_START_FRAME = 345; // right after "any holds? dig deeper"
 export const QUOTE_REVEAL_FRAME = 186; // when DashX $17.50 price card lands
 
-export const MOBILE_VIDEO_WIDTH = 440;
+// Phones show the same two chats, drawn closer together so each is larger.
+export const MOBILE_VIDEO_WIDTH = 832;
 export const MOBILE_VIDEO_HEIGHT = 900;
 
 export const COMPARISON_CHAPTERS = [

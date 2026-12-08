@@ -50,7 +50,7 @@
 }
 
 .table thead th:first-child {
-  width: 38%;
+  width: 31%;
 }
 
 .table th,
@@ -135,8 +135,6 @@
   width: 24px;
   height: 24px;
   object-fit: contain;
-  filter: grayscale(1);
-  opacity: .72;
 }
 
 .logos img + img {
@@ -157,36 +155,97 @@
   color: var(--color-muted);
 }
 
+.feature > span {
+  display: grid;
+  gap: 2px;
+}
+
+.feature strong {
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+
+.feature small {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.soon {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgb(255 255 255 / .35);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+/* Others in warm grey; our column inverts to white on ink. */
 .mark {
+  --mark: #7d766b;
+  --mark-on: #fff;
+  --mark-line: #c4bdb1;
   display: inline-grid;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   place-items: center;
-  border-radius: 50%;
   vertical-align: middle;
 }
 
-.mark[data-mark="yes"] {
-  background: #8d867b;
-  color: #fff;
+.mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-.mark[data-mark="part"] {
-  border: 1.5px solid #a8a196;
-  background: linear-gradient(90deg, #a8a196 50%, transparent 50%);
+.fill {
+  fill: var(--mark);
+}
+
+.ring {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 1.5;
+}
+
+.glyph {
+  fill: none;
+  stroke: var(--mark-on);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cross {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 .mark[data-mark="no"] {
-  color: #b4ada2;
+  --mark: var(--mark-line);
 }
 
-[data-us] .mark[data-mark="yes"] {
-  background: #fff;
-  color: #16130f;
+.mark[data-mark="no"] .cross {
+  stroke: #a59d90;
+}
+
+[data-us] .mark {
+  --mark: #fff;
+  --mark-on: #16130f;
 }
 
 [data-us] .mark[data-mark="no"] {
-  color: rgb(255 255 255 / .55);
+  --mark: rgb(255 255 255 / .45);
+}
+
+[data-us] .mark[data-mark="no"] .cross {
+  stroke: rgb(255 255 255 / .8);
 }
 
 .foot {
@@ -220,11 +279,6 @@
   height: 16px;
 }
 
-.legend .mark svg {
-  width: 10px;
-  height: 10px;
-}
-
 .srOnly {
   position: absolute;
   width: 1px;
@@ -248,7 +302,7 @@
   }
 
   .table thead th:first-child {
-    width: 36%;
+    width: 31%;
   }
 
   .table thead th {
@@ -258,7 +312,7 @@
 
   .table tbody th,
   .table td {
-    height: 60px;
+    height: 46px;
     padding: 6px 2px;
   }
 
@@ -267,13 +321,30 @@
   }
 
   .brand {
-    font-size: 11px;
+    font-size: 9.5px;
     line-height: 1.2;
   }
 
+  .name {
+    font-size: 8.8px;
+    letter-spacing: -.01em;
+  }
+
+  /* Logos stay on one line whether a name takes one row or two. */
+  .table thead th {
+    padding-inline: 0;
+    vertical-align: top;
+    padding-top: 22px;
+  }
+
+  .table td .mark {
+    width: 19px;
+    height: 19px;
+  }
+
   .logos img {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
   }
 
   .usLogo {
@@ -288,6 +359,20 @@
   .feature {
     gap: 0;
     font-size: 12.5px;
+  }
+
+  .feature strong {
+    font-size: 13.5px;
+  }
+
+  .feature small {
+    display: none;
+  }
+
+  .soon {
+    height: 22px;
+    padding: 0 7px;
+    font-size: 10.5px;
   }
 
   .feature svg {

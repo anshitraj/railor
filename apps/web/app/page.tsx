@@ -7,7 +7,7 @@ import { HomeHero } from "../components/marketing/home/hero";
 import { ProviderMarquee } from "../components/marketing/home/provider-marquee";
 import { HowItWorks } from "../components/marketing/home/how-it-works";
 import { RouteMapSection } from "../components/marketing/home/route-map";
-import { AudiencesSection, DevelopersSection, FaqSection, FinalCta } from "../components/marketing/home/sections";
+import { DevelopersSection, FaqSection, FinalCta } from "../components/marketing/home/sections";
 import { WhyRailor } from "../components/marketing/home/why-railor";
 import { OnePlaceSection } from "../components/marketing/home/one-place";
 import { HowRailorCompares } from "../components/marketing/home/compare-table";
@@ -92,7 +92,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <MathsSection benchmarks={remittanceCostBenchmarks()} />
         <RouteMapSection />
         <BusinessTeaser />
-        <AudiencesSection />
         <TestimonialsSection />
         <DevelopersSection />
         <FaqSection />

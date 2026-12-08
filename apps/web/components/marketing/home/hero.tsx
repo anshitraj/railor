@@ -50,7 +50,7 @@ export function HomeHero({
                   ))}
                 </span>
                 <span>
-                  <strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")} providers` : "Every provider"}</strong>
+                  <strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")}+ providers` : "Every provider"}</strong>
                   {" · "}free to compare
                 </span>
                 <ArrowRight size={13} aria-hidden />

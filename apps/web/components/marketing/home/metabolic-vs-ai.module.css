@@ -48,81 +48,6 @@
   box-shadow: 0 24px 64px -32px rgba(220, 38, 38, 0.26);
 }
 
-.mobileTabs {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  width: fit-content;
-  margin: 12px auto 0;
-  padding: 4px;
-  border-radius: 999px;
-  background: #ece6da;
-}
-
-.mobileTabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 0 15px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-ink-soft);
-  font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background-color 220ms ease, color 220ms ease;
-}
-
-.mobileTabs button[data-active] {
-  background: var(--color-ink);
-  color: #fff;
-}
-
-.mobileTabs button[data-active][data-tone="ultron"] {
-  background: linear-gradient(135deg, #ff1f3a 0%, #b91c1c 100%);
-  color: #fff;
-  box-shadow: 0 6px 16px -6px rgba(220, 38, 38, 0.6);
-}
-
-.tabIconStack {
-  display: inline-flex;
-  align-items: center;
-}
-
-.tabIconStack img {
-  width: 16px;
-  height: 16px;
-  padding: 2px;
-  border-radius: 4px;
-  background: #fff;
-  object-fit: contain;
-}
-
-.tabIconStack img:last-child {
-  margin-left: -4px;
-}
-
-.tabRailorBadge {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: #5a0f23;
-  display: inline-grid;
-  place-items: center;
-}
-
-.tabRailorBadge[data-ultron] {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.tabRailorBadge img {
-  height: 12px;
-  width: auto;
-  object-fit: contain;
-}
-
 .playerFrame {
   position: relative;
   width: min(100%, calc(82vh * 1180 / 900));
@@ -135,8 +60,12 @@
 .playerFrame[data-mobile="true"] {
   width: 100%;
   min-width: 0;
-  max-width: 440px;
-  aspect-ratio: 440 / 900;
+  max-width: 560px;
+  aspect-ratio: 832 / 900;
+}
+
+.footnoteShort {
+  display: none;
 }
 
 .playerPlaceholder {
@@ -324,6 +253,9 @@
 
 @media (max-width: 767px) {
   .title { font-size: 24px; }
-  /* The mockup is drawn 440 wide: capping its width scales every word inside it down with it. */
-  .playerFrame[data-mobile="true"] { width: 100%; max-width: 290px; margin-inline: auto; }
+  /* Both chats side by side: use nearly the whole screen width for them. */
+  .stageCard { margin-inline: -10px; border-radius: 18px; }
+  /* The animation says it; the three cards and long note only add scrolling. */
+  .summaryGrid, .footnote { display: none; }
+  .footnoteShort { display: block; margin: 8px 0 0; color: var(--color-faint); font-size: 11px; text-align: center; }
 }
