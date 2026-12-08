@@ -9,7 +9,7 @@ import styles from "./home.module.css";
  * rotates or replays: one calm rise per element, once.
  */
 const REVEAL = [
-  styles.head, styles.steps, styles.provider, styles.mapViewport, styles.routeChips, styles.audiences,
+  styles.head, styles.steps, styles.provider, styles.audiences,
   styles.devCode, styles.basis, styles.faqList, styles.final, styles.logos,
 ].map((className) => `.${className}`).concat("[data-home-reveal]").join(",");
 

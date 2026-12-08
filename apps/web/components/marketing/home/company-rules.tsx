@@ -15,11 +15,11 @@ const RULES = [
 /** Company rules, shown working: one payment checked against each rule, then routed to a teammate. */
 export function CompanyRulesSection() {
   return (
-    <section className={home.section} aria-labelledby="rules-title">
+    <section id="rules" className={home.section} aria-labelledby="rules-title">
       <div className={home.container}>
         <div className={styles.layout}>
           <div data-home-reveal>
-            <p className={home.eyebrow}>For businesses</p>
+            <p className={home.eyebrow}>Company rules · Coming soon</p>
             <h2 id="rules-title" className={home.title}>Set the rules once. Every payment follows them.</h2>
             <p className={home.lead}>Company rules turn your payment policy into checks Railor runs on every route — and a teammate signs off when an amount needs it.</p>
             <ul className={styles.points}>
@@ -28,7 +28,7 @@ export function CompanyRulesSection() {
               <li><span><UsersRound size={16} aria-hidden /></span><div><strong>Team review above an amount</strong><p>Large payments wait for a second person.</p></div></li>
               <li><span><Timer size={16} aria-hidden /></span><div><strong>A record of every check</strong><p>Each decision keeps its rules, reasons and sources.</p></div></li>
             </ul>
-            <Link href={`/login?intent=start&next=${encodeURIComponent("/app/policies")}`} className={`${home.btn} ${home.btnPrimary} press`}>Set up company rules<ArrowRight size={17} aria-hidden /></Link>
+            <Link href={`/login?intent=start&next=${encodeURIComponent("/app/policies")}`} className={`${home.btn} ${home.btnPrimary} press`}>Get told when it opens<ArrowRight size={17} aria-hidden /></Link>
           </div>
 
           <LoopOnView className={`${styles.stage} ${styles.loop}`}>

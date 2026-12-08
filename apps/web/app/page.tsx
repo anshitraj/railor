@@ -17,7 +17,7 @@ import { HomeScrollMotion } from "../components/marketing/home/scroll-motion";
 import { SmoothScroll } from "../components/marketing/motion/smooth-scroll";
 import { MobileCompareBar } from "../components/marketing/home/mobile-compare-bar";
 import homeStyles from "../components/marketing/home/home.module.css";
-import { CompanyRulesSection } from "../components/marketing/home/company-rules";
+import { BusinessTeaser } from "../components/marketing/home/business-teaser";
 import { TestimonialsSection } from "../components/marketing/home/testimonials";
 import { siteStats } from "../lib/site-stats";
 import { SignupCreditBar } from "../components/marketing/home/signup-credit-bar";
@@ -89,7 +89,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <WhyRailor signedIn={Boolean(session)} />
         <MathsSection benchmarks={remittanceCostBenchmarks()} />
         <RouteMapSection />
-        <CompanyRulesSection />
+        <BusinessTeaser />
         <AudiencesSection />
         <TestimonialsSection />
         <DevelopersSection />

@@ -45,6 +45,21 @@ export interface EngineOptions {
   handlers: EngineHandlers;
   reducedMotion: boolean;
   atlasUrl?: string;
+  /** First view and "reset" view. Defaults to GLOBE_HOME. */
+  home?: GlobeView;
+  /**
+   * For a globe inside a scrolling page: the wheel and vertical swipes keep scrolling the page,
+   * and countries and corridors are not hoverable or clickable.
+   */
+  embedded?: boolean;
+}
+/** A DOM element held over a point on the globe. `width` and `height` are its full size, for decluttering. */
+export interface GlobePin {
+  element: HTMLElement;
+  lat: number;
+  lng: number;
+  width: number;
+  height: number;
 }
 
 /* ───────────────────────────────── palette ───────────────────────────────── */
@@ -298,6 +313,9 @@ export class GlobeEngine {
   private hoveredRoute: string | null = null;
   private hoveredCode: string | null = null;
   private labels = new Map<string, HTMLElement>();
+  private pins: readonly GlobePin[] = [];
+  private readonly home: GlobeView;
+  private readonly embedded: boolean;
 
   private width = 1;
   private height = 1;
@@ -334,6 +352,8 @@ export class GlobeEngine {
     this.centroids = options.centroids;
     this.handlers = options.handlers;
     this.reduced = options.reducedMotion;
+    this.home = options.home ?? GLOBE_HOME;
+    this.embedded = options.embedded ?? false;
 
     THREE.ColorManagement.enabled = false;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
@@ -355,6 +375,12 @@ export class GlobeEngine {
     this.controls.minDistance = GLOBE_MIN_DISTANCE;
     this.controls.maxDistance = GLOBE_MAX_DISTANCE;
     this.controls.autoRotateSpeed = 0.55;
+    if (this.embedded) {
+      this.controls.enableZoom = false;
+      // A slower drift: the opening view should still be there once someone has read the heading.
+      this.controls.autoRotateSpeed = 0.18;
+      canvas.style.touchAction = "pan-y";
+    }
     this.controls.addEventListener("change", () => { this.dirty = true; });
     this.controls.addEventListener("start", () => { this.fly = null; this.lastInteraction = performance.now(); canvas.style.cursor = "grabbing"; });
     this.controls.addEventListener("end", () => { this.lastInteraction = performance.now(); canvas.style.cursor = this.hoveredCode || this.hoveredRoute ? "pointer" : "grab"; });
@@ -395,14 +421,14 @@ export class GlobeEngine {
         this.lastInteraction = performance.now();
         return;
       }
-      if (event.pointerType === "touch") return;
+      if (event.pointerType === "touch" || this.embedded) return;
       this.pendingHover = true;
       this.schedule();
     };
     const onUp = (event: PointerEvent) => {
       const wasClick = this.pointer.down && !this.pointer.moved && event.button === 0;
       this.pointer.down = false;
-      if (wasClick) this.pick(event.clientX, event.clientY);
+      if (wasClick && !this.embedded) this.pick(event.clientX, event.clientY);
     };
     const onLeave = () => { this.pointer.down = false; this.setHover(null, null); };
     canvas.addEventListener("pointerdown", onDown);
@@ -533,6 +559,7 @@ export class GlobeEngine {
 
     this.applyState();
     this.updateLabels();
+    this.updatePins();
     this.renderer.render(this.scene, this.camera);
     this.dirty = true;
     this.schedule();
@@ -891,6 +918,33 @@ export class GlobeEngine {
     this.schedule();
   }
 
+  /** Pins come most important first: a later pin that would overlap an earlier one shrinks to a dot. */
+  setPins(pins: readonly GlobePin[]) {
+    this.pins = pins;
+    this.dirty = true;
+    this.schedule();
+  }
+
+  private updatePins() {
+    if (!this.pins.length) return;
+    this.camera.updateMatrixWorld();
+    const vector = new THREE.Vector3();
+    const placed: Array<{ x: number; y: number; width: number; height: number }> = [];
+    for (const pin of this.pins) {
+      const [x, y, z] = latLngToVector(pin, 1.012);
+      vector.set(x, y, z);
+      if (this.occluded(vector)) { pin.element.style.visibility = "hidden"; continue; }
+      vector.project(this.camera);
+      const screenX = (vector.x * 0.5 + 0.5) * this.width;
+      const screenY = (-vector.y * 0.5 + 0.5) * this.height;
+      const crowded = placed.some((other) => Math.abs(other.x - screenX) * 2 < other.width + pin.width && Math.abs(other.y - screenY) * 2 < other.height + pin.height);
+      if (!crowded) placed.push({ x: screenX, y: screenY, width: pin.width, height: pin.height });
+      pin.element.style.visibility = "visible";
+      pin.element.dataset.compact = String(crowded);
+      pin.element.style.transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0)`;
+    }
+  }
+
   private updateLabels() {
     if (!this.labels.size) return;
     const camera = this.camera.position;
@@ -1040,7 +1094,7 @@ export class GlobeEngine {
   private homeView(): GlobeView {
     const aspect = this.width / Math.max(1, this.height);
     const widen = aspect < 1 ? Math.min(1.35, Math.pow(1 / Math.max(0.5, aspect), 0.8)) : 1;
-    return { target: GLOBE_HOME.target, distance: clamp(GLOBE_HOME.distance * widen, GLOBE_MIN_DISTANCE, GLOBE_MAX_DISTANCE) };
+    return { target: this.home.target, distance: clamp(this.home.distance * widen, GLOBE_MIN_DISTANCE, GLOBE_MAX_DISTANCE) };
   }
 
   flyTo(view: GlobeView, duration?: number) {
@@ -1146,6 +1200,7 @@ export class GlobeEngine {
       this.uniforms.uTime.value += delta;
       if (animate) this.updateFlow(delta);
       this.updateLabels();
+      this.updatePins();
       this.renderer.render(this.scene, this.camera);
       this.dirty = false;
     }
