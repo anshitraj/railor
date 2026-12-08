@@ -16,7 +16,6 @@ export function BusinessTeaser() {
           <div>
             <p className={home.eyebrow}>For businesses</p>
             <h2 id="business-teaser-title" className={home.title}>See how businesses can grow with Railor.</h2>
-            <p className={home.lead}>Price payments and payroll, audit what arrived, then let Metabolic research and Sunday watch the market for you.</p>
             <div className={business.actions}>
               <Link href="/business" className={`${home.btn} ${home.btnPrimary} press`}>See how businesses grow<ArrowRight size={17} aria-hidden /></Link>
             </div>

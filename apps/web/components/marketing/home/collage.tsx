@@ -132,9 +132,6 @@ export function CollageSection() {
         </h2>
 
         <div className={styles.foot} data-home-reveal>
-          <p>
-            Freelancers, expats, family providers, students abroad, digital nomads and finance teams. Railor fits how you move money.
-          </p>
           <ul className={styles.profiles} aria-label="Ways to use Railor">
             {(Object.keys(PROFILES) as ProfileId[]).map((id) => {
               const { label, cta, href, icon: Icon } = PROFILES[id];

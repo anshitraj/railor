@@ -1616,3 +1616,8 @@
     transition: none;
   }
 }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .headingText h1 + p { display: none; }
+}

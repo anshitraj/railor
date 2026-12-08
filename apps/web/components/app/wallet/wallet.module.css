@@ -422,3 +422,8 @@
 @media (max-width: 600px) {
   .balance { font-size: 2rem; }
 }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .header h1 + p { display: none; }
+}

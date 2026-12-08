@@ -39,14 +39,12 @@ export async function OnePlaceSection() {
       <div className={home.container}>
         <div className={styles.intro}>
           <h2 id="one-place-title">Everything about sending money abroad.<br />In one place.</h2>
-          <p>Compare, choose, or build it into your own product.</p>
         </div>
       </div>
       <CardRail labels={labels}>
         <article className={styles.card} aria-labelledby="op-compare">
           <p className={styles.eyebrow}>Compare</p>
           <h3 id="op-compare">Every provider.<br />One list.</h3>
-          <p className={styles.lead}>Banks, apps and payment platforms side by side, ranked by what actually arrives.</p>
           <div className={`${styles.stage} ${styles.compareStage}`}>
             <span className={styles.ring} aria-hidden>
               {ORBIT.map(([code, size], index) => (
@@ -83,7 +81,6 @@ export async function OnePlaceSection() {
         <article className={styles.card} aria-labelledby="op-countries">
           <p className={styles.eyebrow}>Countries</p>
           <h3 id="op-countries">100+ countries covered.</h3>
-          <p className={styles.lead}>See today’s rate, fee and what arrives for your route, with World Bank fee history for {countries.length} countries.</p>
           <div className={`${styles.stage} ${styles.globeStage}`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a cached dotted globe */}
             <img className={styles.globe} src="/images/globe-dots.svg" alt="Global transfer corridors across supported countries" width={640} height={640} loading="lazy" decoding="async" />
@@ -104,7 +101,6 @@ export async function OnePlaceSection() {
         <article className={styles.card} aria-labelledby="op-providers">
           <p className={styles.eyebrow}>Providers</p>
           <h3 id="op-providers">{providerCount}+ providers.<br />All tracked.</h3>
-          <p className={styles.lead}>Banks, transfer apps, payment platforms and stablecoin rails, with prices where they publish them.</p>
           <div className={styles.stage}>
             <CardVideo kind="providers" count={providerCount} label={`Logos of payment providers, ${providerCount}+ tracked by Railor`}>
               <span className={styles.still} aria-hidden>
@@ -117,7 +113,6 @@ export async function OnePlaceSection() {
         <article className={styles.card} aria-labelledby="op-api">
           <p className={styles.eyebrow}>API and MCP</p>
           <h3 id="op-api">One API.<br />Prices for 100+ countries.</h3>
-          <p className={styles.lead}>Get the price for a route and whether each provider supports it, across {currencyCount} currencies. Or ask from Claude and ChatGPT over MCP.</p>
           <div className={styles.stage}>
             <CardVideo kind="api" currencyCount={currencyCount} label="Example: the API returns each provider’s price and whether it supports the route">
               <span className={styles.stillCode} aria-hidden>POST /v1/prices<br />POST /v1/corridors/search</span>

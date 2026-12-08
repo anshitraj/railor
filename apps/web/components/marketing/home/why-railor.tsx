@@ -59,7 +59,6 @@ export function WhyRailor({ signedIn = false }: { signedIn?: boolean }) {
             <p className={home.eyebrow}>Why Railor</p>
             <h2 id="why-title" className={home.title}>Stop checking ten websites.</h2>
           </div>
-          <p className={home.lead}>Fees hide in exchange rates, offers expire and rules change. Railor keeps track so you don’t have to.</p>
         </div>
 
         <WhyStory chapters={chapters} />

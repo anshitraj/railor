@@ -12,7 +12,6 @@ export function DevelopersSection() {
           <div>
             <p className={styles.eyebrow}>For developers</p>
             <h2 id="dev-title" className={styles.title}>The same prices, by API.</h2>
-            <p className={styles.lead}>Get prices, fees, and the source behind each quote in one request.</p>
             <ul className={styles.devList}>
               <li><span><Code2 size={15} aria-hidden /></span>REST API with a free test key</li>
               <li><span><Package size={15} aria-hidden /></span>Node.js and Python SDKs</li>
@@ -50,7 +49,6 @@ export function FaqSection() {
           <div>
             <p className={styles.eyebrow}>FAQ</p>
             <h2 id="faq-title" className={styles.title}>Questions, answered.</h2>
-            <p className={styles.lead}>Still unsure? Start comparing — it’s free and takes seconds.</p>
           </div>
           <div className={styles.faqList}>
             {FAQS.map((item, index) => (
@@ -74,7 +72,6 @@ export function FinalCta() {
           <BandVideo name="night-corridors" opacity={0.62} />
           <div className={styles.finalBody}>
             <h2 id="final-title">Check before you send.</h2>
-            <p>Two currencies and an amount. Every provider, what arrives, and where each price comes from.</p>
             <div className={styles.finalActions}>
               <Link href="/#calculator" className={`${styles.finalPrimary} press`}>Compare prices now<ArrowRight size={17} aria-hidden /></Link>
               <Link href="/login?intent=start" className={`${styles.finalSecondary} press`}>Create a free account</Link>

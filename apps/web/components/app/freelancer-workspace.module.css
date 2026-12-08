@@ -341,3 +341,8 @@
 .carried button:hover { background: rgb(0 0 0 / .05); color: var(--color-ink); }
 @keyframes carried-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .carried { animation: none; } }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .intro h1 + p { display: none; }
+}

@@ -52,14 +52,13 @@ export function DoTheMaths({ benchmarks }: { benchmarks: RemittanceCostBenchmark
         </div>
         <div className={styles.note}>
           <span className={styles.noteArt} aria-hidden><RailorMark size={30} /></span>
-          <span><strong>Railor costs you nothing</strong>It finds the cheapest option. You pay the provider you choose, not us.</span>
+          <span><strong>Railor costs you nothing</strong></span>
           <span className={styles.noteMark} aria-hidden><Check size={14} strokeWidth={3} /></span>
         </div>
       </div>
 
       <div className={styles.right}>
         <h3>Where your money goes</h3>
-        <p className={styles.subtle}>The same <NumberFlow value={amount} locales="en-US" format={money} transformTiming={roll} />, three ways to send it.</p>
         <div className={styles.rows}>
           {rows.map((row) => (
             <div key={row.key} className={styles.row}>
@@ -69,7 +68,7 @@ export function DoTheMaths({ benchmarks }: { benchmarks: RemittanceCostBenchmark
                   {row.key === "bank" && amount > 0 ? <em><NumberFlow value={cost(row.pct)} locales="en-US" format={cents} transformTiming={roll} /> lost to fees and the rate</em> : null}
                 </span>
               </div>
-              <p className={styles.rowFoot}>{row.pct.toFixed(2)}% of what you send, the median</p>
+              <p className={styles.rowFoot}>{row.pct.toFixed(2)}% median</p>
             </div>
           ))}
         </div>
@@ -79,7 +78,7 @@ export function DoTheMaths({ benchmarks }: { benchmarks: RemittanceCostBenchmark
           {months > 0 ? <p className={styles.keepNote}>Railor found the cheapest way. That’s about {months} months of your bank’s fees, back in your pocket every year.</p> : null}
           <Link href="/#calculator" className={styles.keepLink}>Check your own route<ArrowRight size={15} aria-hidden /></Link>
         </div>
-        <p className={styles.source}>Medians from <a href={benchmarks.sourceUrl} target="_blank" rel="noreferrer noopener">{benchmarks.attribution}</a>, {benchmarks.period}, across {benchmarks.corridors} routes. Your route will differ; compare it for today’s prices.</p>
+        <p className={styles.source}>Source: <a href={benchmarks.sourceUrl} target="_blank" rel="noreferrer noopener">{benchmarks.attribution}</a>, {benchmarks.period}</p>
       </div>
     </div>
   );

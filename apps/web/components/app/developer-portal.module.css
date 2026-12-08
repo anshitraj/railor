@@ -101,3 +101,8 @@
   .key .primary { padding: 0 12px; }
 }
 @media (max-width: 380px) { .copyLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .key .primary { width: 38px; padding: 0; } }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .heading h1 + p { display: none; }
+}

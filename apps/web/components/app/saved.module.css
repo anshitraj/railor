@@ -594,3 +594,8 @@
   .kpiValue { font-size: 20px; }
   .kpiValue small { font-size: 12px; }
 }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .headTitleBlock h1 + p { display: none; }
+}

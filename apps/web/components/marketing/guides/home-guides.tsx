@@ -27,7 +27,6 @@ export function GuidesSection() {
             <p className={home.eyebrow}>Guides</p>
             <h2 id="guides-title" className={home.title}>Know what it costs before you send.</h2>
           </div>
-          <p className={home.lead}>Plain answers to what people search before they send money abroad. Every guide ends in a live comparison.</p>
         </div>
 
         <div className={`${styles.grid} ${styles.homeGrid}`} data-rail>

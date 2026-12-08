@@ -1289,3 +1289,8 @@
 @media (max-width: 480px) {
   .selectedIdentity h2 { font-size: 19px; }
 }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .pageHeader p { display: none; }
+}

@@ -886,3 +886,8 @@ html[data-agent-theme] .workspace-sidebar [class*="stageBadge"] > span { border-
   .workspace-frame #main h1 { font-size: 21px; line-height: 1.2; letter-spacing: -.025em; }
   html[data-agent-theme] .workspace-topbar { background: #fff; }
 }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .product-header p, .workspace-frame .product-header p { display: none; }
+}

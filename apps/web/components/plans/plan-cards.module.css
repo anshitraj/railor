@@ -44,3 +44,8 @@
 @media (max-width: 600px) {
   .grid { grid-template-columns: 1fr; }
 }
+
+/* Phones: the heading already says price checks are free. */
+@media (max-width: 719px) {
+  .free { display: none; }
+}

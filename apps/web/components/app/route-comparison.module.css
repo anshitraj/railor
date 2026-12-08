@@ -576,3 +576,8 @@
 @media (prefers-reduced-motion: reduce) {
   .run[data-loading="true"] svg, .progressTrack::after, .presetLoadingBar { animation: none; }
 }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .pageHeader p { display: none; }
+}

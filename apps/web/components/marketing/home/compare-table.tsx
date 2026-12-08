@@ -65,7 +65,6 @@ export function HowRailorCompares() {
         <div className={styles.head} data-home-reveal>
           <div>
             <h2 id="compare-table-title" className={styles.title}>How Railor compares.</h2>
-            <p className={styles.lead}>Eight things that matter when money crosses a border.</p>
           </div>
           <Link href="/app/prices" className={home.textLink}>
             Get started <ArrowRight size={16} aria-hidden />
@@ -153,7 +152,6 @@ export function HowRailorCompares() {
               <li key={mark}><MarkIcon mark={mark} />{MARK_LABEL[mark]}</li>
             ))}
           </ul>
-          <p>Based on public pages, December 2026. Partly: own service or some providers only, only when asked, or in closed beta. Wise and MoneyTransfers.com are trademarks of their owners.</p>
         </div>
       </div>
     </section>

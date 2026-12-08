@@ -84,3 +84,8 @@
 @media (max-width: 600px) { .hero { flex-direction: column; padding: 21px 18px; } .heroStatus, .testerBadge { width: 100%; } .body { padding: 19px 18px 22px; } .sectionHeading, .saveBar, .modeRow { align-items: flex-start; flex-direction: column; } .presetGrid, .controlGrid { grid-template-columns: 1fr; } .preset { min-height: 96px; } .weights { grid-template-columns: repeat(2, minmax(0, 1fr)); } .saveBar button { width: 100%; } .planAction { align-items: flex-start; flex-direction: column; } }
 @media (prefers-reduced-motion: reduce) { .preset, .track i { transition: none; } .preset:hover { transform: none; } }
 @media (max-width: 600px) { .stepTitle { font-size: 19px; } }
+
+/* Phones: no explanatory line under page headings, so the tool starts higher. */
+@media (max-width: 719px) {
+  .pageHeading p { display: none; }
+}

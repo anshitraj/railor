@@ -11,7 +11,6 @@ export function MathsSection({ benchmarks }: { benchmarks: RemittanceCostBenchma
           <div>
             <h2 id="maths-title" className={home.title}>Do the maths.</h2>
           </div>
-          <p className={home.lead} style={{ marginInline: "auto" }}>Banks hide most of their cost in the exchange rate. Slide to what you send abroad each month and see what it adds up to.</p>
         </div>
         <DoTheMaths benchmarks={benchmarks} />
       </div>

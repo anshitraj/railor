@@ -28,7 +28,6 @@ export function TestimonialsSection({ items = TESTIMONIALS }: { items?: Testimon
             <p className={home.eyebrow}>What customers say</p>
             <h2 id="voices-title" className={home.title}>Less guessing. More arriving.</h2>
           </div>
-          <p className={home.lead}>People sending to family, freelancers getting paid and finance teams paying suppliers use Railor to decide with the facts in front of them.</p>
         </div>
         <ul className={styles.grid}>
           {visible.map((item, index) => (
