@@ -332,7 +332,12 @@ export async function exaRegulatorySearch(
 }
 
 /** A page as text: Exa `/contents` first (fast livecrawl-preferred), Firecrawl fallback when Exa cannot read it. */
-export async function readPage(url: string, signal?: AbortSignal): Promise<WebResult<{ url: string; title: string; text: string }>> {
+export async function readPage(
+  url: string,
+  signal?: AbortSignal,
+  /** Off for guessed addresses: a page that is not there should not wait for the slow second reader. */
+  { fallback = true }: { fallback?: boolean } = {},
+): Promise<WebResult<{ url: string; title: string; text: string }>> {
   let parsed: URL;
   try { parsed = new URL(url); } catch { return { ok: false, reason: "That is not a web address." }; }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return { ok: false, reason: "Only web pages can be read." };
@@ -370,7 +375,7 @@ export async function readPage(url: string, signal?: AbortSignal): Promise<WebRe
       } catch { /* fall back to Firecrawl */ }
     }
     if (signal?.aborted) return { ok: false, reason: "Stopped." };
-    if (!firecrawlKey()) return { ok: false, reason: "The page could not be read." };
+    if (!fallback || !firecrawlKey()) return { ok: false, reason: "The page could not be read." };
     const read = await readWithFirecrawl(url);
     return read.text
       ? { ok: true, value: { url, title: url, text: clip(read.text, 30_000) } }

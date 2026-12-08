@@ -223,7 +223,26 @@ const PARTNER_ASK =
   /\bpartners?\b|\b(on|off)[\s/-]*(and\s+|\/\s*off[\s-]*)?ramp(s|ping)?\b|\bon\/off[\s-]?ramp|\baggregators?\b|\b(collect(ions?)?|pay[\s-]?outs?|pay[\s-]?ins?|disbursements?)\b[^?.]*\b(api|partners?|providers?)\b|\bwho (can|does|offers|handles|supports)\b[^?.]*\b(pay[\s-]?outs?|collect|ramp|disburse)|\btransact\b[^?.]*\bapi\b/i;
 const PRICE_ASK = /\b(bps|price leader|cheapest|fx margins?|changed? fees|fee changes?)\b/i;
 
-/** "Who can do this for us here?" rather than "how do we compare on price?". */
+// Asking for a way to reach a company, not reporting that customers cannot.
+const CONTACT_ASK =
+  /\b(get|give|find|share|send|show|need|want|looking for)\b[^?.]*\b(contacts?|e-?mail( address)?)\b|\bcontacts?\s+(for|of|details|info(rmation)?|person|at)\b|\b(their|its)\s+(contacts?|e-?mail)\b|\bhow (can|do|should) (i|we) (reach|contact|get in touch)\b|\bget in touch with\b|\breach out to\b|^\s*[\w .'&()-]{0,40}\bcontacts?\s*\??\s*$/i;
+
+// Taking money from customers: gateways, UPI, cards, mobile money and what they charge.
+const GATEWAY_ASK =
+  /\b(payment[\s-]?(gateway|processor|aggregator)s?|(upi|mobile money|m-?pesa|momo)\b[^?.]{0,40}\b(provider|gateway|pay[\s-]?ins?|acceptance|collections?|processor)s?|payment (service )?providers?|psps\b|merchant of record|merchant (fees?|discount rate|account)|mdr\b|card processing|settlement (times?|cycles?|period)|accept(ing)? (upi|cards?|mobile money|m-?pesa|(online |card |local )?payments))|\b(pay[\s-]?ins?)\b[^?.]{0,60}\b(provider|gateway)s?|\b(provider|gateway)s?\b[^?.]{0,60}\b(upi|m-?pesa|momo|pay[\s-]?ins?)\b/i;
+
+/** "Who can take payments from our customers, and what do they charge?" */
+export function isGatewayQuestion(question: string): boolean {
+  return GATEWAY_ASK.test(question);
+}
+
+/** "How do we reach them?" */
+export function isContactQuestion(question: string): boolean {
+  return CONTACT_ASK.test(question) && !PRICE_ASK.test(question);
+}
+
+/** "Who can do this for us here, and how do we reach them?" rather than "how do we compare on price?". */
 export function isPartnerQuestion(question: string): boolean {
-  return PARTNER_ASK.test(question) && !PRICE_ASK.test(question);
+  // "Cheapest gateway" is still about gateways, not about transfer prices.
+  return isGatewayQuestion(question) || ((PARTNER_ASK.test(question) || CONTACT_ASK.test(question)) && !PRICE_ASK.test(question));
 }

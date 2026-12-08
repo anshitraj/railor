@@ -7,7 +7,9 @@ import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiC
 import { declarationsFor, runTool, type ToolOutcome, type WorkerKind } from "./tools";
 import { providerFacts } from "../provider-facts";
 import type { AgentProduct } from "./brand";
-import { isPartnerQuestion } from "./partners";
+import { isContactQuestion, isGatewayQuestion, isPartnerQuestion } from "./partners";
+import { isWorkaroundOffer, tradingGatewayWarning, WORKAROUND_WARNING } from "./gateway-search";
+import { scrubEmails } from "./contacts";
 import { SUNDAY_PLANNER_SYSTEM, SUNDAY_WRITER_SYSTEM, sundayWorkerSystem } from "./sunday";
 
 /**
@@ -718,7 +720,9 @@ export function spellCompany(answer: AgentAnswer, company: string | null | undef
 }
 
 /** Turns the writer's draft into a checked answer. Exported for tests. */
-export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedger, question?: string, product?: AgentProduct): AgentAnswer {
+export function checkAnswer(rawDraft: Record<string, unknown>, ledger: EvidenceLedger, question?: string, product?: AgentProduct): AgentAnswer {
+  // Sunday hands out contacts: only shared business addresses a source actually showed get through.
+  const draft = product === "sunday" ? scrubEmails(rawDraft, ledger.all().map((entry) => entry.content).join(" ")) : rawDraft;
   const text = (value: unknown) => (typeof value === "string" ? cleanInternalJargon(value.trim()) : "");
   const ids = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
   const questionNums = question ? evidenceNumbers(question) : [];
@@ -768,7 +772,8 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
     if (check.status === "uncited" && check.unmatched.length) { dropped += 1; return []; }
     check.evidence.forEach((id) => cited.add(id));
     // Deterministically backfill verified first-party delivery speed when the model left speed blank.
-    const verifiedSpeed = fields.speed ?? fallbackVerifiedSpeed(name, slug, corridor);
+    // Transfer delivery times are not gateway settlement times, so company lists get no backfill.
+    const verifiedSpeed = partnerAnswer ? fields.speed : fields.speed ?? fallbackVerifiedSpeed(name, slug, corridor);
     return [{ name, ...(slug ? { slug } : {}), ...fields, speed: verifiedSpeed, evidence: check.evidence, status: check.status }];
   });
   const rec = draft.recommendation as Record<string, unknown> | undefined;
@@ -776,6 +781,17 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
   const recSlug = rec ? text(rec.slug).toLowerCase() || null : null;
   const claims = (Array.isArray(draft.claims) ? draft.claims : []).slice(0, 14).map(item).filter((x): x is AnswerItem => x !== null);
   const warnings = (Array.isArray(draft.warnings) ? draft.warnings : []).slice(0, 8).map(item).filter((x): x is AnswerItem => x !== null);
+  // A trading or prop firm must hear the catch even when the writer leaves it out.
+  const catchFirst = product === "sunday" && question && isGatewayQuestion(question) ? tradingGatewayWarning(question, ledger) : null;
+  if (catchFirst) {
+    catchFirst.evidence.forEach((id) => cited.add(id));
+    warnings.unshift(catchFirst);
+    const safe = options.filter((option) => !isWorkaroundOffer(option));
+    if (safe.length < options.length) {
+      options.splice(0, options.length, ...safe);
+      warnings.splice(1, 0, { text: WORKAROUND_WARNING, evidence: [], status: "uncited" });
+    }
+  }
   const brief = draft.brief && typeof draft.brief === "object" ? checkBrief(draft.brief as Record<string, unknown>) : null;
   function checkBrief(raw: Record<string, unknown>): CompetitiveBrief {
     const list = (value: unknown) => (Array.isArray(value) ? value : []) as Array<Record<string, unknown>>;
@@ -1235,11 +1251,23 @@ function ensureMultiAgentCoverage(planned: Plan & { model: string }, request: Ag
  * deep runs also read user complaints about each competitor.
  */
 function ensureSundayCoverage(planned: Plan & { model: string }, request: AgentRequest): Plan & { model: string } {
-  const tasks = [...planned.tasks];
+  let tasks = [...planned.tasks];
   const hasKind = (kind: WorkerKind) => tasks.some((t) => t.agent === kind);
+  if (isGatewayQuestion(request.question) && !tasks.some((t) => t.goal.includes("find_gateways"))) {
+    tasks = [
+      { id: "T0", agent: "railor", goal: `Call find_gateways for every market named in: ${request.question} (pass what the business does). Also call search_directory and find_partners for mobile money or payout companies in those markets, and find_company_contact for up to 5 of the best fits. Report fees per method, settlement time, payout fees, rules for this kind of business, and contacts, each with its evidence_id.` },
+      ...tasks.filter((t) => t.agent !== "railor"),
+    ];
+  }
   if (isPartnerQuestion(request.question)) {
+    if (isContactQuestion(request.question) && !tasks.some((t) => t.goal.includes("find_company_contact"))) {
+      tasks = [
+        { id: "T0", agent: "railor", goal: `Find business contact channels for: ${request.question} (resolve "them" or "their" from the conversation so far). Call find_company_contact once for each company meant. If no company is named, list the market's companies with find_partners and search_directory, then call find_company_contact for up to 5 of them.` },
+        ...tasks.filter((t) => t.agent !== "railor"),
+      ];
+    }
     if (!hasKind("railor")) {
-      tasks.unshift({ id: "T0", agent: "railor", goal: `Call find_partners for the market, currency and service in: ${request.question}. Report every company it returns with licence status, services, published fees and limits, contact and caveat.` });
+      tasks.unshift({ id: "T0", agent: "railor", goal: `Call find_partners and search_directory for the market, currency and service in: ${request.question}. Report every company they return with licence status where checked, services, published fees and limits, contact and caveat.` });
     }
     if (!hasKind("web")) {
       tasks.push({ id: "T0", agent: "web", goal: `Find companies that can do this, from their own pages and the market regulator's register, with each company's published business contact: ${request.question}` });

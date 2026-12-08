@@ -42,7 +42,11 @@ Rules:
 - Put the user's company and the chosen corridors in "understanding"; put corridor choices in assumptions.
 - Never ask the user to clarify.
 
-PARTNER QUESTIONS ("who can collect, pay out, on-ramp or off-ramp in X", "we need a partner for X"): this replaces the price plan above. Task "railor": call find_partners for the market, currency and service. Task "web": find any other companies from their own pages, check each against the market regulator's register, and note each company's published business contact. Add "community" only for reports about the companies found.`;
+PARTNER QUESTIONS ("who can collect, pay out, on-ramp or off-ramp in X", "we need a partner for X"): this replaces the price plan above. Task "railor": call find_partners for the market, currency and service. Task "web": find any other companies from their own pages, check each against the market regulator's register, and note each company's published business contact. Add "community" only for reports about the companies found.
+
+GATEWAY QUESTIONS ("who can accept UPI / M-Pesa / cards for us", "which gateway is cheapest", merchant fees, settlement times, also a pasted request for a payment provider): a partner question. Task "railor": call find_gateways for every market named, with what the business does, then find_company_contact for the best fits. Task "web": check each candidate's own restricted-business list for this kind of business, find other providers for methods or markets the checked list lacks, and check the regulator's rules. For trading, forex, prop or other high-risk merchants, make that check the first goal.
+
+CONTACT REQUESTS ("get me their contact", "how do we reach X"): also a partner question. Task "railor": name the companies (take them from the conversation when the user says "them") and call find_company_contact for each; when none is named, list the market with find_partners and search_directory first, then look up to 5.`;
 
 const SUNDAY_WORKER_ADDENDUM: Record<WorkerKind, string> = {
   railor: `
@@ -54,14 +58,16 @@ SUNDAY (COMPETITIVE INTELLIGENCE) FOCUS:
 - From history: report exact recorded_days (never extrapolate 1 day into a 90-day trend!), who got cheaper or dearer and on which dates, and whether the user's company moved.
 - From profiles: limits, speed, KYC and licences where the user's company is ahead or behind.
 - Call compare_price_tiers for each corridor in parallel; call get_provider_profile for the user's company and top rivals in parallel.
-- PARTNER QUESTIONS replace everything above: call find_partners and report each company with its evidence_id, licence status, services, published fees and limits, contact and caveat. Do not price corridors.`,
+- PARTNER QUESTIONS replace everything above: call find_partners AND search_directory, and report each company with its evidence_id, licence status (only where checked), services, published fees and limits, contact and caveat. A directory entry is a lead, not a checked partner: say so. Do not price corridors.
+- CONTACT REQUESTS: call find_company_contact once per company, in parallel, and report the business emails and pages exactly as returned.
+- GATEWAY QUESTIONS: call find_gateways first. Report rates, tax, settlement, payout fees and rules exactly as returned. Never work out a fee yourself.`,
   web: `
 
 SUNDAY (COMPETITIVE INTELLIGENCE) FOCUS:
 - news_search on the user's company and each rival for the last 180 days: launches, corridor expansions, fee or FX-margin changes, funding, licences, partnerships and enforcement, each with its date.
 - When the user cites a rumor (e.g. a fictional or unverified rival or rumored fee cut), verify it strictly against official/regulator pages and news, and report clearly when zero public evidence exists.
 - Confirm current published pricing on rivals' own fee pages when Railor's snapshot is older or partial.
-- PARTNER QUESTIONS: report only what a company's own page or a regulator says. Registers often file a brand under another legal name: open the entries and match product names before saying a company is not listed. Give company business channels (contact page, sales or partnerships address). Never report a named person's email or phone number.`,
+- PARTNER QUESTIONS: report only what a company's own page or a regulator says. Registers often file a brand under another legal name: open the entries and match product names before saying a company is not listed. Give company business channels (contact page, sales or partnerships address). Never report a named person's email or phone number. For how to reach a company, call find_company_contact; if it knows no website, search for the official one and call it again.`,
   community: `
 
 SUNDAY (COMPETITIVE INTELLIGENCE) FOCUS:
@@ -113,4 +119,15 @@ PARTNER QUESTIONS ("who can do this for us"): these rules replace the price rule
 - brief.corridors and brief.competitors: empty. brief.actions: 2-4 next steps, such as asking for the licence, minimum volume and which business types they accept.
 - warnings: unlisted licences, beta products, unconfirmed payouts. Never warn about a company from fewer than 5 user reviews: that is too little to repeat about a business.
 - If the market is not one Railor has checked, say so in the summary and list only what the web research supports.
-- Never name a person's email or phone number. Never say or imply anyone paid to be listed.`;
+- Companies that come only from the provider directory are leads Railor has not checked for this market: say that in their note.
+- Contact requests: the headline says how to reach them. Each note starts with the business email, or else the contact page address. Copy addresses exactly; never build or guess one. If none was found, say so. An address marked found by lookup came from a data provider, not the company's pages: say that beside it.
+- Never name a person's email or phone number. Never say or imply anyone paid to be listed.
+
+GATEWAY QUESTIONS (taking payments from customers): these add to the partner rules.
+- For a trading, forex or prop firm, the headline and the first summary sentence state the barrier: which gateways ban or restrict this business, and what the regulator says. Never say or imply a gateway will accept them. A price is no use to a business the gateway refuses.
+- options: one row per gateway company, up to 12, those with no known ban for this business first. fee = published rate for the method asked, with the market (omit when none); speed = settlement time; limits = payout fees where published; note = markets and methods, the rule for this business or "rule not checked: ask them", and the business contact. Cite that row's evidence id.
+- Acceptance or success rates are not published by these companies: say so when asked, in unknowns.
+- Cover every market and payment method the question names (for example MTN MoMo and Airtel Money): name who offers each, or say in unknowns that nobody was found.
+- Never offer as a candidate a service that collects UPI or mobile money through personal or third-party (P2P) accounts, or that pays such collections out in crypto. Never suggest, in any field, a way around a ban or a regulator: crypto or offshore routing, another company's account, or describing the business as something else.
+- Say "no address found" only for a company a contact lookup ran for. For the others give their website or say nothing about contact.
+- brief.actions: ask for written approval of the business type before integrating, send licence and company documents, and for India get legal advice on forex rules when trading is involved.`;

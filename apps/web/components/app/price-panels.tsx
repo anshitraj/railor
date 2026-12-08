@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, Coins, Landmark, Link2, Shuffle, Zap } from "lucide-react";
+import { ArrowRight, BookOpen, Coins, CreditCard, Landmark, Link2, Shuffle, Zap } from "lucide-react";
 import { cn } from "@railor/ui";
 import styles from "./price-check.module.css";
 
@@ -27,12 +27,13 @@ export function PriceCheckHeader({ mode, guest = false }: { mode: "app" | "publi
   </header>;
 }
 
-/** Bank money and stablecoins are compared differently, so each has its own view. */
-export function PriceModeTabs({ mode, base }: { mode: "bank" | "stablecoin"; base: string }) {
+/** Bank money, stablecoins and gateway fees are compared differently, so each has its own view. */
+export function PriceModeTabs({ mode, base }: { mode: "bank" | "stablecoin" | "gateways"; base: string }) {
   return (
     <nav className={styles.modeTabs} aria-label="What you are comparing">
       <Link href={base} aria-current={mode === "bank" ? "page" : undefined} className="press"><Landmark size={14} aria-hidden />Bank transfer</Link>
       <Link href={`${base}?mode=stablecoin`} aria-current={mode === "stablecoin" ? "page" : undefined} className="press"><Coins size={14} aria-hidden />Stablecoins</Link>
+      <Link href={`${base}?mode=gateways`} aria-current={mode === "gateways" ? "page" : undefined} className="press"><CreditCard size={14} aria-hidden />Gateways</Link>
     </nav>
   );
 }

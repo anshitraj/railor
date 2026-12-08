@@ -7,6 +7,7 @@ import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../compon
 import { StablecoinQuote } from "../../../components/price/stablecoin-quote";
 import { stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
+import { GatewayCompare, GatewayLocked } from "../../../components/price/gateway-compare";
 import { JsonLd } from "../../../components/seo/json-ld";
 import { pageMetadata } from "../../../lib/seo";
 import { breadcrumbJsonLd, webPageJsonLd } from "../../../lib/seo-schema";
@@ -23,6 +24,18 @@ export const metadata = pageMetadata({
 export default async function PublicPricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [session, params, detectedCountry] = await Promise.all([getSession(), searchParams, detectRequestCountry()]);
   const effectiveCountry = session?.organization?.entityCountry ?? detectedCountry;
+  if (params.mode === "gateways") {
+    return (
+      <div className={styles.page}>
+        <div className={styles.pageIntro}>
+          <PriceCheckHeader mode="public" guest={!session} />
+          <PriceModeTabs mode="gateways" base="/prices" />
+        </div>
+        {session ? <GatewayCompare country={effectiveCountry} /> : <GatewayLocked />}
+        <PriceHelpLinks mode="public" guest={!session} />
+      </div>
+    );
+  }
   // Stablecoin exchange quotes use their own access rules.
   if (params.mode === "stablecoin") {
     return (

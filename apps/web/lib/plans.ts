@@ -54,6 +54,11 @@ export function nextPlanFor(plan: Plan, limit: "rateAlerts" | "savedPairs" | "mo
   return PAID_PLANS.find((candidate) => PLAN_LIMITS[candidate][limit] > PLAN_LIMITS[plan][limit]) ?? null;
 }
 
+/** The provider directory comes with every paid plan, from Personal up. Operators always have it. */
+export function canUseDirectory(plan: Plan, isAdmin: boolean): boolean {
+  return isAdmin || plan !== "free";
+}
+
 export function effectivePlan(row: { plan: string; status: string; validFrom: Date; validUntil: Date | null } | null | undefined, now = new Date()): Plan {
   if (!row || row.plan === "free" || !(row.plan in PLAN_LIMITS)) return "free";
   return row.status === "active" && row.validFrom <= now && row.validUntil !== null && row.validUntil > now ? row.plan as Plan : "free";

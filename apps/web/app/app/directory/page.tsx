@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { requireSession } from "../../../lib/auth";
+import { hasDirectoryAccess } from "../../../lib/directory-access";
+import { DirectoryLocked } from "../../../components/app/directory/directory-locked";
 import { isFeatureClosed } from "../../../lib/coming-soon";
 import { loadDirectoryCatalog } from "../../../lib/provider-directory-catalog";
 import {
@@ -82,6 +84,8 @@ export default async function DirectoryPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireSession();
+  // Checked before the catalog loads, so a Free workspace is sent none of it.
+  if (!(await hasDirectoryAccess(session))) return <DirectoryLocked />;
   const [params, catalog] = await Promise.all([searchParams, loadDirectoryCatalog()]);
   const initialFilters = parseInitialFilters(params);
   const canUseAsk = !isFeatureClosed("ask", session.user.isAdmin);

@@ -1,5 +1,9 @@
 import "server-only";
 import { findPartners, PARTNER_REGISTERS } from "./partners";
+import { findGateways } from "./gateway-search";
+import { businessEmails, contactPages, isMissingPage, knownCompany, searchDirectory } from "./contacts";
+import { loadDirectoryCatalog } from "../provider-directory-catalog";
+import { tregRoleEmails } from "./treg";
 import { INDIA_RECEIVING_PRODUCTS, registrableDomain, type CustomerContext } from "@railor/core";
 import { getDb, providers } from "@railor/database";
 import { DISCOVERED_PROVIDERS } from "../corridor-discovery";
@@ -334,10 +338,52 @@ const partnerDeclaration: FunctionDeclaration = {
   },
 };
 
+const directoryDeclaration: FunctionDeclaration = {
+  name: "search_directory",
+  description:
+    "Railor's provider directory: banks, transfer apps, payment APIs, exchanges and on/off-ramps with website, category, recorded countries and currencies, ramp support and whether it has an API. Give at least one of name, country, currency or service. A recorded country is not a licence or a promise of service there.",
+  parameters: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "Company name or part of it" },
+      country: { type: "string", description: "ISO 3166-1 alpha-2, e.g. IL" },
+      currency: { type: "string", description: "ISO 4217, e.g. ILS" },
+      service: { type: "string", enum: ["onramp", "offramp"] },
+    },
+  },
+};
+
+const contactDeclaration: FunctionDeclaration = {
+  name: "find_company_contact",
+  description:
+    "How to reach ONE company for business: reads its own website's contact, sales and partner pages and returns the shared business addresses and pages found there. Never returns a named person. Call it once per company. When it knows no website, search the web for the official site and call it again with website.",
+  parameters: {
+    type: "object",
+    required: ["company"],
+    properties: {
+      company: { type: "string", description: "Company name, e.g. pawaPay" },
+      website: { type: "string", description: "The company's official website, only when Railor holds none" },
+    },
+  },
+};
+
+const gatewayDeclaration: FunctionDeclaration = {
+  name: "find_gateways",
+  description:
+    "Payment gateways Railor checked by hand, for taking money from customers: fee per payment method (UPI, cards, netbanking or bank transfer, M-Pesa and mobile money, foreign cards), tax on the fee, settlement time, payout fees where published, published rules for trading or prop firms, and source pages. Markets checked: IN, NG, KE, GH, ZA and GLOBAL (selling worldwide). Call this FIRST for any question about gateways, UPI or mobile money acceptance, card processing, merchant fees or settlement times. Pass what the business does so restrictions come back.",
+  parameters: {
+    type: "object",
+    properties: {
+      countries: { type: "array", items: { type: "string" }, description: "ISO 3166-1 alpha-2 markets where customers pay, e.g. [\"IN\",\"KE\"]; GLOBAL for selling worldwide. Omit for every checked market." },
+      business: { type: "string", description: "What the merchant does, e.g. \"prop trading firm\" or \"SaaS\"" },
+    },
+  },
+};
+
 export function declarationsFor(kind: WorkerKind, product?: "metabolic" | "sunday"): FunctionDeclaration[] {
-  const partnerTools = product === "sunday" ? [partnerDeclaration] : [];
-  if (kind === "railor") return [...partnerTools, ...intelligenceDeclarations, ...railorDeclarations, ...historyDeclarations];
-  if (kind === "web") return [...webDeclarations, readDeclaration];
+  const sunday = product === "sunday";
+  if (kind === "railor") return [...(sunday ? [gatewayDeclaration, partnerDeclaration, directoryDeclaration, contactDeclaration] : []), ...intelligenceDeclarations, ...railorDeclarations, ...historyDeclarations];
+  if (kind === "web") return [...(sunday ? [contactDeclaration] : []), ...webDeclarations, readDeclaration];
   return [communityDeclaration, readDeclaration];
 }
 
@@ -699,6 +745,97 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
           },
           label,
           evidenceIds: [...(registerEvidence ? [registerEvidence.id] : []), ...rows.map((row) => row.evidence_id)],
+        };
+      }
+
+      case "find_gateways": {
+        const found = findGateways(strings(args.countries), str(args.business));
+        const label = `Checked gateway list: ${found.markets.join(" ") || "no checked market"}`;
+        const rows = found.gateways.map((row) => {
+          const evidence = ctx.ledger.add({ kind: "railor", title: `${row.name} (${row.market}): checked ${found.checkedOn}`, url: row.sources[0] ?? null, observedAt: found.checkedOn, content: JSON.stringify(row) });
+          return { evidence_id: evidence.id, ...row };
+        });
+        const alert = found.alert
+          ? ctx.ledger.add({ kind: "official", title: "RBI Alert List of unauthorised forex platforms", url: found.alert.url, observedAt: found.checkedOn, content: found.alert.text })
+          : null;
+        return {
+          response: {
+            checked_on: found.checkedOn,
+            markets_returned: found.markets,
+            markets_not_checked: found.unchecked,
+            trading_business: found.trading,
+            rbi_alert_list: alert && found.alert ? { evidence_id: alert.id, ...found.alert } : null,
+            gateways: rows,
+            note: "Published list rates for accepting payments. Acceptance or success rates are not published. A listed gateway has not agreed to take this business.",
+          },
+          label,
+          evidenceIds: [...(alert ? [alert.id] : []), ...rows.map((row) => row.evidence_id)],
+        };
+      }
+
+      case "search_directory": {
+        const query = { name: str(args.name), country: str(args.country), currency: str(args.currency), service: str(args.service) };
+        const label = `Searched provider directory: ${[query.name, query.country.toUpperCase(), query.currency.toUpperCase(), query.service].filter(Boolean).join(" ") || "no filter"}`;
+        const found = searchDirectory((await loadDirectoryCatalog()).providers, query);
+        const rows = found.items.map((item) => {
+          const row = {
+            name: item.name,
+            category: item.primaryCategory,
+            summary: clip(item.summary, 300),
+            website: item.websiteUrl,
+            headquarters: item.headquartersCountry,
+            countries_recorded: item.countryCount,
+            currencies: item.currencies.slice(0, 15),
+            ramp_support: item.rampSupport,
+            payment_rails: item.paymentRails.slice(0, 8),
+            has_api: item.hasApi,
+            last_checked: item.lastVerifiedAt,
+          };
+          const evidence = ctx.ledger.add({ kind: "railor", title: `Railor directory: ${item.name}`, url: item.websiteUrl, observedAt: item.lastVerifiedAt, content: JSON.stringify(row) });
+          return { evidence_id: evidence.id, ...row };
+        });
+        return { response: { total_matches: found.total, providers: rows }, label, evidenceIds: rows.map((row) => row.evidence_id) };
+      }
+
+      case "find_company_contact": {
+        const company = str(args.company);
+        const label = `Looking up contact: ${company || "no company named"}`;
+        if (!company) return failure(label, "Name the company.");
+        const known = knownCompany(company, (await loadDirectoryCatalog()).providers);
+        // Railor's recorded website wins over one a search turned up.
+        const website = known.website ?? str(args.website);
+        const checked = known.checkedContact
+          ? ctx.ledger.add({ kind: "official", title: `${known.name}: contact Railor checked`, url: known.website, observedAt: null, content: known.checkedContact })
+          : null;
+        const urls = contactPages(website);
+        if (!urls.length) {
+          return { response: { company: known.name, website: null, next: "Search the web for the company's official website, then call this again with website." }, label, evidenceIds: [] };
+        }
+        const read = await Promise.all(urls.map(async (url) => ({ url, page: await readPage(url, ctx.signal, { fallback: url.endsWith("/contact") }) })));
+        const pages = read.flatMap(({ url, page }) => {
+          if (!page.ok || isMissingPage(page.value.title, page.value.text)) return [];
+          const evidence = ctx.ledger.add({ kind: "official", title: page.value.title, url, observedAt: new Date().toISOString(), content: clip(page.value.text, EVIDENCE_LIMIT) });
+          return [{ evidence_id: evidence.id, url, title: page.value.title, business_emails: businessEmails(page.value.text, website) }];
+        });
+        // A paid lookup only when the company's own pages show no address.
+        const looked = pages.some((page) => page.business_emails.length) ? [] : await tregRoleEmails(website, ctx.signal);
+        const lookup = looked.length
+          ? ctx.ledger.add({ kind: "web", title: `Treg lookup: ${known.name}`, url: null, observedAt: new Date().toISOString(), content: `Shared mailboxes a data provider holds for ${website}: ${looked.join(", ")}` })
+          : null;
+        return {
+          response: {
+            company: known.name,
+            website,
+            website_from: known.websiteSource ?? "web search: confirm it is the company's own site",
+            railor_checked_contact: checked ? { evidence_id: checked.id, contact: known.checkedContact } : null,
+            pages_read: pages,
+            found_by_lookup: lookup ? { evidence_id: lookup.id, business_emails: looked, caveat: "From a data provider, not from the company's pages. Say so, and tell the user to confirm before relying on it." } : null,
+            note: pages.length || lookup
+              ? "Give only these business emails and pages. Never guess an address."
+              : "No page on the site could be read. Give the website and say no address was found.",
+          },
+          label,
+          evidenceIds: [...(checked ? [checked.id] : []), ...pages.map((page) => page.evidence_id), ...(lookup ? [lookup.id] : [])],
         };
       }
 

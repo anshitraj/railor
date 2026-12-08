@@ -9,6 +9,7 @@ import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
 import { StablecoinQuote } from "../../../components/price/stablecoin-quote";
 import { parseStablecoinProfile, stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
+import { GatewayCompare, GatewayLocked } from "../../../components/price/gateway-compare";
 import styles from "../../../components/app/price-check.module.css";
 import { onboardingPriceProfile } from "../../../lib/onboarding";
 import { savedProviderSlug } from "../../../lib/saved-transfer";
@@ -24,6 +25,18 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
   if (!session?.organization) return <GuestPrices params={params} detectedCountry={detectedCountry} />;
   const org = session.organization;
   const effectiveCountry = org.entityCountry ?? detectedCountry;
+  if (params.mode === "gateways") {
+    return (
+      <div className={styles.page}>
+        <div className={styles.pageIntro}>
+          <PriceCheckHeader mode="app" />
+          <PriceModeTabs mode="gateways" base="/app/prices" />
+        </div>
+        <GatewayCompare country={effectiveCountry} />
+        <PriceHelpLinks mode="app" />
+      </div>
+    );
+  }
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
@@ -70,6 +83,18 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
 }
 
 async function GuestPrices({ params, detectedCountry }: { params: Record<string, string | undefined>; detectedCountry: string | null }) {
+  if (params.mode === "gateways") {
+    return (
+      <div className={styles.page}>
+        <div className={styles.pageIntro}>
+          <PriceCheckHeader mode="public" guest />
+          <PriceModeTabs mode="gateways" base="/app/prices" />
+        </div>
+        <GatewayLocked />
+        <PriceHelpLinks mode="public" guest />
+      </div>
+    );
+  }
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>

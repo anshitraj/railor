@@ -28,6 +28,7 @@ function groups(): Group[] {
         "Unlimited price checks", `${n(free.savedPairs)} saved transfers`, `${free.rateAlerts} rate alert: a weekly update by email`, `${free.savedCorridors} saved routes · ${free.monitors} monitor`, `${n(free.apiRequests)} API requests a month`,
       ] },
       { ...paid("plus"), highlight: true, who: "Every personal benefit in one plan.", features: [
+        "Provider directory: fees, KYC guides and sources",
         `${plus.rateAlerts} rate alerts: daily, weekly or smart`,
         ...(telegram ? ["Telegram rate alerts, free"] : []),
         whatsapp,
