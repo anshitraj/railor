@@ -25,7 +25,7 @@ export default async function PublicProvidersPage({ searchParams }: { searchPara
     <div className="space-y-10">
       <header className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl">
-          <h1 className="text-[clamp(32px,4vw,48px)] font-[650] leading-[1.05] tracking-[-0.03em]">Providers</h1>
+          <h1 className="text-[clamp(26px,4vw,48px)] font-[650] leading-[1.05] tracking-[-0.03em]">Providers</h1>
           <p className="mt-3 text-[16px] leading-relaxed text-[var(--color-muted)]">
             {infrastructure
               ? "The payment infrastructure Railor maps for businesses: what each provider offers, where, and for whom — with sources."

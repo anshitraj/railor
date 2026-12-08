@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { HISTORY_RANGES, type HistoryDays, type HistoryRequest, type RateHistory } from "../../lib/rate-history";
-import { RailorLoadingScreen } from "../railor-loading-screen";
+import { ChartSkeleton } from "../loaders";
 import styles from "./rate-history.module.css";
 
 const dateLabel = (date: string, year = false) => new Date(date + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
@@ -44,14 +44,7 @@ export function RateHistoryChart({ amount, ...request }: HistoryRequest & { amou
       </div>
     </header>
     {!data && !error ? (
-      <RailorLoadingScreen
-        variant="inline"
-        compact
-        showOrbiters={false}
-        title={`Loading ${request.from} → ${request.to} history`}
-        steps={["Reading recorded rates", "Building daily chart"]}
-        currencies={[request.from, request.to]}
-      />
+      <ChartSkeleton label={`Loading ${request.from} → ${request.to} history`} />
     ) : error || !hasRates ? <div className={styles.state} role="status">
       <strong>{error ? "History unavailable" : "No observations for this period"}</strong><p>{error ?? "The source has yet to publish rates for these dates."}</p>
       <button type="button" onClick={() => { setResponse(null); setRetry(value => value + 1); }}><RefreshCw size={14} />Try again</button>

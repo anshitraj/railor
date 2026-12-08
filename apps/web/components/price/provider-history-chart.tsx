@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { RefreshCw } from "lucide-react";
 import type { ProviderHistory, ProviderHistoryDay } from "../../lib/provider-history";
 import { ProviderLogo } from "../app/provider-logo";
-import { RailorLoadingScreen } from "../railor-loading-screen";
+import { ChartSkeleton } from "../loaders";
 import styles from "./provider-history.module.css";
 
 const RANGES = [[7, "1W"], [30, "1M"], [90, "3M"]] as const;
@@ -110,14 +110,7 @@ export function ProviderHistoryChart({ from, to, amount, profile = "personal" }:
         </div>
       </header>
       {!data && !error ? (
-        <RailorLoadingScreen
-          variant="inline"
-          compact
-          showOrbiters={false}
-          title={`Loading ${from} → ${to} price history`}
-          steps={["Reading recorded rates", "Building daily chart"]}
-          currencies={[from, to]}
-        />
+        <ChartSkeleton label={`Loading ${from} → ${to} price history`} />
       )
         : error || !data ? <div className={styles.state} role="status"><strong>History unavailable</strong><p>{error}</p><button type="button" onClick={() => { setResponse(null); setRetry((value) => value + 1); }}><RefreshCw size={14} />Try again</button></div>
           : <ProviderHistoryPlot key={key} data={data} />}

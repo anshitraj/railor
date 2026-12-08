@@ -15,7 +15,7 @@ import type { CorridorQuery, RankingPreset } from "@railor/types";
 import { evaluateProvider, scoreProvider, type ProviderInput } from "./eligibility.js";
 import { PUBLISHED_PRICING, type PriceCheckInput } from "./pricing.js";
 import corridorDiscovery from "./public-pricing/corridor-discovery.json";
-import { loadProviderInputs } from "./repository.js";
+import { loadProviderInputs, readThrough } from "./repository.js";
 
 /** Primary ISO-4217 currency for each country code on the global route map. */
 export const COUNTRY_CURRENCY: Record<string, string> = {
@@ -376,11 +376,17 @@ export function evaluateRoute(
  * corridor directory (`corridor-discovery.json`). Domestic self-loops
  * (`entity === destination`) are excluded.
  */
-export async function buildGlobalRouteMap(
+export function buildGlobalRouteMap(
   options: { preset?: RankingPreset; now?: Date } = {},
 ): Promise<GlobalRouteMap> {
   const preset = options.preset ?? "balanced";
-  const now = options.now ?? new Date();
+  // Scoring every pair takes seconds of CPU and the answer is the same for everyone, so it is
+  // kept alongside the provider graph it comes from. A caller that fixes the clock gets a fresh run.
+  if (options.now) return computeGlobalRouteMap(preset, options.now);
+  return readThrough(`route-map:${preset}`, () => computeGlobalRouteMap(preset, new Date()));
+}
+
+async function computeGlobalRouteMap(preset: RankingPreset, now: Date): Promise<GlobalRouteMap> {
   const inputs = (await loadProviderInputs()).filter((p) => !p.isDemo);
   const catalog = getPublishedCorridorIndex();
 

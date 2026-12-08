@@ -57,7 +57,7 @@ export default async function PublicProviderProfile({
           <Link href="/providers?view=infrastructure" className="text-[13px] text-[var(--color-muted)]">
             ← All providers
           </Link>
-          <h1 className="flex items-center gap-3 text-[30px] font-semibold tracking-tight">
+          <h1 className="flex items-center gap-3 text-[24px] font-semibold tracking-tight sm:text-[30px]">
             <ProviderWordmark slug={provider.slug} name={provider.name} size="large" />
           </h1>
           <p className="max-w-2xl text-[15px] leading-relaxed text-[var(--color-muted)]">

@@ -35,6 +35,11 @@ const config: NextConfig = {
     return [
       { source: "/video/:path*", headers: longLived },
       { source: "/images/:path*", headers: longLived },
+      // Brand marks and provider logos: dozens per page, and each revalidation is a round trip.
+      { source: "/brand/:path*", headers: longLived },
+      { source: "/flags/:path*", headers: longLived },
+      { source: "/geo/:path*", headers: longLived },
+      { source: "/fonts/:path*", headers: longLived },
     ];
   },
   // Analytics goes through our own origin (see lib/telemetry/client.ts), so the Content Security Policy

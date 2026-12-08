@@ -103,8 +103,8 @@ export function TeamPanel({
                 {m.name ? <span className="truncate text-[11.5px] text-[var(--color-muted)] sm:text-[12px]">{m.email}</span> : null}
               </span>
               {editable && !self ? (
-                <div className="flex w-full items-center gap-2 sm:w-auto">
-                  <div className="min-w-0 flex-1 sm:min-w-[300px]">
+                <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap">
+                  <div className="w-full min-w-0 sm:w-auto sm:min-w-[300px] sm:flex-1">
                     <Segmented
                       label={`Role for ${m.email}`}
                       size="sm"

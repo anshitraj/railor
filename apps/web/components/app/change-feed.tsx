@@ -96,7 +96,7 @@ function Stat({ label, value, tone, delay }: { label: string; value: number; ton
       className="flex flex-col gap-1 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-3"
     >
       <span className="text-[12.5px] font-semibold text-[var(--color-faint)]">{label}</span>
-      <span className={cn("font-display text-[28px] font-semibold leading-none tabular", tone)}>{value}</span>
+      <span className={cn("font-display text-[22px] font-semibold sm:text-[28px] leading-none tabular", tone)}>{value}</span>
     </motion.div>
   );
 }

@@ -304,6 +304,7 @@ export function HomeScrollMotion() {
 
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
     const mobile = matchMedia("(max-width: 719px)");
+    const wide = matchMedia("(min-width: 960px)");
     let detach: (() => void) | undefined;
 
     const sync = () => {
@@ -314,7 +315,7 @@ export function HomeScrollMotion() {
       const stops = [
         attachReveals(home),
         attachOffscreenPause(home),
-        attachHeroSettle(home, loop),
+        ...(wide.matches ? [attachHeroSettle(home, loop)] : []),
         attachCollageParallax(home, loop),
         attachFooterReveal(home, loop),
       ];
@@ -328,9 +329,11 @@ export function HomeScrollMotion() {
     sync();
     motion.addEventListener("change", sync);
     mobile.addEventListener("change", sync);
+    wide.addEventListener("change", sync);
     return () => {
       motion.removeEventListener("change", sync);
       mobile.removeEventListener("change", sync);
+      wide.removeEventListener("change", sync);
       detach?.();
     };
   }, []);

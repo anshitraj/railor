@@ -307,6 +307,18 @@
 .quote:is([data-variant="hero"], [data-variant="app"]) .hint { background: rgb(245 158 11 / .2); color: #fde68a; }
 .quote:is([data-variant="hero"], [data-variant="app"]) .error { background: rgb(239 68 68 / .22); color: #fecaca; }
 
+@media (max-width: 767px) {
+  .quote:is([data-variant="hero"], [data-variant="app"]) .card {
+    background: linear-gradient(155deg, rgb(24 19 16 / .82) 0%, rgb(18 15 13 / .76) 55%, rgb(28 22 18 / .82) 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .quote:is([data-variant="hero"], [data-variant="app"]) :is(.pickerTrigger, .swap, .payMethod) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 /* Workspace home glass overrides for method selector, invoice button, card-coming-soon & footnote */
 .quote[data-variant="app"] .payMethod {
   border-color: rgb(255 255 255 / .24);

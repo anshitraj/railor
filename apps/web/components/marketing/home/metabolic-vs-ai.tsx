@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Player, type PlayerRef } from "@remotion/player";
+import type { PlayerRef } from "@remotion/player";
 import { ArrowRight } from "lucide-react";
-import { MetabolicLogo } from "../../app/ask/metabolic-visuals";
+import { MetabolicLogo } from "../../app/ask/metabolic-logo";
 import home from "./home.module.css";
 import styles from "./metabolic-vs-ai.module.css";
 import {
@@ -16,10 +16,14 @@ import {
   MOBILE_VIDEO_WIDTH,
   QUOTE_REVEAL_FRAME,
   ULTRON_START_FRAME,
-  MetabolicComparisonVideo,
-  SinglePhoneComparisonVideo,
   type ComparisonPhone,
-} from "./metabolic-comparison-video";
+} from "./metabolic-comparison-timing";
+
+/** The player and the drawing code, fetched together once the section is close. */
+async function loadComparison() {
+  const [player, video] = await Promise.all([import("@remotion/player"), import("./metabolic-comparison-video")]);
+  return { Player: player.Player, Desktop: video.MetabolicComparisonVideo, Single: video.SinglePhoneComparisonVideo };
+}
 
 /**
  * One question, two chats: a general chatbot and Railor, played by Remotion.
@@ -34,6 +38,22 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
   const [mobilePhone, setMobilePhone] = useState<ComparisonPhone>("railor");
   const [currentFrame, setCurrentFrame] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [comparison, setComparison] = useState<Awaited<ReturnType<typeof loadComparison>> | null>(null);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    let live = true;
+    const load = () => { void loadComparison().then((loaded) => { if (live) setComparison(loaded); }); };
+    if (typeof IntersectionObserver === "undefined") { load(); return () => { live = false; }; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      load();
+    }, { rootMargin: "600px 0px" });
+    observer.observe(el);
+    return () => { live = false; observer.disconnect(); };
+  }, []);
 
   useEffect(() => {
     setMounted(true);
@@ -76,7 +96,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
     observer.observe(el);
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, isMobile, mobilePhone, reducedMotion]);
+  }, [mounted, comparison, isMobile, mobilePhone, reducedMotion]);
 
   // Track current frame for Before/After fee & Ultron state sync.
   useEffect(() => {
@@ -89,7 +109,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
       player.removeEventListener("frameupdate", onFrame);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, isMobile, mobilePhone]);
+  }, [mounted, comparison, isMobile, mobilePhone]);
 
   const quoteRevealed = currentFrame >= QUOTE_REVEAL_FRAME;
   const ultronActive = currentFrame >= ULTRON_START_FRAME;
@@ -196,15 +216,15 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
           ) : null}
 
           <div className={styles.playerFrame} data-mobile={isMobile ? "true" : undefined}>
-            {!mounted ? (
+            {!mounted || !comparison ? (
               <div className={styles.playerPlaceholder} aria-hidden>
                 <span>Loading Railor Intelligence comparison…</span>
               </div>
             ) : isMobile ? (
-              <Player
+              <comparison.Player
                 key={`mobile-${mobilePhone}`}
                 ref={mobilePlayerRef}
-                component={SinglePhoneComparisonVideo}
+                component={comparison.Single}
                 inputProps={{ phone: mobilePhone }}
                 durationInFrames={COMPARISON_DURATION}
                 compositionWidth={MOBILE_VIDEO_WIDTH}
@@ -218,9 +238,9 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
                 style={{ width: "100%", height: "100%" }}
               />
             ) : (
-              <Player
+              <comparison.Player
                 ref={desktopPlayerRef}
-                component={MetabolicComparisonVideo}
+                component={comparison.Desktop}
                 durationInFrames={COMPARISON_DURATION}
                 compositionWidth={COMPARISON_WIDTH}
                 compositionHeight={COMPARISON_HEIGHT}

@@ -3,6 +3,7 @@
 .orb { position: absolute; z-index: -1; border-radius: 50%; filter: blur(48px); opacity: .75; animation: drift 14s ease-in-out infinite alternate; }
 .orb[data-tone="a"] { top: -60px; left: -40px; width: 320px; height: 320px; background: radial-gradient(circle at 30% 30%, #ffb08f, rgb(233 86 42 / .35)); }
 .orb[data-tone="b"] { right: -50px; bottom: -70px; width: 360px; height: 360px; background: radial-gradient(circle at 60% 40%, #b9a7ff, rgb(108 92 231 / .3)); animation-delay: -6s; animation-duration: 17s; }
+@media (max-width: 767px) { .orb { animation: none; } }
 @keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(34px, 26px) scale(1.12); } }
 
 .card {

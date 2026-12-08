@@ -9,7 +9,7 @@ import styles from "./hero.module.css";
  * Posters paint immediately; video fades in smoothly once playing;
  * reduced motion and Save-Data respect the user and keep the still frame.
  */
-export function HeroVideo({ showToggle = true }: { showToggle?: boolean } = {}) {
+export function HeroVideo({ showToggle = true, stillOnPhones = false }: { showToggle?: boolean; stillOnPhones?: boolean } = {}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -22,6 +22,7 @@ export function HeroVideo({ showToggle = true }: { showToggle?: boolean } = {}) 
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || saveData) return;
+    if (stillOnPhones && matchMedia("(max-width: 767px)").matches) return;
 
     setCanPlayVideo(true);
     setSrc(matchMedia("(max-width: 719px)").matches ? "/video/hero-film-m.mp4" : "/video/hero-film.mp4");
@@ -39,7 +40,7 @@ export function HeroVideo({ showToggle = true }: { showToggle?: boolean } = {}) 
     );
     watcher.observe(element);
     return () => watcher.disconnect();
-  }, []);
+  }, [stillOnPhones]);
 
   const togglePlayback = () => {
     const el = videoRef.current;

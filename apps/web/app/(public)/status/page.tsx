@@ -82,7 +82,7 @@ export default async function StatusPage() {
     <div className="flex max-w-3xl flex-col gap-8">
       <div className="flex flex-col gap-3">
         <SectionLabel>Status</SectionLabel>
-        <h1 className="flex flex-wrap items-center gap-3 text-[34px] font-semibold leading-tight tracking-tight">
+        <h1 className="flex flex-wrap items-center gap-3 text-[26px] font-semibold leading-tight tracking-tight sm:text-[34px]">
           <span className="relative flex size-3">
             {overall === "operational" ? <span className={`absolute inline-flex size-full animate-ping rounded-full opacity-50 ${TONE[overall].dot}`} /> : null}
             <span className={`relative inline-flex size-3 rounded-full ${TONE[overall].dot}`} />

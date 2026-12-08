@@ -23,7 +23,7 @@ export default function PrivacyPage() {
     <article className="flex max-w-3xl flex-col gap-8">
       <div className="flex flex-col gap-3">
         <SectionLabel>Legal</SectionLabel>
-        <h1 className="text-[34px] font-semibold leading-tight tracking-tight">Privacy Policy</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[34px]">Privacy Policy</h1>
         <p className="text-[14px] leading-relaxed text-[var(--color-muted)]">
           What this Railor deployment stores, why, and what you can do about it. Written to match what the code actually does.
         </p>

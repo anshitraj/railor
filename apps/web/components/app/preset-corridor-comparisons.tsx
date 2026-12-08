@@ -69,7 +69,12 @@ export function PresetCorridorComparisons({
 }) {
   const [region, setRegion] = useState<PresetRegion>("all");
   const [query, setQuery] = useState("");
-  const [expandedId, setExpandedId] = useState<string | null>(PRESET_COMPARISONS[0]?.id ?? null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  // Wide screens open the first corridor as an example. Phones start closed: no live call, no tall table.
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 721px)").matches) setExpandedId(PRESET_COMPARISONS[0]?.id ?? null);
+  }, []);
   const [retryNonce, setRetryNonce] = useState(0);
   const [cache, setCache] = useState<Record<string, CacheEntry>>({});
   const cacheRef = useRef<Record<string, CacheEntry>>({});
@@ -153,7 +158,7 @@ export function PresetCorridorComparisons({
           <input
             type="search"
             className={styles.presetSearchInput}
-            placeholder="Filter currency (INR, GBP, USD…)"
+            placeholder="Filter: INR, GBP, USD…"
             aria-label="Filter pre-built corridor comparisons"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -161,7 +166,7 @@ export function PresetCorridorComparisons({
         </label>
       </div>
 
-      <div className={styles.presetList}>
+      <div className={styles.presetList} data-all={showAll || region !== "all" || query.trim() !== "" || undefined}>
         {visible.map((preset) => {
           const open = expandedId === preset.id;
           const entry = cache[preset.id];
@@ -378,6 +383,11 @@ export function PresetCorridorComparisons({
           );
         })}
       </div>
+      {!showAll && region === "all" && query.trim() === "" && visible.length > 6 ? (
+        <button type="button" className={styles.presetMore} onClick={() => setShowAll(true)}>
+          Show all {visible.length} corridors
+        </button>
+      ) : null}
     </section>
   );
 }

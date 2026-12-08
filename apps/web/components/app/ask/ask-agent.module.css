@@ -91,13 +91,11 @@
   flex-direction: column;
   min-width: 0;
   min-height: 100%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(252, 250, 247, 0.9) 100%);
-  backdrop-filter: blur(22px) saturate(130%);
-  -webkit-backdrop-filter: blur(22px) saturate(130%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(252, 250, 247, 0.96) 100%);
 }
 
 .studio[data-mode="ultron"] .main {
-  background: linear-gradient(180deg, rgba(255, 250, 249, 0.78) 0%, rgba(255, 246, 245, 0.92) 100%);
+  background: linear-gradient(180deg, rgba(255, 250, 249, 0.92) 0%, rgba(255, 246, 245, 0.96) 100%);
 }
 
 .topBar {
@@ -107,8 +105,7 @@
   gap: 12px;
   padding: 14px 20px;
   border-bottom: 1px solid var(--m-border);
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(18px);
+  background: rgba(255, 255, 255, 0.94);
 }
 
 .topLeft,
@@ -3289,4 +3286,90 @@
 
 @media (max-width: 767px) {
   .feedbackBtn { min-width: 40px; height: 40px; }
+}
+
+/* ==========================================================================
+   Phones: edge-to-edge chat, smaller type, shorter composer and result cards.
+   Kept last so these sizes win over the earlier phone blocks.
+   ========================================================================== */
+
+@media (max-width: 767px) {
+  /* Cover the page padding, so no strip of the theme colour shows above or below the chat. */
+  .studio,
+  .studio:has(.pinnedComposer) {
+    margin: -24px -16px calc(-24px - var(--workspace-mobile-nav-height, 0px));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    min-height: calc(var(--workspace-viewport-height, 100dvh) - 72px);
+  }
+
+  .brandPill { font-size: 15px; }
+
+  .startStage {
+    justify-content: flex-start;
+    gap: 14px;
+    padding: 18px 14px calc(var(--workspace-mobile-nav-height, 0px) + 16px);
+  }
+  .hero { gap: 6px; }
+  .heroTitle { font-size: 19px; gap: 6px; letter-spacing: -0.02em; }
+  .heroCompany { font-size: 13.5px; }
+  .heroSub { font-size: 12.5px; line-height: 1.5; }
+  .promptCard { font-size: 12.5px; line-height: 1.45; }
+
+  .composer,
+  .pinnedComposer .composer { gap: 6px; padding: 9px 10px 8px; border-radius: 18px; }
+  /* 16px stops iOS zooming into the box; only the hint text is smaller. */
+  .textarea { font-size: 16px; line-height: 1.35; min-height: 22px; max-height: 120px; }
+  .textarea::placeholder { font-size: 13.5px; }
+  .pinnedComposer { padding: 6px 10px calc(var(--workspace-mobile-nav-height, 0px) + 4px); }
+
+  .feedWrap { padding: 12px 12px 8px; }
+  .feed { gap: 20px; }
+  .turn { gap: 12px; }
+  .questionBubble { padding: 8px 12px; font-size: 13.5px; line-height: 1.45; }
+
+  .replyFlow .headline { font-size: 16.5px; line-height: 1.32; }
+  .replyFlow .summary { font-size: 13.5px; line-height: 1.6; }
+  .claimText { font-size: 13px; line-height: 1.55; }
+  .warningItem { font-size: 12.5px; }
+
+  .replyFlow .providerRow { gap: 8px; padding: 11px 12px; border-radius: 14px; }
+  .replyFlow .providerTop { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; }
+  .replyFlow .providerRank { width: 20px; height: 20px; font-size: 11px; }
+  .replyFlow .providerName { font-size: 14px; }
+  /* The amount sits beside the name instead of taking its own full-width band. */
+  .replyFlow .providerAmount {
+    grid-column: auto;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 1px;
+    padding: 0;
+    background: none;
+    text-align: right;
+  }
+  .replyFlow .providerAmountLabel { font-size: 10.5px; }
+  .replyFlow .providerAmountValue { font-size: 15.5px; }
+  .replyFlow .providerGap { flex-basis: auto; font-size: 10.5px; }
+  .replyFlow .providerFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding-top: 8px; }
+  .replyFlow .providerFact { gap: 0; }
+  .replyFlow .providerFact dt { font-size: 10.5px; }
+  .replyFlow .providerFact dd { font-size: 12.5px; }
+  .replyFlow .providerNote { font-size: 12px; line-height: 1.45; }
+  .replyFlow .providerFoot { align-items: center; }
+  .replyFlow .providerDetails { flex: 1 1 0; }
+  .replyFlow .providerDetails[open] { flex-basis: 100%; }
+  .replyFlow .providerVisit { margin-left: auto; flex-shrink: 0; }
+
+  .replyFlow .optionCard { gap: 8px; padding: 11px 12px; }
+  .replyFlow .optionName { font-size: 14px; }
+  .replyFlow .optionMetrics { gap: 8px 10px; padding: 9px 10px; }
+  .replyFlow .metricValueStrong { font-size: 13.5px; }
+  .replyFlow .metricValue { font-size: 12.5px; }
+}
+
+@media (min-width: 640px) and (max-width: 767px) {
+  .studio,
+  .studio:has(.pinnedComposer) { margin: -32px -28px calc(-24px - var(--workspace-mobile-nav-height, 0px)); }
 }

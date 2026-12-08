@@ -568,3 +568,9 @@
     line-height: 1.35;
   }
 }
+
+@media (max-width: 767px) {
+  .title { font-size: 24px; }
+  /* The mockup is drawn 440 wide: capping its width scales every word inside it down with it. */
+  .playerFrame[data-mobile="true"] { width: 100%; max-width: 290px; margin-inline: auto; }
+}

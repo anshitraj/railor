@@ -113,7 +113,7 @@ export default async function HomePage() {
 
         <div className={`${styles.span7} ${styles.quote}`} style={{ "--i": 2 } as React.CSSProperties}>
           <div className={styles.quoteBackdrop} aria-hidden="true">
-            <HeroVideo showToggle={false} />
+            <HeroVideo showToggle={false} stillOnPhones />
           </div>
           <div className={styles.quoteInner}>
             <Suspense fallback={<QuickQuoteSkeleton variant="app" />}>

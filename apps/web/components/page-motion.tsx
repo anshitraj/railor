@@ -20,7 +20,8 @@ export function PageMotion() {
     if (!documentWithTransitions.startViewTransition) return;
     const navigate = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || finish.current) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      // Phones navigate straight to the loading skeleton: snapshotting a long page there stutters.
+      if (window.matchMedia("(prefers-reduced-motion: reduce), (max-width: 767px), (pointer: coarse)").matches) return;
       const anchor = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
       if (!anchor || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
       const next = new URL(anchor.href, window.location.href);
@@ -28,7 +29,8 @@ export function PageMotion() {
       if (next.pathname === window.location.pathname && next.search === window.location.search) return;
       event.preventDefault();
       const transition = documentWithTransitions.startViewTransition!(() => new Promise<void>((resolve) => {
-        const timeout = window.setTimeout(() => { transition.skipTransition(); complete(); }, 1800);
+        // Never hold the old page frozen for long: past this, show whatever the router has.
+        const timeout = window.setTimeout(() => { transition.skipTransition(); complete(); }, 400);
         const complete = () => { window.clearTimeout(timeout); finish.current = null; resolve(); };
         finish.current = complete;
         router.push(next.pathname + next.search + next.hash);

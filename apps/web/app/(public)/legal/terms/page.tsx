@@ -52,7 +52,7 @@ export default function TermsPage() {
     <article className="flex max-w-3xl flex-col gap-8">
       <div className="flex flex-col gap-3">
         <SectionLabel>Legal</SectionLabel>
-        <h1 className="text-[34px] font-semibold leading-tight tracking-tight">Terms of Service</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[34px]">Terms of Service</h1>
         <p className="text-[14px] leading-relaxed text-[var(--color-muted)]">
           Plain-language terms describing how this Railor deployment works. The operator of each deployment should review them with counsel before offering it commercially.
         </p>

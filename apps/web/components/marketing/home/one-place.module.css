@@ -110,3 +110,7 @@
   .ribbon ul, .pulse { animation: none; }
   .dots button { transition: none; }
 }
+@media (max-width: 719px) {
+  .intro h2 { font-size: 25px; line-height: 1.12; }
+  .card h3 { font-size: 22px; }
+}

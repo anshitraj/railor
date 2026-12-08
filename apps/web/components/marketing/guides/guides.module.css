@@ -291,3 +291,16 @@
 .relatedPrices h2 { margin: 0 0 4px; color: var(--color-ink); font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
 .relatedPrices > p { margin: 0 0 18px; color: var(--color-muted); font-size: 14.5px; }
 .relatedPrices .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 32px 28px; }
+
+@media (max-width: 767px) {
+  .articleHead h1 { font-size: 1.65rem; line-height: 1.14; }
+}
+
+@media (max-width: 767px) {
+  .block h2,
+  .prose h2,
+  .faq h2,
+  .related h2,
+  .liveHead h2,
+  .relatedPrices h2 { font-size: 20px; }
+}

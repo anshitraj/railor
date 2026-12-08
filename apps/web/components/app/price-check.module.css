@@ -1279,3 +1279,13 @@
   .complianceChip::after, .feeBps::after, .specialOfferChip::after { content: ""; position: absolute; inset: -10px -6px; }
   .complianceDialog, .bpsDialog, .specialOfferDialog { pointer-events: auto; }
 }
+
+/* Phones: the four views share one row and wrap their own label instead of scrolling sideways. */
+@media (max-width: 480px) {
+  .browserTabs { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px; padding-inline: 10px; overflow-x: visible; }
+  .browserTabs button { justify-content: center; gap: 4px; font-size: 12px; line-height: 1.2; text-align: center; white-space: normal; }
+}
+
+@media (max-width: 480px) {
+  .selectedIdentity h2 { font-size: 19px; }
+}

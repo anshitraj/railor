@@ -80,7 +80,7 @@ export function invalidateReadCache() {
   readCache.clear();
 }
 
-function readThrough<T>(key: string, load: () => Promise<T>): Promise<T> {
+export function readThrough<T>(key: string, load: () => Promise<T>): Promise<T> {
   const ttl = ttlFromEnv();
   if (ttl <= 0) return load();
   const hit = readCache.get(key);

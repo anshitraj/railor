@@ -24,7 +24,7 @@ import { QuoteAmount } from "./animated-amount";
 import { StablecoinKyc } from "./stablecoin-kyc";
 import { StablecoinPicker } from "./stablecoin-picker";
 import { RateHistoryChart } from "./rate-history-chart";
-import { RailorLoadingScreen } from "../railor-loading-screen";
+import { RouteLoader } from "../loaders";
 import comparisonStyles from "../app/price-check.module.css";
 import priceStyles from "./price.module.css";
 import styles from "./stablecoin.module.css";
@@ -577,14 +577,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
         <div id="stablecoin-panel-prices" role="tabpanel" aria-labelledby="stablecoin-tab-prices" hidden={tab !== "prices"} style={{ position: "relative" }}>
           <AnimatePresence>
             {pending ? (
-              <RailorLoadingScreen
-                key="stablecoin-panel-loading"
-                variant="overlay"
-                compact
-                title={`Checking ${asset} → ${destination} prices`}
-                steps={["Reading live order books", "Calculating fees & network costs", "Estimating payout"]}
-                currencies={[destination]}
-              />
+              <RouteLoader key="stablecoin-panel-loading" overlay title={`Checking ${asset} → ${destination} prices`} note="Live order books, fees and network costs" />
             ) : null}
           </AnimatePresence>
           <p className={styles.selectionSummary}><strong>{count} {cashCurrency || destination === "INR" ? "provider" : "verified route"}{count === 1 ? "" : "s"}</strong> for {profileLabel.toLowerCase()} · {activeSide === "buy" && cashCurrency ? `${cashCurrency} → ${asset} on ${NETWORKS[network].label}` : `${asset} on ${NETWORKS[network].label} → ${destination}`}{profileNotice ? <span className="mt-1 block text-[11.5px] font-normal text-[var(--color-muted)]">{profileNotice}</span> : null}</p>
@@ -871,13 +864,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           ) : selected.dex && swap && swap.kind !== "none" ? <SwapCard key={selected.id} asset={asset} network={network} amount={amount} option={swap} dexQuote={dexQuote} /> : selected.route ? <Route key={selected.id} route={selected.route} asset={asset} amount={amount} settleRef={selected.id === "settle-inr" ? settle : undefined} settleEstimate={selected.id === "settle-inr" ? settleEstimate : undefined} routeRefs={destination === "INR" ? routeRefs.data : null} /> : null}
           {!selected.dex ? <StablecoinKyc slug={selected.slug} provider={selected.name} profile={profile} destination={destination} /> : null}
         </> : pending ? (
-          <RailorLoadingScreen
-            variant="inline"
-            compact
-            title={`Checking ${asset} → ${destination} routes`}
-            steps={["Reading live order books", "Calculating fees & network costs", "Estimating payout"]}
-            currencies={[destination]}
-          />
+          <RouteLoader title={`Checking ${asset} → ${destination} routes`} />
         ) : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
       </aside>
       </section>

@@ -195,7 +195,7 @@
   .bottom {
     padding-inline: 0;
     justify-content: flex-start;
-    font-size: clamp(32px, 9.6vw, 46px);
+    font-size: clamp(27px, 7.8vw, 38px);
   }
   .stage {
     display: none;

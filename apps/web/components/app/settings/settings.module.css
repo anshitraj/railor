@@ -76,6 +76,12 @@
   .section { scroll-margin-top: 132px; }
   .limits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Phones: every section name on screen in two rows, with nothing to swipe sideways. */
+@media (max-width: 480px) {
+  .nav { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0 0 10px; overflow: visible; background: none; backdrop-filter: none; }
+  .nav a { justify-content: center; min-width: 0; padding: 0 4px; font-size: 11.5px; }
+  .section { scroll-margin-top: 84px; }
+}
 @media (max-width: 640px) {
   .page { gap: 14px; }
   .header h1 { font-size: 21px; line-height: 1.15; letter-spacing: -.025em; }

@@ -79,8 +79,8 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
-              "relative flex min-w-0 flex-1 flex-col items-start rounded-[10px] text-left transition-colors",
-              size === "sm" ? "px-3 py-1.5" : "px-3.5 py-2.5",
+              "relative flex min-w-0 flex-1 flex-col rounded-[10px] text-left transition-colors",
+              size === "sm" ? "items-center px-1.5 py-1.5 sm:items-start sm:px-3" : "items-start px-3.5 py-2.5",
               selected ? "text-[var(--color-ink)]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]",
             )}
           >

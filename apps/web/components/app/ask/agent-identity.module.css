@@ -153,6 +153,19 @@
   to { opacity: 1; }
 }
 
+/* Phones show the still gradient: the chat covers the screen, and four sliding
+   screen-sized layers behind it only cost battery and frames. */
+@media (max-width: 767px) {
+  .river {
+    animation: none;
+  }
+  .riverGlow,
+  .riverLayer,
+  .riverGrain {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .riverLayer,
   .riverGlow,

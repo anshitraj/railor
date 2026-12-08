@@ -98,7 +98,7 @@ describe("GlobalRouteMap rendering", () => {
     expect(markup).toContain("Zoom in");
     expect(markup).toContain("Reset globe view");
     expect(markup).toContain("Preparing the globe");
-    expect(markup).toContain("/brand/railor-logo-light.png");
+    expect(markup).not.toContain("/brand/railor-logo");
     expect(markup).toContain("width:22px;height:22px");
     expect(markup).toContain("0.35%");
     expect(markup).toContain("0.3% + FX");

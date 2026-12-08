@@ -22,6 +22,8 @@ export interface GlobalRouteMapProps {
 }
 
 const PAGE_SIZE = 14;
+/** Phones show a short first page and let the page itself scroll, instead of a list that traps the finger. */
+const PHONE_FIRST_PAGE = 6;
 const fee = (bps: number) => (bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
 
 export function matchesRouteSearch(query: string, origin: string, destination: string) {
@@ -141,6 +143,10 @@ export function GlobalRouteMap({ routes, countries, preset, presets, providersCh
 
   function selectRoute(key: string) {
     setSelection((current) => (current === key ? null : key));
+    // Under a full-height list the details land off screen, so bring them up on phones.
+    if (window.matchMedia("(max-width: 640px)").matches) {
+      window.setTimeout(() => document.querySelector('[aria-label="Selected route"]')?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 80);
+    }
   }
 
   function clearAll() {
@@ -305,7 +311,7 @@ export function GlobalRouteMap({ routes, countries, preset, presets, providersCh
               <Search size={15} aria-hidden />
               <input
                 aria-label="Search routes by country or currency"
-                placeholder="Search country or currency (e.g. US to India)"
+                placeholder="Search country or currency"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
@@ -330,7 +336,7 @@ export function GlobalRouteMap({ routes, countries, preset, presets, providersCh
             </p>
           </div>
 
-          <div className={styles.results} tabIndex={searchResults.length > 4 ? 0 : undefined} aria-label="Matching routes">
+          <div className={styles.results} data-first={limit === PAGE_SIZE || undefined} tabIndex={searchResults.length > 4 ? 0 : undefined} aria-label="Matching routes">
             {searchResults.length ? (
               <>
                 <ul>
@@ -383,8 +389,8 @@ export function GlobalRouteMap({ routes, countries, preset, presets, providersCh
                     );
                   })}
                 </ul>
-                {searchResults.length > limit ? (
-                  <button type="button" className={styles.more} onClick={() => setLimit((value) => value + PAGE_SIZE)}>
+                {searchResults.length > limit || (limit === PAGE_SIZE && searchResults.length > PHONE_FIRST_PAGE) ? (
+                  <button type="button" className={searchResults.length > limit ? styles.more : `${styles.more} ${styles.morePhone}`} onClick={() => setLimit((value) => value + PAGE_SIZE)}>
                     Show more routes <ChevronDown size={14} />
                   </button>
                 ) : null}

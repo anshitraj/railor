@@ -69,3 +69,8 @@
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @media (min-width: 760px) { .popularList { grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { .panel, .searchField, .topic { transition-duration: .01ms; } }
+
+@media (max-width: 767px) {
+  .hero h1,
+  .pageHead h1 { font-size: 1.7rem; line-height: 1.12; }
+}

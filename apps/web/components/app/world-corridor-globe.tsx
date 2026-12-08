@@ -6,13 +6,12 @@ import { ArrowRight, ArrowUpRight, LocateFixed, Minus, Pause, Play, Plus } from 
 import { Flag } from "@railor/ui";
 import { COUNTRY_CENTROIDS } from "@railor/core/geo";
 import type { GlobalRoute } from "@railor/core/route-map";
-import { RailorLoadingScreen } from "../railor-loading-screen";
+import { RouteLoader } from "../loaders";
 import { routeKey } from "./route-globe";
 import type { EngineRoute, GlobeEngine } from "./world-globe-engine";
 import styles from "./global-route-map.module.css";
 
 const formatFee = (bps: number) => `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
-const LOADING_STEPS = ["Loading world borders", "Painting the planet", "Plotting payment corridors"] as const;
 
 /**
  * The dark, rotatable 3D globe of payment corridors. three.js and the 50m world borders are loaded on demand
@@ -187,7 +186,7 @@ export function WorldCorridorGlobe({
 
       {status === "loading" ? (
         <div className={styles.globeLoading}>
-          <RailorLoadingScreen variant="inline" compact tone="dark" title="Preparing the globe" steps={LOADING_STEPS} showOrbiters={false} />
+          <RouteLoader tone="dark" title="Preparing the globe" />
         </div>
       ) : null}
       {status === "error" ? (

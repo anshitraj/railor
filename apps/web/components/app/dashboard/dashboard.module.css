@@ -22,9 +22,9 @@
 .sub { color: var(--color-muted); font-size: 12.5px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .head, .card, .quote { animation: dashIn .9s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+  .head, .card, .quote { animation: dashIn .45s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 35ms); }
 }
-@keyframes dashIn { from { opacity: 0; translate: 0 22px; filter: blur(8px); } }
+@keyframes dashIn { from { opacity: 0; translate: 0 14px; } }
 
 /* Grid */
 .grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
@@ -116,20 +116,37 @@ a.row:hover .go svg { transform: translateX(2px); }
 @media (max-width: 719px) {
   .home { gap: 12px; padding-bottom: 24px; }
   .head { padding: 0 2px 4px; }
-  .head h1 { font-size: 30px; }
-  .summary { font-size: 14px; }
+  .eyebrow { font-size: 12px; }
+  .head h1 { margin-top: 3px; }
+  .summary { margin-top: 4px; font-size: 13px; }
   .head > * { min-width: 0; }
   .headActions { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; gap: 8px; padding: 2px 0 4px; overflow: visible; }
-  .pill { height: 38px; padding: 0 14px; font-size: 13px; }
-  .pill { height: 40px; padding: 0 16px; font-size: 13.5px; }
+  .pill { height: 36px; padding: 0 14px; font-size: 12.5px; }
+  .pill small { font-size: 12px; }
   .grid, .stack { gap: 12px; }
-  .card { padding: 18px 18px 20px; border-radius: 24px; }
-  .overview { padding: 20px 18px 16px; }
-  .big { font-size: 52px; }
-  .stats { gap: 14px 0; }
-  .stat { padding: 0 0 0 14px; }
-  .statValue { font-size: 21px; }
-  .row { min-height: 50px; }
+  .card { padding: 14px 14px 16px; border-radius: 18px; }
+  .cardHead { margin-bottom: 10px; }
+  .cardHead h2 { font-size: 14px; }
+  .overview { padding: 15px 14px 12px; }
+  .overviewTop { gap: 14px; margin-bottom: 12px; }
+  .big { margin-top: 2px; font-size: 32px; }
+  .big small { font-size: 13px; }
+  .bigFoot { margin-top: 6px; font-size: 12px; }
+  .stats { gap: 12px 0; }
+  .stat { padding: 0 0 0 12px; }
+  .statLabel { font-size: 11.5px; }
+  .statValue { font-size: 17px; }
+  .statFoot { font-size: 11px; }
+  .row { min-height: 46px; padding-block: 7px; }
+  .rowTitle { font-size: 13px; }
+  .rowDetail { font-size: 11.5px; }
+  .go { font-size: 12px; }
+  .tool { min-height: 46px; }
+  .tool strong { font-size: 13px; }
+  .tool small { font-size: 11.5px; }
+  .empty { padding: 14px; gap: 6px; border-radius: 14px; }
+  .empty strong { font-size: 13px; }
+  .empty p { font-size: 12px; }
 }
 @media (max-width: 639px) {
   .quote { padding: 10px; border-radius: 26px; }

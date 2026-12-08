@@ -433,6 +433,7 @@
 .presetSearchInput:focus { outline: 2px solid var(--compare-coral); outline-offset: 1px; }
 
 .presetList { display: grid; gap: .72rem; }
+.presetMore { display: none; }
 .presetCard {
   overflow: hidden;
   border: 1px solid var(--compare-line);
@@ -540,15 +541,37 @@
   .candidateGrid { grid-template-columns: minmax(0, 1fr); }
   .facts th, .facts td { padding: .62rem .65rem; }
   .facts table { font-size: .78rem; }
+  /* One corridor is two short lines: pair and best providers, then rate and amount. */
+  .presetList { gap: .45rem; }
+  .presetList:not([data-all]) > article:nth-child(n+7) { display: none; }
+  .presetMore { display: block; min-height: 40px; border: 1px solid var(--compare-line); border-radius: 12px; background: var(--compare-paper); color: var(--color-ink); font-size: .8rem; font-weight: 650; }
+  .presetCard { border-radius: 14px; }
   .presetCardTrigger {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: .6rem .75rem;
-    padding: .85rem .95rem;
+    grid-template-columns: max-content minmax(0, 1fr) auto;
+    grid-template-areas: "pair rankers chevron" "rate amount amount";
+    gap: .4rem .6rem;
+    padding: .6rem .7rem;
   }
-  .presetPair { grid-column: 1; }
-  .presetChevron { grid-column: 2; grid-row: 1; }
-  .presetMetric { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
-  .presetRankers { grid-column: 1 / -1; }
+  .presetPair { grid-area: pair; gap: .3rem; }
+  .currencyBadge { gap: .3rem; padding: .22rem .45rem; border-radius: 8px; font-size: .74rem; }
+  .presetRankers { grid-area: rankers; justify-self: end; gap: .45rem; }
+  .presetRankItem { min-width: 0; }
+  .presetRankItem > span:nth-child(2) { width: 26px !important; height: 26px !important; }
+  .presetRankName { display: none; }
+  .presetChevron { grid-area: chevron; }
+  .presetCardTrigger > .presetMetric:nth-child(2) { grid-area: rate; }
+  .presetCardTrigger > .presetMetric:nth-child(3) { grid-area: amount; justify-self: end; }
+  .presetMetric span { display: none; }
+  .presetMetric strong { color: var(--color-muted); font-size: .74rem; font-weight: 600; }
+  .presetCardTrigger > .presetMetric:nth-child(3) strong::before { content: "Send "; font-weight: 500; }
+  .presetTitleWrap h2 { font-size: 1rem; }
+  .presetHeader p { font-size: .76rem; }
+  .presetTabs { gap: .25rem; }
+  .presetTab { min-height: 30px; padding: 0 .55rem; font-size: .7rem; }
+  .presetSearchWrap { flex: 1 1 100%; min-width: 0; }
+  .pageHeader p { margin-top: .25rem; font-size: .8rem; line-height: 1.45; }
+  .matchupTitle h2 { font-size: .9rem; }
+  .slot { padding: .75rem .95rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .run[data-loading="true"] svg, .progressTrack::after, .presetLoadingBar { animation: none; }

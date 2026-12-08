@@ -768,6 +768,15 @@ export function AskAgent({
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [input, setInput] = useState("");
+  const compactComposer = useCompactViewport();
+  const composerInput = useRef<HTMLTextAreaElement>(null);
+  // Phones start with a short box that grows with what is typed, so the answer keeps the screen.
+  useEffect(() => {
+    const box = composerInput.current;
+    if (!box) return;
+    box.style.height = "";
+    if (compactComposer && input) box.style.height = `${box.scrollHeight}px`;
+  }, [input, compactComposer]);
   const [mode, setMode] = useState<SelectableAgentMode>("standard");
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -1123,6 +1132,7 @@ export function AskAgent({
       }}
     >
       <textarea
+        ref={composerInput}
         className={styles.textarea}
         value={input}
         onChange={(e) => setInput(e.target.value)}
@@ -1141,7 +1151,7 @@ export function AskAgent({
                 ? `Ask ${AGENT_NAME} with Ultron Plus...`
                 : spec.labels.placeholder
         }
-        rows={turns.length ? 2 : 3}
+        rows={compactComposer ? (turns.length ? 1 : 2) : turns.length ? 2 : 3}
         aria-label={`Ask ${AGENT_NAME}`}
       />
       {isUltron && (

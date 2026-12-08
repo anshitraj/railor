@@ -27,6 +27,7 @@ import { buildOverviewJourney } from "../../lib/overview-journey";
 import type { Plan } from "../../lib/plans";
 import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
 import { RailorLoadingScreen } from "../railor-loading-screen";
+import { RouteLoader, RowsSkeleton } from "../loaders";
 import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { deliveryMinutes, hasMissingFee, isFxOnlyReference, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
@@ -224,13 +225,7 @@ export function PriceProviderBrowser(props: Props) {
     <section className={`${styles.providers} ${styles.compactProviders}`} aria-label="Provider comparison">
       <AnimatePresence>
         {tab === "Providers" && props.refreshing && filtered.length > 0 ? (
-          <RailorLoadingScreen
-            key="price-refreshing"
-            variant="overlay"
-            title={`Refreshing ${from} → ${to} prices`}
-            steps={PRICE_LOADING_STEPS}
-            currencies={[from, to]}
-          />
+          <RouteLoader key="price-refreshing" overlay title={`Refreshing ${from} → ${to} prices`} />
         ) : null}
       </AnimatePresence>
       <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "Ways to send", "How to receive", "Historical data"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length}</span>}</button>)}</div>
@@ -401,7 +396,7 @@ export function PriceProviderBrowser(props: Props) {
         </ol>
         {!filtered.length && (() => {
           if (props.loading && !query) {
-            return <div className={styles.empty}><RailorLoadingScreen variant="inline" compact title={`Checking ${from} → ${to} prices`} steps={PRICE_LOADING_STEPS} currencies={[from, to]} /></div>;
+            return <RowsSkeleton label={`Checking ${from} → ${to} prices`} />;
           }
           if (query) {
             return (

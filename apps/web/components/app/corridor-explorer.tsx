@@ -45,7 +45,7 @@ import { CurrencyLogo } from "../marketing/currency-logo";
 import { RouteOptionPicker } from "./route-option-picker";
 import { saveCorridor, monitorCorridor } from "../../app/app/corridors/actions";
 import { ProviderLogo } from "./provider-logo";
-import { RailorLoadingScreen } from "../railor-loading-screen";
+import { RouteLoader } from "../loaders";
 import { postSearch } from "../../lib/search-client";
 import {
   analyzeWhyThisRoute,
@@ -561,12 +561,7 @@ export function CorridorExplorer({
       >
         <AnimatePresence>
           {loading || parsing ? (
-            <RailorLoadingScreen
-              key="why-route-loading"
-              variant="overlay"
-              title="Evaluating corporate route feasibility"
-              steps={["Checking entity & country rules", "Testing provider rails & limits", "Mapping blockers & unlocks"]}
-            />
+            <RouteLoader key="why-route-loading" overlay title="Checking this route" note="Country rules, provider rails and limits" />
           ) : null}
         </AnimatePresence>
 

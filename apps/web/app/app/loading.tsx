@@ -1,12 +1,6 @@
-import { RailorLoadingScreen } from "../../components/railor-loading-screen";
+import { PageSkeleton } from "../../components/loaders";
 
-/** Route-level loading screen for workspace pages. */
+/** Route-level loading for workspace pages. */
 export default function WorkspaceLoading() {
-  return (
-    <RailorLoadingScreen
-      variant="page"
-      title="Loading workspace"
-      steps={["Opening your workspace", "Syncing live corridors", "Preparing latest rates"]}
-    />
-  );
+  return <PageSkeleton label="Loading workspace" />;
 }

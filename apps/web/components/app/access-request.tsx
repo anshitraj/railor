@@ -48,7 +48,7 @@ export function AccessRequestButton({ provider, providerName = provider, feature
         <button className="access-close" type="button" aria-label="Close access request" onClick={() => setOpen(false)}><X size={18} /></button>
         <div className="access-provider"><ProviderLogo slug={provider} name={providerName} size={36} /><span>{providerName}</span></div>
         <p className="product-eyebrow mt-7">{saved ? "Request received" : connection ? "Provider connection" : "Execution / private beta"}</p>
-        <h2 id={titleId} className="mt-2 font-display text-3xl font-semibold tracking-tight">{saved ? "You’re on the list." : connection ? supportsCredentials ? "Bring your provider account." : "Request a provider integration." : "Decide now. Execute when available."}</h2>
+        <h2 id={titleId} className="mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl">{saved ? "You’re on the list." : connection ? supportsCredentials ? "Bring your provider account." : "Request a provider integration." : "Decide now. Execute when available."}</h2>
         <p id={descriptionId} className="mt-4 text-sm leading-relaxed text-[var(--color-muted)]">{saved ? `Your workspace has requested ${connection ? "connection" : "execution"} access for ${providerName}.`
           : connection ? supportsCredentials ? "Use your existing API credentials in Connections to request account pricing. Guided provider connections are being rolled out; request help below."
             : `${providerName} account connection is not available in Railor yet. Register interest to help us prioritize provider access and integration work. An official partnership is not confirmed by this request.`
