@@ -10,6 +10,7 @@ import type { AgentProduct } from "./brand";
 import { isGatewayQuestion } from "./partners";
 import { sundayAsk, type SundayAsk } from "./sunday-ask";
 import { circleContactForm } from "./directories";
+import { answersSundayQuestion, questionToResearch, readPlanMemory, type SundayQuestion } from "./sunday-memory";
 import { isWorkaroundOffer, tradingGatewayWarning, WORKAROUND_WARNING } from "./gateway-search";
 import { scrubEmails } from "./contacts";
 import { SUNDAY_PLANNER_SYSTEM, SUNDAY_WRITER_SYSTEM, sundayWorkerSystem } from "./sunday";
@@ -144,6 +145,10 @@ export interface AgentAnswer {
   listTitle?: string;
   /** Sunday only: the competitive brief, from the asking company's seat. */
   brief?: CompetitiveBrief | null;
+  /** Sunday only: what the user has told Sunday about their business, carried into the next turn. */
+  known?: string[];
+  /** Sunday only: the detail Sunday needs before it researches. The answer then holds no research. */
+  askBack?: SundayQuestion[];
   /** Statements removed because they cited nothing real and carried figures. */
   dropped: number;
 }
@@ -233,7 +238,7 @@ Rules:
 - When a detail is missing (profile, country, amount), infer the most realistic one from the workspace and question and state it in assumptions. Never ask the user to clarify.
 - For impossible/sanctioned/multi-constraint/misconception-laden requests, STILL dispatch both railor and web so EVERY constraint or myth is addressed with primary evidence.`;
 
-const PLAN_SCHEMA = {
+const PLAN_SCHEMA_BASE = {
   type: "object",
   required: ["understanding", "assumptions", "tasks"],
   properties: {
@@ -455,7 +460,35 @@ const SUNDAY_ANSWER_SCHEMA = {
 /* Running                                                                     */
 /* -------------------------------------------------------------------------- */
 
-interface Plan { understanding: string; assumptions: string[]; tasks: AgentTask[] }
+const PLAN_SCHEMA = PLAN_SCHEMA_BASE;
+
+const SUNDAY_PLAN_SCHEMA = {
+  ...PLAN_SCHEMA_BASE,
+  properties: {
+    ...PLAN_SCHEMA_BASE.properties,
+    known: { type: "array", items: { type: "string" }, description: "Facts the user has given about their business, as \"Field: value\"." },
+    questions: {
+      type: "array",
+      maxItems: 3,
+      description: "Usually empty. Only what must be known before researching.",
+      items: {
+        type: "object",
+        required: ["question", "reason", "choices"],
+        properties: { question: { type: "string" }, reason: { type: "string" }, choices: { type: "array", items: { type: "string" } } },
+      },
+    },
+  },
+};
+
+interface Plan {
+  understanding: string;
+  assumptions: string[];
+  tasks: AgentTask[];
+  /** Sunday: facts the user has given about their business. */
+  known?: string[];
+  /** Sunday: what to ask before researching, when a missing fact would change the answer. */
+  askBack?: SundayQuestion[];
+}
 interface Finding { statement: string; evidence: string[]; confidence?: string }
 export interface WorkerReport { task: AgentTask; summary: string; findings: Finding[]; gaps: string[]; failed: boolean }
 
@@ -505,18 +538,50 @@ async function plan(request: AgentRequest, meter: Meter): Promise<Plan & { model
   const result = await generate(isFast ? "worker" : "coordinator", {
     system: `${request.product === "sunday" ? SUNDAY_PLANNER_SYSTEM : PLANNER_SYSTEM}${modeDirective}`,
     contents: [{ role: "user", parts: [{ text: `${context(request)}\n\nQuestion: ${request.question}` }] }],
-    json: PLAN_SCHEMA,
+    json: request.product === "sunday" ? SUNDAY_PLAN_SCHEMA : PLAN_SCHEMA,
     thinking: isPro ? "high" : request.ultron ? "medium" : "low",
     signal: request.signal,
     timeoutMs: isFast ? (request.product === "sunday" ? 25_000 : 15_000) : isPro ? 42_000 : 30_000,
   });
   meter.add(result.model, result.usage);
-  const parsed = parseJson<{ understanding?: string; assumptions?: string[]; tasks?: Array<{ agent?: string; goal?: string }> }>(result.text) ?? {};
+  const parsed = parseJson<{ understanding?: string; assumptions?: string[]; tasks?: Array<{ agent?: string; goal?: string }>; known?: unknown; questions?: unknown }>(result.text) ?? {};
   const tasks = (parsed.tasks ?? [])
     .filter((task): task is { agent: WorkerKind; goal: string } => KINDS.includes(task.agent as WorkerKind) && typeof task.goal === "string" && task.goal.trim().length > 0)
     .slice(0, 5)
     .map((task, index) => ({ id: `T${index + 1}`, agent: task.agent, goal: task.goal.trim() }));
-  return { understanding: parsed.understanding?.trim() || request.question, assumptions: (parsed.assumptions ?? []).filter(Boolean).slice(0, 5), tasks, model: result.model };
+  return {
+    understanding: parsed.understanding?.trim() || request.question,
+    assumptions: (parsed.assumptions ?? []).filter(Boolean).slice(0, 5),
+    tasks,
+    ...(request.product === "sunday" ? readPlanMemory(parsed, request.question) : {}),
+    model: result.model,
+  };
+}
+
+/** Sunday's turn when it needs one detail before researching: the question, why it matters, and answers to click. */
+export function askBackAnswer(planned: Plan): AgentAnswer {
+  const askBack = planned.askBack ?? [];
+  const known = planned.known ?? [];
+  const [first] = askBack;
+  return {
+    headline: first?.question ?? planned.understanding,
+    summary: [
+      first?.reason,
+      known.length ? `So far I have: ${known.join("; ")}.` : null,
+      "Pick an answer below or type your own, and I will research it.",
+    ].filter(Boolean).join(" "),
+    summaryStatus: "uncited",
+    recommendation: null,
+    options: [],
+    claims: [],
+    warnings: [],
+    unknowns: [],
+    followUps: [],
+    evidence: [],
+    ...(known.length ? { known } : {}),
+    askBack,
+    dropped: 0,
+  };
 }
 
 async function runWorker(
@@ -948,7 +1013,8 @@ function validateDraft(draft: Record<string, unknown>, ledgerSize: number, produ
 /** A writer that misses its time, or returns something unreadable, gives way to the fast coordinator so the run still ends with an answer. */
 async function write(request: AgentRequest, planned: Plan, workerReports: WorkerReport[], ledger: EvidenceLedger, meter: Meter, emit: Emit, deadline: number, memoryReport?: WorkerReport | null) {
   const reports = memoryReport ? [...workerReports, memoryReport] : workerReports;
-  const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger, { ultron: request.ultron })}`;
+  const known = planned.known?.length ? `\nKnown about the user's business: ${planned.known.join("; ")}` : "";
+  const prompt = `${context(request)}\n\nQuestion: ${request.question}\n\nUnderstanding: ${planned.understanding}${known}\nAssumptions: ${planned.assumptions.join("; ") || "none"}\n\n${findingsBrief(reports, ledger, { ultron: request.ultron })}`;
   const writerSystem = request.product === "sunday"
     ? SUNDAY_WRITER_SYSTEM
     : request.ultron ? `${WRITER_SYSTEM}${ULTRON_WRITER_ADDENDUM}` : WRITER_SYSTEM;
@@ -1461,7 +1527,9 @@ export function recallIntoLedger(memory: MemoryItem[], ledger: EvidenceLedger): 
   };
 }
 
-export async function runAgent(request: AgentRequest, emit: Emit): Promise<AgentAnswer | null> {
+export async function runAgent(input: AgentRequest, emit: Emit): Promise<AgentAnswer | null> {
+  // A reply to Sunday's question is researched together with the question it answers.
+  const request = input.product === "sunday" ? { ...input, question: questionToResearch(input.question, input.history) } : input;
   const started = Date.now();
   const meter = new Meter();
   const ledger = new EvidenceLedger();
@@ -1492,12 +1560,20 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
           : "Ultron Plus — planning deep parallel cross-verification"
         : "Thinking and planning parallel research",
     });
-    const rawPlanned = await plan(request, meter).catch((error: unknown) => {
+    const rawPlanned: Plan & { model: string } = await plan(request, meter).catch((error: unknown) => {
       // Sunday knows what each kind of question needs, so a planner that runs out of time need not end the run.
       if (request.signal?.aborted || request.product !== "sunday") throw error;
       console.error(JSON.stringify({ event: "agent_planner_fallback", message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
       return { understanding: request.question, assumptions: [], tasks: [], model: "fallback" };
     });
+    // Ask before researching only when it matters, and never twice running.
+    if (request.product === "sunday" && rawPlanned.askBack?.length && !answersSundayQuestion(request.history)) {
+      const answer = askBackAnswer(rawPlanned);
+      emit({ type: "answer", answer, model: rawPlanned.model });
+      request.onEvidence?.([]);
+      usage();
+      return answer;
+    }
     const planned = request.product === "sunday" ? ensureSundayCoverage(rawPlanned, request) : ensureMultiAgentCoverage(rawPlanned, request);
     emit({ type: "plan", understanding: planned.understanding, assumptions: planned.assumptions, tasks: planned.tasks, model: planned.model });
 
@@ -1527,7 +1603,9 @@ export async function runAgent(request: AgentRequest, emit: Emit): Promise<Agent
         ? `Compiling Ultron executive dossier from ${ledger.size} verified source${ledger.size === 1 ? "" : "s"}`
         : `Writing the answer from ${ledger.size} source${ledger.size === 1 ? "" : "s"} and checking every figure`,
     });
-    const { answer, model } = await write(request, planned, allReports, ledger, meter, emit, totalDeadline, memoryReport);
+    const written = await write(request, planned, allReports, ledger, meter, emit, totalDeadline, memoryReport);
+    const answer: AgentAnswer = request.product === "sunday" && planned.known?.length ? { ...written.answer, known: planned.known } : written.answer;
+    const model = written.model;
     emit({ type: "answer", answer, model });
     request.onEvidence?.(ledger.all());
     usage();

@@ -435,6 +435,35 @@ describe("Metabolic live source & provider logo resolution", () => {
     );
     expect(clients).toContain("Companies to approach");
     expect(clients).not.toContain("Companies that can do this");
+
+    const asking = plainText(
+      renderToStaticMarkup(
+        <AnswerView
+          turn={turn}
+          onFollowUp={() => {}}
+          onRetry={() => {}}
+          onRerunUltron={() => {}}
+          answer={{
+            headline: "What does your business sell?",
+            summary: "Gateways refuse some businesses.",
+            summaryStatus: "uncited",
+            recommendation: null,
+            options: [],
+            claims: [],
+            warnings: [],
+            unknowns: [],
+            followUps: [],
+            evidence: [],
+            known: ["Collects in: India"],
+            askBack: [{ question: "What does your business sell?", reason: "Gateways refuse some businesses.", choices: ["Prop trading evaluations", "Software"] }],
+            dropped: 0,
+          }}
+        />,
+      ),
+    );
+    expect(asking).toContain("Your answer");
+    expect(asking).toContain("Prop trading evaluations");
+    expect(asking).not.toContain("Unverified");
   });
 
   it("deduplicates overlapping source badges in SourceLogoStack", () => {

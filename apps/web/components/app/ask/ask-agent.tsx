@@ -57,6 +57,7 @@ import {
   type UltronEffort,
 } from "../../../lib/agent/brand";
 import { providerFacts } from "../../../lib/provider-facts";
+import { historyAnswerText } from "../../../lib/agent/sunday-memory";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 import { AgentLogo, AgentRiver, useAgentTheme } from "./agent-identity";
@@ -532,6 +533,8 @@ export function resolveOptionSpeed(
 function formatAnswerMarkdown(question: string, answer: AgentAnswer): string {
   const corridor = inferCorridorFromText(`${question} ${answer.headline}`);
   const lines: string[] = [`# ${answer.headline}`, "", `> **Question:** ${question}`, "", answer.summary];
+  if (answer.known?.length) lines.push("", "## What I know about your business", ...answer.known.map((fact) => `- ${fact}`));
+  for (const ask of answer.askBack ?? []) lines.push("", `## ${ask.question}`, ...(ask.reason ? [ask.reason] : []), ...ask.choices.map((choice) => `- ${choice}`));
   const brief = answer.brief;
   if (brief) {
     const you = brief.company;
@@ -947,7 +950,8 @@ export function AskAgent({
     const history = priorTurns
       .filter((t) => t.answer)
       .slice(-4)
-      .map((t) => ({ question: t.question, answer: `${t.answer!.headline} ${t.answer!.summary}` }));
+      // Carries what Sunday knows about the business, and whether it asked, into the next turn.
+      .map((t) => ({ question: t.question, answer: historyAnswerText(t.answer!) }));
 
     const turnId = replaceTurnId ?? `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     liveTurnIds.current.add(turnId);
@@ -2590,7 +2594,8 @@ export function AnswerView({
             </span>
           )}
         </span>
-        <StatusBadge status={answer.summaryStatus} />
+        {/* A question back holds no research, so there is nothing to check. */}
+        {!answer.askBack?.length && <StatusBadge status={answer.summaryStatus} />}
       </div>
 
       {/* Ultron Executive Audit Framing */}
@@ -2993,6 +2998,27 @@ export function AnswerView({
       )}
 
       {/* Follow-up Prompts */}
+      {/* Sunday asks before researching: each answer is one click. */}
+      {answer.askBack?.map((ask, askIdx) => (
+        <div key={ask.question} className={`${styles.followUpSection} ${styles.rise}`} style={rise()}>
+          <h3 className={styles.sectionLabel}>{askIdx === 0 ? "Your answer" : ask.question}</h3>
+          {askIdx > 0 && ask.reason && <p className={styles.providerNote}>{ask.reason}</p>}
+          {ask.choices.map((choice) => (
+            <button key={choice} type="button" className={styles.followUpBtn} disabled={busy} onClick={() => onFollowUp(choice)}>
+              <span>{choice}</span>
+              <ArrowRight size={14} aria-hidden style={{ color: "var(--m-ink-soft)", flexShrink: 0 }} />
+            </button>
+          ))}
+        </div>
+      ))}
+
+      {answer.known && answer.known.length > 0 && !answer.askBack?.length && (
+        <div className={`${styles.followUpSection} ${styles.rise}`} style={rise()}>
+          <h3 className={styles.sectionLabel}>What I know about your business</h3>
+          <p className={styles.providerNote}>{answer.known.join(" · ")}</p>
+        </div>
+      )}
+
       {answer.followUps.length > 0 && (
         <div className={`${styles.followUpSection} ${styles.rise}`} style={rise()}>
           <h3 className={styles.sectionLabel}>Follow-ups</h3>
