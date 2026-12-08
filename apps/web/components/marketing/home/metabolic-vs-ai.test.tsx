@@ -21,7 +21,7 @@ describe("MetabolicVsAiSection (Remotion homepage comparison)", () => {
     }
   });
 
-  it("renders the minimal Introducing Metabolic header without control bars and with logo-backed takeaway cards", () => {
+  it("renders the minimal Introducing Metabolic header with no control bars, cards or long footnote under the stage", () => {
     const html = renderToStaticMarkup(<MetabolicVsAiSection />);
 
     expect(html).toContain("Introducing");
@@ -33,15 +33,10 @@ describe("MetabolicVsAiSection (Remotion homepage comparison)", () => {
     expect(html).not.toContain("🤖");
     expect(html).not.toContain("✅");
     expect(html).not.toContain("🕵️");
-    expect(html).toContain("/brand/technology/claude.svg");
-    expect(html).toContain("/brand/technology/chatgpt.svg");
-    expect(html).toContain('data-ultron="false"');
-    expect(html).toContain('data-ultron="true"');
-    expect(html).toContain("ChatGPT / Claude");
-    expect(html).toContain("Metabolic Ultron");
-    expect(html).toContain("DashX 0.35% ($17.50)");
-    expect(html).toContain("P0802/LUT");
-    expect(html).toContain("illustrative, not a transcript");
+    // The chats are drawn by us, so the page says they are an example.
+    expect(html).toContain("Example chat");
+    expect(html).not.toContain("Big names");
+    expect(html).not.toContain("Deep audit");
     expect(html).not.toContain("202.50 saved");
     expect(html).not.toContain("92% lower");
   });

@@ -163,45 +163,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
           </div>
         </div>
 
-        {/* 3 Crisp Takeaway Cards */}
-        <div className={styles.summaryGrid}>
-          <article className={styles.summaryCard} data-tone="generic">
-            <div className={styles.summaryHead}>
-              <span className={styles.summaryLogoStack} aria-hidden>
-                {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
-                <img src="/brand/technology/claude.svg" alt="" className={styles.summaryLogoClaude} />
-                {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
-                <img src="/brand/technology/chatgpt.svg" alt="" className={styles.summaryLogoChatgpt} />
-              </span>
-              <span className={styles.summaryPill} data-tone="generic">Big names</span>
-            </div>
-            <h3>ChatGPT / Claude</h3>
-            <p>Names the big options. Can miss newer providers and today’s price.</p>
-          </article>
-
-          <article className={styles.summaryCard} data-tone="metabolic">
-            <div className={styles.summaryHead}>
-              <MetabolicLogo size={28} ultron={false} className={styles.summaryLogoMark} />
-              <span className={styles.summaryPill} data-tone="metabolic">Sourced</span>
-            </div>
-            <h3>Metabolic</h3>
-            <p>Published fees with sources: DashX 0.35% ($17.50), PayGlocal and more.</p>
-          </article>
-
-          <article className={styles.summaryCard} data-tone="ultron">
-            <div className={styles.summaryHead}>
-              <MetabolicLogo size={28} ultron className={styles.summaryLogoMark} />
-              <span className={styles.summaryPill} data-tone="ultron">Deep audit</span>
-            </div>
-            <h3>Metabolic Ultron</h3>
-            <p>Reddit hold reports, RBI P0802/LUT &amp; $6.1K break-even.</p>
-          </article>
-        </div>
-
-        <p className={styles.footnote}>
-          Published fees from each provider’s own page, checked 4 December 2026 (PayPal 8 December). Fees only: the exchange rate and bank charges can change what arrives. The chatbot reply is illustrative, not a transcript.
-        </p>
-        <p className={styles.footnoteShort}>Fees checked December 2026. Chatbot reply is illustrative.</p>
+        <p className={styles.note}>Example chat · fees checked December 2026</p>
       </div>
     </section>
   );

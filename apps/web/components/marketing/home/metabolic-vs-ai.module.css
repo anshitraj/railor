@@ -64,8 +64,11 @@
   aspect-ratio: 832 / 900;
 }
 
-.footnoteShort {
-  display: none;
+.note {
+  margin: 10px 0 0;
+  color: var(--color-faint);
+  font-size: 11px;
+  text-align: center;
 }
 
 .playerPlaceholder {
@@ -76,121 +79,6 @@
   color: var(--color-muted);
   font-size: 13px;
   font-weight: 600;
-}
-
-/* 3 Takeaway Cards */
-.summaryGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
-  align-items: stretch;
-}
-
-.summaryCard {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  padding: 16px 18px;
-  border-radius: 18px;
-  border: 1px solid var(--color-line);
-  background: var(--color-surface);
-}
-
-.summaryCard[data-tone="metabolic"] {
-  border-color: rgba(37, 99, 235, 0.18);
-}
-
-.summaryCard[data-tone="ultron"] {
-  border-color: rgba(225, 29, 72, 0.22);
-}
-
-.summaryHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.summaryLogoStack {
-  display: inline-flex;
-  align-items: center;
-}
-
-.summaryLogoStack img {
-  width: 28px;
-  height: 28px;
-  padding: 4px;
-  border-radius: 8px;
-  border: 1px solid #e4dfd5;
-  background: #ffffff;
-  object-fit: contain;
-}
-
-.summaryLogoStack .summaryLogoClaude {
-  background: #fff5f0;
-  border-color: #f0d7c9;
-  z-index: 2;
-}
-
-.summaryLogoStack .summaryLogoChatgpt {
-  margin-left: -6px;
-  z-index: 1;
-}
-
-.summaryLogoMark {
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-}
-
-.summaryPill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.summaryPill[data-tone="generic"] {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.summaryPill[data-tone="metabolic"] {
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.summaryPill[data-tone="ultron"] {
-  background: #fff1f2;
-  color: #be123c;
-}
-
-.summaryCard h3 {
-  margin: 0;
-  color: var(--color-ink);
-  font-family: var(--font-heading, var(--font-display));
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-
-.summaryCard p {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.footnote {
-  margin: 14px 4px 0;
-  color: var(--color-faint);
-  font-size: 12px;
-  line-height: 1.55;
 }
 
 @media (max-width: 640px) {
@@ -211,51 +99,10 @@
   .stageCard {
     border-radius: 20px;
   }
-
-  .summaryGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    margin-top: 12px;
-  }
-
-  .summaryCard {
-    padding: 10px 8px;
-    border-radius: 14px;
-    gap: 6px;
-  }
-
-  .summaryPill {
-    display: none;
-  }
-
-  .summaryLogoStack img {
-    width: 20px;
-    height: 20px;
-    padding: 3px;
-    border-radius: 6px;
-  }
-
-  .summaryLogoMark {
-    width: 24px;
-    height: 24px;
-  }
-
-  .summaryCard h3 {
-    font-size: 12px;
-    line-height: 1.2;
-  }
-
-  .summaryCard p {
-    font-size: 10.5px;
-    line-height: 1.35;
-  }
 }
 
 @media (max-width: 767px) {
   .title { font-size: 24px; }
   /* Both chats side by side: use nearly the whole screen width for them. */
   .stageCard { margin-inline: -10px; border-radius: 18px; }
-  /* The animation says it; the three cards and long note only add scrolling. */
-  .summaryGrid, .footnote { display: none; }
-  .footnoteShort { display: block; margin: 8px 0 0; color: var(--color-faint); font-size: 11px; text-align: center; }
 }
