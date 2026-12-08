@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CircleAlert, CircleCheck, CreditCard, ExternalLink, LoaderCircle, RotateCcw } from "lucide-react";
 import type { CheckoutView } from "../../../lib/billing/view";
+import { PLAN_PRICES } from "../../../lib/plans";
 import styles from "./checkout-status.module.css";
 
-const PLAN_NAMES = { plus: "Plus", pro: "Pro", business: "Business", scale: "Scale" } as const;
+const PLAN_NAMES = { plus: PLAN_PRICES.plus.name, pro: PLAN_PRICES.pro.name, business: PLAN_PRICES.business.name, scale: PLAN_PRICES.scale.name };
 const POLL_MS = 2_500;
 const GIVE_UP_MS = 15 * 60_000;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

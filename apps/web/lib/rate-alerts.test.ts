@@ -70,21 +70,17 @@ describe("turning updates on", () => {
     expect((await alerts.listSavedPairsWithAlerts(workspace.organizationId, workspace.userId))[0]?.alert).toMatchObject({ frequency: "weekly" });
   });
 
-  it("offers weekly to everyone, smart from Plus and daily from Pro, and says which plan unlocks the rest", async () => {
+  it("offers weekly to everyone, smart and daily from Personal, and says which plan unlocks the rest", async () => {
     const free = await savedPair();
     state.rows = [row("infinity", 93_000)];
     expect(await alerts.setRateAlert(free.workspace, free.savedId, "weekly")).toMatchObject({ ok: true });
-    expect(await alerts.setRateAlert(free.workspace, free.savedId, "smart")).toMatchObject({ ok: false, error: expect.stringContaining("Smart updates are on Plus ($2.99 a month) and above") });
-    expect(await alerts.setRateAlert(free.workspace, free.savedId, "daily")).toMatchObject({ ok: false, error: expect.stringContaining("Daily updates are on Pro") });
+    expect(await alerts.setRateAlert(free.workspace, free.savedId, "smart")).toMatchObject({ ok: false, error: expect.stringContaining("Smart updates are on Personal ($2.99 a month) and above") });
+    expect(await alerts.setRateAlert(free.workspace, free.savedId, "daily")).toMatchObject({ ok: false, error: expect.stringContaining("Daily updates are on Personal") });
 
-    const plus = await savedPair();
-    await withPlan(plus.workspace.organizationId, "plus");
-    expect(await alerts.setRateAlert(plus.workspace, plus.savedId, "smart")).toMatchObject({ ok: true, alert: { frequency: "smart" } });
-    expect(await alerts.setRateAlert(plus.workspace, plus.savedId, "daily")).toMatchObject({ ok: false });
-
-    const pro = await savedPair();
-    await withPlan(pro.workspace.organizationId, "pro");
-    expect(await alerts.setRateAlert(pro.workspace, pro.savedId, "daily")).toMatchObject({ ok: true, alert: { frequency: "daily" } });
+    const personal = await savedPair();
+    await withPlan(personal.workspace.organizationId, "plus");
+    expect(await alerts.setRateAlert(personal.workspace, personal.savedId, "smart")).toMatchObject({ ok: true, alert: { frequency: "smart" } });
+    expect(await alerts.setRateAlert(personal.workspace, personal.savedId, "daily")).toMatchObject({ ok: true, alert: { frequency: "daily" } });
   });
 
   it("refuses an unknown choice and an unsaved pair, and refuses a rate target with no complete price", async () => {
@@ -232,10 +228,10 @@ describe("plan limits", () => {
     expect(await alerts.setRateAlert(workspace, savedId, "weekly")).toMatchObject({ ok: true });
     expect(await alerts.setRateAlert(workspace, savedId, "weekly")).toMatchObject({ ok: true });
     const other = await secondPair(workspace.organizationId, workspace.userId, "EUR");
-    expect(await alerts.setRateAlert(workspace, other, "weekly")).toMatchObject({ ok: false, limit: true, error: expect.stringContaining("upgrade to Plus ($2.99 a month) for 10") });
+    expect(await alerts.setRateAlert(workspace, other, "weekly")).toMatchObject({ ok: false, limit: true, error: expect.stringContaining("upgrade to Personal ($2.99 a month) for 25") });
   });
 
-  it("gives Plus ten, and keeps only the oldest running after a downgrade", async () => {
+  it("gives Personal more, and keeps only the oldest running after a downgrade", async () => {
     const { workspace, savedId } = await savedPair();
     await withPlan(workspace.organizationId, "plus");
     state.rows = [row("infinity", 93_000)];

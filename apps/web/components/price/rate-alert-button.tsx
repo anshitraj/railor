@@ -28,7 +28,7 @@ function Switch({ checked, onChange, label, disabled, locked }: { checked: boole
 
 /**
  * Email me updates for this pair, in a glass dialog: where the email goes, then
- * three switches: Daily updates (Pro feature, disabled on non-Pro plans), Weekly
+ * three switches: Daily updates (paid plans only, disabled on Free), Weekly
  * updates (available to everyone), and Threshold updates (emails once when the
  * best price reaches a rate you choose, also on Telegram or WhatsApp). A pair
  * that isn't saved yet is saved first (ensurePair).
@@ -39,7 +39,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
   onChange: (pairId: string, alert: RateAlertSummary | undefined) => void;
   compact?: boolean;
   disabled?: boolean;
-  /** The workspace's plan, used to gate Pro-only daily updates (also enforced server-side). */
+  /** The workspace's plan, used to gate daily updates (also enforced server-side). */
   plan?: Plan;
   /** The signed-in account's address, shown as where the emails go. */
   email?: string | null;
@@ -166,7 +166,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
                         <strong>Daily updates</strong>
                         <span className={styles.proBadge}>
                           {!hasDaily ? <Lock size={10} aria-hidden /> : null}
-                          Pro
+                          {PLAN_PRICES.plus.name}
                         </span>
                       </span>
                       <small>Get daily notifications about the {pairText} exchange rate</small>
@@ -174,12 +174,12 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
                         <small className={styles.optionHint}>Each daily email uses $0.01 of your Railor credit.</small>
                       ) : (
                         <small className={styles.optionHint}>
-                          Premium feature on {PLAN_PRICES.pro.name} (${PLAN_PRICES.pro.monthlyUsd}/mo) and above.
+                          Premium feature on {PLAN_PRICES.plus.name} (${PLAN_PRICES.plus.monthlyUsd}/mo) and above.
                           <Link href="/app/upgrade" className={styles.upgradeLink} onClick={() => setOpen(false)}>Upgrade</Link>
                         </small>
                       )}
                     </span>
-                    <Switch checked={dailyOn} onChange={toggleDaily} label="Daily updates (Pro)" disabled={pending || !hasDaily} locked={!hasDaily} />
+                    <Switch checked={dailyOn} onChange={toggleDaily} label={`Daily updates (${PLAN_PRICES.plus.name})`} disabled={pending || !hasDaily} locked={!hasDaily} />
                   </div>
 
                   <div className={styles.option}>

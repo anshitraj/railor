@@ -10,15 +10,14 @@ const after = (days: number, extraMs = 0) => new Date(T0.getTime() + days * DAY 
 const state = (amount = 93_000) => ({ lastDigestAt: T0, lastDigestAmount: amount });
 
 describe("who can choose which update", () => {
-  it("gives everyone weekly, Plus smart too, and Pro all three", () => {
+  it("gives everyone weekly, and every paid plan all three", () => {
     expect(allowedFrequencies("free")).toEqual(["weekly"]);
-    expect(allowedFrequencies("plus")).toEqual(["weekly", "smart"]);
-    for (const plan of ["pro", "business", "founding"] as Plan[]) expect(allowedFrequencies(plan)).toEqual(["daily", "weekly", "smart"]);
-    expect(FREQUENCY_PLAN).toEqual({ weekly: null, smart: "plus", daily: "pro" });
+    for (const plan of ["plus", "pro", "business", "founding"] as Plan[]) expect(allowedFrequencies(plan)).toEqual(["daily", "weekly", "smart"]);
+    expect(FREQUENCY_PLAN).toEqual({ weekly: null, smart: "plus", daily: "plus" });
     expect(ALERT_FREQUENCIES).toEqual(["daily", "weekly", "smart"]);
   });
 
-  it("sends rate targets to Telegram and WhatsApp from Plus up", () => {
+  it("sends rate targets to Telegram and WhatsApp from Personal up", () => {
     expect((["free", "plus", "pro", "business", "founding"] as Plan[]).filter((plan) => PLAN_LIMITS[plan].messageAlerts)).toEqual(["plus", "pro", "business", "founding"]);
   });
 });
@@ -87,8 +86,8 @@ describe("the update email", () => {
   });
 
   it("names the plan and what unlocks more, without promising anything unbuilt", () => {
-    expect(planLine("free", "weekly").text).toContain("Plus adds smart updates and Pro adds daily ones");
-    expect(planLine("plus", "smart").text).toContain("Pro adds daily updates");
+    expect(planLine("free", "weekly").text).toContain("Personal adds smart and daily updates");
+    expect(planLine("plus", "smart").text).not.toContain("adds");
     expect(planLine("pro", "daily").text).not.toContain("coming soon");
     expect(planLine(null, "weekly").text).toContain("Create a free account");
   });

@@ -4,6 +4,7 @@ import { getDb, messageChannels, users } from "@railor/database";
 import { channelConfigured, sendTelegram, sendWhatsAppAlert, type Channel } from "./messaging";
 import { goHref } from "./provider-go";
 import { formatMoney } from "./rate-alert-rules";
+import { chargeWalletUsage, walletCovers } from "./wallet";
 
 export async function connectedChannels(userId: string): Promise<Array<{ channel: Channel; address: string }>> {
   const db = await getDb();
@@ -52,9 +53,20 @@ export interface TargetReached {
 
 const rateText = (rate: number) => rate.toLocaleString("en-US", { maximumFractionDigits: rate >= 10 ? 2 : 4 });
 
-/** Tells every chat this person connected that their rate arrived. */
-export async function sendTargetReached(userId: string, alert: TargetReached): Promise<{ sent: number; failed: number }> {
-  const result = { sent: 0, failed: 0 };
+/** Pays for the chat messages that cost money. WhatsApp does; Telegram is free. */
+export interface WhatsAppBilling {
+  organizationId: string;
+  /** Names this one alert, so it can never be charged twice. */
+  key: string;
+}
+
+/**
+ * Tells every chat this person connected that their rate arrived. A WhatsApp
+ * message is sent only when the wallet covers it, and charged only once Meta
+ * has accepted it.
+ */
+export async function sendTargetReached(userId: string, alert: TargetReached, billing: WhatsAppBilling): Promise<{ sent: number; failed: number; unpaid: number }> {
+  const result = { sent: 0, failed: 0, unpaid: 0 };
   const pair = `${alert.from} to ${alert.to}`;
   const rate = rateText(alert.rate);
   const receives = formatMoney(alert.receives, alert.to);
@@ -62,6 +74,10 @@ export async function sendTargetReached(userId: string, alert: TargetReached): P
   const path = goHref(alert.providerSlug, { from: alert.from, to: alert.to, amount: alert.amount });
   for (const { channel, address } of await connectedChannels(userId)) {
     if (!channelConfigured(channel)) continue;
+    if (channel === "whatsapp" && !(await walletCovers(billing.organizationId, "whatsapp_alert"))) {
+      result.unpaid += 1;
+      continue;
+    }
     const delivery = channel === "telegram"
       ? await sendTelegram(address, `Your rate arrived: ${pair} is now ${rate}.\n${alert.providerName} delivers ${receives} for ${sending}.\n\nSend /stop to switch these off.`, [
           ...(path ? [{ label: `Send with ${alert.providerName}`, url: `${alert.origin}${path}` }] : []),
@@ -69,8 +85,10 @@ export async function sendTargetReached(userId: string, alert: TargetReached): P
         ])
       // The order matches the {{1}}…{{6}} of the approved template.
       : await sendWhatsAppAlert(address, [pair, rate, alert.providerName, receives, sending, alert.compareUrl]);
-    if (delivery === "sent") result.sent += 1;
-    else result.failed += 1;
+    if (delivery === "sent") {
+      result.sent += 1;
+      if (channel === "whatsapp") await chargeWalletUsage(billing.organizationId, "whatsapp_alert", { idempotencyKey: billing.key, userId });
+    } else result.failed += 1;
     if (delivery === "gone") await forgetAddress(channel, address);
   }
   return result;

@@ -112,7 +112,7 @@ describe("metered usage hook", () => {
   it("charges nothing while an action has no price", async () => {
     const { org, user } = await workspace("Unmetered");
     await wallet.ensureWallet(org, user);
-    expect(wallet.WALLET_USAGE_PRICE_CENTS).toEqual({ price_check: null, agent_message: null, payroll_sheet: null, daily_update: 1 });
+    expect(wallet.WALLET_USAGE_PRICE_CENTS).toEqual({ price_check: null, agent_message: null, payroll_sheet: null, daily_update: 1, whatsapp_alert: 1 });
     expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "r1" })).toEqual({ charged: false, reason: "not_metered" });
     expect((await wallet.ensureWallet(org, user)).balanceCents).toBe(100);
   });

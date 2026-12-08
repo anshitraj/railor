@@ -72,7 +72,7 @@ class _Resources:
         destination_country: str | None = None,
         preset: str | None = None,
     ) -> Any:
-        """POST /v1/quote — live quotes from every connected provider, ranked. Needs the Pro plan."""
+        """POST /v1/quote — live quotes from every connected provider, ranked. Needs a paid plan."""
         return self._transport.post(
             "/v1/quote",
             body=drop_none(

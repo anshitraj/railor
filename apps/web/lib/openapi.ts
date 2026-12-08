@@ -334,7 +334,7 @@ export function openApiDocument() {
         patch: {
           tags: ["Monitoring"],
           operationId: "updateWatchlist",
-          summary: "Change a monitor (send at least one field; email alerts need the Plus plan or above)",
+          summary: "Change a monitor (send at least one field; email alerts need the Personal plan or above)",
           requestBody: jsonBody(
             object({ label: str(undefined, { minLength: 1, maxLength: 160 }), kinds: list(choice(ChangeKind.options)), channel_email: { type: "boolean" }, digest: choice(["instant", "daily", "weekly"]) }),
           ),

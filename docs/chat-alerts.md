@@ -1,8 +1,12 @@
 # Rate-target alerts on Telegram and WhatsApp
 
-A Plus (or higher) workspace can have its rate target sent to Telegram or
+A Personal (or higher) workspace can have its rate target sent to Telegram or
 WhatsApp as well as email. Each app appears on the site only once its keys are
 set, so you can switch on Telegram first and WhatsApp later.
+
+Telegram is free. Each WhatsApp alert costs $0.01 from the workspace wallet
+(`whatsapp_alert` in `apps/web/lib/wallet.ts`). It is sent only when the wallet
+covers it, and charged only once Meta accepts the message.
 
 Alerts are checked by the daily `rate-alerts` job (02:30 UTC, 08:00 in India).
 

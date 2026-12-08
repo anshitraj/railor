@@ -179,7 +179,7 @@ export class Railor {
     return this.request("POST", "/v1/search", { body: toWire(params) });
   }
 
-  /** POST /v1/quote — live quotes from every connected provider, ranked. Needs the Pro plan. */
+  /** POST /v1/quote — live quotes from every connected provider, ranked. Needs a paid plan. */
   quote(params: QuoteParams) {
     return this.request("POST", "/v1/quote", { body: toWire(params) });
   }

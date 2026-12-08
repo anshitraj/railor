@@ -2,16 +2,21 @@
 .free { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--color-orange) 30%, var(--color-line)); border-radius: 14px; background: var(--color-lavender); color: var(--color-ink); font-size: 14px; line-height: 1.5; }
 .free svg { flex: none; margin-top: 3px; color: var(--color-orange-deep); }
 
-/* At most three across, so the six cards fill two even rows. */
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(220px, 30%), 1fr)); gap: 12px; }
+.group { display: grid; gap: 10px; }
+.groupTitle { color: var(--color-ink); font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.grid[data-single] { grid-template-columns: 1fr; }
 .card { display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--color-line); border-radius: 18px; background: var(--color-surface); }
-.card[data-popular] { border-color: var(--color-ink); box-shadow: 0 14px 32px -24px rgb(21 19 16 / .55); }
+.card[data-highlight] { border-color: var(--color-ink); box-shadow: 0 14px 32px -24px rgb(21 19 16 / .55); }
 .card[data-current] { border-color: color-mix(in srgb, var(--color-orange) 55%, var(--color-line)); }
 .nameRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.nameRow h2 { color: var(--color-ink); font-size: 16px; font-weight: 700; }
+.nameRow h3 { color: var(--color-ink); font-size: 16px; font-weight: 700; }
 .badges { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .badge { padding: 2px 8px; border-radius: 999px; background: var(--color-canvas); color: var(--color-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
-.badge[data-tone="accent"] { background: var(--color-ink); color: var(--color-surface); }
+.was { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.was s { color: var(--color-muted); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.off { padding: 2px 8px; border-radius: 999px; background: var(--color-ink); color: var(--color-surface); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.was + .price { margin-top: 2px; }
 .price { margin-top: 10px; color: var(--color-ink); font: 700 30px/1.1 var(--font-display, inherit); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .price small { margin-left: 4px; color: var(--color-muted); font-family: inherit; font-size: 13px; font-weight: 500; letter-spacing: 0; }
 .who { margin-top: 6px; color: var(--color-muted); font-size: 13px; line-height: 1.45; }
@@ -21,9 +26,9 @@
 .action { display: grid; }
 .action :is(a, button) { display: inline-flex; min-height: 42px; width: 100%; align-items: center; justify-content: center; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: 14px; font-weight: 650; text-decoration: none; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
 .action :is(a, button):hover { border-color: var(--color-ink); }
-.card[data-popular] .action :is(a, button) { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-surface); }
+.card[data-highlight] .action :is(a, button) { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-surface); }
 .action button:disabled,
-.card[data-popular] .action button:disabled {
+.card[data-highlight] .action button:disabled {
   border: 1px dashed var(--color-line-strong);
   background: var(--color-canvas);
   color: var(--color-muted);
@@ -41,6 +46,13 @@
 .soon { padding: 2px 8px; border-radius: 999px; background: var(--color-lavender); color: var(--color-orange-deep); font-size: 11px; font-weight: 700; }
 .fine { color: var(--color-muted); font-size: 12.5px; line-height: 1.5; }
 .fine a { color: inherit; text-decoration: underline; }
+
+/* A card alone on its row reads side by side: price on the left, what's included on the right. */
+@media (min-width: 720px) {
+  .grid[data-single] .card { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 24px; }
+  .grid[data-single] .features { grid-column: 2; grid-row: 1 / span 2; }
+  .grid[data-single] .action { grid-column: 1; grid-row: 2; align-self: end; }
+}
 
 @media (max-width: 600px) {
   .grid { grid-template-columns: 1fr; }

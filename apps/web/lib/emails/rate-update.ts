@@ -67,7 +67,7 @@ function offerCard(offer: OfferLine, index: number, toCurrency: string): string 
 /** The plan line under the button: what the plan sends and what unlocks more. */
 export function planLine(plan: Plan | null, frequency: AlertFrequency): { text: string; html: string } {
   const base = FREQUENCY_NOTE[frequency];
-  const upgrade = plan === null ? " Create a free account to choose daily or smart updates on a paid plan." : plan === "free" ? " Plus adds smart updates and Pro adds daily ones." : plan === "plus" ? " Pro adds daily updates." : "";
+  const upgrade = plan === null ? " Create a free account to choose daily or smart updates on a paid plan." : plan === "free" ? " Personal adds smart and daily updates." : "";
   const text = `${FREQUENCY_LABEL[frequency]} update. ${base}${upgrade}`;
   return { text, html: `<strong style="color:${INK};">${escapeHtml(FREQUENCY_LABEL[frequency])} update</strong> · ${escapeHtml(`${base}${upgrade}`)}` };
 }

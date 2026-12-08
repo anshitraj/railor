@@ -37,6 +37,12 @@ export async function ensureWallet(organizationId: string, userId: string): Prom
   return walletTotals(db, organizationId);
 }
 
+/** Whether the wallet can pay for one use of a priced action, checked before doing work that is only charged once it succeeds. */
+export async function walletCovers(organizationId: string, action: WalletMeteredAction): Promise<boolean> {
+  const price = WALLET_USAGE_PRICE_CENTS[action];
+  return price === null || (await walletTotals(await getDb(), organizationId)).balanceCents >= price;
+}
+
 /** The sidebar pill must never take the whole workspace down with it. */
 export async function shellWalletBalance(organizationId: string, userId: string): Promise<number | null> {
   try {
@@ -124,7 +130,7 @@ export async function addTestTopUp(organizationId: string, userId: string, amoun
 /* -------------------------------------------------------------------------- */
 
 /** Actions that could draw on credit. Nothing is metered until it has a price. API comparisons are billed in lib/entitlements. */
-export type WalletMeteredAction = "price_check" | "agent_message" | "payroll_sheet" | "daily_update";
+export type WalletMeteredAction = "price_check" | "agent_message" | "payroll_sheet" | "daily_update" | "whatsapp_alert";
 
 /**
  * Price per unit in cents. `null` means "not metered": the action stays free
@@ -137,6 +143,8 @@ export const WALLET_USAGE_PRICE_CENTS: Record<WalletMeteredAction, number | null
   payroll_sheet: null,
   /** One daily price-update email: $0.01 from the wallet. */
   daily_update: 1,
+  /** One rate alert sent on WhatsApp: $0.01 from the wallet. */
+  whatsapp_alert: 1,
 };
 
 const USAGE_LABEL: Record<WalletMeteredAction, string> = {
@@ -144,6 +152,7 @@ const USAGE_LABEL: Record<WalletMeteredAction, string> = {
   agent_message: "Agent message",
   payroll_sheet: "Payroll sheet",
   daily_update: "Daily price update",
+  whatsapp_alert: "WhatsApp alert",
 };
 
 export type WalletCharge =
@@ -154,7 +163,7 @@ export type WalletCharge =
 /**
  * The one place a metered feature calls to pay for billable work.
  * `idempotencyKey` must identify the unit of work (a request id), so a retry
- * is charged once. Of these, only daily price updates are priced ($0.01 each).
+ * is charged once. Of these, daily price updates and WhatsApp alerts are priced.
  */
 export async function chargeWalletUsage(
   organizationId: string,

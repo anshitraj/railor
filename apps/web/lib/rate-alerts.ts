@@ -198,7 +198,7 @@ export async function unsubscribeRateAlert(token: string): Promise<{ label: stri
   return { label: saved?.input ?? "this pair" };
 }
 
-export interface RateAlertRun { alerts: number; checks: number; /** Updates emailed: scheduled ones and smart ones that saw a move. */ updates: number; failedChecks: number; failedEmails: number; skipped: number; overLimit: number; /** Daily updates held back because the wallet could not cover $0.01. */ unpaid: number; /** Rate targets also sent to Telegram or WhatsApp. */ messages: number; failedMessages: number }
+export interface RateAlertRun { alerts: number; checks: number; /** Updates emailed: scheduled ones and smart ones that saw a move. */ updates: number; failedChecks: number; failedEmails: number; skipped: number; overLimit: number; /** Daily updates and WhatsApp alerts held back because the wallet could not cover $0.01. */ unpaid: number; /** Rate targets also sent to Telegram or WhatsApp. */ messages: number; failedMessages: number }
 
 /**
  * Re-check the least recently checked alerts, one price check per distinct
@@ -282,9 +282,10 @@ export async function checkRateAlerts(options: { limit?: number; budgetMs?: numb
             from: input.sourceCurrency, to: input.destinationCurrency, amount: input.amount, rate: best.amount / input.amount,
             providerSlug: best.providerSlug, providerName: best.providerName, receives: best.amount, origin,
             compareUrl: `${origin}${savedTransferHref(pair)}`,
-          }).catch(() => ({ sent: 0, failed: 1 }));
+          }, { organizationId: alert.organizationId, key: `${alert.id}:${now.toISOString()}` }).catch(() => ({ sent: 0, failed: 1, unpaid: 0 }));
           run.messages += chats.sent;
           run.failedMessages += chats.failed;
+          run.unpaid += chats.unpaid;
           if (chats.sent) told = true;
         }
         // Told nowhere: stay armed, so the next run tries again.

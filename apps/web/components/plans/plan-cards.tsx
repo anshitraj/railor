@@ -1,84 +1,121 @@
 import Link from "next/link";
-import { Check, Gauge, Sparkles } from "lucide-react";
-import { CHANNELS, CHANNEL_NAME, channelConfigured } from "../../lib/messaging";
+import { Check, Sparkles, Wallet } from "lucide-react";
+import { channelConfigured } from "../../lib/messaging";
 import { availableMethods } from "../../lib/billing/config";
-import { COMPARISON_PRICE_USD, FREE_LOOKUPS_PER_DAY, FREE_PROVIDER_CHECKS_PER_DAY, PLAN_LIMITS, PLAN_PRICES, type PaidPlan, type Plan } from "../../lib/plans";
+import { WALLET_USAGE_PRICE_CENTS } from "../../lib/wallet";
+import { COMPARISON_LIST_PRICE_USD, COMPARISON_PRICE_USD, FREE_LOOKUPS_PER_DAY, FREE_PROVIDER_CHECKS_PER_DAY, PLAN_LIMITS, PLAN_PRICES, percentOff, type PaidPlan, type Plan } from "../../lib/plans";
 import styles from "./plan-cards.module.css";
 
 const n = (value: number) => value.toLocaleString("en-US");
+const walletPrice = (action: "whatsapp_alert" | "daily_update") => `$${((WALLET_USAGE_PRICE_CENTS[action] ?? 0) / 100).toFixed(2)}`;
 
-type Tier = { id: Plan | "enterprise"; name: string; price: string; per?: string; who: string; features: string[]; popular?: boolean };
+export type TierId = Plan | "enterprise" | "developer";
+type Tier = { id: TierId; name: string; price: string; listPrice?: string; off?: number; per?: string; who: string; features: string[]; highlight?: boolean };
+type Group = { id: string; title: string; tiers: Tier[] };
 
-function tiers(): Tier[] {
-  const plan = (id: PaidPlan) => ({ id, name: PLAN_PRICES[id].name, price: `$${PLAN_PRICES[id].monthlyUsd}`, per: "/ month" });
-  const { free, plus, pro, business, scale } = PLAN_LIMITS;
-  // Listed only once the chat app can really be sent to.
-  const chats = CHANNELS.filter(channelConfigured).map((channel) => CHANNEL_NAME[channel]).join(" and ");
+function groups(): Group[] {
+  const paid = (id: PaidPlan) => {
+    const { name, monthlyUsd, listUsd } = PLAN_PRICES[id];
+    return { id, name, price: `$${monthlyUsd}`, per: "/ month", ...(listUsd ? { listPrice: `$${listUsd}`, off: percentOff(listUsd, monthlyUsd) } : {}) };
+  };
+  const { free, plus, business } = PLAN_LIMITS;
+  // A chat app is promised only once it can really be sent to.
+  const telegram = channelConfigured("telegram");
+  const whatsapp = `WhatsApp rate alerts, ${walletPrice("whatsapp_alert")} each from your wallet${channelConfigured("whatsapp") ? "" : " (coming soon)"}`;
   return [
-    { id: "free", name: "Free", price: "$0", who: "Check any price, any time.", features: [
-      "Unlimited price checks", `${n(free.savedPairs)} saved transfers`, `${free.rateAlerts} rate alert: a weekly update by email`, `${free.savedCorridors} saved routes · ${free.monitors} monitor`, `${n(free.apiRequests)} API requests a month`,
+    { id: "personal", title: "Personal", tiers: [
+      { id: "free", name: "Free", price: "$0", who: "Check any price, any time.", features: [
+        "Unlimited price checks", `${n(free.savedPairs)} saved transfers`, `${free.rateAlerts} rate alert: a weekly update by email`, `${free.savedCorridors} saved routes · ${free.monitors} monitor`, `${n(free.apiRequests)} API requests a month`,
+      ] },
+      { ...paid("plus"), highlight: true, who: "Every personal benefit in one plan.", features: [
+        `${plus.rateAlerts} rate alerts: daily, weekly or smart`,
+        ...(telegram ? ["Telegram rate alerts, free"] : []),
+        whatsapp,
+        `${n(plus.savedPairs)} saved transfers · ${plus.savedCorridors} routes · ${plus.monitors} monitors`,
+        "Comparison exports",
+        "Your own provider accounts for exact quotes",
+        `${n(plus.apiRequests)} API requests a month`,
+      ] },
     ] },
-    { ...plan("plus"), who: "For people who send money often.", features: [
-      "Everything in Free", `${plus.rateAlerts} rate alerts: weekly or smart updates by email`, ...(chats ? [`Rate-target alerts on ${chats}`] : []), `${n(plus.savedPairs)} saved transfers`, `Email when a watched route changes (${plus.monitors} monitors)`, `${n(plus.apiRequests)} API requests a month`,
+    { id: "business", title: "Business", tiers: [
+      { ...paid("business"), highlight: true, who: "For finance teams and products built on Railor.", features: [
+        "Everything in Personal",
+        `${business.rateAlerts} rate alerts`,
+        `${n(business.savedPairs)} saved transfers · ${business.savedCorridors} routes · ${business.monitors} monitors`,
+        "Your team shares saved transfers and routes",
+        "Payment audit, payroll pricing and rules (verified companies)",
+        `${n(business.apiRequests)} API and MCP requests a month`,
+      ] },
+      { id: "enterprise", name: "Enterprise", price: "Contact us", who: "For platforms, banks and high volume.", features: [
+        "Volume beyond Business", "Pricing data feeds and exports", "Uptime commitment and invoicing", "A named contact",
+      ] },
     ] },
-    { ...plan("pro"), popular: true, who: "For freelancers and small teams paid from abroad.", features: [
-      "Everything in Plus", `${pro.rateAlerts} rate alerts: daily, weekly or smart updates by email`, `${n(pro.savedPairs)} saved transfers · ${pro.savedCorridors} routes · ${pro.monitors} monitors`, "Connect your own provider accounts for your exact quotes", `${n(pro.apiRequests)} API and MCP requests a month`,
-    ] },
-    { ...plan("business"), who: "For finance teams and products built on Railor.", features: [
-      "Everything in Pro", `${business.rateAlerts} rate alerts by email`, `${n(business.savedPairs)} saved transfers · ${business.savedCorridors} routes · ${business.monitors} monitors`, `${n(business.apiRequests)} API and MCP requests a month`, "Your team shares saved transfers and routes",
-    ] },
-    { ...plan("scale"), who: "For products that call Railor all day.", features: [
-      "Everything in Business", `${n(scale.apiRequests)} API and MCP requests a month`, `${scale.rateAlerts} rate alerts by email`, `${n(scale.savedPairs)} saved transfers · ${scale.savedCorridors} routes · ${scale.monitors} monitors`,
-    ] },
-    { id: "enterprise", name: "Enterprise", price: "Custom", who: "For platforms, banks and high volume.", features: [
-      "Volume beyond Scale", "Pricing data feeds and exports", "Uptime commitment and invoicing", "A named contact",
+    { id: "developers", title: "Developers", tiers: [
+      { id: "developer", name: "Pay per use", price: `$${COMPARISON_PRICE_USD}`, listPrice: `$${COMPARISON_LIST_PRICE_USD}`, off: percentOff(COMPARISON_LIST_PRICE_USD, COMPARISON_PRICE_USD), per: "/ comparison", who: "No subscription. One comparison of every provider is one call.", features: [
+        `First ${n(free.apiRequests)} comparisons every month free`,
+        `One provider’s price free, ${FREE_PROVIDER_CHECKS_PER_DAY} a day`,
+        `Provider lookups free, ${n(FREE_LOOKUPS_PER_DAY)} a day`,
+        "No price found, no charge",
+        "REST API and MCP",
+      ] },
     ] },
   ];
 }
 
 /**
- * The plans, side by side. Checking a price is free on every plan, so the free
- * tier leads with that; paid plans add what you keep and what Railor watches.
- * `action` renders each card's button (checkout in the app, sign-up in public).
+ * The plans, grouped by who they are for. Checking a price is free for
+ * everyone, so the free tier leads with that; paid plans add what you keep and
+ * what Railor watches. `action` renders each card's button (checkout in the
+ * app, sign-up in public).
  */
 export function PlanCards({ current, action, forSale = [] }: {
   current?: Plan;
-  action: (tier: Plan | "enterprise") => React.ReactNode;
+  action: (tier: TierId) => React.ReactNode;
   /** Paid plans that can be bought right now; the others are marked coming soon. */
   forSale?: PaidPlan[];
 }) {
+  const topUp = availableMethods("top_up");
   return (
     <div className={styles.wrap}>
-      <p className={styles.free}><Sparkles size={15} aria-hidden />Checking what arrives is free on every plan, signed in or not. Plans add alerts, saved transfers, monitoring and API volume.</p>
-      <ul className={styles.grid}>
-        {tiers().map((tier) => {
-          const active = current === tier.id || (current === "founding" && tier.id === "business");
-          return (
-            <li key={tier.id} className={styles.card} data-popular={tier.popular || undefined} data-current={active || undefined}>
-              <header>
-                <div className={styles.nameRow}>
-                  <h2>{tier.name}</h2>
-                  <div className={styles.badges}>
-                    {active ? <span className={styles.badge}>Your plan</span> : tier.popular ? <span className={styles.badge} data-tone="accent">Most popular</span> : null}
-                    {tier.id !== "free" && !active && !forSale.includes(tier.id as PaidPlan) ? <span className={styles.soon}>Coming soon</span> : null}
-                  </div>
-                </div>
-                <p className={styles.price}>{tier.price}{tier.per ? <small>{tier.per}</small> : null}</p>
-                <p className={styles.who}>{tier.who}</p>
-              </header>
-              <ul className={styles.features}>
-                {tier.features.map((feature) => <li key={feature}><Check size={14} aria-hidden />{feature}</li>)}
-              </ul>
-              <div className={styles.action}>{active ? <span className={styles.currentNote}>You’re on this plan</span> : action(tier.id)}</div>
-            </li>
-          );
-        })}
-      </ul>
+      <p className={styles.free}><Sparkles size={15} aria-hidden />Checking what arrives is free for everyone, signed in or not. Plans add alerts, saved transfers, monitoring and API volume.</p>
+      {groups().map((group) => (
+        <section key={group.id} className={styles.group} aria-labelledby={`plans-${group.id}`}>
+          <h2 id={`plans-${group.id}`} className={styles.groupTitle}>{group.title}</h2>
+          <ul className={styles.grid} data-single={group.tiers.length === 1 || undefined}>
+            {group.tiers.map((tier) => {
+              const active = current === tier.id || (current === "founding" && tier.id === "business");
+              const soon = !active && (tier.id === "plus" || tier.id === "business") && !forSale.includes(tier.id);
+              return (
+                <li key={tier.id} className={styles.card} data-highlight={tier.highlight || undefined} data-current={active || undefined}>
+                  <header>
+                    <div className={styles.nameRow}>
+                      <h3>{tier.name}</h3>
+                      <div className={styles.badges}>
+                        {active ? <span className={styles.badge}>Your plan</span> : null}
+                        {soon ? <span className={styles.soon}>Coming soon</span> : null}
+                      </div>
+                    </div>
+                    {tier.listPrice ? (
+                      <p className={styles.was}><s><span className="sr-only">Regular price </span>{tier.listPrice}</s><span className={styles.off}>{tier.off}% off · launch price</span></p>
+                    ) : null}
+                    <p className={styles.price}>{tier.price}{tier.per ? <small>{tier.per}</small> : null}</p>
+                    <p className={styles.who}>{tier.who}</p>
+                  </header>
+                  <ul className={styles.features}>
+                    {tier.features.map((feature) => <li key={feature}><Check size={14} aria-hidden />{feature}</li>)}
+                  </ul>
+                  <div className={styles.action}>{active ? <span className={styles.currentNote}>You’re on this plan</span> : action(tier.id)}</div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
       <section className={styles.usage} aria-labelledby="usage-title">
-        <Gauge size={18} aria-hidden />
+        <Wallet size={18} aria-hidden />
         <div>
-          <h2 id="usage-title">Pay per use: ${COMPARISON_PRICE_USD} a comparison {availableMethods("top_up").card || availableMethods("top_up").usdc ? null : <span className={styles.soon}>Adding money: coming soon</span>}</h2>
-          <p>One comparison of every provider is one request. After your plan’s requests, it comes from your wallet, signup credit included. No price, no charge. Free too: one provider’s price ({FREE_PROVIDER_CHECKS_PER_DAY} a day) and provider lookups ({n(FREE_LOOKUPS_PER_DAY)} a day).</p>
+          <h2 id="usage-title">Your wallet pays per use {topUp.card || topUp.usdc ? null : <span className={styles.soon}>Adding money: coming soon</span>}</h2>
+          <p>WhatsApp alert {walletPrice("whatsapp_alert")} · daily update email {walletPrice("daily_update")} · API comparison ${COMPARISON_PRICE_USD} after your plan’s requests. Top up when you need more.</p>
         </div>
       </section>
       <p className={styles.fine}>Prices in US dollars, before any local tax. Railor gives research and comparisons; your money always stays with the provider you choose. <Link href="/legal/terms">Terms</Link></p>

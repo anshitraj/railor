@@ -145,12 +145,7 @@ export function SavedRoutesWorkspace({
     });
   };
 
-  const cadenceSummary =
-    plan === "free"
-      ? "Weekly & target-rate triggers"
-      : plan === "plus"
-        ? "Weekly, smart & target-rate"
-        : "Daily, weekly, smart & target-rate";
+  const cadenceSummary = plan === "free" ? "Weekly & target-rate triggers" : "Daily, weekly, smart & target-rate";
 
   return (
     <div className={styles.workspace}>

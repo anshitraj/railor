@@ -45,6 +45,7 @@ export function AlertChannels({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className={styles.row}>
+      {state.channels.some((item) => item.channel === "whatsapp") ? <p className={styles.cost}>Each WhatsApp alert uses $0.01 of your Railor credit.</p> : null}
       {state.channels.map((item) =>
         item.connected ? (
           <span key={item.channel} className={styles.on}>

@@ -98,7 +98,7 @@ class Railor {
             'preference': preference
           }));
 
-  /// POST /v1/quote: live quotes from every connected provider, ranked. Needs the Pro plan.
+  /// POST /v1/quote: live quotes from every connected provider, ranked. Needs a paid plan.
   Future<Json> quote({
     required String sourceAsset,
     required String destinationCurrency,

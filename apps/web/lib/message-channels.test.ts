@@ -6,7 +6,7 @@ import path from "node:path";
 import { createHmac, randomUUID } from "node:crypto";
 import type { PriceRow } from "@railor/core";
 
-const state = vi.hoisted(() => ({ db: null as any, rows: [] as PriceRow[], mail: [] as any[], calls: [] as Array<{ url: string; body: any }>, telegramError: null as null | { error_code: number; description: string } }));
+const state = vi.hoisted(() => ({ db: null as any, rows: [] as PriceRow[], mail: [] as any[], calls: [] as Array<{ url: string; body: any }>, telegramError: null as null | { error_code: number; description: string }, whatsappDown: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("@railor/database", async (original) => ({ ...await original<typeof import("@railor/database")>(), getDb: async () => state.db, ensureMigrated: async () => undefined }));
 vi.mock("./pricing", () => ({
@@ -27,6 +27,7 @@ process.env.WHATSAPP_VERIFY_TOKEN = "test-verify";
 vi.stubGlobal("fetch", vi.fn(async (url: string, init?: { body?: string }) => {
   state.calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : null });
   if (String(url).includes("api.telegram.org") && state.telegramError) return Response.json({ ok: false, ...state.telegramError }, { status: 403 });
+  if (String(url).includes("graph.facebook.com") && state.whatsappDown) return Response.json({ error: { code: 1 } }, { status: 500 });
   return Response.json({ ok: true, result: {} });
 }));
 
@@ -34,6 +35,7 @@ const database = await import("@railor/database");
 const messaging = await import("./messaging");
 const channels = await import("./message-channels");
 const alerts = await import("./rate-alerts");
+const wallet = await import("./wallet");
 const telegramRoute = await import("../app/api/webhooks/telegram/route");
 const whatsappRoute = await import("../app/api/webhooks/whatsapp/route");
 const client = new PGlite();
@@ -44,7 +46,7 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => { await client.close(); vi.unstubAllGlobals(); });
 beforeEach(async () => {
-  state.rows = []; state.mail = []; state.calls = []; state.telegramError = null;
+  state.rows = []; state.mail = []; state.calls = []; state.telegramError = null; state.whatsappDown = false;
   await state.db.update(database.rateAlerts).set({ active: false });
 });
 
@@ -118,8 +120,12 @@ describe("connecting from the chat", () => {
 });
 
 describe("telling someone their rate arrived", () => {
-  async function targetMet(plan: "free" | "plus") {
+  const whatsappCalls = () => state.calls.filter((call) => call.url.includes("graph.facebook.com"));
+  const charges = async (organizationId: string) => (await wallet.listWalletEntries(organizationId, "all")).filter((entry) => entry.kind === "usage").map((entry) => [entry.label, entry.amountCents]);
+
+  async function targetMet(plan: "free" | "plus", funded = true) {
     const { workspace, savedId } = await person(plan);
+    if (funded) await wallet.ensureWallet(workspace.organizationId, workspace.userId);
     await channels.connectChannel(workspace.userId, "telegram", `t-${workspace.userId}`);
     await channels.connectChannel(workspace.userId, "whatsapp", "919800000002");
     state.rows = [row(93_000)];
@@ -129,8 +135,8 @@ describe("telling someone their rate arrived", () => {
     return workspace;
   }
 
-  it("sends a Plus workspace the email, a Telegram message and the WhatsApp template, once", async () => {
-    await targetMet("plus");
+  it("sends a Personal workspace the email, a Telegram message and the WhatsApp template, once", async () => {
+    const workspace = await targetMet("plus");
     expect(await alerts.checkRateAlerts()).toMatchObject({ updates: 1, messages: 2, failedMessages: 0 });
     const telegram = state.calls.find((call) => call.url.includes("api.telegram.org"))!.body;
     expect(telegram.text).toContain("USD to INR is now 95.2");
@@ -139,6 +145,23 @@ describe("telling someone their rate arrived", () => {
     expect(whatsapp).toMatchObject({ to: "919800000002", type: "template", template: { name: "rate_target_reached", language: { code: "en" } } });
     expect(whatsapp.template.components[0].parameters).toHaveLength(6);
     expect(await alerts.checkRateAlerts()).toMatchObject({ updates: 0, messages: 0 });
+    // Only the WhatsApp message is paid for, and only once.
+    expect(await charges(workspace.organizationId)).toEqual([["WhatsApp alert", -1]]);
+  });
+
+  it("holds WhatsApp back when the wallet is empty, and still sends the email and Telegram", async () => {
+    const workspace = await targetMet("plus", false);
+    expect(await alerts.checkRateAlerts()).toMatchObject({ updates: 1, messages: 1, failedMessages: 0, unpaid: 1 });
+    expect(whatsappCalls()).toHaveLength(0);
+    expect(await charges(workspace.organizationId)).toEqual([]);
+  });
+
+  it("doesn’t charge for a WhatsApp message that didn’t go out", async () => {
+    const workspace = await targetMet("plus");
+    state.whatsappDown = true;
+    expect(await alerts.checkRateAlerts()).toMatchObject({ messages: 1, failedMessages: 1, unpaid: 0 });
+    expect(whatsappCalls()).toHaveLength(1);
+    expect(await charges(workspace.organizationId)).toEqual([]);
   });
 
   it("sends a free workspace the email only", async () => {

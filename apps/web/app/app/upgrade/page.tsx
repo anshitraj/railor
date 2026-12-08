@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CircleCheck, CircleDollarSign, CreditCard } from "lucide-react";
 import { currentBillingSubscription, getDb } from "@railor/database";
@@ -5,6 +6,7 @@ import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { availableMethods } from "../../../lib/billing/config";
 import { billingErrorText } from "../../../lib/billing/errors";
+import { contactEmail } from "../../../lib/security";
 import { PLAN_PRICES, planName, type PaidPlan, PAID_PLANS, PLAN_LIMITS } from "../../../lib/plans";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { PlanCards } from "../../../components/plans/plan-cards";
@@ -85,8 +87,12 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
     <PlanCards current={entitlement.plan} forSale={PAID_PLANS.filter((tier) => { const methods = availableMethods("plan", tier); return methods.card || methods.usdc; })} action={(tier) => {
       if (tier === "free") return <span className="muted">Always free</span>;
       if (tier === "founding") return null;
+      if (tier === "developer") return <Link href="/app/developers">Open Developers</Link>;
+      if (tier === "enterprise") {
+        const email = contactEmail();
+        return email ? <a href={`mailto:${email}?subject=Railor%20Enterprise`}>Contact us</a> : <span className="muted">Sales contact is opening soon.</span>;
+      }
       if (entitlement.plan === "founding") return <span className="muted">Included in your Founding plan</span>;
-      if (tier === "enterprise") return <span className="muted">Sales contact is opening soon.</span>;
       if (!canBuy) return <span className="muted">Ask a workspace owner or admin to upgrade.</span>;
       return payButtons(tier);
     }} />

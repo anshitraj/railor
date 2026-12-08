@@ -156,15 +156,15 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("which ways to pay are on", () => {
   it("offers a method only when its keys and product are set", () => {
-    expect(availableMethods("plan", "pro")).toMatchObject({ card: true, usdc: true, cardTest: true, usdcTest: true });
-    vi.stubEnv("CREEM_PRODUCT_PRO", "");
+    expect(availableMethods("plan", "business")).toMatchObject({ card: true, usdc: true, cardTest: true, usdcTest: true });
+    vi.stubEnv("CREEM_PRODUCT_BUSINESS", "");
     vi.stubEnv("ARCPAY_API_KEY", "");
-    expect(availableMethods("plan", "pro")).toMatchObject({ card: false, usdc: false });
+    expect(availableMethods("plan", "business")).toMatchObject({ card: false, usdc: false });
   });
 
   it("keeps crypto closed until it is switched on, even with ArcPay keys", () => {
     vi.stubEnv("CRYPTO_PAYMENTS", "");
-    expect(availableMethods("plan", "pro")).toMatchObject({ card: true, usdc: false });
+    expect(availableMethods("plan", "business")).toMatchObject({ card: true, usdc: false });
   });
 
   it("never offers test-mode payments on production unless told to", () => {
@@ -241,7 +241,7 @@ describe("a card top-up", () => {
 });
 
 describe("a card plan", () => {
-  async function subscribe(planId: "plus" | "pro") {
+  async function subscribe(planId: "plus" | "business") {
     const { redirect } = await startCheckout(session(), { purpose: "plan", plan: planId, method: "card" });
     const checkout = await checkoutBySession(checkoutIdFrom(redirect));
     const subscriptionId = `sub_${checkout.id.slice(0, 6)}`;
@@ -282,16 +282,23 @@ describe("a card plan", () => {
     expect(await database.currentBillingSubscription(db, orgRow.id)).toMatchObject({ cancelAtPeriodEnd: false });
   });
 
+  it("sells only Personal and Business", async () => {
+    for (const retired of ["pro", "scale"] as const) {
+      await expect(startCheckout(session(), { purpose: "plan", plan: retired, method: "card" })).rejects.toMatchObject({ code: "unknown_plan" });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   it("switching plans changes the one subscription instead of opening a second", async () => {
     const { checkout, subscriptionId } = await subscribe("plus");
     await refreshCheckout(checkout, { force: true });
     calls = [];
-    const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "pro", method: "card" });
+    const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "business", method: "card" });
     expect(redirect).toBe("/app/upgrade?billing=changed");
-    expect(calls.some((call) => call.url.endsWith(`/v1/subscriptions/${subscriptionId}/upgrade`) && call.body?.product_id === "prod_pro")).toBe(true);
+    expect(calls.some((call) => call.url.endsWith(`/v1/subscriptions/${subscriptionId}/upgrade`) && call.body?.product_id === "prod_business")).toBe(true);
     expect(calls.some((call) => call.url.endsWith("/v1/checkouts") && call.method === "POST")).toBe(false);
-    expect((await plan())!.plan).toBe("pro");
-    await expect(startCheckout(session(), { purpose: "plan", plan: "pro", method: "usdc" })).rejects.toMatchObject({ code: "has_subscription" });
+    expect((await plan())!.plan).toBe("business");
+    await expect(startCheckout(session(), { purpose: "plan", plan: "business", method: "usdc" })).rejects.toMatchObject({ code: "has_subscription" });
   });
 });
 
@@ -325,15 +332,15 @@ describe("USDC through ArcPay", () => {
   });
 
   it("a plan paid in USDC runs for one month", async () => {
-    const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "pro", method: "usdc" });
+    const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "business", method: "usdc" });
     const db = await getDb();
     const [checkout] = await db.select().from(billingCheckouts).where(eq(billingCheckouts.id, checkoutIdFrom(redirect)));
-    expect(calls.find((call) => call.url.endsWith("/api/payments/create"))!.body).toMatchObject({ amount: "9.99" });
+    expect(calls.find((call) => call.url.endsWith("/api/payments/create"))!.body).toMatchObject({ amount: "49.00" });
     arcPayments[checkout!.providerSessionId!]!.status = "confirmed";
     const before = Date.now();
     await refreshCheckout(checkout!, { force: true });
     const row = await plan();
-    expect(row!.plan).toBe("pro");
+    expect(row!.plan).toBe("business");
     const days = (row!.validUntil!.getTime() - before) / 86_400_000;
     expect(days).toBeGreaterThan(27);
     expect(days).toBeLessThan(32);
@@ -349,17 +356,17 @@ describe("discount codes at checkout", () => {
 
   it("charges the discounted price in USDC, credits the full plan and counts the redemption", async () => {
     await addCode({ code: `HALF${sessionCount}` });
-    const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "pro", method: "usdc", discountCode: `half${sessionCount}` });
+    const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "business", method: "usdc", discountCode: `half${sessionCount}` });
     const db = await getDb();
     const [checkout] = await db.select().from(billingCheckouts).where(eq(billingCheckouts.id, checkoutIdFrom(redirect)));
-    expect(checkout).toMatchObject({ amountCents: 999, chargeCents: 499 });
-    expect(calls.find((call) => call.url.endsWith("/api/payments/create"))!.body).toMatchObject({ amount: "4.99" });
+    expect(checkout).toMatchObject({ amountCents: 4900, chargeCents: 2450 });
+    expect(calls.find((call) => call.url.endsWith("/api/payments/create"))!.body).toMatchObject({ amount: "24.50" });
     arcPayments[checkout!.providerSessionId!]!.status = "confirmed";
     await refreshCheckout(checkout!, { force: true });
-    expect((await plan())!.plan).toBe("pro");
+    expect((await plan())!.plan).toBe("business");
     const used = await db.select().from(discountRedemptions).where(eq(discountRedemptions.checkoutId, checkout!.id));
     expect(used).toHaveLength(1);
-    expect(used[0]!.discountCents).toBe(500);
+    expect(used[0]!.discountCents).toBe(2450);
   });
 
   it("passes the code to Creem for card checkouts once it exists there, and refuses it before", async () => {
@@ -371,9 +378,9 @@ describe("discount codes at checkout", () => {
   });
 
   it("refuses unknown codes, codes for another purchase, and a USDC charge with nothing left to pay", async () => {
-    await expect(startCheckout(session(), { purpose: "plan", plan: "pro", method: "usdc", discountCode: "NOSUCHCODE" })).rejects.toMatchObject({ code: "discount_invalid" });
+    await expect(startCheckout(session(), { purpose: "plan", plan: "business", method: "usdc", discountCode: "NOSUCHCODE" })).rejects.toMatchObject({ code: "discount_invalid" });
     const topUps = await addCode({ code: `TOPUP${sessionCount}`, appliesTo: "top_up" });
-    await expect(startCheckout(session(), { purpose: "plan", plan: "pro", method: "usdc", discountCode: topUps.code })).rejects.toMatchObject({ code: "discount_not_here" });
+    await expect(startCheckout(session(), { purpose: "plan", plan: "business", method: "usdc", discountCode: topUps.code })).rejects.toMatchObject({ code: "discount_not_here" });
     const free = await addCode({ code: `FREE${sessionCount}`, percentBps: 10_000 });
     await expect(startCheckout(session(), { purpose: "plan", plan: "plus", method: "usdc", discountCode: free.code })).rejects.toMatchObject({ code: "discount_too_large" });
   });
