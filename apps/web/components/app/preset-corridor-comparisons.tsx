@@ -17,7 +17,7 @@ import {
 } from "../../lib/compare-presets";
 import { currencySymbol, formatCurrencyMoney } from "../../lib/format-provider-facts";
 import { approxDelivery, shortApproxDelivery } from "../../lib/price-display";
-import { providerLink, providerSite } from "../../lib/provider-sites";
+import { goHref } from "../../lib/provider-go";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderWordmark } from "./provider-wordmark";
 import styles from "./route-comparison.module.css";
@@ -331,12 +331,7 @@ export function PresetCorridorComparisons({
                               <tr className={styles.factCtaRow}>
                                 <th scope="row" aria-label="Actions" />
                                 {liveTop.map((row) => {
-                                  const link = providerLink(row.providerSlug, {
-                                    from: preset.from,
-                                    to: preset.to,
-                                    amount: preset.amount,
-                                  });
-                                  const href = link?.href ?? row.source.url ?? providerSite(row.providerSlug);
+                                  const href = goHref(row.providerSlug, { from: preset.from, to: preset.to, amount: preset.amount }) ?? row.source.url;
                                   return (
                                     <td key={row.providerSlug}>
                                       {href ? (

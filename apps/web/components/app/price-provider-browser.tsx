@@ -36,6 +36,7 @@ import { approxDelivery, cashNeededInfo, isCashFirstProvider, priceFreshness, pr
 import { FEE_LOW_BPS, FEE_MODERATE_BPS, feeLevel, feeMoney, feePercent, isUnquotedFxSpread } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
+import { goHref } from "../../lib/provider-go";
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "Delivery"] as const;
@@ -534,7 +535,7 @@ function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provid
       {detail?.researchPending ? <p>Official-source research is still running. Check again shortly.</p> : null}
     </div> : null}
     {provider.websiteUrl
-      ? <a className={styles.providerAction} href={provider.websiteUrl} target="_blank" rel="noreferrer noopener">Visit {provider.providerName}<ArrowUpRight size={14} /></a>
+      ? <a className={styles.providerAction} href={goHref(provider.providerSlug) ?? provider.websiteUrl} target="_blank" rel="noreferrer noopener">Visit {provider.providerName}<ArrowUpRight size={14} /></a>
       : <p className={styles.noAction}>{provider.providerName} doesn’t publish a price for this route. Ask the provider for a quote.</p>}
     {facts?.fees && <div className={styles.publishedFee}><h3>Published fees</h3>{facts.fees.lines.map((line, i) => <p key={i}>{line}</p>)}</div>}
     {facts?.limits && <div className={styles.publishedFee}><h3>Published transfer limits</h3>{facts.limits.lines.map((line, i) => <p key={i}>{line}</p>)}</div>}

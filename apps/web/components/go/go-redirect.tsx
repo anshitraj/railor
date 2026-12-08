@@ -14,13 +14,13 @@ const DELAY_MS = 1600;
  * across, the provider on the right, then the provider's own page. Without
  * JavaScript a meta refresh does the same, and a plain link is always shown.
  */
-export function GoRedirect({ slug, name, href }: { slug: string; name: string; href: string }) {
+export function GoRedirect({ slug, name, href, partner = false }: { slug: string; name: string; href: string; partner?: boolean }) {
   useEffect(() => {
     // Provider and page only: no amounts, no account details.
-    track("provider_click", { provider: slug });
+    track("provider_click", { provider: slug, partner });
     const timer = window.setTimeout(() => window.location.replace(href), DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [href, slug]);
+  }, [href, slug, partner]);
 
   return (
     <main className={styles.page} aria-live="polite">
@@ -32,7 +32,12 @@ export function GoRedirect({ slug, name, href }: { slug: string; name: string; h
         <span className={styles.provider}><ProviderLogo slug={slug} name={name} size={64} loading="eager" /></span>
       </div>
       <p className={styles.note}>Railor doesn’t hold your money. You finish the transfer on {name}’s own site, and its final price can differ from the one you saw.</p>
-      <a className={styles.link} href={href} rel="noopener noreferrer">Not redirected? Continue to {name}</a>
+      {partner ? (
+        <p className={styles.partner}>
+          <strong>Partner link.</strong> Railor may earn a fee if you sign up. Your price and our ranking stay the same. <a href="/company/trust#money">How we earn</a>
+        </p>
+      ) : null}
+      <a className={styles.link} href={href} rel={partner ? "sponsored noopener" : "noopener noreferrer"}>Not redirected? Continue to {name}</a>
     </main>
   );
 }

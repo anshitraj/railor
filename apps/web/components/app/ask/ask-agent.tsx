@@ -81,6 +81,7 @@ import { SiriOrb } from "./siri-orb";
 import { SundayWatchPanel, WatchFromBrief } from "./sunday-watch-panel";
 import styles from "./ask-agent.module.css";
 import briefStyles from "./competitive-brief.module.css";
+import { goHref } from "../../../lib/provider-go";
 
 interface AgentState {
   task: AgentTask;
@@ -2662,7 +2663,7 @@ export function AnswerView({
               )}
               {recResolved?.site && (
                 <a
-                  href={recResolved.site}
+                  href={goHref(recResolved.slug) ?? recResolved.site}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={styles.visitLink}
@@ -2769,7 +2770,7 @@ export function AnswerView({
                         <span />
                       )}
                       {resolved?.site && (
-                        <a href={resolved.site} target="_blank" rel="noopener noreferrer" className={styles.providerVisit}>
+                        <a href={goHref(resolved.slug) ?? resolved.site} target="_blank" rel="noopener noreferrer" className={styles.providerVisit}>
                           <span>Visit {opt.name}</span>
                           <ExternalLink size={12} aria-hidden />
                         </a>

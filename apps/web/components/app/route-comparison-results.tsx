@@ -14,6 +14,7 @@ import { ComplianceBadge } from "./compliance-badge";
 import { DocumentSpecimenGallery } from "./kyc-document-art";
 import { ProviderWordmark } from "./provider-wordmark";
 import styles from "./route-comparison.module.css";
+import { goHref } from "../../lib/provider-go";
 
 const VERDICT: Record<ComparisonCandidate["verdict"], string> = {
   supported: "Coverage documented",
@@ -238,7 +239,7 @@ export function RouteComparisonResults({ comparison: initial, shareable = false 
                 <tr className={styles.factCtaRow}>
                   <th scope="row" aria-label="Provider links" />
                   {comparison.candidates.map(candidate => {
-                    const href = candidate.website ?? providerSite(candidate.slug);
+                    const href = goHref(candidate.slug) ?? candidate.website;
                     return (
                       <td key={candidate.slug}>
                         {href ? (

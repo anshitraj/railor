@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   FileClock,
   Globe2,
+  HandCoins,
   KeyRound,
   LayoutDashboard,
   LayoutGrid,
@@ -73,6 +74,7 @@ const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = 
     items: [
       { href: "/admin/invites", label: "Sunday invites", icon: MailPlus },
       { href: "/admin/promotions", label: "Promotions", icon: Megaphone },
+      { href: "/admin/affiliates", label: "Partner links", icon: HandCoins },
       { href: "/admin/usage", label: "Usage & demand", icon: Activity },
       { href: "/admin/audit", label: "Audit log", icon: ScrollText },
     ],

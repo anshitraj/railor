@@ -19,3 +19,5 @@
 }
 @keyframes travel { 0%, 100% { opacity: .22; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .dots i { opacity: .7; } }
+.partner { max-width: 46ch; padding: 10px 14px; border: 1px solid var(--color-line); border-radius: 14px; font-size: 13px; line-height: 1.55; }
+.partner a { color: var(--color-orange-deep); text-decoration: underline; }

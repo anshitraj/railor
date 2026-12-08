@@ -1,4 +1,3 @@
-import { Card } from "@railor/ui";
 import { PageHeader } from "../../../../components/marketing/page-header";
 import { pageMetadata } from "../../../../lib/seo";
 
@@ -47,6 +46,16 @@ export default function TrustPage() {
         </ul>
       </section>
 
+      <section id="money" className="flex scroll-mt-24 flex-col gap-3">
+        <h2 className={H2}>How Railor makes money</h2>
+        <ul className="flex flex-col gap-2 text-[14.5px] leading-relaxed text-[var(--color-muted)]">
+          <li>• Paid plans.</li>
+          <li>• Partner links: some providers pay Railor when you sign up through our link. You pay the same price, and the page that sends you there says so.</li>
+          <li>• Sponsored placements: a provider can pay to be labelled “Promoted” on a currency pair.</li>
+          <li>• Neither one changes a price or the order of results. Providers that pay nothing are listed and ranked the same way.</li>
+        </ul>
+      </section>
+
       <section className="flex flex-col gap-3">
         <h2 className={H2}>Your workspace</h2>
         <p className="text-[14.5px] leading-relaxed text-[var(--color-muted)]">
@@ -56,15 +65,6 @@ export default function TrustPage() {
         </p>
       </section>
 
-      <Card className="flex flex-col gap-2 bg-[var(--color-lavender)] p-6">
-        <p className="text-[15px] font-medium text-[var(--color-purple-deep)]">
-          Demonstration dataset
-        </p>
-        <p className="text-[13.5px] leading-relaxed text-[var(--color-ink-soft)]">
-          This deployment runs on clearly-labelled fictional providers. Nothing shown describes a
-          real financial company, and no real company&apos;s documentation is reproduced here.
-        </p>
-      </Card>
     </div>
   );
 }
