@@ -20,7 +20,6 @@ import { MobileCompareBar } from "../components/marketing/home/mobile-compare-ba
 import homeStyles from "../components/marketing/home/home.module.css";
 import { BusinessTeaser } from "../components/marketing/home/business-teaser";
 import { TestimonialsSection } from "../components/marketing/home/testimonials";
-import { siteStats } from "../lib/site-stats";
 import { SignupCreditBar } from "../components/marketing/home/signup-credit-bar";
 import { GuidesSection } from "../components/marketing/guides/home-guides";
 import { loadGuideDestinations } from "../lib/guides/load";
@@ -60,7 +59,7 @@ async function HeroQuote({ params }: { params: Record<string, string | undefined
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await ensureMigrated();
-  const [params, session, destinations, stats] = await Promise.all([searchParams, getSession(), loadGuideDestinations(), siteStats()]);
+  const [params, session, destinations] = await Promise.all([searchParams, getSession(), loadGuideDestinations()]);
   const trackedProviders = remittanceProviderCatalog().length;
 
   return (
@@ -72,7 +71,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <SmoothScroll />
         <HomeScrollMotion />
         <HomeHero
-          stats={stats}
           providerCount={trackedProviders}
           calculator={
             <Suspense fallback={<QuickQuoteSkeleton />}>

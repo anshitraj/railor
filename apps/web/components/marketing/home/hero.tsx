@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import type { SiteStats } from "../../../lib/site-stats";
 import { ProviderLogo } from "../../app/provider-logo";
 import { HeroVideo } from "./hero-video";
 import styles from "./hero.module.css";
@@ -21,21 +20,11 @@ const BADGE_LOGOS = [
  */
 export function HomeHero({
   providerCount,
-  stats,
   calculator,
 }: {
   providerCount: number;
-  stats?: SiteStats;
   calculator: ReactNode;
 }) {
-  const figures = stats
-    ? [
-        { value: stats.providers, label: "providers listed" },
-        { value: stats.countries, label: "countries with mapped providers" },
-        { value: stats.currencies, label: "payout currencies mapped" },
-      ].filter((figure) => figure.value > 0)
-    : [];
-
   return (
     <section className={styles.hero} aria-labelledby="home-title" data-home-hero>
       <div className={styles.stage}>
@@ -75,18 +64,7 @@ export function HomeHero({
                 </Link>
               </div>
 
-              {figures.length >= 2 ? (
-                <ul className={styles.meta} aria-label="Live Railor coverage">
-                  {figures.map((figure) => (
-                    <li key={figure.label}>
-                      <strong>{figure.value.toLocaleString("en-US")}</strong> {figure.label}
-                    </li>
-                  ))}
-                  <li>Rechecked every minute</li>
-                </ul>
-              ) : (
-                <p className={styles.metaLine}>Rechecked every minute · A source on every price · No sign-up</p>
-              )}
+              {providerCount > 0 ? <p className={styles.metaLine}>Compare {providerCount.toLocaleString("en-US")}+ providers</p> : null}
             </div>
 
             <div id="calculator" className={styles.calcStage} data-settle>
