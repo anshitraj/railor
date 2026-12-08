@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  ArrowRight, BellRing, Braces, FileText, ListOrdered, Scale, Send, Users, Zap, type LucideIcon,
+  ArrowRight, BellRing, Braces, FileText, Route, SearchCheck, Send, Users, Zap, type LucideIcon,
 } from "lucide-react";
 import home from "./home.module.css";
 import styles from "./compare-table.module.css";
@@ -17,13 +17,12 @@ const MARK_LABEL: Record<Mark, string> = { yes: "Yes", part: "Partly", no: "No",
  */
 const ROWS: { icon: LucideIcon; label: string; detail: string; marks: [Mark, Mark, Mark, Mark, Mark] }[] = [
   { icon: Zap, label: "Live pricing", detail: "Your exact amount, today’s rate", marks: ["yes", "part", "yes", "yes", "yes"] },
-  { icon: ListOrdered, label: "Every provider in one list", detail: "Ranked by what actually arrives", marks: ["yes", "part", "part", "part", "yes"] },
-  // Claims only that Railor sells no transfers. The "Standard" sort does lift labelled paid placements.
-  { icon: Scale, label: "No house product", detail: "Sells no transfers of its own", marks: ["yes", "yes", "yes", "no", "yes"] },
+  { icon: Route, label: "Smart routing", detail: "Cheapest or fastest way for your case", marks: ["yes", "part", "no", "part", "yes"] },
   { icon: FileText, label: "Invoice routing", detail: "Best way to get paid from abroad", marks: ["yes", "part", "no", "part", "no"] },
-  { icon: Users, label: "Payroll pricing and audit", detail: "A whole file priced, then checked", marks: ["yes", "no", "no", "part", "no"] },
   { icon: BellRing, label: "Rate alerts", detail: "Daily, weekly or smart, by email", marks: ["yes", "no", "no", "yes", "yes"] },
   { icon: Braces, label: "API and MCP", detail: "Prices inside your app or AI tool", marks: ["yes", "no", "no", "part", "part"] },
+  { icon: Users, label: "Payroll pricing and audit", detail: "A whole file priced, then checked", marks: ["yes", "no", "no", "part", "no"] },
+  { icon: SearchCheck, label: "Missing money check", detail: "Why less arrived than quoted", marks: ["yes", "part", "no", "no", "no"] },
   { icon: Send, label: "Payouts", detail: "Send with the provider you pick", marks: ["soon", "no", "no", "yes", "no"] },
 ];
 

@@ -12,11 +12,31 @@ type PaneId = "countries" | GuideTopic;
 
 const TOPIC_ICON: Record<GuideTopic, LucideIcon> = { start: Star, ways: CreditCard, bank: Landmark, rates: TrendingUp, india: Globe };
 
+/** Guides shown with their summaries. A shorter topic is topped up from other topics; a longer one lists titles only. */
+const MENU_GUIDES = 4;
+
+const MENU_TITLES = 16;
+
 /** How many countries the menu lists before sending people to the full list. */
 const MENU_COUNTRIES = 20;
 
+function GuideList({ guides, onPick }: { guides: ReadonlyArray<(typeof GUIDES)[number]>; onPick: () => void }) {
+  return (
+    <ul className={styles.megaGuides}>
+      {guides.map((guide) => (
+        <li key={guide.slug}>
+          <Link href={guideHref(guide.slug)} onClick={onPick}>
+            <strong>{guide.title}</strong>
+            <small>{guide.summary}</small>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
- * The Guides menu: a topic list on the left and what is in it on the right.
+ * The Personal menu: guide topics, a list on the left and what is in it on the right.
  * "Popular countries" lists where people send money; every country opens
  * Convert currencies with that country already chosen.
  */
@@ -31,7 +51,7 @@ export function GuidesMenu({ countries, signedIn, onPick }: { countries: readonl
     <div className={styles.megaGrid}>
       <Link href="/guides" className={styles.feature} onClick={onPick}>
         <span className={styles.featureIcon}><BookOpen size={16} aria-hidden /></span>
-        <strong>Guides</strong>
+        <strong>Personal</strong>
         <small>How to send money abroad, what it really costs and what you need from the person receiving it.</small>
         <span className={styles.featureCta}>All guides <ArrowRight size={13} aria-hidden /></span>
       </Link>
@@ -69,16 +89,23 @@ export function GuidesMenu({ countries, signedIn, onPick }: { countries: readonl
           </>
         ) : (
           <>
-            <ul className={styles.megaGuides}>
-              {guidesInTopic(pane).map((guide) => (
-                <li key={guide.slug}>
-                  <Link href={guideHref(guide.slug)} onClick={onPick}>
-                    <strong>{guide.title}</strong>
-                    <small>{guide.summary}</small>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {guidesInTopic(pane).length > MENU_GUIDES ? (
+              <ul className={styles.megaCountries}>
+                {guidesInTopic(pane).slice(0, MENU_TITLES).map((guide) => (
+                  <li key={guide.slug}><Link href={guideHref(guide.slug)} onClick={onPick}>{guide.title.split(":")[0]}</Link></li>
+                ))}
+              </ul>
+            ) : (
+              <>
+                <GuideList guides={guidesInTopic(pane)} onPick={onPick} />
+                {guidesInTopic(pane).length < MENU_GUIDES ? (
+                  <>
+                    <p className={`${styles.megaHeading} ${styles.megaDivider}`}>Read next</p>
+                    <GuideList guides={GUIDES.filter((guide) => guide.topic !== pane).slice(0, MENU_GUIDES - guidesInTopic(pane).length)} onPick={onPick} />
+                  </>
+                ) : null}
+              </>
+            )}
             <Link href="/guides" className={styles.megaMore} onClick={onPick}>All guides <ArrowRight size={14} aria-hidden /></Link>
           </>
         )}
@@ -103,7 +130,7 @@ export function GuidesMobileGroups({ countries, signedIn, onPick }: { countries:
         </div>
       ) : null}
       <div className={styles.sheetGroup}>
-        <p>Guides</p>
+        <p>Personal guides</p>
         <ul className={styles.sheetList}>
           {GUIDES.map((guide) => (
             <li key={guide.slug}><Link href={guideHref(guide.slug)} onClick={onPick}><BookOpen size={16} aria-hidden />{guide.title.split(":")[0]}</Link></li>

@@ -9,16 +9,17 @@ import {
   ArrowRight,
   BookOpen,
   ChevronDown,
+  CircleDollarSign,
   Code2,
+  Compass,
   History,
-  Info,
-  LifeBuoy,
   KeyRound,
   LayoutDashboard,
-  Map as MapIcon,
+  LifeBuoy,
   Menu,
   Package,
   ShieldCheck,
+  SquareTerminal,
   Terminal,
   X,
   type LucideIcon,
@@ -26,36 +27,46 @@ import {
 import { RailorLogo, RailorMark } from "../brand";
 import type { Destination } from "../../lib/guides/destinations";
 import { GuidesMenu, GuidesMobileGroups } from "./guides/guides-menu";
-import { BusinessMenu, CompaniesMenu, ProvidersMobileGroups } from "./providers-menu";
+import { BusinessMenu, ProvidersMobileGroups } from "./providers-menu";
 import styles from "./nav.module.css";
 export { RailorMark } from "../brand";
 
 interface MenuLink { label: string; href: string; hint: string; icon: LucideIcon }
-type NavLink = { label: string; href: string } | { label: string; menu: MenuLink[] } | { label: string; guides: true } | { label: string; mega: "companies" | "business" };
+type NavLink = { label: string; href: string } | { label: string; mega: "personal" | "business" | "developers" };
 
 const LINKS: NavLink[] = [
-  { label: "Guides", guides: true },
-  { label: "Companies", mega: "companies" },
-  { label: "For business", mega: "business" },
+  { label: "Personal", mega: "personal" },
+  { label: "Business", mega: "business" },
   { label: "Pricing", href: "/pricing" },
+  { label: "Developers", mega: "developers" },
+];
+
+const DEVELOPER_GROUPS: { title: string; links: MenuLink[] }[] = [
   {
-    label: "Developers",
-    menu: [
-      { label: "Documentation", href: "/docs", hint: "Quick start and guides", icon: BookOpen },
-      { label: "API reference", href: "/docs/api", hint: "REST endpoints and examples", icon: Code2 },
-      { label: "SDKs", href: "/docs/sdks", hint: "TypeScript and Python", icon: Package },
-      { label: "MCP for AI tools", href: "/docs/mcp", hint: "Claude, Cursor, Codex and more", icon: Terminal },
-      { label: "Changelog", href: "/docs/changelog", hint: "What shipped recently", icon: History },
+    title: "Get started",
+    links: [
+      { label: "Documentation", href: "/docs", hint: "First answer in 60 seconds", icon: BookOpen },
+      { label: "Guides", href: "/docs/guides", hint: "Step-by-step recipes", icon: Compass },
+      { label: "Pricing and sources", href: "/docs/pricing", hint: "What every number means", icon: CircleDollarSign },
+      { label: "API keys", href: "/app/developers", hint: "Create and manage keys", icon: KeyRound },
     ],
   },
   {
-    label: "Company",
-    menu: [
-      { label: "About", href: "/company", hint: "Why Railor exists", icon: Info },
-      { label: "Trust", href: "/company/trust", hint: "Where every price comes from", icon: ShieldCheck },
-      { label: "Help centre", href: "/help", hint: "Answers and how to reach us", icon: LifeBuoy },
-      { label: "Roadmap", href: "/company/roadmap", hint: "What we are building next", icon: MapIcon },
+    title: "Build",
+    links: [
+      { label: "API reference", href: "/docs/api", hint: "REST endpoints and examples", icon: Code2 },
+      { label: "SDKs", href: "/docs/sdks", hint: "TypeScript and Python", icon: Package },
+      { label: "CLI", href: "/docs/cli", hint: "Railor from your terminal", icon: SquareTerminal },
+      { label: "MCP for AI tools", href: "/docs/mcp", hint: "Claude, Cursor, Codex and more", icon: Terminal },
+    ],
+  },
+  {
+    title: "Resources",
+    links: [
+      { label: "Changelog", href: "/docs/changelog", hint: "What shipped recently", icon: History },
+      { label: "Trust", href: "/company/trust", hint: "How sources are checked", icon: ShieldCheck },
       { label: "Status", href: "/status", hint: "Live service status", icon: Activity },
+      { label: "Help centre", href: "/help", hint: "Answers and contact", icon: LifeBuoy },
     ],
   },
 ];
@@ -73,7 +84,36 @@ function DevelopersFeature({ signedIn, onPick }: { signedIn: boolean; onPick: ()
   );
 }
 
-/** `guideCountries`: where the Guides menu offers to send money, already limited to currencies Railor can price. */
+/** The Developers menu: the same panel size as the other two, with every link visible at once. */
+function DevelopersMenu({ signedIn, onPick }: { signedIn: boolean; onPick: () => void }) {
+  return (
+    <div className={`${styles.megaGrid} ${styles.megaGridDev}`}>
+      <DevelopersFeature signedIn={signedIn} onPick={onPick} />
+      <div className={styles.megaDev}>
+        {DEVELOPER_GROUPS.map((group) => (
+          <div key={group.title} className={styles.megaColumn}>
+            <p className={styles.megaHeading}>{group.title}</p>
+            <ul>
+              {group.links.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className={styles.menuLink} onClick={onPick}>
+                    <span className={styles.menuIcon}><item.icon size={18} aria-hidden /></span>
+                    <span>
+                      <strong>{item.label}</strong>
+                      <small>{item.hint}</small>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** `guideCountries`: where the Personal menu offers to send money, already limited to currencies Railor can price. */
 export function MarketingNav({
   signedIn = false,
   guideCountries = [],
@@ -149,7 +189,7 @@ export function MarketingNav({
                 <span className={styles.linkText}>{link.label}</span>
               </Link>
             </li>
-          ) : "guides" in link || "mega" in link ? (
+          ) : (
             <li key={link.label} className={styles.megaItem} onMouseEnter={() => { setHover(link.label); openMenu(link.label); }} onMouseLeave={closeSoon}>
               <button
                 type="button"
@@ -162,38 +202,9 @@ export function MarketingNav({
                 <ChevronDown size={14} aria-hidden className={styles.chevron} data-open={open === link.label || undefined} />
               </button>
               <div className={styles.mega} data-open={open === link.label || undefined} inert={open !== link.label}>
-                {"mega" in link
-                  ? link.mega === "companies" ? <CompaniesMenu onPick={() => setOpen(null)} /> : <BusinessMenu onPick={() => setOpen(null)} />
-                  : <GuidesMenu countries={guideCountries} signedIn={signedIn} onPick={() => setOpen(null)} />}
-              </div>
-            </li>
-          ) : (
-            <li key={link.label} className={styles.menuItem} onMouseEnter={() => { setHover(link.label); openMenu(link.label); }} onMouseLeave={closeSoon}>
-              <button
-                type="button"
-                className={styles.link}
-                aria-expanded={open === link.label}
-                onClick={() => setOpen((current) => (current === link.label ? null : link.label))}
-              >
-                {hover === link.label || open === link.label ? <motion.span layoutId="nav-hover" className={styles.hoverPill} transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.3, bounce: 0 }} /> : null}
-                <span className={styles.linkText}>{link.label}</span>
-                <ChevronDown size={14} aria-hidden className={styles.chevron} data-open={open === link.label || undefined} />
-              </button>
-              <div className={styles.menu} data-open={open === link.label || undefined} data-wide={link.label === "Developers" || undefined} inert={open !== link.label}>
-                <ul>
-                  {link.menu.map((item) => (
-                    <li key={item.href}>
-                      <Link href={item.href} className={styles.menuLink} onClick={() => setOpen(null)}>
-                        <span className={styles.menuIcon}><item.icon size={17} aria-hidden /></span>
-                        <span>
-                          <strong>{item.label}</strong>
-                          <small>{item.hint}</small>
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                {link.label === "Developers" ? <DevelopersFeature signedIn={signedIn} onPick={() => setOpen(null)} /> : null}
+                {link.mega === "personal" ? <GuidesMenu countries={guideCountries} signedIn={signedIn} onPick={() => setOpen(null)} />
+                  : link.mega === "business" ? <BusinessMenu onPick={() => setOpen(null)} />
+                  : <DevelopersMenu signedIn={signedIn} onPick={() => setOpen(null)} />}
               </div>
             </li>
           ))}
@@ -229,20 +240,18 @@ export function MarketingNav({
             {LINKS.filter((link): link is { label: string; href: string } => "href" in link).map((link) => (
               <li key={link.href}><Link href={link.href} onClick={() => setMobileOpen(false)}>{link.label}<ArrowRight size={18} aria-hidden /></Link></li>
             ))}
-            <li><Link href="/guides" onClick={() => setMobileOpen(false)}>Guides<ArrowRight size={18} aria-hidden /></Link></li>
+            <li><Link href="/guides" onClick={() => setMobileOpen(false)}>All guides<ArrowRight size={18} aria-hidden /></Link></li>
           </ul>
           <GuidesMobileGroups countries={guideCountries} signedIn={signedIn} onPick={() => setMobileOpen(false)} />
           <ProvidersMobileGroups onPick={() => setMobileOpen(false)} />
-          {LINKS.filter((link): link is { label: string; menu: MenuLink[] } => "menu" in link).map((group) => (
-            <div key={group.label} className={styles.sheetGroup}>
-              <p>{group.label}</p>
-              <ul>
-                {group.menu.map((item) => (
-                  <li key={item.href}><Link href={item.href} onClick={() => setMobileOpen(false)}><item.icon size={16} aria-hidden />{item.label}</Link></li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <div className={styles.sheetGroup}>
+            <p>Developers</p>
+            <ul>
+              {DEVELOPER_GROUPS.flatMap((group) => group.links).map((item) => (
+                <li key={item.href}><Link href={item.href} onClick={() => setMobileOpen(false)}><item.icon size={16} aria-hidden />{item.label}</Link></li>
+              ))}
+            </ul>
+          </div>
           <div className={styles.sheetActions}>
             {signedIn ? (
               <Link href="/app" className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Open dashboard</Link>
