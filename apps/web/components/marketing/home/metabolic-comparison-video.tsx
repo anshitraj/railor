@@ -873,10 +873,10 @@ function Column({ who }: { who: ComparisonPhone }) {
         >
           {railor ? (
             <>
-              $17.50 fee · <span style={{ color: "#4ade80" }}>Save $202.50</span> ✅
+              <span style={{ color: "#4ade80" }}>$17.50</span> fee on DashX ✅
             </>
           ) : (
-            <>~$220 fee · still guessing 💸</>
+            <>$220 on PayPal · is that it? 💸</>
           )}
         </div>
       </div>

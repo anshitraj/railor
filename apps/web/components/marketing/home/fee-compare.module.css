@@ -1,0 +1,189 @@
+/* One invoice, two lists of fees. Flat: hairlines, no gradients, one accent. */
+.card {
+  max-width: 980px;
+  margin: 0 auto 20px;
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.caption,
+.bottom {
+  margin: 0;
+  padding: 14px 22px;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.caption {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.bottom {
+  border-top: 1px solid var(--color-line);
+  background: #faf8f4;
+}
+
+.caption strong,
+.bottom strong {
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.column {
+  padding: 20px 22px 8px;
+}
+
+.column + .column {
+  border-left: 1px solid var(--color-line);
+}
+
+.columnHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+.marks {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.marks > img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.railorMark {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 8px;
+  background: #5a0f23;
+}
+
+.railorMark img {
+  width: auto;
+  height: 20px;
+}
+
+.label {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.column[data-railor] .label {
+  color: var(--color-orange-deep);
+}
+
+.columnHead h3 {
+  margin: 2px 0 0;
+  color: var(--color-ink);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.015em;
+  line-height: 1.25;
+}
+
+.column li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  border-top: 1px solid var(--color-line);
+}
+
+.bank {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  color: var(--color-muted);
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+}
+
+.who strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.who em {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fdeee7;
+  color: var(--color-orange-deep);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.who small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.fee {
+  flex: none;
+  color: var(--color-ink);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
+
+.fee[data-unknown] {
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+@media (max-width: 719px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .column {
+    padding: 16px 16px 4px;
+  }
+
+  .column + .column {
+    border-top: 1px solid var(--color-line);
+    border-left: 0;
+  }
+
+  .caption,
+  .bottom {
+    padding: 12px 16px;
+    font-size: 13px;
+  }
+}

@@ -42,5 +42,7 @@ describe("MetabolicVsAiSection (Remotion homepage comparison)", () => {
     expect(html).toContain("DashX 0.35% ($17.50)");
     expect(html).toContain("P0802/LUT");
     expect(html).toContain("illustrative, not a transcript");
+    expect(html).not.toContain("202.50 saved");
+    expect(html).not.toContain("92% lower");
   });
 });

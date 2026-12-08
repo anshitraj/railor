@@ -10,6 +10,7 @@ import { RouteMapSection } from "../components/marketing/home/route-map";
 import { AudiencesSection, DevelopersSection, FaqSection, FinalCta } from "../components/marketing/home/sections";
 import { WhyRailor } from "../components/marketing/home/why-railor";
 import { OnePlaceSection } from "../components/marketing/home/one-place";
+import { HowRailorCompares } from "../components/marketing/home/compare-table";
 import { MetabolicVsAiSection } from "../components/marketing/home/metabolic-vs-ai";
 import { MathsSection } from "../components/marketing/home/maths-section";
 import { CollageSection } from "../components/marketing/home/collage";
@@ -83,9 +84,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <ProviderMarquee />
         </div>
         <CollageSection />
-        <OnePlaceSection />
-        <MetabolicVsAiSection signedIn={Boolean(session)} />
         <HowItWorks />
+        <OnePlaceSection />
+        <HowRailorCompares />
+        <MetabolicVsAiSection signedIn={Boolean(session)} />
         <WhyRailor signedIn={Boolean(session)} />
         <MathsSection benchmarks={remittanceCostBenchmarks()} />
         <RouteMapSection />

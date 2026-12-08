@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PlayerRef } from "@remotion/player";
-import { ArrowRight } from "lucide-react";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
+import { FeeCompare } from "./fee-compare";
 import home from "./home.module.css";
 import styles from "./metabolic-vs-ai.module.css";
 import {
@@ -14,7 +14,6 @@ import {
   COMPARISON_WIDTH,
   MOBILE_VIDEO_HEIGHT,
   MOBILE_VIDEO_WIDTH,
-  QUOTE_REVEAL_FRAME,
   ULTRON_START_FRAME,
   type ComparisonPhone,
 } from "./metabolic-comparison-timing";
@@ -98,7 +97,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, comparison, isMobile, mobilePhone, reducedMotion]);
 
-  // Track current frame for Before/After fee & Ultron state sync.
+  // Track current frame for the Ultron state of the stage and tabs.
   useEffect(() => {
     if (!mounted) return;
     const player = activePlayer();
@@ -111,7 +110,6 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, comparison, isMobile, mobilePhone]);
 
-  const quoteRevealed = currentFrame >= QUOTE_REVEAL_FRAME;
   const ultronActive = currentFrame >= ULTRON_START_FRAME;
 
   return (
@@ -124,62 +122,10 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
           </h2>
         </div>
 
+        <FeeCompare />
+
         {/* Interactive Remotion Stage */}
         <div ref={stageRef} className={styles.stageCard} data-ultron={ultronActive || undefined}>
-          {/* Before / After · Cost Saved Strip */}
-          <div className={styles.beforeAfterBar} aria-label="Before and after fee savings on $5,000 USD to INR">
-            <div className={styles.baSide} data-kind="before">
-              <div className={styles.baTop}>
-                <span className={styles.baTag} data-tone="before">Before</span>
-                <span className={styles.baLogos} aria-hidden>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
-                  <img src="/brand/technology/claude.svg" alt="" className={styles.baLogoTile} data-brand="claude" />
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
-                  <img src="/brand/technology/chatgpt.svg" alt="" className={styles.baLogoTile} data-brand="chatgpt" />
-                </span>
-                <span className={styles.baBrand}>Claude / ChatGPT</span>
-              </div>
-              <div className={styles.baMetricRow}>
-                <span className={styles.baFee} data-struck={quoteRevealed || undefined}>~$220.00</span>
-                <span className={styles.baMeta}>~4.4% PayPal guess on $5,000 · unverified</span>
-              </div>
-            </div>
-
-            <div className={styles.baCenter} data-revealed={quoteRevealed || undefined}>
-              <span className={styles.baArrowRow} aria-hidden>
-                <span>Before</span>
-                <ArrowRight size={13} />
-                <span>After</span>
-              </span>
-              <span className={styles.baSavedAmount}>$202.50 saved</span>
-              <span className={styles.baSavedSub}>92% lower fee · per $5,000</span>
-            </div>
-
-            <div className={styles.baSide} data-kind="after" data-ultron={ultronActive || undefined}>
-              <div className={styles.baTop}>
-                <span className={styles.baTag} data-tone={ultronActive ? "ultron" : "after"}>
-                  {ultronActive ? (
-                    <>
-                      <span className={styles.ultronPulseDot} aria-hidden />
-                      Ultron
-                    </>
-                  ) : (
-                    "After"
-                  )}
-                </span>
-                <span className={styles.baRailorMark} data-ultron={ultronActive || undefined} aria-hidden>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local Railor brand mark */}
-                  <img src="/brand/railor-r.png" alt="" />
-                </span>
-                <span className={styles.baBrand}>Railor</span>
-              </div>
-              <div className={styles.baMetricRow}>
-                <span className={styles.baFee} data-tone="after">$17.50</span>
-                <span className={styles.baMeta}>DashX 0.35% · free e-FIRA · P0802 + LUT</span>
-              </div>
-            </div>
-          </div>
-
           {isMobile ? (
             <div className={styles.mobileTabs} role="tablist" aria-label="Switch comparison phone">
               <button
@@ -266,19 +212,19 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
                 {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
                 <img src="/brand/technology/chatgpt.svg" alt="" className={styles.summaryLogoChatgpt} />
               </span>
-              <span className={styles.summaryPill} data-tone="generic">Guesses</span>
+              <span className={styles.summaryPill} data-tone="generic">Big names</span>
             </div>
             <h3>ChatGPT / Claude</h3>
-            <p>Stale ~₹83 rate, ~4.4% PayPal guess, misses e-FIRA.</p>
+            <p>Names the big options. Can miss newer providers and today’s price.</p>
           </article>
 
           <article className={styles.summaryCard} data-tone="metabolic">
             <div className={styles.summaryHead}>
               <MetabolicLogo size={28} ultron={false} className={styles.summaryLogoMark} />
-              <span className={styles.summaryPill} data-tone="metabolic">Verified</span>
+              <span className={styles.summaryPill} data-tone="metabolic">Sourced</span>
             </div>
             <h3>Metabolic</h3>
-            <p>Live published fees — DashX 0.35% ($17.50) &amp; PayGlocal.</p>
+            <p>Published fees with sources: DashX 0.35% ($17.50), PayGlocal and more.</p>
           </article>
 
           <article className={styles.summaryCard} data-tone="ultron">
@@ -292,7 +238,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
         </div>
 
         <p className={styles.footnote}>
-          Published-fee illustration (DashX 0.35%, PayGlocal $18 + GST, Infinity 0.50%); chatbot reply is illustrative, not a transcript. Confirm live FX before sending.
+          Published fees from each provider’s own page, checked 4 December 2026 (Wise 18 November, PayPal 8 December). Fees only: the exchange rate and bank charges can change what arrives. The chatbot reply is illustrative, not a transcript.
         </p>
       </div>
     </section>

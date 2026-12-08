@@ -1,0 +1,304 @@
+/* "How Railor compares": a flat feature table on a faint grid, with our column picked out in ink. */
+.section {
+  position: relative;
+  isolation: isolate;
+}
+
+.section::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgb(21 19 16 / .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(21 19 16 / .05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(70% 70% at 50% 45%, #000, transparent);
+  pointer-events: none;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 36px;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: clamp(30px, 4vw, 48px);
+  font-weight: 650;
+  letter-spacing: -.032em;
+  line-height: 1.06;
+}
+
+.lead {
+  margin: 10px 0 0;
+  color: var(--color-muted);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.table thead th:first-child {
+  width: 38%;
+}
+
+.table th,
+.table td {
+  border-bottom: 1px dashed var(--color-line-strong);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.table thead th {
+  height: 108px;
+  padding: 14px 6px;
+}
+
+.table tbody th,
+.table td {
+  height: 66px;
+  padding: 8px 6px;
+}
+
+.table tbody th {
+  text-align: left;
+  font-weight: 500;
+}
+
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.table [data-us] {
+  background: #16130f;
+  border-bottom-color: rgb(255 255 255 / .12);
+  color: #fff;
+}
+
+.table thead [data-us] {
+  border-radius: 18px 18px 0 0;
+}
+
+.table tbody tr:last-child [data-us] {
+  border-radius: 0 0 18px 18px;
+}
+
+.brand {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+[data-us] .brand {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.usLogo {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 10px;
+  background: #5a0f23;
+}
+
+.usLogo img {
+  width: auto;
+  height: 26px;
+}
+
+.logos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  color: var(--color-muted);
+}
+
+.logos img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  filter: grayscale(1);
+  opacity: .72;
+}
+
+.logos img + img {
+  margin-left: 4px;
+}
+
+.feature {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-ink);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.feature svg {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.mark {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.mark[data-mark="yes"] {
+  background: #8d867b;
+  color: #fff;
+}
+
+.mark[data-mark="part"] {
+  border: 1.5px solid #a8a196;
+  background: linear-gradient(90deg, #a8a196 50%, transparent 50%);
+}
+
+.mark[data-mark="no"] {
+  color: #b4ada2;
+}
+
+[data-us] .mark[data-mark="yes"] {
+  background: #fff;
+  color: #16130f;
+}
+
+[data-us] .mark[data-mark="no"] {
+  color: rgb(255 255 255 / .55);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-top: 18px;
+  color: var(--color-muted);
+  font-size: 12.5px;
+}
+
+.foot p {
+  margin: 0;
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend .mark {
+  width: 16px;
+  height: 16px;
+}
+
+.legend .mark svg {
+  width: 10px;
+  height: 10px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 719px) {
+  .head {
+    margin-bottom: 22px;
+  }
+
+  .title {
+    font-size: 26px;
+  }
+
+  .lead {
+    font-size: 15px;
+  }
+
+  .table thead th:first-child {
+    width: 36%;
+  }
+
+  .table thead th {
+    height: 92px;
+    padding: 10px 2px;
+  }
+
+  .table tbody th,
+  .table td {
+    height: 60px;
+    padding: 6px 2px;
+  }
+
+  .table [data-us] .brand {
+    font-size: 12.5px;
+  }
+
+  .brand {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .logos img {
+    width: 18px;
+    height: 18px;
+  }
+
+  .usLogo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .usLogo img {
+    height: 20px;
+  }
+
+  .feature {
+    gap: 0;
+    font-size: 12.5px;
+  }
+
+  .feature svg {
+    display: none;
+  }
+
+  .table thead [data-us] {
+    border-radius: 12px 12px 0 0;
+  }
+
+  .table tbody tr:last-child [data-us] {
+    border-radius: 0 0 12px 12px;
+  }
+}
