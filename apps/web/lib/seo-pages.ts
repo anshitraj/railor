@@ -1,3 +1,4 @@
+import { ANSWER_PAGES } from "./answer-pages";
 import type { Faq } from "./seo-schema";
 import { COUNTRY_PAGE_COUNT, CURRENCY_COUNT } from "./coverage-counts";
 
@@ -14,7 +15,13 @@ export type SeoPageId =
   | "business-payouts-india"
   | "stablecoin-to-inr"
   | "send-money-abroad"
-  | "stablecoin-cash-out";
+  | "stablecoin-cash-out"
+  | "send-money-to-family"
+  | "exchange-rate-markup"
+  | "first-transfer-offers"
+  | "contractor-payments"
+  | "money-transfer-comparison-api"
+  | "monito-alternative";
 
 export interface SeoSection {
   id: string;
@@ -22,6 +29,8 @@ export interface SeoSection {
   paragraphs?: readonly string[];
   /** A short list; each item is "Bold lead: sentence" or a plain sentence. */
   items?: readonly string[];
+  /** A request or snippet shown exactly as written. */
+  code?: string;
 }
 
 export interface SeoPage {
@@ -439,6 +448,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
       { href: "/docs/pricing", label: "How prices are sourced", note: "Methodology and transparency." },
     ],
   },
+  ...ANSWER_PAGES,
 ];
 
 export function seoPage(id: SeoPageId): SeoPage {

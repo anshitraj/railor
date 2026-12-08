@@ -52,6 +52,7 @@ export function SeoLanding({ page, live, after }: { page: SeoPage; live?: ReactN
           <h2 id={`${section.id}-title`} className="font-display text-[clamp(1.4rem,2.4vw,1.9rem)] font-semibold tracking-[-0.025em]">{section.heading}</h2>
           {section.paragraphs?.map((paragraph) => <p key={paragraph} className="mt-3 max-w-3xl text-[15.5px] leading-[1.65] text-[var(--color-ink-soft)]">{paragraph}</p>)}
           {section.items ? <ul className="mt-3 flex max-w-3xl list-disc flex-col gap-2 pl-5 text-[15.5px] leading-[1.6] text-[var(--color-ink-soft)] marker:text-[var(--color-orange)]">{section.items.map((item) => <Item key={item} text={item} />)}</ul> : null}
+          {section.code ? <pre tabIndex={0} aria-label={section.heading} className="mt-3 max-w-3xl overflow-x-auto rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 text-[13px] leading-[1.6]"><code>{section.code}</code></pre> : null}
         </section>
       ))}
 

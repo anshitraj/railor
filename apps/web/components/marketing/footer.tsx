@@ -9,7 +9,7 @@ const GROUPS: Array<{ title: string; links: Array<[string, string]> }> = [
   { title: "Product", links: [["Compare prices", "/app/prices"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
   { title: "Developers", links: [["Documentation", "/docs"], ["API reference", "/docs/api"], ["SDKs", "/docs/sdks"], ["MCP for AI tools", "/docs/mcp"], ["Changelog", "/docs/changelog"]] },
   { title: "Company", links: [["About", "/company"], ["Trust", "/company/trust"], ["How we earn", "/company/trust#money"], ["Help centre", "/help"], ["Roadmap", "/company/roadmap"], ["Status", "/status"], ["Terms", "/legal/terms"], ["Privacy", "/legal/privacy"]] },
-  { title: "Compare", links: [["USD to INR", "/usd-to-inr"], ["USD to INR fees", "/usd-to-inr-fees"], ["Compare providers", "/compare-payment-providers"], ["Freelancers in India", "/freelancer-payments-india"], ["Business payouts", "/business-payouts-india"], ["Stablecoin to INR", "/stablecoin-to-inr"]] },
+  { title: "Compare", links: [["USD to INR", "/usd-to-inr"], ["USD to INR fees", "/usd-to-inr-fees"], ["Compare providers", "/compare-payment-providers"], ["Freelancers in India", "/freelancer-payments-india"], ["Business payouts", "/business-payouts-india"], ["Stablecoin to INR", "/stablecoin-to-inr"], ["Send to family", "/send-money-to-family"], ["Zero-fee transfers", "/exchange-rate-markup"], ["First-transfer offers", "/first-transfer-offers"], ["Pay contractors", "/contractor-payments"], ["Comparison API", "/money-transfer-comparison-api"], ["Monito alternative", "/monito-alternative"]] },
 ];
 
 /** One footer for every public page: where to go next, and the plain-language caveat on prices. */

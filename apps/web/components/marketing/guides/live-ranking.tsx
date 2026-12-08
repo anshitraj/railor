@@ -2,12 +2,24 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { loadPricePage } from "../../../lib/pricing";
 import { convertHref } from "../../../lib/guides/destinations";
-import { rankProviders } from "../../../lib/guides/ranking";
+import { providerWordmark } from "../../../lib/provider-wordmarks";
+import { rankProviders, type RankedProvider } from "../../../lib/guides/ranking";
 import { ProviderWordmark } from "../../app/provider-wordmark";
 import styles from "./guides.module.css";
 
 export const RANK_AMOUNTS = [100, 500, 1_000, 5_000, 10_000] as const;
 export const DEFAULT_RANK_AMOUNT = 1_000;
+
+/** A wordmark is a picture, so its name also goes in as text for readers that skip images. */
+function RankedName({ provider }: { provider: RankedProvider }) {
+  const pictured = Boolean(providerWordmark(provider.slug));
+  return (
+    <>
+      <ProviderWordmark slug={provider.slug} name={provider.name} src={provider.logoUrl} decorative={pictured} />
+      {pictured ? <span className="sr-only">{provider.name}</span> : null}
+    </>
+  );
+}
 
 /** The amount a visitor picked, limited to the amounts offered so the page can't be asked for anything else. */
 export function rankAmount(value: string | undefined): number {
@@ -77,7 +89,7 @@ export async function LiveRanking({
             <li key={provider.slug} className={styles.rankRow} data-first={index === 0 ? "" : undefined}>
               <span className={styles.rankNum}>{index + 1}</span>
               <span className={styles.rankName}>
-                <strong><ProviderWordmark slug={provider.slug} name={provider.name} src={provider.logoUrl} /></strong>
+                <strong><RankedName provider={provider} /></strong>
                 <small>
                   <span className={styles.tag} data-kind={provider.offer ? "offer" : undefined}>{provider.label}</span>
                   {provider.delivery ? <span>{provider.delivery}</span> : null}

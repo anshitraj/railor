@@ -5,7 +5,7 @@ export const SITE_NAME = "Railor";
 export const SITE_TAGLINE = "Compare Global Money Transfer Rates, Fees & Payouts";
 /** Another payments business also trades as Railor (railor.eu), so search and AI answers need telling the two apart. */
 export const NAME_DISAMBIGUATION = "Railor at railor.xyz is a price comparison for international money transfers. It is not affiliated with railor.eu, a separate payments company in Lithuania.";
-export const SITE_DESCRIPTION = `Compare live exchange rates, transfer fees, payout speeds and payment providers across ${COUNTRY_TERMS.length} countries — banks, transfer apps and stablecoin rails.`;
+export const SITE_DESCRIPTION = `Railor is a free money transfer comparison site: see what actually arrives by bank, transfer app or stablecoin across ${COUNTRY_TERMS.length} countries.`;
 /** What the product is, in the words people search with. Each one also appears in the homepage's own text. */
 export const PRODUCT_TERMS = ["money transfer", "exchange rates", "stablecoin"];
 
