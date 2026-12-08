@@ -6,11 +6,10 @@ set, so you can switch on Telegram first and WhatsApp later.
 
 Alerts are checked by the daily `rate-alerts` job (02:30 UTC, 08:00 in India).
 
-## Before releasing
+## Database
 
-The release needs database migration `0045_message_channels` (one new table).
-Apply it first: GitHub → Actions → **Controlled production migration** → Run
-workflow, choosing the branch that holds this change. Then merge to `main`.
+Connections live in the `message_channels` table (migration
+`0045_message_channels`), applied to the production database on 8 December 2026.
 
 ## Telegram (free, about 5 minutes)
 
