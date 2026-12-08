@@ -82,6 +82,7 @@ export const AGENT_PRODUCTS: Record<AgentProduct, AgentProductSpec> = {
       "Who is the price leader on USD→INR at $1,000 and $10,000 right now, and by how many bps?",
       "Which providers changed fees or FX margins on USD→INR over the last 90 days?",
       "Compare Skydo, DashX and Wise for Indian freelancers receiving USD — price, speed, KYC and complaints.",
+      "Who can collect and pay out Congolese francs (CDF) by API?",
     ],
     labels: {
       recommendation: "Price leader",

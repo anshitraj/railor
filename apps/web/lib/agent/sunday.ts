@@ -40,7 +40,9 @@ Rules:
 - If the user asks about a rumored rival or rumored fee cut, explicitly instruct railor + web workers to verify whether it actually exists in Railor's database, regulator registries, and news.
 - If no rivals are named, use the providers Railor prices on those corridors.
 - Put the user's company and the chosen corridors in "understanding"; put corridor choices in assumptions.
-- Never ask the user to clarify.`;
+- Never ask the user to clarify.
+
+PARTNER QUESTIONS ("who can collect, pay out, on-ramp or off-ramp in X", "we need a partner for X"): this replaces the price plan above. Task "railor": call find_partners for the market, currency and service. Task "web": find any other companies from their own pages, check each against the market regulator's register, and note each company's published business contact. Add "community" only for reports about the companies found.`;
 
 const SUNDAY_WORKER_ADDENDUM: Record<WorkerKind, string> = {
   railor: `
@@ -51,13 +53,15 @@ SUNDAY (COMPETITIVE INTELLIGENCE) FOCUS:
 - For EVERY corridor and amount: report the non-promo leader, the direct-live leader (distinct from market estimates), the user's company's rank_non_promo, recipient_amount, exact bps, shortfall_vs_best_non_promo, bps_vs_best_non_promo, shortfall_vs_best_direct, and bps_vs_best_direct verbatim as returned, PLUS explicitly list excluded_first_transfer_promos and excluded_partial_references (with exact missing components, e.g. Xflow missing withdrawal FX rate).
 - From history: report exact recorded_days (never extrapolate 1 day into a 90-day trend!), who got cheaper or dearer and on which dates, and whether the user's company moved.
 - From profiles: limits, speed, KYC and licences where the user's company is ahead or behind.
-- Call compare_price_tiers for each corridor in parallel; call get_provider_profile for the user's company and top rivals in parallel.`,
+- Call compare_price_tiers for each corridor in parallel; call get_provider_profile for the user's company and top rivals in parallel.
+- PARTNER QUESTIONS replace everything above: call find_partners and report each company with its evidence_id, licence status, services, published fees and limits, contact and caveat. Do not price corridors.`,
   web: `
 
 SUNDAY (COMPETITIVE INTELLIGENCE) FOCUS:
 - news_search on the user's company and each rival for the last 180 days: launches, corridor expansions, fee or FX-margin changes, funding, licences, partnerships and enforcement, each with its date.
 - When the user cites a rumor (e.g. a fictional or unverified rival or rumored fee cut), verify it strictly against official/regulator pages and news, and report clearly when zero public evidence exists.
-- Confirm current published pricing on rivals' own fee pages when Railor's snapshot is older or partial.`,
+- Confirm current published pricing on rivals' own fee pages when Railor's snapshot is older or partial.
+- PARTNER QUESTIONS: report only what a company's own page or a regulator says. Registers often file a brand under another legal name: open the entries and match product names before saying a company is not listed. Give company business channels (contact page, sales or partnerships address). Never report a named person's email or phone number.`,
   community: `
 
 SUNDAY (COMPETITIVE INTELLIGENCE) FOCUS:
@@ -100,4 +104,13 @@ OUTPUT:
 - warnings: threats to the user's company first (enforcement on rivals or itself, regulatory changes, a rival's aggressive pricing), then the user's own customers' complaints, then data caveats.
 - unknowns: EMPTY unless something genuinely cannot be learned from public data (e.g. sparse history days).
 - followUps: three questions the user's pricing or strategy lead would ask next.
-- Plain English only; never print internal field names.`;
+- Plain English only; never print internal field names.
+
+PARTNER QUESTIONS ("who can do this for us"): these rules replace the price rules above.
+- headline: how many companies were found and how many the regulator's register lists. Claim a register listing only when the register itself, or Railor's checked record, shows it; a company's own licence claim is a claim, and the headline must say so.
+- summary: 2-4 sentences: who to approach first and why, what is still unconfirmed, and the date checked. Nothing was tested by Railor: say these are the companies' own claims.
+- options: one row per company, up to 12, registered ones first, in the order find_partners returned. name; fee = published fees only (omit when none); limits = published limits only; note = register status, services, caveat and the published business contact. Leave receives, fxRate, cost and speed out. Cite that company's evidence id.
+- brief.corridors and brief.competitors: empty. brief.actions: 2-4 next steps, such as asking for the licence, minimum volume and which business types they accept.
+- warnings: unlisted licences, beta products, unconfirmed payouts. Never warn about a company from fewer than 5 user reviews: that is too little to repeat about a business.
+- If the market is not one Railor has checked, say so in the summary and list only what the web research supports.
+- Never name a person's email or phone number. Never say or imply anyone paid to be listed.`;

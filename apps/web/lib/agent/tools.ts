@@ -1,4 +1,5 @@
 import "server-only";
+import { findPartners, PARTNER_REGISTERS } from "./partners";
 import { INDIA_RECEIVING_PRODUCTS, registrableDomain, type CustomerContext } from "@railor/core";
 import { getDb, providers } from "@railor/database";
 import { DISCOVERED_PROVIDERS } from "../corridor-discovery";
@@ -319,8 +320,23 @@ const communityDeclaration: FunctionDeclaration = {
   },
 };
 
-export function declarationsFor(kind: WorkerKind): FunctionDeclaration[] {
-  if (kind === "railor") return [...intelligenceDeclarations, ...railorDeclarations, ...historyDeclarations];
+const partnerDeclaration: FunctionDeclaration = {
+  name: "find_partners",
+  description:
+    "Companies Railor checked by hand that can collect, pay out or on/off-ramp in a market: services, rails, whether the market regulator's register lists them, published fees and limits, the company's published business contact, and source pages. Call this FIRST for any question about who can do payments in a country. When it returns no checked market, research the web instead and say the market is not checked yet.",
+  parameters: {
+    type: "object",
+    properties: {
+      country: { type: "string", description: "ISO 3166-1 alpha-2 market, e.g. CD for DR Congo, IL for Israel" },
+      currency: { type: "string", description: "ISO 4217, e.g. CDF" },
+      service: { type: "string", enum: ["collect", "payout", "onramp", "offramp"], description: "Omit to list every service." },
+    },
+  },
+};
+
+export function declarationsFor(kind: WorkerKind, product?: "metabolic" | "sunday"): FunctionDeclaration[] {
+  const partnerTools = product === "sunday" ? [partnerDeclaration] : [];
+  if (kind === "railor") return [...partnerTools, ...intelligenceDeclarations, ...railorDeclarations, ...historyDeclarations];
   if (kind === "web") return [...webDeclarations, readDeclaration];
   return [communityDeclaration, readDeclaration];
 }
@@ -657,6 +673,35 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
     }
 
     switch (name) {
+      case "find_partners": {
+        const result = findPartners({ country: str(args.country), currency: str(args.currency), service: str(args.service) });
+        const label = `Checked partner list: ${str(args.country).toUpperCase() || str(args.currency).toUpperCase() || "market not named"}`;
+        const register = result.country ? PARTNER_REGISTERS[result.country] : undefined;
+        const registerEvidence = register
+          ? ctx.ledger.add({ kind: "official", title: `${register.regulator} register`, url: register.url, observedAt: register.asOf, content: JSON.stringify(register) })
+          : null;
+        const rows = result.partners.map((partner) => {
+          const evidence = ctx.ledger.add({
+            kind: "official",
+            title: `${partner.name}: checked ${partner.checkedOn}`,
+            url: partner.sources[0] ?? null,
+            observedAt: partner.checkedOn,
+            content: JSON.stringify(partner),
+          });
+          return { evidence_id: evidence.id, ...partner };
+        });
+        return {
+          response: {
+            checked_markets: result.checkedMarkets,
+            market_checked: result.country !== null,
+            register: register && registerEvidence ? { evidence_id: registerEvidence.id, ...register } : null,
+            partners: rows,
+          },
+          label,
+          evidenceIds: [...(registerEvidence ? [registerEvidence.id] : []), ...rows.map((row) => row.evidence_id)],
+        };
+      }
+
       case "compare_price_tiers": {
         const from = str(args.source_currency).toUpperCase();
         const to = str(args.destination_currency).toUpperCase();

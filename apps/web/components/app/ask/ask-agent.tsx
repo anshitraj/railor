@@ -565,7 +565,9 @@ function formatAnswerMarkdown(question: string, answer: AgentAnswer): string {
   if (answer.recommendation && !brief) {
     lines.push("", `## Best Pick — ${answer.recommendation.name}`, answer.recommendation.text);
   }
-  if (answer.options.length) {
+  if (answer.partnerList && answer.options.length) {
+    lines.push("", "## Companies", ...answer.options.map((opt) => `- ${[opt.name, opt.fee, opt.limits, opt.note].filter(Boolean).join(" — ")}`));
+  } else if (answer.options.length) {
     lines.push("", "## Fee & Payout Breakdown", "| Provider | Arrives | Fee | FX & Tax | Speed |", "| --- | --- | --- | --- | --- |");
     for (const opt of answer.options) {
       const parsed = splitOptionFees(opt);
@@ -2684,10 +2686,12 @@ export function AnswerView({
 
       {/* Spacious Fee & Payout Breakdown Cards (1 Provider per Row — Proper Logos & Clean Fees) */}
       {answer.options.length > 0 && (
-        <section className={`${styles.optionsSection} ${styles.rise}`} style={rise()} aria-label={spec.labels.options}>
+        <section className={`${styles.optionsSection} ${styles.rise}`} style={rise()} aria-label={answer.partnerList ? "Companies that can do this" : spec.labels.options}>
           <div className={styles.sectionHeaderRow}>
-            <h3 className={styles.sectionLabel}>{spec.labels.options}</h3>
-            <span className={styles.replyBrandMeta}>{spec.labels.optionsCount(answer.options.length)}</span>
+            <h3 className={styles.sectionLabel}>{answer.partnerList ? "Companies that can do this" : spec.labels.options}</h3>
+            <span className={styles.replyBrandMeta}>
+              {answer.partnerList ? `${answer.options.length} ${answer.options.length === 1 ? "company" : "companies"}` : spec.labels.optionsCount(answer.options.length)}
+            </span>
           </div>
 
           <div className={styles.optionList}>
@@ -2704,6 +2708,7 @@ export function AnswerView({
                 { label: "Tax & paperwork", value: parsed.taxLabel },
                 { label: "Speed", value: speedLabel },
               ].filter((fact): fact is { label: string; value: string } => Boolean(fact.value && fact.value !== "—"));
+              const shownFacts = answer.partnerList ? (opt.fee ? [{ label: "Published fees", value: opt.fee }] : []) : facts;
               const details = [
                 { label: "Funding", value: opt.funding },
                 { label: "Limits", value: opt.limits },
@@ -2719,21 +2724,23 @@ export function AnswerView({
                     <div className={styles.providerId}>
                       <span className={styles.providerName}>{opt.name}</span>
                       <span className={styles.providerTags}>
-                        {idx === 0 && <span className={styles.providerBest}>{spec.id === "sunday" ? "Leader" : "Most arrives"}</span>}
+                        {idx === 0 && !answer.partnerList && <span className={styles.providerBest}>{spec.id === "sunday" ? "Leader" : "Most arrives"}</span>}
                         {isYou && <span className={briefStyles.providerYou}>You</span>}
                         <StatusBadge status={opt.status} />
                       </span>
                     </div>
-                    <div className={styles.providerAmount}>
-                      <span className={styles.providerAmountLabel}>Recipient gets</span>
-                      <span className={styles.providerAmountValue}>{receivesLabel}</span>
-                      {gap && <span className={styles.providerGap}>{gap}</span>}
-                    </div>
+                    {!answer.partnerList && (
+                      <div className={styles.providerAmount}>
+                        <span className={styles.providerAmountLabel}>Recipient gets</span>
+                        <span className={styles.providerAmountValue}>{receivesLabel}</span>
+                        {gap && <span className={styles.providerGap}>{gap}</span>}
+                      </div>
+                    )}
                   </div>
 
-                  {facts.length > 0 && (
+                  {shownFacts.length > 0 && (
                     <dl className={styles.providerFacts}>
-                      {facts.map((fact) => (
+                      {shownFacts.map((fact) => (
                         <div key={fact.label} className={styles.providerFact}>
                           <dt>{fact.label}</dt>
                           <dd>{fact.value}</dd>

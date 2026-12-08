@@ -360,6 +360,53 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(html).toContain("/api/logos/zendt");
   });
 
+  it("shows a Sunday partner list as companies, not as a price ranking", () => {
+    const turn: Turn = {
+      id: "turn-partners",
+      question: "Who can collect and pay out CDF by API?",
+      mode: "standard",
+      deep: false,
+      ultron: false,
+      status: "done",
+      statusText: "",
+      assumptions: [],
+      agents: [],
+    };
+    const text = plainText(
+      renderToStaticMarkup(
+        <AnswerView
+          turn={turn}
+          onFollowUp={() => {}}
+          onRetry={() => {}}
+          onRerunUltron={() => {}}
+          answer={{
+            headline: "Two companies found",
+            summary: "Ask both for their licence.",
+            summaryStatus: "verified",
+            recommendation: null,
+            partnerList: true,
+            options: [
+              { name: "Nomba", note: "On the register. Collect and payout by API.", evidence: ["E1"], status: "verified" },
+              { name: "Monerails", fee: "Collections 5%, payouts 4%", note: "Not on the register.", evidence: ["E1"], status: "verified" },
+            ] as never,
+            claims: [],
+            warnings: [],
+            unknowns: [],
+            followUps: [],
+            evidence: [{ id: "E1", kind: "official", title: "Company page", url: "https://nomba.com/drc/en", observedAt: "2026-12-08", snippet: "Collect and payout" }],
+            dropped: 0,
+          }}
+        />,
+      ),
+    );
+    expect(text).toContain("Companies that can do this");
+    expect(text).toContain("2 companies");
+    expect(text).toContain("Published fees");
+    expect(text).toContain("Collections 5%, payouts 4%");
+    expect(text).not.toContain("Recipient gets");
+    expect(text).not.toContain("Leader");
+  });
+
   it("deduplicates overlapping source badges in SourceLogoStack", () => {
     const visuals = collectSourceVisuals(
       [

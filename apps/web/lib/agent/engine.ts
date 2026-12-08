@@ -7,6 +7,7 @@ import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiC
 import { declarationsFor, runTool, type ToolOutcome, type WorkerKind } from "./tools";
 import { providerFacts } from "../provider-facts";
 import type { AgentProduct } from "./brand";
+import { isPartnerQuestion } from "./partners";
 import { SUNDAY_PLANNER_SYSTEM, SUNDAY_WRITER_SYSTEM, sundayWorkerSystem } from "./sunday";
 
 /**
@@ -133,6 +134,8 @@ export interface AgentAnswer {
   unknowns: string[];
   followUps: string[];
   evidence: PublicEvidence[];
+  /** Sunday only: options are companies that can do the job, not a price ranking. */
+  partnerList?: boolean;
   /** Sunday only: the competitive brief, from the asking company's seat. */
   brief?: CompetitiveBrief | null;
   /** Statements removed because they cited nothing real and carried figures. */
@@ -495,7 +498,7 @@ async function runWorker(
 ): Promise<WorkerReport> {
   const budget = budgetFor(request);
   const deadline = Date.now() + budget.workerMs;
-  const functions = [...declarationsFor(task.agent), SUBMIT];
+  const functions = [...declarationsFor(task.agent, request.product), SUBMIT];
   const thinking: ThinkingLevel = request.ultron ? "medium" : "low";
   const modePrompt = request.ultron
     ? "\nUltron overdrive is active: batch 3-4 high-signal tool calls in parallel on Turn 1, cross-check runner-up providers, hidden fees, FX markups, payout limits, active ED/FEMA alerts, and real-world edge cases, then call submit_findings promptly (avoid redundant searches)."
@@ -722,6 +725,8 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
   const corridor = inferCorridorFromQuestion(`${question ?? ""} ${typeof draft.headline === "string" ? draft.headline : ""}`);
   let dropped = 0;
   const cited = new Set<string>();
+  // "Who can do this for us?" lists companies, so it has no price ranking and no position of your own.
+  const partnerAnswer = product === "sunday" && Boolean(question) && isPartnerQuestion(question!);
   const item = (raw: unknown): AnswerItem | null => {
     const entry = (raw ?? {}) as Record<string, unknown>;
     const body = text(entry.text);
@@ -741,7 +746,7 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
     if (base.length >= 2 && base.length <= 44) return base;
     return shortCell(base || trimmed, 44);
   };
-  const options: AnswerOption[] = (Array.isArray(draft.options) ? draft.options : []).slice(0, 8).flatMap((raw) => {
+  const options: AnswerOption[] = (Array.isArray(draft.options) ? draft.options : []).slice(0, partnerAnswer ? 12 : 8).flatMap((raw) => {
     const entry = (raw ?? {}) as Record<string, unknown>;
     const name = cleanOptionName(text(entry.name));
     if (!name) return [];
@@ -856,6 +861,9 @@ export function checkAnswer(draft: Record<string, unknown>, ledger: EvidenceLedg
     evidence: ledger.toPublic(cited.size ? cited : undefined),
     ...(brief ? { brief } : {}),
     dropped,
+    ...(partnerAnswer
+      ? { partnerList: true, ...(brief ? { brief: { ...brief, company: null, companySlug: undefined, position: null, positionNote: null, corridors: [], competitors: [] } } : {}) }
+      : {}),
   };
 }
 
@@ -1229,6 +1237,15 @@ function ensureMultiAgentCoverage(planned: Plan & { model: string }, request: Ag
 function ensureSundayCoverage(planned: Plan & { model: string }, request: AgentRequest): Plan & { model: string } {
   const tasks = [...planned.tasks];
   const hasKind = (kind: WorkerKind) => tasks.some((t) => t.agent === kind);
+  if (isPartnerQuestion(request.question)) {
+    if (!hasKind("railor")) {
+      tasks.unshift({ id: "T0", agent: "railor", goal: `Call find_partners for the market, currency and service in: ${request.question}. Report every company it returns with licence status, services, published fees and limits, contact and caveat.` });
+    }
+    if (!hasKind("web")) {
+      tasks.push({ id: "T0", agent: "web", goal: `Find companies that can do this, from their own pages and the market regulator's register, with each company's published business contact: ${request.question}` });
+    }
+    return { ...planned, tasks: tasks.slice(0, 5).map((t, idx) => ({ ...t, id: `T${idx + 1}` })) };
+  }
   if (!hasKind("railor")) {
     tasks.unshift({
       id: "T0",
