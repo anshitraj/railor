@@ -206,7 +206,7 @@ export function Timeline({ items, index = 0 }: { items: TimelineItem[]; index?: 
 
 const TOOLS = [
   { href: "/app/prices", title: "Compare prices", body: "Every provider’s payout for your amount" },
-  { href: "/app/search", title: "Find a route", body: "Who serves your countries and currencies" },
+  { href: "/app/directory", title: "Provider directory", body: "Browse every recorded provider, fee schedule & KYC guide" },
   { href: "/app/freelancer", title: "Get paid", body: "Invoices and the best way to receive" },
   { href: "/app/payroll", title: "Payroll", body: "Price a whole payroll file at once" },
   { href: "/app/audit", title: "Audit payments", body: "Provider records against the bank" },

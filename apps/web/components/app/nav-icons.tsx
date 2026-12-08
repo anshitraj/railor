@@ -11,6 +11,7 @@ export type NavIconKey =
   | "saved"
   | "agent"
   | "company"
+  | "directory"
   | "find-route"
   | "activity"
   | "developers"
@@ -142,6 +143,16 @@ export function NavGlyph({
           <path d="M7 6.5h3" />
           <path d="M7 9.75h3" />
           <path d="M7 13h3" />
+        </svg>
+      );
+
+    case "directory":
+      return (
+        <svg {...svgProps}>
+          <rect x="3" y="3" width="5.75" height="5.75" rx="1.4" />
+          <rect x="11.25" y="3" width="5.75" height="5.75" rx="1.4" />
+          <rect x="3" y="11.25" width="5.75" height="5.75" rx="1.4" />
+          <rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.4" />
         </svg>
       );
 

@@ -62,7 +62,7 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
   ] },
   { title: "Routes", glyph: "find-route", items: [
-    { href: "/app/search", label: "Find a route", glyph: "find-route" },
+    { href: "/app/directory", label: "Provider directory", glyph: "directory" },
     { href: "/app/compare", label: "Compare providers", glyph: "compare" },
     { href: "/app/map", label: "Route map", glyph: "map" },
   ] },
@@ -103,8 +103,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app/audit", label: "Company", glyph: "company" },
     { href: "/app/payments", label: "Activity", glyph: "activity" },
     { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
-    // Parked with the company tools until it is reviewed.
-    { href: "/app/search", label: "Find my route", glyph: "find-route", stage: "soon" },
+    { href: "/app/directory", label: "Provider directory", glyph: "directory" },
   ] },
   { title: "Developers", items: [
     { href: "/app/developers", label: "API & keys", glyph: "developers" },

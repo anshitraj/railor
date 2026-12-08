@@ -74,6 +74,43 @@ export function describeVisitedRoute(
     };
   }
 
+  if (pathname === "/app/directory") {
+    const q = params.get("q")?.trim();
+    return {
+      id: `browser:${href}`,
+      href,
+      kind: "provider",
+      title: q ? `Provider directory · ${q}` : "Provider directory",
+      subtitle: q
+        ? "Filtered payment providers, rails & fee schedules"
+        : "Browsed payment providers, banks & stablecoin rails",
+      viewedAt,
+      source: "browser",
+    };
+  }
+
+  if (pathname.startsWith("/app/directory/")) {
+    const rawSlug = pathname.replace("/app/directory/", "").split("/")[0]?.trim();
+    if (!rawSlug) return null;
+    let slug = rawSlug;
+    try {
+      slug = decodeURIComponent(rawSlug);
+    } catch {
+      // Keep raw slug when percent-encoding is malformed.
+    }
+    const name = titleCaseSlug(slug);
+    return {
+      id: `browser:/app/directory/${rawSlug}`,
+      href: `/app/directory/${rawSlug}`,
+      kind: "provider",
+      title: name,
+      subtitle: "Provider directory",
+      viewedAt,
+      providerSlug: slug,
+      source: "browser",
+    };
+  }
+
   if (pathname.startsWith("/app/providers/")) {
     const slug = pathname.replace("/app/providers/", "").split("/")[0]?.trim();
     if (!slug) return null;
