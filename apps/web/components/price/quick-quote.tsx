@@ -9,6 +9,7 @@ import { type PickerOption } from "@railor/ui";
 import { ProfileGlyph } from "../app/nav-icons";
 import { ProfileGlassSwitch } from "../ui/liquid-glass";
 import { ProviderLogo } from "../app/provider-logo";
+import { headlineRows } from "../../lib/headline-price";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { priceView } from "../../lib/price-view";
 import { benchmarkCost } from "../../lib/price-cost";
@@ -121,7 +122,10 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
   const options: PriceRow[] = [...ranked, ...dated];
   // Cash-paid providers never headline while an easier price exists, and sit fourth in the list below.
   const easy = (row: PriceRow) => !isCashFirstProvider(row.providerSlug);
-  const top = ranked.find(easy) ?? (best && easy(best) ? best : null) ?? dated.find(easy) ?? ranked[0] ?? best ?? dated[0] ?? null;
+  // A one-time offer never headlines while a regular price exists.
+  const headline = headlineRows(ranked, dated);
+  const headlineBest = best && headline.quotes.includes(best) ? best : null;
+  const top = headline.quotes.find(easy) ?? (headlineBest && easy(headlineBest) ? headlineBest : null) ?? headline.estimates.find(easy) ?? headline.quotes[0] ?? headlineBest ?? headline.estimates[0] ?? null;
   const topIsEstimate = Boolean(top && top.basis === "market_estimate");
   const estimateBeatsBest = Boolean(best?.recipientAmount != null && dated.some((row) => row.recipientAmount! > best.recipientAmount!));
   const midRate = result?.reference?.rate ?? null;
@@ -286,9 +290,11 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
                 <span className={styles.heroBestName}>
                   <span>
                     <strong>{top.providerName.split(" · ")[0]}</strong>
-                    {top === best
-                      ? <em className={styles.heroBestTag} title={`Highest ${to} among comparable live prices`}>{estimateBeatsBest ? "Best live price" : "Best rate"}</em>
-                      : topIsEstimate ? <em className={styles.heroEstimateTag}>Estimate</em> : null}
+                    {top.publicOffer
+                      ? <em className={styles.heroEstimateTag}>First-transfer offer</em>
+                      : top === best
+                        ? <em className={styles.heroBestTag} title={`Highest ${to} among comparable live prices`}>{estimateBeatsBest ? "Best live price" : "Best rate"}</em>
+                        : topIsEstimate ? <em className={styles.heroEstimateTag}>Estimate</em> : null}
                   </span>
                   <small>{[top.basis === "market_estimate" ? collected(top.observedAt, now) : top.delivery ? `Arrives ${top.delivery}` : pricingSourceLabel(top), (() => { const f = formatProviderFee(top, from); return f ? `Fee ${f}` : "Fee: confirm at provider"; })()].filter(Boolean).join(" · ")}</small>
                 </span>

@@ -38,10 +38,14 @@ const describe = (row: PriceRow, from?: string, to?: string): RankedProvider => 
   };
 };
 
+/** Places kept for first-transfer offers, so a long list of regular prices cannot push every offer off. */
+const OFFER_PLACES = 3;
+
 /**
  * The providers a person could use, best first: live/complete prices ordered by what
  * arrives, then partial published references, then dated estimates (never ranked above a current price), one row
- * per provider. Uses the same visibility rules as every other price screen.
+ * per provider. First-transfer offers are one-time prices, so they follow every regular price.
+ * Uses the same visibility rules as every other price screen.
  */
 export function rankProviders(result: PriceCheckResult | null, now: number, limit = 10): RankedProvider[] {
   const { quotes, estimates } = priceView(result, now);
@@ -59,13 +63,15 @@ export function rankProviders(result: PriceCheckResult | null, now: number, limi
   const from = result?.input?.sourceCurrency;
   const to = result?.input?.destinationCurrency;
   const seen = new Set<string>();
-  const ranked: RankedProvider[] = [];
-  for (const row of ordered) {
-    const provider = describe(row, from, to);
-    if (seen.has(provider.slug)) continue;
-    seen.add(provider.slug);
-    ranked.push(provider);
-    if (ranked.length === limit) break;
-  }
-  return ranked;
+  // Regular rows go first, so a provider with both is listed at the price it charges every time.
+  const providers = [...ordered.filter((row) => !row.publicOffer), ...ordered.filter((row) => row.publicOffer)]
+    .map((row) => describe(row, from, to))
+    .filter((provider) => {
+      if (seen.has(provider.slug)) return false;
+      seen.add(provider.slug);
+      return true;
+    });
+  const offers = providers.filter((provider) => provider.offer);
+  const regular = providers.filter((provider) => !provider.offer).slice(0, Math.max(0, limit - Math.min(offers.length, OFFER_PLACES)));
+  return [...regular, ...offers.slice(0, limit - regular.length)];
 }

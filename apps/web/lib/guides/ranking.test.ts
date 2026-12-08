@@ -49,6 +49,34 @@ describe("ranking the providers for a guide", () => {
     expect(ranked[0]).toMatchObject({ offer: true, label: "First-transfer offer" });
   });
 
+  const firstTransfer: Partial<PriceRow> = { publicOffer: { kind: "first_transfer", fundingMethod: "ACH", payoutMethod: "Bank account", displayUntil: "2026-11-26T12:00:00Z" } };
+
+  it("never puts a one-time offer above a regular price, even a dated one", () => {
+    const ranked = rankProviders(result([
+      row("promo", "Promo", 93_500, firstTransfer),
+      row("steady", "Steady", 92_000),
+    ]), NOW);
+    expect(ranked.map((provider) => provider.slug)).toEqual(["steady", "promo"]);
+  });
+
+  it("lists a provider at its regular price when it also has an offer", () => {
+    const ranked = rankProviders(result([
+      row("a", "Provider A", 93_500, firstTransfer),
+      row("a", "Provider A", 92_000),
+    ]), NOW);
+    expect(ranked).toHaveLength(1);
+    expect(ranked[0]).toMatchObject({ amount: 92_000, offer: false });
+  });
+
+  it("keeps offers on a full list", () => {
+    const rows = Array.from({ length: 12 }, (_, index) => row(`p${index}`, `Provider ${index}`, 90_000 + index));
+    rows.push(row("promo", "Promo", 93_500, firstTransfer));
+    const ranked = rankProviders(result(rows), NOW, 10);
+    expect(ranked).toHaveLength(10);
+    expect(ranked[0]).toMatchObject({ slug: "p11", offer: false });
+    expect(ranked.at(-1)).toMatchObject({ slug: "promo", offer: true });
+  });
+
   it("shows a cost only when every cost is known", () => {
     const ranked = rankProviders(result([row("known", "Known", 93_000), row("partial", "Partial", 92_000, { partial: true })]), NOW);
     expect(ranked.find((provider) => provider.slug === "known")!.costPct).toBe(0.01);

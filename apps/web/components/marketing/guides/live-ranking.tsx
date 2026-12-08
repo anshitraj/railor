@@ -104,7 +104,7 @@ export async function LiveRanking({
 
       {ranked.length ? (
         <>
-          <p className={styles.liveNote}>Prices come from each provider’s own calculator or published fees and change through the day. Offers apply to new customers only. Always confirm the final amount with the provider before you send.</p>
+          <p className={styles.liveNote}>Prices come from each provider’s own calculator or published fees and change through the day. Offers apply to new customers only, so they are listed after regular prices. Always confirm the final amount with the provider before you send.</p>
           <Link href={compare} className={styles.moreLink}>Compare with your own amount<ArrowRight size={16} aria-hidden /></Link>
         </>
       ) : null}

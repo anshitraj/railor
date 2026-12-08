@@ -20,7 +20,7 @@ export const ANSWER_PAGES: readonly SeoPage[] = [
     h1: "Which money transfer app gets the most to your family?",
     intro: [
       "The one that delivers the largest amount for the money you send, after its fee and its exchange rate. That changes with the amount, how you pay and how your family collects, so check your own transfer each time.",
-      "Railor puts providers side by side and ranks them by what arrives. Below is a live ranking for US dollars to Mexico, where rows tagged First-transfer offer are one-time prices. Railor never holds or moves your money.",
+      "Railor puts providers side by side and ranks regular prices by what arrives. Below is a live ranking for US dollars to Mexico, where rows tagged First-transfer offer are one-time prices listed after the regular ones. Railor never holds or moves your money.",
     ],
     updated: REVIEWED,
     cta: { label: "Compare your transfer", href: "/prices?from=USD&to=MXN&amount=500&country=US&direction=send&destinationCountry=MX", hint: "Free to compare. No account needed." },
