@@ -17,6 +17,7 @@ import { NetworkLogo } from "../../../../components/marketing/network-logo";
 import { ProviderWordmark } from "../../../../components/app/provider-wordmark";
 
 import { hideDemoProvider } from "../../../../lib/demo-providers";
+import { requireSignedIn } from "../../../../lib/sign-in-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export default async function ProviderProfile({
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  await requireSignedIn("/app/providers");
   const { slug } = await params;
   const data = await loadProviderBySlug(slug);
   if (!data || hideDemoProvider(data.provider.isDemo)) notFound();

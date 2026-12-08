@@ -2,6 +2,7 @@ import { fxTicker, loadProviderSummaries, loadReferenceData } from "@railor/core
 import { getSession } from "../../../lib/auth";
 import { PRESET_COMPARISONS } from "../../../lib/compare-presets";
 import { RouteComparisonBoard } from "../../../components/app/route-comparison-board";
+import { requireSignedIn } from "../../../lib/sign-in-gate";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Compare providers" };
@@ -11,6 +12,7 @@ export default async function ComparePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireSignedIn("/app/compare");
   const [params, summaries, reference, session, tickers] = await Promise.all([
     searchParams,
     loadProviderSummaries(),

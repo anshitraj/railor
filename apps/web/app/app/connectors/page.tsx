@@ -4,10 +4,12 @@ import discovery from "../../../../../packages/core/src/public-pricing/corridor-
 import { ConnectorCatalog } from "../../../components/app/connector-catalog";
 import { buildConnectionCatalog, type ConnectionProvider } from "../../../lib/connection-catalog";
 import { connectionProviderSlug } from "../../../lib/connection-navigation";
+import { requireSignedIn } from "../../../lib/sign-in-gate";
 
 export const metadata = { title: "Connectors" };
 
 export default async function ConnectorsPage() {
+  await requireSignedIn("/app/connectors");
   const providers = (await loadProviderSummaries()).filter((provider) => !provider.isDemo);
   const catalog = new Map<string, ConnectionProvider>();
   for (const provider of providers) {
