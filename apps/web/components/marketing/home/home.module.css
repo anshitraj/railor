@@ -376,3 +376,7 @@
 .numbersNote { margin-top: 16px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }
 @media (min-width: 900px) { .numbers { grid-template-columns: repeat(5, minmax(0, 1fr)); } .number { padding: 24px 22px; } }
 @media (min-width: 600px) and (max-width: 899px) { .number:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (max-width: 719px) {
+  .title,
+  .dev .title { font-size: 25px; line-height: 1.12; }
+}
