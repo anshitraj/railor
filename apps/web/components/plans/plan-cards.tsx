@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Check, Gauge, Sparkles } from "lucide-react";
+import { CHANNELS, CHANNEL_NAME, channelConfigured } from "../../lib/messaging";
 import { PLAN_LIMITS, PLAN_PRICES, type PaidPlan, type Plan } from "../../lib/plans";
 import styles from "./plan-cards.module.css";
 
@@ -10,15 +11,17 @@ type Tier = { id: Plan | "enterprise"; name: string; price: string; per?: string
 function tiers(): Tier[] {
   const plan = (id: PaidPlan) => ({ id, name: PLAN_PRICES[id].name, price: `$${PLAN_PRICES[id].monthlyUsd}`, per: "/ month" });
   const { free, plus, pro, business } = PLAN_LIMITS;
+  // Listed only once the chat app can really be sent to.
+  const chats = CHANNELS.filter(channelConfigured).map((channel) => CHANNEL_NAME[channel]).join(" and ");
   return [
     { id: "free", name: "Free", price: "$0", who: "Check any price, any time.", features: [
       "Unlimited price checks", `${n(free.savedPairs)} saved transfers`, `${free.rateAlerts} rate alert: a weekly update by email`, `${free.savedCorridors} saved routes · ${free.monitors} monitor`, `${n(free.apiRequests)} API requests a month`,
     ] },
     { ...plan("plus"), who: "For people who send money often.", features: [
-      "Everything in Free", `${plus.rateAlerts} rate alerts: weekly or smart updates by email`, `${n(plus.savedPairs)} saved transfers`, `Email when a watched route changes (${plus.monitors} monitors)`, `${n(plus.apiRequests)} API requests a month`,
+      "Everything in Free", `${plus.rateAlerts} rate alerts: weekly or smart updates by email`, ...(chats ? [`Rate-target alerts on ${chats}`] : []), `${n(plus.savedPairs)} saved transfers`, `Email when a watched route changes (${plus.monitors} monitors)`, `${n(plus.apiRequests)} API requests a month`,
     ] },
     { ...plan("pro"), popular: true, who: "For freelancers and small teams paid from abroad.", features: [
-      "Everything in Plus", `${pro.rateAlerts} rate alerts: daily, weekly or smart updates by email`, "WhatsApp alerts (coming soon)", `${n(pro.savedPairs)} saved transfers · ${pro.savedCorridors} routes · ${pro.monitors} monitors`, "Connect your own provider accounts for your exact quotes", `${n(pro.apiRequests)} API and MCP requests a month`,
+      "Everything in Plus", `${pro.rateAlerts} rate alerts: daily, weekly or smart updates by email`, `${n(pro.savedPairs)} saved transfers · ${pro.savedCorridors} routes · ${pro.monitors} monitors`, "Connect your own provider accounts for your exact quotes", `${n(pro.apiRequests)} API and MCP requests a month`,
     ] },
     { ...plan("business"), who: "For finance teams and products built on Railor.", features: [
       "Everything in Pro", `${business.rateAlerts} rate alerts by email`, `${n(business.savedPairs)} saved transfers · ${business.savedCorridors} routes · ${business.monitors} monitors`, `${n(business.apiRequests)} API and MCP requests a month`, "Your team shares saved transfers and routes",

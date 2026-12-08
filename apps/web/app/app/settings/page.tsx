@@ -11,6 +11,8 @@ import { getEntitlement } from "../../../lib/entitlements";
 import { planName } from "../../../lib/plans";
 import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import styles from "../../../components/app/settings/settings.module.css";
+import { AlertChannels } from "../../../components/price/alert-channels";
+import { CHANNELS, channelConfigured } from "../../../lib/messaging";
 import { COMING_SOON } from "../../../lib/coming-soon";
 
 export const dynamic = "force-dynamic";
@@ -139,6 +141,7 @@ export default async function SettingsPage() {
               <Link href="/app/monitoring" className={styles.textLink}><BellRing size={13} aria-hidden />Choose what to watch</Link>
             </Row>
             <Row label="Rate alerts" hint="Email when a saved pair gets better than the price you saw. Checked daily."><Link href="/app/saved" className={styles.textLink}><BellRing size={13} aria-hidden />Set on a saved pair</Link></Row>
+            {CHANNELS.some(channelConfigured) ? <Row label="Telegram & WhatsApp" hint="Where a rate target also reaches you."><AlertChannels /></Row> : null}
           </section>
 
           <section id="connections" className={styles.section} aria-labelledby="connections-title">

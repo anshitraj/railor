@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SavedPair } from "../../lib/saved-pairs";
 
+vi.mock("../../app/app/prices/channel-actions", () => ({ loadAlertChannels: vi.fn(), removeAlertChannel: vi.fn() }));
 vi.mock("../../app/app/prices/actions", () => ({
   savePricePair: vi.fn(),
   removePricePair: vi.fn(),

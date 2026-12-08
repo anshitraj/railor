@@ -12,6 +12,7 @@ import { PLAN_PRICES, allowedFrequencies, type AlertFrequency, type Plan } from 
 import { describeAlert, formatTargetRate } from "../../lib/rate-alert-label";
 import { RailorBrand } from "../brand";
 import { toast } from "../toast";
+import { AlertChannels } from "./alert-channels";
 import { track } from "../../lib/telemetry/track";
 import styles from "./rate-alert.module.css";
 
@@ -29,8 +30,8 @@ function Switch({ checked, onChange, label, disabled, locked }: { checked: boole
  * Email me updates for this pair, in a glass dialog: where the email goes, then
  * three switches: Daily updates (Pro feature, disabled on non-Pro plans), Weekly
  * updates (available to everyone), and Threshold updates (emails once when the
- * best price reaches a rate you choose). A pair that isn't saved yet is saved
- * first (ensurePair).
+ * best price reaches a rate you choose, also on Telegram or WhatsApp). A pair
+ * that isn't saved yet is saved first (ensurePair).
  */
 export function RateAlertButton({ pair, ensurePair, onChange, compact = false, disabled = false, plan, email, route, bestRate }: {
   pair: SavedPair | null;
@@ -149,7 +150,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
                 initial={reduce ? false : { opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.12 } }} transition={{ duration: 0.22, ease: EASE }}>
                 <button type="button" className={styles.close} aria-label="Close" ref={first} onClick={() => setOpen(false)}><X size={16} aria-hidden /></button>
                 <div className={styles.brand}><RailorBrand size={30} /></div>
-                <p id={titleId} className={styles.title}>{alert ? "Your rate updates" : "Get Railor updates by email"}</p>
+                <p id={titleId} className={styles.title}>{alert ? "Your rate updates" : "Get rate updates"}</p>
 
                 {email ? (
                   <div className={styles.emailRow}>
@@ -204,9 +205,10 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
                           onChange={(event) => { setRateText(event.target.value); setError(""); }} aria-describedby={`${titleId}-rate`} />
                         <b>{to}</b>
                       </span>
-                      <small id={`${titleId}-rate`}>{bestRate ? `Best rate right now: ${formatTargetRate(bestRate)} ${to}. ` : ""}You get one email when the best price reaches your rate.</small>
+                      <small id={`${titleId}-rate`}>{bestRate ? `Best rate right now: ${formatTargetRate(bestRate)} ${to}. ` : ""}We tell you once, when the best price reaches your rate.</small>
                     </label>
                   ) : null}
+                  {target ? <AlertChannels onNavigate={() => setOpen(false)} /> : null}
                 </div>
 
                 {error ? <p className={styles.error} role="alert">{error}</p> : null}

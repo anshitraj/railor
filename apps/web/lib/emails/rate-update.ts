@@ -1,5 +1,5 @@
 import type { MailMessage } from "../mail";
-import { FREQUENCY_LABEL, whatsappComing, type AlertFrequency, type Plan } from "../plans";
+import { FREQUENCY_LABEL, type AlertFrequency, type Plan } from "../plans";
 import { PRICE_CHANGE_PCT, formatMoney, type BestPrice, type DigestReason } from "../rate-alert-rules";
 import { INK, LINE, MUTED, ORANGE, WEBSITE, changePill, emailDocument, escapeHtml, logoAttachments, unsubscribeHeaders } from "./layout";
 
@@ -64,13 +64,12 @@ function offerCard(offer: OfferLine, index: number, toCurrency: string): string 
   </table>`;
 }
 
-/** The plan line under the button: what the plan sends, what unlocks more, and WhatsApp as coming. */
+/** The plan line under the button: what the plan sends and what unlocks more. */
 export function planLine(plan: Plan | null, frequency: AlertFrequency): { text: string; html: string } {
   const base = FREQUENCY_NOTE[frequency];
   const upgrade = plan === null ? " Create a free account to choose daily or smart updates on a paid plan." : plan === "free" ? " Plus adds smart updates and Pro adds daily ones." : plan === "plus" ? " Pro adds daily updates." : "";
-  const whatsapp = plan && whatsappComing(plan) ? " WhatsApp alerts are coming soon." : "";
-  const text = `${FREQUENCY_LABEL[frequency]} update. ${base}${upgrade}${whatsapp}`;
-  return { text, html: `<strong style="color:${INK};">${escapeHtml(FREQUENCY_LABEL[frequency])} update</strong> · ${escapeHtml(`${base}${upgrade}${whatsapp}`)}` };
+  const text = `${FREQUENCY_LABEL[frequency]} update. ${base}${upgrade}`;
+  return { text, html: `<strong style="color:${INK};">${escapeHtml(FREQUENCY_LABEL[frequency])} update</strong> · ${escapeHtml(`${base}${upgrade}`)}` };
 }
 
 /**

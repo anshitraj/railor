@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALERT_FREQUENCIES, FREQUENCY_PLAN, allowedFrequencies, whatsappComing, type Plan } from "./plans";
+import { ALERT_FREQUENCIES, FREQUENCY_PLAN, PLAN_LIMITS, allowedFrequencies, type Plan } from "./plans";
 import { updateDecision, PRICE_CHANGE_PCT, type BestPrice } from "./rate-alert-rules";
 import { createConfirmEmail, createRateUpdateEmail, planLine } from "./emails/rate-update";
 
@@ -18,8 +18,8 @@ describe("who can choose which update", () => {
     expect(ALERT_FREQUENCIES).toEqual(["daily", "weekly", "smart"]);
   });
 
-  it("shows WhatsApp only as coming, and only from Pro up", () => {
-    expect((["free", "plus", "pro", "business", "founding"] as Plan[]).filter(whatsappComing)).toEqual(["pro", "business", "founding"]);
+  it("sends rate targets to Telegram and WhatsApp from Plus up", () => {
+    expect((["free", "plus", "pro", "business", "founding"] as Plan[]).filter((plan) => PLAN_LIMITS[plan].messageAlerts)).toEqual(["plus", "pro", "business", "founding"]);
   });
 });
 
@@ -86,11 +86,10 @@ describe("the update email", () => {
     expect(mail.text).toContain("since your last update");
   });
 
-  it("names the plan and what unlocks more, and shows WhatsApp as coming from Pro only", () => {
+  it("names the plan and what unlocks more, without promising anything unbuilt", () => {
     expect(planLine("free", "weekly").text).toContain("Plus adds smart updates and Pro adds daily ones");
     expect(planLine("plus", "smart").text).toContain("Pro adds daily updates");
-    expect(planLine("pro", "daily").text).toContain("WhatsApp alerts are coming soon.");
-    expect(planLine("plus", "weekly").text).not.toContain("WhatsApp");
+    expect(planLine("pro", "daily").text).not.toContain("coming soon");
     expect(planLine(null, "weekly").text).toContain("Create a free account");
   });
 

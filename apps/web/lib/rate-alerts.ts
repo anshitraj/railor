@@ -10,6 +10,7 @@ import { savedTransferHref, type TransferBookmark } from "./saved-transfer";
 import { appOrigin } from "./security";
 import { completePrices, formatAlertMode, parseAlertMode, targetMet, updateDecision, type AlertDigest, type BestPrice } from "./rate-alert-rules";
 import { sendMail, smtpConfigured } from "./mail";
+import { sendTargetReached } from "./message-channels";
 import { chargeWalletUsage } from "./wallet";
 import { composeRateUpdate, composeSubscribedEmail } from "./rate-update-compose";
 import { getEntitlement, withOrgLock } from "./entitlements";
@@ -102,7 +103,7 @@ export function frequencyLockMessage(frequency: AlertFrequency): string {
 export interface AlertSettings {
   /** The digest to send, or null for none. */
   frequency: AlertFrequency | null;
-  /** Email when the best price delivers at least this much of the destination currency per 1 unit sent, or null for no target. */
+  /** Alert when the best price delivers at least this much of the destination currency per 1 unit sent, or null for no target. */
   targetRate: number | null;
 }
 
@@ -197,7 +198,7 @@ export async function unsubscribeRateAlert(token: string): Promise<{ label: stri
   return { label: saved?.input ?? "this pair" };
 }
 
-export interface RateAlertRun { alerts: number; checks: number; /** Updates emailed: scheduled ones and smart ones that saw a move. */ updates: number; failedChecks: number; failedEmails: number; skipped: number; overLimit: number; /** Daily updates held back because the wallet could not cover $0.01. */ unpaid: number }
+export interface RateAlertRun { alerts: number; checks: number; /** Updates emailed: scheduled ones and smart ones that saw a move. */ updates: number; failedChecks: number; failedEmails: number; skipped: number; overLimit: number; /** Daily updates held back because the wallet could not cover $0.01. */ unpaid: number; /** Rate targets also sent to Telegram or WhatsApp. */ messages: number; failedMessages: number }
 
 /**
  * Re-check the least recently checked alerts, one price check per distinct
@@ -235,7 +236,7 @@ export async function checkRateAlerts(options: { limit?: number; budgetMs?: numb
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
 
-  const run: RateAlertRun = { alerts: due.length, checks: 0, updates: 0, failedChecks: 0, failedEmails: 0, skipped: 0, overLimit, unpaid: 0 };
+  const run: RateAlertRun = { alerts: due.length, checks: 0, updates: 0, failedChecks: 0, failedEmails: 0, skipped: 0, overLimit, unpaid: 0, messages: 0, failedMessages: 0 };
   const mail = smtpConfigured();
   const origin = appOrigin().replace(/\/$/, "");
   for (const members of groups.values()) {
@@ -256,21 +257,38 @@ export async function checkRateAlerts(options: { limit?: number; budgetMs?: numb
       const frequency: AlertFrequency = mode.digest === "none" ? "weekly" : mode.digest;
       const update = mode.digest === "none" ? { send: false } as ReturnType<typeof updateDecision> : updateDecision(frequency, { lastDigestAt: alert.lastDigestAt, lastDigestAmount: alert.lastDigestAmount }, best, now);
       let updated = false;
-      // A rate target emails once when the best price first reaches it, and is armed again when the price falls back below.
+      // A rate target tells the person once when the best price first reaches it, and is armed again when the price falls back below.
       const met = mode.target && best ? targetMet(best.amount, alert.targetAmount) : alert.lastMet;
-      if (mode.target && best && pair && mail && met && !alert.lastMet) {
-        const message = await composeRateUpdate({
-          to: email, priceInput: input, result, providerSlug: pair.provider?.slug, frequency, reason: "target", previousAmount: null,
-          targetRate: alert.targetAmount / input.amount,
-          plan: plans.get(alert.organizationId) ?? "free", origin,
-          compareUrl: `${origin}${savedTransferHref(pair)}`, manageUrl: `${origin}/app/saved`,
-          unsubscribeUrl: `${origin}/api/alerts/unsubscribe?token=${encodeURIComponent(alert.unsubscribeToken)}`,
-        });
-        if (message) {
-          const sent = await sendMail(message);
-          if (sent.sent) { run.updates += 1; await db.update(rateAlerts).set({ lastMet: true, lastNotifiedAt: now }).where(eq(rateAlerts.id, alert.id)); }
-          else run.failedEmails += 1;
+      if (mode.target && best && pair && met && !alert.lastMet) {
+        const plan = plans.get(alert.organizationId) ?? "free";
+        let told = false;
+        if (mail) {
+          const message = await composeRateUpdate({
+            to: email, priceInput: input, result, providerSlug: pair.provider?.slug, frequency, reason: "target", previousAmount: null,
+            targetRate: alert.targetAmount / input.amount,
+            plan, origin,
+            compareUrl: `${origin}${savedTransferHref(pair)}`, manageUrl: `${origin}/app/saved`,
+            unsubscribeUrl: `${origin}/api/alerts/unsubscribe?token=${encodeURIComponent(alert.unsubscribeToken)}`,
+          });
+          if (message) {
+            const sent = await sendMail(message);
+            if (sent.sent) { told = true; run.updates += 1; }
+            else run.failedEmails += 1;
+          }
         }
+        if (PLAN_LIMITS[plan].messageAlerts) {
+          // A chat app being down must not stop the rest of the run.
+          const chats = await sendTargetReached(alert.userId, {
+            from: input.sourceCurrency, to: input.destinationCurrency, amount: input.amount, rate: best.amount / input.amount,
+            providerSlug: best.providerSlug, providerName: best.providerName, receives: best.amount, origin,
+            compareUrl: `${origin}${savedTransferHref(pair)}`,
+          }).catch(() => ({ sent: 0, failed: 1 }));
+          run.messages += chats.sent;
+          run.failedMessages += chats.failed;
+          if (chats.sent) told = true;
+        }
+        // Told nowhere: stay armed, so the next run tries again.
+        if (told) await db.update(rateAlerts).set({ lastMet: true, lastNotifiedAt: now }).where(eq(rateAlerts.id, alert.id));
       } else if (mode.target && best && met !== alert.lastMet) {
         await db.update(rateAlerts).set({ lastMet: met }).where(eq(rateAlerts.id, alert.id));
       }

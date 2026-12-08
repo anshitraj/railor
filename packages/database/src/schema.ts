@@ -1205,6 +1205,23 @@ export const rateAlerts = pgTable(
   }),
 );
 
+/** A Telegram chat or WhatsApp account a person connected to get rate-target alerts there. */
+export const messageChannels = pgTable(
+  "message_channels",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<"telegram" | "whatsapp">().notNull(),
+    /** Telegram chat id; for WhatsApp the phone number, or the business-scoped user id when WhatsApp hides the number. */
+    address: text("address").notNull(),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ name: "message_channels_pk", columns: [t.userId, t.channel] }),
+    addressIdx: uniqueIndex("message_channels_address_idx").on(t.channel, t.address),
+    channelCheck: check("message_channels_channel_check", sql`${t.channel} in ('telegram','whatsapp')`),
+  }),
+);
+
 /**
  * Rate updates for people who aren't signed in: an email address and a pair,
  * confirmed by a link in the address's own inbox before anything is sent.

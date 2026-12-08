@@ -55,8 +55,6 @@
 .option small { color: var(--color-muted); font-size: 12px; line-height: 1.45; }
 .hint { color: var(--color-muted); font-size: 12.5px; line-height: 1.5; }
 .hint a { color: var(--color-orange-deep); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
-.soon { display: inline-flex; align-items: center; gap: 6px; color: var(--color-muted); font-size: 12.5px; }
-.soon em { padding: 1px 8px; border-radius: 999px; background: var(--color-canvas); font-size: 11px; font-style: normal; font-weight: 700; }
 .confirmed { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; }
 .confirmed h3 { color: var(--color-ink); font-size: 17px; font-weight: 750; }
 .confirmed p { margin-top: 4px; color: var(--color-ink-soft); font-size: 13.5px; line-height: 1.55; }

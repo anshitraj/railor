@@ -6,11 +6,11 @@
  * limits, so nobody who paid early loses anything.
  */
 export const PLAN_LIMITS = {
-  free: { savedCorridors: 3, savedPairs: 12, rateAlerts: 1, monitors: 1, apiRequests: 30, emailAlerts: false, comparisonExports: false, providerConnections: false },
-  plus: { savedCorridors: 5, savedPairs: 25, rateAlerts: 10, monitors: 3, apiRequests: 1_000, emailAlerts: true, comparisonExports: false, providerConnections: false },
-  pro: { savedCorridors: 25, savedPairs: 50, rateAlerts: 25, monitors: 10, apiRequests: 10_000, emailAlerts: true, comparisonExports: true, providerConnections: true },
-  business: { savedCorridors: 50, savedPairs: 200, rateAlerts: 100, monitors: 25, apiRequests: 100_000, emailAlerts: true, comparisonExports: true, providerConnections: true },
-  founding: { savedCorridors: 50, savedPairs: 200, rateAlerts: 100, monitors: 25, apiRequests: 100_000, emailAlerts: true, comparisonExports: true, providerConnections: true },
+  free: { savedCorridors: 3, savedPairs: 12, rateAlerts: 1, monitors: 1, apiRequests: 30, emailAlerts: false, messageAlerts: false, comparisonExports: false, providerConnections: false },
+  plus: { savedCorridors: 5, savedPairs: 25, rateAlerts: 10, monitors: 3, apiRequests: 1_000, emailAlerts: true, messageAlerts: true, comparisonExports: false, providerConnections: false },
+  pro: { savedCorridors: 25, savedPairs: 50, rateAlerts: 25, monitors: 10, apiRequests: 10_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
+  business: { savedCorridors: 50, savedPairs: 200, rateAlerts: 100, monitors: 25, apiRequests: 100_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
+  founding: { savedCorridors: 50, savedPairs: 200, rateAlerts: 100, monitors: 25, apiRequests: 100_000, emailAlerts: true, messageAlerts: true, comparisonExports: true, providerConnections: true },
 } as const;
 export type Plan = keyof typeof PLAN_LIMITS;
 export type PaidPlan = Exclude<Plan, "free" | "founding">;
@@ -40,9 +40,9 @@ export function effectivePlan(row: { plan: string; status: string; validFrom: Da
 
 /**
  * Rate updates by email, and how often. Weekly is for everyone. Smart (an email
- * only when the best price moves) needs Plus, and daily needs Pro. WhatsApp is
- * planned for Pro and above; nothing is sent there yet, so it is only ever
- * shown as coming.
+ * only when the best price moves) needs Plus, and daily needs Pro. A rate target
+ * emails on every plan; `messageAlerts` (Plus and above) also sends it to
+ * Telegram or WhatsApp.
  */
 export type AlertFrequency = "daily" | "weekly" | "smart";
 export const ALERT_FREQUENCIES: readonly AlertFrequency[] = ["daily", "weekly", "smart"];
@@ -56,5 +56,3 @@ export function allowedFrequencies(plan: Plan): AlertFrequency[] {
     return !needs || PLAN_LIMITS[plan].rateAlerts >= PLAN_LIMITS[needs].rateAlerts;
   });
 }
-
-export const whatsappComing = (plan: Plan): boolean => plan === "pro" || plan === "business" || plan === "founding";

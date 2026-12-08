@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useState, useTransition, type Dispatch, type SetStateAction } from "react";
-import { BellRing, CalendarDays, Check, Loader2, Lock, Mail, MessageCircle, Sparkles, Sun } from "lucide-react";
+import { BellRing, CalendarDays, Check, Loader2, Lock, Mail, Sparkles, Sun } from "lucide-react";
 import { removePriceAlert, savePricePair, setPriceAlert } from "../../app/app/prices/actions";
 import { subscribeToRateUpdates } from "../../app/(public)/prices/alert-actions";
 import type { SavedPair } from "../../lib/saved-pairs";
-import { ALERT_FREQUENCIES, FREQUENCY_LABEL, FREQUENCY_PLAN, PLAN_PRICES, allowedFrequencies, whatsappComing, type AlertFrequency, type Plan } from "../../lib/plans";
+import { ALERT_FREQUENCIES, FREQUENCY_LABEL, FREQUENCY_PLAN, PLAN_PRICES, allowedFrequencies, type AlertFrequency, type Plan } from "../../lib/plans";
 import { PRICE_CHANGE_PCT, formatMoney } from "../../lib/rate-alert-rules";
 import { transferBookmarkKey, type TransferBookmark } from "../../lib/saved-transfer";
 import { toast } from "../toast";
@@ -164,7 +164,6 @@ export function RateAlertCard({ transfer, email, plan = "free", saved, onSaved }
           })}
         </div>
         {lockedHint ? <p className={styles.hint}>{FREQUENCY_LABEL[lockedHint]} updates are on {PLAN_PRICES[FREQUENCY_PLAN[lockedHint]!].name} (${PLAN_PRICES[FREQUENCY_PLAN[lockedHint]!].monthlyUsd} a month) and above. <Link href={signedIn ? "/app/upgrade" : "/pricing"}>See plans</Link></p> : null}
-        {signedIn && whatsappComing(plan) ? <p className={styles.soon}><MessageCircle size={14} aria-hidden />WhatsApp alerts <em>Coming soon</em></p> : null}
       </div>
 
       <div className={styles.actions}>

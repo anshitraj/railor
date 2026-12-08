@@ -158,14 +158,13 @@ describe("sending the updates", () => {
     expect(await alerts.checkRateAlerts({ now: at(4) })).toMatchObject({ updates: 0 });
   });
 
-  it("emails a Pro workspace a daily update that mentions WhatsApp as coming", async () => {
+  it("emails a Pro workspace a daily update and charges the wallet for it", async () => {
     const { workspace, savedId } = await savedPair();
     await withPlan(workspace.organizationId, "pro");
     state.rows = [row("infinity", 93_000)];
     await database.grantSignupCredit(state.db, { organizationId: workspace.organizationId, userId: workspace.userId });
     await alerts.setRateAlert(workspace, savedId, "daily");
     expect(await alerts.checkRateAlerts({ now: at(1) })).toMatchObject({ updates: 1 });
-    expect(state.sent[0].text).toContain("WhatsApp alerts are coming soon.");
     expect(await alerts.checkRateAlerts({ now: at(2) })).toMatchObject({ updates: 1 });
     // each daily update costs $0.01 of wallet credit
     expect(await database.walletBalanceCents(state.db, workspace.organizationId)).toBe(database.SIGNUP_CREDIT_CENTS - 2);
