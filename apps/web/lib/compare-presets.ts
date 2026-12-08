@@ -444,6 +444,9 @@ function condenseKyc(value: string): string {
 }
 
 /** Condenses verbose route comparison cells into crisp 1-line scannable labels without inventing data. */
+// A full stop inside a number (0.57%) does not end a clause.
+const FIRST_CLAUSE_END = /;|\.(?!\d)/;
+
 export function condenseComparisonFact(label: string, value: string): string {
   const raw = value.trim();
   if (!raw || /^needs confirmation$/i.test(raw)) return raw;
@@ -472,7 +475,7 @@ export function condenseComparisonFact(label: string, value: string): string {
         .replace(/on major currencies.*$/i, "")
         .replace(/channel-specific local mobile-?money,\s*/i, ""),
     );
-    const firstClause = cleaned.split(/[.;]/)[0] ?? cleaned;
+    const firstClause = cleaned.split(FIRST_CLAUSE_END)[0] ?? cleaned;
     return trimAtWord(firstClause, 34);
   }
 
@@ -485,7 +488,7 @@ export function condenseComparisonFact(label: string, value: string): string {
     return trimAtWord(preferred, 34);
   }
 
-  const firstClause = normalizeCurrencyTokens(raw).split(/[.;]/)[0] ?? raw;
+  const firstClause = normalizeCurrencyTokens(raw).split(FIRST_CLAUSE_END)[0] ?? raw;
   return trimAtWord(firstClause, 36);
 }
 

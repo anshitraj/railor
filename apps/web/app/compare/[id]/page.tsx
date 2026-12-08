@@ -9,8 +9,19 @@ import { buildRouteComparison } from "../../../lib/route-comparison";
 import { RouteComparisonRequest } from "../../../lib/route-comparison-model";
 import { addRouteComparisonResearch } from "../../../lib/route-comparison-research";
 import { RouteComparisonResults } from "../../../components/app/route-comparison-results";
+import { SharePanel } from "../../../components/share/share-panel";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [shared] = await (await getDb()).select().from(sharedComparisons).where(eq(sharedComparisons.id, id)).limit(1);
+  const title = shared
+    ? `${(await buildComparison(shared.providerSlugs)).providers.map((provider) => provider.name).join(" vs ") || "Provider comparison"}, compared`
+    : "Provider comparison";
+  const description = "Fees, requirements and timing side by side, from published sources.";
+  return { title, description, openGraph: { title, description }, twitter: { card: "summary_large_image" as const, title, description }, robots: { index: false, follow: true } };
+}
 
 /** Public, read-only comparison — shareable without an account. */
 export default async function SharedComparison({
@@ -51,6 +62,7 @@ export default async function SharedComparison({
 
       {comparison ? <RouteComparisonResults comparison={comparison} /> : null}
       {table ? <CompareBoard table={table} selected={shared.providerSlugs} available={[]} readOnly /> : null}
+      <SharePanel path={`/compare/${shared.id}`} title={comparison ? comparison.candidates.map((candidate) => candidate.name).join(" vs ") : table!.providers.map((provider) => provider.name).join(" vs ")} />
 
       <p className="text-[12px] text-[var(--color-faint)]">
         Shared on{" "}

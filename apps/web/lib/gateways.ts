@@ -11,11 +11,12 @@
 
 export const GATEWAYS_CHECKED = "2026-12-09";
 
-export type GatewayMarket = "IN" | "NG" | "KE" | "GH" | "ZA" | "GLOBAL";
+export type GatewayMarket = "IN" | "GB" | "NG" | "KE" | "GH" | "ZA" | "GLOBAL";
 export type GatewayMethod = "upi" | "mobile_money" | "card" | "bank" | "international_card";
 
 export const GATEWAY_MARKETS: Record<GatewayMarket, { label: string; currency: string; methods: GatewayMethod[]; amounts: number[] }> = {
   IN: { label: "India", currency: "INR", methods: ["upi", "card", "bank", "international_card"], amounts: [500, 2000, 10000, 100000] },
+  GB: { label: "UK", currency: "GBP", methods: ["card", "international_card"], amounts: [10, 50, 200, 1000] },
   NG: { label: "Nigeria", currency: "NGN", methods: ["card", "bank", "international_card"], amounts: [2000, 10000, 100000, 500000] },
   KE: { label: "Kenya", currency: "KES", methods: ["mobile_money", "card", "international_card"], amounts: [500, 2000, 10000, 100000] },
   GH: { label: "Ghana", currency: "GHS", methods: ["mobile_money", "card", "international_card"], amounts: [50, 200, 1000, 10000] },
@@ -26,9 +27,9 @@ export const GATEWAY_MARKETS: Record<GatewayMarket, { label: string; currency: s
 export function methodLabel(method: GatewayMethod, market: GatewayMarket): string {
   if (method === "upi") return "UPI";
   if (method === "mobile_money") return market === "KE" ? "M-Pesa" : "Mobile money";
-  if (method === "card") return market === "GLOBAL" ? "US card" : "Local card";
+  if (method === "card") return market === "GLOBAL" ? "US card" : market === "GB" ? "UK card" : "Local card";
   if (method === "bank") return market === "IN" ? "Netbanking" : "Bank transfer";
-  return market === "GLOBAL" ? "Card from outside the US" : "Foreign card";
+  return market === "GLOBAL" ? "Card from outside the US" : market === "GB" ? "EU card" : "Foreign card";
 }
 
 export interface GatewayRate {
@@ -153,6 +154,26 @@ export const GATEWAYS: Gateway[] = [
     settlement: NOT_PUBLISHED,
     note: "Indian accounts receive foreign payments only.",
     sources: ["https://www.paypal.com/in/business/paypal-business-fees"],
+  },
+
+  // United Kingdom
+  {
+    id: "stripe-gb", name: "Stripe", market: "GB", website: "https://stripe.com/gb", kind: "gateway",
+    rates: { card: { pct: 1.5, fixed: 0.2 }, international_card: { pct: 2.5, fixed: 0.2 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    note: "Standard UK cards. Premium UK cards and cards from outside Europe cost more.",
+    restriction: { level: "banned", text: "Funded prop trading is on its prohibited list.", url: "https://stripe.com/legal/restricted-businesses" },
+    sources: ["https://stripe.com/gb/pricing"],
+  },
+  {
+    id: "paystrax", name: "Paystrax", market: "GB", website: "https://paystrax.com", kind: "gateway",
+    rates: {},
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    note: "Direct Visa and Mastercard acquirer for UK and European (EEA) merchants. Quotes interchange-plus pricing to each business.",
+    restriction: { level: "conditions", text: "Says forex and financial brokerage need extra checks, which affect the account and its price.", url: "https://paystrax.com/pricing/" },
+    sources: ["https://paystrax.com/pricing/", "https://paystrax.com/"],
   },
 
   // Nigeria
@@ -300,7 +321,7 @@ export function compareGateways(market: GatewayMarket, method: GatewayMethod, am
 }
 
 export function rateText(rate: GatewayRate, currency: string): string {
-  const money = (value: number) => `${currency} ${value.toLocaleString("en-US")}`;
+  const money = (value: number) => `${currency} ${value.toLocaleString("en-US", Number.isInteger(value) ? {} : { minimumFractionDigits: 2 })}`;
   return [
     `${rate.pct}%`,
     rate.fixed ? ` + ${money(rate.fixed)}` : "",

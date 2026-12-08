@@ -370,7 +370,7 @@ const contactDeclaration: FunctionDeclaration = {
 const gatewayDeclaration: FunctionDeclaration = {
   name: "find_gateways",
   description:
-    "Payment gateways Railor checked by hand, for taking money from customers: fee per payment method (UPI, cards, netbanking or bank transfer, M-Pesa and mobile money, foreign cards), tax on the fee, settlement time, payout fees where published, published rules for trading or prop firms, and source pages. Markets checked: IN, NG, KE, GH, ZA and GLOBAL (selling worldwide). Call this FIRST for any question about gateways, UPI or mobile money acceptance, card processing, merchant fees or settlement times. Pass what the business does so restrictions come back.",
+    "Payment gateways Railor checked by hand, for taking money from customers: fee per payment method (UPI, cards, netbanking or bank transfer, M-Pesa and mobile money, foreign cards), tax on the fee, settlement time, payout fees where published, published rules for trading or prop firms, and source pages. Markets checked: IN, GB, NG, KE, GH, ZA and GLOBAL (selling worldwide). Call this FIRST for any question about gateways, UPI or mobile money acceptance, card processing, merchant fees or settlement times. Pass what the business does so restrictions come back.",
   parameters: {
     type: "object",
     properties: {

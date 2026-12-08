@@ -3,6 +3,9 @@ import { getSession } from "../../../lib/auth";
 import { PRESET_COMPARISONS } from "../../../lib/compare-presets";
 import { RouteComparisonBoard } from "../../../components/app/route-comparison-board";
 import { requireSignedIn } from "../../../lib/sign-in-gate";
+import { CompareTypeTabs } from "../../../components/app/compare-type-tabs";
+import { GatewayMatchupBoard } from "../../../components/price/gateway-matchup-board";
+import { gatewayCompany, POPULAR_MATCHUPS } from "../../../lib/gateway-matchup";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Compare providers" };
@@ -12,9 +15,24 @@ export default async function ComparePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSignedIn("/app/compare");
-  const [params, summaries, reference, session, tickers] = await Promise.all([
-    searchParams,
+  await requireSignedIn((await searchParams).type === "gateways" ? "/app/compare?type=gateways" : "/app/compare");
+  const params = await searchParams;
+  if (params.type === "gateways") {
+    const known = (value: string | string[] | undefined) => (typeof value === "string" && gatewayCompany(value) ? value : null);
+    const first = known(params.a) ?? POPULAR_MATCHUPS[0]![0];
+    const second = known(params.b);
+    return (
+      <div className="flex flex-col gap-5">
+        <CompareTypeTabs type="gateways" />
+        <header className="flex flex-col gap-1">
+          <h1 className="text-[26px] font-bold tracking-tight">Compare payment gateways</h1>
+          <p className="text-[14px] text-[var(--color-muted)]">What each takes from a payment, when the money arrives, and which businesses it refuses.</p>
+        </header>
+        <GatewayMatchupBoard initial={[first, second && second !== first ? second : POPULAR_MATCHUPS.find(([a]) => a === first)?.[1] ?? (first === "razorpay" ? "cashfree" : "razorpay")]} />
+      </div>
+    );
+  }
+  const [summaries, reference, session, tickers] = await Promise.all([
     loadProviderSummaries(),
     loadReferenceData(),
     getSession(),
@@ -48,13 +66,16 @@ export default async function ComparePage({
   const hasParamRoute = countries.some(c => c.value === paramFrom) && countries.some(c => c.value === paramTo);
 
   return (
-    <RouteComparisonBoard
-      providers={providers}
-      countries={countries}
-      initialProviders={[selected[0] ?? "", selected[1] ?? ""]}
-      initialCountry={countries.some(country => country.value === homeCountry) ? homeCountry : ""}
-      initialRoute={hasParamRoute ? { from: paramFrom, to: paramTo } : undefined}
-      initialRates={initialRates}
-    />
+    <div className="flex flex-col gap-5">
+      <CompareTypeTabs type="providers" />
+      <RouteComparisonBoard
+        providers={providers}
+        countries={countries}
+        initialProviders={[selected[0] ?? "", selected[1] ?? ""]}
+        initialCountry={countries.some(country => country.value === homeCountry) ? homeCountry : ""}
+        initialRoute={hasParamRoute ? { from: paramFrom, to: paramTo } : undefined}
+        initialRates={initialRates}
+      />
+    </div>
   );
 }

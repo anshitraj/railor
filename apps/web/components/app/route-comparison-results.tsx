@@ -7,6 +7,7 @@ import { complianceFor } from "@railor/core/compliance";
 import { Flag } from "@railor/ui";
 import { refreshRouteComparison, shareRouteComparison } from "../../app/app/compare/actions";
 import { condenseComparisonFact } from "../../lib/compare-presets";
+import { SharePanel } from "../share/share-panel";
 import { kycDocumentRows } from "../../lib/kyc-documents";
 import { providerSite } from "../../lib/provider-sites";
 import { NEEDS_CONFIRMATION, type ComparisonCandidate, type RouteComparison } from "../../lib/route-comparison-model";
@@ -105,7 +106,7 @@ export function RouteComparisonResults({ comparison: initial, shareable = false 
   const comparison = latest && latest.checkedAt === initial.checkedAt ? latest : initial;
   const [differences, setDifferences] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [shareUrl, setShareUrl] = useState("");
+  const [sharePath, setSharePath] = useState("");
   const [shareNote, setShareNote] = useState("");
   const labels = [...new Set(comparison.candidates.flatMap(candidate => candidate.facts.map(fact => fact.label)))];
   const facts = labels.map(label => ({ label, values: comparison.candidates.map(candidate => candidate.facts.find(item => item.label === label)) }));
@@ -114,7 +115,7 @@ export function RouteComparisonResults({ comparison: initial, shareable = false 
 
   useEffect(() => {
     setLatest(null);
-    setShareUrl("");
+    setSharePath("");
     setShareNote("");
   }, [initial]);
 
@@ -141,14 +142,7 @@ export function RouteComparisonResults({ comparison: initial, shareable = false 
     try {
       const result = await shareRouteComparison(comparison.request);
       if (!result.ok) throw new Error("Could not create a link.");
-      const url = new URL(result.path, window.location.origin).href;
-      setShareUrl(url);
-      try {
-        await navigator.clipboard.writeText(url);
-        setShareNote("Link copied.");
-      } catch {
-        setShareNote("Share link ready.");
-      }
+      setSharePath(result.path);
     } catch {
       setShareNote("Could not create a share link. Try again.");
     } finally {
@@ -185,7 +179,8 @@ export function RouteComparisonResults({ comparison: initial, shareable = false 
         ) : null}
       </div>
       {comparison.pendingWebChecks ? <p className={styles.shareNote} role="status">Checking official sources for missing details…</p> : null}
-      {shareNote ? <p className={styles.shareNote} role="status">{shareNote} {shareUrl ? <a href={shareUrl} target="_blank" rel="noreferrer">Open shared comparison <ArrowUpRight size={13} aria-hidden /></a> : null}</p> : null}
+      {shareNote ? <p className={styles.shareNote} role="status">{shareNote}</p> : null}
+      {sharePath ? <SharePanel path={sharePath} title={`${comparison.candidates[0]?.name} vs ${comparison.candidates[1]?.name}`} /> : null}
       <div className={styles.candidateGrid}>
         {comparison.candidates.map((candidate, index) => (
           <CandidateCard

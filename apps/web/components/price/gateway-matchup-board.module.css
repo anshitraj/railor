@@ -1,0 +1,17 @@
+.board { display: flex; flex-direction: column; gap: 16px; }
+.setup { display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-soft); }
+.pickers { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 10px; }
+.picker { display: flex; flex-direction: column; gap: 6px; color: var(--color-muted); font-size: 13px; font-weight: 600; }
+.picker select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-line-strong); border-radius: 12px; background: var(--color-surface); color: var(--color-ink); font-size: 16px; font-weight: 650; }
+.pickers > button { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--color-line); border-radius: 999px; background: transparent; color: var(--color-ink); cursor: pointer; }
+.popular { display: flex; flex-wrap: wrap; gap: 8px; }
+.popular button { min-height: 36px; padding: 0 13px; border: 1px solid var(--color-line); border-radius: 999px; background: transparent; color: var(--color-ink-soft); font-size: 13px; font-weight: 600; cursor: pointer; }
+.popular button[aria-pressed="true"] { border-color: var(--color-ink); background: var(--color-ink); color: #fff; }
+.resultHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.resultHead h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.resultHead button { min-height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--color-ink); color: #fff; font-size: 14px; font-weight: 650; cursor: pointer; }
+
+@media (max-width: 480px) {
+  .pickers { grid-template-columns: minmax(0, 1fr); }
+  .pickers > button { justify-self: center; }
+}

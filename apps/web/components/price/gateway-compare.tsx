@@ -81,6 +81,8 @@ export function GatewayCompare({ country }: { country?: string | null }) {
         </div>
       ) : null}
 
+      <p className={styles.fine}><Link href="/app/compare?type=gateways">Compare two gateways side by side and share it</Link></p>
+
       <ul className={styles.rows}>
         {rows.map(({ gateway, rate, fee, tax, net }) => (
           <li key={gateway.id} data-banned={(trading && gateway.restriction?.level === "banned") || undefined}>

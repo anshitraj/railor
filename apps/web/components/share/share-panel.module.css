@@ -1,0 +1,6 @@
+.panel { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--color-line); border-radius: 18px; background: var(--color-surface); }
+.card { display: block; width: 100%; max-width: 600px; height: auto; aspect-ratio: 1200 / 630; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-canvas); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions button, .actions a { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border: 1px solid var(--color-line-strong); border-radius: 999px; background: transparent; color: var(--color-ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+.actions .primary { border-color: var(--color-ink); background: var(--color-ink); color: #fff; }
+.note { margin: 0; color: var(--color-muted); font-size: 13px; overflow-wrap: anywhere; }
