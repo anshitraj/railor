@@ -311,6 +311,7 @@ export function InvoiceScanPlayer(props: InvoiceScanProps) {
           compositionWidth={640}
           compositionHeight={228}
           autoPlay
+          initiallyMuted
           loop={!props.completed}
           initialFrame={props.completed ? DURATION_IN_FRAMES - 15 : 0}
           controls={false}

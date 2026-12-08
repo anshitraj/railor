@@ -73,6 +73,9 @@ export function CardVideo(props: Props) {
     compositionHeight: CARD_VIDEO.height,
     initialFrame: reduced ? timing.still : 0,
     loop: true,
+    // Silent drawings. With sound on, the player waits for the browser's audio to start,
+    // which Chrome holds back until a click, so the picture stays on its first frame.
+    initiallyMuted: true,
     numberOfSharedAudioTags: 0,
     acknowledgeRemotionLicense: true,
     style: { width: "100%", height: "100%" },

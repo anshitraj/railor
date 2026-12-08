@@ -138,6 +138,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
                 initialFrame={reducedMotion ? COMPARISON_STILL_FRAME : 0}
                 loop
                 autoPlay={!reducedMotion}
+                initiallyMuted
                 numberOfSharedAudioTags={0}
                 acknowledgeRemotionLicense
                 style={{ width: "100%", height: "100%" }}
@@ -153,6 +154,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
                 initialFrame={reducedMotion ? COMPARISON_STILL_FRAME : 0}
                 loop
                 autoPlay={!reducedMotion}
+                initiallyMuted
                 numberOfSharedAudioTags={0}
                 acknowledgeRemotionLicense
                 style={{ width: "100%", height: "100%" }}

@@ -377,6 +377,7 @@ export function MetabolicLiveBackdrop({
         compositionHeight={360}
         loop
         autoPlay
+        initiallyMuted
         controls={false}
         style={{ width: "100%", height: "100%", background: "transparent" }}
       />
@@ -524,6 +525,7 @@ export function MetabolicOrbPlayer({
         compositionHeight={160}
         loop
         autoPlay
+        initiallyMuted
         controls={false}
         style={{ width: size, height: size, background: "transparent" }}
       />
@@ -581,6 +583,7 @@ export function MetabolicParallelWavePlayer({
         compositionHeight={24}
         loop
         autoPlay
+        initiallyMuted
         controls={false}
         style={{ width: 120, height: 16, background: "transparent" }}
       />
