@@ -4,7 +4,8 @@
  * same market and method.
  */
 
-import { GATEWAY_MARKETS, gatewayCost, GATEWAYS, GATEWAYS_CHECKED, methodLabel, rateText, type Gateway, type GatewayMarket } from "./gateways";
+import { GATEWAY_KYC } from "./gateway-kyc";
+import { GATEWAY_MARKETS, gatewayCost, GATEWAYS, GATEWAYS_CHECKED, methodLabel, rateText, type Gateway, type GatewayMarket, type GatewayMethod, type GatewayRate } from "./gateways";
 
 export interface GatewayCompany {
   slug: string;
@@ -41,6 +42,8 @@ export interface MatchupRow {
   b: string;
   /** Which side costs less, only for complete like-for-like fees. */
   better?: "a" | "b";
+  /** For a share card: the same two sides as short chips, where a list reads better than a sentence. */
+  chips?: [string[], string[]];
 }
 
 export interface MatchupSection {
@@ -49,8 +52,16 @@ export interface MatchupSection {
   rows: MatchupRow[];
 }
 
+export interface MatchupBrand {
+  slug: string;
+  name: string;
+  website: string | null;
+}
+
 export interface GatewayMatchup {
   names: [string, string];
+  /** Who is compared, with what a logo is fetched from. */
+  brands: [MatchupBrand, MatchupBrand];
   /** The main difference in one sentence. */
   verdict: string;
   /** The few rows a share card has room for. */
@@ -68,8 +79,17 @@ const entryIn = (company: GatewayCompany, market: GatewayMarket) => company.entr
 /** The market as it reads inside a sentence or beside a rate. */
 const place = (market: GatewayMarket) => (market === "GLOBAL" ? "Worldwide" : GATEWAY_MARKETS[market].label);
 const marketNames = (company: GatewayCompany) => company.entries.map((entry) => (entry.market === "GB" ? "the UK" : entry.market === "GLOBAL" ? "worldwide sales" : place(entry.market))).join(", ");
-const marketList = (company: GatewayCompany) => company.entries.map((entry) => place(entry.market)).join(", ");
+const FLAG: Record<GatewayMarket, string> = { IN: "🇮🇳", GB: "🇬🇧", NG: "🇳🇬", KE: "🇰🇪", GH: "🇬🇭", ZA: "🇿🇦", GLOBAL: "🌍" };
+/** Where a company takes payments: a flag and the currency, short enough for a chip. */
+const countryChips = (company: GatewayCompany) => company.entries.map((entry) => `${FLAG[entry.market]} ${GATEWAY_MARKETS[entry.market].currency}`);
 const tax = (entry: Gateway) => (entry.taxPct ? ` + ${entry.taxPct}% ${entry.taxName}` : "");
+const kycText = (entry: Gateway, joiner: string) => GATEWAY_KYC[entry.id]?.documents.join(joiner) ?? "Not checked yet: ask them";
+const kycChips = (entry: Gateway) => GATEWAY_KYC[entry.id]?.chips.slice(0, 4) ?? [];
+/** "2 working days (T+2); foreign payments typically 7" is "2 working days" on a card. */
+const shortSettlement = (text: string) => (text.startsWith("Not stated") ? "Not stated" : text.split(/[;(]/)[0]!.trim());
+/** Percent plus fixed part only: the rate without its caps and thresholds. */
+const plainRate = (rate: GatewayRate, currency: string) =>
+  `${rate.pct}%${rate.fixed ? ` + ${currency} ${rate.fixed.toLocaleString("en-US", Number.isInteger(rate.fixed) ? {} : { minimumFractionDigits: 2 })}` : ""}${rate.plus ? " + other fees" : ""}`;
 
 function section(a: GatewayCompany, b: GatewayCompany, market: GatewayMarket): MatchupSection {
   const { label, currency, methods, amounts } = GATEWAY_MARKETS[market];
@@ -97,7 +117,8 @@ function section(a: GatewayCompany, b: GatewayCompany, market: GatewayMarket): M
   rows.push(both("Money arrives", (entry) => entry.settlement));
   if (sides.some((entry) => entry?.payout)) rows.push(both("Paying out", (entry) => entry.payout ?? "Not published"));
   rows.push(both("Type", (entry) => (entry.kind === "merchant_of_record" ? "Merchant of record" : "Payment gateway")));
-  rows.push(both("Trading or prop firms", (entry) => entry.restriction?.text ?? "Rule not checked: ask them"));
+  rows.push(both("Sign-up documents", (entry) => kycText(entry, "; ")));
+  if (sides.some((entry) => entry && GATEWAY_KYC[entry.id]?.review)) rows.push(both("Approval time", (entry) => GATEWAY_KYC[entry.id]?.review ?? "Not stated on the pages read"));
   return { market, title: label, rows };
 }
 
@@ -120,13 +141,18 @@ function verdict(a: GatewayCompany, b: GatewayCompany, shared: GatewayMarket[]):
   return `Their published rates in ${shared.map((market) => GATEWAY_MARKETS[market].label).join(", ")} are not like for like. See each method below.`;
 }
 
-/** The first method a company publishes in a market, written as a rate. */
-function headlineRate(company: GatewayCompany, market: GatewayMarket): string {
-  const { currency, methods } = GATEWAY_MARKETS[market];
-  const label = place(market);
-  const entry = entryIn(company, market)!;
-  const method = methods.find((key) => entry.rates[key]);
-  return method ? `${label} ${methodLabel(method, market)}: ${rateText(entry.rates[method]!, currency)}${tax(entry)}` : `${label}: quoted per business`;
+/** One simple fee row: the first method both publish, else each side's own first method. */
+function feeRow(a: GatewayCompany, b: GatewayCompany, leadA: GatewayMarket, leadB: GatewayMarket): MatchupRow {
+  const sides = [{ entry: entryIn(a, leadA)!, market: leadA }, { entry: entryIn(b, leadB)!, market: leadB }] as const;
+  const first = (side: (typeof sides)[number], only?: GatewayMethod) => GATEWAY_MARKETS[side.market].methods.find((key) => side.entry.rates[key] && (!only || key === only));
+  const common = leadA === leadB ? GATEWAY_MARKETS[leadA].methods.find((key) => sides.every((side) => side.entry.rates[key])) : undefined;
+  const text = (side: (typeof sides)[number]) => {
+    const method = first(side, common);
+    if (!method) return "Quoted per business";
+    const rate = `${plainRate(side.entry.rates[method]!, GATEWAY_MARKETS[side.market].currency)}${tax(side.entry)}`;
+    return common ? rate : `${methodLabel(method, side.market)}: ${rate}`;
+  };
+  return { label: common ? `Fee, ${methodLabel(common, leadA)}` : "Fee", a: text(sides[0]), b: text(sides[1]) };
 }
 
 export function gatewayMatchup(a: GatewayCompany, b: GatewayCompany): GatewayMatchup {
@@ -136,12 +162,14 @@ export function gatewayMatchup(a: GatewayCompany, b: GatewayCompany): GatewayMat
   const lead = (company: GatewayCompany) => shared[0] ?? order.find((market) => entryIn(company, market))!;
   const [left, right] = [entryIn(a, lead(a))!, entryIn(b, lead(b))!];
   const card: MatchupRow[] = [
-    { label: "Takes payments in", a: marketList(a), b: marketList(b) },
-    { label: "Published fee", a: headlineRate(a, lead(a)), b: headlineRate(b, lead(b)) },
-    { label: "Money arrives", a: left.settlement, b: right.settlement },
+    { label: "Countries", a: countryChips(a).join("  "), b: countryChips(b).join("  "), chips: [countryChips(a), countryChips(b)] },
+    feeRow(a, b, lead(a), lead(b)),
+    { label: "Money arrives", a: shortSettlement(left.settlement), b: shortSettlement(right.settlement) },
+    { label: "Sign-up documents", a: kycChips(left).join(", ") || "Not checked yet", b: kycChips(right).join(", ") || "Not checked yet", chips: [kycChips(left), kycChips(right)] },
   ];
   return {
     names: [a.name, b.name],
+    brands: [{ slug: a.slug, name: a.name, website: a.website }, { slug: b.slug, name: b.name, website: b.website }],
     verdict: verdict(a, b, shared),
     card,
     sections: [...shared, ...others].map((market) => section(a, b, market)),

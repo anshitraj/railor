@@ -11,12 +11,12 @@ const NOT_CONFIRMED = "Not confirmed";
 /** Rows where both are documented come before rows where only one is. */
 function pick(rows: MatchupRow[]): MatchupRow[] {
   const known = (row: MatchupRow) => Number(row.a !== NOT_CONFIRMED) + Number(row.b !== NOT_CONFIRMED);
-  return rows.filter((row) => row.a !== row.b && known(row) > 0).sort((x, y) => known(y) - known(x)).slice(0, 3);
+  return rows.filter((row) => row.a !== row.b && known(row) > 0).sort((x, y) => known(y) - known(x)).slice(0, 5);
 }
 
 function sentence(rows: MatchupRow[], context: string): string {
   // Lower-case for mid-sentence, but leave acronyms such as KYC alone.
-  const differ = rows.map((row) => row.label.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()));
+  const differ = rows.slice(0, 3).map((row) => row.label.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()));
   const found = differ.length ? `They differ on ${differ.join(", ")}.` : "No documented difference in the published details.";
   return `${context} ${found}`;
 }
@@ -37,6 +37,7 @@ export function routeCard(comparison: RouteComparison): MatchupCardInput | null 
   const context = `${where}${who}.`;
   return {
     names: [a.name, b.name],
+    brands: [{ slug: a.slug, name: a.name, website: a.website }, { slug: b.slug, name: b.name, website: b.website }],
     verdict: sentence(rows, context.charAt(0).toUpperCase() + context.slice(1)),
     rows,
     footnote: `Published details, checked ${new Date(comparison.checkedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}`,
@@ -48,5 +49,5 @@ export function tableCard(table: CompareTable): MatchupCardInput | null {
   const [a, b] = table.providers;
   if (!a || !b) return null;
   const rows = pick(table.rows.map((row) => ({ label: row.label, a: row.cells[0]?.value ?? NOT_CONFIRMED, b: row.cells[1]?.value ?? NOT_CONFIRMED })));
-  return { names: [a.name, b.name], verdict: sentence(rows, "Side by side."), rows, footnote: "From Railor's provider records" };
+  return { names: [a.name, b.name], brands: [{ slug: a.slug, name: a.name }, { slug: b.slug, name: b.name }], verdict: sentence(rows, "Side by side."), rows, footnote: "From Railor's provider records" };
 }

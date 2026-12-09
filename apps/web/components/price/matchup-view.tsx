@@ -1,4 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
+import { ProviderLogo } from "../app/provider-logo";
 import type { GatewayCompany, GatewayMatchup } from "../../lib/gateway-matchup";
 import styles from "./matchup-view.module.css";
 
@@ -20,7 +21,11 @@ export function MatchupView({ a, b, matchup }: { a: GatewayCompany; b: GatewayCo
                 <th scope="col" aria-label="Detail" />
                 {[a, b].map((company) => (
                   <th scope="col" key={company.slug}>
-                    <a href={company.website} target="_blank" rel="noreferrer noopener">{company.name}<ArrowUpRight size={13} aria-hidden /></a>
+                    <a href={company.website} target="_blank" rel="noreferrer noopener">
+                      <ProviderLogo slug={company.slug} name={company.name} size={26} loading="eager" />
+                      {company.name}
+                      <ArrowUpRight size={13} aria-hidden />
+                    </a>
                   </th>
                 ))}
               </tr>

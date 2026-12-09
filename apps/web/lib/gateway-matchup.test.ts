@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { GATEWAY_COMPANIES, gatewayCompany, gatewayMatchup, matchupPath, parseMatchup, POPULAR_MATCHUPS } from "./gateway-matchup";
+import { icoToPng } from "./brand-logo";
+import { GATEWAY_KYC } from "./gateway-kyc";
+import { GATEWAYS } from "./gateways";
 import { routeCard } from "./shared-comparison-summary";
 import { condenseComparisonFact } from "./compare-presets";
 import { NEEDS_CONFIRMATION, type RouteComparison } from "./route-comparison-model";
@@ -25,7 +28,7 @@ describe("gateway matchups", () => {
     const matchup = pair("cashfree", "paystrax");
     expect(matchup.verdict).toBe("No market in common: Cashfree is listed for India; Paystrax for the UK.");
     expect(matchup.sections.map((section) => section.title)).toEqual(["India", "UK"]);
-    expect(matchup.card[1]).toMatchObject({ a: "India UPI: 1.95% + 18% GST", b: "UK: quoted per business" });
+    expect(matchup.card[1]).toMatchObject({ a: "UPI: 1.95% + 18% GST", b: "Quoted per business" });
     expect(matchup.sections.flatMap((section) => section.rows).some((row) => row.better)).toBe(false);
   });
 
@@ -66,5 +69,80 @@ describe("share card for a provider comparison", () => {
 describe("shortening a fee for a narrow cell", () => {
   it("does not cut a percentage at its decimal point", () => {
     expect(condenseComparisonFact("Fees", "A fee from 0.57%. More detail follows.")).toBe("A fee from 0.57%");
+  });
+});
+
+describe("sign-up details on the card", () => {
+  it("is four plain rows: countries, fee, settlement and sign-up documents", () => {
+    const matchup = pair("razorpay", "cashfree");
+    expect(matchup.card.map((row) => row.label)).toEqual(["Countries", "Fee, UPI", "Money arrives", "Sign-up documents"]);
+    expect(matchup.card[0]!.chips).toEqual([["🇮🇳 INR"], ["🇮🇳 INR"]]);
+    expect(matchup.card[1]).toMatchObject({ a: "2% + 18% GST", b: "1.95% + 18% GST" });
+    expect(matchup.card[2]).toMatchObject({ a: "2 working days", b: "1 to 2 working days" });
+    expect(matchup.card[3]!.chips![0]).toEqual(["PAN", "GST", "Signatory ID", "Bank proof"]);
+    expect(matchup.card.some((row) => /trading|prop/i.test(row.label))).toBe(false);
+    expect(matchup.brands.map((brand) => brand.slug)).toEqual(["razorpay", "cashfree"]);
+  });
+
+  it("shows a flag and currency for every country, and each side's own method when they share none", () => {
+    const matchup = pair("dodo-payments", "flutterwave");
+    expect(matchup.card[0]!.chips).toEqual([["🇮🇳 INR", "🌍 USD"], ["🇳🇬 NGN", "🇰🇪 KES", "🇬🇭 GHS", "🇿🇦 ZAR"]]);
+    expect(matchup.card[1]).toMatchObject({ label: "Fee", a: "UPI: 4% + other fees", b: "Local card: 2% + 7.5% VAT" });
+  });
+
+  it("compares the same method when both publish it, and says so when a gateway quotes per business", () => {
+    expect(pair("payu", "phonepe").card[1]).toMatchObject({ label: "Fee, Local card", a: "2% + 18% GST", b: "1.99% + 18% GST" });
+    expect(pair("cashfree", "paystrax").card[1]).toMatchObject({ a: "UPI: 1.95% + 18% GST", b: "Quoted per business" });
+    expect(pair("stripe", "paystrax").card[1]!.a).toBe("UK card: 1.5% + GBP 0.20");
+  });
+
+  it("says so when a gateway's sign-up page was not read", () => {
+    const row = pair("stripe", "easebuzz").card[3]!;
+    expect(row.chips![1]).toEqual([]);
+    expect(row.b).toBe("Not checked yet");
+  });
+
+  it("only has sign-up details for gateways that exist, each with a source", () => {
+    const ids = new Set(GATEWAYS.map((gateway) => gateway.id));
+    for (const [id, kyc] of Object.entries(GATEWAY_KYC)) {
+      expect(ids.has(id), id).toBe(true);
+      expect(kyc.documents.length).toBeGreaterThan(0);
+      expect(kyc.chips.length).toBeGreaterThan(0);
+      expect(kyc.chips.every((chip) => chip.length <= 26)).toBe(true);
+      expect(kyc.url).toMatch(/^https:\/\//);
+    }
+  });
+});
+
+describe("a website's .ico as a card logo", () => {
+  const ico = (image: Buffer, size: number) => {
+    const head = Buffer.alloc(22);
+    head.writeUInt16LE(1, 2);
+    head.writeUInt16LE(1, 4);
+    head[6] = size;
+    head[7] = size;
+    head.writeUInt32LE(image.length, 14);
+    head.writeUInt32LE(22, 18);
+    return Buffer.concat([head, image]);
+  };
+
+  it("turns a 32-bit bitmap icon into a PNG", () => {
+    const dib = Buffer.alloc(40 + 2 * 2 * 4);
+    dib.writeUInt32LE(40, 0);
+    dib.writeInt32LE(2, 4);
+    dib.writeInt32LE(4, 8);
+    dib.writeUInt16LE(1, 12);
+    dib.writeUInt16LE(32, 14);
+    const png = icoToPng(ico(dib, 2))!;
+    expect(png.readUInt32BE(0)).toBe(0x89504e47);
+    expect(png.readUInt32BE(16)).toBe(2);
+    expect(png.readUInt32BE(20)).toBe(2);
+  });
+
+  it("passes a PNG inside an .ico through, and refuses what it cannot read", () => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
+    expect(icoToPng(ico(png, 1))?.equals(png)).toBe(true);
+    expect(icoToPng(Buffer.from("not an icon at all, just text"))).toBeNull();
+    expect(icoToPng(ico(Buffer.alloc(40 + 4), 1))).toBeNull();
   });
 });

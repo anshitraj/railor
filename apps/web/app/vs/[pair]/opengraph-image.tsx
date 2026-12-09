@@ -15,6 +15,7 @@ export default async function Image({ params }: { params: Promise<{ pair: string
   const matchup = gatewayMatchup(...pair);
   return renderMatchupCard({
     names: matchup.names,
+    brands: matchup.brands,
     verdict: matchup.verdict,
     rows: matchup.card,
     footnote: `Published rates, checked ${matchupDate(matchup.checkedOn)}`,

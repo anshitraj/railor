@@ -6,7 +6,7 @@
 .section th, .section td { padding: 10px 10px 10px 0; vertical-align: top; text-align: left; overflow-wrap: anywhere; line-height: 1.45; }
 .section thead th { font-size: 15px; font-weight: 700; }
 .section thead th:first-child { width: 28%; }
-.section thead a { display: inline-flex; align-items: center; gap: 4px; color: var(--color-ink); }
+.section thead a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--color-ink); }
 .section tbody tr { border-top: 1px solid var(--color-line); }
 .section tbody th { color: var(--color-muted); font-size: 13px; font-weight: 600; }
 .section td { color: var(--color-ink); }
