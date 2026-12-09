@@ -36,7 +36,7 @@ export function SundayInvite({ email }: { email: string }) {
           </div>
           <span className={styles.pill}><i aria-hidden />Invite only</span>
           <h1 id="sunday-invite-title">Sunday is invite only</h1>
-          <p>Competitive intelligence for fintechs: who leads on price, who changed fees, who launched or got flagged on your corridors.</p>
+          <p>The analyst for fintechs: who can partner with you, who could buy from you, what a launch needs, and where you stand on price.</p>
           <ul>
             <li>Price leader per corridor and amount</li>
             <li>Fee and FX-margin changes over time</li>

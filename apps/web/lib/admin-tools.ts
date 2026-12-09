@@ -251,8 +251,8 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
   },
   {
     id: "sunday",
-    name: "Sunday — Competitive Intelligence",
-    tagline: "Competitor pricing, moves and complaints for fintechs",
+    name: "Sunday — Fintech Analyst",
+    tagline: "Partners, clients, launches and competitor pricing for fintechs",
     description: "Price leader per corridor and amount, fee and FX-margin changes over time, launches, enforcement and user complaints — on the Metabolic engine.",
     href: "/app/sunday",
     scope: "app",

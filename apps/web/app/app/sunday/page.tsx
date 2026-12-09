@@ -8,7 +8,7 @@ import { AGENT_PRODUCTS } from "../../../lib/agent/brand";
 export const dynamic = "force-dynamic";
 export const metadata = { title: AGENT_PRODUCTS.sunday.name };
 
-/** Sunday: competitive intelligence for fintechs, on the Metabolic engine. Invite only. */
+/** Sunday: the analyst for fintechs (partners, clients, launches, competitor pricing), on the Metabolic engine. Invite only. */
 export default async function SundayPage() {
   const session = await requireSession();
   if (!session.organization) redirect("/welcome");

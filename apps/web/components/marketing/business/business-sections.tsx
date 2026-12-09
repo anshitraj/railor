@@ -205,7 +205,7 @@ export function SundayBusiness() {
             <em>Invite only</em>
           </div>
           <h2 id="sunday-title" className={home.title}>Know when a competitor moves, the same day.</h2>
-          <p className={home.lead}>Sunday is competitive intelligence for fintechs. Name your company, rivals and corridors once, and it tells you what changed, using Railor’s daily price checks.</p>
+          <p className={home.lead}>Sunday is the analyst for fintechs. Ask who can partner with you, who could buy from you or what a launch needs. Name your company, rivals and corridors once, and it also tells you what changed, using Railor’s daily price checks.</p>
           <ul className={styles.points}>
             <li><Check size={16} aria-hidden />Price moves, new leaders and changes to your rank</li>
             <li><Check size={16} aria-hidden />Alerts by email, and CSV or API for your pricing sheet</li>
@@ -222,7 +222,7 @@ const TEAMS = [
   { title: "Agencies and exporters", text: "Invoice clients abroad and compare what each way of getting paid leaves you.", flags: ["US", "GB", "IN"] },
   { title: "Remote-first teams", text: "Price a whole payroll across countries before you send any of it.", flags: ["PH", "NG", "MX"] },
   { title: "Importers", text: "Check the exchange margin on supplier payments, not only the listed fee.", flags: ["CN", "AE", "SG"] },
-  { title: "Fintechs and platforms", text: "Watch competitor pricing with Sunday, or pull prices through the API.", flags: ["GB", "SG", "US"] },
+  { title: "Fintechs and platforms", text: "Find partners and clients and watch competitor pricing with Sunday, or pull prices through the API.", flags: ["GB", "SG", "US"] },
 ] as const;
 
 export function BusinessTeams() {

@@ -2803,7 +2803,8 @@ export function AnswerView({
       {answer.claims.length > 0 && (
         <section className={`${styles.sectionBlock} ${styles.rise}`} style={rise()}>
           <div className={styles.sectionHeaderRow}>
-            <h3 className={styles.sectionLabel}>{spec.labels.claims}</h3>
+            {/* A company list has facts, not market moves. */}
+            <h3 className={styles.sectionLabel}>{answer.partnerList ? "What we found" : spec.labels.claims}</h3>
             <span className={styles.replyBrandMeta}>
               {answer.claims.length} checked point{answer.claims.length === 1 ? "" : "s"}
             </span>
@@ -2835,7 +2836,7 @@ export function AnswerView({
       {/* Community & Risk Warnings */}
       {answer.warnings.length > 0 && (
         <section className={`${styles.sectionBlock} ${styles.rise}`} style={rise()}>
-          <h3 className={styles.sectionLabel}>{spec.labels.warnings}</h3>
+          <h3 className={styles.sectionLabel}>{answer.partnerList ? "Risks to check" : spec.labels.warnings}</h3>
           <div className={styles.warningList}>
             {answer.warnings.map((warning, idx) => {
               const isReddit = /reddit|trustpilot|technofino/i.test(warning.text);
