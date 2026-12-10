@@ -1,5 +1,5 @@
 import type { PriceCheckResult, PriceRow } from "@railor/core";
-import { freshComparison, providerIdentity } from "./price-display";
+import { freshComparison, isCashFirstProvider, providerIdentity } from "./price-display";
 
 /**
  * Which rows of a price check a person may see, and which one is best.
@@ -24,7 +24,8 @@ export function priceView(result: PriceCheckResult | null, now: number) {
     visible(row));
   const estimates = result.rows.filter((row) => row.basis === "market_estimate" && !quotes.some((quote) => quote.providerSlug === row.providerSlug) && visible(row));
   const excluded = result.rows.filter((row) => row.profileAssessment?.status === "not_supported");
-  const best = quotes.find((row) => row.shortfall === 0) ?? null;
+  const nonCashBest = quotes.find((row) => row.shortfall != null && !isCashFirstProvider(row.providerSlug)) ?? null;
+  const best = nonCashBest ?? quotes.find((row) => row.shortfall === 0) ?? null;
   return { quotes, estimates, excluded, best };
 }
 

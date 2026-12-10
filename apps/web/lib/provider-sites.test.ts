@@ -21,4 +21,36 @@ describe("what a provider link carries", () => {
     expect(providerLink("not-a-provider", transfer)).toBeNull();
     expect(providerSite("market:xe")).toBe("https://www.xe.com");
   });
+
+  it("resolves all provider aliases and aligned homepages in both providerSite and providerLink", () => {
+    const aliases: Array<[string, string]> = [
+      ["worldremit", "https://www.worldremit.com"],
+      ["market:worldremit", "https://www.worldremit.com"],
+      ["xoom-paypal", "https://www.xoom.com"],
+      ["morse", "https://morsemoney.com"],
+      ["dolarapp", "https://www.arqfinance.com"],
+      ["geegpay", "https://raenest.com"],
+      ["vault", "https://www.venn.ca"],
+      ["stcpay", "https://stcbank.com.sa"],
+      ["vance", "https://www.aspora.com"],
+      ["vertofx", "https://www.vertofx.com"],
+      ["wise-business", "https://wise.com"],
+    ];
+    for (const [slug, expected] of aliases) {
+      expect(providerSite(slug)).toBe(expected);
+      expect(providerLink(slug, transfer)?.href).toContain(expected);
+    }
+    expect(providerLink("wise-business", transfer)).toEqual({
+      href: "https://wise.com/gb/currency-converter/usd-to-eur-rate?amount=1000",
+      carries: "amount",
+    });
+    expect(providerLink("xoom-paypal", { from: "USD", to: "INR", amount: 500 })).toEqual({
+      href: "https://www.xoom.com/india/send-money",
+      carries: "corridor",
+    });
+    expect(providerSite("bfc-pay")).toBe("https://www.bfc.com.bh");
+    expect(providerSite("boss-money")).toBe("https://www.bossmoney.com");
+    expect(providerSite("hubpay")).toBe("https://www.hubpay.ae");
+    expect(providerSite("verto")).toBe("https://www.vertofx.com");
+  });
 });

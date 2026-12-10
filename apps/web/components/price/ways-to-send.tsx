@@ -79,7 +79,11 @@ export function WaysToSend({ groups, from, to, title, onPick, compareHref }: {
 
           {group.best ? (
             <div className={styles.best}>
-              <span className={styles.bestLabel}>{group.best.recipientAmount !== null ? "Most arrives in this group today" : "In this group"}</span>
+              <span className={styles.bestLabel}>
+                {group.best.recipientAmount !== null
+                  ? (group.best.partialReference ? "Published reference (FX spread extra)" : "Most arrives in this group today")
+                  : "In this group"}
+              </span>
               <ProviderRow provider={group.best} from={from} to={to} onPick={onPick} hrefFor={hrefFor} featured />
             </div>
           ) : null}

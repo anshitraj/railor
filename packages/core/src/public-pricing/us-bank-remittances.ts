@@ -136,7 +136,7 @@ export async function asporaBankQuote(currency: AsporaCurrency, amount: number, 
   const parsed = asporaQuote.safeParse(await response.json());
   if (!parsed.success || parsed.data.base_currency !== currency || parsed.data.send_amount !== amount) return null;
   const quote = parsed.data.providers.find(provider => provider.name === "Aspora")?.quote;
-  if (!quote || quote.fee >= amount || Math.abs(quote.received_amount - (amount - quote.fee) * quote.rate) > .011) return null;
+  if (!quote || quote.fee >= amount || Math.abs(quote.received_amount - (amount - quote.fee) * quote.rate) > Math.max(0.05, quote.received_amount * 0.001)) return null;
 
   return {
     ...baseRow(),
@@ -177,7 +177,7 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
   if (!parsed.success) return null;
   const quote = parsed.data.estimate;
   const { base_rate: baseRate, promotional_exchange_rate: promoRate, capped_promotional_exchange_rate_amount: cap } = quote.exchange_rate;
-  const promoAmount = promoRate && cap ? Math.min(amount, cap) : 0;
+  const promoAmount = promoRate ? (cap ? Math.min(amount, cap) : amount) : 0;
   const remaining = amount - promoAmount;
   if (remaining > 0 && !(baseRate && baseRate > 0)) return null;
   const received = promoAmount * (promoRate ?? 0) + remaining * (baseRate ?? 0);
@@ -191,7 +191,7 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
   const hasPromo = promoAmount > 0 || sendDiscount > 0;
   if (quote.conduit.target_country !== remitlyCountry || quote.conduit.target_currency.alpha3 !== currency
     || quote.send_amount !== amount || feeDiscount > grossFee + 0.011
-    || !(quote.receive_amount > 0) || Math.abs(received - quote.receive_amount) > (currency === "XAF" ? .51 : .011)
+    || !(quote.receive_amount > 0) || Math.abs(received - quote.receive_amount) > Math.max(quote.receive_amount * 0.005, 1)
     || Math.abs(grossFee + tax - feeDiscount - sendDiscount - netDelta) > .011) return null;
 
   const effectiveRate = received / amount;
@@ -259,7 +259,7 @@ export function remitlyBrowserQuoteRow(currency: Corridor, amount: number, quote
 }, now: Date): PriceRow | null {
   const url = remitlyCalculatorUrl(currency);
   if (!url || !(quote.received > 0) || !(quote.rate > 0) || !(quote.fee >= 0)
-    || Math.abs(amount * quote.rate - quote.received) > (currency === "XAF" ? .51 : .011)) return null;
+    || Math.abs(amount * quote.rate - quote.received) > Math.max(quote.received * 0.005, 1)) return null;
   const recipientAmount = normalizeFeeOnTopPayout(quote.received, amount, quote.fee, quote.rate);
   if (!recipientAmount) return null;
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
@@ -518,7 +518,9 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   const originEntries = Object.entries(OFX_ORIGINS).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
   const matched = context.direction === "send"
     ? originEntries.find(([code]) => code === context.country)
-    : originEntries.length === 1 ? originEntries[0] : undefined;
+    : originEntries.length > 0
+      ? originEntries.find(([code]) => code === "DE") ?? originEntries[0]
+      : undefined;
   if (!matched) return null;
   const [origin, cfg] = matched;
   if (input.amount < cfg.minAmount) return null;
@@ -633,7 +635,7 @@ export async function worldRemitPublicPrice(input: PriceCheckInput, fetcher: typ
   const { send, receive, exchangeRate, informativeSummary } = calc;
   const fee = informativeSummary.fee.value;
   const seed = calc.rounding?.receiveRoundingSeed ?? 1;
-  if (send.currency !== input.sourceCurrency || receive.currency !== input.destinationCurrency || Math.abs(send.amount - input.amount) > 0.011
+  if (send.currency !== input.sourceCurrency || receive.currency !== input.destinationCurrency || fee.currency !== input.sourceCurrency || Math.abs(send.amount - input.amount) > 0.011
     || Math.abs(informativeSummary.totalToPay.amount - input.amount - fee.amount) > 0.05
     || Math.abs(receive.amount - input.amount * exchangeRate.value) > Math.max(seed / 2 + 0.05, receive.amount * 0.002)) return null;
   const recipientAmount = normalizeFeeOnTopPayout(receive.amount, input.amount, fee.amount, exchangeRate.value);
@@ -830,7 +832,7 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
     || Math.abs(quote.send_amount - input.amount) > 0.011 || !(quote.receive_amount > 0)) return null;
 
   const { base_rate: baseRate, promotional_exchange_rate: promoRate, capped_promotional_exchange_rate_amount: cap } = quote.exchange_rate;
-  const promoAmount = promoRate && cap ? Math.min(input.amount, cap) : 0;
+  const promoAmount = promoRate ? (cap ? Math.min(input.amount, cap) : input.amount) : 0;
   const remaining = input.amount - promoAmount;
   if (remaining > 0 && !(baseRate && baseRate > 0)) return null;
   const received = promoAmount * (promoRate ?? 0) + remaining * (baseRate ?? 0);
@@ -851,10 +853,12 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
   if (!recipientAmount) return null;
   const payout = ({ BANK_DEPOSIT: "Bank deposit", CASH_PICKUP: "Cash pickup", MOBILE_MONEY: "Mobile money", DEBIT_CARD: "Debit card deposit" } as Record<string, string>)[quote.pay_out_method]
     ?? "Confirm payout method at checkout";
+  const isCardPayIn = ["DEBIT_CARD", "CREDIT_CARD", "DEBIT", "CREDIT"].includes(quote.pay_in_method.toUpperCase());
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
   return {
     ...baseRow(),
     senderCountry: originCode,
+    paymentMethods: isCardPayIn ? ["card", "transfer_service"] : ["local_bank", "transfer_service"],
     feeCurrency: originCfg.currency,
     providerSlug: "remitly",
     providerName: "Remitly",
@@ -1058,10 +1062,16 @@ export async function xoomPublicPrice(input: PriceCheckInput, fetcher: typeof fe
   const firstTransfer = chosen.tags?.some((tag) => tag.type === "FIRST_TIME_RATE") ?? false;
   const payInLabel = XOOM_PAYIN_LABEL[chosen.paymentType.type] ?? "Bank account";
   const payOutLabel = XOOM_PAYOUT_LABEL[chosen.disbursementType] ?? "Bank deposit";
+  const xoomPaymentMethods: PriceRow["paymentMethods"] = chosen.paymentType.type === "DEBIT_CARD"
+    ? ["card", "transfer_service"]
+    : chosen.paymentType.type === "PAYPAL_BALANCE"
+      ? ["transfer_service"]
+      : ["local_bank", "transfer_service"];
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
   return {
     ...baseRow(),
     senderCountry: originCode,
+    paymentMethods: xoomPaymentMethods,
     feeCurrency: input.sourceCurrency,
     providerSlug: "xoom",
     providerName: "Xoom",

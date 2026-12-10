@@ -7,22 +7,34 @@ import { cn } from "@railor/ui";
 
 type Direction = "send" | "receive";
 
-// Getting paid comes first: most people on Railor are in India, waiting for money from abroad.
+// Getting paid comes first: most people on Railor are waiting for money from abroad.
 const OPTIONS: Array<{ value: Direction; label: string; hint: string; icon: typeof ArrowUpRight }> = [
   { value: "receive", label: "Getting paid", hint: "Someone abroad pays you in India", icon: ArrowDownLeft },
   { value: "send", label: "Paying abroad", hint: "You pay someone in another country", icon: ArrowUpRight },
 ];
 
 /**
- * The question the page is answering, as a switch: getting paid in India, or paying someone abroad.
+ * The question the page is answering, as a switch: getting paid, or paying someone abroad.
  * The two lists are different (collection accounts when getting paid, transfer apps and banks when paying),
  * so the choice is shown and made with one click rather than guessed from the account or location.
  * The line beside it says the chosen side in plain words, so nobody has to hover to find out.
  */
-export function DirectionSwitch({ value, onChange, disabled = false }: { value: Direction; onChange: (value: Direction) => void; disabled?: boolean }) {
+export function DirectionSwitch({
+  value,
+  onChange,
+  disabled = false,
+  destinationLabel,
+}: {
+  value: Direction;
+  onChange: (value: Direction) => void;
+  disabled?: boolean;
+  destinationLabel?: string;
+}) {
   const reduce = useReducedMotion();
   const hintId = useId();
-  const hint = OPTIONS.find((option) => option.value === value)?.hint;
+  const hint = value === "receive"
+    ? `Someone abroad pays you in ${destinationLabel ?? "India"}`
+    : OPTIONS.find((option) => option.value === value)?.hint;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
       <div role="group" aria-label="Are you getting paid or paying abroad" aria-describedby={hintId} className="relative inline-grid shrink-0 grid-cols-2 rounded-full border border-[var(--color-line)] bg-[var(--color-canvas)] p-0.5 shadow-[inset_0_1px_2px_rgb(21_19_16/.06)] sm:p-[3px]">

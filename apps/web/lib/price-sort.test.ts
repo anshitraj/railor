@@ -16,6 +16,11 @@ describe("deliveryMinutes", () => {
     expect(deliveryMinutes("Minutes - 24 hours")).toBe(10);
     expect(deliveryMinutes("1–2 hours")).toBe(60);
     expect(deliveryMinutes("Same day")).toBe(360);
+    expect(deliveryMinutes("Same day to 2 business days")).toBe(360);
+    expect(deliveryMinutes("12–48 working hours")).toBe(720);
+    expect(deliveryMinutes("Within 6 hours (< ₹5L)")).toBe(360);
+    expect(deliveryMinutes("Next working day")).toBe(1440);
+    expect(deliveryMinutes("T+0 settlement")).toBe(360);
     expect(deliveryMinutes("1–2 business days")).toBe(1440);
     expect(deliveryMinutes("2-3 days")).toBe(2880);
     expect(deliveryMinutes(null)).toBe(Number.POSITIVE_INFINITY);
@@ -105,5 +110,45 @@ describe("sortPriceEntries", () => {
     });
     const out = sortPriceEntries([revolutFx, wiseTransfer], { sort: "cheapest", amount: 1000, referenceRate: 0.02286 });
     expect(out.map((e) => e.providerSlug)).toEqual(["wise", "revolut"]);
+  });
+
+  it("ranks Standard Chartered (Same day to 2 business days) faster than ExTravelMoney (12–48 working hours)", () => {
+    const sc = make("standard-chartered", "Standard Chartered", {
+      basis: "published",
+      partial: true,
+      recipientAmount: 228.52,
+      feeAmount: 0,
+      feeCurrency: "INR",
+      delivery: "Same day to 2 business days",
+    });
+    const etm = make("extravelmoney", "ExTravelMoney", {
+      basis: "published",
+      partial: true,
+      recipientAmount: 93.69,
+      feeAmount: 590,
+      feeCurrency: "INR",
+      delivery: "12–48 working hours",
+    });
+    const out = sortPriceEntries([etm, sc], { sort: "fastest", amount: 1000, referenceRate: 0.228518 });
+    expect(out.map((e) => e.providerSlug)).toEqual(["standard-chartered", "extravelmoney"]);
+  });
+
+  it("never lets a partial published schedule outrank a live quote under cheapest or fastest", () => {
+    const partial = make("atlantic-money", "Atlantic Money", {
+      basis: "published",
+      partial: true,
+      recipientAmount: 950.0,
+      feeAmount: 3,
+      delivery: "Instant",
+    });
+    const live = make("wise", "Wise", {
+      basis: "live_public",
+      partial: false,
+      recipientAmount: 912.0,
+      feeAmount: 5,
+      delivery: "2 hours",
+    });
+    expect(sortPriceEntries([partial, live], { sort: "cheapest", amount: 1000, referenceRate: 0.92 }).map((e) => e.providerSlug)).toEqual(["wise", "atlantic-money"]);
+    expect(sortPriceEntries([partial, live], { sort: "fastest", amount: 1000, referenceRate: 0.92 }).map((e) => e.providerSlug)).toEqual(["wise", "atlantic-money"]);
   });
 });

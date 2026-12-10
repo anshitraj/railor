@@ -27,7 +27,7 @@ const CRYPTO_SLUGS = new Set([
   "copperx",
   "transak",
   "moonpay",
-  "ramp",
+  "ramp-network",
   "banxa",
   "coinbase",
   "kraken",
@@ -40,7 +40,7 @@ const CRYPTO_SLUGS = new Set([
   "zebpay",
   "mudrex",
   "onramp-money",
-  "alchemypay",
+  "alchemy-pay",
   "mercuryo",
   "sardine",
   "sphere",
@@ -51,9 +51,30 @@ const CRYPTO_SLUGS = new Set([
   "luno",
   "valr",
   "yellow-card",
-  "chipper",
+  "chipper-cash",
   "phantom",
   "metamask",
+  "bitvavo",
+  "gemini",
+  "buda",
+  "indodax",
+  "bitkub",
+  "independent-reserve",
+  "btc-markets",
+  "coinjar",
+  "upbit",
+  "bithumb",
+  "coinone",
+  "bitoasis",
+  "max-maicoin",
+  "quidax",
+  "foxbit",
+  "ndax",
+  "wazirx",
+  "giottus",
+  "flitpay",
+  "suncrypto",
+  "koinbx",
 ]);
 
 const CRYPTO_TEXT_RE = /\b(usdc|usdt|stablecoin|crypto|on-chain|web3|blockchain|self-custody|solana|polygon|ethereum|arbitrum|base chain)\b/i;
@@ -188,6 +209,11 @@ export function buildOverviewJourney({
     };
   }
 
+  const isSwiftWire = Boolean(
+    (row.paymentMethods?.includes("wire") && !row.paymentMethods?.includes("transfer_service"))
+    || /\b(?:wire|swift)\b/i.test(fundingMethod ?? ""),
+  );
+
   return {
     kind: "bank",
     heading: receiving ? `How you receive via ${name}` : `How you send via ${name}`,
@@ -209,7 +235,9 @@ export function buildOverviewJourney({
       },
       {
         title: `${name} converts & transmits`,
-        detail: `${name} converts ${upperFrom} into ${upperTo} and dispatches over its local payout rail.`,
+        detail: isSwiftWire
+          ? `${name} converts ${upperFrom} and wires funds via SWIFT / partner bank rails.`
+          : `${name} converts ${upperFrom} into ${upperTo} and dispatches over its local payout rail.`,
         icon: "provider",
         highlightProvider: true,
       },

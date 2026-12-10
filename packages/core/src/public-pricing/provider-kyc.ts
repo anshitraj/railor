@@ -635,8 +635,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   payglocal: [
     {
-      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
-      scope: "PayGlocal for Indian businesses.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"], countries: ["IN"],
+      scope: "PayGlocal for Indian businesses and freelancers.",
       documents: [],
       documentsNote: "Incorporation documents, PAN, GST registration, bank account proof, and director or partner KYC, plus video KYC.",
       documentsUrl: "https://payglocal.in/multi-currency-accounts",
@@ -720,8 +720,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   briskpe: [
     {
-      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
-      scope: "BRISKPE for Indian businesses.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"], countries: ["IN"],
+      scope: "BRISKPE for Indian businesses and freelancers.",
       documents: [
         "PAN and Aadhaar. BRISKPE says to have both ready before you start.",
         "For companies and firms: an address proof such as a utility bill or rental agreement, a board resolution authorising onboarding and bank linkage, KYC documents of the directors or partners, and bank account proof in the business name.",
@@ -748,8 +748,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   cashfree: [
     {
-      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
-      scope: "Cashfree international payments for Indian businesses.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"], countries: ["IN"],
+      scope: "Cashfree international payments for Indian businesses and freelancers.",
       documents: [],
       documentsNote: "Cashfree lists the documents for your business type during its paperless onboarding.",
       documentsUrl: "https://cashfree.com/docs/payments/international-payments/global-collections/introduction",
@@ -771,8 +771,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   razorpay: [
     {
-      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
-      scope: "Razorpay international payments for Indian businesses.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"], countries: ["IN"],
+      scope: "Razorpay international payments for Indian businesses and freelancers.",
       documents: ["Business details, business documents and authorised signatory details.", "Video KYC with your Aadhaar and PAN card: a live video call with a Razorpay agent."],
       documentsUrl: "https://razorpay.com/docs/payments/international-payments",
       approvalTime: { label: "1–2 business days (international activation)", detail: "Razorpay says enabling international payments on a KYC-verified merchant account typically takes 1–2 business days after submitting business details and purpose codes. Partner-bank instant international transfers can take 15–20 business days.", url: "https://razorpay.com/docs/payments/international-payments" },
@@ -862,8 +862,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   hubpay: [
     {
-      for: "account_holder", profiles: BUSINESS, countries: ["AE"],
-      scope: "Hubpay ADGM-regulated SME accounts in the UAE.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"], countries: ["AE"],
+      scope: "Hubpay ADGM-regulated SME and freelancer accounts in the UAE.",
       documents: ["Active UAE Trade License, MOA/AOA, and proof of business address (Ejari, lease or DEWA utility bill within 90 days).", "Company bank statement (or 6-month UBO personal statement for startups).", "Passport, Emirates ID (if UAE resident) and CV or LinkedIn profile for 25%+ UBOs and signatories."],
       documentsUrl: "https://hubpay.io",
       approvalTime: { label: "Within 1 business day", detail: "Hubpay says digital onboarding typically goes live within 1 business day after document submission and compliance verification.", url: "https://hubpay.io" },
@@ -935,8 +935,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   "toucan-payments": [
     {
-      for: "account_holder", profiles: BUSINESS, countries: ["IN"],
-      scope: "Toucan Payments (CrossStream) for Indian exporters.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"], countries: ["IN"],
+      scope: "Toucan Payments (CrossStream) for Indian exporters and freelancers.",
       documents: [],
       documentsNote: "Toucan Payments does not publish a fixed public KYC document checklist; Indian business KYC/KYB and AD-I partner bank verification apply during onboarding.",
       documentsUrl: "https://toucanpay.in",
@@ -1089,6 +1089,14 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       scope: "Atlantic Money for senders in the UK and 30 EEA countries.",
       documents: ["Plus Tier: government-issued photo ID, live selfie and brief account questions.", "Advanced Tier (up to £1M / €1M): source-of-funds documents such as payslips or bank statements, plus transfer purpose."],
       documentsUrl: "https://support.atlantic.money/",
+      approvalTime: { label: "Within 1 business day", detail: "Atlantic Money says it aims to review and approve submitted verification documents within 1 business day, and often faster.", url: "https://support.atlantic.money/" },
+    },
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["GB", ...EEA],
+      scope: "Atlantic Money for Business accounts in the UK and EEA.",
+      documents: [],
+      documentsNote: "Atlantic Money for Business asks for company registration details, beneficial owner and director identity verification, and business bank account proof during onboarding.",
+      documentsUrl: "https://atlantic.money/gb/en/business",
       approvalTime: { label: "Within 1 business day", detail: "Atlantic Money says it aims to review and approve submitted verification documents within 1 business day, and often faster.", url: "https://support.atlantic.money/" },
     },
   ],
@@ -1824,8 +1832,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   stripe: [
     {
-      for: "account_holder", profiles: BUSINESS,
-      scope: "Stripe business payment and Connect payout accounts.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"],
+      scope: "Stripe business, sole-proprietor and freelancer payment/Connect payout accounts.",
       documents: ["Government-issued photo ID for the account representative and beneficial owners.", "Tax/entity registration (US SSN/EIN via IRS Letter 147C/SS-4, or local company incorporation and tax/GST registration) plus bank account proof."],
       documentsUrl: "https://stripe.com",
       approvalTime: { label: "Instant to 3 business days", detail: "Stripe says automated business verification often completes instantly and manual document reviews typically finish within 1–3 business days.", url: "https://stripe.com" },
@@ -2366,8 +2374,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   payhere: [
     {
-      for: "account_holder", profiles: BUSINESS, countries: ["LK"],
-      scope: "PayHere Sri Lanka merchant accounts.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"], countries: ["LK"],
+      scope: "PayHere Sri Lanka merchant and freelancer accounts.",
       documents: ["Sri Lankan bank account in the business/proprietor name and business registration (or active website/social business profile for freelancers/home businesses)."],
       documentsUrl: "https://www.payhere.lk",
       approvalTime: { label: "A few business days", detail: "PayHere says merchant applications and KYB documents are manually reviewed with acquiring banks over a few business days.", url: "https://www.payhere.lk" },
@@ -2467,8 +2475,8 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   fincra: [
     {
-      for: "account_holder", profiles: BUSINESS,
-      scope: "Fincra B2B African and global payment infrastructure.",
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"],
+      scope: "Fincra African and global business/freelancer payment infrastructure.",
       documents: ["Certificate of incorporation, Memorandum & Articles of Association and proof of business address.", "Government photo IDs (passport, national ID or driver’s licence) and proof of address for directors and UBOs (plus BVN where applicable)."],
       documentsUrl: "https://fincra.com",
       approvalTime: null,
@@ -3535,16 +3543,26 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   zendt: [
     {
+      for: "account_holder", profiles: ["freelancer"], countries: ["IN"],
+      scope: "Zendt for Indian freelancers receiving international payments.",
+      documents: [
+        "Personal PAN card and Indian bank account details (GST registration is not required).",
+        "Short video KYC before your first international payment.",
+      ],
+      documentsUrl: "https://www.zendtpayments.com/pricing",
+      approvalTime: null,
+    },
+    {
       for: "account_holder", profiles: BUSINESS,
       scope: "Zendt business cross-border accounts.",
       documents: ["Company registration documents, tax ID, business address proof and director/UBO identity verification."],
-      documentsUrl: "https://zendt.com/",
+      documentsUrl: "https://www.zendtpayments.com/pricing",
       approvalTime: null,
     },
   ],
   "dodo-payments": [
     {
-      for: "account_holder", profiles: BUSINESS,
+      for: "account_holder", profiles: [...BUSINESS, "freelancer"],
       scope: "Dodo Payments Merchant of Record accounts.",
       documents: ["Business registration / sole-proprietor details, PAN/GST (in India) or local tax ID, bank account proof and founder photo ID."],
       documentsUrl: "https://dodopayments.com/",

@@ -10,7 +10,7 @@ import { getPlatformQuoteChecks } from "./platform-pricing";
 import { providerMarketCoverage } from "./provider-market";
 import { attachMarketPricingEvidence } from "./market-pricing-evidence";
 import { loadPublicQuoteObservations, savePublicQuoteObservation, warmProviderCalculators } from "./public-quote-observations";
-import { defaultPriceCountry, priceDestination } from "./price-destination";
+import { countryMatchesCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency, defaultPriceCountry, priceDestination } from "./price-destination";
 import { providerIdentity } from "./price-display";
 import { money2IndiaEvidence } from "./money2india-evidence";
 
@@ -174,11 +174,22 @@ export async function resolvePriceInput(params: Record<string, string | undefine
   const currencies = options.currencies.filter((c) => /^[A-Z]{3}$/.test(c.value) && !STABLECOINS.has(c.value));
   const known = new Set(currencies.map((c) => c.value));
   const pick = (v: string | undefined, fallback: string) => (v && known.has(v.toUpperCase()) ? v.toUpperCase() : fallback);
-  const entity = entityCountry ?? "";
-  const home = options.currencyByCountry[entity];
-  const from = pick(params.from, "USD");
-  const to = pick(params.to, !entity || entity === "IN" ? "INR" : home && home !== "USD" ? home : "EUR");
-  const amount = Math.min(10_000_000, Math.max(1, Number(params.amount) || 1_000));
+  const entity = (entityCountry ?? "").trim().toUpperCase();
+  const home = entity ? options.currencyByCountry[entity] : undefined;
+  const knownHome = home && known.has(home) ? home : undefined;
+  const outboundHome = !params.from && !params.to && entity && entity !== "IN" && knownHome ? knownHome : null;
+  const from = pick(params.from, outboundHome ?? "USD");
+  const to = pick(
+    params.to,
+    outboundHome
+      ? (outboundHome === "USD" ? "EUR" : "USD")
+      : !entity || entity === "IN"
+        ? "INR"
+        : knownHome && knownHome !== "USD"
+          ? knownHome
+          : "EUR",
+  );
+  const amount = Math.min(100_000_000_000, Math.max(1, Number(params.amount) || defaultAmountForCurrency(from)));
   // Show the broad comparison set on first load for every visitor. It remains
   // optional because Wise's consumer estimates are context, not executable
   // business quotes.
@@ -187,8 +198,8 @@ export async function resolvePriceInput(params: Record<string, string | undefine
   const directionForCountry = params.direction === "send" || params.direction === "receive" ? params.direction : direction;
   const destinationCountry = /^[A-Z]{2}$/.test(params.destinationCountry ?? "") ? params.destinationCountry : undefined;
   const rawCountry = defaultPriceCountry(entity, from, directionForCountry);
-  const resolvedCountry = directionForCountry === "send" && rawCountry === "IN" && from !== "INR"
-    ? defaultPriceCountry(null, from, "send")
+  const resolvedCountry = directionForCountry === "send" && !countryMatchesCurrency(rawCountry, from)
+    ? CURRENCY_HOME_COUNTRY[from] ?? rawCountry
     : rawCountry;
   const context = readCustomerContext((key) => params[key], {
     profile, country: resolvedCountry, direction, purpose: profile === "personal" ? "personal" : "services",
@@ -208,7 +219,7 @@ export function parsePriceQuery(params: URLSearchParams | Record<string, string 
   const hasContext = ["profile", "country", "direction", "purpose", "paymentMethod"].some((key) => get(key) !== undefined);
   const parsed = CustomerContext.safeParse({ profile: get("profile"), country: get("country"), direction: get("direction"), purpose: get("purpose"), paymentMethod: get("paymentMethod") || undefined });
   if (hasContext && !parsed.success) return null;
-  return { sourceCurrency: from, destinationCurrency: to, ...(destination ? { destinationCountry: destination } : {}), amount: Math.min(10_000_000, amount), includeMarket: get("market") === "1", ...(hasContext && parsed.success ? { context: parsed.data } : {}) };
+  return { sourceCurrency: from, destinationCurrency: to, ...(destination ? { destinationCountry: destination } : {}), amount: Math.min(100_000_000_000, amount), includeMarket: get("market") === "1", ...(hasContext && parsed.success ? { context: parsed.data } : {}) };
 }
 
 function readCustomerContext(get: (key: string) => string | undefined, fallback: CustomerContext): CustomerContext {

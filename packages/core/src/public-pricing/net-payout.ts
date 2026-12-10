@@ -22,7 +22,8 @@ export function feeDeductedPayout(amount: number, fee: number | null, rate: numb
   const f = fee !== null && Number.isFinite(fee) && fee > 0 ? fee : 0;
   if (f >= amount) return null;
   const net = (amount - f) * rate;
-  return net > 0 ? round2(net) : null;
+  const rounded = round2(net);
+  return rounded > 0 ? rounded : null;
 }
 
 /**
@@ -51,5 +52,6 @@ export function normalizeFeeOnTopPayout(
     return round2(rawRecipient);
   }
   const net = rawRecipient - fee * rate;
-  return net > 0 ? round2(net) : null;
+  const rounded = round2(net);
+  return rounded > 0 ? rounded : null;
 }

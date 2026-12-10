@@ -61,9 +61,15 @@ const AL_ANSARI_TARGETS: Record<string, { currency: string; cntcode: string; toc
 
 function resolveAlAnsariTarget(input: PriceCheckInput) {
   const context = input.context;
-  if (input.sourceCurrency !== "AED" || context?.country !== "AE" || context.direction !== "send"
-    || context.profile !== "personal" || context.purpose !== "personal") return null;
+  if (input.sourceCurrency !== "AED" || !context || context.profile !== "personal" || context.purpose !== "personal") return null;
   if (context.paymentMethod && context.paymentMethod !== "local_bank" && context.paymentMethod !== "transfer_service") return null;
+  if (context.direction === "receive") {
+    const country = context.country.toUpperCase();
+    if (input.destinationCountry && input.destinationCountry.toUpperCase() !== country) return null;
+    const target = AL_ANSARI_TARGETS[country];
+    return target && target.currency === input.destinationCurrency ? target : null;
+  }
+  if (context.country !== "AE" || context.direction !== "send") return null;
   const byCountry = input.destinationCountry ? AL_ANSARI_TARGETS[input.destinationCountry.toUpperCase()] : undefined;
   if (byCountry && byCountry.currency === input.destinationCurrency) return byCountry;
   const matches = Object.values(AL_ANSARI_TARGETS).filter((t) => t.currency === input.destinationCurrency);
@@ -109,6 +115,8 @@ export async function alAnsariPublicReference(input: PriceCheckInput, fetcher: t
     product: { id: "al-ansari-exchange:uae-public-fx", label: "UAE bank transfer · FX reference" },
     basis: "live_public",
     fundingLabel: "Bank transfer",
+    senderCountry: "AE",
+    paymentMethods: ["local_bank", "transfer_service"],
     recipientAmount: Math.round(amount * 100) / 100,
     feeAmount: null,
     feeCurrency: null,

@@ -339,3 +339,139 @@ describe("revamped premium PricingMethodologyCard", () => {
     expect(plain).toContain("Delivery timing");
   });
 });
+
+describe("partial & unquoted-FX safeguards and SWIFT journey copy", () => {
+  it("hides 0 bps green gauge when FX spread is unquoted (Standard Chartered / IDFC FIRST style)", () => {
+    const html = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="INR"
+        to="ZMW"
+        recipient={228.52}
+        rate={0.228518}
+        midRate={0.228518}
+        complete={false}
+        unquotedFxSpread
+        partialReference
+        receiveLabel="Reference amount"
+        providerSlug="standard-chartered"
+        providerName="Standard Chartered"
+        journey={buildOverviewJourney({
+          row: makeRow({ providerSlug: "standard-chartered", providerName: "Standard Chartered", side: "payer", paymentMethods: ["local_bank", "wire"] }),
+          from: "INR",
+          to: "ZMW",
+          fundingMethod: "Bank transfer / International wire",
+        })}
+      />,
+    );
+    const plain = text(html);
+    expect(plain).toContain("FX spread quoted by provider");
+    expect(plain).toContain("FX unquoted");
+    expect(plain).toContain("does not publish its live FX spread");
+    expect(plain).not.toContain("0 bps");
+    expect(plain).not.toContain("Small gap");
+  });
+
+  it("labels partial published fee gaps accurately and uses SWIFT rail copy for wire routes", () => {
+    const row = makeRow({
+      providerSlug: "extravelmoney",
+      providerName: "ExTravelMoney",
+      side: "payer",
+      partial: true,
+      feeAmount: 590,
+      feeCurrency: "INR",
+      paymentMethods: ["local_bank", "wire"],
+    });
+    const journey = buildOverviewJourney({
+      row,
+      from: "INR",
+      to: "ZMW",
+      fundingMethod: "Bank transfer / International wire",
+      receiving: false,
+    });
+    expect(journey.steps[1].detail).toContain("SWIFT / partner bank rails");
+    expect(journey.steps[1].detail).not.toContain("local payout rail");
+
+    const html = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="INR"
+        to="ZMW"
+        recipient={93.69}
+        rate={0.228518}
+        midRate={0.228518}
+        complete={false}
+        partialReference
+        receiveLabel="Reference amount"
+        providerSlug="extravelmoney"
+        providerName="ExTravelMoney"
+        journey={journey}
+      />,
+    );
+    const plain = text(html);
+    expect(plain).toContain("Stated fee gap vs mid-market");
+    expect(plain).toContain("59.00% stated fee gap");
+    expect(plain).toContain("reflects only the stated upfront fee");
+  });
+
+  it("renders unquoted-FX card when partialReference is at mid-market even if unquotedFxSpread flag is false, and avoids false better/small-gap labels", () => {
+    const htmlAtMid = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="USD"
+        to="EUR"
+        recipient={920.0}
+        rate={0.92}
+        midRate={0.92}
+        complete={false}
+        partialReference
+        receiveLabel="Reference amount"
+        providerSlug="hdfc-bank"
+        providerName="HDFC Bank"
+        journey={buildOverviewJourney({ row: makeRow({ providerSlug: "hdfc-bank", providerName: "HDFC Bank", side: "payer" }), from: "USD", to: "EUR", receiving: false })}
+      />,
+    );
+    const plainAtMid = text(htmlAtMid);
+    expect(plainAtMid).toContain("FX spread quoted by provider");
+    expect(plainAtMid).toContain("FX unquoted");
+
+    // Tiny sub-cent rounding noise (-0.002 EUR -> bps === 0) must not show "Better than mid-market".
+    const htmlTinyNoise = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="USD"
+        to="EUR"
+        recipient={920.002}
+        rate={0.920002}
+        midRate={0.92}
+        complete={false}
+        receiveLabel="Estimated payout"
+        providerSlug="wise"
+        providerName="Wise"
+        journey={buildOverviewJourney({ row: makeRow({ providerSlug: "wise", providerName: "Wise", side: "payer" }), from: "USD", to: "EUR", receiving: false })}
+      />,
+    );
+    expect(text(htmlTinyNoise)).not.toContain("Better than mid-market");
+
+    // Partial published low-fee schedule clarifies "Stated fee only" instead of "Small gap".
+    const htmlStatedOnly = renderToStaticMarkup(
+      <CostBreakdown
+        amount={1000}
+        from="USD"
+        to="EUR"
+        recipient={915.0}
+        rate={0.92}
+        midRate={0.92}
+        complete={false}
+        partialReference
+        receiveLabel="Reference amount"
+        providerSlug="extravelmoney"
+        providerName="ExTravelMoney"
+        journey={buildOverviewJourney({ row: makeRow({ providerSlug: "extravelmoney", providerName: "ExTravelMoney", side: "payer" }), from: "USD", to: "EUR", receiving: false })}
+      />,
+    );
+    const plainStatedOnly = text(htmlStatedOnly);
+    expect(plainStatedOnly).toContain("Stated fee only");
+    expect(plainStatedOnly).not.toContain("Small gap");
+  });
+});

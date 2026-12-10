@@ -112,6 +112,11 @@ const evidence: Record<string, ProductEvidence | undefined> = {
     receipt: { label: "FIRA/FIRC available", detail: "PayZoll advertises FIRA/FIRC for eligible international receipts. Check the document issued for this payment.", url: payzoll },
     feeTax: { detail: "PayZoll publishes the payout fee. Its public comparison does not specify whether GST applies and lists possible additional banking and corridor charges.", url: payzoll },
   },
+  briskpe: {
+    delivery: { label: "Usually 1 business day (advertised)", detail: "BRISKPE advertises 24-hour / next-business-day INR settlement for eligible export collections. Sender-bank clearing and compliance checks are separate.", url: "https://www.briskpe.com/" },
+    receipt: { label: "Free e-FIRA advertised", detail: "BRISKPE advertises free automated e-FIRA for settled export collections.", url: "https://www.briskpe.com/" },
+    feeTax: { detail: "BRISKPE says GST applies on its export-collection fee; the published summary does not specify the GST amount.", url: "https://www.briskpe.com/" },
+  },
   wise: {
     receipt: { label: "e-FIRC available", detail: "Wise emails the e-FIRC about 2–3 days after a completed receipt through Indian business account details. It is also downloadable from the transfer.", url: "https://wise.com/help/articles/71lNXW0Ls3gEFhUH8PtodV/receiving-payments-for-indian-businesses" },
     feeTax: { detail: "Wise charges 18% GST on its conversion and e-FIRC fees for Indian business collections.", url: "https://wise.com/in/pricing/business/receive/" },

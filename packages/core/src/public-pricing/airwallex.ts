@@ -268,25 +268,19 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
   if (context.paymentMethod && context.paymentMethod !== "local_bank" && context.paymentMethod !== "transfer_service") return false;
   // Preserve India receiving guard: Airwallex does not price Indian domestic receiving accounts here.
   if (buy === "INR" && context.direction === "receive" && context.country === "IN") return false;
+  if (!["business", "sole_proprietor", "freelancer"].includes(context.profile)) return false;
   if (sell === "USD" && buy === "INR") {
-    return context.country === "US" && context.direction === "send" && context.profile === "business"
-      && (!context.paymentMethod || context.paymentMethod === "local_bank")
-      && (!input.destinationCountry || input.destinationCountry === "IN");
+    return context.direction === "send" && (!input.destinationCountry || input.destinationCountry === "IN");
   }
   if (sell === "USD" && buy === "SGD") {
-    const usSender = context.country === "US" && context.direction === "send" && context.profile === "business"
-      && (!context.paymentMethod || context.paymentMethod === "local_bank");
     return (!input.destinationCountry || input.destinationCountry === "SG")
-      && (usSender || (context.direction === "receive" && (context.country === "SG" || input.destinationCountry === "SG") && (context.paymentMethod === "transfer_service" || context.paymentMethod === "local_bank")));
+      && (context.direction === "send" || (context.direction === "receive" && (context.country === "SG" || input.destinationCountry === "SG")));
   }
   if (sell === "USD" && buy === "EUR") {
-    const usSender = context.country === "US" && context.direction === "send" && context.profile === "business"
-      && (!context.paymentMethod || context.paymentMethod === "local_bank");
     return (!input.destinationCountry || euroCountries.has(input.destinationCountry))
-      && (usSender || (context.direction === "receive" && context.paymentMethod === "transfer_service"));
+      && (context.direction === "send" || context.direction === "receive");
   }
-  return context.direction === "send" && ["business", "sole_proprietor", "freelancer"].includes(context.profile)
-    && (!context.paymentMethod || context.paymentMethod === "local_bank");
+  return context.direction === "send";
 }
 
 /** Public indicative FX calculator across Airwallex's supported currencies, applying Airwallex's published regional FX margin and standard local payout fee. */
@@ -361,10 +355,13 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     totalCostPct: null,
     partial: true,
     side: "payer",
-    ...(singapore ? { senderCountry: "US", paymentMethods: ["local_bank", "transfer_service"] as PriceRow["paymentMethods"] } : !isUs ? { senderCountry } : {}),
+    senderCountry,
+    paymentMethods: ["local_bank", "transfer_service"],
     delivery: null,
-    ...(euro ? {
+    ...(isUs && euro ? {
       taxNote: "The standard U.S. local transfer fee excludes applicable GST. Confirm the sender’s actual charges.",
+      receipt: "Where available, the sender can download transfer confirmation from their account.",
+    } : euro ? {
       receipt: "Where available, the sender can download transfer confirmation from their account.",
     } : {}),
     observedAt: new Date(fx.createdAt).toISOString(),

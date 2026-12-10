@@ -185,24 +185,36 @@ export function PriceProviderBrowser(props: Props) {
     const live = rows.filter((row) => row.recipientAmount != null && !(row.basis === "published" && row.partial));
     // A provider that needs cash paid by hand never wears the cheapest or fastest badge while an easier one is priced.
     const easy = live.filter((row) => !isCashFirstProvider(row.providerSlug));
-    return easy.length ? easy : live.length ? live : rows;
+    return easy.length ? easy : live;
   }, [rows]);
   const topPayoutKey = useMemo(() => {
     const transferWithFee = liveOrCompleteRows.filter((row) => !hasMissingFee(row) && !isFxOnlyReference(row));
     const withFee = liveOrCompleteRows.filter((row) => !hasMissingFee(row));
     const pool = transferWithFee.length ? transferWithFee : withFee.length ? withFee : liveOrCompleteRows;
-    let winner: { key: string; amount: number } | null = null;
+    let winner: { key: string; amount: number; fee: number; mins: number; name: string } | null = null;
     for (const row of pool) {
-      if (row.recipientAmount != null && (!winner || row.recipientAmount > winner.amount)) {
-        winner = { key: priceRowKey(row), amount: row.recipientAmount };
+      if (row.recipientAmount == null) continue;
+      const fee = row.feeAmount != null && Number.isFinite(row.feeAmount) ? row.feeAmount : Number.POSITIVE_INFINITY;
+      const mins = deliveryMinutes(deliveryLabelFor(row.providerSlug, row));
+      const wins = !winner
+        || row.recipientAmount > winner.amount
+        || (row.recipientAmount === winner.amount && (
+          fee < winner.fee
+          || (fee === winner.fee && (
+            mins < winner.mins
+            || (mins === winner.mins && row.providerName.localeCompare(winner.name) < 0)
+          ))
+        ));
+      if (wins) {
+        winner = { key: priceRowKey(row), amount: row.recipientAmount, fee, mins, name: row.providerName };
       }
     }
     return winner?.key ?? null;
-  }, [liveOrCompleteRows]);
+  }, [liveOrCompleteRows, from, to]);
   const fastestKey = useMemo(() => {
     let winner: { key: string; mins: number; amount: number } | null = null;
     for (const row of liveOrCompleteRows) {
-      if (row.recipientAmount == null) continue;
+      if (row.recipientAmount == null || isFxOnlyReference(row)) continue;
       const mins = deliveryMinutes(deliveryLabelFor(row.providerSlug, row));
       if (!Number.isFinite(mins) || mins >= 1440) continue;
       if (!winner || mins < winner.mins || (mins === winner.mins && row.recipientAmount > winner.amount)) {
@@ -212,6 +224,9 @@ export function PriceProviderBrowser(props: Props) {
     return winner?.key ?? null;
   }, [liveOrCompleteRows, from, to]);
   const priceCount = filtered.filter(({ quote }) => quote?.recipientAmount != null).length;
+  const liveCount = filtered.filter(({ quote }) => quote?.recipientAmount != null && (quote.basis === "exact" || quote.basis === "live_public")).length;
+  const estimateCount = filtered.filter(({ quote }) => quote?.recipientAmount != null && quote.basis === "market_estimate").length;
+  const publishedCount = Math.max(0, priceCount - liveCount - estimateCount);
   function choose(slug: string, rowKey?: string) {
     onSelect(slug, rowKey);
     requestAnimationFrame(() => {
@@ -331,13 +346,21 @@ export function PriceProviderBrowser(props: Props) {
                             detail={
                               difference.bps < 0
                                 ? `${(Math.abs(difference.bps) / 100).toFixed(2)}% above mid-market (promo or better-than-benchmark rate).`
-                                : cost?.kind === "cost"
+                                : cost?.kind === "cost" && !hasMissingFee(quote) && !isFxOnlyReference(quote)
                                   ? `Total cost vs mid-market: ${(difference.bps / 100).toFixed(2)}% all-in (upfront fee + FX spread).`
-                                  : `Visible payout gap vs mid-market: ${(difference.bps / 100).toFixed(2)}% (includes rate and stated fees).`
+                                  : `Visible payout gap vs mid-market: ${(difference.bps / 100).toFixed(2)}% (FX spread or fee still to confirm).`
                             }
                           />
                         ) : fee && quote?.feeAmount != null ? (
-                          <BpsBadge bps={fee.bps} level={fee.level} detail={`${fee.label}: ${feePercent(fee.share)} of the amount sent.`} />
+                          <BpsBadge
+                            bps={fee.bps}
+                            level={fee.level}
+                            detail={
+                              isPartialReference
+                                ? `${fee.label}: ${feePercent(fee.share)} upfront fee (+ unquoted FX spread).`
+                                : `${fee.label}: ${feePercent(fee.share)} of the amount sent.`
+                            }
+                          />
                         ) : quote?.feeAmount != null ? (
                           quote.feeCurrency ? null : <strong><RollingNumber value={quote.feeAmount} /></strong>
                         ) : (
@@ -360,14 +383,14 @@ export function PriceProviderBrowser(props: Props) {
                         <span className={styles.quoteRowDifference} data-favorable={difference.costMinor < 0 || undefined}>
                           <b title={cost?.kind === "gap" ? "Payout difference. Total cost still needs confirmation." : "Cost compared with mid-market"}><RollingPercent bps={difference.bps} /></b>
                           <span aria-hidden>·</span>
-                          <span><RollingPayoutDifference difference={difference} /></span>
+                          <span><RollingPayoutDifference difference={difference} />{isPartialReference ? " · FX spread extra" : ""}</span>
                         </span>
                       )}
                     </span>
                   ) : <span className={styles.cardTerms} />}
                   <span className={styles.cardPayout}>
-                    {quote?.recipientAmount != null && <span className={styles.payoutLabel}>{unquotedFxSpread ? "Mid-market ref." : "Recipient gets"}</span>}
-                    <strong className={styles.cardAmount} data-move={quote ? flashes[key] : undefined} data-reference={unquotedFxSpread || undefined}>{quote?.recipientAmount != null ? <><RollingPrice key={to} value={quote.recipientAmount} /><small> {to}</small></> : "No payout quote"}</strong>
+                    {quote?.recipientAmount != null && <span className={styles.payoutLabel}>{unquotedFxSpread ? "Mid-market ref." : isPartialReference ? "Reference est." : "Recipient gets"}</span>}
+                    <strong className={styles.cardAmount} data-move={quote ? flashes[key] : undefined} data-reference={(unquotedFxSpread || isPartialReference) || undefined}>{quote?.recipientAmount != null ? <><RollingPrice key={to} value={quote.recipientAmount} /><small> {to}</small></> : "No payout quote"}</strong>
                     {deliveryText && (
                       <span className={styles.cardDelivery} title={approxDelivery(deliveryText)}>
                         <Clock3 size={11.5} aria-hidden />
@@ -384,7 +407,7 @@ export function PriceProviderBrowser(props: Props) {
                   {unquotedFxSpread && status
                     ? <span className={styles.statusChip} data-status="confirm" title={status.reason}>FX spread quoted by provider</span>
                     : feeChip && status && fee && quote?.feeAmount != null
-                      ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)})</span>
+                      ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)}){isPartialReference ? " + FX spread" : ""}</span>
                       : quote?.feeAmount != null && quote.feeCurrency
                         ? <span className={styles.statusChip} data-status={status?.kind ?? "confirm"} title={status?.reason ?? "Stated fee in provider billing currency"}>{feeMoney(quote.feeAmount, quote.feeCurrency)} fee</span>
                         : quote?.feeBreakdown
@@ -455,7 +478,15 @@ export function PriceProviderBrowser(props: Props) {
           );
         })()}
         <div className={styles.tableFooter}>
-          <span>{priceCount} {priceCount === 1 ? "live price" : "live prices"}</span>
+          <span>
+            {(() => {
+              const parts: string[] = [];
+              if (liveCount > 0) parts.push(`${liveCount} ${liveCount === 1 ? "live price" : "live prices"}`);
+              if (publishedCount > 0) parts.push(`${publishedCount} ${publishedCount === 1 ? "published schedule" : "published schedules"}`);
+              if (estimateCount > 0) parts.push(`${estimateCount} ${estimateCount === 1 ? "market estimate" : "market estimates"}`);
+              return parts.length ? parts.join(" · ") : "0 live prices";
+            })()}
+          </span>
         </div>
         <p className={styles.tableNote}>Complete estimates first; public comparisons keep their collection time and conditions. <Link href="/docs/pricing">How comparison works <ArrowUpRight size={10} /></Link></p>
       </div>
@@ -476,7 +507,7 @@ export function PriceProviderBrowser(props: Props) {
       </div>
       <motion.div id="price-panel-3" role="tabpanel" aria-labelledby="price-tab-3" hidden={tab !== "Historical data"} initial={false} animate={{ opacity: tab === "Historical data" ? 1 : 0 }} transition={{ duration: reduce ? 0 : .18 }} className={styles.contextPanel}>{tab === "Historical data" ? props.history : null}</motion.div>
     </section>
-    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} best={best} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.receiving} plan={props.plan} />}
+    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} best={best} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} />}
   </>;
 }
 
@@ -888,6 +919,8 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, loadi
               rate={row.rate}
               midRate={reference?.rate ?? null}
               complete={cost.kind === "cost"}
+              unquotedFxSpread={isUnquotedFxSpread(row)}
+              partialReference={isPartialRef}
               receiveLabel={receiveLabel}
               providerSlug={row.providerSlug}
               providerName={providerName}

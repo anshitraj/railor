@@ -73,10 +73,11 @@ export function formatCurrencyRate(rate: number, toCurrency: string): string {
 function expandMagnitude(numStr: string, mag?: string): number {
   const base = Number(numStr.replaceAll(",", ""));
   if (!Number.isFinite(base)) return NaN;
-  const m = mag?.toLowerCase();
+  const m = mag?.trim().toLowerCase();
+  if (m === "k") return base * 1_000;
+  if (m === "m" || m === "million") return base * 1_000_000;
   if (m === "lakh" || m === "lakhs") return base * 100_000;
   if (m === "crore" || m === "crores") return base * 10_000_000;
-  if (m === "million") return base * 1_000_000;
   if (m === "billion") return base * 1_000_000_000;
   return base;
 }
@@ -98,7 +99,7 @@ export function symbolizeCurrencies(text: string): string {
 
   // Ranges like "5,000–375,000 INR" or "10–500 USD"
   const rangeBeforeRe = new RegExp(
-    `\\b(\\d[\\d,]*(?:\\.\\d+)?)\\s*(–|-)\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s+(${KNOWN_CODES})\\b`,
+    `(?<![₹$€£¥₱฿₩₦৳])\\b(\\d[\\d,]*(?:\\.\\d+)?)\\s*(–|-)\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s+(${KNOWN_CODES})\\b`,
     "g",
   );
   out = out.replace(rangeBeforeRe, (match, a, dash, b, code: string) => {
@@ -109,7 +110,7 @@ export function symbolizeCurrencies(text: string): string {
 
   // "<number> [million|billion] <ISO>"
   const afterNumRe = new RegExp(
-    `\\b(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s+(million|billion))?\\s+(${KNOWN_CODES})\\b(?!\\s*(?:equivalent|equiv))`,
+    `(?<![₹$€£¥₱฿₩₦৳])\\b(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s+(million|billion))?\\s+(${KNOWN_CODES})\\b(?!\\s*(?:equivalent|equiv))`,
     "gi",
   );
   out = out.replace(afterNumRe, (match, numStr: string, mag: string | undefined, rawCode: string) => {
@@ -229,9 +230,9 @@ function parseMonetaryHit(rawSymOrCode: string, numStr: string, mag?: string, tr
   };
 }
 
-const AMOUNT_TOKEN_RE = /(?:(?:\b(AED|SAR|CHF|USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|QAR|BHD|KWD|OMR|ILS|TWD|LKR|TRY|RM|Rp|Rs)\b|(C\$|A\$|NZ\$|S\$|HK\$|MX\$|R\$|S\/|[$€£₹¥₱฿₩₦zł৳]))\s*(\d[\d,]*(?:\.\d+)?)(?:\s*(lakhs?|crores?|million|billion))?|(\d[\d,]*(?:\.\d+)?)(?:\s*(lakhs?|crores?|million|billion))?\s*(USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|CHF|AED|SAR|QAR|BHD|KWD|OMR|ILS|TWD|LKR|TRY)\b)/gi;
+const AMOUNT_TOKEN_RE = /(?:(?:\b(AED|SAR|CHF|USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|QAR|BHD|KWD|OMR|ILS|TWD|LKR|TRY|TZS|RM|Rp|Rs)\b|(C\$|A\$|NZ\$|S\$|HK\$|MX\$|R\$|S\/|[$€£₹¥₱฿₩₦zł৳]))\s*(\d[\d,]*(?:\.\d+)?)(\s*(?:lakhs?|crores?|million|billion)\b|(?<=\d)[kKmM]\b)?|(\d[\d,]*(?:\.\d+)?)(\s*(?:lakhs?|crores?|million|billion)\b|(?<=\d)[kKmM])?\s*(USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|CHF|AED|SAR|QAR|BHD|KWD|OMR|ILS|TWD|LKR|TRY|TZS)\b)/gi;
 
-const NO_MAX_CAP_RE = /\bno\s+(?:(?:single|fixed|preset|hard|low|global|overall|standalone|universal|strict|numeric|public|standard|stablecoin|platform|[A-Z]{3})\s+)*(?:maximum|upper\s+(?:maximum\s+)?(?:(?:transfer|transaction)\s+)?(?:cap|limit)s?|sending\s+maximum|(?:transfer|transaction|volume|send|daily|withdrawal)\s+(?:cap|limit)s?|platform\s+(?:withdrawal\s+)?(?:cap|limit)s?|cumulative\s+ceiling|Rextie\s+upper|cap\s+on\s+(?:standard|incoming))/i;
+const NO_MAX_CAP_RE = /(?:\bno\s+(?:(?:single|fixed|preset|hard|low|global|overall|standalone|universal|strict|numeric|public|standard|stablecoin|platform|[A-Z]{3})\s+)*(?:maximum(?:\s+limit)?|upper\s+(?:maximum\s+|sending\s+)?(?:(?:transfer|transaction)\s+)?(?:cap|limit)s?|sending\s+(?:maximum|limit)|(?:transfer|transaction|volume|send|daily|withdrawal)\s+(?:cap|limit)s?|platform\s+(?:withdrawal\s+)?(?:cap|limit)s?|cumulative\s+ceiling|Rextie\s+upper|cap\s+on\s+(?:standard|incoming))|\bunlimited(?:\/mo(?:nth)?)?\b)/i;
 const NO_MIN_RE = /\bno\s+(?:(?:fixed|preset|strict)\s+)?(?:minimum|min\b)(?:\s+(?:transfer|amount|balance))?/i;
 const DYNAMIC_LIMIT_RE = /\b(?:tiered\s+by\s+kyc|depend\s+on\s+(?:your\s+)?kyc|set\s+(?:dynamically|per\s+kyb)|assigned\s+dynamically|dynamic\s+(?:per[-\s]user|by\s+kyc|per\s+verified\s+account|wallet|b2b|ach)|verification\s+(?:level|tier)|account-specific|shown\s+(?:in-app|inside\s+the\s+app|upfront\s+on\s+the\s+quote)|visible\s+in-app|displayed\s+in\s+the\s+\w+|appear\s+in\s+the\s+app|configurable.*(?:caps?|limits?)|configured\s+per\s+(?:account|product|mandate|program|enterprise)|tailored\s+per|managed\s+per\s+partner|no\s+static\s+public\s+min\/max)\b/i;
 
@@ -401,15 +402,26 @@ export function extractTransferLimits(
             /\bminimum(?:\s+(?:[A-Z]{3}\s+)?(?:transfer|withdrawal|threshold|bank\s+settlement|balance|online)?(?:\s+amounts?)?)?(?:\s*[:=]|\s+(?:is|of|amount|threshold\s+is|typically|usually|around|about))*\s+(?!to\b)((?:[^;.,]|,(?=\d))+)/i,
           );
           if (minMatch?.[1]) {
-            const hit = findMoneyTokens(minMatch[1])[0];
+            const hit = pickBestRouteToken(findMoneyTokens(minMatch[1]), from, to, false);
             if (hit) min = hit;
           }
         }
-        if (!min && tokens.length >= 2 && /\d[\d,]*\s*(?:–|-|to)\s*(?:up to\s*)?\d/.test(noParenClause) && !/\b(?:level\s+\d|id\s+verification|entry\s+limits)\b/i.test(noParenClause)) {
-          const first = tokens[0]!;
-          const second = tokens[1]!;
-          if (first.currency === second.currency && first.amount < second.amount && (first.currency === from || !scoredClauses.some((c) => c.hasFrom))) {
-            min = first;
+        if (!min && !/\b(?:level\s+\d|id\s+verification|entry\s+limits)\b/i.test(noParenClause)) {
+          if (tokens.length >= 2 && /\d[\d,]*(?:\.\d+)?\s*(?:–|-|to)\s*(?:up to\s*)?(?:[^\d\s;.,]{1,4}\s*)?\d/.test(noParenClause)) {
+            const first = tokens[0]!;
+            const second = tokens[1]!;
+            if (first.currency === second.currency && first.amount < second.amount && (first.currency === from || !scoredClauses.some((c) => c.hasFrom))) {
+              min = first;
+            }
+          } else {
+            const rangeFallback = noParenClause.match(/(C\$|A\$|NZ\$|S\$|HK\$|MX\$|R\$|S\/|[$€£₹¥₱฿₩₦zł৳])\s*(\d[\d,]*(?:\.\d+)?)\s*(?:–|-|\bto\b)\s*(\d[\d,]*(?:\.\d+)?)\b/i);
+            if (rangeFallback?.[1] && rangeFallback[2] && rangeFallback[3]) {
+              const first = parseMonetaryHit(rangeFallback[1], rangeFallback[2]);
+              const second = parseMonetaryHit(rangeFallback[1], rangeFallback[3]);
+              if (first && second && first.amount < second.amount && (first.currency === from || !scoredClauses.some((c) => c.hasFrom))) {
+                min = first;
+              }
+            }
           }
         }
       }
@@ -425,7 +437,7 @@ export function extractTransferLimits(
       };
     } else {
       const maxClause = clause.match(
-        /(?:up\s+to|maximum(?:\s+(?:of|per\s+\w+))?|max\.?|caps?(?:ped)?\s+(?:at|of|is|are)?\s*:?|ceiling(?:\s+of)?|quotas?(?:\s+of)?|limits?(?:\s+(?:of|is|are|typically|around))*\s*:?|defaults?\s+(?:to|up\s+to)|to)\s+(.+)/i,
+        /(?:up\s+to|maximum(?:\s+(?:of|per\s+\w+))?|max\.?|caps?(?:ped)?\s+(?:at|of|is|are)?\s*:?|ceiling(?:\s+of)?|quotas?(?:\s+of)?|limits?(?:\s+(?:of|is|are|typically|around))*\s*:?|defaults?\s+(?:to|up\s+to)|\bto)\s+(.+)/i,
       );
       const rawSpan = maxClause?.[1] ?? (/\b(?:maximum|max\.?|ceiling|cap|quota)\b/i.test(clause) ? clause : null);
       if (rawSpan) {

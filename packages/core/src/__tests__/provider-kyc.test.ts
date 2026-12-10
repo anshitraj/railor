@@ -92,7 +92,7 @@ const OWN_DOMAINS: Record<string, string[]> = {
   "unimoni-india": ["unimoni.in"], "axis-bank": ["axisbank.com"], "indusind-bank": ["indusind.com"],
   flywire: ["flywire.com"], "ace-money-transfer": ["acemoneytransfer.com"],
   "lianlian-global": ["lianlianglobal.com"], urpay: ["urpay.com.sa"], barq: ["barq.com"], tiqmo: ["tiqmo.com"],
-  zendt: ["zendt.com"], "dodo-payments": ["dodopayments.com"],
+  zendt: ["zendtpayments.com"], "dodo-payments": ["dodopayments.com"],
   kraken: ["kraken.com"], bitvavo: ["bitvavo.com"], gemini: ["gemini.com"], binance: ["binance.com"],
   buda: ["buda.com"], luno: ["luno.com"], indodax: ["indodax.com"], bitkub: ["bitkub.com"],
   "independent-reserve": ["independentreserve.com"], "btc-markets": ["btcmarkets.net"], coinjar: ["coinjar.com"],
@@ -218,6 +218,8 @@ describe("kycFor", () => {
     expect(kycFor("careem-pay", { profile: "personal", country: "AE", direction: "send" })?.approvalTime?.label).toBe("Up to 3 working days");
     expect(kycFor("aspora", { profile: "personal", country: "US", direction: "send" })?.documents.join(" ")).toContain("SSN");
     expect(kycFor("atlantic-money", { profile: "personal", country: "GB", direction: "send" })?.approvalTime?.label).toBe("Within 1 business day");
+    expect(kycFor("atlantic-money", { profile: "business", country: "GB", direction: "send" })?.documentsUrl).toBe("https://atlantic.money/gb/en/business");
+    expect(kycFor("zendt", { profile: "freelancer", country: "IN", direction: "receive" })?.documents.join(" ")).toContain("PAN");
     expect(kycFor("higlobe", { profile: "freelancer", country: "MX", direction: "receive" })?.documents.join(" ")).toContain("INE");
     expect(kycFor("raenest", { profile: "freelancer", country: "NG", direction: "receive" })?.match).toBe("country");
     expect(kycFor("yellow-card", person)).toBeNull();

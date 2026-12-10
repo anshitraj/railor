@@ -25,7 +25,7 @@ export interface BenchmarkCost {
 export interface BenchmarkGap { kind: "gap"; reason: string }
 
 const MINOR = 100n;
-const RATE_SCALE = 1_000_000n;
+const RATE_SCALE = 1_000_000_000_000n;
 
 function toMinor(value: number): bigint {
   return BigInt(Math.round(value * 100));
@@ -63,8 +63,9 @@ export function benchmarkPayoutDifference(
   if (!referenceRate || !(referenceRate > 0)) return { kind: "gap", reason: "No benchmark rate for this pair right now." };
   if (recipientAmount === null) return { kind: "gap", reason: "The source doesn’t give enough to calculate what arrives." };
   const amountMinor = toMinor(amount);
-  const rateMicros = BigInt(Math.round(referenceRate * Number(RATE_SCALE)));
-  const baselineMinor = divRound(amountMinor * rateMicros, RATE_SCALE);
+  const [wholePart, fracPart = ""] = referenceRate.toFixed(12).split(".");
+  const rateScaled = BigInt(wholePart!) * RATE_SCALE + BigInt(fracPart.padEnd(12, "0"));
+  const baselineMinor = divRound(amountMinor * rateScaled, RATE_SCALE);
   if (baselineMinor === 0n) return { kind: "gap", reason: "The benchmark amount is too small to compare." };
   const netMinor = toMinor(recipientAmount);
   const costMinor = baselineMinor - netMinor;
@@ -74,7 +75,13 @@ export function benchmarkPayoutDifference(
 
 export function formatPayoutDifference(difference: BenchmarkCost): string {
   if (!difference.costMinor) return "At mid-market";
-  const amount = new Intl.NumberFormat("en", { style: "currency", currency: difference.currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(difference.costMinor) / Number(MINOR));
+  const value = Math.abs(difference.costMinor) / Number(MINOR);
+  let amount: string;
+  try {
+    amount = new Intl.NumberFormat("en", { style: "currency", currency: difference.currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+  } catch {
+    amount = `${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${difference.currency}`;
+  }
   return `${amount} ${difference.costMinor < 0 ? "above" : "below"} mid-market`;
 }
 

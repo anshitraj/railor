@@ -1056,7 +1056,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   rupeeflo: entry("Rupeeflo · NRI Banking & Transfers", "https://www.rupeeflo.com", {
     fees: ["Promotional first transfer advertised at mid-market rate without hidden FX markups; full corridor schedule shown in-app."],
-    delivery: { label: "~5 days (NRI onboarding docs)", detail: "Rupeeflo ships notarised NRI onboarding documents to India in ~5 days (<7 days end-to-end)." },
+    delivery: { label: "1–2 business days (transfers)", detail: "Transfers settle within 1–2 business days once onboarded; notarised NRI onboarding documents ship to India in ~5 days." },
   }),
   payhere: entry("PayHere · Sri Lanka Payments", "https://www.payhere.lk", {
     fees: ["LITE 0/mo + 3.30%/tx; PLUS 3,990 LKR/mo + 2.99%/tx; PREMIUM 9,990 LKR/mo + 2.69%/tx (+1.0% cross-border FX; HelaPay 1.99%)."],
@@ -1639,9 +1639,9 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["FCA-regulated limits expand with ID and source-of-funds verification."],
     delivery: { label: "Minutes to 1 business day", detail: "Bank deposits and cash pickups to Pakistan, India, Nigeria, Bangladesh, Ghana and Philippines often arrive within minutes." },
   }),
-  zendt: entry("Zendt · Cross-Border Business Payments", "https://zendt.com/", {
-    fees: ["Transparent B2B FX and payout pricing quoted per corridor."],
-    delivery: { label: "1–2 business days", detail: "Cross-border business payouts typically settle within 1–2 business days." },
+  zendt: entry("Zendt · Cross-Border Business Payments", "https://www.zendtpayments.com", {
+    fees: ["0.5% + 18% GST with 0% FX markup (live mid-market exchange rate); free e-FIRA."],
+    delivery: { label: "Next working day", detail: "Incoming business export payments settle into your Indian bank account by the next working day with free e-FIRA." },
   }),
   "dodo-payments": entry("Dodo Payments · Pricing", "https://dodopayments.com/", {
     fees: ["Merchant-of-Record transaction fee + international payout settlement fee."],
@@ -2180,7 +2180,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Minutes (IMPS) – few hours", detail: "Disburz estimates IMPS within minutes or NEFT within a few hours via Trans Ramp after on-chain confirmation." },
   }),
   coindcx: entry("CoinDCX · India Spot Exchange", "https://coindcx.com/fees", {
-    fees: ["Regular 1 INR spot taker fee 0.50% (< ₹2 lakh 30-day volume; drops to 0.42% / 0.17% at higher volume) plus 18% GST on fees; ₹0 INR bank withdrawal."],
+    fees: ["Regular 1 INR spot taker fee 0.50% (< ₹2 lakh 30-day volume; drops to 0.42% / 0.17% at higher volume) plus 18% GST on fees; ₹0 bank withdrawal."],
     limits: ["Minimum INR withdrawal ₹100."],
     tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
     delivery: { label: "Within 6 hours (< ₹5L)", detail: "Standard INR withdrawals under ₹5 lakh settle to a linked Indian bank account within 6 hours." },
@@ -2192,7 +2192,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Instant (IMPS) to 72 hours", detail: "IMPS bank withdrawals can clear instantly; standard bank transfers take up to 72 hours." },
   }),
   giottus: entry("Giottus · India Spot Exchange", "https://www.giottus.com/docs/fees.html", {
-    fees: ["0.40% spot fee under ₹5 lakh 30-day volume plus 18% GST; ₹0 INR bank withdrawal."],
+    fees: ["0.40% spot fee under ₹5 lakh 30-day volume plus 18% GST; ₹0 bank withdrawal."],
     limits: ["INR withdrawal ₹500 to ₹50,00,000."],
     tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
   }),
@@ -2202,16 +2202,16 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     tax: ["18% GST included in published trading fee; 1% VDA TDS withheld on sales."],
   }),
   zebpay: entry("ZebPay · India Spot Exchange", "https://zebpay.com/in/features/pricing", {
-    fees: ["0.45% spot fee plus 18% GST; ₹15 INR bank withdrawal."],
+    fees: ["0.45% spot fee plus 18% GST; ₹15 bank withdrawal."],
     limits: ["INR withdrawal ₹100 to ₹70,00,000."],
     tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
   }),
   suncrypto: entry("SunCrypto · India Spot Exchange", "https://suncrypto.in/fee-structure", {
-    fees: ["0.40% INR pair trading fee plus 18% GST; ₹10 INR withdrawal fee."],
+    fees: ["0.40% INR pair trading fee plus 18% GST; ₹10 withdrawal fee."],
     tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
   }),
   mudrex: entry("Mudrex · India Exchange", "https://mudrex.com/fee", {
-    fees: ["1.00% fee on USDT sales plus 18% GST; ₹0 INR bank withdrawal."],
+    fees: ["1.00% fee on USDT sales plus 18% GST; ₹0 bank withdrawal."],
     tax: ["18% GST on trading fees; 1% VDA TDS withheld on sales."],
   }),
   koinbx: entry("KoinBX · India Spot Exchange", "https://koinbx.com/fees", {
@@ -2294,7 +2294,7 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   singx: { label: "Same day to 1 business day", detail: "SingX says bank-funded transfers from Singapore, Australia and Hong Kong to major Asian and global corridors typically settle same day or within 1 business day.", sources: [src("SingX", "https://www.singx.co/")] },
   flutterwave: { label: "Minutes to 1 business day", detail: "Send by Flutterwave says supported transfers to African bank accounts and mobile wallets typically arrive within minutes.", sources: [src("Send by Flutterwave", "https://send.flutterwave.com/")] },
   hiwipay: { label: "1–2 business days", detail: "HiWiPay says outward student LRS and EXIM export bank transfers typically credit within 1–2 business days.", sources: [src("HiWiPay", "https://hiwipay.com")] },
-  hopremit: { label: "1–2 business days", detail: "hopRemit says digital LRS outward SWIFT wires settle to overseas beneficiaries within 1–2 business days.", sources: [src("hopRemit", "https://hopremit.com")] },
+  hopremit: { label: "1–2 business days", detail: "hopRemit says digital LRS outward SWIFT wires settle to overseas beneficiaries within 1–2 business days.", sources: [src("hopRemit", "https://moneyhop.co")] },
   abound: { label: "Minutes to 1 business day", detail: "Abound says debit and Elite US-to-India transfers arrive in minutes to hours; standard ACH takes 1–3 business days.", sources: [src("Abound", "https://www.joinabound.com")] },
   "canara-bank": { label: "1–3 business days (SWIFT)", detail: "Canara Bank outward LRS SWIFT telegraphic transfers typically credit overseas accounts within 1–3 business days.", sources: [src("Canara Bank", "https://www.canarabank.bank.in")] },
   cashfree: { label: "1–2 business days", detail: "Cashfree Global Collections settles verified export proceeds into Indian bank accounts within 1–2 business days with automated e-FIRA.", sources: [src("Cashfree", "https://www.cashfree.com/global-collections/")] },
@@ -2313,7 +2313,7 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   venn: { label: "Same day to 2 business days", detail: "Venn CAD/USD local business payouts settle same day to 1 business day; wires settle in 1–2 business days.", sources: [src("Venn", "https://www.venn.ca")] },
   loop: { label: "1–2 business days", detail: "Loop Canadian multi-currency business transfers via EFT/ACH settle in 1–2 business days.", sources: [src("Loop", "https://www.bankonloop.com")] },
   pandaremit: { label: "Minutes to 1 business day", detail: "Panda Remit settles transfers to Alipay/WeChat in minutes and bank cards/accounts within 1 business day.", sources: [src("Panda Remit", "https://www.pandaremit.com")] },
-  afriex: { label: "Minutes", detail: "Afriex says transfers to supported African and South Asian mobile wallets and bank accounts arrive in minutes.", sources: [src("Afriex", "https://www.afriexapp.com")] },
+  afriex: { label: "Minutes", detail: "Afriex says transfers to supported African and South Asian mobile wallets and bank accounts arrive in minutes.", sources: [src("Afriex", "https://www.afriex.com")] },
   nsave: { label: "1–2 business days", detail: "nsave incoming ACH/FPS/SEPA deposits and local currency withdrawals typically clear within 1–2 business days.", sources: [src("nsave", "https://www.nsave.com/pricing")] },
   profee: { label: "Minutes", detail: "Profee says card-to-card and local European transfers arrive within minutes.", sources: [src("Profee", "https://profee.com")] },
   urpay: { label: "Minutes to 1 business day", detail: "urpay MoneyGram/Al Rajhi transfers arrive in minutes for cash/wallets and up to 1 business day for bank credits.", sources: [src("urpay", "https://urpay.com.sa")] },
@@ -2330,7 +2330,7 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   "beyon-money": { label: "Minutes to 1 business day", detail: "Beyon Money Bahrain international wallet transfers credit within minutes to 1 business day.", sources: [src("Beyon Money", "https://www.beyonmoney.com")] },
   topremit: { label: "Minutes to 1 business day", detail: "Topremit Indonesian international transfers settle within minutes to 1 business day.", sources: [src("Topremit", "https://topremit.com")] },
   "knightsbridge-fx": { label: "1–2 business days", detail: "KnightsbridgeFX CAD/USD EFT and wire conversions settle within 1–2 business days.", sources: [src("KnightsbridgeFX", "https://www.knightsbridgefx.com")] },
-  "flash-payments": { label: "Same day to 1 business day", detail: "Flash Payments AUD international transfers typically settle same day or next business day.", sources: [src("Flash Payments", "https://www.flashpayments.com.au")] },
+  "flash-payments": { label: "Same day to 1 business day", detail: "Flash Payments AUD international transfers typically settle same day or next business day.", sources: [src("Flash Payments", "https://www.flash-payments.com")] },
   bcremit: { label: "Minutes to 1 business day", detail: "BCRemit credits Philippine bank accounts, GCash and Maya wallets within minutes to 1 business day.", sources: [src("BCRemit", "https://www.bcremit.com")] },
   takenos: { label: "Minutes (local) to 1–2 days (ACH)", detail: "Takenos local LatAm withdrawals post in minutes once USD ACH clears in 1–2 business days.", sources: [src("Takenos", "https://www.takenos.com")] },
   wallbit: { label: "1–2 business days", detail: "Wallbit US ACH receipts clear in 1–2 business days before instant local LatAm withdrawals.", sources: [src("Wallbit", "https://www.wallbit.io")] },
@@ -2338,11 +2338,11 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   astropay: { label: "Minutes to 1 business day", detail: "AstroPay local-rail wallet transfers via PIX, SPEI and UPI settle within minutes.", sources: [src("AstroPay", "https://www.astropay.com")] },
   "vita-wallet": { label: "Same day to 2 business days", detail: "Vita Wallet international bank transfers from LatAm typically settle same day to 2 business days.", sources: [src("Vita Wallet", "https://vitawallet.io")] },
   grabrfi: { label: "1–2 business days", detail: "GrabrFi US ACH accounts receive in 1–2 business days and credit LatAm local rails within minutes to hours.", sources: [src("GrabrFi", "https://www.grabrfi.com")] },
-  "covercy-pay": { label: "1–2 business days", detail: "Covercy ILS/USD/EUR corporate wires typically settle within 1–2 business days.", sources: [src("Covercy", "https://www.covercy.com")] },
+  "covercy-pay": { label: "1–2 business days", detail: "Covercy ILS/USD/EUR corporate wires typically settle within 1–2 business days.", sources: [src("Covercy", "https://www.covercypay.com")] },
   hubpay: { label: "Same day to 1 business day", detail: "Hubpay UAE international business and personal transfers typically arrive same day or next business day.", sources: [src("Hubpay", "https://www.hubpay.ae")] },
   cenoa: { label: "Minutes to 1 business day", detail: "Cenoa instant local rails and USD conversions settle within minutes to 1 business day.", sources: [src("Cenoa", "https://www.cenoa.com")] },
   transwap: { label: "Same day to 2 business days", detail: "TranSwap APAC/global local payouts arrive same day to 1 business day; SWIFT takes 1–2 days.", sources: [src("TranSwap", "https://www.transwap.com")] },
-  "sling-money": { label: "Seconds to minutes", detail: "Sling Money delivers global instant wallet and local-rail bank payouts in seconds to minutes.", sources: [src("Sling Money", "https://sling.money")] },
+  "sling-money": { label: "Seconds to minutes", detail: "Sling Money delivers global instant wallet and local-rail bank payouts in seconds to minutes.", sources: [src("Morse (formerly Sling Money)", "https://morsemoney.com")] },
   paga: { label: "Minutes", detail: "Paga settles Nigerian local bank and mobile-wallet payouts in minutes.", sources: [src("Paga", "https://www.mypaga.com")] },
   tazapay: { label: "1–2 business days", detail: "Tazapay cross-border B2B collections settle to local business bank accounts in 1–2 business days.", sources: [src("Tazapay", "https://tazapay.com")] },
   "yellow-card": { label: "Minutes to 1 business day", detail: "Yellow Card pan-African local bank and mobile-money settlements clear within minutes to 1 business day.", sources: [src("Yellow Card", "https://yellowcard.io")] },
@@ -2366,6 +2366,7 @@ const FACT_ALIASES: Record<string, string> = {
   stcpay: "stc-bank",
   vance: "aspora",
   vertofx: "verto",
+  "wise-business": "wise",
 };
 
 /** Statements for a provider on a route, or null when Railor has read none for it. */

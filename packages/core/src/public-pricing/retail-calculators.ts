@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { htmlToText } from "../web-check.js";
 import { feeDeductedPayout, normalizeFeeOnTopPayout } from "./net-payout.js";
+import { revolutMinorUnitDecimals } from "./revolut.js";
 import { shared } from "./shared-cache.js";
 
 const quoteLifetime = 15 * 60_000;
@@ -107,7 +108,14 @@ export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeo
   const context = personalTransfer(input);
   if (!context || (context.paymentMethod && context.paymentMethod !== "transfer_service")) return null;
   const origins = Object.keys(sendwaveOrigins).filter(code => sendwaveOrigins[code] === input.sourceCurrency);
-  const origin = context.direction === "send" ? context.country : origins.length === 1 ? origins[0] : undefined;
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && origins.length > 1;
+  const origin = context.direction === "send"
+    ? context.country
+    : origins.length === 1
+      ? origins[0]
+      : representativeEuOrigin
+        ? origins.find(code => code === "DE") ?? origins[0]
+        : undefined;
   if (!origin || !origins.includes(origin) || Date.now() < sendwaveBlockedUntil) return null;
   const fallback = Object.keys(sendwaveTargets).find(code => sendwaveTargets[code]?.[0] === input.destinationCurrency);
   const country = recipientCountry(input, origin, input.destinationCurrency === "XOF" ? undefined : fallback);
@@ -147,6 +155,7 @@ export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeo
     missing: ["Confirm funding and delivery method in Sendwave."],
     notes: [
       "Sendwave’s website gives the amount, exchange rate and transfer fee for this route. Check the app for the funding and payout method at checkout.",
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ...(isPromo ? [`Includes Sendwave’s new-customer introductory rate${amount.baseExchangeRate ? ` (standard rate shown is ${amount.baseExchangeRate})` : ""}.`] : []),
     ],
   };
@@ -161,8 +170,18 @@ const lemfiFee = z.object({ min: index, max: index, minTransactionAmount: index 
 export async function lemfiPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   const context = personalTransfer(input);
   if (!context || (context.paymentMethod && context.paymentMethod !== "transfer_service")) return null;
-  const route = lemfiTargets.find((item) => item.from === input.sourceCurrency && item.to === input.destinationCurrency
-    && recipientCountry(input, item.origin, item.country) === item.country);
+  const matching = lemfiTargets.filter((item) => item.from === input.sourceCurrency && item.to === input.destinationCurrency);
+  const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  const candidates = matching.filter((item) => {
+    if (context.direction === "send" && context.country !== item.origin) return false;
+    if (context.direction === "receive" && input.destinationCountry && input.destinationCountry !== context.country) return false;
+    return wantedDest ? item.country === wantedDest : true;
+  });
+  const route = wantedDest
+    ? candidates[0]
+    : candidates.length === 1
+      ? candidates[0]
+      : undefined;
   if (!route) return null;
   const url = `https://lemfi.com${route.path}`;
   const response = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(4_000) });
@@ -309,7 +328,14 @@ export async function taptapSendPublicPrice(input: PriceCheckInput, fetcher: typ
   const rates = await (cache ? shared("taptap:fx-rates", 10 * 60_000, () => taptapRatesLoad(fetcher)) : taptapRatesLoad(fetcher)).catch(() => null);
   if (!rates) return null;
   const senders = rates.availableCountries.filter((country) => country.currency === input.sourceCurrency);
-  const sender = context.direction === "send" ? senders.find((country) => country.isoCountryCode === context.country) : senders.length === 1 ? senders[0] : undefined;
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && senders.length > 1;
+  const sender = context.direction === "send"
+    ? senders.find((country) => country.isoCountryCode === context.country)
+    : senders.length === 1
+      ? senders[0]
+      : representativeEuOrigin
+        ? senders.find((country) => country.isoCountryCode === "DE") ?? senders[0]
+        : undefined;
   if (!sender) return null;
   const corridors = sender.corridors.filter((corridor) => corridor.currency === input.destinationCurrency);
   const wanted = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
@@ -333,6 +359,7 @@ export async function taptapSendPublicPrice(input: PriceCheckInput, fetcher: typ
         : fee !== null
           ? `Rate and fee as Taptap Send publishes them for sending from ${sender.isoCountryCode}.`
           : `Rate as Taptap Send publishes it for sending from ${sender.isoCountryCode}. Confirm any transfer fee in the Taptap Send app.`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${sender.isoCountryCode === "DE" ? "Germany (DE)" : sender.isoCountryCode}.`] : []),
     ],
   };
 }
@@ -416,9 +443,14 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
   if (!instaremDestinations.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
   const origins = Object.entries(instaremOrigins).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && origins.length > 1;
   const originEntry = context.direction === "send"
     ? origins.find(([code]) => code === context.country)
-    : origins.length === 1 ? origins[0] : undefined;
+    : origins.length === 1
+      ? origins[0]
+      : representativeEuOrigin
+        ? origins.find(([code]) => code === "DE") ?? origins[0]
+        : undefined;
   if (!originEntry) return null;
   const [origin, cfg] = originEntry;
 
@@ -468,6 +500,7 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
     missing: ["Confirm the exact funding method and final fee in your Instarem account."],
     notes: [
       `Read directly from Instarem’s public calculator for ${input.amount} ${input.sourceCurrency} → ${input.destinationCurrency}.`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ...(promo && d.regular_transaction_fee_amount != null ? [`Default public calculator includes a new-customer discount; regular transfer fee is ${d.regular_transaction_fee_amount} ${input.sourceCurrency}.`] : []),
     ],
   };
@@ -543,9 +576,14 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   const context = personalTransfer(input);
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
   const origins = Object.entries(riaOrigins).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && origins.length > 1;
   const originEntry = context.direction === "send"
     ? origins.find(([code]) => code === context.country)
-    : origins.length === 1 ? origins[0] : undefined;
+    : origins.length === 1
+      ? origins[0]
+      : representativeEuOrigin
+        ? origins.find(([code]) => code === "DE") ?? origins[0]
+        : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
@@ -626,6 +664,7 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     missing: ["Confirm the funding method, delivery time and final fee at checkout."],
     notes: [
       `Read directly from Ria’s public calculator for ${origin} → ${destCountry} (bank account to bank deposit).`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ...(isPromo ? [`Includes Ria’s new-customer promotional rate (${promoRate!.toFixed(4)}); standard bank-deposit rate shown is ${calc.exchangeRate}.`] : []),
       ...(maxAmt ? [`Ria’s calculator reports a ${minAmt ?? 1}–${maxAmt.toLocaleString("en-US")} ${input.sourceCurrency} online band for this route.`] : []),
     ],
@@ -681,11 +720,16 @@ const wuCatalogShape = z.object({
  */
 export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   const context = personalTransfer(input);
-  if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  if (!context || (context.paymentMethod && !["local_bank", "card", "transfer_service"].includes(context.paymentMethod))) return null;
   const origins = Object.entries(wuOrigins).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && origins.length > 1;
   const originEntry = context.direction === "send"
     ? origins.find(([code]) => code === context.country)
-    : origins.length === 1 ? origins[0] : undefined;
+    : origins.length === 1
+      ? origins[0]
+      : representativeEuOrigin
+        ? origins.find(([code]) => code === "DE") ?? origins[0]
+        : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
@@ -728,8 +772,14 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
       return Math.abs(p.receive_amount - expected) <= Math.max(p.receive_amount * 0.015, 2);
     });
     if (!valid.length) continue;
-    const bankFirst = valid.sort((a, b) => {
-      const rank = (p: typeof a) => (WU_BANK_FUND_IN.has(p.fund_in) ? 0 : p.fund_in === "DC" ? 1 : 2);
+    const filtered = context.paymentMethod === "card"
+      ? valid.filter((p) => p.fund_in === "DC" || p.fund_in === "CC")
+      : valid;
+    if (!filtered.length) continue;
+    const bankFirst = filtered.sort((a, b) => {
+      const rank = context.paymentMethod === "card"
+        ? (p: typeof a) => (p.fund_in === "DC" ? 0 : 1)
+        : (p: typeof a) => (WU_BANK_FUND_IN.has(p.fund_in) ? 0 : p.fund_in === "DC" ? 1 : 2);
       return rank(a) - rank(b) || a.gross_fee - b.gross_fee || b.receive_amount - a.receive_amount;
     });
     const best = bankFirst[0]!;
@@ -745,6 +795,14 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
         : best.fund_in === "CC"
           ? "Credit card"
           : undefined;
+    const speedDaysNum = group.speed_days != null && String(group.speed_days).trim() !== "" ? Number(group.speed_days) : NaN;
+    const delivery = group.service === "000"
+      ? "Minutes (cash pickup)"
+      : group.speed_days != null && String(group.speed_days).trim() !== ""
+        ? (Number.isFinite(speedDaysNum) && speedDaysNum > 0
+          ? (speedDaysNum === 1 ? "1 business day" : `Up to ${speedDaysNum} business days`)
+          : String(group.speed_days))
+        : null;
     const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
     return {
       ...publicPrice(now),
@@ -758,12 +816,17 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
       feeCurrency: input.sourceCurrency,
       rate: best.fx_rate,
       ...(wuFundingLabel ? { fundingLabel: wuFundingLabel } : {}),
-      paymentMethods: WU_BANK_FUND_IN.has(best.fund_in) ? ["local_bank", "transfer_service"] : ["transfer_service"],
-      delivery: group.service === "000" ? "Minutes (cash pickup)" : group.speed_days ? `${group.speed_days}–3 business days` : null,
+      paymentMethods: WU_BANK_FUND_IN.has(best.fund_in)
+        ? ["local_bank", "transfer_service"]
+        : best.fund_in === "DC" || best.fund_in === "CC"
+          ? ["card", "transfer_service"]
+          : ["transfer_service"],
+      delivery,
       source: { label: "Western Union price catalog", url: `https://www.westernunion.com/${origin.toLowerCase()}/en/web/send-money/start` },
       missing: ["Confirm your chosen funding method, taxes and delivery speed at checkout."],
       notes: [
         `Read directly from Western Union’s public price catalog for ${origin} → ${destCountry} (${payoutName}, pay-in code ${best.fund_in}).`,
+        ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
         "Transfer fee is added on top of the amount sent. Promotional first-transfer waivers may differ in your Western Union account.",
       ],
     };
@@ -824,9 +887,14 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
   const context = input.context;
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
   const origins = Object.entries(tgOrigins).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && origins.length > 1;
   const originEntry = context.direction === "send"
     ? origins.find(([code]) => code === context.country)
-    : origins.length === 1 ? origins[0] : undefined;
+    : origins.length === 1
+      ? origins[0]
+      : representativeEuOrigin
+        ? origins.find(([code]) => code === "DE") ?? origins[0]
+        : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
@@ -869,24 +937,28 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
   if (!recipientAmount) return null;
   const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
   const estimateKey = option.visibility?.estimateLabel ?? "";
+  const isCardPayIn = /^(card|debit|credit|apple|google)/i.test(option.code);
+  const tgFundingLabel = isCardPayIn ? "Card" : "Bank transfer";
+  const tgPaymentMethods: PriceRow["paymentMethods"] = isCardPayIn ? ["card", "transfer_service"] : ["local_bank", "transfer_service"];
   return {
     ...publicPrice(now),
     expiresAt,
     providerSlug: "transfergo",
     providerName: "TransferGo",
     senderCountry: origin,
-    product: { id: `transfergo:${origin.toLowerCase()}-${destCountry.toLowerCase()}`, label: "TransferGo · bank transfer" },
+    product: { id: `transfergo:${origin.toLowerCase()}-${destCountry.toLowerCase()}`, label: isCardPayIn ? "TransferGo · card transfer" : "TransferGo · bank transfer" },
     recipientAmount,
     feeAmount,
     feeCurrency: input.sourceCurrency,
     rate: option.rate.value,
-    paymentMethods: ["local_bank", "transfer_service"],
+    paymentMethods: tgPaymentMethods,
     delivery: TG_DELIVERY_LABELS[estimateKey] ?? null,
     source: { label: "TransferGo public calculator", url: "https://www.transfergo.com/en/pricing" },
-    ...(option.promotion?.isApplied ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "Bank transfer", payoutMethod: "Bank deposit", displayUntil: expiresAt } } : {}),
+    ...(option.promotion?.isApplied ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: tgFundingLabel, payoutMethod: "Bank deposit", displayUntil: expiresAt } } : {}),
     missing: ["Confirm your chosen delivery speed and account eligibility in TransferGo."],
     notes: [
       `Read directly from TransferGo’s public quote engine for ${origin} → ${destCountry} (${option.code}).`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ...(option.promotion?.isApplied ? ["Includes a promotional discount applied by TransferGo’s public calculator."] : []),
     ],
   };
@@ -929,7 +1001,9 @@ export async function nalaPublicPrice(input: PriceCheckInput, fetcher: typeof fe
   const origins = Object.entries(nalaOrigins).filter(([, ccy]) => ccy === input.sourceCurrency);
   const originEntry = context.direction === "send"
     ? origins.find(([code]) => code === context.country)
-    : origins.length === 1 ? origins[0] : undefined;
+    : origins.length > 0
+      ? origins.find(([code]) => code === "DE") ?? origins[0]
+      : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
 
@@ -952,7 +1026,7 @@ export async function nalaPublicPrice(input: PriceCheckInput, fetcher: typeof fe
     feeCurrency: input.sourceCurrency,
     feeBreakdown: "Often 0 fee above min (confirm in app)",
     rate: entry.rate,
-    paymentMethods: ["transfer_service"],
+    paymentMethods: ["local_bank", "transfer_service"],
     delivery: "Seconds to minutes",
     source: { label: "NALA live rates feed", url: "https://www.nala.com/" },
     missing: ["Any corridor-specific NALA transfer fee (shown in the NALA app before sending)."],
@@ -1055,7 +1129,8 @@ export async function rextiePublicPrice(input: PriceCheckInput, fetcher: typeof 
     || (input.sourceCurrency === "PEN" && input.destinationCurrency === "USD");
   if (!pairOk) return null;
   const context = input.context;
-  if (context && context.country !== "PE" && input.destinationCountry !== "PE") return null;
+  if (context?.direction === "send" && context.country !== "PE") return null;
+  if (context?.direction === "receive" && context.country !== "PE" && input.destinationCountry !== "PE") return null;
   if (context?.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
 
   const response = await fetcher("https://app.rextie.com/api/v1/fxrates/rate/", {
@@ -1090,7 +1165,7 @@ export async function rextiePublicPrice(input: PriceCheckInput, fetcher: typeof 
     feeAmount: 0,
     feeCurrency: input.sourceCurrency,
     rate,
-    paymentMethods: ["local_bank"],
+    paymentMethods: ["local_bank", "transfer_service"],
     delivery: "10–15 minutes (same bank) to 24h",
     source: { label: "Rextie live FX calculator", url: "https://www.rextie.com/" },
     missing: ["Confirm Peruvian bank compatibility and any interbank transfer fee."],
@@ -1133,7 +1208,11 @@ async function loadWalutomatBrief(fetcher: typeof fetch) {
 export async function walutomatPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache = true): Promise<PriceRow | null> {
   const context = input.context;
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
-  if (!WALUTOMAT_COUNTRIES.has(context.country) && input.sourceCurrency !== "PLN" && input.destinationCurrency !== "PLN") return null;
+  if (context.direction === "send") {
+    if (!WALUTOMAT_COUNTRIES.has(context.country)) return null;
+  } else {
+    if (!WALUTOMAT_COUNTRIES.has(context.country) && input.sourceCurrency !== "PLN" && input.destinationCurrency !== "PLN") return null;
+  }
 
   const brief = await (cache ? shared("walutomat:market-brief", 60_000, () => loadWalutomatBrief(fetcher)) : loadWalutomatBrief(fetcher)).catch(() => null);
   if (!brief) return null;
@@ -1154,13 +1233,13 @@ export async function walutomatPublicPrice(input: PriceCheckInput, fetcher: type
     expiresAt: new Date(now.getTime() + quoteLifetime).toISOString(),
     providerSlug: "walutomat",
     providerName: "Walutomat",
-    senderCountry: context.country,
+    senderCountry: context.direction === "send" ? context.country : "PL",
     product: { id: `walutomat:${input.sourceCurrency.toLowerCase()}-${input.destinationCurrency.toLowerCase()}`, label: "Walutomat · live FX orderbook" },
     recipientAmount,
     feeAmount,
     feeCurrency: input.sourceCurrency,
     rate,
-    paymentMethods: ["local_bank"],
+    paymentMethods: ["local_bank", "transfer_service"],
     delivery: "Immediate to 2 business days",
     source: { label: "Walutomat live orderbook", url: "https://www.walutomat.pl/" },
     missing: ["Confirm bank payout rail fee (up to 5 free PLN/EUR SEPA transfers/mo, then 1 PLN; non-SEPA 9 PLN)."],
@@ -1227,7 +1306,7 @@ export async function bitsoPublicPrice(input: PriceCheckInput, fetcher: typeof f
   if (!Number.isFinite(ts) || now.getTime() - ts > 6 * 3_600_000 || ts > now.getTime() + 300_000) return null;
 
   const rate = isUsdToLatam ? ticker.bid : Math.round((1 / ticker.ask) * 1_000_000) / 1_000_000;
-  const recipientAmount = Math.round(input.amount * rate * 100) / 100;
+  const recipientAmount = Math.round((isUsdToLatam ? input.amount * ticker.bid : input.amount / ticker.ask) * 100) / 100;
   if (!(recipientAmount > 0)) return null;
 
   return {
@@ -1241,7 +1320,7 @@ export async function bitsoPublicPrice(input: PriceCheckInput, fetcher: typeof f
     feeCurrency: input.sourceCurrency,
     feeBreakdown: "Volume-tiered trading fee · 0 SPEI/Pix",
     rate,
-    paymentMethods: ["local_bank"],
+    paymentMethods: ["local_bank", "transfer_service"],
     delivery: "Instant (SPEI/Pix) to 1 business day",
     source: { label: "Bitso live orderbook", url: "https://bitso.com/fees" },
     missing: ["Volume-tiered Bitso trading fee and any USD wire/rail deposit charge."],
@@ -1259,7 +1338,7 @@ export async function bitsoPublicPrice(input: PriceCheckInput, fetcher: typeof f
 const ATLANTIC_ORIGINS: Record<string, string> = {
   GB: "GBP", AT: "EUR", BE: "EUR", DE: "EUR", ES: "EUR", FI: "EUR", FR: "EUR",
   IE: "EUR", IT: "EUR", NL: "EUR", PT: "EUR", LU: "EUR", GR: "EUR", SK: "EUR", SI: "EUR",
-  EE: "EUR", LV: "EUR", LT: "EUR", CY: "EUR", MT: "EUR",
+  EE: "EUR", LV: "EUR", LT: "EUR", CY: "EUR", MT: "EUR", HR: "EUR",
 };
 const ATLANTIC_TARGETS = new Set(["AUD", "CAD", "CZK", "DKK", "EUR", "GBP", "INR", "NOK", "PLN", "SEK", "USD"]);
 const atlanticMoneyValue = z.object({ amount: tgNumber, currency: z.object({ code: z.string().length(3) }) });
@@ -1288,7 +1367,9 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
   const originEntries = Object.entries(ATLANTIC_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
   const originEntry = context.direction === "send"
     ? originEntries.find(([code]) => code === context.country)
-    : originEntries.length === 1 ? originEntries[0] : undefined;
+    : originEntries.length > 0
+      ? originEntries.find(([code]) => code === "DE") ?? originEntries[0]
+      : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
 
@@ -1327,7 +1408,7 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
     feeAmount: Math.round(fee * 100) / 100,
     feeCurrency: standard.totalFee.currency.code,
     rate: standard.quote.rate,
-    paymentMethods: ["local_bank"],
+    paymentMethods: ["local_bank", "transfer_service"],
     delivery: standard.deliveryOption.isInstant ? "Instant" : "2 business days (standard)",
     source: { label: "Atlantic Money public estimate API", url: origin === "GB" ? "https://atlantic.money/gb/en/" : "https://atlantic.money/eu/en/" },
     missing: ["Account verification eligibility and optional express delivery fee."],
@@ -1345,7 +1426,7 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
 const FLW_ORIGINS: Record<string, string> = {
   GB: "GBP", US: "USD",
   AT: "EUR", BE: "EUR", CY: "EUR", DE: "EUR", EE: "EUR", ES: "EUR", FI: "EUR", FR: "EUR",
-  GR: "EUR", IE: "EUR", IT: "EUR", LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", NL: "EUR",
+  GR: "EUR", HR: "EUR", IE: "EUR", IT: "EUR", LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", NL: "EUR",
   PT: "EUR", SI: "EUR", SK: "EUR",
 };
 const FLW_TARGETS: Record<string, string> = {
@@ -1392,9 +1473,14 @@ export async function flutterwaveSendPublicPrice(input: PriceCheckInput, fetcher
   const context = personalTransfer(input);
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
   const originEntries = Object.entries(FLW_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && originEntries.length > 1;
   const originEntry = context.direction === "send"
     ? originEntries.find(([code]) => code === context.country)
-    : originEntries.length === 1 ? originEntries[0] : undefined;
+    : originEntries.length === 1
+      ? originEntries[0]
+      : representativeEuOrigin
+        ? originEntries.find(([code]) => code === "DE") ?? originEntries[0]
+        : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
 
@@ -1428,8 +1514,11 @@ export async function flutterwaveSendPublicPrice(input: PriceCheckInput, fetcher
   const expected = input.amount * d.rate;
   if (Math.abs(d.toAmount - expected) > Math.max(1, d.toAmount * 0.005)) return null;
 
-  const flatFees = (pair.fees ?? []).filter((f) => (f.feetype ?? "").toLowerCase() === "flat");
-  const feeAmount = flatFees.length === (pair.fees ?? []).length ? Math.round(flatFees.reduce((sum, f) => sum + f.fee, 0) * 100) / 100 : null;
+  const hasFeeArray = Array.isArray(pair.fees);
+  const flatFees = hasFeeArray ? pair.fees!.filter((f) => (f.feetype ?? "").toLowerCase() === "flat") : [];
+  const feeAmount = hasFeeArray && flatFees.length === pair.fees!.length
+    ? Math.round(flatFees.reduce((sum, f) => sum + f.fee, 0) * 100) / 100
+    : null;
   const recipientAmount = normalizeFeeOnTopPayout(d.toAmount, input.amount, feeAmount, d.rate);
   if (!recipientAmount) return null;
   const ts = parsed.data.servertime ? Date.parse(parsed.data.servertime) : NaN;
@@ -1449,9 +1538,12 @@ export async function flutterwaveSendPublicPrice(input: PriceCheckInput, fetcher
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: "Minutes",
     source: { label: "Send by Flutterwave public rate API", url: "https://send.flutterwave.com/" },
-    missing: ["Payment-method processing fee (card vs bank transfer) confirmed at checkout."],
+    missing: feeAmount === null
+      ? ["Send by Flutterwave corridor transfer fee and payment-method processing fee (card vs bank transfer) confirmed at checkout."]
+      : ["Payment-method processing fee (card vs bank transfer) confirmed at checkout."],
     notes: [
       `Read directly from Send by Flutterwave’s public rate engine for ${origin} → ${destCountry} (${input.sourceCurrency} → ${input.destinationCurrency}).`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       "Confirm funding method (bank transfer, Apple Pay, debit/credit card) and payout delivery option in the Send App.",
     ],
   };
@@ -1556,6 +1648,7 @@ export async function singxPublicPrice(input: PriceCheckInput, fetcher: typeof f
 const PANDAREMIT_ORIGINS: Record<string, string> = {
   US: "USD", GB: "GBP", AU: "AUD", SG: "SGD", HK: "HKD", CA: "CAD", JP: "JPY", NZ: "NZD", AE: "AED",
   DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR", GR: "EUR",
+  CY: "EUR", EE: "EUR", HR: "EUR", LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", SI: "EUR", SK: "EUR",
 };
 const PANDAREMIT_TARGETS = new Set([
   "CNY", "INR", "PKR", "PHP", "BDT", "NPR", "LKR", "VND", "IDR", "THB", "MYR", "KRW",
@@ -1588,7 +1681,9 @@ export async function pandaRemitPublicPrice(input: PriceCheckInput, fetcher: typ
   const originEntries = Object.entries(PANDAREMIT_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
   const originEntry = context.direction === "send"
     ? originEntries.find(([code]) => code === context.country)
-    : originEntries.length === 1 ? originEntries[0] : undefined;
+    : originEntries.length > 0
+      ? originEntries.find(([code]) => code === "DE") ?? originEntries[0]
+      : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
 
@@ -1690,11 +1785,16 @@ const koronaTariffShape = z.array(z.object({
  */
 export async function koronaPayPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   const context = personalTransfer(input);
-  if (!context || (context.paymentMethod && !["local_bank", "card", "transfer_service"].includes(context.paymentMethod))) return null;
+  if (!context || (context.paymentMethod && !["card", "transfer_service"].includes(context.paymentMethod))) return null;
   const originEntries = Object.entries(KORONAPAY_ORIGINS).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && originEntries.length > 1;
   const originEntry = context.direction === "send"
     ? originEntries.find(([code]) => code === context.country)
-    : originEntries.length === 1 ? originEntries[0] : undefined;
+    : originEntries.length === 1
+      ? originEntries[0]
+      : representativeEuOrigin
+        ? originEntries.find(([code]) => code === "DE") ?? originEntries[0]
+        : undefined;
   if (!originEntry) return null;
   const [origin, oCfg] = originEntry;
 
@@ -1706,7 +1806,9 @@ export async function koronaPayPublicPrice(input: PriceCheckInput, fetcher: type
   if (!targetEntry || targetEntry[0] === origin) return null;
   const [destCountry, tCfg] = targetEntry;
 
-  const minorAmount = Math.round(input.amount * 100);
+  const sourceScale = 10 ** revolutMinorUnitDecimals(input.sourceCurrency);
+  const targetScale = 10 ** revolutMinorUnitDecimals(input.destinationCurrency);
+  const minorAmount = Math.round(input.amount * sourceScale);
   if (!(minorAmount > 0)) return null;
 
   for (const method of tCfg.methods) {
@@ -1731,10 +1833,10 @@ export async function koronaPayPublicPrice(input: PriceCheckInput, fetcher: type
     if (!parsed.success || !parsed.data.length) continue;
     const t = parsed.data[0]!;
     if (t.sendingCurrency.code !== input.sourceCurrency || t.receivingCurrency.code !== input.destinationCurrency) continue;
-    const sendMajor = t.sendingAmount / 100;
-    const netSendMajor = t.sendingAmountWithoutCommission / 100;
-    const feeMajor = Math.round(t.sendingCommission) / 100;
-    const recvMajor = Math.round(t.receivingAmount) / 100;
+    const sendMajor = t.sendingAmount / sourceScale;
+    const netSendMajor = t.sendingAmountWithoutCommission / sourceScale;
+    const feeMajor = Math.round((t.sendingCommission / sourceScale) * 100) / 100;
+    const recvMajor = Math.round((t.receivingAmount / targetScale) * 100) / 100;
     if (Math.abs(sendMajor - input.amount) > 0.05 || !(recvMajor > 0) || !(netSendMajor > 0)) continue;
     const effectiveRate = recvMajor / netSendMajor;
     // Cross-check against KoronaPay's reported exchangeRate (direct or inverse) to guard against minor-unit scaling mismatches.
@@ -1763,6 +1865,7 @@ export async function koronaPayPublicPrice(input: PriceCheckInput, fetcher: type
       missing: ["Confirm card-issuer charges and exact recipient payout method in KoronaPay."],
       notes: [
         `Read directly from KoronaPay’s live European tariffs API for ${origin} → ${destCountry} (${payoutLabel}, fee ${input.sourceCurrency} ${feeMajor.toFixed(2)} deducted from ${input.amount} ${input.sourceCurrency}).`,
+        ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ],
     };
   }
@@ -1789,6 +1892,7 @@ export async function kambistaPublicPrice(input: PriceCheckInput, fetcher: typeo
   const pairOk = (input.sourceCurrency === "USD" && input.destinationCurrency === "PEN")
     || (input.sourceCurrency === "PEN" && input.destinationCurrency === "USD");
   if (!pairOk) return null;
+  if (context.country !== "PE" && input.destinationCountry !== "PE") return null;
   if (input.destinationCountry && input.destinationCurrency === "PEN" && input.destinationCountry !== "PE") return null;
 
   const params = new URLSearchParams({
@@ -1823,7 +1927,7 @@ export async function kambistaPublicPrice(input: PriceCheckInput, fetcher: typeo
     feeAmount: 0,
     feeCurrency: input.sourceCurrency,
     rate: effectiveRate,
-    paymentMethods: ["local_bank"],
+    paymentMethods: ["local_bank", "transfer_service"],
     delivery: "15–25 minutes (BCP/Interbank)",
     source: { label: "Kambista live exchange API", url: "https://kambista.com/" },
     missing: ["Requires Peruvian bank accounts (BCP, Interbank, BBVA, Scotiabank or BanBif); interbank transfers outside BCP/Interbank may carry bank fees."],
@@ -1894,9 +1998,14 @@ export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof
   const context = personalTransfer(input);
   if (!context || (context.paymentMethod && !["local_bank", "card", "transfer_service"].includes(context.paymentMethod))) return null;
   const originMatches = Object.entries(PAYSEND_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && originMatches.length > 1;
   const originEntry = context.direction === "send"
     ? originMatches.find(([code]) => code === context.country)
-    : originMatches.length === 1 ? originMatches[0] : undefined;
+    : originMatches.length === 1
+      ? originMatches[0]
+      : representativeEuOrigin
+        ? originMatches.find(([code]) => code === "DE") ?? originMatches[0]
+        : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
 
@@ -1987,6 +2096,7 @@ export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof
     missing: ["Confirm card-vs-bank payout option and account limits in Paysend."],
     notes: [
       `Read directly from Paysend’s live calculator API for ${origin} (${input.sourceCurrency}) → ${destCountry} (${input.destinationCurrency}).`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ...(hasFeePromo ? [`Includes Paysend’s promotional ${input.sourceCurrency} ${finalFee.toFixed(2)} transfer fee (regular fee shown is ${input.sourceCurrency} ${regularFee.toFixed(2)}).`] : []),
     ],
   };
@@ -2100,7 +2210,8 @@ export async function smilesRemitPublicPrice(input: PriceCheckInput, fetcher: ty
   if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
   const targetMatch = Object.entries(SMILES_JP_TARGETS).find(([, ccy]) => ccy === input.destinationCurrency);
   if (!targetMatch) return null;
-  if (input.destinationCountry && input.destinationCountry !== targetMatch[0]) return null;
+  const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  if (wantedDest && wantedDest !== targetMatch[0]) return null;
 
   const rates = await (cache ? shared("smiles:jp-rates", 60_000, () => loadSmilesJapanRates(fetcher)) : loadSmilesJapanRates(fetcher)).catch(() => null);
   const rate = rates?.get(input.destinationCurrency);

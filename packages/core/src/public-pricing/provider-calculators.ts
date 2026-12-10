@@ -141,7 +141,24 @@ const RATE_CEILING = 1.02;
 const OFFER_THRESHOLD = 1.002;
 const QUOTE_LIFETIME_MS = 15 * 60_000;
 
-const numbersIn = (text: string) => [...text.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((match) => Number(match[0].replace(/,/g, ""))).filter((value) => Number.isFinite(value));
+const parseLocalizedNumber = (token: string): number => {
+  const compact = token.replace(/[ \u00a0\u202f]/g, "");
+  if (compact.includes(",") && compact.includes(".")) {
+    return compact.lastIndexOf(",") > compact.lastIndexOf(".")
+      ? Number(compact.replace(/\./g, "").replace(",", "."))
+      : Number(compact.replace(/,/g, ""));
+  }
+  if (compact.includes(",")) {
+    return /^\d{1,3}(?:,\d{3})+$/.test(compact)
+      ? Number(compact.replace(/,/g, ""))
+      : Number(compact.replace(",", "."));
+  }
+  return Number(compact);
+};
+const numbersIn = (text: string) =>
+  [...text.matchAll(/\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+,\d+|\d+(?:\.\d+)?/g)]
+    .map((match) => parseLocalizedNumber(match[0]))
+    .filter((value) => Number.isFinite(value));
 const label = (value: string | undefined, fallback: string) => (value?.trim().replace(/\s+/g, " ").slice(0, 60) || fallback);
 
 export type CalculatorResult = { row: PriceRow; reject?: undefined } | { row?: undefined; reject: string };
@@ -175,8 +192,11 @@ export function calculatorQuoteRow(provider: CalculatorProvider, spec: Calculato
   const effective = recipient_gets / spec.amount;
   if (context.reference && context.reference > 0) {
     const ratio = Math.max(rate, effective) / context.reference;
-    const low = Math.min(rate, effective) / context.reference;
-    if (low < RATE_FLOOR || ratio > RATE_CEILING) return { reject: `The rate is ${Math.abs(Math.round((ratio - 1) * 1000) / 10)}% from mid-market, so it looks stale or illustrative.` };
+    const low = rate / context.reference;
+    if (low < RATE_FLOOR || ratio > RATE_CEILING) {
+      const pct = Math.abs(Math.round(((low < RATE_FLOOR ? low : ratio) - 1) * 1000) / 10);
+      return { reject: `The rate is ${pct}% from mid-market, so it looks stale or illustrative.` };
+    }
     if (ratio > OFFER_THRESHOLD && !offer) return { reject: "The rate is above mid-market with no offer shown to explain it." };
   }
 
@@ -193,7 +213,7 @@ export function calculatorQuoteRow(provider: CalculatorProvider, spec: Calculato
     side: "payer",
     senderCountry: spec.originCountry,
     paymentMethods: ["local_bank", "transfer_service"],
-    product: { id: `${provider.slug}:usd-${code}`, label: `${provider.name} · ${funding} to ${payout}` },
+    product: { id: `${provider.slug}:${spec.sourceCurrency.toLowerCase()}-${code}`, label: `${provider.name} · ${funding} to ${payout}` },
     recipientAmount: netRecipient,
     feeAmount: fee,
     feeCurrency: spec.sourceCurrency,

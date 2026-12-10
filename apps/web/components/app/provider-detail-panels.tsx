@@ -39,10 +39,11 @@ import {
   formatCurrencyRate,
   RichFactText,
 } from "../../lib/format-provider-facts";
+import { isUnquotedFxSpread } from "../../lib/fee-level";
 import { benchmarkPayoutDifference } from "../../lib/price-cost";
 import { localReceiveRail } from "../../lib/how-to-receive";
 import { shortApproxDelivery } from "../../lib/price-display";
-import { deliveryMinutes } from "../../lib/price-sort";
+import { deliveryMinutes, isPartialPublishedReference } from "../../lib/price-sort";
 import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
 import { DocumentArt, DocumentSpecimenGallery } from "./kyc-document-art";
 import styles from "./price-check.module.css";
@@ -318,6 +319,9 @@ export function FeesAndLimits({
 
   const missingItems = cleanLines(row.missing ?? []);
 
+  const unquotedFx = isUnquotedFxSpread(row);
+  const partialRef = isPartialPublishedReference(row);
+
   const snapshotTiles: Array<{
     key: string;
     label: string;
@@ -331,9 +335,13 @@ export function FeesAndLimits({
           key: "fee",
           label: "Transfer fee",
           icon: Banknote,
-          positive: row.feeAmount === 0,
+          positive: row.feeAmount === 0 && !unquotedFx,
           value: row.feeAmount != null
-            ? (row.feeAmount === 0 ? `${formatCurrencyMoney(0, feeCurrency)} · Free` : formatCurrencyMoney(row.feeAmount, feeCurrency))
+            ? (unquotedFx
+                ? `${formatCurrencyMoney(0, feeCurrency)} + FX spread`
+                : row.feeAmount === 0
+                  ? `${formatCurrencyMoney(0, feeCurrency)} · Free`
+                  : formatCurrencyMoney(row.feeAmount, feeCurrency))
             : <RichFactText text={row.feeBreakdown!} />,
           sub: row.feeAmount != null && row.feeBreakdown && !isPlaceholder(row.feeBreakdown)
             ? <RichFactText text={row.feeBreakdown} />
@@ -361,11 +369,13 @@ export function FeesAndLimits({
           key: "mid",
           label: "vs Mid-market",
           icon: TrendingUp,
-          positive: gap.costMinor <= 0,
-          value: gap.costMinor === 0
-            ? "0% · Mid-market"
-            : `${formatCurrencyMoney(Math.abs(gap.costMinor) / 100, to)} ${gap.costMinor < 0 ? "above" : "below"}`,
-          sub: gap.costMinor !== 0 ? `${(Math.abs(gap.bps) / 100).toFixed(2)}% ${gap.costMinor < 0 ? "better" : "spread"}` : undefined,
+          positive: gap.costMinor <= 0 && !unquotedFx && !partialRef,
+          value: unquotedFx || (partialRef && gap.costMinor === 0)
+            ? "Reference rate · FX spread extra"
+            : gap.costMinor === 0
+              ? "0% · Mid-market"
+              : `${formatCurrencyMoney(Math.abs(gap.costMinor) / 100, to)} ${gap.costMinor < 0 ? "above" : "below"}`,
+          sub: gap.costMinor !== 0 && !unquotedFx ? `${(Math.abs(gap.bps) / 100).toFixed(2)}% ${gap.costMinor < 0 ? "better" : "spread"}${partialRef ? " · FX spread extra" : ""}` : undefined,
         }]
       : []),
   ];
@@ -566,7 +576,7 @@ export function DeliveryAndPaperwork({
   const upperFrom = from?.trim().toUpperCase() || "";
   const upperTo = to?.trim().toUpperCase() || "";
 
-  const deliveryHeadline = facts?.delivery?.label ?? payment?.delivery?.label ?? row.delivery ?? null;
+  const deliveryHeadline = row.delivery ?? payment?.delivery?.label ?? facts?.delivery?.label ?? null;
   const deliveryDetail = cleanLines([delivery ?? facts?.delivery?.detail])[0] ?? null;
   const settlementLines = cleanLines(assessment?.settlement ?? []);
   const corridors = cleanLines([assessment?.corridors])[0] ?? null;

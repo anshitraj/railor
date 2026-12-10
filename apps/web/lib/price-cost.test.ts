@@ -47,4 +47,12 @@ describe("cost against a benchmark", () => {
       expect(benchmarkCost({ partial: true, recipientAmount: payout }, 1_000, 93.3475, "INR").kind).toBe("gap");
     }
   });
+
+  it("preserves sub-1e-4 precision for weak-currency rates like VND -> GBP (12dp RATE_SCALE)", () => {
+    // 20,000,000 VND * 0.000031256789 GBP = 625.13578 -> 62,514 minor; payout 620.00 -> cost 514 minor (~82 bps).
+    const cost = benchmarkCost({ ...complete, recipientAmount: 620.0 }, 20_000_000, 0.000031256789, "GBP");
+    expect(cost).toMatchObject({ kind: "cost", currency: "GBP", baselineMinor: 62_514, costMinor: 514, bps: 82 });
+    const diff = benchmarkPayoutDifference(620.0, 20_000_000, 0.000031256789, "GBP");
+    expect(diff).toMatchObject({ kind: "cost", bps: 82 });
+  });
 });

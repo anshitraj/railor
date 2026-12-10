@@ -52,7 +52,7 @@ const SITES: Record<string, string> = {
   botim: "https://botim.me",
   "eand-money": "https://www.eandmoney.com",
   wio: "https://wio.io",
-  hubpay: "https://hubpay.io",
+  hubpay: "https://www.hubpay.ae",
   "stc-bank": "https://stcbank.com.sa",
   "ooredoo-money": "https://www.ooredoo.qa",
   "beyon-money": "https://www.beyonmoney.com",
@@ -81,7 +81,7 @@ const SITES: Record<string, string> = {
   "sling-money": "https://morsemoney.com",
   morse: "https://morsemoney.com",
   sokin: "https://sokin.com",
-  verto: "https://verto.co",
+  verto: "https://www.vertofx.com",
   currencyfair: "https://www.currencyfair.com",
   "b-sharpe": "https://www.b-sharpe.com",
   alpian: "https://www.alpian.com",
@@ -179,7 +179,7 @@ const SITES: Record<string, string> = {
   fairfx: "https://www.fairfx.com",
   dahabshiil: "https://www.dahabshiil.com",
   pangea: "https://pangeamoneytransfer.com",
-  "boss-money": "https://www.bossrevolution.com/en-us/services/money-transfer",
+  "boss-money": "https://www.bossmoney.com",
   talkremit: "https://www.talkremit.com",
   "kabayan-remit": "https://www.kabayanremit.com",
   "opal-transfer": "https://www.opaltransfer.com",
@@ -207,7 +207,7 @@ const SITES: Record<string, string> = {
   tiqmo: "https://tiqmo.com",
   "mobily-pay": "https://mobilypay.sa",
   d360: "https://d360.com",
-  "bfc-pay": "https://bfcpay.com",
+  "bfc-pay": "https://www.bfc.com.bh",
   thawani: "https://thawani.om",
   neema: "https://www.getneema.com",
   okoora: "https://www.okoora.com",
@@ -436,9 +436,27 @@ const SITES: Record<string, string> = {
   coinswitch: "https://coinswitch.co",
 };
 
+const SITE_ALIASES: Record<string, string> = {
+  worldremit: "world-remit",
+  "xoom-paypal": "xoom",
+  morse: "sling-money",
+  dolarapp: "arq",
+  geegpay: "raenest",
+  vault: "venn",
+  stcpay: "stc-bank",
+  vance: "aspora",
+  vertofx: "verto",
+  "wise-business": "wise",
+};
+
+function normalizeSiteKey(slug: string): string {
+  const raw = slug.replace(/^market:/, "").toLowerCase();
+  return SITE_ALIASES[raw] ?? raw;
+}
+
 /** The provider's own site for a price row slug (market-feed rows carry a "market:" prefix). */
 export function providerSite(slug: string): string | null {
-  const key = slug.replace(/^market:/, "").toLowerCase();
+  const key = normalizeSiteKey(slug);
   return SITES[key] ?? null;
 }
 
@@ -455,7 +473,7 @@ export interface ProviderLink {
  * Everything else opens the homepage, and the hand-off card carries the setup.
  */
 export function providerLink(slug: string, transfer: { from: string; to: string; amount: number }): ProviderLink | null {
-  const key = slug.replace(/^market:/, "").toLowerCase();
+  const key = normalizeSiteKey(slug);
   const home = SITES[key];
   if (!home) return null;
   const from = transfer.from.toUpperCase();

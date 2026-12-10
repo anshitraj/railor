@@ -1,7 +1,7 @@
 import type { MarketCoverageProvider, PriceRow } from "@railor/core";
 import { formatProviderFee } from "./fee-level";
-import { priceStatus, providerIdentity, type PriceStatusKind } from "./price-display";
-import { isPartialPublishedReference } from "./price-sort";
+import { isCashFirstProvider, priceStatus, providerIdentity, type PriceStatusKind } from "./price-display";
+import { hasMissingFee, isFxOnlyReference, isPartialPublishedReference } from "./price-sort";
 
 /**
  * "Ways to send": the providers found for a pair, grouped by how the money
@@ -22,7 +22,7 @@ export interface MethodInfo {
 }
 
 export const SEND_METHODS: MethodInfo[] = [
-  { id: "app", label: "Money transfer apps", hint: "For regular transfers", about: "Send from your phone or browser to a bank account, UPI or a mobile wallet. For everyday amounts these are usually the cheapest and quickest. You verify your identity once, on your first transfer." },
+  { id: "app", label: "Money transfer apps", hint: "For regular transfers", about: "Send from your phone or browser to a bank account or mobile wallet. For everyday amounts these are usually the cheapest and quickest. You verify your identity once, on your first transfer." },
   { id: "online", label: "Online transfer services", hint: "Bank-funded, near mid-market", about: "Pay from your bank account and the service converts close to the mid-market rate, charging a visible fee. Good for medium and larger amounts when you can wait for a bank payment to clear." },
   { id: "cash", label: "Cash & in-person", hint: "Without a bank account", about: "Pay or collect cash at an agent location. Useful when the sender or the recipient has no bank account, but it usually costs more than paying online, and the recipient needs ID to collect." },
   { id: "broker", label: "Currency brokers", hint: "For large amounts", about: "For large one-off transfers such as a property, tuition or a move abroad. Brokers often waive their fee, can fix a rate for a future date and give you a dealer to talk to. Minimum amounts usually apply." },
@@ -93,8 +93,41 @@ const PROVIDER_METHODS: Record<string, SendMethod[]> = {
   webbank: ["bank"], "a-place-in-the-sun-currency": ["broker"], "cambridge-currencies": ["broker"], "caribe-express": ["cash", "app"],
   "cedar-money": ["get_paid"], "currency-solutions": ["broker"], "currency-transfer": ["broker"], currencyflow: ["broker"],
   fiberpay: ["get_paid"], honeycoin: ["get_paid"], juicyway: ["get_paid", "multi"], kora: ["get_paid"], "vfx-financial": ["broker"],
+  koronapay: ["app", "cash"], kambista: ["online"], brex: ["bank", "multi"], ramp: ["bank", "multi"], rho: ["bank", "multi"],
+  corpay: ["broker", "get_paid"], convera: ["broker", "get_paid"], ebury: ["broker", "multi"], ibanfirst: ["broker", "multi"],
+  sunrate: ["get_paid", "multi"], starling: ["bank", "multi"], tide: ["bank", "get_paid"], paysera: ["multi", "online"],
+  enjaz: ["app", "cash"], "al-fardan-exchange": ["cash", "app"], "gme-remit": ["app", "cash"], bigpay: ["app", "multi"],
+  pesa: ["app"], singx: ["online", "app"], deel: ["get_paid", "multi"],
+  zendt: ["get_paid"], "dodo-payments": ["get_paid"], zoltmoney: ["get_paid"], xerof: ["broker", "get_paid"],
+  ledgerpe: ["get_paid"], disburz: ["get_paid"],
+  kraken: ["multi", "online"], bitvavo: ["online"], gemini: ["online"], binance: ["multi", "online"], buda: ["online"],
+  luno: ["multi", "app"], indodax: ["online"], bitkub: ["online"], "independent-reserve": ["online"], "btc-markets": ["online"],
+  coinjar: ["multi", "online"], upbit: ["online"], bithumb: ["online"], coinone: ["online"], bitoasis: ["multi", "online"],
+  "max-maicoin": ["online"], quidax: ["multi", "online"], bybit: ["multi", "online"], foxbit: ["online"], ndax: ["online"],
+  coindcx: ["online"], wazirx: ["online"], giottus: ["online"], flitpay: ["online"], zebpay: ["online"],
+  suncrypto: ["online"], mudrex: ["online"], koinbx: ["online"], coinswitch: ["online"],
+  extravelmoney: ["online", "broker"], "orient-exchange": ["online", "cash"], "thomas-cook-india": ["online", "cash"],
+  "unimoni-india": ["cash", "online"], "axis-bank": ["bank"], "indusind-bank": ["bank"], flywire: ["online", "broker"],
+  "ace-money-transfer": ["app", "cash"], "ctbc-bank": ["bank"], "esun-bank": ["bank"], "cathay-united-bank": ["bank"],
+  "bank-of-taiwan": ["bank"], "cib-egypt": ["bank"], "nbe-egypt": ["bank"], "banque-misr": ["bank"],
+  "attijariwafa-bank": ["bank"], "cih-bank": ["bank"], wafacash: ["cash", "app"], "cash-plus-ma": ["cash", "app"],
+  vietcombank: ["bank"], techcombank: ["bank"], "bank-of-china": ["bank"], "icbc-china": ["bank"], "alipay-cn": ["app", "multi"],
+  "bdo-unibank": ["bank"], "bpi-ph": ["bank"], papara: ["app", "multi"], "garanti-bbva": ["bank"], "kbank-th": ["bank"],
+  kakaobank: ["bank", "app"], landsbankinn: ["bank"], "arion-banki": ["bank"], "bank-of-georgia": ["bank"],
+  "tbc-bank": ["bank"], "rico-express": ["cash", "app"], inecobank: ["bank"], idram: ["app"], "kapital-bank": ["bank"],
+  privatbank: ["bank", "app"], monobank: ["bank", "app"], "easypay-bg": ["cash", "app"], "bkt-albania": ["bank"],
+  "otp-banka-rs": ["bank"], kaspi: ["bank", "app"], "freedom-bank-kz": ["bank"], "payme-uz": ["app"], "uzum-bank": ["bank", "app"],
+  "aba-bank": ["bank", "app"], "wing-bank": ["bank", "app"], flouci: ["app"], "whish-money": ["app", "cash"],
+  "omt-lebanon": ["cash", "app"], "arab-bank": ["bank"], "sg-algerie": ["bank"], "mcb-mauritius": ["bank"],
+  "hello-paisa": ["cash", "app"], ecocash: ["app"], "dashen-bank": ["bank"], "chapa-et": ["get_paid", "app"],
+  "airtel-money": ["app"], "jn-money": ["cash", "app"], "bac-credomatic": ["bank"], "banesco-panama": ["bank"],
+  "interactive-brokers": ["broker"], "hsbc-global-money": ["bank", "multi"], "dbs-remit": ["bank"], ocbc: ["bank"],
+  uob: ["bank"], "cibc-global-money": ["bank"], "td-global-transfer": ["bank"], commbank: ["bank"], anz: ["bank"],
+  maybank: ["bank"], "standard-chartered": ["bank"], intermex: ["cash", "app"], viamericas: ["cash", "app"],
+  sharemoney: ["app", "cash"], placid: ["app", "online"], skrill: ["multi", "app"], n26: ["bank", "multi"], monzo: ["bank", "multi"],
+  "wave-africa": ["app"], "orange-money": ["app"], "mpesa-global": ["app"], bkash: ["app"], gcash: ["app"], easypaisa: ["app"],
 };
-const BANK_NAME = /\b(bank|banco|banque|chase|wells fargo|citi(bank)?|hsbc|barclays|lloyds|natwest|santander|bnp|deutsche|icici|hdfc|axis|kotak|sbi|scotiabank|bmo|cibc|emirates nbd)\b/i;
+const BANK_NAME = /(?:bank\b|\b(?:banco|banque|banka|banki|chase|wells fargo|citi(bank)?|hsbc|barclays|lloyds|natwest|santander|bnp|deutsche|icici|hdfc|axis|kotak|sbi|scotiabank|bmo|cibc|emirates nbd|standard chartered|ocbc|uob|dbs|anz|n26|monzo|icbc|bpi|bdo|garanti|banesco|bac credomatic)\b)/i;
 
 export function methodsFor(slug: string, name: string): SendMethod[] {
   const known = PROVIDER_METHODS[providerIdentity(slug)];
@@ -131,6 +164,7 @@ export interface WayProvider {
   recipientAmount: number | null;
   feeLabel?: string | null;
   partialReference?: boolean;
+  demoted?: boolean;
   status: PriceStatusKind | null;
   statusLabel: string | null;
 }
@@ -142,14 +176,17 @@ export interface WayGroup extends MethodInfo {
   rules: CorridorRule[];
 }
 
-const firmness = (provider: WayProvider) =>
-  provider.partialReference
-    ? 1
-    : provider.status === "comparable" || provider.status === "offer"
+const firmness = (provider: WayProvider) => {
+  if (provider.partialReference) return 1;
+  if (provider.demoted) {
+    return provider.status === "comparable" || provider.status === "offer" ? 2 : provider.status === "confirm" ? 1 : 0;
+  }
+  return provider.status === "comparable" || provider.status === "offer"
+    ? 4
+    : provider.status === "confirm"
       ? 3
-      : provider.status === "confirm"
-        ? 2
-        : 0;
+      : 0;
+};
 
 /** Groups the pair's priced rows and its other known providers by how the money moves. Empty groups are left out. */
 export function waysToSend(input: { rows: PriceRow[]; candidates?: MarketCoverageProvider[]; from: string; to: string; receiving?: boolean }): WayGroup[] {
@@ -158,7 +195,7 @@ export function waysToSend(input: { rows: PriceRow[]; candidates?: MarketCoverag
     const group = byMethod.get(method) ?? new Map<string, WayProvider>();
     const key = providerIdentity(provider.slug);
     const existing = group.get(key);
-    // One entry per provider: a firm price beats a partial reference or estimate; between equals, the one where more arrives.
+    // One entry per provider: a firm price beats a partial reference, demoted, or estimate; between equals, the one where more arrives.
     if (!existing || firmness(provider) > firmness(existing) || (firmness(provider) === firmness(existing) && (provider.recipientAmount ?? -1) > (existing.recipientAmount ?? -1))) group.set(key, provider);
     byMethod.set(method, group);
   };
@@ -167,6 +204,7 @@ export function waysToSend(input: { rows: PriceRow[]; candidates?: MarketCoverag
     const name = row.providerName.split(" · ")[0] ?? row.providerName;
     const status = row.recipientAmount !== null ? priceStatus(row) : null;
     const partialReference = isPartialPublishedReference(row);
+    const demoted = partialReference || isFxOnlyReference(row) || hasMissingFee(row) || isCashFirstProvider(row.providerSlug);
     const provider: WayProvider = {
       slug: providerIdentity(row.providerSlug),
       name,
@@ -174,6 +212,7 @@ export function waysToSend(input: { rows: PriceRow[]; candidates?: MarketCoverag
       recipientAmount: row.recipientAmount,
       feeLabel: row.recipientAmount !== null ? formatProviderFee(row, input.from) : null,
       partialReference,
+      demoted,
       status: status?.kind ?? null,
       statusLabel: status?.label ?? null,
     };
@@ -182,18 +221,19 @@ export function waysToSend(input: { rows: PriceRow[]; candidates?: MarketCoverag
   for (const candidate of input.candidates ?? []) {
     if (candidate.routeMatch === false) continue;
     if (candidate.routeMatch !== true && candidate.currencyMatch === "destination") continue;
-    const provider: WayProvider = { slug: providerIdentity(candidate.providerSlug), name: candidate.providerName, recipientAmount: null, feeLabel: candidate.feeHighlight ?? null, partialReference: false, status: null, statusLabel: null };
+    const provider: WayProvider = { slug: providerIdentity(candidate.providerSlug), name: candidate.providerName, recipientAmount: null, feeLabel: candidate.feeHighlight ?? null, partialReference: false, demoted: false, status: null, statusLabel: null };
     for (const method of methodsFor(candidate.providerSlug, candidate.providerName)) add(method, provider);
   }
   const rules = corridorRules(input.from, input.to);
   return SEND_METHODS.flatMap((method) => {
     const providers = [...(byMethod.get(method.id)?.values() ?? [])].sort(
-      (a, b) => Number(Boolean(a.partialReference)) - Number(Boolean(b.partialReference)) || (b.recipientAmount ?? -1) - (a.recipientAmount ?? -1) || a.name.localeCompare(b.name),
+      (a, b) => Number(Boolean(a.partialReference)) - Number(Boolean(b.partialReference)) || Number(Boolean(a.demoted)) - Number(Boolean(b.demoted)) || (b.recipientAmount ?? -1) - (a.recipientAmount ?? -1) || a.name.localeCompare(b.name),
     );
     // Accounts for getting paid by clients don't help a personal sender.
     if (!providers.length || (method.id === "get_paid" && input.receiving === false)) return [];
     const priced = providers.filter((provider) => provider.recipientAmount !== null);
-    const firm = priced.filter((provider) => !provider.partialReference && (provider.status === "comparable" || provider.status === "offer"));
-    return [{ ...method, providers, best: firm[0] ?? priced[0] ?? null, rules: rules.filter((rule) => rule.method === method.id) }];
+    const firm = priced.filter((provider) => !provider.partialReference && !provider.demoted && (provider.status === "comparable" || provider.status === "offer"));
+    const nonPartial = priced.filter((provider) => !provider.partialReference);
+    return [{ ...method, providers, best: firm[0] ?? nonPartial[0] ?? priced[0] ?? null, rules: rules.filter((rule) => rule.method === method.id) }];
   });
 }

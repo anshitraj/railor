@@ -21,7 +21,7 @@ const REVOLUT_COUNTRIES: Record<string, string> = {
   GB: "UK", US: "US", AU: "Australia", SG: "Singapore", CH: "Switzerland", JP: "Japan", NZ: "New Zealand", BR: "Brazil", MX: "Mexico",
   AT: "Austria", BE: "Belgium", BG: "Bulgaria", CY: "Cyprus", CZ: "Czechia", DE: "Germany", DK: "Denmark",
   EE: "Estonia", ES: "Spain", FI: "Finland", FR: "France", GR: "Greece", HR: "Croatia", HU: "Hungary",
-  IE: "Ireland", IT: "Italy", LT: "Lithuania", LU: "Luxembourg", LV: "Latvia", MT: "Malta",
+  IE: "Ireland", IS: "Iceland", IT: "Italy", LI: "Liechtenstein", LT: "Lithuania", LU: "Luxembourg", LV: "Latvia", MT: "Malta",
   NL: "Netherlands", NO: "Norway", PL: "Poland", PT: "Portugal", RO: "Romania", SE: "Sweden", SI: "Slovenia", SK: "Slovakia",
 };
 
@@ -98,6 +98,7 @@ export async function revolutPublicReference(input: PriceCheckInput, fetcher: ty
     providerName: `Revolut · ${regionLabel} Standard`,
     basis: "live_public",
     fundingLabel: "Revolut balance",
+    paymentMethods: ["local_bank", "transfer_service"],
     recipientAmount,
     feeAmount: Math.round(feeMajor * 100) / 100,
     feeCurrency: source,

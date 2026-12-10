@@ -116,6 +116,8 @@ export interface CostBreakdownProps {
   rate: number | null;
   midRate: number | null;
   complete: boolean;
+  unquotedFxSpread?: boolean;
+  partialReference?: boolean;
   receiveLabel: string;
   providerSlug: string;
   providerName: string;
@@ -139,6 +141,8 @@ export function CostBreakdown({
   rate,
   midRate,
   complete,
+  unquotedFxSpread = false,
+  partialReference = false,
   receiveLabel,
   providerSlug,
   providerName,
@@ -151,13 +155,15 @@ export function CostBreakdown({
   const mid = hasBenchmark ? amount * midRate : 0;
   const gap = hasBenchmark ? mid - recipient : 0;
   const bps = hasBenchmark ? Math.round((gap / mid) * 10_000) : 0;
-  const better = hasBenchmark && gap < 0;
+  const better = hasBenchmark && bps < 0;
   const level = better || bps <= FEE_LOW_BPS ? "low" : bps <= FEE_MODERATE_BPS ? "moderate" : "high";
   const levelLabel = better
     ? "Better than mid-market"
     : complete
       ? { low: "Low cost", moderate: "Moderate cost", high: "High cost" }[level]
-      : { low: "Small gap", moderate: "Moderate gap", high: "Large gap" }[level];
+      : partialReference
+        ? { low: "Stated fee only", moderate: "Moderate gap", high: "Large gap" }[level]
+        : { low: "Small gap", moderate: "Moderate gap", high: "Large gap" }[level];
   const effective = rate ?? (recipient !== null && amount > 0 ? recipient / amount : null);
 
   // Piecewise needle angle keeps the puck cleanly inside its matching colored segment.
@@ -168,13 +174,16 @@ export function CostBreakdown({
     : `${bps.toLocaleString("en-US")} bps`;
   const numberSize = formattedBps.length >= 11 ? "xs" : formattedBps.length >= 9 ? "sm" : undefined;
   const atMidMarket = hasBenchmark && Math.abs(gap) < 0.005;
+  const showUnquotedFx = unquotedFxSpread || (partialReference && atMidMarket);
   const pctLabel = better
     ? `${(Math.abs(bps) / 100).toFixed(2)}% better`
     : bps === 0
       ? "0.00% · mid-market"
       : complete
         ? `${(bps / 100).toFixed(2)}% total cost`
-        : `${(bps / 100).toFixed(2)}% payout gap`;
+        : partialReference
+          ? `${(bps / 100).toFixed(2)}% stated fee gap`
+          : `${(bps / 100).toFixed(2)}% payout gap`;
 
   const cx = 140;
   const cy = 136;
@@ -269,30 +278,53 @@ export function CostBreakdown({
       {hasBenchmark ? (
         <motion.section
           className={styles.speedoCard}
-          data-level={level}
-          data-better={better || undefined}
+          data-level={showUnquotedFx ? "moderate" : level}
+          data-better={(!showUnquotedFx && better) || undefined}
           initial={reduce ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduce ? 0 : 0.28, delay: reduce ? 0 : 0.06, ease: EASE }}
         >
-          <div className={styles.speedoTop}>
-            <div className={styles.speedoTitleGroup}>
-              <span className={styles.speedoIcon} aria-hidden="true">
-                <Compass size={16} />
-              </span>
-              <div>
-                <h3>{complete ? "Cost index vs mid-market" : "Payout gap index"}</h3>
-                <p>
-                  {atMidMarket
-                    ? "At mid-market"
-                    : `${better ? "+" : ""}${fmt(Math.abs(gap))} ${to} ${better ? "above" : "below"} mid-market`}
-                </p>
+          {showUnquotedFx ? (
+            <>
+              <div className={styles.speedoTop}>
+                <div className={styles.speedoTitleGroup}>
+                  <span className={styles.speedoIcon} aria-hidden="true">
+                    <Compass size={16} />
+                  </span>
+                  <div>
+                    <h3>FX spread quoted by provider</h3>
+                    <p>0 upfront fee — live FX markup isn’t published</p>
+                  </div>
+                </div>
+                <span className={styles.speedoBadge} style={{ backgroundColor: "#b45309" }}>
+                  FX unquoted
+                </span>
               </div>
-            </div>
-            <span className={styles.speedoBadge} style={{ backgroundColor: dialAccent }}>
-              {levelLabel}
-            </span>
-          </div>
+              <p className={styles.note}>
+                <Info size={14} aria-hidden />
+                Provider publishes a 0 upfront transfer fee but does not publish its live FX spread, so total cost in bps can’t be scored.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className={styles.speedoTop}>
+                <div className={styles.speedoTitleGroup}>
+                  <span className={styles.speedoIcon} aria-hidden="true">
+                    <Compass size={16} />
+                  </span>
+                  <div>
+                    <h3>{complete ? "Cost index vs mid-market" : partialReference ? "Stated fee gap vs mid-market" : "Payout gap index"}</h3>
+                    <p>
+                      {atMidMarket
+                        ? "At mid-market"
+                        : `${better ? "+" : ""}${fmt(Math.abs(gap))} ${to} ${better ? "above" : "below"} mid-market`}
+                    </p>
+                  </div>
+                </div>
+                <span className={styles.speedoBadge} style={{ backgroundColor: dialAccent }}>
+                  {levelLabel}
+                </span>
+              </div>
 
           <div
             className={styles.speedoDialWrap}
@@ -395,9 +427,13 @@ export function CostBreakdown({
           {!complete ? (
             <p className={styles.note}>
               <Info size={14} aria-hidden />
-              Some fees aren’t published, so this index reflects the visible payout gap.
+              {partialReference
+                ? "Provider’s live FX spread isn’t published — this index reflects only the stated upfront fee on this transfer size."
+                : "Some fees aren’t published, so this index reflects the visible payout gap."}
             </p>
           ) : null}
+            </>
+          )}
         </motion.section>
       ) : null}
 

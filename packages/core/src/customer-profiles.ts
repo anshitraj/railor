@@ -48,6 +48,27 @@ const REVOLUT_INDIA_RECEIVE = "https://help.revolut.com/en-IN/help/transfers/ban
 const BUSINESS_CURRENCIES = "USD GBP EUR SGD AUD NZD HUF CAD HKD TRY PHP AED BGN CHF CNY CZK DKK ILS JPY NOK PLN SEK UGX ZAR".split(" ");
 const FREELANCE_CURRENCIES = "EUR GBP USD AUD CAD NZD SGD HUF".split(" ");
 const SKYDO_LOCAL_CURRENCIES = "USD GBP AED CAD EUR AUD SGD".split(" ");
+const B2B_ONLY_PROVIDERS = new Set([
+  "mercury", "brex", "ramp", "rho", "corpay", "convera", "ebury", "ibanfirst",
+  "sunrate", "xtransfer", "lianlian-global", "qonto", "finom", "tide", "venn",
+  "loop", "aspire", "statrys", "currenxie", "worldfirst", "verto", "sokin",
+  "tazapay", "dlocal", "techfx", "fincra",
+]);
+const PERSONAL_REMITTANCE_INTO_INDIA = new Set([
+  "remitly", "xoom", "aspora", "world-remit", "western-union", "ria",
+  "taptap-send", "sendwave", "lemfi", "careem-pay", "instarem", "ofx",
+  "paysend", "transfergo", "pandaremit", "al-ansari-exchange", "lulu-exchange",
+  "stc-bank", "urpay", "enjaz", "ooredoo-money", "sentbe", "mukuru",
+  "mpesa-global", "moneygram", "hanpass", "moin", "wirebarley", "hello-paisa",
+  "smiles-remit", "singx", "moneymatch", "abound", "remit2any", "rupeeflo",
+  "ace-money-transfer", "boss-money", "pangea", "talkremit",
+  "al-fardan-exchange", "bfc-pay", "gme-remit", "sbi-remit", "bigpay",
+  "al-mulla-exchange", "al-muzaini", "walletii", "beyon-money", "thawani",
+  "neema", "kyodai-remittance", "sunway-money", "flip", "topremit",
+  "dahabshiil", "jn-money", "intermex", "viamericas", "sharemoney", "placid",
+  "skrill", "passto", "transfez", "aussie-forex", "koronapay", "nala",
+  "flutterwave", "botim", "eand-money", "d360", "mobily-pay", "barq", "tiqmo",
+]);
 
 /** No verified rules yet: every field says so rather than guessing. */
 export function unconfirmedAssessment(): ProviderProfileAssessment {
@@ -112,10 +133,26 @@ function assessProductRules(slug: string, context: CustomerContext, request: Ass
       sources: [{ label: "Revolut India: how to receive money", url: REVOLUT_INDIA_RECEIVE }],
     };
   }
+  if (context.profile === "personal") {
+    if (B2B_ONLY_PROVIDERS.has(provider)) {
+      return {
+        ...unknown,
+        status: "not_supported",
+        priceApplicable: false,
+        reviewedAt: "2026-12-08",
+        reasons: ["This is a business-only payment product and does not support personal accounts."],
+        purpose: "Business / commercial accounts only.",
+      };
+    }
+    if (intoIndia) {
+      const personal = personalIntoIndia(provider, slug, context, request, unknown);
+      if (personal) return personal;
+    }
+    return indiaReceivingAssessment(provider, context, request) ?? unknown;
+  }
   // Export-collection evidence cannot establish eligibility for a personal account.
   const receivingProduct = indiaReceivingAssessment(provider, context, request);
   if (receivingProduct) return receivingProduct;
-  if (context.profile === "personal") return intoIndia ? personalIntoIndia(provider, slug, request, unknown) : unknown;
   if (!["wise", "skydo"].includes(provider) || context.country !== "IN" || context.direction !== "receive") return unknown;
   const individualName = context.profile === "freelancer";
   const a: ProviderProfileAssessment = {
@@ -140,7 +177,7 @@ function assessProductRules(slug: string, context: CustomerContext, request: Ass
         a.reasons = ["Wise's general business page lists this currency, but its freelancer-specific page does not. Confirm the profile-specific receiving access with Wise."];
       }
     }
-    if ((request.amountUsd !== null && request.amountUsd < 5) || (request.referenceRate !== null && request.amount * request.referenceRate > 2_500_000)) {
+    if ((request.amountUsd !== null && request.amountUsd < 5) || (request.destinationCurrency === "INR" && request.referenceRate !== null && request.amount * request.referenceRate > 2_500_000)) {
       a.status = "not_supported";
       a.reasons.push("This amount is outside the published receiving limits at the reference rate.");
     }
@@ -179,7 +216,7 @@ function assessProductRules(slug: string, context: CustomerContext, request: Ass
  * service and the recipient only needs a bank account or UPI ID. Business
  * export-collection products don't carry family or personal remittances.
  */
-function personalIntoIndia(provider: string, slug: string, request: { amount: number; referenceRate: number | null }, unknown: ProviderProfileAssessment): ProviderProfileAssessment {
+function personalIntoIndia(provider: string, slug: string, context: CustomerContext, request: { amount: number; referenceRate: number | null }, unknown: ProviderProfileAssessment): ProviderProfileAssessment | null {
   if (provider === "skydo" || provider === "payzoll") {
     const skydo = provider === "skydo";
     return {
@@ -191,7 +228,7 @@ function personalIntoIndia(provider: string, slug: string, request: { amount: nu
       sources: [skydo ? { label: "Skydo vs Remitly: who each is for", url: SKYDO_VS_REMITLY } : { label: "Who PayZoll is for", url: PAYZOLL_AUDIENCE }],
     };
   }
-  if (provider === "wise" && slug === "wise") {
+  if (provider === "wise" && slug === "wise" && context.purpose === "personal") {
     const inr = request.referenceRate === null ? null : request.amount * request.referenceRate;
     const tooLarge = inr !== null && inr > 100_000_000;
     return {
@@ -217,5 +254,12 @@ function personalIntoIndia(provider: string, slug: string, request: { amount: nu
       verification: ["Your sender signs up and verifies with this provider. You only need an Indian bank account or the payout method they offer."],
     };
   }
-  return unknown;
+  if (PERSONAL_REMITTANCE_INTO_INDIA.has(provider) && context.purpose === "personal") {
+    return {
+      ...unknown, priceApplicable: true,
+      reasons: ["A consumer remittance service your sender would use. Your sender's country, funding method and transfer limits determine the final price."],
+      verification: ["Your sender signs up and verifies with this provider. You only need an Indian bank account or the payout method they offer."],
+    };
+  }
+  return null;
 }

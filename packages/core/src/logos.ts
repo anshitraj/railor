@@ -97,7 +97,7 @@ export const KNOWN_PROVIDER_SITES: Record<string, string> = {
   paxos: "https://paxos.com",
   blindpay: "https://blindpay.com",
   crossmint: "https://www.crossmint.com",
-  "bitso-juno": "https://bitso.com",
+  "bitso-juno": "https://buildwithjuno.com",
   singx: "https://www.singx.co",
   flutterwave: "https://send.flutterwave.com",
   "atlantic-money": "https://atlantic.money",
@@ -191,7 +191,7 @@ export const KNOWN_PROVIDER_SITES: Record<string, string> = {
   "orient-exchange": "https://www.orientexchange.in",
   "thomas-cook-india": "https://www.thomascook.in",
   "unimoni-india": "https://www.unimoni.in",
-  "icici-bank": "https://www.icicibank.com",
+  "icici-bank": "https://www.icici.bank.in",
   "axis-bank": "https://www.axisbank.com",
   "indusind-bank": "https://www.indusind.com",
   flywire: "https://www.flywire.com",
@@ -245,7 +245,7 @@ export const KNOWN_PROVIDER_SITES: Record<string, string> = {
   transwap: "https://www.transwap.com",
   walutomat: "https://www.walutomat.pl",
   "fin-do": "https://www.fin.do",
-  "sling-money": "https://sling.money",
+  "sling-money": "https://morsemoney.com",
   paga: "https://www.mypaga.com",
   tazapay: "https://tazapay.com",
   "yellow-card": "https://yellowcard.io",
@@ -372,6 +372,17 @@ export const KNOWN_PROVIDER_SITES: Record<string, string> = {
   payhere: "https://www.payhere.lk",
   "pouch-ph": "https://pouch.ph",
   juicyway: "https://juicyway.com",
+  ofx: "https://www.ofx.com",
+  bookmyforex: "https://www.bookmyforex.com",
+  transfergo: "https://www.transfergo.com",
+  valr: "https://www.valr.com",
+  instarem: "https://www.instarem.com",
+  ria: "https://www.riamoneytransfer.com",
+  "western-union": "https://www.westernunion.com",
+  "world-remit": "https://www.worldremit.com",
+  bitso: "https://bitso.com",
+  "coins-ph": "https://coins.ph",
+  transak: "https://transak.com",
 };
 
 /**
@@ -410,7 +421,7 @@ export function iconCandidates(html: string, pageUrl: string): IconCandidate[] {
     const type = (attr("type") ?? "").toLowerCase();
     const sizes = (attr("sizes") ?? "").toLowerCase();
     // Declared size, else one embedded in the file name (android_chrome_192x192.png).
-    const size = Math.max(0, ...sizes.split(/\s+/).map((s) => Number(s.split("x")[0]) || 0)) || Number(absolute.match(/(\d{2,3})x/)?.[1] ?? 0);
+    const size = Math.max(0, ...sizes.split(/\s+/).map((s) => Number(s.split("x")[0]) || 0)) || Number(absolute.match(/(\d{2,3})x\d{2,3}/)?.[1] ?? 0);
     const isSvg = type.includes("svg") || /\.svg(\?|$)/i.test(absolute);
     // Sites mislabel PNGs as image/x-icon (wise.com does), so the extension wins.
     const isIco = /\.ico(\?|$)/i.test(absolute) || (type === "image/x-icon" && !/\.(png|svg)(\?|$)/i.test(absolute));

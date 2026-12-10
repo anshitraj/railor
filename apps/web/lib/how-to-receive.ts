@@ -121,12 +121,18 @@ const WALLET_SLUGS = new Set([
   "bunq",
 ]);
 
+const WALLET_PRIMARY_SLUGS = new Set([
+  "paypal",
+  "skrill",
+]);
+
 const CASH_SLUGS = new Set([
   "western-union",
   "moneygram",
   "ria",
   "remitly",
   "xoom",
+  "world-remit",
   "worldremit",
 ]);
 
@@ -140,9 +146,32 @@ const UPI_INR_SLUGS = new Set([
   "instarem",
   "revolut",
   "panda-remit",
+  "pandaremit",
 ]);
 
-const MOBILE_WALLET_CURRENCIES = new Set(["INR", "PHP", "KES", "PKR", "BDT", "NPR", "NGN", "GHS"]);
+const MOBILE_MONEY_SLUGS = new Set([
+  "sendwave",
+  "taptap-send",
+  "nala",
+  "lemfi",
+  "wave-africa",
+  "orange-money",
+  "mpesa-global",
+  "airtel-money",
+  "ecocash",
+  "chipper-cash",
+  "bkash",
+  "gcash",
+  "easypaisa",
+  "flouci",
+  "idram",
+]);
+
+const MOBILE_WALLET_CURRENCIES = new Set([
+  "INR", "PHP", "KES", "PKR", "BDT", "NPR", "NGN", "GHS",
+  "UGX", "TZS", "RWF", "ZMW", "XOF", "XAF", "MWK", "MZN",
+  "CDF", "ETB", "EGP", "IDR", "VND", "KHR", "TND", "AMD",
+]);
 
 export const RECEIVE_CHANNELS: ReceiveChannelMeta[] = [
   {
@@ -259,8 +288,88 @@ export function localReceiveRail(currency: string): string {
       return "Zengin local transfer";
     case "MYR":
       return "DuitNow / IBG";
+    case "CHF":
+      return "SIC";
+    case "SEK":
+      return "Bankgirot / Swish";
+    case "NOK":
+      return "NICS";
+    case "DKK":
+      return "NemKonto / Straksclearing";
+    case "PLN":
+      return "Elixir / Express Elixir";
+    case "CZK":
+      return "CERTIS";
+    case "HUF":
+      return "GIRO Instant";
+    case "RON":
+      return "TransFond";
+    case "HKD":
+      return "FPS (Faster Payment System)";
+    case "NZD":
+      return "SBCS / local bank transfer";
+    case "KRW":
+      return "KFTC local bank transfer";
+    case "THB":
+      return "PromptPay / BAHTNET";
+    case "IDR":
+      return "BI-FAST / SKN";
+    case "VND":
+      return "NAPAS 24/7";
+    case "CNY":
+      return "CNAPS / UnionPay";
+    case "TWD":
+      return "FISC local transfer";
+    case "SAR":
+      return "Sarie local transfer";
+    case "QAR":
+      return "QATCH / local bank transfer";
+    case "KWD":
+      return "KASSIP / local bank transfer";
+    case "BHD":
+      return "Fawri / Fawri+";
+    case "OMR":
+      return "ACH / local bank transfer";
+    case "PKR":
+      return "Raast / IBFT";
+    case "BDT":
+      return "BEFTN / NPSB";
+    case "LKR":
+      return "CEFTS / SLIPS";
+    case "NPR":
+      return "ConnectIPS / NCHL";
+    case "NGN":
+      return "NIP (NIBSS Instant Payment)";
+    case "KES":
+      return "PesaLink / M-Pesa";
+    case "GHS":
+      return "GhIPSS Instant Pay";
+    case "ZAR":
+      return "PayShap / EFT";
+    case "EGP":
+      return "InstaPay Egypt / ACH";
+    case "MAD":
+      return "SIMT / local bank transfer";
+    case "TRY":
+      return "FAST / EFT";
+    case "ILS":
+      return "Zahav / MASAV";
+    case "COP":
+      return "PSE / Bre-B / ACH Colombia";
+    case "PEN":
+      return "CCE / local bank transfer";
+    case "CLP":
+      return "TEF / CCA";
+    case "ARS":
+      return "CBU / CVU instant transfer";
+    case "UAH":
+      return "SEP / local bank transfer";
+    case "GEL":
+      return "RTGS / local bank transfer";
+    case "KZT":
+      return "KISC / instant bank transfer";
     default:
-      return "local bank transfer or SWIFT";
+      return "local bank transfer";
   }
 }
 
@@ -308,9 +417,95 @@ function bankDetailsForCurrency(currency: string): string[] {
         "Bank code & Singapore account number (or PayNow ID)",
         "Account holder full name",
       ];
+    case "JPY":
+      return [
+        "Bank name & 3-digit branch code (shiten)",
+        "7-digit account number & account type (Futsu / Toza)",
+        "Account holder name (Katakana / matching bank records)",
+      ];
+    case "HKD":
+      return [
+        "3-digit bank code & account number (or FPS mobile/email ID)",
+        "Account holder full name",
+      ];
+    case "NZD":
+      return [
+        "15–16 digit New Zealand bank account number (bank-branch-account-suffix)",
+        "Account holder full name",
+      ];
+    case "PHP":
+      return [
+        "Philippine bank name & account number (InstaPay / PESONet)",
+        "Account holder full name",
+      ];
+    case "MXN":
+      return [
+        "18-digit CLABE number",
+        "Account holder full name",
+      ];
+    case "BRL":
+      return [
+        "Bank code, branch (agência) & account number (or PIX key)",
+        "Recipient CPF / CNPJ tax ID & full name",
+      ];
+    case "MYR":
+      return [
+        "Malaysian bank name & account number (or DuitNow ID)",
+        "Account holder full name",
+      ];
+    case "THB":
+      return [
+        "Thai bank name & account number (or PromptPay ID)",
+        "Account holder full name",
+      ];
+    case "IDR":
+      return [
+        "Indonesian bank name & account number (BI-FAST / SKN)",
+        "Account holder full name",
+      ];
+    case "VND":
+      return [
+        "Vietnamese bank name & account number (NAPAS)",
+        "Account holder full name",
+      ];
+    case "KRW":
+      return [
+        "Korean bank name & account number",
+        "Account holder full name",
+      ];
+    case "NGN":
+      return [
+        "10-digit NUBAN account number & Nigerian bank name",
+        "Account holder full name",
+      ];
+    case "KES":
+      return [
+        "Kenyan bank name & account number (or M-Pesa mobile number)",
+        "Account holder full name",
+      ];
+    case "ZAR":
+      return [
+        "South African bank name, branch code & account number",
+        "Account holder full name",
+      ];
+    case "CNY":
+      return [
+        "Chinese bank card / account number & CNAPS bank branch",
+        "Account holder full name (and resident ID if requested)",
+      ];
+    case "PKR":
+      return [
+        "24-character Pakistani IBAN (or bank account number / Raast ID)",
+        "Account holder full name",
+      ];
+    case "BDT":
+      return [
+        "Bangladeshi bank name, branch / routing number & account number",
+        "Account holder full name",
+      ];
     default:
       return [
-        `${currency.toUpperCase()} bank account number / IBAN`,
+        `${currency.toUpperCase()} bank account number (or IBAN where used)`,
         "Local bank routing code or BIC / SWIFT",
         "Account holder full name",
       ];
@@ -336,6 +531,10 @@ export function receiveChannelsFor(
     channels.push("collection");
   }
 
+  if (WALLET_PRIMARY_SLUGS.has(id) && !isRecipientSide) {
+    channels.push("wallet");
+  }
+
   channels.push("bank");
 
   if (WALLET_SLUGS.has(id)) {
@@ -344,7 +543,7 @@ export function receiveChannelsFor(
 
   if (
     (upperTo === "INR" && UPI_INR_SLUGS.has(id)) ||
-    (upperTo !== "INR" && MOBILE_WALLET_CURRENCIES.has(upperTo) && CASH_SLUGS.has(id))
+    (upperTo !== "INR" && MOBILE_WALLET_CURRENCIES.has(upperTo) && (CASH_SLUGS.has(id) || MOBILE_MONEY_SLUGS.has(id)))
   ) {
     channels.push("upi_mobile");
   }
@@ -465,6 +664,16 @@ function firstMeaningfulPaperwork(
   return null;
 }
 
+function channelMetaForCurrency(meta: ReceiveChannelMeta, to: string): ReceiveChannelMeta {
+  if (meta.id !== "upi_mobile" || to.toUpperCase() === "INR") return meta;
+  return {
+    ...meta,
+    label: "Instant mobile wallet",
+    shortLabel: "Mobile wallet",
+    accountRequirement: "Registered mobile wallet needed",
+  };
+}
+
 export function receiveGuideForProvider(
   row: PriceRow,
   from: string,
@@ -475,7 +684,7 @@ export function receiveGuideForProvider(
   const rail = localReceiveRail(upperTo);
   const channels = receiveChannelsFor(row.providerSlug, row.providerName, upperTo, row);
   const primary = channels[0] ?? "bank";
-  const primaryMeta = CHANNEL_META_MAP.get(primary)!;
+  const primaryMeta = channelMetaForCurrency(CHANNEL_META_MAP.get(primary)!, upperTo);
   const facts = providerFacts(row.providerSlug, { from: upperFrom, to: upperTo });
   const assessment = row.profileAssessment;
   const status = priceStatus(row);
@@ -526,7 +735,7 @@ export function receiveGuideForProvider(
     to: upperTo,
     primaryChannel: primary,
     channels,
-    channelLabels: channels.map((ch) => CHANNEL_META_MAP.get(ch)!.shortLabel),
+    channelLabels: channels.map((ch) => channelMetaForCurrency(CHANNEL_META_MAP.get(ch)!, upperTo).shortLabel),
     whereItLands,
     railSummary: rail,
     accountNeeded,
@@ -580,33 +789,37 @@ export function howToReceive(input: {
 
   for (const row of input.rows) {
     const partial = isPartialPublishedReference(row);
+    const rowId = normalizeSlug(row.providerSlug);
     const channels = receiveChannelsFor(row.providerSlug, row.providerName, upperTo, row);
     const guide = receiveGuideForProvider(row, upperFrom, upperTo);
 
     for (const ch of channels) {
-      const meta = CHANNEL_META_MAP.get(ch)!;
+      const meta = channelMetaForCurrency(CHANNEL_META_MAP.get(ch)!, upperTo);
       const map = bucket.get(ch)!;
-      if (!map.has(row.providerSlug)) {
-        map.set(row.providerSlug, {
-          slug: row.providerSlug,
-          provider: row.providerName,
-          whereItLands:
-            ch === guide.primaryChannel ? guide.whereItLands : meta.whereItLands(upperTo, rail),
-          timing: guide.timing,
-          accountNeeded: meta.accountNeeded,
-          accountBadge: meta.accountNeeded
-            ? `Account with ${row.providerName} needed`
-            : `No ${row.providerName} account needed`,
-          recipientAmount: row.recipientAmount ?? null,
-          partial,
-          isCandidateOnly: false,
-          sourceUrl: guide.sourceUrl,
-        });
+      const candidateOption: ReceiveChannelOption = {
+        slug: row.providerSlug,
+        provider: row.providerName,
+        whereItLands:
+          ch === guide.primaryChannel ? guide.whereItLands : meta.whereItLands(upperTo, rail),
+        timing: guide.timing,
+        accountNeeded: meta.accountNeeded,
+        accountBadge: meta.accountNeeded
+          ? `Account with ${row.providerName} needed`
+          : `No ${row.providerName} account needed`,
+        recipientAmount: row.recipientAmount ?? null,
+        partial,
+        isCandidateOnly: false,
+        sourceUrl: guide.sourceUrl,
+      };
+      const existing = map.get(rowId);
+      if (!existing || compareOptionOrder(candidateOption, existing) < 0) {
+        map.set(rowId, candidateOption);
       }
     }
   }
 
   for (const cand of input.candidates ?? []) {
+    const candId = normalizeSlug(cand.providerSlug);
     const channels = receiveChannelsFor(cand.providerSlug, cand.providerName, upperTo);
     const facts = providerFacts(cand.providerSlug, { from: upperFrom, to: upperTo });
     const candSourceUrl =
@@ -615,10 +828,10 @@ export function howToReceive(input: {
       facts?.delivery?.sources?.[0]?.url ??
       null;
     for (const ch of channels) {
-      const meta = CHANNEL_META_MAP.get(ch)!;
+      const meta = channelMetaForCurrency(CHANNEL_META_MAP.get(ch)!, upperTo);
       const map = bucket.get(ch)!;
-      if (!map.has(cand.providerSlug)) {
-        map.set(cand.providerSlug, {
+      if (!map.has(candId)) {
+        map.set(candId, {
           slug: cand.providerSlug,
           provider: cand.providerName,
           whereItLands: meta.whereItLands(upperTo, rail),
@@ -641,16 +854,19 @@ export function howToReceive(input: {
   return RECEIVE_CHANNELS.filter((meta) => {
     if (suppressCollection && meta.id === "collection") return false;
     return (bucket.get(meta.id)?.size ?? 0) > 0;
-  }).map((meta) => ({
-    channel: meta.id,
-    label: meta.label,
-    shortLabel: meta.shortLabel,
-    tagline: meta.tagline,
-    whereItLands: meta.whereItLands(upperTo, rail),
-    accountNeeded: meta.accountNeeded,
-    accountRequirement: meta.accountRequirement,
-    detailsNeeded: meta.detailsNeeded(upperTo),
-    corridorNote: corridorNoteFor(meta.id, upperTo),
-    providers: Array.from(bucket.get(meta.id)!.values()).sort(compareOptionOrder),
-  }));
+  }).map((rawMeta) => {
+    const meta = channelMetaForCurrency(rawMeta, upperTo);
+    return {
+      channel: meta.id,
+      label: meta.label,
+      shortLabel: meta.shortLabel,
+      tagline: meta.tagline,
+      whereItLands: meta.whereItLands(upperTo, rail),
+      accountNeeded: meta.accountNeeded,
+      accountRequirement: meta.accountRequirement,
+      detailsNeeded: meta.detailsNeeded(upperTo),
+      corridorNote: corridorNoteFor(meta.id, upperTo),
+      providers: Array.from(bucket.get(meta.id)!.values()).sort(compareOptionOrder),
+    };
+  });
 }

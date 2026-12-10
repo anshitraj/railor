@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { contextForDirection, contextForPair, countryCurrency, CURRENCY_HOME_COUNTRY, pairForSender } from "../../lib/price-destination";
+import { contextForDirection, contextForPair, countryCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency, pairForSender, presetsForCurrency } from "../../lib/price-destination";
 import { DirectionSwitch } from "../price/direction-switch";
 
 import { PairActions, SavedPairsStrip, TransferBookmarkButton } from "../price/pair-actions";
@@ -28,7 +28,8 @@ import { CurrencyPicker } from "../price/currency-picker";
 import { CardPricingComingSoon, PayMethodSelect } from "../price/pay-method-select";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/price-display";
-import { hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
+import { deliveryMinutes, hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
+import { providerFacts } from "../../lib/provider-facts";
 import { priceView } from "../../lib/price-view";
 import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
 import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
@@ -47,12 +48,6 @@ const REFRESH_SECONDS = 60;
 /** A tab left open and untouched stops re-quoting: each quote costs server time. The refresh button still works. */
 const IDLE_AFTER_MS = 10 * 60_000;
 const ACCOUNT_QUOTE_SLUGS = new Set(["wise", "airwallex", "xflow", "dlocal"]);
-const PRESETS = [
-  { value: 100, label: "100" },
-  { value: 1_000, label: "1K" },
-  { value: 10_000, label: "10K" },
-  { value: 50_000, label: "50K" },
-];
 
 const SENDER_COUNTRIES: Array<{ code: string; name: string }> = [
   { code: "US", name: "United States" },
@@ -67,6 +62,15 @@ const SENDER_COUNTRIES: Array<{ code: string; name: string }> = [
   { code: "PT", name: "Portugal" },
   { code: "AT", name: "Austria" },
   { code: "FI", name: "Finland" },
+  { code: "EE", name: "Estonia" },
+  { code: "LT", name: "Lithuania" },
+  { code: "LV", name: "Latvia" },
+  { code: "HR", name: "Croatia" },
+  { code: "SK", name: "Slovakia" },
+  { code: "SI", name: "Slovenia" },
+  { code: "LU", name: "Luxembourg" },
+  { code: "CY", name: "Cyprus" },
+  { code: "MT", name: "Malta" },
   { code: "CA", name: "Canada" },
   { code: "AU", name: "Australia" },
   { code: "NZ", name: "New Zealand" },
@@ -83,13 +87,30 @@ const SENDER_COUNTRIES: Array<{ code: string; name: string }> = [
   { code: "CZ", name: "Czechia" },
   { code: "HU", name: "Hungary" },
   { code: "RO", name: "Romania" },
+  { code: "BG", name: "Bulgaria" },
   { code: "GR", name: "Greece" },
   { code: "SE", name: "Sweden" },
   { code: "NO", name: "Norway" },
   { code: "DK", name: "Denmark" },
+  { code: "IS", name: "Iceland" },
+  { code: "RS", name: "Serbia" },
+  { code: "AL", name: "Albania" },
+  { code: "GE", name: "Georgia" },
+  { code: "AM", name: "Armenia" },
+  { code: "AZ", name: "Azerbaijan" },
+  { code: "UA", name: "Ukraine" },
+  { code: "KZ", name: "Kazakhstan" },
+  { code: "UZ", name: "Uzbekistan" },
   { code: "JP", name: "Japan" },
   { code: "KR", name: "South Korea" },
+  { code: "CN", name: "China" },
+  { code: "TW", name: "Taiwan" },
+  { code: "KH", name: "Cambodia" },
   { code: "IN", name: "India" },
+  { code: "PK", name: "Pakistan" },
+  { code: "BD", name: "Bangladesh" },
+  { code: "LK", name: "Sri Lanka" },
+  { code: "NP", name: "Nepal" },
   { code: "MY", name: "Malaysia" },
   { code: "TH", name: "Thailand" },
   { code: "ID", name: "Indonesia" },
@@ -97,17 +118,47 @@ const SENDER_COUNTRIES: Array<{ code: string; name: string }> = [
   { code: "VN", name: "Vietnam" },
   { code: "IL", name: "Israel" },
   { code: "TR", name: "Turkey" },
+  { code: "JO", name: "Jordan" },
+  { code: "LB", name: "Lebanon" },
   { code: "ZA", name: "South Africa" },
   { code: "NG", name: "Nigeria" },
   { code: "KE", name: "Kenya" },
   { code: "GH", name: "Ghana" },
+  { code: "UG", name: "Uganda" },
+  { code: "TZ", name: "Tanzania" },
+  { code: "RW", name: "Rwanda" },
   { code: "EG", name: "Egypt" },
+  { code: "MA", name: "Morocco" },
+  { code: "ET", name: "Ethiopia" },
+  { code: "TN", name: "Tunisia" },
+  { code: "DZ", name: "Algeria" },
+  { code: "SN", name: "Senegal" },
+  { code: "CI", name: "Côte d'Ivoire" },
+  { code: "CM", name: "Cameroon" },
+  { code: "ZM", name: "Zambia" },
+  { code: "BW", name: "Botswana" },
+  { code: "MW", name: "Malawi" },
+  { code: "CD", name: "DR Congo" },
+  { code: "MU", name: "Mauritius" },
+  { code: "MZ", name: "Mozambique" },
+  { code: "ZW", name: "Zimbabwe" },
   { code: "BR", name: "Brazil" },
   { code: "MX", name: "Mexico" },
   { code: "PE", name: "Peru" },
   { code: "CO", name: "Colombia" },
   { code: "CL", name: "Chile" },
   { code: "AR", name: "Argentina" },
+  { code: "DO", name: "Dominican Republic" },
+  { code: "GT", name: "Guatemala" },
+  { code: "JM", name: "Jamaica" },
+  { code: "HN", name: "Honduras" },
+  { code: "CR", name: "Costa Rica" },
+  { code: "PA", name: "Panama" },
+  { code: "UY", name: "Uruguay" },
+  { code: "BO", name: "Bolivia" },
+  { code: "PY", name: "Paraguay" },
+  { code: "EC", name: "Ecuador" },
+  { code: "SV", name: "El Salvador" },
 ];
 
 function senderCountryName(code: string): string {
@@ -262,7 +313,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const serverTime = Date.parse(initialResult?.generatedAt ?? "") || 0;
   const [fetchedAt, setFetchedAt] = useState(serverTime);
   const [now, setNow] = useState(serverTime);
-  const destinationCountry = to === initial.to ? initial.destinationCountry : undefined;
+  const [destinationCountry, setDestinationCountry] = useState<string | undefined>(initial.destinationCountry);
+  const customAmountRef = useRef(false);
   const scope = JSON.stringify([from, to, context, destinationCountry]);
   // A cash-paid provider is never restored from a link or an earlier visit: it opens the page only if tapped now.
   const [selection, setSelection] = useState<{ scope: string; slug: string | null; rowKey?: string }>(() => ({ scope, slug: initialProvider && !isCashFirstProvider(initialProvider) ? initialProvider : null }));
@@ -319,6 +371,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
       }
       previous.current = Object.fromEntries(body.rows.flatMap((r) => (r.recipientAmount === null ? [] : [[priceRowKey(r), r.recipientAmount]])));
       setFlashes(moves);
+      if (body.input?.amount && Number.isFinite(body.input.amount) && body.input.amount !== amount) {
+        setAmountText(String(body.input.amount));
+      }
       setResult(body);
       setError("");
       setFetchedAt(Date.now());
@@ -352,7 +407,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     const t = window.setTimeout(() => void load({ background: true }), 380);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, amountText, market, context]);
+  }, [from, to, amountText, market, context, destinationCountry]);
 
   // The clock: re-quote every REFRESH_SECONDS while the tab is visible.
   useEffect(() => {
@@ -395,24 +450,55 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const feeIncludedLiveQuotes = liveOrCompleteQuotes.filter((row) => !hasMissingFee(row));
   // The headline is never a cash-paid provider while any easier one has a price, even a dated estimate.
   const easy = (rows: PriceRow[]) => rows.filter((row) => row.recipientAmount != null && !isCashFirstProvider(row.providerSlug));
-  const payoutPool = [easy(transferFeeQuotes), easy(feeIncludedLiveQuotes), easy(liveOrCompleteQuotes), easy(quotes), easy(estimates), liveOrCompleteQuotes].find((rows) => rows.length) ?? quotes;
-  const topPayout = payoutPool.reduce<PriceRow | null>((winner, row) => (row.recipientAmount != null && (!winner || row.recipientAmount > (winner.recipientAmount ?? -Infinity)) ? row : winner), null);
+  const payoutPool = [easy(transferFeeQuotes), easy(feeIncludedLiveQuotes), easy(liveOrCompleteQuotes), liveOrCompleteQuotes, easy(estimates), easy(quotes)].find((rows) => rows.length) ?? quotes;
+  let winnerRow: PriceRow | null = null;
+  let winnerFee = Number.POSITIVE_INFINITY;
+  let winnerMins = Number.POSITIVE_INFINITY;
+  for (const row of payoutPool) {
+    if (row.recipientAmount == null) continue;
+    const fee = row.feeAmount != null && Number.isFinite(row.feeAmount) ? row.feeAmount : Number.POSITIVE_INFINITY;
+    const mins = deliveryMinutes(row.delivery ?? providerFacts(row.providerSlug, { from, to })?.delivery?.label ?? null);
+    const wins = !winnerRow
+      || row.recipientAmount > (winnerRow.recipientAmount ?? -Infinity)
+      || (row.recipientAmount === winnerRow.recipientAmount && (
+        fee < winnerFee
+        || (fee === winnerFee && (
+          mins < winnerMins
+          || (mins === winnerMins && row.providerName.localeCompare(winnerRow.providerName) < 0)
+        ))
+      ));
+    if (wins) {
+      winnerRow = row;
+      winnerFee = fee;
+      winnerMins = mins;
+    }
+  }
+  const topPayout = winnerRow;
   const selected = picked ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null;
+  const presets = presetsForCurrency(from);
   const midValue = result?.reference ? amount * result.reference.rate : null;
   const rate = selected?.rate ?? result?.reference?.rate ?? null;
   const selectedCost = selected ? benchmarkCost(selected, amount, result?.reference?.rate, to) : null;
   const elapsed = (now - fetchedAt) / 1000;
   const sym = (code: string) => currencies.find((c) => c.value === code)?.emoji;
 
-  // A new pair gets a fresh context: receiving INR and sending from INR follow different rules.
+  // A new pair gets a fresh context: receiving and paying abroad follow different rules.
   const setPair = (nextFrom: string, nextTo: string) => {
     setFrom(nextFrom);
     setTo(nextTo);
+    if (nextTo !== to) setDestinationCountry(undefined);
+    if (nextFrom !== from && !customAmountRef.current) {
+      setAmountText(String(defaultAmountForCurrency(nextFrom)));
+    }
     setContext((current) => {
       const next = contextForPair(current, entityCountry, nextFrom, nextTo);
-      // A side picked with the Send / Receive switch stays picked. Receiving only exists for money landing in INR.
-      if (!chosenDirection || (chosenDirection === "receive" && !(nextTo === "INR" && nextFrom !== "INR"))) return next;
-      const kept = contextForDirection(next, chosenDirection, nextFrom);
+      if (chosenDirection === "receive" && nextFrom !== nextTo) {
+        return contextForDirection(next, "receive", nextFrom, nextTo);
+      }
+      if (!chosenDirection) {
+        return next.direction === "send" && countryCurrency(current.country) === nextFrom ? { ...next, country: current.country } : next;
+      }
+      const kept = contextForDirection(next, chosenDirection, nextFrom, nextTo);
       // Someone who picked France stays in France when only the other currency changes.
       return chosenDirection === "send" && countryCurrency(current.country) === nextFrom ? { ...kept, country: current.country } : kept;
     });
@@ -423,16 +509,24 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     setChosenDirection("send");
     setFrom(pair.from);
     setTo(pair.to);
+    if (pair.to !== to) setDestinationCountry(undefined);
+    if (pair.from !== from && !customAmountRef.current) {
+      setAmountText(String(defaultAmountForCurrency(pair.from)));
+    }
     setContext((current) => ({ ...contextForDirection(current, "send", pair.from), country }));
   };
-  // The Send / Receive switch: receiving is the Indian account's view, so it needs foreign money coming into INR.
+  // The Send / Receive switch: keeps the active receive destination when choosing Getting paid.
   const chooseDirection = (direction: "send" | "receive") => {
     if (direction === "send") { sendFrom(here ?? CURRENCY_HOME_COUNTRY[from.toUpperCase()] ?? "US"); return; }
     setChosenDirection(direction);
-    const nextFrom = from === "INR" ? "USD" : from;
-    setTo("INR");
+    const nextTo = to;
+    const nextFrom = from === nextTo ? (nextTo === "USD" ? "EUR" : "USD") : from;
+    setTo(nextTo);
     setFrom(nextFrom);
-    setContext((current) => contextForDirection(current, direction, nextFrom));
+    if (nextFrom !== from && !customAmountRef.current) {
+      setAmountText(String(defaultAmountForCurrency(nextFrom)));
+    }
+    setContext((current) => contextForDirection(current, direction, nextFrom, nextTo));
   };
   // The page opens on where the visitor actually is, not the workspace's registered country,
   // unless the link already says which currency or country it is about.
@@ -510,7 +604,11 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
             {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1 pb-1">
-            <DirectionSwitch value={context.direction} onChange={chooseDirection} />
+            <DirectionSwitch
+              value={context.direction}
+              onChange={chooseDirection}
+              destinationLabel={senderCountryName(CURRENCY_HOME_COUNTRY[to.toUpperCase()] ?? context.country)}
+            />
             {context.direction === "receive" ? (
               <div className="hidden md:block">
                 <PayMethodSelect
@@ -535,11 +633,14 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
                   {context.direction === "send" ? <SenderCountry country={context.country} currency={from} onChange={sendFrom} /> : null}
                 </div>
                 <div className="ml-auto flex shrink-0 gap-1">
-                  {PRESETS.map((p) => (
+                  {presets.map((p) => (
                     <button
                       key={p.value}
                       type="button"
-                      onClick={() => setAmountText(String(p.value))}
+                      onClick={() => {
+                        customAmountRef.current = false;
+                        setAmountText(String(p.value));
+                      }}
                       className={cn("rounded-md px-1.5 py-0.5 text-[11.5px] font-bold transition sm:text-[12.5px]", amount === p.value ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
                     >
                       {p.label}
@@ -551,7 +652,10 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
                 <AmountInput
                   id="swap-amount"
                   value={amountText}
-                  onChange={(e) => setAmountText(e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12))}
+                  onChange={(e) => {
+                    customAmountRef.current = true;
+                    setAmountText(e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12));
+                  }}
                   className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.45rem,5.5vw,2.25rem)] font-semibold tracking-tight text-[var(--color-ink)] outline-none placeholder:text-[var(--color-faint)]"
                 />
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(c, to)} />
@@ -595,14 +699,18 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
               </div>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:mt-2 sm:gap-2 sm:text-[12px]">
                 <span>
-                  {isUnquotedFxSpread(selected) && selectedCost?.kind === "cost" && selectedCost.costMinor === 0 ? (
+                  {isUnquotedFxSpread(selected) ? (
                     "Reference rate · FX spread extra"
                   ) : selectedCost?.kind === "cost" ? (
                     <>
                       Cost <span className={cn("font-semibold", selectedCost.bps <= 50 ? "text-[var(--color-ok)]" : selectedCost.bps <= 150 ? "text-[var(--color-ink-soft)]" : "text-[var(--color-bad)]")}><RollingCost cost={selectedCost} unit="percent" /></span> vs mid-market
                     </>
                   ) : selected?.partial ? (
-                    selected.publicOffer ? "First transfer · US bank funded" : selected.missing?.[0] ? `Missing: ${selected.missing[0]}` : "Partial estimate · a cost is unknown"
+                    selected.publicOffer
+                      ? (selected.publicOffer.fundingMethod ? `First transfer · ${selected.publicOffer.fundingMethod}` : "First transfer offer")
+                      : selected.missing?.[0]
+                        ? `Missing: ${selected.missing[0]}`
+                        : "Partial estimate · a cost is unknown"
                   ) : (
                     " "
                   )}

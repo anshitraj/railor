@@ -1,4 +1,5 @@
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
+import { revolutMinorUnitDecimals } from "./revolut.js";
 
 /** Public observations keep their original amount, countries and collection time. */
 export interface ComparisonFeed {
@@ -28,7 +29,13 @@ export function comparisonRows(input: PriceCheckInput, body: ComparisonFeed): Pr
     const checkedAmount = body.amount === input.amount && body.sourceCurrency === input.sourceCurrency && body.targetCurrency === input.destinationCurrency;
     const hasCollectionTime = typeof quote.dateCollected === "string" && /T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(quote.dateCollected);
     const rate = positive(quote.rate) ? quote.rate : null;
-    const arithmeticMatches = fee !== null && rate !== null && Math.abs((input.amount - fee) * rate - quote.receivedAmount!) <= Math.max(.02, quote.receivedAmount! * .00001);
+    const isZeroDecimal = revolutMinorUnitDecimals(input.destinationCurrency) === 0;
+    const tol = isZeroDecimal
+      ? Math.max(0.55, quote.receivedAmount! * 0.0005)
+      : Number.isInteger(quote.receivedAmount!)
+        ? Math.max(0.55, quote.receivedAmount! * 0.00001)
+        : Math.max(.02, quote.receivedAmount! * .00001);
+    const arithmeticMatches = fee !== null && rate !== null && Math.abs((input.amount - fee) * rate - quote.receivedAmount!) <= tol;
     const sourceCountry = country(quote.sourceCountry), targetCountry = country(quote.targetCountry);
     return [{
       providerSlug: `market:${provider.alias}`, providerName: provider.name ?? provider.alias,
