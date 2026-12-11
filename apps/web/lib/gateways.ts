@@ -68,6 +68,8 @@ export interface Abroad {
   conversionIn?: Partial<Record<GatewayMarket, Conversion>>;
   /** What each payout also takes, as a share of it. */
   payoutPct?: number;
+  /** Concise published wire / minimum payout fee schedule for international settlements. */
+  payoutFeeLabel?: string;
   note?: string;
 }
 
@@ -135,7 +137,7 @@ export const GATEWAYS: Gateway[] = [
     id: "cashfree", name: "Cashfree", market: "IN", website: "https://www.cashfree.com", kind: "gateway",
     rates: { upi: { pct: 1.95 }, card: { pct: 1.95 }, bank: { pct: 1.95 }, international_card: { pct: 2.99 } },
     taxPct: 18, taxName: "GST",
-    settlement: "1 to 2 working days",
+    settlement: "1 to 2 working days; foreign payments typically 2",
     abroad: { rate: { pct: 2.99 }, conversion: toInr },
     offer: "A festive offer waives the fee on a new merchant's first ₹20 lakh of domestic payments until 31 March 2027. GST is still charged.",
     restriction: { level: "conditions", text: "No crypto exchanges or trading platforms. Forex businesses must show FEMA registration.", url: "https://cashfree.com/docs/help/onboarding-related/onboarding-faqs.md" },
@@ -332,6 +334,7 @@ export const GATEWAYS: Gateway[] = [
       // Selling into dollars, Creem says its fee already covers the sale's currency.
       conversionIn: { GLOBAL: { kind: "published", pct: 0 } },
       payoutPct: 1,
+      payoutFeeLabel: "1% or $7 min per payout",
       note: "The payout fee is 1% or $7 a payout, whichever is higher.",
     },
     sources: ["https://www.creem.io/pricing", creemPayouts],
@@ -349,6 +352,7 @@ export const GATEWAYS: Gateway[] = [
       conversion: { kind: "unpublished", by: "Your bank, which converts Dodo's dollar payout," },
       // Dodo pays pounds out itself; rupees, rand and cedis it does not.
       conversionIn: { GB: { kind: "unpublished", by: "Dodo, which pays out in pounds," }, GLOBAL: { kind: "customer" } },
+      payoutFeeLabel: "$5 under $1,000 · $25 SWIFT wire",
       note: "Each payout under $1,000 also costs $5, and a SWIFT payout $25.",
     },
     restriction: dodoRestriction,
@@ -358,14 +362,16 @@ export const GATEWAYS: Gateway[] = [
     id: "paddle", name: "Paddle", market: "GLOBAL", website: "https://www.paddle.com", kind: "merchant_of_record",
     rates: { card: { pct: 5, fixed: 0.5 }, international_card: { pct: 5, fixed: 0.5 } },
     taxPct: 0,
-    settlement: NOT_PUBLISHED,
+    settlement: "Paid out monthly, 1st–15th, $100 min",
     abroad: {
       rate: { pct: 5, fixedUsd: 0.5 },
       conversion: { kind: "unpublished", by: "Your bank, which converts Paddle's dollar payout," },
       // Paddle pays out pounds and rand itself, at a margin it caps.
       conversionIn: { GB: { kind: "published", pct: 1.5, ceiling: true }, ZA: { kind: "published", pct: 1.5, ceiling: true }, GLOBAL: { kind: "unpublished", by: "Paddle" } },
+      payoutFeeLabel: "$15 SWIFT wire (or Payoneer FX)",
+      note: "Monthly payouts ($100 min). Non-local SWIFT wires carry a $15 fee; Payoneer payouts avoid the wire fee but carry Payoneer FX fees.",
     },
-    sources: ["https://www.paddle.com/pricing", paddlePayouts],
+    sources: ["https://www.paddle.com/pricing", paddlePayouts, "https://www.paddle.com/help/manage/get-paid/when-will-i-be-paid"],
   },
 ];
 
@@ -523,6 +529,98 @@ export function settlementFor({ settlement }: Gateway, foreign: boolean): string
 
 export const arrivesText = (when: string) =>
   when === "Not published" ? "Arrival time not published" : when.startsWith("Paid out") ? when : `${when.startsWith("Twice") ? "Paid out" : "Arrives"} ${when.toLowerCase()}`;
+
+export type GatewayTagTone = "mor" | "gateway" | "tax" | "warn" | "neutral";
+
+export interface GatewayTag {
+  label: string;
+  tone: GatewayTagTone;
+  title?: string;
+}
+
+/** Compact list tags highlighting MoR vs Gateway, global tax handling, FX gaps, and extra payout fees. */
+export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, foreign: boolean): GatewayTag[] {
+  const { gateway, conversion } = quote;
+  const tags: GatewayTag[] = [];
+
+  if (gateway.kind === "merchant_of_record") {
+    tags.push({
+      label: "MoR",
+      tone: "mor",
+      title: "Merchant of Record: sells on your behalf and collects & remits global VAT, GST and sales tax.",
+    });
+    tags.push({
+      label: "Tax included",
+      tone: "tax",
+      title: "Global sales tax / VAT compliance handled by the Merchant of Record.",
+    });
+  } else {
+    tags.push({
+      label: "Gateway",
+      tone: "gateway",
+      title: "Payment gateway: processes payments while you remain seller of record and handle your own tax compliance.",
+    });
+  }
+
+  if (conversion?.kind === "unpublished") {
+    tags.push({
+      label: "Exchange rate extra",
+      tone: "warn",
+      title: "FX conversion margin is not published by this provider or settling bank.",
+    });
+  }
+
+  if (foreign && gateway.abroad?.payoutFeeLabel) {
+    tags.push({
+      label: gateway.id === "creem" ? "$7 min payout" : "Payout fee extra",
+      tone: "warn",
+      title: gateway.abroad.payoutFeeLabel,
+    });
+  }
+
+  if (gateway.id === "stripe-in") {
+    tags.push({ label: "Invite only", tone: "neutral" });
+  }
+
+  return tags;
+}
+
+/** Selected-panel meta chips explaining the business model, onboarding scope, and local vs foreign payout rail. */
+export function gatewayDetailTags(quote: PaymentQuote, market: GatewayMarket, _foreign: boolean): GatewayTag[] {
+  const { gateway } = quote;
+  const tags: GatewayTag[] = [];
+
+  if (gateway.kind === "merchant_of_record") {
+    tags.push({
+      label: "MoR · Handles global tax",
+      tone: "mor",
+      title: "Acts as seller of record and handles global VAT, GST and sales tax compliance.",
+    });
+    if (gateway.id === "paddle") {
+      tags.push({ label: "Registered business only", tone: "neutral" });
+    } else if (gateway.id === "dodo" || gateway.id === "dodo-in" || gateway.id === "creem") {
+      tags.push({ label: "Individuals & businesses", tone: "neutral" });
+    }
+    if (market === "IN") {
+      if (gateway.id === "dodo" || gateway.id === "dodo-in" || gateway.id === "paddle") {
+        tags.push({ label: "USD payout (no direct INR)", tone: "warn" });
+      } else if (gateway.id === "creem") {
+        tags.push({ label: "Bank / partner FX payout", tone: "warn" });
+      }
+    }
+  } else {
+    tags.push({
+      label: "Payment gateway · Own tax compliance",
+      tone: "gateway",
+      title: "You remain merchant of record and handle destination sales tax / VAT rules directly.",
+    });
+    if (market === "IN" && gateway.id !== "paypal-in") {
+      tags.push({ label: "Direct INR settlement", tone: "neutral" });
+    }
+  }
+
+  return tags;
+}
 
 /** The Reserve Bank of India's own list of forex platforms it has not authorised. */
 export const RBI_ALERT_LIST = {

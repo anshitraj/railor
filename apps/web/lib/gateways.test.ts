@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { compareGateways, GATEWAY_MARKETS, gatewayCost, GATEWAYS, isTradingBusiness, type GatewayMarket, gatewaysFor, payerCurrencies, paymentMethods, quotePayment, quotePayments, settlementFor, type GatewayMethod } from "./gateways";
+import {
+  compareGateways,
+  GATEWAY_MARKETS,
+  gatewayCost,
+  gatewayDetailTags,
+  gatewayListTags,
+  GATEWAYS,
+  isTradingBusiness,
+  type GatewayMarket,
+  gatewaysFor,
+  payerCurrencies,
+  paymentMethods,
+  quotePayment,
+  quotePayments,
+  settlementFor,
+  type GatewayMethod,
+} from "./gateways";
 
 const find = (id: string) => GATEWAYS.find((gateway) => gateway.id === id)!;
 
@@ -101,9 +117,46 @@ describe("a payment in the customer's currency", () => {
     }
   });
 
-  it("states the longer arrival time of a foreign payment", () => {
+  it("states the longer arrival time of a foreign payment and publishes Paddle's monthly payout cadence", () => {
     const razorpay = GATEWAYS.find((gateway) => gateway.id === "razorpay")!;
     expect(settlementFor(razorpay, false)).toBe("2 working days");
     expect(settlementFor(razorpay, true)).toBe("7 working days");
+
+    const cashfree = find("cashfree");
+    expect(settlementFor(cashfree, false)).toBe("1 to 2 working days");
+    expect(settlementFor(cashfree, true)).toBe("2 working days");
+
+    const paddle = find("paddle");
+    expect(settlementFor(paddle, true)).toBe("Paid out monthly, 1st–15th, $100 min");
+  });
+
+  it("produces MoR, Gateway, tax-handling, payout-fee, and settlement rail tags accurately", () => {
+    const rows = quotePayments({ market: "IN", paid: "USD", amount: 200, method: "international_card", ...rates });
+    const byId = new Map(rows.map((row) => [row.gateway.id, row]));
+
+    expect(gatewayListTags(byId.get("dodo")!, "IN", true).map((t) => t.label)).toEqual([
+      "MoR", "Tax included", "Exchange rate extra", "Payout fee extra",
+    ]);
+    expect(gatewayDetailTags(byId.get("dodo")!, "IN", true).map((t) => t.label)).toEqual([
+      "MoR · Handles global tax", "Individuals & businesses", "USD payout (no direct INR)",
+    ]);
+
+    expect(gatewayListTags(byId.get("paddle")!, "IN", true).map((t) => t.label)).toEqual([
+      "MoR", "Tax included", "Exchange rate extra", "Payout fee extra",
+    ]);
+    expect(gatewayDetailTags(byId.get("paddle")!, "IN", true).map((t) => t.label)).toEqual([
+      "MoR · Handles global tax", "Registered business only", "USD payout (no direct INR)",
+    ]);
+
+    expect(gatewayListTags(byId.get("creem")!, "IN", true).map((t) => t.label)).toEqual([
+      "MoR", "Tax included", "Exchange rate extra", "$7 min payout",
+    ]);
+
+    expect(gatewayListTags(byId.get("cashfree")!, "IN", true).map((t) => t.label)).toEqual([
+      "Gateway", "Exchange rate extra",
+    ]);
+    expect(gatewayDetailTags(byId.get("cashfree")!, "IN", true).map((t) => t.label)).toEqual([
+      "Payment gateway · Own tax compliance", "Direct INR settlement",
+    ]);
   });
 });
