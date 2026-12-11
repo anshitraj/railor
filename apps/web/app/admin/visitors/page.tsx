@@ -50,8 +50,8 @@ export default async function VisitorsPage() {
         </Card>)}
       </div>
       <Card className="flex flex-col gap-1 p-5">
-        <SectionLabel>Visitors — last 30 days</SectionLabel>
-        <VisitorsChart days={days} />
+        <SectionLabel>Visitors over time</SectionLabel>
+        <VisitorsChart days={days} hours={report.hours} />
         {/* The counter began on 11 Dec 2026; this line goes once that day leaves the 30 shown. */}
         {days.at(-1)!.day <= "2026-12-11" ? <p className="pt-2 text-[12px] text-[var(--color-muted)]">Visits up to 8:22 pm on 11 Dec 2026 were rebuilt from server logs, which start on 3 Dec.</p> : null}
       </Card>

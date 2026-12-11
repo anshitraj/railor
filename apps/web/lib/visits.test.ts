@@ -98,6 +98,11 @@ describe("the admin report", () => {
     expect(report.days).toHaveLength(30);
     expect(report.days[0]).toEqual({ day: "2026-12-11", visitors: 2, views: 3, signups: 1 });
     expect(report.days[1]).toMatchObject({ day: "2026-12-10", visitors: 1, views: 1 });
+    // 12:00 UTC is 5:30 pm in India.
+    expect(report.hours).toHaveLength(168);
+    expect(report.hours.at(-1)).toEqual({ hour: "2026-12-11T17", visitors: 1, views: 2 });
+    expect(report.hours.find((h) => h.hour === "2026-12-11T10")).toMatchObject({ visitors: 1, views: 1 });
+    expect(report.hours.reduce((sum, h) => sum + h.views, 0)).toBe(4);
     expect(report.sources).toEqual([{ label: "t.co", visitors: 2 }]);
     expect(report.pages[0]).toEqual({ label: "/", visitors: 3 });
     expect(report.devices).toEqual([{ label: "phone", visitors: 3 }]);

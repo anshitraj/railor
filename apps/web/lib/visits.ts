@@ -84,10 +84,15 @@ export async function recordVisit(visit: { ip: string; userAgent: string; path: 
 }
 
 export interface VisitDay { day: string; visitors: number; views: number; signups: number }
+/** One Indian clock hour, as "2026-12-11T14". */
+export interface VisitHour { hour: string; visitors: number; views: number }
+export const VISIT_CHART_HOURS = 168;
 export interface VisitorReport {
   now: number;
   /** Newest first, one entry for each of the last 30 days, quiet days included. */
   days: VisitDay[];
+  /** Oldest first, one entry for each of the last 168 hours; the last one is still counting. */
+  hours: VisitHour[];
   pages: Array<{ label: string; visitors: number }>;
   sources: Array<{ label: string; visitors: number }>;
   devices: Array<{ label: string; visitors: number }>;
@@ -95,16 +100,22 @@ export interface VisitorReport {
 
 const istDate = (column: unknown) => sql<string>`to_char(${column} at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`;
 
+const istHour = (at: Date) => new Date(at.getTime() + IST_MS).toISOString().slice(0, 13);
+
 export async function loadVisitorReport(at = new Date()): Promise<VisitorReport> {
   const db = await getDb();
   const month = istDayStart(at, 29);
   const week = istDayStart(at, 6);
   const day = istDate(siteVisits.createdAt);
+  const hour = sql<string>`to_char(${siteVisits.createdAt} at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24')`;
+  // From the start of the oldest hour shown, so that hour is whole.
+  const firstHour = new Date(Date.parse(`${istHour(at)}:00:00Z`) - IST_MS - (VISIT_CHART_HOURS - 1) * 3_600_000);
   const joined = istDate(users.createdAt);
   const people = countDistinct(siteVisits.visitor);
-  const [[live], perDay, signups, pages, sources, devices] = await Promise.all([
+  const [[live], perDay, perHour, signups, pages, sources, devices] = await Promise.all([
     db.select({ n: people }).from(siteVisits).where(gte(siteVisits.createdAt, new Date(at.getTime() - 5 * 60_000))),
     db.select({ day, visitors: people, views: count() }).from(siteVisits).where(gte(siteVisits.createdAt, month)).groupBy(sql`1`),
+    db.select({ hour, visitors: people, views: count() }).from(siteVisits).where(gte(siteVisits.createdAt, firstHour)).groupBy(sql`1`),
     db.select({ day: joined, n: count() }).from(users).where(gte(users.createdAt, month)).groupBy(sql`1`),
     db.select({ label: siteVisits.path, visitors: people }).from(siteVisits).where(gte(siteVisits.createdAt, week)).groupBy(siteVisits.path).orderBy(desc(people)).limit(15),
     db.select({ label: siteVisits.referrer, visitors: people }).from(siteVisits).where(and(gte(siteVisits.createdAt, week), isNotNull(siteVisits.referrer))).groupBy(siteVisits.referrer).orderBy(desc(people)).limit(10),
@@ -115,7 +126,12 @@ export async function loadVisitorReport(at = new Date()): Promise<VisitorReport>
     const row = perDay.find((r) => r.day === key);
     return { day: key, visitors: row?.visitors ?? 0, views: row?.views ?? 0, signups: signups.find((r) => r.day === key)?.n ?? 0 };
   });
-  return { now: live?.n ?? 0, days, pages, sources: sources.map((r) => ({ label: r.label ?? "", visitors: r.visitors })), devices };
+  const hours: VisitHour[] = Array.from({ length: VISIT_CHART_HOURS }, (_, i) => {
+    const key = istHour(new Date(firstHour.getTime() + i * 3_600_000));
+    const row = perHour.find((r) => r.hour === key);
+    return { hour: key, visitors: row?.visitors ?? 0, views: row?.views ?? 0 };
+  });
+  return { now: live?.n ?? 0, days, hours, pages, sources: sources.map((r) => ({ label: r.label ?? "", visitors: r.visitors })), devices };
 }
 
 export async function pruneVisits(at = new Date()): Promise<number> {
