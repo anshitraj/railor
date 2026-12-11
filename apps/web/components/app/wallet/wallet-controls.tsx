@@ -4,7 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { BellRing, Check, CircleDollarSign, CreditCard, Plus, RefreshCw, Ticket, Wallet, X } from "lucide-react";
+import { BellRing, Check, CircleDollarSign, CreditCard, Plus, Ticket, Wallet, X } from "lucide-react";
 import { useModalFocus } from "@railor/ui";
 import { addTestTopUpAction, redeemPromoAction } from "../../../app/app/wallet/actions";
 import { TOP_UP_AMOUNTS_CENTS, formatCents, formatChoice } from "../../../lib/wallet-options";
@@ -164,29 +164,6 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Auto-reload                                                                 */
-/* -------------------------------------------------------------------------- */
-
-export function AutoReloadCard() {
-  const titleId = useId();
-  return (
-    <section className={styles.card} aria-labelledby={titleId}>
-      <div className={styles.cardHead}>
-        <div className={styles.titleRow}>
-          <span className={styles.cardIcon}><RefreshCw size={17} aria-hidden /></span>
-          <div>
-            <h2 id={titleId}>Auto-reload</h2>
-            <p>Top up on its own when the balance runs low. Add money by hand for now.</p>
-          </div>
-        </div>
-        <span className={styles.testTag}>COMING SOON</span>
-      </div>
-    </section>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /* Promo code                                                                  */
 /* -------------------------------------------------------------------------- */
 
@@ -215,8 +192,8 @@ export function PromoCard({ initialCode = "", canRedeem }: { initialCode?: strin
         <div className={styles.titleRow}>
           <span className={styles.cardIcon}><Ticket size={17} aria-hidden /></span>
           <div>
-            <h2 id={titleId}>Redeem credit</h2>
-            <p>Add credit from a Railor or partner code.</p>
+            <h2 id={titleId}>Redeem a code</h2>
+            <p>Apply a Railor or partner credit code.</p>
           </div>
         </div>
       </div>
@@ -227,7 +204,7 @@ export function PromoCard({ initialCode = "", canRedeem }: { initialCode?: strin
           className={styles.promoInput}
           value={code}
           onChange={(event) => { setCode(event.target.value); setStatus({ tone: "idle", text: "" }); }}
-          placeholder="Enter or paste a code"
+          placeholder="Enter code"
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
@@ -236,7 +213,7 @@ export function PromoCard({ initialCode = "", canRedeem }: { initialCode?: strin
           aria-invalid={status.tone === "bad" || undefined}
           aria-describedby={`${titleId}-status`}
         />
-        <button type="submit" className={styles.dark} disabled={!canRedeem || pending || !code.trim()}>{pending ? "Applying…" : "Apply"}</button>
+        <button type="submit" className={styles.primary} disabled={!canRedeem || pending || !code.trim()}>{pending ? "Applying…" : "Apply"}</button>
       </form>
       <p id={`${titleId}-status`} className={styles.status} data-tone={status.tone} role="status">
         {status.tone === "ok" ? <Check size={13} aria-hidden /> : null}

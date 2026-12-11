@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { HowToReceive } from "../price/how-to-receive";
+import { BankTT } from "../price/bank-tt";
 import { WaysToSend } from "../price/ways-to-send";
 import { howToReceive } from "../../lib/how-to-receive";
 import { waysToSend } from "../../lib/ways-to-send";
@@ -489,6 +490,7 @@ export function PriceProviderBrowser(props: Props) {
           </span>
         </div>
         <p className={styles.tableNote}>Complete estimates first; public comparisons keep their collection time and conditions. <Link href="/docs/pricing">How comparison works <ArrowUpRight size={10} /></Link></p>
+        <BankTT key={from} from={from} to={to} amount={amount} />
       </div>
       <div id="price-panel-2" role="tabpanel" aria-labelledby="price-tab-2" hidden={tab !== "How to receive"} className={styles.contextPanel}>
         {tab === "How to receive" ? (

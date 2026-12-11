@@ -1,14 +1,14 @@
 import "@fontsource/manrope/latin-800.css";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity, ArrowUpRight, Building2, Gift, History, Plus, RotateCcw, SlidersHorizontal, Ticket, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Building2, Gift, History, Plus, RotateCcw, SlidersHorizontal, Ticket, Wallet, type LucideIcon } from "lucide-react";
 import type { WalletEntry } from "@railor/database";
 import { getSession } from "../../../lib/auth";
 import { ensureWallet, listWalletEntries, walletTestModeEnabled } from "../../../lib/wallet";
 import { availableMethods } from "../../../lib/billing/config";
 import { billingErrorText } from "../../../lib/billing/errors";
 import { WALLET_RANGES, formatCents, parseWalletRange, type WalletRange } from "../../../lib/wallet-options";
-import { AddMoneyButton, AutoReloadCard, PromoCard } from "../../../components/app/wallet/wallet-controls";
+import { AddMoneyButton, PromoCard } from "../../../components/app/wallet/wallet-controls";
 import styles from "../../../components/app/wallet/wallet.module.css";
 import { COMPARISON_PRICE_USD } from "../../../lib/plans";
 import { agentPrice } from "../../../lib/agent-pricing";
@@ -72,7 +72,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       <header className={styles.header}>
         <div>
           <h1>Wallet</h1>
-          <p>Manage prepaid credit and see what went into your balance.</p>
+          <p>Prepaid credit and activity for your workspace.</p>
         </div>
         <span className={styles.workspace}><Building2 size={15} aria-hidden />{session.organization.name}</span>
       </header>
@@ -84,22 +84,28 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
           <div className={styles.balanceSurface}>
             <h2 id="wallet-balance-label" className={styles.balanceLabel}><Wallet size={17} aria-hidden />Available balance</h2>
             <p className={styles.balance}>{formatCents(totals.balanceCents)} <small>USD</small></p>
-            <p className={styles.balanceNote}>Credit pays for each Sunday answer from {agentPrice("sunday")}, each Metabolic answer from {agentPrice("metabolic")}, and API comparisons after your plan’s requests at ${COMPARISON_PRICE_USD}.</p>
             <div className={styles.heroActions}>
               <AddMoneyButton balanceCents={totals.balanceCents} testMode={walletTestModeEnabled()} canManage={canManage} methods={availableMethods("top_up")} />
-              {canRedeem ? <a href="#promo" className={styles.secondary}>Redeem a code<ArrowUpRight size={15} aria-hidden /></a> : null}
             </div>
+            <p className={styles.balanceNote}>Manual top-ups only. Auto-reload is coming soon.</p>
           </div>
           <dl className={styles.stats}>
-            <div className={styles.stat}><dt>Added</dt><dd>{formatCents(totals.addedCents)}</dd></div>
+            <div className={styles.stat}><dt>Top-ups</dt><dd>{formatCents(totals.addedCents)}</dd></div>
             <div className={styles.stat}><dt>Free credit</dt><dd>{formatCents(totals.creditsCents)}</dd></div>
-            <div className={styles.stat}><dt>Used</dt><dd>{formatCents(totals.usedCents)}</dd></div>
+            <div className={styles.stat}><dt>Spent</dt><dd>{formatCents(totals.usedCents)}</dd></div>
           </dl>
         </section>
 
         <div className={styles.controls}>
-          <AutoReloadCard />
           <PromoCard initialCode={promoFromLink} canRedeem={canRedeem} />
+          <section className={styles.rates} aria-labelledby="wallet-rates">
+            <h2 id="wallet-rates">What credit covers</h2>
+            <dl>
+              <div><dt>Sunday answer</dt><dd>From {agentPrice("sunday")}</dd></div>
+              <div><dt>Metabolic answer</dt><dd>From {agentPrice("metabolic")}</dd></div>
+              <div><dt>API comparison beyond plan</dt><dd>${COMPARISON_PRICE_USD}</dd></div>
+            </dl>
+          </section>
         </div>
 
         <section className={`${styles.card} ${styles.history}`} aria-labelledby="wallet-history-title">
@@ -108,7 +114,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
               <span className={styles.cardIcon}><History size={18} aria-hidden /></span>
               <div>
                 <h2 id="wallet-history-title">Billing history</h2>
-                <p>Credits and charges, newest first.</p>
+                <p>Credits and charges in USD, newest first.</p>
               </div>
             </div>
             <nav className={styles.ranges} aria-label="Date range">
