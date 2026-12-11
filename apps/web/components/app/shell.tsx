@@ -80,9 +80,9 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
     { href: "/app/routing", label: "Routing", glyph: "find-route" },
   ] },
   { title: "Developers", glyph: "developers", items: [
-    { href: "/app/developers", label: "API keys", glyph: "developers" },
+    { href: "/app/developers", label: "API keys", glyph: "developers", exact: true },
     { href: "/app/developers/usage", label: "Usage", glyph: "compare" },
-    { href: "/app/developers/ai", label: "Connect via AI", glyph: "ask" },
+    { href: "/app/developers/ai", label: "Connect your ai", glyph: "ask" },
     { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
   ] },
 ];
@@ -106,17 +106,21 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app/directory", label: "Provider directory", glyph: "directory" },
   ] },
   { title: "Developers", items: [
-    { href: "/app/developers", label: "API & keys", glyph: "developers" },
+    { href: "/app/developers", label: "API & keys", glyph: "developers", exact: true },
+    { href: "/app/developers/ai", label: "Connect your ai", glyph: "ask" },
     { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
   ] },
 ];
 
 function isPrimaryNavActive(pathname: string, sidebarArea: string, item: NavItem) {
   if (item.href === "/app") return pathname === "/app";
-  if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return true;
+  if (item.exact) {
+    if (pathname === item.href) return true;
+  } else if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
+    return true;
+  }
   if (item.href === "/app/audit" && sidebarArea === "Company") return true;
   if (item.href === "/app/payments" && sidebarArea === "Activity") return true;
-  if (item.href === "/app/developers" && sidebarArea === "Developers" && pathname !== "/app/connectors") return true;
   return sidebarArea === item.label;
 }
 

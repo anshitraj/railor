@@ -231,7 +231,6 @@ print(response.json())` },
       </section>
 
       <p className={styles.footerLinks}>
-        <Link href="/app/developers/ai">Connect your AI tools</Link>
         <Link href="/docs/pricing#routing">How routing and pricing work</Link>
       </p>
     </div>
