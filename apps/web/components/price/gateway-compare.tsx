@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUpRight, Clock3, Info, Layers3, Lock, Share2 } from "lucide-react";
 import { cn, currencyFlagCode } from "@railor/ui";
 import {
@@ -19,6 +20,7 @@ import {
   settlementFor,
   type GatewayMarket,
   type GatewayMethod,
+  type GatewayTag,
   type PaymentQuote,
 } from "../../lib/gateways";
 import { GATEWAY_KYC } from "../../lib/gateway-kyc";
@@ -26,6 +28,7 @@ import { gatewaySlug } from "../../lib/gateway-matchup";
 import type { OverviewJourney } from "../../lib/overview-journey";
 import { ProviderLogo } from "../app/provider-logo";
 import { ProviderWordmark } from "../app/provider-wordmark";
+import { useChipTooltip } from "../app/use-chip-tooltip";
 import { AmountInput, QuoteAmount } from "./animated-amount";
 import { CostBreakdown } from "./cost-breakdown";
 import { CurrencyPicker } from "./currency-picker";
@@ -258,7 +261,7 @@ export function GatewayCompare({ country }: { country?: string | null }) {
                       <span>
                         {row === best ? <em data-tone="accent">{bestLabel}</em> : null}
                         {listTags.map((tag) => (
-                          <em key={tag.label} data-tone={tag.tone} title={tag.title}>{tag.label}</em>
+                          <GatewayTagChip key={tag.label} tag={tag} size="sm" />
                         ))}
                         {settlementFor(row.gateway, foreign)}
                       </span>
@@ -314,7 +317,7 @@ export function GatewayCompare({ country }: { country?: string | null }) {
         <div className={cn(layout.selectedMeta, styles.detailTags)}>
           {selected === best ? <span data-tone="accent">{bestLabel}</span> : null}
           {gatewayDetailTags(selected, market, foreign).map((tag) => (
-            <span key={tag.label} data-tone={tag.tone} title={tag.title}>{tag.label}</span>
+            <GatewayTagChip key={tag.label} tag={tag} size="md" />
           ))}
           {gateway.taxPct ? <span>{gateway.taxName} added to the fee</span> : null}
           {kyc?.review && !(foreign && gateway.id === "cashfree") ? <span>{kyc.review}</span> : null}
@@ -460,5 +463,45 @@ export function GatewayLocked() {
       <p>UPI, cards, mobile money and bank payments, with fees and settlement times for {names.join(", ")}.</p>
       <Link href="/login?next=%2Fapp%2Fprices%3Fmode%3Dgateways">Sign in to see the fees</Link>
     </section>
+  );
+}
+
+/** Gateway tag pill with an `(i)` info affordance that opens a frosted tooltip on hover or tap. */
+function GatewayTagChip({ tag, size }: { tag: GatewayTag; size: "sm" | "md" }) {
+  const { coords, chipProps } = useChipTooltip({ width: 280, height: 150, minTop: 150 });
+
+  return (
+    <span
+      {...chipProps}
+      className={styles.tagChip}
+      data-tone={tag.tone}
+      data-size={size}
+      role="note"
+      aria-label={`${tag.label}: ${tag.heading}. ${tag.detail}`}
+    >
+      <span>{tag.label}</span>
+      <span className={styles.tagInfoIcon} aria-hidden>
+        <Info size={size === "sm" ? 10 : 11} />
+      </span>
+      {coords && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="tooltip"
+              className={styles.tagPopover}
+              data-tone={tag.tone}
+              data-flip={coords.flip || undefined}
+              style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
+            >
+              <div className={styles.tagPopoverHead}>
+                <span className={styles.tagPopoverDot} aria-hidden />
+                <strong>{tag.heading}</strong>
+              </div>
+              <p className={styles.tagPopoverBody}>{tag.detail}</p>
+              {tag.extra ? <small className={styles.tagPopoverFoot}>{tag.extra}</small> : null}
+            </div>,
+            document.body,
+          )
+        : null}
+    </span>
   );
 }

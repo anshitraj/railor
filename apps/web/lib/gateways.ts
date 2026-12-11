@@ -535,10 +535,12 @@ export type GatewayTagTone = "mor" | "gateway" | "tax" | "warn" | "neutral";
 export interface GatewayTag {
   label: string;
   tone: GatewayTagTone;
-  title?: string;
+  heading: string;
+  detail: string;
+  extra?: string;
 }
 
-/** Compact list tags highlighting MoR vs Gateway, global tax handling, FX gaps, and extra payout fees. */
+/** Compact list tags highlighting MoR vs Gateway, tax burden, FX gaps, and extra payout fees. */
 export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, foreign: boolean): GatewayTag[] {
   const { gateway, conversion } = quote;
   const tags: GatewayTag[] = [];
@@ -547,26 +549,43 @@ export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, for
     tags.push({
       label: "MoR",
       tone: "mor",
-      title: "Merchant of Record: sells on your behalf and collects & remits global VAT, GST and sales tax.",
+      heading: "Merchant of Record (MoR)",
+      detail: `${gateway.name} acts as the legal reseller to your customer, handles checkout, refunds and chargebacks, and pays out your net proceeds.`,
+      extra: "Usually charges ~4.5%–5% + payout fees because global tax & compliance are built in.",
     });
     tags.push({
-      label: "Tax included",
+      label: "No tax burden",
       tone: "tax",
-      title: "Global sales tax / VAT compliance handled by the Merchant of Record.",
+      heading: "No global tax filing burden",
+      detail: `${gateway.name} calculates, collects, files and remits VAT, GST and US state sales tax in every buyer jurisdiction as Merchant of Record.`,
+      extra: "You only report your net payout income in India — zero foreign VAT/GST registrations needed.",
     });
   } else {
     tags.push({
       label: "Gateway",
       tone: "gateway",
-      title: "Payment gateway: processes payments while you remain seller of record and handle your own tax compliance.",
+      heading: "Payment Gateway (Aggregator)",
+      detail: `${gateway.name} processes the card/wallet payment and settles to your account while you remain the legal seller of record.`,
+      extra: "Lower headline processing fee (~2%–4.4%), but compliance stops at payment processing.",
     });
+    if (foreign) {
+      tags.push({
+        label: "You handle tax",
+        tone: "warn",
+        heading: "You handle buyer sales tax & VAT",
+        detail: "As seller of record, you are responsible for tracking thresholds, registering, filing and remitting US sales tax, EU VAT, UK VAT and local GST abroad.",
+        extra: "Compare against an MoR if selling globally to consumers or small businesses.",
+      });
+    }
   }
 
   if (conversion?.kind === "unpublished") {
     tags.push({
       label: "Exchange rate extra",
       tone: "warn",
-      title: "FX conversion margin is not published by this provider or settling bank.",
+      heading: "Unpublished FX conversion margin",
+      detail: "Neither the provider nor its settling bank publishes the live USD→INR (or foreign→local) spread beforehand, so your real cost exceeds the headline fee.",
+      extra: gateway.abroad?.note,
     });
   }
 
@@ -574,48 +593,99 @@ export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, for
     tags.push({
       label: gateway.id === "creem" ? "$7 min payout" : "Payout fee extra",
       tone: "warn",
-      title: gateway.abroad.payoutFeeLabel,
+      heading: gateway.id === "creem" ? "Payout fee & $7 minimum withdrawal" : "Additional payout / wire fee",
+      detail: gateway.abroad.payoutFeeLabel,
+      extra: "Applied when moving settled balance out to your bank account.",
     });
   }
 
   if (gateway.id === "stripe-in") {
-    tags.push({ label: "Invite only", tone: "neutral" });
+    tags.push({
+      label: "Invite only",
+      tone: "neutral",
+      heading: "Invite-only onboarding in India",
+      detail: "Stripe India requires an invite or waitlist approval before opening new merchant accounts.",
+    });
   }
 
   return tags;
 }
 
-/** Selected-panel meta chips explaining the business model, onboarding scope, and local vs foreign payout rail. */
-export function gatewayDetailTags(quote: PaymentQuote, market: GatewayMarket, _foreign: boolean): GatewayTag[] {
+/** Selected-panel meta chips explaining the business model, tax burden, onboarding scope, and payout rail. */
+export function gatewayDetailTags(quote: PaymentQuote, market: GatewayMarket, foreign: boolean): GatewayTag[] {
   const { gateway } = quote;
   const tags: GatewayTag[] = [];
 
   if (gateway.kind === "merchant_of_record") {
     tags.push({
-      label: "MoR · Handles global tax",
+      label: "MoR",
       tone: "mor",
-      title: "Acts as seller of record and handles global VAT, GST and sales tax compliance.",
+      heading: "Merchant of Record (MoR)",
+      detail: `${gateway.name} buys and resells your product to the end customer, taking on fraud, chargebacks and local compliance.`,
+    });
+    tags.push({
+      label: "No tax burden",
+      tone: "tax",
+      heading: "No global tax filing burden",
+      detail: "Global VAT, GST and US state sales tax are calculated, collected and remitted automatically under the MoR's own tax IDs.",
+      extra: "Saves solo founders from registering in 30+ countries.",
     });
     if (gateway.id === "paddle") {
-      tags.push({ label: "Registered business only", tone: "neutral" });
+      tags.push({
+        label: "Registered business only",
+        tone: "neutral",
+        heading: "Registered entity required",
+        detail: "Paddle generally requires a registered business/company domain and commercial product verification during onboarding.",
+      });
     } else if (gateway.id === "dodo" || gateway.id === "dodo-in" || gateway.id === "creem") {
-      tags.push({ label: "Individuals & businesses", tone: "neutral" });
+      tags.push({
+        label: "Individuals & businesses",
+        tone: "neutral",
+        heading: "Solo creators & companies supported",
+        detail: `${gateway.name} accepts both individual freelancers/solo founders and registered businesses.`,
+      });
     }
     if (market === "IN") {
       if (gateway.id === "dodo" || gateway.id === "dodo-in" || gateway.id === "paddle") {
-        tags.push({ label: "USD payout (no direct INR)", tone: "warn" });
+        tags.push({
+          label: "USD payout (no direct INR)",
+          tone: "warn",
+          heading: "Paid out in USD, not direct INR",
+          detail: "Proceeds settle in USD via wire/international payout (Wise, Payoneer, USD bank, or SWIFT), where your receiving bank converts USD→INR and charges its own FX spread.",
+          extra: gateway.abroad?.payoutFeeLabel,
+        });
       } else if (gateway.id === "creem") {
-        tags.push({ label: "Bank / partner FX payout", tone: "warn" });
+        tags.push({
+          label: "Bank / partner FX payout",
+          tone: "warn",
+          heading: "Payout via Wise / bank rail",
+          detail: "Creem pays out via Stripe Express or Wise/international transfer with partner FX conversion applied at withdrawal.",
+          extra: gateway.abroad?.payoutFeeLabel,
+        });
       }
     }
   } else {
     tags.push({
-      label: "Payment gateway · Own tax compliance",
+      label: "Gateway",
       tone: "gateway",
-      title: "You remain merchant of record and handle destination sales tax / VAT rules directly.",
+      heading: "Payment Gateway (Aggregator)",
+      detail: `${gateway.name} routes card, UPI or wallet payments directly to your merchant account while you remain the legal seller.`,
     });
+    if (foreign) {
+      tags.push({
+        label: "You handle tax",
+        tone: "warn",
+        heading: "You handle buyer sales tax & VAT",
+        detail: "Payment gateways do not act as Merchant of Record, so tracking digital tax thresholds and remitting VAT/GST/sales tax abroad stays on you.",
+      });
+    }
     if (market === "IN" && gateway.id !== "paypal-in") {
-      tags.push({ label: "Direct INR settlement", tone: "neutral" });
+      tags.push({
+        label: "Direct INR settlement",
+        tone: "neutral",
+        heading: "Direct INR bank settlement",
+        detail: `${gateway.name} converts international card/wallet payments through an AD-I partner bank and deposits INR directly into your Indian bank account.`,
+      });
     }
   }
 

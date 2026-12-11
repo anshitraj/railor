@@ -130,33 +130,51 @@ describe("a payment in the customer's currency", () => {
     expect(settlementFor(paddle, true)).toBe("Paid out monthly, 1st–15th, $100 min");
   });
 
-  it("produces MoR, Gateway, tax-handling, payout-fee, and settlement rail tags accurately", () => {
+  it("produces MoR, No tax burden, Gateway, You handle tax, payout-fee, and settlement rail tags with tooltip copy", () => {
     const rows = quotePayments({ market: "IN", paid: "USD", amount: 200, method: "international_card", ...rates });
     const byId = new Map(rows.map((row) => [row.gateway.id, row]));
 
-    expect(gatewayListTags(byId.get("dodo")!, "IN", true).map((t) => t.label)).toEqual([
-      "MoR", "Tax included", "Exchange rate extra", "Payout fee extra",
+    const dodoList = gatewayListTags(byId.get("dodo")!, "IN", true);
+    expect(dodoList.map((t) => t.label)).toEqual([
+      "MoR", "No tax burden", "Exchange rate extra", "Payout fee extra",
     ]);
-    expect(gatewayDetailTags(byId.get("dodo")!, "IN", true).map((t) => t.label)).toEqual([
-      "MoR · Handles global tax", "Individuals & businesses", "USD payout (no direct INR)",
-    ]);
-
-    expect(gatewayListTags(byId.get("paddle")!, "IN", true).map((t) => t.label)).toEqual([
-      "MoR", "Tax included", "Exchange rate extra", "Payout fee extra",
-    ]);
-    expect(gatewayDetailTags(byId.get("paddle")!, "IN", true).map((t) => t.label)).toEqual([
-      "MoR · Handles global tax", "Registered business only", "USD payout (no direct INR)",
+    const dodoDetail = gatewayDetailTags(byId.get("dodo")!, "IN", true);
+    expect(dodoDetail.map((t) => t.label)).toEqual([
+      "MoR", "No tax burden", "Individuals & businesses", "USD payout (no direct INR)",
     ]);
 
-    expect(gatewayListTags(byId.get("creem")!, "IN", true).map((t) => t.label)).toEqual([
-      "MoR", "Tax included", "Exchange rate extra", "$7 min payout",
+    const paddleList = gatewayListTags(byId.get("paddle")!, "IN", true);
+    expect(paddleList.map((t) => t.label)).toEqual([
+      "MoR", "No tax burden", "Exchange rate extra", "Payout fee extra",
+    ]);
+    const paddleDetail = gatewayDetailTags(byId.get("paddle")!, "IN", true);
+    expect(paddleDetail.map((t) => t.label)).toEqual([
+      "MoR", "No tax burden", "Registered business only", "USD payout (no direct INR)",
     ]);
 
-    expect(gatewayListTags(byId.get("cashfree")!, "IN", true).map((t) => t.label)).toEqual([
-      "Gateway", "Exchange rate extra",
+    const creemList = gatewayListTags(byId.get("creem")!, "IN", true);
+    expect(creemList.map((t) => t.label)).toEqual([
+      "MoR", "No tax burden", "Exchange rate extra", "$7 min payout",
     ]);
-    expect(gatewayDetailTags(byId.get("cashfree")!, "IN", true).map((t) => t.label)).toEqual([
-      "Payment gateway · Own tax compliance", "Direct INR settlement",
+
+    const cashfreeForeignList = gatewayListTags(byId.get("cashfree")!, "IN", true);
+    expect(cashfreeForeignList.map((t) => t.label)).toEqual([
+      "Gateway", "You handle tax", "Exchange rate extra",
     ]);
+    const cashfreeForeignDetail = gatewayDetailTags(byId.get("cashfree")!, "IN", true);
+    expect(cashfreeForeignDetail.map((t) => t.label)).toEqual([
+      "Gateway", "You handle tax", "Direct INR settlement",
+    ]);
+
+    const domesticRows = quotePayments({ market: "IN", paid: "INR", amount: 1000, method: "upi", ...rates });
+    const cashfreeDomestic = domesticRows.find((row) => row.gateway.id === "cashfree")!;
+    expect(gatewayListTags(cashfreeDomestic, "IN", false).map((t) => t.label)).toEqual(["Gateway"]);
+
+    for (const row of rows) {
+      for (const tag of [...gatewayListTags(row, "IN", true), ...gatewayDetailTags(row, "IN", true)]) {
+        expect(tag.heading.trim().length).toBeGreaterThan(0);
+        expect(tag.detail.trim().length).toBeGreaterThan(0);
+      }
+    }
   });
 });
