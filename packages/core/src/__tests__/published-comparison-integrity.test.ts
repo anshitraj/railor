@@ -42,6 +42,12 @@ describe("published comparison integrity", () => {
     const result = await comparePrices(input, { fetcher, now });
     for (const slug of ["refrens", "salt"]) expect(result.rows.find(row => row.providerSlug === slug)).toMatchObject({ partial: true, costComplete: false, shortfall: null });
   });
+  it("keeps Indian business receiving accounts out of a personal send into India", async () => {
+    const result = await comparePrices({ ...input, amount: 200, context: { profile: "personal", country: "US", direction: "send", purpose: "personal" } }, { fetcher, now });
+    const slugs = result.rows.map((row) => row.providerSlug);
+    expect(slugs).not.toContain("skydo");
+    expect(slugs).not.toContain("payzoll");
+  });
   it("uses Skydo's own timestamped FX rather than substituting the reference rate", async () => {
     const result = await comparePrices(input, { fetcher, now });
     const skydo = result.rows.find((row) => row.providerSlug === "skydo")!;

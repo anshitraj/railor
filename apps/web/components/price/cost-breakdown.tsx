@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
@@ -124,6 +125,12 @@ export interface CostBreakdownProps {
   providerLogo?: string;
   limitsSummary?: ExtractedLimitsSummary | null;
   journey: OverviewJourney;
+  /**
+   * Set for a gateway fee on a payment collected in one currency, and shown
+   * above the cost gauge. There is no exchange rate, mid-market or transfer
+   * limit to show, so the gauge reads the fee as a share of the payment.
+   */
+  gatewayFees?: ReactNode;
 }
 
 /**
@@ -149,7 +156,9 @@ export function CostBreakdown({
   providerLogo,
   limitsSummary,
   journey,
+  gatewayFees,
 }: CostBreakdownProps) {
+  const gatewayFee = gatewayFees !== undefined;
   const reduce = useReducedMotion();
   const hasBenchmark = recipient !== null && midRate !== null && midRate > 0 && amount > 0;
   const mid = hasBenchmark ? amount * midRate : 0;
@@ -175,7 +184,9 @@ export function CostBreakdown({
   const numberSize = formattedBps.length >= 11 ? "xs" : formattedBps.length >= 9 ? "sm" : undefined;
   const atMidMarket = hasBenchmark && Math.abs(gap) < 0.005;
   const showUnquotedFx = unquotedFxSpread || (partialReference && atMidMarket);
-  const pctLabel = better
+  const pctLabel = gatewayFee
+    ? `${(bps / 100).toFixed(2)}% fee`
+    : better
     ? `${(Math.abs(bps) / 100).toFixed(2)}% better`
     : bps === 0
       ? "0.00% · mid-market"
@@ -211,14 +222,14 @@ export function CostBreakdown({
       {/* 1. Simple animated Send → Receive hero */}
       <motion.section
         className={styles.heroCard}
-        aria-label="Transfer summary"
+        aria-label={gatewayFee ? "Payment summary" : "Transfer summary"}
         initial={reduce ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduce ? 0 : 0.24, ease: EASE }}
       >
         <div className={styles.heroSides}>
           <div className={styles.side}>
-            <span className={styles.sideLabel}>You send</span>
+            <span className={styles.sideLabel}>{gatewayFee ? "Customer pays" : "You send"}</span>
             <strong className={styles.sideAmount}>
               <CurrencyFlag code={from} />
               <span>{fmt(amount)}</span>
@@ -260,7 +271,7 @@ export function CostBreakdown({
           </div>
         </div>
 
-        {effective !== null ? (
+        {effective !== null && !gatewayFee ? (
           <div className={styles.heroRateBar}>
             <span>
               Rate: <strong>1 {from} = {fmtRate(effective)} {to}</strong>
@@ -275,6 +286,8 @@ export function CostBreakdown({
       </motion.section>
 
       {/* 2. Crypto Fear & Greed / Compass Speedometer Gauge for BPS */}
+      {gatewayFees}
+
       {hasBenchmark ? (
         <motion.section
           className={styles.speedoCard}
@@ -313,9 +326,11 @@ export function CostBreakdown({
                     <Compass size={16} />
                   </span>
                   <div>
-                    <h3>{complete ? "Cost index vs mid-market" : partialReference ? "Stated fee gap vs mid-market" : "Payout gap index"}</h3>
+                    <h3>{gatewayFee ? "Cost of this payment" : complete ? "Cost index vs mid-market" : partialReference ? "Stated fee gap vs mid-market" : "Payout gap index"}</h3>
                     <p>
-                      {atMidMarket
+                      {gatewayFee
+                        ? `${fmt(Math.abs(gap))} ${to} taken in fees`
+                        : atMidMarket
                         ? "At mid-market"
                         : `${better ? "+" : ""}${fmt(Math.abs(gap))} ${to} ${better ? "above" : "below"} mid-market`}
                     </p>
@@ -438,7 +453,7 @@ export function CostBreakdown({
       ) : null}
 
       {/* 3. Transfer Min & Max Limits Card */}
-      <motion.section
+      {gatewayFee ? null : <motion.section
         className={styles.limitsCard}
         aria-label="Transfer min and max limits"
         initial={reduce ? false : { opacity: 0, y: 10 }}
@@ -508,7 +523,7 @@ export function CostBreakdown({
             )}
           </div>
         )}
-      </motion.section>
+      </motion.section>}
 
       {/* 4. 3-Step Send / Receive Journey with Provider Logo */}
       <motion.section

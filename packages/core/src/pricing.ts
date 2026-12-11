@@ -235,6 +235,12 @@ const intoIndia = (input: PriceCheckInput) =>
 
 const commercialIntoIndia = (input: PriceCheckInput) => input.context?.country === "IN" && input.context.direction === "receive" && input.context.profile !== "personal" && input.context.purpose === "services" ? intoIndia(input) : "This published model requires an Indian commercial service-export recipient.";
 
+/**
+ * A receiving account the recipient in India opens, so it is no way to send
+ * money: its flat fee made a small personal transfer look wildly expensive.
+ */
+const receivingIntoIndia = (input: PriceCheckInput) => input.context?.direction === "send" ? "This is a receiving account opened by a business in India." : intoIndia(input);
+
 const senderCorridor = (
   input: PriceCheckInput,
   options: { countries?: readonly string[]; personalOnly?: boolean } = {},
@@ -399,7 +405,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "PayZoll",
     sourceUrl: "https://payzoll.finance/payzoll-vs-skydo",
     observedAt: "2026-12-04",
-    appliesTo: input => input.sourceCurrency === "USD" ? intoIndia(input) : "The documented minimum applies to USD collections into INR.",
+    appliesTo: input => input.sourceCurrency === "USD" ? receivingIntoIndia(input) : "The documented minimum applies to USD collections into INR.",
     fee: (input) => ({ amount: round(Math.max(10, input.amount * .01)), currency: "USD", parts: ["USD 10 below USD 1,000; 1% from USD 1,000"] }),
     partial: true,
     missing: ["Applicable tax and banking, partner or corridor charges."],
@@ -410,7 +416,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Skydo",
     sourceUrl: "https://www.skydo.com/send-money-to-india",
     observedAt: "2026-12-04",
-    appliesTo: intoIndia,
+    appliesTo: receivingIntoIndia,
     fee: (_input, amountUsd) => {
       if (amountUsd === null) return null;
       const base = amountUsd <= 2_000 ? 19 : amountUsd <= 10_000 ? 29 : round(amountUsd * 0.003);

@@ -9,7 +9,7 @@
  * Nobody pays to appear or to rank higher: the order is the fee, then the name.
  */
 
-export const GATEWAYS_CHECKED = "2026-12-09";
+export const GATEWAYS_CHECKED = "2026-12-11";
 
 export type GatewayMarket = "IN" | "GB" | "NG" | "KE" | "GH" | "ZA" | "GLOBAL";
 export type GatewayMethod = "upi" | "mobile_money" | "card" | "bank" | "international_card";
@@ -92,7 +92,7 @@ export const GATEWAYS: Gateway[] = [
     rates: { upi: { pct: 1.95 }, card: { pct: 1.95 }, bank: { pct: 1.95 }, international_card: { pct: 2.99 } },
     taxPct: 18, taxName: "GST",
     settlement: "1 to 2 working days",
-    offer: "A festive offer waives fees on a new merchant's first ₹20 lakh, if still running.",
+    offer: "A festive offer waives the fee on a new merchant's first ₹20 lakh of domestic payments until 31 March 2027. GST is still charged.",
     restriction: { level: "conditions", text: "No crypto exchanges or trading platforms. Forex businesses must show FEMA registration.", url: "https://cashfree.com/docs/help/onboarding-related/onboarding-faqs.md" },
     sources: ["https://www.cashfree.com/payment-gateway-charges/", "https://cashfree.com/docs/payments/general-faqs"],
   },
@@ -115,10 +115,10 @@ export const GATEWAYS: Gateway[] = [
   },
   {
     id: "instamojo", name: "Instamojo", market: "IN", website: "https://www.instamojo.com", kind: "gateway",
-    rates: { upi: { pct: 2, fixed: 3 }, card: { pct: 2, fixed: 3 }, international_card: { pct: 3, fixed: 3 } },
+    rates: { upi: { pct: 2, fixed: 3 }, card: { pct: 2, fixed: 3 }, bank: { pct: 2, fixed: 3 } },
     taxPct: 18, taxName: "GST",
     settlement: NOT_PUBLISHED,
-    note: "Payment link rates. Online store plans charge differently.",
+    note: "Gateway and payment link rates. Corporate cards cost 3% + INR 3, foreign cards are quoted on request, and the free online store plan charges 5% + INR 3.",
     sources: ["https://www.instamojo.com/pricing/"],
   },
   {
