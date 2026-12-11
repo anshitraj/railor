@@ -87,3 +87,20 @@ The hand-picked marks that predate this file (Wise, Remitly, Xoom, Revolut, Skyd
 | westpac.svg | https://commons.wikimedia.org/wiki/File:Westpac logo.svg |
 
 HSBC Australia and HSBC Singapore use the HSBC logo (same brand).
+
+Payment gateways, downloaded on 2026-12-11:
+
+| File | Source |
+| --- | --- |
+| creem.svg | https://www.creem.io/new-branding/Logo/SVG/creem%20logo_black_full.svg |
+| dodo-payments.webp | https://dodopayments.com/_astro/logoFullNameLight.D9FBjlKY_Z1biLUm.webp |
+| paddle.svg | https://www.paddle.com/svg/paddle-logo.svg (published in off-white; set in black for a light background) |
+| phonepe.svg | https://business.phonepe.com/website-static/assets/svg/phonepePgLogo-DWCMUOzB.svg |
+| payu.svg | https://payu.in/assets/header/logo-light.svg |
+| instamojo.png | https://www.instamojo.com/blog/wp-content/uploads/2020/10/Instamojo-logo.png |
+| easebuzz.svg | inline svg on https://easebuzz.in |
+| paystrax.svg | https://paystrax.com/wp-content/themes/paystrax_new/dist/images/logo-navy.svg |
+| paystack.svg | https://commons.wikimedia.org/wiki/File:Paystack_Logo.svg |
+| paypal.svg | https://commons.wikimedia.org/wiki/File:PayPal_2024.svg |
+| flutterwave.png | https://commons.wikimedia.org/wiki/File:Flutterwave_Logo.png |
+| yoco.svg | https://commons.wikimedia.org/wiki/File:Yoco_logo.svg |

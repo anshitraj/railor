@@ -168,7 +168,7 @@ export function CostBreakdown({
   const level = better || bps <= FEE_LOW_BPS ? "low" : bps <= FEE_MODERATE_BPS ? "moderate" : "high";
   const levelLabel = better
     ? "Better than mid-market"
-    : complete
+    : complete || gatewayFee
       ? { low: "Low cost", moderate: "Moderate cost", high: "High cost" }[level]
       : partialReference
         ? { low: "Stated fee only", moderate: "Moderate gap", high: "Large gap" }[level]
@@ -185,7 +185,7 @@ export function CostBreakdown({
   const atMidMarket = hasBenchmark && Math.abs(gap) < 0.005;
   const showUnquotedFx = unquotedFxSpread || (partialReference && atMidMarket);
   const pctLabel = gatewayFee
-    ? `${(bps / 100).toFixed(2)}% fee`
+    ? `${(bps / 100).toFixed(2)}% ${complete ? "cost" : "or more"}`
     : better
     ? `${(Math.abs(bps) / 100).toFixed(2)}% better`
     : bps === 0
@@ -329,7 +329,7 @@ export function CostBreakdown({
                     <h3>{gatewayFee ? "Cost of this payment" : complete ? "Cost index vs mid-market" : partialReference ? "Stated fee gap vs mid-market" : "Payout gap index"}</h3>
                     <p>
                       {gatewayFee
-                        ? `${fmt(Math.abs(gap))} ${to} taken in fees`
+                        ? `${fmt(Math.abs(gap))} ${to} ${complete ? "taken" : "or more taken"}`
                         : atMidMarket
                         ? "At mid-market"
                         : `${better ? "+" : ""}${fmt(Math.abs(gap))} ${to} ${better ? "above" : "below"} mid-market`}
@@ -442,7 +442,9 @@ export function CostBreakdown({
           {!complete ? (
             <p className={styles.note}>
               <Info size={14} aria-hidden />
-              {partialReference
+              {gatewayFee
+                ? "The exchange margin isn’t published, so the real cost is higher than this."
+                : partialReference
                 ? "Provider’s live FX spread isn’t published — this index reflects only the stated upfront fee on this transfer size."
                 : "Some fees aren’t published, so this index reflects the visible payout gap."}
             </p>

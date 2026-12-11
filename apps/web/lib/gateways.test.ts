@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareGateways, GATEWAY_MARKETS, gatewayCost, GATEWAYS, isTradingBusiness, type GatewayMarket } from "./gateways";
+import { compareGateways, GATEWAY_MARKETS, gatewayCost, GATEWAYS, isTradingBusiness, type GatewayMarket, gatewaysFor, payerCurrencies, paymentMethods, quotePayment, quotePayments, settlementFor, type GatewayMethod } from "./gateways";
 
 const find = (id: string) => GATEWAYS.find((gateway) => gateway.id === id)!;
 
@@ -43,4 +43,67 @@ describe("gateway cost", () => {
 describe("trading businesses", () => {
   it.each(["our prop trading firm Dolvero", "we run a forex broker", "funded trader accounts"])("%s", (text) => expect(isTradingBusiness(text)).toBe(true));
   it.each(["we are a trading company importing rice", "SaaS for property managers"])("not: %s", (text) => expect(isTradingBusiness(text)).toBe(false));
+});
+
+describe("a payment in the customer's currency", () => {
+  const rates = { midRate: 90, usdRate: 90 };
+  const quote = (id: string, market: GatewayMarket, paid: string, method: GatewayMethod, amount = 200) =>
+    quotePayment(GATEWAYS.find((gateway) => gateway.id === id)!, { market, paid, amount, method, ...rates });
+
+  it("converts the customer's dollars into the merchant's rupees before any fee", () => {
+    const cashfree = quote("cashfree", "IN", "USD", "international_card");
+    expect(cashfree).toMatchObject({ gross: 18000, fee: 538.2, tax: 96.88, net: 17364.92, complete: false });
+  });
+
+  it("takes a published exchange margin out of what is left after the fee", () => {
+    // PayPal: 4.4% plus $0.30, then 3% to convert.
+    const paypal = quote("paypal-in", "IN", "USD", "international_card");
+    expect(paypal).toMatchObject({ gross: 18000, fee: 819, tax: 0, conversionCost: 515.43, net: 16665.57, complete: true });
+  });
+
+  it("converts a fixed dollar fee and takes the payout fee", () => {
+    // Creem: 3.9% plus $0.40, then 1% of the payout.
+    const creem = quote("creem", "IN", "USD", "international_card");
+    expect(creem).toMatchObject({ fee: 738, payoutCost: 172.62, net: 17089.38, complete: false });
+    expect(quote("dodo-in", "IN", "INR", "upi", 1000)).toMatchObject({ gross: 1000, fee: 53.5, complete: false });
+  });
+
+  it("charges nothing for exchange when the customer's own bank converts", () => {
+    const paystack = quote("paystack-ng", "NG", "USD", "international_card", 50);
+    expect(paystack).toMatchObject({ conversion: { kind: "customer" }, conversionCost: 0, complete: true });
+  });
+
+  it("offers only what can take the payment", () => {
+    expect(paymentMethods("IN", "INR")).toEqual(["upi", "card", "bank"]);
+    expect(paymentMethods("IN", "USD")).toEqual(["international_card"]);
+    expect(gatewaysFor("IN", "INR").every((gateway) => gateway.market === "IN")).toBe(true);
+    const abroad = gatewaysFor("IN", "USD").map((gateway) => gateway.id);
+    expect(abroad).toEqual(expect.arrayContaining(["razorpay", "creem", "dodo", "paddle"]));
+    // Dodo does not sign up Nigerian or Kenyan merchants as new sellers.
+    expect(gatewaysFor("NG", "USD").map((gateway) => gateway.id)).not.toContain("dodo");
+  });
+
+  it("never pays out more than came in, for any country, currency or method", () => {
+    for (const market of Object.keys(GATEWAY_MARKETS) as GatewayMarket[]) {
+      for (const paid of payerCurrencies(market)) {
+        for (const method of paymentMethods(market, paid)) {
+          const rows = quotePayments({ market, paid, amount: 1000, method, midRate: paid === GATEWAY_MARKETS[market].currency ? 1 : 90, usdRate: 90 });
+          expect(rows.length, `${market} ${paid} ${method}`).toBeGreaterThan(0);
+          for (const row of rows) {
+            if (row.net === null) continue;
+            expect(row.net, `${row.gateway.id} ${market} ${paid} ${method}`).toBeGreaterThan(0);
+            expect(row.net, `${row.gateway.id} ${market} ${paid} ${method}`).toBeLessThan(row.gross!);
+          }
+          const figures = rows.flatMap((row) => (row.net === null ? [] : [row.net]));
+          expect(figures, `${market} ${paid} ${method}`).toEqual([...figures].sort((a, b) => b - a));
+        }
+      }
+    }
+  });
+
+  it("states the longer arrival time of a foreign payment", () => {
+    const razorpay = GATEWAYS.find((gateway) => gateway.id === "razorpay")!;
+    expect(settlementFor(razorpay, false)).toBe("2 working days");
+    expect(settlementFor(razorpay, true)).toBe("7 working days");
+  });
 });

@@ -43,6 +43,32 @@ export interface GatewayRate {
   cap?: number;
   /** A charge this table cannot add, such as one set in another currency. */
   plus?: string;
+  /** A fixed part set in US dollars, which the calculator converts; `plus` words it for the tables that cannot. */
+  fixedUsd?: number;
+  /** A fixed part set in the currency the customer pays in. */
+  fixedPaid?: number;
+}
+
+/** How money paid in another currency reaches the merchant in their own. */
+export type Conversion =
+  /** The gateway converts at a published margin over the market rate; `ceiling` when it is the most it can be. */
+  | { kind: "published"; pct: number; ceiling?: boolean }
+  /** Priced in the merchant's currency: the customer's bank converts, at no cost to the merchant. */
+  | { kind: "customer" }
+  /** Someone converts at a rate that is not published, so a figure is the most the merchant could receive. */
+  | { kind: "unpublished"; by: string };
+
+/** A customer paying in a currency that is not the merchant's. */
+export interface Abroad {
+  /** The fee on such a payment; `by` replaces it for one currency of the customer's. */
+  rate?: GatewayRate;
+  by?: Partial<Record<string, GatewayRate>>;
+  conversion: Conversion;
+  /** Merchant countries paid out differently. */
+  conversionIn?: Partial<Record<GatewayMarket, Conversion>>;
+  /** What each payout also takes, as a share of it. */
+  payoutPct?: number;
+  note?: string;
 }
 
 export interface Gateway {
@@ -56,6 +82,12 @@ export interface Gateway {
   taxPct: number;
   taxName?: string;
   settlement: string;
+  /** Absent where no fee is published for a payment from abroad. */
+  abroad?: Abroad;
+  /** What happens to a payment in the market's own currency that is not paid out in it. */
+  homeConversion?: Conversion;
+  /** Merchant countries a worldwide seller of record signs up. Absent: all of them here. */
+  sellers?: GatewayMarket[];
   /** What sending money out costs, only where read on the company's page. */
   payout?: string;
   offer?: string;
@@ -73,6 +105,17 @@ const dodoPayouts = "https://docs.dodopayments.com/features/payouts/payout-struc
 const paystackPricing = "https://support.paystack.com/en/articles/2130306";
 const flutterwavePricing = "https://flutterwave.com/ng/support/pricing/pricing-for-receiving-payment";
 
+const toInr: Conversion = { kind: "unpublished", by: "The bank that settles into rupees" };
+const stripeInSupport = "https://support.stripe.com/questions/additional-pricing-information-for-indian-cross-border-sellers";
+const creemPayouts = "https://docs.creem.io/merchant-of-record/supported-countries";
+const dodoCountries = "https://docs.dodopayments.com/miscellaneous/accepted-countries-and-territories";
+const paddlePayouts = "https://www.paddle.com/help/manage/get-paid/can-i-be-paid-in-my-local-currency";
+
+/** A card from abroad, priced in the merchant's own currency. */
+const converted = (rate: GatewayRate): Abroad => ({ rate, conversion: { kind: "customer" } });
+
+const paypalFee = (fixedPaid: number): GatewayRate => ({ pct: 4.4, fixedPaid });
+
 const dodoRestriction = { level: "banned", text: "Does not support unlicensed financial tools, investment strategies, banking services or managing funds.", url: dodoPolicy } as const;
 
 export const GATEWAYS: Gateway[] = [
@@ -82,6 +125,7 @@ export const GATEWAYS: Gateway[] = [
     rates: { upi: { pct: 2 }, card: { pct: 2 }, bank: { pct: 2 }, international_card: { pct: 3 } },
     taxPct: 18, taxName: "GST",
     settlement: "2 working days (T+2); foreign payments typically 7",
+    abroad: { rate: { pct: 3 }, conversion: toInr },
     offer: "No platform fee for new merchants for 90 days or ₹5 lakh, domestic only.",
     note: "UPI has no bank charge, but Razorpay still charges its platform fee on it. Foreign cards are listed as up to 3%.",
     restriction: { level: "banned", text: "Terms ban crypto and virtual currency activity and prohibited investments.", url: razorpayTerms },
@@ -92,6 +136,7 @@ export const GATEWAYS: Gateway[] = [
     rates: { upi: { pct: 1.95 }, card: { pct: 1.95 }, bank: { pct: 1.95 }, international_card: { pct: 2.99 } },
     taxPct: 18, taxName: "GST",
     settlement: "1 to 2 working days",
+    abroad: { rate: { pct: 2.99 }, conversion: toInr },
     offer: "A festive offer waives the fee on a new merchant's first ₹20 lakh of domestic payments until 31 March 2027. GST is still charged.",
     restriction: { level: "conditions", text: "No crypto exchanges or trading platforms. Forex businesses must show FEMA registration.", url: "https://cashfree.com/docs/help/onboarding-related/onboarding-faqs.md" },
     sources: ["https://www.cashfree.com/payment-gateway-charges/", "https://cashfree.com/docs/payments/general-faqs"],
@@ -109,6 +154,7 @@ export const GATEWAYS: Gateway[] = [
     rates: { card: { pct: 2 }, bank: { pct: 2 }, international_card: { pct: 3 } },
     taxPct: 18, taxName: "GST",
     settlement: "2 working days (T+2); foreign payments 3",
+    abroad: { rate: { pct: 3 }, conversion: toInr },
     note: "Its price table has no UPI rate. Pricing varies by business type and volume.",
     restriction: { level: "banned", text: "Unauthorised forex merchants are on its banned list.", url: payuBanned },
     sources: ["https://payu.in/pricing/", "https://docs.payu.in/docs/faqs-for-dashboard"],
@@ -134,16 +180,18 @@ export const GATEWAYS: Gateway[] = [
     rates: { card: { pct: 2 }, international_card: { pct: 3, plus: "4.3% if charged in USD; 2% more when converting currency" } },
     taxPct: 18, taxName: "GST",
     settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 4.3 }, conversion: { kind: "published", pct: 2 } },
     note: "New Indian accounts are by invitation.",
     restriction: { level: "banned", text: "Funded prop trading is on its prohibited list.", url: "https://stripe.com/legal/restricted-businesses" },
-    sources: ["https://stripe.com/en-in/pricing"],
+    sources: ["https://stripe.com/en-in/pricing", stripeInSupport],
   },
   {
     id: "dodo-in", name: "Dodo Payments", market: "IN", website: "https://dodopayments.com", kind: "merchant_of_record",
-    rates: { upi: { pct: 4, plus: "$0.15 a payment" }, card: { pct: 4, plus: "$0.15 a payment" } },
+    rates: { upi: { pct: 4, fixedUsd: 0.15, plus: "$0.15 a payment" }, card: { pct: 4, fixedUsd: 0.15, plus: "$0.15 a payment" } },
     taxPct: 0,
     settlement: "Twice a month by default; weekly on request",
     note: "Sells on your behalf and handles sales tax. Payouts in INR have been discontinued. Its page also notes international fees under this rate.",
+    homeConversion: { kind: "unpublished", by: "Your bank, which converts Dodo's dollar payout back to rupees," },
     restriction: dodoRestriction,
     sources: ["https://dodopayments.com/pricing", dodoPayouts],
   },
@@ -152,6 +200,11 @@ export const GATEWAYS: Gateway[] = [
     rates: { international_card: { pct: 4.4, plus: "$0.30 on USD payments, and a markup on currency conversion" } },
     taxPct: 0,
     settlement: NOT_PUBLISHED,
+    // No AED here: PayPal does not take it.
+    abroad: {
+      by: { USD: paypalFee(0.3), EUR: paypalFee(0.35), GBP: paypalFee(0.2), CAD: paypalFee(0.3), AUD: paypalFee(0.3), SGD: paypalFee(0.5) },
+      conversion: { kind: "published", pct: 3 },
+    },
     note: "Indian accounts receive foreign payments only.",
     sources: ["https://www.paypal.com/in/business/paypal-business-fees"],
   },
@@ -162,6 +215,8 @@ export const GATEWAYS: Gateway[] = [
     rates: { card: { pct: 1.5, fixed: 0.2 }, international_card: { pct: 2.5, fixed: 0.2 } },
     taxPct: 0,
     settlement: NOT_PUBLISHED,
+    // European cards pay in euros; others are charged the rate for cards from further away.
+    abroad: { rate: { pct: 3.15, fixed: 0.2 }, by: { EUR: { pct: 2.5, fixed: 0.2 } }, conversion: { kind: "published", pct: 2 } },
     note: "Standard UK cards. Premium UK cards and cards from outside Europe cost more.",
     restriction: { level: "banned", text: "Funded prop trading is on its prohibited list.", url: "https://stripe.com/legal/restricted-businesses" },
     sources: ["https://stripe.com/gb/pricing"],
@@ -186,6 +241,7 @@ export const GATEWAYS: Gateway[] = [
     },
     taxPct: 0,
     settlement: "Next working day (T+1)",
+    abroad: converted({ pct: 3.9, fixed: 100 }),
     payout: "NGN 10, 25 or 50 a transfer, by size (up to 5,000, up to 50,000, above)",
     sources: [paystackPricing, "https://paystack.com/pricing"],
   },
@@ -194,6 +250,7 @@ export const GATEWAYS: Gateway[] = [
     rates: { card: { pct: 2 }, bank: { pct: 2 }, international_card: { pct: 4.8 } },
     taxPct: 7.5, taxName: "VAT",
     settlement: "Next day for local payments",
+    abroad: converted({ pct: 4.8 }),
     payout: "NGN 10, 25 or 50 a transfer, by size (up to 5,000, up to 50,000, above), plus VAT",
     sources: ["https://flutterwave.com/ng/pricing"],
   },
@@ -202,6 +259,7 @@ export const GATEWAYS: Gateway[] = [
   {
     id: "paystack-ke", name: "Paystack", market: "KE", website: "https://paystack.com", kind: "gateway",
     rates: { mobile_money: { pct: 1.5 }, card: { pct: 2.9 }, international_card: { pct: 3.8 } },
+    abroad: converted({ pct: 3.8 }),
     taxPct: 0,
     settlement: NOT_PUBLISHED,
     sources: [paystackPricing],
@@ -211,6 +269,7 @@ export const GATEWAYS: Gateway[] = [
     rates: { mobile_money: { pct: 2.9 }, card: { pct: 3.2 }, international_card: { pct: 4.8 } },
     taxPct: 16, taxName: "VAT",
     settlement: "Next day for local payments",
+    abroad: converted({ pct: 4.8 }),
     payout: "KES 100 a transfer to a bank or mobile money, plus VAT",
     sources: ["https://flutterwave.com/ke/pricing"],
   },
@@ -219,6 +278,7 @@ export const GATEWAYS: Gateway[] = [
   {
     id: "paystack-gh", name: "Paystack", market: "GH", website: "https://paystack.com", kind: "gateway",
     rates: { mobile_money: { pct: 1.95 }, card: { pct: 1.95 }, international_card: { pct: 1.95 } },
+    abroad: converted({ pct: 1.95 }),
     taxPct: 0,
     settlement: NOT_PUBLISHED,
     sources: [paystackPricing],
@@ -226,6 +286,7 @@ export const GATEWAYS: Gateway[] = [
   {
     id: "flutterwave-gh", name: "Flutterwave", market: "GH", website: "https://flutterwave.com", kind: "gateway",
     rates: { mobile_money: { pct: 2 }, card: { pct: 2.6 }, international_card: { pct: 4.8 } },
+    abroad: converted({ pct: 4.8 }),
     taxPct: 0,
     settlement: NOT_PUBLISHED,
     note: "Tax may be added.",
@@ -236,6 +297,7 @@ export const GATEWAYS: Gateway[] = [
   {
     id: "paystack-za", name: "Paystack", market: "ZA", website: "https://paystack.com", kind: "gateway",
     rates: { card: { pct: 2.9, fixed: 1 }, bank: { pct: 2 }, international_card: { pct: 3.1, fixed: 1 } },
+    abroad: converted({ pct: 3.1, fixed: 1 }),
     taxPct: 15, taxName: "VAT",
     settlement: NOT_PUBLISHED,
     sources: [paystackPricing],
@@ -243,6 +305,7 @@ export const GATEWAYS: Gateway[] = [
   {
     id: "flutterwave-za", name: "Flutterwave", market: "ZA", website: "https://flutterwave.com", kind: "gateway",
     rates: { card: { pct: 2.9, fixed: 1 }, international_card: { pct: 4.8 } },
+    abroad: converted({ pct: 4.8 }),
     taxPct: 15, taxName: "VAT",
     settlement: NOT_PUBLISHED,
     sources: [flutterwavePricing],
@@ -250,6 +313,7 @@ export const GATEWAYS: Gateway[] = [
   {
     id: "yoco", name: "Yoco", market: "ZA", website: "https://www.yoco.com", kind: "gateway",
     rates: { card: { pct: 2.95, fixed: 2 }, international_card: { pct: 3.5, fixed: 2 } },
+    abroad: converted({ pct: 3.5, fixed: 2 }),
     taxPct: 15, taxName: "VAT",
     settlement: "1 to 2 business days",
     note: "Online rate on its free plan, up to R50,000 of card sales a month. Lower above that.",
@@ -262,7 +326,15 @@ export const GATEWAYS: Gateway[] = [
     rates: { card: { pct: 3.9, fixed: 0.4 }, international_card: { pct: 3.9, fixed: 0.4 } },
     taxPct: 0,
     settlement: "Paid out on the 1st and 15th",
-    sources: ["https://www.creem.io/pricing"],
+    abroad: {
+      rate: { pct: 3.9, fixedUsd: 0.4 },
+      conversion: { kind: "unpublished", by: "Creem's banking partner" },
+      // Selling into dollars, Creem says its fee already covers the sale's currency.
+      conversionIn: { GLOBAL: { kind: "published", pct: 0 } },
+      payoutPct: 1,
+      note: "The payout fee is 1% or $7 a payout, whichever is higher.",
+    },
+    sources: ["https://www.creem.io/pricing", creemPayouts],
   },
   {
     id: "dodo", name: "Dodo Payments", market: "GLOBAL", website: "https://dodopayments.com", kind: "merchant_of_record",
@@ -270,15 +342,30 @@ export const GATEWAYS: Gateway[] = [
     taxPct: 0,
     settlement: "Twice a month by default; weekly on request",
     note: "Subscriptions and PayPal cost more.",
+    sellers: ["IN", "GB", "GH", "ZA", "GLOBAL"],
+    abroad: {
+      rate: { pct: 5.5, fixedUsd: 0.4 },
+      by: { USD: { pct: 4, fixedUsd: 0.4 } },
+      conversion: { kind: "unpublished", by: "Your bank, which converts Dodo's dollar payout," },
+      // Dodo pays pounds out itself; rupees, rand and cedis it does not.
+      conversionIn: { GB: { kind: "unpublished", by: "Dodo, which pays out in pounds," }, GLOBAL: { kind: "customer" } },
+      note: "Each payout under $1,000 also costs $5, and a SWIFT payout $25.",
+    },
     restriction: dodoRestriction,
-    sources: ["https://dodopayments.com/pricing", dodoPayouts],
+    sources: ["https://dodopayments.com/pricing", dodoPayouts, dodoCountries],
   },
   {
     id: "paddle", name: "Paddle", market: "GLOBAL", website: "https://www.paddle.com", kind: "merchant_of_record",
     rates: { card: { pct: 5, fixed: 0.5 }, international_card: { pct: 5, fixed: 0.5 } },
     taxPct: 0,
     settlement: NOT_PUBLISHED,
-    sources: ["https://www.paddle.com/pricing"],
+    abroad: {
+      rate: { pct: 5, fixedUsd: 0.5 },
+      conversion: { kind: "unpublished", by: "Your bank, which converts Paddle's dollar payout," },
+      // Paddle pays out pounds and rand itself, at a margin it caps.
+      conversionIn: { GB: { kind: "published", pct: 1.5, ceiling: true }, ZA: { kind: "published", pct: 1.5, ceiling: true }, GLOBAL: { kind: "unpublished", by: "Paddle" } },
+    },
+    sources: ["https://www.paddle.com/pricing", paddlePayouts],
   },
 ];
 
@@ -320,16 +407,122 @@ export function compareGateways(market: GatewayMarket, method: GatewayMethod, am
     );
 }
 
-export function rateText(rate: GatewayRate, currency: string): string {
-  const money = (value: number) => `${currency} ${value.toLocaleString("en-US", Number.isInteger(value) ? {} : { minimumFractionDigits: 2 })}`;
+export function rateText(rate: GatewayRate, currency: string, paid = currency): string {
+  const money = (value: number, code = currency) => `${code} ${value.toLocaleString("en-US", Number.isInteger(value) ? {} : { minimumFractionDigits: 2 })}`;
   return [
     `${rate.pct}%`,
     rate.fixed ? ` + ${money(rate.fixed)}` : "",
+    rate.fixedPaid ? ` + ${money(rate.fixedPaid, paid)}` : "",
+    rate.fixedUsd && !rate.plus ? ` + ${money(rate.fixedUsd, "USD")}` : "",
     rate.fixedFrom ? ` from ${money(rate.fixedFrom)}` : "",
     rate.cap ? `, at most ${money(rate.cap)}` : "",
     rate.plus ? `, plus ${rate.plus}` : "",
   ].join("");
 }
+
+/** What a customer abroad can pay in, besides the merchant's own currency. */
+export const FOREIGN_CURRENCIES = ["USD", "EUR", "GBP", "AED", "CAD", "AUD", "SGD"] as const;
+
+export const payerCurrencies = (market: GatewayMarket): string[] => {
+  const own = GATEWAY_MARKETS[market].currency;
+  return [own, ...FOREIGN_CURRENCIES.filter((code) => code !== own)];
+};
+
+/** At home every local way to pay; from abroad, a card. */
+export function paymentMethods(market: GatewayMarket, paid: string): GatewayMethod[] {
+  const { currency, methods } = GATEWAY_MARKETS[market];
+  if (paid !== currency) return ["international_card"];
+  return market === "GLOBAL" ? methods : methods.filter((method) => method !== "international_card");
+}
+
+/** Who can take this payment for a merchant: their country's gateways, and from abroad the worldwide sellers of record too. */
+export function gatewaysFor(market: GatewayMarket, paid: string): Gateway[] {
+  const local = GATEWAYS.filter((gateway) => gateway.market === market);
+  if (market === "GLOBAL" || paid === GATEWAY_MARKETS[market].currency) return local;
+  return [
+    ...local.filter((gateway) => gateway.kind === "gateway"),
+    ...GATEWAYS.filter((gateway) => gateway.market === "GLOBAL" && (!gateway.sellers || gateway.sellers.includes(market))),
+  ];
+}
+
+export interface PaymentInput {
+  /** The merchant's country, which sets the currency they receive. */
+  market: GatewayMarket;
+  /** The currency the customer pays in, and how much of it. */
+  paid: string;
+  amount: number;
+  method: GatewayMethod;
+  /** Mid-market: one unit of the paid currency, and one US dollar, in the merchant's currency. */
+  midRate: number;
+  usdRate: number;
+}
+
+/** One payment through one gateway. Every money figure is in the merchant's currency. */
+export interface PaymentQuote {
+  gateway: Gateway;
+  rate: GatewayRate | null;
+  /** The payment at mid-market, before anyone takes anything. */
+  gross: number | null;
+  fee: number | null;
+  tax: number | null;
+  conversionCost: number | null;
+  payoutCost: number | null;
+  net: number | null;
+  /** Null when nothing is converted. */
+  conversion: Conversion | null;
+  /** False when a cost is known to exist but is not published, so `net` is the most it could be. */
+  complete: boolean;
+}
+
+export function quotePayment(gateway: Gateway, { market, paid, amount, method, midRate, usdRate }: PaymentInput): PaymentQuote {
+  const abroad = paid === GATEWAY_MARKETS[market].currency ? undefined : gateway.abroad;
+  const foreign = paid !== GATEWAY_MARKETS[market].currency;
+  const rate = (foreign ? abroad?.by?.[paid] ?? abroad?.rate : gateway.rates[method]) ?? null;
+  const mid = foreign ? midRate : 1;
+  const conversion = foreign ? (abroad ? abroad.conversionIn?.[market] ?? abroad.conversion : null) : gateway.homeConversion ?? null;
+  if (!rate || !(amount > 0) || !(mid > 0) || !(usdRate > 0)) {
+    return { gateway, rate, gross: null, fee: null, tax: null, conversionCost: null, payoutCost: null, net: null, conversion, complete: false };
+  }
+  const gross = cents(amount * mid);
+  const fixed = (rate.fixed && (!rate.fixedFrom || gross >= rate.fixedFrom) ? rate.fixed : 0) + (rate.fixedUsd ?? 0) * usdRate + (rate.fixedPaid ?? 0) * mid;
+  const raw = (gross * rate.pct) / 100 + fixed;
+  const fee = cents(Math.min(raw, rate.cap ?? raw));
+  const tax = cents((fee * gateway.taxPct) / 100);
+  const settled = gross - fee - tax;
+  const conversionCost = cents(conversion?.kind === "published" ? (settled * conversion.pct) / 100 : 0);
+  const payoutCost = cents(abroad?.payoutPct ? ((settled - conversionCost) * abroad.payoutPct) / 100 : 0);
+  const complete = conversion?.kind !== "unpublished" && (!rate.plus || rate.fixedUsd !== undefined);
+  return { gateway, rate, gross, fee, tax, conversionCost, payoutCost, net: cents(settled - conversionCost - payoutCost), conversion, complete };
+}
+
+/**
+ * Every gateway for one payment, most received first and unpublished ones last.
+ * So the first row is provably the cheapest only when its figure is complete:
+ * an incomplete one can only turn out lower.
+ */
+export function quotePayments(input: PaymentInput): PaymentQuote[] {
+  return gatewaysFor(input.market, input.paid)
+    .map((gateway) => quotePayment(gateway, input))
+    .sort(
+      (a, b) =>
+        Number(a.net === null) - Number(b.net === null) ||
+        (b.net ?? 0) - (a.net ?? 0) ||
+        Number(b.complete) - Number(a.complete) ||
+        a.gateway.name.localeCompare(b.gateway.name),
+    );
+}
+
+/** When the money lands, for a headline. A foreign payment can take longer than a local one. */
+export function settlementFor({ settlement }: Gateway, foreign: boolean): string {
+  const abroadDays = settlement.match(/foreign payments (?:typically )?(\d+)/)?.[1];
+  if (foreign && abroadDays) return `${abroadDays} working days`;
+  // A time given for local payments only says nothing about one from abroad.
+  if (settlement.startsWith("Not stated") || (foreign && settlement.includes("local payments"))) return "Not published";
+  return settlement.split(/[;(]| for local payments/)[0]!.trim();
+}
+
+export const arrivesText = (when: string) =>
+  when === "Not published" ? "Arrival time not published" : when.startsWith("Paid out") ? when : `${when.startsWith("Twice") ? "Paid out" : "Arrives"} ${when.toLowerCase()}`;
 
 /** The Reserve Bank of India's own list of forex platforms it has not authorised. */
 export const RBI_ALERT_LIST = {

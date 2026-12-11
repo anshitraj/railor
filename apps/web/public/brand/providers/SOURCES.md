@@ -154,3 +154,16 @@ Most marks came from provider websites or their official app listings. The Ancla
 - `yellow-card.webp` from [source](https://framerusercontent.com/images/2RmXd0Q0yZDEG4Ue1CME5W09F0.png)
 - `zebpay.webp` from [source](https://play.google.com/store/apps/details?id=zebpay.Application)
 - `zero-hash.webp` from [source](https://cdn.prod.website-files.com/68c59605946d2fed8ac8bcbd/6a8742f8b6d16a308b9ea9b2_zerohash_favicon.png)
+
+Payment gateway marks downloaded on 2026-12-11, each from the icon its own site declares:
+
+- `phonepe.png`: phonepe.com
+- `payu.ico`: payu.in
+- `instamojo.png`: instamojo.com
+- `easebuzz.png`: easebuzz.in
+- `dodo-payments.svg`: dodopayments.com
+- `paystrax.png`: paystrax.com
+- `yoco.png`: yoco.com
+- `creem.png`: creem.io
+- `paddle.svg`: paddle.com
+- `paystack.svg`: the mark from https://commons.wikimedia.org/wiki/File:Paystack_Logo.svg
