@@ -1,36 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type {
-  DirectoryCatalogPayload,
-  DirectoryConverterDefaults,
-  DirectoryIndexItem,
-} from "../../../lib/provider-directory-types";
-
-interface MockSwapProps {
-  variant: "strip" | "detail";
-  defaults: DirectoryConverterDefaults;
-  heading?: string;
-  subtitle?: string;
-  converterPath?: string;
-}
-
-const capturedSwapProps: MockSwapProps[] = [];
-
-vi.mock("./railor-swap-card", () => ({
-  RailorSwapCard: (props: MockSwapProps) => {
-    capturedSwapProps.push(props);
-    return (
-      <div
-        data-testid="railor-swap-card"
-        data-variant={props.variant}
-        data-pair={`${props.defaults.from}-${props.defaults.to}`}
-        data-path={props.converterPath ?? ""}
-      >
-        {props.heading ?? "Compare the price yourself"}
-      </div>
-    );
-  },
-}));
+import type { DirectoryCatalogPayload, DirectoryIndexItem } from "../../../lib/provider-directory-types";
 
 const { DirectoryBrowser, filterAndSortDirectoryProviders } = await import("./directory-browser");
 type DirectoryFilterState = import("./directory-browser").DirectoryFilterState;
@@ -482,8 +452,7 @@ describe("filterAndSortDirectoryProviders", () => {
 });
 
 describe("DirectoryBrowser SSR rendering", () => {
-  it("renders editorial hero, live stats, swap strip, all 10 filter facets, provider cards, and zero emojis", () => {
-    capturedSwapProps.length = 0;
+  it("renders editorial hero, live stats, all 10 filter facets, provider cards, and zero emojis", () => {
     const markup = renderToStaticMarkup(<DirectoryBrowser catalog={makeCatalog()} />);
     const text = stripHtml(markup);
 
@@ -494,29 +463,6 @@ describe("DirectoryBrowser SSR rendering", () => {
     expect(text).toContain("47 fee schedules");
     expect(text).toContain("59 KYC guides");
     expect(text).toContain("312 World Bank benchmarks");
-
-    // Verify embedded RailorSwapCard defaults contract
-    expect(capturedSwapProps).toHaveLength(1);
-    const swapCall = capturedSwapProps[0];
-    expect(swapCall).toBeDefined();
-    if (!swapCall) throw new Error("Expected RailorSwapCard to be rendered once");
-    expect(swapCall.variant).toBe("strip");
-    expect(swapCall.converterPath).toBe("/app/prices");
-    expect(swapCall.defaults).toMatchObject({
-      mode: "fiat",
-      from: "USD",
-      to: "INR",
-      amount: 1000,
-      profile: "personal",
-      direction: "send",
-    });
-    expect(swapCall.defaults.quickCorridors.map((c) => `${c.from}->${c.to}`)).toEqual([
-      "USD->INR",
-      "USD->EUR",
-      "GBP->INR",
-      "USDC->INR",
-    ]);
-    expect(swapCall.defaults.quickCorridors[3]?.mode).toBe("stablecoin");
 
     // All 10 left sidebar facets + quick toggles
     for (const heading of [

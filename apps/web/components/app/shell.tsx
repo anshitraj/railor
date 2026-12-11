@@ -100,7 +100,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
     { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
-    { href: "/app/audit", label: "Company", glyph: "company" },
+    { href: "/app/audit", label: "Payment audit", glyph: "company" },
     { href: "/app/payments", label: "Activity", glyph: "activity" },
     { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
     { href: "/app/directory", label: "Provider directory", glyph: "directory" },
@@ -201,6 +201,7 @@ export function AppShell({
   const currentPage =
     currentGroup?.items.find((item) => isActive(pathname, item))?.label ??
     (walletActive ? "Wallet" : corridorActive ? "Why this route" : "Settings");
+  const paymentAuditPath = pathname === "/app/audit" || pathname.startsWith("/app/audit/");
   const compact = collapsed && !mobileOpen;
 
   useEffect(() => setMobileOpen(false), [pathname]);
@@ -485,7 +486,17 @@ export function AppShell({
             <Menu size={19} />
           </button>
           <Link href={guest ? "/" : "/app"} aria-label={guest ? "Railor home" : "Railor overview"} className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
-          <div className="mr-auto hidden min-w-0 items-center gap-2 text-[12px] lg:flex"><span className="text-[var(--color-muted)]">{workspaceArea(pathname) === currentPage ? "Dashboard" : workspaceArea(pathname)}</span><span aria-hidden className="text-[var(--color-faint)]">/</span><span className="truncate font-semibold">{currentPage}</span></div>
+          <div className="mr-auto hidden min-w-0 items-center gap-2 text-[12px] lg:flex">
+            {paymentAuditPath ? (
+              <span className="truncate font-semibold">{currentPage}</span>
+            ) : (
+              <>
+                <span className="text-[var(--color-muted)]">{workspaceArea(pathname) === currentPage ? "Dashboard" : workspaceArea(pathname)}</span>
+                <span aria-hidden className="text-[var(--color-faint)]">/</span>
+                <span className="truncate font-semibold">{currentPage}</span>
+              </>
+            )}
+          </div>
           {!guest && <CommandPalette items={items} recent={recent} brand={<RailorMark size={22} />} />}
           <span className="flex-1 lg:hidden" />
           {guest ? (

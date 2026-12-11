@@ -27,7 +27,6 @@ import {
 } from "lucide-react";
 import type {
   DirectoryCatalogPayload,
-  DirectoryConverterDefaults,
   DirectoryFacetOption,
   DirectoryFacets,
   DirectoryIndexItem,
@@ -35,7 +34,6 @@ import type {
 import { NetworkLogo, type NetworkSlug } from "../../marketing/network-logo";
 import { ProviderLogo } from "../provider-logo";
 import { ProviderWordmark } from "../provider-wordmark";
-import { RailorSwapCard } from "./railor-swap-card";
 import styles from "./directory-browser.module.css";
 
 export type DirectorySortKey =
@@ -123,22 +121,6 @@ const VALID_SORT_KEYS = new Set<DirectorySortKey>(SORT_OPTIONS.map((opt) => opt.
 
 const PAGE_SIZE = 24;
 const BULK_PAGE_SIZE = 72;
-
-const DIRECTORY_SWAP_DEFAULTS: DirectoryConverterDefaults = {
-  mode: "fiat",
-  from: "USD",
-  to: "INR",
-  amount: 1000,
-  profile: "personal",
-  direction: "send",
-  quickCorridors: [
-    { from: "USD", to: "INR", label: "USD → INR", mode: "fiat" },
-    { from: "USD", to: "EUR", label: "USD → EUR", mode: "fiat" },
-    { from: "GBP", to: "INR", label: "GBP → INR", mode: "fiat" },
-    { from: "USDC", to: "INR", label: "USDC → INR", mode: "stablecoin", asset: "USDC", network: "base" },
-  ],
-  recordedFeeHint: null,
-};
 
 const NETWORK_SLUG_ALIASES: Readonly<Record<string, NetworkSlug>> = {
   base: "base",
@@ -1276,18 +1258,7 @@ export function DirectoryBrowser({
         </div>
       </header>
 
-      {/* 2. Embedded Railor Swap Strip */}
-      <section className={styles.swapSection} aria-label="Quick currency price check">
-        <RailorSwapCard
-          variant="strip"
-          defaults={DIRECTORY_SWAP_DEFAULTS}
-          heading="Compare the price yourself"
-          subtitle="Check live exchange rates, fees, and payout delivery for any corridor."
-          converterPath="/app/prices"
-        />
-      </section>
-
-      {/* 3. Find Providers Split Catalog */}
+      {/* 2. Find Providers Split Catalog */}
       <section className={styles.catalogSection} aria-labelledby={`${baseId}-heading`}>
         <div className={styles.sectionHeader}>
           <div className={styles.sectionTitleGroup}>

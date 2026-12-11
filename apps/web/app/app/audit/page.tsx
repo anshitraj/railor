@@ -16,7 +16,7 @@ export default async function AuditPage() {
   }
   return (
     <div className="product-page space-y-7">
-      <ProductHeader eyebrow="Company" title="Payment audit" description="Match your provider’s payouts to what reached your bank." />
+      <ProductHeader eyebrow="Business" title="Payment audit" description="Match your provider’s payouts to what reached your bank." />
       <PaymentAudit />
     </div>
   );
