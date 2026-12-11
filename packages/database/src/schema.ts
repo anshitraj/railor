@@ -1768,6 +1768,25 @@ export const featureInterest = pgTable(
 );
 
 /**
+ * One row per public or app page view, written by Railor's own counter. No IP address and no cookie id:
+ * `visitor` is a one-way code that changes every day, so people can be counted per day and never followed.
+ */
+export const siteVisits = pgTable(
+  "site_visits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    visitor: text("visitor").notNull(),
+    path: text("path").notNull(),
+    /** Host of the site that linked here, on the first page of a visit only. */
+    referrer: text("referrer"),
+    device: text("device").notNull(),
+    signedIn: boolean("signed_in").default(false).notNull(),
+    createdAt: now(),
+  },
+  (t) => ({ createdIdx: index("site_visits_created_idx").on(t.createdAt) }),
+);
+
+/**
  * Features that open by invitation. An invite is for one signed-in email address
  * and carries the company that address works for, spelled as the company writes it.
  */

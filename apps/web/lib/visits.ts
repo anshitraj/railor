@@ -1,0 +1,125 @@
+/**
+ * Railor's own visitor counter: what is stored for one page view, and what the admin page reads back.
+ *
+ * No cookie and no address. A visitor is a keyed one-way code of (day, IP, browser), so the same person
+ * counts once a day and cannot be linked from one day to the next. Days are Indian days (IST).
+ */
+import "server-only";
+import { createHmac, randomBytes } from "node:crypto";
+import { and, count, countDistinct, desc, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { getDb, siteVisits, users } from "@railor/database";
+
+export const VISIT_KEEP_DAYS = 180;
+const DAY_MS = 86_400_000;
+const IST_MS = 5.5 * 60 * 60 * 1000;
+// Without a configured secret the codes still work, but differ between servers and restarts.
+const fallbackSecret = randomBytes(32).toString("hex");
+
+/** "2026-12-11" for the Indian day that contains this moment. */
+export function istDay(at: Date): string {
+  return new Date(at.getTime() + IST_MS).toISOString().slice(0, 10);
+}
+
+/** The moment an Indian day began, `daysBack` days before the one containing `at`. */
+export function istDayStart(at: Date, daysBack = 0): Date {
+  return new Date(Date.parse(`${istDay(at)}T00:00:00Z`) - IST_MS - daysBack * DAY_MS);
+}
+
+const AUTOMATED = /(?<!cu)bot|crawl|spider|slurp|curl|wget|python|headless|lighthouse|monitor|uptime|preview|facebookexternalhit|whatsapp\/|https?:\/\//i;
+
+/** Only ordinary browsers are counted. */
+export function isPersonAgent(userAgent: string): boolean {
+  return /Mozilla\/5\.0/.test(userAgent) && !AUTOMATED.test(userAgent);
+}
+
+export function deviceFor(userAgent: string): "phone" | "computer" {
+  return /Mobile|Android|iPhone|iPad/i.test(userAgent) ? "phone" : "computer";
+}
+
+const UNCOUNTED = ["/admin", "/api", "/auth", "/oauth", "/ingest", "/monitoring"];
+/** Pages whose next segment is a secret link. */
+const TOKEN_PARENTS = new Set(["invite", "compare"]);
+
+/** The path as it is stored: no query, and nothing that identifies a person or opens a private link. */
+export function countedPath(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return null;
+  const path = raw.split(/[?#]/)[0]!.slice(0, 200);
+  if (UNCOUNTED.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return null;
+  const parts = path.split("/").filter(Boolean);
+  const clean = parts.map((part, i) =>
+    (i > 0 && TOKEN_PARENTS.has(parts[i - 1]!)) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(part) || (part.length >= 20 && /\d/.test(part))
+      ? ":id" : part);
+  return `/${clean.join("/")}`;
+}
+
+/** The linking site's host, or null for our own pages, nothing, or junk. */
+export function referrerHost(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.replace(/^www\./, "").toLowerCase();
+    if (!host || host === "localhost" || host === "railor.xyz" || host.endsWith(".railor.xyz")) return null;
+    return host.slice(0, 80);
+  } catch {
+    return null;
+  }
+}
+
+export function visitorCode(ip: string, userAgent: string, at: Date): string {
+  const secret = process.env.CREDENTIALS_ENCRYPTION_KEY?.trim() || process.env.CRON_SECRET?.trim() || fallbackSecret;
+  return createHmac("sha256", secret).update(`visit\n${istDay(at)}\n${ip}\n${userAgent}`).digest("base64url").slice(0, 22);
+}
+
+export async function recordVisit(visit: { ip: string; userAgent: string; path: string; referrer: string | null; signedIn: boolean; at?: Date }): Promise<void> {
+  const at = visit.at ?? new Date();
+  const db = await getDb();
+  await db.insert(siteVisits).values({
+    visitor: visitorCode(visit.ip, visit.userAgent, at),
+    path: visit.path,
+    referrer: visit.referrer,
+    device: deviceFor(visit.userAgent),
+    signedIn: visit.signedIn,
+    createdAt: at,
+  });
+}
+
+export interface VisitDay { day: string; visitors: number; views: number; signups: number }
+export interface VisitorReport {
+  now: number;
+  /** Newest first, one entry for each of the last 30 days, quiet days included. */
+  days: VisitDay[];
+  pages: Array<{ label: string; visitors: number }>;
+  sources: Array<{ label: string; visitors: number }>;
+  devices: Array<{ label: string; visitors: number }>;
+}
+
+const istDate = (column: unknown) => sql<string>`to_char(${column} at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`;
+
+export async function loadVisitorReport(at = new Date()): Promise<VisitorReport> {
+  const db = await getDb();
+  const month = istDayStart(at, 29);
+  const week = istDayStart(at, 6);
+  const day = istDate(siteVisits.createdAt);
+  const joined = istDate(users.createdAt);
+  const people = countDistinct(siteVisits.visitor);
+  const [[live], perDay, signups, pages, sources, devices] = await Promise.all([
+    db.select({ n: people }).from(siteVisits).where(gte(siteVisits.createdAt, new Date(at.getTime() - 5 * 60_000))),
+    db.select({ day, visitors: people, views: count() }).from(siteVisits).where(gte(siteVisits.createdAt, month)).groupBy(sql`1`),
+    db.select({ day: joined, n: count() }).from(users).where(gte(users.createdAt, month)).groupBy(sql`1`),
+    db.select({ label: siteVisits.path, visitors: people }).from(siteVisits).where(gte(siteVisits.createdAt, week)).groupBy(siteVisits.path).orderBy(desc(people)).limit(15),
+    db.select({ label: siteVisits.referrer, visitors: people }).from(siteVisits).where(and(gte(siteVisits.createdAt, week), isNotNull(siteVisits.referrer))).groupBy(siteVisits.referrer).orderBy(desc(people)).limit(10),
+    db.select({ label: siteVisits.device, visitors: people }).from(siteVisits).where(gte(siteVisits.createdAt, week)).groupBy(siteVisits.device).orderBy(desc(people)),
+  ]);
+  const days: VisitDay[] = Array.from({ length: 30 }, (_, back) => {
+    const key = istDay(new Date(at.getTime() - back * DAY_MS));
+    const row = perDay.find((r) => r.day === key);
+    return { day: key, visitors: row?.visitors ?? 0, views: row?.views ?? 0, signups: signups.find((r) => r.day === key)?.n ?? 0 };
+  });
+  return { now: live?.n ?? 0, days, pages, sources: sources.map((r) => ({ label: r.label ?? "", visitors: r.visitors })), devices };
+}
+
+export async function pruneVisits(at = new Date()): Promise<number> {
+  const db = await getDb();
+  const gone = await db.delete(siteVisits).where(lt(siteVisits.createdAt, new Date(at.getTime() - VISIT_KEEP_DAYS * DAY_MS))).returning({ id: siteVisits.id });
+  return gone.length;
+}

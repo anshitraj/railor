@@ -330,6 +330,13 @@
       "when": 1796860800000,
       "tag": "0046_scale_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796947200000,
+      "tag": "0047_site_visits",
+      "breakpoints": true
     }
   ]
 }

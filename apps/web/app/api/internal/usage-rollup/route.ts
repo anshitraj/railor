@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { pruneApiUsage, rollupApiUsageDay } from "@railor/core";
 import { ensureMigrated } from "@railor/database";
 import { cronGuard } from "../../../../lib/cron";
+import { pruneVisits } from "../../../../lib/visits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +26,9 @@ export async function POST(request: Request) {
   const rollup = await rollupApiUsageDay(yesterday);
   const pruned = await pruneApiUsage(14);
 
-  return NextResponse.json({ ok: true, rollup, pruned });
+  const visitsPruned = await pruneVisits();
+
+  return NextResponse.json({ ok: true, rollup, pruned, visitsPruned });
 }
 
 // Cloud Scheduler calls this with GET and the same bearer secret (see deploy/web/crons.json),

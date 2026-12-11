@@ -1,0 +1,106 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import path from "node:path";
+
+const state = vi.hoisted(() => ({ db: null as any, admin: false, signedIn: false }));
+vi.mock("server-only", () => ({}));
+vi.mock("@railor/database", async (original) => ({ ...await original<typeof import("@railor/database")>(), getDb: async () => state.db }));
+vi.mock("./auth", () => ({ getSession: async () => (state.signedIn ? { user: { isAdmin: state.admin } } : null) }));
+vi.mock("./rate-limit", () => ({ consumeLimit: async () => true, requestIdentity: (request: Request) => request.headers.get("x-forwarded-for") ?? "anonymous" }));
+
+const database = await import("@railor/database");
+const visits = await import("./visits");
+const route = await import("../app/api/visit/route");
+const client = new PGlite();
+
+const PHONE = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Mobile Safari/537.36";
+const post = (body: unknown, headers: Record<string, string> = {}) => route.POST(new Request("https://www.railor.xyz/api/visit", {
+  method: "POST", headers: { "user-agent": PHONE, "x-forwarded-for": "203.0.113.7", "content-type": "application/json", ...headers }, body: JSON.stringify(body),
+}));
+const stored = () => state.db.select().from(database.siteVisits);
+
+beforeAll(async () => {
+  state.db = drizzle(client);
+  await migrate(state.db, { migrationsFolder: path.resolve(__dirname, "../../../packages/database/drizzle") });
+}, 120_000);
+afterAll(async () => { await client.close(); });
+beforeEach(async () => { state.admin = false; state.signedIn = false; await state.db.delete(database.siteVisits); });
+
+describe("what is stored", () => {
+  it("drops queries and secret links, and refuses private areas", () => {
+    expect(visits.countedPath("/prices?amount=500#x")).toBe("/prices");
+    expect(visits.countedPath("/invite/abc123def")).toBe("/invite/:id");
+    expect(visits.countedPath("/compare/Xy7")).toBe("/compare/:id");
+    expect(visits.countedPath("/app/decisions/2b1f0c9a-1111-2222-3333-444455556666")).toBe("/app/decisions/:id");
+    expect(visits.countedPath("/guides/best-money-transfer-services")).toBe("/guides/best-money-transfer-services");
+    expect(visits.countedPath("/")).toBe("/");
+    for (const bad of ["/admin/visitors", "/api/visit", "//evil.example", "prices", 7, null]) expect(visits.countedPath(bad)).toBeNull();
+  });
+
+  it("keeps only the host of another site", () => {
+    expect(visits.referrerHost("https://t.co/AbC?x=1")).toBe("t.co");
+    expect(visits.referrerHost("https://www.google.com/")).toBe("google.com");
+    expect(visits.referrerHost("https://www.railor.xyz/prices")).toBeNull();
+    expect(visits.referrerHost("nonsense")).toBeNull();
+  });
+
+  it("counts browsers, not scripts", () => {
+    expect(visits.isPersonAgent(PHONE)).toBe(true);
+    expect(visits.isPersonAgent("curl/8.4.0")).toBe(false);
+    expect(visits.isPersonAgent("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")).toBe(false);
+  });
+
+  it("gives one person one code a day and a different one the next", () => {
+    const noon = new Date("2026-12-11T06:30:00Z");
+    expect(visits.visitorCode("203.0.113.7", PHONE, noon)).toBe(visits.visitorCode("203.0.113.7", PHONE, new Date("2026-12-11T18:00:00Z")));
+    // 18:31 UTC is already the next day in India.
+    expect(visits.visitorCode("203.0.113.7", PHONE, noon)).not.toBe(visits.visitorCode("203.0.113.7", PHONE, new Date("2026-12-11T18:31:00Z")));
+    expect(visits.istDayStart(noon).toISOString()).toBe("2026-12-10T18:30:00.000Z");
+  });
+});
+
+describe("POST /api/visit", () => {
+  it("stores a view without the address or browser string", async () => {
+    const response = await post({ path: "/prices?amount=1", referrer: "https://t.co/xyz" });
+    expect(response.status).toBe(204);
+    const [row] = await stored();
+    expect(row).toMatchObject({ path: "/prices", referrer: "t.co", device: "phone", signedIn: false });
+    expect(JSON.stringify(row)).not.toContain("203.0.113.7");
+    expect(JSON.stringify(row)).not.toContain("Mozilla");
+  });
+
+  it("leaves out bots, Do Not Track, the operator and junk", async () => {
+    await post({ path: "/" }, { "user-agent": "python-requests/2.31" });
+    await post({ path: "/" }, { dnt: "1" });
+    await post({ path: "/" }, { "sec-gpc": "1" });
+    await post({ path: "/admin" });
+    state.signedIn = true; state.admin = true;
+    await post({ path: "/" });
+    expect(await stored()).toHaveLength(0);
+  });
+});
+
+describe("the admin report", () => {
+  it("counts people per Indian day, with sources, pages and new accounts", async () => {
+    const now = new Date("2026-12-11T12:00:00Z");
+    const visit = (ip: string, page: string, at: Date, referrer: string | null = null) => visits.recordVisit({ ip, userAgent: PHONE, path: page, referrer, signedIn: false, at });
+    await visit("1.1.1.1", "/", new Date("2026-12-11T11:58:00Z"), "t.co");
+    await visit("1.1.1.1", "/prices", new Date("2026-12-11T11:59:00Z"));
+    await visit("2.2.2.2", "/", new Date("2026-12-11T05:00:00Z"), "t.co");
+    await visit("3.3.3.3", "/", new Date("2026-12-10T05:00:00Z"));
+    await visit("4.4.4.4", "/", new Date("2026-01-01T05:00:00Z"));
+    await state.db.insert(database.users).values({ email: "new-visitor@example.com", createdAt: new Date("2026-12-11T07:00:00Z") });
+
+    const report = await visits.loadVisitorReport(now);
+    expect(report.now).toBe(1);
+    expect(report.days).toHaveLength(30);
+    expect(report.days[0]).toEqual({ day: "2026-12-11", visitors: 2, views: 3, signups: 1 });
+    expect(report.days[1]).toMatchObject({ day: "2026-12-10", visitors: 1, views: 1 });
+    expect(report.sources).toEqual([{ label: "t.co", visitors: 2 }]);
+    expect(report.pages[0]).toEqual({ label: "/", visitors: 3 });
+    expect(report.devices).toEqual([{ label: "phone", visitors: 3 }]);
+    expect(await visits.pruneVisits(now)).toBe(1);
+  });
+});

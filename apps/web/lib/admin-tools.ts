@@ -214,6 +214,17 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
     icon: "megaphone",
   },
   {
+    id: "visitors",
+    name: "Visitors",
+    tagline: "Who came, from where",
+    description: "Visitors and page views by day, where they came from, the pages they opened and new accounts.",
+    href: "/admin/visitors",
+    scope: "admin",
+    category: "intelligence",
+    status: "Admin Console",
+    icon: "activity",
+  },
+  {
     id: "usage-demand",
     name: "Usage & Corridor Demand",
     tagline: "API traffic & search intent",

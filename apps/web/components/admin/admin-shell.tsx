@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Activity,
+  ChartColumn,
   ArrowUpRight,
   Banknote,
   Building2,
@@ -72,6 +73,7 @@ const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = 
   {
     label: "Growth & Audit",
     items: [
+      { href: "/admin/visitors", label: "Visitors", icon: ChartColumn },
       { href: "/admin/invites", label: "Sunday invites", icon: MailPlus },
       { href: "/admin/promotions", label: "Promotions", icon: Megaphone },
       { href: "/admin/affiliates", label: "Partner links", icon: HandCoins },
