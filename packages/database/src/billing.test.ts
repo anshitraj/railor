@@ -19,6 +19,7 @@ import {
   attachCheckoutSession,
   createBillingCheckout,
   currentBillingSubscription,
+  findBillingSubscription,
   findCheckoutBySession,
   noteCheckoutChecked,
   settleBillingCheckout,
@@ -176,5 +177,19 @@ describe("card subscriptions", () => {
     const [kept] = await db.select().from(schema.billingSubscriptions).where(eq(schema.billingSubscriptions.providerSubscriptionId, "sub_shared"));
     assert.equal(kept!.organizationId, owner);
     assert.equal(kept!.plan, "plus");
+  });
+
+  it("tracks Dodo Payments subscriptions under provider dodo independently from Creem", async () => {
+    const o = await org("Dodo sub");
+    const checkout = await createBillingCheckout(db, { organizationId: o, userId: null, provider: "dodo", purpose: "plan", plan: "business", amountCents: 4900, testMode: true });
+    const { organizationId: _, ...sub } = snapshot(o, { provider: "dodo", plan: "business", providerSubscriptionId: "sub_dodo_1" });
+    const settled = await settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: "pay_dodo_1", effect: { kind: "subscription", subscription: sub }, now: NOW });
+    assert.equal(settled.settled, true);
+    const row = await entitlement(o);
+    assert.equal(row!.plan, "business");
+    assert.equal(row!.activationReference, "dodo:sub_dodo_1");
+    assert.equal((await findBillingSubscription(db, "sub_dodo_1", "dodo"))?.organizationId, o);
+    assert.equal(await findBillingSubscription(db, "sub_dodo_1", "creem"), null);
+    assert.equal((await currentBillingSubscription(db, o, NOW))?.provider, "dodo");
   });
 });

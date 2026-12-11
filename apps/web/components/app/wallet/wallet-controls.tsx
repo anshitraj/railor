@@ -4,7 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { BellRing, Check, CircleDollarSign, CreditCard, LockKeyhole, Plus, RefreshCw, Ticket, X } from "lucide-react";
+import { BellRing, Check, CircleDollarSign, CreditCard, LockKeyhole, Plus, RefreshCw, Ticket, Wallet, X } from "lucide-react";
 import { useModalFocus } from "@railor/ui";
 import { addTestTopUpAction, redeemPromoAction, saveAutoReloadAction } from "../../../app/app/wallet/actions";
 import {
@@ -38,7 +38,7 @@ function AmountChoices({ label, options, value, onPick, disabled }: { label: str
 /* Add money                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export interface TopUpMethods { card: boolean; usdc: boolean; cardTest: boolean; usdcTest: boolean }
+export interface TopUpMethods { card: boolean; usdc: boolean; cardTest: boolean; usdcTest: boolean; cardProvider?: "dodo" | "creem" | null }
 
 export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: { balanceCents: number; testMode: boolean; canManage: boolean; methods: TopUpMethods }) {
   const router = useRouter();
@@ -51,6 +51,7 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
   const [leaving, setLeaving] = useState(false);
   const [pending, startTransition] = useTransition();
   const canPay = canManage && (methods.card || methods.usdc);
+  const cardName = methods.cardProvider === "creem" ? "card" : "Dodo Payments";
   const titleId = useId();
   const panel = useModalFocus<HTMLDivElement>(open, () => setOpen(false));
 
@@ -118,7 +119,7 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
                     <div><dt>Top-up</dt><dd>{formatCents(amount, { signed: true })}</dd></div>
                     <div><dt>Balance after top-up</dt><dd>{formatCents(balanceCents + amount)}</dd></div>
                   </dl>
-                  {canPay ? (
+                  {canManage ? (
                     // A plain form post: the server opens the checkout and sends the browser to pay.
                     // Buttons stay enabled while leaving: a disabled submitter drops its method from the post.
                     <form method="post" action="/api/billing/checkout" className={styles.dialogActions} onSubmit={(event) => { if (leaving) { event.preventDefault(); return; } setLeaving(true); }}>
@@ -126,24 +127,22 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
                       <input type="hidden" name="amount" value={amount} />
                       {methods.card ? (
                         <button type="submit" name="method" value="card" className={styles.primary} aria-disabled={leaving || undefined}>
-                          <CreditCard size={16} aria-hidden />{leaving ? "Opening checkout…" : `Pay ${formatCents(amount)} by card`}{methods.cardTest ? <span className={styles.testTag}>TEST</span> : null}
+                          <CreditCard size={16} aria-hidden />{leaving ? "Opening checkout…" : `Pay ${formatCents(amount)} with ${cardName}`}{methods.cardTest ? <span className={styles.testTag}>TEST</span> : null}
                         </button>
-                      ) : null}
+                      ) : (
+                        <button type="button" className={styles.ghost} disabled>
+                          <CreditCard size={16} aria-hidden />{cardName}<span className={styles.testTag}>SOON</span>
+                        </button>
+                      )}
                       {methods.usdc ? (
                         <button type="submit" name="method" value="usdc" className={methods.card ? styles.ghost : styles.primary} aria-disabled={leaving || undefined}>
                           <CircleDollarSign size={16} aria-hidden />Pay {formatCents(amount)} in USDC{methods.usdcTest ? <span className={styles.testTag}>TEST</span> : null}
                         </button>
-                      ) : (
-                        <button type="button" className={styles.ghost} disabled>
-                          <CircleDollarSign size={16} aria-hidden />Pay with crypto<span className={styles.testTag}>SOON</span>
-                        </button>
-                      )}
+                      ) : null}
+                      <button type="button" className={styles.ghost} disabled>
+                        <Wallet size={16} aria-hidden />Railor Pay<span className={styles.testTag}>COMING SOON</span>
+                      </button>
                     </form>
-                  ) : canManage ? (
-                    <div className={styles.soon}>
-                      <LockKeyhole size={17} aria-hidden />
-                      <span><strong>Card and crypto payments are coming soon</strong>Get an email when you can top up at checkout.</span>
-                    </div>
                   ) : null}
                   {error ? <p role="alert" className={styles.status} data-tone="bad">{error}</p> : null}
                   <div className={styles.dialogActions}>
@@ -158,7 +157,7 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
                       </button>
                     ) : null}
                   </div>
-                  {canPay ? <p className={styles.footnote}>{[methods.card ? "Card payments go through Creem, which adds any tax at checkout" : null, methods.usdc ? "USDC goes through ArcPay" : null].filter(Boolean).join("; ")}. Credit lands as soon as the payment confirms.</p> : null}
+                  {canPay ? <p className={styles.footnote}>{[methods.card ? `${cardName} handles the payment and adds any tax at checkout` : null, methods.usdc ? "USDC goes through ArcPay" : null].filter(Boolean).join("; ")}. Credit lands as soon as the payment confirms.</p> : null}
                   {testMode && canManage ? <p className={styles.footnote}>Test credit appears as “Test top-up” in billing history.</p> : null}
                   {!canManage ? <p className={styles.footnote}>Only owners and admins can add money.</p> : null}
                 </div>

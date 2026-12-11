@@ -3,6 +3,7 @@ import { Check, Sparkles, Wallet } from "lucide-react";
 import { channelConfigured } from "../../lib/messaging";
 import { availableMethods } from "../../lib/billing/config";
 import { WALLET_USAGE_PRICE_CENTS } from "../../lib/wallet";
+import { agentPrice } from "../../lib/agent-pricing";
 import { COMPARISON_LIST_PRICE_USD, COMPARISON_PRICE_USD, FREE_LOOKUPS_PER_DAY, FREE_PROVIDER_CHECKS_PER_DAY, PLAN_LIMITS, PLAN_PRICES, percentOff, type PaidPlan, type Plan } from "../../lib/plans";
 import styles from "./plan-cards.module.css";
 
@@ -116,7 +117,7 @@ export function PlanCards({ current, action, forSale = [] }: {
         <Wallet size={18} aria-hidden />
         <div>
           <h2 id="usage-title">Your wallet pays per use {topUp.card || topUp.usdc ? null : <span className={styles.soon}>Adding money: coming soon</span>}</h2>
-          <p>WhatsApp alert {walletPrice("whatsapp_alert")} · daily update email {walletPrice("daily_update")} · API comparison ${COMPARISON_PRICE_USD} after your plan’s requests. Top up when you need more.</p>
+          <p>Sunday answer from {agentPrice("sunday")} · Metabolic answer from {agentPrice("metabolic")} · WhatsApp alert {walletPrice("whatsapp_alert")} · daily update email {walletPrice("daily_update")} · API comparison ${COMPARISON_PRICE_USD} after your plan’s requests. An answer that fails costs nothing.</p>
         </div>
       </section>
       <p className={styles.fine}>Prices in US dollars, before any local tax. Railor gives research and comparisons; your money always stays with the provider you choose. <Link href="/legal/terms">Terms</Link></p>

@@ -27,7 +27,7 @@ import { MobileGlassNav } from "./mobile-glass-nav";
 import { NavGlyph, type NavIconKey } from "./nav-icons";
 import mobileStyles from "./mobile-navigation.module.css";
 import walletStyles from "./wallet/wallet.module.css";
-import { formatCents } from "../../lib/wallet-options";
+import { formatCents, WALLET_CHANGED } from "../../lib/wallet-options";
 import { recordRecentView } from "../../lib/recent-views";
 import { AGENT_NAME, AGENT_PRODUCTS } from "../../lib/agent/brand";
 import sidebarStyles from "./workspace-sidebar.module.css";
@@ -175,6 +175,11 @@ export function AppShell({
   const askToSignIn = (target: GateTarget) => { setMobileOpen(false); setGate(target); };
   const pathname = usePathname();
   const router = useRouter();
+  useEffect(() => {
+    const refresh = () => router.refresh();
+    window.addEventListener(WALLET_CHANGED, refresh);
+    return () => window.removeEventListener(WALLET_CHANGED, refresh);
+  }, [router]);
   const reduceMotion = useReducedMotion();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);

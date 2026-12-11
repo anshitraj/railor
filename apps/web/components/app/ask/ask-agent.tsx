@@ -58,6 +58,8 @@ import {
 } from "../../../lib/agent/brand";
 import { providerFacts } from "../../../lib/provider-facts";
 import { historyAnswerText } from "../../../lib/agent/sunday-memory";
+import { agentPrice } from "../../../lib/agent-pricing";
+import { WALLET_CHANGED } from "../../../lib/wallet-options";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 import { AgentLogo, AgentRiver, useAgentTheme } from "./agent-identity";
@@ -112,6 +114,8 @@ export interface Turn {
   model?: string;
   usage?: { costUsd: number; seconds: number; models: string[] };
   error?: string;
+  /** The wallet could not cover this question. */
+  topUp?: boolean;
   /** The server's id for this answer, used to send feedback on it. */
   answerId?: string;
   /** Facts from earlier checked answers the agents were given. */
@@ -141,8 +145,8 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     effort: "Low",
     etaRange: "~10–20s",
     badge: "Fast",
-    subtitle: "Quick live corridor check · ~10–20s · 1 unit",
-    powerHint: "~10–20s · 1 unit",
+    subtitle: `Quick live corridor check · ~10–20s · ${agentPrice("metabolic")}`,
+    powerHint: `~10–20s · ${agentPrice("metabolic")}`,
     emailsReport: false,
     group: "metabolic",
   },
@@ -152,8 +156,8 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     effort: "Medium",
     etaRange: "~35–55s",
     badge: null,
-    subtitle: "Extended multi-source research · ~35–55s · 3 units",
-    powerHint: "~35–55s · 3 units",
+    subtitle: `Extended multi-source research · ~35–55s · ${agentPrice("metabolic_deep")}`,
+    powerHint: `~35–55s · ${agentPrice("metabolic_deep")}`,
     emailsReport: false,
     group: "metabolic",
   },
@@ -163,8 +167,8 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     effort: "Medium-High",
     etaRange: "~1–2 min",
     badge: "Email",
-    subtitle: "3-agent cross-check · ~1–2 min · emails report · 5 units",
-    powerHint: "~1–2 min · Emails report · 5 units",
+    subtitle: `3-agent cross-check · ~1–2 min · emails report · ${agentPrice("ultron_plus")}`,
+    powerHint: `~1–2 min · Emails report · ${agentPrice("ultron_plus")}`,
     emailsReport: true,
     group: "ultron",
   },
@@ -174,8 +178,8 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
     effort: "High Reasoning",
     etaRange: "~2–4 min",
     badge: "Pro",
-    subtitle: "High-reasoning deep audit · ~2–4 min · emails report · 8 units",
-    powerHint: "~2–4 min · High Reasoning · Emails report · 8 units",
+    subtitle: `High-reasoning deep audit · ~2–4 min · emails report · ${agentPrice("ultron_pro")}`,
+    powerHint: `~2–4 min · High Reasoning · Emails report · ${agentPrice("ultron_pro")}`,
     emailsReport: true,
     group: "ultron",
   },
@@ -267,8 +271,8 @@ export function getModelOption(mode?: AgentMode | null): ModelOptionSpec {
 }
 
 const SUNDAY_MODEL_COPY: Partial<Record<SelectableAgentMode, Pick<ModelOptionSpec, "name" | "effort" | "etaRange" | "badge" | "subtitle" | "powerHint">>> = {
-  standard: { name: "Sunday Brief", effort: "Medium", etaRange: "~30–60s", badge: null, subtitle: "Prices, history & news on your corridor · ~30–60s · 1 unit", powerHint: "~30–60s · 1 unit" },
-  deep: { name: "Sunday Deep", effort: "High", etaRange: "~1–2 min", badge: "Deep", subtitle: "Adds user complaints per competitor · ~1–2 min · 3 units", powerHint: "~1–2 min · 3 units" },
+  standard: { name: "Sunday Brief", effort: "Medium", etaRange: "~30–60s", badge: null, subtitle: `Prices, history & news on your corridor · ~30–60s · ${agentPrice("sunday")}`, powerHint: `~30–60s · ${agentPrice("sunday")}` },
+  deep: { name: "Sunday Deep", effort: "High", etaRange: "~1–2 min", badge: "Deep", subtitle: `Adds user complaints per competitor · ~1–2 min · ${agentPrice("sunday_deep")}`, powerHint: `~1–2 min · ${agentPrice("sunday_deep")}` },
 };
 
 /** The menu entry for a mode as one product names it. */
@@ -1044,6 +1048,7 @@ export function AskAgent({
           ...t,
           status: "error",
           error: body.error ?? `${AGENT_NAME} could not start.`,
+          topUp: response.status === 402,
         }));
         return;
       }
@@ -1065,9 +1070,15 @@ export function AskAgent({
             const rawEvent = line.slice(5).trim();
             if (!rawEvent) continue;
             try {
-              const event = JSON.parse(rawEvent) as AgentEvent | { type: "ready"; requestId: string };
-              if (event.type === "ready") updateTurn((t) => ({ ...t, answerId: event.requestId }));
-              else updateTurn((t) => applyEvent(t, event));
+              const event = JSON.parse(rawEvent) as AgentEvent | { type: "ready"; requestId: string } | { type: "refunded"; amountCents: number };
+              if (event.type === "ready") {
+                // The price has just left the wallet: let the sidebar show it.
+                window.dispatchEvent(new Event(WALLET_CHANGED));
+                updateTurn((t) => ({ ...t, answerId: event.requestId }));
+              } else if (event.type === "refunded") {
+                window.dispatchEvent(new Event(WALLET_CHANGED));
+                updateTurn((t) => (t.error ? { ...t, error: `${t.error} The $${(event.amountCents / 100).toFixed(2)} went back to your wallet.` } : t));
+              } else updateTurn((t) => applyEvent(t, event));
             } catch {
               /* ignore malformed event */
             }
@@ -1673,6 +1684,11 @@ export function TurnView({
           </div>
           {onRetry && (
             <div className={styles.errorActions}>
+              {turn.topUp && (
+                <a href="/app/wallet" className={styles.retryDeepBtn}>
+                  <span>Add money</span>
+                </a>
+              )}
               <button
                 type="button"
                 className={styles.retryBtn}
@@ -1682,7 +1698,7 @@ export function TurnView({
                 <RotateCcw size={13} aria-hidden />
                 <span>Try again</span>
               </button>
-              {turn.mode === "standard" && (
+              {turn.mode === "standard" && !turn.topUp && (
                 <button
                   type="button"
                   className={styles.retryDeepBtn}

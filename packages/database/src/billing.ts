@@ -176,6 +176,8 @@ export async function applyPlanPeriod(db: RailorDb, input: { organizationId: str
 
 export interface SubscriptionSnapshot {
   organizationId: string;
+  /** Card billing processor that owns this subscription (defaults to "creem" for existing callers). */
+  provider?: "creem" | "dodo";
   providerSubscriptionId: string;
   providerCustomerId: string | null;
   plan: BillingPlan;
@@ -188,6 +190,7 @@ export interface SubscriptionSnapshot {
 }
 
 async function syncSubscriptionTx(tx: Tx, snapshot: SubscriptionSnapshot, now: Date): Promise<PlanApplied | null> {
+  const provider = snapshot.provider ?? "creem";
   const values = {
     providerCustomerId: snapshot.providerCustomerId,
     plan: snapshot.plan,
@@ -200,7 +203,7 @@ async function syncSubscriptionTx(tx: Tx, snapshot: SubscriptionSnapshot, now: D
   // The workspace a subscription belongs to is fixed at its first record: an
   // update claiming another workspace changes nothing and returns no row.
   const [row] = await tx.insert(billingSubscriptions)
-    .values({ organizationId: snapshot.organizationId, provider: "creem", providerSubscriptionId: snapshot.providerSubscriptionId, ...values })
+    .values({ organizationId: snapshot.organizationId, provider, providerSubscriptionId: snapshot.providerSubscriptionId, ...values })
     .onConflictDoUpdate({
       target: [billingSubscriptions.provider, billingSubscriptions.providerSubscriptionId],
       set: values,
@@ -214,7 +217,7 @@ async function syncSubscriptionTx(tx: Tx, snapshot: SubscriptionSnapshot, now: D
     organizationId: snapshot.organizationId,
     plan: snapshot.plan,
     period: { mode: "until", until: new Date(snapshot.currentPeriodEnd.getTime() + SUBSCRIPTION_GRACE_MS) },
-    reference: `creem:${snapshot.providerSubscriptionId}`,
+    reference: `${provider}:${snapshot.providerSubscriptionId}`,
     now,
   });
 }
@@ -228,9 +231,9 @@ export async function syncBillingSubscription(db: RailorDb, snapshot: Subscripti
   });
 }
 
-export async function findBillingSubscription(db: RailorDb, providerSubscriptionId: string): Promise<BillingSubscription | null> {
+export async function findBillingSubscription(db: RailorDb, providerSubscriptionId: string, provider: "creem" | "dodo" = "creem"): Promise<BillingSubscription | null> {
   const [row] = await db.select().from(billingSubscriptions)
-    .where(and(eq(billingSubscriptions.provider, "creem"), eq(billingSubscriptions.providerSubscriptionId, providerSubscriptionId)))
+    .where(and(eq(billingSubscriptions.provider, provider), eq(billingSubscriptions.providerSubscriptionId, providerSubscriptionId)))
     .limit(1);
   return row ?? null;
 }
@@ -318,7 +321,11 @@ export async function settleBillingCheckout(
       if (checkout.purpose !== "plan" || !isBillingPlan(checkout.plan)) throw new Error("Checkout is not a plan");
       plan = input.effect.kind === "plan_month"
         ? await applyPlanPeriodTx(conn, { organizationId: checkout.organizationId, plan: checkout.plan, period: { mode: "extend", months: 1 }, reference: `${checkout.provider}:${input.providerPaymentId}`, userId: checkout.userId, now })
-        : await syncSubscriptionTx(conn, { ...input.effect.subscription, organizationId: checkout.organizationId }, now);
+        : await syncSubscriptionTx(conn, {
+            ...input.effect.subscription,
+            provider: input.effect.subscription.provider ?? (checkout.provider === "dodo" ? "dodo" : "creem"),
+            organizationId: checkout.organizationId,
+          }, now);
     }
     return { settled: true, checkout, plan } as const;
   });

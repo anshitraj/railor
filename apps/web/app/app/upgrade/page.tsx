@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CircleCheck, CircleDollarSign, CreditCard } from "lucide-react";
+import { CircleCheck, CircleDollarSign, CreditCard, Wallet } from "lucide-react";
 import { currentBillingSubscription, getDb } from "@railor/database";
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
@@ -44,14 +44,17 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
         ? <form action="/api/billing/checkout" method="post"><input type="hidden" name="purpose" value="plan" /><input type="hidden" name="plan" value={tier} /><button type="submit" name="method" value="card">Switch to {planName(tier)}</button><span className="muted">Prorated on your card today</span></form>
         : <span className="muted">Card payments are paused. Write to us to switch plans.</span>;
     }
-    if (!methods.card && !methods.usdc) return <><button type="button" disabled>Coming soon</button><span className="muted">Card and crypto payments are coming soon</span></>;
+    const cardName = methods.cardProvider === "creem" ? "card" : "Dodo Payments";
     return (
       <form action="/api/billing/checkout" method="post" className={styles.payForm}>
         <input type="hidden" name="purpose" value="plan" />
         <input type="hidden" name="plan" value={tier} />
-        {methods.card ? <button type="submit" name="method" value="card" aria-label={`Pay for ${planName(tier)} by card`}><CreditCard size={15} aria-hidden />Pay by card{methods.cardTest ? <small className={styles.test}>Test</small> : null}</button> : null}
-        {methods.usdc ? <button type="submit" name="method" value="usdc" data-quiet={methods.card || undefined} aria-label={`Pay $${PLAN_PRICES[tier].monthlyUsd} for ${planName(tier)} in USDC`}><CircleDollarSign size={15} aria-hidden />USDC{methods.usdcTest ? <small className={styles.test}>Test</small> : null}</button> : <button type="button" disabled data-quiet><CircleDollarSign size={15} aria-hidden />Crypto<small className={styles.test}>Coming soon</small></button>}
-        <span className="muted">{[methods.card ? "Card renews monthly" : null, methods.usdc ? "USDC pays one month" : null].filter(Boolean).join(" · ")}</span>
+        {methods.card
+          ? <button type="submit" name="method" value="card" aria-label={`Pay for ${planName(tier)} with ${cardName}`}><CreditCard size={15} aria-hidden />Pay with {cardName}{methods.cardTest ? <small className={styles.test}>Test</small> : null}</button>
+          : <button type="button" disabled><CreditCard size={15} aria-hidden />{cardName}<small className={styles.test}>Coming soon</small></button>}
+        {methods.usdc ? <button type="submit" name="method" value="usdc" data-quiet={methods.card || undefined} aria-label={`Pay $${PLAN_PRICES[tier].monthlyUsd} for ${planName(tier)} in USDC`}><CircleDollarSign size={15} aria-hidden />USDC{methods.usdcTest ? <small className={styles.test}>Test</small> : null}</button> : null}
+        <button type="button" disabled data-quiet><Wallet size={15} aria-hidden />Railor Pay<small className={styles.test}>Coming soon</small></button>
+        <span className="muted">{[methods.card ? "Renews monthly" : null, methods.usdc ? "USDC pays one month" : null].filter(Boolean).join(" · ")}</span>
         <details className={styles.codeField} open={Boolean(returnedCode) || undefined}>
           <summary>Have a discount code?</summary>
           <label><span className="sr-only">Discount code for {planName(tier)}</span><input name="code" defaultValue={returnedCode} placeholder="Code" maxLength={16} autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>
@@ -73,7 +76,7 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
               ? subscription.cancelAtPeriodEnd
                 ? `Renewal is off. Your plan ends on ${subscription.currentPeriodEnd ? day(subscription.currentPeriodEnd) : "the last day you paid for"}.`
                 : `Renews on ${subscription.currentPeriodEnd ? day(subscription.currentPeriodEnd) : "the same day next month"}. Cancel any time; you keep what you paid for.`
-              : `The last renewal payment didn’t go through, so Creem will try again.${entitlement.validUntil ? ` Your plan stays on until ${day(entitlement.validUntil)}.` : ""}`}
+              : `The last renewal payment didn’t go through, so ${subscription.provider === "dodo" ? "Dodo Payments" : "Creem"} will try again.${entitlement.validUntil ? ` Your plan stays on until ${day(entitlement.validUntil)}.` : ""}`}
           </p>
         </div>
         {canBuy && subscription.status === "active" ? (
@@ -97,7 +100,13 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
       return payButtons(tier);
     }} />
     <p className="text-sm text-[var(--color-muted)]">
-      {availableMethods("plan", "plus").card ? "Card payments are handled by Creem, which adds any tax at checkout." : "Paid plan checkouts are coming soon."} Crypto payments are coming soon. The Free plan keeps {PLAN_LIMITS.free.apiRequests} monthly API requests and unlimited price checks.
+      {(() => {
+        const plusMethods = availableMethods("plan", "plus");
+        if (!plusMethods.card) return "Paid plan checkouts are coming soon, and so is Railor Pay.";
+        return plusMethods.cardProvider === "dodo"
+          ? "Card and UPI payments are handled by Dodo Payments, which adds any tax at checkout."
+          : "Card payments are handled by Creem, which adds any tax at checkout.";
+      })()} The Free plan keeps {PLAN_LIMITS.free.apiRequests} monthly API requests and unlimited price checks.
       {entitlement.validUntil && entitlement.plan !== "free" && !subscription ? <> Your {planName(entitlement.plan)} plan runs until {day(entitlement.validUntil)}.</> : null}
     </p>
   </div>;

@@ -11,9 +11,10 @@ const database = await import("@railor/database");
 const { ensureMigrated, getDb, getDbHandle, organizations, users, organizationEntitlements, billingCheckouts, discountCodes, discountRedemptions, walletBalanceCents, walletHistory } = database;
 const { eq } = await import("drizzle-orm");
 const { verifyCreemWebhook } = await import("./creem");
+const { verifyDodoWebhook } = await import("./dodo");
 const { centsToDecimal, decimalToCents, verifyArcWebhook } = await import("./arcpay");
-const { availableMethods, creemConfig } = await import("./config");
-const { BillingError, handleArcEvent, handleCreemEvent, refreshCheckout, setRenewal, startCheckout } = await import("./service");
+const { activeCardProvider, availableMethods, creemConfig, dodoConfig } = await import("./config");
+const { BillingError, handleArcEvent, handleCreemEvent, handleDodoEvent, refreshCheckout, setRenewal, startCheckout } = await import("./service");
 
 describe("webhook signatures", () => {
   const body = JSON.stringify({ eventType: "checkout.completed", object: { id: "ch_1" } });
@@ -25,6 +26,21 @@ describe("webhook signatures", () => {
     expect(verifyCreemWebhook(body, good, "other-secret")).toBe(false);
     expect(verifyCreemWebhook(body, null, "creem-secret")).toBe(false);
     expect(verifyCreemWebhook(body, "zz", "creem-secret")).toBe(false);
+  });
+
+  it("checks Dodo Payments Standard Webhooks signatures and replay window", () => {
+    const rawKey = Buffer.from("dodo-webhook-signing-key-32bytes").toString("base64");
+    const secret = `whsec_${rawKey}`;
+    const id = "msg_123";
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = createHmac("sha256", Buffer.from(rawKey, "base64")).update(`${id}.${ts}.${body}`).digest("base64");
+    const now = Number(ts) * 1000;
+    expect(verifyDodoWebhook(body, { id, timestamp: ts, signature: `v1,${sig}` }, secret, now)).toBe(true);
+    expect(verifyDodoWebhook(body, { id, timestamp: ts, signature: `v1,invalid v1,${sig}` }, secret, now)).toBe(true);
+    expect(verifyDodoWebhook(body.replace("ch_1", "ch_2"), { id, timestamp: ts, signature: `v1,${sig}` }, secret, now)).toBe(false);
+    expect(verifyDodoWebhook(body, { id, timestamp: ts, signature: `v1,${sig}` }, "whsec_wrong", now)).toBe(false);
+    expect(verifyDodoWebhook(body, { id, timestamp: ts, signature: `v1,${sig}` }, secret, now + 301_000)).toBe(false);
+    expect(verifyDodoWebhook(body, { id: null, timestamp: ts, signature: `v1,${sig}` }, secret, now)).toBe(false);
   });
 
   it("checks ArcPay's hex HMAC of the raw body", () => {
@@ -53,6 +69,9 @@ describe("webhook signatures", () => {
 
 type Call = { method: string; url: string; body: Record<string, unknown> | null };
 let calls: Call[] = [];
+let dodoCheckouts: Record<string, Record<string, unknown>> = {};
+let dodoPayments: Record<string, Record<string, unknown>> = {};
+let dodoSubscriptions: Record<string, Record<string, unknown>> = {};
 let creemCheckouts: Record<string, Record<string, unknown>> = {};
 let creemSubscriptions: Record<string, Record<string, unknown>> = {};
 let arcPayments: Record<string, Record<string, unknown>> = {};
@@ -65,6 +84,36 @@ function fakeProviders() {
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
     calls.push({ method, url: url.toString(), body });
     const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+    if (url.hostname === "test.dodopayments.com" || url.hostname === "live.dodopayments.com") {
+      if (method === "POST" && url.pathname === "/checkouts") {
+        const id = `cks_${++sessionCount}`;
+        dodoCheckouts[id] = { id, payment_id: null, payment_status: null, metadata: body!.metadata };
+        return json({ session_id: id, checkout_url: `https://checkout.dodopayments.com/${id}` });
+      }
+      const [, kind, id, action] = url.pathname.split("/");
+      if (kind === "checkouts" && id && method === "GET") {
+        const found = dodoCheckouts[id];
+        return found ? json(found) : json({ error: "not found" }, 404);
+      }
+      if (kind === "payments" && id && method === "GET") {
+        const found = dodoPayments[id];
+        return found ? json(found) : json({ error: "not found" }, 404);
+      }
+      if (kind === "subscriptions" && id) {
+        const found = dodoSubscriptions[id];
+        if (!found) return json({ error: "not found" }, 404);
+        if (method === "GET") return json(found);
+        if (method === "POST" && action === "change-plan") {
+          found.product_id = body!.product_id;
+          return json(found);
+        }
+        if (method === "PATCH") {
+          found.cancel_at_next_billing_date = Boolean(body!.cancel_at_next_billing_date);
+          return json(found);
+        }
+      }
+      return json({ error: "not found" }, 404);
+    }
     if (url.hostname === "test-api.creem.io") {
       if (method === "POST" && url.pathname === "/v1/checkouts") {
         const id = `ch_${++sessionCount}`;
@@ -135,10 +184,18 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  calls = []; creemCheckouts = {}; creemSubscriptions = {}; arcPayments = {};
+  calls = []; dodoCheckouts = {}; dodoPayments = {}; dodoSubscriptions = {}; creemCheckouts = {}; creemSubscriptions = {}; arcPayments = {};
   vi.stubGlobal("fetch", fakeProviders());
   vi.stubEnv("APP_ORIGIN", "https://railor.test");
   vi.stubEnv("VERCEL_ENV", "");
+  vi.stubEnv("DODO_PAYMENTS_API_KEY", "");
+  vi.stubEnv("DODO_PAYMENTS_WEBHOOK_KEY", "");
+  vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "");
+  vi.stubEnv("DODO_PRODUCT_PLUS", "");
+  vi.stubEnv("DODO_PRODUCT_PRO", "");
+  vi.stubEnv("DODO_PRODUCT_BUSINESS", "");
+  vi.stubEnv("DODO_PRODUCT_SCALE", "");
+  vi.stubEnv("DODO_PRODUCT_TOP_UP", "");
   vi.stubEnv("CREEM_API_KEY", "creem_test_key");
   vi.stubEnv("CREEM_WEBHOOK_SECRET", "creem-secret");
   vi.stubEnv("CREEM_PRODUCT_PLUS", "prod_plus");
@@ -383,5 +440,154 @@ describe("discount codes at checkout", () => {
     await expect(startCheckout(session(), { purpose: "plan", plan: "business", method: "usdc", discountCode: topUps.code })).rejects.toMatchObject({ code: "discount_not_here" });
     const free = await addCode({ code: `FREE${sessionCount}`, percentBps: 10_000 });
     await expect(startCheckout(session(), { purpose: "plan", plan: "plus", method: "usdc", discountCode: free.code })).rejects.toMatchObject({ code: "discount_too_large" });
+  });
+});
+
+describe("Dodo Payments card and UPI billing", () => {
+  beforeEach(() => {
+    vi.stubEnv("DODO_PAYMENTS_API_KEY", "dodo_test_secret");
+    vi.stubEnv("DODO_PAYMENTS_WEBHOOK_KEY", "whsec_dGVzdA==");
+    vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "test_mode");
+    vi.stubEnv("DODO_PRODUCT_PLUS", "pdt_plus");
+    vi.stubEnv("DODO_PRODUCT_BUSINESS", "pdt_business");
+    vi.stubEnv("DODO_PRODUCT_TOP_UP", "pdt_topup");
+  });
+
+  it("prefers Dodo Payments when configured and enforces production test-mode guard", () => {
+    expect(activeCardProvider()).toBe("dodo");
+    expect(availableMethods("plan", "plus")).toMatchObject({ card: true, cardTest: true, cardProvider: "dodo" });
+    expect(dodoConfig()?.baseUrl).toBe("https://test.dodopayments.com");
+
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(dodoConfig()).toBeNull();
+    vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "live_mode");
+    expect(dodoConfig()?.baseUrl).toBe("https://live.dodopayments.com");
+    expect(dodoConfig()?.testMode).toBe(false);
+  });
+
+  it("opens a Dodo checkout for wallet top-up, verifies payment details, and credits once", async () => {
+    const { redirect } = await startCheckout(session(), { purpose: "top_up", amountCents: 2500, method: "card" });
+    expect(redirect).toMatch(/^https:\/\/checkout\.dodopayments\.com\/cks_/);
+    const created = calls.find((call) => call.method === "POST" && call.url === "https://test.dodopayments.com/checkouts")!;
+    const checkout = await checkoutBySession(checkoutIdFrom(redirect));
+    expect(checkout.provider).toBe("dodo");
+    expect(created.body).toMatchObject({
+      product_cart: [{ product_id: "pdt_topup", quantity: 1, amount: 2500 }],
+      customer: { email: "owner@railor.test", name: "Owner" },
+      return_url: `https://railor.test/app/billing/return?checkout=${checkout.id}`,
+      cancel_url: "https://railor.test/app/wallet",
+      feature_flags: { allow_discount_code: false },
+    });
+
+    dodoCheckouts[checkout.providerSessionId!] = { id: checkout.providerSessionId!, payment_id: "pay_dodo_top", payment_status: "succeeded" };
+    dodoPayments.pay_dodo_top = {
+      payment_id: "pay_dodo_top",
+      status: "succeeded",
+      total_amount: 2500,
+      currency: "USD",
+      product_cart: [{ product_id: "pdt_topup", quantity: 1, amount: 2500 }],
+      checkout_session_id: checkout.providerSessionId!,
+      metadata: { railor_checkout: checkout.id, railor_org: orgRow.id },
+    };
+
+    await Promise.all([
+      refreshCheckout(checkout, { force: true }),
+      handleDodoEvent({ type: "payment.succeeded", data: { checkout_session_id: checkout.providerSessionId, metadata: { railor_checkout: checkout.id } } }),
+    ]);
+
+    const db = await getDb();
+    expect(await walletBalanceCents(db, orgRow.id)).toBe(2500);
+    const [entry] = await walletHistory(db, orgRow.id);
+    expect(entry).toMatchObject({ kind: "top_up", amountCents: 2500, label: "Top-up · card (test)", reference: "pay_dodo_top" });
+  });
+
+  it("refuses an underpaid USD top-up from Dodo Payments", async () => {
+    const { redirect } = await startCheckout(session(), { purpose: "top_up", amountCents: 5000, method: "card" });
+    const checkout = await checkoutBySession(checkoutIdFrom(redirect));
+    dodoCheckouts[checkout.providerSessionId!] = { id: checkout.providerSessionId!, payment_id: "pay_short", payment_status: "succeeded" };
+    dodoPayments.pay_short = {
+      payment_id: "pay_short",
+      status: "succeeded",
+      total_amount: 100,
+      currency: "USD",
+      checkout_session_id: checkout.providerSessionId!,
+      metadata: { railor_checkout: checkout.id },
+    };
+    expect((await refreshCheckout(checkout, { force: true })).status).toBe("failed");
+    expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(0);
+  });
+
+  it("refuses a top-up in another currency that settled far below the credit", async () => {
+    const { redirect } = await startCheckout(session(), { purpose: "top_up", amountCents: 5000, method: "card" });
+    const checkout = await checkoutBySession(checkoutIdFrom(redirect));
+    dodoCheckouts[checkout.providerSessionId!] = { id: checkout.providerSessionId!, payment_id: "pay_short", payment_status: "succeeded" };
+    dodoPayments.pay_short = {
+      payment_id: "pay_short",
+      status: "succeeded",
+      total_amount: 100,
+      currency: "INR", settlement_currency: "USD", settlement_amount: 400,
+      checkout_session_id: checkout.providerSessionId!,
+      metadata: { railor_checkout: checkout.id },
+    };
+    expect((await refreshCheckout(checkout, { force: true })).status).toBe("failed");
+    expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(0);
+  });
+
+  it("handles Dodo subscription activation, renewal, plan switch, cancel, resume, and discount codes", async () => {
+    const db = await getDb();
+    const [dodoCode] = await db.insert(discountCodes).values({
+      code: `DODO${sessionCount}`,
+      kind: "percent",
+      percentBps: 2000,
+      appliesTo: "plan",
+      dodoDiscountId: "disc_dodo_1",
+    }).returning();
+
+    const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "plus", method: "card", discountCode: dodoCode!.code });
+    const created = calls.find((call) => call.method === "POST" && call.url === "https://test.dodopayments.com/checkouts")!;
+    expect(created.body).toMatchObject({ discount_codes: [dodoCode!.code] });
+
+    const checkout = await checkoutBySession(checkoutIdFrom(redirect));
+    const subId = `sub_dodo_${checkout.id.slice(0, 6)}`;
+    dodoCheckouts[checkout.providerSessionId!] = { id: checkout.providerSessionId!, payment_id: "pay_sub_1", payment_status: "succeeded", subscription_id: subId };
+    dodoPayments.pay_sub_1 = {
+      payment_id: "pay_sub_1",
+      status: "succeeded",
+      total_amount: 239,
+      currency: "USD",
+      checkout_session_id: checkout.providerSessionId!,
+      subscription_id: subId,
+      metadata: { railor_checkout: checkout.id, railor_org: orgRow.id },
+    };
+    dodoSubscriptions[subId] = {
+      subscription_id: subId,
+      status: "active",
+      product_id: "pdt_plus",
+      next_billing_date: "2027-01-01T00:00:00Z",
+      cancel_at_next_billing_date: false,
+      customer: { customer_id: "cus_dodo_1" },
+      metadata: { railor_checkout: checkout.id, railor_org: orgRow.id },
+    };
+
+    await refreshCheckout(checkout, { force: true });
+    expect(await plan()).toMatchObject({ plan: "plus", status: "active", activationReference: `dodo:${subId}` });
+
+    // Renewal advances paid-through date.
+    dodoSubscriptions[subId]!.next_billing_date = "2027-02-01T00:00:00Z";
+    await handleDodoEvent({ type: "subscription.renewed", data: { subscription_id: subId } });
+    expect((await plan())!.validUntil!.toISOString()).toBe("2027-02-03T00:00:00.000Z");
+
+    // Switching plans calls Dodo's change-plan endpoint instead of opening a second checkout.
+    calls = [];
+    const switched = await startCheckout(session(), { purpose: "plan", plan: "business", method: "card" });
+    expect(switched.redirect).toBe("/app/upgrade?billing=changed");
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/subscriptions/${subId}/change-plan`) && c.body?.product_id === "pdt_business")).toBe(true);
+    expect((await plan())!.plan).toBe("business");
+
+    // Cancel and resume renewal via PATCH /subscriptions/{id}.
+    await setRenewal(session(), true);
+    expect(await database.currentBillingSubscription(db, orgRow.id)).toMatchObject({ provider: "dodo", status: "active", cancelAtPeriodEnd: true });
+    await setRenewal(session(), false);
+    expect(await database.currentBillingSubscription(db, orgRow.id)).toMatchObject({ provider: "dodo", cancelAtPeriodEnd: false });
   });
 });

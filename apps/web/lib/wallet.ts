@@ -9,6 +9,7 @@ import {
   walletHistory,
   walletSettings,
   walletTotals,
+  type UsageDebit,
   type WalletEntry,
   type WalletTotals,
 } from "@railor/database";
@@ -22,6 +23,7 @@ import {
   type AutoReloadPreference,
   type WalletRange,
 } from "./wallet-options";
+import { AGENT_PRICE_CENTS, AGENT_PRICE_LABEL, type AgentPriceKey } from "./agent-pricing";
 
 /**
  * Totals for a workspace, granting the one-time $1.00 signup credit on the
@@ -130,7 +132,7 @@ export async function addTestTopUp(organizationId: string, userId: string, amoun
 /* -------------------------------------------------------------------------- */
 
 /** Actions that could draw on credit. Nothing is metered until it has a price. API comparisons are billed in lib/entitlements. */
-export type WalletMeteredAction = "price_check" | "agent_message" | "payroll_sheet" | "daily_update" | "whatsapp_alert";
+export type WalletMeteredAction = "price_check" | "payroll_sheet" | "daily_update" | "whatsapp_alert";
 
 /**
  * Price per unit in cents. `null` means "not metered": the action stays free
@@ -139,7 +141,6 @@ export type WalletMeteredAction = "price_check" | "agent_message" | "payroll_she
  */
 export const WALLET_USAGE_PRICE_CENTS: Record<WalletMeteredAction, number | null> = {
   price_check: null,
-  agent_message: null,
   payroll_sheet: null,
   /** One daily price-update email: $0.01 from the wallet. */
   daily_update: 1,
@@ -149,7 +150,6 @@ export const WALLET_USAGE_PRICE_CENTS: Record<WalletMeteredAction, number | null
 
 const USAGE_LABEL: Record<WalletMeteredAction, string> = {
   price_check: "Price check",
-  agent_message: "Agent message",
   payroll_sheet: "Payroll sheet",
   daily_update: "Daily price update",
   whatsapp_alert: "WhatsApp alert",
@@ -186,4 +186,33 @@ export async function chargeWalletUsage(
   });
   if (!result.ok) return { charged: false, reason: "insufficient_balance", balanceCents: result.balanceCents };
   return { charged: true, amountCents, balanceCents: result.balanceCents, entryId: result.entry.id };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Agent answers (Sunday and Metabolic)                                        */
+/* -------------------------------------------------------------------------- */
+
+/** Takes the price of one answer before the research starts, so two questions can't spend the same cent. */
+export async function chargeAgentAnswer(organizationId: string, userId: string, requestId: string, key: AgentPriceKey): Promise<UsageDebit> {
+  return debitWalletUsage(await getDb(), {
+    organizationId,
+    userId,
+    amountCents: AGENT_PRICE_CENTS[key],
+    label: AGENT_PRICE_LABEL[key],
+    reference: key,
+    idempotencyKey: `usage:agent:${requestId}`,
+  });
+}
+
+/** Gives the price back when no answer was delivered. Safe to call twice. */
+export async function refundAgentAnswer(organizationId: string, userId: string, requestId: string, key: AgentPriceKey): Promise<void> {
+  await appendWalletEntry(await getDb(), {
+    organizationId,
+    userId,
+    kind: "refund",
+    amountCents: AGENT_PRICE_CENTS[key],
+    label: `Refund · ${AGENT_PRICE_LABEL[key]}`,
+    reference: key,
+    idempotencyKey: `refund:agent:${requestId}`,
+  });
 }

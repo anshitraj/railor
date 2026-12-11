@@ -7,8 +7,9 @@ import { z } from "zod";
 import { DISCOUNT_CODE_PATTERN, auditLogs, currencies, discountCodes, getDb, normalizeDiscountCode, providerOffers, providerPromotions, providers, walletPromoCodes } from "@railor/database";
 import { requireSession } from "../../../lib/auth";
 import { consumeLimit } from "../../../lib/rate-limit";
-import { creemConfig } from "../../../lib/billing/config";
+import { creemConfig, dodoConfig } from "../../../lib/billing/config";
 import { createCreemDiscount, deleteCreemDiscount } from "../../../lib/billing/creem";
+import { createDodoDiscount, deleteDodoDiscount } from "../../../lib/billing/dodo";
 import { BillingProviderError } from "../../../lib/billing/provider-error";
 
 /**
@@ -111,32 +112,52 @@ export async function createDiscountCode(form: FormData) {
   const [existing] = await db.select({ id: discountCodes.id }).from(discountCodes).where(eq(discountCodes.code, input.code)).limit(1);
   if (existing) failed("codes", `${input.code} already exists.`);
 
-  // Card checkouts charge through Creem, so the same code is created there; without Creem it can't be used by card.
+  // Card/UPI checkouts charge through Dodo Payments (or Creem fallback), so the same code is created there.
+  let dodoDiscountId: string | null = null;
   let creemDiscountId: string | null = null;
-  const config = creemConfig();
-  const products = config ? [
-    ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "pro", "business", "scale"]).map((plan) => config.products[plan as "plus" | "pro" | "business" | "scale"]) : []),
-    ...(input.appliesTo !== "plan" ? [config.products.topUp] : []),
+  const dodo = dodoConfig();
+  const dodoProducts = dodo ? [
+    ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "pro", "business", "scale"]).map((plan) => dodo.products[plan as "plus" | "pro" | "business" | "scale"]) : []),
+    ...(input.appliesTo !== "plan" ? [dodo.products.topUp] : []),
   ].filter((id): id is string => Boolean(id)) : [];
-  if (config && products.length) {
+  if (dodo && dodoProducts.length) {
+    try {
+      dodoDiscountId = await createDodoDiscount(dodo, {
+        code: input.code, name: input.description ?? input.code, kind: input.kind, percentBps, amountOffCents,
+        productIds: dodoProducts, cycles: input.cycles, usageLimit: input.maxRedemptions, startsAt: input.startsAt, endsAt: input.endsAt,
+      });
+    } catch (error) {
+      console.error("[admin] dodo discount", error instanceof BillingProviderError ? error.message : error);
+      failed("codes", "Dodo Payments didn’t accept the code, so nothing was saved. Check the Dodo dashboard and try again.");
+    }
+  }
+  const creem = creemConfig();
+  const creemProducts = creem ? [
+    ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "pro", "business", "scale"]).map((plan) => creem.products[plan as "plus" | "pro" | "business" | "scale"]) : []),
+    ...(input.appliesTo !== "plan" ? [creem.products.topUp] : []),
+  ].filter((id): id is string => Boolean(id)) : [];
+  if (creem && creemProducts.length) {
     // Creem has no start date for a code, so a future start is enforced by Railor, which applies the code itself.
     try {
-      creemDiscountId = await createCreemDiscount(config, {
+      creemDiscountId = await createCreemDiscount(creem, {
         code: input.code, name: input.description ?? input.code, kind: input.kind, percentBps, amountOffCents,
-        productIds: products, cycles: input.cycles, usageLimit: input.maxRedemptions, endsAt: input.endsAt,
+        productIds: creemProducts, cycles: input.cycles, usageLimit: input.maxRedemptions, endsAt: input.endsAt,
       });
     } catch (error) {
       console.error("[admin] creem discount", error instanceof BillingProviderError ? error.message : error);
+      if (dodo && dodoDiscountId) {
+        try { await deleteDodoDiscount(dodo, dodoDiscountId); } catch { /* best-effort rollback */ }
+      }
       failed("codes", "Creem didn’t accept the code, so nothing was saved. Check the Creem dashboard and try again.");
     }
   }
   const [row] = await db.insert(discountCodes).values({
     code: input.code, description: input.description, kind: input.kind, percentBps, amountOffCents, appliesTo: input.appliesTo,
     plans: input.plans, cycles: input.cycles, maxRedemptions: input.maxRedemptions, startsAt: input.startsAt, endsAt: input.endsAt,
-    creemDiscountId, createdBy: session.user.id,
+    dodoDiscountId, creemDiscountId, createdBy: session.user.id,
   }).returning({ id: discountCodes.id });
-  await audit(session.user.id, "promotion.discount_created", input.code, { id: row!.id, kind: input.kind, percentBps, amountOffCents, appliesTo: input.appliesTo, creem: Boolean(creemDiscountId) });
-  done("codes", creemDiscountId ? `${input.code} is live for card payments.` : `${input.code} is saved, but card checkouts need Creem keys and products first.`);
+  await audit(session.user.id, "promotion.discount_created", input.code, { id: row!.id, kind: input.kind, percentBps, amountOffCents, appliesTo: input.appliesTo, dodo: Boolean(dodoDiscountId), creem: Boolean(creemDiscountId) });
+  done("codes", dodoDiscountId || creemDiscountId ? `${input.code} is live for card payments.` : `${input.code} is saved, but card checkouts need Dodo Payments keys and products first.`);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -185,6 +206,16 @@ export async function setPromotionActive(form: FormData) {
   else {
     const [code] = await db.select().from(discountCodes).where(eq(discountCodes.id, id)).limit(1);
     if (!code) failed("codes", "That code no longer exists.");
+    if (!on && code!.dodoDiscountId) {
+      // Switching a code off also removes it at Dodo Payments, so card/UPI checkouts stop honouring it.
+      const dodo = dodoConfig();
+      if (dodo) {
+        try { await deleteDodoDiscount(dodo, code!.dodoDiscountId); } catch (error) {
+          console.error("[admin] dodo discount delete", error instanceof BillingProviderError ? error.message : error);
+          failed("codes", "Dodo Payments didn’t remove the code, so it stays on. Try again.");
+        }
+      }
+    }
     if (!on && code!.creemDiscountId) {
       // Switching a code off also removes it at Creem, so card checkouts stop honouring it.
       const config = creemConfig();
@@ -195,8 +226,8 @@ export async function setPromotionActive(form: FormData) {
         }
       }
     }
-    // Switched back on, a code that was removed at Creem can't be used by card; create a new code for that.
-    await db.update(discountCodes).set({ active: on, ...(on ? {} : { creemDiscountId: null }), updatedAt: now }).where(eq(discountCodes.id, id));
+    // Switched back on, a code removed at the processor can't be used by card; create a new code for that.
+    await db.update(discountCodes).set({ active: on, ...(on ? {} : { dodoDiscountId: null, creemDiscountId: null }), updatedAt: now }).where(eq(discountCodes.id, id));
   }
   await audit(session.user.id, `promotion.${kind}_${on ? "enabled" : "disabled"}`, id, {});
   done(TAB[kind], on ? "Switched on." : "Switched off.");

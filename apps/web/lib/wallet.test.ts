@@ -11,6 +11,7 @@ vi.mock("@railor/database", async (original) => ({ ...await original<typeof impo
 const database = await import("@railor/database");
 const wallet = await import("./wallet");
 const options = await import("./wallet-options");
+const pricing = await import("./agent-pricing");
 const client = new PGlite();
 
 async function workspace(label: string) {
@@ -112,7 +113,7 @@ describe("metered usage hook", () => {
   it("charges nothing while an action has no price", async () => {
     const { org, user } = await workspace("Unmetered");
     await wallet.ensureWallet(org, user);
-    expect(wallet.WALLET_USAGE_PRICE_CENTS).toEqual({ price_check: null, agent_message: null, payroll_sheet: null, daily_update: 1, whatsapp_alert: 1 });
+    expect(wallet.WALLET_USAGE_PRICE_CENTS).toEqual({ price_check: null, payroll_sheet: null, daily_update: 1, whatsapp_alert: 1 });
     expect(await wallet.chargeWalletUsage(org, "price_check", { idempotencyKey: "r1" })).toEqual({ charged: false, reason: "not_metered" });
     expect((await wallet.ensureWallet(org, user)).balanceCents).toBe(100);
   });
@@ -127,6 +128,41 @@ describe("metered usage hook", () => {
     const [latest] = await wallet.listWalletEntries(org, "all");
     expect(latest).toMatchObject({ kind: "usage", label: "Price check", amountCents: -20 });
     expect((await wallet.ensureWallet(org, user)).usedCents).toBe(20);
+  });
+});
+
+describe("agent answers", () => {
+  it("takes the price of each mode before the run, and only once per question", async () => {
+    const { org, user } = await workspace("Agent");
+    await wallet.ensureWallet(org, user);
+    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "sunday")).toMatchObject({ ok: true, balanceCents: 41 });
+    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "sunday")).toMatchObject({ ok: true, created: false, balanceCents: 41 });
+    expect(await wallet.chargeAgentAnswer(org, user, "q-2", "metabolic")).toMatchObject({ ok: true, balanceCents: 31 });
+    expect(await wallet.chargeAgentAnswer(org, user, "q-3", "sunday")).toEqual({ ok: false, reason: "insufficient_balance", balanceCents: 31 });
+    const [latest] = await wallet.listWalletEntries(org, "all");
+    expect(latest).toMatchObject({ kind: "usage", label: "Metabolic Fast", amountCents: -10 });
+  });
+
+  it("gives the price back once when no answer was delivered", async () => {
+    const { org, user } = await workspace("Refund");
+    await wallet.ensureWallet(org, user);
+    await wallet.chargeAgentAnswer(org, user, "q-9", "sunday");
+    await wallet.refundAgentAnswer(org, user, "q-9", "sunday");
+    await wallet.refundAgentAnswer(org, user, "q-9", "sunday");
+    expect((await wallet.ensureWallet(org, user)).balanceCents).toBe(100);
+    const [latest] = await wallet.listWalletEntries(org, "all");
+    expect(latest).toMatchObject({ kind: "refund", label: "Refund · Sunday Brief", amountCents: 59 });
+  });
+
+  it("prices by product and mode, always above what an answer was measured to cost", () => {
+    expect(pricing.agentPriceKey({ product: "sunday", deep: false })).toBe("sunday");
+    expect(pricing.agentPriceKey({ product: "sunday", deep: true })).toBe("sunday_deep");
+    expect(pricing.agentPriceKey({ product: "metabolic", deep: true })).toBe("metabolic_deep");
+    expect(pricing.agentPriceKey({ product: "metabolic", deep: true, ultronEffort: "pro" })).toBe("ultron_pro");
+    for (const [key, measuredCents] of [["metabolic", 5], ["metabolic_deep", 44], ["sunday", 30]] as const) {
+      expect(pricing.AGENT_PRICE_CENTS[key]).toBeGreaterThanOrEqual(measuredCents * 1.9);
+    }
+    expect(pricing.agentPrice("sunday")).toBe("$0.59");
   });
 });
 

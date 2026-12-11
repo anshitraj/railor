@@ -4,7 +4,7 @@ import { currencies, discountCodeUsage, getDb, providerOffers, providerPromotion
 import { remittanceProviderCatalog } from "@railor/core";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { ProviderLogo } from "../../../components/app/provider-logo";
-import { creemConfig } from "../../../lib/billing/config";
+import { activeCardProvider } from "../../../lib/billing/config";
 import { activatePromotion, createCreditCode, createDiscountCode, createOffer, revokePromotion, setPromotionActive } from "./actions";
 import { isOperatorRequest } from "../../../lib/operator-page";
 
@@ -14,7 +14,7 @@ export const metadata = { title: "Operations · Promotions" };
 const TABS = [
   { id: "offers", label: "Provider offers", blurb: "Offers a provider publishes, shown beside its price with the provider’s own page as the source. They never change an amount or the ranking." },
   { id: "featured", label: "Paid placements", blurb: "Verify that a sponsorship payment has settled before activating. The provider is labelled Promoted on the selected currency pair only; its price and rank stay as calculated." },
-  { id: "codes", label: "Discount codes", blurb: "Money off Railor plans and wallet top-ups. Card checkouts need the same code at Creem, which Railor creates for you when Creem is connected." },
+  { id: "codes", label: "Discount codes", blurb: "Money off Railor plans and wallet top-ups. Card and UPI checkouts need the same code at Dodo Payments (or Creem), which Railor creates for you when connected." },
   { id: "credit", label: "Wallet credit", blurb: "Codes a workspace redeems once for wallet credit, from the Wallet page." },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -81,7 +81,7 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
     db.select({ code: currencies.code }).from(currencies).orderBy(desc(currencies.popularity), asc(currencies.code)),
   ]);
   const slugs = [...new Map([...known, ...remittanceProviderCatalog().map((item) => ({ slug: item.slug, name: item.name }))].map((item) => [item.slug, item])).values()].sort((a, b) => a.name.localeCompare(b.name));
-  const creem = Boolean(creemConfig());
+  const cardProcessor = activeCardProvider();
   const current = TABS.find((item) => item.id === tab)!;
   const live = {
     offers: offers.filter((row) => windowState(row.active, row.startsAt, row.endsAt, now).tone === "live").length,
@@ -170,7 +170,7 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
       </> : null}
 
       {tab === "codes" ? <>
-        {!creem ? <p className="rounded-xl border border-[#f0d39a] bg-[#fff8ea] px-4 py-3 text-[13px]">Creem isn’t connected, so new codes can’t be used by card yet. Codes created after the Creem keys are added can.</p> : null}
+        {!cardProcessor ? <p className="rounded-xl border border-[#f0d39a] bg-[#fff8ea] px-4 py-3 text-[13px]">Dodo Payments isn’t connected yet, so new codes can’t be used for card or UPI checkouts. Codes created after the Dodo Payments keys are added will sync automatically.</p> : null}
         <form action={createDiscountCode} className={card}>
           <h2 className="text-[15px] font-semibold">Create a discount code</h2>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -198,7 +198,7 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
             <article key={code.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-[14.5px] font-semibold"><code className="rounded-md bg-[var(--color-canvas)] px-2 py-0.5">{code.code}</code>{code.kind === "percent" ? `${(code.percentBps ?? 0) / 100}% off` : `${money(code.amountOffCents ?? 0)} off`}<Status state={windowState(code.active, code.startsAt, code.endsAt, now)} /></p>
-                <p className="text-[12.5px] text-[var(--color-muted)]">{code.appliesTo === "any" ? "Plans and top-ups" : code.appliesTo === "plan" ? `Plans${code.plans?.length ? ` (${code.plans.join(", ")})` : ""}` : "Top-ups"} · {code.cycles} {code.cycles === 1 ? "month" : "months"} · {code.creemDiscountId ? "card" : "not on Creem yet"}{code.description ? ` · ${code.description}` : ""}</p>
+                <p className="text-[12.5px] text-[var(--color-muted)]">{code.appliesTo === "any" ? "Plans and top-ups" : code.appliesTo === "plan" ? `Plans${code.plans?.length ? ` (${code.plans.join(", ")})` : ""}` : "Top-ups"} · {code.cycles} {code.cycles === 1 ? "month" : "months"} · {code.dodoDiscountId ? "Dodo Payments" : code.creemDiscountId ? "Creem" : "not synced to card processor"}{code.description ? ` · ${code.description}` : ""}</p>
                 <p className="text-[12.5px]">{redemptions} used{code.maxRedemptions ? ` of ${code.maxRedemptions}` : ""} · {money(discountedCents)} given{pendingCheckouts ? ` · ${pendingCheckouts} checkout${pendingCheckouts === 1 ? "" : "s"} open` : ""}</p>
               </div>
               <Toggle kind="discount" id={code.id} active={code.active} />

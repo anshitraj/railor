@@ -79,6 +79,8 @@ const PRICES: Array<[RegExp, number, number]> = [
   [/^gemini-4-hydrogen/, 1.5, 7.5],
   [/pro/, 2, 12],
   [/flash-lite/, 0.1, 0.4],
+  // Launch price until 31 Dec 2026; it doubles on 1 Jan 2027.
+  [/^gemini-3\.8-flash/, 0.75, 3.75],
   [/flash/, 0.5, 3],
 ];
 

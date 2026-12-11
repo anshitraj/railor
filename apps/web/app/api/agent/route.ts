@@ -11,7 +11,8 @@ import { createMetabolicReportEmail } from "../../../lib/emails/metabolic-report
 import { sendMail } from "../../../lib/mail";
 import { consumeLimit } from "../../../lib/rate-limit";
 import { appOrigin } from "../../../lib/security";
-import { chargeWalletUsage } from "../../../lib/wallet";
+import { chargeAgentAnswer, refundAgentAnswer } from "../../../lib/wallet";
+import { agentPrice, agentPriceKey, AGENT_PRICE_CENTS } from "../../../lib/agent-pricing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,17 +68,18 @@ export async function POST(request: Request) {
   }
 
   const requestId = randomUUID();
-  const units = ultronEffort === "pro" ? 8 : ultron ? 5 : deep ? 3 : 1;
-  const charge = await chargeWalletUsage(org.id, "agent_message", { idempotencyKey: requestId, userId: session.user.id, units });
-  if (!charge.charged && charge.reason === "insufficient_balance") {
-    return json({ error: "Your wallet balance is too low for this question. Add credit on the Wallet page." }, 402);
+  const priceKey = agentPriceKey({ product, deep, ultronEffort });
+  const charge = await chargeAgentAnswer(org.id, session.user.id, requestId, priceKey);
+  if (!charge.ok) {
+    const balance = `$${(charge.balanceCents / 100).toFixed(2)}`;
+    return json({ error: `This answer costs ${agentPrice(priceKey)} and your wallet has ${balance}. Add money to carry on.` }, 402);
   }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let open = true;
-      const send = (event: AgentEvent | { type: "ready"; requestId: string }) => {
+      const send = (event: AgentEvent | { type: "ready"; requestId: string } | { type: "refunded"; amountCents: number }) => {
         if (!open) return;
         try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); } catch { open = false; }
       };
@@ -85,6 +87,8 @@ export async function POST(request: Request) {
       const heartbeat = setInterval(() => { if (open) try { controller.enqueue(encoder.encode(": keep-alive\n\n")); } catch { open = false; } }, 15_000);
       const startedAt = Date.now();
       send({ type: "ready", requestId });
+      // The person pays for an answer: a run that fails, or only asks a question back, is given back.
+      let delivered = false;
       // Facts earlier checked answers established on this topic: the agents get smarter with every answer.
       const memory = await recallLearnings(input.question);
       let gathered: Evidence[] = [];
@@ -117,6 +121,7 @@ export async function POST(request: Request) {
           memory,
           onEvidence: (items) => { gathered = items; },
         }, track);
+        delivered = Boolean(answer && !answer.askBack?.length);
 
         if (answer) {
           const learned = await recordAnswer({
@@ -150,6 +155,16 @@ export async function POST(request: Request) {
           send({ type: "emailed", to: session.user.email, sent: mailResult.sent });
         }
       } finally {
+        // A question the person stopped themselves has already been researched, so it stays charged.
+        const stopped = !ultron && request.signal.aborted;
+        if (!delivered && !stopped) {
+          try {
+            await refundAgentAnswer(org.id, session.user.id, requestId, priceKey);
+            send({ type: "refunded", amountCents: AGENT_PRICE_CENTS[priceKey] });
+          } catch (error) {
+            console.error(JSON.stringify({ event: "agent_refund_failed", requestId, message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+          }
+        }
         clearInterval(heartbeat);
         if (open) { open = false; try { controller.close(); } catch { /* already closed */ } }
       }

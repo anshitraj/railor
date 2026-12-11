@@ -11,6 +11,7 @@ import { WALLET_RANGES, formatCents, parseWalletRange, type WalletRange } from "
 import { AddMoneyButton, AutoReloadCard, PromoCard } from "../../../components/app/wallet/wallet-controls";
 import styles from "../../../components/app/wallet/wallet.module.css";
 import { COMPARISON_PRICE_USD } from "../../../lib/plans";
+import { agentPrice } from "../../../lib/agent-pricing";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Wallet" };
@@ -83,7 +84,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
           <div className={styles.balanceSurface}>
             <h2 id="wallet-balance-label" className={styles.balanceLabel}><Wallet size={17} aria-hidden />Available balance</h2>
             <p className={styles.balance}>{formatCents(totals.balanceCents)} <small>USD</small></p>
-            <p className={styles.balanceNote}>Credit pays for API comparisons after your plan’s requests, ${COMPARISON_PRICE_USD} each.</p>
+            <p className={styles.balanceNote}>Credit pays for each Sunday answer from {agentPrice("sunday")}, each Metabolic answer from {agentPrice("metabolic")}, and API comparisons after your plan’s requests at ${COMPARISON_PRICE_USD}.</p>
             <div className={styles.heroActions}>
               <AddMoneyButton balanceCents={totals.balanceCents} testMode={walletTestModeEnabled()} canManage={canManage} methods={availableMethods("top_up")} />
               {canRedeem ? <a href="#promo" className={styles.secondary}>Redeem a code<ArrowUpRight size={15} aria-hidden /></a> : null}
