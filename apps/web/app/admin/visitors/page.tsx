@@ -1,5 +1,6 @@
 import { Card, SectionLabel } from "@railor/ui";
 import { AdminHeader } from "../../../components/admin/admin-shell";
+import { VisitorsChart } from "../../../components/admin/visitors-chart";
 import { isOperatorRequest } from "../../../lib/operator-page";
 import { loadVisitorReport, VISIT_KEEP_DAYS, type VisitDay } from "../../../lib/visits";
 
@@ -48,6 +49,12 @@ export default async function VisitorsPage() {
           <p className="text-[12px] text-[var(--color-muted)]">{note}</p>
         </Card>)}
       </div>
+      <Card className="flex flex-col gap-1 p-5">
+        <SectionLabel>Visitors — last 30 days</SectionLabel>
+        <VisitorsChart days={days} />
+        {/* The counter began on 11 Dec 2026; this line goes once that day leaves the 30 shown. */}
+        {days.at(-1)!.day <= "2026-12-11" ? <p className="pt-2 text-[12px] text-[var(--color-muted)]">Visits up to 8:22 pm on 11 Dec 2026 were rebuilt from server logs, which start on 3 Dec.</p> : null}
+      </Card>
       <div className="grid gap-4 lg:grid-cols-3">
         <Ranked title="Came from — 7 days" rows={report.sources} empty="No other site has sent anyone yet." />
         <Ranked title="Pages opened — 7 days" rows={report.pages} empty="No pages counted yet." />
