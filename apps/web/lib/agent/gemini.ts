@@ -1,5 +1,7 @@
 import "server-only";
 import { modelUnavailable } from "@railor/core";
+import { geminiApiKey, geminiConfigured, geminiModelId, vertexApiKey, vertexEnabled } from "@railor/core";
+import { GoogleAuth } from "google-auth-library";
 
 /**
  * A small Gemini REST client for the agent. REST rather than the SDK because
@@ -85,15 +87,34 @@ export function estimateCost(model: string, input: number, output: number): numb
   return (input * inPrice + output * outPrice) / 1_000_000;
 }
 
-export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY?.trim());
+export { geminiConfigured };
+
+let googleAuth: GoogleAuth | undefined;
+
+/** Where one generateContent call goes and how it signs in: the Gemini API, or Vertex AI. */
+async function endpoint(model: string): Promise<{ url: string; headers: Record<string, string> }> {
+  const id = encodeURIComponent(geminiModelId(model));
+  if (!vertexEnabled()) {
+    const key = geminiApiKey();
+    if (!key) throw new GeminiError("GEMINI_API_KEY is not set.", 401);
+    return { url: `https://generativelanguage.googleapis.com/v1beta/models/${id}:generateContent`, headers: { "x-goog-api-key": key } };
+  }
+  const key = vertexApiKey();
+  if (key) return { url: `https://aiplatform.googleapis.com/v1/publishers/google/models/${id}:generateContent`, headers: { "x-goog-api-key": key } };
+  const project = process.env.GOOGLE_CLOUD_PROJECT?.trim();
+  if (!project) throw new GeminiError("GOOGLE_CLOUD_PROJECT is required for Vertex AI.", 401);
+  const location = process.env.GOOGLE_CLOUD_LOCATION?.trim() || "global";
+  const host = location === "global" ? "aiplatform.googleapis.com" : `${location}-aiplatform.googleapis.com`;
+  googleAuth ??= new GoogleAuth({ scopes: "https://www.googleapis.com/auth/cloud-platform" });
+  const token = await googleAuth.getAccessToken();
+  return { url: `https://${host}/v1/projects/${project}/locations/${location}/publishers/google/models/${id}:generateContent`, headers: { authorization: `Bearer ${token}` } };
+}
 
 class GeminiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
 async function generateOnce(model: string, request: GenerateRequest, thinkingOverride?: ThinkingLevel | null): Promise<GenerateResult> {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) throw new GeminiError("GEMINI_API_KEY is not set.", 401);
   const generationConfig: Record<string, unknown> = {};
   const thinking = thinkingOverride === undefined ? request.thinking : thinkingOverride;
   if (thinking) generationConfig.thinkingConfig = { thinkingLevel: thinking };
@@ -113,10 +134,11 @@ async function generateOnce(model: string, request: GenerateRequest, thinkingOve
       body.toolConfig = { functionCallingConfig: { mode: "ANY", allowedFunctionNames: request.forceFunctions } };
     }
   }
+  const { url, headers } = await endpoint(model);
   const timeout = AbortSignal.timeout(Math.max(5_000, request.timeoutMs ?? 150_000));
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  const response = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
     signal: request.signal ? AbortSignal.any([request.signal, timeout]) : timeout,
   });
@@ -128,7 +150,7 @@ async function generateOnce(model: string, request: GenerateRequest, thinkingOve
   if (!response.ok) {
     const msg = payload.error?.message ?? `Gemini answered HTTP ${response.status}`;
     // Some models reject specific thinking levels (e.g. MINIMAL); gracefully retry on the same model with "low" or no thinkingConfig.
-    if (response.status === 400 && /thinking\s*level|thinkingConfig/i.test(msg) && thinking !== null) {
+    if (response.status === 400 && /thinking[\s_]*level|thinkingConfig/i.test(msg) && thinking !== null) {
       const nextThinking = thinking === "minimal" ? "low" : null;
       return generateOnce(model, request, nextThinking);
     }

@@ -6,6 +6,7 @@ import { calculatorProvider, calculatorSlugsFor, readCalculator, readCalculatorV
 import { z } from "zod";
 import { consumeLimit } from "./rate-limit";
 import { readRiaCalculator } from "./ria-public-quote";
+import { geminiConfigured } from "@railor/core";
 
 const PARSER = "public_calculator_quote";
 const VALID_FOR = 60 * 60_000;
@@ -94,7 +95,7 @@ export function tinyFishApiKey(): string | undefined {
 }
 
 export function webExtractFallbackConfigured(): boolean {
-  const hasGemini = Boolean((process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim());
+  const hasGemini = geminiConfigured();
   const hasScraper = Boolean(
     process.env.FIRECRAWL_API_KEY?.trim()
     || process.env.PARALLEL_API_KEY?.trim()

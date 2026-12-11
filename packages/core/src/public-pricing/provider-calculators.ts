@@ -4,6 +4,7 @@ import { frontierModels, withFrontierModel } from "../frontier-model.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { COUNTRY_TERMS } from "../vocab.js";
 import { normalizeFeeOnTopPayout } from "./net-payout.js";
+import { geminiClient, vertexEnabled } from "../gemini-client.js";
 
 /**
  * Live prices straight from a provider's own public calculator.
@@ -407,7 +408,7 @@ export async function readCalculatorViaWebExtract(
   const parallelApiKey = (deps.parallelApiKey ?? process.env.PARALLEL_API_KEY)?.trim();
   const tavilyApiKey = (deps.tavilyApiKey ?? process.env.TAVILY_API_KEY)?.trim();
 
-  if ((!geminiApiKey && !deps.extractWithModel) || (!firecrawlApiKey && !parallelApiKey && !tavilyApiKey)) {
+  if ((!geminiApiKey && !vertexEnabled() && !deps.extractWithModel) || (!firecrawlApiKey && !parallelApiKey && !tavilyApiKey)) {
     return { reject: `${provider.name}'s fallback calculator extractor isn't configured.` };
   }
 
@@ -442,7 +443,9 @@ export async function readCalculatorViaWebExtract(
       raw = await deps.extractWithModel(prompt);
     } else {
       const remainingMs = Math.max(5_000, deadline - Date.now());
-      const ai = new GoogleGenAI({ apiKey: geminiApiKey!, httpOptions: { timeout: remainingMs } });
+      const ai = deps.geminiApiKey && !vertexEnabled()
+        ? new GoogleGenAI({ apiKey: deps.geminiApiKey, httpOptions: { timeout: remainingMs } })
+        : geminiClient({ timeout: remainingMs })!;
       const { value } = await withFrontierModel(
         async (model) => {
           const res = await ai.models.generateContent({

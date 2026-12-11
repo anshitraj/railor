@@ -4,6 +4,7 @@ import { InvoiceError } from "../../../../lib/freelancer";
 import { freelancerSession, invoiceHttpError, limitedBody } from "../../../../lib/freelancer-http";
 import { consumeLimit } from "../../../../lib/rate-limit";
 import { getSession } from "../../../../lib/auth";
+import { geminiConfigured } from "@railor/core";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 35;
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
     if (!(file instanceof File)) throw new InvoiceError("Choose a PDF, PNG or JPEG file.");
     const bytes = new Uint8Array(await file.arrayBuffer());
     try { validateInvoiceFile(bytes, file.type); } catch (error) { throw new InvoiceError((error as Error).message); }
-    if (!process.env.GEMINI_API_KEY?.trim()) throw new InvoiceError("AI extraction is not configured. Enter details manually below.", 503);
+    if (!geminiConfigured()) throw new InvoiceError("AI extraction is not configured. Enter details manually below.", 503);
     if (!(await consumeLimit("invoice-ai", org, 12, 3_600_000))) throw new InvoiceError("This workspace has used its 12 document extractions for this hour. Enter details manually or try later.", 429);
     try {
       const proposal = await extractInvoiceDocument(bytes, file.type, kind);

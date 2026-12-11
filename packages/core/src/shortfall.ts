@@ -1,7 +1,8 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 import { modelUnavailable, searchModels, withFrontierModel } from "./frontier-model.js";
 import { fetchSource, quoteOnPage, registrableDomain, sameSite, webCheckConfigured, type FetchedSource } from "./web-check.js";
 import type { QuoteSnapshot, Settlement } from "./settlement.js";
+import { geminiClient } from "./gemini-client.js";
 
 /**
  * Where did the missing money go? When a bank credit is lower than the quote
@@ -186,9 +187,7 @@ export interface ShortfallDeps {
 /** Gemini on the strongest model the key can reach; null when no key or Vertex project is configured. */
 export function geminiShortfallModel(): ShortfallModel | null {
   if (!webCheckConfigured()) return null;
-  const vertex = process.env.GOOGLE_GENAI_USE_VERTEXAI?.trim().toLowerCase() === "true";
-  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
-  const ai = vertex ? new GoogleGenAI({ vertexai: true, project: process.env.GOOGLE_CLOUD_PROJECT, location: process.env.GOOGLE_CLOUD_LOCATION || "global" }) : apiKey ? new GoogleGenAI({ apiKey }) : null;
+  const ai = geminiClient();
   if (!ai) return null;
   let used = "";
   return {

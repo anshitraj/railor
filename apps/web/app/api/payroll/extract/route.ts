@@ -6,6 +6,7 @@ import { InvoiceError } from "../../../../lib/freelancer";
 import { limitedBody } from "../../../../lib/freelancer-http";
 import { consumeLimit } from "../../../../lib/rate-limit";
 import { requestOrigin } from "../../../../lib/security";
+import { geminiConfigured } from "@railor/core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     if (!(file instanceof File)) throw new InvoiceError("Choose a PDF, PNG or JPEG payslip.");
     const bytes = new Uint8Array(await file.arrayBuffer());
     try { validateInvoiceFile(bytes, file.type); } catch (error) { throw new InvoiceError((error as Error).message); }
-    if (!process.env.GEMINI_API_KEY?.trim()) throw new InvoiceError("Payslip reading isn’t set up. Add each net pay to a sheet instead.", 503);
+    if (!geminiConfigured()) throw new InvoiceError("Payslip reading isn’t set up. Add each net pay to a sheet instead.", 503);
     if (!(await consumeLimit("payslip-ai", session.organization.id, 30, 3_600_000))) throw new InvoiceError("This workspace has read 30 payslips this hour. Add the rest to a sheet, or try again later.", 429);
     try {
       const proposal = await extractPayslipDocument(bytes, file.type);

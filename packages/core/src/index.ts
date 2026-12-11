@@ -1,5 +1,6 @@
 export * from "./interpret.js";
 export * from "./llm.js";
+export * from "./gemini-client.js";
 export * from "./adapters.js";
 export * from "./unified.js";
 export * from "./routing.js";

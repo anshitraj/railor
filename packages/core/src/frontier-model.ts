@@ -21,7 +21,8 @@ export function modelUnavailable(error: unknown): boolean {
   const e = error as { status?: number; code?: number; message?: string } | null;
   const status = e?.status ?? e?.code;
   if (status === 404 || status === 400 || status === 429 || status === 503) return true;
-  return /not found|not supported|unsupported|no longer available|resource_exhausted|quota|overloaded|unavailable/i.test(e?.message ?? "");
+  // Vertex refuses some models to a billing account while allowing others (403), so that one is only this model's problem.
+  return /not found|not supported|unsupported|no longer available|resource_exhausted|quota|overloaded|unavailable|eligible paid billing account/i.test(e?.message ?? "");
 }
 
 /** Runs `attempt` on each model in turn until one answers; reports which one did. */

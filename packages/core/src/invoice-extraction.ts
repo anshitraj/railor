@@ -1,6 +1,7 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 import { ExtractedInvoice, ExtractedReceipt } from "./freelancer.js";
 import { frontierModels, withFrontierModel } from "./frontier-model.js";
+import { geminiClient } from "./gemini-client.js";
 
 export const MAX_INVOICE_BYTES = 4 * 1024 * 1024;
 export function validateInvoiceFile(bytes: Uint8Array, mimeType: string) {
@@ -22,15 +23,14 @@ export function parseInvoiceExtraction(kind: "invoice" | "receipt", response: { 
 /** Called only after explicit upload consent. No tools, links, original storage or payment decisions. */
 export async function extractInvoiceDocument(bytes: Uint8Array, mimeType: string, kind: "invoice" | "receipt") {
   validateInvoiceFile(bytes, mimeType);
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new Error("AI extraction is not configured. You can enter the details manually.");
+  const ai = geminiClient({ timeout: 45_000 });
+  if (!ai) throw new Error("AI extraction is not configured. You can enter the details manually.");
   const fields = kind === "invoice"
     ? ["invoiceNumber", "clientName", "clientCountry", "currency", "amount", "dueDate"]
     : ["reference", "providerName", "sourceAmount", "sourceCurrency", "settlementAmount", "settlementCurrency", "receivedDate"];
   const properties: Record<string, unknown> = Object.fromEntries(fields.map((field) => [field, { type: Type.STRING, nullable: true }]));
   // A credit advice may itemise what was deducted; the model copies printed lines, it never works them out.
   if (kind === "receipt") properties.deductions = { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { label: { type: Type.STRING }, amount: { type: Type.STRING } }, required: ["label", "amount"] } };
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 45_000 } });
   const override = process.env.RAILOR_INVOICE_MODEL?.trim();
   const models = override ? [override, ...frontierModels().filter((m) => m !== override)] : frontierModels();
   const { value: response } = await withFrontierModel(

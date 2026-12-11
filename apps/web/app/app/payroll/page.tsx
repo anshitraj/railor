@@ -5,6 +5,7 @@ import { PayrollPricing } from "../../../components/app/payroll-pricing";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { getReferenceOptions } from "../../../lib/reference";
 import { hasCompanyAccess } from "../../../lib/workspace-profile";
+import { geminiConfigured } from "@railor/core";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Payroll pricing" };
@@ -22,7 +23,7 @@ export default async function PayrollPage() {
       <ProductHeader eyebrow="Transfer" title="Payroll pricing" description="Upload your payroll sheet or payslips and Railor prices every payout: the cheapest way to pay each person, what arrives against their net pay, and how much the priciest option would cost you." />
       <PayrollPricing
         defaultCurrency={home}
-        payslips={{ aiEnabled: Boolean(process.env.GEMINI_API_KEY?.trim()), sharedDemo: session.user.email === "demo@railor.dev", canUpload: ["owner", "admin", "member"].includes(session.role ?? "") }}
+        payslips={{ aiEnabled: geminiConfigured(), sharedDemo: session.user.email === "demo@railor.dev", canUpload: ["owner", "admin", "member"].includes(session.role ?? "") }}
       />
     </div>
   );

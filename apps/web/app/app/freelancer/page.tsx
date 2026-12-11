@@ -3,6 +3,7 @@ import { getSession } from "../../../lib/auth";
 import { listInvoices } from "../../../lib/freelancer";
 import { getReferenceOptions } from "../../../lib/reference";
 import { FreelancerWorkspace } from "../../../components/app/freelancer-workspace";
+import { geminiConfigured } from "@railor/core";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Check your invoice route" };
 const METHODS = new Set(["local_bank", "wire", "card", "transfer_service"]);
@@ -19,5 +20,5 @@ export default async function FreelancerPage({ searchParams }: { searchParams: S
   const currency = options.currencies.some((c) => c.value === one("currency").toUpperCase()) ? one("currency").toUpperCase() : undefined;
   const method = METHODS.has(one("method")) ? (one("method") as "local_bank" | "wire" | "card" | "transfer_service") : undefined;
   const prefill = one("from") === "prices" && (amount || currency || method) ? { amount, currency, paymentMethod: method } : null;
-  return <FreelancerWorkspace initialInvoices={invoices} countries={options.countries.map((c) => ({ value: c.value, label: c.label }))} currencies={options.currencies.map((c) => ({ value: c.value, label: c.label }))} country={country} settlementCurrency={options.currencyByCountry[country] ?? "INR"} canWrite={["owner", "admin", "member"].includes(session.role ?? "")} aiEnabled={Boolean(process.env.GEMINI_API_KEY?.trim())} sharedDemo={session.user.email === "demo@railor.dev"} prefill={prefill} />;
+  return <FreelancerWorkspace initialInvoices={invoices} countries={options.countries.map((c) => ({ value: c.value, label: c.label }))} currencies={options.currencies.map((c) => ({ value: c.value, label: c.label }))} country={country} settlementCurrency={options.currencyByCountry[country] ?? "INR"} canWrite={["owner", "admin", "member"].includes(session.role ?? "")} aiEnabled={geminiConfigured()} sharedDemo={session.user.email === "demo@railor.dev"} prefill={prefill} />;
 }

@@ -9,10 +9,11 @@
  * The output is a draft for a person to approve. Nothing here publishes.
  */
 import { createHash } from "node:crypto";
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 import { z } from "zod";
 import { normalizeComplianceSlug } from "../public-pricing/provider-compliance.js";
 import type { NewsArticle } from "./search.js";
+import { geminiClient } from "../gemini-client.js";
 
 export const ALERT_KINDS = ["regulatory_action", "outage", "shutdown", "license", "fee_change", "other"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
@@ -211,9 +212,8 @@ export class TriageUnavailableError extends Error {
 /** One Gemini call for a batch of articles. */
 export async function triageArticles(articles: NewsArticle[], known: KnownProvider[], now = new Date()): Promise<DraftAlert[]> {
   if (!articles.length) return [];
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new TriageUnavailableError();
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = geminiClient();
+  if (!ai) throw new TriageUnavailableError();
   const response = await ai.models.generateContent({
     model: process.env.RAILOR_NEWS_MODEL?.trim() || process.env.RAILOR_LLM_MODEL?.trim() || "gemini-flash-latest",
     contents: [{ role: "user", parts: [{ text: triagePrompt(articles, known) }] }],

@@ -5,7 +5,6 @@
  * visibly `research_required` and never enters eligibility, policy decisions,
  * or execution until the normal reviewed ingestion path publishes it.
  */
-import { GoogleGenAI } from "@google/genai";
 import { frontierModels, withFrontierModel } from "./frontier-model.js";
 import { z } from "zod";
 import type { CorridorQuery, MarketDiscoveryCandidate, MarketDiscoveryResult } from "@railor/types";
@@ -13,6 +12,7 @@ import { COUNTRY_TERMS } from "./vocab.js";
 import { tavilyExtract, tavilySearch } from "./country-research/tavily.js";
 import { isParallelConfigured } from "./country-research/parallel.js";
 import { PersistentParallelBudget } from "./country-research/parallel-ledger.js";
+import { geminiClient } from "./gemini-client.js";
 
 const CACHE_TTL_MS = 60 * 60 * 1_000;
 const MAX_SOURCES = 8;
@@ -220,9 +220,8 @@ async function hydrateTopSources(sources: DiscoverySourceInput[]): Promise<Disco
 }
 
 async function defaultGenerate(prompt: string): Promise<unknown> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 60_000 } });
+  const ai = geminiClient({ timeout: 60_000 });
+  if (!ai) throw new Error("GEMINI_API_KEY is not configured.");
   const override = process.env.MARKET_DISCOVERY_LLM_MODEL?.trim();
   const models = override ? [override, ...frontierModels().filter((m) => m !== override)] : frontierModels();
   const { value: response } = await withFrontierModel(

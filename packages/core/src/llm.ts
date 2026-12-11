@@ -11,6 +11,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import type { CorridorQuery, Interpretation, QueryToken } from "@railor/types";
 import { ASSET_TERMS, COUNTRY_TERMS, CURRENCY_TERMS } from "./vocab.js";
+import { geminiClient } from "./gemini-client.js";
 
 const DEFAULT_MODEL = "gemini-flash-latest";
 
@@ -28,8 +29,7 @@ let client: GoogleGenAI | null | undefined;
 
 function getClient(): GoogleGenAI | null {
   if (client !== undefined) return client;
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  client = apiKey ? new GoogleGenAI({ apiKey }) : null;
+  client = geminiClient();
   return client;
 }
 

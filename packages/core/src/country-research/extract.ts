@@ -23,6 +23,7 @@ import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { CountryProfileExtraction } from "@railor/types";
 import { frontierModels, withFrontierModel } from "../frontier-model.js";
 import { COUNTRY_RESEARCH_CONFIG } from "./config.js";
+import { geminiClient } from "../gemini-client.js";
 
 export class GeminiNotConfiguredError extends Error {
   constructor() {
@@ -37,9 +38,8 @@ export class ExtractionInvalidError extends Error {}
 let client: GoogleGenAI | undefined;
 
 function getClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new GeminiNotConfiguredError();
-  client ??= new GoogleGenAI({ apiKey, httpOptions: { timeout: COUNTRY_RESEARCH_CONFIG.extractionTimeoutMs } });
+  client ??= geminiClient({ timeout: COUNTRY_RESEARCH_CONFIG.extractionTimeoutMs }) ?? undefined;
+  if (!client) throw new GeminiNotConfiguredError();
   return client;
 }
 

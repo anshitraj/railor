@@ -10,6 +10,7 @@ import { getDb, providerAlerts, providerNewsItems, providers } from "@railor/dat
 import type { ComplianceRule } from "../public-pricing/provider-compliance.js";
 import { canonicalUrl, NEWS_QUERIES, newsSearchConfigured, searchNews, type NewsArticle } from "./search.js";
 import { triageArticles, type DraftAlert, type KnownProvider } from "./triage.js";
+import { geminiConfigured } from "../gemini-client.js";
 
 export interface ProviderNewsScanResult {
   status: "ok" | "not_configured";
@@ -40,7 +41,7 @@ export async function runProviderNewsScan(options: { queries?: readonly string[]
   const now = options.now ?? new Date();
   const empty = { queries: queries.length, articles: 0, newArticles: 0, created: [], merged: 0, expired: 0, errors: [] };
   if (!newsSearchConfigured()) return { status: "not_configured", message: "Set TAVILY_API_KEY or FIRECRAWL_API_KEY.", ...empty };
-  if (!process.env.GEMINI_API_KEY?.trim()) return { status: "not_configured", message: "Set GEMINI_API_KEY.", ...empty };
+  if (!geminiConfigured()) return { status: "not_configured", message: "Set GEMINI_API_KEY.", ...empty };
 
   const db = await getDb();
   const errors: string[] = [];

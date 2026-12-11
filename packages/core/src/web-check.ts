@@ -10,6 +10,7 @@ import { KNOWN_PROVIDER_SITES } from "./logos.js";
 import { guardedGet } from "./net-guard.js";
 import { COUNTRY_TERMS } from "./vocab.js";
 import type { PriceCheckInput, PriceRow } from "./pricing.js";
+import { geminiClient, geminiConfigured } from "./gemini-client.js";
 
 /**
  * Web check: before a price row is trusted, ask Google whether what it
@@ -454,17 +455,12 @@ export interface WebCheckModel {
 const DEFAULT_MODEL = "gemini-flash-latest";
 
 function genaiClient(): GoogleGenAI | null {
-  // Vertex AI (Google Cloud) with application default credentials, or a Gemini API key.
-  if (process.env.GOOGLE_GENAI_USE_VERTEXAI?.trim().toLowerCase() === "true") {
-    return new GoogleGenAI({ vertexai: true, project: process.env.GOOGLE_CLOUD_PROJECT, location: process.env.GOOGLE_CLOUD_LOCATION || "global" });
-  }
-  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
-  return apiKey ? new GoogleGenAI({ apiKey }) : null;
+  return geminiClient();
 }
 
 export function webCheckConfigured() {
   if (process.env.RAILOR_WEB_CHECK?.trim().toLowerCase() === "off") return false;
-  return process.env.GOOGLE_GENAI_USE_VERTEXAI?.trim().toLowerCase() === "true" || Boolean((process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim());
+  return geminiConfigured();
 }
 
 /** Gemini with Google Search grounding + frontier-model judging; null when no key or Vertex project is configured. */

@@ -1,9 +1,10 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 import { whereAlpha2 } from "iso-3166-1";
 import { z } from "zod";
 import { InvoiceCurrency } from "./freelancer.js";
 import { frontierModels, withFrontierModel } from "./frontier-model.js";
 import { validateInvoiceFile } from "./invoice-extraction.js";
+import { geminiClient } from "./gemini-client.js";
 
 /**
  * Payslip import for payroll pricing, on the invoice-extraction pattern:
@@ -31,9 +32,8 @@ const FIELDS = ["netPay", "currency", "country"] as const;
 
 export async function extractPayslipDocument(bytes: Uint8Array, mimeType: string): Promise<ExtractedPayslip> {
   validateInvoiceFile(bytes, mimeType);
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new Error("AI extraction is not configured. Add the net pay to a sheet instead.");
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 45_000 } });
+  const ai = geminiClient({ timeout: 45_000 });
+  if (!ai) throw new Error("AI extraction is not configured. Add the net pay to a sheet instead.");
   const override = process.env.RAILOR_INVOICE_MODEL?.trim();
   const models = override ? [override, ...frontierModels().filter((m) => m !== override)] : frontierModels();
   const { value: response } = await withFrontierModel(

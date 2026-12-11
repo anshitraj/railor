@@ -12,12 +12,12 @@
  * Category is assigned from Railor's own taxonomy rather than extracted —
  * that's Railor classifying its dataset, not a statement about the company.
  */
-import { GoogleGenAI } from "@google/genai";
 import { frontierModels, withFrontierModel } from "../frontier-model.js";
 import { eq } from "drizzle-orm";
 import { getDb, providers } from "@railor/database";
 import { COUNTRY_RESEARCH_CONFIG } from "../country-research/config.js";
 import { firecrawlExtract } from "../country-research/firecrawl.js";
+import { geminiClient } from "../gemini-client.js";
 
 export interface NewProviderSpec {
   slug: string;
@@ -140,9 +140,8 @@ Rules:
 - If the supplied text does not make clear what the company does, reply with exactly: UNKNOWN`;
 
 async function describeFromHomepage(name: string, content: string): Promise<string | null> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return null;
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: COUNTRY_RESEARCH_CONFIG.extractionTimeoutMs } });
+  const ai = geminiClient({ timeout: COUNTRY_RESEARCH_CONFIG.extractionTimeoutMs });
+  if (!ai) return null;
 
   const override = process.env.COUNTRY_RESEARCH_LLM_MODEL?.trim();
   const models = override ? [override, ...frontierModels().filter((m) => m !== override)] : frontierModels();
