@@ -149,7 +149,7 @@ describe("agent answers", () => {
     await wallet.chargeAgentAnswer(org, user, "q-9", "sunday");
     await wallet.refundAgentAnswer(org, user, "q-9", "sunday");
     await wallet.refundAgentAnswer(org, user, "q-9", "sunday");
-    expect((await wallet.ensureWallet(org, user)).balanceCents).toBe(100);
+    expect(await wallet.ensureWallet(org, user)).toMatchObject({ balanceCents: 100, usedCents: 0, creditsCents: 100 });
     const [latest] = await wallet.listWalletEntries(org, "all");
     expect(latest).toMatchObject({ kind: "refund", label: "Refund · Sunday Brief", amountCents: 59 });
   });

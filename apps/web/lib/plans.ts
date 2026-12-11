@@ -23,27 +23,17 @@ export const PAID_PLANS: PaidPlan[] = ["plus", "business"];
 export const COMPARISON_PRICE_USD = 0.005;
 /** The wallet holds whole cents, so one cent buys this many comparisons. */
 export const COMPARISONS_PER_CENT = 2;
-/** The regular price of a comparison, struck through beside the launch price. */
-export const COMPARISON_LIST_PRICE_USD = 0.01;
 /** Free per account each day: catalog lookups, and one-provider price checks. */
 export const FREE_LOOKUPS_PER_DAY = 1_000;
 export const FREE_PROVIDER_CHECKS_PER_DAY = 100;
 
-/**
- * Public name and price of each plan, in US dollars a month. `listUsd` is the
- * regular price, struck through beside the launch price: keep one only while
- * Railor means to charge it once the launch offer ends.
- */
-export const PLAN_PRICES: Record<PaidPlan, { name: string; monthlyUsd: number; listUsd?: number }> = {
-  plus: { name: "Personal", monthlyUsd: 2.99, listUsd: 9.99 },
+/** Public name and price of each plan, in US dollars a month. */
+export const PLAN_PRICES: Record<PaidPlan, { name: string; monthlyUsd: number }> = {
+  plus: { name: "Personal", monthlyUsd: 2.99 },
   pro: { name: "Pro", monthlyUsd: 9.99 },
-  business: { name: "Business", monthlyUsd: 49, listUsd: 149 },
+  business: { name: "Business", monthlyUsd: 49 },
   scale: { name: "Scale", monthlyUsd: 99 },
 };
-
-export function percentOff(listUsd: number, priceUsd: number): number {
-  return Math.round((1 - priceUsd / listUsd) * 100);
-}
 
 export function planName(plan: Plan): string {
   return plan === "free" ? "Free" : plan === "founding" ? "Founding" : PLAN_PRICES[plan].name;

@@ -17,6 +17,7 @@ import type { RailorDb } from "./client.js";
 import {
   billingCheckouts,
   billingSubscriptions,
+  walletEntries,
   discountRedemptions,
   organizationEntitlements,
   organizations,
@@ -105,6 +106,41 @@ export async function findCheckoutBySession(db: RailorDb, provider: BillingProvi
 }
 
 /** Notes when Railor last asked the provider, and why the last attempt failed, if it did. A paid checkout stays paid. */
+export async function findCheckoutByPayment(db: RailorDb, provider: BillingProvider, providerPaymentId: string): Promise<BillingCheckout | null> {
+  const [row] = await db.select().from(billingCheckouts)
+    .where(and(eq(billingCheckouts.provider, provider), eq(billingCheckouts.providerPaymentId, providerPaymentId))).limit(1);
+  return row ?? null;
+}
+
+/**
+ * Takes back the credit for a refunded top-up: once per refund, and never more
+ * than that top-up added. Returns the cents taken.
+ */
+export async function takeBackTopUp(db: RailorDb, input: { checkout: BillingCheckout; refundId: string; amountCents: number }): Promise<number> {
+  const { checkout } = input;
+  const paymentId = checkout.providerPaymentId;
+  if (checkout.purpose !== "top_up" || !paymentId) return 0;
+  return db.transaction(async (tx) => {
+    const conn = tx as unknown as Tx;
+    await lockOrganization(conn, checkout.organizationId);
+    const [before] = await conn.select({ cents: sql<string>`coalesce(-sum(${walletEntries.amountCents}), 0)` }).from(walletEntries)
+      .where(and(eq(walletEntries.organizationId, checkout.organizationId), eq(walletEntries.kind, "adjustment"), eq(walletEntries.reference, paymentId)));
+    const cents = Math.min(input.amountCents, checkout.amountCents - Number(before?.cents ?? 0));
+    if (cents <= 0) return 0;
+    const { created } = await appendWalletEntry(conn, {
+      organizationId: checkout.organizationId,
+      userId: null,
+      kind: "adjustment",
+      amountCents: -cents,
+      label: "Top-up refunded",
+      reference: paymentId,
+      idempotencyKey: `refund:${checkout.provider}:${input.refundId}`,
+      metadata: { topUpRefund: true, refundId: input.refundId, checkoutId: checkout.id },
+    });
+    return created ? cents : 0;
+  });
+}
+
 export async function noteCheckoutChecked(db: RailorDb, id: string, update: { failed?: string | null; now?: Date } = {}): Promise<void> {
   const now = update.now ?? new Date();
   await db.update(billingCheckouts)

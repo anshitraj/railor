@@ -52,6 +52,8 @@ export interface MailMessage {
   subject: string;
   text: string;
   html?: string;
+  /** Where a reply goes, when that is not the sender. */
+  replyTo?: string;
   /** Extra headers, e.g. List-Unsubscribe for one-click unsubscribe. */
   headers?: Record<string, string>;
   attachments?: Array<{

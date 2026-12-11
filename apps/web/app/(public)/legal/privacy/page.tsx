@@ -11,6 +11,7 @@ export const metadata = pageMetadata({
 const COLLECTED: Array<[string, string]> = [
   ["Account", "Your email address and, if you sign in with Google or GitHub, the display name they return. No passwords — sign-in is by magic link or OAuth."],
   ["Workspace", "What you create: corridors, monitors, alerts, policies, decisions, readiness answers, invitations and provider-connection metadata. Provider credentials, if you add any, are encrypted at rest (AES-256-GCM)."],
+  ["Messages and payments", "A message from the contact page is emailed to us with the address you give and is not saved in Railor’s database. Dodo Payments takes card and UPI payments; Railor never sees your card number."],
   ["API usage", "Per-key request counts, endpoints, status codes and latency — used for quotas, the usage dashboard and abuse prevention."],
   ["Security", "Rate-limit counters keyed by a one-way hash of your IP or email. Raw IP addresses are not stored."],
   ["Cookies", "Two strictly necessary cookies: a session cookie and the id of the workspace you last opened. No advertising or cross-site tracking cookies. Analytics and error monitoring (below) set no cookies and store nothing in your browser."],
@@ -50,7 +51,7 @@ export default function PrivacyPage() {
           When the operator enables them, the text of a search may be sent to a language-model provider to interpret it, and a corridor query to a web-research provider for fresh market discovery. Only the query itself is sent — never your workspace records, readiness profile or keys.
         </p>
         <p className="text-[14.5px] leading-relaxed text-[var(--color-muted)]">
-          Email is sent only for sign-in links, invitations and alerts you configured, through the SMTP provider the operator sets up.
+          Email is sent only for sign-in links, invitations, alerts you configured and messages you send us, through the SMTP provider the operator sets up.
         </p>
       </section>
 

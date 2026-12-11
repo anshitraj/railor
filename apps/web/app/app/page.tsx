@@ -86,7 +86,7 @@ export default async function HomePage() {
       id: `payment-${payment.id}`, title: `${payment.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${payment.from} → ${payment.to}`,
       detail: `${payment.status.replace(/_/g, " ")}${providerLabel(payment.provider) ? ` · ${providerLabel(payment.provider)}` : ""}`, href: `/app/payments/${payment.id}`, action: "Open", tone: "warn" as const,
     })),
-    ...(walletCents !== null && walletCents < 500 ? [{ id: "wallet", title: "Wallet is running low", detail: `$${(walletCents / 100).toFixed(2)} left for API calls`, href: "/app/wallet", action: "Add funds", tone: "warn" as const }] : []),
+    ...(walletCents !== null && walletCents < 200 ? [{ id: "wallet", title: "Wallet is running low", detail: `$${(walletCents / 100).toFixed(2)} left for answers and API calls`, href: "/app/wallet", action: "Add funds", tone: "warn" as const }] : []),
     ...steps.filter((step) => !step.done).map((step) => ({ id: `step-${step.title}`, title: step.title, detail: "Setup", href: step.href, action: step.action, tone: "info" as const })),
   ].slice(0, 5);
 

@@ -4,7 +4,6 @@ import { PlanCards } from "../../../components/plans/plan-cards";
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { availableMethods } from "../../../lib/billing/config";
-import { contactEmail } from "../../../lib/security";
 import { PLAN_PRICES, type PaidPlan, PAID_PLANS } from "../../../lib/plans";
 import { pageMetadata } from "../../../lib/seo";
 import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
@@ -28,10 +27,7 @@ export default async function PricingPage() {
       <PlanCards current={current} forSale={forSale} action={(tier) => {
         if (tier === "free") return <Link href={session ? "/app/prices" : "/login?intent=start"}>{session ? "Compare prices" : "Start free"}</Link>;
         if (tier === "developer") return <Link href={session ? "/app/developers" : "/login?intent=start"}>Get an API key</Link>;
-        if (tier === "enterprise") {
-          const email = contactEmail();
-          return email ? <a href={`mailto:${email}?subject=Railor%20Enterprise`}>Contact us</a> : <button type="button" disabled>Contact opening soon</button>;
-        }
+        if (tier === "enterprise") return <Link href="/contact?topic=enterprise">Contact us</Link>;
         if (!forSale.includes(tier as PaidPlan)) return <button type="button" disabled>Coming soon</button>;
         return <Link href={session ? "/app/upgrade" : "/login?intent=start"}>Get {PLAN_PRICES[tier as PaidPlan].name}</Link>;
       }} />

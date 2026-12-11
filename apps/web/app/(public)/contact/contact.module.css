@@ -1,0 +1,23 @@
+.page { display: grid; gap: 28px; width: min(640px, 100%); margin-inline: auto; }
+.page h1 { font-size: clamp(28px, 5vw, 38px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.page header p { margin-top: 8px; color: var(--color-muted); font-size: 16px; }
+
+.form { display: grid; gap: 20px; }
+.label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; }
+.pair { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.input { width: 100%; padding: 12px 14px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); font: inherit; font-weight: 400; font-size: 16px; }
+.input:focus-visible { outline: 2px solid var(--color-orange); outline-offset: 1px; }
+textarea.input { resize: vertical; }
+
+.topics { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; }
+.topics legend { margin-bottom: 8px; }
+.topic span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--color-line); border-radius: 999px; background: var(--color-surface); font-size: 14px; font-weight: 550; cursor: pointer; }
+.topic input:checked + span { border-color: var(--color-ink); background: var(--color-ink); color: #fff; }
+.topic input:focus-visible + span { outline: 2px solid var(--color-orange); outline-offset: 2px; }
+
+.send { display: inline-flex; align-items: center; justify-content: center; gap: 8px; justify-self: start; height: 48px; padding: 0 24px; border-radius: 999px; background: var(--color-ink); color: #fff; font-size: 15px; font-weight: 600; }
+.send:disabled { opacity: 0.6; }
+.error { color: var(--color-orange-deep); font-size: 14px; font-weight: 550; }
+.error a { text-decoration: underline; }
+.sent { display: flex; align-items: center; gap: 10px; padding: 18px 20px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); font-size: 16px; font-weight: 600; }
+.trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }

@@ -40,6 +40,13 @@ const SECTIONS: Array<[string, string[]]> = [
     ],
   ],
   [
+    "Payments and refunds",
+    [
+      "Paid plans and wallet credit are priced in US dollars and processed by Dodo Payments, the merchant of record, which adds any tax at checkout.",
+      "Wallet credit pays only for Railor's own features. It cannot be transferred or exchanged, and it is not a deposit or a money account. Refunds follow the Refund Policy.",
+    ],
+  ],
+  [
     "Liability",
     [
       "To the extent the law allows, Railor is provided “as is”, without warranties of accuracy or fitness for a particular purpose, and is not liable for losses arising from reliance on third-party information shown in the service.",
@@ -68,7 +75,8 @@ export default function TermsPage() {
         </section>
       ))}
       <p className="text-[13px] text-[var(--color-muted)]">
-        See also the <Link href="/legal/privacy" className="font-semibold text-[var(--color-orange-deep)] underline underline-offset-2">Privacy Policy</Link> and{" "}
+        See also the <Link href="/legal/privacy" className="font-semibold text-[var(--color-orange-deep)] underline underline-offset-2">Privacy Policy</Link>, the{" "}
+        <Link href="/legal/refunds" className="font-semibold text-[var(--color-orange-deep)] underline underline-offset-2">Refund Policy</Link> and{" "}
         <Link href="/company/trust" className="font-semibold text-[var(--color-orange-deep)] underline underline-offset-2">how Railor treats evidence</Link>.
       </p>
     </article>

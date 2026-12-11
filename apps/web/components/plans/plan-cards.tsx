@@ -4,20 +4,20 @@ import { channelConfigured } from "../../lib/messaging";
 import { availableMethods } from "../../lib/billing/config";
 import { WALLET_USAGE_PRICE_CENTS } from "../../lib/wallet";
 import { agentPrice } from "../../lib/agent-pricing";
-import { COMPARISON_LIST_PRICE_USD, COMPARISON_PRICE_USD, FREE_LOOKUPS_PER_DAY, FREE_PROVIDER_CHECKS_PER_DAY, PLAN_LIMITS, PLAN_PRICES, percentOff, type PaidPlan, type Plan } from "../../lib/plans";
+import { COMPARISON_PRICE_USD, FREE_LOOKUPS_PER_DAY, FREE_PROVIDER_CHECKS_PER_DAY, PLAN_LIMITS, PLAN_PRICES, type PaidPlan, type Plan } from "../../lib/plans";
 import styles from "./plan-cards.module.css";
 
 const n = (value: number) => value.toLocaleString("en-US");
 const walletPrice = (action: "whatsapp_alert" | "daily_update") => `$${((WALLET_USAGE_PRICE_CENTS[action] ?? 0) / 100).toFixed(2)}`;
 
 export type TierId = Plan | "enterprise" | "developer";
-type Tier = { id: TierId; name: string; price: string; listPrice?: string; off?: number; per?: string; who: string; features: string[]; highlight?: boolean };
+type Tier = { id: TierId; name: string; price: string; per?: string; who: string; features: string[]; highlight?: boolean };
 type Group = { id: string; title: string; tiers: Tier[] };
 
 function groups(): Group[] {
   const paid = (id: PaidPlan) => {
-    const { name, monthlyUsd, listUsd } = PLAN_PRICES[id];
-    return { id, name, price: `$${monthlyUsd}`, per: "/ month", ...(listUsd ? { listPrice: `$${listUsd}`, off: percentOff(listUsd, monthlyUsd) } : {}) };
+    const { name, monthlyUsd } = PLAN_PRICES[id];
+    return { id, name, price: `$${monthlyUsd}`, per: "/ month" };
   };
   const { free, plus, business } = PLAN_LIMITS;
   // A chat app is promised only once it can really be sent to.
@@ -53,7 +53,7 @@ function groups(): Group[] {
       ] },
     ] },
     { id: "developers", title: "Developers", tiers: [
-      { id: "developer", name: "Pay per use", price: `$${COMPARISON_PRICE_USD}`, listPrice: `$${COMPARISON_LIST_PRICE_USD}`, off: percentOff(COMPARISON_LIST_PRICE_USD, COMPARISON_PRICE_USD), per: "/ comparison", who: "No subscription. One comparison of every provider is one call.", features: [
+      { id: "developer", name: "Pay per use", price: `$${COMPARISON_PRICE_USD}`, per: "/ comparison", who: "No subscription. One comparison of every provider is one call.", features: [
         `First ${n(free.apiRequests)} comparisons every month free`,
         `One provider’s price free, ${FREE_PROVIDER_CHECKS_PER_DAY} a day`,
         `Provider lookups free, ${n(FREE_LOOKUPS_PER_DAY)} a day`,
@@ -97,9 +97,6 @@ export function PlanCards({ current, action, forSale = [] }: {
                         {soon ? <span className={styles.soon}>Coming soon</span> : null}
                       </div>
                     </div>
-                    {tier.listPrice ? (
-                      <p className={styles.was}><s><span className="sr-only">Regular price </span>{tier.listPrice}</s><span className={styles.off}>{tier.off}% off · launch price</span></p>
-                    ) : null}
                     <p className={styles.price}>{tier.price}{tier.per ? <small>{tier.per}</small> : null}</p>
                     <p className={styles.who}>{tier.who}</p>
                   </header>

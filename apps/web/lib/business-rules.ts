@@ -173,7 +173,6 @@ export const PERSONAL_ONBOARDING_PLANS: OnboardingPlanOption[] = [
     name: "Personal",
     price: "$2.99",
     cadence: "/ month",
-    badge: "70% off",
     tagline: "Every personal benefit: daily rates, alerts on chat, your own quotes.",
     features: [
       "25 rate alerts: daily, weekly or smart",
@@ -205,7 +204,6 @@ export const BUSINESS_ONBOARDING_PLANS: OnboardingPlanOption[] = [
     name: "Business",
     price: "$49",
     cadence: "/ month",
-    badge: "67% off",
     tagline: "Full company finance stack: audit, payroll and rules.",
     features: [
       "200 saved pairs & 50 corridors",
@@ -217,4 +215,4 @@ export const BUSINESS_ONBOARDING_PLANS: OnboardingPlanOption[] = [
   },
 ];
 
-export const DEFAULT_ADMIN_CONTACT_EMAIL = "anshitraj0@gmail.com";
+export const DEFAULT_ADMIN_CONTACT_EMAIL = "anshitraj@railor.xyz";

@@ -21,6 +21,8 @@ import {
   noteCheckoutChecked,
   priceWithDiscount,
   settleBillingCheckout,
+  findCheckoutByPayment,
+  takeBackTopUp,
   syncBillingSubscription,
   type BillingCheckout,
   type BillingPlan,
@@ -34,7 +36,7 @@ import { TOP_UP_AMOUNTS_CENTS } from "../wallet-options";
 import { arcCheckoutId, createArcPayment, decimalToCents, getArcPayment } from "./arcpay";
 import { arcpayConfig, creemConfig, dodoConfig, planForCreemProduct, planForDodoProduct, type CreemConfig, type DodoConfig, type PayMethod } from "./config";
 import { changeCreemPlan, createCreemCheckout, creemId, getCreemCheckout, getCreemSubscription, setCreemCancelAtPeriodEnd, type CreemSubscription } from "./creem";
-import { changeDodoPlan, createDodoCheckout, getDodoCheckout, getDodoPayment, getDodoSubscription, setDodoCancelAtPeriodEnd, type DodoSubscription } from "./dodo";
+import { changeDodoPlan, createDodoCheckout, getDodoCheckout, getDodoPayment, getDodoRefund, getDodoSubscription, setDodoCancelAtPeriodEnd, type DodoSubscription } from "./dodo";
 import { BillingProviderError } from "./provider-error";
 
 import { BILLING_ERROR_TEXT, BillingError } from "./errors";
@@ -433,10 +435,34 @@ export async function handleDodoEvent(event: unknown): Promise<void> {
   if (subscriptionId && (type.startsWith("subscription.") || type === "payment.succeeded")) {
     await reconcileDodoSubscription(subscriptionId);
   }
-  // Refunds and disputes are not undone automatically: an operator decides what to revoke.
-  if (type.startsWith("refund.") || type.startsWith("dispute.")) {
-    console.error("[billing] Dodo Payments needs an operator", { type, id: text(data.payment_id) ?? text(data.refund_id) ?? text(data.dispute_id) });
+  if (type === "refund.succeeded") {
+    const config = dodoConfig();
+    const refundId = text(data.refund_id);
+    if (config && refundId) await applyDodoRefund(config, refundId);
   }
+  // Disputes are not undone automatically: an operator decides what to revoke.
+  if (type.startsWith("dispute.")) {
+    console.error("[billing] Dodo Payments needs an operator", { type, id: text(data.payment_id) ?? text(data.dispute_id) });
+  }
+}
+
+/** A refund Dodo confirms takes the same share of a top-up's credit back. Plan refunds are left to an operator. */
+async function applyDodoRefund(config: DodoConfig, refundId: string): Promise<void> {
+  const refund = await getDodoRefund(config, refundId);
+  if (refund.status !== "succeeded") return;
+  const db = await getDb();
+  const checkout = await findCheckoutByPayment(db, "dodo", refund.payment_id);
+  const operator = () => console.error("[billing] Dodo refund needs an operator", { refund: refundId, payment: refund.payment_id });
+  if (checkout?.purpose !== "top_up") return operator();
+  let amountCents = checkout.amountCents;
+  if (refund.is_partial) {
+    // The refund is in the currency paid, tax included, so take the same share of the credit.
+    const payment = await getDodoPayment(config, refund.payment_id);
+    const sameCurrency = !refund.currency || refund.currency.toUpperCase() === String(payment.currency).toUpperCase();
+    if (!refund.amount || !payment.total_amount || !sameCurrency) return operator();
+    amountCents = Math.round((checkout.amountCents * refund.amount) / payment.total_amount);
+  }
+  await takeBackTopUp(db, { checkout, refundId: refund.refund_id, amountCents });
 }
 
 /** A verified Creem webhook: find what it is about, then read it back from Creem. */

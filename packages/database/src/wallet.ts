@@ -77,11 +77,11 @@ export async function appendWalletEntry(db: RailorDb, entry: NewWalletEntry): Pr
 
 export interface WalletTotals {
   balanceCents: number;
-  /** Money added by top-ups. */
+  /** Money added by top-ups, less top-ups refunded. */
   addedCents: number;
-  /** Free credit: signup, promo codes, refunds and positive adjustments. */
+  /** Free credit: signup, promo codes and positive adjustments. */
   creditsCents: number;
-  /** Spent on metered usage (a positive number). */
+  /** Spent on metered usage, less what was refunded (a positive number). */
   usedCents: number;
   signupCreditGranted: boolean;
 }
@@ -91,9 +91,9 @@ export async function walletTotals(db: RailorDb, organizationId: string): Promis
   const result = await db.execute(sql`
     select
       coalesce(sum(amount_cents) filter (where status = 'completed'), 0)::bigint as balance,
-      coalesce(sum(amount_cents) filter (where status = 'completed' and kind = 'top_up'), 0)::bigint as added,
-      coalesce(sum(amount_cents) filter (where status = 'completed' and kind in ('signup_credit','promo_credit','refund','adjustment') and amount_cents > 0), 0)::bigint as credits,
-      coalesce(-sum(amount_cents) filter (where status = 'completed' and (kind = 'usage' or (kind = 'adjustment' and amount_cents < 0))), 0)::bigint as used,
+      coalesce(sum(amount_cents) filter (where status = 'completed' and (kind = 'top_up' or metadata->>'topUpRefund' = 'true')), 0)::bigint as added,
+      coalesce(sum(amount_cents) filter (where status = 'completed' and kind in ('signup_credit','promo_credit','adjustment') and amount_cents > 0), 0)::bigint as credits,
+      coalesce(-sum(amount_cents) filter (where status = 'completed' and (kind in ('usage','refund') or (kind = 'adjustment' and amount_cents < 0 and metadata->>'topUpRefund' is null))), 0)::bigint as used,
       coalesce(bool_or(kind = 'signup_credit'), false) as signup
     from wallet_entries
     where organization_id = ${organizationId}

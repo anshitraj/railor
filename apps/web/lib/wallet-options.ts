@@ -5,9 +5,10 @@
 /** Window event: something in the page just moved money, so the balance shown is out of date. */
 export const WALLET_CHANGED = "railor:wallet";
 
-export const TOP_UP_AMOUNTS_CENTS = [1000, 2500, 5000, 10000] as const;
-export const AUTO_RELOAD_THRESHOLDS_CENTS = [500, 1000, 2500] as const;
-export const AUTO_RELOAD_AMOUNTS_CENTS = [1000, 2500, 5000, 10000] as const;
+// The smallest top-up is $2. The Dodo top-up product's minimum must not be higher (scripts/dodo-setup.mjs).
+export const TOP_UP_AMOUNTS_CENTS = [200, 1000, 2500, 5000, 10000] as const;
+export const AUTO_RELOAD_THRESHOLDS_CENTS = [200, 500, 1000, 2500] as const;
+export const AUTO_RELOAD_AMOUNTS_CENTS = [200, 1000, 2500, 5000, 10000] as const;
 
 export const WALLET_RANGES = {
   all: "All time",

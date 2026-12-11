@@ -6,7 +6,6 @@ import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { availableMethods } from "../../../lib/billing/config";
 import { billingErrorText } from "../../../lib/billing/errors";
-import { contactEmail } from "../../../lib/security";
 import { PLAN_PRICES, planName, type PaidPlan, PAID_PLANS, PLAN_LIMITS } from "../../../lib/plans";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { PlanCards } from "../../../components/plans/plan-cards";
@@ -91,10 +90,7 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
       if (tier === "free") return <span className="muted">Always free</span>;
       if (tier === "founding") return null;
       if (tier === "developer") return <Link href="/app/developers">Open Developers</Link>;
-      if (tier === "enterprise") {
-        const email = contactEmail();
-        return email ? <a href={`mailto:${email}?subject=Railor%20Enterprise`}>Contact us</a> : <span className="muted">Sales contact is opening soon.</span>;
-      }
+      if (tier === "enterprise") return <Link href="/contact?topic=enterprise">Contact us</Link>;
       if (entitlement.plan === "founding") return <span className="muted">Included in your Founding plan</span>;
       if (!canBuy) return <span className="muted">Ask a workspace owner or admin to upgrade.</span>;
       return payButtons(tier);
@@ -106,7 +102,7 @@ export default async function UpgradePage({ searchParams }: { searchParams: Prom
         return plusMethods.cardProvider === "dodo"
           ? "Card and UPI payments are handled by Dodo Payments, which adds any tax at checkout."
           : "Card payments are handled by Creem, which adds any tax at checkout.";
-      })()} The Free plan keeps {PLAN_LIMITS.free.apiRequests} monthly API requests and unlimited price checks.
+      })()} The Free plan keeps {PLAN_LIMITS.free.apiRequests} monthly API requests and unlimited price checks. <Link href="/legal/refunds" className="underline">Refund policy</Link>.
       {entitlement.validUntil && entitlement.plan !== "free" && !subscription ? <> Your {planName(entitlement.plan)} plan runs until {day(entitlement.validUntil)}.</> : null}
     </p>
   </div>;

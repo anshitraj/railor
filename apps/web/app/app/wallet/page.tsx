@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Activity, ArrowUpRight, Building2, Gift, History, Plus, RotateCcw, SlidersHorizontal, Ticket, Wallet, type LucideIcon } from "lucide-react";
 import type { WalletEntry } from "@railor/database";
 import { getSession } from "../../../lib/auth";
-import { ensureWallet, getAutoReload, listWalletEntries, walletTestModeEnabled } from "../../../lib/wallet";
+import { ensureWallet, listWalletEntries, walletTestModeEnabled } from "../../../lib/wallet";
 import { availableMethods } from "../../../lib/billing/config";
 import { billingErrorText } from "../../../lib/billing/errors";
 import { WALLET_RANGES, formatCents, parseWalletRange, type WalletRange } from "../../../lib/wallet-options";
@@ -63,7 +63,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   const canRedeem = session.role !== "viewer";
 
   const totals = await ensureWallet(organizationId, session.user.id);
-  const [entries, autoReload] = await Promise.all([listWalletEntries(organizationId, range), getAutoReload(organizationId)]);
+  const entries = await listWalletEntries(organizationId, range);
   const billingError = billingErrorText(params.billing_error);
   const promoFromLink =typeof params.code === "string" ? params.code.replace(/[^A-Za-z0-9-]/g, "").slice(0, 32).toUpperCase() : "";
 
@@ -98,7 +98,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
         </section>
 
         <div className={styles.controls}>
-          <AutoReloadCard initial={autoReload} canManage={canManage} />
+          <AutoReloadCard />
           <PromoCard initialCode={promoFromLink} canRedeem={canRedeem} />
         </div>
 

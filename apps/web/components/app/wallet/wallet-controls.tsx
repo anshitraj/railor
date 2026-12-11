@@ -4,17 +4,10 @@ import { useId, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { BellRing, Check, CircleDollarSign, CreditCard, LockKeyhole, Plus, RefreshCw, Ticket, Wallet, X } from "lucide-react";
+import { BellRing, Check, CircleDollarSign, CreditCard, Plus, RefreshCw, Ticket, Wallet, X } from "lucide-react";
 import { useModalFocus } from "@railor/ui";
-import { addTestTopUpAction, redeemPromoAction, saveAutoReloadAction } from "../../../app/app/wallet/actions";
-import {
-  AUTO_RELOAD_AMOUNTS_CENTS,
-  AUTO_RELOAD_THRESHOLDS_CENTS,
-  TOP_UP_AMOUNTS_CENTS,
-  formatCents,
-  formatChoice,
-  type AutoReloadPreference,
-} from "../../../lib/wallet-options";
+import { addTestTopUpAction, redeemPromoAction } from "../../../app/app/wallet/actions";
+import { TOP_UP_AMOUNTS_CENTS, formatCents, formatChoice } from "../../../lib/wallet-options";
 import styles from "./wallet.module.css";
 
 function AmountChoices({ label, options, value, onPick, disabled }: { label: string; options: readonly number[]; value: number; onPick: (cents: number) => void; disabled?: boolean }) {
@@ -44,7 +37,7 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
   const router = useRouter();
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState<number>(TOP_UP_AMOUNTS_CENTS[1]);
+  const [amount, setAmount] = useState<number>(TOP_UP_AMOUNTS_CENTS[2]);
   const [requestId, setRequestId] = useState("");
   const [notified, setNotified] = useState(false);
   const [error, setError] = useState("");
@@ -157,7 +150,7 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
                       </button>
                     ) : null}
                   </div>
-                  {canPay ? <p className={styles.footnote}>{[methods.card ? `${cardName} handles the payment and adds any tax at checkout` : null, methods.usdc ? "USDC goes through ArcPay" : null].filter(Boolean).join("; ")}. Credit lands as soon as the payment confirms.</p> : null}
+                  {canPay ? <p className={styles.footnote}><span>{[methods.card ? `${cardName} handles the payment and adds any tax at checkout` : null, methods.usdc ? "USDC goes through ArcPay" : null].filter(Boolean).join("; ")}. Credit lands as soon as the payment confirms. <a href="/legal/refunds" target="_blank" rel="noopener" className="underline">Refund policy</a>.</span></p> : null}
                   {testMode && canManage ? <p className={styles.footnote}>Test credit appears as “Test top-up” in billing history.</p> : null}
                   {!canManage ? <p className={styles.footnote}>Only owners and admins can add money.</p> : null}
                 </div>
@@ -175,23 +168,8 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
 /* Auto-reload                                                                 */
 /* -------------------------------------------------------------------------- */
 
-export function AutoReloadCard({ initial, canManage }: { initial: AutoReloadPreference; canManage: boolean }) {
-  const [pref, setPref] = useState(initial);
-  const [status, setStatus] = useState<{ tone: "ok" | "bad" | "idle"; text: string }>({ tone: "idle", text: "" });
-  const [pending, startTransition] = useTransition();
+export function AutoReloadCard() {
   const titleId = useId();
-
-  function save(next: AutoReloadPreference) {
-    const previous = pref;
-    setPref(next);
-    setStatus({ tone: "idle", text: "Saving…" });
-    startTransition(async () => {
-      const result = await saveAutoReloadAction(next);
-      if (result.ok) setStatus({ tone: "ok", text: "Saved" });
-      else { setPref(previous); setStatus({ tone: "bad", text: result.error }); }
-    });
-  }
-
   return (
     <section className={styles.card} aria-labelledby={titleId}>
       <div className={styles.cardHead}>
@@ -199,29 +177,10 @@ export function AutoReloadCard({ initial, canManage }: { initial: AutoReloadPref
           <span className={styles.cardIcon}><RefreshCw size={17} aria-hidden /></span>
           <div>
             <h2 id={titleId}>Auto-reload</h2>
-            <p>Top up at a balance you choose.</p>
+            <p>Top up on its own when the balance runs low. Add money by hand for now.</p>
           </div>
         </div>
-        <div className={styles.switchGroup}>
-          <span aria-hidden>{pref.enabled ? "On" : "Off"}</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={pref.enabled}
-            aria-label="Auto-reload"
-            className={styles.switch}
-            disabled={!canManage || pending}
-            onClick={() => save({ ...pref, enabled: !pref.enabled })}
-          >
-            <span className={styles.knob} />
-          </button>
-        </div>
-      </div>
-      <AmountChoices label="When balance drops below" options={AUTO_RELOAD_THRESHOLDS_CENTS} value={pref.thresholdCents} disabled={!canManage || pending} onPick={(cents) => save({ ...pref, thresholdCents: cents })} />
-      <AmountChoices label="Top-up amount" options={AUTO_RELOAD_AMOUNTS_CENTS} value={pref.amountCents} disabled={!canManage || pending} onPick={(cents) => save({ ...pref, amountCents: cents })} />
-      <div className={styles.controlFoot}>
-        <p className={styles.footnote}><LockKeyhole size={14} aria-hidden />{canManage ? "Auto-reload needs a saved card, which is coming next. Add money by hand for now." : "Only owners and admins can change auto-reload."}</p>
-        <p className={styles.status} data-tone={status.tone} role="status">{status.tone === "ok" ? <Check size={13} aria-hidden /> : null}{status.text}</p>
+        <span className={styles.testTag}>COMING SOON</span>
       </div>
     </section>
   );

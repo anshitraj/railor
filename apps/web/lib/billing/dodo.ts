@@ -132,6 +132,16 @@ export interface DodoSubscription {
   customer?: { customer_id?: string; email?: string };
 }
 
+export interface DodoRefund {
+  refund_id: string;
+  payment_id: string;
+  status: string;
+  /** In the currency the customer paid, tax included. */
+  amount?: number | null;
+  currency?: string | null;
+  is_partial: boolean;
+}
+
 const safeId = (id: string) => {
   if (!/^[A-Za-z0-9_-]{3,100}$/.test(id)) throw new BillingProviderError("Malformed provider id");
   return id;
@@ -142,6 +152,9 @@ export const getDodoCheckout = (config: DodoConfig, sessionId: string, fetcher?:
 
 export const getDodoPayment = (config: DodoConfig, paymentId: string, fetcher?: typeof fetch) =>
   call<DodoPayment>(config, "GET", `/payments/${safeId(paymentId)}`, undefined, fetcher);
+
+export const getDodoRefund = (config: DodoConfig, refundId: string, fetcher?: typeof fetch) =>
+  call<DodoRefund>(config, "GET", `/refunds/${safeId(refundId)}`, undefined, fetcher);
 
 export const getDodoSubscription = (config: DodoConfig, subscriptionId: string, fetcher?: typeof fetch) =>
   call<DodoSubscription>(config, "GET", `/subscriptions/${safeId(subscriptionId)}`, undefined, fetcher);

@@ -304,9 +304,7 @@ export function BusinessPendingReview({
         <Mail size={16} aria-hidden />
         <span>
           Didn’t get a reply within 24 hours? Email us at{" "}
-          <a href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Railor Business approval — ${companyName}`)}`}>
-            {contactEmail}
-          </a>
+          <Link href="/contact?topic=business">{contactEmail}</Link>
         </span>
       </div>
       <Link href="/app/prices" className={styles.primaryLink}>

@@ -8,7 +8,7 @@ const directory = mkdtempSync(join(tmpdir(), "railor-billing-"));
 process.env.PGLITE_DATA_DIR = directory;
 process.env.DATABASE_URL = "";
 const database = await import("@railor/database");
-const { ensureMigrated, getDb, getDbHandle, organizations, users, organizationEntitlements, billingCheckouts, discountCodes, discountRedemptions, walletBalanceCents, walletHistory } = database;
+const { ensureMigrated, getDb, getDbHandle, organizations, users, organizationEntitlements, billingCheckouts, discountCodes, discountRedemptions, walletBalanceCents, walletHistory, walletTotals } = database;
 const { eq } = await import("drizzle-orm");
 const { verifyCreemWebhook } = await import("./creem");
 const { verifyDodoWebhook } = await import("./dodo");
@@ -72,6 +72,7 @@ let calls: Call[] = [];
 let dodoCheckouts: Record<string, Record<string, unknown>> = {};
 let dodoPayments: Record<string, Record<string, unknown>> = {};
 let dodoSubscriptions: Record<string, Record<string, unknown>> = {};
+let dodoRefunds: Record<string, Record<string, unknown>> = {};
 let creemCheckouts: Record<string, Record<string, unknown>> = {};
 let creemSubscriptions: Record<string, Record<string, unknown>> = {};
 let arcPayments: Record<string, Record<string, unknown>> = {};
@@ -97,6 +98,10 @@ function fakeProviders() {
       }
       if (kind === "payments" && id && method === "GET") {
         const found = dodoPayments[id];
+        return found ? json(found) : json({ error: "not found" }, 404);
+      }
+      if (kind === "refunds" && id && method === "GET") {
+        const found = dodoRefunds[id];
         return found ? json(found) : json({ error: "not found" }, 404);
       }
       if (kind === "subscriptions" && id) {
@@ -184,7 +189,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  calls = []; dodoCheckouts = {}; dodoPayments = {}; dodoSubscriptions = {}; creemCheckouts = {}; creemSubscriptions = {}; arcPayments = {};
+  calls = []; dodoCheckouts = {}; dodoPayments = {}; dodoSubscriptions = {}; dodoRefunds = {}; creemCheckouts = {}; creemSubscriptions = {}; arcPayments = {};
   vi.stubGlobal("fetch", fakeProviders());
   vi.stubEnv("APP_ORIGIN", "https://railor.test");
   vi.stubEnv("VERCEL_ENV", "");
@@ -499,6 +504,32 @@ describe("Dodo Payments card and UPI billing", () => {
     expect(await walletBalanceCents(db, orgRow.id)).toBe(2500);
     const [entry] = await walletHistory(db, orgRow.id);
     expect(entry).toMatchObject({ kind: "top_up", amountCents: 2500, label: "Top-up · card (test)", reference: "pay_dodo_top" });
+  });
+
+  it("takes credit back when Dodo refunds a top-up, once and never more than it added", async () => {
+    const { redirect } = await startCheckout(session(), { purpose: "top_up", amountCents: 2500, method: "card" });
+    const checkout = await checkoutBySession(checkoutIdFrom(redirect));
+    dodoCheckouts[checkout.providerSessionId!] = { id: checkout.providerSessionId!, payment_id: "pay_back", payment_status: "succeeded" };
+    // Paid in rupees: the share refunded is what counts, not the number.
+    dodoPayments.pay_back = {
+      payment_id: "pay_back",
+      status: "succeeded",
+      total_amount: 280_000,
+      currency: "INR",
+      checkout_session_id: checkout.providerSessionId!,
+      metadata: { railor_checkout: checkout.id },
+    };
+    await refreshCheckout(checkout, { force: true });
+    dodoRefunds.ref_part = { refund_id: "ref_part", payment_id: "pay_back", status: "succeeded", amount: 112_000, currency: "INR", is_partial: true };
+    dodoRefunds.ref_rest = { refund_id: "ref_rest", payment_id: "pay_back", status: "succeeded", amount: 280_000, currency: "INR", is_partial: false };
+
+    const db = await getDb();
+    const refund = (id: string) => handleDodoEvent({ type: "refund.succeeded", data: { refund_id: id, payment_id: "pay_back" } });
+    await refund("ref_part");
+    await refund("ref_part");
+    expect(await walletTotals(db, orgRow.id)).toMatchObject({ balanceCents: 1500, addedCents: 1500, usedCents: 0 });
+    await refund("ref_rest");
+    expect(await walletTotals(db, orgRow.id)).toMatchObject({ balanceCents: 0, addedCents: 0, usedCents: 0 });
   });
 
   it("refuses an underpaid USD top-up from Dodo Payments", async () => {

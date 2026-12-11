@@ -9,7 +9,7 @@ import { absoluteUrl } from "../lib/seo";
 const STATIC_PAGES = [
   "/", "/business", "/prices","/prices/providers", "/coverage", "/pricing", "/guides", "/guides/countries", "/company", "/company/trust", "/company/roadmap",
   "/docs", "/docs/api", "/docs/sdks", "/docs/mcp", "/docs/cli", "/docs/guides", "/docs/payments", "/docs/pricing", "/docs/changelog",
-  "/help", "/legal/privacy", "/legal/terms",
+  "/help", "/contact", "/legal/privacy", "/legal/terms", "/legal/refunds",
 ];
 
 /**

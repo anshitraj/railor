@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "../../../lib/auth";
-import { WalletInputError, addTestTopUp, redeemPromo, saveAutoReload } from "../../../lib/wallet";
-import type { AutoReloadPreference } from "../../../lib/wallet-options";
+import { WalletInputError, addTestTopUp, redeemPromo } from "../../../lib/wallet";
 
 type Result<T = undefined> = { ok: true; data?: T; message?: string } | { ok: false; error: string };
 
@@ -36,18 +35,6 @@ export async function redeemPromoAction(code: string): Promise<Result<{ amountCe
     if (!trimmed.trim()) return { ok: false, error: "Enter a code first." };
     const result = await redeemPromo(organizationId, userId, trimmed);
     return result.ok ? { ok: true, message: result.message, data: { amountCents: result.amountCents } } : { ok: false, error: result.message };
-  });
-}
-
-export async function saveAutoReloadAction(input: AutoReloadPreference): Promise<Result<AutoReloadPreference>> {
-  return guarded(async () => {
-    const { organizationId, userId } = await member(true);
-    const data = await saveAutoReload(organizationId, userId, {
-      enabled: input?.enabled === true,
-      thresholdCents: Number(input?.thresholdCents),
-      amountCents: Number(input?.amountCents),
-    });
-    return { ok: true, data };
   });
 }
 

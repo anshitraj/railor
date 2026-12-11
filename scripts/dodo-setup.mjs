@@ -9,15 +9,14 @@
  * The API key is read from DODO_PAYMENTS_API_KEY (environment or the env file). Neither it nor the
  * webhook signing secret is ever printed.
  */
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { publish, readEnvFile } from "./cloud-run.mjs";
+
+export { readEnvFile };
 
 const WEBHOOK_URL = "https://www.railor.xyz/api/webhooks/dodo";
-const PROJECT = "gen-lang-client-0617032862";
-const REGION = "us-east5";
-const SERVICE = "railor-web";
 
 const monthly = (cents) => ({
   type: "recurring_price",
@@ -32,7 +31,7 @@ const monthly = (cents) => ({
   subscription_period_interval: "Year",
 });
 
-/** Prices match apps/web/lib/plans.ts. The top-up price is the smallest amount the app offers is $10; $5 leaves room. */
+/** Plan prices match apps/web/lib/plans.ts; the top-up minimum matches the smallest choice in lib/wallet-options.ts. */
 export const PRODUCTS = [
   { env: "DODO_PRODUCT_PLUS", name: "Railor Personal", description: "Railor Personal plan, billed monthly.", price: monthly(299) },
   { env: "DODO_PRODUCT_BUSINESS", name: "Railor Business", description: "Railor Business plan, billed monthly.", price: monthly(4900) },
@@ -41,20 +40,9 @@ export const PRODUCTS = [
     name: "Railor wallet top-up",
     description: "Credit for Railor’s pay-per-use features.",
     // Pay-what-you-want is what lets the app charge the amount the customer picked.
-    price: { type: "one_time_price", price: 500, currency: "USD", discount: 0, purchasing_power_parity: false, pay_what_you_want: true },
+    price: { type: "one_time_price", price: 200, currency: "USD", discount: 0, purchasing_power_parity: false, pay_what_you_want: true },
   },
 ];
-
-export function readEnvFile(file) {
-  const values = {};
-  if (!existsSync(file)) return values;
-  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
-    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-    if (!match) continue;
-    values[match[1]] = match[2].trim().replace(/^(["'])(.*)\1$/, "$2");
-  }
-  return values;
-}
 
 export function modeOf(apiKey, declared) {
   const wanted = declared?.toLowerCase();
@@ -102,7 +90,10 @@ export async function setup({ apiKey, mode, webhookUrl = WEBHOOK_URL, fetcher = 
         throw new Error(`"${product.name}" exists at ${price} cents, but Railor sells it for ${product.price.price}. Change one of them first.`);
       }
       settings[product.env] = found.product_id;
-      log(`kept     ${product.name}  ${found.product_id}`);
+      if (!recurring && price !== product.price.price) {
+        await call("PATCH", `/products/${encodeURIComponent(found.product_id)}`, { price: product.price });
+        log(`updated  ${product.name} minimum to ${product.price.price} cents`);
+      } else log(`kept     ${product.name}  ${found.product_id}`);
       continue;
     }
     const created = await call("POST", "/products", { name: product.name, description: product.description, tax_category: "saas", price: product.price });
@@ -120,37 +111,6 @@ export async function setup({ apiKey, mode, webhookUrl = WEBHOOK_URL, fetcher = 
   settings.DODO_PAYMENTS_WEBHOOK_KEY = (await call("GET", `/webhooks/${encodeURIComponent(hook.id)}/secret`)).secret;
   if (!settings.DODO_PAYMENTS_WEBHOOK_KEY) throw new Error("Dodo returned no signing secret for the webhook.");
   return settings;
-}
-
-function gcloud(args, input) {
-  // gcloud is a .cmd on Windows, so it needs the shell. Quote the arguments but not the name:
-  // a quoted .cmd found on PATH resolves its own folder as the current one and cannot start.
-  const command = ["gcloud", ...args.map((part) => `"${part}"`)].join(" ");
-  const result = spawnSync(command, { shell: true, input, encoding: "utf8" });
-  return { ok: result.status === 0, error: (result.stderr ?? "").trim() };
-}
-
-/** Adds the settings to the live service without touching its other variables. */
-function publish(apiKey, settings) {
-  const runtime = `${SERVICE}@${PROJECT}.iam.gserviceaccount.com`;
-  const secrets = { DODO_PAYMENTS_API_KEY: apiKey, DODO_PAYMENTS_WEBHOOK_KEY: settings.DODO_PAYMENTS_WEBHOOK_KEY };
-  const must = (args, input) => {
-    const result = gcloud(args, input);
-    if (!result.ok) throw new Error(`gcloud ${args.slice(0, 3).join(" ")} failed: ${result.error.slice(0, 400)}`);
-  };
-  const refs = [];
-  for (const [name, value] of Object.entries(secrets)) {
-    const secret = `${SERVICE}-${name}`;
-    if (!gcloud(["secrets", "describe", secret, `--project=${PROJECT}`]).ok) {
-      must(["secrets", "create", secret, "--replication-policy=automatic", `--project=${PROJECT}`]);
-    }
-    must(["secrets", "versions", "add", secret, "--data-file=-", `--project=${PROJECT}`], value);
-    must(["secrets", "add-iam-policy-binding", secret, `--member=serviceAccount:${runtime}`, "--role=roles/secretmanager.secretAccessor", `--project=${PROJECT}`, "--format=none"]);
-    refs.push(`${name}=${secret}:latest`);
-  }
-  const plain = Object.entries(settings).filter(([name]) => !(name in secrets));
-  for (const [name, value] of plain) if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error(`Unexpected characters in ${name}.`);
-  must(["run", "services", "update", SERVICE, `--region=${REGION}`, `--project=${PROJECT}`, `--update-secrets=${refs.join(",")}`, `--update-env-vars=${plain.map(([name, value]) => `${name}=${value}`).join(",")}`]);
 }
 
 async function main() {
@@ -172,7 +132,8 @@ async function main() {
   console.log(`Settings written to ${out}`);
 
   if (args.includes("--publish")) {
-    publish(apiKey, settings);
+    const { DODO_PAYMENTS_WEBHOOK_KEY, ...plain } = settings;
+    publish({ secrets: { DODO_PAYMENTS_API_KEY: apiKey, DODO_PAYMENTS_WEBHOOK_KEY }, plain });
     console.log("Published to Cloud Run. The payment buttons are on once the new revision is serving.");
   }
 }
