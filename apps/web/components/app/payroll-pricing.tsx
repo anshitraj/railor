@@ -11,7 +11,7 @@ import { ProviderLogo } from "./provider-logo";
 import { amountColumn, detectPayrollColumns, EXAMPLE_PAYROLL_CSV, PAYROLL_MAX_ROWS, readPayroll, sideForColumns, type AmountSide, type PayrollColumns, type PayrollQuote, type PayrollRow } from "../../lib/payroll";
 import { parseCsv, readTable, type Table } from "../../lib/spreadsheet";
 import { toast } from "../toast";
-import { BasketballDrop } from "./arcade-drop/basketball-drop";
+import { PayrollUpload } from "./payroll-upload";
 import { PayslipImport, type PayslipFigures } from "./payslip-import";
 import styles from "./company-tools.module.css";
 
@@ -64,6 +64,7 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [priced, setPriced] = useState<{ side: AmountSide; currency: string; quotes: Map<string, PayrollQuote> } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
   const [importing, setImporting] = useState(false);
 
   // A price is only shown for the reading and currency it was made for.
@@ -97,13 +98,15 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
 
   function load(next: Sheet) {
     setSheet(next);
-    setSide((current) => sideForColumns(next.columns, current));
+    setSide((current) => sideForColumns(next.columns, next.source === "example" ? "receive" : current));
     setPriced(null);
   }
 
   async function choose(file: File | null | undefined) {
-    if (!file) return;
+    if (!file || reading) return;
+    setReading(true);
     try {
+      if (!/\.(csv|xlsx)$/i.test(file.name)) throw new Error("Choose a CSV or XLSX spreadsheet.");
       const table = await readTable(file);
       if (table.length < 2) throw new Error("This sheet has no rows under the header.");
       load({ name: file.name, table, columns: detectPayrollColumns(table[0]!), source: "file" });
@@ -111,8 +114,15 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
     } catch (error) {
       toast.error(`Couldn’t read ${file.name}`, (error as Error).message);
     } finally {
+      setReading(false);
       if (input.current) input.current.value = "";
     }
+  }
+
+  function useExample() {
+    const table = parseCsv(EXAMPLE_PAYROLL_CSV);
+    load({ name: "example-payroll.csv", table, columns: detectPayrollColumns(table[0]!), source: "example" });
+    setImporting(false);
   }
 
   function addPayslips(figures: PayslipFigures[]) {
@@ -160,10 +170,10 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
   const missing = sheet ? (amountColumn(sheet.columns, side) === null ? "an amount" : sheet.columns.currency === null ? "a currency" : null) : null;
 
   return (
-    <div className={styles.tool}>
+    <div className={`${styles.tool} ${!sheet && !importing ? p.uploadShell : ""}`} data-upload={!sheet && !importing}>
       <div className={p.toolbar}>
         <label className={p.payFrom}>
-          <span className={p.payFromLabel}>You pay from</span>
+          <span className={p.payFromLabel}>Pay from</span>
           <span className={p.currency}>
             {currencyFlagCode(sourceCurrency) ? <Flag code={currencyFlagCode(sourceCurrency)!} size={20} round /> : null}
             <b className={p.currencyCode}>{sourceCurrency}</b>
@@ -171,31 +181,23 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
             <ChevronDown size={14} aria-hidden />
           </span>
         </label>
-        <p className={p.privacy}><span><Lock size={12} aria-hidden /></span>Names stay in this browser. Only amounts and currencies are priced.</p>
+        <p className={p.privacy}><span><Lock size={12} aria-hidden /></span>Employee names stay in your browser.</p>
         <span className={styles.grow} />
         <div className={p.toolActions}>
           {sheet ? <button type="button" className={`${p.ghost} press`} onClick={() => { setSheet(null); setPriced(null); }}><RotateCcw size={14} aria-hidden />Start over</button> : null}
-          <button type="button" className={`${p.ghost} press`} onClick={() => { const table = parseCsv(EXAMPLE_PAYROLL_CSV); load({ name: "example-payroll.csv", table, columns: detectPayrollColumns(table[0]!), source: "example" }); setImporting(false); }}><Sparkles size={14} aria-hidden />Use example sheet</button>
+          {sheet || importing ? (
+            <button type="button" className={p.ghost} disabled={reading} onClick={useExample}><Sparkles size={14} aria-hidden />Use example sheet</button>
+          ) : (
+            <a className={p.ghost} href="data:text/csv;charset=utf-8,Employee%2CCountry%2CCurrency%2CNet%20pay%0D%0A" download="payroll-template.csv"><Download size={15} aria-hidden />Download template</a>
+          )}
         </div>
       </div>
 
       {importing ? <PayslipImport {...payslips} onImported={addPayslips} onClose={() => setImporting(false)} /> : null}
 
-      <input ref={input} type="file" className="sr-only" accept=".csv,.xlsx,text/csv" aria-label="Choose a payroll sheet" onChange={(event) => void choose(event.target.files?.[0])} />
+      <input ref={input} type="file" hidden disabled={reading} accept=".csv,.xlsx,text/csv" aria-label="Choose a payroll sheet" onChange={(event) => void choose(event.target.files?.[0])} />
       {!sheet ? (
-        <BasketballDrop
-          title="Send your payroll sheet"
-          subtitle="Drop it in, or take the shot."
-          dropText="Drop your payroll sheet here"
-          dropHint="CSV or Excel. One row per person: amount, currency, country."
-          accept=".csv,.xlsx,text/csv"
-          inputLabel="Choose a payroll sheet"
-          rejects={(file) => !/\.(csv|xlsx)$/i.test(file.name)}
-          onFile={(file) => void choose(file)}
-        >
-          {/* Payslips (PDF or photo) are the other way in; one quiet link, not a second import button. */}
-          {!importing ? <button type="button" className={p.payslipLink} onClick={() => setImporting(true)}>Have payslips instead?</button> : null}
-        </BasketballDrop>
+        importing ? null : <PayrollUpload reading={reading} onChoose={() => input.current?.click()} onDrop={choose} onExample={useExample} onPayslips={() => setImporting(true)} />
       ) : (
         <section className={`${styles.results} ${p.results}`} aria-label="Payroll" aria-busy={busy}>
           <div className={p.sheetCard}>

@@ -20,7 +20,7 @@ export default async function PayrollPage() {
   const home = options.currencyByCountry[session.organization.entityCountry ?? ""] ?? "USD";
   return (
     <div className="product-page space-y-7">
-      <ProductHeader eyebrow="Transfer" title="Payroll pricing" description="Upload your payroll sheet or payslips and Railor prices every payout: the cheapest way to pay each person, what arrives against their net pay, and how much the priciest option would cost you." />
+      <ProductHeader eyebrow="Transfer" title="Payroll pricing" description="Compare transfer costs for each employee and see how much arrives in their local currency." />
       <PayrollPricing
         defaultCurrency={home}
         payslips={{ aiEnabled: geminiConfigured(), sharedDemo: session.user.email === "demo@railor.dev", canUpload: ["owner", "admin", "member"].includes(session.role ?? "") }}

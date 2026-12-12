@@ -278,7 +278,7 @@ export const HELP_CONTENT: Record<string, HelpContent> = {
         blocks: [
           { type: "list", ordered: true, items: [
             "Open **Company**, then **Payroll pricing**.",
-            "Drop a CSV or Excel (.xlsx) file onto the hoop, or tap the paper. One row per person: an amount, the currency they are paid in and their country if you have it.",
+            "Drop a CSV or Excel (.xlsx) sheet into the upload area or select **Choose file**. Use one row per employee with an amount, payout currency and optional country. Select **Download template** for a blank CSV.",
             "Choose the currency you pay from.",
             "Tap **Price payouts** and read the result. You can export it as a CSV.",
           ] },
