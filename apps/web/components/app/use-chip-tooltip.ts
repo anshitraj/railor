@@ -45,6 +45,8 @@ export function useChipTooltip({ width, height, minTop }: { width: number; heigh
 
   return {
     coords,
+    open,
+    close,
     chipProps: {
       ref: anchorRef,
       onPointerEnter: (event: PointerEvent) => { if (event.pointerType === "mouse") open(); },

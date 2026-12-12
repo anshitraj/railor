@@ -1,8 +1,10 @@
 "use client";
 
+import { currencyFlagCode, Flag } from "@railor/ui";
 import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
+  Plane,
   ArrowRightLeft,
   Banknote,
   CalendarClock,
@@ -591,7 +593,7 @@ export function DeliveryAndPaperwork({
 
   const timingLabel = deliveryHeadline ?? deliveryDetail ?? null;
   const mins = deliveryMinutes(timingLabel);
-  const isFast = Number.isFinite(mins) && mins <= 1440;
+
   const speedStatusLabel = !Number.isFinite(mins)
     ? null
     : mins <= 15
@@ -602,191 +604,46 @@ export function DeliveryAndPaperwork({
 
   const shortSpeed = deliveryHeadline ?? (deliveryDetail ? (shortApproxDelivery(deliveryDetail) || "Varies by rail") : null);
   const proofLabel = payment?.receipt?.label ?? (receiptText ? "Remittance proof" : null);
-  const proofPositive = Boolean(
-    proofLabel && /free|efira|fira|firc/i.test(`${proofLabel} ${receiptText ?? ""}`),
-  );
-
-  const snapshotTiles: Array<{
-    key: string;
-    label: string;
-    icon: typeof Clock3;
-    value: string;
-    sub?: string;
-    positive?: boolean;
-  }> = [
-    ...(shortSpeed
-      ? [{
-          key: "speed",
-          label: "Delivery speed",
-          icon: Clock3,
-          positive: isFast,
-          value: shortSpeed,
-        }]
-      : []),
-    ...(upperTo && (settlementLines.length > 0 || deliveryHeadline || deliveryDetail)
-      ? [{
-          key: "rail",
-          label: "Payout rail",
-          icon: Landmark,
-          value: `${upperTo} bank`,
-          sub: localReceiveRail(upperTo),
-        }]
-      : []),
-    ...(proofLabel
-      ? [{
-          key: "proof",
-          label: "Settlement proof",
-          icon: FileBadge,
-          positive: proofPositive,
-          value: proofLabel,
-        }]
-      : []),
+  const origin = currencyFlagCode(upperFrom);
+  const destination = currencyFlagCode(upperTo);
+  const codes = extractCurrencyCodes(corridors);
+  const receiving = row.side === "recipient";
+  const rows = [
+    { icon: Clock3, label: "Delivery speed", value: shortSpeed, details: deliveryDetail && deliveryDetail !== shortSpeed ? [deliveryDetail] : [] },
+    { icon: Landmark, label: "Payout rail", value: upperTo && (settlementLines.length || timingLabel) ? localReceiveRail(upperTo) : null,
+      details: [...new Set([...(upperTo && (settlementLines.length || timingLabel) ? [upperTo + " bank"] : []), ...settlementLines])] },
+    { icon: FileBadge, label: "Settlement proof", value: proofLabel, details: receiptText ? [receiptText] : [] },
+    { icon: Globe2, label: "Supported routes", value: codes.length >= 2 ? codes.join(", ") : corridors,
+      details: codes.length >= 2 && corridors ? [corridors] : [] },
+    { icon: Target, label: "Eligible purpose", value: purpose, details: [] },
   ];
-
-  const metaPills: Array<{ key: string; icon: typeof ArrowRightLeft; label: string; value: string; tone?: Tone }> = [
-    ...(upperFrom && upperTo
-      ? [{ key: "route", icon: ArrowRightLeft, label: "Route", value: `${upperFrom} → ${upperTo}` }]
-      : []),
-    ...(row.side === "recipient" || row.side === "payer"
-      ? [{
-          key: "flow",
-          icon: Landmark,
-          label: "Payout",
-          value: row.side === "recipient" ? "Linked bank settlement" : "Direct to recipient",
-          tone: "green" as Tone,
-        }]
-      : []),
-  ];
-
-  const journeyBullets = Array.from(new Set([
-    ...(deliveryDetail ? [deliveryDetail] : []),
-    ...settlementLines,
-  ]));
-  const showJourneyCard = Boolean(deliveryHeadline || deliveryDetail || settlementLines.length > 0);
-  const corridorCodes = extractCurrencyCodes(corridors);
-
-  const topics: Topic[] = ([
-    ...(corridors
-      ? [{
-          label: "Supported routes",
-          icon: Globe2,
-          tone: "neutral" as Tone,
-          ...(corridorCodes.length >= 2
-            ? {
-                body: (
-                  <div className={styles.corridorChips} aria-label="Supported currencies">
-                    {corridorCodes.map((code) => (
-                      <span key={code} className={styles.corridorChip}>{code}</span>
-                    ))}
-                  </div>
-                ),
-              }
-            : {}),
-          details: [corridors],
-        }]
-      : []),
-    { label: "Eligible purpose", icon: Target, tone: "neutral" as Tone, details: [purpose] },
-    { label: "Settlement proof", icon: FileBadge, tone: "green" as Tone, details: [receiptText] },
-  ] satisfies Topic[]).filter(hasContent);
 
   return (
-    <div className={styles.requirementsPanel}>
-      {snapshotTiles.length > 0 ? (
-        <div className={styles.feeSnapshotGrid}>
-          {snapshotTiles.map((tile, idx) => (
-            <motion.div
-              key={tile.key}
-              className={styles.feeSnapshotTile}
-              data-positive={tile.positive || undefined}
-              initial={reduce ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <span className={styles.feeSnapshotHead}>
-                <tile.icon size={13} aria-hidden />
-                {tile.label}
-              </span>
-              <strong>{tile.value}</strong>
-              {tile.sub ? <small>{tile.sub}</small> : null}
-            </motion.div>
-          ))}
-        </div>
-      ) : null}
-
-      {metaPills.length > 0 ? (
-        <motion.div
-          className={styles.feeMetaStrip}
-          initial={reduce ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : 0.1 }}
-        >
-          {metaPills.map((pill) => (
-            <span key={pill.key} className={styles.feeMetaPill} data-tone={pill.tone}>
-              <pill.icon size={13} aria-hidden />
-              <span>{pill.label}:</span>
-              <strong>{pill.value}</strong>
-            </span>
-          ))}
-        </motion.div>
-      ) : null}
-
-      {showJourneyCard ? (
-        <motion.section
-          className={styles.limitsCard}
-          aria-label="Delivery & settlement"
-          initial={reduce ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduce ? 0 : 0.24, delay: reduce ? 0 : 0.12, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <div className={styles.limitsHeader}>
-            <div className={styles.limitsTitle}>
-              <span className={styles.requirementSticker} data-tone="orange" aria-hidden="true">
-                <Clock3 size={16} />
-              </span>
-              <h3>Delivery &amp; settlement</h3>
-            </div>
-            {speedStatusLabel ? (
-              <span className={styles.limitStatusPill} data-status="within">
-                <CheckCircle2 size={12} aria-hidden />
-                {speedStatusLabel}
-              </span>
-            ) : null}
+    <section className={styles.settlement} aria-label="Delivery & settlement">
+      <header><h3>Delivery &amp; settlement</h3>{speedStatusLabel && <small>{speedStatusLabel}</small>}</header>
+      {upperFrom && upperTo && (
+        <div className={styles.routeMap}>
+          {origin && <Flag code={origin} size={32} round />}
+          <div><strong>{upperFrom}</strong><small>{receiving ? "Client pays" : "Sender pays"}</small></div>
+          <div className={styles.flight} aria-hidden>
+            <motion.span initial={reduce ? false : { x: -22, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: .45 }}>
+              <Plane size={19} fill="currentColor" />
+            </motion.span>
           </div>
-
-          {upperFrom && upperTo ? (
-            <div className={styles.deliveryTrackCard}>
-              <div className={styles.deliveryNode}>
-                <strong className={styles.deliveryNodeCode}>{upperFrom}</strong>
-                <small className={styles.deliveryNodeSub}>
-                  {row.side === "recipient" ? "Client pays" : "Sender pays"}
-                </small>
-              </div>
-              <div className={styles.limitTrackWrap} aria-hidden="true">
-                <motion.span
-                  className={styles.limitTrackFill}
-                  initial={reduce ? false : { scaleX: 0 }}
-                  animate={{ scaleX: 1 }}
-                  transition={{ duration: reduce ? 0 : 0.45, delay: reduce ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-                />
-              </div>
-              <div className={styles.deliveryNode} data-align="end">
-                <strong className={styles.deliveryNodeCode}>{upperTo}</strong>
-                <small className={styles.deliveryNodeSub}>{localReceiveRail(upperTo)}</small>
-              </div>
-            </div>
-          ) : null}
-
-          {journeyBullets.length > 0 ? (
-            <ul className={styles.limitBullets}>
-              {journeyBullets.map((bullet, idx) => (
-                <li key={idx}><RichFactText text={bullet} /></li>
-              ))}
-            </ul>
-          ) : null}
-        </motion.section>
-      ) : null}
-
-      {topics.length > 0 ? <Topics topics={topics} startDelay={0.18} /> : null}
-    </div>
+          <div><strong>{upperTo}</strong><small>{receiving ? "You receive" : "Recipient gets"}</small></div>
+          {destination && <Flag code={destination} size={32} round />}
+        </div>
+      )}
+      {rows.map(({ icon: Icon, label, value, details }) => {
+        if (!value && !details.length) return null;
+        const line = <><Icon size={17} aria-hidden /><strong>{label}</strong><span>{value ?? "View details"}</span></>;
+        return details.length ? (
+          <details key={label}>
+            <summary className={styles.routeLine}>{line}</summary>
+            {details.map(detail => <p key={detail}><RichFactText text={detail} /></p>)}
+          </details>
+        ) : <div key={label} className={styles.routeLine}>{line}</div>;
+      })}
+    </section>
   );
 }

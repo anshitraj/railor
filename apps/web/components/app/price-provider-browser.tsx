@@ -6,10 +6,10 @@ import { BankTT } from "../price/bank-tt";
 import { WaysToSend } from "../price/ways-to-send";
 import { howToReceive } from "../../lib/how-to-receive";
 import { waysToSend } from "../../lib/ways-to-send";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Layers3, LockKeyhole, Megaphone, Search, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Coins, LockKeyhole, Megaphone, Search, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
 import { Flag } from "@railor/ui";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
@@ -734,10 +734,38 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer }: 
         <p>{subtitle}</p>
       </div>
       <span className={styles.quoteStatus} data-basis={basis} data-offer={offer || undefined}>
-        <Layers3 size={13} aria-hidden />{status}
+        {status}
       </span>
     </header>
   );
+}
+
+function QuoteTag({ label, description, icon: Icon, tone }: {
+  label: string; description: string; icon: typeof ShieldCheck; tone?: "green" | "accent";
+}) {
+  const id = useId();
+  const { chipProps, coords, open, close } = useChipTooltip({ width: 272, height: 195, minTop: 205 });
+  return (
+    <span {...chipProps}>
+      <button type="button" data-tone={tone} aria-describedby={id}
+        onFocus={event => { if (event.currentTarget.matches(":focus-visible")) open(); }}
+        onBlur={close} onKeyDown={event => { if (event.key === "Escape") close(); }}>
+        <Icon size={16} aria-hidden />{label}
+      </button>
+      {coords ? createPortal(
+        <span id={id} role="tooltip" className={styles.quoteTip}
+          style={{ left: coords.left, top: coords.top, transform: coords.flip ? "translateY(-100%)" : undefined }}>
+          {description}
+        </span>, document.body
+      ) : <span hidden id={id}>{description}</span>}
+    </span>
+  );
+}
+
+function proofExplanation(label: string, detail: string) {
+  if (/fira/i.test(label)) return "Foreign Inward Remittance Advice (FIRA) documents an incoming international payment. " + detail;
+  if (/firc/i.test(label)) return "Foreign Inward Remittance Certificate (FIRC) confirms an incoming international payment. " + detail;
+  return detail;
 }
 
 function SelectedProvider({ row, offer, best, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free" }: { row: PriceRow | null; offer?: Offer; best: PriceRow | null; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan }) {
@@ -834,23 +862,29 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, loadi
 
   return (
     <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider">
-      <div className={styles.quoteHero}>
+      <div className={styles.quoteHero} data-priced>
         <ProviderIdentity slug={row.providerSlug} name={row.providerName} logo={row.logoUrl}
           subtitle={row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
           status={sourceLabel} basis={row.basis} offer={Boolean(row.publicOffer)} />
         <dl className={styles.selectedMetrics}>
           <div>
+            <svg aria-hidden="true" className={styles.payoutWave} viewBox="0 0 300 100" preserveAspectRatio="none">
+              {Array.from({ length: 30 }, (_, i) => (
+                <path key={i} d={`M0 ${72 + i * .65} C90 ${90 - i * 4}, 105 ${-70 + i * 7}, 185 ${50 + i} S255 ${90 - i * 4}, 310 ${8 + i * 2.4}`} />
+              ))}
+            </svg>
             <dt>{receiveLabel}</dt>
             <dd>{row.recipientAmount !== null ? <RollingPrice key={to} value={row.recipientAmount} /> : "—"} <small>{to}</small></dd>
           </div>
           <div>
-            <dt>{isPartialRef && difference.kind === "cost" && difference.costMinor === 0 ? "Rate vs mid-market" : cost.kind === "cost" ? "Total cost" : "Payout vs mid-market"} <Info size={12} aria-hidden /></dt>
+            <Coins size={21} aria-hidden />
+            <dt>{isPartialRef && difference.kind === "cost" && difference.costMinor === 0 ? "Rate vs mid-market" : cost.kind === "cost" ? "Total cost" : "Payout vs mid-market"}</dt>
             <dd>{isPartialRef && difference.kind === "cost" && difference.costMinor === 0 ? "Reference rate · FX spread extra" : cost.kind === "cost" ? <RollingCost cost={cost} unit="percent" /> : difference.kind === "cost" ? <RollingPayoutDifference difference={difference} /> : "Unavailable"}</dd>
           </div>
           <div>
+            <Clock3 size={21} aria-hidden />
             <dt>Delivery time</dt>
             <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={deliveryLabel ? approxDelivery(deliveryLabel) : undefined}>
-              <Clock3 size={13} aria-hidden />
               {deliveryLabel ? shortApproxDelivery(deliveryLabel) : "Ask provider"}
             </span></dd>
           </div>
@@ -863,11 +897,18 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, loadi
         </div>
       </div>
       <div className={styles.selectedMeta}>
-        {best === row && <span data-tone="accent">{row.basis === "exact" ? "Best account quote" : "Highest comparable payout"}</span>}
-        {payment?.receipt && <span data-tone="green"><FileBadge size={14} aria-hidden />{payment.receipt.label}</span>}
-        <span><ShieldCheck size={14} aria-hidden />{assessment?.status === "documented" ? "Documented profile" : "Confirm eligibility"}</span>
+        {payment?.receipt && <QuoteTag icon={FileBadge} tone="green" label={payment.receipt.label}
+          description={proofExplanation(payment.receipt.label, payment.receipt.detail ?? "")} />}
+        {assessment?.status === "documented"
+          ? <QuoteTag icon={ShieldCheck} label="Documented profile" description="Railor found published requirements for this profile. The provider still makes the final eligibility decision." />
+          : <QuoteTag icon={ShieldCheck} label="Confirm eligibility" description="Check that the provider accepts your country, account type and payment purpose before sending money." />}
+        {hasKycContent(assessment) && <QuoteTag icon={FileSearch} label="KYC guide" description="Know Your Customer (KYC) is the provider’s identity check. Open the KYC tab to review the requirements for this route." />}
+        {row.taxIncluded === true && <QuoteTag icon={Coins} label="Tax included" description="The published provider fee includes tax. Other taxes may still apply to your transaction." />}
+        {best === row && <QuoteTag icon={Award} tone="accent" label={row.basis === "exact" ? "Best account quote" : "Highest comparable payout"} description="This route has the highest payout among comparable results for the amount you entered." />}
       </div>
-      {compliance && <ComplianceNotice badge={compliance} />}
+      {compliance && (compliance.status === "compliant"
+        ? <details className={styles.routeCompliance}><summary><ShieldCheck size={16} aria-hidden />{compliance.label} · {compliance.regime}</summary><ComplianceNotice badge={compliance} /></details>
+        : <ComplianceNotice badge={compliance} />)}
       {row.partial && <p className={styles.warning}><Info size={14} aria-hidden />{
         row.publicOffer ? `${specialOfferInfo(row, offer)?.detail ?? `First-transfer offer for ${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}.`} (${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}). ${sourceTime}.`
           : row.costComplete && !row.missing?.length ? assessment?.reasons[0] ?? "Confirm account eligibility and the final price with the provider."
