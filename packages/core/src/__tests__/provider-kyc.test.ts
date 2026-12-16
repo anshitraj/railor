@@ -132,6 +132,17 @@ const OWN_DOMAINS: Record<string, string[]> = {
   coindcx: ["coindcx.com"], wazirx: ["wazirx.com"], giottus: ["giottus.com"],
   flitpay: ["flitpay.com"], zebpay: ["zebpay.com"], suncrypto: ["suncrypto.in"],
   mudrex: ["mudrex.com"], koinbx: ["koinbx.com"], coinswitch: ["coinswitch.co"],
+  internetowykantor: ["internetowykantor.pl"], dcom: ["sendmoney.co.jp"], africhange: ["africhange.com"],
+  sendsprint: ["sendsprint.com"], moneytrans: ["moneytrans.eu"], "send-payments": ["sendpayments.com"],
+  e9pay: ["e9pay.co.kr"], "seven-bank": ["sevenbank.co.jp"], remitguru: ["remitguru.com"],
+  dolex: ["dolex.com"], "maxi-transfers": ["maxitransfers.com"], barri: ["barri.com"],
+  kantox: ["kantox.com"], argentex: ["argentex.com"], "3s-money": ["3s.money"],
+  tipalti: ["tipalti.com"], "papaya-global": ["papayaglobal.com"], remote: ["remote.com"],
+  monex: ["monexusa.com"], stonex: ["stonex.com"], "halo-financial": ["halofinancial.com"],
+  "spartan-fx": ["spartanfx.co.uk"], "clear-currency": ["clearcurrency.co.uk"],
+  "rbc-international": ["rbcroyalbank.com"], "scotiabank-international": ["scotiabank.com"],
+  "bmo-global": ["bmo.com"], westpac: ["westpac.com.au"], nab: ["nab.com.au"],
+  "enbd-directremit": ["emiratesnbd.com"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);

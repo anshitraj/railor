@@ -23,6 +23,7 @@ vi.mock("../../../lib/api-auth", async (importOriginal) => ({ ...(await importOr
 vi.mock("../../../lib/pricing", () => ({ runPriceCheck: mocks.priceCheck }));
 vi.mock("../../../lib/india-exchange-quotes", () => ({ indiaExchangeQuotes: mocks.quotes }));
 vi.mock("../../../lib/stablecoin-cash-out-quotes", () => ({ stablecoinCashOutQuote: mocks.cashOut }));
+vi.mock("../../../lib/agent/knowledge", () => ({ safeLoadLiveAlerts: vi.fn(async () => []) }));
 vi.mock("@railor/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@railor/core")>()),
   loadProviderBySlug: mocks.providerBySlug,
@@ -292,6 +293,35 @@ describe("MCP tools", () => {
     expect((await toolBody(await call("compare_prices", { source_currency: "USD", destination_currency: "USD", amount: 10 }))).isError).toBe(true);
     expect((await toolBody(await call("compare_prices", { source_currency: "USD", destination_currency: "INR", amount: -1 }))).isError).toBe(true);
     expect((await toolBody(await call("compare_prices", { source_currency: "USD", destination_currency: "INR", amount: 10, context: { profile: "alien" } }))).isError).toBe(true);
+  });
+
+  it("marks complete live public quotes as comparable without Confirm at provider outside India while flagging rate-only feeds", async () => {
+    mocks.priceCheck.mockResolvedValue({
+      input: { sourceCurrency: "USD", destinationCurrency: "MXN", amount: 1000 },
+      reference: { rate: 20, source: "Wise", observedAt: "2026-12-16T08:00:00Z" },
+      rows: [
+        { providerSlug: "wise", providerName: "Wise", basis: "live_public", recipientAmount: 19_880, feeAmount: 6, feeCurrency: "USD", rate: 20, totalCostPct: 0.6, partial: false, costComplete: true, delivery: "in seconds", observedAt: "2026-12-16T08:00:00Z", source: { label: "Wise", url: "https://wise.com/" }, notes: [] },
+        { providerSlug: "western-union", providerName: "Western Union", basis: "live_public", recipientAmount: 19_700, feeAmount: 0, feeCurrency: "USD", rate: 19.7, totalCostPct: null, partial: true, costComplete: false, delivery: "Minutes", observedAt: "2026-12-16T08:00:00Z", source: { label: "Western Union", url: "https://www.westernunion.com/" }, missing: ["Confirm your chosen funding method, taxes and delivery speed at checkout."], notes: [] },
+        { providerSlug: "revolut", providerName: "Revolut", basis: "live_public", recipientAmount: 19_950, feeAmount: 0, feeCurrency: "USD", rate: 19.95, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: "2026-12-16T08:00:00Z", source: { label: "Revolut", url: "https://www.revolut.com/" }, missing: ["Revolut outbound transfer fee, plan allowance and payout rail charges"], notes: [] },
+        { providerSlug: "bitso", providerName: "Bitso", basis: "live_public", recipientAmount: 19_910, feeAmount: null, feeCurrency: "USD", rate: 19.91, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: "2026-12-16T08:00:00Z", source: { label: "Bitso", url: "https://bitso.com/" }, missing: ["Volume-tiered Bitso trading fee and any USD wire/rail deposit charge."], notes: [] },
+      ],
+      unavailable: [],
+      generatedAt: "2026-12-16T08:00:01Z",
+    });
+    const res = await toolBody(await call("compare_prices", { source_currency: "USD", destination_currency: "MXN", amount: 1000 }));
+    expect(res.isError).toBe(false);
+    const prices = (res.data as { prices: Array<{ provider: string; cost_complete: boolean; needs_confirmation: boolean; shortfall_vs_best: number | null; price_status: { kind: string } }> }).prices;
+    const byProvider = Object.fromEntries(prices.map((p) => [p.provider, p]));
+    expect(byProvider.wise).toMatchObject({ cost_complete: true, needs_confirmation: false, shortfall_vs_best: 0, price_status: { kind: "comparable" } });
+    expect(byProvider["western-union"]).toMatchObject({ cost_complete: true, needs_confirmation: false, shortfall_vs_best: 180, price_status: { kind: "comparable" } });
+    expect(byProvider.revolut).toMatchObject({ cost_complete: false, needs_confirmation: true, price_status: { kind: "confirm" } });
+    expect(byProvider.bitso).toMatchObject({ cost_complete: false, needs_confirmation: true, price_status: { kind: "confirm" } });
+
+    const single = await toolBody(await call("check_provider_price", { provider: "western-union", source_currency: "USD", destination_currency: "MXN", amount: 1000 }));
+    expect(single.data).toMatchObject({
+      provider: "western-union",
+      price: { cost_complete: true, needs_confirmation: false, total_cost_pct: 1.5, price_status: { kind: "comparable" } },
+    });
   });
 
   it("returns live Indian exchange quotes for USDT and refuses a network the coin isn't on", async () => {

@@ -71,7 +71,7 @@ const remitlyQuote = z.object({
       source_currency: z.object({ alpha3: z.literal("USD") }),
       target_currency: z.object({ alpha3: z.string().regex(/^[A-Z]{3}$/) }),
     }),
-    pay_in_method: z.literal("BANK"),
+    pay_in_method: z.string(),
     pay_out_method: z.string(),
     send_amount: numberString,
     receive_amount: numberString,
@@ -199,13 +199,22 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
   if (!recipientAmount) return null;
   const payout = ({ BANK_DEPOSIT: "Bank deposit", CASH_PICKUP: "Cash pickup", MOBILE_MONEY: "Mobile money", DEBIT_CARD: "Debit card deposit" } as Record<string, string>)[quote.pay_out_method]
     ?? "Confirm payout method at checkout";
+  const isBank = quote.pay_in_method === "BANK";
+  const fundingLabel = ({ BANK: "US bank account", DEBIT: "US debit card", CREDIT: "US credit card" } as Record<string, string>)[quote.pay_in_method]
+    ?? "US funding method";
+  const paymentMethods: PriceRow["paymentMethods"] = isBank
+    ? ["local_bank", "transfer_service"]
+    : quote.pay_in_method === "DEBIT" || quote.pay_in_method === "CREDIT"
+      ? ["card", "transfer_service"]
+      : ["transfer_service"];
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
   return {
     ...baseRow(),
+    paymentMethods,
     providerSlug: "remitly",
     providerName: "Remitly",
-    product: { id: "remitly:usd-" + currency.toLowerCase() + "-bank", label: hasPromo ? "Remitly · US bank-funded welcome offer" : "Remitly · US bank-funded transfer" },
-    fundingLabel: "US bank account",
+    product: { id: "remitly:usd-" + currency.toLowerCase() + (isBank ? "-bank" : "-transfer"), label: hasPromo ? (isBank ? "Remitly · US bank-funded welcome offer" : "Remitly · US welcome offer") : (isBank ? "Remitly · US bank-funded transfer" : "Remitly · US transfer") },
+    fundingLabel,
     recipientAmount,
     feeAmount: fee,
     ...(tax || feeDiscount ? { feeItems: [
@@ -217,14 +226,14 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
     observedAt: now.toISOString(),
     expiresAt,
     source: { label: "Remitly public calculator", url: source },
-    ...(hasPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "US bank account", payoutMethod: payout, displayUntil: expiresAt } } : {}),
+    ...(hasPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: fundingLabel, payoutMethod: payout, displayUntil: expiresAt } } : {}),
     ...(tax ? {
       taxIncluded: true,
       taxNote: `Remitly’s total includes ${taxes.map(entry => `USD ${entry.amount.toFixed(2)} ${entry.type}`).join(" + ")}.`,
       feeBreakdown: `USD ${grossFee.toFixed(2)} quoted fee − USD ${feeDiscount.toFixed(2)} fee discount + USD ${tax.toFixed(2)} tax${sendDiscount ? ` − USD ${sendDiscount.toFixed(2)} transfer discount` : ""}`,
     } : {}),
     notes: [
-      "The calculator used funding from a US bank account.",
+      isBank ? "The calculator used funding from a US bank account." : `The calculator used funding via ${fundingLabel}.`,
       ...(promoAmount ? ["Welcome rates are for eligible first transfers."] : []),
       ...(sendDiscount > 0 ? [`Includes a first-transfer USD ${sendDiscount.toFixed(2)} send discount (total charged USD ${quote.total_charge_amount.toFixed(2)}).`] : []),
       ...(promoAmount && remaining > 0 ? [`The calculator applied its welcome rate to the first USD ${cap} and its standard rate to the rest.`] : []),
@@ -312,9 +321,8 @@ export function xoomBankQuoteRow(currency: Corridor, amount: number, quote: {
 
 async function xoomBankQuote(currency: Corridor, amount: number, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   const source = xoomCalculatorUrl(currency);
-  const signal = AbortSignal.timeout(6_000);
-  // Xoom issues its guest calculator cookies on the public page. Use only that new session for this quote.
-  const page = await fetcher(source, { signal, redirect: "error", cache: "no-store", headers: { "Accept-Language": "en-US" } });
+  // Xoom issues its guest calculator cookies on the public page. Use separate budgets for the page GET and quote POST.
+  const page = await fetcher(source, { signal: AbortSignal.timeout(8_000), redirect: "error", cache: "no-store", headers: { "Accept-Language": "en-US" } });
   if (!page.ok) return null;
   const cookies = page.headers.getSetCookie().map(header => header.split(";", 1)[0]);
   await page.body?.cancel().catch(() => {});
@@ -325,7 +333,7 @@ async function xoomBankQuote(currency: Corridor, amount: number, fetcher: typeof
     method: "POST",
     headers: { Cookie: cookies.join("; "), Origin: xoomOrigin, Referer: source, Accept: "application/json", "Content-Type": "application/json", "Accept-Language": "en-US" },
     body: JSON.stringify({ variables: { sourceCurrency: "USD", destinationCountry: country, destinationCurrency: currency, amount: String(amount), target: "SEND_AMOUNT" } }),
-    signal,
+    signal: AbortSignal.timeout(6_000),
     redirect: "error",
     cache: "no-store",
   });
@@ -1034,8 +1042,7 @@ export async function xoomPublicPrice(input: PriceCheckInput, fetcher: typeof fe
   const [destCountry, targetCfg] = targetEntry;
 
   const sourceUrl = `${xoomOrigin}/${targetCfg.path}/send-money?locale=${originCfg.locale}`;
-  const signal = AbortSignal.timeout(6_000);
-  const page = await fetcher(sourceUrl, { signal, redirect: "error", cache: "no-store", headers: { "Accept-Language": originCfg.lang } });
+  const page = await fetcher(sourceUrl, { signal: AbortSignal.timeout(8_000), redirect: "error", cache: "no-store", headers: { "Accept-Language": originCfg.lang } });
   if (!page.ok) return null;
   const cookies = page.headers.getSetCookie().map((header) => header.split(";", 1)[0]);
   await page.body?.cancel().catch(() => {});
@@ -1045,7 +1052,7 @@ export async function xoomPublicPrice(input: PriceCheckInput, fetcher: typeof fe
     method: "POST",
     headers: { Cookie: cookies.join("; "), Origin: xoomOrigin, Referer: sourceUrl, Accept: "application/json", "Content-Type": "application/json", "Accept-Language": originCfg.lang },
     body: JSON.stringify({ variables: { sourceCurrency: input.sourceCurrency, destinationCountry: destCountry, destinationCurrency: input.destinationCurrency, amount: String(input.amount), target: "SEND_AMOUNT" } }),
-    signal,
+    signal: AbortSignal.timeout(6_000),
     redirect: "error",
     cache: "no-store",
   });

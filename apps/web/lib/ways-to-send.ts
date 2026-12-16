@@ -126,6 +126,15 @@ const PROVIDER_METHODS: Record<string, SendMethod[]> = {
   maybank: ["bank"], "standard-chartered": ["bank"], intermex: ["cash", "app"], viamericas: ["cash", "app"],
   sharemoney: ["app", "cash"], placid: ["app", "online"], skrill: ["multi", "app"], n26: ["bank", "multi"], monzo: ["bank", "multi"],
   "wave-africa": ["app"], "orange-money": ["app"], "mpesa-global": ["app"], bkash: ["app"], gcash: ["app"], easypaisa: ["app"],
+  internetowykantor: ["online"], dcom: ["app", "cash"], africhange: ["app"], sendsprint: ["app"],
+  moneytrans: ["cash", "app"], "send-payments": ["broker", "online"], e9pay: ["app", "cash"],
+  "seven-bank": ["bank", "app", "cash"], remitguru: ["online"], dolex: ["cash", "app"],
+  "maxi-transfers": ["cash", "app"], barri: ["cash", "app"], kantox: ["broker", "get_paid"],
+  argentex: ["broker", "multi"], "3s-money": ["multi", "get_paid"], tipalti: ["get_paid"],
+  "papaya-global": ["get_paid"], remote: ["get_paid"], monex: ["broker"], stonex: ["broker", "get_paid"],
+  "halo-financial": ["broker"], "spartan-fx": ["broker"], "clear-currency": ["broker"],
+  "rbc-international": ["bank"], "scotiabank-international": ["bank"], "bmo-global": ["bank"],
+  westpac: ["bank"], nab: ["bank"], "enbd-directremit": ["bank", "app"],
 };
 const BANK_NAME = /(?:bank\b|\b(?:banco|banque|banka|banki|chase|wells fargo|citi(bank)?|hsbc|barclays|lloyds|natwest|santander|bnp|deutsche|icici|hdfc|axis|kotak|sbi|scotiabank|bmo|cibc|emirates nbd|standard chartered|ocbc|uob|dbs|anz|n26|monzo|icbc|bpi|bdo|garanti|banesco|bac credomatic)\b)/i;
 

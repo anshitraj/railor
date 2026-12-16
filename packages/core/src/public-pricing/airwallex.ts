@@ -336,7 +336,7 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
   } else if (!schedule.localFeePublished) {
     missing.push("Regional local payout fee (confirm in Airwallex account) and SWIFT charges if not using local rails");
   } else if (schedule.localFee.kind === "flat" && schedule.localFee.waivedOnGrowPlus) {
-    missing.push("Confirm your Airwallex plan tier (Grow/Accelerate waive this local payout fee; SWIFT transfers carry separate fees)");
+    missing.push("Confirm your Airwallex plan tier (Grow/Accelerate waive the local fee; SWIFT transfers carry separate fees)");
   } else {
     missing.push("Confirm your Airwallex plan tier and payout rail (SWIFT transfers carry separate fees)");
   }

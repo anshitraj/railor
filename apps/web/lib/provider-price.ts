@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
-import { CustomerContext, type PriceCheckInput } from "@railor/core";
-import { providerIdentity } from "./price-display";
+import { CustomerContext, isActionableCompleteQuote, type PriceCheckInput } from "@railor/core";
+import { priceStatus, providerIdentity } from "./price-display";
 import { priceView } from "./price-view";
 import { runPriceCheck } from "./pricing";
 
@@ -28,6 +28,16 @@ export async function providerPrice(organizationId: string | null, provider: str
   const priced = quotes.filter((row) => mine(row) && row.recipientAmount !== null);
   const row = priced.find((candidate) => candidate.basis !== "market_estimate") ?? priced[0] ?? null;
 
+  const costComplete = row ? isActionableCompleteQuote(row) : false;
+  const status = row ? priceStatus(row) : null;
+  const midMarketValue = result.reference ? result.input.amount * result.reference.rate : null;
+  const totalCostPct =
+    row && row.totalCostPct !== null
+      ? row.totalCostPct
+      : row && costComplete && midMarketValue && midMarketValue > 0 && row.recipientAmount !== null
+        ? Math.round((1 - row.recipientAmount / midMarketValue) * 10_000) / 100
+        : null;
+
   return {
     provider: slug,
     source_currency: result.input.sourceCurrency,
@@ -41,8 +51,10 @@ export async function providerPrice(organizationId: string | null, provider: str
       fee_amount: row.feeAmount,
       fee_currency: row.feeCurrency,
       rate: row.rate,
-      total_cost_pct: row.totalCostPct,
-      cost_complete: !row.partial,
+      total_cost_pct: totalCostPct,
+      cost_complete: costComplete,
+      needs_confirmation: status?.kind === "confirm",
+      price_status: status,
       delivery: row.delivery,
       observed_at: row.observedAt,
       expires_at: row.expiresAt ?? null,

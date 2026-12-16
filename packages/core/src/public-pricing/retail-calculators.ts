@@ -1167,7 +1167,7 @@ export async function rextiePublicPrice(input: PriceCheckInput, fetcher: typeof 
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: "10–15 minutes (same bank) to 24h",
     source: { label: "Rextie live FX calculator", url: "https://www.rextie.com/" },
-    missing: ["Confirm Peruvian bank compatibility and any interbank transfer fee."],
+    missing: ["Requires Peruvian bank accounts (BCP, Interbank, BBVA, BanBif or Scotiabank); interbank transfers outside supported banks may carry bank fees."],
     notes: [
       `Read directly from Rextie’s live Peru FX API ($0 fixed commission; buy ${q.fx_rate_buy} / sell ${q.fx_rate_sell} PEN per USD).`,
       "Requires a Peruvian USD and PEN bank account (BCP, Interbank, BBVA, BanBif or Scotiabank).",
@@ -1974,6 +1974,7 @@ const paysendTxShape = z.object({
   bonusSpecialCommission: tgNumber.nullish(),
   bonusSpecialRate: z.boolean().nullish(),
   appliedTariffFrom: z.array(paysendTariffRule).nullish(),
+  appliedTariffTo: z.array(paysendTariffRule).nullish(),
 });
 const paysendCalcShape = z.object({
   _extra: z.object({
@@ -2028,7 +2029,7 @@ export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof
   });
   const response = await fetcher(`https://paysend.com/api/calculator?${params}`, {
     redirect: "error",
-    signal: AbortSignal.timeout(4_500),
+    signal: AbortSignal.timeout(7_000),
     cache: "no-store",
     headers: { Accept: "application/json" },
   });
@@ -2062,7 +2063,7 @@ export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof
     recipientAmount = normalizeFeeOnTopPayout(tx.amountToBeCredited, input.amount, appliedFee, tx.conversionRate);
   } else {
     // Some Paysend corridors return a fixed preview amount alongside an explicit tariff rule; only rescale when the rule matches verbatim.
-    const rule = tx.appliedTariffFrom?.[0];
+    const rule = tx.appliedTariffFrom?.[0] ?? tx.appliedTariffTo?.[0];
     if (!rule) return null;
     if ((rule.minAmount != null && input.amount < rule.minAmount) || (rule.maxAmount != null && input.amount > rule.maxAmount)) return null;
     const pct = rule.percent ?? 0;
@@ -2239,6 +2240,497 @@ export async function smilesRemitPublicPrice(input: PriceCheckInput, fetcher: ty
     notes: [
       `Read directly from Smiles Mobile Remittance Japan’s live exchange-rate board (1 JPY = ${rate} ${input.destinationCurrency}).`,
       "Exchange rate only; confirm the exact JPY transfer fee band in the Smiles app before sending.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* RemitBee Canada (verified live HTTP 200 CAD -> 159 countries 2026-12-16)   */
+/* -------------------------------------------------------------------------- */
+
+const remitbeeCountryShape = z.object({
+  iso2: z.string().length(2),
+  country_to: z.string().optional(),
+  currency_code: z.string().length(3),
+  rate: tgNumber,
+  special_rate: tgNumber.nullish(),
+  special_rate_transfer_amount_limit: tgNumber.nullish(),
+});
+
+async function loadRemitbeeCountries(fetcher: typeof fetch): Promise<{
+  countries: Array<z.infer<typeof remitbeeCountryShape>>;
+  serverTime: string | null;
+} | null> {
+  const res = await fetcher("https://www.remitbee.com/send-money/india", {
+    redirect: "error",
+    signal: AbortSignal.timeout(7_000),
+    cache: "no-store",
+    headers: { Accept: "text/html" },
+  });
+  if (!res.ok) return null;
+  const html = await res.text();
+  const match = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!match?.[1]) return null;
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(match[1]);
+  } catch {
+    return null;
+  }
+  const pageProps = (parsedJson as { props?: { pageProps?: { countries?: unknown[]; serverTime?: unknown } } })?.props?.pageProps;
+  if (!Array.isArray(pageProps?.countries)) return null;
+  const countries: Array<z.infer<typeof remitbeeCountryShape>> = [];
+  for (const raw of pageProps.countries) {
+    const item = remitbeeCountryShape.safeParse(raw);
+    if (item.success && item.data.rate > 0) countries.push(item.data);
+  }
+  const serverTime = typeof pageProps.serverTime === "string" ? pageProps.serverTime : null;
+  return countries.length ? { countries, serverTime } : null;
+}
+
+/**
+ * RemitBee live public CAD outbound remittance calculator across 159 destination
+ * countries via RemitBee's live rate payload + published official EFT / Interac
+ * e-Transfer / Bill Payment fee schedule (CAD 0 for CAD 500+, CAD 2.99 below
+ * CAD 500, verified on https://www.remitbee.com/our-fees 2026-12-16).
+ */
+export async function remitbeePublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache = true): Promise<PriceRow | null> {
+  const context = input.context;
+  if (!context || input.sourceCurrency !== "CAD" || input.destinationCurrency === "CAD") return null;
+  if (context.direction === "send" && context.country !== "CA") return null;
+  if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
+  if (input.amount < 10) return null;
+
+  const feed = await (cache ? shared("remitbee:countries", 60_000, () => loadRemitbeeCountries(fetcher)) : loadRemitbeeCountries(fetcher)).catch(() => null);
+  if (!feed) return null;
+
+  const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  const currencyMatches = feed.countries.filter((c) => c.currency_code.toUpperCase() === input.destinationCurrency);
+  const entry = wantedDest
+    ? currencyMatches.find((c) => c.iso2.toUpperCase() === wantedDest)
+    : currencyMatches.length === 1
+      ? currencyMatches[0]
+      : input.destinationCurrency === "EUR"
+        ? currencyMatches.find((c) => c.iso2.toUpperCase() === "DE") ?? currencyMatches[0]
+        : input.destinationCurrency === "USD"
+          ? currencyMatches.find((c) => c.iso2.toUpperCase() === "US")
+          : undefined;
+  if (!entry || entry.iso2.toUpperCase() === "CA") return null;
+
+  // RemitBee published official fee for Interac e-Transfer, EFT, and Bill Payment: CAD 0 at CAD 500+, CAD 2.99 below CAD 500.
+  const feeAmount = input.amount >= 500 ? 0 : 2.99;
+  const recipientAmount = feeDeductedPayout(input.amount, feeAmount, entry.rate);
+  if (!recipientAmount) return null;
+
+  const ts = feed.serverTime ? Date.parse(feed.serverTime) : NaN;
+  const observed = Number.isFinite(ts) && Math.abs(now.getTime() - ts) < 900_000 ? new Date(ts) : now;
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  const isBusiness = context.profile !== "personal" || context.purpose !== "personal";
+  return {
+    ...publicPrice(observed),
+    partial: false,
+    expiresAt,
+    providerSlug: "remitbee",
+    providerName: isBusiness ? "RemitBee Business" : "RemitBee",
+    senderCountry: "CA",
+    fundingLabel: "Interac e-Transfer / EFT / Bill Payment",
+    product: { id: `remitbee:ca-${entry.iso2.toLowerCase()}`, label: isBusiness ? "RemitBee Business · CAD bank transfer" : "RemitBee · CAD bank / Interac transfer" },
+    recipientAmount,
+    feeAmount,
+    feeCurrency: "CAD",
+    feeBreakdown: feeAmount === 0 ? "CAD 0.00 (free over CAD 500 via Interac e-Transfer / EFT / Bill Payment)" : "CAD 2.99 flat fee under CAD 500 (Interac e-Transfer / EFT / Bill Payment)",
+    rate: entry.rate,
+    paymentMethods: ["local_bank", "transfer_service"],
+    delivery: "Minutes to 1–2 business days",
+    source: { label: "RemitBee live rate & fee schedule", url: "https://www.remitbee.com/our-fees" },
+    notes: [
+      `Read directly from RemitBee’s live Canada exchange-rate feed for CAD → ${entry.currency_code} (${entry.iso2}) paired with RemitBee’s published CAD ${feeAmount.toFixed(2)} Interac/EFT/Bill Payment fee.`,
+      ...(entry.special_rate && entry.special_rate > entry.rate
+        ? [`RemitBee also lists a first-transfer promo rate of ${entry.special_rate}${entry.special_rate_transfer_amount_limit ? ` up to CAD ${entry.special_rate_transfer_amount_limit}` : ""}; standard rate shown for fair comparison.`]
+        : []),
+      "Debit-card funding carries higher processing fees ($2.99–$6.99 under $500; $8.99+ over $500).",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* InternetowyKantor.pl (verified live HTTP 200 58-pair FX brief 2026-12-16)   */
+/* -------------------------------------------------------------------------- */
+
+const IK_COUNTRIES = new Set([
+  "PL", "DE", "FR", "ES", "IT", "NL", "BE", "IE", "PT", "AT", "FI", "SE", "DK", "NO",
+  "CZ", "HU", "RO", "BG", "HR", "SK", "SI", "LT", "LV", "EE", "LU", "GR", "CY", "MT", "CH", "GB",
+]);
+
+const ikBriefShape = z.array(z.object({
+  pair: z.string().regex(/^[A-Z]{3}_[A-Z]{3}$/),
+  ts: z.string().optional(),
+  directExchangeOffers: z.object({
+    forexNow: z.number().finite().positive(),
+    sellNow: z.number().finite().positive(),
+    buyNow: z.number().finite().positive(),
+  }),
+}));
+
+async function loadInternetowyKantorBrief(fetcher: typeof fetch) {
+  const res = await fetcher("https://klient.internetowykantor.pl/api/public/marketBrief", {
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok) return null;
+  const parsed = ikBriefShape.safeParse(await res.json());
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * InternetowyKantor.pl (Currency One SA, Poland/EU) live public 58-pair FX feed.
+ * Verified live HTTP 200 on 2026-12-16. 0 PLN conversion commission; 0 PLN
+ * payout to any Polish bank in PLN and 0 PLN SEPA EUR abroad per
+ * https://internetowykantor.pl/jak-to-dziala/oplaty-rozliczenia/.
+ * Non-PLN/non-EUR international wire payouts remain marked partial with an
+ * explicit SWIFT/SPOT fee note.
+ */
+export async function internetowyKantorPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache = true): Promise<PriceRow | null> {
+  const context = input.context;
+  if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  if (input.sourceCurrency === "RUB" || input.destinationCurrency === "RUB") return null;
+  if (context.direction === "send") {
+    if (!IK_COUNTRIES.has(context.country)) return null;
+  } else {
+    if (!IK_COUNTRIES.has(context.country) && input.sourceCurrency !== "PLN" && input.destinationCurrency !== "PLN") return null;
+  }
+
+  const brief = await (cache ? shared("internetowykantor:market-brief", 60_000, () => loadInternetowyKantorBrief(fetcher)) : loadInternetowyKantorBrief(fetcher)).catch(() => null);
+  if (!brief) return null;
+  const directKey = `${input.sourceCurrency}_${input.destinationCurrency}`;
+  const inverseKey = `${input.destinationCurrency}_${input.sourceCurrency}`;
+  const direct = brief.find((item) => item.pair === directKey);
+  const inverse = direct ? undefined : brief.find((item) => item.pair === inverseKey);
+  if (!direct && !inverse) return null;
+
+  const offer = (direct ?? inverse)!.directExchangeOffers;
+  if (offer.buyNow > offer.sellNow) return null;
+  const rate = direct ? offer.buyNow : Math.round((1 / offer.sellNow) * 1_000_000) / 1_000_000;
+  const recipientAmount = Math.round(input.amount * rate * 100) / 100;
+  if (!(recipientAmount > 0)) return null;
+
+  const freeLocalOrSepa = input.destinationCurrency === "PLN" || input.destinationCurrency === "EUR";
+  const tsRaw = (direct ?? inverse)!.ts;
+  const tsMs = tsRaw ? Date.parse(tsRaw) : NaN;
+  const observed = Number.isFinite(tsMs) && Math.abs(now.getTime() - tsMs) < 900_000 ? new Date(tsMs) : now;
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+
+  return {
+    ...publicPrice(observed),
+    partial: !freeLocalOrSepa,
+    expiresAt,
+    providerSlug: "internetowykantor",
+    providerName: "InternetowyKantor.pl",
+    senderCountry: context.direction === "send" ? context.country : "PL",
+    fundingLabel: "Bank transfer (Elixir / SEPA)",
+    product: {
+      id: `internetowykantor:${input.sourceCurrency.toLowerCase()}-${input.destinationCurrency.toLowerCase()}`,
+      label: freeLocalOrSepa ? "InternetowyKantor.pl · live FX & 0-fee payout" : "InternetowyKantor.pl · live FX rate",
+    },
+    recipientAmount,
+    feeAmount: freeLocalOrSepa ? 0 : null,
+    feeCurrency: input.sourceCurrency,
+    feeBreakdown: freeLocalOrSepa
+      ? `0 ${input.sourceCurrency} conversion commission + 0 PLN ${input.destinationCurrency === "EUR" ? "EUR SEPA" : "Polish bank"} transfer`
+      : "0 PLN conversion commission; SWIFT/SPOT payout fee applies outside partner Polish banks",
+    rate,
+    paymentMethods: ["local_bank", "transfer_service"],
+    delivery: "Same day to 1–2 business days",
+    source: { label: "InternetowyKantor.pl live market feed", url: "https://internetowykantor.pl/jak-to-dziala/oplaty-rozliczenia/" },
+    ...(freeLocalOrSepa
+      ? {}
+      : { missing: ["International non-SEPA wire payout fee (0 PLN to partner Polish bank accounts; SWIFT/SPOT wire fee applies abroad)."] }),
+    notes: [
+      `Read directly from InternetowyKantor.pl’s live Currency One feed (${direct ? `buyNow ${offer.buyNow}` : `sellNow ${offer.sellNow}`}, forex mid ${offer.forexNow}).`,
+      freeLocalOrSepa
+        ? `0 PLN exchange commission and 0 PLN ${input.destinationCurrency === "EUR" ? "EUR SEPA transfer" : "PLN transfer to any Polish bank"} per published fee schedule.`
+        : "0 PLN exchange commission; payouts to non-partner or foreign non-SEPA bank accounts incur separate wire fees.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* DCOM Money Express Japan (verified live HTTP 200 JPY -> 19 ccys 2026-12-16)*/
+/* -------------------------------------------------------------------------- */
+
+const DCOM_FEE_TIERS: Record<string, Array<{ max: number; fee: number }>> = {
+  VND: [{ max: 30_000, fee: 400 }, { max: 250_000, fee: 1_000 }, { max: 1_000_000, fee: 1_750 }],
+  IDR: [{ max: 30_000, fee: 400 }, { max: 250_000, fee: 1_000 }, { max: 1_000_000, fee: 1_750 }],
+  PHP: [{ max: 10_000, fee: 400 }, { max: 30_000, fee: 700 }, { max: 100_000, fee: 1_000 }, { max: 200_000, fee: 1_300 }, { max: 1_000_000, fee: 1_500 }],
+  LKR: [{ max: 50_000, fee: 800 }, { max: 250_000, fee: 1_200 }, { max: 1_000_000, fee: 1_500 }],
+  PKR: [{ max: 50_000, fee: 800 }, { max: 250_000, fee: 1_200 }, { max: 1_000_000, fee: 1_500 }],
+  INR: [{ max: 50_000, fee: 800 }, { max: 250_000, fee: 1_200 }, { max: 1_000_000, fee: 1_500 }],
+  BDT: [{ max: 50_000, fee: 800 }, { max: 500_000, fee: 1_000 }, { max: 1_000_000, fee: 1_400 }],
+  THB: [{ max: 30_000, fee: 750 }, { max: 300_000, fee: 1_200 }, { max: 1_000_000, fee: 1_400 }],
+  MMK: [{ max: 30_000, fee: 750 }, { max: 300_000, fee: 1_200 }, { max: 1_000_000, fee: 1_400 }],
+  KHR: [{ max: 30_000, fee: 800 }, { max: 300_000, fee: 1_400 }, { max: 1_000_000, fee: 1_980 }],
+  MYR: [{ max: 30_000, fee: 800 }, { max: 300_000, fee: 1_400 }, { max: 1_000_000, fee: 1_980 }],
+  SGD: [{ max: 30_000, fee: 800 }, { max: 300_000, fee: 1_400 }, { max: 1_000_000, fee: 1_980 }],
+  AUD: [{ max: 30_000, fee: 800 }, { max: 300_000, fee: 1_400 }, { max: 1_000_000, fee: 1_980 }],
+  BRL: [{ max: 30_000, fee: 800 }, { max: 300_000, fee: 1_400 }, { max: 1_000_000, fee: 1_980 }],
+  NPR: [{ max: 30_000, fee: 500 }, { max: 150_000, fee: 1_000 }, { max: 1_000_000, fee: 1_500 }],
+  KRW: [{ max: 50_000, fee: 500 }, { max: 300_000, fee: 1_000 }, { max: 1_000_000, fee: 1_500 }],
+};
+
+const DCOM_RATE_ONLY_CURRENCIES = new Set(["USD", "EUR", "NZD"]);
+
+function dcomServiceFee(destCurrency: string, amountJpy: number): number | null {
+  const tiers = DCOM_FEE_TIERS[destCurrency];
+  if (!tiers || amountJpy < 1_000 || amountJpy > 1_000_000) return null;
+  for (const tier of tiers) {
+    if (amountJpy <= tier.max) return tier.fee;
+  }
+  return null;
+}
+
+async function loadDcomJapanRates(fetcher: typeof fetch): Promise<Map<string, number> | null> {
+  const res = await fetcher("https://sendmoney.co.jp/en/fx-rate", {
+    redirect: "error",
+    signal: AbortSignal.timeout(5_000),
+    cache: "no-store",
+    headers: { Accept: "text/html" },
+  });
+  if (!res.ok) return null;
+  const html = await res.text();
+  const rates = new Map<string, number>();
+  for (const match of html.matchAll(/<td[^>]*>\s*([A-Z]{3})\s+([\d.,]+)\s*<\/td>\s*<td[^>]*>\s*JPY\s+([\d.,]+)\s*<\/td>/gi)) {
+    const ccy = match[1]!.toUpperCase();
+    const rate = Number(match[2]!.replaceAll(",", ""));
+    const inv = Number(match[3]!.replaceAll(",", ""));
+    if (Number.isFinite(rate) && rate > 0 && Number.isFinite(inv) && inv > 0 && Math.abs(rate * inv - 1) < 0.03) {
+      rates.set(ccy, rate);
+    }
+  }
+  return rates.size ? rates : null;
+}
+
+/**
+ * DCOM Money Express (Japan FSA licensed Money Transmitter No. 00001) live JPY
+ * exchange rates across 19 currencies from https://sendmoney.co.jp/en/fx-rate
+ * paired with verbatim published JPY service fees from https://sendmoney.co.jp/en/fee-rate
+ * for 16 documented corridors (VND, IDR, PHP, LKR, PKR, INR, BDT, THB, MMK, KHR,
+ * MYR, SGD, AUD, BRL, NPR, KRW). USD/EUR/NZD stay rate-only (`partial: true`).
+ */
+export async function dcomPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache = true): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || input.sourceCurrency !== "JPY" || input.destinationCurrency === "JPY") return null;
+  if (context.direction === "send" && context.country !== "JP") return null;
+  if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
+  const hasTier = Object.hasOwn(DCOM_FEE_TIERS, input.destinationCurrency);
+  if (!hasTier && !DCOM_RATE_ONLY_CURRENCIES.has(input.destinationCurrency)) return null;
+  if (input.amount < 1_000 || input.amount > 1_000_000) return null;
+
+  const rates = await (cache ? shared("dcom:jp-rates", 60_000, () => loadDcomJapanRates(fetcher)) : loadDcomJapanRates(fetcher)).catch(() => null);
+  const rate = rates?.get(input.destinationCurrency);
+  if (!rate || !(rate > 0)) return null;
+
+  const fee = hasTier ? dcomServiceFee(input.destinationCurrency, input.amount) : null;
+  const recipientAmount = fee !== null
+    ? feeDeductedPayout(input.amount, fee, rate)
+    : Math.round(input.amount * rate * 100) / 100;
+  if (!recipientAmount) return null;
+
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    partial: fee === null,
+    expiresAt,
+    providerSlug: "dcom",
+    providerName: "DCOM Money Express",
+    senderCountry: "JP",
+    fundingLabel: "DCOM Japan bank / ATM deposit",
+    product: {
+      id: `dcom:jp-${input.destinationCurrency.toLowerCase()}`,
+      label: fee !== null ? "DCOM Money Express · Japan remittance" : "DCOM Money Express · live JPY rate",
+    },
+    recipientAmount,
+    feeAmount: fee,
+    feeCurrency: "JPY",
+    feeBreakdown: fee !== null ? `JPY ${fee.toLocaleString("en-US")} published DCOM remittance service fee` : "JPY remittance service fee confirmed in DCOM app",
+    rate,
+    paymentMethods: ["local_bank", "transfer_service"],
+    delivery: "Minutes to 1 business day",
+    source: { label: "DCOM live FX & fee schedule", url: fee !== null ? "https://sendmoney.co.jp/en/fee-rate" : "https://sendmoney.co.jp/en/fx-rate" },
+    ...(fee === null ? { missing: ["DCOM JPY transfer fee for this corridor (confirm in the DCOM app)."] } : {}),
+    notes: [
+      `Read directly from DCOM Money Express Japan’s live FX board (1 JPY = ${rate} ${input.destinationCurrency}).`,
+      fee !== null
+        ? `Includes DCOM’s published ¥${fee.toLocaleString("en-US")} service fee deducted from the total JPY budget for apples-to-apples comparison (seasonal zero-fee campaigns may apply).`
+        : "Exchange rate only; confirm DCOM’s JPY service fee for this corridor in the DCOM app.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pangea Money Transfer (verified live HTTP 200 US -> 23 ccys 2026-12-16)    */
+/* -------------------------------------------------------------------------- */
+
+const PANGEA_TARGETS: Record<string, string> = {
+  MX: "MXN", PH: "PHP", CO: "COP", DO: "DOP", GT: "GTQ", HN: "HNL", BD: "BDT",
+  FR: "EUR", DE: "EUR", IT: "EUR", GH: "GHS", ID: "IDR", IN: "INR", KE: "KES",
+  MY: "MYR", NP: "NPR", SG: "SGD", TH: "THB", UG: "UGX", VN: "VND",
+  BF: "XOF", CI: "XOF", SN: "XOF",
+};
+
+const pangeaCalcShape = z.object({
+  SendingAmount: z.object({ Amount: tgNumber, Currency: z.string().length(3) }),
+  ReceivingAmount: z.object({ Amount: tgNumber, Currency: z.string().length(3) }),
+  StandardRate: z.object({ Rate: tgNumber }),
+  PromotionalRate: z.object({ Rate: tgNumber }).nullish(),
+});
+
+/**
+ * Pangea Money Transfer live public US FX calculator across 23 outbound
+ * corridors (MX, PH, CO, DO, GT, HN, BD, FR, DE, IT, GH, ID, IN, KE, MY, NP,
+ * SG, TH, UG, VN, BF, CI, SN). Verified live HTTP 200 on 2026-12-16.
+ * Returns the live standard exchange rate without fabricating debit/bank fees.
+ */
+export async function pangeaPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || input.sourceCurrency !== "USD" || input.destinationCurrency === "USD") return null;
+  if (context.direction === "send" && context.country !== "US") return null;
+  if (context.paymentMethod && !["local_bank", "card", "transfer_service"].includes(context.paymentMethod)) return null;
+
+  const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  const matches = Object.entries(PANGEA_TARGETS).filter(([, ccy]) => ccy === input.destinationCurrency);
+  const target = wantedDest
+    ? matches.find(([code]) => code === wantedDest)
+    : matches.length === 1
+      ? matches[0]
+      : input.destinationCurrency === "EUR"
+        ? matches.find(([code]) => code === "DE")
+        : undefined;
+  if (!target) return null;
+  const [destCountry] = target;
+
+  const params = new URLSearchParams({
+    country: destCountry,
+    amount: String(input.amount),
+    inputType: "send",
+  });
+  const res = await fetcher(`https://api.gopangea.com/api/v1/marketing/fx-calc/calculate?${params}`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) return null;
+  const parsed = pangeaCalcShape.safeParse(await res.json());
+  if (!parsed.success) return null;
+  const d = parsed.data;
+  if (d.SendingAmount.Currency.toUpperCase() !== "USD" || d.ReceivingAmount.Currency.toUpperCase() !== input.destinationCurrency) return null;
+  if (!(d.StandardRate.Rate > 0)) return null;
+  const recipientAmount = Math.round(input.amount * d.StandardRate.Rate * 100) / 100;
+  if (!(recipientAmount > 0)) return null;
+
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "pangea",
+    providerName: "Pangea Money Transfer",
+    senderCountry: "US",
+    fundingLabel: "US debit card or bank",
+    product: { id: `pangea:us-${destCountry.toLowerCase()}`, label: "Pangea · live FX rate" },
+    recipientAmount,
+    feeAmount: null,
+    feeCurrency: "USD",
+    feeBreakdown: "Transfer fee varies by funding method and corridor (confirm in Pangea app)",
+    rate: d.StandardRate.Rate,
+    paymentMethods: ["local_bank", "card", "transfer_service"],
+    delivery: "Minutes to 1 business day",
+    source: { label: "Pangea live FX calculator", url: "https://www.pangeamoneytransfer.com/" },
+    missing: ["Pangea transfer fee (varies by debit card vs bank funding and payout rail in the Pangea app)."],
+    notes: [
+      `Read directly from Pangea’s live US FX calculator for USD → ${input.destinationCurrency} (${destCountry}) at standard rate ${d.StandardRate.Rate}.`,
+      ...(d.PromotionalRate && d.PromotionalRate.Rate > d.StandardRate.Rate
+        ? [`Pangea also shows a first-transfer promo rate of ${d.PromotionalRate.Rate}; standard rate used here.`]
+        : []),
+      "Exchange rate only; confirm the exact USD transfer fee in the Pangea app.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Félix Pago (verified live HTTP 200 US -> LatAm rates API 2026-12-16)       */
+/* -------------------------------------------------------------------------- */
+
+const FELIX_TARGETS: Record<string, string> = {
+  MX: "MXN", CO: "COP", HN: "HNL", DO: "DOP", GT: "GTQ", BR: "BRL", PE: "PEN", CR: "CRC",
+};
+
+const felixRatesShape = z.object({
+  rates: z.record(z.string(), z.object({
+    base: tgNumber.optional(),
+    promo_txn_1: tgNumber.optional(),
+  })),
+});
+
+async function loadFelixPagoRates(fetcher: typeof fetch) {
+  const res = await fetcher("https://fx-engine.prod.fpago.com/v1/public/rates", {
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) return null;
+  const parsed = felixRatesShape.safeParse(await res.json());
+  return parsed.success ? parsed.data.rates : null;
+}
+
+/**
+ * Félix Pago live public US -> LatAm exchange-rate feed (MXN, COP, HNL, DOP,
+ * GTQ, BRL, PEN, CRC). Verified live HTTP 200 on 2026-12-16. Returns the live
+ * standard `base` rate without fabricating country-specific transfer fees.
+ */
+export async function felixPagoPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache = true): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || input.sourceCurrency !== "USD" || input.destinationCurrency === "USD") return null;
+  if (context.direction === "send" && context.country !== "US") return null;
+  if (context.paymentMethod && !["local_bank", "card", "transfer_service"].includes(context.paymentMethod)) return null;
+
+  const match = Object.entries(FELIX_TARGETS).find(([, ccy]) => ccy === input.destinationCurrency);
+  if (!match) return null;
+  const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  if (wantedDest && wantedDest !== match[0]) return null;
+
+  const rates = await (cache ? shared("felix-pago:rates", 60_000, () => loadFelixPagoRates(fetcher)) : loadFelixPagoRates(fetcher)).catch(() => null);
+  const entry = rates?.[input.destinationCurrency];
+  if (!entry?.base || !(entry.base > 0)) return null;
+  const recipientAmount = Math.round(input.amount * entry.base * 100) / 100;
+  if (!(recipientAmount > 0)) return null;
+
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "felix-pago",
+    providerName: "Félix Pago",
+    senderCountry: "US",
+    fundingLabel: "US debit card (WhatsApp)",
+    product: { id: `felix-pago:us-${input.destinationCurrency.toLowerCase()}`, label: "Félix Pago · live LatAm FX rate" },
+    recipientAmount,
+    feeAmount: null,
+    feeCurrency: "USD",
+    feeBreakdown: "First transfer free; standard transfer fee confirmed in WhatsApp flow",
+    rate: entry.base,
+    paymentMethods: ["card", "transfer_service"],
+    delivery: "Minutes",
+    source: { label: "Félix Pago live FX engine", url: "https://www.felixpago.com/" },
+    missing: ["Félix Pago transfer fee ($2.99 standard debit-card fee after free first transfer; varies by country and payout rail)."],
+    notes: [
+      `Read directly from Félix Pago’s live FX engine for USD → ${input.destinationCurrency} (standard rate ${entry.base}).`,
+      ...(entry.promo_txn_1 && entry.promo_txn_1 > entry.base
+        ? [`Félix Pago also publishes a first-transfer promo rate of ${entry.promo_txn_1}; standard rate shown for comparison.`]
+        : []),
+      "Exchange rate only; confirm the exact corridor transfer fee in Félix Pago.",
     ],
   };
 }

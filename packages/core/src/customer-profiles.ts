@@ -53,6 +53,7 @@ const B2B_ONLY_PROVIDERS = new Set([
   "sunrate", "xtransfer", "lianlian-global", "qonto", "finom", "tide", "venn",
   "loop", "aspire", "statrys", "currenxie", "worldfirst", "verto", "sokin",
   "tazapay", "dlocal", "techfx", "fincra",
+  "kantox", "argentex", "3s-money", "tipalti", "papaya-global", "remote", "monex", "stonex",
 ]);
 const PERSONAL_REMITTANCE_INTO_INDIA = new Set([
   "remitly", "xoom", "aspora", "world-remit", "western-union", "ria",
@@ -68,6 +69,7 @@ const PERSONAL_REMITTANCE_INTO_INDIA = new Set([
   "dahabshiil", "jn-money", "intermex", "viamericas", "sharemoney", "placid",
   "skrill", "passto", "transfez", "aussie-forex", "koronapay", "nala",
   "flutterwave", "botim", "eand-money", "d360", "mobily-pay", "barq", "tiqmo",
+  "dcom", "africhange", "moneytrans", "e9pay", "seven-bank", "remitguru", "enbd-directremit",
 ]);
 
 /** No verified rules yet: every field says so rather than guessing. */

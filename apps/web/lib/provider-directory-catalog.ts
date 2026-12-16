@@ -160,6 +160,12 @@ const CANONICAL_ALIASES: Readonly<Record<string, string>> = {
   "aussie-forex-finance": "aussie-forex",
   "m-pesa": "mpesa-global",
   "placid-express": "placid",
+  "dcom-money-express": "dcom",
+  "dolex-dollar-express": "dolex",
+  "national-australia-bank-nab": "nab",
+  scotiabank: "scotiabank-international",
+  "royal-bank-of-canada": "rbc-international",
+  "emirates-nbd": "enbd-directremit",
 };
 
 const ALIASES_BY_CANONICAL: ReadonlyMap<string, string[]> = (() => {
@@ -242,6 +248,11 @@ const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> =
   paysend: ["Paysend public quote API"],
   moneymatch: ["MoneyMatch public quote API"],
   "smiles-remit": ["Smiles Remit public quote API"],
+  remitbee: ["RemitBee live CAD rate & fee feed"],
+  internetowykantor: ["InternetowyKantor.pl live 58-pair FX feed"],
+  dcom: ["DCOM Money Express live JPY rate & fee feed"],
+  pangea: ["Pangea live US FX calculator API"],
+  "felix-pago": ["Félix Pago live US-to-LatAm FX feed"],
 
   // provider-calculators.ts (warm verified browser calculators; MoneyGram excluded as illustrative-only)
   xe: ["Xe public send-money calculator"],

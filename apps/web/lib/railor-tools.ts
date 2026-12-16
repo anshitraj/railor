@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CustomerContext,
   complianceFor,
+  isActionableCompleteQuote as isActionableCompleteQuoteCore,
   kycFor,
   loadChangeFeed,
   loadProviderBySlug,
@@ -11,6 +12,7 @@ import {
   loadReferenceData,
   searchCorridors,
   type ComplianceRoute,
+  type QuoteCompletenessInput,
 } from "@railor/core";
 import { CorridorQuery } from "@railor/types";
 import { camelQuery } from "./api-auth";
@@ -243,40 +245,13 @@ const PriceArgs = z.object({
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-const CORE_COST_MISSING_RE =
-  /\b(transfer fee|wire fee|trading fee|fx margin|exchange rate spread|withdrawal.*rate|vat\b|doesn’t publish a fee|doesn't publish a fee|outbound transfer fee|payout fee|partner bank rate|corridor-specific .* fee)\b/i;
-
 /**
  * True when a quote carries an actionable all-in payout (live fee + live rate +
- * live recipient amount, or a complete published/exact quote). Live public
- * calculators (Atlantic Money, Sendwave, LemFi, SingX, Ria, Remitly, Xoom,
- * TransferGo, Paysend, Western Union, WorldRemit, OFX, Walutomat, MoneyMatch,
- * Smiles Remit, Wise) often carry minor checkout caveats in `partial: true`,
- * whereas genuinely incomplete quotes omit fees, FX margins, or VAT.
+ * live recipient amount, or a complete published/exact quote). Delegates to the
+ * shared `@railor/core` completeness rule so MCP, API, and UI agree.
  */
-export function isActionableCompleteQuote(r: {
-  basis: string;
-  providerSlug: string;
-  recipientAmount: number | null;
-  feeAmount: number | null;
-  rate: number | null;
-  partial: boolean;
-  costComplete?: boolean;
-  missing?: string[];
-}): boolean {
-  if (r.recipientAmount === null || !(r.recipientAmount > 0)) return false;
-  if (r.costComplete === true) return true;
-  if (r.basis === "exact") return true;
-  if (r.basis === "published" || r.basis === "market_estimate") return !r.partial;
-  if (r.basis === "live_public") {
-    // Revolut public API is an FX converter that omits outbound transfer fees/plan charges.
-    if (r.providerSlug === "revolut" && r.partial) return false;
-    if (r.feeAmount === null || !Number.isFinite(r.feeAmount)) return false;
-    if (r.rate === null || !(r.rate > 0)) return false;
-    if ((r.missing ?? []).some((m) => CORE_COST_MISSING_RE.test(m))) return false;
-    return true;
-  }
-  return false;
+export function isActionableCompleteQuote(r: QuoteCompletenessInput): boolean {
+  return isActionableCompleteQuoteCore(r);
 }
 
 /** A tool answer an agent should treat as an error (isError: true) rather than data. */
@@ -386,7 +361,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           cost_amount_destination: costAmountDest,
           shortfall_vs_best: r.shortfall ?? null,
           cost_complete: costComplete,
-          needs_confirmation: Boolean(r.partial),
+          needs_confirmation: status.kind === "confirm",
           price_status: status,
           missing: r.missing ?? [],
           side: r.side ?? null,
@@ -498,6 +473,11 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
               : null;
           return {
             ...p,
+            shortfall_vs_best:
+              p.shortfall_vs_best ??
+              (p.cost_complete && !p.is_first_transfer_offer && p.basis !== "market_estimate"
+                ? shortfallDirect
+                : null),
             rank_non_promo: rankNonPromo,
             shortfall_vs_best_non_promo: shortfallNonPromo,
             bps_vs_best_non_promo: bpsVsNonPromo,

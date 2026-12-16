@@ -1,4 +1,4 @@
-import type { PriceCheckInput, PriceRow } from "@railor/core";
+import { isCompleteLivePublicQuote, type PriceCheckInput, type PriceRow } from "@railor/core";
 
 /** Fresh consumer observations belong beside prices, with their origin and conditions intact. */
 export function freshComparison(row: PriceRow, input: PriceCheckInput, now: number): boolean {
@@ -46,6 +46,13 @@ export type PriceStatusKind = "comparable" | "offer" | "confirm";
  */
 export function priceStatus(row: PriceRow): { kind: PriceStatusKind; label: string; reason: string } {
   if (row.publicOffer) return { kind: "offer", label: "First-transfer offer", reason: `Only for a first transfer paid by ${row.publicOffer.fundingMethod}. Later transfers cost more.` };
+  if (isCompleteLivePublicQuote(row)) {
+    return {
+      kind: "comparable",
+      label: "Comparable price",
+      reason: "A complete live public quote (exchange rate and transfer fee included) for this amount.",
+    };
+  }
   const reason = row.missing?.[0]
     ?? (row.basis === "market_estimate" ? "A comparison site's estimate, not the provider's own quote."
       : row.profileAssessment?.priceApplicable === false ? row.profileAssessment.reasons[0] ?? "This price may not apply to your account."

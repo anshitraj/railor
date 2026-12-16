@@ -38,9 +38,10 @@
     "v5-2-fiat-leg-ingest": "tsx src/seed/v5-2-fiat-leg-ingest.ts",
     "reset": "tsx src/seed/reset.ts",
     "wallet-promo-codes": "tsx src/seed/wallet.ts",
-    "test": "node --import tsx --test src/client.test.ts src/wallet.test.ts src/billing.test.ts src/promotions.test.ts",
+    "test": "node --import tsx --test src/client.test.ts src/wallet.test.ts src/billing.test.ts src/promotions.test.ts src/global-country-coverage.test.ts",
     "typecheck": "tsc --noEmit",
-    "revolut": "tsx src/seed/revolut.ts"
+    "revolut": "tsx src/seed/revolut.ts",
+    "global-country-coverage": "tsx src/seed/global-country-coverage.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.5",

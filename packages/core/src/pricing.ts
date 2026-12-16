@@ -11,7 +11,7 @@ import { mulyaPublicFx } from "./public-pricing/mulya.js";
 import { comparisonRows, type ComparisonFeed } from "./public-pricing/comparisons.js";
 import { asporaBankQuote, asporaQuoteCurrency, ofxPublicPrice, remitlyPublicPrice, usBankRemittanceCorridor, usBankRemittanceRows, worldRemitPublicPrice, xoomPublicPrice } from "./public-pricing/us-bank-remittances.js";
 import { publicOfferRows } from "./public-pricing/offers.js";
-import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, paysendPublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
+import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, dcomPublicPrice, felixPagoPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, internetowyKantorPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, pangeaPublicPrice, paysendPublicPrice, remitbeePublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
@@ -3949,6 +3949,343 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     missing: ["Exact corridor flat tariff and live NGN/USD market exchange rate."],
     notes: ["Juicyway provides cross-border B2B multi-currency accounts (USD, GBP, CAD, NGN) on a flat-fee model. Illustrated at Railor's reference rate."],
   },
+  {
+    slug: "africhange", product: "Africhange · CA/UK/AU personal transfer", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Africhange", sourceUrl: "https://africhange.com/", observedAt: "2026-12-16",
+    appliesTo: input => (
+      (input.sourceCurrency === "CAD" && senderCorridor(input, { countries: ["CA"] }))
+      || (input.sourceCurrency === "GBP" && senderCorridor(input, { countries: ["GB"] }))
+      || (input.sourceCurrency === "AUD" && senderCorridor(input, { countries: ["AU"] }))
+    ) && ["NGN", "GHS", "KES", "INR", "MXN", "GBP", "USD", "EUR", "CAD", "AUD", "ZAR"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Africhange covers Canada, UK and Australia outbound transfers to Africa, India and major currencies.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 upfront transfer fee on eligible corridors (live Africhange FX margin additional)"] }),
+    partial: true,
+    missing: ["Africhange's live corridor FX spread and any payment-method charge."],
+    notes: ["Africhange is registered with FINTRAC (Canada), FCA partner rails (UK), and AUSTRAC (Australia) for fast bank/Interac transfers to Nigeria, Ghana, Kenya, India and major currencies. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "sendsprint", product: "SendSprint · US/UK/CA to Africa transfer", payMethods: ["card", "local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "SendSprint", sourceUrl: "https://sendsprint.com/", observedAt: "2026-12-16",
+    appliesTo: input => (
+      (input.sourceCurrency === "USD" && senderCorridor(input, { countries: ["US"] }))
+      || (input.sourceCurrency === "GBP" && senderCorridor(input, { countries: ["GB"] }))
+      || (input.sourceCurrency === "CAD" && senderCorridor(input, { countries: ["CA"] }))
+    ) && ["NGN", "GHS", "KES", "ZAR"].includes(input.destinationCurrency)
+      ? null : "SendSprint covers US, UK and Canada transfers to Nigeria, Ghana, Kenya and South Africa.",
+    fee: input => ({ amount: 5, currency: input.sourceCurrency, parts: [`Published flat ${input.sourceCurrency} 5 transfer fee (FX rate spread additional)`] }),
+    partial: true,
+    missing: ["SendSprint's live corridor exchange-rate spread."],
+    notes: ["SendSprint sends funds from the US, UK and Canada to bank accounts and mobile wallets in Nigeria, Ghana, Kenya and South Africa on a flat-fee model. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "moneytrans", product: "Moneytrans · Europe global remittance", payMethods: ["local_bank", "card", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Moneytrans", sourceUrl: "https://www.moneytrans.eu/", observedAt: "2026-12-16",
+    appliesTo: input => (
+      (input.sourceCurrency === "EUR" && senderCorridor(input, { countries: ["BE", "FR", "ES", "IT", "DE", "NL", "IE", "PT", "AT", "LU"] }))
+      || (input.sourceCurrency === "GBP" && senderCorridor(input, { countries: ["GB"] }))
+    ) && ["MAD", "XOF", "XAF", "GHS", "NGN", "KES", "MXN", "COP", "PEN", "DOP", "BRL", "PHP", "INR", "PKR", "BDT", "VND", "TRY", "UAH", "RON", "PLN"].includes(input.destinationCurrency)
+      ? null : "Moneytrans covers EU/UK outbound remittances to Africa, Latin America, Asia and Eastern Europe.",
+    fee: input => ({ amount: 3.99, currency: input.sourceCurrency, parts: [`Indicative corridor transfer fee from ${input.sourceCurrency} 3.99 (FX margin additional)`] }),
+    partial: true,
+    missing: ["Moneytrans's corridor-specific transfer fee and live FX margin."],
+    notes: ["Moneytrans Payment Services SA is a National Bank of Belgium-regulated payment institution serving 140+ countries across bank deposit, mobile wallet and cash pickup. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "send-payments", product: "Send Payments · AU/NZ international FX", payMethods: ["local_bank", "wire", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Send Payments", sourceUrl: "https://www.sendpayments.com/", observedAt: "2026-12-16",
+    appliesTo: input => (
+      (input.sourceCurrency === "AUD" && senderCorridor(input, { countries: ["AU"] }))
+      || (input.sourceCurrency === "NZD" && senderCorridor(input, { countries: ["NZ"] }))
+    ) && ["USD", "GBP", "EUR", "CAD", "NZD", "AUD", "SGD", "HKD", "JPY", "CHF", "INR", "PHP", "THB", "ZAR", "AED"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Send Payments covers AUSTRAC/ASIC-regulated AUD and NZD personal & business transfers.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 Send Payments transfer fee on personal/business online transfers (FX spread additional)"] }),
+    partial: true,
+    missing: ["Send Payments's live broker exchange-rate spread."],
+    notes: ["Send Payments (AFSL 509635, AUSTRAC registered) offers $0-fee personal and business international transfers from Australia and New Zealand with competitive bank-beating FX spreads. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "e9pay", product: "E9pay · South Korea overseas remittance", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "E9pay", sourceUrl: "https://www.e9pay.co.kr/", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "KRW" && senderCorridor(input, { countries: ["KR"] })
+      && ["VND", "PHP", "THB", "IDR", "NPR", "KHR", "LKR", "PKR", "BDT", "INR", "CNY", "JPY", "USD", "AUD", "CAD", "GBP", "EUR", "UZS", "MNT", "MMK"].includes(input.destinationCurrency)
+      ? null : "E9pay covers South Korea (KRW) licensed small-amount overseas remittances to 20+ countries.",
+    fee: () => ({ amount: 5_000, currency: "KRW", parts: ["Published KRW 5,000 standard corridor remittance fee (varies by payout rail; FX spread additional)"] }),
+    partial: true,
+    missing: ["E9pay's live KRW corridor exchange rate and payout-channel fee tier."],
+    notes: ["E9pay is South Korea's first Ministry of Strategy and Finance-licensed small-amount overseas remittance provider (Reg. #2017-1). Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "seven-bank", product: "Seven Bank · Japan international money transfer", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Seven Bank", sourceUrl: "https://www.sevenbank.co.jp/soukin/en/", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "JPY" && senderCorridor(input, { countries: ["JP"] })
+      && ["PHP", "VND", "IDR", "INR", "NPR", "PKR", "BDT", "LKR", "THB", "CNY", "USD", "EUR", "GBP", "AUD", "CAD", "BRL", "PEN", "MXN"].includes(input.destinationCurrency)
+      ? null : "Seven Bank covers Japan (JPY) ATM and mobile app international money transfers to 200+ countries.",
+    fee: input => {
+      const tier = input.amount <= 10_000 ? 400 : input.amount <= 50_000 ? 750 : input.amount <= 100_000 ? 890 : input.amount <= 250_000 ? 990 : 1_500;
+      return { amount: tier, currency: "JPY", parts: [`Published Seven Bank JPY ${tier.toLocaleString("en-US")} tiered remittance fee (partner FX margin additional)`] };
+    },
+    partial: true,
+    missing: ["Seven Bank / Western Union live JPY exchange-rate spread and corridor-specific payout tier."],
+    notes: ["Seven Bank International Money Transfer lets Japan residents send JPY via Seven Bank app or 27,000+ 7-Eleven ATMs to 200+ countries and territories. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "remitguru", product: "RemitGuru · UK/EU/SG to India remittance", payMethods: ["local_bank", "card", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "RemitGuru", sourceUrl: "https://www.remitguru.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.destinationCurrency === "INR"
+      && (
+        (input.sourceCurrency === "GBP" && senderCorridor(input, { countries: ["GB"] }))
+        || (input.sourceCurrency === "EUR" && senderCorridor(input, { countries: ["DE", "FR", "NL", "IE", "IT", "ES", "BE", "AT", "PT"] }))
+        || (input.sourceCurrency === "SGD" && senderCorridor(input, { countries: ["SG"] }))
+      )
+      ? null : "RemitGuru covers UK, Eurozone and Singapore personal transfers to Indian bank accounts.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 fee above minimum threshold (small-transfer fee and FX spread additional)"] }),
+    partial: true,
+    missing: ["RemitGuru's live corridor INR exchange rate and small-amount fee threshold."],
+    notes: ["RemitGuru specializes in online money transfers from the UK, Europe and Singapore directly into Indian bank accounts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "dolex", product: "DolEx · US to Mexico & LatAm transfer", payMethods: ["card", "local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "DolEx Dollar Express", sourceUrl: "https://www.dolex.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "USD" && senderCorridor(input, { countries: ["US"] })
+      && ["MXN", "GTQ", "HNL", "DOP", "COP", "PEN", "BRL", "CRC", "PHP", "NIO"].includes(input.destinationCurrency)
+      ? null : "DolEx covers US outbound remittances to Mexico, Central & South America and the Philippines.",
+    fee: () => ({ amount: 4.99, currency: "USD", parts: ["Indicative USD 4.99 corridor transfer fee (FX margin additional)"] }),
+    partial: true,
+    missing: ["DolEx's live corridor exchange-rate spread and exact state/funding fee."],
+    notes: ["DolEx Dollar Express is a licensed US money transmitter offering online, app and branch-network remittances to Mexico, LatAm and the Philippines. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "maxi-transfers", product: "Maxi Transfers · US to LatAm transfer", payMethods: ["card", "local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Maxi Transfers", sourceUrl: "https://www.maxitransfers.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "USD" && senderCorridor(input, { countries: ["US"] })
+      && ["MXN", "GTQ", "HNL", "DOP", "COP", "PEN", "BRL", "CRC", "PYG", "BOB", "NIO"].includes(input.destinationCurrency)
+      ? null : "Maxi Transfers covers US outbound remittances to Mexico, Central & South America and the Caribbean.",
+    fee: () => ({ amount: 4.99, currency: "USD", parts: ["Indicative USD 4.99 corridor transfer fee (FX margin additional)"] }),
+    partial: true,
+    missing: ["Maxi Transfers's live corridor exchange-rate spread and exact payout-method fee."],
+    notes: ["Maxi Money Services is a US-licensed money transmitter specializing in bank deposit and cash pickup corridors across Mexico and Latin America. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "barri", product: "Barri · US to Mexico & Central America transfer", payMethods: ["card", "local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Barri Financial Group", sourceUrl: "https://www.barri.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "USD" && senderCorridor(input, { countries: ["US"] })
+      && ["MXN", "GTQ", "HNL", "DOP", "COP", "CRC", "NIO", "PEN"].includes(input.destinationCurrency)
+      ? null : "Barri Financial Group covers US outbound remittances to Mexico and Central/South America.",
+    fee: () => ({ amount: 3.99, currency: "USD", parts: ["Indicative USD 3.99 corridor transfer fee (FX margin additional)"] }),
+    partial: true,
+    missing: ["Barri's live corridor exchange-rate spread and exact funding-method fee."],
+    notes: ["Barri Financial Group offers app and agent remittances from the US to Mexico and Central America with bank deposit and cash pickup. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "kantox", product: "Kantox · Automated B2B FX management", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Kantox", sourceUrl: "https://www.kantox.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["EUR", "GBP", "USD", "CHF", "PLN", "CAD", "AUD", "JPY", "SEK", "NOK", "DKK", "MXN", "BRL", "AED", "SGD"].includes(input.sourceCurrency)
+      && ["EUR", "GBP", "USD", "CHF", "PLN", "CAD", "AUD", "JPY", "SEK", "NOK", "DKK", "MXN", "BRL", "AED", "SGD"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Kantox (BNP Paribas) covers enterprise automated FX management and hedging.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Contracted SaaS / corporate FX pricing (custom spread confirmed in Kantox)"] }),
+    partial: true,
+    missing: ["Kantox's bespoke corporate FX spread and platform subscription fee."],
+    notes: ["Kantox (a BNP Paribas company) automates corporate FX risk management, dynamic hedging and cross-border payments across 140+ currencies. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "argentex", product: "Argentex · Corporate FX & global payments", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Argentex", sourceUrl: "https://www.argentex.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "CHF", "JPY", "AED", "SGD", "ZAR", "PLN", "MXN"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "CHF", "JPY", "AED", "SGD", "ZAR", "PLN", "MXN"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Argentex covers FCA/DNB/ASIC-regulated corporate FX, forwards and multi-currency accounts.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 standard payment fee (bespoke corporate FX spread additional)"] }),
+    partial: true,
+    missing: ["Argentex's bespoke corporate FX spread for your volume tier."],
+    notes: ["Argentex provides regulated institutional and corporate FX execution, hedging and global accounts across the UK, EU, Australia and Dubai. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "3s-money", product: "3S Money · Corporate multi-currency accounts", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "3S Money", sourceUrl: "https://3s.money/", observedAt: "2026-12-16",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["GBP", "EUR", "USD", "AED", "CHF", "CAD", "AUD", "PLN", "SGD", "HKD", "JPY", "ZAR", "TRY"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "AED", "CHF", "CAD", "AUD", "PLN", "SGD", "HKD", "JPY", "ZAR", "TRY"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "3S Money covers high-value corporate multi-currency IBAN, ACH, FPS and SWIFT payments.",
+    fee: input => ({ amount: round(input.amount * 0.005), currency: input.sourceCurrency, parts: ["Indicative 0.50% B2B transfer/FX schedule (custom monthly account & wire tariff separate)"] }),
+    partial: true,
+    missing: ["3S Money's account-specific transfer fee, monthly fee and bespoke FX spread."],
+    notes: ["3S Money is regulated in the UK (FCA), EU (CSSF Luxembourg) and Dubai (DFSA) for high-value international corporate payments across 65+ currencies and 190+ countries. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "tipalti", product: "Tipalti · Global AP & mass payouts", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Tipalti", sourceUrl: "https://tipalti.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "ILS"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Tipalti covers B2B global accounts payable and automated supplier/creator payouts to 200+ countries.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Per-payout rail fee + FX margin quoted on Tipalti enterprise plan"] }),
+    partial: true,
+    missing: ["Tipalti's per-payout rail fee (ACH/SEPA/local/wire) and FX conversion spread."],
+    notes: ["Tipalti automates global accounts payable, tax compliance (W-8/W-9) and cross-border mass payouts in 120 currencies across 200+ countries. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "papaya-global", product: "Papaya Global · Workforce & payroll payments", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Papaya Global", sourceUrl: "https://www.papayaglobal.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "CHF", "AED", "ILS"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Papaya Global covers global payroll, EOR and contractor payouts across 160+ countries.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Enterprise payroll platform fee + local payout FX spread"] }),
+    partial: true,
+    missing: ["Papaya Global's per-employee platform fee and contracted FX margin."],
+    notes: ["Papaya Global delivers regulated cross-border payroll and contractor disbursements across 160+ countries via dedicated local payment rails (powered by its Azimo payment licenses). Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "remote", product: "Remote · Global EOR & contractor payouts", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Remote", sourceUrl: "https://remote.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "CHF"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Remote covers global payroll, EOR and contractor payouts across 190+ countries.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Contractor management from USD 29/mo (local FX conversion spread additional)"] }),
+    partial: true,
+    missing: ["Remote's per-seat subscription fee and contractor local-currency FX spread."],
+    notes: ["Remote enables companies to hire and pay international employees and contractors in 190+ countries with localized compliance and multi-currency settlement. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "monex", product: "Monex USA · Corporate FX & global wires", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Monex USA", sourceUrl: "https://www.monexusa.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "MXN", "AUD", "JPY", "CHF", "CNY", "BRL", "INR", "SGD", "HKD"].includes(input.sourceCurrency)
+      && ["USD", "EUR", "GBP", "CAD", "MXN", "AUD", "JPY", "CHF", "CNY", "BRL", "INR", "SGD", "HKD"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Monex USA covers corporate spot FX, forwards and international business wires.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["$0 standard wire fee on qualified corporate FX trades (dealer FX spread additional)"] }),
+    partial: true,
+    missing: ["Monex USA's dealer-quoted corporate FX spread."],
+    notes: ["Monex USA (part of Monex S.A.B. de C.V.) provides corporate FX execution, hedging and global B2B payments across 130+ currencies. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "stonex", product: "StoneX Payments · Global institutional & emerging-market FX", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "StoneX Payments", sourceUrl: "https://www.stonex.com/", observedAt: "2026-12-16",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "CHF", "SGD", "HKD", "JPY", "AED"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "StoneX Payments covers institutional & corporate local-currency payments across 140+ currencies and 180+ countries.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Institutional wholesale FX spread & corridor wire schedule confirmed per account"] }),
+    partial: true,
+    missing: ["StoneX Payments's institutional FX spread and corridor settlement fee."],
+    notes: ["StoneX Payments maintains a 375+ correspondent bank network enabling local-currency corporate and NGO payouts in 140+ currencies across 180+ countries. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "halo-financial", product: "Halo Financial · UK FCA currency broker", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Halo Financial", sourceUrl: "https://www.halofinancial.com/", observedAt: "2026-12-16",
+    appliesTo: input => (input.sourceCurrency === "GBP" || input.destinationCurrency === "GBP")
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "NZD", "CHF", "ZAR", "AED"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "NZD", "CHF", "ZAR", "AED"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && senderCorridor(input, { countries: ["GB"] })
+      ? null : "Halo Financial covers FCA-authorised UK personal & business currency transfers.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["£0 transfer fee on qualifying trades (broker FX margin additional)"] }),
+    partial: true,
+    missing: ["Halo Financial's live broker-quoted exchange-rate spread."],
+    notes: ["Halo Financial is an FCA-authorised UK FX specialist offering spot transfers, forward contracts and market orders for property, expat and corporate payments. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "spartan-fx", product: "Spartan FX · UK currency specialist", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Spartan FX", sourceUrl: "https://www.spartanfx.co.uk/", observedAt: "2026-12-16",
+    appliesTo: input => (input.sourceCurrency === "GBP" || input.destinationCurrency === "GBP")
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "NZD", "CHF", "ZAR", "AED", "PLN"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "NZD", "CHF", "ZAR", "AED", "PLN"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && senderCorridor(input, { countries: ["GB"] })
+      ? null : "Spartan FX covers UK personal & business high-value currency transfers.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["£0 transfer fee on standard transfers (live FX spread additional)"] }),
+    partial: true,
+    missing: ["Spartan FX's live broker exchange-rate spread."],
+    notes: ["Spartan FX is a UK currency broker regulated via FCA-authorised payment partners offering personal and corporate FX transfers with dedicated account managers. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "clear-currency", product: "Clear Currency · UK FCA currency broker", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Clear Currency", sourceUrl: "https://www.clearcurrency.co.uk/", observedAt: "2026-12-16",
+    appliesTo: input => (input.sourceCurrency === "GBP" || input.destinationCurrency === "GBP")
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "NZD", "CHF", "ZAR", "AED", "SGD"].includes(input.sourceCurrency)
+      && ["GBP", "EUR", "USD", "AUD", "CAD", "NZD", "CHF", "ZAR", "AED", "SGD"].includes(input.destinationCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      && senderCorridor(input, { countries: ["GB"] })
+      ? null : "Clear Currency covers FCA-regulated UK personal and business FX transfers.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["£0 transfer fee on standard transfers (broker FX spread additional)"] }),
+    partial: true,
+    missing: ["Clear Currency's live broker-quoted exchange-rate spread."],
+    notes: ["Clear Currency is an FCA-authorised UK currency broker providing personal and corporate spot and forward transfers across 35+ currencies. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "rbc-international", product: "RBC · International Money Transfer (online)", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "RBC International Money Transfer", sourceUrl: "https://www.rbcroyalbank.com/banking-services/international-money-transfer/", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "CAD" && senderCorridor(input, { countries: ["CA"] })
+      && ["USD", "GBP", "EUR", "INR", "PHP", "MXN", "AUD", "NZD", "JPY", "CNY", "HKD", "SGD", "CHF", "PKR", "BDT", "LKR", "VND", "COP", "BRL", "ZAR", "NGN", "KES", "AED", "PLN"].includes(input.destinationCurrency)
+      ? null : "RBC International Money Transfer covers CAD online transfers from Royal Bank of Canada accounts to 130+ countries.",
+    fee: () => ({ amount: 0, currency: "CAD", parts: ["Published CAD 0 online transfer fee (RBC retail FX markup ~2%–3%+ additional)"] }),
+    partial: true,
+    missing: ["RBC's retail exchange-rate markup (typically 2%–3%+ over mid-market) and any intermediary bank deductions."],
+    notes: ["Royal Bank of Canada charges CAD 0 online transfer fee for RBC International Money Transfers; cost is built into RBC's retail exchange rate. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "scotiabank-international", product: "Scotiabank · International Money Transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Scotiabank International Money Transfer", sourceUrl: "https://www.scotiabank.com/ca/en/personal/bank-accounts/international-money-transfer.html", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "CAD" && senderCorridor(input, { countries: ["CA"] })
+      && ["USD", "GBP", "EUR", "INR", "PHP", "MXN", "AUD", "JPY", "CNY", "HKD", "SGD", "CHF", "COP", "PEN", "DOP", "JMD", "BRL", "PKR", "VND", "AED"].includes(input.destinationCurrency)
+      ? null : "Scotiabank International Money Transfer covers CAD online transfers to 50+ countries.",
+    fee: () => ({ amount: 1.99, currency: "CAD", parts: ["Published CAD 1.99 standard online transfer fee (often promo-waived; Scotiabank FX markup additional)"] }),
+    partial: true,
+    missing: ["Scotiabank's retail exchange-rate markup and any receiving-bank fees."],
+    notes: ["Scotiabank International Money Transfer sends CAD online from eligible Scotiabank accounts (standard CAD 1.99 fee, frequently waived on promotions) plus Scotiabank's retail FX spread. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "bmo-global", product: "BMO · Global Money Transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "BMO Global Money Transfer", sourceUrl: "https://www.bmo.com/main/personal/bank-accounts/global-money-transfer/", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "CAD" && senderCorridor(input, { countries: ["CA"] })
+      && ["USD", "GBP", "EUR", "INR", "PHP", "MXN", "AUD", "JPY", "CNY", "HKD", "SGD", "CHF", "PKR", "VND", "BRL", "ZAR", "NGN", "AED"].includes(input.destinationCurrency)
+      ? null : "BMO Global Money Transfer covers CAD online transfers from Bank of Montreal accounts to 50+ countries.",
+    fee: input => ({ amount: input.destinationCurrency === "USD" ? 0 : 5, currency: "CAD", parts: [input.destinationCurrency === "USD" ? "Published CAD 0 online fee to US (BMO FX markup additional)" : "Published CAD 5.00 standard fee (CAD 0 on Performance/Premium plans; BMO FX markup additional)"] }),
+    partial: true,
+    missing: ["BMO's retail exchange-rate markup and eligible chequing-plan fee waiver."],
+    notes: ["BMO Global Money Transfer charges CAD 5 standard fee online (CAD 0 to the US and on eligible chequing plans) plus BMO's retail FX conversion margin. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "westpac", product: "Westpac · Online International Money Transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Westpac", sourceUrl: "https://www.westpac.com.au/personal-banking/services/international-transfers/", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "AUD" && senderCorridor(input, { countries: ["AU"] })
+      && ["USD", "GBP", "EUR", "NZD", "CAD", "SGD", "HKD", "JPY", "CHF", "INR", "PHP", "VND", "IDR", "THB", "MYR", "CNY", "ZAR", "AED", "FJD"].includes(input.destinationCurrency)
+      ? null : "Westpac covers AUD online foreign-currency international money transfers from Australia.",
+    fee: () => ({ amount: 0, currency: "AUD", parts: ["Published AUD 0 online fee when sent in foreign currency (Westpac retail FX spread ~3%–4% + correspondent fees additional)"] }),
+    partial: true,
+    missing: ["Westpac's retail FX conversion margin (~3%–4%) and any correspondent/recipient bank fees."],
+    notes: ["Westpac charges AUD 0 online transfer fee when sending in a foreign currency (AUD 20 if sent in AUD; AUD 32 in-branch), with Westpac's retail FX spread built into the rate. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "nab", product: "NAB · Online International Money Transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "NAB", sourceUrl: "https://www.nab.com.au/personal/international-banking/transfer-money-overseas", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "AUD" && senderCorridor(input, { countries: ["AU"] })
+      && ["USD", "GBP", "EUR", "NZD", "CAD", "SGD", "HKD", "JPY", "CHF", "INR", "PHP", "VND", "IDR", "THB", "MYR", "CNY", "ZAR", "AED"].includes(input.destinationCurrency)
+      ? null : "NAB covers AUD online foreign-currency international money transfers from Australia.",
+    fee: () => ({ amount: 0, currency: "AUD", parts: ["Published AUD 0 online fee when sent in foreign currency (NAB retail FX spread ~3%–4% + correspondent fees additional)"] }),
+    partial: true,
+    missing: ["NAB's retail FX conversion margin (~3%–4%) and any intermediary/recipient bank deductions."],
+    notes: ["National Australia Bank charges AUD 0 online transfer fee when sending in a foreign currency (AUD 30 if sent in AUD or in-branch), plus NAB's retail exchange-rate margin. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "enbd-directremit", product: "Emirates NBD · DirectRemit (instant digital)", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Emirates NBD DirectRemit", sourceUrl: "https://www.emiratesnbd.com/en/personal-banking/ways-of-banking/directremit", observedAt: "2026-12-16",
+    appliesTo: input => input.sourceCurrency === "AED" && senderCorridor(input, { countries: ["AE"] })
+      && ["INR", "PKR", "PHP", "LKR", "EGP", "GBP"].includes(input.destinationCurrency)
+      ? null : "Emirates NBD DirectRemit covers UAE AED 0 digital transfers to India, Pakistan, Philippines, Sri Lanka, Egypt and UK.",
+    fee: () => ({ amount: 0, currency: "AED", parts: ["Published AED 0 digital DirectRemit fee (Emirates NBD FX spread additional)"] }),
+    partial: true,
+    missing: ["Emirates NBD's live DirectRemit retail FX exchange-rate spread."],
+    notes: ["Emirates NBD DirectRemit charges AED 0 transfer and correspondent fees via ENBD X / Online Banking to India, Pakistan, Philippines, Sri Lanka, UK and Emirates NBD Egypt accounts (60-second credit on partner rails). Illustrated at Railor's reference rate."],
+  },
 ];
 
 /**
@@ -4054,6 +4391,19 @@ function rememberBenchmark(key: string, reference: Benchmark["reference"], expir
   if (benchmarks.size > 128) benchmarks.delete(benchmarks.keys().next().value!);
 }
 
+/**
+ * Default sending country inferred strictly for querying public live transfer
+ * calculators when a caller runs an unscoped currency-pair check (e.g. MCP
+ * `compare_prices` with no `context`). Never mutates `result.input.context`
+ * or fabricates account eligibility.
+ */
+const UNSCOPED_ORIGIN_BY_CURRENCY: Record<string, string> = {
+  USD: "US", GBP: "GB", EUR: "DE", CAD: "CA", AUD: "AU", NZD: "NZ",
+  SGD: "SG", HKD: "HK", MYR: "MY", JPY: "JP", CHF: "CH", AED: "AE",
+  PLN: "PL", INR: "IN", SEK: "SE", NOK: "NO", DKK: "DK", CZK: "CZ",
+  HUF: "HU", RON: "RO", TRY: "TR", KZT: "KZ", PEN: "PE",
+};
+
 export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckDeps = {}): Promise<PriceCheckResult> {
   const input: PriceCheckInput = {
     ...rawInput,
@@ -4074,21 +4424,25 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   // Injected fetchers (tests) bypass the shared cache.
   const cache = <T>(key: string, ttlMs: number, load: () => Promise<T>) => (deps.fetcher ? load() : shared(key, ttlMs, load));
   const pair = `${input.sourceCurrency}:${input.destinationCurrency}:${input.amount}:${input.destinationCountry ?? ""}`;
-  const usBankCurrency = usBankRemittanceCorridor(input);
-  const asporaCurrency = asporaQuoteCurrency(input);
+  const unscopedOrigin = !input.context ? UNSCOPED_ORIGIN_BY_CURRENCY[input.sourceCurrency] : undefined;
+  const liveInput: PriceCheckInput = unscopedOrigin
+    ? { ...input, context: { profile: "personal", purpose: "personal", direction: "send", country: unscopedOrigin } }
+    : input;
+  const usBankCurrency = usBankRemittanceCorridor(liveInput);
+  const asporaCurrency = asporaQuoteCurrency(liveInput);
   const indiaBankReference = input.context?.direction === "send" && input.context.country === "IN" && input.sourceCurrency === "INR";
   const preferWiseBank = isUsdToEur(input) || input.context?.paymentMethod === "local_bank" || indiaBankReference;
-  const consumerPair = [pair, input.context?.country, input.context?.direction, input.context?.paymentMethod].join(":");
-  const personal = input.context?.profile === "personal" && input.context.purpose === "personal";
+  const consumerPair = [pair, liveInput.context?.country, liveInput.context?.direction, liveInput.context?.paymentMethod].join(":");
+  const personal = liveInput.context?.profile === "personal" && liveInput.context.purpose === "personal";
   const wiseProfileType = input.context?.direction === "send" && (input.context.profile === "business" || input.context.profile === "sole_proprietor")
     ? "BUSINESS" as const
     : undefined;
   // Race only the wait, never the quote or its cache entry. A late response
   // remains available for the next identical check, with its original timestamp.
   const ofxStart = Date.now();
-  const loadOfx = () => ofxPublicPrice(input, fetcher, now).catch(() => null);
+  const loadOfx = () => ofxPublicPrice(liveInput, fetcher, now).catch(() => null);
   const ofx = deps.fetcher ? loadOfx() : shared(
-    `ofx:${consumerPair}:${input.context?.profile ?? ""}:${input.context?.purpose ?? ""}`,
+    `ofx:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`,
     row => row ? Math.max(0, 60_000 - (Date.now() - ofxStart)) : 5_000,
     loadOfx,
   );
@@ -4098,32 +4452,37 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType)).catch((error: Error) => error);
   const retailTasks = [
     ...(personal ? [
-      cache(`sendwave:${consumerPair}`, 60_000, () => sendwavePublicPrice(input, fetcher, now)),
-      cache(`lemfi:${consumerPair}`, 60_000, () => lemfiPublicPrice(input, fetcher, now)),
-      cache(`worldremit:${consumerPair}`, 60_000, () => worldRemitPublicPrice(input, fetcher, now)),
-      cache(`remitly-multi:${consumerPair}`, 60_000, () => remitlyPublicPrice(input, fetcher, now)),
-      cache(`xoom-multi:${consumerPair}`, 60_000, () => xoomPublicPrice(input, fetcher, now)),
-      cache(`western-union:${consumerPair}`, 60_000, () => westernUnionPublicPrice(input, fetcher, now)),
-      riaPublicPrice(input, fetcher, now, !deps.fetcher),
-      careemPublicPrice(input, fetcher, now, !deps.fetcher),
-      taptapSendPublicPrice(input, fetcher, now, !deps.fetcher),
-      nalaPublicPrice(input, fetcher, now, !deps.fetcher),
-      flutterwaveSendPublicPrice(input, fetcher, now, !deps.fetcher),
-      cache(`pandaremit:${consumerPair}`, 60_000, () => pandaRemitPublicPrice(input, fetcher, now)),
-      cache(`koronapay:${consumerPair}`, 60_000, () => koronaPayPublicPrice(input, fetcher, now)),
-      cache(`paysend:${consumerPair}`, 60_000, () => paysendPublicPrice(input, fetcher, now)),
-      smilesRemitPublicPrice(input, fetcher, now, !deps.fetcher),
-      bookMyForexPublicPrice(input, fetcher, now, !deps.fetcher),
+      cache(`sendwave:${consumerPair}`, 60_000, () => sendwavePublicPrice(liveInput, fetcher, now)),
+      cache(`lemfi:${consumerPair}`, 60_000, () => lemfiPublicPrice(liveInput, fetcher, now)),
+      cache(`worldremit:${consumerPair}`, 60_000, () => worldRemitPublicPrice(liveInput, fetcher, now)),
+      cache(`remitly-multi:${consumerPair}`, 60_000, () => remitlyPublicPrice(liveInput, fetcher, now)),
+      cache(`xoom-multi:${consumerPair}`, 60_000, () => xoomPublicPrice(liveInput, fetcher, now)),
+      cache(`western-union:${consumerPair}`, 60_000, () => westernUnionPublicPrice(liveInput, fetcher, now)),
+      riaPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      careemPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      taptapSendPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      nalaPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      flutterwaveSendPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      cache(`pandaremit:${consumerPair}`, 60_000, () => pandaRemitPublicPrice(liveInput, fetcher, now)),
+      cache(`koronapay:${consumerPair}`, 60_000, () => koronaPayPublicPrice(liveInput, fetcher, now)),
+      cache(`paysend:${consumerPair}`, 60_000, () => paysendPublicPrice(liveInput, fetcher, now)),
+      smilesRemitPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      bookMyForexPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      dcomPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      cache(`pangea:${consumerPair}`, 60_000, () => pangeaPublicPrice(liveInput, fetcher, now)),
+      felixPagoPublicPrice(liveInput, fetcher, now, !deps.fetcher),
     ] : []),
-    cache(`instarem:${consumerPair}`, 60_000, () => instaremPublicPrice(input, fetcher, now)),
-    cache(`atlantic-money:${consumerPair}`, 60_000, () => atlanticMoneyPublicPrice(input, fetcher, now)),
-    cache(`singx:${consumerPair}:${input.context?.profile ?? ""}:${input.context?.purpose ?? ""}`, 60_000, () => singxPublicPrice(input, fetcher, now)),
-    cache(`moneymatch:${consumerPair}:${input.context?.profile ?? ""}:${input.context?.purpose ?? ""}`, 60_000, () => moneyMatchPublicPrice(input, fetcher, now)),
-    cache(`transfergo:${consumerPair}`, 60_000, () => transferGoPublicPrice(input, fetcher, now)),
-    cache(`rextie:${consumerPair}`, 60_000, () => rextiePublicPrice(input, fetcher, now)),
-    cache(`kambista:${consumerPair}`, 60_000, () => kambistaPublicPrice(input, fetcher, now)),
-    walutomatPublicPrice(input, fetcher, now, !deps.fetcher),
-    bitsoPublicPrice(input, fetcher, now, !deps.fetcher),
+    remitbeePublicPrice(liveInput, fetcher, now, !deps.fetcher),
+    internetowyKantorPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+    cache(`instarem:${consumerPair}`, 60_000, () => instaremPublicPrice(liveInput, fetcher, now)),
+    cache(`atlantic-money:${consumerPair}`, 60_000, () => atlanticMoneyPublicPrice(liveInput, fetcher, now)),
+    cache(`singx:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 60_000, () => singxPublicPrice(liveInput, fetcher, now)),
+    cache(`moneymatch:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 60_000, () => moneyMatchPublicPrice(liveInput, fetcher, now)),
+    cache(`transfergo:${consumerPair}`, 60_000, () => transferGoPublicPrice(liveInput, fetcher, now)),
+    cache(`rextie:${consumerPair}`, 60_000, () => rextiePublicPrice(liveInput, fetcher, now)),
+    cache(`kambista:${consumerPair}`, 60_000, () => kambistaPublicPrice(liveInput, fetcher, now)),
+    walutomatPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+    bitsoPublicPrice(liveInput, fetcher, now, !deps.fetcher),
   ];
   const retailCalculators = Promise.allSettled(retailTasks);
   const pageChecksReady = deps.feePageChecks?.().catch(() => new Map<string, FeePageCheck>());

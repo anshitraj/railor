@@ -4344,6 +4344,354 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       approvalTime: null,
     },
   ],
+  internetowykantor: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: [...EEA, "CH", "GB"],
+      scope: "InternetowyKantor.pl (Currency One SA) Polish / EU personal and business KYC.",
+      documents: [
+        "National ID card (Dowód osobisty) or passport.",
+        "Bank account in your own name (used for initial verification transfer) or NIP/KRS details for businesses.",
+      ],
+      documentsUrl: "https://internetowykantor.pl/jak-to-dziala/pierwsze-kroki/",
+      approvalTime: null,
+    },
+  ],
+  dcom: [
+    {
+      for: "sender", profiles: PERSON, countries: ["JP"],
+      scope: "DCOM Money Express Japan KYC (FSA licensed Money Transmitter No. 00001).",
+      documents: [
+        "Residence card (Zairyu Card), Japanese driver’s license, or My Number card.",
+        "Individual Number (My Number) notification / card as required under Japanese law for overseas remittance.",
+      ],
+      documentsUrl: "https://sendmoney.co.jp/en/how-to-register",
+      approvalTime: null,
+    },
+  ],
+  africhange: [
+    {
+      for: "sender", profiles: PERSON, countries: ["CA", "GB", "AU"],
+      scope: "Africhange personal sender verification (FINTRAC Canada / UK / AUSTRAC Australia).",
+      documents: [
+        "Valid government-issued photo ID (passport, driver’s license, or permanent resident card).",
+        "Live selfie / biometric check and residential address details.",
+      ],
+      documentsUrl: "https://africhange.com/",
+      approvalTime: null,
+    },
+  ],
+  sendsprint: [
+    {
+      for: "sender", profiles: PERSON, countries: ["US", "GB", "CA"],
+      scope: "SendSprint personal sender verification for Africa transfers.",
+      documents: [
+        "Valid government-issued photo ID (passport or driver’s license).",
+        "Selfie verification and proof of residential address when requested for higher limits.",
+      ],
+      documentsUrl: "https://sendsprint.com/",
+      approvalTime: null,
+    },
+  ],
+  moneytrans: [
+    {
+      for: "sender", profiles: PERSON, countries: [...EEA, "GB"],
+      scope: "Moneytrans EU/UK personal remittance verification (National Bank of Belgium regulated).",
+      documents: [
+        "Valid EU national ID card, passport, or residence permit.",
+        "Proof of address and source of funds for higher transfer volumes.",
+      ],
+      documentsUrl: "https://www.moneytrans.eu/",
+      approvalTime: null,
+    },
+  ],
+  "send-payments": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AU", "NZ"],
+      scope: "Send Payments personal and business verification (AUSTRAC / ASIC AFSL 509635).",
+      documents: [
+        "Australian or New Zealand passport or driver’s license (individuals).",
+        "ABN/ACN or NZBN, company directors and beneficial ownership details (businesses).",
+      ],
+      documentsUrl: "https://www.sendpayments.com/",
+      approvalTime: null,
+    },
+  ],
+  e9pay: [
+    {
+      for: "sender", profiles: PERSON, countries: ["KR"],
+      scope: "E9pay South Korea overseas remittance verification (Reg. #2017-1).",
+      documents: [
+        "Alien Registration Card (ARC), Korean Resident Registration Card, or passport.",
+        "South Korean bank account in your own name for 1-won account ownership verification.",
+      ],
+      documentsUrl: "https://www.e9pay.co.kr/",
+      approvalTime: null,
+    },
+  ],
+  "seven-bank": [
+    {
+      for: "sender", profiles: PERSON, countries: ["JP"],
+      scope: "Seven Bank Japan International Money Transfer verification.",
+      documents: [
+        "Seven Bank ordinary deposit account.",
+        "Japanese Residence Card (Zairyu Card) or driver’s license plus My Number verification.",
+      ],
+      documentsUrl: "https://www.sevenbank.co.jp/soukin/en/",
+      approvalTime: null,
+    },
+  ],
+  remitguru: [
+    {
+      for: "sender", profiles: PERSON, countries: ["GB", "SG", ...EEA],
+      scope: "RemitGuru personal sender verification for transfers to India.",
+      documents: [
+        "Passport, driver’s license, or national residence permit.",
+        "Proof of residential address and bank/card ownership verification.",
+      ],
+      documentsUrl: "https://www.remitguru.com/",
+      approvalTime: null,
+    },
+  ],
+  dolex: [
+    {
+      for: "sender", profiles: PERSON, countries: ["US"],
+      scope: "DolEx Dollar Express US personal remittance verification.",
+      documents: [
+        "Valid US government-issued photo ID (state ID, driver’s license, passport, or consular ID).",
+        "Additional ID / SSN and source-of-funds information for higher cumulative amounts.",
+      ],
+      documentsUrl: "https://www.dolex.com/",
+      approvalTime: null,
+    },
+  ],
+  "maxi-transfers": [
+    {
+      for: "sender", profiles: PERSON, countries: ["US"],
+      scope: "Maxi Transfers US personal remittance verification.",
+      documents: [
+        "Valid government-issued photo ID (US driver’s license, state ID, passport, or consular ID).",
+        "Occupation and source-of-funds details when required by federal BSA/AML thresholds.",
+      ],
+      documentsUrl: "https://www.maxitransfers.com/",
+      approvalTime: null,
+    },
+  ],
+  barri: [
+    {
+      for: "sender", profiles: PERSON, countries: ["US"],
+      scope: "Barri Financial Group US personal remittance verification.",
+      documents: [
+        "Valid photo ID (US driver’s license, state ID, passport, or consular ID).",
+        "Additional verification for higher send amounts under US BSA/AML rules.",
+      ],
+      documentsUrl: "https://www.barri.com/",
+      approvalTime: null,
+    },
+  ],
+  kantox: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Kantox (BNP Paribas) corporate KYB onboarding.",
+      documents: [
+        "Certificate of incorporation, constitutional documents, and corporate registry extract.",
+        "Identity verification for directors, authorized signatories, and ultimate beneficial owners (UBOs).",
+      ],
+      documentsUrl: "https://www.kantox.com/",
+      approvalTime: null,
+    },
+  ],
+  argentex: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Argentex corporate FX onboarding (FCA UK / DNB NL / ASIC AU).",
+      documents: [
+        "Company registration documents, corporate structure chart, and bank account verification.",
+        "Government-issued photo ID and proof of address for directors and UBOs (25%+).",
+      ],
+      documentsUrl: "https://www.argentex.com/",
+      approvalTime: null,
+    },
+  ],
+  "3s-money": [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "3S Money corporate multi-currency account KYB (FCA UK / CSSF LU / DFSA AE).",
+      documents: [
+        "Certificate of incorporation, memorandum/articles, and shareholder registry.",
+        "Director and UBO passports, proof of address, and expected transaction flow / invoices.",
+      ],
+      documentsUrl: "https://3s.money/",
+      approvalTime: null,
+    },
+  ],
+  tipalti: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Tipalti B2B payer KYB and payee tax/KYC onboarding.",
+      documents: [
+        "Corporate entity registration, EIN/tax ID, and beneficial owner verification (payer).",
+        "Payee tax forms (W-8BEN / W-8BEN-E / W-9) and local bank account verification.",
+      ],
+      documentsUrl: "https://tipalti.com/",
+      approvalTime: null,
+    },
+  ],
+  "papaya-global": [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Papaya Global corporate payroll KYB onboarding.",
+      documents: [
+        "Company incorporation documents, corporate bank details, and authorized signatory/UBO IDs.",
+        "Employee/contractor tax and local bank onboarding records per jurisdiction.",
+      ],
+      documentsUrl: "https://www.papayaglobal.com/",
+      approvalTime: null,
+    },
+  ],
+  remote: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Remote global EOR and contractor payout company KYB.",
+      documents: [
+        "Business registration details, tax ID, and beneficial ownership / authorized signatory ID.",
+        "Contractor identity, local tax details, and bank payout information.",
+      ],
+      documentsUrl: "https://remote.com/",
+      approvalTime: null,
+    },
+  ],
+  monex: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Monex USA corporate FX account KYB onboarding.",
+      documents: [
+        "Articles of incorporation, EIN / tax ID, and corporate resolution for authorized traders.",
+        "Government photo ID for beneficial owners (25%+) and authorized signatories.",
+      ],
+      documentsUrl: "https://www.monexusa.com/",
+      approvalTime: null,
+    },
+  ],
+  stonex: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "StoneX Payments institutional and corporate KYB onboarding.",
+      documents: [
+        "Corporate formation documents, audited financials (where applicable), and AML/compliance questionnaire.",
+        "Identity and ownership verification for directors, control persons, and UBOs.",
+      ],
+      documentsUrl: "https://www.stonex.com/",
+      approvalTime: null,
+    },
+  ],
+  "halo-financial": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["GB", ...EEA],
+      scope: "Halo Financial UK FCA personal and corporate currency account verification.",
+      documents: [
+        "Passport or UK/EU driving licence and proof of residential address (personal).",
+        "Company incorporation details, directors and beneficial owners (corporate).",
+      ],
+      documentsUrl: "https://www.halofinancial.com/",
+      approvalTime: null,
+    },
+  ],
+  "spartan-fx": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["GB", ...EEA],
+      scope: "Spartan FX personal and business account verification.",
+      documents: [
+        "Valid passport or UK driving licence and recent proof of address (personal).",
+        "Company registration, directors, and UBO identity documents (business).",
+      ],
+      documentsUrl: "https://www.spartanfx.co.uk/",
+      approvalTime: null,
+    },
+  ],
+  "clear-currency": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["GB", ...EEA],
+      scope: "Clear Currency UK FCA personal and business account verification.",
+      documents: [
+        "Valid passport or driving licence and proof of address (personal).",
+        "Corporate registration and UBO/director identity verification (business).",
+      ],
+      documentsUrl: "https://www.clearcurrency.co.uk/",
+      approvalTime: null,
+    },
+  ],
+  "rbc-international": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["CA"],
+      scope: "RBC International Money Transfer (requires existing Royal Bank of Canada account).",
+      documents: [
+        "Active RBC personal or business banking account verified under Canadian FINTRAC KYC.",
+        "Recipient full name, bank details / IBAN / SWIFT BIC and transfer purpose.",
+      ],
+      documentsUrl: "https://www.rbcroyalbank.com/banking-services/international-money-transfer/",
+      approvalTime: null,
+    },
+  ],
+  "scotiabank-international": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["CA"],
+      scope: "Scotiabank International Money Transfer (requires eligible Scotiabank Canada account).",
+      documents: [
+        "Active eligible Scotiabank chequing/savings account verified under Canadian FINTRAC KYC.",
+        "Recipient bank account / SWIFT details and transfer reason.",
+      ],
+      documentsUrl: "https://www.scotiabank.com/ca/en/personal/bank-accounts/international-money-transfer.html",
+      approvalTime: null,
+    },
+  ],
+  "bmo-global": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["CA"],
+      scope: "BMO Global Money Transfer (requires active Bank of Montreal Canada account).",
+      documents: [
+        "Active BMO personal or business account verified under Canadian FINTRAC KYC.",
+        "Recipient bank details and country-specific clearing information.",
+      ],
+      documentsUrl: "https://www.bmo.com/main/personal/bank-accounts/global-money-transfer/",
+      approvalTime: null,
+    },
+  ],
+  westpac: [
+    {
+      for: "sender", profiles: ANYONE, countries: ["AU"],
+      scope: "Westpac Australia International Money Transfer (requires Westpac account).",
+      documents: [
+        "Active Westpac Australia bank account verified under AUSTRAC KYC.",
+        "Recipient IBAN/account number, SWIFT/BIC code, and full beneficiary address.",
+      ],
+      documentsUrl: "https://www.westpac.com.au/personal-banking/services/international-transfers/",
+      approvalTime: null,
+    },
+  ],
+  nab: [
+    {
+      for: "sender", profiles: ANYONE, countries: ["AU"],
+      scope: "NAB Australia International Money Transfer (requires NAB bank account).",
+      documents: [
+        "Active National Australia Bank account verified under AUSTRAC KYC.",
+        "Recipient bank account/IBAN, SWIFT/BIC code, and beneficiary address.",
+      ],
+      documentsUrl: "https://www.nab.com.au/personal/international-banking/transfer-money-overseas",
+      approvalTime: null,
+    },
+  ],
+  "enbd-directremit": [
+    {
+      for: "sender", profiles: ANYONE, countries: ["AE"],
+      scope: "Emirates NBD DirectRemit UAE (requires Emirates NBD account).",
+      documents: [
+        "Active Emirates NBD UAE bank account verified with Emirates ID and passport.",
+        "Recipient bank account details (IFSC for India, IBAN/sort code for UK/PK/EG).",
+      ],
+      documentsUrl: "https://www.emiratesnbd.com/en/personal-banking/ways-of-banking/directremit",
+      approvalTime: null,
+    },
+  ],
 };
 
 const ALIASES: Record<string, string> = {
