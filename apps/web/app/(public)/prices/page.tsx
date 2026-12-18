@@ -1,5 +1,6 @@
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
+import { listSavedPairs } from "../../../lib/saved-pairs";
 import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage } from "../../../lib/pricing";
 import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
@@ -47,9 +48,11 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
       </div>
     );
   }
-  const [page, entitlement] = await Promise.all([
+  const [page, entitlement, savedPairs] = await Promise.all([
     startPricePage(params, null, effectiveCountry, session ? "business" : "personal"),
     session?.organization ? getEntitlement(session.organization.id).catch(() => null) : null,
+    session?.organization ? listSavedPairs(session.organization.id)
+      .then(pairs => pairs.filter(pair => pair.provider && !pair.fxMonitor)).catch(() => undefined) : undefined,
   ]);
 
   return (
@@ -76,6 +79,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         initialQuote={page.quote}
         executable={page.executable}
         connected={[]}
+        savedPairs={savedPairs}
         entityCountry={effectiveCountry}
         detectedCountry={detectedCountry}
         accountEmail={session?.user.email ?? null}

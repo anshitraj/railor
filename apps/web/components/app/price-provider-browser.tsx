@@ -9,7 +9,7 @@ import { waysToSend } from "../../lib/ways-to-send";
 import { useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { SlidersHorizontal, ArrowRight, ArrowUpRight, Award, Clock3, FileBadge, FileSearch, Gift, Info, Coins, LockKeyhole, ShieldCheck, X } from "lucide-react";
+import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Gift, Info, Coins, LockKeyhole, X } from "lucide-react";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
@@ -327,7 +327,7 @@ export function PriceProviderBrowser(props: Props) {
       </div>
       <motion.div id="price-panel-3" role="tabpanel" aria-labelledby="price-tab-3" hidden={tab !== "Historical data"} initial={false} animate={{ opacity: tab === "Historical data" ? 1 : 0 }} transition={{ duration: reduce ? 0 : .18 }} className={styles.contextPanel}>{tab === "Historical data" ? props.history : null}</motion.div>
     </section>
-    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} best={best} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
@@ -366,9 +366,8 @@ function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provid
   const sources = allSources.filter(source => !fees.some(fee => fee.sourceUrl === source.url));
   return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider">
     <div className={styles.quoteHero}>
-      <ProviderIdentity slug={provider.providerSlug} name={provider.providerName} subtitle={provider.category} status={facts?.delivery?.label ?? "Quote required"} />
+      <ProviderIdentity slug={provider.providerSlug} name={provider.providerName} subtitle={provider.category} status={facts?.delivery?.label ?? "Quote required"} bookmark={bookmark} />
     </div>
-    {bookmark && <div className={styles.researchBookmark}>{bookmark}</div>}
     {compliance && <ComplianceNotice badge={compliance} />}
     <div className={styles.pricingResearch}>
       <span>No live payout quote for this setup</span>
@@ -422,8 +421,8 @@ function signedPercent(bps: number) {
   return `${sign}${(Math.abs(bps) / 100).toFixed(2)}%`;
 }
 
-function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer }: {
-  slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; basis?: PriceRow["basis"]; offer?: boolean;
+function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer, bookmark }: {
+  slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; basis?: PriceRow["basis"]; offer?: boolean; bookmark?: ReactNode;
 }) {
   return (
     <header className={styles.selectedIdentity} data-provider={providerIdentity(slug)}>
@@ -435,12 +434,13 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer }: 
       <span className={styles.quoteStatus} data-basis={basis} data-offer={offer || undefined}>
         {status}
       </span>
+      {bookmark}
     </header>
   );
 }
 
-function QuoteTag({ label, description, icon: Icon, tone }: {
-  label: string; description: string; icon: typeof ShieldCheck; tone?: "green" | "accent";
+function QuoteTag({ label, description, tone }: {
+  label: string; description: string; tone?: "green" | "accent";
 }) {
   const id = useId();
   const { chipProps, coords, open, close } = useChipTooltip({ width: 272, height: 195, minTop: 205 });
@@ -449,7 +449,7 @@ function QuoteTag({ label, description, icon: Icon, tone }: {
       <button type="button" data-tone={tone} aria-describedby={id}
         onFocus={event => { if (event.currentTarget.matches(":focus-visible")) open(); }}
         onBlur={close} onKeyDown={event => { if (event.key === "Escape") close(); }}>
-        <Icon size={16} aria-hidden />{label}
+        {label}<Info size={12} aria-hidden />
       </button>
       {coords ? createPortal(
         <span id={id} role="tooltip" className={styles.quoteTip}
@@ -461,14 +461,24 @@ function QuoteTag({ label, description, icon: Icon, tone }: {
   );
 }
 
+function receiptTag(label: string) {
+  if (/^free e-?fira\b/i.test(label)) return "Free FIRA";
+  if (/^fira\/firc\b/i.test(label)) return "FIRA/FIRC";
+  if (/^fira, firs or noc/i.test(label)) return "Receipt options";
+  const match = label.match(/^(?:digital )?(?:e-?)?(fira|firc|firs)(?: available| advertised)?$/i);
+  return match?.[1]?.toUpperCase() ?? "Receipt";
+}
+
 function proofExplanation(label: string, detail: string) {
   if (/fira/i.test(label)) return "Foreign Inward Remittance Advice (FIRA) documents an incoming international payment. " + detail;
   if (/firc/i.test(label)) return "Foreign Inward Remittance Certificate (FIRC) confirms an incoming international payment. " + detail;
   return detail;
 }
 
-function SelectedProvider({ row, offer, best, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free", onReport }: { row: PriceRow | null; offer?: Offer; best: PriceRow | null; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
+function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free", onReport }: { row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
   const [tab, setTab] = useState<DetailTab>("Overview");
+  const [showCompliance, setShowCompliance] = useState(false);
+  const complianceId = useId();
   const liveAlerts = useProviderAlerts();
   const reduce = useReducedMotion();
   if (!row) {
@@ -554,7 +564,7 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, loadi
       <div className={styles.quoteHero} data-priced>
         <ProviderIdentity slug={row.providerSlug} name={row.providerName} logo={row.logoUrl}
           subtitle={row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
-          status={sourceLabel} basis={row.basis} offer={Boolean(row.publicOffer)} />
+          status={sourceLabel} basis={row.basis} offer={Boolean(row.publicOffer)} bookmark={bookmark} />
         <dl className={styles.selectedMetrics}>
           <div>
             <PayoutWave />
@@ -578,23 +588,27 @@ function SelectedProvider({ row, offer, best, reference, from, to, amount, loadi
           {action.href && !action.disabled
             ? <Link prefetch={false} onClick={action.onOpen} href={action.href} target={action.external ? "_blank" : undefined} rel={action.external ? "noreferrer noopener" : undefined} className={styles.providerAction}>{action.label}{action.external ? <ArrowUpRight size={15} aria-hidden /> : <ArrowRight size={15} aria-hidden />}</Link>
             : <button type="button" disabled className={styles.providerAction}><LockKeyhole size={14} aria-hidden />{action.label}</button>}
-          {bookmark}
         </div>
       </div>
-      <div className={styles.selectedMeta}>
-        {payment?.receipt && <QuoteTag icon={FileBadge} tone="green" label={payment.receipt.label}
-          description={proofExplanation(payment.receipt.label, payment.receipt.detail ?? "")} />}
+      <div className={`${styles.selectedMeta} ${styles.providerTags}`}>
+        {payment?.receipt && <QuoteTag tone="green" label={receiptTag(payment.receipt.label)}
+          description={proofExplanation(payment.receipt.label, payment.receipt.detail || payment.receipt.label)} />}
         {assessment?.status === "documented"
-          ? <QuoteTag icon={ShieldCheck} label="Documented profile" description="Railor found published requirements for this profile. The provider still makes the final eligibility decision." />
-          : <QuoteTag icon={ShieldCheck} label="Confirm eligibility" description="Check that the provider accepts your country, account type and payment purpose before sending money." />}
-        {hasKycContent(assessment) && <QuoteTag icon={FileSearch} label="KYC guide" description="Know Your Customer (KYC) is the provider’s identity check. Open the KYC tab to review the requirements for this route." />}
-        {row.taxIncluded === true && <QuoteTag icon={Coins} label="Tax included" description="The published provider fee includes tax. Other taxes may still apply to your transaction." />}
-        {best === row && <QuoteTag icon={Award} tone="accent" label={row.basis === "exact" ? "Best account quote" : "Highest comparable payout"} description="This route has the highest payout among comparable results for the amount you entered." />}
+          ? <QuoteTag label="Documented" description="Railor found published requirements for this profile. The provider still makes the final eligibility decision." />
+          : <QuoteTag label="Check eligibility" description="Check that the provider accepts your country, account type and payment purpose before sending money." />}
+        {hasKycContent(assessment) && <QuoteTag label="KYC" description="Know Your Customer (KYC) is the provider’s identity check. Open the KYC tab to review the requirements for this route." />}
+        {row.taxIncluded === true && <QuoteTag label="Tax included" description="The published provider fee includes tax. Other taxes may still apply to your transaction." />}
+        {bestPayout && <QuoteTag tone="accent" label="Best payout" description="This route has the highest payout among comparable results for the amount you entered." />}
+        {compliance?.status === "compliant" && (
+          <button type="button" aria-expanded={showCompliance} aria-controls={complianceId} onClick={() => setShowCompliance(value => !value)}>
+            {/^FEMA compliant$/i.test(compliance.label) ? "FEMA" : compliance.label}<Info size={12} aria-hidden />
+          </button>
+        )}
         <button type="button" className={styles.report} aria-haspopup="dialog" onClick={() => onReport({ ...row, delivery: deliveryLabel ?? null })}><ReportFlag size={14} aria-hidden />Report discrepancy</button>
       </div>
-      {compliance && (compliance.status === "compliant"
-        ? <details className={styles.routeCompliance}><summary><ShieldCheck size={16} aria-hidden />{compliance.label} · {compliance.regime}</summary><ComplianceNotice badge={compliance} /></details>
-        : <ComplianceNotice badge={compliance} />)}
+      {compliance && <div id={complianceId} hidden={compliance.status === "compliant" && !showCompliance}>
+        <ComplianceNotice badge={compliance} />
+      </div>}
       {row.partial && <p className={styles.warning}><Info size={14} aria-hidden />{
         row.publicOffer ? `${specialOfferInfo(row, offer)?.detail ?? `First-transfer offer for ${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}.`} (${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}). ${sourceTime}.`
           : row.costComplete && !row.missing?.length ? assessment?.reasons[0] ?? "Confirm account eligibility and the final price with the provider."

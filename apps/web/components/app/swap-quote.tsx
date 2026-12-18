@@ -606,7 +606,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
     <div className={styles.comparisonLayout}>
       <section className="price-surface p-2.5 sm:p-3" aria-label="Price comparison">
         <div className="relative z-10 flex flex-col gap-1.5">
-          {savedPairs ? <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} /> : null}
+          {mode === "app" && savedPairs ? <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} /> : null}
           <div className={styles.quoteControls}>
             <QuotePicker label="Profile" options={profiles}
               value={context.profile === "sole_proprietor" ? "freelancer" : context.profile}
@@ -767,7 +767,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
               {cta.secondary.label}
             </Link>
           ) : null}
-          {savedPairs ? <PairActions transfer={{ ...transfer, profile: context.profile }} saved={saved} onSaved={setSaved} plan={alertPlan} email={accountEmail} bestRate={best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} /> : null}
+          {mode === "app" && savedPairs ? <PairActions transfer={{ ...transfer, profile: context.profile }} saved={saved} onSaved={setSaved} plan={alertPlan} email={accountEmail} bestRate={best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} /> : null}
           {error ? (
             <p role="alert" className="rounded-xl bg-[var(--color-bad-bg)] px-3 py-2 text-[12.5px] text-[var(--color-bad)]">
               {error}
@@ -781,7 +781,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
       <PriceProviderBrowser
         profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
-        bookmark={savedPairs && bookmark && valid ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} /> : null}
+        bookmark={bookmark && valid && (guest || savedPairs) ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} guest={guest} /> : null}
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}
         from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing} checked={ago(now - fetchedAt)} flashes={flashes}
         reference={result?.reference ?? null}

@@ -109,6 +109,14 @@
 .quoteHero[data-priced] { border:0; border-radius:0; }
 .selectedIdentity { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:14px; }
 .quoteHero[data-priced] .selectedIdentity { padding:0; }
+.selectedIdentity[data-provider] { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:9px; }
+.selectedIdentity[data-provider] > div { min-width:0; }
+.selectedIdentity[data-provider] .quoteStatus { font-size:11.5px; }
+@container quote-summary (max-width:420px) {
+  .selectedIdentity[data-provider] { grid-template-columns:auto minmax(0,1fr) auto; row-gap:3px; }
+  .selectedIdentity[data-provider] .quoteStatus { grid-column:2; grid-row:2; }
+  .selectedIdentity[data-provider] > :is(button,a) { grid-column:3; grid-row:1; }
+}
 .selectedIdentity > div { flex:1; min-width:min(150px,100%); }
 .selectedIdentity h2 { font-size:18px; font-weight:740; letter-spacing:-.04em; line-height:1.2; overflow-wrap:anywhere; }
 .selectedIdentity p { display:flex; align-items:center; gap:5px; color:var(--color-muted); font-size:12px; margin-top:3px; overflow-wrap:anywhere; }
@@ -131,18 +139,25 @@
 .selectedMeta { display:flex; flex-wrap:wrap; gap:2px 12px; margin-top:7px; }
 .selectedMeta button { display:inline-flex; gap:6px; align-items:center; min-height:28px; text-align:left; color:var(--color-ink-soft); font-size:12px; font-weight:550; cursor:help; }
 .selectedMeta svg { flex:none; }
-.selectedMeta button.report { cursor: pointer; color: var(--color-orange-deep); }
+.providerTags { align-items:center; gap:5px 6px; margin-top:10px; }
+.providerTags > span { display:flex; }
+.providerTags button { gap:4px; font-size:11.5px; min-height:26px; padding:3px 8px; border-radius:8px; background:var(--color-canvas); }
+.providerTags button[data-tone="green"] { background:var(--color-ok-bg); }
+.providerTags button[data-tone="accent"] { background:#fff0e8; }
+.providerTags button[aria-expanded] { cursor:pointer; }
+.providerTags button.report { cursor:pointer; color:var(--color-muted); background:transparent; padding-inline:3px; margin-left:auto; }
+.providerTags button:focus-visible { outline:2px solid var(--color-orange-deep); outline-offset:2px; }
+@media (pointer:coarse) { .providerTags button { min-height:32px; } }
 .selectedMeta [data-tone="green"] { color:var(--color-ok); }
 .selectedMeta [data-tone="accent"] { color:var(--color-orange-deep); }
 .selectedMeta button:is(:hover,:focus-visible) { text-decoration:underline dotted; text-underline-offset:4px; }
 .quoteTip { position:fixed; z-index:9999; width:min(272px,100vw - 24px); padding:12px 15px; border-radius:12px; color:white; background:#24211f; font-size:13px; line-height:1.5; box-shadow:0 8px 28px #16120c25; pointer-events:none; }
-.routeCompliance summary, .routeLine { display:grid; align-items:center; gap:9px; font-size:13px; grid-template-columns:auto auto minmax(0,1fr) 10px; list-style:none; }
-.routeCompliance summary { display:flex; color:var(--color-ink-soft); font-weight:550; min-height:30px; font-size:12px; }
-.routeCompliance summary, summary.routeLine { cursor:pointer; }
-.routeCompliance summary::-webkit-details-marker, summary.routeLine::-webkit-details-marker { display:none; }
-.routeCompliance summary::after, summary.routeLine::after { content:""; margin-left:auto; width:7px; height:7px; border:solid var(--color-muted); border-width:1.5px 1.5px 0 0; transform:rotate(45deg); margin-right:3px; }
-details[open] > summary.routeLine::after, .routeCompliance[open] summary::after { transform:rotate(135deg); }
-.routeCompliance summary:hover, summary.routeLine:hover { color:var(--color-orange-deep); }
+.routeLine { display:grid; align-items:center; gap:9px; font-size:13px; grid-template-columns:auto auto minmax(0,1fr) 10px; list-style:none; }
+summary.routeLine { cursor:pointer; }
+summary.routeLine::-webkit-details-marker { display:none; }
+summary.routeLine::after { content:""; margin-left:auto; width:7px; height:7px; border:solid var(--color-muted); border-width:1.5px 1.5px 0 0; transform:rotate(45deg); margin-right:3px; }
+details[open] > summary.routeLine::after { transform:rotate(135deg); }
+summary.routeLine:hover { color:var(--color-orange-deep); }
 .settlement { container-type:inline-size; }
 .settlement header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; }
 .settlement h3 { font-size:19px; font-weight:690; letter-spacing:-.035em; }
@@ -182,7 +197,6 @@ details[open] > summary.routeLine::after, .routeCompliance[open] summary::after 
 .selectedActions .providerAction:hover { background: var(--color-orange-deep); }
 .selectedActions .providerAction:disabled { background: var(--color-sand); color: var(--color-muted); }
 .selectedActions > button:not(.providerAction) { flex: 1 1 118px; justify-content: center; min-height: 38px; border-radius: 11px; }
-.researchBookmark { margin-top: 12px; }
 .accountLink { display: inline-flex; align-items: center; margin-top: 11px; padding: 5px 8px; border: 1px solid var(--color-line); border-radius: 6px; color: var(--color-orange-deep); font-size: 12.5px; }
 .accountLink:hover { border-color: var(--color-line-strong); background: var(--color-paper); }
 .noAction { margin-top: 17px; padding: 12px; border: 1px solid var(--color-line); border-radius: 8px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTransition, type Dispatch, type SetStateAction } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Bookmark, BookmarkCheck, X } from "lucide-react";
+import { ArrowRight, Bookmark, Heart, X } from "lucide-react";
 import { removePricePair, savePricePair } from "../../app/app/prices/actions";
 import type { SavedPair } from "../../lib/saved-pairs";
 import { savedTransferHref, transferBookmarkKey, type TransferBookmark } from "../../lib/saved-transfer";
@@ -17,7 +17,7 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 
 type SavedControls = { saved: SavedPair[]; onSaved: Dispatch<SetStateAction<SavedPair[]>> };
 
-export function TransferBookmarkButton({ transfer, saved, onSaved }: SavedControls & { transfer: TransferBookmark }) {
+export function TransferBookmarkButton({ transfer, saved, onSaved, guest }: SavedControls & { transfer: TransferBookmark; guest?: boolean }) {
   const [pending, start] = useTransition();
   const { from, to, amount, provider } = transfer;
   const key = transferBookmarkKey(transfer);
@@ -34,10 +34,14 @@ export function TransferBookmarkButton({ transfer, saved, onSaved }: SavedContro
     if (result.ok) { onSaved(previous => [result.pair, ...previous.filter(pair => transferBookmarkKey(pair) !== key)]); toast.success(`${title} saved`, "Open it any time from Saved."); }
     else toast.error("Couldn’t save it", result.error);
   });
-  const label = provider ? `Save ${provider.name} corridor` : `Save ${from} → ${to} pair`;
-  return <button type="button" className={`${styles.action} ${provider ? styles.corridorAction : ""} press`} data-on={current ? "" : undefined} disabled={pending || from === to || amount < 1} onClick={toggle} aria-label={label} aria-pressed={Boolean(current)} aria-busy={pending}>
-    {current ? <BookmarkCheck size={15} aria-hidden /> : <Bookmark size={15} aria-hidden />}
-    {pending ? "Updating…" : provider ? current ? "Corridor saved" : "Save corridor" : current ? "Pair saved" : "Save pair"}
+  if (guest) return <Link className={styles.favorite} prefetch={false} href={`/login?next=${encodeURIComponent(savedTransferHref(transfer))}`}
+    aria-label={`Sign in to save ${title}`} title="Sign in to save this transfer">
+    <Heart size={18} aria-hidden />
+  </Link>;
+  return <button type="button" className={styles.favorite} disabled={pending || from === to || amount < 1} onClick={toggle}
+    aria-label={`Save ${title}`} title={current ? "Remove from Saved" : "Save this transfer"}
+    aria-pressed={Boolean(current)} aria-busy={pending}>
+    <Heart size={18} aria-hidden fill={current ? "currentColor" : "none"} />
   </button>;
 }
 
