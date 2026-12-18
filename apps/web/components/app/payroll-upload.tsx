@@ -5,12 +5,13 @@ import { ArrowRight, FileSpreadsheet, FileText, Loader2, Upload } from "lucide-r
 import { Flag } from "@railor/ui";
 import { EXAMPLE_PAYROLL_CSV, PAYROLL_MAX_ROWS } from "../../lib/payroll";
 import { parseCsv } from "../../lib/spreadsheet";
+import { PayrollConnections, type ConnectionProps } from "./payroll-connections";
 import p from "./payroll-pricing.module.css";
 
 const sample = parseCsv(EXAMPLE_PAYROLL_CSV).slice(1);
 const number = new Intl.NumberFormat("en-US");
 
-type UploadProps = {
+type UploadProps = ConnectionProps & {
   reading: boolean;
   onChoose: () => void;
   onDrop: (file: File) => void;
@@ -18,7 +19,7 @@ type UploadProps = {
   onPayslips: () => void;
 };
 
-export function PayrollUpload({ reading, onChoose, onDrop, onExample, onPayslips }: UploadProps) {
+export function PayrollUpload({ reading, onChoose, onDrop, onExample, onPayslips, ...connections }: UploadProps) {
   const [dragging, setDragging] = useState(false);
   return (
     <section className={p.importGrid} aria-label="Import payroll">
@@ -57,20 +58,23 @@ export function PayrollUpload({ reading, onChoose, onDrop, onExample, onPayslips
           <FileText size={17} aria-hidden />Import payslips instead<ArrowRight size={15} aria-hidden />
         </button>
       </div>
-      <div className={p.sample}>
-        <h2>Example payroll</h2>
-        <p>Use one row per person. Include the payout currency and either net pay or the amount to send.</p>
-        <table aria-label="Example payroll with fictional employees">
-          <thead><tr><th>Employee</th><th>Currency</th><th>Net pay</th></tr></thead>
-          <tbody>{sample.map(([name, country, currency, , net]) => (
-            <tr key={name}>
-              <td>{name?.replace(" (example)", "")}</td>
-              <td><span>{country && <Flag code={country} size={17} round />}{currency}</span></td>
-              <td>{number.format(Number(net))}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-        <button type="button" onClick={onExample} disabled={reading}>Use example sheet <ArrowRight size={15} aria-hidden /></button>
+      <div className={p.importOptions}>
+        <PayrollConnections {...connections} disabled={reading} />
+        <details className={p.sample}>
+          <summary>Example payroll</summary>
+          <p>Use one row per person. Include the payout currency and either net pay or the amount to send.</p>
+          <table aria-label="Example payroll with fictional employees">
+            <thead><tr><th>Employee</th><th>Currency</th><th>Net pay</th></tr></thead>
+            <tbody>{sample.map(([name, country, currency, , net]) => (
+              <tr key={name}>
+                <td>{name?.replace(" (example)", "")}</td>
+                <td><span>{country && <Flag code={country} size={17} round />}{currency}</span></td>
+                <td>{number.format(Number(net))}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <button type="button" onClick={onExample} disabled={reading}>Use example sheet <ArrowRight size={15} aria-hidden /></button>
+        </details>
       </div>
     </section>
   );
