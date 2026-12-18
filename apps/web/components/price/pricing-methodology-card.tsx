@@ -13,7 +13,7 @@ export interface MethodologySourceItem {
 export interface PricingMethodologyCardProps {
   sourceLabel: string;
   sourceTime: string;
-  checked: string;
+  checked: ReactNode;
   expiresAt?: string | null;
   midMarketSource: string;
   primarySourceUrl?: string | null;

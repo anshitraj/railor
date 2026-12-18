@@ -1,50 +1,35 @@
 "use client";
 
-import NumberFlow, { type Format } from "@number-flow/react";
-import { useState, type ComponentPropsWithoutRef } from "react";
+import type { ComponentPropsWithoutRef } from "react";
 import type { BenchmarkCost } from "../../lib/price-cost";
 import styles from "./animated-amount.module.css";
 
-const amountFormat = { maximumFractionDigits: 20 };
+type Format = Intl.NumberFormatOptions;
+const amountFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 20 });
 const priceFormat = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 const formatters = {
   "en-US": new Intl.NumberFormat("en-US", priceFormat),
   "en-IN": new Intl.NumberFormat("en-IN", priceFormat),
 };
 type PriceLocale = keyof typeof formatters;
-const timing = { duration: 180, easing: "cubic-bezier(.30, .65, .35, 1)" };
-
+// Render one text node per amount. Per-digit animation measured and laid out
+// every visible quote on each edit, including the hidden input overlay.
 export function RollingPrice({ value, locale = "en-US" }: { value: number; locale?: PriceLocale }) {
-  return <>
-    <span className="sr-only">{formatters[locale].format(value)}</span>
-    <span aria-hidden><NumberFlow value={value} locales={locale} format={priceFormat} transformTiming={timing} /></span>
-  </>;
+  return <>{formatters[locale].format(value)}</>;
 }
 
-/** Keep the previous digit positions during a fetch. Only the placeholder is exposed until a matching quote arrives. */
-export function QuoteAmount({ value, identity, placeholder, locale }: {
+export function QuoteAmount({ value, placeholder, locale }: {
   value: number | null;
   identity?: string;
   placeholder: string;
   locale?: PriceLocale;
 }) {
-  const [previous, setPrevious] = useState({ value, identity });
-  if (value !== null && (value !== previous.value || identity !== previous.identity)) {
-    setPrevious({ value, identity });
-  }
-  const digits = value ?? previous.value;
-  return <>
-    {digits !== null && <span className={value === null ? styles.pendingDigits : undefined} aria-hidden={value === null || undefined}>
-      <RollingPrice key={value === null ? previous.identity : identity} value={digits} locale={locale} />
-    </span>}
-    {value === null && placeholder}
-  </>;
+  return value === null ? <>{placeholder}</> : <RollingPrice value={value} locale={locale} />;
 }
 
 type AmountInputProps = Pick<ComponentPropsWithoutRef<"input">, "id" | "aria-describedby" | "className" | "onChange"> & { value: string };
 
 export function AmountInput({ value, className, ...props }: AmountInputProps) {
-  const [editing, setEditing] = useState(false);
   const amount = Number(value);
   const showDigits = value !== "" && Number.isFinite(amount);
   return <span className={`${className} ${styles.field}`} data-roll={showDigits || undefined}>
@@ -56,8 +41,6 @@ export function AmountInput({ value, className, ...props }: AmountInputProps) {
       pattern="[0-9]*[.,]?[0-9]*"
       autoComplete="off"
       placeholder="0"
-      onFocus={() => setEditing(true)}
-      onBlur={() => setEditing(false)}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();
@@ -66,23 +49,26 @@ export function AmountInput({ value, className, ...props }: AmountInputProps) {
       }}
     />
     {showDigits && <span aria-hidden className={styles.digits}>
-      <NumberFlow value={amount} locales="en-US" format={amountFormat} animated={!editing} transformTiming={timing} />
+      {amountFormatter.format(amount)}
     </span>}
   </span>;
 }
 
-/** Any figure in a quote rolls to its new value the same way the payout does. Screen readers get the plain text. */
 const TWO = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
-const plain = (value: number, format: Format, prefix = "", suffix = "") => `${prefix}${new Intl.NumberFormat("en-US", format).format(value)}${suffix}`;
+const numberFormats = new Map<string, Intl.NumberFormat>();
 
 export function RollingNumber({ value, format = TWO, prefix, suffix }: { value: number; format?: Format; prefix?: string; suffix?: string }) {
-  return <>
-    <span className="sr-only">{plain(value, format, prefix, suffix)}</span>
-    <span aria-hidden><NumberFlow value={value} locales="en-US" format={format} prefix={prefix} suffix={suffix} transformTiming={timing} /></span>
-  </>;
+  const key = JSON.stringify(format);
+  let formatter = numberFormats.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("en-US", format);
+    if (numberFormats.size >= 64) numberFormats.clear();
+    numberFormats.set(key, formatter);
+  }
+  return <>{prefix}{formatter.format(value)}{suffix}</>;
 }
 
-/** "9.00 EUR · 0.99%": the cost against mid-market, both parts rolling. */
+/** "9.00 EUR · 0.99%": the cost against mid-market, using the same precision. */
 export function RollingCost({ cost, unit = "percent" }: { cost: BenchmarkCost; unit?: "bps" | "percent" }) {
   const symbol = cost.currency === "INR" ? "₹" : "";
   const value = Math.abs(cost.costMinor) / 100;
@@ -109,7 +95,7 @@ export function RollingPercent({ bps }: { bps: number }) {
   return <RollingNumber value={Math.abs(bps) / 100} format={TWO} prefix={bps < 0 ? "−" : bps > 0 ? "+" : undefined} suffix="%" />;
 }
 
-/** An exchange rate at six significant digits, as the rest of the page prints it. */
+/** An exchange rate at six significant digits. */
 export function RollingRate({ value }: { value: number }) {
   return <RollingNumber value={value} format={{ maximumSignificantDigits: 6 }} />;
 }

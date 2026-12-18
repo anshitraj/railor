@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PendingLink } from "./pending-link";
 import { ArrowRight, Coins, CreditCard, Landmark, Link2, Zap } from "lucide-react";
 import { cn } from "@railor/ui";
 import styles from "./price-check.module.css";
@@ -28,9 +29,9 @@ export function PriceCheckHeader({ mode, guest = false }: { mode: "app" | "publi
 export function PriceModeTabs({ mode, base }: { mode: "bank" | "stablecoin" | "gateways"; base: string }) {
   return (
     <nav className={styles.modeTabs} aria-label="What you are comparing">
-      <Link href={base} aria-current={mode === "bank" ? "page" : undefined} className="press"><Landmark size={14} aria-hidden />Bank transfer</Link>
-      <Link href={`${base}?mode=stablecoin`} aria-current={mode === "stablecoin" ? "page" : undefined} className="press"><Coins size={14} aria-hidden />Stablecoins</Link>
-      <Link href={`${base}?mode=gateways`} aria-current={mode === "gateways" ? "page" : undefined} className="press"><CreditCard size={14} aria-hidden />Gateways</Link>
+      <Link href={base} aria-current={mode === "bank" ? "page" : undefined} className="press"><Landmark size={14} aria-hidden />Bank transfer<PendingLink /></Link>
+      <Link href={`${base}?mode=stablecoin`} aria-current={mode === "stablecoin" ? "page" : undefined} className="press"><Coins size={14} aria-hidden />Stablecoins<PendingLink /></Link>
+      <Link href={`${base}?mode=gateways`} aria-current={mode === "gateways" ? "page" : undefined} className="press"><CreditCard size={14} aria-hidden />Gateways<PendingLink /></Link>
     </nav>
   );
 }

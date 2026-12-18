@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { HowToReceive } from "../price/how-to-receive";
 import { WireDetails } from "../price/bank-tt";
 import type { useBankWires } from "../price/use-bank-wires";
 import { isWireQuote, mergeWirePrices, wireKey } from "../../lib/bank-tt";
 import { howToReceive } from "../../lib/how-to-receive";
 import { lazy, Suspense, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Gift, Info, Coins, LockKeyhole, X } from "lucide-react";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 import bank from "./bank-provider-list.module.css";
@@ -28,7 +27,6 @@ import type { Plan } from "../../lib/plans";
 import { PayoutWave } from "./payout-wave";
 import { ProviderSearch } from "./quote-picker";
 import { providerFacts } from "../../lib/provider-facts";
-import { RailorLoadingScreen } from "../railor-loading-screen";
 import { RouteLoader, RowsSkeleton } from "../loaders";
 import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
@@ -41,19 +39,18 @@ import styles from "./price-check.module.css";
 import { goHref } from "../../lib/provider-go";
 import { Flag as ReportFlag } from "lucide-react";
 import { discrepancyQuote, type DiscrepancyQuote } from "../../lib/price-discrepancy";
-import { DiscrepancyDialog } from "../price/discrepancy-dialog";
+import dynamic from "next/dynamic";
+
+const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").then(m => m.DiscrepancyDialog));
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
 const PREVIEW_COUNT = 5;
+const HowToReceive = dynamic(() => import("../price/how-to-receive").then(m => m.HowToReceive), {
+  loading: () => <RowsSkeleton label="Loading receiving options" />,
+});
 const HistoryPanel = lazy(() => import("../price/price-history-tabs").then(m => ({ default: m.PriceHistoryTabs })));
 const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "History"] as const;
-const PRICE_LOADING_STEPS = [
-  "Reading live mid-market rates",
-  "Checking provider fees & spreads",
-  "Matching delivery rails & KYC",
-  "Ranking best payouts",
-] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 export type ProviderQuoteAdvice = { message: string; evidence?: Array<{ url: string; title: string; text: string }>; researchPending?: boolean };
 function tabKeys(event: KeyboardEvent<HTMLDivElement>) {
@@ -71,7 +68,7 @@ type Props = {
   candidates?: MarketCoverageProvider[]; selectedCandidate?: MarketCoverageProvider | null;
   bookmark?: ReactNode;
   onGetQuote?: (slug: string, signal: AbortSignal) => Promise<ProviderQuoteAdvice | null>;
-  from: string; to: string; amount: number; loading: boolean; refreshing?: boolean; checked: string;
+  from: string; to: string; amount: number; loading: boolean; refreshing?: boolean; checked: ReactNode;
   /** The mid-market benchmark every cost is measured against. */
   reference?: { rate: number; source: string; observedAt: string } | null;
   flashes: Record<string, "up" | "down">; market?: ReactNode; coverage?: ReactNode;
@@ -471,21 +468,15 @@ function proofExplanation(label: string, detail: string) {
   return detail;
 }
 
-function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free", onReport }: { tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
+function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free", onReport }: { tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: ReactNode; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
   const [showCompliance, setShowCompliance] = useState(false);
   const complianceId = useId();
   const liveAlerts = useProviderAlerts();
-  const reduce = useReducedMotion();
   if (!row) {
     return (
       <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label={loading ? "Loading provider prices" : "Selected provider"}>
         {loading ? (
-          <RailorLoadingScreen
-            variant="inline"
-            title={`Checking ${from} → ${to} prices`}
-            steps={PRICE_LOADING_STEPS}
-            currencies={[from, to]}
-          />
+          <RowsSkeleton label={`Checking ${from} → ${to} prices`} rows={3} />
         ) : (
           <div className={styles.empty}>
             <FileSearch size={24} />
@@ -619,25 +610,18 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
             >
               <span>{label}</span>
               {selectedTab && (
-                <motion.span
-                  layoutId="provider-detail-tab-indicator"
-                  className={styles.detailTabIndicator}
-                  transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 38 }}
-                />
+                <span className={styles.detailTabIndicator} />
               )}
             </button>
           );
         })}
       </div>
-      <motion.div
+      <div
         key={`${row.providerSlug}-${activeTab}`}
         id="provider-detail-content"
         role="tabpanel"
         aria-labelledby={`provider-tab-${DETAIL_TABS.indexOf(activeTab)}`}
         className={styles.detailContent}
-        initial={reduce ? false : { opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: reduce ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
       >
         {activeTab === "Overview" && (
           <>
@@ -696,7 +680,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
             <HistoryPanel from={from} to={to} amount={amount} profile={profile} providerSlug={row.providerSlug} providerName={providerName} />
           </Suspense>
         )}
-      </motion.div>
+      </div>
     </aside>
   );
 }

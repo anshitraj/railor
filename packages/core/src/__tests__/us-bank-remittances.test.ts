@@ -122,7 +122,21 @@ describe("US bank-funded remittances", () => {
         informativeSummary: { fee: { value: { amount: 0.99, currency: "USD" } }, discount: null, appliedPromotions: null, totalToPay: { amount: 1000.99 } },
       } } } });
     };
-    expect(await usBankRemittanceRows("INR", 1000, fetcher, now)).toEqual([expect.objectContaining({
+    let release!: () => void;
+    const slow = new Promise<void>(resolve => { release = resolve; });
+    const preview = vi.fn();
+    const complete = usBankRemittanceRows("INR", 1000, async (url, options) => {
+      if (!String(url).includes("worldremit.com")) await slow;
+      return fetcher(url, options);
+    }, now, preview);
+    try {
+      await vi.waitFor(() => expect(preview).toHaveBeenCalledWith(expect.objectContaining({
+        providerSlug: "world-remit", recipientAmount: 92_064.77, feeAmount: 0.99,
+      })));
+    } finally {
+      release();
+    }
+    expect(await complete).toEqual([expect.objectContaining({
       providerSlug: "world-remit", recipientAmount: 92_064.77, feeAmount: 0.99, partial: true, costComplete: false,
     })]);
   });

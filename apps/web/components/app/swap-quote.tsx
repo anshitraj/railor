@@ -13,7 +13,7 @@ import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { profiles, QuotePicker } from "./quote-picker";
 
 import { PairActions, SavedPairsStrip, TransferBookmarkButton } from "../price/pair-actions";
-import { RelatedGuides } from "../marketing/guides/related-guides";
+import { DeferredGuides } from "../marketing/guides/deferred-guides";
 import type { Plan } from "../../lib/plans";
 import { savedProviderSlug } from "../../lib/saved-transfer";
 import { goHref } from "../../lib/provider-go";
@@ -37,7 +37,7 @@ import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/price-display";
 import { deliveryMinutes, hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
 import { providerFacts } from "../../lib/provider-facts";
-import { priceView } from "../../lib/price-view";
+import { priceView, nextPriceExpiry } from "../../lib/price-view";
 import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { PriceModeTabs } from "./price-panels";
@@ -269,7 +269,25 @@ function QuickPicks({ options, exclude, onPick }: { options: PickerOption[]; exc
   );
 }
 
-function RefreshRing({ elapsed, loading, valid, onClick }: { elapsed: number; loading: boolean; valid: boolean; onClick: () => void }) {
+// Only the two small clock labels need to render on every tick.
+function useAge(fetchedAt: number) {
+  const [time, setTime] = useState(0);
+  useEffect(() => {
+    if (!fetchedAt) return;
+    const update = () => { if (!document.hidden) setTime(Date.now()); };
+    update();
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
+  }, [fetchedAt]);
+  return fetchedAt ? Math.max(0, time - fetchedAt) : 0;
+}
+
+function CheckedAgo({ fetchedAt }: { fetchedAt: number }) {
+  return <>{ago(useAge(fetchedAt))}</>;
+}
+
+function RefreshRing({ fetchedAt, loading, valid, onClick }: { fetchedAt: number; loading: boolean; valid: boolean; onClick: () => void }) {
+  const elapsed = useAge(fetchedAt) / 1000;
   const r = 11;
   const c = 2 * Math.PI * r;
   return (
@@ -414,6 +432,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       if (body.input?.amount && Number.isFinite(body.input.amount) && body.input.amount !== amount) {
         setAmountText(String(body.input.amount));
       }
+      setNow(Date.now());
       setResult(body);
       setError("");
       setFetchedAt(Date.now());
@@ -467,14 +486,35 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, amountText, market, context, destinationCountry]);
 
-  // The clock: re-quote every REFRESH_SECONDS while the tab is visible.
+  // Invalidate at the actual price/offer deadline and recheck on foreground.
+  // Keep the idle poll inexpensive even when the provider list is expanded.
   useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(tick);
-  }, []);
+    const deadline = nextPriceExpiry(result, now);
+    const update = () => setNow(Date.now());
+    const timeout = Number.isFinite(deadline)
+      ? window.setTimeout(update, Math.min(2_147_483_647, Math.max(1, deadline - Date.now())))
+      : undefined;
+    const resume = () => { if (!document.hidden) update(); };
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [result, now]);
   useEffect(() => {
-    if (!loading && valid && !cardComingSoon && document.visibilityState === "visible" && now - touchedAt.current < IDLE_AFTER_MS && now - fetchedAt >= REFRESH_SECONDS * 1000) void load({ background: true, poll: true });
-  }, [now, fetchedAt, loading, valid, cardComingSoon, load]);
+    if (loading || !valid || cardComingSoon || !fetchedAt) return;
+    const poll = () => {
+      const time = Date.now();
+      if (!document.hidden && time - touchedAt.current < IDLE_AFTER_MS && time - fetchedAt >= REFRESH_SECONDS * 1000)
+        void load({ background: true, poll: true });
+    };
+    const timer = window.setInterval(poll, 1000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [fetchedAt, loading, valid, cardComingSoon, load]);
 
   useEffect(() => {
     if (!Object.keys(flashes).length) return;
@@ -499,7 +539,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const { quotes, estimates, excluded, best } = priceView(result, now);
   const wires = useBankWires(from, to, amount);
   const pickedWire = wires.rows.find(row => wireKey(row) === picked);
-  const candidates = (result?.marketCoverage?.allProviders ?? result?.marketCoverage?.providers ?? []).filter((candidate) => !excluded.some((row) => providerIdentity(row.providerSlug) === candidate.providerSlug) && !quotes.some(row => providerIdentity(row.providerSlug) === candidate.providerSlug));
+  const covered = new Set([...quotes, ...excluded].map(row => providerIdentity(row.providerSlug)));
+  const candidates = (result?.marketCoverage?.allProviders ?? result?.marketCoverage?.providers ?? []).filter(candidate => !covered.has(candidate.providerSlug));
   const visibleRows = [...quotes, ...estimates];
   const pickedPrice = picked ? visibleRows.find(row => priceRowKey(row) === selection.rowKey)
     ?? visibleRows.find(row => row.providerSlug === picked)
@@ -540,7 +581,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const midValue = result?.reference ? amount * result.reference.rate : null;
   const rate = selected?.rate ?? result?.reference?.rate ?? null;
   const selectedCost = selected ? benchmarkCost(selected, amount, result?.reference?.rate, to) : null;
-  const elapsed = fetchedAt ? Math.max(0, now - fetchedAt) / 1000 : 0;
   const sym = (code: string) => currencies.find((c) => c.value === code)?.emoji;
 
   // A new pair gets a fresh context: receiving and paying abroad follow different rules.
@@ -674,7 +714,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 paymentMethod: c.direction === "receive" ? profile === "personal" ? "transfer_service" : "local_bank" : undefined,
               }))} />
             <QuotePicker label="Payment direction" options={directions} value={context.direction} onChange={chooseDirection} />
-            {!cardComingSoon && <RefreshRing elapsed={elapsed} loading={loading} valid={valid} onClick={() => { wires.retry(); void load(); }} />}
+            {!cardComingSoon && <RefreshRing fetchedAt={fetchedAt} loading={loading} valid={valid} onClick={() => { wires.retry(); void load(); }} />}
           </div>
           {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
 
@@ -839,7 +879,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
         bookmark={bookmark && valid && (guest || savedPairs) ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} guest={guest} /> : null}
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}
-        from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing && !comparing} checked={comparing ? "just now" : ago(now - fetchedAt)} flashes={flashes}
+        from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing && !comparing} checked={comparing ? "just now" : <CheckedAgo fetchedAt={fetchedAt} />} flashes={flashes}
         reference={result?.reference ?? null}
         action={comparing ? { label: "Comparing prices…", disabled: true } : cta}
         connection={selected && selected.side !== "payer" ? <ConnectionLink slug={selected.providerSlug} name={selected.providerName} mode={mode} connected={connected.includes(connectionProviderSlug(selected.providerSlug))} light /> : null}
@@ -882,7 +922,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         </section>
       </div>
     )}
-    <RelatedGuides from={from} to={to} />
+    <DeferredGuides from={from} to={to} />
     </>
   );
 }

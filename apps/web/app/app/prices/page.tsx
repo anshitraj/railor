@@ -5,7 +5,8 @@ import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage, productionConnectedSlugs } from "../../../lib/pricing";
 import { PriceCheckHeader, PriceHelpLinks } from "../../../components/app/price-panels";
 import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
-import { GatewayCompare, GatewayLocked, StablecoinQuote } from "../../../components/price/price-modes";
+import { GatewayLocked } from "../../../components/price/gateway-locked";
+import { GatewayCompare, StablecoinQuote } from "../../../components/price/price-modes";
 import { parseStablecoinProfile, stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
 import styles from "../../../components/app/price-check.module.css";
@@ -16,9 +17,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Convert currencies" };
 
 export default async function PricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const session = await getSession();
+  const [session, params, detectedCountry] = await Promise.all([getSession(), searchParams, detectRequestCountry()]);
   if (session && !session.organization) redirect("/welcome");
-  const [params, detectedCountry] = await Promise.all([searchParams, detectRequestCountry()]);
   // A visitor without an account sees the same page; prices stay locked behind sign-in, as on the landing calculator.
   if (!session?.organization) return <GuestPrices params={params} detectedCountry={detectedCountry} />;
   const org = session.organization;

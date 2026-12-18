@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useTransition, type Dispatch, type SetStateAction } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Bookmark, Heart, X } from "lucide-react";
 import { removePricePair, savePricePair } from "../../app/app/prices/actions";
 import type { SavedPair } from "../../lib/saved-pairs";
@@ -13,7 +12,6 @@ import { RateAlertButton } from "./rate-alert-button";
 import type { Plan } from "../../lib/plans";
 import styles from "./pair-actions.module.css";
 
-const EASE = [0.23, 1, 0.32, 1] as const;
 
 type SavedControls = { saved: SavedPair[]; onSaved: Dispatch<SetStateAction<SavedPair[]>> };
 
@@ -65,16 +63,14 @@ export function PairActions({ transfer, saved, onSaved, plan, email, bestRate }:
 
 /** Saved pairs as chips: tap one to load it, × to remove it. */
 export function SavedPairsStrip({ saved, active, onSaved }: SavedControls & { active: TransferBookmark }) {
-  const reduce = useReducedMotion();
   const [pending, start] = useTransition();
   if (!saved.length) return null;
   return (
     <div className={styles.strip} aria-label="Saved routes">
       <span className={styles.stripLabel}><Bookmark size={14} aria-hidden />Saved routes</span>
       <ul tabIndex={0} aria-label="Saved routes list">
-        <AnimatePresence initial={false}>
           {saved.map((pair) => (
-            <motion.li key={pair.id} layout={!reduce} initial={reduce ? false : { opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }} transition={{ duration: 0.2, ease: EASE }}>
+            <li key={pair.id}>
               <span className={styles.chip} data-active={transferBookmarkKey(pair) === transferBookmarkKey(active) ? "" : undefined}>
                 <Link href={savedTransferHref(pair)} prefetch={false} aria-current={transferBookmarkKey(pair) === transferBookmarkKey(active) ? "true" : undefined}>
                   <span className={styles.chipIcon}>{pair.provider ? <ProviderLogo slug={pair.provider.slug} name={pair.provider.name} size={22} /> : <Bookmark size={15} aria-hidden />}</span>
@@ -86,9 +82,8 @@ export function SavedPairsStrip({ saved, active, onSaved }: SavedControls & { ac
                   else toast.error("Couldn’t remove it", "Try again in a moment.");
                 })}><X size={12} /></button>
               </span>
-            </motion.li>
+            </li>
           ))}
-        </AnimatePresence>
       </ul>
     </div>
   );

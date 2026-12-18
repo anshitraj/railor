@@ -11,11 +11,10 @@ import { PriceModeTabs } from "../app/price-panels";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowUpRight, ChevronRight, Coins, Clock3, Info, Layers3, Lock, Share2 } from "lucide-react";
+import { ArrowDown, ArrowUpRight, ChevronRight, Coins, Clock3, Info, Layers3, Share2 } from "lucide-react";
 import { cn, currencyFlagCode } from "@railor/ui";
 import {
   GATEWAY_MARKETS,
-  GATEWAYS,
   arrivesText,
   gatewayDetailTags,
   methodLabel,
@@ -432,20 +431,6 @@ function journeyFor({ gateway, conversion }: PaymentQuote, paid: string, own: st
       { title: "Money reaches your bank", detail: arrives === "Not published" ? "Timing not published" : arrives, icon: "bank" },
     ],
   };
-}
-
-/** Visitors without an account see which gateways are compared, not the figures. */
-export function GatewayLocked({ basePath = "/prices" }: { basePath?: string }) {
-  const names = [...new Set(GATEWAYS.map((gateway) => gateway.name))];
-  return (
-    <section className={styles.locked} aria-label="Payment gateway comparison">
-      <PriceModeTabs mode="gateways" base={basePath} />
-      <Lock size={22} aria-hidden />
-      <h2>Compare what payment gateways charge you</h2>
-      <p>UPI, cards, mobile money and bank payments, with fees and settlement times for {names.join(", ")}.</p>
-      <Link href="/login?next=%2Fapp%2Fprices%3Fmode%3Dgateways">Sign in to see the fees</Link>
-    </section>
-  );
 }
 
 /** Gateway tag pill with an `(i)` info affordance that opens a frosted tooltip on hover or tap. */

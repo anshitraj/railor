@@ -15,11 +15,27 @@ function sourceLink(value: string | null) {
 
 /** A fee statement can explain a gap, but never creates a numeric quote. */
 export function attachMarketPricingEvidence(coverage: MarketCoverage, currency: string, rows: PriceRow[], unavailable: PriceUnavailable[], captured: CapturedFee[]): MarketCoverage {
+  // Index once for both the destination list and the full searchable catalog.
+  // Preserve the first matching price/reason and the original evidence order.
+  const prices = new Map<string, PriceRow>();
+  for (const row of rows) {
+    const slug = row.providerSlug.replace(/^market:/, "");
+    if (!prices.has(slug) && row.recipientAmount !== null && row.profileAssessment?.status !== "not_supported") prices.set(slug, row);
+  }
+  const reasons = new Map<string, PriceUnavailable>();
+  for (const row of unavailable) if (!reasons.has(row.providerSlug)) reasons.set(row.providerSlug, row);
+  const fees = new Map<string, CapturedFee[]>();
+  for (const fee of captured) {
+    if (fee.destinationCurrency && fee.destinationCurrency !== currency) continue;
+    const group = fees.get(fee.providerSlug);
+    if (group) group.push(fee);
+    else fees.set(fee.providerSlug, [fee]);
+  }
   const attach = (provider: MarketCoverageProvider) => {
-    const price = rows.find(row => row.providerSlug.replace(/^market:/, "") === provider.providerSlug && row.recipientAmount !== null && row.profileAssessment?.status !== "not_supported");
-    const missing = unavailable.find(row => row.providerSlug === provider.providerSlug);
+    const price = prices.get(provider.providerSlug);
+    const missing = reasons.get(provider.providerSlug);
     const seen = new Set<string>();
-    const feeEvidence = [...(provider.feeEvidence ?? []), ...captured.filter(fee => fee.providerSlug === provider.providerSlug && (!fee.destinationCurrency || fee.destinationCurrency === currency))].flatMap(fee => {
+    const feeEvidence = [...(provider.feeEvidence ?? []), ...(fees.get(provider.providerSlug) ?? [])].flatMap(fee => {
       const key = `${fee.product}:${fee.summary}`;
       if (seen.has(key)) return [];
       seen.add(key);

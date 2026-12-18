@@ -90,7 +90,7 @@ describe("YC-style nav glyphs and liquid-glass navigation", () => {
 
     expect(pricesMarkup).not.toContain("Home");
     expect(pricesMarkup).toContain("Saved");
-    expect(pricesMarkup).toContain("Convert");
+    expect(pricesMarkup.match(/>Convert</g)).toHaveLength(1);
     expect(pricesMarkup).toContain("Compare");
     expect(pricesMarkup).toContain("History");
     expect(pricesMarkup).toContain("More");

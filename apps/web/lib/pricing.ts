@@ -59,7 +59,21 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   }
   const nameOf = (slug: string) => rows.find((r) => r.slug === slug)?.name ?? ACCOUNT_PRICED.find((p) => p.slug === slug)?.name ?? slug;
 
-  const result = await comparePrices(input, {
+  // Run the independent reads alongside the providers. Evidence still attaches
+  // to the final validated result, and every request reads current fee records.
+  const readEvidence = async () => {
+    if (compact) return null;
+    const coverage = providerMarketCoverage(input);
+    const captured = coverage.providers.length ? await db.select({
+      providerSlug: providers.slug, summary: fees.summary, product: fees.product,
+      destinationCurrency: fees.destinationCurrency, sourceUrl: evidence.sourceUrl,
+      observedAt: fees.lastVerifiedAt,
+    }).from(fees).innerJoin(providers, eq(providers.id, fees.providerId))
+      .leftJoin(evidence, eq(evidence.id, fees.evidenceId))
+      .where(and(eq(providers.isDemo, false), inArray(providers.slug, coverage.providers.map(provider => provider.providerSlug)))) : [];
+    return { coverage, captured };
+  };
+  const comparison = comparePrices(input, {
     firstPrices: onFirstPrices ? { deliver: onFirstPrices, webChecks: savedWebChecks } : undefined,
     deferPublicQuote: pending => {
       try { after(() => pending); } catch { /* Outside a Next request the fetch is already running. */ }
@@ -97,6 +111,11 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
         }),
       ),
   });
+  const [result, marketEvidence, promotions] = await Promise.all([
+    comparison,
+    readEvidence(),
+    promotionsFor({ from: input.sourceCurrency, to: input.destinationCurrency, profile: input.context?.profile }),
+  ]);
   for (const slug of sandboxOnly) {
     if (!connected.has(slug)) {
       const entry = result.unavailable.find((u) => u.providerSlug === slug);
@@ -107,7 +126,6 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     const entry = result.unavailable.find(u => u.providerSlug === check.providerSlug);
     if (entry && check.status === "quoted") entry.reason = "Railor's backend FX observation is shown separately below. Connecting your own account is optional, for account-specific pricing.";
   }
-  const activePromotions = promotionsFor({ from: result.input.sourceCurrency, to: result.input.destinationCurrency, profile: input.context?.profile });
   const cachedQuotes = await loadPublicQuoteObservations(result.input).catch(() => []);
   const cachedProviders = new Set(cachedQuotes.map(row => providerIdentity(row.providerSlug)));
   const observations = result.rows.filter(row => row.basis === "live_public" && row.recipientAmount !== null
@@ -131,18 +149,10 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     delete result.historicalPricing;
     delete result.marketCoverage;
   } else {
-    const coverage = providerMarketCoverage(input);
-    const captured = coverage.providers.length ? await db.select({
-      providerSlug: providers.slug, summary: fees.summary, product: fees.product,
-      destinationCurrency: fees.destinationCurrency, sourceUrl: evidence.sourceUrl,
-      observedAt: fees.lastVerifiedAt,
-    }).from(fees).innerJoin(providers, eq(providers.id, fees.providerId))
-      .leftJoin(evidence, eq(evidence.id, fees.evidenceId))
-      .where(and(eq(providers.isDemo, false), inArray(providers.slug, coverage.providers.map(provider => provider.providerSlug)))) : [];
+    const { coverage, captured } = marketEvidence!;
     result.marketCoverage = attachMarketPricingEvidence(coverage, input.destinationCurrency, result.rows, result.unavailable,
       [...await bankEvidence, ...captured.map(fee => ({ ...fee, observedAt: fee.observedAt?.toISOString() ?? null }))]);
   }
-  const promotions = await activePromotions;
   // Keep today's public quotes for the history chart, after the response is on its way.
   const recordable = [...result.rows];
   const recordInput = { ...result.input, profile: input.context?.profile ?? "personal" };

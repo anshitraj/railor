@@ -29,6 +29,19 @@ export function priceView(result: PriceCheckResult | null, now: number) {
   return { quotes, estimates, excluded, best };
 }
 
+/** The next instant at which a currently displayed quote could become stale. */
+export function nextPriceExpiry(result: PriceCheckResult | null, now: number): number {
+  let next = Infinity;
+  for (const row of result?.rows ?? []) {
+    for (const value of [row.expiresAt, row.publicOffer?.displayUntil, row.publicComparison?.freshUntil]) {
+      if (!value) continue;
+      const at = Date.parse(value);
+      if (at > now && at < next) next = at;
+    }
+  }
+  return next;
+}
+
 /** Plain-language data status for a basis (rows with a known completeness use pricingSourceLabel). */
 export const BASIS_LABEL: Record<PriceRow["basis"], string> = {
   exact: "Account quote",

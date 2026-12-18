@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import NumberFlow from "@number-flow/react";
 import { useState } from "react";
 import { ArrowRight, Check, ShieldCheck } from "lucide-react";
 import { RailorMark } from "../../brand";
@@ -10,7 +9,6 @@ import styles from "./do-the-maths.module.css";
 
 const STEPS = [0, 1000, 2000, 3000, 4000, 5000];
 const CURRENCIES = ["USD", "GBP", "EUR"] as const;
-const roll = { duration: 700, easing: "cubic-bezier(.22, 1, .36, 1)" };
 
 /**
  * GetOn's "do the maths", with the World Bank's own medians: slide what you send
@@ -41,7 +39,7 @@ export function DoTheMaths({ benchmarks }: { benchmarks: RemittanceCostBenchmark
       <span className={`coin ${styles.coinC}`} data-metal="bronze" aria-hidden>₹</span>
       <div className={styles.left}>
         <p className={styles.label}>You send abroad a month</p>
-        <p className={styles.amount}><NumberFlow value={amount} locales="en-US" format={money} transformTiming={roll} />{amount >= 5000 ? <span>+</span> : null}</p>
+        <p className={styles.amount}>{amount.toLocaleString("en-US", money)}{amount >= 5000 ? <span>+</span> : null}</p>
         <div className={styles.slider} style={{ "--fill": fill } as React.CSSProperties}>
           <input type="range" min={0} max={5000} step={50} value={amount} onChange={(event) => setAmount(Number(event.target.value))} aria-label={`How much you send abroad each month, in ${currency}`} />
           <div className={styles.ticks} aria-hidden>{Array.from({ length: 26 }, (_, i) => <span key={i} data-major={i % 5 === 0 || undefined} />)}</div>
@@ -62,10 +60,10 @@ export function DoTheMaths({ benchmarks }: { benchmarks: RemittanceCostBenchmark
         <div className={styles.rows}>
           {rows.map((row) => (
             <div key={row.key} className={styles.row}>
-              <div className={styles.rowHead}><span>{row.label}</span><strong><NumberFlow value={cost(row.pct)} locales="en-US" format={cents} transformTiming={roll} /></strong></div>
+              <div className={styles.rowHead}><span>{row.label}</span><strong>{cost(row.pct).toLocaleString("en-US", cents)}</strong></div>
               <div className={styles.track}>
                 <span className={styles.bar} data-tone={row.tone} style={{ width: `${Math.max(2, (row.pct / benchmarks.bankPct) * 100)}%` }}>
-                  {row.key === "bank" && amount > 0 ? <em><NumberFlow value={cost(row.pct)} locales="en-US" format={cents} transformTiming={roll} /> lost to fees and the rate</em> : null}
+                  {row.key === "bank" && amount > 0 ? <em>{cost(row.pct).toLocaleString("en-US", cents)} lost to fees and the rate</em> : null}
                 </span>
               </div>
               <p className={styles.rowFoot}>{row.pct.toFixed(2)}% median</p>
@@ -74,7 +72,7 @@ export function DoTheMaths({ benchmarks }: { benchmarks: RemittanceCostBenchmark
         </div>
         <div className={styles.keep}>
           <div className={styles.keepTop}><span className={styles.keepTag}><ShieldCheck size={15} aria-hidden />Railor saved you money</span><RailorMark size={24} /></div>
-          <div className={styles.keepRow}><span>You keep a year</span><strong><NumberFlow value={kept} locales="en-US" format={money} transformTiming={roll} /><i aria-hidden><Check size={13} strokeWidth={3.5} /></i></strong></div>
+          <div className={styles.keepRow}><span>You keep a year</span><strong>{kept.toLocaleString("en-US", money)}<i aria-hidden><Check size={13} strokeWidth={3.5} /></i></strong></div>
           {months > 0 ? <p className={styles.keepNote}>Railor found the cheapest way. That’s about {months} months of your bank’s fees, back in your pocket every year.</p> : null}
           <Link href="/#calculator" className={styles.keepLink}>Check your own route<ArrowRight size={15} aria-hidden /></Link>
         </div>

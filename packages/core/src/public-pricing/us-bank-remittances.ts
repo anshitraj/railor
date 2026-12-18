@@ -441,13 +441,19 @@ async function worldRemitIndiaPublicCalculator(amount: number, fetcher: typeof f
   };
 }
 
-export async function usBankRemittanceRows(currency: Corridor, amount: number, fetcher: typeof fetch, now: Date): Promise<PriceRow[]> {
-  const rows = await Promise.allSettled([
+export async function usBankRemittanceRows(currency: Corridor, amount: number, fetcher: typeof fetch, now: Date, onReady?: (row: PriceRow) => void): Promise<PriceRow[]> {
+  const requests = [
     currency === "INR" ? asporaBankQuote("USD", amount, fetcher, now) : Promise.resolve(null),
     Object.hasOwn(remitlyCorridors, currency) ? remitlyBankQuote(currency as keyof typeof remitlyCorridors, amount, fetcher, now) : Promise.resolve(null),
     xoomBankQuote(currency, amount, fetcher, now),
     currency === "INR" ? worldRemitIndiaPublicCalculator(amount, fetcher, now) : Promise.resolve(null),
-  ]);
+  ];
+  // Let the same validation pass see each completed calculator before the
+  // slowest finishes. Preview failures never change the final set or order.
+  if (onReady) for (const request of requests) {
+    void request.then(row => { if (row) onReady(row); }).catch(() => undefined);
+  }
+  const rows = await Promise.allSettled(requests);
   return rows.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
 }
 

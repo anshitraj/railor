@@ -4126,6 +4126,8 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     bitsoPublicPrice(input, fetcher, now, !deps.fetcher),
   ];
   const retailCalculators = Promise.allSettled(retailTasks);
+  const pageChecksReady = deps.feePageChecks?.().catch(() => new Map<string, FeePageCheck>());
+  let bankPreview: ((row: PriceRow) => void) | undefined;
   const revolutRegion = input.context?.direction === "send" ? input.context.country : "GB";
   const sources = [
     deps.connectedQuotes ? deps.connectedQuotes(input).catch(() => []) : Promise.resolve([]),
@@ -4142,7 +4144,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     cache(`mulya-fx:${input.sourceCurrency}:${input.destinationCurrency}:${input.destinationCountry ?? ""}`, 20_000, () => mulyaPublicFx(input, fetcher, now)).catch(() => null),
     hasAirwallexPublicReference(input) ? cache(`airwallex-public-fx:${consumerPair}`, 15_000, () => airwallexPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
     hasAlAnsariPublicReference(input) ? cache(`al-ansari-public-fx:${pair}`, 30_000, () => alAnsariPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
-    usBankCurrency ? cache(`us-bank-remittances:${pair}`, 60_000, () => usBankRemittanceRows(usBankCurrency, input.amount, fetcher, now)) : Promise.resolve([]),
+    usBankCurrency ? cache(`us-bank-remittances:${pair}`, 60_000, () => usBankRemittanceRows(usBankCurrency, input.amount, fetcher, now, row => bankPreview?.(row))) : Promise.resolve([]),
     asporaCurrency && !usBankCurrency ? cache(`aspora:${pair}`, 60_000, () => asporaBankQuote(asporaCurrency, input.amount, fetcher, now)).catch(() => null) : Promise.resolve(null),
     retailCalculators,
     ofxWait,
@@ -4191,6 +4193,8 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     for (const task of [...retailTasks, revolut, airwallex, alAnsari, aspora, ofx]) {
       void task.then(add, () => undefined);
     }
+    bankPreview = add;
+    // Joined or cached requests can still use the complete batch.
     void banks.then(batch => batch.forEach(add), () => undefined);
     void Promise.all([wiseTask, usdTask]).then(async ([wise, usd]) => {
       if (!collecting || !usd || wise instanceof Error) return;
@@ -4251,7 +4255,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
 
   const amountUsd = resolvedUsdRate ? input.amount * resolvedUsdRate : null;
   const receiving = input.context?.direction === "receive";
-  const pageChecks = deps.feePageChecks ? await deps.feePageChecks().catch(() => new Map<string, FeePageCheck>()) : new Map<string, FeePageCheck>();
+  const pageChecks = (await pageChecksReady) ?? new Map<string, FeePageCheck>();
   for (const schedule of PUBLISHED_PRICING) {
     if (connectedSlugs.has(schedule.slug) || liveRetailSlugs.has(schedule.slug) || (schedule.slug !== "wise" && rows.some((r) => r.providerSlug === schedule.slug))) continue;
     const reason = schedule.appliesTo(input);

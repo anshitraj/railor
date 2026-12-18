@@ -128,11 +128,13 @@ function isPrimaryNavActive(pathname: string, sidebarArea: string, item: NavItem
 function NavLink({ soon = false, locked = false, href, className, children, title, onClick, ...rest }: {
   soon?: boolean; locked?: boolean; href: string; className?: string; children: ReactNode; title?: string; onClick?: () => void; "aria-label"?: string; "aria-current"?: "page";
 }) {
+  // Let Next warm the shared layout up to the loading boundary on intent.
+  const [warm, setWarm] = useState(false);
+  const prepare = () => setWarm(true);
   // A visitor without an account: the item is shown, and asks them to sign in instead of opening.
   if (locked && !soon) return <button type="button" className={className} title={title} onClick={onClick} aria-haspopup="dialog" aria-label={rest["aria-label"]}>{children}</button>;
   if (soon) return <span className={className} aria-disabled="true" data-soon="true" title={title ?? "Coming soon"} style={{ cursor: "default", opacity: 0.55 }}>{children}</span>;
-  // Avoid firing a background request for every dynamic destination in the sidebar.
-  return <Link href={href} prefetch={false} className={className} title={title} onClick={onClick} {...rest}>{children}<PendingLink /></Link>;
+  return <Link href={href} prefetch={warm ? null : false} onMouseEnter={prepare} onFocus={prepare} onTouchStart={prepare} className={className} title={title} onClick={onClick} {...rest}>{children}<PendingLink /></Link>;
 }
 
 function isActive(pathname: string, item: NavItem) {
