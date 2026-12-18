@@ -18,9 +18,9 @@ export function useBankWires(from: string, to: string, amount: number, initialBa
     if (currency !== initialCurrency.current) initialCurrency.current = undefined;
     if (!currency) return;
     const controller = new AbortController();
-    async function load() {
+    async function load(fresh = false) {
       try {
-        const response = await fetch("/api/prices/bank-tt", { signal: controller.signal });
+        const response = await fetch(fresh ? "/api/prices/bank-tt?fresh=1" : "/api/prices/bank-tt", { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error();
         const result: Sheets = await response.json();
         if (!result.data || !result.today) throw new Error();
@@ -36,7 +36,7 @@ export function useBankWires(from: string, to: string, amount: number, initialBa
         setSheets({ data: { [currency]: sheet.banks }, today: sheet.today });
         setFailed(false);
       });
-    } else void load();
+    } else void load(attempt > 0);
     const timer = setInterval(load, 3600000);
     return () => { controller.abort(); clearInterval(timer); };
   }, [currency, attempt, initialBanks]);

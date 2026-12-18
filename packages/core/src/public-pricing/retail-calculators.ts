@@ -261,7 +261,7 @@ export async function careemPublicPrice(input: PriceCheckInput, fetcher: typeof 
   const context = personalTransfer(input);
   if (!context || input.sourceCurrency !== "AED" || (context.paymentMethod && !["transfer_service", "local_bank"].includes(context.paymentMethod))) return null;
   if (context.direction === "send" && context.country !== "AE") return null;
-  const rates = await (cache ? shared("careem:remittance-widget", 60_000, () => careemRates(fetcher)) : careemRates(fetcher));
+  const rates = await (cache ? shared("careem:remittance-widget", 30_000, () => careemRates(fetcher)) : careemRates(fetcher));
   const matching = rates.filter(rate => rate.destinationCurrency === input.destinationCurrency && careemCountries.has(rate.destinationCountry));
   const fallback = matching.length === 1 && !["USD", "EUR"].includes(input.destinationCurrency) ? matching[0]?.destinationCountry : undefined;
   const country = recipientCountry(input, "AE", fallback);
@@ -285,7 +285,12 @@ export async function careemPublicPrice(input: PriceCheckInput, fetcher: typeof 
 
 const money = z.string().regex(/^\d+(?:\.\d+)?$/).transform(Number);
 const taptapFees = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("standard"), flatFee: money }),
+  z.object({
+    type: z.literal("standard"),
+    flatFee: money.optional(),
+    feePercent: money.optional(),
+    maxFee: money.nullish(),
+  }),
   z.object({ type: z.literal("tiered"), tiers: z.array(z.object({ fee: money, minValue: money })).min(1) }),
 ]);
 const taptapRates = z.object({
@@ -311,7 +316,13 @@ async function taptapRatesLoad(fetcher: typeof fetch): Promise<TaptapRates> {
 export function taptapFee(schedule: unknown, amount: number): number | null {
   const parsed = taptapFees.safeParse(schedule);
   if (!parsed.success) return null;
-  if (parsed.data.type === "standard") return parsed.data.flatFee;
+  if (parsed.data.type === "standard") {
+    const flat = parsed.data.flatFee ?? 0;
+    const pct = parsed.data.feePercent ? (parsed.data.feePercent / 100) * amount : 0;
+    const raw = flat + pct;
+    const capped = parsed.data.maxFee != null ? Math.min(parsed.data.maxFee, raw) : raw;
+    return Math.round(capped * 100) / 100;
+  }
   const tier = [...parsed.data.tiers].sort((a, b) => b.minValue - a.minValue).find((item) => amount >= item.minValue);
   return tier ? tier.fee : null;
 }
@@ -325,7 +336,7 @@ export function taptapFee(schedule: unknown, amount: number): number | null {
 export async function taptapSendPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache: boolean): Promise<PriceRow | null> {
   const context = personalTransfer(input);
   if (!context || (context.paymentMethod && context.paymentMethod !== "transfer_service")) return null;
-  const rates = await (cache ? shared("taptap:fx-rates", 10 * 60_000, () => taptapRatesLoad(fetcher)) : taptapRatesLoad(fetcher)).catch(() => null);
+  const rates = await (cache ? shared("taptap:fx-rates", 45_000, () => taptapRatesLoad(fetcher)) : taptapRatesLoad(fetcher)).catch(() => null);
   if (!rates) return null;
   const senders = rates.availableCountries.filter((country) => country.currency === input.sourceCurrency);
   const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && senders.length > 1;
@@ -850,9 +861,10 @@ const tgDestinations: Record<string, string> = {
   MX: "MXN", BR: "BRL", CO: "COP", PE: "PEN", CL: "CLP",
   AU: "AUD", NZ: "NZD", CA: "CAD", US: "USD", SG: "SGD", MY: "MYR", TH: "THB", VN: "VND", ID: "IDR", CN: "CNY", AE: "AED",
   CH: "CHF", SE: "SEK", NO: "NOK", DK: "DKK",
-  // Expanded global destinations verified live HTTP 200 on my.transfergo.com/api/booking/quotes (2026-12-06)
+  // Expanded global destinations verified live HTTP 200 on my.transfergo.com/api/booking/quotes (2026-12-06 & 2026-12-19)
   JP: "JPY", KR: "KRW", HK: "HKD", SA: "SAR", QA: "QAR", IL: "ILS", TW: "TWD",
   KZ: "KZT", UZ: "UZS", AM: "AMD", AZ: "AZN", KG: "KGS", AL: "ALL", DO: "DOP", EC: "USD", UY: "UYU", PY: "PYG",
+  BO: "BOB", BW: "BWP", CI: "XOF", CR: "CRC", ET: "ETB", HN: "HNL", JM: "JMD", KH: "KHR", MU: "MUR", MW: "MWK", MZ: "MZN", RW: "RWF", TN: "TND", ZM: "ZMW",
 };
 const tgNumber = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]).transform(Number).pipe(z.number().finite());
 const tgQuoteShape = z.object({
@@ -1006,7 +1018,7 @@ export async function nalaPublicPrice(input: PriceCheckInput, fetcher: typeof fe
   if (!originEntry) return null;
   const [origin] = originEntry;
 
-  const rates = await (cache ? shared("nala:fx-rates", 60_000, () => loadNalaRates(fetcher)) : loadNalaRates(fetcher)).catch(() => null);
+  const rates = await (cache ? shared("nala:fx-rates", 30_000, () => loadNalaRates(fetcher)) : loadNalaRates(fetcher)).catch(() => null);
   if (!rates) return null;
   const entry = rates.find((item) => item.source_currency === input.sourceCurrency && item.destination_currency === input.destinationCurrency);
   if (!entry) return null;
@@ -1073,7 +1085,7 @@ export async function bookMyForexPublicPrice(input: PriceCheckInput, fetcher: ty
   if (input.sourceCurrency !== "INR" || input.destinationCurrency === "INR") return null;
   if (context.paymentMethod && !["local_bank", "wire", "transfer_service"].includes(context.paymentMethod)) return null;
 
-  const rates = await (cache ? shared("bookmyforex:rate-card", 60_000, () => loadBookMyForexCard(fetcher)) : loadBookMyForexCard(fetcher)).catch(() => null);
+  const rates = await (cache ? shared("bookmyforex:rate-card", 30_000, () => loadBookMyForexCard(fetcher)) : loadBookMyForexCard(fetcher)).catch(() => null);
   const inrPerUnit = rates?.get(input.destinationCurrency);
   if (!inrPerUnit || !(inrPerUnit > 0)) return null;
   const rate = Math.round((1 / inrPerUnit) * 1_000_000) / 1_000_000;
@@ -1213,7 +1225,7 @@ export async function walutomatPublicPrice(input: PriceCheckInput, fetcher: type
     if (!WALUTOMAT_COUNTRIES.has(context.country) && input.sourceCurrency !== "PLN" && input.destinationCurrency !== "PLN") return null;
   }
 
-  const brief = await (cache ? shared("walutomat:market-brief", 60_000, () => loadWalutomatBrief(fetcher)) : loadWalutomatBrief(fetcher)).catch(() => null);
+  const brief = await (cache ? shared("walutomat:market-brief", 30_000, () => loadWalutomatBrief(fetcher)) : loadWalutomatBrief(fetcher)).catch(() => null);
   if (!brief) return null;
   const directKey = `${input.sourceCurrency}_${input.destinationCurrency}`;
   const inverseKey = `${input.destinationCurrency}_${input.sourceCurrency}`;
@@ -1241,7 +1253,9 @@ export async function walutomatPublicPrice(input: PriceCheckInput, fetcher: type
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: "Immediate to 2 business days",
     source: { label: "Walutomat live orderbook", url: "https://www.walutomat.pl/" },
-    missing: ["Confirm bank payout rail fee (up to 5 free PLN/EUR SEPA transfers/mo, then 1 PLN; non-SEPA 9 PLN)."],
+    missing: ["EUR", "PLN"].includes(input.destinationCurrency)
+      ? ["Up to 5 free PLN/EUR SEPA withdrawals per month (1 PLN thereafter; confirm your monthly count in Walutomat)."]
+      : ["Confirm bank payout rail fee (non-SEPA transfers carry a 9 PLN withdrawal fee)."],
     notes: [
       `Uses Walutomat’s live public best-${direct ? "bid" : "ask"} rate (${direct ? direct.bestOffers.bid_now : inverse!.bestOffers.ask_now}) minus Walutomat’s standard 0.20% exchange commission.`,
       "Bank withdrawal charges (0–9 PLN depending on SEPA vs non-SEPA) are separate.",
@@ -1298,7 +1312,7 @@ export async function bitsoPublicPrice(input: PriceCheckInput, fetcher: typeof f
 
   const latamCcy = isUsdToLatam ? input.destinationCurrency : input.sourceCurrency;
   const bookName = BITSO_BOOKS[latamCcy]!;
-  const tickers = await (cache ? shared("bitso:tickers", 60_000, () => loadBitsoTickers(fetcher)) : loadBitsoTickers(fetcher)).catch(() => null);
+  const tickers = await (cache ? shared("bitso:tickers", 30_000, () => loadBitsoTickers(fetcher)) : loadBitsoTickers(fetcher)).catch(() => null);
   const ticker = tickers?.find((t) => t.book === bookName);
   if (!ticker || !(ticker.bid > 0) || !(ticker.ask > 0)) return null;
   const ts = Date.parse(ticker.created_at);
@@ -1491,7 +1505,7 @@ export async function flutterwaveSendPublicPrice(input: PriceCheckInput, fetcher
   if (!targetEntry || targetEntry[0] === origin) return null;
   const [destCountry] = targetEntry;
 
-  const pairs = await (cache ? shared(`flw-send:pair:${origin}:${destCountry}`, 10 * 60_000, () => loadFlwPair(origin, destCountry, fetcher)) : loadFlwPair(origin, destCountry, fetcher)).catch(() => null);
+  const pairs = await (cache ? shared(`flw-send:pair:${origin}:${destCountry}`, 60_000, () => loadFlwPair(origin, destCountry, fetcher)) : loadFlwPair(origin, destCountry, fetcher)).catch(() => null);
   const pair = pairs?.find((p) => p.fromCountryIso === origin && p.toCountryIso === destCountry
     && p.fromCurrencyCode === input.sourceCurrency && p.toCurrencyCode === input.destinationCurrency);
   if (!pair) return null;
@@ -1766,6 +1780,8 @@ const KORONAPAY_TARGETS: Record<string, { iso3: string; currency: string; numCod
   MY: { iso3: "MYS", currency: "MYR", numCode: "458", methods: ["card", "cash"] },
   PL: { iso3: "POL", currency: "PLN", numCode: "985", methods: ["card", "cash"] },
   CY: { iso3: "CYP", currency: "EUR", numCode: "978", methods: ["cash"] },
+  CZ: { iso3: "CZE", currency: "CZK", numCode: "203", methods: ["card"] },
+  IL: { iso3: "ISR", currency: "ILS", numCode: "376", methods: ["card"] },
 };
 const koronaTariffShape = z.array(z.object({
   sendingCurrency: z.object({ code: z.string().length(3) }),
@@ -2213,7 +2229,7 @@ export async function smilesRemitPublicPrice(input: PriceCheckInput, fetcher: ty
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
   if (wantedDest && wantedDest !== targetMatch[0]) return null;
 
-  const rates = await (cache ? shared("smiles:jp-rates", 60_000, () => loadSmilesJapanRates(fetcher)) : loadSmilesJapanRates(fetcher)).catch(() => null);
+  const rates = await (cache ? shared("smiles:jp-rates", 30_000, () => loadSmilesJapanRates(fetcher)) : loadSmilesJapanRates(fetcher)).catch(() => null);
   const rate = rates?.get(input.destinationCurrency);
   if (!rate || !(rate > 0)) return null;
   const recipientAmount = Math.round(input.amount * rate * 100) / 100;
@@ -2301,7 +2317,7 @@ export async function remitbeePublicPrice(input: PriceCheckInput, fetcher: typeo
   if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
   if (input.amount < 10) return null;
 
-  const feed = await (cache ? shared("remitbee:countries", 60_000, () => loadRemitbeeCountries(fetcher)) : loadRemitbeeCountries(fetcher)).catch(() => null);
+  const feed = await (cache ? shared("remitbee:countries", 30_000, () => loadRemitbeeCountries(fetcher)) : loadRemitbeeCountries(fetcher)).catch(() => null);
   if (!feed) return null;
 
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
@@ -2402,7 +2418,7 @@ export async function internetowyKantorPublicPrice(input: PriceCheckInput, fetch
     if (!IK_COUNTRIES.has(context.country) && input.sourceCurrency !== "PLN" && input.destinationCurrency !== "PLN") return null;
   }
 
-  const brief = await (cache ? shared("internetowykantor:market-brief", 60_000, () => loadInternetowyKantorBrief(fetcher)) : loadInternetowyKantorBrief(fetcher)).catch(() => null);
+  const brief = await (cache ? shared("internetowykantor:market-brief", 30_000, () => loadInternetowyKantorBrief(fetcher)) : loadInternetowyKantorBrief(fetcher)).catch(() => null);
   if (!brief) return null;
   const directKey = `${input.sourceCurrency}_${input.destinationCurrency}`;
   const inverseKey = `${input.destinationCurrency}_${input.sourceCurrency}`;
@@ -2527,7 +2543,7 @@ export async function dcomPublicPrice(input: PriceCheckInput, fetcher: typeof fe
   if (!hasTier && !DCOM_RATE_ONLY_CURRENCIES.has(input.destinationCurrency)) return null;
   if (input.amount < 1_000 || input.amount > 1_000_000) return null;
 
-  const rates = await (cache ? shared("dcom:jp-rates", 60_000, () => loadDcomJapanRates(fetcher)) : loadDcomJapanRates(fetcher)).catch(() => null);
+  const rates = await (cache ? shared("dcom:jp-rates", 30_000, () => loadDcomJapanRates(fetcher)) : loadDcomJapanRates(fetcher)).catch(() => null);
   const rate = rates?.get(input.destinationCurrency);
   if (!rate || !(rate > 0)) return null;
 
@@ -2701,7 +2717,7 @@ export async function felixPagoPublicPrice(input: PriceCheckInput, fetcher: type
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
   if (wantedDest && wantedDest !== match[0]) return null;
 
-  const rates = await (cache ? shared("felix-pago:rates", 60_000, () => loadFelixPagoRates(fetcher)) : loadFelixPagoRates(fetcher)).catch(() => null);
+  const rates = await (cache ? shared("felix-pago:rates", 30_000, () => loadFelixPagoRates(fetcher)) : loadFelixPagoRates(fetcher)).catch(() => null);
   const entry = rates?.[input.destinationCurrency];
   if (!entry?.base || !(entry.base > 0)) return null;
   const recipientAmount = Math.round(input.amount * entry.base * 100) / 100;
@@ -2731,6 +2747,233 @@ export async function felixPagoPublicPrice(input: PriceCheckInput, fetcher: type
         ? [`Félix Pago also publishes a first-transfer promo rate of ${entry.promo_txn_1}; standard rate shown for comparison.`]
         : []),
       "Exchange rate only; confirm the exact corridor transfer fee in Félix Pago.",
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* OrbitRemit (verified live HTTP 201 rates + HTTP 200 fees on 2026-12-19)    */
+/* -------------------------------------------------------------------------- */
+
+const ORBITREMIT_ORIGINS: Record<string, string> = {
+  AU: "AUD",
+  NZ: "NZD",
+};
+
+const ORBITREMIT_TARGETS = new Set([
+  "AUD", "BDT", "CAD", "CHF", "CNY", "DKK", "EUR", "FJD", "GBP", "HKD", "IDR", "INR", "JPY", "KRW",
+  "LKR", "MYR", "NOK", "NPR", "NZD", "PHP", "PKR", "PLN", "SEK", "SGD", "THB", "TOP", "USD", "VND", "WST", "ZAR",
+]);
+
+const orbitRemitRateShape = z.object({
+  type: z.literal("success"),
+  data: z.object({
+    data: z.object({
+      attributes: z.object({
+        send_currency: z.string().length(3),
+        payout_currency: z.string().length(3),
+        send_amount: tgNumber,
+        payout_amount: tgNumber,
+        rate: tgNumber,
+        standard_rate: tgNumber.optional(),
+        standard_payout_amount: tgNumber.optional(),
+        promotion_rate: tgNumber.nullish(),
+        created_at: z.string().optional(),
+      }),
+    }),
+  }),
+});
+
+const orbitRemitFeeShape = z.object({
+  status: z.literal("success"),
+  data: z.object({
+    fee: tgNumber,
+    send_currency: z.string().length(3),
+    payout_currency: z.string().length(3),
+  }),
+});
+
+/**
+ * OrbitRemit live public calculator across Australia (AUD) and New Zealand (NZD)
+ * to 29 destination currencies each (58 corridors, including NPR, LKR, BDT, PKR,
+ * PHP, INR, VND, IDR, THB, MYR, FJD, WST, TOP).
+ * Uses `standard_rate` (never promo-inflated) alongside OrbitRemit's live
+ * `/api/fees` response. Verified live HTTP 201/200 on 2026-12-19.
+ */
+export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = input.context;
+  if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  if (!ORBITREMIT_TARGETS.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
+  const originEntry = Object.entries(ORBITREMIT_ORIGINS).find(([, ccy]) => ccy === input.sourceCurrency);
+  if (!originEntry) return null;
+  const [origin] = originEntry;
+  if (context.direction === "send" && context.country !== origin) return null;
+  if (input.amount < 10) return null;
+
+  const [rateRes, feeRes] = await Promise.all([
+    fetcher("https://www.orbitremit.com/api/rates", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(4_500),
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        sendCurrency: input.sourceCurrency,
+        payoutCurrency: input.destinationCurrency,
+        amount: String(input.amount),
+        recipientType: "bank_account",
+        focus: "send",
+      }),
+    }).catch(() => null),
+    fetcher(`https://www.orbitremit.com/api/fees?${new URLSearchParams({
+      send: input.sourceCurrency,
+      payout: input.destinationCurrency,
+      amount: String(input.amount),
+      type: "bank_account",
+    })}`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(4_500),
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    }).catch(() => null),
+  ]);
+  if (!rateRes?.ok || !feeRes?.ok) return null;
+  const parsedRate = orbitRemitRateShape.safeParse(await rateRes.json().catch(() => null));
+  const parsedFee = orbitRemitFeeShape.safeParse(await feeRes.json().catch(() => null));
+  if (!parsedRate.success || !parsedFee.success) return null;
+
+  const a = parsedRate.data.data.data.attributes;
+  const f = parsedFee.data.data;
+  if (a.send_currency.toUpperCase() !== input.sourceCurrency || a.payout_currency.toUpperCase() !== input.destinationCurrency) return null;
+  if (f.send_currency.toUpperCase() !== input.sourceCurrency || f.payout_currency.toUpperCase() !== input.destinationCurrency) return null;
+  if (Math.abs(a.send_amount - input.amount) > 0.011) return null;
+
+  const rate = a.standard_rate && a.standard_rate > 0 ? a.standard_rate : a.rate;
+  const feeAmount = Math.round(f.fee * 100) / 100;
+  if (!(rate > 0) || feeAmount < 0 || feeAmount >= input.amount) return null;
+  const rawPayout = a.standard_payout_amount && a.standard_payout_amount > 0 ? a.standard_payout_amount : a.payout_amount;
+  if (Math.abs(rawPayout - input.amount * rate) > Math.max(1, rawPayout * 0.01)) return null;
+  const recipientAmount = feeDeductedPayout(input.amount, feeAmount, rate);
+  if (!recipientAmount) return null;
+
+  const createdTs = a.created_at ? Date.parse(a.created_at.replace(" ", "T") + "Z") : NaN;
+  const observed = Number.isFinite(createdTs) && Math.abs(now.getTime() - createdTs) < 600_000 ? new Date(createdTs) : now;
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(observed),
+    expiresAt,
+    providerSlug: "orbitremit",
+    providerName: "OrbitRemit",
+    senderCountry: origin,
+    fundingLabel: "Bank transfer",
+    product: { id: `orbitremit:${origin.toLowerCase()}-${input.destinationCurrency.toLowerCase()}-bank`, label: "OrbitRemit · bank deposit" },
+    recipientAmount,
+    feeAmount,
+    feeCurrency: input.sourceCurrency,
+    rate,
+    paymentMethods: ["local_bank", "transfer_service"],
+    delivery: "Same day to 2 business days",
+    source: { label: "OrbitRemit live calculator API", url: "https://www.orbitremit.com/" },
+    missing: ["Confirm recipient bank eligibility and account verification in OrbitRemit."],
+    notes: [
+      `Read directly from OrbitRemit’s live rates and fees API for ${input.sourceCurrency} → ${input.destinationCurrency} (standard rate ${rate}, fee ${input.sourceCurrency} ${feeAmount.toFixed(2)}).`,
+      ...(feeAmount > 0 ? [`Net payout reflects OrbitRemit’s ${input.sourceCurrency} ${feeAmount.toFixed(2)} fee deducted from a ${input.amount} ${input.sourceCurrency} budget (OrbitRemit adds the fee on top at checkout).`] : []),
+      ...(a.promotion_rate && a.promotion_rate > rate ? [`OrbitRemit also shows a first-transfer promo rate of ${a.promotion_rate}; standard rate shown here.`] : []),
+    ],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Profee (verified live HTTP 200 EU/UK -> 46 destination currencies 2026-12) */
+/* -------------------------------------------------------------------------- */
+
+const PROFEE_ORIGINS: Record<string, string> = {
+  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR",
+  GR: "EUR", LU: "EUR", SK: "EUR", SI: "EUR", LT: "EUR", LV: "EUR", EE: "EUR", CY: "EUR", MT: "EUR", HR: "EUR",
+  GB: "GBP", CH: "CHF", PL: "PLN", CZ: "CZK", DK: "DKK", HU: "HUF", IS: "ISK", NO: "NOK", RO: "RON", SE: "SEK",
+};
+
+const PROFEE_TARGETS = new Set([
+  "ALL", "AMD", "AZN", "BDT", "BRL", "CHF", "CLP", "COP", "CRC", "CZK", "DKK", "EGP", "GBP", "GEL", "GHS",
+  "GTQ", "HUF", "IDR", "ILS", "INR", "ISK", "JOD", "KES", "KZT", "LKR", "MAD", "MXN", "MYR", "NGN", "NOK",
+  "NPR", "PEN", "PHP", "PKR", "PLN", "RON", "RSD", "SEK", "THB", "TND", "TRY", "UAH", "USD", "UYU", "UZS", "VND",
+]);
+
+const profeeRateShape = z.object({
+  status: z.object({ code: z.literal("OK") }),
+  body: z.object({
+    rate: tgNumber,
+    from: z.string().length(3),
+    to: z.string().length(3),
+    fromDate: z.string().optional(),
+    tillDate: z.string().optional(),
+  }),
+});
+
+/**
+ * Profee live public exchange-rate API across 11 European/UK sending currencies
+ * (EUR, GBP, CHF, PLN, CZK, DKK, HUF, ISK, NOK, RON, SEK) and 46 destinations
+ * including Serbia (RSD), Albania (ALL), Armenia (AMD), Azerbaijan (AZN),
+ * Georgia (GEL), Kazakhstan (KZT), Uzbekistan (UZS), Ukraine (UAH), Iceland
+ * (ISK), Tunisia (TND), Morocco (MAD), Jordan (JOD), Nepal (NPR), Sri Lanka
+ * (LKR), Costa Rica (CRC), Guatemala (GTQ), and Uruguay (UYU).
+ * Verified live HTTP 200 on 2026-12-19. Returns live rate without fabricating
+ * corridor-specific subsequent-transfer fees.
+ */
+export async function profeePublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = personalTransfer(input);
+  if (!context || input.sourceCurrency === input.destinationCurrency) return null;
+  if (context.paymentMethod && !["card", "local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
+  if (!PROFEE_TARGETS.has(input.destinationCurrency)) return null;
+
+  const origins = Object.entries(PROFEE_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && origins.length > 1;
+  const originEntry = context.direction === "send"
+    ? origins.find(([code]) => code === context.country)
+    : origins.length === 1
+      ? origins[0]
+      : representativeEuOrigin
+        ? origins.find(([code]) => code === "DE") ?? origins[0]
+        : undefined;
+  if (!originEntry) return null;
+  const [origin] = originEntry;
+
+  const res = await fetcher(`https://www.profee.com/api/currency-rates/${input.sourceCurrency}-${input.destinationCurrency}`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(4_500),
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) return null;
+  const parsed = profeeRateShape.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) return null;
+  const b = parsed.data.body;
+  if (b.from.toUpperCase() !== input.sourceCurrency || b.to.toUpperCase() !== input.destinationCurrency || !(b.rate > 0)) return null;
+
+  const recipientAmount = Math.round(input.amount * b.rate * 100) / 100;
+  if (!(recipientAmount > 0)) return null;
+  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  return {
+    ...publicPrice(now),
+    expiresAt,
+    providerSlug: "profee",
+    providerName: "Profee",
+    senderCountry: origin,
+    fundingLabel: "Card or SEPA bank transfer",
+    product: { id: `profee:${origin.toLowerCase()}-${input.destinationCurrency.toLowerCase()}`, label: "Profee · live FX rate" },
+    recipientAmount,
+    feeAmount: null,
+    feeCurrency: input.sourceCurrency,
+    feeBreakdown: "First transfer 0% fee; subsequent card/bank fee confirmed at checkout",
+    rate: b.rate,
+    paymentMethods: ["card", "local_bank", "transfer_service"],
+    delivery: "Minutes",
+    source: { label: "Profee live exchange-rate API", url: "https://www.profee.com/" },
+    missing: ["Profee per-transfer fee after the 0%-fee first transfer (varies by corridor and card vs bank funding)."],
+    notes: [
+      `Read directly from Profee’s live currency-rate API for ${input.sourceCurrency} → ${input.destinationCurrency} (rate ${b.rate}).`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
+      "Exchange rate only; confirm any transfer fee after the free first transfer in Profee.",
     ],
   };
 }

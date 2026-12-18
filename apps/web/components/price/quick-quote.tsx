@@ -115,8 +115,10 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
   const cardComingSoon = context.direction === "receive" && context.paymentMethod === "card";
   const request = useMemo(() => ({ from, to, amount, market: true, context }), [from, to, amount, context]);
   const final = priceResponseMatches(response, request) ? response : null;
-  const result = final ?? (priceResponseMatches(early, request) ? early : null);
-  const comparing = Boolean(result && !final);
+  const streamed = priceResponseMatches(early, request) ? early : null;
+  const freshStream = streamed && (!final || Date.parse(streamed.generatedAt) > Date.parse(final.generatedAt)) ? streamed : null;
+  const result = freshStream ?? final;
+  const comparing = Boolean(freshStream);
   const { quotes, estimates, excluded, best } = priceView(result, now);
   // Live and published prices rank first; consumer estimates are listed after them and never called "best".
   const priced = [...quotes, ...estimates].filter((row) => row.recipientAmount !== null);
@@ -146,7 +148,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
     if (summary) record(summary);
   }
 
-  const load = useCallback(async (intentional = false) => {
+  const load = useCallback(async (intentional = false, fresh = false) => {
     if (!valid || cardComingSoon) return;
     const check = intentional ? analytics.begin(from, to) : undefined;
     controller.current?.abort();
@@ -156,7 +158,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
     setLoading(true);
     const q = new URLSearchParams({ from, to, amount: String(amount), market: "1", ...contextParams(context) });
     try {
-      const url = `/api/prices?${q}&view=quick${intentional ? "&intent=compare" : ""}`;
+      const url = `/api/prices?${q}&view=quick${intentional ? "&intent=compare" : ""}${fresh ? "&fresh=1" : ""}`;
       const requestPrice = async (signal: AbortSignal) => {
         const body = await fetchPrices(url, signal, prices => {
           if (controller.current !== ctl || ctl.signal.aborted || !priceResponseMatches(prices, request)) return;
@@ -167,9 +169,9 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
         return body;
       };
       // Leaving Home detaches this consumer. A quick return can still use the
-      // same provider request. User edits and retries always go to the server.
-      if (intentional) preview?.clear();
-      const { result: body, fetchedAt } = preview && !intentional
+      // same provider request. User edits, retries and timed refreshes always go to the server.
+      if (intentional || fresh) preview?.clear();
+      const { result: body, fetchedAt } = preview && !intentional && !fresh
         ? await preview.read(url, () => requestPrice(AbortSignal.timeout(30_000)))
         : { result: await requestPrice(ctl.signal), fetchedAt: Date.now() };
       if (controller.current !== ctl || ctl.signal.aborted) return;
@@ -246,7 +248,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
     };
   }, []);
   useEffect(() => {
-    if (!loading && valid && !cardComingSoon && !error && document.visibilityState === "visible" && fetchedAt && now - fetchedAt >= REFRESH_SECONDS * 1000) void load();
+    if (!loading && valid && !cardComingSoon && !error && document.visibilityState === "visible" && fetchedAt && now - fetchedAt >= REFRESH_SECONDS * 1000) void load(false, true);
   }, [now, fetchedAt, loading, valid, cardComingSoon, error, load]);
 
   const setProfile = (profile: Profile) => setContext((previous) => contextFor(from, to, profile, entityCountry, previous));
@@ -350,7 +352,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
           <div role="alert" className={styles.error}>
             <CircleAlert size={16} aria-hidden />
             <span>{error}</span>
-            <button type="button" className="press" onClick={() => void load(true)}><RefreshCw size={13} aria-hidden />Try again</button>
+            <button type="button" className="press" onClick={() => void load(true, true)}><RefreshCw size={13} aria-hidden />Try again</button>
           </div>
         ) : !valid ? (
           <p className={styles.hint}>{from === to ? "Pick two different currencies." : "Enter an amount above zero."}</p>

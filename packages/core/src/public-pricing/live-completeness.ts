@@ -41,6 +41,8 @@ export const COMPLETE_LIVE_PUBLIC_PROVIDERS = new Set([
   "internetowykantor",
   "dcom",
   "airwallex",
+  "orbitremit",
+  "walutomat",
 ]);
 
 export type QuoteCompletenessInput = Pick<

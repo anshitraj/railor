@@ -26,13 +26,17 @@ describe("global-country-coverage seed", () => {
       const second = await bootstrapGlobalCountryCoverage();
 
       assert.ok(first.some((line) => line.includes("destination capabilities created:")));
-      assert.ok(second.includes("providers created: 0 (processed 40 specs)") || second.some((l) => l.startsWith("providers created: 0")));
+      assert.ok(second.some((l) => l.startsWith("providers created: 0")));
       assert.ok(second.includes("destination capabilities created: 0"));
+      assert.ok(second.includes("named rails created: 0"));
 
       const db = await getDb();
       const allCountries = await db.select({ code: s.countries.code }).from(s.countries);
       const covered = await db
-        .select({ dest: s.providerCapabilities.destinationCountry })
+        .select({
+          dest: s.providerCapabilities.destinationCountry,
+          count: sql<number>`count(distinct ${s.providers.id})::int`,
+        })
         .from(s.providerCapabilities)
         .innerJoin(s.providers, eq(s.providers.id, s.providerCapabilities.providerId))
         .where(
@@ -40,8 +44,16 @@ describe("global-country-coverage seed", () => {
         )
         .groupBy(s.providerCapabilities.destinationCountry);
 
+      const railCountries = await db
+        .select({ cc: s.namedRails.countryCode })
+        .from(s.namedRails)
+        .groupBy(s.namedRails.countryCode);
+
       assert.equal(allCountries.length, 109);
       assert.equal(covered.length, 109);
+      assert.equal(railCountries.length, 109);
+      const minProviders = Math.min(...covered.map((r) => Number(r.count)));
+      assert.ok(minProviders >= 10, `expected every country to have >= 10 real providers, lowest was ${minProviders}`);
     } finally {
       await close();
       fs.rmSync(dir, { recursive: true, force: true });

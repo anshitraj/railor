@@ -364,6 +364,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   transfi: entry("TransFi · Cross-border rails", "https://www.transfi.com", {
     fees: ["Checkout baseline 0.50%–1.00% and custom enterprise pricing; live FX returned via dashboard/API."],
     limits: ["Dynamic by KYC tier and rail; merchant bank settlement minimum threshold is 3,000 USD."],
+    delivery: { label: "Minutes to 1–2 business days", detail: "TransFi settles local instant rails (UPI, PIX, SPEI, FPS) and stablecoins in minutes; standard bank settlements clear in 1–2 business days." },
   }),
   // --- UAE & GCC ---
   "careem-pay": entry("Careem Pay · Send money FAQs", "https://www.careem.com/en-AE/send-money-faqs/", {
@@ -420,6 +421,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["First transfer to a newly added beneficiary is capped at 1,000 KWD; regular remittance ceilings follow Central Bank of Kuwait AML tiers."],
   }),
   "al-muzaini": entry("Al Muzaini Exchange Kuwait", "https://www.muzaini.com", {
+    fees: ["Standard flat bank/cash remittance fee around 1.250 KWD depending on destination and rail, plus Al Muzaini's offered exchange rate."],
     limits: ["Central Bank of Kuwait cash cap is 3,000 KWD per transaction; amounts above 3,000 KWD require K-NET, local bank transfer or cheque."],
   }),
   walletii: entry("walletii by Ooredoo Oman", "https://www.walletii.om", {
@@ -443,6 +445,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   cenoa: entry("Cenoa · Pricing", "https://www.cenoa.com", {
     fees: ["0 USD opening/monthly fee; blended receiving and conversion fees typically 0.50%–1.00% (~0.99% cited, with periodic zero-fee promos)."],
+    limits: ["Monthly incoming limit up to 150,000 USD from name-matched US bank accounts; individual withdrawal and transfer thresholds scale by KYC tier in-app."],
   }),
   uption: entry("UPTION · Fees", "https://www.uption.com.tr", {
     fees: ["Free account opening and European SEPA IBAN; 1 EUR SEPA transfer, 1 GBP UK transfer; 19.90 TRY/month inactivity fee only after 6 inactive months with positive balance."],
@@ -450,6 +453,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   ruul: entry("Ruul · Pricing", "https://ruul.io", {
     fees: ["0 USD setup/monthly; 5.00% flat invoicing/payout commission (negotiable to 4.25%–4.50% around 25,000 USD/mo); optional +1.50% USDC payout or +3.50% Early Pay."],
+    limits: ["No fixed monthly invoicing cap on verified freelance accounts; individual invoice and payout thresholds follow local banking and compliance checks."],
   }),
   clearshift: entry("Clearshift · Pricing", "https://www.clearshiftinc.com", {
     fees: ["0% FX markup using official Bank of Israel/BFIX or ECB benchmark rates; individual fee is 0.59% or 180 ILS (whichever is higher), VAT included."],
@@ -511,9 +515,11 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   alpian: entry("Alpian · Pricing", "https://www.alpian.com", {
     fees: ["0 CHF base account; 0.20% weekday FX fee (0.50% weekend) across CHF, EUR, USD and GBP, with free EUR SEPA transfers."],
+    limits: ["Swiss FINMA-licensed private digital bank; daily transfer and card spending limits are configurable in-app based on account balance and verification."],
   }),
   venn: entry("Venn · Pricing", "https://www.venn.ca/pricing", {
     fees: ["Plans: Essentials 0 CAD/mo (0.25%–0.45% FX), Plus 40 CAD/mo (0.35% FX), Pro 100 CAD/mo (0.25% FX). Free EFT/ACH/SEPA/FPS/Interac; SWIFT 6–10 CAD."],
+    limits: ["Interac e-Transfer up to 3,000 CAD (sole proprietor) or 10,000 CAD (corporation); Canadian EFT up to 100,000 CAD per transfer; outgoing wires have no fixed upper cap."],
   }),
   loop: entry("Loop Financial · Pricing", "https://support.bankonloop.com/collection/plans-and-pricing", {
     fees: ["Plans: Basic 0 CAD/mo, Plus 79 CAD/mo, Power 299 CAD/mo; FX markup 0.10%–0.50% over interbank (0% when spending from matched currency balance)."],
@@ -551,6 +557,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   straitsx: entry("StraitsX · Fee schedule", "https://support.straitsx.com/support/solutions/articles/157000365665-straitsx-personal-account-transaction-fee-schedule", {
     fees: ["Free SGD FAST and USD bank deposits/minting; XSGD withdrawal free (personal) or 1 SGD (business); personal USD bank withdrawal 40 USD."],
     limits: ["Minimum 10 SGD (XSGD) or 10 USD (XUSD); maximums follow your Singapore bank’s FAST limit and verification tier."],
+    delivery: { label: "Minutes (FAST / on-chain) to 1–3 business days (USD wire)", detail: "StraitsX settles SGD FAST bank transfers and on-chain XSGD/XUSD mints within minutes; international USD wires clear in 1–3 business days." },
   }),
   aspire: entry("Aspire · Pricing", "https://aspireapp.com", {
     fees: ["Basic 0 SGD/month (FX from ~0.46%); Premium 15 SGD/month includes 0% FX on the first 13,000 SGD/month and 5 free international transfers/month."],
@@ -558,6 +565,8 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "coins-ph": entry("Coins.ph · Fees", "https://coins.ph", {
     fees: ["Coins Pro trading fees 0.05%–0.15% (periodic 0% USDT/USDC–PHP promos); PESONet bank payouts 0 PHP (personal) / 5 PHP (business); InstaPay 5–10 PHP."],
+    limits: ["Verified PHP accounts support up to 1,000,000 PHP daily, 30,000,000 PHP monthly and 360,000,000 PHP annual cash-in/cash-out limits (InstaPay capped at 50,000 PHP per transfer)."],
+    delivery: { label: "Instant (InstaPay) to 1 business day (PESONet)", detail: "Coins.ph InstaPay transfers arrive instantly 24/7; PESONet bank payouts clear same or next banking day." },
   }),
   flip: entry("Flip Globe", "https://flip.id", {
     fees: ["Powered by Wise Platform: real mid-market exchange rate with zero hidden FX markup; upfront transfer fees start from 20,000 IDR (first transfer often free)."],
@@ -607,6 +616,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "yellow-card": entry("Yellow Card · B2B API", "https://help.yellowcard.io/articles/8999093541-api-documentation", {
     fees: ["B2B only (retail app shut down Dec 31, 2025). Zero API setup fee; per-corridor collection, payout and stablecoin/FX pricing is custom-quoted via API."],
+    limits: ["Enterprise B2B API volumes and per-corridor limits are tailored per KYB onboarding profile and local banking/mobile-money rail caps."],
   }),
   raenest: entry("Raenest · Fees & limits", "https://help.raenest.com", {
     fees: ["USD ACH deposits 2 USD (<500 USD) / 4 USD (500 USD+); USD Wire 12 USD; USDT/USDC 1 USD (2 USD TRON); EUR/GBP 0.80% (min 3, max 10); conversion ~0.70% capped at 2.70 USD; local NGN payout free."],
@@ -665,11 +675,13 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   blindpay: entry("BlindPay · Pricing & limits", "https://blindpay.com/pricing", {
     fees: ["Monthly platform subscription plans plus per-transaction rail fees and FX spread locked for 5 minutes via live API quotes."],
     limits: ["Default per-tier caps: KYC Standard 10,000 USD/tx; KYC Enhanced 50,000 USD/tx & 500,000 USD/month; KYB Standard 30,000 USD/tx (higher with documentation)."],
+    delivery: { label: "Minutes (PIX/SPEI/stablecoins) to 1–2 business days (ACH/wire)", detail: "BlindPay settles PIX, SPEI and on-chain legs in minutes; US ACH, wire and SEPA bank payouts clear in 1–2 business days." },
     extraSources: [src("BlindPay · Compliance & limits", "https://docs.blindpay.com/docs/compliance-faq-kyc-kyb-limits-and-rfis")],
   }),
   "mural-pay": entry("Mural Pay · Payout fees", "https://developers.muralpay.com/docs/get-payout-fees", {
     fees: ["Quote-driven via payout simulation API (~0.40% baseline configurable exchange fee plus custom partner/rail payout fees)."],
     limits: ["Custom-assigned per organization during sales-gated KYB onboarding."],
+    delivery: { label: "Minutes to 1–2 business days", detail: "Mural Pay settles stablecoin-to-local-rail payouts (PIX, SPEI, PSE, SEPA, ACH) within minutes to 1–2 business days." },
   }),
   dlocal: entry("dLocal Go · Costs", "https://helpcenter.dlocalgo.com/en/articles/7229153-what-costs-do-i-have", {
     fees: ["0 USD setup/monthly on dLocal Go; per-country merchant processing fees vary by local rail; settlement withdrawal 0 USD at 10 USD+ (1 USD below 10 USD). Enterprise payouts are custom."],
@@ -843,14 +855,17 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "mastercard-move": entry("Mastercard Move", "https://www.mastercard.com", {
     fees: ["Network-level negotiated institutional fees passed through participating financial institutions."],
+    limits: ["Per-transaction and velocity caps are set by the originating bank, fintech or scheme rail rules in each market."],
     delivery: { label: "Near real-time (seconds)", detail: "Mastercard Move says eligible card and account payouts deliver in near real-time (seconds to minutes)." },
   }),
   "visa-direct": entry("Visa Direct", "https://www.visa.com", {
     fees: ["Visa scheme/interchange fee plus participating acquirer or fintech markup."],
+    limits: ["Default scheme push-to-card caps (commonly up to 2,500–50,000 USD depending on corridor and issuer) are enforced by participating banks and acquirers."],
     delivery: { label: "Within 30 minutes (Fast Funds)", detail: "Visa Direct says Fast Funds-enabled card payouts make funds available within 30 minutes; non-Fast Funds cards settle in 1–2 business days." },
   }),
   ripple: entry("Ripple Payments", "https://ripple.com", {
     fees: ["Custom enterprise software and liquidity contract pricing."],
+    limits: ["Institutional liquidity and disbursement limits are configured per licensed partner and corridor agreement."],
     delivery: { label: "3–5 seconds (XRPL) / Same-day fiat", detail: "Ripple says XRPL ledger settlement takes 3–5 seconds and fiat last-mile payouts settle same-day to next business day." },
   }),
   dtcpay: entry("dtcpay · Fiat & Stablecoin Accounts", "https://dtcpay.com", {
@@ -860,6 +875,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "fomo-pay": entry("FOMO Pay · B2B Treasury", "https://www.fomopay.com", {
     fees: ["Custom B2B digital payment and FX settlement pricing."],
+    limits: ["Corporate treasury and digital payment volume limits are set per MAS-regulated KYB onboarding profile."],
     delivery: { label: "24/7 USD Book Transfers", detail: "FOMO Pay supports 24/7 USD internal book transfers; external local and SWIFT wires follow correspondent banking hours." },
   }),
   "triple-a": entry("Triple-A · Crypto-to-Fiat", "https://triple-a.io", {
@@ -884,18 +900,22 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   onafriq: entry("Onafriq · Pan-African Network", "https://onafriq.com", {
     fees: ["Custom B2B hub pricing negotiated per corridor and partner."],
+    limits: ["Per-transaction caps follow destination African mobile-money operator and central-bank regulatory limits."],
     delivery: { label: "Real-time / near-real-time", detail: "Onafriq connects African mobile-money wallets and banks for real-time or near-real-time disbursements." },
   }),
   openpayd: entry("OpenPayd · Embedded Finance", "https://www.openpayd.com", {
     fees: ["Bespoke B2B pricing for virtual IBANs, FX and global payout rails."],
+    limits: ["Embedded finance and corporate payment limits are assigned per KYB client and underlying rail caps (FPS, SEPA, Pix, SWIFT)."],
     delivery: { label: "Seconds to 5 business days", detail: "OpenPayd says UK FPS, SEPA Instant and Brazil Pix settle in seconds, while international SWIFT wires take 1–5 business days." },
   }),
   "banking-circle": entry("Banking Circle · Institutional Clearing", "https://www.bankingcircle.com", {
     fees: ["Custom institutional Master Services Agreement (~20 EUR OUR cross-border benchmark; 35 EUR / 30 GBP / 40 USD investigation queries)."],
+    limits: ["Institutional clearing and virtual IBAN volume limits are defined under each regulated financial institution's Master Services Agreement."],
     delivery: { label: "Under 10 seconds (SEPA Instant)", detail: "Banking Circle says SEPA Instant and internal clearing settle in under 10 seconds; SWIFT follows standard banking cut-offs." },
   }),
   unlimit: entry("Unlimit · Global Acquiring & Payouts", "https://www.unlimit.com", {
     fees: ["Custom acquiring and payout tariffs (select EU business accounts publish 9.50 EUR/month maintenance)."],
+    limits: ["Merchant processing and payout limits are tailored per KYB risk underwriting and local payment-method ceilings."],
     delivery: { label: "1–3 business days", detail: "Unlimit says standard business settlements and international payouts typically clear in 1–3 business days." },
   }),
   "zero-hash": entry("Zero Hash · Stablecoin Infrastructure", "https://zerohash.com", {
@@ -992,10 +1012,12 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Minutes to next working day", detail: "Passto says ~90% of transfers arrive instantly or within minutes (up to 1 hour), with remaining routes settling same or next working day." },
   }),
   paga: entry("Paga · Nigeria Wallets", "https://www.mypaga.com", {
+    fees: ["Paga-to-Paga wallet transfers are free; Nigerian bank transfers cost 10–50 NGN (150 NGN from the 31st transfer in a calendar month); agent cash withdrawals ~100 NGN + VAT."],
     limits: ["Nigeria CBN wallet tiers: Level 1 50,000 NGN/day (300,000 NGN balance); Level 2 200,000 NGN/day (500,000 NGN balance); Level 3 up to 5,000,000 NGN/day."],
   }),
   bancoli: entry("Bancoli · Business Accounts", "https://bancoli.com", {
     fees: ["Free 0 USD/mo, Plus 29 USD/mo (waived at 20k USD stablecoins), Premium 199 USD/mo (waived at 250k USD), Enterprise custom; 0% FX markup on eligible 25+ currency payouts."],
+    limits: ["No per-transaction or monthly limits on incoming US ACH or RTP payments; outbound bank and local-rail caps scale by account tier and destination rail."],
     delivery: { label: "Near-instant to local clearing", detail: "Bancoli supports US ACH/RTP and stablecoin receipts plus local-rail payouts in 40+ currencies avoiding SWIFT delays." },
   }),
   multipass: entry("MultiPass · Corporate Accounts", "https://multipass.co", {
@@ -1013,6 +1035,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "sterling-fx": entry("Sterling FX · UK Currency", "https://www.sterlingfx.co.uk", {
     fees: ["Commission-free travel money pricing paid via UK debit card or open-banking bank transfer."],
+    limits: ["Insured Royal Mail Special Delivery orders typically run up to 2,500 GBP per parcel (higher cash amounts available via London branch Click & Collect with ID)."],
     delivery: { label: "Next-day option (UK delivery)", detail: "Sterling FX offers insured next-day UK Royal Mail Special Delivery or London branch Click & Collect." },
   }),
   "key-currency": entry("Key Currency · International Transfers", "https://www.keycurrency.co.uk", {
@@ -1026,11 +1049,14 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Same day to 2 working days", detail: "Smart Currency Exchange says most transfers arrive in 1–2 working days, with same-day settlement often available before cut-offs." },
   }),
   "regency-fx": entry("Regency FX · Currency Transfers", "https://www.regencyfx.com", {
+    fees: ["0 GBP structural transfer or commission fee on standard bank-to-bank transfers (revenue via tight wholesale FX spread)."],
+    limits: ["No upper maximum transfer limit for major currencies; tailored for larger international transfers typically from 5,000 GBP / USD upward."],
     delivery: { label: "Same day to 2 business days", detail: "Regency FX says GBP→EUR and GBP→USD sent before 2:00–2:30 PM arrive same day; AUD, CAD and NZD typically take 1–2 business days." },
   }),
   // --- Regional Underdogs ---
   easebuzz: entry("Easebuzz · Atlas Cross-Border", "https://easebuzz.in", {
     fees: ["PA-CB (Atlas) export collection pricing combines processing fee + upfront FX markup (~0.5%–3% indicative range by merchant agreement)."],
+    limits: ["Governed by RBI PA-CB export caps (up to INR 25 lakh per transaction for online export collections) and merchant KYB underwriting."],
     delivery: { label: "Next business day (T+1)", detail: "Easebuzz says local-rail export collections convert and settle into Indian INR bank accounts typically by T+1." },
   }),
   pay10: entry("Pay10 · PA-CB Export Collections", "https://pay10.in", {
@@ -1041,6 +1067,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "onramp-money": entry("Onramp.money · Fiat-Crypto Ramp", "https://onramp.money", {
     fees: ["Variable conversion and blockchain network fees by region and payment rail, displayed upfront before confirming."],
+    limits: ["Per-transaction and daily fiat limits scale by local payment rail (UPI, IMPS, SEPA, PIX, bank transfer) and completed KYC tier."],
     delivery: { label: "Within minutes", detail: "Onramp.money says crypto dispatches within minutes after fiat payment confirmation." },
   }),
   onmeta: entry("Onmeta · Fiat-Crypto Ramp", "https://onmeta.in", {
@@ -1056,6 +1083,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   rupeeflo: entry("Rupeeflo · NRI Banking & Transfers", "https://www.rupeeflo.com", {
     fees: ["Promotional first transfer advertised at mid-market rate without hidden FX markups; full corridor schedule shown in-app."],
+    limits: ["Follows RBI FEMA repatriation rules (NRO repatriation up to 1,000,000 USD per financial year; domestic UPI capped at ₹100,000–₹500,000 per partner bank rules)."],
     delivery: { label: "1–2 business days (transfers)", detail: "Transfers settle within 1–2 business days once onboarded; notarised NRI onboarding documents ship to India in ~5 days." },
   }),
   payhere: entry("PayHere · Sri Lanka Payments", "https://www.payhere.lk", {
@@ -1079,6 +1107,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   d360: entry("D360 Bank · Saudi Digital Bank", "https://d360.com", {
     fees: ["Zero hidden fees with competitive/zero-fee international transfers via MoneyGram partnership and market FX rates."],
+    limits: ["Daily and monthly international remittance limits follow SAMA digital-banking KYC tiers and in-app profile controls."],
     delivery: { label: "Instant", detail: "D360 Bank advertises instant international transfers subject to destination bank or cash-pickup availability." },
   }),
   "bfc-pay": entry("BFC Pay · Bahrain & Forex", "https://bfcpay.com", {
@@ -1092,6 +1121,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   okoora: entry("Okoora · Multi-Currency FX", "https://www.okoora.com", {
     fees: ["Custom business subscription plans (initial multi-currency accounts included up to tier quota) plus plan-based FX and transfer fees."],
+    limits: ["Multi-currency wallet and mass-payout limits scale by subscription tier, corporate KYB profile and configured hedging credit lines."],
     delivery: { label: "Near real-time to 3 business days", detail: "Okoora says local clearing rails settle near real-time and standard cross-border payouts settle within 3 business days." },
   }),
   mukuru: entry("Mukuru · Transfers & Limits", "https://www.mukuru.com", {
@@ -1101,6 +1131,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   accrue: entry("Accrue · African Payments", "https://useaccrue.com", {
     fees: ["Accrue-to-Accrue P2P free; Accrue Business ACH & international wires 1%; Cashramp local payouts 1.5% (capped at 2.00 USD)."],
+    limits: ["Deposit, USD savings and cross-border Cashramp payout limits scale progressively by KYC verification tier in-app."],
     delivery: { label: "Instant to 2 business days", detail: "Accrue says P2P/wallet transfers are instant, local bank/MoMo withdrawals take under 5 minutes and US ACH takes 1–2 business days." },
   }),
   valr: entry("VALR · Fees & Limits", "https://www.valr.com", {
@@ -1115,6 +1146,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   leatherback: entry("Leatherback · Global Accounts", "https://leatherback.co", {
     fees: ["Free personal and business account setup; live transfer fees and FX spreads shown in-app before confirming."],
+    limits: ["No fixed platform transfer cap for verified accounts; daily and regional rail caps follow local compliance (FCA, FINTRAC, CBN) and KYC tier."],
     delivery: { label: "Instant/same-day to 3 business days", detail: "Leatherback says domestic transfers settle instant or same-day and international cross-border wires settle in 1–3 business days." },
   }),
   nomad: entry("Nomad · Brazil USD Account", "https://www.nomadglobal.com", {
@@ -1124,9 +1156,11 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   meru: entry("Meru · Fees", "https://getmeru.com", {
     fees: ["0 USD maintenance; LatAm local rails ~1% + 1–1.50 USD (Pix 0%); US/EU wires ~1.5% + 2–4 USD; stablecoins ~1% + 1 USD."],
+    limits: ["Visa card spend up to 10,000 USD per transaction and per day; ATM withdrawals 250–750 USD per transaction; bank and crypto transfer caps scale by KYC tier."],
   }),
   littio: entry("Littio · Global Account", "https://www.littio.co", {
     fees: ["0 USD maintenance/card fee and 0 USD conversion between USDc/EURc/COPm/MXNb; Global Account ACH/IBAN 2.99 USDc (0.6% above 4,999 USDc; waived on Pro); PSE/Nequi/Bre-B top-ups free."],
+    limits: ["Standard and Littio PRO account tiers govern ACH, IBAN and local-rail deposit/withdrawal limits displayed in-app after KYC verification."],
     delivery: { label: "Instant to 1–3 business days", detail: "Littio says internal transfers are instant while ACH and IBAN transfers follow standard 1–3 business day bank clearing." },
   }),
   "el-dorado": entry("El Dorado · Digital Dollar & P2P", "https://eldorado.io", {
@@ -1136,6 +1170,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   utoppia: entry("Utoppia · USD Account Fees", "https://www.utoppia.com", {
     fees: ["0 USD/mo; free incoming ACH & USD card spend; incoming domestic wire 5 USD, SWIFT 32 USD; outgoing ACH 1 USD (Same-Day 3 USD); non-USD FX 1.49%; 3 USD/mo inactivity after 6 months if balance <500 USD."],
+    limits: ["New accounts (first 90 days): domestic limits of 10,000 USD/day, 17,500 USD/month and 210,000 USD/year (expandable with account history and Utoppia Plus)."],
     delivery: { label: "24–48 hours (1–2 business days)", detail: "Utoppia says US ACH and platform payouts (Deel/Upwork/Payoneer) settle in 1–2 business days (Same-Day ACH under 24 hours)." },
   }),
   airtm: entry("Airtm · Digital Dollar Account", "https://www.airtm.com", {
@@ -1174,6 +1209,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   wallex: entry("Wallex · APAC Business FX", "https://www.wallex.asia", {
     fees: ["Pay-as-you-go with 0 monthly subscription; near mid-market FX rates and volume-discounted transfer fees."],
+    limits: ["Corporate payment ceilings follow KYB verification and local destination rail caps (e.g. real-time VND payouts capped at 500,000,000 VND per transfer)."],
     delivery: { label: "Same day (local) to multi-day (SWIFT)", detail: "Wallex delivers same-day across 20+ currencies via local rails before daily cut-off (ID, MY, PH, TH, VN); SWIFT takes multiple business days." },
   }),
   transwap: entry("TranSwap · Cross-Border FX", "https://www.transwap.com", {
@@ -1273,6 +1309,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   alfred: entry("Alfred Pay · LatAm Stablecoin API", "https://alfredpay.io", {
     fees: ["Custom B2B API pricing for LatAm fiat-to-stablecoin collections and payouts."],
+    limits: ["Per-transaction and monthly limits are configured per KYB partner integration and local LatAm rail ceilings (PIX, SPEI, PSE)."],
     delivery: { label: "Under 72 seconds (PIX / stablecoins)", detail: "Alfred Pay says local Pix and stablecoin transfers settle in sub-minute windows (under 72 seconds)." },
   }),
   anchorage: entry("Anchorage Digital · Institutional Custody", "https://www.anchorage.com", {
@@ -1282,6 +1319,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   anclap: entry("Anclap · Stellar LatAm Anchor", "https://www.anclap.com", {
     fees: ["Quote-based anchor conversion and local rail settlement fees shown per transaction."],
+    limits: ["Fiat deposit and redemption limits follow tiered KYC/KYB verification and local ARS/PEN banking rail caps."],
     delivery: { label: "Stellar local fiat-to-stablecoin rails", detail: "Anclap bridges local LatAm bank rails (ARS/PEN) with Stellar stablecoins once local deposit clears." },
   }),
   b2c2: entry("B2C2 · Institutional OTC & PENNY", "https://www.b2c2.com", {
@@ -1291,11 +1329,13 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   baanx: entry("Baanx · Web3 Card Issuing", "https://www.baanx.com", {
     fees: ["Card and conversion fee schedules set per partner program."],
+    limits: ["Daily and monthly card spend and ATM withdrawal limits are set by each white-label partner card program."],
     delivery: { label: "Real-time POS authorisation", detail: "Baanx settles crypto-to-fiat Mastercard/Visa card spending in real time at point of sale." },
   }),
   bitgo: entry("BitGo · Custody & Go Network", "https://www.bitgo.com", {
     fees: ["Custom institutional AUC storage bps plus blockchain network gas fees (incoming crypto deposits free)."],
     limits: ["API compliance rate limits: 20/min KYC and 100/min KYB; institutional wallet velocity policies customizable."],
+    delivery: { label: "Instant (Go Network) / 24/7 on-chain", detail: "BitGo Go Network settles institutional fiat and digital-asset trades off-chain instantly; on-chain withdrawals follow blockchain finality." },
   }),
   "bitso-juno": entry("Bitso / Juno · LatAm Digital Dollars", "https://bitso.com", {
     fees: ["Free crypto deposits; USD ACH 2.99 USD; USD Wire 11.99 USD + 0.17%; transparent orderbook spreads."],
@@ -1309,6 +1349,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   cowrie: entry("Cowrie · Cross-Border FX Liquidity", "https://cowriesys.com", {
     fees: ["Custom two-way institutional FX and stablecoin liquidity desk quotes."],
+    limits: ["Institutional block and corridor settlement limits are tailored per KYB counterparty and liquidity agreement."],
     delivery: { label: "Same-day to T+1 business day", detail: "Cowrie settles cross-border FX and Nigeria/Ghana liquidity corridors same-day or T+1 business day." },
   }),
   "cross-river": entry("Cross River · US BaaS Payment Rails", "https://www.crossriver.com", {
@@ -1329,6 +1370,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   "episode-six": entry("Episode Six · Issuer Processing", "https://episodesix.com", {
     fees: ["Enterprise platform licensing; end-user card and transfer fees are set by the deploying bank or fintech."],
     limits: ["Program-configurable card and ledger limits managed by the issuing client."],
+    delivery: { label: "Real-time ledger authorisation", detail: "Episode Six processes multi-currency ledger entries and card authorisations in real time via cloud-native APIs." },
   }),
   ethena: entry("Ethena · Institutional Mint & Redeem", "https://ethena.fi", {
     fees: ["0 bps (0% protocol fee) for whitelisted non-US Mint Users converting USDe with USDC/USDT, plus Ethereum network gas."],
@@ -1352,11 +1394,13 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   immersve: entry("Immersve · Mastercard Stablecoin Issuing", "https://immersve.com", {
     fees: ["0 USD card issuance fee charged by Immersve (card network FX conversion fees may apply on non-USD spend)."],
+    limits: ["Card spend limits depend on available on-chain funding contract balance and partner KYC tier controls."],
     delivery: { label: "Real-time Mastercard authorisation", detail: "Immersve authorises USDC/USDT-backed Mastercard spending in real time via just-in-time funding." },
   }),
   lirium: entry("Lirium · Crypto-as-a-Service", "https://lirium.com", {
     fees: ["Institutional fee schedules governed by separate Master Terms & Conditions."],
     limits: ["Risk-based transaction and volume limits managed per partner program."],
+    delivery: { label: "Real-time internal ledger / on-chain", detail: "Lirium executes embedded crypto buy/sell/transfer flows in real time on its institutional ledger with on-chain settlement." },
   }),
   mesh: entry("Mesh · Crypto Transfer & Payment Network", "https://www.meshconnect.com", {
     fees: ["Enterprise platform agreements; exchange and blockchain gas fees shown upfront in transfer preview."],
@@ -1370,15 +1414,18 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   monavate: entry("Monavate · UK/EU EMI & BIN Sponsorship", "https://www.monavate.com", {
     fees: ["Bespoke EMI, vIBAN and Visa/Mastercard BIN sponsorship contracts."],
+    limits: ["Card velocity, vIBAN and treasury settlement limits are defined per FCA/EMI client program."],
     delivery: { label: "Multi-currency FPS / SEPA / card rails", detail: "Monavate supports UK Faster Payments, SEPA, card settlement and stablecoin treasury rails." },
   }),
   moorwand: entry("Moorwand · UK/EEA Issuing & Banking", "https://www.moorwand.com", {
     fees: ["Program-specific Fees & Limits Schedule agreed per fintech client."],
     limits: ["Card and IBAN velocity limits defined in each program's Fees & Limits Schedule."],
+    delivery: { label: "Instant (FPS/SEPA Instant) to 1–2 business days", detail: "Moorwand settles UK Faster Payments and SEPA Instant in seconds and standard bank clearing in 1–2 business days." },
   }),
   "n-exchange": entry("N.exchange · Non-Custodial Swaps", "https://n.exchange", {
     fees: ["2%–3% service fee built into standard swap quotes (0 bps promotional/tier rate on select stablecoin-to-stablecoin pairs)."],
     limits: ["Live per-pair minimum and maximum swap amounts shown upfront on the quote screen."],
+    delivery: { label: "Minutes (on-chain swap)", detail: "N.exchange dispatches swapped digital assets directly to the destination wallet within minutes after deposit confirmation." },
   }),
   opendue: entry("Due (OpenDue) · Global Stablecoin & Fiat Rails", "https://due.network", {
     fees: ["0 USD platform access fee; quote-based FX and transfer fees shown upfront with a 2-minute rate lock."],
@@ -1387,9 +1434,13 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   parfin: entry("Parfin · Institutional Custody & Web3", "https://www.parfin.io", {
     fees: ["Custom enterprise custody and Rayls institutional infrastructure agreements."],
+    limits: ["Institutional custody and settlement limits are configured per financial institution mandate and governance policy."],
+    delivery: { label: "Real-time institutional settlement", detail: "Parfin and Rayls execute institutional digital-asset transfers and liquidity settlements in real time." },
   }),
   paycaddy: entry("PayCaddy · LatAm BaaS & Issuing", "https://www.paycaddy.com", {
     fees: ["Custom LatAm BaaS and card-issuing enterprise quotes."],
+    limits: ["Card and local payment-rail limits are configured per fintech partner program and country compliance tier."],
+    delivery: { label: "Instant (cards/local rails) to 1–2 business days", detail: "PayCaddy processes card authorisations in real time and settles LatAm local bank transfers within 1–2 business days." },
   }),
   "peoples-group": entry("Peoples Group · Canadian Banking & BaaS", "https://www.peoplesgroup.com", {
     fees: ["Product-specific fee schedules published per personal account or BaaS program."],
@@ -1408,6 +1459,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   stablecore: entry("Stablecore · Bank Digital Asset Platform", "https://www.stablecore.com", {
     fees: ["Enterprise bank and credit-union platform agreements."],
+    limits: ["Digital-asset and fiat transaction limits are governed by each participating bank or credit union's core policies."],
     delivery: { label: "Real-time core reconciliation", detail: "Stablecore reconciles digital asset and fiat positions directly into participating bank core ledgers in real time." },
   }),
   tether: entry("Tether · Direct USDt Issuance & Redemption", "https://tether.to", {
@@ -1418,9 +1470,12 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   thredd: entry("Thredd · Global Issuer Processing", "https://www.thredd.com", {
     fees: ["Setup fee, monthly minimum and per-account issuer processing program fees."],
     limits: ["Programmable real-time authorisation and spend rules configured per issuing program."],
+    delivery: { label: "Real-time card authorisation", detail: "Thredd processes Visa and Mastercard card authorisations and tokenised payments in real time globally." },
   }),
   webbank: entry("WebBank · US Banking & Partner Programs", "https://www.webbank.com", {
     fees: ["Free ACH direct deposits, ~25 USD outgoing domestic wires and 5 USD paper statements (partner fintech product schedules vary)."],
+    limits: ["ACH, wire and program transaction limits are set per WebBank partner fintech product agreement and customer tier."],
+    delivery: { label: "Same day (Fedwire) to 1–3 business days (ACH)", detail: "WebBank settles US Fedwire transfers same business day before cut-off and standard ACH transfers in 1–3 business days." },
   }),
   "a-place-in-the-sun-currency": entry("A Place in the Sun Currency · Overseas FX", "https://www.aplaceinthesun.com/currency", {
     fees: ["0 GBP commission; 0 GBP transfer fee above 30,000 GBP (5–10 GBP below 30,000 GBP; waived on Regular Payment Plans except 5 GBP under 300 GBP)."],
@@ -1439,6 +1494,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   "cedar-money": entry("Cedar Money · B2B Emerging-Market FX", "https://cedar.money", {
     fees: ["All-inclusive guaranteed exchange-rate quotes with no hidden intermediary deductions."],
+    limits: ["High-value B2B invoice and supplier payment limits tailored per KYB onboarding tier across Africa and global corridors."],
     delivery: { label: "Same or next business day (T+0 / T+1)", detail: "Cedar Money says cross-border B2B settlements complete same business day (T+0) or next business day (T+1)." },
   }),
   "currency-solutions": entry("Currency Solutions · Personal & Corporate FX", "https://www.currencysolutions.co.uk", {
@@ -1472,6 +1528,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   kora: entry("Kora · Pan-African Payments API", "https://korahq.com", {
     fees: ["Per-merchant transaction fee schedule across African collection/payout rails plus flat Identity API check fees."],
+    limits: ["Merchant API payout and collection caps scale by KYB verification tier and local country bank/mobile-money ceilings."],
     delivery: { label: "Instant or scheduled batch / T+1", detail: "Kora says local bank and mobile-money payouts execute instantly or on scheduled batch, with local card settlements at T+1." },
   }),
   "vfx-financial": entry("VFX Financial · Corporate & Personal FX", "https://www.vfxfinancial.com", {
@@ -1579,6 +1636,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   barq: entry("barq · Saudi Remittance", "https://barq.com/", {
     fees: ["Promotional SAR 0 transfer fee on select major corridors plus SAR exchange-rate spread."],
+    limits: ["Monthly SAMA-licensed wallet and transfer limit up to 100,000 SAR; international transfers start from 50 SAR minimum."],
     tax: ["15% Saudi VAT applies whenever a remittance fee is charged."],
     delivery: { label: "Minutes to 1 business day", detail: "Instant partner bank and wallet corridors settle in minutes." },
   }),
@@ -1641,10 +1699,13 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   zendt: entry("Zendt · Cross-Border Business Payments", "https://www.zendtpayments.com", {
     fees: ["0.5% + 18% GST with 0% FX markup (live mid-market exchange rate); free e-FIRA."],
+    limits: ["Governed by RBI FEMA export-collection rules (invoice and e-FIRA per settlement) and partner AD-I bank transaction ceilings."],
+    tax: ["18% Indian GST applies on Zendt's 0.5% platform fee."],
     delivery: { label: "Next working day", detail: "Incoming business export payments settle into your Indian bank account by the next working day with free e-FIRA." },
   }),
   "dodo-payments": entry("Dodo Payments · Pricing", "https://dodopayments.com/", {
     fees: ["Merchant-of-Record transaction fee + international payout settlement fee."],
+    limits: ["Merchant payout minimums and rolling reserve/volume thresholds follow KYB underwriting and Merchant-of-Record compliance review."],
     delivery: { label: "Scheduled payouts (1–3 business days)", detail: "Merchant payouts settle to local bank accounts on scheduled payout cycles." },
   }),
   // --- Global Stablecoin Cash-Out Exchanges ---
@@ -2219,8 +2280,134 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     tax: ["1% VDA TDS applies on INR crypto sales."],
   }),
   coinswitch: entry("CoinSwitch PRO · India Exchange", "https://coinswitch.co/", {
-    fees: ["Spot order-book taker fee varies by tier on CoinSwitch PRO; confirm exact trading, GST and INR withdrawal fees in-app."],
+    fees: ["Spot order-book taker fee varies by tier on CoinSwitch PRO; exact trading, GST and INR withdrawal fees display in-app."],
+    limits: ["INR deposit and withdrawal caps follow FIU-IND KYC verification tiers inside CoinSwitch PRO."],
     tax: ["1% VDA TDS applies on INR crypto sales."],
+  }),
+  // --- Newly Priced Live & Regional/Bank/Corporate Providers ---
+  internetowykantor: entry("InternetowyKantor.pl · Pricing & Limits", "https://internetowykantor.pl/jak-to-dziala/oplaty-rozliczenia/", {
+    fees: ["0 PLN commission on live PLN ↔ EUR/USD/GBP/CHF exchanges (revenue via tight live bid/ask spread); PLN Elixir transfers to partner Polish banks and EUR SEPA transfers are free (non-partner SWIFT carries flat bank fee)."],
+    limits: ["No fixed upper limit on standard registered exchanges (bank-account funding required above 15,000 EUR under Polish AML); instant rate-confirmation mode allows up to 10,000 PLN first time and 100,000 PLN thereafter (unregistered trial capped at 900 EUR)."],
+  }),
+  dcom: entry("DCOM Money Express · Japan Remittance Fees & Limits", "https://sendmoney.co.jp/en/fee-rate", {
+    fees: ["Published live JPY exchange rates plus tiered flat remittance fees starting from 500–1,000 JPY depending on destination country, amount bracket and payout rail."],
+    limits: ["Maximum DCOM virtual account balance is 3,000,000 JPY; ATM deposits and transfers generally allow 500,000–1,000,000 JPY per transaction under Japan FSA remittance rules."],
+  }),
+  africhange: entry("Africhange · Fees & Limits", "https://africhange.com/", {
+    fees: ["0 upfront transfer fee on standard Canada, UK and Australia outbound corridors to Africa, India and major currencies (revenue via live FX spread; small local wallet withdrawal fees may apply)."],
+    limits: ["Tier 1 verified Canada users can send up to 30,000 CAD per month; higher KYC tiers unlock 50,000–100,000+ CAD per month (Nigeria accounts up to 60,000,000 NGN/month)."],
+  }),
+  sendsprint: entry("SendSprint · Fees & Limits", "https://sendsprint.com/", {
+    fees: ["Published flat 5 USD/GBP/CAD transfer fee on standard transfers to Nigeria, Ghana, Kenya and South Africa (periodic zero-fee promos), plus live exchange-rate spread."],
+    limits: ["Standard verified daily send limit up to 10,000 USD (or GBP/CAD equivalent); monthly limits scale by account verification tier in-app."],
+  }),
+  moneytrans: entry("Moneytrans · Fees & Limits", "https://www.moneytrans.eu/", {
+    fees: ["Corridor transfer fees typically start from 3.99 EUR/GBP depending on destination, funding method and cash-pickup vs bank/wallet payout, plus offered FX rate."],
+    limits: ["Standard digital remittance caps follow National Bank of Belgium AML/KYC tiers; larger VIP and business transfers unlock with source-of-funds documentation."],
+  }),
+  "send-payments": entry("Send Payments · Australia & NZ FX", "https://www.sendpayments.com/", {
+    fees: ["0 AUD/NZD Send Payments transfer fee on personal and business online transfers; cost is built into the live broker FX margin (recipient/intermediary bank fees may apply)."],
+    limits: ["Minimums start low for personal transfers with no rigid upper transfer cap on verified AUSTRAC/ASIC personal or corporate accounts."],
+  }),
+  e9pay: entry("E9pay · South Korea Remittance", "https://www.e9pay.co.kr/", {
+    fees: ["Published KRW 5,000 standard corridor flat remittance fee (varies by destination payout rail and promos) plus E9pay's live KRW exchange rate."],
+    limits: ["Follows South Korea statutory small-sum overseas remittance caps: 5,000 USD per transfer and 50,000 USD per calendar year per provider (100,000 USD aggregate for Korean nationals)."],
+  }),
+  "seven-bank": entry("Seven Bank · International Money Transfer", "https://www.sevenbank.co.jp/soukin/en/", {
+    fees: ["Tiered JPY transfer fees: 400 JPY up to 10,000 JPY; 750 JPY up to 50,000 JPY; 890 JPY up to 100,000 JPY; 990 JPY up to 250,000 JPY; 1,500 JPY up to 1,000,000 JPY, plus partner FX margin."],
+    limits: ["Maximum 1,000,000 JPY per transfer, per day and per calendar month, and up to 3,000,000 JPY per calendar year."],
+  }),
+  remitguru: entry("RemitGuru · UK/EU/SG to India", "https://www.remitguru.com/", {
+    fees: ["0 transfer fee above qualifying minimum transfer amounts from the UK, Eurozone and Singapore to India (small-transfer fee and INR exchange-rate spread apply)."],
+    limits: ["Minimum and maximum sending caps depend on origin country (UK/EEA/SG) regulations, KYC tier and receiving Indian partner bank limits."],
+  }),
+  dolex: entry("DolEx Dollar Express · US Remittance", "https://www.dolex.com/", {
+    fees: ["Indicative corridor transfer fee around 4.99 USD depending on state, funding source (debit/bank/agent) and payout rail, plus live FX spread."],
+    limits: ["US federal and state AML compliance tiers govern daily and 30-day send caps; higher tiers unlock with photo ID and SSN/ITIN verification."],
+    tax: [US_REMITTANCE_TAX],
+  }),
+  "maxi-transfers": entry("Maxi Transfers · US to LatAm", "https://www.maxitransfers.com/", {
+    fees: ["Indicative corridor transfer fee around 4.99 USD depending on destination country and cash-pickup vs bank deposit, plus offered FX rate."],
+    limits: ["Single-transaction and rolling limits vary by US state licensing rules, funding method and completed KYC verification level."],
+    tax: [US_REMITTANCE_TAX],
+  }),
+  barri: entry("Barri Financial Group · US to Mexico & LatAm", "https://www.barri.com/", {
+    fees: ["Indicative corridor transfer fee around 3.99 USD (promotional tiers vary by funding and payout method) plus live corridor FX margin."],
+    limits: ["Transaction minimums and rolling sending limits follow US AML compliance tiers and receiving-country cash/bank payout caps."],
+    tax: [US_REMITTANCE_TAX],
+  }),
+  kantox: entry("Kantox · Automated Corporate FX", "https://www.kantox.com/", {
+    fees: ["Enterprise SaaS subscription and bespoke corporate FX spread contracted per business volume under BNP Paribas / Kantox agreements."],
+    limits: ["Designed for mid-market and enterprise treasury flows across 140+ currencies with credit and settlement limits tailored during KYB underwriting."],
+  }),
+  argentex: entry("Argentex · Corporate FX & Payments", "https://www.argentex.com/", {
+    fees: ["0 standard payment fee on corporate spot and forward trades; cost is embedded in bespoke dealer FX spreads tailored to client volume."],
+    limits: ["Institutional and corporate transaction limits scale per FCA/DNB/ASIC KYB onboarding and credit line approval."],
+  }),
+  "3s-money": entry("3S Money · Corporate Multi-Currency Accounts", "https://3s.money/", {
+    fees: ["Indicative ~0.50% B2B FX/transfer schedule alongside entity-specific monthly account and SWIFT/local wire tariffs."],
+    limits: ["Built for high-value corporate payments across 65+ currencies with no low retail cap; limits are set per FCA/CSSF/DFSA KYB underwriting."],
+  }),
+  tipalti: entry("Tipalti · Global AP & Mass Payouts", "https://tipalti.com/", {
+    fees: ["Monthly platform subscription plus per-payout rail fee (ACH, SEPA, local bank, wire) and contracted FX conversion spread."],
+    limits: ["Supports automated high-volume enterprise supplier and creator mass payouts across 200+ countries and 120 currencies."],
+  }),
+  "papaya-global": entry("Papaya Global · Workforce Payments", "https://www.papayaglobal.com/", {
+    fees: ["Per-worker payroll/EOR platform subscription plus contracted cross-border FX spread on local-rail disbursements."],
+    limits: ["Enterprise payroll and contractor disbursement volumes scale per corporate KYB onboarding across 160+ countries."],
+  }),
+  remote: entry("Remote · Global Payroll & Contractor Payouts", "https://remote.com/", {
+    fees: ["Contractor management starts from 29 USD/contractor/month (EOR plans higher); local-currency FX conversion spread applies on non-USD payouts."],
+    limits: ["Designed for recurring company payroll and contractor invoices across 190+ countries with corporate compliance underwriting."],
+  }),
+  monex: entry("Monex USA · Corporate FX & Wires", "https://www.monexusa.com/", {
+    fees: ["0 USD standard wire fee on qualified corporate FX trades; revenue is built into the dealer-quoted FX spread across 130+ currencies."],
+    limits: ["Corporate spot, forward and wire limits are established during FinCEN-regulated KYB underwriting with no low retail cap."],
+  }),
+  stonex: entry("StoneX Payments · Global Institutional FX", "https://www.stonex.com/", {
+    fees: ["Institutional wholesale FX spread and corridor wire/local-rail tariff scheduled per corporate or NGO account."],
+    limits: ["Institutional treasury and NGO disbursement volumes across 140+ currencies and 180+ countries with tailored KYB settlement limits."],
+  }),
+  "halo-financial": entry("Halo Financial · UK Currency Broker", "https://www.halofinancial.com/", {
+    fees: ["Historical schedule charged 0 GBP fee on qualifying trades (15 GBP below 5,000 GBP) plus broker FX margin. Note: Halo Financial entered UK FCA Payment Institution Special Administration — check current operational availability before transacting."],
+    limits: ["Historical broker service carried no upper maximum transfer cap for property and corporate FX transfers."],
+  }),
+  "spartan-fx": entry("Spartan FX · UK Currency Specialist", "https://www.spartanfx.co.uk/", {
+    fees: ["0 GBP transfer fee on standard UK personal and business FX transfers; cost is embedded in the live dealer FX spread."],
+    limits: ["No rigid maximum transfer limit for verified personal or corporate clients (large property/business transfers require standard source-of-funds checks)."],
+  }),
+  "clear-currency": entry("Clear Currency · UK FCA Currency Broker", "https://www.clearcurrency.co.uk/", {
+    fees: ["0 GBP transfer fee on standard transfers across 35+ currencies; revenue is built into the live broker FX spread."],
+    limits: ["No upper maximum transfer limit; focused on medium-to-large personal and corporate FX transfers (typically 5,000–100,000+ GBP)."],
+  }),
+  "rbc-international": entry("RBC · International Money Transfer", "https://www.rbcroyalbank.com/banking-services/international-money-transfer/", {
+    fees: ["0 CAD online RBC transfer fee to 130+ countries; cost is built into RBC's retail exchange-rate markup (~2%–3%+) plus any intermediary/receiving bank fees."],
+    limits: ["Online personal RBC International Money Transfers allow up to 50,000 CAD per day from eligible Canadian bank accounts."],
+  }),
+  "scotiabank-international": entry("Scotiabank · International Money Transfer", "https://www.scotiabank.com/ca/en/personal/bank-accounts/international-money-transfer.html", {
+    fees: ["Standard 1.99 CAD online transfer fee (frequently waived on promotions) plus Scotiabank's retail FX spread and any receiving-bank charges."],
+    limits: ["Personal online transfers allow up to 15,000 CAD per day and 25,000 CAD per week (ScotiaConnect business accounts up to 50,000 CAD per transaction)."],
+  }),
+  "bmo-global": entry("BMO · Global Money Transfer", "https://www.bmo.com/main/personal/bank-accounts/global-money-transfer/", {
+    fees: ["0 CAD online fee to the US and on eligible Performance/Premium chequing plans (5 CAD standard online fee on other plans/corridors), plus BMO's retail FX markup."],
+    limits: ["Personal online transfers follow your daily BMO debit/electronic banking transfer limit; BMO Global Pay business accounts support up to 100,000 CAD per transaction."],
+  }),
+  westpac: entry("Westpac · International Money Transfers", "https://www.westpac.com.au/personal-banking/services/international-transfers/", {
+    fees: ["0 AUD online fee when sending in a foreign currency (20 AUD if sent in AUD; 32 AUD in-branch), plus Westpac's retail FX spread (~3%–4%) and correspondent bank fees."],
+    limits: ["Default online daily international limit is 750 AUD, adjustable up to 2,000,000 AUD per day with a Secure Device or business banking authorization."],
+  }),
+  nab: entry("NAB · International Money Transfers", "https://www.nab.com.au/personal/international-banking/transfer-money-overseas", {
+    fees: ["0 AUD online fee when sending in a foreign currency (30 AUD if sent in AUD or in-branch), plus NAB's retail FX markup (~3%–4%) and correspondent bank deductions."],
+    limits: ["Default NAB Internet Banking international limit is 5,000 AUD per day, adjustable up to 300,000 AUD per day online (higher on NAB Connect)."],
+  }),
+  "enbd-directremit": entry("Emirates NBD · DirectRemit", "https://www.emiratesnbd.com/en/personal-banking/ways-of-banking/directremit", {
+    fees: ["0 AED transfer and correspondent fees via ENBD X / Online Banking to India, Pakistan, Philippines, Sri Lanka, Egypt and the UK, plus Emirates NBD's retail FX spread."],
+    limits: ["Per-transaction corridor caps: 1,000,000 INR, 1,000,000 PKR, 500,000 PHP, 250,000 EGP, 25,000 GBP, and 15,000 AUD/EUR/SGD/HKD."],
+  }),
+  vibrant: entry("Vibrant · Stellar USDC Wallet", "https://vibrantapp.com", {
+    fees: ["0% Vibrant app transfer fee (Stellar base network transaction fee sponsored by Vibrant); partner fiat on/off-ramps including MoneyGram apply partner fees and FX spreads."],
+    limits: ["Self-custody USDC transfers have no platform cap; MoneyGram cash-in/cash-out ramps typically cap around 950 USD per transaction subject to partner KYC."],
+    delivery: { label: "Seconds (Stellar USDC) / Minutes (MoneyGram cash)", detail: "Stellar USDC transfers settle in ~5 seconds 24/7; MoneyGram cash pickup is typically ready within minutes." },
   }),
 };
 

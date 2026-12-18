@@ -131,6 +131,19 @@ describe("converter transport", () => {
       headers: { accept: "application/x-ndjson", "accept-encoding": "br, gzip;q=0" },
     }));
     expect(response.headers.has("content-encoding")).toBe(false);
+    expect(response.headers.get("cache-control")).toContain("no-store");
     expect(await response.json()).toEqual({ result: { rows: [] } });
+  });
+
+  it("forwards fresh=1 to runPriceCheck so manual refresh bypasses server caches", async () => {
+    mocks.session.mockResolvedValue(null);
+    const response = await GET(new Request("https://example.org/api/prices?fresh=1"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.check).toHaveBeenCalledWith(
+      null,
+      expect.anything(),
+      expect.objectContaining({ fresh: true }),
+    );
   });
 });

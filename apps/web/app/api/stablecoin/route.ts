@@ -56,7 +56,7 @@ export async function GET(request: Request) {
       }));
       try { after(async () => { await recordQuoteSnapshots(await getDb(), snaps).catch(() => undefined); }); } catch { /* outside request */ }
     }
-    return NextResponse.json(result);
+    return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
   }
 
   const [{ quotes, reference }, settle] = await Promise.all([
@@ -69,7 +69,7 @@ export async function GET(request: Request) {
       exchanges: quotes
         .map(({ slug, name, support, status }) => ({ slug, name, support, status }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   }
-  return NextResponse.json({ locked: false, exchanges: quotes, reference, ...(settle ? { settle } : {}) });
+  return NextResponse.json({ locked: false, exchanges: quotes, reference, ...(settle ? { settle } : {}) }, { headers: { "Cache-Control": "private, no-store" } });
 }

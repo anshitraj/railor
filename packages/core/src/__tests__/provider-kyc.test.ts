@@ -142,7 +142,7 @@ const OWN_DOMAINS: Record<string, string[]> = {
   "spartan-fx": ["spartanfx.co.uk"], "clear-currency": ["clearcurrency.co.uk"],
   "rbc-international": ["rbcroyalbank.com"], "scotiabank-international": ["scotiabank.com"],
   "bmo-global": ["bmo.com"], westpac: ["westpac.com.au"], nab: ["nab.com.au"],
-  "enbd-directremit": ["emiratesnbd.com"],
+  "enbd-directremit": ["emiratesnbd.com"], vibrant: ["vibrantapp.com"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);

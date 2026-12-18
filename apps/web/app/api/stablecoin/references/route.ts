@@ -30,5 +30,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Too many price checks. Try again in a minute." }, { status: 429 });
   }
   const estimates = await stablecoinInrRouteEstimates(asset, network, amount);
-  return NextResponse.json(estimates);
+  return NextResponse.json(estimates, { headers: { "Cache-Control": "private, no-store" } });
 }

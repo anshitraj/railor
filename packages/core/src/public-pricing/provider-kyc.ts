@@ -4692,6 +4692,18 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       approvalTime: null,
     },
   ],
+  vibrant: [
+    {
+      for: "account_holder", profiles: PERSON,
+      scope: "Vibrant non-custodial Stellar USDC wallet (fiat cash-in/cash-out via regulated MoneyGram/anchor partners).",
+      documents: [
+        "Self-custody USDC wallet creation requires only phone verification and recovery phrase backup.",
+        "Fiat on/off-ramps (including MoneyGram cash pickup/deposit) require valid government-issued photo ID and partner KYC checks.",
+      ],
+      documentsUrl: "https://vibrantapp.com",
+      approvalTime: null,
+    },
+  ],
 };
 
 const ALIASES: Record<string, string> = {

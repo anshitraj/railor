@@ -18,9 +18,17 @@ const resetHooks: Set<() => void> =
  * value, counted from when it arrived, so a failure can be remembered for a
  * different time than a good reading. A load that rejects is forgotten at once.
  */
-export function shared<T>(key: string, ttlMs: number | ((value: T) => number), load: () => Promise<T>): Promise<T> {
+const FRESH_COALESCE_MS = 3_000;
+
+export function shared<T>(
+  key: string,
+  ttlMs: number | ((value: T) => number),
+  load: () => Promise<T>,
+  bypass = false,
+): Promise<T> {
   const hit = publicCache.get(key);
-  if (hit && Date.now() - hit.at < hit.ttl) return hit.value as Promise<T>;
+  const maxAge = bypass ? Math.min(hit?.ttl ?? 0, FRESH_COALESCE_MS) : (hit?.ttl ?? 0);
+  if (hit && Date.now() - hit.at < maxAge) return hit.value as Promise<T>;
   const value = load();
   const entry = { at: Date.now(), ttl: typeof ttlMs === "number" ? ttlMs : Number.POSITIVE_INFINITY, value };
   publicCache.set(key, entry);

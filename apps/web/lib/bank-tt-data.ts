@@ -53,10 +53,11 @@ export function parseTTData(rates: unknown, fees: unknown, today: string) {
   return result;
 }
 
-async function loadFile(file: "rates" | "fees") {
+async function loadFile(file: "rates" | "fees", fresh = false) {
   try {
     const response = await fetch(`https://ttbuyrates.rakshithnettar.com/data/${file}.json`, {
-      next: { revalidate: 3600 }, signal: AbortSignal.timeout(7000),
+      ...(fresh ? { cache: "no-store" as const } : { next: { revalidate: 3600 } }),
+      signal: AbortSignal.timeout(7000),
     });
     if (response.ok) return await response.json() as unknown;
   } catch {
@@ -65,8 +66,9 @@ async function loadFile(file: "rates" | "fees") {
   return null;
 }
 
-export async function loadTTData() {
-  const [rates, fees] = await Promise.all([loadFile("rates"), loadFile("fees")]);
+export async function loadTTData(options?: { fresh?: boolean }) {
+  const fresh = Boolean(options?.fresh);
+  const [rates, fees] = await Promise.all([loadFile("rates", fresh), loadFile("fees", fresh)]);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
   return { data: parseTTData(rates, fees, today), today };
 }

@@ -378,8 +378,10 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const valid = Boolean(from && to && from !== to && amount > 0);
   const cardComingSoon = context.direction === "receive" && context.paymentMethod === "card";
   const final = priceResponseMatches(response, { from, to, amount, market, context, destinationCountry }) ? response : null;
-  const result = final ?? (priceResponseMatches(early, { from, to, amount, market, context, destinationCountry }) ? early : null);
-  const comparing = Boolean(result && !final);
+  const streamed = priceResponseMatches(early, { from, to, amount, market, context, destinationCountry }) ? early : null;
+  const freshStream = streamed && (!final || Date.parse(streamed.generatedAt) > Date.parse(final.generatedAt)) ? streamed : null;
+  const result = freshStream ?? final;
+  const comparing = Boolean(freshStream);
   const showOpening = opening && loading && !picked && !result && !error && !cardComingSoon
     && from === initial.from && to === initial.to && amount === initial.amount
     && context === initial.context && destinationCountry === initial.destinationCountry;
@@ -405,7 +407,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     }
   }
 
-  const load = useCallback(async (options?: { background?: boolean; poll?: boolean; editedAmount?: number }) => {
+  const load = useCallback(async (options?: { background?: boolean; poll?: boolean; fresh?: boolean; editedAmount?: number }) => {
     const amount = options?.editedAmount ?? Number(amountText);
     if (!from || !to || from === to || !(amount > 0) || cardComingSoon) return;
     setOpening(false);
@@ -419,7 +421,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
     if (destinationCountry) q.set("destinationCountry", destinationCountry);
     try {
-      const body = await fetchPrices(`/api/prices?${q}&view=converter&directory=gzip${options?.poll ? "&intent=poll" : ""}`, ctl.signal, prices => {
+      const freshFlag = options?.fresh ? "&fresh=1" : "";
+      const body = await fetchPrices(`/api/prices?${q}&view=converter&directory=gzip${options?.poll ? "&intent=poll" : ""}${freshFlag}`, ctl.signal, prices => {
         if (controller.current !== ctl || ctl.signal.aborted) return;
         setNow(Date.now());
         setEarly(prices);
@@ -537,9 +540,11 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     };
     const timer = window.setInterval(poll, 1000);
     document.addEventListener("visibilitychange", poll);
+    window.addEventListener("railor:bank-visible", poll);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", poll);
+      window.removeEventListener("railor:bank-visible", poll);
     };
   }, [fetchedAt, loading, valid, cardComingSoon, load]);
 
@@ -714,7 +719,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 paymentMethod: c.direction === "receive" ? profile === "personal" ? "transfer_service" : "local_bank" : undefined,
               }))} />
             <QuotePicker label="Payment direction" options={directions} value={context.direction} onChange={chooseDirection} />
-            {!cardComingSoon && <RefreshRing fetchedAt={fetchedAt} loading={loading} valid={valid} onClick={() => { wires.retry(); void load(); }} />}
+            {!cardComingSoon && <RefreshRing fetchedAt={fetchedAt} loading={loading} valid={valid} onClick={() => { wires.retry(); void load({ fresh: true }); }} />}
           </div>
           {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
 
@@ -810,12 +815,14 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                     <>
                       Cost <span className={cn("font-semibold", selectedCost.bps <= 50 ? "text-[var(--color-ok)]" : selectedCost.bps <= 150 ? "text-[var(--color-ink-soft)]" : "text-[var(--color-bad)]")}><RollingCost cost={selectedCost} unit="percent" /></span> vs mid-market
                     </>
-                  ) : selected?.partial ? (
+                  ) : selected?.partial && !isCompleteLivePublicQuote(selected) ? (
                     selected.publicOffer
                       ? (selected.publicOffer.fundingMethod ? `First transfer · ${selected.publicOffer.fundingMethod}` : "First transfer offer")
                       : selected.missing?.[0]
                         ? `Missing: ${selected.missing[0]}`
                         : "Partial estimate · a cost is unknown"
+                  ) : selected && isCompleteLivePublicQuote(selected) && selected.feeAmount != null ? (
+                    `${formatProviderFee(selected, from)} fee`
                   ) : (
                     " "
                   )}

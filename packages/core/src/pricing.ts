@@ -11,7 +11,7 @@ import { mulyaPublicFx } from "./public-pricing/mulya.js";
 import { comparisonRows, type ComparisonFeed } from "./public-pricing/comparisons.js";
 import { asporaBankQuote, asporaQuoteCurrency, ofxPublicPrice, remitlyPublicPrice, usBankRemittanceCorridor, usBankRemittanceRows, worldRemitPublicPrice, xoomPublicPrice } from "./public-pricing/us-bank-remittances.js";
 import { publicOfferRows } from "./public-pricing/offers.js";
-import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, dcomPublicPrice, felixPagoPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, internetowyKantorPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, pangeaPublicPrice, paysendPublicPrice, remitbeePublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
+import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, dcomPublicPrice, felixPagoPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, internetowyKantorPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, orbitRemitPublicPrice, pandaRemitPublicPrice, pangeaPublicPrice, paysendPublicPrice, profeePublicPrice, remitbeePublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
@@ -213,6 +213,8 @@ export interface PriceCheckDeps {
   feePageChecks?: () => Promise<Map<string, FeePageCheck>>;
   /** Where the independent mid-market fallback reads from. Defaults to the network, but never when a test injects `fetcher`, so existing call counts stay put. */
   fallbackFetcher?: typeof fetch;
+  /** Explicit user refresh: bypasses stale public quote cache (with a 3s anti-burst coalesce window). */
+  fresh?: boolean;
   now?: Date;
 }
 
@@ -3486,8 +3488,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "standard-chartered", product: "Standard Chartered · SC Remit", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
-    name: "Standard Chartered", sourceUrl: "https://www.sc.com", observedAt: "2026-11-30",
-    appliesTo: input => ["SGD", "HKD", "AED", "GBP", "USD", "INR", "MYR", "KES", "NGN", "PKR", "BDT"].includes(input.sourceCurrency)
+    name: "Standard Chartered", sourceUrl: "https://www.sc.com", observedAt: "2026-12-19",
+    appliesTo: input => ["SGD", "HKD", "AED", "GBP", "USD", "INR", "MYR", "KES", "NGN", "PKR", "BDT", "TWD", "KRW", "CNY", "VND", "IDR", "LKR", "NPR", "BHD", "QAR", "OMR", "JOD", "EGP", "GHS", "UGX", "TZS", "ZMW", "BWP"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency && senderCorridor(input)
       ? null : "Standard Chartered SC Remit covers digital cross-border transfers across Asia, Africa, Middle East and Europe.",
     fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 promotional SC Remit online transfer fee on eligible corridors (standard wire fees & FX spread separate)"] }),
@@ -3497,39 +3499,39 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "intermex", product: "Intermex · US international money transfer", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
-    name: "Intermex", sourceUrl: "https://www.intermexonline.com", observedAt: "2026-11-30",
+    name: "Intermex", sourceUrl: "https://www.intermexonline.com", observedAt: "2026-12-19",
     appliesTo: input => input.sourceCurrency === "USD"
-      && ["MXN", "GTQ", "HNL", "DOP", "COP", "PEN", "CRC", "BRL", "ARS", "CLP", "BOB", "PYG", "UYU", "NGN", "GHS", "KES", "XOF", "PHP", "INR"].includes(input.destinationCurrency)
+      && ["MXN", "GTQ", "HNL", "DOP", "JMD", "COP", "PEN", "CRC", "BRL", "ARS", "CLP", "BOB", "PYG", "UYU", "NGN", "GHS", "KES", "XOF", "XAF", "UGX", "PHP", "INR"].includes(input.destinationCurrency)
       && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Intermex covers personal USD remittances to Latin America, Africa and Asia.",
     fee: () => ({ amount: 2.99, currency: "USD", parts: ["From USD 2.99 online transfer fee ($0 first-transfer offers often available; FX spread additional)"] }),
     partial: true,
     missing: ["Intermex's live corridor exchange-rate spread and card vs bank-funding fee difference."],
-    notes: ["Intermex sends personal transfers from the US to 60+ countries across Mexico, Central/South America, Africa and Asia with cash pickup and direct bank payout. Illustrated at Railor's reference rate."],
+    notes: ["Intermex sends personal transfers from the US to 60+ countries across Mexico, Central/South America, Caribbean, Africa and Asia with cash pickup and direct bank payout. Illustrated at Railor's reference rate."],
   },
   {
     slug: "viamericas", product: "Viamericas · US international remittance", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
-    name: "Viamericas", sourceUrl: "https://www.viamericas.com", observedAt: "2026-11-30",
+    name: "Viamericas", sourceUrl: "https://www.viamericas.com", observedAt: "2026-12-19",
     appliesTo: input => input.sourceCurrency === "USD"
-      && ["MXN", "GTQ", "HNL", "DOP", "COP", "PEN", "BRL", "CRC", "PHP", "INR", "PKR", "VND", "NGN", "GHS", "KES"].includes(input.destinationCurrency)
+      && ["MXN", "GTQ", "HNL", "DOP", "JMD", "COP", "PEN", "BRL", "CRC", "BOB", "PYG", "UYU", "PHP", "INR", "PKR", "BDT", "NPR", "VND", "NGN", "GHS", "KES"].includes(input.destinationCurrency)
       && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Viamericas covers personal USD remittances to Latin America, Asia and Africa.",
     fee: () => ({ amount: 3.99, currency: "USD", parts: ["From USD 3.99 standard online transfer fee (varies by payout method; FX spread additional)"] }),
     partial: true,
     missing: ["Viamericas's live corridor exchange-rate spread and exact payout-rail tariff."],
-    notes: ["Viamericas connects US senders to tens of thousands of bank and cash-pickup locations across Mexico, Central America, South America, Asia and Africa. Illustrated at Railor's reference rate."],
+    notes: ["Viamericas connects US senders to tens of thousands of bank and cash-pickup locations across Mexico, Central/South America, Caribbean, Asia and Africa. Illustrated at Railor's reference rate."],
   },
   {
     slug: "sharemoney", product: "Sharemoney · US international transfer", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
-    name: "Sharemoney", sourceUrl: "https://www.sharemoney.com", observedAt: "2026-11-30",
+    name: "Sharemoney", sourceUrl: "https://www.sharemoney.com", observedAt: "2026-12-19",
     appliesTo: input => input.sourceCurrency === "USD"
-      && ["MXN", "BRL", "COP", "DOP", "GTQ", "HNL", "PEN", "PHP", "VND", "NGN", "GHS", "KES", "INR"].includes(input.destinationCurrency)
+      && ["MXN", "BRL", "COP", "DOP", "JMD", "GTQ", "HNL", "PEN", "CRC", "BOB", "PYG", "UYU", "PHP", "VND", "INR", "PKR", "BDT", "LKR", "NPR", "MAD", "NGN", "GHS", "KES", "XOF", "XAF"].includes(input.destinationCurrency)
       && senderCorridor(input, { countries: ["US"], personalOnly: true })
       ? null : "Sharemoney covers personal USD transfers to Latin America, Asia and Africa.",
     fee: () => ({ amount: 2.99, currency: "USD", parts: ["From USD 2.99 online transfer fee ($0 first-transfer offer on select corridors; FX spread additional)"] }),
     partial: true,
     missing: ["Sharemoney's live exchange-rate spread and credit-card funding surcharge."],
-    notes: ["Sharemoney (Omnex Group) provides bank deposit, mobile wallet and cash pickup transfers from the US to Mexico, Brazil, Colombia, Dominican Republic, Philippines, Vietnam and Africa. Illustrated at Railor's reference rate."],
+    notes: ["Sharemoney (Omnex Group) provides bank deposit, mobile wallet and cash pickup transfers from the US to Latin America, Caribbean, South/SE Asia and Africa. Illustrated at Railor's reference rate."],
   },
   {
     slug: "placid", product: "Placid Express · South Asia ACH remittance", payMethods: ["local_bank", "card"], side: "payer", taxIncluded: null, receipt: null,
@@ -3995,11 +3997,11 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "moneytrans", product: "Moneytrans · Europe global remittance", payMethods: ["local_bank", "card", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
-    name: "Moneytrans", sourceUrl: "https://www.moneytrans.eu/", observedAt: "2026-12-16",
+    name: "Moneytrans", sourceUrl: "https://www.moneytrans.eu/", observedAt: "2026-12-19",
     appliesTo: input => (
       (input.sourceCurrency === "EUR" && senderCorridor(input, { countries: ["BE", "FR", "ES", "IT", "DE", "NL", "IE", "PT", "AT", "LU"] }))
       || (input.sourceCurrency === "GBP" && senderCorridor(input, { countries: ["GB"] }))
-    ) && ["MAD", "XOF", "XAF", "GHS", "NGN", "KES", "MXN", "COP", "PEN", "DOP", "BRL", "PHP", "INR", "PKR", "BDT", "VND", "TRY", "UAH", "RON", "PLN"].includes(input.destinationCurrency)
+    ) && ["MAD", "TND", "DZD", "EGP", "JOD", "LBP", "XOF", "XAF", "GHS", "NGN", "KES", "ETB", "CDF", "TZS", "UGX", "RWF", "ZMW", "MZN", "MWK", "BWP", "MUR", "MXN", "COP", "PEN", "DOP", "BRL", "BOB", "PYG", "UYU", "CRC", "GTQ", "HNL", "JMD", "PHP", "INR", "PKR", "BDT", "NPR", "LKR", "VND", "KHR", "TRY", "UAH", "RON", "PLN", "BGN", "ALL", "RSD", "GEL", "AMD", "AZN", "KZT", "UZS"].includes(input.destinationCurrency)
       ? null : "Moneytrans covers EU/UK outbound remittances to Africa, Latin America, Asia and Eastern Europe.",
     fee: input => ({ amount: 3.99, currency: input.sourceCurrency, parts: [`Indicative corridor transfer fee from ${input.sourceCurrency} 3.99 (FX margin additional)`] }),
     partial: true,
@@ -4237,9 +4239,9 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "rbc-international", product: "RBC · International Money Transfer (online)", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
-    name: "RBC International Money Transfer", sourceUrl: "https://www.rbcroyalbank.com/banking-services/international-money-transfer/", observedAt: "2026-12-16",
+    name: "RBC International Money Transfer", sourceUrl: "https://www.rbcroyalbank.com/banking-services/international-money-transfer/", observedAt: "2026-12-19",
     appliesTo: input => input.sourceCurrency === "CAD" && senderCorridor(input, { countries: ["CA"] })
-      && ["USD", "GBP", "EUR", "INR", "PHP", "MXN", "AUD", "NZD", "JPY", "CNY", "HKD", "SGD", "CHF", "PKR", "BDT", "LKR", "VND", "COP", "BRL", "ZAR", "NGN", "KES", "AED", "PLN"].includes(input.destinationCurrency)
+      && ["USD", "GBP", "EUR", "INR", "PHP", "MXN", "AUD", "NZD", "JPY", "CNY", "HKD", "SGD", "CHF", "PKR", "BDT", "LKR", "NPR", "VND", "THB", "IDR", "MYR", "KRW", "TWD", "COP", "BRL", "PEN", "CLP", "DOP", "JMD", "CRC", "ZAR", "NGN", "KES", "GHS", "UGX", "TZS", "EGP", "MAD", "AED", "SAR", "QAR", "KWD", "ILS", "PLN", "CZK", "HUF", "RON", "SEK", "NOK", "DKK"].includes(input.destinationCurrency)
       ? null : "RBC International Money Transfer covers CAD online transfers from Royal Bank of Canada accounts to 130+ countries.",
     fee: () => ({ amount: 0, currency: "CAD", parts: ["Published CAD 0 online transfer fee (RBC retail FX markup ~2%–3%+ additional)"] }),
     partial: true,
@@ -4270,9 +4272,9 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "westpac", product: "Westpac · Online International Money Transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
-    name: "Westpac", sourceUrl: "https://www.westpac.com.au/personal-banking/services/international-transfers/", observedAt: "2026-12-16",
+    name: "Westpac", sourceUrl: "https://www.westpac.com.au/personal-banking/services/international-transfers/", observedAt: "2026-12-19",
     appliesTo: input => input.sourceCurrency === "AUD" && senderCorridor(input, { countries: ["AU"] })
-      && ["USD", "GBP", "EUR", "NZD", "CAD", "SGD", "HKD", "JPY", "CHF", "INR", "PHP", "VND", "IDR", "THB", "MYR", "CNY", "ZAR", "AED", "FJD"].includes(input.destinationCurrency)
+      && ["USD", "GBP", "EUR", "NZD", "CAD", "SGD", "HKD", "JPY", "CHF", "INR", "PHP", "VND", "IDR", "THB", "MYR", "CNY", "TWD", "KRW", "PKR", "BDT", "LKR", "NPR", "ZAR", "MUR", "BWP", "KES", "AED", "SAR", "QAR", "KWD", "ILS", "PLN", "CZK", "HUF", "SEK", "NOK", "DKK", "MXN", "BRL", "FJD"].includes(input.destinationCurrency)
       ? null : "Westpac covers AUD online foreign-currency international money transfers from Australia.",
     fee: () => ({ amount: 0, currency: "AUD", parts: ["Published AUD 0 online fee when sent in foreign currency (Westpac retail FX spread ~3%–4% + correspondent fees additional)"] }),
     partial: true,
@@ -4281,9 +4283,9 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "nab", product: "NAB · Online International Money Transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
-    name: "NAB", sourceUrl: "https://www.nab.com.au/personal/international-banking/transfer-money-overseas", observedAt: "2026-12-16",
+    name: "NAB", sourceUrl: "https://www.nab.com.au/personal/international-banking/transfer-money-overseas", observedAt: "2026-12-19",
     appliesTo: input => input.sourceCurrency === "AUD" && senderCorridor(input, { countries: ["AU"] })
-      && ["USD", "GBP", "EUR", "NZD", "CAD", "SGD", "HKD", "JPY", "CHF", "INR", "PHP", "VND", "IDR", "THB", "MYR", "CNY", "ZAR", "AED"].includes(input.destinationCurrency)
+      && ["USD", "GBP", "EUR", "NZD", "CAD", "SGD", "HKD", "JPY", "CHF", "INR", "PHP", "VND", "IDR", "THB", "MYR", "CNY", "TWD", "KRW", "PKR", "BDT", "LKR", "NPR", "ZAR", "MUR", "BWP", "KES", "AED", "SAR", "QAR", "KWD", "ILS", "PLN", "CZK", "HUF", "SEK", "NOK", "DKK", "MXN", "BRL"].includes(input.destinationCurrency)
       ? null : "NAB covers AUD online foreign-currency international money transfers from Australia.",
     fee: () => ({ amount: 0, currency: "AUD", parts: ["Published AUD 0 online fee when sent in foreign currency (NAB retail FX spread ~3%–4% + correspondent fees additional)"] }),
     partial: true,
@@ -4436,8 +4438,9 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const unavailable: PriceUnavailable[] = [];
   const quoteRequest = { sourceAsset: input.sourceCurrency, destinationCurrency: input.destinationCurrency, destinationCountry: input.destinationCountry, amount: input.amount };
 
-  // Injected fetchers (tests) bypass the shared cache.
-  const cache = <T>(key: string, ttlMs: number, load: () => Promise<T>) => (deps.fetcher ? load() : shared(key, ttlMs, load));
+  // Injected fetchers (tests) bypass the shared cache; explicit refreshes use a 3s coalesce window.
+  const cache = <T>(key: string, ttlMs: number, load: () => Promise<T>) => (deps.fetcher ? load() : shared(key, ttlMs, load, Boolean(deps.fresh)));
+  const useInternalCache = !deps.fetcher && !deps.fresh;
   const pair = `${input.sourceCurrency}:${input.destinationCurrency}:${input.amount}:${input.destinationCountry ?? ""}`;
   const unscopedOrigin = !input.context ? UNSCOPED_ORIGIN_BY_CURRENCY[input.sourceCurrency] : undefined;
   const liveInput: PriceCheckInput = unscopedOrigin
@@ -4458,8 +4461,9 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const loadOfx = () => ofxPublicPrice(liveInput, fetcher, now).catch(() => null);
   const ofx = deps.fetcher ? loadOfx() : shared(
     `ofx:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`,
-    row => row ? Math.max(0, 60_000 - (Date.now() - ofxStart)) : 5_000,
+    row => row ? Math.max(0, 30_000 - (Date.now() - ofxStart)) : 5_000,
     loadOfx,
+    Boolean(deps.fresh),
   );
   let ofxRow: PriceRow | null | undefined;
   const ofxDone = ofx.then(row => { ofxRow = row; });
@@ -4467,37 +4471,39 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType)).catch((error: Error) => error);
   const retailTasks = [
     ...(personal ? [
-      cache(`sendwave:${consumerPair}`, 60_000, () => sendwavePublicPrice(liveInput, fetcher, now)),
-      cache(`lemfi:${consumerPair}`, 60_000, () => lemfiPublicPrice(liveInput, fetcher, now)),
-      cache(`worldremit:${consumerPair}`, 60_000, () => worldRemitPublicPrice(liveInput, fetcher, now)),
-      cache(`remitly-multi:${consumerPair}`, 60_000, () => remitlyPublicPrice(liveInput, fetcher, now)),
-      cache(`xoom-multi:${consumerPair}`, 60_000, () => xoomPublicPrice(liveInput, fetcher, now)),
-      cache(`western-union:${consumerPair}`, 60_000, () => westernUnionPublicPrice(liveInput, fetcher, now)),
-      riaPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-      careemPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-      taptapSendPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-      nalaPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-      flutterwaveSendPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-      cache(`pandaremit:${consumerPair}`, 60_000, () => pandaRemitPublicPrice(liveInput, fetcher, now)),
-      cache(`koronapay:${consumerPair}`, 60_000, () => koronaPayPublicPrice(liveInput, fetcher, now)),
-      cache(`paysend:${consumerPair}`, 60_000, () => paysendPublicPrice(liveInput, fetcher, now)),
-      smilesRemitPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-      bookMyForexPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-      dcomPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-      cache(`pangea:${consumerPair}`, 60_000, () => pangeaPublicPrice(liveInput, fetcher, now)),
-      felixPagoPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+      cache(`sendwave:${consumerPair}`, 30_000, () => sendwavePublicPrice(liveInput, fetcher, now)),
+      cache(`lemfi:${consumerPair}`, 30_000, () => lemfiPublicPrice(liveInput, fetcher, now)),
+      cache(`worldremit:${consumerPair}`, 30_000, () => worldRemitPublicPrice(liveInput, fetcher, now)),
+      cache(`remitly-multi:${consumerPair}`, 30_000, () => remitlyPublicPrice(liveInput, fetcher, now)),
+      cache(`xoom-multi:${consumerPair}`, 30_000, () => xoomPublicPrice(liveInput, fetcher, now)),
+      cache(`western-union:${consumerPair}`, 30_000, () => westernUnionPublicPrice(liveInput, fetcher, now)),
+      riaPublicPrice(liveInput, fetcher, now, useInternalCache),
+      careemPublicPrice(liveInput, fetcher, now, useInternalCache),
+      taptapSendPublicPrice(liveInput, fetcher, now, useInternalCache),
+      nalaPublicPrice(liveInput, fetcher, now, useInternalCache),
+      flutterwaveSendPublicPrice(liveInput, fetcher, now, useInternalCache),
+      cache(`pandaremit:${consumerPair}`, 30_000, () => pandaRemitPublicPrice(liveInput, fetcher, now)),
+      cache(`koronapay:${consumerPair}`, 30_000, () => koronaPayPublicPrice(liveInput, fetcher, now)),
+      cache(`paysend:${consumerPair}`, 30_000, () => paysendPublicPrice(liveInput, fetcher, now)),
+      smilesRemitPublicPrice(liveInput, fetcher, now, useInternalCache),
+      bookMyForexPublicPrice(liveInput, fetcher, now, useInternalCache),
+      dcomPublicPrice(liveInput, fetcher, now, useInternalCache),
+      cache(`pangea:${consumerPair}`, 30_000, () => pangeaPublicPrice(liveInput, fetcher, now)),
+      felixPagoPublicPrice(liveInput, fetcher, now, useInternalCache),
+      cache(`profee:${consumerPair}`, 30_000, () => profeePublicPrice(liveInput, fetcher, now)),
     ] : []),
-    remitbeePublicPrice(liveInput, fetcher, now, !deps.fetcher),
-    internetowyKantorPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-    cache(`instarem:${consumerPair}`, 60_000, () => instaremPublicPrice(liveInput, fetcher, now)),
-    cache(`atlantic-money:${consumerPair}`, 60_000, () => atlanticMoneyPublicPrice(liveInput, fetcher, now)),
-    cache(`singx:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 60_000, () => singxPublicPrice(liveInput, fetcher, now)),
-    cache(`moneymatch:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 60_000, () => moneyMatchPublicPrice(liveInput, fetcher, now)),
-    cache(`transfergo:${consumerPair}`, 60_000, () => transferGoPublicPrice(liveInput, fetcher, now)),
-    cache(`rextie:${consumerPair}`, 60_000, () => rextiePublicPrice(liveInput, fetcher, now)),
-    cache(`kambista:${consumerPair}`, 60_000, () => kambistaPublicPrice(liveInput, fetcher, now)),
-    walutomatPublicPrice(liveInput, fetcher, now, !deps.fetcher),
-    bitsoPublicPrice(liveInput, fetcher, now, !deps.fetcher),
+    cache(`orbitremit:${consumerPair}`, 30_000, () => orbitRemitPublicPrice(liveInput, fetcher, now)),
+    remitbeePublicPrice(liveInput, fetcher, now, useInternalCache),
+    internetowyKantorPublicPrice(liveInput, fetcher, now, useInternalCache),
+    cache(`instarem:${consumerPair}`, 30_000, () => instaremPublicPrice(liveInput, fetcher, now)),
+    cache(`atlantic-money:${consumerPair}`, 30_000, () => atlanticMoneyPublicPrice(liveInput, fetcher, now)),
+    cache(`singx:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 30_000, () => singxPublicPrice(liveInput, fetcher, now)),
+    cache(`moneymatch:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 30_000, () => moneyMatchPublicPrice(liveInput, fetcher, now)),
+    cache(`transfergo:${consumerPair}`, 30_000, () => transferGoPublicPrice(liveInput, fetcher, now)),
+    cache(`rextie:${consumerPair}`, 30_000, () => rextiePublicPrice(liveInput, fetcher, now)),
+    cache(`kambista:${consumerPair}`, 30_000, () => kambistaPublicPrice(liveInput, fetcher, now)),
+    walutomatPublicPrice(liveInput, fetcher, now, useInternalCache),
+    bitsoPublicPrice(liveInput, fetcher, now, useInternalCache),
   ];
   const retailCalculators = Promise.allSettled(retailTasks);
   const pageChecksReady = deps.feePageChecks?.().catch(() => new Map<string, FeePageCheck>());
@@ -4506,20 +4512,20 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const sources = [
     deps.connectedQuotes ? deps.connectedQuotes(input).catch(() => []) : Promise.resolve([]),
     wiseTask,
-    input.includeMarket ? cache(`market:${pair}`, 60_000, () => marketEstimates(input, fetcher)).catch(() => []) : Promise.resolve([]),
+    input.includeMarket ? cache(`market:${pair}`, 30_000, () => marketEstimates(input, fetcher)).catch(() => []) : Promise.resolve([]),
     input.sourceCurrency === "USD"
       ? Promise.resolve(1)
-      : cache(`usd:${input.sourceCurrency}`, 60_000, () => wisePublicQuote({ sourceAsset: input.sourceCurrency, destinationCurrency: "USD", amount: 1000 }, fetcher))
+      : cache(`usd:${input.sourceCurrency}`, 30_000, () => wisePublicQuote({ sourceAsset: input.sourceCurrency, destinationCurrency: "USD", amount: 1000 }, fetcher))
           .then((q) => Number(q.exchangeRate))
           .catch(() => null),
     deps.platformQuotes ? deps.platformQuotes(input).catch(() => []) : Promise.resolve([]),
-    cache(`revolut:${revolutRegion}:${pair}`, 60_000, () => revolutPublicReference(input, fetcher, now)).catch(() => null),
+    cache(`revolut:${revolutRegion}:${pair}`, 30_000, () => revolutPublicReference(input, fetcher, now)).catch(() => null),
     cache(`skydo-fx:${input.sourceCurrency}:${input.destinationCurrency}:${input.destinationCountry ?? ""}`, 20_000, () => skydoPublicFx(input, fetcher, now)).catch(() => null),
     cache(`mulya-fx:${input.sourceCurrency}:${input.destinationCurrency}:${input.destinationCountry ?? ""}`, 20_000, () => mulyaPublicFx(input, fetcher, now)).catch(() => null),
     hasAirwallexPublicReference(input) ? cache(`airwallex-public-fx:${consumerPair}`, 15_000, () => airwallexPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
     hasAlAnsariPublicReference(input) ? cache(`al-ansari-public-fx:${pair}`, 30_000, () => alAnsariPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
-    usBankCurrency ? cache(`us-bank-remittances:${pair}`, 60_000, () => usBankRemittanceRows(usBankCurrency, input.amount, fetcher, now, row => bankPreview?.(row))) : Promise.resolve([]),
-    asporaCurrency && !usBankCurrency ? cache(`aspora:${pair}`, 60_000, () => asporaBankQuote(asporaCurrency, input.amount, fetcher, now)).catch(() => null) : Promise.resolve(null),
+    usBankCurrency ? cache(`us-bank-remittances:${pair}`, 30_000, () => usBankRemittanceRows(usBankCurrency, input.amount, fetcher, now, row => bankPreview?.(row))) : Promise.resolve([]),
+    asporaCurrency && !usBankCurrency ? cache(`aspora:${pair}`, 30_000, () => asporaBankQuote(asporaCurrency, input.amount, fetcher, now)).catch(() => null) : Promise.resolve(null),
     retailCalculators,
     ofxWait,
   ] as const;
@@ -4617,12 +4623,12 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   // so read an independent mid-market rate instead. It is labelled as such and never stands in for any provider's price.
   const fallbackFetcher = deps.fallbackFetcher ?? (deps.fetcher ? undefined : fetch);
   if (!reference && fallbackFetcher) {
-    const fallback = await cache(`mid-market:${input.sourceCurrency}:${input.destinationCurrency}`, 300_000, () => publicMidMarketRate(input.sourceCurrency, input.destinationCurrency, fallbackFetcher, now)).catch(() => null);
+    const fallback = await cache(`mid-market:${input.sourceCurrency}:${input.destinationCurrency}`, 45_000, () => publicMidMarketRate(input.sourceCurrency, input.destinationCurrency, fallbackFetcher, now)).catch(() => null);
     if (fallback) reference = fallback;
   }
   let resolvedUsdRate = usdRate;
   if (resolvedUsdRate === null && input.sourceCurrency !== "USD" && fallbackFetcher) {
-    resolvedUsdRate = await cache(`usd-mid:${input.sourceCurrency}`, 300_000, () => publicMidMarketRate(input.sourceCurrency, "USD", fallbackFetcher, now))
+    resolvedUsdRate = await cache(`usd-mid:${input.sourceCurrency}`, 45_000, () => publicMidMarketRate(input.sourceCurrency, "USD", fallbackFetcher, now))
       .then((r) => r?.rate ?? null)
       .catch(() => null);
   }

@@ -29,7 +29,7 @@ const DLOCAL_CURRENCIES = new Set([
   "BRL", "MXN", "ARS", "COP", "CLP", "PEN", "UYU", "PYG", "BOB", "CRC", "DOP", "GTQ", "HNL",
   "INR", "IDR", "MYR", "PHP", "THB", "VND", "ZAR", "NGN", "KES", "GHS", "EGP", "MAD", "TRY", "PKR", "BDT",
 ]);
-const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", "world-remit", "sendwave", "lemfi", "careem-pay", "taptap-send", "instarem", "ria", "western-union", "transfergo", "nala", "bookmyforex", "rextie", "walutomat", "bitso", "airwallex", "al-ansari-exchange", "atlantic-money", "flutterwave", "singx", "pandaremit", "koronapay", "kambista", "paysend", "moneymatch", "smiles-remit", "remitbee", "internetowykantor", "dcom", "pangea", "felix-pago"]);
+const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", "world-remit", "sendwave", "lemfi", "careem-pay", "taptap-send", "instarem", "ria", "western-union", "transfergo", "nala", "bookmyforex", "rextie", "walutomat", "bitso", "airwallex", "al-ansari-exchange", "atlantic-money", "flutterwave", "singx", "pandaremit", "koronapay", "kambista", "paysend", "moneymatch", "smiles-remit", "remitbee", "internetowykantor", "dcom", "pangea", "felix-pago", "orbitremit", "profee"]);
 
 /**
  * Price check for a workspace: its own connected accounts first (production
@@ -38,8 +38,8 @@ const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", 
  * `paidWork: false` (the free API check) starts no web check or calculator run.
  */
 export async function runPriceCheck(organizationId: string | null, input: PriceCheckInput, {
-  paidWork = true, compact = false, onFirstPrices,
-}: { paidWork?: boolean; compact?: boolean; onFirstPrices?: (prices: PriceCheckResult) => void } = {}) {
+  paidWork = true, compact = false, fresh = false, onFirstPrices,
+}: { paidWork?: boolean; compact?: boolean; fresh?: boolean; onFirstPrices?: (prices: PriceCheckResult) => void } = {}) {
   // Guests have no connected account IDs to resolve. The fallback names below
   // already cover every public provider in the connection list.
   const [options, db] = await Promise.all([input.destinationCountry ? null : getIntentOptions(), getDb()]);
@@ -78,6 +78,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     return { coverage, captured };
   };
   const comparison = comparePrices(input, {
+    fresh,
     firstPrices: onFirstPrices ? { deliver: onFirstPrices, webChecks: savedWebChecks } : undefined,
     deferPublicQuote: pending => {
       try { after(() => pending); } catch { /* Outside a Next request the fetch is already running. */ }
@@ -121,7 +122,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     comparison,
     readEvidence(),
     promotionsFor({ from: input.sourceCurrency, to: input.destinationCurrency, profile: input.context?.profile }),
-    loadPublicQuoteObservations(input).catch(() => []),
+    fresh ? Promise.resolve([]) : loadPublicQuoteObservations(input).catch(() => []),
   ]);
   for (const slug of sandboxOnly) {
     if (!connected.has(slug)) {
@@ -133,9 +134,11 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     const entry = result.unavailable.find(u => u.providerSlug === check.providerSlug);
     if (entry && check.status === "quoted") entry.reason = "Railor's backend FX observation is shown separately below. Connecting your own account is optional, for account-specific pricing.";
   }
-  const cachedQuotes = observationRequestKey(input) === observationRequestKey(result.input)
-    ? snapshots.filter(row => Date.parse(row.expiresAt ?? "") > Date.now())
-    : await loadPublicQuoteObservations(result.input).catch(() => []);
+  const cachedQuotes = fresh
+    ? []
+    : observationRequestKey(input) === observationRequestKey(result.input)
+      ? snapshots.filter(row => Date.parse(row.expiresAt ?? "") > Date.now())
+      : await loadPublicQuoteObservations(result.input).catch(() => []);
   const cachedProviders = new Set(cachedQuotes.map(row => providerIdentity(row.providerSlug)));
   const observations = result.rows.filter(row => row.basis === "live_public" && row.recipientAmount !== null
     && row.profileAssessment?.status !== "not_supported" && PUBLIC_CALCULATORS.has(row.providerSlug)

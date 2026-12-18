@@ -19,6 +19,7 @@ export const maxDuration = 180;
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const compact = query.get("view") === "quick";
+  const fresh = query.get("fresh") === "1";
   const input = parsePriceQuery(query);
   if (!input) return NextResponse.json({ error: "Pick two different currencies and an amount above zero." }, { status: 400 });
   const session = await getSession();
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
       { status: 503, headers: { "Retry-After": "5", "Cache-Control": "private, no-store" } });
   }
   const check = async (onFirstPrices?: (prices: PriceCheckResult) => void) => {
-    const result = await runPriceCheck(org, input, { compact, onFirstPrices });
+    const result = await runPriceCheck(org, input, { compact, fresh, onFirstPrices });
     // Only members have workspace history. Anonymous comparison metrics use /api/visit.
     // Loading a dashboard preview or refreshing it is not a user price check.
     const intent = query.get("intent");
@@ -77,7 +78,7 @@ export async function GET(request: Request) {
     } });
   }
   try {
-    return NextResponse.json(await check());
+    return NextResponse.json(await check(), { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     // Logged so a 502 here has a cause in the server logs; the visitor still gets the plain message.
     console.error(`[prices] ${input.sourceCurrency}->${input.destinationCurrency} check failed:`, error);

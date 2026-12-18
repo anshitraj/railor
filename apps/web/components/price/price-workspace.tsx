@@ -28,6 +28,7 @@ export function PriceWorkspace({ children, base, stablecoin, country, lockedGate
       if (current !== "gateways" && current !== "stablecoin") bankUrl.current = location.pathname + location.search;
       history.pushState(null, "", next === "bank" ? bankUrl.current : base + "?mode=" + next);
       setMode(next);
+      if (next === "bank") queueMicrotask(() => window.dispatchEvent(new Event("railor:bank-visible")));
     },
     rememberBank(url: string) { bankUrl.current = url; },
     warm(next: PriceMode) {

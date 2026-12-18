@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, paysendPublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "../public-pricing/retail-calculators.js";
+import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, orbitRemitPublicPrice, pandaRemitPublicPrice, paysendPublicPrice, profeePublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "../public-pricing/retail-calculators.js";
+import { isCompleteLivePublicQuote } from "../public-pricing/live-completeness.js";
+import { shared, clearSharedCache } from "../public-pricing/shared-cache.js";
 
 const now = new Date("2026-11-19T13:00:00Z");
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "GHS", destinationCountry: "GH", amount: 1000,
@@ -498,5 +500,106 @@ describe("retail publisher calculators", () => {
     }, pandaJpAe, now)).toMatchObject({
       providerSlug: "pandaremit", recipientAmount: 22.18, rate: 0.022177,
     });
+  });
+
+  it("reads OrbitRemit standard rate + live fee as a complete quote and rejects unsupported GBP origin", async () => {
+    const orbitFetcher = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes("/api/rates")) {
+        return Response.json({
+          type: "success",
+          data: {
+            data: {
+              attributes: {
+                send_currency: "AUD",
+                payout_currency: "NPR",
+                send_amount: "1000.00",
+                payout_amount: "94500.00",
+                rate: "94.50",
+                promotion_rate: "95.50",
+                standard_rate: "94.00",
+                standard_payout_amount: "94000.00",
+                created_at: "2026-11-19 12:59:30",
+              },
+            },
+          },
+        });
+      }
+      return Response.json({
+        status: "success",
+        data: { fee: "4.00", send_currency: "AUD", payout_currency: "NPR" },
+      });
+    });
+    const auNp: PriceCheckInput = {
+      sourceCurrency: "AUD", destinationCurrency: "NPR", destinationCountry: "NP", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "AU", paymentMethod: "local_bank" },
+    };
+    const row = await orbitRemitPublicPrice(auNp, orbitFetcher, now);
+    expect(row).toMatchObject({
+      providerSlug: "orbitremit",
+      basis: "live_public",
+      rate: 94,
+      feeAmount: 4,
+      feeCurrency: "AUD",
+      recipientAmount: 93624,
+    });
+    expect(isCompleteLivePublicQuote(row!)).toBe(true);
+
+    // GBP origin is rejected without issuing network requests.
+    const gbNp: PriceCheckInput = {
+      sourceCurrency: "GBP", destinationCurrency: "NPR", destinationCountry: "NP", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "GB", paymentMethod: "local_bank" },
+    };
+    const callsBefore = orbitFetcher.mock.calls.length;
+    expect(await orbitRemitPublicPrice(gbNp, orbitFetcher, now)).toBeNull();
+    expect(orbitFetcher.mock.calls.length).toBe(callsBefore);
+  });
+
+  it("reads Profee live exchange rates across EUR/ISK origins while keeping feeAmount null honestly", async () => {
+    const profeeFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      status: { code: "OK" },
+      body: { rate: 117.25, from: "EUR", to: "RSD" },
+    }));
+    const deRs: PriceCheckInput = {
+      sourceCurrency: "EUR", destinationCurrency: "RSD", destinationCountry: "RS", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "DE", paymentMethod: "card" },
+    };
+    const row = await profeePublicPrice(deRs, profeeFetcher, now);
+    expect(row).toMatchObject({
+      providerSlug: "profee",
+      basis: "live_public",
+      rate: 117.25,
+      feeAmount: null,
+      recipientAmount: 117250,
+    });
+    expect(isCompleteLivePublicQuote(row!)).toBe(false);
+    // Rejects mismatched currency payload
+    const wrong = vi.fn<typeof fetch>(async () => Response.json({
+      status: { code: "OK" },
+      body: { rate: 117.25, from: "EUR", to: "USD" },
+    }));
+    expect(await profeePublicPrice(deRs, wrong, now)).toBeNull();
+  });
+
+  it("bypasses shared TTL cache on explicit fresh refresh after the coalesce window", async () => {
+    clearSharedCache();
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-19T00:00:00Z"));
+      let calls = 0;
+      const load = async () => ++calls;
+
+      expect(await shared("test:fresh-key", 60_000, load, false)).toBe(1);
+      // Within 60s TTL, non-fresh call returns cached value
+      vi.advanceTimersByTime(10_000);
+      expect(await shared("test:fresh-key", 60_000, load, false)).toBe(1);
+      // Explicit fresh refresh after 3s coalesce window refetches live data
+      expect(await shared("test:fresh-key", 60_000, load, true)).toBe(2);
+      // Immediate double-click within 3s still coalesces
+      vi.advanceTimersByTime(1_000);
+      expect(await shared("test:fresh-key", 60_000, load, true)).toBe(2);
+    } finally {
+      vi.useRealTimers();
+      clearSharedCache();
+    }
   });
 });
