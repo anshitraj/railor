@@ -66,7 +66,7 @@ async function pairCheckInput(pair: TransferBookmark, entityCountry: string | nu
   };
 }
 
-type Workspace = { organizationId: string; userId: string; entityCountry?: string | null; building?: string | null };
+type Workspace = { canEditFx?: boolean; organizationId: string; userId: string; entityCountry?: string | null; building?: string | null };
 type Reader = Pick<Awaited<ReturnType<typeof getDb>>, "select">;
 
 /** Active alerts in a workspace other than the one on this saved pair. */
@@ -143,6 +143,7 @@ export async function setRateAlert(workspace: Workspace, savedSearchId: string, 
     .where(and(eq(savedSearches.id, savedSearchId), eq(savedSearches.organizationId, workspace.organizationId), PRICE_PAIR)).limit(1);
   const pair = saved ? parsePairInput(saved.query) : null;
   if (!saved || !pair) return { ok: false, error: "Save this transfer first." };
+  if (pair.fxMonitor && !workspace.canEditFx) return { ok: false, error: "An editor in an approved business workspace can update FX monitors." };
   // Fail fast before the price check; the insert re-checks under the workspace lock.
   const entitlement = await getEntitlement(workspace.organizationId);
   if (frequency !== null && !allowedFrequencies(entitlement.plan).includes(frequency)) return { ok: false, error: frequencyLockMessage(frequency) };
@@ -324,8 +325,8 @@ export async function checkRateAlerts(options: { limit?: number; budgetMs?: numb
 }
 
 /** Saved pairs with this person's alerts attached. */
-export async function listSavedPairsWithAlerts(organizationId: string, userId: string): Promise<SavedPair[]> {
-  const pairs = await listSavedPairs(organizationId);
+export async function listSavedPairsWithAlerts(organizationId: string, userId: string, includeFx = false): Promise<SavedPair[]> {
+  const pairs = (await listSavedPairs(organizationId)).filter(pair => includeFx || !pair.fxMonitor);
   const alerts = await rateAlertsFor(organizationId, userId, pairs.map((pair) => pair.id)).catch(() => new Map<string, RateAlertSummary>());
   return pairs.map((pair) => { const alert = alerts.get(pair.id); return alert ? { ...pair, alert } : pair; });
 }

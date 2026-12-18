@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { hasDirectoryAccess } from "../../../lib/directory-access";
 import { loadProviderSummaries, remittanceProviderDirectory, remittanceSurvey } from "@railor/core";
 import { ProviderDirectory } from "../../../components/app/provider-directory";
 import { SurveyProviderDirectory } from "../../../components/app/survey-provider-directory";
@@ -12,8 +14,8 @@ export const dynamic = "force-dynamic";
 
 export default async function PublicProvidersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const { view } = await searchParams;
-  // The provider directory is for signed-in people: it is the first thing a scraper would read.
-  await requireSignedIn(view === "infrastructure" || view === "directory" ? `/providers?view=${view}` : "/providers");
+  const session = await requireSignedIn(view === "infrastructure" || view === "directory" ? `/providers?view=${view}` : "/providers");
+  if (!hasDirectoryAccess(session)) redirect("/app/directory");
   const infrastructure = view === "infrastructure";
   const discovery = view === "directory";
   // Different sources: a dated consumer fee survey and Railor's verified

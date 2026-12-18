@@ -1,3 +1,4 @@
+import { canEditFxMonitor } from "../../../lib/workspace-profile";
 import { redirect } from "next/navigation";
 import { fxTicker, TICKER_PAIRS } from "@railor/core";
 import { getSession } from "../../../lib/auth";
@@ -42,7 +43,7 @@ export default async function SavedPage() {
   if (!session?.organization) redirect("/login");
   const org = session.organization;
   const [pairs, entitlement] = await Promise.all([
-    listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []),
+    listSavedPairsWithAlerts(org.id, session.user.id, canEditFxMonitor(org, session.role)).catch(() => []),
     getEntitlement(org.id),
   ]);
 

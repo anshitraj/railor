@@ -1,17 +1,15 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, Coins, CreditCard, Landmark, Link2, Zap } from "lucide-react";
+import { ArrowRight, Coins, CreditCard, Landmark, Link2, Zap } from "lucide-react";
 import { cn } from "@railor/ui";
 import styles from "./price-check.module.css";
 
 const TOOLS = {
   app: [
     { href: "/app/prices", label: "Price check", icon: Zap },
-    { href: "/docs/payments", label: "API", icon: BookOpen },
   ],
   public: [
     { href: "/prices", label: "Price check", icon: Zap },
     { href: "/providers", label: "Providers", icon: Link2 },
-    { href: "/docs/payments", label: "API", icon: BookOpen },
   ],
 };
 

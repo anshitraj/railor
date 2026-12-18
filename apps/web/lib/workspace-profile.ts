@@ -1,9 +1,19 @@
-/**
- * Company tools — rules, rule checks, team reviews and payment audit
- * — are on for company workspaces only. Personal and freelancer
- * workspaces get everything else.
- */
-export const COMPANY_PATHS = ["/app/policies", "/app/decisions", "/app/approvals", "/app/audit", "/app/search"];
+/** These workspace features require explicit business approval, independent of the subscription. */
+export function hasApprovedBusinessAccess(org: { businessStatus?: string | null } | null | undefined) {
+  return org?.businessStatus === "approved";
+}
+
+export function canEditFxMonitor(org: { businessStatus?: string | null }, role: string | null) {
+  return hasApprovedBusinessAccess(org) && ["owner", "admin", "member"].includes(role ?? "");
+}
+
+const APPROVED_BUSINESS_PATHS = ["/app/search", "/app/directory", "/app/fx"];
+export const COMPANY_PATHS = ["/app/policies", "/app/decisions", "/app/approvals", "/app/audit", ...APPROVED_BUSINESS_PATHS];
+
+export function isApprovedBusinessPath(href: string): boolean {
+  const path = href.split(/[?#]/, 1)[0]!;
+  return APPROVED_BUSINESS_PATHS.some((base) => path === base || path.startsWith(base + "/"));
+}
 
 const INDIVIDUAL = new Set(["personal", "freelancer", "freelancer_business"]);
 
@@ -13,8 +23,8 @@ export function isCompanyWorkspace(building?: string | null): boolean {
 }
 
 /**
- * Effective company feature gate:
- * - Admin/operator accounts always have full company access.
+ * Company rules, approvals, payroll and audit retain their existing access rules.
+ * - Admin/operator accounts may use these tools.
  * - Explicitly approved business orgs unlock all company tools.
  * - Pending or rejected business applicants stay on Personal access until admin approval.
  * - Legacy company orgs without a businessStatus keep existing behavior.

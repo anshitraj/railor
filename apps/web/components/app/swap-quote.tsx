@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuoteState, type InitialQuote } from "../price/use-quote-state";
+import { createComparisonTracker } from "../../lib/comparison-tracking";
 
 import { comparisonResult, providerResult } from "../../lib/recent-views";
 import { useRecordResult } from "./result-history";
@@ -258,7 +259,7 @@ function QuickPicks({ options, exclude, onPick }: { options: PickerOption[]; exc
         .slice(0, 3)
         .map((o) => (
           <button key={o.value} type="button" title={o.label} aria-label={`Use ${o.value}`} onClick={() => onPick(o.value)} className="rounded-full transition hover:z-10 hover:-translate-y-0.5">
-            <CurrencyBadge code={o.value} symbol={o.emoji} flag={o.flag} size={22} />
+            <CurrencyBadge code={o.value} symbol={o.emoji} flag={o.flag} size={18} />
           </button>
         ))}
     </div>
@@ -313,6 +314,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const record = useRecordResult();
+  const [analytics] = useState(() => createComparisonTracker("full"));
+  const locating = useRef(false);
   const [amountText, setAmountText] = useState(String(initial.amount));
   const [market, setMarket] = useState(initial.market);
   const [context, setContext] = useState(initial.context);
@@ -349,6 +352,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
   const cardComingSoon = context.direction === "receive" && context.paymentMethod === "card";
   const result = priceResponseMatches(response, { from, to, amount, market, context, destinationCountry }) ? response : null;
   const contextCurrent = Boolean(result);
+  useEffect(() => {
+    if (result || error) analytics.resume(from, to, result);
+  }, [analytics, from, to, result, error]);
 
   function setPicked(slug: string, rowKey?: string) {
     const next = { scope, slug, rowKey };
@@ -356,6 +362,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
     setSelection(next);
     const row = visibleRows.find(r => priceRowKey(r) === rowKey);
     if (result && row) {
+      analytics.interact(from, to, result);
       const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
       if (destinationCountry) q.set("destinationCountry", destinationCountry);
       const slugKey = savedProviderSlug(slug);
@@ -367,6 +374,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
 
   const load = useCallback(async (options?: { background?: boolean; poll?: boolean }) => {
     if (!valid || cardComingSoon) return;
+    const check = options?.poll ? undefined : analytics.begin(from, to);
     controller.current?.abort();
     const ctl = new AbortController();
     controller.current = ctl;
@@ -375,7 +383,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
     const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
     if (destinationCountry) q.set("destinationCountry", destinationCountry);
     try {
-      const res = await fetch(`/api/prices?${q}`, { signal: ctl.signal, cache: "no-store" });
+      const res = await fetch(`/api/prices?${q}${options?.poll ? "&intent=poll" : ""}`, { signal: ctl.signal, cache: "no-store" });
       const body = (await res.json()) as PriceCheckResult & { error?: string };
       if (controller.current !== ctl || ctl.signal.aborted) return;
       if (!res.ok) throw new Error(body.error ?? `Price check failed (HTTP ${res.status}).`);
@@ -397,12 +405,14 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
       const savedSlug = pin.scope === scope ? savedProviderSlug(pin.slug) : undefined;
       if (mode === "app" && savedSlug) q.set("provider", savedSlug);
       if (!options?.poll && priceResponseMatches(body, { from, to, amount, market, context, destinationCountry })) {
+        analytics.finish(check, body);
         const summary = comparisonResult(body, q);
         if (summary) record(summary);
       }
       window.history.replaceState(null, "", `${basePath}?${q}`);
     } catch (e) {
       if (!ctl.signal.aborted && controller.current === ctl && (e as Error).name !== "AbortError") {
+        analytics.finish(check, null);
         setError((e as Error).message);
         // A failure waits out the same cycle as a success — never a tight retry loop.
         setFetchedAt(Date.now());
@@ -413,7 +423,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
         setManualRefreshing(false);
       }
     }
-  }, [valid, cardComingSoon, from, to, amount, market, context, destinationCountry, basePath, scope, mode, record]);
+  }, [valid, cardComingSoon, from, to, amount, market, context, destinationCountry, basePath, scope, mode, record, analytics]);
 
   // Re-quote on any input change (typing waits a beat); a new pair resets the flash baseline.
   useEffect(() => {
@@ -425,7 +435,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
     previous.current = {};
     controller.current?.abort();
     setLoading(valid && !cardComingSoon);
-    const t = window.setTimeout(() => void load({ background: true }), 380);
+    const automatic = locating.current;
+    locating.current = false;
+    const t = window.setTimeout(() => void load({ background: true, poll: automatic }), 380);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, amountText, market, context, destinationCountry]);
@@ -553,7 +565,10 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
   // unless the link already says which currency or country it is about.
   useEffect(() => {
     const asked = new URLSearchParams(window.location.search);
-    if (context.direction === "send" && here && here !== context.country && !asked.has("from") && !asked.has("country")) sendFrom(here);
+    if (context.direction === "send" && here && here !== context.country && !asked.has("from") && !asked.has("country")) {
+      locating.current = true;
+      sendFrom(here);
+    }
     // Once, on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -573,6 +588,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
   const sourceUrl = selected?.source?.url && /^https:\/\//.test(selected.source.url) ? selected.source.url : null;
   function recordHandoff() {
     if (!chosenSlug) return;
+    if (result) analytics.interact(from, to, result, chosenSlug);
     const visit = providerResult(chosenSlug, chosenName, from, to, amount);
     if (visit) record(visit);
   }
@@ -588,8 +604,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
   return (
     <>
     <div className={styles.comparisonLayout}>
-      <section className="price-surface p-2.5 sm:p-4" aria-label="Price comparison">
-        <div className="relative z-10 flex flex-col gap-1.5 sm:gap-2">
+      <section className="price-surface p-2.5 sm:p-3" aria-label="Price comparison">
+        <div className="relative z-10 flex flex-col gap-1.5">
           {savedPairs ? <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} /> : null}
           <div className={styles.quoteControls}>
             <QuotePicker label="Profile" options={profiles}
@@ -614,7 +630,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
 
           {cardComingSoon ? <CardPricingComingSoon personal={context.profile === "personal"} onCompare={() => setContext(c => ({ ...c, paymentMethod: c.profile === "personal" ? "transfer_service" : "local_bank" }))} /> : <>
           <div className="relative flex flex-col gap-1 sm:gap-1.5">
-            <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:px-4 sm:pt-4 sm:pb-6">
+            <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:pt-2 sm:pb-3">
               {/* On a phone a long country name pushes the presets to their own line instead of being cut short. */}
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <div className="flex min-w-0 items-center gap-1">
@@ -639,7 +655,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
                   ))}
                 </div>
               </div>
-              <div className="mt-1 flex items-center gap-2 sm:mt-2 sm:gap-3">
+              <div className="mt-1 flex items-center gap-2">
                 <AmountInput
                   id="swap-amount"
                   value={amountText}
@@ -647,24 +663,24 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
                     customAmountRef.current = true;
                     setAmountText(e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12));
                   }}
-                  className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.45rem,5.5vw,2.25rem)] font-semibold tracking-tight text-[var(--color-ink)] outline-none placeholder:text-[var(--color-faint)]"
+                  className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.25rem,5.2vw,1.75rem)] leading-tight font-semibold tracking-tight text-[var(--color-ink)] outline-none placeholder:text-[var(--color-faint)]"
                 />
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(c, to)} />
-                <CurrencyPicker label="Send currency" value={from} options={currencies} onChange={(c) => (c === to ? swap() : setPair(c, to))} />
+                <CurrencyPicker compact label="Send currency" value={from} options={currencies} onChange={(c) => (c === to ? swap() : setPair(c, to))} />
               </div>
-              <p className="mt-1 text-[11px] text-[var(--color-muted)] sm:mt-2 sm:text-[12px]">{midValue !== null ? <>≈ <RollingNumber value={midValue} /> {to} at the mid-market rate</> : " "}</p>
+              <p className="mt-1 text-[11px] text-[var(--color-muted)] sm:text-[12px]">{midValue !== null ? <>≈ <RollingNumber value={midValue} /> {to} at the mid-market rate</> : " "}</p>
             </div>
 
             <button
               type="button"
               onClick={swap}
               aria-label="Swap currencies"
-              className="absolute left-1/2 top-1/2 z-10 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-[var(--color-surface)] bg-[var(--color-ink)] text-[#fff] transition hover:bg-[#2a2722] sm:size-9 sm:border-4"
+              className="absolute left-1/2 top-1/2 z-10 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-[var(--color-surface)] bg-[var(--color-ink)] text-[#fff] transition hover:bg-[#2a2722] sm:size-8"
             >
               <motion.span initial={false} animate={{ rotate: (from > to) === (initial.from > initial.to) ? 0 : 180 }} transition={{ duration: reducedMotion ? 0 : .2 }}><ArrowDownUp size={14} className="sm:size-[15px]" /></motion.span>
             </button>
 
-            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-4 pb-2.5 sm:px-4 sm:pt-6 sm:pb-4">
+            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-4 pb-2.5 sm:pt-3 sm:pb-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{context.direction === "receive" ? "You receive" : "They receive"}{selected?.partial ? " · reference amount" : ""}</span>
                 {selected || selectedCandidate ? (
@@ -673,11 +689,11 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
                   </span>
                 ) : null}
               </div>
-              <div className="mt-1 flex items-center gap-2 sm:mt-2 sm:gap-3">
+              <div className="mt-1 flex items-center gap-2">
                 <output
                   aria-live="polite"
                   className={cn(
-                    "min-w-0 flex-1 truncate font-display text-[clamp(1.45rem,5.5vw,2.25rem)] font-semibold tracking-tight tabular text-[var(--color-ink)]",
+                    "min-w-0 flex-1 truncate font-display text-[clamp(1.25rem,5.2vw,1.75rem)] leading-tight font-semibold tracking-tight tabular text-[var(--color-ink)]",
                     selected && flashes[priceRowKey(selected)] === "up" && "railor-flash-up",
                     selected && flashes[priceRowKey(selected)] === "down" && "railor-flash-down",
                     loading && !result && "animate-pulse text-[var(--color-faint)]",
@@ -686,9 +702,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
                   <QuoteAmount key={`${from}-${to}`} value={selected?.recipientAmount ?? null} identity={selected ? priceRowKey(selected) : undefined} placeholder={loading ? "…" : "—"} />
                 </output>
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(from, c)} />
-                <CurrencyPicker label="Receive currency" value={to} options={currencies} onChange={(c) => (c === from ? swap() : setPair(from, c))} />
+                <CurrencyPicker compact label="Receive currency" value={to} options={currencies} onChange={(c) => (c === from ? swap() : setPair(from, c))} />
               </div>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:mt-2 sm:gap-2 sm:text-[12px]">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:gap-2 sm:text-[12px]">
                 <span>
                   {isUnquotedFxSpread(selected) ? (
                     "Reference rate · FX spread extra"
@@ -731,13 +747,13 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
               onClick={cta.onOpen}
               target={"external" in cta && cta.external ? "_blank" : undefined}
               rel={"external" in cta && cta.external ? "noreferrer noopener" : undefined}
-              className="mt-0.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] px-5 py-2.5 text-[14px] font-bold text-[#fff] shadow-[0_10px_30px_-12px_rgba(233,90,44,.8)] transition hover:bg-[#d94c22] sm:mt-1 sm:py-3.5 sm:text-[15px]"
+              className="mt-0.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] px-5 py-2.5 text-[14px] font-bold text-[#fff] shadow-sm transition hover:bg-[#d94c22] sm:py-2 sm:text-[13px] sm:min-h-10"
             >
               {cta.label}
               {"external" in cta && cta.external ? <ArrowUpRight size={16} /> : null}
             </Link>
           ) : (
-            <button type="button" disabled className="mt-0.5 w-full rounded-full bg-[var(--color-canvas)] px-5 py-2.5 text-[14px] font-semibold text-[var(--color-muted)] sm:mt-1 sm:py-3.5 sm:text-[15px]">
+            <button type="button" disabled className="mt-0.5 w-full rounded-full bg-[var(--color-canvas)] px-5 py-2.5 text-[14px] font-semibold text-[var(--color-muted)] sm:py-2 sm:text-[13px] sm:min-h-10">
               <LockKeyhole size={14} className="mr-2 inline" />{cta.label}
             </button>
           )}
@@ -763,6 +779,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
       </section>
       {!cardComingSoon && <>
       <PriceProviderBrowser
+        profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
         bookmark={savedPairs && bookmark && valid ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} /> : null}
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}

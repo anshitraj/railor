@@ -1,0 +1,155 @@
+"use client";
+
+import { useState, useRef, type ReactNode } from "react";
+import Link from "next/link";
+import { Download, Expand, X, ChevronDown, Search, ArrowUpRight, Info } from "lucide-react";
+import type { ProviderHistory } from "../../lib/provider-history";
+import { fmt, summarize, observationsCsv, type BasisFilter, type Insights } from "../../lib/fx-insights";
+import { ProviderLogo } from "../app/provider-logo";
+import { PayoutPlot, dateLabel, amountLabel, type Compare } from "./plot";
+import s from "./fx.module.css";
+
+function download(history: ProviderHistory, report: Insights) {
+  const url = URL.createObjectURL(new Blob([observationsCsv(history,report)], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = ["Railor",history.profile,history.from,history.to,history.amount,history.days.at(-1)?.date].join("-") + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+
+function ChartCard({ history, report, provider, onPick, days, onDays }: {
+  history: ProviderHistory; report: Insights; provider: Insights["stats"][number]; onPick: (slug:string)=>void;
+  days: number; onDays: (days:7|30|90)=>void;
+}) {
+  const { latest, observations } = provider;
+  const [compare,setCompare] = useState<Compare>("mid");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [expanded,setExpanded] = useState(false);
+  const delta = observations.length > 1 ? latest.payout-observations[0]!.payout : null;
+  const peak = report.days.find(d=>d.date===latest.date)!.rows;
+  const gap = peak[0]!.payout-latest.payout;
+  const plot = <PayoutPlot key={latest.slug+compare+days+report.covered} report={report} slug={latest.slug} name={latest.name} currency={history.to} compare={compare}/>;
+  const legend = <div className={s.legend}>
+    <label className={s.trace}>
+      <ProviderLogo slug={latest.slug} name={latest.name} size={21}/>
+      <select aria-label="Trace a provider" value={latest.slug} onChange={e=>onPick(e.target.value)}>
+        {report.stats.map(p=><option key={p.latest.slug} value={p.latest.slug}>{p.latest.name}</option>)}
+      </select><ChevronDown size={14}/>
+    </label>
+    <label className={s.reference}>
+      <span aria-hidden="true"/>
+      <select aria-label="Compare against" value={compare} onChange={e=>setCompare(e.target.value as Compare)}>
+        <option value="mid">Mid-market</option><option value="best">Highest payout</option><option value="none">No comparison</option>
+      </select><ChevronDown size={14}/>
+    </label>
+  </div>;
+  return <section className={s.chart}>
+    <div className={s.between}>
+      <h2>Payout history</h2>
+      <div className={s.row}>
+        <div className={s.range}>{([7,30,90] as const).map(d=>
+          <button key={d} type="button" aria-label={d+" days"} aria-pressed={days===d} onClick={()=>onDays(d)}>{d}D</button>)}</div>
+        <button className={s.icon} aria-label="Expand chart" title="Expand chart" onClick={()=>{setExpanded(true);dialog.current?.showModal();}}><Expand size={16}/></button>
+      </div>
+    </div>
+    <div className={s.headline}>
+      <strong>{amountLabel(latest.payout)}</strong><b>{history.to}</b>
+      {delta !== null && <span className={s.delta} data-down={delta<0}>{delta>0?"+":""}{amountLabel(delta)} ({(delta/observations[0]!.payout*100).toFixed(2)}%)</span>}
+    </div>
+    <small>{fmt(history.amount)} {history.from} transfer · {delta === null ? "One quote on " : "Change from "+dateLabel(observations[0]!.date)+" to "}{dateLabel(latest.date)} · {latest.basis==="published"?"Published fees":"Public quote"}</small>
+    {!expanded && <>{legend}{plot}</>}
+    <dialog className={s.expanded} ref={dialog} onClose={()=>setExpanded(false)} aria-label="Expanded payout chart">
+      {expanded && <>
+        <div className={s.between}><h2>{fmt(history.amount)} {history.from} → {history.to} · {days} days</h2>
+        <button className={s.icon} aria-label="Close chart" onClick={()=>dialog.current?.close()}><X size={19}/></button></div>
+        {legend}{plot}
+        <p className={s.note}>Select a date to pin it. Arrow keys move between days. Gaps mean no recorded quote.</p>
+      </>}
+    </dialog>
+    <div className={s.verdict}>
+      <ProviderLogo slug={peak[0]!.slug} name={peak[0]!.name} size={26}/>
+      <span>{peak.length===1 ? <>Only {latest.name} had a quote on {dateLabel(latest.date)}.</> :
+       gap > 0 ? <><b>{peak[0]!.name} quoted {amountLabel(gap)} {history.to} more</b> than {latest.name} on {dateLabel(latest.date)}.</> :
+       <><b>{latest.name} {peak[1]?.payout===latest.payout ? "tied for" : "had"} the highest payout</b> among {peak.length} providers on {dateLabel(latest.date)}.</>}</span>
+      {gap>0 && <button className={s.textLink} onClick={()=>onPick(peak[0]!.slug)}>View {peak[0]!.name}</button>}
+    </div>
+  </section>;
+}
+
+type Props = {
+  history?: ProviderHistory; status: ReactNode; canExport: boolean; onAmount: (value: number) => void; days:7|30|90; onDays:(d:7|30|90)=>void;
+  side?: ReactNode;
+};
+export function Report({history,status,canExport,onAmount,days,onDays,side}:Props) {
+  const [filter,setFilter] = useState<BasisFilter>("both");
+  const [slug,setSlug] = useState("");
+  const [showAll,setShowAll] = useState(false);
+  const [search,setSearch] = useState("");
+  const chart = useRef<HTMLDivElement>(null);
+  if (!history) return <>
+    <div key="comparison" className={side ? s.split : s.full} ref={chart}>
+      <section className={s.loading} role="status">{status}</section>{side}
+    </div>
+  </>;
+  const report = summarize(history,filter);
+  const latest = report.stats[0]?.latest.date;
+  // Prefer a well-observed provider with a price on the latest day.
+  const selected = report.stats.find(p=>p.latest.slug===slug) ?? report.stats.filter(p=>p.latest.date===latest)
+    .sort((a,b)=>b.observations.length-a.observations.length)[0];
+  const matches = report.stats.filter(p=>p.latest.name.toLowerCase().includes(search.toLowerCase().trim()));
+  const rows = showAll ? matches : matches.slice(0,6);
+  return <>
+    {status ? <div className={s.notice} role="status">{status} Showing {days} days.</div> : history.amount !== history.requested && <div className={s.notice}>No historical quotes for {fmt(history.requested)} {history.from}. History shows {fmt(history.amount)} {history.from}, the nearest recorded amount.
+      <button onClick={()=>onAmount(history.amount)}>Use this amount</button></div>}
+    <div key="comparison" className={side ? s.split : s.full} ref={chart}>
+      {selected ? <ChartCard history={history} report={report} provider={selected} onPick={setSlug} days={days} onDays={onDays}/> :
+        <section className={s.panel}>
+          <h2>No matching quotes</h2><p>Try another source, transfer amount or date range for {history.from} → {history.to}.</p>
+          <div className={s.row}>{([7,30,90] as const).map(d=><button className={s.chip} key={d} aria-pressed={days===d} onClick={()=>onDays(d)}>{d} days</button>)}
+          {filter!=="both" && <button className={s.chip} onClick={()=>setFilter("both")}>All sources</button>}</div>
+        </section>}
+      {side}
+    </div>
+    <section className={s.providers}>
+      <div className={s.between}>
+        <div><h2>Provider comparison</h2><small>{report.stats.length} providers · {report.covered} of {days} days recorded</small></div>
+        <div className={s.row}>
+          {report.stats.length>5 && <label className={s.search}><Search size={15}/><input aria-label="Find a provider" placeholder="Find provider" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
+          <select className={s.control} aria-label="Quote sources" value={filter} onChange={e=>{setSearch("");setFilter(e.target.value as BasisFilter);}}>
+            <option value="both">All sources</option><option value="live_public">Public quotes</option><option value="published">Published fees</option>
+          </select>
+          {history.amounts.length>1 && <select className={s.control} aria-label="Recorded amounts" value={history.amount} onChange={e=>onAmount(Number(e.target.value))}>
+            {[...new Set([history.amount,...history.amounts])].filter(a=>a>=1 && a<=10000000).map(a=><option key={a} value={a}>{fmt(a)} {history.from}</option>)}
+          </select>}
+          {canExport ? <button className={s.chip} disabled={!selected} onClick={()=>download(history,report)}><Download size={15}/>Export CSV</button> :
+          <Link className={s.chip} href="/app/upgrade"><Download size={15}/>Upgrade to export</Link>}
+        </div>
+      </div>
+      {!!rows.length && <div className={s.table} tabIndex={0} role="region" aria-label="Provider comparisons">
+        <table><thead><tr><th>Provider</th><th>Payout · {history.to}</th><th>Avg. cost</th><th>Days highest</th><th>Last quote</th></tr></thead>
+          <tbody>{rows.map(({latest:q,mean,leads,contested})=>
+            <tr key={q.slug} data-active={selected?.latest.slug===q.slug}>
+              <td><button aria-pressed={selected?.latest.slug===q.slug} onClick={()=>{
+                setSlug(q.slug); if ((chart.current?.getBoundingClientRect().top ?? 0)<0) chart.current?.scrollIntoView({block:"start"});
+              }}><ProviderLogo slug={q.slug} name={q.name} size={30}/><span>{q.name}<small>{q.basis==="published"?"Published fees":"Public quote"}</small></span></button></td>
+              <td><b>{amountLabel(q.payout)}</b><span className={s.mobileLabel} aria-hidden="true">{history.to}</span></td>
+              <td><span className={s.mobileLabel} aria-hidden="true">Avg. cost</span>{mean===null?"—":(mean/100).toFixed(2)+"%"}</td>
+              <td><span className={s.mobileLabel} aria-hidden="true">Days highest</span>{contested ? <span className={s.wins}><span><i style={{width:(100*leads/contested)+"%"}}/></span>{leads} / {contested}</span> : "—"}</td>
+              <td><span className={s.mobileLabel} aria-hidden="true">Last quote</span>{dateLabel(q.date)} {q.url && /^https?:\/\//i.test(q.url) && <a href={q.url} target="_blank" rel="noopener noreferrer" aria-label={"Source for "+q.name}><ArrowUpRight size={14}/></a>}</td>
+            </tr>)}</tbody>
+        </table>
+      </div>}
+      {matches.length>6 && <button className={s.showMore} aria-expanded={showAll} onClick={()=>setShowAll(!showAll)}>
+        {showAll ? "Show fewer providers" : "Show all "+matches.length+" providers"}
+      </button>}
+      {rows.length===0 && search && <p className={s.note}>No provider matches this name.</p>}
+      <details className={s.details}><summary><Info size={14}/> How to read these prices</summary>
+        <p>Choose a provider to chart its latest recorded payout. Tap a day to pin it or use the arrow keys. Change compares the first and last quotes available for that provider. Missing days stay blank.</p>
+        <p>Average cost is the percentage below the mid-market payout on days with a reference. A negative cost means a higher quoted payout. Days highest counts ties and only days with competing prices.</p>
+        <p>Quotes are daily UTC snapshots. Offers, timing and eligibility can differ. Historical figures exclude market estimates and private receipts.</p>
+      </details>
+    </section>
+  </>;
+}

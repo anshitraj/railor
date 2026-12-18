@@ -6,8 +6,7 @@ import { getOrgTestKey } from "../../../../lib/org";
 import { API_TIERS } from "../../../../lib/plans";
 import { pageMetadata } from "../../../../lib/seo";
 
-export const metadata = pageMetadata({
-  markdown: true,
+export const metadata = pageMetadata({ markdown: true,
   title: "API Reference",
   description: "REST endpoints for live currency corridor comparison, provider capability search, eligibility verification and change monitoring.",
   path: "/docs/api",
@@ -23,6 +22,7 @@ const ENDPOINTS: Array<{
   { method: "POST", path: "/v1/prices", summary: "What arrives through each provider for an amount and a currency pair, with where each number came from, a one-line summary of the best price and a link to each provider. No key needed.", stage: "beta" },
   { method: "GET", path: "/v1/prices?from=USD&to=INR&amount=1000", summary: "The same comparison with query parameters, for agents, GPT Actions and browsers. No key needed.", stage: "beta" },
   { method: "GET", path: "/v1/usage", summary: "Your tier, speed limits and what is left this minute and today.", stage: "beta" },
+  { method: "GET", path: "/v1/prices/intelligence?from=GBP&to=EUR&amount=1000&days=30", summary: "Business and Enterprise keys. Daily public quotes, average gap to mid-market and days each provider led. Choose 7, 30 or 90 days and a business, freelancer or personal profile. Exact amounts only.", stage: "beta" },
   { method: "POST", path: "/v1/prices/provider", summary: "One named provider's price, without the comparison.", stage: "beta" },
   { method: "POST", path: "/v1/corridors/search", summary: "Evaluate every provider against a corridor.", stage: "beta" },
   { method: "GET", path: "/v1/providers", summary: "List mapped providers, filterable by product or country.", stage: "beta" },

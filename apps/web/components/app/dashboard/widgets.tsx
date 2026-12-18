@@ -3,7 +3,7 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 import { Freshness } from "@railor/ui";
 import type { DashboardData, RecentPayment, TimelineItem } from "../../../lib/dashboard";
 import { providerWordmark } from "../../../lib/provider-wordmarks";
-import { isCompanyPath } from "../../../lib/workspace-profile";
+import { isApprovedBusinessPath, isCompanyPath } from "../../../lib/workspace-profile";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 import { ActivityChart } from "./activity-chart";
@@ -25,10 +25,9 @@ function Delta({ change, suffix = "" }: { change: number | null; suffix?: string
  * The top of the dashboard: the one number that matters most over the last 7 days,
  * four quieter ones beside it, and the day-by-day activity under them, in one card.
  */
-export function Overview({ data, api, index = 1 }: { data: DashboardData; api: { used: number; limit: number; plan: string }; index?: number }) {
+export function Overview({ data, savedCount, index = 1 }: { data: DashboardData; savedCount: number; index?: number }) {
   const topRoute = data.routes.find((share) => share.key !== "other");
   const topProvider = data.providers.find((share) => share.key !== "other");
-  const usedPct = api.limit > 0 ? Math.min(100, Math.round((api.used / api.limit) * 100)) : 0;
   const waiting = data.stuckPayments.length;
   return (
     <section className={`${styles.card} ${styles.overview} ${styles.span12}`} style={order(index)} aria-labelledby="overview-title">
@@ -54,10 +53,10 @@ export function Overview({ data, api, index = 1 }: { data: DashboardData; api: {
             <span className={styles.statValue}>{data.payments.value.toLocaleString("en-US")}</span>
             <span className={styles.statFoot}>{data.payments.completed} completed{waiting ? ` · ${waiting} waiting` : ""}</span>
           </Link>
-          <Link href="/app/developers" prefetch={false} className={styles.stat}>
-            <span className={styles.statLabel}>API calls today</span>
-            <span className={styles.statValue}>{api.used.toLocaleString("en-US")}<small>/ {api.limit.toLocaleString("en-US")}</small></span>
-            <span className={styles.meter} role="meter" aria-valuemin={0} aria-valuemax={api.limit} aria-valuenow={api.used} aria-label="API calls used today"><span style={{ width: `${Math.max(usedPct, api.used ? 2 : 0)}%` }} /></span>
+          <Link href="/app/saved" prefetch={false} className={styles.stat}>
+            <span className={styles.statLabel}>Saved transfers</span>
+            <span className={styles.statValue}>{savedCount.toLocaleString("en-US")}</span>
+            <span className={styles.statFoot}>Manage rate alerts</span>
           </Link>
         </div>
       </div>
@@ -172,18 +171,18 @@ export function Timeline({ items, index = 0 }: { items: TimelineItem[]; index?: 
 
 const TOOLS = [
   { href: "/app/prices", title: "Compare prices", body: "Every provider’s payout for your amount" },
-  { href: "/app/directory", title: "Provider directory", body: "Every recorded provider, fee schedule & KYC guide · paid plans" },
+  { href: "/app/directory", title: "Provider directory", body: "Provider fees, supported markets and KYC guides" },
+  { href: "/app/fx", title: "FX monitor", body: "Track business payouts and rate targets" },
   { href: "/app/freelancer", title: "Get paid", body: "Invoices and the best way to receive" },
   { href: "/app/payroll", title: "Payroll", body: "Price a whole payroll file at once" },
   { href: "/app/audit", title: "Audit payments", body: "Provider records against the bank" },
   ...(COMING_SOON.rules ? [] : [{ href: "/app/policies", title: "Company rules", body: "Limits, providers and approvals" }]),
-  { href: "/app/developers", title: "API and MCP", body: "Railor from your code or AI tools" },
   ...(COMING_SOON.agent ? [] : [{ href: "/app/agent", title: "Ask the agent", body: "Describe a payment in plain English" }]),
 ];
 
 /** Everything Railor offers this workspace, one click away. Company-only tools show for companies. */
-export function Tools({ company, index = 0 }: { company: boolean; index?: number }) {
-  const tools = TOOLS.filter((tool) => company || !isCompanyPath(tool.href)).slice(0, 8);
+export function Tools({ company, approvedBusiness, index = 0 }: { company: boolean; approvedBusiness: boolean; index?: number }) {
+  const tools = TOOLS.filter((tool) => isApprovedBusinessPath(tool.href) ? approvedBusiness : company || !isCompanyPath(tool.href)).slice(0, 8);
   return (
     <section className={`${styles.card} ${styles.stretch}`} style={order(index)} aria-labelledby="tools-title">
       <header className={styles.cardHead}><h2 id="tools-title">Tools</h2></header>

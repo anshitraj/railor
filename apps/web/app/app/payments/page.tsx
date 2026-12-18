@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { decisions, getDb, productEvents, freelancerInvoices, savedCorridors, savedSearches } from "@railor/database";
+import { hasApprovedBusinessAccess } from "../../../lib/workspace-profile";
 import { getSession } from "../../../lib/auth";
 import {
   MAX_RECENT_HISTORY,
@@ -21,6 +22,7 @@ function buildPriceHref(query: Record<string, unknown>): string {
     params.set("amount", String(query.amount));
   }
   const qs = params.toString();
+  if (query.fxMonitor === true) return `/app/fx?${qs}`;
   return qs ? `/app/prices?${qs}` : "/app/prices";
 }
 
@@ -39,7 +41,7 @@ export default async function HistoryPage() {
         createdAt: savedSearches.createdAt,
       })
       .from(savedSearches)
-      .where(eq(savedSearches.organizationId, organizationId))
+      .where(and(eq(savedSearches.organizationId, organizationId), sql`${savedSearches.query}->>'kind' is distinct from 'comparison_widget'`))
       .orderBy(desc(savedSearches.createdAt))
       .limit(MAX_RECENT_HISTORY)
       .catch(() => []),
@@ -87,7 +89,7 @@ export default async function HistoryPage() {
       title: `Invoice ${row.invoiceNumber}`, subtitle: `${Number(row.amount).toLocaleString("en-US")} ${row.currency} → ${row.settlementCurrency} · Saved invoice`,
       viewedAt: row.createdAt.toISOString(), source: "workspace",
     })),
-    ...recentSearches.map((row): RecentHistoryItem => {
+    ...recentSearches.filter(row => row.query?.fxMonitor !== true || hasApprovedBusinessAccess(session.organization)).map((row): RecentHistoryItem => {
       const q = (row.query ?? {}) as Record<string, unknown>;
       const from = typeof q.from === "string" ? q.from.toUpperCase() : null;
       const to = typeof q.to === "string" ? q.to.toUpperCase() : null;
@@ -95,8 +97,8 @@ export default async function HistoryPage() {
         id: `search:${row.id}`,
         href: buildPriceHref(q),
         kind: "price_check",
-        title: from && to ? `Price check · ${from} → ${to}` : row.input || "Saved price check",
-        subtitle: row.input || "Saved currency quote comparison",
+        title: from && to ? `${q.fxMonitor === true ? "FX monitor" : "Price check"} · ${from} → ${to}` : row.input || "Saved price check",
+        subtitle: q.fxMonitor === true ? `Watching ${Number(q.amount).toLocaleString("en-US")} ${from}` : row.input || "Saved currency quote comparison",
         viewedAt: row.createdAt.toISOString(),
         source: "workspace",
       };

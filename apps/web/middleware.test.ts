@@ -6,6 +6,17 @@ afterEach(() => vi.unstubAllEnvs());
 
 const post = (url: string, headers: Record<string, string>) => middleware(new NextRequest(url, { method: "POST", headers }));
 
+it("permits only the standalone comparison widget to be framed", () => {
+  const path = "/embed/compare/70d5c6bf-88e4-484e-abe3-1bd8efbc2300";
+  const headers = (suffix: string) => middleware(new NextRequest("https://www.railor.xyz" + suffix)).headers;
+  expect(headers(path).get("x-frame-options")).toBeNull();
+  expect(headers(path).get("content-security-policy")).toContain("frame-ancestors 'self' https:");
+  for (const privatePath of ["/app/fx", "/app/developers/widget", "/embed/compare/invalid", path + "/app"]) {
+    expect(headers(privatePath).get("x-frame-options")).toBe("DENY");
+    expect(headers(privatePath).get("content-security-policy")).toContain("frame-ancestors 'none'");
+  }
+});
+
 describe("production canonical origin", () => {
   it("redirects pages and OAuth starts to the configured origin, preserving path and query", () => {
     vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("APP_ORIGIN", "https://www.railor.xyz");

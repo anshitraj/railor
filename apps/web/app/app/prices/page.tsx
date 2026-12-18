@@ -3,7 +3,6 @@ import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage, productionConnectedSlugs } from "../../../lib/pricing";
-import { FxTicker } from "../../../components/app/fx-ticker";
 import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
 import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
 import { GatewayCompare, GatewayLocked, StablecoinQuote } from "../../../components/price/price-modes";
@@ -39,7 +38,6 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
-        <FxTicker />
         <div className={styles.pageIntro}>
           <PriceCheckHeader mode="app" />
           <PriceModeTabs mode="stablecoin" base="/app/prices" />
@@ -49,12 +47,16 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
       </div>
     );
   }
-  const [page, connected, savedPairs, entitlement] = await Promise.all([startPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building)), productionConnectedSlugs(org.id), listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), getEntitlement(org.id).catch(() => null)]);
+  const [page, connected, savedPairs, entitlement] = await Promise.all([
+    startPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building)),
+    productionConnectedSlugs(org.id),
+    listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []),
+    getEntitlement(org.id).catch(() => null),
+  ]);
   const initialProvider = savedProviderSlug(params.provider);
 
   return (
     <div className={styles.page}>
-      <FxTicker />
       <div className={styles.pageIntro}>
         <PriceCheckHeader mode="app" />
         <PriceModeTabs mode="bank" base="/app/prices" />
@@ -96,7 +98,6 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
-        <FxTicker />
         <div className={styles.pageIntro}>
           <PriceCheckHeader mode="public" guest />
           <PriceModeTabs mode="stablecoin" base="/app/prices" />
@@ -109,7 +110,6 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
   const page = await startPricePage(params, null, detectedCountry, "personal");
   return (
     <div className={styles.page}>
-      <FxTicker />
       <div className={styles.pageIntro}>
         <PriceCheckHeader mode="public" guest />
         <PriceModeTabs mode="bank" base="/app/prices" />

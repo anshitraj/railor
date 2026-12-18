@@ -1,9 +1,7 @@
 import type { Viewport } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDefaultActivePolicy, listPolicies } from "@railor/core";
-import { apiKeys, getDb } from "@railor/database";
 import { ChevronRight } from "lucide-react";
 import { getSession } from "../../lib/auth";
 import { getOrgAlerts } from "../../lib/org";
@@ -13,12 +11,11 @@ import { onboardingPriceProfile } from "../../lib/onboarding";
 import { loadDashboard } from "../../lib/dashboard";
 import { greeting, summaryLine } from "../../lib/dashboard-metrics";
 import { shellWalletBalance } from "../../lib/wallet";
-import { getWorkspaceApiUsage } from "../../lib/entitlements";
-import { planName } from "../../lib/plans";
-import { hasCompanyAccess } from "../../lib/workspace-profile";
+import { hasApprovedBusinessAccess, hasCompanyAccess } from "../../lib/workspace-profile";
 import { SavedPairsList } from "../../components/app/saved-pairs-list";
 import { ActivityCards } from "../../components/app/activity-cards";
 import { DesktopQuote } from "../../components/app/dashboard/desktop-quote";
+import { FxTicker } from "../../components/app/fx-ticker";
 import { RateWidget } from "../../components/app/dashboard/rate-widget";
 import { MobileHome } from "../../components/app/dashboard/mobile-home";
 import { ShareDonut } from "../../components/app/dashboard/share-donut";
@@ -42,25 +39,20 @@ export default async function HomePage() {
   const session = await getSession();
   if (!session?.organization) redirect("/login");
   const org = session.organization;
-  const db = await getDb();
   const now = new Date();
   const profile = onboardingPriceProfile(org.building);
   const business = profile === "business";
   const showRules = business && !COMING_SOON.rules;
-  const [savedPairs, alerts, activePolicy, policies, keys, data, walletCents, usage, quote] = await Promise.all([
+  const [savedPairs, alerts, activePolicy, policies, data, walletCents, quote] = await Promise.all([
     listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), getOrgAlerts(org.id, 3),
     showRules ? getDefaultActivePolicy(org.id) : null,
     showRules ? listPolicies(org.id) : [],
-    db.select({ used: sql<boolean>`bool_or(${apiKeys.lastUsedAt} is not null)` })
-      .from(apiKeys).where(and(eq(apiKeys.organizationId, org.id), isNull(apiKeys.revokedAt))),
     loadDashboard(org.id, now),
     shellWalletBalance(org.id, session.user.id).catch(() => null),
-    getWorkspaceApiUsage(org.id),
     resolvePriceInput({}, org.entityCountry, profile),
   ]);
-  // bool_or is null when there are no active keys and false for unused keys.
-  const keyUsed = keys[0]?.used;
   const name = (session.user.name ?? session.user.email.split("@")[0] ?? "there").split(" ")[0];
+  const approvedBusiness = hasApprovedBusinessAccess(org);
   const company = hasCompanyAccess(org, session.user.isAdmin);
   const savedPolicy = activePolicy?.policy ?? policies.find((policy) => policy.status === "draft" || policy.status === "active") ?? null;
   const timeZone = TIME_ZONE[org.entityCountry ?? ""] ?? "UTC";
@@ -71,7 +63,6 @@ export default async function HomePage() {
     { done: Boolean(org.onboardingCompletedAt), title: "Tell us how you use Railor", href: "/welcome", action: "Answer" },
     { done: savedPairs.length > 0, title: "Save a pair you use", href: "/app/prices", action: "Save one" },
     ...(showRules ? [{ done: Boolean(activePolicy), title: "Set your company rules", href: savedPolicy ? `/app/policies/${savedPolicy.id}` : "/app/policies", action: savedPolicy ? "Finish" : "Set rules" }] : []),
-    { done: Boolean(keyUsed), title: keyUsed != null ? "Make your first API request" : "Get your API key", href: "/app/developers", action: keyUsed != null ? "Try it" : "Get a key" },
   ];
   const doneCount = steps.filter((step) => step.done).length;
 
@@ -81,7 +72,7 @@ export default async function HomePage() {
       id: `payment-${payment.id}`, title: `${payment.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${payment.from} → ${payment.to}`,
       detail: `${payment.status.replace(/_/g, " ")}${providerLabel(payment.provider) ? ` · ${providerLabel(payment.provider)}` : ""}`, href: `/app/payments/${payment.id}`, action: "Open", tone: "warn" as const,
     })),
-    ...(walletCents !== null && walletCents < 200 ? [{ id: "wallet", title: "Wallet is running low", detail: `$${(walletCents / 100).toFixed(2)} left for answers and API calls`, href: "/app/wallet", action: "Add funds", tone: "warn" as const }] : []),
+    ...(walletCents !== null && walletCents < 200 ? [{ id: "wallet", title: "Wallet is running low", detail: `$${(walletCents / 100).toFixed(2)} left for answers and alerts`, href: "/app/wallet", action: "Add funds", tone: "warn" as const }] : []),
     ...steps.filter((step) => !step.done).map((step) => ({ id: `step-${step.title}`, title: step.title, detail: "Setup", href: step.href, action: step.action, tone: "info" as const })),
   ].slice(0, 5);
 
@@ -93,9 +84,10 @@ export default async function HomePage() {
   const dateLine = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone }).format(now);
 
   return (
-    <MobileHome company={company} pairs={pairs} data={{ checks: data.checks, extra: data.extra, daily: data.daily, timeline: data.timeline.slice(0, 4) }}
-      needs={needs} wallet={walletCents} api={usage.today + " / " + usage.limits.perDay}>
+    <MobileHome company={company} approvedBusiness={approvedBusiness} pairs={pairs} data={{ checks: data.checks, extra: data.extra, daily: data.daily, timeline: data.timeline.slice(0, 4) }}
+      needs={needs} wallet={walletCents} savedCount={savedPairs.length}>
     <div className={styles.home}>
+      <FxTicker />
       <header className={styles.head}>
         <div>
           <p className={styles.eyebrow}>{dateLine}</p>
@@ -110,7 +102,7 @@ export default async function HomePage() {
       </header>
 
       <div className={styles.grid}>
-        <Overview data={data} api={{ used: usage.today, limit: usage.limits.perDay, plan: planName(usage.entitlement.plan) }} index={1} />
+        <Overview data={data} savedCount={savedPairs.length} index={1} />
 
         <div className={`${styles.span7} ${styles.quote}`} style={{ "--i": 2 } as React.CSSProperties}>
           <DesktopQuote entityCountry={org.entityCountry} currencies={quote.currencies}
@@ -152,7 +144,7 @@ export default async function HomePage() {
             </div>
           )}
         </section>
-        <div className={`${styles.span6} ${styles.stretch}`} style={{ display: "grid", minWidth: 0 }}><Tools company={company} index={10} /></div>
+        <div className={`${styles.span6} ${styles.stretch}`} style={{ display: "grid", minWidth: 0 }}><Tools company={company} approvedBusiness={approvedBusiness} index={10} /></div>
       </div>
     </div>
     </MobileHome>

@@ -62,7 +62,7 @@ export function BankProviderRow({ row, from, to, delivery, gap, selected, promot
     <button type="button" className={styles.row} aria-pressed={selected} onClick={onSelect}
       title={[row.providerName, source, priceCollectedLabel(row), row.feeBreakdown, delivery].filter(Boolean).join(" · ")}>
       <span className={styles.logo} aria-hidden>
-        <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={40} />
+        <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={34} />
       </span>
       <span className={styles.identity}>
         <span className={styles.name}>{row.providerName}</span>

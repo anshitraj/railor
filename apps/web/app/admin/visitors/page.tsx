@@ -1,6 +1,8 @@
 import { Card, SectionLabel } from "@railor/ui";
 import { AdminHeader } from "../../../components/admin/admin-shell";
 import { VisitorsChart } from "../../../components/admin/visitors-chart";
+import { ComparisonReport } from "../../../components/admin/comparison-report";
+import { loadComparisonReport } from "../../../lib/comparison-report";
 import { isOperatorRequest } from "../../../lib/operator-page";
 import { loadVisitorReport, VISIT_KEEP_DAYS, type VisitDay } from "../../../lib/visits";
 
@@ -27,7 +29,10 @@ function Ranked({ title, rows, empty }: { title: string; rows: Array<{ label: st
 export default async function VisitorsPage() {
   if (!(await isOperatorRequest())) return null;
   // The table arrives by migration; until then say so instead of failing the console.
-  const report = await loadVisitorReport().catch((error) => { console.error("visitor_report_failed", error instanceof Error ? error.message : error); return null; });
+  const [report, comparisons] = await Promise.all([
+    loadVisitorReport().catch((error) => { console.error("visitor_report_failed", error instanceof Error ? error.message : error); return null; }),
+    loadComparisonReport().catch((error) => { console.error("comparison_report_failed", error instanceof Error ? error.message : error); return null; }),
+  ]);
   const header = <AdminHeader title="Visitors" description={`Counted by Railor itself, no cookies. One person counts once a day. Days are Indian time. Your own signed-in admin visits and obvious bots are left out; records are kept ${VISIT_KEEP_DAYS} days.`} />;
   if (!report) {
     return <>{header}<Card className="p-5 text-[13.5px]">Visits can’t be read. If this is a new deployment, apply the database migration <code>0047_site_visits</code>.</Card></>;
@@ -49,6 +54,7 @@ export default async function VisitorsPage() {
           <p className="text-[12px] text-[var(--color-muted)]">{note}</p>
         </Card>)}
       </div>
+      <ComparisonReport report={comparisons} />
       <Card className="flex flex-col gap-1 p-5">
         <SectionLabel>Visitors over time</SectionLabel>
         <VisitorsChart days={days} hours={report.hours} />

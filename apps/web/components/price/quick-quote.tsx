@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuoteState, type InitialQuote } from "./use-quote-state";
+import { createComparisonTracker } from "../../lib/comparison-tracking";
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -106,6 +107,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
   const lastInput = useRef("");
   const record = useRecordResult();
   const preview = useContext(DashboardPreview);
+  const [analytics] = useState(() => createComparisonTracker("quick"));
 
   const amount = Number(amountText);
   const valid = Boolean(from && to && from !== to && amount > 0);
@@ -134,6 +136,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
   const invoiceHref = `/app/freelancer?${new URLSearchParams({ from: "prices", amount: amount > 0 ? String(amount) : "", currency: from, method: context.paymentMethod ?? "local_bank" })}#invoice`;
 
   function recordComparison() {
+    if (valid && !cardComingSoon) analytics.interact(from, to, result);
     if (!result || !top || error || cardComingSoon) return;
     const summary = comparisonResult(result, new URLSearchParams(query), top);
     if (summary) record(summary);
@@ -141,6 +144,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
 
   const load = useCallback(async (intentional = false) => {
     if (!valid || cardComingSoon) return;
+    const check = intentional ? analytics.begin(from, to) : undefined;
     controller.current?.abort();
     const ctl = new AbortController();
     controller.current = ctl;
@@ -164,6 +168,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
         : { result: await requestPrice(ctl.signal), fetchedAt: Date.now() };
       if (controller.current !== ctl || ctl.signal.aborted) return;
       if (intentional) {
+        analytics.finish(check, body);
         const summary = comparisonResult(body, q);
         if (summary) record(summary);
       }
@@ -173,13 +178,14 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
       setFetchedAt(fetchedAt);
     } catch (cause) {
       if (!ctl.signal.aborted && controller.current === ctl && (cause as Error).name !== "AbortError") {
+        analytics.finish(check, null);
         setError((cause as Error).message || "Prices couldn’t load right now.");
         setFetchedAt(Date.now());
       }
     } finally {
       if (controller.current === ctl) setLoading(false);
     }
-  }, [valid, cardComingSoon, from, to, amount, context, request, record, preview]);
+  }, [valid, cardComingSoon, from, to, amount, context, request, record, analytics, preview]);
 
   // Any change re-quotes after a short pause (typing doesn't fire a request per key).
   useEffect(() => {

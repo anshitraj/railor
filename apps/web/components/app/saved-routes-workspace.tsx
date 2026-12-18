@@ -359,6 +359,7 @@ export function SavedRoutesWorkspace({
                                 <span className="sr-only">to</span> {pair.to}
                               </strong>
                               {pair.provider ? <span className={styles.providerBadge}>{pair.provider.name}</span> : null}
+                              {pair.fxMonitor && <span className={styles.providerBadge}>Business FX</span>}
                               <span className={styles.amountBadge}>{formattedAmount}</span>
                             </span>
                             <span className={styles.routeMetaRow}>

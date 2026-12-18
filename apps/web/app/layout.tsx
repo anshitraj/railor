@@ -47,7 +47,10 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Nonce CSP requires request-time rendering; static HTML would contain a different nonce.
-  await headers();
+  const path = (await headers()).get("x-railor-path");
+  if (path?.startsWith("/embed/compare/")) {
+    return <html lang="en"><body style={{ background: "transparent" }}>{children}</body></html>;
+  }
   return (
     <html lang="en">
       <body className="min-h-dvh antialiased">

@@ -2,7 +2,8 @@ import { attribute } from "../../../aeo/store";
 import { referralSource } from "../../../aeo/metrics";
 import { getSession } from "../../../lib/auth";
 import { consumeLimit, requestIdentity } from "../../../lib/rate-limit";
-import { countedPath, isPersonAgent, recordVisit, referrerHost } from "../../../lib/visits";
+import { countedPath, isPersonAgent, recordVisit, referrerHost, visitorCode } from "../../../lib/visits";
+import { recordComparisonEvent } from "../../../lib/comparison-report";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,17 +18,23 @@ export async function POST(request: Request) {
   try {
     const userAgent = (request.headers.get("user-agent") ?? "").slice(0, 400);
     if (!isPersonAgent(userAgent) || request.headers.get("dnt") === "1" || request.headers.get("sec-gpc") === "1") return done();
-    const body = (await request.json()) as { path?: unknown; referrer?: unknown; source?: unknown };
+    const body = (await request.json()) as { path?: unknown; referrer?: unknown; source?: unknown; comparison?: unknown };
+    const comparison = body.comparison !== undefined;
     const path = countedPath(body.path);
-    if (!path) return done();
+    if (!path && !comparison) return done();
     const ip = requestIdentity(request);
-    if (!(await consumeLimit("visit", ip, 60, 60_000))) return done();
+    if (!(await consumeLimit(comparison ? "comparison" : "visit", ip, comparison ? 120 : 60, 60_000))) return done();
     const session = await getSession().catch(() => null);
     // The operator checking their own site is not a visitor.
     if (session?.user.isAdmin) return done();
-    const engine=referralSource(typeof body.referrer==="string"?body.referrer:"", typeof body.source==="string"?body.source:"");
-    if (engine && !session) await attribute(ip,userAgent,engine).catch(()=>undefined);
-    await recordVisit({ ip, userAgent, path, referrer: referrerHost(body.referrer), signedIn: Boolean(session) });
+    if (comparison) {
+      const at = new Date();
+      await recordComparisonEvent(body.comparison, visitorCode(ip, userAgent, at), Boolean(session), at);
+    } else if (path) {
+      const engine = referralSource(typeof body.referrer === "string" ? body.referrer : "", typeof body.source === "string" ? body.source : "");
+      if (engine && !session) await attribute(ip, userAgent, engine).catch(() => undefined);
+      await recordVisit({ ip, userAgent, path, referrer: referrerHost(body.referrer), signedIn: Boolean(session) });
+    }
   } catch (error) {
     console.error("visit_not_counted", error instanceof Error ? error.message : error);
   }

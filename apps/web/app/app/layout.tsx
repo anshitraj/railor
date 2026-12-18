@@ -6,10 +6,10 @@ import { DEMO_EMAIL } from "../../lib/demo";
 import { getSavedCorridors } from "../../lib/org";
 import { shellWalletBalance } from "../../lib/wallet";
 import { getWorkspaceApiUsage } from "../../lib/entitlements";
-import { canUseDirectory, planName } from "../../lib/plans";
+import { planName } from "../../lib/plans";
 import { isFeatureClosed } from "../../lib/coming-soon";
 import { AppShell } from "../../components/app/shell";
-import { hasCompanyAccess } from "../../lib/workspace-profile";
+import { hasApprovedBusinessAccess } from "../../lib/workspace-profile";
 import { getSundayAccess } from "../../lib/sunday-access";
 
 export const dynamic = "force-dynamic";
@@ -40,9 +40,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getSundayAccess(session.user, session.organization),
   ]);
 
-  const company = hasCompanyAccess(session.organization, session.user.isAdmin);
+  const company = hasApprovedBusinessAccess(session.organization);
   // Without the directory, a provider search result opens that provider's profile instead.
-  const providerPath = canUseDirectory(entitlement.plan, session.user.isAdmin) ? "/app/directory" : "/app/providers";
+  const providerPath = company ? "/app/directory" : "/app/providers";
   const palette = [
     ...corridors.map((c) => ({
       id: `corridor:${c.id}`,
@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       hint: p.category,
       href: `${providerPath}/${p.slug}`,
     })),
-    { id: "action:directory", label: "Browse provider directory", group: "Action", href: "/app/directory", keywords: "directory providers catalog alliance search banks stablecoins kyc" },
+    ...(company ? [{ id: "action:directory", label: "Browse provider directory", group: "Action", href: "/app/directory", keywords: "directory providers catalog alliance search banks stablecoins kyc" }] : []),
     { id: "action:new-corridor", label: "New corridor search", group: "Action", href: "/app/corridors", keywords: "route search find" },
     { id: "action:prices", label: "Compare prices (fees & FX)", group: "Action", href: "/app/prices", keywords: "price fee fx rate cheapest wise airwallex skydo payzoll compare cost" },
     { id: "action:gateways", label: "Compare payment gateway fees", group: "Action", href: "/app/prices?mode=gateways", keywords: "gateway upi card processing merchant fees settlement razorpay cashfree dodo paystack flutterwave accept payments" },

@@ -6,6 +6,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./live-completeness": "./src/public-pricing/live-completeness.ts",
     ".": "./src/index.ts",
     "./geo": "./src/geo.ts",
     "./vocab": "./src/vocab.ts",

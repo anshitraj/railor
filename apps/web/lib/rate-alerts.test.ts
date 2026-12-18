@@ -61,6 +61,14 @@ beforeEach(async () => {
 });
 
 describe("turning updates on", () => {
+  it("keeps business FX monitors out of standard saved transfers and denies unauthorized edits", async () => {
+    const { workspace, savedId } = await savedPair({ kind: "price_pair", from: "USD", to: "INR", amount: 1000, fxMonitor: true });
+    expect(await alerts.listSavedPairsWithAlerts(workspace.organizationId, workspace.userId)).toEqual([]);
+    expect(await alerts.listSavedPairsWithAlerts(workspace.organizationId, workspace.userId, true)).toMatchObject([{ fxMonitor: true }]);
+    expect(await alerts.setRateAlert(workspace, savedId, "weekly")).toMatchObject({ ok: false, error: expect.stringContaining("approved business") });
+    expect(await alerts.setRateAlert({ ...workspace, canEditFx: true }, savedId, "weekly")).toMatchObject({ ok: true });
+  });
+
   it("measures from today's best complete price, ignoring estimates and partial rows, and keeps the chosen frequency", async () => {
     const { workspace, savedId } = await savedPair();
     state.rows = [row("skydo", 92_000), row("infinity", 93_000), row("market:remitly", 99_000, { basis: "market_estimate" }), row("wise", 98_000, { partial: true })];

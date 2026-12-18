@@ -8,6 +8,14 @@ const context = { profile: "personal", country: "IN", direction: "receive", purp
 const pair = { from: "USD", to: "INR", amount: 1000 };
 
 describe("saved transfers", () => {
+  it("keeps FX watches separate by amount and preserves business context for alerts", () => {
+    const watch = parsePairInput({ ...pair, fxMonitor: true })!;
+    expect(new Set([pair, watch, { ...watch, amount: 5000 }].map(transferBookmarkKey)).size).toBe(3);
+    expect(savedTransferHref(watch)).toMatch(/^\/app\/fx\?/);
+    expect(savedTransferHref(watch)).toContain("profile=business");
+    expect(savedTransferHref(watch)).toContain("direction=send");
+    expect(parsePairInput({ ...watch, amount: -2 })).toBeNull();
+  });
   it("preserves a provider, profile and funding method in saved links without changing existing pair links", () => {
     expect(savedTransferHref(parsePairInput(pair)!)).toBe("/app/prices?from=USD&to=INR&amount=1000");
     const wise = parsePairInput({ ...pair, provider: { slug: "market:wise", name: "Wise" }, context, destinationCountry: "IN" })!;

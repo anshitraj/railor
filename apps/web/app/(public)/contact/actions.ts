@@ -30,8 +30,9 @@ export async function sendContactMessage(_previous: ContactState, form: FormData
     return { sent: false, error: parsed.error.issues[0]?.path[0] === "email" ? "Enter an email address we can reply to." : "Write at least 10 characters." };
   }
   const { name, email, message } = parsed.data;
-  const topic = contactTopicLabel(asContactTopic(form.get("topic")));
-  const inbox = contactEmail() ?? DEFAULT_ADMIN_CONTACT_EMAIL;
+  const widgetInquiry = form.get("topic") === "white-label-widget";
+  const topic = widgetInquiry ? "White-label widget" : contactTopicLabel(asContactTopic(form.get("topic")));
+  const inbox = widgetInquiry ? DEFAULT_ADMIN_CONTACT_EMAIL : contactEmail() ?? DEFAULT_ADMIN_CONTACT_EMAIL;
 
   // Per visitor first, then everyone together, so the form can't use up the day's email.
   const visitor = requestIdentityFromHeaders(await headers());

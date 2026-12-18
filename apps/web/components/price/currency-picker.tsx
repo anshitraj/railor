@@ -28,11 +28,12 @@ export function CurrencyMark({ option, code, size = 24 }: { option?: PickerOptio
  * The search box isn't focused there either, so the keyboard doesn't open
  * over the list until you ask to type.
  */
-export function CurrencyPicker({ label, value, options, onChange, align = "end" }: {
+export function CurrencyPicker({ label, value, options, onChange, compact = false, align = "end" }: {
   label: string;
   value: string;
   options: PickerOption[];
   onChange: (code: string) => void;
+  compact?: boolean;
   align?: "start" | "end";
 }) {
   const [open, setOpen] = useState(false);
@@ -100,13 +101,13 @@ export function CurrencyPicker({ label, value, options, onChange, align = "end" 
       <button
         ref={trigger}
         type="button"
-        className={`${styles.pickerTrigger} press`}
+        className={`${styles.pickerTrigger} press`} data-compact={compact || undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${label}: ${value}. Change currency`}
         onClick={() => { setPhone(window.matchMedia("(max-width: 639px)").matches); setOpen((current) => !current); }}
       >
-        <CurrencyMark option={selected} code={value} size={24} />
+        <CurrencyMark option={selected} code={value} size={compact ? 19 : 24} />
         <span>{value}</span>
         <ChevronDown size={16} aria-hidden className={styles.pickerChevron} data-open={open || undefined} />
       </button>

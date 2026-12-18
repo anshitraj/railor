@@ -1,0 +1,32 @@
+.dialog {
+  width: min(420px, 100% - 24px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(16px, 5vw, 24px);
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dialog::backdrop { background: rgb(20 14 10 / 40%); }
+.dialog header, .success { display: flex; align-items: center; gap: 10px; }
+.dialog header { justify-content: space-between; margin: -6px -8px 12px 0; }
+.dialog h2 { font-size: 20px; font-weight: 700; letter-spacing: -.035em; }
+.dialog button { cursor: pointer; }
+.dialog header button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.dialog header button:hover { background: var(--color-paper); }
+.quote { display: grid; padding: 10px 14px; background: var(--color-paper); border-radius: 10px; font-variant-numeric: tabular-nums; }
+.dialog label { display: grid; gap: 6px; margin-top: 16px; font-weight: 600; }
+.dialog :is(select, textarea) { width: 100%; min-width: 0; border: 1px solid var(--color-line-strong); border-radius: 10px; padding: 10px; font-weight: 400; font-size: 16px; background: var(--color-surface); color: inherit; resize: vertical; }
+.dialog :focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }
+.hint { margin-top: 6px; font-size: 12.5px; color: var(--color-muted); }
+.error { margin-top: 12px; color: var(--color-bad); }
+.error a { text-decoration: underline; }
+.success svg { flex: none; color: var(--color-ok); }
+.submit { margin-top: 20px; width: 100%; min-height: 44px; border-radius: 11px; background: var(--color-action); color: white; font-weight: 700; }
+.submit:hover { background: var(--color-orange-deep); }
+.submit:disabled { opacity: .7; cursor: wait; }

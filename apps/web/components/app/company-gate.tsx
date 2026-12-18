@@ -205,9 +205,13 @@ export function CompanyGate({
               Sorry, you can’t view {feature.toLowerCase()}
             </h1>
             <p className={styles.lead}>
-              This page is only available to <strong>Business</strong> accounts. Upgrade right now with your company email and domain to unlock it instantly.
+              This tool requires an <strong>approved business workspace</strong>. Verify your company email and domain to get access. You can continue on the free plan.
             </p>
             <ul className={styles.perks}>
+              <li>
+                <Check size={15} aria-hidden />
+                <span>Provider directory and FX monitoring</span>
+              </li>
               <li>
                 <Check size={15} aria-hidden />
                 <span>Payment audit & bank-statement reconciliation</span>

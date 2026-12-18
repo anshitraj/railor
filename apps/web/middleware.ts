@@ -98,10 +98,13 @@ export function middleware(request: NextRequest) {
     return response;
   }
   const nonce = btoa(crypto.randomUUID());
+  // Only the standalone public comparison frame may appear on a publisher's site.
+  const widget = !adminHost && /^\/embed\/compare\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(path);
   const policy = [
     "default-src 'self'", `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${process.env.NODE_ENV !== "production" ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'", "img-src 'self' data: https:", "font-src 'self' data:",
-    "connect-src 'self'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+    "connect-src 'self'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+    widget ? "frame-ancestors 'self' https:" : "frame-ancestors 'none'",
   ].join("; ");
   const rewrittenAdminPath = adminHost ? rewriteAdminSubdomainPath(path) : null;
   const effectivePath = rewrittenAdminPath ?? path;
@@ -119,7 +122,11 @@ export function middleware(request: NextRequest) {
     ? NextResponse.rewrite(Object.assign(request.nextUrl.clone(), { pathname: rewrittenAdminPath }), { request: { headers } })
     : NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
-  response.headers.set("X-Frame-Options", "DENY");
+  if (!widget) response.headers.set("X-Frame-Options", "DENY");
+  else {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Cache-Control", "private, no-store");
+  }
   if (path.startsWith("/v1/")) for (const [name, value] of Object.entries(V1_CORS)) response.headers.set(name, value);
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");

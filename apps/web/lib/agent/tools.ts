@@ -6,7 +6,9 @@ import { businessEmails, contactPages, isMissingPage, knownCompany, searchDirect
 import { loadDirectoryCatalog } from "../provider-directory-catalog";
 import { tregRoleEmails } from "./treg";
 import { INDIA_RECEIVING_PRODUCTS, registrableDomain, type CustomerContext } from "@railor/core";
-import { getDb, providers } from "@railor/database";
+import { getDb, organizations, providers } from "@railor/database";
+import { eq } from "drizzle-orm";
+import { hasApprovedBusinessAccess } from "../workspace-profile";
 import { DISCOVERED_PROVIDERS } from "../corridor-discovery";
 import { RAILOR_TOOLS, ToolError, callRailorTool, isRailorTool } from "../railor-tools";
 import { loadRateHistory, HISTORY_RANGES, type HistoryDays } from "../rate-history";
@@ -722,6 +724,14 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
   return outcome;
 }
 
+async function approvedDirectory(organizationId: string | null) {
+  if (!organizationId) return null;
+  const db = await getDb();
+  const [org] = await db.select({ businessStatus: organizations.businessStatus })
+    .from(organizations).where(eq(organizations.id, organizationId)).limit(1);
+  return hasApprovedBusinessAccess(org) ? loadDirectoryCatalog() : null;
+}
+
 async function executeTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   try {
     if (isRailorTool(name)) {
@@ -794,9 +804,11 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
       }
 
       case "search_directory": {
+        const directory = await approvedDirectory(ctx.organizationId);
+        if (!directory) return failure("Business approval required", "The provider directory requires an approved business workspace.");
         const query = { name: str(args.name), country: str(args.country), currency: str(args.currency), service: str(args.service) };
         const label = `Searched provider directory: ${[query.name, query.country.toUpperCase(), query.currency.toUpperCase(), query.service].filter(Boolean).join(" ") || "no filter"}`;
-        const found = searchDirectory((await loadDirectoryCatalog()).providers, query);
+        const found = searchDirectory(directory.providers, query);
         const rows = found.items.map((item) => {
           const row = {
             name: item.name,
@@ -854,7 +866,7 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         const company = str(args.company);
         const label = `Looking up contact: ${company || "no company named"}`;
         if (!company) return failure(label, "Name the company.");
-        const known = knownCompany(company, (await loadDirectoryCatalog()).providers);
+        const known = knownCompany(company, (await approvedDirectory(ctx.organizationId))?.providers ?? []);
         // Railor's recorded website wins over one a search turned up.
         const website = known.website ?? str(args.website);
         const checked = known.checkedContact

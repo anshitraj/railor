@@ -57,6 +57,7 @@ export function PlanCards({ current, action, forSale = [] }: {
               <p className={styles.who}>{audience}</p>
               <div className={styles.action}>{active ? <span>Your plan</span> : action(id)}</div>
               <Features items={[
+                ...(id === "business" ? ["Publish comparison widgets", "Export pricing intelligence"] : []),
                 limits.rateAlerts === 1 ? "1 rate alert" : `${limits.rateAlerts} rate alerts`,
                 `${limits.savedPairs} saved transfers`,
                 `${limits.savedCorridors} saved routes`,

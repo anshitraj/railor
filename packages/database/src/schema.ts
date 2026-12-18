@@ -1786,6 +1786,22 @@ export const siteVisits = pgTable(
   (t) => ({ createdIdx: index("site_visits_created_idx").on(t.createdAt) }),
 );
 
+/** Only the currency pair, result bucket and first provider click. No amounts or account IDs. */
+export const comparisonChecks = pgTable(
+  "comparison_checks",
+  {
+    id: uuid("id").primaryKey(),
+    visitor: text("visitor").notNull(),
+    pair: text("pair").notNull(),
+    signedIn: boolean("signed_in").notNull(),
+    stage: integer("stage").notNull(),
+    outcome: text("outcome").notNull(),
+    provider: text("provider"),
+    createdAt: now(),
+  },
+  (t) => ({ createdIdx: index("comparison_checks_created_idx").on(t.createdAt) }),
+);
+
 /**
  * Features that open by invitation. An invite is for one signed-in email address
  * and carries the company that address works for, spelled as the company writes it.

@@ -6,6 +6,7 @@ import { savedProviderSlug, transferBookmarkKey, type TransferBookmark } from ".
 import type { RateAlertSummary } from "./rate-alerts";
 import { getEntitlement } from "./entitlements";
 import { PLAN_LIMITS } from "./plans";
+import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 
 /**
  * Currency pairs saved from the price calculator ("USD → INR, 1,000"). Stored
@@ -30,7 +31,7 @@ export function pairLabel(pair: Pick<SavedPair, "from" | "to">) {
   return `${pair.from} → ${pair.to}`;
 }
 
-export function parsePairInput(input: { from?: unknown; to?: unknown; amount?: unknown; profile?: unknown; context?: unknown; provider?: unknown; destinationCountry?: unknown }): TransferBookmark | null {
+export function parsePairInput(input: { from?: unknown; to?: unknown; amount?: unknown; profile?: unknown; context?: unknown; provider?: unknown; destinationCountry?: unknown; fxMonitor?: unknown }): TransferBookmark | null {
   if (!input || typeof input !== "object") return null;
   const from = String(input.from ?? "").toUpperCase();
   const to = String(input.to ?? "").toUpperCase();
@@ -38,6 +39,12 @@ export function parsePairInput(input: { from?: unknown; to?: unknown; amount?: u
   if (!CODE.test(from) || !CODE.test(to) || from === to) return null;
   const profile = typeof input.profile === "string" && /^[a-z_]{1,24}$/.test(input.profile) ? input.profile : undefined;
   const pair = { from, to, amount: Number.isFinite(amount) && amount > 0 && amount <= 1e9 ? Math.round(amount * 100) / 100 : 1000, ...(profile ? { profile } : {}) };
+  if (input.fxMonitor === true) {
+    const country = CURRENCY_HOME_COUNTRY[from];
+    if (!country || !CURRENCY_HOME_COUNTRY[to] || !(amount >= 1 && amount <= 10_000_000) || pair.amount !== amount) return null;
+    return { ...pair, fxMonitor: true, profile: "business", destinationCountry: CURRENCY_HOME_COUNTRY[to],
+      context: { country, profile: "business", direction: "send", purpose: "services" } };
+  }
   if (input.provider === undefined) return pair;
   if (!input.provider || typeof input.provider !== "object") return null;
   const value = input.provider as { slug?: unknown; name?: unknown };
@@ -83,7 +90,9 @@ export async function savePair(organizationId: string, userId: string, input: Pa
   });
 }
 
-export async function removePair(organizationId: string, id: string) {
+export async function removePair(organizationId: string, id: string, canEditFx = false) {
   const db = await getDb();
-  await db.delete(savedSearches).where(and(eq(savedSearches.id, id), eq(savedSearches.organizationId, organizationId), PRICE_BOOKMARK));
+  const deleted = await db.delete(savedSearches).where(and(eq(savedSearches.id, id), eq(savedSearches.organizationId, organizationId), PRICE_BOOKMARK,
+    canEditFx ? undefined : sql`${savedSearches.query}->>'fxMonitor' is distinct from 'true'`)).returning({ id: savedSearches.id });
+  return deleted.length > 0;
 }

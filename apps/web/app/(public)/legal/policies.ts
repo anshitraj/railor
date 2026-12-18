@@ -66,6 +66,7 @@ export const policies: Record<"privacy" | "terms" | "refunds", Policy> = {
         title: "Visits, errors and API activity",
         paragraphs: [
           "For visits from AI assistants we use a recognized referring site or campaign label and a daily one-way code based on IP address and browser to estimate same-day signups. These records contain the assistant name and whether a signup followed. They use no tracking cookie and are excluded from reports after 90 days. We remove older records on the next cleanup run. Do Not Track and Global Privacy Control disable this measurement.",
+          "For bank transfer comparisons, we use that daily code and a random comparison ID to count the currency pair, sign-in status, time, whether results loaded, how many providers had complete prices and the first provider link clicked. These analytics exclude payment amounts and account IDs. We delete comparison records after 180 days.",
           "Our visitor counter records the page path without the query string, referring website, device category, time and whether you were signed in. It uses your IP address and browser information to calculate a one-way code that changes daily. The visit record contains the code in place of the raw IP address and browser string.",
           "This counter uses no advertising cookies. It respects Do Not Track and Global Privacy Control. These settings do not disable records needed to operate an account, such as a saved comparison or a request counted against your API quota.",
           ...(process.env.NEXT_PUBLIC_POSTHOG_KEY ? [

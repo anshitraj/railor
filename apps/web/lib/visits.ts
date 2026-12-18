@@ -7,7 +7,7 @@
 import "server-only";
 import { createHmac, randomBytes } from "node:crypto";
 import { and, count, countDistinct, desc, gte, isNotNull, lt, sql } from "drizzle-orm";
-import { getDb, siteVisits, users } from "@railor/database";
+import { comparisonChecks, getDb, siteVisits, users } from "@railor/database";
 
 export const VISIT_KEEP_DAYS = 180;
 const DAY_MS = 86_400_000;
@@ -136,6 +136,8 @@ export async function loadVisitorReport(at = new Date()): Promise<VisitorReport>
 
 export async function pruneVisits(at = new Date()): Promise<number> {
   const db = await getDb();
-  const gone = await db.delete(siteVisits).where(lt(siteVisits.createdAt, new Date(at.getTime() - VISIT_KEEP_DAYS * DAY_MS))).returning({ id: siteVisits.id });
+  const cutoff = new Date(at.getTime() - VISIT_KEEP_DAYS * DAY_MS);
+  await db.delete(comparisonChecks).where(lt(comparisonChecks.createdAt, cutoff));
+  const gone = await db.delete(siteVisits).where(lt(siteVisits.createdAt, cutoff)).returning({ id: siteVisits.id });
   return gone.length;
 }

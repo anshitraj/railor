@@ -26,9 +26,10 @@ export async function GET(request: Request) {
   if (!org && !await consumeLimit("prices-day", requestIdentity(request), 1_200, 86_400_000)) return NextResponse.json({ error: "You've reached today's limit for visitors. Sign in to keep comparing." }, { status: 429 });
   try {
     const result = await runPriceCheck(org, input, { compact });
-    // A workspace keeps a history of its own checks for its dashboard; guests are never recorded.
+    // Only members have workspace history. Anonymous comparison metrics use /api/visit.
     // Loading a dashboard preview or refreshing it is not a user price check.
-    if (org && (!compact || query.get("intent") === "compare")) after(() => recordPriceCheck(org, session?.user.id ?? null, result).catch(() => undefined));
+    const intent = query.get("intent");
+    if (org && intent !== "poll" && (!compact || intent === "compare")) after(() => recordPriceCheck(org, session?.user.id ?? null, result).catch(() => undefined));
     return NextResponse.json(result);
   } catch (error) {
     // Logged so a 502 here has a cause in the server logs; the visitor still gets the plain message.

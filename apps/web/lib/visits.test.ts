@@ -12,6 +12,7 @@ vi.mock("./rate-limit", () => ({ consumeLimit: async () => true, requestIdentity
 
 const database = await import("@railor/database");
 const visits = await import("./visits");
+const comparisons = await import("./comparison-report");
 const route = await import("../app/api/visit/route");
 const client = new PGlite();
 
@@ -26,7 +27,12 @@ beforeAll(async () => {
   await migrate(state.db, { migrationsFolder: path.resolve(__dirname, "../../../packages/database/drizzle") });
 }, 120_000);
 afterAll(async () => { await client.close(); });
-beforeEach(async () => { state.admin = false; state.signedIn = false; await state.db.delete(database.siteVisits); });
+beforeEach(async () => {
+  state.admin = false;
+  state.signedIn = false;
+  await state.db.delete(database.siteVisits);
+  await state.db.delete(database.comparisonChecks);
+});
 
 describe("what is stored", () => {
   it("drops queries and secret links, and refuses private areas", () => {
@@ -79,6 +85,44 @@ describe("POST /api/visit", () => {
     state.signedIn = true; state.admin = true;
     await post({ path: "/" });
     expect(await stored()).toHaveLength(0);
+  });
+});
+
+describe("comparison analytics", () => {
+  const check = () => ({ id: crypto.randomUUID(), from: "USD", to: "INR" });
+  it("joins a preview, result and first click even if beacons arrive out of order", async () => {
+    const first = check();
+    const event = (fields: object) => post({ comparison: { ...first, ...fields } });
+    await event({ stage: "full", outcome: "multiple" });
+    await event({ stage: "quick", outcome: "one" });
+    await event({ stage: "start", outcome: "pending" });
+    await event({ stage: "open", outcome: "multiple", provider: "wise" });
+    await event({ stage: "open", outcome: "multiple", provider: "other" });
+    await post({ comparison: { ...check(), stage: "full", outcome: "none" } });
+    state.signedIn = true;
+    await post({ comparison: { ...check(), from: "EUR", stage: "full", outcome: "failed" } });
+    await post({ comparison: { ...check(), stage: "quick", outcome: "one" } });
+    await post({ comparison: { ...check(), stage: "start", outcome: "pending" } });
+    const report = await comparisons.loadComparisonReport();
+    expect(report.all).toMatchObject({ starts: 5, visitors: 1, complete: 2, multiple: 1, empty: 1, failed: 1, opens: 1, usefulOpens: 1 });
+    expect(report.providers).toEqual([{ provider: "wise", opens: 1 }]);
+    expect(report.routes[0]).toMatchObject({ pair: "USD → INR", starts: 4, multiple: 1 });
+    expect(report.audiences.find(row => row.signedIn)?.starts).toBe(3);
+    expect(await stored()).toHaveLength(0);
+    await visits.pruneVisits(new Date(Date.now() + 181 * 86_400_000));
+    expect(await state.db.select().from(database.comparisonChecks)).toHaveLength(0);
+  });
+
+  it("rejects sensitive extra fields, malformed providers, bots, admin traffic and opt-outs", async () => {
+    const comparison = { ...check(), stage: "open", outcome: "one", provider: "wise" };
+    await post({ comparison: { ...comparison, amount: 1234 } });
+    await post({ comparison: { ...comparison, provider: "hello@example.com" } });
+    await post({ comparison }, { "user-agent": "curl/8" });
+    await post({ comparison }, { "sec-gpc": "1" });
+    await post({ comparison }, { dnt: "1" });
+    state.admin = state.signedIn = true;
+    await post({ comparison });
+    expect(await state.db.select().from(database.comparisonChecks)).toHaveLength(0);
   });
 });
 

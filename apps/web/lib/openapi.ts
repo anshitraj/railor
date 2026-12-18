@@ -116,6 +116,25 @@ export function openApiDocument() {
       { name: "Monitoring", description: "Detected changes and your monitors." },
     ],
     paths: {
+      "/v1/prices/intelligence": {
+        get: {
+          tags: ["Prices"], operationId: "priceIntelligence", summary: "Daily provider pricing benchmarks for Business and Enterprise keys",
+          parameters: [
+            { ...query("from", "Source currency", currency("Sent")), required: true },
+            { ...query("to", "Destination currency", currency("Received")), required: true },
+            { ...query("amount", "Exact source amount, up to two decimals", { type: "number", minimum: 1, maximum: 10000000 }), required: true },
+            query("profile", "Defaults to business", choice(["business", "personal", "freelancer"])),
+            query("days", "UTC days, default 30", choice(["7", "30", "90"])),
+            query("basis", "Defaults to both", choice(["live_public", "published", "both"])),
+          ],
+          responses: { ...ERRORS, ...NOT_FOUND, "403": { description: "Business or Enterprise API key required" },
+            "200": json("Historical public quotes, excluding market estimates and private settlement data", object({
+              covered_days: { type: "integer" }, providers: list(object({ slug: str(), mean_gap_bps: { type: ["number", "null"] },
+                days_seen: { type: "integer" }, days_highest: { type: "integer" }, days_compared: { type: "integer" },
+                observations: list(open("UTC date, payout, fee, rate, basis, gap in bps and source URL")) })),
+            })) },
+        },
+      },
       "/v1/prices": {
         post: {
           tags: ["Prices"],

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { PendingLink } from "../pending-link";
+import { FxTicker } from "../fx-ticker";
 import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowLeftRight, ArrowUpRightFromSquare, CodeXml, ArrowDownRight, ArrowUpRight, ChartNoAxesColumn, Check, ChevronDown, ChevronRight, Clock3, Globe2, House, LayoutGrid, ReceiptText, Star, UserRound, Wallet, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRightFromSquare, ArrowDownRight, ArrowUpRight, ChartNoAxesColumn, Check, ChevronDown, ChevronRight, Clock3, Globe2, House, LayoutGrid, ReceiptText, Star, UserRound, Wallet, X } from "lucide-react";
 import { currencyFlagCode, Flag } from "@railor/ui";
 import type { DashboardData } from "../../../lib/dashboard";
 import { useDashboardRates } from "./use-dashboard-rates";
@@ -17,7 +18,8 @@ type Props = {
   data: Pick<DashboardData, "checks" | "extra" | "daily" | "timeline">;
   needs: NeedItem[];
   wallet: number | null;
-  api: string;
+  savedCount: number;
+  approvedBusiness: boolean;
   company: boolean;
 };
 const keyOf = (pair: Pair) => pair.from + "/" + pair.to;
@@ -124,7 +126,7 @@ export function MobileHome({ children, ...props }: Props & { children?: ReactNod
   </>;
 }
 
-function HomeContent({ pairs, data, needs, wallet, api, company }: Props) {
+function HomeContent({ pairs, data, needs, wallet, savedCount, approvedBusiness, company }: Props) {
   const [pinned, setPinned] = useState(() => {
     try { return localStorage.getItem("railor:home:pair") ?? ""; }
     catch { return ""; }
@@ -141,6 +143,7 @@ function HomeContent({ pairs, data, needs, wallet, api, company }: Props) {
   return <div className={s.home}>
     <h1 className="sr-only">Railor dashboard</h1>
     <div className={s.hero}>
+      <FxTicker className="mb-2" />
       <div className={s.pair}>
         <button onClick={() => openSheet(false)} aria-haspopup="dialog">
           <PairFlags {...pair} />{pair.from} / {pair.to}<ChevronDown size={19}/>
@@ -191,13 +194,13 @@ function HomeContent({ pairs, data, needs, wallet, api, company }: Props) {
     </section>}
     <div className={s.resources}>
       <Link href="/app/wallet"><Wallet size={18}/> Wallet {wallet !== null && price(wallet/100, "USD")}</Link>
-      <Link href="/app/developers"><CodeXml size={18}/>API calls {api}</Link>
+      <Link href="/app/saved"><Star size={18}/>Saved transfers {savedCount}</Link>
     </div>
     <dialog className={s.sheet} aria-label={tools ? "More tools" : "Choose a currency pair"} ref={dialog}
       onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
       <div>
         <header><h2>{tools ? "More tools" : "Currency pair"}</h2><button onClick={() => dialog.current?.close()} aria-label="Close"><X size={20}/></button></header>
-        {tools ? [["Saved routes","saved"],["Compare providers","compare"],["Provider directory","directory"],...(company ? [["Payment audit","audit"]] : []),["Payroll pricing","payroll"],["Provider changes","changes"],["Developers","developers"]].map(([name,path]) =>
+        {tools ? [["Saved routes","saved"],["Compare providers","compare"],...(approvedBusiness ? [["Provider directory","directory"],["FX monitor","fx"]] : []),...(company ? [["Payment audit","audit"]] : []),["Payroll pricing","payroll"],["Provider changes","changes"],["Developers","developers"]].map(([name,path]) =>
           <Link key={path} href={"/app/" + path} onClick={() => dialog.current?.close()}>{name}<ChevronRight size={17}/></Link>) :
           pairs.map(p => <button aria-pressed={keyOf(p) === current} key={keyOf(p)} onClick={() => { setPair(p); dialog.current?.close(); }}>
             <PairFlags {...p}/>{p.from} / {p.to}{keyOf(p) === current && <Check size={18}/>}

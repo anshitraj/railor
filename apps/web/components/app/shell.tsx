@@ -20,7 +20,7 @@ import { CommandPalette, StageBadge, cn, useModalFocus, type CommandItem } from 
 import { RailorMark, RailorLogo } from "../brand";
 import { ProviderLogo } from "./provider-logo";
 import { workspaceArea } from "../../lib/workspace-navigation";
-import { isCompanyPath } from "../../lib/workspace-profile";
+import { isApprovedBusinessPath } from "../../lib/workspace-profile";
 import { UserAvatar } from "./user-avatar";
 import { GuestGate, signUpHref, type GateTarget } from "./guest-gate";
 import { HomeDock } from "./dashboard/mobile-home";
@@ -50,6 +50,16 @@ interface NavItem {
   hidden?: boolean;
 }
 
+const DEVELOPER_LINKS: NavItem[] = [
+  { href: "/app/developers", label: "API keys", glyph: "developers", exact: true },
+  { href: "/docs/sdks", label: "SDKs", glyph: "developers", hidden: true },
+  { href: "/app/developers/ai", label: "MCP & AI tools", glyph: "ask" },
+  { href: "/app/developers/widget", label: "Comparison widget", glyph: "developers" },
+  { href: "/app/intelligence", label: "Pricing intelligence", glyph: "compare" },
+  { href: "/app/developers/usage", label: "Usage", glyph: "compare" },
+  { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
+];
+
 /** Every workspace page, grouped by area — used by the command palette and the breadcrumb. */
 export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items: NavItem[] }> = [
   { title: null, items: [
@@ -65,11 +75,12 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
   ] },
   { title: "Routes", glyph: "find-route", items: [
-    { href: "/app/directory", label: "Provider directory", glyph: "directory" },
     { href: "/app/compare", label: "Compare providers", glyph: "compare" },
     { href: "/app/map", label: "Route map", glyph: "map" },
   ] },
   { title: "Company", glyph: "company", items: [
+    { href: "/app/directory", label: "Provider directory", glyph: "directory" },
+    { href: "/app/fx", label: "FX monitor", glyph: "activity" },
     { href: "/app/audit", label: "Payment audit", glyph: "company" },
     { href: "/app/policies", label: "Company rules", glyph: "company", ...(COMING_SOON.rules ? { stage: "soon" as const } : {}) },
     { href: "/app/approvals", label: "Needs review", glyph: "company", ...(COMING_SOON.approvals ? { stage: "soon" as const } : {}) },
@@ -81,12 +92,7 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
     { href: "/app/monitoring", label: "Monitoring", glyph: "activity", hidden: true },
     { href: "/app/evidence", label: "Evidence", glyph: "invoice", hidden: true },
   ] },
-  { title: "Developers", glyph: "developers", items: [
-    { href: "/app/developers", label: "API keys", glyph: "developers", exact: true },
-    { href: "/app/developers/usage", label: "Usage", glyph: "compare" },
-    { href: "/app/developers/ai", label: "Connect your ai", glyph: "ask" },
-    { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
-  ] },
+  { title: "Developers", glyph: "developers", items: DEVELOPER_LINKS },
 ];
 
 const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
@@ -98,6 +104,7 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
   ] },
   { title: "Business", items: [
+    { href: "/app/fx", label: "FX monitor", glyph: "activity" },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
     { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
     { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
@@ -107,10 +114,8 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
     { href: "/app/directory", label: "Provider directory", glyph: "directory" },
   ] },
-  { title: "Developers", items: [
-    { href: "/app/developers", label: "API & keys", glyph: "developers", exact: true },
-    { href: "/app/developers/ai", label: "Connect your ai", glyph: "ask" },
-    { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
+  { title: "Build", items: [
+    { href: "/app/developers", label: "Developers", glyph: "developers" },
   ] },
 ];
 
@@ -121,7 +126,7 @@ function isPrimaryNavActive(pathname: string, sidebarArea: string, item: NavItem
   } else if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
     return true;
   }
-  if (item.href === "/app/audit" && sidebarArea === "Company") return true;
+  if (item.href === "/app/audit" && sidebarArea === "Company" && !isApprovedBusinessPath(pathname)) return true;
   if (item.href === "/app/payments" && sidebarArea === "History") return true;
   return sidebarArea === item.label;
 }
@@ -151,7 +156,7 @@ export function AppShell({
   isDemo = false,
   isAdmin = false,
   sundayInvited = false,
-  company = true,
+  company = false,
   walletBalanceCents = null,
   planUsage,
   palette,
@@ -169,7 +174,7 @@ export function AppShell({
   isAdmin?: boolean;
   /** Holds a Sunday invite. */
   sundayInvited?: boolean;
-  /** Company tools (rules, reviews, audit, payroll) show only in company workspaces. */
+  /** Explicit business approval for the provider directory and FX monitor. */
   company?: boolean;
   /** Prepaid credit shown in the sidebar pill; null hides it (wallet unavailable). */
   walletBalanceCents?: number | null;
@@ -197,6 +202,7 @@ export function AppShell({
   const drawerRef = useModalFocus<HTMLElement>(mobileOpen, () => setMobileOpen(false));
   const { groups, primary } = useMemo(() => {
     const allowed = (item: NavItem) => {
+      if (isApprovedBusinessPath(item.href)) return company;
       return item.inviteOnly ? isAdmin || sundayInvited : isAdmin || !item.adminOnly;
     };
     const visible = <T extends { items: NavItem[] }>(group: T) => ({ ...group, items: group.items.filter(allowed) });
@@ -204,7 +210,7 @@ export function AppShell({
       groups: NAV_GROUPS.map(visible).filter(group => group.items.length > 0),
       primary: PRIMARY_NAV.map(visible),
     };
-  }, [isAdmin, sundayInvited]);
+  }, [company, isAdmin, sundayInvited]);
   const currentGroup = NAV_GROUPS.find((group) => group.items.some((item) => isActive(pathname, item)));
   const walletActive = pathname === "/app/wallet" || pathname.startsWith("/app/wallet/");
   const corridorActive = pathname === "/app/corridors" || pathname.startsWith("/app/corridors/");
@@ -298,7 +304,7 @@ export function AppShell({
   }, [groups, palette, router]);
 
   const area = workspaceArea(pathname);
-  const sidebarArea = pathname === "/app/connectors" ? "Connectors" : area;
+  const sidebarArea = area;
   const planActive = pathname === "/app/upgrade";
   const settingsActive = area === "Settings" && !walletActive && !planActive;
 
@@ -403,10 +409,12 @@ export function AppShell({
           ) : (
             <section className={sidebarStyles.plan} aria-label="Workspace plan">
               <div className={sidebarStyles.planRow}><strong>{planUsage.name} plan</strong><Link href="/app/upgrade" prefetch={false} aria-current={planActive ? "page" : undefined} onClick={() => setMobileOpen(false)}>Manage plan</Link></div>
-              <div className={sidebarStyles.planUsage}><span>API requests today</span><span>{planUsage.used.toLocaleString("en-US")} / {planUsage.limit.toLocaleString("en-US")}</span></div>
-              <div className={sidebarStyles.planMeter} role="meter" aria-label="API requests used today" aria-valuemin={0} aria-valuemax={planUsage.limit} aria-valuenow={Math.min(planUsage.limit, planUsage.used)}>
-                <span style={{ width: `${Math.min(100, planUsage.used / planUsage.limit * 100)}%` }} />
-              </div>
+              {area === "Developers" && <>
+                <div className={sidebarStyles.planUsage}><span>API requests today</span><span>{planUsage.used.toLocaleString("en-US")} / {planUsage.limit.toLocaleString("en-US")}</span></div>
+                <div className={sidebarStyles.planMeter} role="meter" aria-label="API requests used today" aria-valuemin={0} aria-valuemax={planUsage.limit} aria-valuenow={Math.min(planUsage.limit, planUsage.used)}>
+                  <span style={{ width: `${Math.min(100, planUsage.used / planUsage.limit * 100)}%` }} />
+                </div>
+              </>}
               {planUsage.accessUntil ? <p>Access through {planUsage.accessUntil}</p> : null}
             </section>
           )}
@@ -549,6 +557,16 @@ export function AppShell({
 
         <main id="main" className={cn("min-w-0 flex-1 px-4 py-6 sm:px-7 sm:py-8", mobileStyles.main)}>
           <div className="mx-auto max-w-[1320px]">
+            {area === "Developers" && (
+              <nav aria-label="Developer tools" className="mb-6 flex flex-wrap gap-1 border-b border-[var(--color-line)] pb-3 text-sm font-medium">
+                {DEVELOPER_LINKS.map(item => (
+                  <Link key={item.href} href={item.href} prefetch={false} aria-current={isActive(pathname, item) ? "page" : undefined}
+                    className="inline-flex min-h-10 items-center rounded-xl px-3 hover:bg-[var(--color-sand)] aria-[current=page]:bg-[var(--color-ink)] aria-[current=page]:text-white">
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
+            )}
             <HistoryScope.Provider value={historyScope}>
               <DashboardPreview.Provider value={preview}>{children}</DashboardPreview.Provider>
             </HistoryScope.Provider>

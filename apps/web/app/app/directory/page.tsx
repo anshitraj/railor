@@ -84,7 +84,7 @@ export default async function DirectoryPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requirePageSession();
-  // Checked before the catalog loads, so a Free workspace is sent none of it.
+  // Checked before the catalog loads, so an unapproved workspace is sent none of it.
   if (!(await hasDirectoryAccess(session))) return <DirectoryLocked />;
   const [params, catalog] = await Promise.all([searchParams, loadDirectoryCatalog()]);
   const initialFilters = parseInitialFilters(params);

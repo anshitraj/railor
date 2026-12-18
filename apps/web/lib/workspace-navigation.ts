@@ -1,13 +1,9 @@
-/**
- * The workspace has six places. Every page belongs to exactly one, so the
- * sidebar always highlights where you are and the area tabs show what else
- * lives there.
- */
+/** Each page belongs to a single area in the sidebar, breadcrumb and mobile navigation. */
 export const PRICE_PATHS = ["/app/prices", "/app/freelancer", "/app/payroll"];
-export const ROUTE_PATHS = ["/app/directory", "/app/search", "/app/corridors", "/app/providers", "/app/compare", "/app/map"];
-export const RULE_PATHS = ["/app/policies", "/app/decisions", "/app/approvals", "/app/audit"];
+export const ROUTE_PATHS = ["/app/corridors", "/app/providers", "/app/compare", "/app/map"];
+export const RULE_PATHS = ["/app/directory", "/app/search", "/app/policies", "/app/decisions", "/app/approvals", "/app/audit", "/app/fx"];
 export const ACTIVITY_PATHS = ["/app/payments", "/app/changes", "/app/monitoring", "/app/evidence", "/app/discovery", "/app/beneficiaries", "/app/readiness"];
-export const DEVELOPER_PATHS = ["/app/developers", "/app/connectors"];
+export const DEVELOPER_PATHS = ["/app/developers", "/app/connectors", "/app/intelligence"];
 
 export type WorkspaceArea = "Home" | "Saved" | "Transfer" | "Routes" | "Company" | "History" | "Developers" | "Agent" | "Settings";
 

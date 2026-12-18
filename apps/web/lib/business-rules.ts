@@ -192,7 +192,7 @@ export const BUSINESS_ONBOARDING_PLANS: OnboardingPlanOption[] = [
     cadence: "forever",
     tagline: "Start comparing business corridors once your company is approved.",
     features: [
-      "Verified company workspace",
+      "Verified workspace with provider directory and FX monitor",
       "Live business & B2B fee comparison",
       "12 saved pairs & 3 corridors",
       `Free API: ${API_TIERS.free.perDay.toLocaleString("en-US")} requests / day`,

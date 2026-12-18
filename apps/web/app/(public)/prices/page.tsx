@@ -2,7 +2,6 @@ import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage } from "../../../lib/pricing";
-import { FxTicker } from "../../../components/app/fx-ticker";
 import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
 import { GatewayCompare, GatewayLocked, StablecoinQuote } from "../../../components/price/price-modes";
 import { stablecoinInitial } from "../../../lib/stablecoin-routes";
@@ -14,8 +13,7 @@ import styles from "../../../components/app/price-check.module.css";
 import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
 export const dynamic = "force-dynamic";
-export const metadata = pageMetadata({
-  markdown: true,
+export const metadata = pageMetadata({ markdown: true,
   title: "Compare International Money Transfer & Stablecoin Prices",
   description: `Compare live exchange rates, transfer fees and payout speeds across ${COUNTRY_PAGE_COUNT} countries — live provider calculators, 240+ fee schedules and 32 crypto exchanges.`,
   path: "/prices",
@@ -40,7 +38,6 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
-        <FxTicker />
         <div className={styles.pageIntro}>
           <PriceCheckHeader mode="public" guest={!session} />
           <PriceModeTabs mode="stablecoin" base="/prices" />
@@ -65,7 +62,6 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         }),
         breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: "Prices", path: "/prices" }]),
       ]} />
-      <FxTicker />
       <div className={styles.pageIntro}>
         <PriceCheckHeader mode="public" guest={!session} />
         <PriceModeTabs mode="bank" base="/prices" />
