@@ -61,6 +61,7 @@ export interface MatchupBrand {
 
 export interface GatewayMatchup {
   names: [string, string];
+  markets: [string, string];
   /** Who is compared, with what a logo is fetched from. */
   brands: [MatchupBrand, MatchupBrand];
   /** The main difference in one sentence. */
@@ -93,10 +94,10 @@ const shortSettlement = (text: string) => (text.startsWith("Not stated") ? "Not 
 const plainRate = (rate: GatewayRate, currency: string) =>
   `${rate.pct}%${rate.fixed ? ` + ${currency} ${rate.fixed.toLocaleString("en-US", Number.isInteger(rate.fixed) ? {} : { minimumFractionDigits: 2 })}` : ""}${rate.plus ? " + other fees" : ""}`;
 
-function section(a: GatewayCompany, b: GatewayCompany, market: GatewayMarket): MatchupSection {
+function section(a: GatewayCompany, b: GatewayCompany, market: GatewayMarket, sampleAmount?: number): MatchupSection {
   const { label, currency, methods, amounts } = GATEWAY_MARKETS[market];
   const sides = [entryIn(a, market), entryIn(b, market)] as const;
-  const amount = amounts[1]!;
+  const amount = sampleAmount ?? amounts[1]!;
   const rows: MatchupRow[] = [];
   for (const method of methods) {
     if (!sides.some((entry) => entry?.rates[method])) continue;
@@ -125,25 +126,26 @@ function section(a: GatewayCompany, b: GatewayCompany, market: GatewayMarket): M
   return { market, title: label, rows, kycStart };
 }
 
-function verdict(a: GatewayCompany, b: GatewayCompany, shared: GatewayMarket[]): Pick<GatewayMatchup, "verdict" | "example"> {
+function verdict(a: GatewayCompany, b: GatewayCompany, shared: GatewayMarket[], sampleAmount?: number): Pick<GatewayMatchup, "verdict" | "example"> {
   if (!shared.length) return { verdict: `No market in common: ${a.name} is listed for ${marketNames(a)}; ${b.name} for ${marketNames(b)}.` };
   for (const market of shared) {
     const { currency, methods, amounts } = GATEWAY_MARKETS[market];
+    const amount = sampleAmount ?? amounts[1]!;
     for (const method of methods) {
-      const [left, right] = [entryIn(a, market)!, entryIn(b, market)!].map((entry) => gatewayCost(entry, method, amounts[1]!));
+      const [left, right] = [entryIn(a, market)!, entryIn(b, market)!].map((entry) => gatewayCost(entry, method, amount));
       if (left!.fee === null || right!.fee === null || left!.rate?.plus || right!.rate?.plus) continue;
       const difference = Math.round((left!.fee + (left!.tax ?? 0) - right!.fee - (right!.tax ?? 0)) * 100) / 100;
       const where = `${place(market)}, ${methodLabel(method, market)}`;
       const example: NonNullable<GatewayMatchup["example"]> = {
-        where, amount: money(amounts[1]!, currency),
+        where, amount: money(amount, currency),
         fees: [money(left!.fee + (left!.tax ?? 0), currency), money(right!.fee + (right!.tax ?? 0), currency)],
         settlement: [shortSettlement(entryIn(a, market)!.settlement), shortSettlement(entryIn(b, market)!.settlement)],
         winner: difference === 0 ? null : difference < 0 ? 0 : 1,
         gap: money(Math.abs(difference), currency),
       };
-      if (difference === 0) return { example, verdict: `${where}: the same published fee on ${money(amounts[1]!, currency)}.` };
+      if (difference === 0) return { example, verdict: `${where}: the same published fee on ${money(amount, currency)}.` };
       const [low, high] = difference < 0 ? [a.name, b.name] : [b.name, a.name];
-      return { example, verdict: `${where}: ${low} costs ${money(Math.abs(difference), currency)} less than ${high} on ${money(amounts[1]!, currency)}.` };
+      return { example, verdict: `${where}: ${low} costs ${money(Math.abs(difference), currency)} less than ${high} on ${money(amount, currency)}.` };
     }
   }
   const silent = [a, b].filter((company) => shared.every((market) => !Object.keys(entryIn(company, market)!.rates).length));
@@ -165,7 +167,7 @@ function feeRow(a: GatewayCompany, b: GatewayCompany, leadA: GatewayMarket, lead
   return { label: common ? `Fee, ${methodLabel(common, leadA)}` : "Fee", a: text(sides[0]), b: text(sides[1]) };
 }
 
-export function gatewayMatchup(a: GatewayCompany, b: GatewayCompany): GatewayMatchup {
+export function gatewayMatchup(a: GatewayCompany, b: GatewayCompany, sampleAmount?: number): GatewayMatchup {
   const order = Object.keys(GATEWAY_MARKETS) as GatewayMarket[];
   const shared = order.filter((market) => entryIn(a, market) && entryIn(b, market));
   const others = order.filter((market) => !shared.includes(market) && (entryIn(a, market) || entryIn(b, market)));
@@ -179,10 +181,11 @@ export function gatewayMatchup(a: GatewayCompany, b: GatewayCompany): GatewayMat
   ];
   return {
     names: [a.name, b.name],
+    markets: [marketNames(a), marketNames(b)],
     brands: [{ slug: a.slug, name: a.name, website: a.website }, { slug: b.slug, name: b.name, website: b.website }],
-    ...verdict(a, b, shared),
+    ...verdict(a, b, shared, sampleAmount),
     card,
-    sections: [...shared, ...others].map((market) => section(a, b, market)),
+    sections: [...shared, ...others].map((market) => section(a, b, market, sampleAmount)),
     checkedOn: GATEWAYS_CHECKED,
   };
 }

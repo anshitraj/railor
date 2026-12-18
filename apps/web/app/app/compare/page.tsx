@@ -3,6 +3,7 @@ import { ProviderWorkspace } from "../../../components/app/provider-workspace";
 import { requireSignedIn } from "../../../lib/sign-in-gate";
 import { GatewayMatchupBoard } from "../../../components/price/gateway-matchup-board";
 import { gatewayCompany, POPULAR_MATCHUPS } from "../../../lib/gateway-matchup";
+import { comparisonCoverage } from "../../../lib/comparison-coverage";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Compare providers" };
@@ -22,7 +23,7 @@ export default async function ComparePage({
         <GatewayMatchupBoard initial={[first, second && second !== first ? second : POPULAR_MATCHUPS.find(([a]) => a === first)?.[1] ?? (first === "razorpay" ? "cashfree" : "razorpay")]} />
     );
   }
-  const [summaries, reference] = await Promise.all([loadProviderSummaries(), loadReferenceData()]);
+  const [summaries, reference, routes] = await Promise.all([loadProviderSummaries(), loadReferenceData(), comparisonCoverage()]);
   const providers = summaries.filter(provider => !provider.isDemo)
     .map(({ slug, name, category, description, products, countryCount, currencyCount }) => ({
       value: slug,
@@ -46,6 +47,7 @@ export default async function ComparePage({
   return (
     <div className="flex flex-col gap-5">
       <ProviderWorkspace
+        routes={routes}
         providers={providers}
         countries={countries}
         initialProviders={[selected[0] ?? "", selected[1] ?? ""]}

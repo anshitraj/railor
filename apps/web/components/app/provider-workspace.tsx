@@ -1,19 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Pencil, ShieldCheck, BriefcaseBusiness, ChevronDown, Clock3, Landmark, Share2, UserRound } from "lucide-react";
-import { Flag } from "@railor/ui";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, RefreshCw, ShieldCheck, ChevronDown, Clock3, Share2 } from "lucide-react";
+import { Flag, currencyFlagCode } from "@railor/ui";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { PRESET_COMPARISONS, formatFeeAmountCell, paymentMethodLabel, pickTopComparisonRows } from "../../lib/compare-presets";
 import { CURRENCY_HOME_COUNTRY } from "../../lib/price-destination";
-import { comparisonGap, completePrice, methods, priceLabel, priceQuery, type QuoteInput } from "../../lib/provider-quote";
-import { currencySymbol, formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
+import { comparisonGap, completePrice, priceLabel, priceQuery, type QuoteInput } from "../../lib/provider-quote";
+import { formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
 import { providerIdentity, shortApproxDelivery } from "../../lib/price-display";
 import { fetchPrices } from "../../lib/price-stream";
 import { priceView } from "../../lib/price-view";
 import { deliveryMinutes, effectiveCostPct } from "../../lib/price-sort";
 import { ComparisonSummary, ComparisonRow } from "./comparison-layout";
 import { CompareTypeTabs } from "./compare-type-tabs";
+import { comparisonInput, defaultRoute, routeForSource, type ComparisonRoute } from "../../lib/comparison-routes";
+import { CurrencyPicker } from "../price/currency-picker";
+import { FxTicker } from "./fx-ticker";
 import { ProviderLogo } from "./provider-logo";
 import { RouteOptionPicker } from "./route-option-picker";
 import dynamic from "next/dynamic";
@@ -26,74 +29,43 @@ const RouteComparisonBoard = dynamic(() => import("./route-comparison-board").th
 const ComparisonShare = dynamic(() => import("./comparison-share").then(m => m.ComparisonShare));
 type BoardProps = ComponentProps<typeof RouteComparisonBoard>;
 type Pair = [string, string];
-const currencies = Object.keys(CURRENCY_HOME_COUNTRY).sort();
 const currencyNames = new Intl.DisplayNames(["en"], { type: "currency" });
-const compactRoutes = PRESET_COMPARISONS.filter(p => ["usd-inr", "inr-gbp", "eur-inr"].includes(p.id));
-const initial: QuoteInput = { from: "USD", to: "INR", amount: "1000", profile: "business", method: "local_bank" };
+const flag = (code: string) => currencyFlagCode(code) ?? CURRENCY_HOME_COUNTRY[code]!;
+const options = (codes: string[]) => Array.from(new Set(codes)).sort().map(value => ({
+  value, flag: flag(value), label: currencyNames.of(value) ?? value,
+}));
 
-function Currency({ code, label, change }: { code: string; label: string; change: (code: string) => void }) {
-  return <span className={s.currency}>
-    <Flag code={code.slice(0, 2)} size={21} round /> {code} <ChevronDown size={15} />
-    <select aria-label={label} value={code} onChange={e => change(e.target.value)}>
-      {currencies.map(value => <option key={value} value={value}>{value} · {currencyNames.of(value)}</option>)}
-    </select>
-  </span>;
-}
-
-function QuoteControls({ input, update, busy, refresh }: {
-  input: QuoteInput; update: (input: QuoteInput) => void; busy: boolean; refresh: () => void;
+function QuoteControls({ input, routes, update, busy, refresh }: {
+  input: QuoteInput; routes: ComparisonRoute[]; update: (route: ComparisonRoute) => void; busy: boolean; refresh: () => void;
 }) {
-  const [edit, setEdit] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const { amount, from, to, profile, method } = input;
-  const swap = () => update({ ...input, from: to, to: from });
-  const value = editing || !amount || !Number.isFinite(Number(amount)) ? amount :
-    Number(amount).toLocaleString("en-US", { maximumFractionDigits: 2 });
-  const Account = profile === "business" ? BriefcaseBusiness : UserRound;
-  return <form className={s.controls} onSubmit={e => { e.preventDefault(); refresh(); }}>
-    <div className={s.send}>
-      <span className={s.hint}>You send</span>
-      <label className={s.amount} data-long={value.length > 7}>{currencySymbol(from)}
-        <input aria-label="Amount to send" inputMode="decimal" value={value}
-          onBlur={() => setEditing(false)}
-          onChange={e => {
-            const next = e.target.value.replaceAll(",", "");
-            if (/^\d{0,12}(\.\d{0,2})?$/.test(next)) {
-              setEditing(true);
-              update({ ...input, amount: next });
-            }
-          }} />
-      </label>
-      <Currency code={from} label="Send currency" change={code => code === to ? swap() : update({ ...input, from: code })} />
+  const { from, to, amount } = input;
+  const reverse = routes.find(route => route.from === to && route.to === from);
+  const destinations = routes.filter(route => route.from === from);
+  return <div className={s.controls} role="group" aria-label="Comparison route">
+    <div className={s.currency}>
+      <span>{formatCurrencyMoney(Number(amount), from).replace(/\.00$/, "")}</span>
+      <CurrencyPicker compact label="Send currency" align="start" value={from}
+        options={options(routes.map(route => route.from))}
+        onChange={code => {
+          const route = routeForSource(routes, code, to);
+          if (route) update(route);
+        }} />
     </div>
-    <button type="button" className={s.swap} aria-label="Swap currencies" onClick={swap}><ArrowLeftRight size={18} /></button>
-    <div className={s.receive}>
-      <span className={s.hint}>Receive in</span>
-      <Currency code={to} label="Receive currency" change={code => code === from ? swap() : update({ ...input, to: code })} />
-      <span className={s.hint}>{currencyNames.of(to)}</span>
+    {reverse
+      ? <button type="button" className={s.swap} aria-label="Swap currencies" onClick={() => update(reverse)}><ArrowLeftRight size={18} /></button>
+      : <ArrowRight className={s.oneWay} size={18} aria-label="One-way comparison" />}
+    <div className={s.currency}>
+      <span>Receive in</span>
+      <CurrencyPicker compact label="Receive currency" value={to} options={options(destinations.map(route => route.to))}
+        onChange={code => {
+          const route = destinations.find(item => item.to === code);
+          if (route) update(route);
+        }} />
     </div>
-    <button type="button" className={s.summary} aria-expanded={edit} onClick={() => setEdit(!edit)}>
-      <Account size={16} /> {profile === "business" ? "Business" : "Personal"}
-      <span>·</span><Landmark size={16} /> {to === "INR" ? methods[method] : "Sending"}
-      <strong><Pencil size={15}/>{edit ? "Done" : "Edit"}</strong>
+    <button type="button" className={s.update} disabled={busy} onClick={refresh} aria-label="Refresh comparison">
+      <RefreshCw size={15} /><span>Refresh</span>
     </button>
-    <div className={s.settings} data-open={edit}>
-      <label><Account size={16} />
-        <select aria-label="Account type" value={profile} onChange={e => {
-          const next = e.target.value as QuoteInput["profile"];
-          update({ ...input, profile: next, method: next === "business" ? "local_bank" : "transfer_service" });
-        }}>
-          <option value="business">Business</option><option value="personal">Personal</option>
-        </select>
-      </label>
-      {to === "INR" && <label><Landmark size={16} />
-        <select aria-label="Payment method" value={method} onChange={e => update({ ...input, method: e.target.value as QuoteInput["method"] })}>
-          {Object.entries(methods).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select>
-      </label>}
-    </div>
-    <button type="submit" className={s.update} disabled={busy || !priceQuery(input)}>Update</button>
-  </form>;
+  </div>;
 }
 
 function usePrices(input: QuoteInput, paused: boolean) {
@@ -127,10 +99,11 @@ function usePrices(input: QuoteInput, paused: boolean) {
   };
 }
 
-export function ProviderWorkspace(props: BoardProps) {
+export function ProviderWorkspace({ routes: supported, ...props }: BoardProps & { routes: ComparisonRoute[] }) {
   const [advanced, setAdvanced] = useState<BoardProps | null>(
     props.initialProviders.some(Boolean) || props.initialRoute ? props : null);
-  const [input, setInput] = useState(initial);
+  const [input, setInput] = useState(() => comparisonInput(defaultRoute));
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const [selection, setSelection] = useState<Pair>(["", ""]);
   const [expanded, setExpanded] = useState(false);
   const [share, setShare] = useState<{ rows: PriceRow[]; checkedAt: string } | null>(null);
@@ -148,6 +121,14 @@ export function ProviderWorkspace(props: BoardProps) {
   }, [data]);
   const quotes = priceView(data ?? null, now).quotes;
   const choices = pickTopComparisonRows(quotes.filter(row => row.profileAssessment?.priceApplicable !== false), Infinity);
+  const routeId = from + to;
+  const short = !!data && !comparing && choices.length < 2;
+  useEffect(() => {
+    if (short) setUnavailable(old => old.includes(routeId) ? old : [...old, routeId]);
+    else if (data && !comparing) setUnavailable(old => old.includes(routeId) ? old.filter(id => id !== routeId) : old);
+  }, [routeId, data, comparing, short]);
+  const available = supported.filter(route => !unavailable.includes(route.from + route.to) || route.from + route.to === routeId);
+  const alternative = available.find(r => r.from === from && r.to !== to) ?? available.find(r => r.from + r.to !== routeId);
   const preferred = selection.map(slug => choices.find(row => providerIdentity(row.providerSlug) === slug));
   const remaining = choices.filter(row => !preferred.includes(row));
   const rows = preferred.map(row => row ?? remaining.shift()).filter((row): row is PriceRow => !!row);
@@ -164,13 +145,15 @@ export function ProviderWorkspace(props: BoardProps) {
     });
     top.current?.scrollIntoView({ block: "start" });
   };
-  function update(next: QuoteInput) {
+  function update(route: ComparisonRoute) {
+    const next = comparisonInput(route);
     if (priceQuery(next) !== priceQuery(input)) { setShare(null); setExpanded(false); }
     if (next.from !== from || next.to !== to || next.profile !== profile || next.method !== input.method) setSelection(["", ""]);
     setInput(next);
   }
-  const routes = all ? PRESET_COMPARISONS.filter(p =>
-    [p.from, p.to, p.from + " " + p.to, ...p.previewProviders.map(x => x.name)].some(v => v.toLowerCase().includes(search.trim().toLowerCase()))) : compactRoutes;
+  const popular = PRESET_COMPARISONS.filter(p => available.some(r => r.from === p.from && r.to === p.to) && !unavailable.includes(p.from + p.to));
+  const routes = all ? popular.filter(p =>
+    [p.from, p.to, p.from + " " + p.to, ...p.previewProviders.map(x => x.name)].some(v => v.toLowerCase().includes(search.trim().toLowerCase()))) : popular.slice().sort((a, b) => Number(b.id === "usd-inr") - Number(a.id === "usd-inr")).slice(0, 3);
   const shareButton = <button className={s.share} disabled={!canShare} onClick={() => {
     if (data) setShare({ rows, checkedAt: data.generatedAt });
   }}><Share2 size={16} /> Share<span> comparison</span></button>;
@@ -183,21 +166,23 @@ export function ProviderWorkspace(props: BoardProps) {
     </> : <>
       <header className={s.title}><h1>Compare providers</h1>{shareButton}</header>
       <CompareTypeTabs type="providers" />
+      <FxTicker className="mb-3 sm:mb-4 aria-hidden:hidden" />
       {comparing && <p role="status">Checking more providers…</p>}
-      <QuoteControls input={input} update={update} busy={busy} refresh={refresh} />
+      <QuoteControls routes={available} input={input} update={update} busy={busy} refresh={refresh} />
       <div className={s.status}>
         {data?.generatedAt && <span><Clock3 size={14} /> Checked {new Date(data.generatedAt).toLocaleTimeString("en-US", {hour:"numeric",minute:"2-digit"})}</span>}
         <button className={s.link} onClick={() => compareDetails(false)}>All providers <ArrowRight size={14} /></button>
       </div>
-      {busy || error || !rows.length ? <div className={s.notice} role="status">
-        {busy ? "Checking provider prices…" : error || "No payout estimates for this route. Try a different payment method or currency."}
-        {!busy && priceQuery(input) && <button className={s.link} onClick={refresh}>Try again</button>}
+      {busy || error || rows.length < 2 ? <div className={s.notice} role="status">
+        {busy || comparing ? "Checking provider prices…" : error || "Fewer than two providers have a current price for this route."}
+        {short && alternative && <button className={s.link} onClick={() => update(alternative)}>Compare {alternative.from} → {alternative.to}</button>}
+        {!busy && !comparing && priceQuery(input) && <button className={s.link} onClick={refresh}>Try again</button>}
       </div> : <>
         {selection.some((slug, i) => slug && !preferred[i]) &&
           <p className={s.substitution} role="status">A selected provider has no price for this route. Showing available providers.</p>}
         <div className={s.grid} style={{ "--columns": rows.length } as React.CSSProperties}>
           <ComparisonSummary
-            context={<><Flag round size={18} code={CURRENCY_HOME_COUNTRY[from]!}/>{formatCurrencyMoney(Number(amount), from)} {from} <ArrowRight size={16}/><Flag round size={18} code={CURRENCY_HOME_COUNTRY[to]!}/>{to}</>}
+            context={<><Flag round size={18} code={flag(from)}/>{formatCurrencyMoney(Number(amount), from)} {from} <ArrowRight size={16}/><Flag round size={18} code={flag(to)}/>{to}</>}
             headline={gap?.winner != null ? <><em>{gap.amount}</em> more with {rows[gap.winner]!.providerName}</> : gap ? "Same estimated payout" : "Estimated payout"}
             detail={gap?.winner != null && sameFeeCurrency && rows[0]!.rate && rows[0]!.rate === rows[1]!.rate && (rows[gap.winner]!.feeAmount ?? Infinity) < (rows[1-gap.winner]!.feeAmount ?? 0)
               ? "Lower fee, same exchange rate." : undefined}
@@ -206,7 +191,8 @@ export function ProviderWorkspace(props: BoardProps) {
               return {
                 label: "Recipient gets", value: formatCurrencyMoney(row.recipientAmount!, to), winner: gap?.winner === index,
                 name: <RouteOptionPicker key={index} label={index ? "Second provider" : "First provider"}
-                  value={row.providerSlug} placeholder="Top available provider" showCode={false} menuWidth={290}
+                  hint={index === 0 ? "Select your own provider" : undefined}
+                  value={row.providerSlug} showCode={false} menuWidth={290}
                   options={options.map(r => ({ value: r.providerSlug, label: r.providerName }))}
                   renderMark={slug => {
                     const item = options.find(r => r.providerSlug === slug)!;
@@ -237,23 +223,22 @@ export function ProviderWorkspace(props: BoardProps) {
               <button className={s.link} onClick={() => compareDetails(true)}>View full provider comparison <ArrowRight size={14} /></button>}
           </>}
         </div>
-        {!comparing && rows.length === 1 && <p className={s.notice}>Only one provider has a price for this selection.</p>}
         {canShare && <div className={s.bottom}>{shareButton}</div>}
       </>}
       {share && <ComparisonShare input={input} {...share} close={() => setShare(null)} />}
-      <section className={s.popular}>
-        <header><h2>Popular comparisons</h2><button className={s.link} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "View all " + PRESET_COMPARISONS.length} <ArrowRight size={15} /></button></header>
+      {popular.length > 0 && <section className={s.popular}>
+        <header><h2>Popular comparisons</h2>{popular.length > 3 && <button className={s.link} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "View all " + popular.length} <ArrowRight size={15} /></button>}</header>
         {all && <input type="search" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search comparisons" placeholder="Search currency or provider" />}
         <div className={s.routes}>{routes.map(p => <button key={p.id} onClick={() => {
-          update({ ...input, from: p.from, to: p.to, amount: String(p.amount), profile: "personal", method: "transfer_service" });
+          update(available.find(r => r.from === p.from && r.to === p.to)!);
           setSelection([p.previewProviders[0].slug, p.previewProviders[1].slug]);
           top.current?.scrollIntoView({ block: "start" });
         }}>
-          <span><Flag code={p.from.slice(0,2)} size={23} round /><Flag code={p.to.slice(0,2)} size={23} round /></span>
+          <span><Flag code={flag(p.from)} size={23} round /><Flag code={flag(p.to)} size={23} round /></span>
           <span>{p.from} → {p.to}<small>{p.previewProviders.map(x => x.name).join(" vs ")}</small></span>
         </button>)}</div>
         {!routes.length && <p>No matching routes.</p>}
-      </section>
+      </section>}
     </>}
   </section>;
 }

@@ -7,9 +7,9 @@ import type { PickerOption } from "@railor/ui";
 import styles from "./route-option-picker.module.css";
 
 /** Image-capable picker: native option menus cannot render country or currency marks. */
-export function RouteOptionPicker({ label, options, value, onChange, placeholder, renderMark, menuWidth, showCode = true }: {
+export function RouteOptionPicker({ label, options, value, onChange, placeholder, renderMark, menuWidth, showCode = true, hint }: {
   label: string; options: PickerOption[]; value: string; onChange: (value: string) => void;
-  placeholder: string; renderMark: (value: string) => ReactNode;
+  placeholder?: string; hint?: string; renderMark: (value: string) => ReactNode;
   menuWidth?: number; showCode?: boolean;
 }) {
   const id = useId();
@@ -24,7 +24,7 @@ export function RouteOptionPicker({ label, options, value, onChange, placeholder
   const exact = (option: PickerOption) => option.label.toLowerCase() === term || option.value.toLowerCase() === term;
   const choices = term
     ? options.filter(option => `${option.label} ${option.value}`.toLowerCase().includes(term)).sort((a, b) => Number(exact(b)) - Number(exact(a)))
-    : [{ value: "", label: placeholder }, ...options];
+    : placeholder ? [{ value: "", label: placeholder }, ...options] : options;
   const active = choices[Math.min(cursor, choices.length - 1)];
   function close(focus = false) { setPosition(null); if (focus) trigger.current?.focus(); }
   function choose(next: string) { onChange(next); close(true); }
@@ -33,7 +33,7 @@ export function RouteOptionPicker({ label, options, value, onChange, placeholder
     const height = Math.min(350, window.innerHeight - 24);
     const below = window.innerHeight - rect.bottom - 12;
     const top = below >= Math.min(height, 220) ? rect.bottom + 6 : Math.max(12, rect.top - height - 6);
-    setQuery(""); setCursor(Math.max(0, options.findIndex(option => option.value === value) + 1));
+    setQuery(""); setCursor(Math.max(0, options.findIndex(option => option.value === value) + (placeholder ? 1 : 0)));
     const width = Math.min(Math.max(rect.width, menuWidth ?? 0), window.innerWidth - 24);
     setPosition({ left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), top, width, height: Math.min(height, window.innerHeight - top - 12) });
   }
@@ -58,7 +58,7 @@ export function RouteOptionPicker({ label, options, value, onChange, placeholder
   }, [cursor, position, id]);
   return <>
     <button ref={trigger} id={`${id}-trigger`} type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={Boolean(position)} aria-controls={position ? `${id}-list` : undefined} className={styles.trigger} onClick={() => position ? close() : open()} onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); open(); } }}>
-      {value && <span className={styles.mark}>{renderMark(value)}</span>}<span className={styles.label}>{selected?.label ?? (value || placeholder)}</span><ChevronDown size={15} aria-hidden />
+      {value && <span className={styles.mark}>{renderMark(value)}</span>}<span className={styles.label}>{selected?.label ?? (value || placeholder)}</span><ChevronDown size={15} aria-hidden />{hint && <span className={styles.hint}>{hint}</span>}
     </button>
     {position && createPortal(<div ref={panel} className={styles.panel} style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.height }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) close(); }}>
       <div className={styles.search}><Search size={15} aria-hidden /><input ref={input} role="combobox" aria-label={`Search ${label.toLowerCase()}`} aria-expanded aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={active ? `${id}-option-${Math.min(cursor, choices.length - 1)}` : undefined} placeholder="Search by name or code" value={query} onChange={event => { setQuery(event.target.value); setCursor(0); }} onKeyDown={event => {

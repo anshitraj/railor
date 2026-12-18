@@ -5,3 +5,5 @@
 
 /* The mark (flag or logo) keeps its own size; only the label stretches. */
 .mark{display:inline-flex;flex:none;align-items:center;justify-content:center}
+
+.hint { font-size:12px; font-weight:520; color:#605d59; letter-spacing:0; line-height:1.35; text-align:left }

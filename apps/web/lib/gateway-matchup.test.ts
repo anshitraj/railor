@@ -24,6 +24,14 @@ describe("matchup links", () => {
 });
 
 describe("gateway matchups", () => {
+  it("uses the same workspace amount for the headline, card and method rows", () => {
+    const result = gatewayMatchup(gatewayCompany("razorpay")!, gatewayCompany("cashfree")!, 1000);
+    expect(result.example).toMatchObject({ amount: "INR 1,000", fees: ["INR 23.60", "INR 23.01"], gap: "INR 0.59" });
+    expect(result.sections[0]!.rows[0]!.label).toContain("INR 1,000");
+    expect(result.sections[0]!.rows[0]!.b).toContain("INR 23.01");
+    expect(gatewayMatchup(gatewayCompany("cashfree")!, gatewayCompany("paystrax")!, 1000).example).toBeUndefined();
+  });
+
   it("says when two gateways share no market, and still shows both", () => {
     const matchup = pair("cashfree", "paystrax");
     expect(matchup.verdict).toBe("No market in common: Cashfree is listed for India; Paystrax for the UK.");
