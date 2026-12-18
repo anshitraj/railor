@@ -35,10 +35,20 @@ export function feeLevel(feeAmount: number | null | undefined, feeCurrency: stri
   return { level, bps, share, label: LABEL[level] };
 }
 
+// Cache display rules only. Each amount is still formatted from the current response.
+const currencies = new Map<string, Intl.NumberFormat>();
+const percentage = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
+
 /** "$5.00" for a known currency, "5.00 XYZ" when the currency isn't one Intl recognises. */
 export function feeMoney(value: number, currency: string): string {
   try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value);
+    let formatter = currencies.get(currency);
+    if (!formatter) {
+      formatter = new Intl.NumberFormat("en-US", { style: "currency", currency });
+      if (currencies.size >= 128) currencies.clear();
+      currencies.set(currency, formatter);
+    }
+    return formatter.format(value);
   } catch {
     return `${value.toFixed(2)} ${currency}`;
   }
@@ -46,7 +56,7 @@ export function feeMoney(value: number, currency: string): string {
 
 /** "0.5%", "0.99%", "10%": at most two decimals, none when whole. */
 export function feePercent(share: number): string {
-  return new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 }).format(share);
+  return percentage.format(share);
 }
 
 /** Where the pin sits on the gauge, 0 to 100. */

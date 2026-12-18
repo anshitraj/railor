@@ -12,6 +12,8 @@ vi.mock("../../../lib/pricing", () => ({ parsePriceQuery: () => ({}), runPriceCh
 vi.mock("../../../lib/rate-limit", () => ({ requestIdentity: () => "guest", consumeLimit: async () => true }));
 
 import { GET } from "./route";
+import { converterDirectory, converterResult } from "../../../lib/converter-result";
+import type { PriceCheckResult } from "@railor/core";
 
 describe("workspace comparison history", () => {
   beforeEach(() => {
@@ -30,5 +32,64 @@ describe("workspace comparison history", () => {
     mocks.session.mockResolvedValue(null);
     await GET(request);
     expect(mocks.record).toHaveBeenCalledExactlyOnceWith("workspace", "account", { rows: [] });
+  });
+});
+
+describe("converter transport", () => {
+  const candidate = { providerSlug: "sample", providerName: "Sample", feeEvidence: [{ summary: "Sample fee" }] };
+  const result = {
+    input: { amount: 1000 }, rows: [{ providerName: "Sample", recipientAmount: 123.45 }],
+    marketCoverage: { providers: [], allProviders: [candidate] },
+  } as unknown as PriceCheckResult;
+
+  it("retains each price and candidate detail without changing the source result", () => {
+    const converted = converterResult(result);
+    expect(converted.rows).toBe(result.rows);
+    expect(converted.marketCoverage).toBeUndefined();
+    expect(converterDirectory(converted)).toEqual([candidate]);
+    expect(converterDirectory(result)).toEqual([candidate]);
+    expect(converterDirectory(converterResult({ ...result, marketCoverage: {
+      ...result.marketCoverage!, providers: [result.marketCoverage!.allProviders![0]!], allProviders: undefined,
+    } }))).toEqual([candidate]);
+  });
+
+  it("flushes the gzip preview before completing the full price check", async () => {
+    mocks.session.mockResolvedValue(null);
+    let finish!: () => void;
+    const complete = new Promise<void>(resolve => { finish = resolve; });
+    mocks.check.mockImplementationOnce(async (...args: unknown[]) => {
+      (args[2] as { onFirstPrices: (first: unknown) => void }).onFirstPrices({ rows: result.rows });
+      await complete;
+      return { rows: [] };
+    });
+    const response = await GET(new Request("https://example.org/api/prices?view=converter", {
+      headers: { accept: "application/x-ndjson", "accept-encoding": "br, gzip, deflate" },
+    }));
+    expect(response.headers.get("content-encoding")).toBe("gzip");
+    const reader = response.body!.pipeThrough(new DecompressionStream("gzip")).pipeThrough(new TextDecoderStream()).getReader();
+    let text = "";
+    try {
+      while (!text.includes("\n")) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        text += chunk.value;
+      }
+      expect(JSON.parse(text)).toEqual({ first: { rows: result.rows } });
+    } finally { finish(); }
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      text += chunk.value;
+    }
+    expect(JSON.parse(text.split("\n")[1]!)).toEqual({ result: { rows: [] } });
+  });
+
+  it("respects clients that decline gzip", async () => {
+    mocks.session.mockResolvedValue(null);
+    const response = await GET(new Request("https://example.org/api/prices", {
+      headers: { accept: "application/x-ndjson", "accept-encoding": "br, gzip;q=0" },
+    }));
+    expect(response.headers.has("content-encoding")).toBe(false);
+    expect(await response.json()).toEqual({ result: { rows: [] } });
   });
 });

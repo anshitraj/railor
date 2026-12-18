@@ -1,11 +1,11 @@
 "use client";
 
-import type { PriceRow } from "@railor/core";
+import type { MarketCoverageProvider, PriceRow } from "@railor/core";
 import { Check, ChevronRight, Coins, ArrowRightLeft, Landmark, ListFilter } from "lucide-react";
 import { Flag, currencyFlagCode } from "@railor/ui";
 import { useState } from "react";
 import { ProviderLogo } from "../app/provider-logo";
-import { localReceiveRail, type ReceiveChannel, type ReceiveChannelGroup, type ReceiveChannelOption } from "../../lib/how-to-receive";
+import { howToReceive, localReceiveRail, type ReceiveChannel, type ReceiveChannelGroup, type ReceiveChannelOption } from "../../lib/how-to-receive";
 import styles from "./how-to-receive.module.css";
 
 interface HowToReceiveProps {
@@ -26,6 +26,15 @@ function proof(option: ReceiveChannelOption) {
   if (/not |no |unavailable|unconfirmed|unknown|check |may |notified/i.test(label)) return "";
   const match = label.match(/\b(?:free )?(?:e-?)?FIR[AC]\b/i);
   return match?.[0] ?? "";
+}
+
+export function ReceivingOptions({ rows, candidates, receiving, ...props }: Omit<HowToReceiveProps, "groups"> & {
+  rows: PriceRow[];
+  candidates?: () => MarketCoverageProvider[];
+  receiving?: boolean;
+}) {
+  const groups = howToReceive({ rows, candidates: candidates?.(), from: props.from, to: props.to, receiving });
+  return <HowToReceive {...props} groups={groups} />;
 }
 
 export function HowToReceive({ selected, groups, from, to, onSelectProvider, onViewPrice }: HowToReceiveProps) {

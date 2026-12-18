@@ -56,17 +56,22 @@ export function priceStatus(row: PriceRow): { kind: PriceStatusKind; label: stri
   return reason ? { kind: "confirm", label: "Confirm at provider", reason } : { kind: "comparable", label: "Comparable price", reason: "A complete price for this amount, comparable with the others." };
 }
 
+const utcDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const utcTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const utcDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const utcDateTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+
 /** When this specific price was collected, short enough for a row. */
 export function priceCollectedLabel(row: Pick<PriceRow, "observedAt" | "basis" | "rateSource">): string {
   const date = new Date(row.observedAt);
   if (!row.observedAt || Number.isNaN(date.getTime())) return "Time not given by source";
-  const day = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  const day = utcDay.format(date);
+  const time = utcTime.format(date);
   if (row.basis === "published") {
     const rateDate = row.rateSource?.observedAt ? new Date(row.rateSource.observedAt) : null;
     if (rateDate && Number.isFinite(rateDate.getTime())) {
-      const rateDay = rateDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-      const rateTime = rateDate.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+      const rateDay = utcDay.format(rateDate);
+      const rateTime = utcTime.format(rateDate);
       return `Live FX ${rateDay}, ${rateTime} UTC · Schedule ${day}`;
     }
     return `Fee schedule from ${day}`;
@@ -85,13 +90,13 @@ export function priceFreshness(
 ): { text: string; title: string; tone: "live" | "recent" | "old" | "schedule" | "unknown" } {
   const time = Date.parse(row.observedAt);
   if (!row.observedAt || Number.isNaN(time)) return { text: "Time not stated", title: "The source gives no collection time.", tone: "unknown" };
-  const day = new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  const scheduleFull = new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  const title = `${row.basis === "published" ? "Fee schedule verified" : "Price collected"} ${new Date(time).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
+  const day = utcDay.format(new Date(time));
+  const scheduleFull = utcDate.format(new Date(time));
+  const title = `${row.basis === "published" ? "Fee schedule verified" : "Price collected"} ${utcDateTime.format(new Date(time))} UTC`;
   if (row.basis === "published") {
     const rateTime = row.rateSource?.observedAt ? Date.parse(row.rateSource.observedAt) : Number.NaN;
     if (Number.isFinite(rateTime)) {
-      const rateUtc = new Date(rateTime).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+      const rateUtc = utcDateTime.format(new Date(rateTime));
       const rateMinutes = Math.max(0, Math.round((now - rateTime) / 60_000));
       const fullTitle = `Live FX rate collected ${rateUtc} UTC · Fee schedule verified ${scheduleFull}`;
       if (rateMinutes < 60) return { text: `Live FX · Schedule ${day}`, title: fullTitle, tone: "schedule" };
@@ -257,8 +262,8 @@ export function specialOfferInfo(
     };
   }
   if (offer) {
-    const ends = offer.endsAt
-      ? `Ends ${new Date(offer.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`
+    const ends = offer.endsAt && Number.isFinite(Date.parse(offer.endsAt))
+      ? `Ends ${utcDate.format(new Date(offer.endsAt))}`
       : undefined;
     return {
       badge: "Special offer",

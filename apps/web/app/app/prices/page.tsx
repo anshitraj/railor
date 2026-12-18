@@ -6,6 +6,7 @@ import { startPricePage, productionConnectedSlugs } from "../../../lib/pricing";
 import { PriceCheckHeader, PriceHelpLinks } from "../../../components/app/price-panels";
 import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
 import { GatewayLocked } from "../../../components/price/gateway-locked";
+import { PriceWorkspace } from "../../../components/price/price-workspace";
 import { GatewayCompare, StablecoinQuote } from "../../../components/price/price-modes";
 import { parseStablecoinProfile, stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
@@ -42,7 +43,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
     );
   }
   const [page, connected, savedPairs, entitlement] = await Promise.all([
-    startPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building)),
+    startPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building), { converter: true }),
     productionConnectedSlugs(org.id),
     listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []),
     getEntitlement(org.id).catch(() => null),
@@ -52,22 +53,24 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
   return (
     <div className={styles.page}>
       <PriceCheckHeader mode="app" />
-      <SwapQuote
-        key={JSON.stringify([page.initial, initialProvider])}
-        mode="app"
-        basePath="/app/prices"
-        currencies={page.currencies}
-        initial={page.initial}
-        initialQuote={page.quote} initialPrices={page.firstPrices}
-        executable={page.executable}
-        savedPairs={savedPairs}
-        accountEmail={session.user.email}
-        alertPlan={entitlement?.plan}
-        initialProvider={initialProvider}
-        connected={connected}
-        entityCountry={effectiveCountry}
-        detectedCountry={detectedCountry}
-      />
+      <PriceWorkspace base="/app/prices" country={effectiveCountry} stablecoin={stablecoinInitial({}, parseStablecoinProfile(onboardingPriceProfile(org.building)))}>
+        <SwapQuote
+          key={JSON.stringify([page.initial, initialProvider])}
+          mode="app"
+          basePath="/app/prices"
+          currencies={page.currencies}
+          initial={page.initial}
+          initialQuote={page.quote} initialPrices={page.firstPrices}
+          executable={page.executable}
+          savedPairs={savedPairs}
+          accountEmail={session.user.email}
+          alertPlan={entitlement?.plan}
+          initialProvider={initialProvider}
+          connected={connected}
+          entityCountry={effectiveCountry}
+          detectedCountry={detectedCountry}
+        />
+      </PriceWorkspace>
       <PriceHelpLinks mode="app" />
     </div>
   );
@@ -92,24 +95,26 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
       </div>
     );
   }
-  const page = await startPricePage(params, null, detectedCountry, "personal");
+  const page = await startPricePage(params, null, detectedCountry, "personal", { converter: true });
   return (
     <div className={styles.page}>
       <PriceCheckHeader mode="public" guest />
-      <SwapQuote
-        key={JSON.stringify(page.initial)}
-        mode="public"
-        guest
-        basePath="/app/prices"
-        currencies={page.currencies}
-        initial={page.initial}
-        initialQuote={page.quote} initialPrices={page.firstPrices}
-        executable={page.executable}
-        connected={[]}
-        entityCountry={detectedCountry}
-        detectedCountry={detectedCountry}
-        accountEmail={null}
-      />
+      <PriceWorkspace base="/app/prices" country={detectedCountry} stablecoin={stablecoinInitial({})} lockedGateway={<GatewayLocked basePath="/app/prices" />}>
+        <SwapQuote
+          key={JSON.stringify(page.initial)}
+          mode="public"
+          guest
+          basePath="/app/prices"
+          currencies={page.currencies}
+          initial={page.initial}
+          initialQuote={page.quote} initialPrices={page.firstPrices}
+          executable={page.executable}
+          connected={[]}
+          entityCountry={detectedCountry}
+          detectedCountry={detectedCountry}
+          accountEmail={null}
+        />
+      </PriceWorkspace>
       <PriceHelpLinks mode="public" guest />
     </div>
   );

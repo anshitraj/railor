@@ -23,7 +23,7 @@ export function PageMotion() {
       // Phones navigate straight to the loading skeleton: snapshotting a long page there stutters.
       if (window.matchMedia("(prefers-reduced-motion: reduce), (max-width: 767px), (pointer: coarse)").matches) return;
       const anchor = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
-      if (!anchor || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
+      if (!anchor || anchor.hasAttribute("data-local-mode") || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
       const next = new URL(anchor.href, window.location.href);
       // A workspace already has persistent navigation and a streaming loading state.
       // Let Next start immediately, without freezing the old screen for a snapshot.

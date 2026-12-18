@@ -1,3 +1,6 @@
+import { Duplex } from "node:stream";
+import { constants, createGzip } from "node:zlib";
+import { converterResult } from "../../../lib/converter-result";
 import type { PriceCheckResult } from "@railor/core";
 import { NextResponse, after } from "next/server";
 import { recordPriceCheck } from "../../../lib/activity";
@@ -44,7 +47,7 @@ export async function GET(request: Request) {
         };
         try {
           const result = await check(first => send({ first }));
-          send({ result });
+          send({ result: query.get("view") === "converter" ? converterResult(result) : result });
         } catch {
           send({ error: "Prices couldn’t load right now. Please refresh." });
         } finally {
@@ -54,11 +57,19 @@ export async function GET(request: Request) {
       },
       cancel() { closed = true; },
     });
-    return new Response(stream, { headers: {
+    // Flush each frame independently. Buffering until the gzip trailer would
+    // make the first validated payout wait for the slowest provider.
+    const gzip = request.headers.get("accept-encoding")?.split(",").some(part =>
+      /^gzip(?:\s*;\s*q=(?:1(?:\.0*)?|0?\.\d*[1-9]\d*))?$/i.test(part.trim()));
+    const body = gzip ? stream.pipeThrough(Duplex.toWeb(createGzip({
+      level: 3, flush: constants.Z_SYNC_FLUSH,
+    })) as ReadableWritablePair<Uint8Array, Uint8Array>) : stream;
+    return new Response(body, { headers: {
+      ...(gzip ? { "Content-Encoding": "gzip" } : {}),
       "Content-Type": "application/x-ndjson",
       "Cache-Control": "private, no-store, no-transform",
       "X-Accel-Buffering": "no",
-      Vary: "Accept",
+      Vary: "Accept, Accept-Encoding",
     } });
   }
   try {

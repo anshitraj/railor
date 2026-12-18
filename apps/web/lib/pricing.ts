@@ -1,4 +1,5 @@
 import "server-only";
+import { converterResult } from "./converter-result";
 import { promotionsFor, recordPriceCheck } from "./quote-history";
 import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
@@ -174,7 +175,7 @@ export async function productionConnectedSlugs(organizationId: string): Promise<
 const STABLECOINS = new Set(["USDC", "USDT", "EURC", "PYUSD", "DAI", "USDP", "FDUSD", "USDE", "RLUSD"]);
 
 /** Start the first check on the server. The form can stream before the providers answer. */
-export async function startPricePage(params: Record<string, string | undefined>, organizationId: string | null, entityCountry?: string | null, profile: CustomerContext["profile"] = "business", options: { compact?: boolean } = {}) {
+export async function startPricePage(params: Record<string, string | undefined>, organizationId: string | null, entityCountry?: string | null, profile: CustomerContext["profile"] = "business", options: { compact?: boolean; converter?: boolean } = {}) {
   const { currencies, ...initial } = await resolvePriceInput(params, entityCountry, profile);
   const { from, to, amount, market, context, destinationCountry } = initial;
   // React can send the first validated prices independently of the final ranking.
@@ -185,7 +186,7 @@ export async function startPricePage(params: Record<string, string | undefined>,
     if (context.direction === "receive" && context.paymentMethod === "card") return { result: null, error: undefined };
     try {
       const result = await runPriceCheck(organizationId, { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, includeMarket: market, context }, { ...options, onFirstPrices: deliver });
-      return { result, error: undefined };
+      return { result: options.converter ? converterResult(result) : result, error: undefined };
     } catch {
       return { result: null, error: "Price comparison is temporarily unavailable. Please try again shortly." };
     }

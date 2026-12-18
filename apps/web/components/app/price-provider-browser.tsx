@@ -4,7 +4,6 @@ import Link from "next/link";
 import { WireDetails } from "../price/bank-tt";
 import type { useBankWires } from "../price/use-bank-wires";
 import { isWireQuote, mergeWirePrices, wireKey } from "../../lib/bank-tt";
-import { howToReceive } from "../../lib/how-to-receive";
 import { lazy, Suspense, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Flag, currencyFlagCode } from "@railor/ui";
@@ -52,7 +51,7 @@ const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").th
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
 const PREVIEW_COUNT = 5;
-const HowToReceive = dynamic(() => import("../price/how-to-receive").then(m => m.HowToReceive), {
+const HowToReceive = dynamic(() => import("../price/how-to-receive").then(m => m.ReceivingOptions), {
   loading: () => <RowsSkeleton label="Loading receiving options" />,
 });
 const HistoryPanel = lazy(() => import("../price/price-history-tabs").then(m => ({ default: m.PriceHistoryTabs })));
@@ -71,7 +70,7 @@ type Props = {
   wires: ReturnType<typeof useBankWires>;
   comparing?: boolean;
   rows: PriceRow[]; selected: PriceRow | null; best: PriceRow | null; onSelect: (slug: string, rowKey?: string) => void;
-  candidates?: MarketCoverageProvider[]; selectedCandidate?: MarketCoverageProvider | null;
+  candidates?: () => MarketCoverageProvider[]; selectedCandidate?: MarketCoverageProvider | null;
   bookmark?: ReactNode;
   onGetQuote?: (slug: string, signal: AbortSignal) => Promise<ProviderQuoteAdvice | null>;
   from: string; to: string; amount: number; loading: boolean; refreshing?: boolean; checked: ReactNode;
@@ -310,7 +309,7 @@ export function PriceProviderBrowser(props: Props) {
         {tab === "How to receive" ? (
           <HowToReceive
             selected={selected}
-            groups={howToReceive({ rows: [...rows, ...(props.estimates ?? [])], candidates: props.candidates, from, to, receiving: props.receiving })}
+            rows={[...rows, ...(props.estimates ?? [])]} candidates={props.candidates} receiving={props.receiving}
             from={from}
             to={to}
             onSelectProvider={(slug) => choose(slug)}

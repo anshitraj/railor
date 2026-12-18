@@ -1,5 +1,7 @@
 "use client";
 
+import { ModeNavigation } from "../price/price-mode-tabs";
+import { converterDirectory } from "../../lib/converter-result";
 import { amountEditDelay, fetchPrices } from "../../lib/price-stream";
 import { useQuoteState, type InitialQuote } from "../price/use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
@@ -50,6 +52,11 @@ import priceStyles from "../price/price.module.css";
  * Every number keeps its basis label — a published schedule or a market
  * estimate is never dressed up as a live quote.
  */
+
+function otherModeActive() {
+  const mode = new URLSearchParams(window.location.search).get("mode");
+  return mode === "gateways" || mode === "stablecoin";
+}
 
 const REFRESH_SECONDS = 60;
 /** A tab left open and untouched stops re-quoting: each quote costs server time. The refresh button still works. */
@@ -323,6 +330,7 @@ export interface SwapQuoteProps {
 }
 
 export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, initialPrices, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
+  const navigation = useContext(ModeNavigation);
   const [opening, setOpening] = useState(true);
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
   const [from, setFrom] = useState(initial.from);
@@ -395,8 +403,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     }
   }
 
-  const load = useCallback(async (options?: { background?: boolean; poll?: boolean }) => {
-    if (!valid || cardComingSoon) return;
+  const load = useCallback(async (options?: { background?: boolean; poll?: boolean; editedAmount?: number }) => {
+    const amount = options?.editedAmount ?? Number(amountText);
+    if (!from || !to || from === to || !(amount > 0) || cardComingSoon) return;
     setOpening(false);
     const check = options?.poll ? undefined : analytics.begin(from, to);
     controller.current?.abort();
@@ -404,11 +413,11 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     const ctl = new AbortController();
     controller.current = ctl;
     setLoading(true);
-    if (!options?.background) setManualRefreshing(true);
+    setManualRefreshing(!options?.background);
     const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
     if (destinationCountry) q.set("destinationCountry", destinationCountry);
     try {
-      const body = await fetchPrices(`/api/prices?${q}${options?.poll ? "&intent=poll" : ""}`, ctl.signal, prices => {
+      const body = await fetchPrices(`/api/prices?view=converter&${q}${options?.poll ? "&intent=poll" : ""}`, ctl.signal, prices => {
         if (controller.current !== ctl || ctl.signal.aborted) return;
         setNow(Date.now());
         setEarly(prices);
@@ -436,7 +445,12 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         analytics.finish(check, body);
         completedCheck.current = body;
       }
-      window.history.replaceState(null, "", `${basePath}?${q}`);
+      // Never let an in-flight bank check navigate away from another mode.
+      const url = basePath + "?" + q;
+      navigation?.rememberBank(url);
+      if (location.pathname === basePath && !otherModeActive() && location.pathname + location.search !== url) {
+        window.history.replaceState(null, "", url);
+      }
     } catch (e) {
       if (!ctl.signal.aborted && controller.current === ctl && (e as Error).name !== "AbortError") {
         analytics.finish(check, null);
@@ -451,7 +465,25 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         setManualRefreshing(false);
       }
     }
-  }, [valid, cardComingSoon, from, to, amount, market, context, destinationCountry, basePath, scope, mode, analytics]);
+  }, [cardComingSoon, from, to, amountText, market, context, destinationCountry, basePath, scope, mode, analytics, navigation]);
+
+  // Start a completed amount in this event, before the provider panels render.
+  // Individual digits keep their debounce and cancel any older request now.
+  function editAmount(text: string, delay = 0) {
+    if (text === amountText) return;
+    controller.current?.abort();
+    controller.current = null;
+    setResult(null);
+    setEarly(null);
+    setError("");
+    setOpening(false);
+    setAmountText(text);
+    editDelay.current = delay;
+    if (delay || !(Number(text) > 0) || from === to || cardComingSoon) return;
+    previous.current = {};
+    lastInput.current = JSON.stringify([from, to, text, market, context, destinationCountry]);
+    void load({ background: true, editedAmount: Number(text) });
+  }
 
   // Re-quote on any input change (typing waits a beat); a new pair resets the flash baseline.
   useEffect(() => {
@@ -498,7 +530,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     if (loading || !valid || cardComingSoon || !fetchedAt) return;
     const poll = () => {
       const time = Date.now();
-      if (!document.hidden && time - touchedAt.current < IDLE_AFTER_MS && time - fetchedAt >= REFRESH_SECONDS * 1000)
+      if (!document.hidden && time - touchedAt.current < IDLE_AFTER_MS && time - fetchedAt >= REFRESH_SECONDS * 1000 && !otherModeActive())
         void load({ background: true, poll: true });
     };
     const timer = window.setInterval(poll, 1000);
@@ -532,13 +564,15 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const { quotes, estimates, excluded, best } = priceView(result, now);
   const wires = useBankWires(from, to, amount);
   const pickedWire = wires.rows.find(row => wireKey(row) === picked);
-  const covered = new Set([...quotes, ...excluded].map(row => providerIdentity(row.providerSlug)));
-  const candidates = (result?.marketCoverage?.allProviders ?? result?.marketCoverage?.providers ?? []).filter(candidate => !covered.has(candidate.providerSlug));
+  function candidates() {
+    const covered = new Set([...quotes, ...excluded].map(row => providerIdentity(row.providerSlug)));
+    return converterDirectory(result).filter(candidate => !covered.has(candidate.providerSlug));
+  }
   const visibleRows = [...quotes, ...estimates];
   const pickedPrice = picked ? visibleRows.find(row => priceRowKey(row) === selection.rowKey)
     ?? visibleRows.find(row => row.providerSlug === picked)
     ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked)) : null;
-  const selectedCandidate = picked && !pickedPrice ? candidates.find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
+  const selectedCandidate = picked && !pickedPrice ? candidates().find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
   const topPayout = leadingPayout(quotes, estimates, from, to);
   const selectedWire = pickedWire ?? (!picked && !loading && !quotes.length && !estimates.length ? wires.rows[0] : undefined);
   const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null);
@@ -700,7 +734,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                       type="button"
                       onClick={() => {
                         customAmountRef.current = false;
-                        setAmountText(String(p.value));
+                        editAmount(String(p.value));
                       }}
                       className={cn("rounded-md px-1.5 py-0.5 text-[11.5px] font-bold transition sm:text-[12.5px]", amount === p.value ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
                     >
@@ -714,9 +748,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                   id="swap-amount"
                   value={amountText}
                   onChange={(e) => {
-                    editDelay.current = amountEditDelay(e.nativeEvent);
                     customAmountRef.current = true;
-                    setAmountText(e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12));
+                    const text = e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12);
+                    editAmount(text, amountEditDelay(e.nativeEvent));
                   }}
                   className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.25rem,5.2vw,1.75rem)] leading-tight font-semibold tracking-tight text-[var(--color-ink)] outline-none placeholder:text-[var(--color-faint)]"
                 />

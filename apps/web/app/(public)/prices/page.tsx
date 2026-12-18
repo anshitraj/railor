@@ -5,6 +5,7 @@ import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage } from "../../../lib/pricing";
 import { PriceCheckHeader, PriceHelpLinks } from "../../../components/app/price-panels";
 import { GatewayLocked } from "../../../components/price/gateway-locked";
+import { PriceWorkspace } from "../../../components/price/price-workspace";
 import { GatewayCompare, StablecoinQuote } from "../../../components/price/price-modes";
 import { stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
@@ -44,7 +45,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
     );
   }
   const [page, entitlement, savedPairs] = await Promise.all([
-    startPricePage(params, null, effectiveCountry, session ? "business" : "personal"),
+    startPricePage(params, null, effectiveCountry, session ? "business" : "personal", { converter: true }),
     session?.organization ? getEntitlement(session.organization.id).catch(() => null) : null,
     session?.organization ? listSavedPairs(session.organization.id)
       .then(pairs => pairs.filter(pair => pair.provider && !pair.fxMonitor)).catch(() => undefined) : undefined,
@@ -61,22 +62,24 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: "Prices", path: "/prices" }]),
       ]} />
       <PriceCheckHeader mode="public" guest={!session} />
-      <SwapQuote
-        key={JSON.stringify(page.initial)}
-        mode="public"
-        guest={!session}
-        basePath="/prices"
-        currencies={page.currencies}
-        initial={page.initial}
-        initialQuote={page.quote} initialPrices={page.firstPrices}
-        executable={page.executable}
-        connected={[]}
-        savedPairs={savedPairs}
-        entityCountry={effectiveCountry}
-        detectedCountry={detectedCountry}
-        accountEmail={session?.user.email ?? null}
-        alertPlan={entitlement?.plan}
-      />
+      <PriceWorkspace base="/prices" country={effectiveCountry} stablecoin={stablecoinInitial({})} lockedGateway={!session ? <GatewayLocked /> : undefined}>
+        <SwapQuote
+          key={JSON.stringify(page.initial)}
+          mode="public"
+          guest={!session}
+          basePath="/prices"
+          currencies={page.currencies}
+          initial={page.initial}
+          initialQuote={page.quote} initialPrices={page.firstPrices}
+          executable={page.executable}
+          connected={[]}
+          savedPairs={savedPairs}
+          entityCountry={effectiveCountry}
+          detectedCountry={detectedCountry}
+          accountEmail={session?.user.email ?? null}
+          alertPlan={entitlement?.plan}
+        />
+      </PriceWorkspace>
       <PriceHelpLinks mode="public" guest={!session} />
     </div>
   );
