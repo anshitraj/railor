@@ -297,7 +297,7 @@ export function OnboardingFlow({
         const baseReturn =
           planChoice !== "free"
             ? `/app/wallet?plan=${planChoice}`
-            : setupApi && (!seed.returnTo || seed.returnTo === "/app" || seed.returnTo === "/app/developers")
+            : setupApi && (!seed.returnTo || seed.returnTo === "/app" || seed.returnTo === "/app/prices" || seed.returnTo === "/app/developers")
               ? AGENT_SETUP_PATH
               : seed.returnTo;
         const result = await completeOnboarding(personalAnswers(), baseReturn);
@@ -350,7 +350,7 @@ export function OnboardingFlow({
             referralSource: referralSource ?? null,
             selectedPlan: planChoice === "plus" ? "pro" : planChoice,
             verificationCode: verificationCode?.trim() || undefined,
-            returnTo: seed.returnTo ?? "/app",
+            returnTo: seed.returnTo ?? "/app/prices",
           }),
         });
         const body = (await response.json()) as {
@@ -383,7 +383,7 @@ export function OnboardingFlow({
         }
 
         // Instant Business activation — materialize corridors & trigger Party Popper!
-        const baseReturn = body.destination ?? (planChoice !== "free" ? `/app/wallet?plan=${planChoice}` : seed.returnTo ?? "/app");
+        const baseReturn = body.destination ?? (planChoice !== "free" ? `/app/wallet?plan=${planChoice}` : seed.returnTo ?? "/app/prices");
         const result = await completeOnboarding(
           {
             building: "payments",

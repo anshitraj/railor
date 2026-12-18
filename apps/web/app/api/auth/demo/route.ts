@@ -21,5 +21,5 @@ export async function GET(request: Request) {
     console.error("[demo]", error);
     return NextResponse.redirect(new URL("/login?error=demo_failed", here));
   }
-  return NextResponse.redirect(new URL("/app", here));
+  return NextResponse.redirect(new URL("/app/prices", here));
 }

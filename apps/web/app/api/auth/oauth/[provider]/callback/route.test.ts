@@ -25,7 +25,7 @@ describe("Google onboarding redirects", () => {
   });
   it("does not restart setup for a completed account", async () => {
     destination("/welcome"); mocks.session.mockResolvedValue({ organization: { onboardingCompletedAt: new Date() } });
-    expect((await GET(request(), context)).headers.get("location")).toBe("https://www.railor.xyz/app");
+    expect((await GET(request(), context)).headers.get("location")).toBe("https://www.railor.xyz/app/prices");
     expect(mocks.create).not.toHaveBeenCalled();
   });
   it("lets a new member accept their invitation before workspace setup", async () => {

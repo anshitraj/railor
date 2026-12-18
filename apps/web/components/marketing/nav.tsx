@@ -214,7 +214,7 @@ export function MarketingNav({
 
         <div className={styles.actions}>
           {signedIn ? (
-            <Link href="/app" className={`${styles.cta} press`} aria-label="Open dashboard"><LayoutDashboard size={15} aria-hidden /><span className={styles.ctaLong}>Open dashboard</span><span className={styles.ctaShort}>Dashboard</span></Link>
+            <Link href="/app/prices" className={`${styles.cta} press`} aria-label="Open Railor"><LayoutDashboard size={15} aria-hidden /><span className={styles.ctaLong}>Open Railor</span><span className={styles.ctaShort}>Railor</span></Link>
           ) : (
             <>
               <Link href="/login" className={styles.signIn}>Sign in</Link>
@@ -256,7 +256,7 @@ export function MarketingNav({
           </div>
           <div className={styles.sheetActions}>
             {signedIn ? (
-              <Link href="/app" className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Open dashboard</Link>
+              <Link href="/app/prices" className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Open Railor</Link>
             ) : (
               <>
                 <Link href="/login?intent=start" className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Get started</Link>

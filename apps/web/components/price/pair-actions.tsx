@@ -69,9 +69,9 @@ export function SavedPairsStrip({ saved, active, onSaved }: SavedControls & { ac
   const [pending, start] = useTransition();
   if (!saved.length) return null;
   return (
-    <div className={styles.strip} aria-label="Saved transfers">
-      <span className={styles.stripLabel}><Bookmark size={14} aria-hidden />Saved transfers</span>
-      <ul tabIndex={0} aria-label="Saved transfers list">
+    <div className={styles.strip} aria-label="Saved routes">
+      <span className={styles.stripLabel}><Bookmark size={14} aria-hidden />Saved routes</span>
+      <ul tabIndex={0} aria-label="Saved routes list">
         <AnimatePresence initial={false}>
           {saved.map((pair) => (
             <motion.li key={pair.id} layout={!reduce} initial={reduce ? false : { opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }} transition={{ duration: 0.2, ease: EASE }}>

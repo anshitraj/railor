@@ -12,9 +12,10 @@ export function safeReturnPath(value: unknown, fallback = "/welcome"): string {
 
 /** Keep setup completion local and avoid redirecting into another auth flow. */
 export function onboardingFinishPath(value: unknown): string {
-  const path = safeReturnPath(value, "/app");
+  const path = safeReturnPath(value, "/app/prices");
   const pathname = new URL(path, "https://railor.invalid").pathname;
-  return /^\/(welcome|login|auth|api)(\/|$)/.test(pathname) ? "/app" : path;
+  if (pathname === "/app" || pathname === "/app/") return "/app/prices" + path.slice(pathname.length);
+  return /^\/(welcome|login|auth|api)(\/|$)/.test(pathname) ? "/app/prices" : path;
 }
 
 /** First sign-in starts setup; completed users and invitations keep their destination. */
@@ -26,7 +27,7 @@ export function signInDestination(value: unknown, onboardingComplete: boolean): 
     if (!onboardingComplete) return path;
     if (url.searchParams.has("next")) return onboardingFinishPath(url.searchParams.get("next"));
     const query = url.searchParams.get("q");
-    return query ? `/app/search?q=${encodeURIComponent(query)}` : "/app";
+    return query ? `/app/search?q=${encodeURIComponent(query)}` : "/app/prices";
   }
   return onboardingComplete ? onboardingFinishPath(path) : `/welcome?next=${encodeURIComponent(onboardingFinishPath(path))}`;
 }

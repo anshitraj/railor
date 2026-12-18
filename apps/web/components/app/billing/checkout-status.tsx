@@ -78,7 +78,7 @@ export function CheckoutStatus({ id, initial }: { id: string; initial: CheckoutV
               <h1>{view.plan ? PLAN_NAMES[view.plan] : "Your plan"} is on</h1>
               <p>{view.method === "card" ? "It renews every month by card until you cancel. You can cancel any time on Plans." : view.planUntil ? `Paid through ${day(view.planUntil)}. Pay again before then to add another month.` : "Paid for one month."}</p>
               <div className={styles.actions}>
-                <Link className={styles.primary} href="/app">Back to Railor<ArrowUpRight size={16} aria-hidden /></Link>
+                <Link className={styles.primary} href="/app/prices">Back to Railor<ArrowUpRight size={16} aria-hidden /></Link>
                 <Link className={styles.ghost} href="/app/upgrade">See your plan</Link>
               </div>
             </>

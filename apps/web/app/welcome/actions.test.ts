@@ -24,7 +24,7 @@ describe("onboarding completion", () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
   it("keeps completion destinations inside Railor", async () => {
-    expect(await actions.completeOnboarding(answers, "https://outside.invalid")).toMatchObject({ destination: "/app" });
+    expect(await actions.completeOnboarding(answers, "https://outside.invalid")).toMatchObject({ destination: "/app/prices" });
   });
   it("does not report success when workspace creation fails", async () => {
     mocks.materialize.mockRejectedValueOnce(new Error("Storage unavailable"));

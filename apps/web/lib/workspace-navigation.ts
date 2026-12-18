@@ -10,7 +10,7 @@ export type WorkspaceArea = "Home" | "Saved" | "Transfer" | "Routes" | "Company"
 export const matchesPath = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
 export function workspaceArea(pathname: string): WorkspaceArea {
-  if (pathname === "/app") return "Home";
+  if (pathname === "/app") return "Transfer";
   if (matchesPath(pathname, "/app/saved")) return "Saved";
   if (PRICE_PATHS.some((path) => matchesPath(pathname, path))) return "Transfer";
   if (ROUTE_PATHS.some((path) => matchesPath(pathname, path))) return "Routes";

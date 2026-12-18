@@ -5,7 +5,7 @@ import { PriceModeTabs } from "../app/price-panels";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowUpRight, Check, ChevronRight, Coins, CreditCard, Globe2, Landmark, Smartphone, Clock3, Info, Layers3, Lock, Share2 } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Check, ChevronRight, Coins, Clock3, Info, Layers3, Lock, Share2 } from "lucide-react";
 import { cn, currencyFlagCode } from "@railor/ui";
 import {
   GATEWAY_MARKETS,
@@ -21,7 +21,6 @@ import {
   rateText,
   settlementFor,
   type GatewayMarket,
-  type GatewayMethod,
   type GatewayTag,
   type PaymentQuote,
 } from "../../lib/gateways";
@@ -29,7 +28,7 @@ import { GATEWAY_KYC } from "../../lib/gateway-kyc";
 import { gatewaySlug } from "../../lib/gateway-matchup";
 import type { OverviewJourney } from "../../lib/overview-journey";
 import { PayoutWave } from "../app/payout-wave";
-import { ProviderSearch, QuotePicker } from "../app/quote-picker";
+import { ProviderSearch } from "../app/quote-picker";
 import { ProviderLogo } from "../app/provider-logo";
 import { ProviderWordmark } from "../app/provider-wordmark";
 import { useChipTooltip } from "../app/use-chip-tooltip";
@@ -107,16 +106,14 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
   const [market, setMarket] = useState<GatewayMarket>(() => marketFor(country));
   // A customer paying in dollars is the cross-border case this page is opened for.
   const [paid, setPaid] = useState("USD");
-  const [method, setMethod] = useState<GatewayMethod>(() => paymentMethods(marketFor(country), "USD")[0]!);
   const [amountInput, setAmountInput] = useState(() => String(amountsFor(marketFor(country), "USD")[1]));
   const [query, setQuery] = useState("");
-  const [kindFilter, setKindFilter] = useState<"all" | "gateway" | "merchant_of_record">("all");
   const [picked, setPicked] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof DETAIL_TABS)[number]>("Overview");
 
   const { currency: own, label } = GATEWAY_MARKETS[market];
   const foreign = paid !== own;
-  const methods = paymentMethods(market, paid);
+  const method = paymentMethods(market, paid)[0]!;
   const amounts = amountsFor(market, paid);
   const amount = Number(amountInput) > 0 ? Number(amountInput) : 0;
 
@@ -128,13 +125,8 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
   const failed = mid === "failed" || dollar === "failed";
 
   const rows = quotePayments({ market, paid, amount, method, midRate, usdRate });
-  const gatewayCount = rows.filter((row) => row.gateway.kind === "gateway").length;
-  const morCount = rows.filter((row) => row.gateway.kind === "merchant_of_record").length;
-  const hasBothKinds = gatewayCount > 0 && morCount > 0;
-  const effectiveFilter = hasBothKinds ? kindFilter : "all";
-  const visibleRows = effectiveFilter === "all" ? rows : rows.filter((row) => row.gateway.kind === effectiveFilter);
-  const filtered = visibleRows.filter(row => row.gateway.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const selected = visibleRows.find((row) => row.gateway.id === picked) ?? visibleRows[0] ?? rows[0]!;
+  const filtered = rows.filter(row => row.gateway.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const selected = rows.find((row) => row.gateway.id === picked) ?? rows[0]!;
   // Sorted by what arrives, so a complete first row beats even the most the others could pay.
   const best = rows[0]!.net !== null ? rows[0]! : null;
   const bestLabel = best?.complete ? "Cheapest" : "Lowest published fees";
@@ -142,9 +134,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
   const choose = (nextMarket: GatewayMarket, nextPaid: string) => {
     setMarket(nextMarket);
     setPaid(nextPaid);
-    setMethod(paymentMethods(nextMarket, nextPaid)[0]!);
     setAmountInput(String(amountsFor(nextMarket, nextPaid)[1]));
-    setKindFilter("all");
     setPicked(null);
   };
   const pickReceive = (code: string) => {
@@ -167,7 +157,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
   const percent = cost !== null && selected.gross ? `${((cost / selected.gross) * 100).toFixed(2)}%` : null;
   const costText = cost === null ? null : `${amountText(cost, own)} · ${percent}${selected.complete ? "" : " or more"}`;
   const receiveLabel = net !== null && !selected.complete ? "You receive, at most" : "You receive";
-  const how = (key: GatewayMethod) => (foreign ? "Card from abroad" : methodLabel(key, market));
+  const how = foreign ? "Card from abroad" : methodLabel(method, market);
   const kyc = GATEWAY_KYC[gateway.id];
   const waiting = failed ? "Rate did not load" : !midRate || !usdRate ? "Loading rate" : null;
 
@@ -176,20 +166,6 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
       <section className="price-surface px-2.5 pb-2.5 sm:px-3 sm:pb-3" aria-label="Price comparison">
         <PriceModeTabs mode="gateways" base={basePath} />
         <div className="relative z-10 flex flex-col gap-2">
-          <div className={cn(layout.quoteControls, styles.controls)}>
-            <QuotePicker label="How your customers pay" value={method} onChange={setMethod}
-              options={methods.map(key => ({
-                value: key, label: how(key),
-                icon: key === "bank" ? Landmark : key === "card" ? CreditCard : key === "international_card" ? Globe2 : Smartphone,
-              }))} />
-            {hasBothKinds && <QuotePicker label="Provider type" value={effectiveFilter} onChange={setKindFilter}
-              options={[
-                { value: "all", label: "All providers", icon: Layers3 },
-                { value: "gateway", label: "Gateways", icon: CreditCard },
-                { value: "merchant_of_record", label: "MoR", icon: Landmark },
-              ] as const} />}
-          </div>
-
           <div className="relative flex flex-col gap-1.5">
             <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:px-4 sm:pt-4 sm:pb-6">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -244,7 +220,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
 
       <div className={cn(layout.providers, layout.compactProviders)}>
         <div className={cn(layout.browserTabs, styles.listHead)}>
-          <span className={styles.listTitle}>Prices <span>{visibleRows.length}</span></span>
+          <span className={styles.listTitle}>Prices <span>{rows.length}</span></span>
           <span className={styles.checked}>Rates checked {checkedOn}</span>
         </div>
         <div className={layout.searchBar}><ProviderSearch query={query} onChange={setQuery} /></div>
@@ -264,7 +240,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
                       <span className={layout.cardNameRow}><strong>{row.gateway.name}</strong>
                         {row === best && <span className={layout.comparableBadge}>{bestLabel}</span>}
                       </span>
-                      <span className={layout.cardSubRow}><span className={layout.fundingBadge}>{how(method)}</span></span>
+                      <span className={layout.cardSubRow}><span className={layout.fundingBadge}>{how}</span></span>
                     </span></span>
                   </span>
                   <span className={layout.cardBody}>
@@ -357,7 +333,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
               rate={net !== null && amount > 0 ? net / amount : null}
               midRate={midRate || null}
               complete={selected.complete}
-              journey={journeyFor(selected, paid, own, how(method), settlementFor(gateway, foreign))}
+              journey={journeyFor(selected, paid, own, how, settlementFor(gateway, foreign))}
             />
           ) : tab === "KYC" ? (
             kyc ? (

@@ -10,16 +10,16 @@ import { NavGlyph, type NavIconKey } from "./nav-icons";
 import mobileStyles from "./mobile-navigation.module.css";
 
 interface MobileTab {
-  id: "home" | "convert" | "compare" | "activity";
+  id: "saved" | "convert" | "compare" | "activity";
   href: string;
   label: string;
   glyph: NavIconKey;
 }
 
 const MOBILE_TABS: MobileTab[] = [
-  { id: "home", href: "/app", label: "Home", glyph: "home" },
   { id: "convert", href: "/app/prices", label: "Convert", glyph: "convert" },
   { id: "compare", href: "/app/compare", label: "Compare", glyph: "compare" },
+  { id: "saved", href: "/app/saved", label: "Saved", glyph: "saved" },
   { id: "activity", href: "/app/payments", label: "History", glyph: "activity" },
 ];
 
@@ -44,9 +44,9 @@ export interface MobileGlassNavProps {
 
 function resolveActiveIndex(pathname: string, area: WorkspaceArea, mobileOpen: boolean): number {
   if (mobileOpen) return 4;
-  if (pathname === "/app" || area === "Home") return 0;
-  if (area === "Transfer") return 1;
-  if (area === "Routes") return 2;
+  if (pathname === "/app" || area === "Transfer") return 0;
+  if (area === "Routes") return 1;
+  if (area === "Saved") return 2;
   if (area === "History") return 3;
   return 4;
 }

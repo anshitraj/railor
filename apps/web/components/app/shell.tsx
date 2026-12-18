@@ -9,7 +9,7 @@ import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeftRight,
   ArrowUpRight,
-  Bell, ChevronDown, ChevronsLeft,
+  ChevronsLeft,
   ChevronsRight,
   LogIn,
   Menu,
@@ -23,8 +23,6 @@ import { workspaceArea } from "../../lib/workspace-navigation";
 import { isApprovedBusinessPath } from "../../lib/workspace-profile";
 import { UserAvatar } from "./user-avatar";
 import { GuestGate, signUpHref, type GateTarget } from "./guest-gate";
-import { HomeDock } from "./dashboard/mobile-home";
-import homeStyles from "./dashboard/mobile-home.module.css";
 import { MobileGlassNav } from "./mobile-glass-nav";
 import { NavGlyph, type NavIconKey } from "./nav-icons";
 import mobileStyles from "./mobile-navigation.module.css";
@@ -63,13 +61,12 @@ const DEVELOPER_LINKS: NavItem[] = [
 /** Every workspace page, grouped by area — used by the command palette and the breadcrumb. */
 export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items: NavItem[] }> = [
   { title: null, items: [
-    { href: "/app", label: "Home", glyph: "home", exact: true },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
     { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
   ] },
   { title: "Transfer", glyph: "convert", items: [
-    { href: "/app/prices", label: "Compare & send", glyph: "convert" },
+    { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
     { href: "/app/freelancer", label: "Invoice route", glyph: "invoice", stage: "beta" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
   ] },
@@ -96,11 +93,11 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
 
 const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Personal", items: [
-    { href: "/app", label: "Home", glyph: "home", exact: true },
     { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
     { href: "/app/compare", label: "Compare providers", glyph: "compare" },
     { href: "/app/map", label: "Route map", glyph: "map" },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
+    { href: "/app/payments", label: "History", glyph: "activity" },
   ] },
   { title: "Business", items: [
     { href: "/app/fx", label: "FX monitor", glyph: "activity" },
@@ -109,7 +106,6 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/audit", label: "Payment audit", glyph: "company" },
-    { href: "/app/payments", label: "History", glyph: "activity" },
     { href: "/app/directory", label: "Provider directory", glyph: "directory" },
   ] },
   { title: "Build", items: [
@@ -118,7 +114,6 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
 ];
 
 function isPrimaryNavActive(pathname: string, sidebarArea: string, item: NavItem) {
-  if (item.href === "/app") return pathname === "/app";
   if (item.exact) {
     if (pathname === item.href) return true;
   } else if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
@@ -307,7 +302,7 @@ export function AppShell({
   const settingsActive = area === "Settings" && !walletActive && !planActive;
 
   return (
-    <div className={cn("workspace-frame flex min-h-dvh bg-[var(--color-canvas)]", mobileStyles.frame, pathname === "/app" && homeStyles.frame)} style={{ ...(keyboard.open ? { "--workspace-mobile-nav-height": "0px", "--workspace-viewport-height": `${keyboard.height}px` } : {}) } as CSSProperties}>
+    <div className={cn("workspace-frame flex min-h-dvh bg-[var(--color-canvas)]", mobileStyles.frame)} style={{ ...(keyboard.open ? { "--workspace-mobile-nav-height": "0px", "--workspace-viewport-height": `${keyboard.height}px` } : {}) } as CSSProperties}>
       {mobileOpen ? (
         <button
           type="button"
@@ -330,7 +325,7 @@ export function AppShell({
         data-compact={compact}
       >
         <div className={sidebarStyles.brandRow}>
-          <Link href={guest ? "/" : "/app"} prefetch={false} aria-label={guest ? "Railor home" : "Railor overview"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
+          <Link href={guest ? "/" : "/app/prices"} prefetch={false} aria-label={guest ? "Railor home" : "Convert currencies"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
             {compact ? <span className={sidebarStyles.mark}><RailorMark size={24} /></span> : <RailorLogo tone="light" height={34} />}
           </Link>
           <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className={cn(sidebarStyles.control, sidebarStyles.close)}>
@@ -347,7 +342,7 @@ export function AppShell({
           </button>
         </div>
 
-        <nav aria-label="Dashboard" className={sidebarStyles.nav}>
+        <nav aria-label="Workspace" className={sidebarStyles.nav}>
           {primary.map(({ title, items }) => (
             <div key={title} className={sidebarStyles.group}>
               {!compact && <p aria-hidden="true" className={sidebarStyles.groupTitle}>{title}</p>}
@@ -492,13 +487,6 @@ export function AppShell({
             </Link>
           </div>
         ) : null}
-        {pathname === "/app" && <div className={homeStyles.top}>
-          <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open menu" aria-expanded={mobileOpen} aria-controls="workspace-navigation">
-            <RailorLogo height={29} priority /><ChevronDown size={17} />
-          </button>
-          <Link href="/app/changes" aria-label="Provider changes"><Bell size={22} /></Link>
-          <Link href="/app/settings" prefetch={false} aria-label="Account settings"><UserAvatar src={userAvatar} name={userName} email={userEmail} size={36} /></Link>
-        </div>}
         <header className="workspace-topbar sticky top-0 z-30 flex min-h-[72px] items-center gap-2 border-b border-[var(--color-line)] bg-[var(--color-paper)]/95 px-3 py-3 backdrop-blur sm:gap-3 sm:px-7">
           <button
             type="button"
@@ -510,13 +498,13 @@ export function AppShell({
           >
             <Menu size={19} />
           </button>
-          <Link href={guest ? "/" : "/app"} prefetch={false} aria-label={guest ? "Railor home" : "Railor overview"} className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
+          <Link href={guest ? "/" : "/app/prices"} prefetch={false} aria-label={guest ? "Railor home" : "Convert currencies"} className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
           <div className="mr-auto hidden min-w-0 items-center gap-2 text-[12px] lg:flex">
             {paymentAuditPath || pathname === "/app/payments" ? (
               <span className="truncate font-semibold">{currentPage}</span>
             ) : (
               <>
-                <span className="text-[var(--color-muted)]">{workspaceArea(pathname) === currentPage ? "Dashboard" : workspaceArea(pathname)}</span>
+                <span className="text-[var(--color-muted)]">{workspaceArea(pathname) === currentPage ? "Workspace" : workspaceArea(pathname)}</span>
                 <span aria-hidden className="text-[var(--color-faint)]">/</span>
                 <span className="truncate font-semibold">{currentPage}</span>
               </>
@@ -571,7 +559,7 @@ export function AppShell({
           </div>
         </main>
       </div>
-      {pathname === "/app" ? <HomeDock hidden={mobileOpen || keyboard.open} /> : <MobileGlassNav
+      <MobileGlassNav
         pathname={pathname}
         area={area}
         mobileOpen={mobileOpen}
@@ -579,7 +567,7 @@ export function AppShell({
         lock={lock}
         onAskToSignIn={askToSignIn}
         onOpenMore={() => setMobileOpen(true)}
-      />}
+      />
       <GuestGate target={gate} onClose={() => setGate(null)} />
     </div>
   );

@@ -1,3 +1,9 @@
+import { Suspense } from "react";
+import { loadDashboard } from "../../../lib/dashboard";
+import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
+import { ShareDonut } from "../../../components/app/dashboard/share-donut";
+import { Overview, RecentPayments } from "../../../components/app/dashboard/widgets";
+import styles from "../../../components/app/dashboard/dashboard.module.css";
 import { redirect } from "next/navigation";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { decisions, getDb, productEvents, freelancerInvoices, savedCorridors, savedSearches } from "@railor/database";
@@ -134,5 +140,35 @@ export default async function HistoryPage() {
 
   const initialItems = mergeRecentHistory([], serverItems, MAX_RECENT_HISTORY);
 
-  return <PaymentHistory initialItems={initialItems} />;
+  return (
+    <PaymentHistory initialItems={initialItems}>
+      <Suspense fallback={null}>
+        <HistoryAnalytics organizationId={organizationId} userId={session.user.id} />
+      </Suspense>
+    </PaymentHistory>
+  );
+}
+
+async function HistoryAnalytics({ organizationId, userId }: { organizationId: string; userId: string }) {
+  const [data, savedPairs] = await Promise.all([
+    loadDashboard(organizationId, new Date()),
+    listSavedPairsWithAlerts(organizationId, userId).catch(() => []),
+  ]);
+  return (
+    <details className={styles.home}>
+      <summary className="cursor-pointer font-semibold">Activity and payments</summary>
+      <Overview data={data} savedCount={savedPairs.length} />
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className={styles.card} aria-labelledby="share-title">
+          <header className={styles.cardHead}><h2 id="share-title">Activity breakdown</h2><span className={styles.sub}>Last 7 days</span></header>
+          <ShareDonut views={[
+            { id: "routes", label: "Routes", unit: "price checks", shares: data.routes, empty: "Compare a transfer to see your most checked routes." },
+            { id: "providers", label: "Providers", unit: "visits and payments", shares: data.providers, empty: "Open a provider from a comparison to see it here." },
+            { id: "currencies", label: "Payouts", unit: "payments", shares: data.currencies, empty: "See payments by the currency they arrive in." },
+          ]} />
+        </section>
+        <RecentPayments payments={data.recentPayments} />
+      </div>
+    </details>
+  );
 }

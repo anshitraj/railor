@@ -88,7 +88,8 @@ describe("YC-style nav glyphs and liquid-glass navigation", () => {
       />,
     );
 
-    expect(pricesMarkup).toContain("Home");
+    expect(pricesMarkup).not.toContain("Home");
+    expect(pricesMarkup).toContain("Saved");
     expect(pricesMarkup).toContain("Convert");
     expect(pricesMarkup).toContain("Compare");
     expect(pricesMarkup).toContain("History");
@@ -108,10 +109,10 @@ describe("YC-style nav glyphs and liquid-glass navigation", () => {
     );
     expect(compareMarkup).toMatch(/<a\b(?=[^>]*aria-current="page")(?=[^>]*href="\/app\/compare")[^>]*>/);
 
-    const homeMarkup = renderToStaticMarkup(
+    const savedMarkup = renderToStaticMarkup(
       <MobileGlassNav
-        pathname="/app"
-        area="Home"
+        pathname="/app/saved"
+        area="Saved"
         mobileOpen={false}
         hidden={false}
         lock={() => false}
@@ -119,6 +120,6 @@ describe("YC-style nav glyphs and liquid-glass navigation", () => {
         onOpenMore={vi.fn()}
       />,
     );
-    expect(homeMarkup).toMatch(/<a\b(?=[^>]*aria-current="page")(?=[^>]*href="\/app")[^>]*>/);
+    expect(savedMarkup).toMatch(/<a\b(?=[^>]*aria-current="page")(?=[^>]*href="\/app\/saved")[^>]*>/);
   });
 });

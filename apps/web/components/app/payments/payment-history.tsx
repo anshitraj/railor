@@ -32,6 +32,7 @@ import { ProviderLogo } from "../provider-logo";
 import styles from "./payment-history.module.css";
 
 export interface PaymentHistoryProps {
+  children?: React.ReactNode;
   initialItems: RecentHistoryItem[];
 }
 
@@ -60,7 +61,7 @@ function formatRelativeTime(iso: string, now: number): string {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(ts));
 }
 
-export function PaymentHistory({ initialItems }: PaymentHistoryProps) {
+export function PaymentHistory({ initialItems, children }: PaymentHistoryProps) {
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -125,6 +126,7 @@ export function PaymentHistory({ initialItems }: PaymentHistoryProps) {
         <h1>History</h1>
         <p>Your last {MAX_RECENT_HISTORY} results across Railor.</p>
       </header>
+      {children}
       <section className={styles.records} aria-label="Recent results">
         {items.length > 0 && <div className={styles.toolbar}>
           <div className={styles.filters} role="group" aria-label="Filter history">

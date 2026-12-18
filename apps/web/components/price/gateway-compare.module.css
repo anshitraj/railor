@@ -144,7 +144,6 @@
 .rowTags { display:flex; flex-wrap:wrap; gap:5px; }
 .rowCost { grid-column:1/-1; font-size:12px; font-weight:560; color:var(--color-ink-soft); }
 .checked { color:var(--color-muted); font-size:12px; }
-.controls { position:relative; z-index:12; }
 @container (max-width: 520px) {
   .rowCost { margin-left:47px; }
   .checked { font-size:11px; }

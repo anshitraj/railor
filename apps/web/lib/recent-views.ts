@@ -96,6 +96,21 @@ function savedResults(scope: string) {
   });
 }
 
+/** Only restore converter inputs. Payouts always come from a new quote. */
+export function recentComparisons(scope: string) {
+  if (!scope) return [];
+  return savedResults(scope).flatMap(item => {
+    if (item.kind !== "price_check" || !item.href.startsWith("/app/prices?")) return [];
+    const params = new URLSearchParams(item.href.slice("/app/prices?".length));
+    const from = params.get("from");
+    const to = params.get("to");
+    const amount = Number(params.get("amount"));
+    if (!from || !to || from === to || !/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)
+      || !(amount >= 1 && amount <= 100_000_000_000) || params.has("mode")) return [];
+    return [{ from, to, amount, href: item.href }];
+  }).slice(0, 4);
+}
+
 export function readBrowserResults(scope: string) {
   return mergeRecentHistory(savedResults(scope), [
     ...answerHistory(readArray(`railor-ask:${scope}:threads`), "ask"),

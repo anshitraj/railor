@@ -3,7 +3,7 @@ import type { PriceCheckResult } from "@railor/core";
 import {
   MAX_RECENT_HISTORY,
   providerResult, answerHistory, comparisonResult,
-  saveResult, readBrowserResults, clearResults, clearedThrough,
+  recentComparisons, saveResult, readBrowserResults, clearResults, clearedThrough,
   mergeRecentHistory,
   type RecentHistoryItem,
 } from "./recent-views";
@@ -37,7 +37,15 @@ describe("result history", () => {
       expect(readBrowserResults("two:alex")).toEqual([]);
       expect(readBrowserResults("one:lee")).toEqual([]);
       saveResult("two:alex", summary);
+      const href = "/app/prices?from=USD&to=INR&amount=125.5";
+      const check = { ...summary, kind: "price_check" as const, href };
+      saveResult("one:alex", check);
+      saveResult("one:alex", { ...check, href: href.replace("125.5", "Infinity") });
+      saveResult("one:alex", { ...check, href: href.replace("INR", "USD") });
+      expect(recentComparisons("one:alex")).toEqual([{ from: "USD", to: "INR", amount: 125.5, href }]);
+      expect(recentComparisons("two:alex")).toEqual([]);
       clearResults("one:alex", 100);
+      expect(recentComparisons("one:alex")).toEqual([]);
       expect(readBrowserResults("one:alex")).toEqual([]);
       expect(clearedThrough("one:alex")).toBe(100);
       expect(clearedThrough("two:alex")).toBe(0);

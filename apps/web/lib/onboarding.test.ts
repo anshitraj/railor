@@ -10,12 +10,13 @@ describe("new-account onboarding", () => {
   });
   it("preserves invitation acceptance and does not restart completed onboarding", () => {
     expect(signInDestination("/invite/fixture", false)).toBe("/invite/fixture");
-    expect(signInDestination("/welcome", true)).toBe("/app");
+    expect(signInDestination("/app?from=USD", true)).toBe("/app/prices?from=USD");
+    expect(signInDestination("/welcome", true)).toBe("/app/prices");
     expect(signInDestination("/app/prices", true)).toBe("/app/prices");
   });
   it("keeps unsafe and recursive finish destinations out", () => {
-    expect(onboardingFinishPath("https://outside.invalid")).toBe("/app");
-    expect(onboardingFinishPath("/welcome?next=/app")).toBe("/app");
+    expect(onboardingFinishPath("https://outside.invalid")).toBe("/app/prices");
+    expect(onboardingFinishPath("/welcome?next=/app")).toBe("/app/prices");
     expect(onboardingFinishPath("/app/prices?provider=wise")).toBe("/app/prices?provider=wise");
   });
   it.each([

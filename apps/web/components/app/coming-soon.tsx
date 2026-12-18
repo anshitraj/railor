@@ -45,7 +45,7 @@ export function ComingSoon({ feature }: { feature: ComingSoonFeature }) {
           <ul>{points.map((point) => <li key={point}>{point}</li>)}</ul>
           <div className={styles.actions}>
             <Link href="/app/prices" className={`${styles.primary} press`}>Compare a transfer <ArrowRight size={16} aria-hidden /></Link>
-            <Link href="/app" className={`${styles.ghost} press`}>Back to home</Link>
+            <Link href="/app/prices" className={`${styles.ghost} press`}>Convert currencies</Link>
           </div>
         </div>
       </section>

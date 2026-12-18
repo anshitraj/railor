@@ -4,8 +4,8 @@ import { amountEditDelay, fetchPrices } from "../../lib/price-stream";
 import { useQuoteState, type InitialQuote } from "../price/use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
-import { comparisonResult, providerResult } from "../../lib/recent-views";
-import { useRecordResult } from "./result-history";
+import { comparisonResult, providerResult, recentComparisons, type ResultSummary } from "../../lib/recent-views";
+import { HistoryScope, useRecordResult } from "./result-history";
 
 import Link from "next/link";
 import { contextForDirection, contextForPair, countryCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency, pairForSender, presetsForCurrency } from "../../lib/price-destination";
@@ -18,7 +18,7 @@ import type { Plan } from "../../lib/plans";
 import { savedProviderSlug } from "../../lib/saved-transfer";
 import { goHref } from "../../lib/provider-go";
 import type { SavedPair } from "../../lib/saved-pairs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, ChevronDown, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
@@ -318,7 +318,13 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
-  const record = useRecordResult();
+  const historyScope = useContext(HistoryScope);
+  const [recent, setRecent] = useState<ReturnType<typeof recentComparisons>>([]);
+  const recordResult = useRecordResult();
+  const record = useCallback((summary: ResultSummary) => {
+    recordResult(summary);
+    if (historyScope && summary.kind === "price_check") setRecent(recentComparisons(historyScope));
+  }, [historyScope, recordResult]);
   const [analytics] = useState(() => createComparisonTracker("full"));
   const locating = useRef(false);
   const [amountText, setAmountText] = useState(String(initial.amount));
@@ -584,10 +590,28 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     }
     setContext((current) => contextForDirection(current, direction, nextFrom, nextTo));
   };
-  // The page opens on where the visitor actually is, not the workspace's registered country,
-  // unless the link already says which currency or country it is about.
+  // Explicit links take precedence over browser history and location.
+  const linkedQuote = useRef<AbortController | null>(null);
   useEffect(() => {
     const asked = new URLSearchParams(window.location.search);
+    if (mode === "app" && !guest && historyScope) {
+      const comparisons = recentComparisons(historyScope);
+      setRecent(comparisons);
+      if (asked.has("from") || asked.has("to") || asked.has("amount")) {
+        linkedQuote.current = controller.current;
+        return;
+      }
+      const last = comparisons[0];
+      if (!asked.size && last && [last.from, last.to].every(code => currencies.some(c => c.value === code))) {
+        customAmountRef.current = true;
+        if (last.from !== from || last.to !== to || last.amount !== amount) {
+          locating.current = true;
+          setPair(last.from, last.to);
+          setAmountText(String(last.amount));
+        }
+        return;
+      }
+    }
     if (context.direction === "send" && here && here !== context.country && !asked.has("from") && !asked.has("country")) {
       locating.current = true;
       sendFrom(here);
@@ -595,6 +619,16 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     // Once, on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (!final || !linkedQuote.current || linkedQuote.current !== controller.current) return;
+    linkedQuote.current = null;
+    const query = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
+    if (destinationCountry) query.set("destinationCountry", destinationCountry);
+    if (picked) query.set("provider", picked);
+    const summary = comparisonResult(final, query);
+    if (summary) record(summary);
+  }, [final, controller, from, to, amount, market, context, destinationCountry, picked, record]);
+
   const swap = () => setPair(to, from);
 
   // A working next step: the chosen provider's own site, or the page its price came from.
@@ -632,7 +666,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       <section className="price-surface px-2.5 pb-2.5 sm:px-3 sm:pb-3" aria-label="Price comparison">
         <PriceModeTabs mode="bank" base={basePath} />
         <div className="relative z-10 flex flex-col gap-1.5">
-          {mode === "app" && savedPairs ? <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} /> : null}
           <div className={styles.quoteControls}>
             <QuotePicker label="Profile" options={profiles}
               value={context.profile === "sole_proprietor" ? "freelancer" : context.profile}
@@ -831,6 +864,26 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       />
       </>}
     </div>
+    {mode === "app" && !guest && historyScope && (
+      <div className="mt-4 grid min-w-0 gap-3 text-sm">
+        <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} />
+        {!saved.length && <Link href="/app/saved" className="font-medium hover:underline">Saved routes · Save a route to see it here</Link>}
+        <section className="price-surface p-4" aria-label="Recent comparisons">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Recent comparisons</h2>
+            <Link href="/app/payments" className="hover:underline">View history</Link>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {recent.map(item => (
+              <Link key={item.href} href={item.href} prefetch={false} className="rounded-full border border-[var(--color-line)] px-3 py-2 hover:bg-[var(--color-canvas)]">
+                {item.amount.toLocaleString("en-US", { maximumFractionDigits: 6 })} {item.from} → {item.to}
+              </Link>
+            ))}
+            {!recent.length && <p>Compare a transfer to see it here.</p>}
+          </div>
+        </section>
+      </div>
+    )}
     <RelatedGuides from={from} to={to} />
     </>
   );

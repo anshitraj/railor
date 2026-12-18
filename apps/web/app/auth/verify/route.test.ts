@@ -43,7 +43,7 @@ describe("email sign-in verification", () => {
 
   it("returns an already-onboarded account to its app", async () => {
     mocks.session.mockResolvedValue({ organization: { onboardingCompletedAt: new Date() } });
-    expect((await GET(request())).headers.get("location")).toBe("https://www.railor.xyz/app");
+    expect((await GET(request())).headers.get("location")).toBe("https://www.railor.xyz/app/prices");
     expect(mocks.createOrg).not.toHaveBeenCalled();
   });
 });

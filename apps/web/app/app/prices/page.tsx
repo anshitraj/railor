@@ -13,7 +13,7 @@ import { onboardingPriceProfile } from "../../../lib/onboarding";
 import { savedProviderSlug } from "../../../lib/saved-transfer";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Price check" };
+export const metadata = { title: "Convert currencies" };
 
 export default async function PricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await getSession();

@@ -47,7 +47,7 @@ export function SundayInvite({ email }: { email: string }) {
               {state === "done" ? <Check size={16} aria-hidden /> : <Sparkles size={16} aria-hidden />}
               {state === "done" ? "Request sent" : state === "sending" ? "Sending…" : "Request access"}
             </button>
-            <Link href="/app" className={`${styles.ghost} press`}>Back to home</Link>
+            <Link href="/app/prices" className={`${styles.ghost} press`}>Convert currencies</Link>
           </div>
           <p role="status">
             {state === "error" ? "That didn’t send. Try again." : state === "done" ? `We’ll open it for ${email} when you’re invited.` : `Signed in as ${email}`}

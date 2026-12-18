@@ -20,7 +20,7 @@ describe("demo login availability", () => {
   it("opens the populated workspace in development", async () => {
     vi.stubEnv("NODE_ENV", "development");
     const response = await GET(request());
-    expect(response.headers.get("location")).toBe("https://www.railor.xyz/app");
+    expect(response.headers.get("location")).toBe("https://www.railor.xyz/app/prices");
     expect(mocks.provision).toHaveBeenCalledOnce();
   });
 });

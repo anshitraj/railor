@@ -24,7 +24,7 @@ export function createOnboardedEmail(input: { to: string; name?: string | null; 
   const steps: Array<[string, string, string]> = [
     ["Check a price", "See what arrives with every provider, and where each number comes from.", `${app}/app/prices`],
     ["Saved routes", "Review your saved transfers and rate alerts.", `${app}/app/saved`],
-    ["Invite your team", "Share the dashboard and decide together.", `${app}/app/settings#team`],
+    ["Invite your team", "Share the workspace and decide together.", `${app}/app/settings#team`],
   ];
 
   return {
@@ -33,11 +33,11 @@ export function createOnboardedEmail(input: { to: string; name?: string | null; 
     text: [
       hello,
       "",
-      `Your Railor dashboard, ${input.dashboardName}, is ready.`,
+      `Your Railor workspace, ${input.dashboardName}, is ready.`,
       routes,
       "",
       ...steps.flatMap(([title, body, href]) => [`${title}: ${body}`, href, ""]),
-      `Open your dashboard: ${app}/app`,
+      `Open Railor: ${app}/app/prices`,
       "",
       `Railor — ${WEBSITE}`,
       `Privacy: ${WEBSITE}/legal/privacy`,
@@ -61,7 +61,7 @@ export function createOnboardedEmail(input: { to: string; name?: string | null; 
   </style>
 </head>
 <body style="margin:0;padding:0;background-color:#f5f3ee;font-family:Arial,Helvetica,sans-serif;color:#1c1b19;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your Railor dashboard is ready. Here’s where to start.</div>
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your Railor workspace is ready. Here’s where to start.</div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#f5f3ee">
     <tr><td class="shell" align="center" style="padding:40px 16px;">
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#fffdfa" style="max-width:560px;border:1px solid #eae5db;border-radius:16px;overflow:hidden;">
@@ -73,12 +73,12 @@ export function createOnboardedEmail(input: { to: string; name?: string | null; 
         </td></tr>
         <tr><td class="content" style="padding:34px 32px 28px;">
           <p style="margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:1.6px;color:#b83d1c;">YOU’RE ALL SET</p>
-          <h1 class="title" style="margin:0 0 14px;font-size:30px;font-weight:700;line-height:36px;letter-spacing:-0.8px;">${escapeHtml(hello)} your dashboard is ready.</h1>
+          <h1 class="title" style="margin:0 0 14px;font-size:30px;font-weight:700;line-height:36px;letter-spacing:-0.8px;">${escapeHtml(hello)} your workspace is ready.</h1>
           <p style="margin:0 0 6px;font-size:16px;line-height:25px;color:#45413c;"><strong style="color:#1c1b19;">${dashboard}</strong> is set up.</p>
           <p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#45413c;">${escapeHtml(routes)}</p>
           ${steps.map(([title, body, href]) => `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 10px;border:1px solid #eae5db;border-radius:10px;"><tr><td style="padding:14px 16px;"><a href="${escapeHtml(href)}" style="font-size:15px;font-weight:700;color:#1c1b19;text-decoration:none;">${escapeHtml(title)} &rarr;</a><p style="margin:4px 0 0;font-size:13px;line-height:20px;color:#68635b;">${escapeHtml(body)}</p></td></tr></table>`).join("\n          ")}
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:18px;"><tr><td align="center" bgcolor="#c84420" style="border-radius:8px;">
-            <a href="${escapeHtml(`${app}/app`)}" style="display:block;padding:15px 20px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;">Open your dashboard</a>
+            <a href="${escapeHtml(`${app}/app/prices`)}" style="display:block;padding:15px 20px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;">Open Railor</a>
           </td></tr></table>
         </td></tr>
         <tr><td style="padding:0 32px 26px;">

@@ -263,14 +263,13 @@ export function OnboardingComplete({
             <Code2 size={17} />
             Set up your agent
           </>
-        ) : destination === "/app" ? (
-          "Open my workspace"
+        ) : destination === "/app/prices" ? (
+          "Convert currencies"
         ) : (
           "Continue to Railor"
         )}
         <ArrowRight size={17} />
       </Link>
-      <small>Your quick-start guide is waiting on Overview. Open it anytime.</small>
     </motion.section>
   );
 }
