@@ -51,6 +51,7 @@ export async function POST(request: NextRequest, context: Context) {
     return response;
   } catch (error) {
     if (error instanceof PayrollError) return json({ error: error.message }, error.status);
+    console.warn("Payroll import failed", error instanceof Error ? error.name : "UnknownError");
     return json({ error: "Couldn’t read the payroll report. Try again or upload an export." }, 502);
   }
 }

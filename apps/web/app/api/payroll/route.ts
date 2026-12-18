@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { fxTicker, publicMidMarketRate, wisePublicTargetQuote, type WiseTargetQuote } from "@railor/core";
+import { fxTicker, publicMidMarketRate, sharePublicQuote, wisePublicTargetQuote, type WiseTargetQuote } from "@railor/core";
 import { getSession } from "../../../lib/auth";
 import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import { runPriceCheck } from "../../../lib/pricing";
@@ -111,7 +111,11 @@ export async function POST(request: Request) {
         .catch(() => null)
         .then(async (wise) => {
           if (wise) return wise;
-          const fallback = await publicMidMarketRate(body.sourceCurrency, currency).catch(() => null);
+          const fallback = await sharePublicQuote(
+            `mid-market:${body.sourceCurrency}:${currency}`,
+            result => result ? 300_000 : 15_000,
+            () => publicMidMarketRate(body.sourceCurrency, currency).catch(() => null),
+          );
           return fallback ? { rate: fallback.rate, source: fallback.source } : null;
         });
       rates.set(currency, rate);

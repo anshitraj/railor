@@ -131,6 +131,8 @@ export function PayrollPricing({ defaultCurrency, payslips, platforms }: { defau
   }
 
   function addPayRun(name: string, payouts: ImportedPay[]) {
+    record({ kind: "payroll", href: "/app/payroll", title: "Payroll run imported",
+      subtitle: payouts.length + (payouts.length === 1 ? " payout" : " payouts") });
     const table = [PAYSLIP_HEADER, ...payouts.map((row, index) =>
       ["Employee " + (index + 1), row.country ?? "", row.currency, String(row.amount)])];
     load({ name, table, columns: detectPayrollColumns(PAYSLIP_HEADER), source: "platform" });

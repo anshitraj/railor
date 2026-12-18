@@ -75,6 +75,8 @@ describe("payroll pricing of net pay", () => {
     expect(mocks.publicRate).toHaveBeenCalledWith("SAR", "PKR");
     expect(mocks.price).toHaveBeenCalledWith("ORG", expect.objectContaining({ sourceCurrency: "SAR", destinationCurrency: "PKR", amount: 1000 }));
     expect(body.quotes[0].netPay).toMatchObject({ target: 74_500, sent: 1000, midRate: 74.5, rateSource: "ECB / Frankfurter" });
+    await POST(post({ sourceCurrency: "SAR", amountSide: "receive", payouts: [{ id: "r2", amount: 149_000, currency: "PKR", country: "PK" }] }));
+    expect(mocks.publicRate).toHaveBeenCalledTimes(1);
   });
 
   it("never prices a net pay without a mid-market rate, and never treats a stablecoin as a dollar", async () => {

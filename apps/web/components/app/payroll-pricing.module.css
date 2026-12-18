@@ -271,7 +271,7 @@
 }
 .connections :is(input, select):focus-visible { outline: 3px solid var(--color-orange); outline-offset: 2px; }
 .platform { display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; }
-.platform:enabled:hover { border-color: var(--color-ink-soft); background: var(--color-bg); }
+.platform:enabled:hover { border-color: var(--color-ink-soft); background: var(--color-canvas); }
 .platform > span {
   display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
   background: var(--color-ink); color: var(--color-surface); font-size: 20px; font-weight: 750;

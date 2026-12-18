@@ -60,21 +60,23 @@ export function PayrollUpload({ reading, onChoose, onDrop, onExample, onPayslips
       </div>
       <div className={p.importOptions}>
         <PayrollConnections {...connections} disabled={reading} />
-        <details className={p.sample}>
-          <summary>Example payroll</summary>
-          <p>Use one row per person. Include the payout currency and either net pay or the amount to send.</p>
-          <table aria-label="Example payroll with fictional employees">
-            <thead><tr><th>Employee</th><th>Currency</th><th>Net pay</th></tr></thead>
-            <tbody>{sample.map(([name, country, currency, , net]) => (
-              <tr key={name}>
-                <td>{name?.replace(" (example)", "")}</td>
-                <td><span>{country && <Flag code={country} size={17} round />}{currency}</span></td>
-                <td>{number.format(Number(net))}</td>
-              </tr>
-            ))}</tbody>
-          </table>
+        <div className={p.sample}>
           <button type="button" onClick={onExample} disabled={reading}>Use example sheet <ArrowRight size={15} aria-hidden /></button>
-        </details>
+          <details>
+            <summary>Example payroll</summary>
+            <p>Use one row per person. Include the payout currency and either net pay or the amount to send.</p>
+            <table aria-label="Example payroll with fictional employees">
+              <thead><tr><th>Employee</th><th>Currency</th><th>Net pay</th></tr></thead>
+              <tbody>{sample.map(([name, country, currency, , net]) => (
+                <tr key={name}>
+                  <td>{name?.replace(" (example)", "")}</td>
+                  <td><span>{country && <Flag code={country} size={17} round />}{currency}</span></td>
+                  <td>{number.format(Number(net))}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </details>
+        </div>
       </div>
     </section>
   );
