@@ -59,7 +59,6 @@ $secretNames = @(
   "ARCPAY_API_KEY", "ARCPAY_WEBHOOK_SECRET", "SENTRY_DSN"
 )
 $plainNames = @(
-  "REMOTE_SANDBOX",
   "AUTH_FROM", "CONTACT_EMAIL", "RAILOR_LLM_MODEL", "RAILOR_SEARCH_MODEL", "RAILOR_FRONTIER_MODEL", "RAILOR_INVOICE_MODEL",
   "RAILOR_WEB_CHECK", "RAILOR_WEB_CHECK_MODEL", "RAILOR_WEB_CHECK_DAILY_LIMIT", "RAILOR_WEB_CHECK_CONCURRENCY",
   "RAILOR_LIVE_PAYMENTS", "PARALLEL_MAX_SPEND_USD", "PARALLEL_RESERVE_USD", "PARALLEL_BUDGET_SCOPE",
@@ -78,6 +77,7 @@ $plainNames = @(
 $missing = @("DATABASE_URL", "CRON_SECRET", "CREDENTIALS_ENCRYPTION_KEY") | Where-Object { -not $values.ContainsKey($_) }
 if ($missing) { throw "These are required and empty in ${EnvFile}: $($missing -join ', ')" }
 if ($values["DATABASE_URL"] -match "localhost|127\.0\.0\.1") { throw "DATABASE_URL points at this computer. Use the production database." }
+if ($values["REMOTE_SANDBOX"] -eq "true") { throw "Production setup requires Remote production credentials. Use a separate environment for sandbox testing." }
 if (-not ($values.ContainsKey("RESEND_API_KEY") -or $values.ContainsKey("SMTP_URL"))) { throw "Sign-in email needs RESEND_API_KEY or SMTP_URL." }
 Write-Host "Found $(($secretNames | Where-Object { $values.ContainsKey($_) }).Count) secrets and $(($plainNames | Where-Object { $values.ContainsKey($_) }).Count) settings."
 Write-Host "Not in the file (skipped): $(($secretNames | Where-Object { -not $values.ContainsKey($_) }) -join ', ')"
@@ -143,6 +143,7 @@ $plain["NEXT_PUBLIC_APP_URL"] = $AppOrigin
 $plain["AUTH_EMAIL_TRANSPORT"] = "smtp"
 $plain["RAILOR_AUTO_MIGRATE"] = "false"
 $plain["RAILOR_SHOW_SANDBOX_QUOTES"] = "false"
+$plain["REMOTE_SANDBOX"] = "false"
 if (-not $plain.Contains("RAILOR_LIVE_PAYMENTS")) { $plain["RAILOR_LIVE_PAYMENTS"] = "disabled" }
 
 $envYaml = [System.IO.Path]::GetTempFileName()

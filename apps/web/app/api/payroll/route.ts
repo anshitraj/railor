@@ -112,7 +112,7 @@ export async function POST(request: Request) {
         .then(async (wise) => {
           if (wise) return wise;
           const fallback = await sharePublicQuote(
-            `mid-market:${body.sourceCurrency}:${currency}`,
+            `payroll-mid-market:${body.sourceCurrency}:${currency}`,
             result => result ? 300_000 : 15_000,
             () => publicMidMarketRate(body.sourceCurrency, currency).catch(() => null),
           );
