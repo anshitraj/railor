@@ -1,12 +1,12 @@
-import { requirePageSession } from "../../lib/auth";
+import type { SessionContext } from "../../lib/auth";
 import { listSavedPairsWithAlerts } from "../../lib/rate-alerts";
 import { getEntitlement } from "../../lib/entitlements";
 import { CompanyGate } from "../app/company-gate";
 import { canEditFxMonitor, hasApprovedBusinessAccess } from "../../lib/workspace-profile";
 import { FxDesk } from "./desk";
 
-export async function FxWorkspace({ mode }: { mode: "monitor" | "intelligence" }) {
-  const { organization, user, role } = await requirePageSession();
+export async function renderFxWorkspace(mode: "monitor" | "intelligence", session: SessionContext) {
+  const { organization, user, role } = session;
   if (!organization) return null;
   const business = hasApprovedBusinessAccess(organization);
   if (mode === "monitor" && !business) return <CompanyGate feature="FX monitor" next="/app/fx" />;

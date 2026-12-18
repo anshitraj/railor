@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FxWorkspace } from "./workspace";
+import MonitorPage from "../../app/app/fx/page";
+import IntelligencePage from "../../app/app/intelligence/page";
 import { savePricePair } from "../../app/app/prices/actions";
 
 const mocks = vi.hoisted(() => ({
@@ -26,7 +27,7 @@ describe("business FX workspace", () => {
   });
 
   it("blocks direct visits and saves before approval while preserving normal transfers", async () => {
-    const gate = await FxWorkspace({ mode: "monitor" });
+    const gate = await MonitorPage();
     expect(gate?.props).toMatchObject({ feature: "FX monitor", next: "/app/fx" });
     expect(mocks.list).not.toHaveBeenCalled();
     expect(mocks.entitlement).not.toHaveBeenCalled();
@@ -36,18 +37,18 @@ describe("business FX workspace", () => {
   });
 
   it("does not pass a private watchlist to developer pricing intelligence", async () => {
-    const desk = await FxWorkspace({ mode: "intelligence" });
+    const desk = await IntelligencePage();
     expect(desk?.props).toMatchObject({ initial: [], business: false });
     expect(mocks.list).not.toHaveBeenCalled();
   });
 
   it("opens approved workspaces on Free and enforces viewer access on the server", async () => {
     mocks.session.organization.businessStatus = "approved";
-    const desk = await FxWorkspace({ mode: "monitor" });
+    const desk = await MonitorPage();
     expect(desk?.props).toMatchObject({ initial: [{ id: "watch" }], business: true, canEdit: true, plan: "free" });
     expect(await savePricePair(watch)).toMatchObject({ ok: true });
     mocks.session.role = "viewer";
-    expect((await FxWorkspace({ mode: "monitor" }))?.props).toMatchObject({ canEdit: false });
+    expect((await MonitorPage())?.props).toMatchObject({ canEdit: false });
     expect(await savePricePair(watch)).toMatchObject({ ok: false });
     expect(mocks.save).toHaveBeenCalledOnce();
   });
