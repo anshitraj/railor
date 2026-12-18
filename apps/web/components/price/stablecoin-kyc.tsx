@@ -13,6 +13,7 @@ import {
   type StablecoinProfile,
 } from "../../lib/stablecoin-routes";
 import { DocumentSpecimenGallery } from "../app/kyc-document-art";
+import layout from "../app/price-check.module.css";
 import styles from "./stablecoin.module.css";
 
 const kycCache = new Map<string, ProviderKyc | null>();
@@ -69,10 +70,12 @@ export function StablecoinKyc({
   }, [cacheKey, slug, profile, country]);
 
   const kyc = state.key === cacheKey ? state.kyc : cached;
-  if (!kyc) return null;
+  if (kyc === undefined) return <p className={layout.contextEmpty} role="status">Checking document requirements…</p>;
+  const unavailable = <p className={layout.contextEmpty}>Ask {provider} which documents you need for this account and destination.</p>;
+  if (!kyc) return unavailable;
 
   const rows = kycDocumentRows(kyc.documents, kyc.documentsNote, { country: kyc.country ?? country, scope: kyc.scope });
-  if (!rows.length) return null;
+  if (!rows.length) return unavailable;
   const approvalDigits = kyc.approvalTime
     ? formatKycApprovalTime(kyc.approvalTime.label, kyc.approvalTime.detail)
     : null;

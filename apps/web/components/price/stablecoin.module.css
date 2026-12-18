@@ -12,21 +12,23 @@
 .checked svg { color: #1f8a4c; }
 
 /* The comparison card follows the Bank transfer amount rows and action. */
-.swapCard { display: grid; gap: 16px; min-width: 0; }
 .cardTitle { display: inline-flex; align-items: center; gap: 8px; color: var(--color-ink-soft); font-size: 12px; font-weight: 600; }
-.swapCard .checked { font-size: 11px; }
+.checked.sourceDate { justify-content: center; font-size: 11px; line-height: 1.4; }
+.swapFields { container: stablecoin-fields / inline-size; }
 .swapFields .swapField { padding: 16px; border: 1px solid transparent; border-radius: 16px; background: var(--color-canvas); }
 .swapFields .swapField:focus-within { border-color: var(--color-ink); box-shadow: none; }
-.swapFields .swapField[data-output] { border-color: var(--color-line); }
-.swapField > div { margin-top: 8px; gap: 12px; }
-.swapField input { font-family: var(--font-display); }
+.swapFields .swapField[data-output] { padding-top: 24px; border-color: var(--color-line); background: var(--color-canvas); }
+.swapField > div + div { margin-top: 8px; gap: 12px; }
+.swapField > div > span:has(input), .swapField .receiveAmount:not([data-status]) { font-family: var(--font-display); font-weight: 600; font-size: clamp(18px, 6.6cqi, 36px); }
+.swapField .outputRow { flex-wrap: wrap; justify-content: flex-end; }
+.outputRow .receiveAmount:not([data-status]) { width: auto; max-width: 100%; flex: 1 0 max-content; }
 .rowHint { min-height: 18px; margin-top: 8px; color: var(--color-muted); font-size: 12px; line-height: 1.5; }
 .rowHint strong { color: var(--color-ink-soft); font-weight: 600; }
-.direction { width: 36px; height: 36px; margin-block: -21px; box-shadow: none; pointer-events: none; }
+.swapFields .direction { width: 36px; height: 36px; margin-block: -21px; box-shadow: none; pointer-events: none; }
 .receiveAmount { font-family: var(--font-display); }
 .receiveAmount[data-status] { font-family: inherit; font-size: 16px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; color: var(--color-muted); }
-.cardCta { height: 50px; margin-top: 0; font-size: 15px; font-weight: 700; }
-.assetPill { max-width: 100%; gap: 7px; font-size: 14px; }
+.swapFields + .cardCta { height: 50px; margin-top: 4px; font-size: 15px; font-weight: 700; }
+.swapFields .assetPill { max-width: 100%; gap: 7px; font-size: 14px; }
 .pillNetwork { color: var(--color-muted); font-size: 12px; font-weight: 500; }
 .tokenIcon { position: relative; display: inline-flex; flex: none; width: 28px; height: 28px; align-items: center; }
 .networkBadge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; padding: 2px; border-radius: 50%; background: var(--color-surface); }
@@ -57,7 +59,6 @@
 .networkOptions button[aria-pressed="true"] > svg:last-child { flex: none; color: var(--color-orange-deep); }
 .pickerHint { flex: none; padding: 12px 16px; border-top: 1px solid var(--color-line); color: var(--color-muted); font-size: 11.5px; line-height: 1.5; }
 .quoteStatus { color: var(--color-muted); font-size: 13px; }
-.calculator { grid-column: 1; grid-row: 1; }
 .selectionSummary { padding: 14px 15px; color: var(--color-muted); font-size: 12px; line-height: 1.7; }
 .selectionSummary strong { color: var(--color-ink); font-weight: 600; }
 .taxBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 12px 10px; padding: 9px 12px; border: 1px solid var(--color-line); border-radius: 14px; background: color-mix(in srgb, var(--color-lavender) 42%, var(--color-surface)); }
@@ -71,20 +72,15 @@
 .taxNoteLine { margin-top: 2px; color: var(--color-muted); font-size: 11px; line-height: 1.35; text-align: right; }
 .quoteRow { grid-template-columns: minmax(0, 1fr) auto; }
 .rowDescription { grid-column: 1 / -1; color: var(--color-muted); font-size: 11.5px; line-height: 1.6; padding-left: 37px; }
-.detailSelection { margin-bottom: 16px; color: var(--color-muted); font-size: 12px; line-height: 1.7; }
+.routeMeta { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--color-ink-soft); font-size: 12.5px; font-weight: 550; }
+.metrics > div:first-child dd.quotePlaceholder { font-size: clamp(18px, 5cqi, 26px); }
 .selectedDetails > article { padding: 0; border: 0; box-shadow: none; }
-.selectedDetails { display: grid; gap: 12px; }
-@container price-page (max-width: 900px) {
-  .calculator { width: 100%; max-width: 540px; justify-self: center; }
-}
+.selectedDetails .breakdown dd { max-width: 50%; text-align: right; overflow-wrap: anywhere; }
 @media (max-width: 639px) {
-  .swapCard { gap: 14px; }
-  .swapCard .checked { font-size: 10px; }
-  .swapFields .swapField { padding-inline: 12px; }
-  .swapField > div { gap: 8px; }
-  .assetPill { height: 44px; gap: 6px; padding-right: 8px; font-size: 12px; }
-  .pillNetwork { font-size: 10.5px; }
-  .swapField input, .receiveAmount:not([data-status]) { font-size: clamp(22px, 6vw, 30px); }
+  .checked.sourceDate { font-size: 10px; }
+  .swapFields .swapField { padding: 10px 12px; }
+  .swapFields .swapField[data-output] { padding-top: 20px; }
+  .swapField > div + div { gap: 8px; margin-top: 4px; }
   .assetScrim { background: color-mix(in srgb, var(--color-ink) 30%, transparent); }
   .assetPanel { top: auto !important; right: 10px; bottom: calc(10px + var(--kb-offset, 0px) + env(safe-area-inset-bottom)); left: 10px !important; width: auto; max-height: calc(var(--vvh, 100dvh) - 24px - env(safe-area-inset-top)); border-radius: 22px; animation: assetSheetIn .2s var(--ease-out) both; }
   .assetOptions { max-height: min(52dvh, calc(var(--vvh, 100dvh) - 110px)); }
@@ -96,15 +92,18 @@
   .networkOptions button { min-height: 44px; }
 }
 @keyframes assetSheetIn { from { opacity: 0; transform: translateY(20px); } }
-@media (max-width: 359px) {
-  .assetPill { gap: 4px; padding-inline: 6px; }
+@container stablecoin-fields (max-width: 490px) {
+  .swapFields .assetPill { height: 44px; gap: 6px; padding-right: 8px; font-size: 12px; }
+  .swapFields .pillText { display: grid; gap: 1px; text-align: left; }
+  .swapFields .pillDot { display: none; }
+  .pillNetwork { font-size: 10.5px; }
+}
+@container stablecoin-fields (max-width: 300px) {
+  .swapFields .assetPill { gap: 4px; padding-inline: 6px; }
   .assetPill > svg { width: 12px; }
   .assetPill .tokenIcon { width: 24px; height: 24px; }
   .assetPill .tokenIcon > svg, .assetPill .tokenIcon > img { width: 24px; height: 24px; }
   .pillNetwork { font-size: 10px; }
-  .pillText { display: grid; gap: 1px; text-align: left; }
-  .pillDot { display: none; }
-  .receiveAmount:not([data-status]) { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .assetPanel { animation: none; } }
 
@@ -329,7 +328,7 @@
 .heroFoot { color: var(--color-muted); font-size: 12px; line-height: 1.5; }
 
 /* Stablecoin provider drawer: KYC & visual document specimen gallery. */
-.kycBox { order: 3; display: grid; gap: 10px; margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--color-line); }
+.kycBox { display: grid; gap: 10px; }
 .kycHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .kycTitle { display: inline-flex; align-items: center; gap: 7px; color: var(--color-ink); }
 .kycTitle svg { flex: none; color: #1f8a4c; }
@@ -368,13 +367,12 @@
 
 .taxTools > button { padding-inline: 13px; font-size: 13px; gap: 5px; }
 
-.swapCard.calculator { gap:8px; max-width:none; }
 .swapFields .swapField > .amountHead { display:flex; flex-wrap:wrap; gap:4px; align-items:center; justify-content:space-between; margin-top:0; }
 .amountHead button { border-radius:6px; font-size:12px; font-weight:650; color:var(--color-muted); padding:4px 6px; }
 .amountHead button:hover { color:var(--color-ink); }
 .amountHead button[aria-pressed=true] { background:var(--color-ink); color:white; }
 .swapFields .swapField:first-child { padding-bottom:26px; }
-.calculator .checked { justify-content:center; gap:6px; line-height:1.4; }
+@media (max-width: 639px) { .swapFields .swapField:first-child { padding-bottom: 16px; } }
 @container (max-width:520px) {
   .quoteRow .cardNetworks { display:none; }
   .quoteRow .taxNoteLine { overflow-wrap:anywhere; }

@@ -21,7 +21,8 @@ import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useE
 import { GST_RATE, depositSupport, exchangeBySlug, exchangePublishedFeeSummary, exchangesFor, isBankPayoutEstimate, rankIndiaExchanges, vdaTax, type ExchangeQuote, type IndiaExchange } from "../../lib/india-exchanges";
 import { CASH_OUT_RAILS, GLOBAL_CASHOUT_VENUES, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
 import { AmountInput, QuoteAmount } from "./animated-amount";
-import { StablecoinKyc } from "./stablecoin-kyc";
+import { StablecoinDetails } from "./stablecoin-details";
+import { ProviderWordmark } from "../app/provider-wordmark";
 import { StablecoinPicker } from "./stablecoin-picker";
 import { RateHistoryChart } from "./rate-history-chart";
 import { RouteLoader } from "../loaders";
@@ -482,10 +483,45 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
         : cashPickup && profile !== "personal"
           ? `No business/freelancer exchange or cash-pickup route is configured for ${destination} on ${NETWORKS[network].label}. Switch to Personal or another currency.`
           : "No verified route for this selection.";
+  function providerAction(className = PRICE_CTA) {
+    if (showLocked && (selected?.quote || cashCurrency)) {
+      return <Link href={signInHref} className={className}>Sign in to see prices<ArrowRight size={16} aria-hidden /></Link>;
+    }
+    const exchangeReady = selectedExchange && (pricedSelection || selectedTrade || selectedGross !== undefined || selectedExchange.noLivePrice);
+    const href = exchangeReady ? selectedExchange.tradeUrl(asset)
+      : selectedVenue && issued && !selectedVenue.reason ? selectedVenue.tradeUrl
+      : selected?.route?.sourceUrl ?? (swap && swap.kind !== "none" ? swap.url : null);
+    if (href && selected) {
+      return <a className={className} href={href} target="_blank" rel="noreferrer noopener">
+        {exchangeReady ? "Go to" : "Open"} {selected.name}<ArrowUpRight size={16} aria-hidden />
+      </a>;
+    }
+    if (showInrExchanges) {
+      return <button type="button" disabled={pending || !quotes.retry} className={className} onClick={quotes.retry}>
+        {pending ? "Checking exchange prices…" : quotes.retry ? "Get quote" : "Quote unavailable"}
+      </button>;
+    }
+    return <button type="button" disabled className={className} aria-disabled="true">Quote unavailable</button>;
+  }
+  const buyingTokens = activeSide === "buy" && !!cashCurrency;
+  const payout = selectionLocked ? null : selected?.dex ? dexQuote?.outAmount ?? null
+    : selectedVenue ? pending ? null : selectedVenue.quote?.payout ?? null
+    : receiveAmount ?? null;
+  const feeLabel = selected?.route ? selected.route.feeSummary ?? selected.route.price
+    : selectedExchange ? exchangePublishedFeeSummary(selectedExchange, asset)
+    : selectedVenue ? `${(selectedVenue.takerRate * 100).toFixed(2)}% trade fee`
+    : "Pool fee + gas";
+  const quoteStatus = selectionLocked ? "Sign in for prices" : selected?.dex ? dexQuote ? "DEX quote" : "DEX link"
+    : selectedRouteLive?.source ?? (selectedTrade ? "Last trade" : payout !== null ? "Market estimate"
+    : pending ? "Checking price…" : selected?.route?.price === "Price on request" ? "Quote only" : "Fee schedule");
+  const warning = selected?.route?.caution ?? selectedVenue?.reason
+    ?? (selected?.quote && selected.quote.support.status !== "yes" ? selected.quote.support.note : null)
+    ?? selectedRouteLive?.hint ?? (selectedGross !== undefined ? "Order book estimate before fees and taxes." : undefined);
   const choose = (id: string) => {
     setPicked({ context, id });
     requestAnimationFrame(() => {
       const panel = document.getElementById("stablecoin-selected-provider");
+      if (panel) panel.scrollTop = 0;
       if (panel && getComputedStyle(panel).position === "static") { panel.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }); panel.focus({ preventScroll: true }); }
     });
   };
@@ -493,7 +529,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   return (
     <div className={styles.pageStack}>
       <section className={comparisonStyles.comparisonLayout} aria-labelledby="stablecoin-title">
-      <div className={`price-surface p-3 sm:p-4 ${styles.swapCard} ${styles.calculator}`}>
+      <section aria-label="Price comparison" className="price-surface flex min-w-0 flex-col gap-1.5 p-2.5 sm:gap-2 sm:p-4">
         <h2 id="stablecoin-title" className="sr-only">Stablecoin routes</h2>
         <div className={comparisonStyles.quoteControls}>
           <QuotePicker label="Using stablecoins as" options={profiles} value={profile} onChange={setProfile} />
@@ -503,7 +539,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               { value: "buy", label: "Buy", icon: ArrowUpFromLine },
             ] as const} value={activeSide} onChange={setSide} />
           ) : (
-            <span className={styles.checked}><ShieldCheck size={14} aria-hidden />Sources checked {CHECKED}</span>
+            <span className={`${styles.checked} ${styles.sourceDate}`}><ShieldCheck size={14} aria-hidden />Sources checked {CHECKED}</span>
           )}
         </div>
 
@@ -523,8 +559,13 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
           </div>
           <span className={`${priceStyles.swap} ${styles.direction}`} aria-hidden><ArrowDown size={16} /></span>
           <div className={`${priceStyles.field} ${styles.swapField}`} data-output>
-            <span className={priceStyles.fieldLabel}>{activeSide === "buy" && cashCurrency ? `You buy (${asset})` : receiveLabel}</span>
-            <div className={priceStyles.fieldRow}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className={priceStyles.fieldLabel}>{buyingTokens ? `You buy (${asset})` : receiveLabel}</span>
+              {selected && <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
+                via <ProviderWordmark slug={selected.slug} name={selected.name} size="compact" />
+              </span>}
+            </div>
+            <div className={`${priceStyles.fieldRow} ${styles.outputRow}`}>
               <output className={`${priceStyles.amount} ${styles.receiveAmount}`} data-status={(!cashOutLabel && !dexLabel && receiveAmount === undefined) || undefined} aria-live="polite" aria-busy={pending}>
                 {selectionLocked ? "Sign in to see" : cashOutLabel && !pending ? cashOutLabel : dexLabel ? dexLabel : routeHeadline ? routeHeadline : (
                   <QuoteAmount key={context} value={receiveAmount ?? null} identity={selected?.id}
@@ -533,27 +574,13 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               </output>
               <StablecoinPicker side="to" value={destination} network={network} onChange={setDestination} />
             </div>
-            <p className={styles.rowHint}>{selectionLocked ? "Free account · see exchange prices" : pricedSelection ? <>via <strong>{pricedSelection.name}</strong> · after fees &amp; 1% TDS{selectedAfterTax ? <> · <strong>After tax {inr(selectedAfterTax.afterTax)}</strong></> : null}{profile === "freelancer" ? " (no e-FIRA)" : ""}</> : selectedRouteLive?.hint ? selectedRouteLive.hint : selectedTrade ? `INR per ${asset} · latest reported trade` : selectedGross !== undefined ? "Order book estimate before fees and taxes" : cashOutLabel && selectedVenue ? <>via <strong>{selectedVenue.name}</strong> · {activeSide === "buy" ? "live ask order book, after entry taker fee" : "after known fees, before personal tax"}</> : dexLabel && dexQuote ? <>via <strong>{dexQuote.dex}</strong> · live {NETWORKS[network].label} DEX quote{dexQuote.routeLabels.length ? ` (${dexQuote.routeLabels.slice(0, 2).join(" → ")})` : ""}</> : selected?.route && destination === "INR" ? (selected.route.exportCompliant ? <>via <strong>{selected.name}</strong> · AD Category I bank settlement with e-FIRA</> : "Open the provider for the amount and fees for your account.") : pickupHint ?? selectedVenue?.reason ?? (cashPickup && profile === "personal" ? "Check the FX rate and fees in a MoneyGram-enabled wallet." : destination === "EURC" ? "Check the live rate on the DEX before confirming." : pending ? "Checking this amount, token and network…" : emptyReason)}</p>
+            <p className={styles.rowHint}>{selectionLocked ? "Free account · see exchange prices" : pricedSelection ? <>After fees &amp; 1% TDS{selectedAfterTax ? <> · <strong>After tax {inr(selectedAfterTax.afterTax)}</strong></> : null}{profile === "freelancer" ? " (no e-FIRA)" : ""}</> : selectedRouteLive?.hint ? selectedRouteLive.hint : selectedTrade ? `INR per ${asset} · latest reported trade` : selectedGross !== undefined ? "Order book estimate before fees and taxes" : cashOutLabel && selectedVenue ? <>{activeSide === "buy" ? "live ask order book, after entry taker fee" : "after known fees, before personal tax"}</> : dexLabel && dexQuote ? <>Live {dexQuote.dex} {NETWORKS[network].label} DEX quote{dexQuote.routeLabels.length ? ` (${dexQuote.routeLabels.slice(0, 2).join(" → ")})` : ""}</> : selected?.route && destination === "INR" ? (selected.route.exportCompliant ? <>AD Category I bank settlement with e-FIRA</> : "Open the provider for the amount and fees for your account.") : pickupHint ?? selectedVenue?.reason ?? (cashPickup && profile === "personal" ? "Check the FX rate and fees in a MoneyGram-enabled wallet." : destination === "EURC" ? "Check the live rate on the DEX before confirming." : pending ? "Checking this amount, token and network…" : emptyReason)}</p>
           </div>
         </div>
 
-        {destination === "INR" ? (
-          showLocked && selected?.quote ? <Link href={signInHref} className={`${priceStyles.compare} ${styles.cardCta} press`}>Sign in to see prices<ArrowRight size={16} aria-hidden /></Link>
-          : selectedExchange && (pricedSelection || selectedTrade || selectedGross !== undefined || selectedExchange.noLivePrice) ? <a className={PRICE_CTA} href={selectedExchange.tradeUrl(asset)} target="_blank" rel="noreferrer noopener">Go to {selectedExchange.name}<ArrowUpRight size={16} aria-hidden /></a>
-          : selected?.route ? <a className={PRICE_CTA} href={selected.route.sourceUrl} target="_blank" rel="noreferrer noopener">Open {selected.name}<ArrowUpRight size={16} aria-hidden /></a>
-          : showInrExchanges ? <button type="button" disabled={pending || !quotes.retry} className={PRICE_CTA} onClick={quotes.retry}>{pending ? "Checking exchange prices…" : quotes.retry ? "Get quote" : "Quote unavailable"}</button>
-          : <button type="button" disabled className={PRICE_CTA} aria-disabled="true">Quote unavailable</button>
-        ) : cashCurrency && showLocked ? (
-          <Link href={signInHref} className={PRICE_CTA}>Sign in to see prices<ArrowRight size={16} aria-hidden /></Link>
-        ) : selectedVenue && issued && !selectedVenue.reason ? (
-          <a className={PRICE_CTA} href={selectedVenue.tradeUrl} target="_blank" rel="noreferrer noopener">Open {selectedVenue.name}<ArrowUpRight size={16} aria-hidden /></a>
-        ) : selected?.route ? (
-          <a className={`${priceStyles.compare} ${styles.cardCta} press`} href={selected.route.sourceUrl} target="_blank" rel="noreferrer noopener">Open {selected.name}<ArrowUpRight size={16} aria-hidden /></a>
-        ) : swap && swap.kind !== "none" ? (
-          <a className={`${priceStyles.compare} ${styles.cardCta} press`} href={swap.url} target="_blank" rel="noreferrer noopener">Open {swap.name}<ArrowUpRight size={16} aria-hidden /></a>
-        ) : <button type="button" disabled className={`${priceStyles.compare} ${styles.cardCta}`} aria-disabled="true">Quote unavailable</button>}
+        {providerAction()}
         <p className={styles.parity}><Info size={14} aria-hidden />Railor doesn’t treat 1 {asset} as 1 USD. The provider or DEX confirms the final rate.</p>
-      </div>
+      </section>
 
       <section className={`${comparisonStyles.providers} ${comparisonStyles.compactProviders}`} aria-label="Stablecoin provider comparison">
         <div className={comparisonStyles.browserTabs} role="tablist" aria-label="Stablecoin pricing view" onKeyDown={(event) => {
@@ -715,7 +742,7 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
               return <li key={entry.id}><button type="button" className={`${comparisonStyles.providerRow} ${styles.quoteRow}`} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
                 <span className={comparisonStyles.cardTop}>
                   <span className={comparisonStyles.cardIdentity}>
-                    <ProviderLogo slug={entry.slug} name={entry.name} size={54} className={comparisonStyles.cardLogo} />
+                    <ProviderLogo slug={entry.slug} name={entry.name} size={48} className={comparisonStyles.cardLogo} />
                     <span className={comparisonStyles.cardIdentityText}>
                       <span className={comparisonStyles.cardNameRow}>
                         <span className={comparisonStyles.cardNameGroup}><strong>{entry.name}</strong>{compliance && <ComplianceBadge badge={compliance} />}</span>
@@ -855,14 +882,27 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
         </div>
       </section>
 
-      <aside id="stablecoin-selected-provider" tabIndex={-1} className={`${comparisonStyles.selectedPanel} ${styles.selectedDetails}`} aria-label="Selected stablecoin provider">
-        {selected ? <>
-          <p className={styles.detailSelection}>{activeSide === "buy" && cashCurrency ? `${cashCurrency} → ${asset} on ${NETWORKS[network].label} · Exchange on-ramp` : `${asset} on ${NETWORKS[network].label} → ${destination === "EURC" ? `EURC on ${NETWORKS[network].label}` : `${destination} · ${selected.id === "moneygram-ramps" ? "Cash pickup" : "Bank account"}`}`}</p>
-          {selectedVenue && cashCurrency ? <CashOutDetails asset={asset} currency={cashCurrency} venue={selectedVenue} side={activeSide} /> : selected.quote ? (
-            <ExchangeCard key={selected.id} quote={selected.quote} asset={asset} network={network} amount={amount} cost={cost} locked={showLocked} loading={pending} best={selected.id === recommended?.slug} signInHref={signInHref} />
-          ) : selected.dex && swap && swap.kind !== "none" ? <SwapCard key={selected.id} asset={asset} network={network} amount={amount} option={swap} dexQuote={dexQuote} /> : selected.route ? <Route key={selected.id} route={selected.route} asset={asset} amount={amount} settleRef={selected.id === "settle-inr" ? settle : undefined} settleEstimate={selected.id === "settle-inr" ? settleEstimate : undefined} routeRefs={destination === "INR" ? routeRefs.data : null} /> : null}
-          {!selected.dex ? <StablecoinKyc slug={selected.slug} provider={selected.name} profile={profile} destination={destination} /> : null}
-        </> : pending ? (
+      <aside id="stablecoin-selected-provider" tabIndex={-1} className={comparisonStyles.selectedPanel} aria-label="Selected stablecoin provider">
+        {selected ? (
+          <StablecoinDetails key={`${context}:${selected.id}`} provider={selected}
+            profile={profile} asset={asset} network={network} destination={destination} buying={buyingTokens}
+            amount={amount} payout={payout} lastTrade={!!selectedTrade}
+            payoutLabel={buyingTokens ? "You buy" : routeHeadline ? "You receive" : receiveLabel}
+            placeholder={selectionLocked ? "Sign in to see" : selectedRouteLive?.statusText ?? (pending ? "Refreshing…" : selected.dex ? "Live rate on DEX" : selected.route?.price.startsWith("Below") ? selected.route.price : "—")}
+            status={quoteStatus} fee={feeLabel} warning={warning}
+            timing={selectedVenue?.timing ?? selectedExchange?.payoutTiming ?? selected.route?.timing ?? (selected.dex ? "On-chain, usually seconds" : "Ask provider")}
+            action={providerAction(comparisonStyles.providerAction)}>
+            {selectedVenue && cashCurrency ? (
+              <CashOutDetails asset={asset} currency={cashCurrency} venue={selectedVenue} side={activeSide} />
+            ) : selected.quote ? (
+              <ExchangeCard quote={selected.quote} asset={asset} network={network} amount={amount} cost={cost} locked={showLocked} loading={pending} best={selected.id === recommended?.slug} signInHref={signInHref} />
+            ) : selected.dex && swap && swap.kind !== "none" ? (
+              <SwapCard asset={asset} network={network} amount={amount} option={swap} dexQuote={dexQuote} />
+            ) : selected.route ? (
+              <Route route={selected.route} asset={asset} amount={amount} settleRef={selected.id === "settle-inr" ? settle : undefined} settleEstimate={selected.id === "settle-inr" ? settleEstimate : undefined} routeRefs={destination === "INR" ? routeRefs.data : null} />
+            ) : null}
+          </StablecoinDetails>
+        ) : pending ? (
           <RouteLoader title={`Checking ${asset} → ${destination} routes`} />
         ) : <div className={styles.empty}><TriangleAlert size={16} aria-hidden /><p><strong>Quote unavailable</strong>{swap?.kind === "none" ? swap.reason : pickupHint ?? "No provider covers this selection yet."}</p></div>}
       </aside>
@@ -932,11 +972,7 @@ function Route({
 
   return (
     <article className={styles.route}>
-      <header>
-        <ProviderLogo slug={route.slug} name={route.provider} size={34} />
-        <div><h3>{route.provider}</h3><p>{route.title}</p></div>
-        <span className={styles.price} data-request={route.price === "Price on request" || undefined}>{route.price}</span>
-      </header>
+      <p className={styles.delivers}><strong>{route.price}</strong></p>
       <p className={styles.delivers}><ArrowRight size={14} aria-hidden />{route.delivers}</p>
       {settleRef && settleEstimate !== undefined ? <>
         <div className={styles.inBank}><span>SETTLE calculator estimate</span><strong>{inr(settleEstimate)}</strong></div>
@@ -1008,7 +1044,6 @@ function Route({
         <p className={styles.liveNote}>Circle Mint redeems USDC 1:1 to USD by wire for approved institutions. Reference equivalent ≈ {inr(amount * usdInr.rate)} at ₹{usdInr.rate.toFixed(4)}/USD ({usdInr.source}), before Circle Mint fees, bank wire charges and INR conversion.</p>
       </> : null}
       <ul className={styles.points}>{route.points.map((point) => <li key={point}><Check size={13} aria-hidden />{point}</li>)}</ul>
-      {route.caution ? <p className={styles.caution}><TriangleAlert size={13} aria-hidden />{route.caution}</p> : null}
       <footer><span>{route.priceNote}</span><a href={route.sourceUrl} target="_blank" rel="noreferrer noopener">Source · checked {checked} <ArrowUpRight size={11} /></a></footer>
     </article>
   );
@@ -1018,13 +1053,6 @@ function SwapCard({ asset, network, amount, option, dexQuote }: { asset: Stablec
   const label = NETWORKS[network].label;
   return (
     <article className={styles.route} data-kind="dex">
-      <header>
-        <ProviderLogo slug={option.kind} name={option.name} size={34} />
-        <div><h3>{option.name}</h3><p>Swap {asset} → EURC on {label}{option.kind === "titan" ? " (DEX aggregator)" : ""}</p></div>
-        <span className={styles.price} data-request={!dexQuote || undefined}>
-          {dexQuote ? `${dexQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EURC` : "Live rate on the DEX"}
-        </span>
-      </header>
       {dexQuote ? (
         <dl className={styles.breakdown}>
           <div><dt>Live {dexQuote.dex} rate</dt><dd>1 {asset} = {dexQuote.effectiveRate.toFixed(6)} EURC</dd></div>

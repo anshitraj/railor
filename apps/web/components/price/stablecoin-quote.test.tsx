@@ -6,6 +6,29 @@ import { StablecoinQuote, resolveExchangeFeeDisplay } from "./stablecoin-quote";
 const text = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 describe("StablecoinQuote provider cards", () => {
+  it("summarizes the selected business route and keeps its price details in tabs", () => {
+    const markup = renderToStaticMarkup(
+      <StablecoinQuote initial={{ asset: "USDT", network: "ethereum", destination: "INR", amount: 1000, profile: "business" }} />,
+    );
+    const panel = text(markup.split('id="stablecoin-selected-provider"')[1]!.split("</aside>")[0]!);
+    expect(panel).toContain("Xflow");
+    expect(panel).toContain("Provider fee Partner quote Delivery time T+2 business days");
+    expect(panel).toContain("Open Xflow");
+    expect(panel).toContain("Overview KYC Fees &amp; limits");
+    expect(panel).toContain("Payout destination INR · Bank account");
+  });
+
+  it("shows wallet swap details without bank or KYC tabs", () => {
+    const markup = renderToStaticMarkup(
+      <StablecoinQuote initial={{ asset: "USDT", network: "ethereum", destination: "EURC", amount: 1000 }} />,
+    );
+    const panel = text(markup.split('id="stablecoin-selected-provider"')[1]!.split("</aside>")[0]!);
+    expect(panel).toContain("Overview Swap details");
+    expect(panel).toContain("Payout destination EURC on Ethereum");
+    expect(panel).not.toContain("KYC");
+    expect(panel).not.toContain("Bank account");
+  });
+
   it("renders supported network chips, BpsBadge, exact fees, and zero Confirm at provider placeholders on business INR rails", () => {
     const markup = renderToStaticMarkup(
       <StablecoinQuote
