@@ -33,7 +33,7 @@ export interface GuideMeta {
   art: { symbols: readonly [string, string?]; flags: readonly [string, string?] };
   /** A locally hosted editorial photograph for the card and article. Falls back to the coin art. */
   banner?: string;
-  /** The route the guide's "Compare this route" button opens in Convert currencies. */
+  /** The route the guide's "Compare this route" button opens in Compare prices. */
   route: { from: string; to: string; country: string; label: string };
   /** Routes shown as live comparison cards in the article. Defaults to the guide's own route. */
   compare?: ReadonlyArray<{ from: string; to: string; country: string }>;

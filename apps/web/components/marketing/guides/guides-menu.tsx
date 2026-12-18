@@ -38,7 +38,7 @@ function GuideList({ guides, onPick }: { guides: ReadonlyArray<(typeof GUIDES)[n
 /**
  * The Personal menu: guide topics, a list on the left and what is in it on the right.
  * "Popular countries" lists where people send money; every country opens
- * Convert currencies with that country already chosen.
+ * Compare prices with that country already chosen.
  */
 export function GuidesMenu({ countries, signedIn, onPick }: { countries: readonly Destination[]; signedIn: boolean; onPick: () => void }) {
   const [pane, setPane] = useState<PaneId>(countries.length ? "countries" : "start");

@@ -12,14 +12,14 @@ export interface HelpContent {
 
 export const HELP_CONTENT: Record<string, HelpContent> = {
   "comparing-prices/how-to-compare": {
-    intro: "Convert currencies shows what each provider would deliver for the amount you choose, best first.",
+    intro: "Compare prices shows what each provider would deliver for the amount you choose, best first.",
     sections: [
       {
         id: "steps",
         heading: "In four steps",
         blocks: [
           { type: "list", ordered: true, items: [
-            "Open [Convert currencies](/prices).",
+            "Open [Compare prices](/prices).",
             "Pick the currency you send, the currency that arrives and the amount. Tap a preset or type your own.",
             "Pick who you are: Personal, Freelancer or Business. The list only shows services that can serve you.",
             "Read from the top. The first row delivers the most. Tap any row to see its fees, how long it takes and where the price came from.",
@@ -202,7 +202,7 @@ export const HELP_CONTENT: Record<string, HelpContent> = {
         heading: "How",
         blocks: [
           { type: "list", ordered: true, items: [
-            "Compare a route on [Convert currencies](/prices).",
+            "Compare a route on [Compare prices](/prices).",
             "Save the pair and the amount.",
             "Find it again under **Saved routes** in the sidebar.",
           ] },

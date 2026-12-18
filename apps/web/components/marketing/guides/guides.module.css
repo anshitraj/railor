@@ -21,7 +21,7 @@
 .bylineText strong { color: var(--color-ink); font-size: 16px; font-weight: 650; }
 .bylineText small { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--color-muted); font-size: 14px; }
 
-/* "Send money to …": every row is a link into Convert currencies with the country already chosen. */
+/* "Send money to …": every row is a link into Compare prices with the country already chosen. */
 .countries { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 2px 20px; }
 .country { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 10px; border-radius: 12px; color: var(--color-ink-soft); font-size: 15.5px; font-weight: 500; transition: background-color .15s ease, color .15s ease; }
 .country:hover { background: var(--color-canvas); color: var(--color-ink); }

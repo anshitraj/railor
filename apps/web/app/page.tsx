@@ -79,11 +79,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <HowItWorks />
         <OnePlaceSection />
         <HowRailorCompares />
-        <MetabolicVsAiSection signedIn={Boolean(session)} />
         <WhyRailor signedIn={Boolean(session)} />
         <MathsSection benchmarks={remittanceCostBenchmarks()} />
         <RouteMapSection />
         <TestimonialsSection />
+        <MetabolicVsAiSection signedIn={Boolean(session)} />
         <DevelopersSection />
         <FaqSection />
         <GuidesSection />

@@ -20,7 +20,7 @@ const GUEST_PATH = "/app/prices";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) {
-    // The Convert currencies page is open to everyone, inside the same shell. Everything else asks them to sign in.
+    // The Compare prices page is open to everyone, inside the same shell. Everything else asks them to sign in.
     const path = (await headers()).get("x-railor-path");
     if (path !== GUEST_PATH) redirect(loginPathFor(path));
     return (

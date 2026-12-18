@@ -1,5 +1,5 @@
 /**
- * Where people send money, and the link that opens Convert currencies with
+ * Where people send money, and the link that opens Compare prices with
  * that country already chosen. Pure data and string work, so menus and pages
  * share it.
  */
@@ -94,7 +94,7 @@ export interface ConvertOptions {
 }
 
 /**
- * Convert currencies with the country, its currency and a sensible amount
+ * Compare prices with the country, its currency and a sensible amount
  * already chosen. Signed-in people go to their workspace page (it keeps their
  * own profile); visitors go to the public calculator as a personal sender in
  * the US.

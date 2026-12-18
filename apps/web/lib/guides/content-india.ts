@@ -565,7 +565,7 @@ export const INDIA_CONTENT: Record<string, GuideContent> = {
             items: [
               {
                 title: "Search your exact corridor and amount on Railor",
-                text: "Open [Convert currencies](/prices) for your pair. Railor ranks providers by **exact recipient amount delivered** so you immediately spot local-rail specialists that outperform SWIFT bank wires.",
+                text: "Open [Compare prices](/prices) for your pair. Railor ranks providers by **exact recipient amount delivered** so you immediately spot local-rail specialists that outperform SWIFT bank wires.",
                 action: { label: "Compare your route live", href: "/prices" },
               },
               {

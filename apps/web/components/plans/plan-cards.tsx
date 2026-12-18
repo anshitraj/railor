@@ -3,7 +3,6 @@ import { Building2, BriefcaseBusiness, Check, ChevronDown, Code2, Compass, UserR
 import { channelConfigured } from "../../lib/messaging";
 import { availableMethods } from "../../lib/billing/config";
 import { WALLET_USAGE_PRICE_CENTS } from "../../lib/wallet";
-import { agentPrice } from "../../lib/agent-pricing";
 import { API_TIERS, apiTierFor, PLAN_LIMITS, PLAN_PRICES, planName, type PaidPlan, type Plan } from "../../lib/plans";
 import styles from "./plan-cards.module.css";
 
@@ -98,12 +97,12 @@ export function PlanCards({ current, action, forSale = [] }: {
         <div><h2>Custom Enterprise</h2><p>{n(API_TIERS.enterprise.perMinute)}+ API requests a minute, pricing feeds, invoicing and a dedicated contact.</p></div>
         {action("enterprise")}
       </section>
-      <details className={styles.usage}>
+      {(topUp.card || topUp.usdc) && <details className={styles.usage}>
         <summary><Wallet size={18} aria-hidden />Pay per use with your wallet <ChevronDown size={16} aria-hidden /></summary>
-        <p>Sunday answers from {agentPrice("sunday")} · Metabolic answers from {agentPrice("metabolic")} · Daily email updates {walletPrice("daily_update")} each. Failed answers are free.</p>
+        <p>Daily email updates {walletPrice("daily_update")} each.</p>
         <p>On paid plans, WhatsApp alerts cost {walletPrice("whatsapp_alert")} each{channelConfigured("whatsapp") ? "." : " (coming soon)."} {channelConfigured("telegram") && "Telegram alerts are free."}</p>
-        {topUp.card || topUp.usdc ? <Link href="/app/wallet">Open wallet →</Link> : <p>Wallet top-ups are coming soon.</p>}
-      </details>
+        <Link href="/app/wallet">Open wallet →</Link>
+      </details>}
       <p className={styles.fine}>Prices in USD before local taxes. Your funds stay with your chosen transfer provider. <Link href="/legal/terms">Terms</Link></p>
     </div>
   );

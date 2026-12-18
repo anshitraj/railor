@@ -329,7 +329,7 @@ const BASE_CONTENT: Record<string, GuideContent> = {
             items: [
               {
                 title: "Punch in your real amount and corridor",
-                text: "Open [Convert currencies](/prices), choose your send and receive currencies, and type the **exact figure** you're transferring. Railor immediately calculates the pure mid-market value right underneath your input box.",
+                text: "Open [Compare prices](/prices), choose your send and receive currencies, and type the **exact figure** you're transferring. Railor immediately calculates the pure mid-market value right underneath your input box.",
                 action: { label: "Check your transfer cost", href: "/prices" },
               },
               {
@@ -583,7 +583,7 @@ const BASE_CONTENT: Record<string, GuideContent> = {
             items: [
               {
                 title: "Open Railor and enter your exact corridor and amount",
-                text: "Start on [Convert currencies](/prices) with the real currency pair and amount you plan to send.",
+                text: "Start on [Compare prices](/prices) with the real currency pair and amount you plan to send.",
                 action: { label: "Compare funding methods live", href: "/prices" },
               },
               {
@@ -714,7 +714,7 @@ const BASE_CONTENT: Record<string, GuideContent> = {
             items: [
               {
                 title: "Look up your corridor on Railor first",
-                text: "Enter your send and receive countries on [Convert currencies](/prices). You'll immediately see whether low-cost **local-rail specialists** serve your corridor—so you know whether to ask for a simple `Sort Code` / `IFSC` / `BSB` instead of a full SWIFT wire sheet.",
+                text: "Enter your send and receive countries on [Compare prices](/prices). You'll immediately see whether low-cost **local-rail specialists** serve your corridor—so you know whether to ask for a simple `Sort Code` / `IFSC` / `BSB` instead of a full SWIFT wire sheet.",
                 action: { label: "Check your corridor on Railor", href: "/prices" },
               },
               {
@@ -956,7 +956,7 @@ const BASE_CONTENT: Record<string, GuideContent> = {
             items: [
               {
                 title: "Switch routes right inside the \"Providers at a glance\" table below",
-                text: "Pick your route and send amount directly on this page, or open the full [Convert currencies calculator](/prices) to test any of 500+ global corridors.",
+                text: "Pick your route and send amount directly on this page, or open the full [Compare prices calculator](/prices) to test any of 500+ global corridors.",
                 action: { label: "Open full price comparator", href: "/prices" },
               },
               {

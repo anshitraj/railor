@@ -49,68 +49,59 @@ interface NavItem {
   hidden?: boolean;
 }
 
+/**
+ * Each page's label lives here once, so the sidebar and the command palette
+ * can never name the same page two ways. One AI name in the menus: the
+ * research agent. The older route finder (/app/agent) stays reachable by URL.
+ */
+const PAGE = {
+  home: { href: "/app", label: "Home", glyph: "home", exact: true },
+  ask: { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
+  sunday: { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
+  saved: { href: "/app/saved", label: "Saved routes", glyph: "saved" },
+  prices: { href: "/app/prices", label: "Compare prices", glyph: "convert" },
+  invoice: { href: "/app/freelancer", label: "Invoice route", glyph: "invoice", stage: "beta" },
+  payroll: { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
+  directory: { href: "/app/directory", label: "Provider directory", glyph: "directory" },
+  compare: { href: "/app/compare", label: "Compare providers", glyph: "compare" },
+  map: { href: "/app/map", label: "Route map", glyph: "map" },
+  audit: { href: "/app/audit", label: "Payment audit", glyph: "company" },
+  history: { href: "/app/payments", label: "History", glyph: "activity" },
+  apiKeys: { href: "/app/developers", label: "API keys", glyph: "developers", exact: true },
+  connectAi: { href: "/app/developers/ai", label: "Connect your AI", glyph: "ask" },
+  connectors: { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
+} satisfies Record<string, NavItem>;
+
 /** Every workspace page, grouped by area — used by the command palette and the breadcrumb. */
 export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items: NavItem[] }> = [
-  { title: null, items: [
-    { href: "/app", label: "Home", glyph: "home", exact: true },
-    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
-    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
-    { href: "/app/saved", label: "Saved routes", glyph: "saved" },
-    { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
-  ] },
-  { title: "Transfer", glyph: "convert", items: [
-    { href: "/app/prices", label: "Compare & send", glyph: "convert" },
-    { href: "/app/freelancer", label: "Invoice route", glyph: "invoice", stage: "beta" },
-    { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
-  ] },
-  { title: "Routes", glyph: "find-route", items: [
-    { href: "/app/directory", label: "Provider directory", glyph: "directory" },
-    { href: "/app/compare", label: "Compare providers", glyph: "compare" },
-    { href: "/app/map", label: "Route map", glyph: "map" },
-  ] },
+  { title: null, items: [PAGE.home, PAGE.ask, PAGE.sunday, PAGE.saved, { href: "/app/agent", label: "Route finder", glyph: "agent", hidden: true }] },
+  { title: "Transfer", glyph: "convert", items: [PAGE.prices, PAGE.invoice, PAGE.payroll] },
+  { title: "Routes", glyph: "find-route", items: [PAGE.directory, PAGE.compare, PAGE.map] },
   { title: "Company", glyph: "company", items: [
-    { href: "/app/audit", label: "Payment audit", glyph: "company" },
-    { href: "/app/policies", label: "Company rules", glyph: "company", ...(COMING_SOON.rules ? { stage: "soon" as const } : {}) },
-    { href: "/app/approvals", label: "Needs review", glyph: "company", ...(COMING_SOON.approvals ? { stage: "soon" as const } : {}) },
+    PAGE.audit,
+    // Unreleased pages keep their breadcrumb but stay out of the menus until COMING_SOON opens them.
+    { href: "/app/policies", label: "Company rules", glyph: "company", hidden: COMING_SOON.rules },
+    { href: "/app/approvals", label: "Needs review", glyph: "company", hidden: COMING_SOON.approvals },
     { href: "/app/decisions", label: "Check history", glyph: "activity" },
   ] },
   { title: "History", glyph: "activity", items: [
-    { href: "/app/payments", label: "History", glyph: "activity" },
+    PAGE.history,
     { href: "/app/changes", label: "Changes", glyph: "activity" },
     { href: "/app/monitoring", label: "Monitoring", glyph: "activity", hidden: true },
     { href: "/app/evidence", label: "Evidence", glyph: "invoice", hidden: true },
   ] },
   { title: "Developers", glyph: "developers", items: [
-    { href: "/app/developers", label: "API keys", glyph: "developers", exact: true },
+    PAGE.apiKeys,
     { href: "/app/developers/usage", label: "Usage", glyph: "compare" },
-    { href: "/app/developers/ai", label: "Connect your ai", glyph: "ask" },
-    { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
+    PAGE.connectAi,
+    PAGE.connectors,
   ] },
 ];
 
 const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
-  { title: "Personal", items: [
-    { href: "/app", label: "Home", glyph: "home", exact: true },
-    { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
-    { href: "/app/compare", label: "Compare providers", glyph: "compare" },
-    { href: "/app/map", label: "Route map", glyph: "map" },
-    { href: "/app/saved", label: "Saved routes", glyph: "saved" },
-  ] },
-  { title: "Business", items: [
-    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
-    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
-    { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
-    { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
-    { href: "/app/audit", label: "Payment audit", glyph: "company" },
-    { href: "/app/payments", label: "History", glyph: "activity" },
-    { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
-    { href: "/app/directory", label: "Provider directory", glyph: "directory" },
-  ] },
-  { title: "Developers", items: [
-    { href: "/app/developers", label: "API & keys", glyph: "developers", exact: true },
-    { href: "/app/developers/ai", label: "Connect your ai", glyph: "ask" },
-    { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
-  ] },
+  { title: "Personal", items: [PAGE.home, PAGE.prices, PAGE.compare, PAGE.map, PAGE.saved] },
+  { title: "Business", items: [PAGE.ask, PAGE.sunday, PAGE.invoice, PAGE.payroll, PAGE.audit, PAGE.history, PAGE.directory] },
+  { title: "Developers", items: [PAGE.apiKeys, PAGE.connectAi, PAGE.connectors] },
 ];
 
 function isPrimaryNavActive(pathname: string, sidebarArea: string, item: NavItem) {
@@ -173,7 +164,7 @@ export function AppShell({
   walletBalanceCents?: number | null;
   planUsage: { name: string; used: number; limit: number; accessUntil: string | null };
   palette: Array<{ id: string; label: string; group: string; href: string; hint?: string; keywords?: string }>;
-  /** A visitor without an account: only Convert currencies opens; the rest asks them to sign in. */
+  /** A visitor without an account: only Compare prices opens; the rest asks them to sign in. */
   guest?: boolean;
   historyScope?: string;
 }) {

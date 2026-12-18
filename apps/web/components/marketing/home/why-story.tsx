@@ -18,11 +18,6 @@ const products = [
     action: "Explore Metabolic", href: "/business#metabolic", status: "Coming soon",
   },
   {
-    id: "sunday", label: "Sunday", title: "Track your competition.",
-    body: "Follow the markets your fintech serves. Sunday flags changes in competitor pricing and shows where your offer stands.",
-    action: "Request access", href: "/app/sunday", status: "Invite only",
-  },
-  {
     id: "pay", label: "Railor Pay", title: "Get paid in stablecoins.",
     body: "Send a payment link or add checkout to your app. Customers pay from their wallet and your order updates on confirmation.",
     action: "Visit Railor Pay", href: "https://pay.railor.xyz",
