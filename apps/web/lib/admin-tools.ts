@@ -283,17 +283,6 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
     icon: "sparkles",
   },
   {
-    id: "route-agent",
-    name: "AI Route Finder Agent",
-    tagline: "Conversational corridor selector",
-    description: "Natural-language routing agent that evaluates eligibility, compliance rules, and live quotes for any transfer.",
-    href: "/app/agent",
-    scope: "app",
-    category: "preview",
-    status: "Admin Preview",
-    icon: "bot",
-  },
-  {
     id: "company-rules",
     name: "Company Policy Rules",
     tagline: "Limits, allowlists & thresholds",

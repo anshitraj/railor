@@ -67,7 +67,6 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
     { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
-    { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
   ] },
   { title: "Transfer", glyph: "convert", items: [
     { href: "/app/prices", label: "Compare & send", glyph: "convert" },
@@ -111,7 +110,6 @@ const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/audit", label: "Payment audit", glyph: "company" },
     { href: "/app/payments", label: "History", glyph: "activity" },
-    { href: "/app/agent", label: "AI route finder", glyph: "agent", stage: COMING_SOON.agent ? "soon" : "beta" },
     { href: "/app/directory", label: "Provider directory", glyph: "directory" },
   ] },
   { title: "Build", items: [

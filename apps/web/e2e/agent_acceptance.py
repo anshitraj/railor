@@ -1,4 +1,4 @@
-"""Production-browser acceptance with disposable evidence and a local SMTP inbox.
+"""Historical acceptance suite for releases before the standalone route finder was retired.
 
 No external messages, connected provider accounts, live quotes or payment calls.
 Run: python apps/web/e2e/agent_acceptance.py [--no-build]

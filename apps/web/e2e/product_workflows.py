@@ -80,13 +80,7 @@ with tempfile.TemporaryDirectory(prefix="railor-browser-test-") as temp:
             page.evaluate("window.scrollTo(0, 0)")
             page.screenshot(path=str(ROOT / ".railor" / "ui-decision.png"), full_page=True, caret="initial")
             page.goto(origin + "/app/agent", wait_until="networkidle")
-            page.get_by_label("Your instructions", exact=True).fill("INR to AED")
-            page.get_by_role("button", name="Generate reviewable output").click()
-            expect(page.get_by_role("heading", name="Review and edit draft", exact=True)).to_be_visible()
-            expect(page.get_by_text("MISSING INFORMATION", exact=True)).to_be_visible()
-            expect(page.get_by_text("amount", exact=True)).to_be_visible()
-            page.evaluate("window.scrollTo(0, 0)")
-            page.screenshot(path=str(ROOT / ".railor" / "ui-agent.png"), full_page=True, caret="initial")
+            expect(page).to_have_url(origin + "/app/ask")
             # Law 2: an empty workspace gets a suggested corridor it can keep in one click.
             page.goto(origin + "/app", wait_until="networkidle")
             expect(page.get_by_text("Suggested — edit this").first).to_be_visible()
@@ -171,7 +165,7 @@ with tempfile.TemporaryDirectory(prefix="railor-browser-test-") as temp:
             expect(page.get_by_role("heading", name="Bridge", exact=True)).to_be_visible()
             context.add_cookies([{"name": "railor_session", "value": "browser-test-owner", "url": origin}])
             page.set_viewport_size({"width": 390, "height": 844})
-            for path in ["", "decisions", "policies", "approvals", "agent", "connectors", "discovery", "settings", "developers", "payments", "payments/new", "beneficiaries", "routing", "settings/connections"]:
+            for path in ["", "decisions", "policies", "approvals", "ask", "connectors", "discovery", "settings", "developers", "payments", "payments/new", "beneficiaries", "routing", "settings/connections"]:
                 page.goto(origin + "/app/" + path, wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"Mobile horizontal overflow: {path}"
             # Navigation can cancel an in-flight RSC prefetch; that is not a page failure.
@@ -180,7 +174,7 @@ with tempfile.TemporaryDirectory(prefix="railor-browser-test-") as temp:
                           and not (error["kind"] == "console" and "status of 404" in error["message"])]
             assert not unexpected, unexpected
             browser.close()
-            print(json.dumps({"passed": True, "checks": ["policy draft/activation", "stablecoin enforce decision", "self-approval blocked", "independent approval", "Agent draft", "suggested corridor saved and monitored", "team invite", "notify me", "status/legal/404", "workflow pages", "test payment: approval, send, settle", "provider connections", "operator dashboard", "mobile layout", "no browser runtime errors"]}))
+            print(json.dumps({"passed": True, "checks": ["policy draft/activation", "stablecoin enforce decision", "self-approval blocked", "independent approval", "Legacy route redirects to Ask Metabolic", "suggested corridor saved and monitored", "team invite", "notify me", "status/legal/404", "workflow pages", "test payment: approval, send, settle", "provider connections", "operator dashboard", "mobile layout", "no browser runtime errors"]}))
     except Exception:
         log.flush()
         print(log_path.read_text(encoding="utf-8")[-12000:])

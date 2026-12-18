@@ -27,7 +27,7 @@ REPEAT = next((int(arg.split("=", 1)[1]) for arg in sys.argv if arg.startswith("
 sys.stdout.reconfigure(encoding="utf-8")
 
 PUBLIC = ["/", "/providers", "/providers/atlas-pay", "/coverage", "/changes", "/prices", "/docs", "/docs/api", "/docs/payments", "/docs/mcp", "/docs/sdks", "/docs/cli", "/docs/guides", "/docs/changelog", "/company", "/company/trust", "/company/roadmap", "/status", "/legal/terms", "/legal/privacy", "/login"]
-WORKSPACE = ["/app", "/app/corridors", "/app/map", "/app/providers", "/app/compare", "/app/prices", "/app/payments", "/app/payments/new", "/app/beneficiaries", "/app/decisions", "/app/approvals", "/app/policies", "/app/agent", "/app/monitoring", "/app/changes", "/app/evidence", "/app/discovery", "/app/readiness", "/app/connectors", "/app/developers", "/app/settings", "/app/upgrade", "/welcome"]
+WORKSPACE = ["/app", "/app/corridors", "/app/map", "/app/providers", "/app/compare", "/app/prices", "/app/payments", "/app/payments/new", "/app/beneficiaries", "/app/decisions", "/app/approvals", "/app/policies", "/app/ask", "/app/monitoring", "/app/changes", "/app/evidence", "/app/discovery", "/app/readiness", "/app/connectors", "/app/developers", "/app/settings", "/app/upgrade", "/welcome"]
 OPERATIONS = ["/admin", "/admin/payments", "/admin/providers", "/admin/organizations", "/admin/review", "/admin/discovery", "/admin/research", "/admin/usage", "/admin/audit", "/admin/access"]
 PUBLIC.append("/providers/browser-fixture")
 WORKSPACE.append("/app/providers/browser-fixture")

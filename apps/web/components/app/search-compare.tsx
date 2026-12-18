@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Bot } from "lucide-react";
 import type { RankingPreset } from "@railor/types";
 import type { SearchPreviewResult } from "@railor/core";
 import { controlCommand } from "../../app/app/control-actions";
@@ -12,7 +10,6 @@ import { defaultIntentDraft, intentFromDraft, type IntentDraft, type IntentOptio
 import { SearchRequestWizard } from "./search-request-wizard";
 import type { SavedSetupPolicy } from "../../lib/workspace-policy-setup";
 import { exploreRouteHref } from "../../lib/explore-route";
-import { COMING_SOON } from "../../lib/coming-soon";
 
 export function SearchCompare({ policies, options, entityCountry, canDecide, defaultEmail, savedPolicy = null, canEditPolicies = false, prefill }: {
   policies: Array<{ id: string; name: string }>; options: IntentOptions; entityCountry: string; canDecide: boolean; defaultEmail?: string;
@@ -58,7 +55,7 @@ export function SearchCompare({ policies, options, entityCountry, canDecide, def
   return <div className="product-page space-y-7">
     <header className="search-intro"><div><p className="product-eyebrow">Search & compare</p><h1 style={{ fontSize: "clamp(22px, 3vw, 42px)" }}>Find your route.</h1>
       <p>A few simple choices. Explore coverage and compare providers. Team rules are optional.</p></div>
-      {COMING_SOON.agent ? null : <Link className="search-agent-link" href="/app/agent"><Bot size={20} /><span><strong>Prefer to describe it?</strong><small>Ask the Railor Agent</small></span><ArrowRight size={17} /></Link>}</header>
+    </header>
     {prefill ? <p role="status" className="search-carried"><strong>From your search:</strong> “{prefill.text}”. {Object.keys(prefill.draft).length ? "We filled in what we understood — check each step, then compare." : "Pick the details below to compare routes."}</p> : null}
     <SearchRequestWizard value={intent} onChange={(next) => { setIntent(next); setPreview(null); setError(""); }} options={options}
       policies={policies} policyId={policyId} onPolicyChange={(next) => { setPolicyId(next); setPreview(null); setError(""); }}

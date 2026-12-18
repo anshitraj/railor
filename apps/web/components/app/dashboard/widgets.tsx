@@ -177,7 +177,6 @@ const TOOLS = [
   { href: "/app/payroll", title: "Payroll", body: "Price a whole payroll file at once" },
   { href: "/app/audit", title: "Audit payments", body: "Provider records against the bank" },
   ...(COMING_SOON.rules ? [] : [{ href: "/app/policies", title: "Company rules", body: "Limits, providers and approvals" }]),
-  ...(COMING_SOON.agent ? [] : [{ href: "/app/agent", title: "Ask the agent", body: "Describe a payment in plain English" }]),
 ];
 
 /** Everything Railor offers this workspace, one click away. Company-only tools show for companies. */

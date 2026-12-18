@@ -6,8 +6,6 @@
 export const COMING_SOON = {
   /** "Ask Metabolic" research agent (/app/ask). */
   ask: true,
-  /** "Use AI to find route", the Railor agent. */
-  agent: true,
   /** Company rules: limits, providers and approval thresholds. */
   rules: true,
   /** Needs review: the queue of payments waiting on a teammate. */
@@ -18,7 +16,6 @@ export type ComingSoonFeature = keyof typeof COMING_SOON;
 
 const PATHS: Record<ComingSoonFeature, string> = {
   ask: "/app/ask",
-  agent: "/app/agent",
   rules: "/app/policies",
   approvals: "/app/approvals",
 };

@@ -82,7 +82,7 @@ const ACTION_TITLE: Record<string, { title: string; href: string }> = {
   create_policy: { title: "Created company rules", href: "/app/policies" },
   activate_policy: { title: "Turned on company rules", href: "/app/policies" },
   version_policy: { title: "Updated company rules", href: "/app/policies" },
-  agent_search: { title: "Asked the agent", href: "/app/agent" },
+  agent_search: { title: "Searched for a route", href: "/app/ask" },
   route: { title: "Searched for a route", href: "/app/search" },
   register_connector: { title: "Connected a tool", href: "/app/connectors" },
 };

@@ -17,6 +17,6 @@ export function workspaceArea(pathname: string): WorkspaceArea {
   if (RULE_PATHS.some((path) => matchesPath(pathname, path))) return "Company";
   if (DEVELOPER_PATHS.some((path) => matchesPath(pathname, path))) return "Developers";
   if (ACTIVITY_PATHS.some((path) => matchesPath(pathname, path))) return "History";
-  if (matchesPath(pathname, "/app/agent") || matchesPath(pathname, "/app/ask") || matchesPath(pathname, "/app/sunday")) return "Agent";
+  if (matchesPath(pathname, "/app/ask") || matchesPath(pathname, "/app/sunday")) return "Agent";
   return "Settings";
 }

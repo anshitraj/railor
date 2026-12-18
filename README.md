@@ -100,7 +100,7 @@ Next.js 15 · React 19 · TypeScript · Tailwind v4 · Motion · Drizzle ORM · 
 | Comparison + shareable link | Live | Public read-only URL |
 | Monitoring + change feed | Live | Per-monitor digest (instant/daily/weekly), email toggle, change-type filters; email needs SMTP |
 | Evidence explorer | Live | Every source record with confidence decayed to today, band + source-type filters |
-| Decisions, policies, approvals, Agent | Beta | Click-first intent builder and policy editor; simulation before activation; independent approval |
+| Decisions, policies, approvals | Beta | Click-first intent builder and policy editor; simulation before activation; independent approval |
 | KYB readiness | Live | Normalized requirements, paste-to-structure |
 | REST `/v1` | Beta | corridors/search, eligibility, providers (+`/{id}`), compare, capabilities (cursor-paginated), changes (+`since`), watchlists, decisions, policies, payments (+ submit/cancel, `Idempotency-Key`), beneficiaries, routes, webhook_endpoints |
 | SDKs | Beta | `packages/sdk` (TypeScript, zero deps, retries + auto-pagination) and `packages/sdk-python` — same method tree |
@@ -193,7 +193,6 @@ Test mode uses a provider's sandbox when connected, else Railor's simulator, who
 
 ```bash
 pnpm test                           # every package: engine, payments (routing, lifecycle, fallback, live gates, webhooks), web, SDK
-python apps/web/e2e/agent_acceptance.py    # local TLS email, sign-in, onboarding, policy, Agent and decision acceptance
 python apps/web/e2e/production_release.py  # routing persistence, viewer permissions, paused payments and mobile layouts
 python apps/web/e2e/ui_audit.py     # whole-app audit: clicks every control as visitor/owner/reviewer/operator on a disposable database
 cd apps/worker && pytest            # normalization + diff rules
@@ -203,19 +202,9 @@ The engine tests assert the properties that matter: a verdict never ships withou
 
 ---
 
-## Railor Agent beta
+## Ask Metabolic
 
-`/app/agent` is a conversational entry point to the existing, read-only `searchPreview` service used by `/v1/search`. It uses deterministic extraction, not a general-purpose LLM or an autonomous payment agent. For example:
-
-> Send $100k USDC on Base from our Singapore company to a Mexican supplier receiving MXN through SPEI. Reliability matters more than price.
-
-The Agent shows the interpreted request, compares it against the selected active company policy, and explains provider results using the returned reason codes. Missing amount, funding, network or country fields remain reviewable; inferred receiving values require confirmation. Short follow-ups can supply missing fields or change the ranking preference. Without observed provider health, reliability ranking produces no supported winner rather than treating route evidence as uptime.
-
-Search and explanation do not persist financial decisions or create payments. **Record decision** is an explicit, role-checked action that re-evaluates current policy/evidence through the existing Decision Engine. Provider-connection and execution-beta modals store scoped work-email access requests through `/api/notify`; they do not connect accounts or execute transfers.
-
-Browser acceptance: `python apps/web/e2e/agent_acceptance.py`. It builds a private production server behind local HTTPS, uses a disposable PGlite database with clearly synthetic route fixtures and a local SMTP inbox, tests a brand-new signup through policy activation and decision recording, and asserts zero payments. `--no-build` reuses the isolated `.next-polish` build. Screenshots and the browser report are written under `.railor/agent-acceptance`. No live provider credentials or external messages are used.
-
-Before deploying this beta, apply `0022_feature_access_requests` to the confirmed production database after a backup, set a canonical HTTPS `APP_ORIGIN`, and configure real SMTP/OAuth for sign-in. Console email transport is deliberately unavailable in production. Provider partner/OAuth access and customer-specific live quote verification remain separate integration work; execution stays private beta.
+Ask Metabolic (`/app/ask`) is the workspace’s AI research tool. It is currently available to Railor admins. Legacy `/app/agent` bookmarks redirect there. The structured route search and the `/v1/search` API remain available independently.
 
 ---
 

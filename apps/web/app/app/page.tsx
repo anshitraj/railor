@@ -104,7 +104,6 @@ export default async function HomePage() {
             Wallet
             <span>{walletCents === null ? "—" : `$${(walletCents / 100).toFixed(2)}`}</span>
           </Link>
-          {COMING_SOON.agent ? null : <Link href="/app/agent" className={styles.pill}>Ask the agent</Link>}
           <Link href="/app/prices" prefetch={false} className={`${styles.pill} ${styles.pillDark}`}>
             Compare a transfer
             <ArrowUpRight size={26} strokeWidth={2.5} aria-hidden />

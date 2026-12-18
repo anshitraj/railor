@@ -76,23 +76,16 @@ with tempfile.TemporaryDirectory(prefix="railor-browser-test-") as temp:
                 expect(page.locator('nav a[href="/app/beneficiaries"]')).to_have_count(0)
             report["checks"].append("Beneficiaries and new payments remain unavailable, including direct URLs")
             page.goto(origin + "/app/agent", wait_until="networkidle")
-            expect(page.get_by_role("heading", name="Ask anything.", exact=True)).to_be_visible()
-            expect(page.get_by_label("Ask Railor", exact=True)).to_be_visible()
-            expect(page.get_by_text("We keep only your last 7 chats.", exact=True)).to_be_visible()
-            page.screenshot(path=str(OUT / "agent-desktop.png"), full_page=True)
-            report["checks"].append("Agent: welcome, composer and seven-chat retention notice")
+            expect(page).to_have_url(origin + "/app/ask")
+            expect(page.locator('a[href="/app/agent"]')).to_have_count(0)
+            report["checks"].append("Old route finder bookmarks open Ask Metabolic")
             page.set_viewport_size({"width": 390, "height": 844})
-            for path in ["/app/agent", "/app/connectors", "/app/compare", "/app/beneficiaries", "/app/payments/new", "/app/policies"]:
+            for path in ["/app/ask", "/app/connectors", "/app/compare", "/app/beneficiaries", "/app/payments/new", "/app/policies"]:
                 page.goto(origin + path, wait_until="networkidle")
                 if page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
                     report["overflow"].append(path)
-                if path == "/app/agent":
-                    page.get_by_role("button", name="Open chat history", exact=True).click()
-                    expect(page.get_by_role("dialog", name="Chat history")).to_be_visible()
-                    page.keyboard.press("Escape")
-                    expect(page.get_by_role("dialog", name="Chat history")).to_have_count(0)
                 page.screenshot(path=str(OUT / (path.strip("/").replace("/", "-") + "-mobile.png")), full_page=True)
-            report["checks"].append("Mobile: six key surfaces fit the viewport and chat history opens/closes")
+            report["checks"].append("Mobile: six key surfaces fit the viewport")
             context.clear_cookies()
             context.add_cookies([{"name": "railor_session", "value": "browser-test-viewer", "url": origin}])
             page.set_viewport_size({"width": 1360, "height": 900})

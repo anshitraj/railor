@@ -374,9 +374,6 @@
 .search-intro h1, .agent-intro h1 { margin: 16px 0; font-family: var(--font-display); font-size: clamp(32px, 4vw, 52px); font-weight: 500; letter-spacing: -.028em; line-height: 1.08; }
 .search-intro h1 span, .agent-intro h1 span { color: var(--color-muted); }
 .search-intro > div > p:last-child, .agent-intro > div > p:last-child { max-width: 560px; color: var(--color-muted); font-size: 14px; line-height: 1.8; }
-.search-agent-link { display: flex; flex-shrink: 0; align-items: center; gap: 16px; padding: 18px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); }
-.search-agent-link strong, .search-agent-link small { display: block; font-size: 12px; }
-.search-agent-link small { margin-top: 4px; color: var(--color-muted); }
 .search-builder, .agent-conversation, .agent-request { overflow: hidden; border: 1px solid var(--color-line); border-radius: 20px; background: var(--color-surface); }
 .search-builder-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 28px; border-bottom: 1px solid var(--color-line); }
 .search-builder-heading h2 { margin-top: 8px; font-family: var(--font-display); font-size: 23px; letter-spacing: -.025em; }

@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   const product = input.product ?? "metabolic";
   const sunday = product === "sunday" ? await getSundayAccess(session.user, org) : null;
   if (sunday && !sunday.allowed) return json({ error: "Sunday is invite only." }, 403);
-  if (!sunday && isFeatureClosed("ask", session.user.isAdmin) && isFeatureClosed("agent", session.user.isAdmin)) {
+  if (!sunday && isFeatureClosed("ask", session.user.isAdmin)) {
     return json({ error: "This feature is not launched yet." }, 403);
   }
 

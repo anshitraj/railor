@@ -23,7 +23,7 @@ export function createOnboardedEmail(input: { to: string; name?: string | null; 
   const routes = input.savedRoutes > 0 ? `${input.savedRoutes} ${input.savedRoutes === 1 ? "route is" : "routes are"} saved and watched for changes.` : "Save a route any time to be told when it changes.";
   const steps: Array<[string, string, string]> = [
     ["Check a price", "See what arrives with every provider, and where each number comes from.", `${app}/app/prices`],
-    ["Ask the agent", "Describe a payment in your own words and compare the routes.", `${app}/app/agent`],
+    ["Saved routes", "Review your saved transfers and rate alerts.", `${app}/app/saved`],
     ["Invite your team", "Share the dashboard and decide together.", `${app}/app/settings#team`],
   ];
 
