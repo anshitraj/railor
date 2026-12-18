@@ -1,71 +1,118 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { Camera, Check, Trash2 } from "lucide-react";
-import { updateProfileName, updateProfilePhoto } from "../../../app/app/settings/actions";
+import { useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { Bell, Camera, ChevronDown, ChevronRight, Code2, CreditCard, LayoutDashboard, Trash2, UserRound, Users } from "lucide-react";
+import { updateProfileName, updateProfilePhoto, updateWorkspaceName } from "../../../app/app/settings/actions";
 import { UserAvatar } from "../user-avatar";
 import { toast } from "../../toast";
 import styles from "./settings.module.css";
 
-export const SETTINGS_SECTIONS = [
-  { id: "profile", label: "Profile" },
-  { id: "dashboard", label: "Dashboard" },
-  { id: "team", label: "Team" },
-  { id: "plan", label: "Plan" },
-  { id: "notifications", label: "Notifications" },
-  { id: "connections", label: "Connections" },
-  { id: "developers", label: "Developers" },
-  { id: "account", label: "Account" },
+const groups = [
+  { label: "Personal", items: [
+    { id: "profile", label: "Profile", icon: UserRound },
+    { id: "notifications", label: "Notifications", icon: Bell },
+  ] },
+  { label: "Workspace", items: [
+    { id: "dashboard", label: "Workspace details", icon: LayoutDashboard },
+    { id: "team", label: "Team members", icon: Users },
+    { id: "plan", label: "Plan & billing", icon: CreditCard },
+    { id: "developers", label: "Developers", icon: Code2 },
+  ] },
 ] as const;
 
-/**
- * The section menu: a sticky list on the left on desktop, a sideways pill bar on
- * phones. The highlight follows the section you're reading.
- */
-export function SettingsNav() {
-  const reduce = useReducedMotion();
-  const [active, setActive] = useState<string>("profile");
-  useEffect(() => {
-    const sections = SETTINGS_SECTIONS.map((section) => document.getElementById(section.id)).filter(Boolean) as HTMLElement[];
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (visible) setActive(visible.target.id);
-    }, { rootMargin: "-20% 0px -65% 0px" });
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, []);
+type Section = (typeof groups)[number]["items"][number];
+const sections: readonly Section[] = groups.flatMap<Section>(group => group.items);
+
+export function settingsSection(hash: string) {
+  const id = hash === "#connections" ? "developers" : hash === "#account" ? "profile" : hash.slice(1);
+  return sections.find(item => item.id === id) ?? sections[0]!;
+}
+
+function subscribe(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+export function SettingsView({ panels }: { panels: Record<Section["id"], ReactNode> }) {
+  const active = useSyncExternalStore(subscribe, () => settingsSection(window.location.hash), () => sections[0]!);
   return (
-    <nav className={styles.nav} aria-label="Settings sections">
-      {SETTINGS_SECTIONS.map((section) => (
-        <a key={section.id} href={`#${section.id}`} aria-current={active === section.id ? "true" : undefined} onClick={() => setActive(section.id)}>
-          {active === section.id ? <motion.span layoutId="settings-nav" className={styles.navPill} transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.3, bounce: 0 }} /> : null}
-          <span className={styles.navText}>{section.label}</span>
-        </a>
-      ))}
-    </nav>
+    <div className={styles.page}>
+      <h1>Settings</h1>
+      <div className={styles.layout}>
+        <nav className={styles.nav} aria-label="Settings sections">
+          {groups.map(group => (
+            <div key={group.label} className={styles.group}>
+              <h2>{group.label}</h2>
+              {group.items.map(({ id, icon: Icon, label }) => (
+                <a key={id} href={`#${id}`} aria-current={id === active.id ? "page" : undefined}>
+                  <Icon size={18} aria-hidden />{label}
+                  {id === active.id && <ChevronRight size={15} aria-hidden />}
+                </a>
+              ))}
+            </div>
+          ))}
+          <label className={styles.picker}>
+            <active.icon size={18} aria-hidden />
+            <select aria-label="Settings section" value={active.id} onChange={e => { window.location.hash = e.target.value; }}>
+              {groups.map(group => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.items.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <ChevronDown size={17} aria-hidden />
+          </label>
+        </nav>
+        <div className={styles.content}>
+          {/* Retain drafts across navigation without mounting inactive integrations. */}
+          {sections.map(({ id }) => active.id === id || id === "profile" || id === "dashboard" ? (
+            <section key={id} className={styles.panel} hidden={active.id !== id} aria-labelledby={id + "-title"}>
+              {panels[id]}
+            </section>
+          ) : null)}
+        </div>
+      </div>
+    </div>
   );
 }
 
-/** Your display name, saved on its own. */
-export function ProfileNameForm({ initialName }: { initialName: string }) {
+export function NameForm({ initialName, workspace = false }: { initialName: string; workspace?: boolean }) {
   const [name, setName] = useState(initialName);
   const [saved, setSaved] = useState(initialName);
   const [pending, start] = useTransition();
-  const dirty = name.trim() !== saved && name.trim().length > 0;
+  const [error, setError] = useState("");
+  const value = name.trim();
+  const dirty = value !== saved;
+  const id = workspace ? "workspace-name" : "display-name";
   return (
-    <form className={styles.inline} onSubmit={(event) => {
+    <form className={styles.nameForm} onSubmit={event => {
       event.preventDefault();
+      if (!dirty || !value || pending) return;
       start(async () => {
-        const result = await updateProfileName(name);
-        if (result.ok) { setSaved(name.trim()); toast.success("Name saved"); }
-        else toast.error("Couldn’t save your name", result.error);
+        try {
+          const result = await (workspace ? updateWorkspaceName(value) : updateProfileName(value));
+          if (result.ok) {
+            setSaved(value);
+            setName(value);
+            toast.success(workspace ? "Workspace name saved" : "Display name saved");
+          } else {
+            setError("error" in result && typeof result.error === "string" ? result.error : "Couldn’t rename this workspace. Check your permissions.");
+          }
+        } catch {
+          setError("Couldn’t save changes. Try again.");
+        }
       });
     }}>
-      <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="Your name" aria-label="Your name" autoComplete="name" />
-      <button type="submit" className={styles.button} disabled={pending || !dirty}>
-        {pending ? "Saving…" : !dirty && saved ? <><Check size={14} aria-hidden />Saved</> : "Save"}
-      </button>
+      <label htmlFor={id}>{workspace ? "Workspace name" : "Display name"}</label>
+      <div>
+        <input id={id} value={name} onChange={event => { setName(event.target.value); setError(""); }}
+          maxLength={workspace ? 120 : 80} required disabled={pending} autoComplete={workspace ? "organization" : "name"}
+          placeholder={workspace ? "Workspace name" : "Your name"} />
+        <button type="submit" className={styles.button} disabled={pending || !dirty || !value}>
+          {pending ? "Saving…" : "Save changes"}
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
     </form>
   );
 }
@@ -100,7 +147,7 @@ export function ProfilePhoto({ initial, name, email }: { initial: string | null;
   return (
     <div className={styles.photo}>
       <button type="button" className={styles.photoButton} onClick={() => input.current?.click()} disabled={pending} aria-label="Change profile photo">
-        <UserAvatar src={photo} name={name} email={email} size={72} />
+        <UserAvatar src={photo} name={name} email={email} size={76} key={photo ? "photo" : "initials"} />
         <span className={styles.photoCamera} aria-hidden><Camera size={14} /></span>
       </button>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (event) => {
@@ -111,8 +158,12 @@ export function ProfilePhoto({ initial, name, email }: { initial: string | null;
         try { save(await squarePhoto(file), "Photo updated"); }
         catch { toast.error("Couldn’t read that image", "Try a JPG, PNG or WebP."); }
       }} />
+      <div className={styles.photoCopy}>
+        <strong>Profile photo</strong>
+        <span>JPG, PNG or WebP · Up to 10 MB</span>
+      </div>
       <div className={styles.photoActions}>
-        <button type="button" className={styles.buttonGhost} onClick={() => input.current?.click()} disabled={pending}><Camera size={14} aria-hidden />{pending ? "Saving…" : "Change photo"}</button>
+        <button type="button" className={styles.buttonGhost} onClick={() => input.current?.click()} disabled={pending}>{pending ? "Saving…" : photo ? "Change photo" : "Upload photo"}</button>
         {uploaded ? <button type="button" className={styles.textButton} onClick={() => save(null, "Photo removed")} disabled={pending}><Trash2 size={13} aria-hidden />Remove</button> : null}
       </div>
     </div>

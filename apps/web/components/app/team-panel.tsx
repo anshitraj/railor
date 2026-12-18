@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { Check, Copy, UserMinus } from "lucide-react";
 import { cn } from "@railor/ui";
 import { removeTeamMember, revokeTeamInvite, setMemberRole, switchWorkspace } from "../../app/app/settings/actions";
-import { Segmented } from "./form-kit";
 
 const ROLE_HINT: Record<string, string> = {
   owner: "Everything, including ownership",
@@ -95,7 +94,7 @@ export function TeamPanel({
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-sand)] text-[11.5px] font-bold text-[var(--color-ink-soft)] sm:size-8 sm:text-[12px]">
                 {(m.name || m.email).charAt(0)}
               </span>
-              <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-[min(130px,75%)] flex-1 flex-col">
                 <span className="truncate text-[13px] font-medium text-[var(--color-ink)] sm:text-[13.5px]">
                   {m.name || m.email}
                   {self ? <span className="ml-1.5 text-[11.5px] font-normal text-[var(--color-muted)] sm:text-[12.5px]">(you)</span> : null}
@@ -103,19 +102,21 @@ export function TeamPanel({
                 {m.name ? <span className="truncate text-[11.5px] text-[var(--color-muted)] sm:text-[12px]">{m.email}</span> : null}
               </span>
               {editable && !self ? (
-                <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap">
-                  <div className="w-full min-w-0 sm:w-auto sm:min-w-[300px] sm:flex-1">
-                    <Segmented
-                      label={`Role for ${m.email}`}
-                      size="sm"
-                      value={m.role}
-                      onChange={(next) => memberAction.run(() => setMemberRole(m.userId, next))}
-                      options={(currentRole === "owner" ? ["owner", "admin", "member", "viewer"] : ["admin", "member", "viewer"]).map((r) => ({
-                        value: r,
-                        label: r.charAt(0).toUpperCase() + r.slice(1),
-                      }))}
-                    />
-                  </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <select
+                    aria-label={`Role for ${m.email}`}
+                    className="min-h-10 rounded-xl border border-[var(--color-line-strong)] px-2 text-[13px] capitalize"
+                    disabled={memberAction.pending}
+                    value={m.role}
+                    onChange={event => {
+                      const role = event.target.value;
+                      memberAction.run(() => setMemberRole(m.userId, role));
+                    }}
+                  >
+                    {(currentRole === "owner" ? ["owner", "admin", "member", "viewer"] : ["admin", "member", "viewer"]).map(role => (
+                      <option key={role} value={role}>{role.charAt(0).toUpperCase() + role.slice(1)}</option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     disabled={memberAction.pending}
@@ -162,7 +163,7 @@ export function TeamPanel({
           <ul className="flex flex-col divide-y divide-[var(--color-line)] rounded-xl border border-[var(--color-line)]">
             {invites.map((i) => (
               <li key={i.token} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-[12.5px] sm:text-[13px]">
-                <span className="min-w-0 flex-1 truncate font-medium">{i.email}</span>
+                <span className="min-w-[min(140px,100%)] flex-1 truncate font-medium">{i.email}</span>
                 <span className="rounded-full border border-[var(--color-line)] px-2 py-0.5 text-[11.5px] capitalize sm:text-[12.5px]">{i.role}</span>
                 <span className="text-[11.5px] text-[var(--color-muted)] sm:text-[13px]">expires {new Date(i.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</span>
                 <CopyLink url={i.url} />
