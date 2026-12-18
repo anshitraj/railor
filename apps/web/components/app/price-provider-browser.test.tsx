@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { renderToReadableStream } from "react-dom/server.browser";
+import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { PriceProviderBrowser } from "./price-provider-browser";
+
+const initial = { from: "USD", to: "INR", amount: 1000, market: true, context: {
+  profile: "personal", country: "US", direction: "send", purpose: "personal",
+} } as const;
+const row: PriceRow = {
+  providerName: "Synthetic", providerSlug: "synthetic", basis: "live_public",
+  feeAmount: 4, feeCurrency: "USD", recipientAmount: 84000, rate: 84, totalCostPct: null,
+  observedAt: "2026-01-01T12:00:00Z", notes: [], source: { label: "Example" },
+};
+const result: PriceCheckResult = {
+  input: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", includeMarket: true, context: initial.context },
+  generatedAt: row.observedAt, rows: [row], reference: null, unavailable: [],
+};
+
+async function render(final: PriceCheckResult) {
+  const stream = await renderToReadableStream(<div><PriceProviderBrowser {...initial}
+    opening={{ complete: Promise.resolve({ result: final }), initial }}
+    rows={[]} best={null} selected={null} loading refreshing={false} flashes={{}}
+    onSelect={() => {}} checked={null} action={{ label: "Loading" }}
+    webEvidence={null} connection={null}
+    wires={{ enabled: false, loading: false, unavailable: false, rows: [], fees: {}, retry: () => {}, changeFee: () => {} }}
+  /></div>);
+  return new Response(stream).text();
+}
+
+describe("server-rendered provider ranking", () => {
+  it("shows the completed comparison before hydration, excluding expired providers", async () => {
+    const html = await render({ ...result, rows: [
+      { ...row, providerName: "Expired", providerSlug: "expired", recipientAmount: 99000, expiresAt: new Date(0).toISOString() }, row,
+    ] });
+    expect(html).toContain('data-ranking-ready="true"');
+    expect(html).toContain("84,000.00");
+    expect(html).not.toContain("99,000.00");
+  });
+  it("does not publish a different amount", async () => {
+    const html = await render({ ...result, input: { ...result.input, amount: 1300 } });
+    expect(html).not.toContain("data-ranking-ready");
+    expect(html).not.toContain("84,000.00");
+  });
+});

@@ -10,9 +10,11 @@ import { getIntentOptions } from "./reference";
 import { getPlatformQuoteChecks } from "./platform-pricing";
 import { providerMarketCoverage } from "./provider-market";
 import { attachMarketPricingEvidence } from "./market-pricing-evidence";
-import { loadPublicQuoteObservations, savePublicQuoteObservation, warmProviderCalculators } from "./public-quote-observations";
+import { observationRequestKey, loadPublicQuoteObservations, savePublicQuoteObservation, warmProviderCalculators } from "./public-quote-observations";
 import { countryMatchesCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency, defaultPriceCountry, priceDestination } from "./price-destination";
 import { providerIdentity } from "./price-display";
+import { loadTTData } from "./bank-tt-data";
+import { ttCurrencies } from "./bank-tt";
 import { money2IndiaEvidence } from "./money2india-evidence";
 
 /** Fiat payout networks whose connected accounts return the customer's own price. */
@@ -112,10 +114,13 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
         }),
       ),
   });
-  const [result, marketEvidence, promotions] = await Promise.all([
+  // Start the exact-request fallback lookup alongside live sources. Live
+  // responses always win. Recheck the key and expiry after slow providers.
+  const [result, marketEvidence, promotions, snapshots] = await Promise.all([
     comparison,
     readEvidence(),
     promotionsFor({ from: input.sourceCurrency, to: input.destinationCurrency, profile: input.context?.profile }),
+    loadPublicQuoteObservations(input).catch(() => []),
   ]);
   for (const slug of sandboxOnly) {
     if (!connected.has(slug)) {
@@ -127,7 +132,9 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     const entry = result.unavailable.find(u => u.providerSlug === check.providerSlug);
     if (entry && check.status === "quoted") entry.reason = "Railor's backend FX observation is shown separately below. Connecting your own account is optional, for account-specific pricing.";
   }
-  const cachedQuotes = await loadPublicQuoteObservations(result.input).catch(() => []);
+  const cachedQuotes = observationRequestKey(input) === observationRequestKey(result.input)
+    ? snapshots.filter(row => Date.parse(row.expiresAt ?? "") > Date.now())
+    : await loadPublicQuoteObservations(result.input).catch(() => []);
   const cachedProviders = new Set(cachedQuotes.map(row => providerIdentity(row.providerSlug)));
   const observations = result.rows.filter(row => row.basis === "live_public" && row.recipientAmount !== null
     && row.profileAssessment?.status !== "not_supported" && PUBLIC_CALCULATORS.has(row.providerSlug)
@@ -178,6 +185,12 @@ const STABLECOINS = new Set(["USDC", "USDT", "EURC", "PYUSD", "DAI", "USDP", "FD
 export async function startPricePage(params: Record<string, string | undefined>, organizationId: string | null, entityCountry?: string | null, profile: CustomerContext["profile"] = "business", options: { compact?: boolean; converter?: boolean } = {}) {
   const { currencies, ...initial } = await resolvePriceInput(params, entityCountry, profile);
   const { from, to, amount, market, context, destinationCountry } = initial;
+  // Start the bank sheet with the quote instead of a separate round trip
+  // after hydration. Keep the same feed, validation, and refresh policy.
+  const currency = ttCurrencies.find(code => code === from);
+  const initialBanks = options.converter && currency && to === "INR"
+    ? loadTTData().then(({ data, today }) => ({ currency, banks: data[currency], today })).catch(() => null)
+    : undefined;
   // React can send the first validated prices independently of the final ranking.
   let deliver!: (prices: PriceCheckResult | null) => void;
   const firstPrices = new Promise<PriceCheckResult | null>(resolve => { deliver = resolve; });
@@ -191,7 +204,7 @@ export async function startPricePage(params: Record<string, string | undefined>,
       return { result: null, error: "Price comparison is temporarily unavailable. Please try again shortly." };
     }
   };
-  return { currencies, initial, firstPrices, quote: quote().finally(() => deliver(null)), executable: Object.keys(PAYOUT_ADAPTERS) };
+  return { currencies, initial, initialBanks, firstPrices, quote: quote().finally(() => deliver(null)), executable: Object.keys(PAYOUT_ADAPTERS) };
 }
 
 /** Content pages that render a finished comparison still await the same check. */

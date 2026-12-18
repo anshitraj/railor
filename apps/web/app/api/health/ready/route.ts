@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     appOrigin(); dodoConfig(); creemConfig(); arcpayConfig();
     if (process.env.NODE_ENV === "production" && (!process.env.DATABASE_URL || process.env.AUTH_EMAIL_TRANSPORT !== "smtp" || !smtpConfigured())) throw new Error("Production configuration incomplete");
     await ensureMigrated();
-    await (await getDb()).execute(sql`select 1`);
+    await (await getDb()).execute(sql`select "key", window_start, "count", expires_at from public.rate_limit_buckets limit 0`);
     return NextResponse.json({ status: "ready" });
   } catch {
     return NextResponse.json({ status: "not_ready" }, { status: 503 });

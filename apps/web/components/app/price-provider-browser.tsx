@@ -3,8 +3,13 @@
 import Link from "next/link";
 import { WireDetails } from "../price/bank-tt";
 import type { useBankWires } from "../price/use-bank-wires";
-import { isWireQuote, mergeWirePrices, wireKey } from "../../lib/bank-tt";
-import { lazy, Suspense, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { leadingPayout } from "../price/opening-payout";
+import { priceView } from "../../lib/price-view";
+import { priceResponseMatches } from "../../lib/price-response";
+import type { InitialQuote } from "../price/use-quote-state";
+import type { InitialBanks } from "../price/use-bank-wires";
+import { isWireQuote, mergeWirePrices, wireKey, wireQuotes } from "../../lib/bank-tt";
+import { lazy, Suspense, use, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Flag, currencyFlagCode } from "@railor/ui";
 import { ArrowDownUp, CodeXml, SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Gift, Info, Coins, LockKeyhole, X } from "lucide-react";
@@ -98,8 +103,40 @@ type Props = {
 type Offer = PricePromotions["offers"][number];
 const offerEnds = (offer: Offer) => offer.endsAt ? `Ends ${new Date(offer.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : null;
 
+type Opening = {
+  complete: InitialQuote;
+  banks?: InitialBanks;
+  initial: Parameters<typeof priceResponseMatches>[1];
+};
+
+// Stream the same provider list and details as the interactive view, only
+// after final ranking. No provisional response can enter this path. The form
+// stays outside Suspense and supersedes both promises on any change.
+export function PriceProviderBrowser({ opening, ...props }: Props & { opening?: Opening }) {
+  return <Suspense fallback={<Browser {...props} />}>
+    <ResolvedBrowser opening={opening} props={props} />
+  </Suspense>;
+}
+
+function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }) {
+  if (!opening) return <Browser {...props} />;
+  const { result } = use(opening.complete);
+  if (!result || !priceResponseMatches(result, opening.initial)) return <Browser {...props} />;
+  const sheet = opening.banks && use(opening.banks);
+  const { from, to, amount } = props;
+  const wires = sheet?.currency === from && to === "INR" && sheet.banks.length
+    ? { ...props.wires, loading: false, rows: wireQuotes(sheet.banks, amount, props.wires.fees, sheet.today) }
+    : props.wires;
+  const { quotes, estimates, best, excluded } = priceView(result, Date.now());
+  const selected = leadingPayout(quotes, estimates, from, to) ?? best ?? quotes[0] ?? estimates[0] ?? wires.rows[0] ?? null;
+  return <Browser {...props} wires={wires} loading={false} rows={quotes} estimates={estimates}
+    best={best} selected={selected} excluded={excluded} unavailable={result.unavailable}
+    generatedAt={result.generatedAt} reference={result.reference} promotions={result.promotions}
+    action={{ label: "Preparing provider link…", disabled: true }} />;
+}
+
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
-export function PriceProviderBrowser(props: Props) {
+function Browser(props: Props) {
   const { rows, selected, best, from, to, amount, flashes, onSelect, wires } = props;
   const wire = selected && isWireQuote(selected) ? selected : null;
   const [report, setReport] = useState<DiscrepancyQuote>();
@@ -185,6 +222,7 @@ export function PriceProviderBrowser(props: Props) {
   }
   return <>
     <section className={`${styles.providers} ${styles.compactProviders}`} aria-label="Provider comparison"
+      data-ranking-ready={!props.loading && !wires.loading && !props.comparing && !!props.generatedAt && rows.length > 0 || undefined}
       data-preview={(tab === "Providers" && !expanded && visible.length >= 3) || undefined}>
         {tab === "Providers" && props.refreshing && filtered.length > 0 ? (
           <RouteLoader key="price-refreshing" overlay title={`Refreshing ${from} → ${to} prices`} />

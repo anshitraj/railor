@@ -26,10 +26,17 @@ export async function GET(request: Request) {
   if (!input) return NextResponse.json({ error: "Pick two different currencies and an amount above zero." }, { status: 400 });
   const session = await getSession();
   const org = session?.organization?.id ?? null;
-  const allowed = await consumeLimit("prices", org ? `org:${org}` : requestIdentity(request), org ? 120 : 30, 60_000);
-  if (!allowed) return NextResponse.json({ error: "Too many price checks — try again in a minute." }, { status: 429 });
-  // A visitor who isn't signed in gets a day's worth, not an unbounded stream: walking every pair and amount is how a catalogue gets copied.
-  if (!org && !await consumeLimit("prices-day", requestIdentity(request), 1_200, 86_400_000)) return NextResponse.json({ error: "You've reached today's limit for visitors. Sign in to keep comparing." }, { status: 429 });
+  try {
+    const allowed = await consumeLimit("prices", org ? `org:${org}` : requestIdentity(request), org ? 120 : 30, 60_000);
+    if (!allowed) return NextResponse.json({ error: "Too many price checks — try again in a minute." }, { status: 429 });
+    // A visitor who isn't signed in gets a day's worth, not an unbounded stream: walking every pair and amount is how a catalogue gets copied.
+    if (!org && !await consumeLimit("prices-day", requestIdentity(request), 1_200, 86_400_000)) return NextResponse.json({ error: "You've reached today's limit for visitors. Sign in to keep comparing." }, { status: 429 });
+  } catch {
+    // Fail closed without logging database query parameters or serving old prices.
+    console.error("[prices] request counter unavailable");
+    return NextResponse.json({ error: "Price checks are temporarily unavailable. Please retry shortly." },
+      { status: 503, headers: { "Retry-After": "5", "Cache-Control": "private, no-store" } });
+  }
   const check = async (onFirstPrices?: (prices: PriceCheckResult) => void) => {
     const result = await runPriceCheck(org, input, { compact, onFirstPrices });
     // Only members have workspace history. Anonymous comparison metrics use /api/visit.

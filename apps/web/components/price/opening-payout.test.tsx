@@ -18,9 +18,21 @@ async function render(first: PriceCheckResult | null, complete: Promise<{ result
 
 describe("opening payout", () => {
   it("can stream a validated amount before the final ranking resolves", async () => {
-    const html = await render(result, new Promise(() => {}));
+    let finish!: (value: { result: PriceCheckResult }) => void;
+    const complete = new Promise<{ result: PriceCheckResult }>(resolve => { finish = resolve; });
+    const stream = await renderToReadableStream(<div><OpeningPayout first={Promise.resolve(result)} complete={complete} initial={initial} /></div>);
+    const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+    const html = (await reader.read()).value;
+    finish({ result: { ...result, rows: [{ ...result.rows[0]!, recipientAmount: 85555 }] } });
     expect(html).toContain("85,123.50");
     expect(html).toContain("Sample");
+    let final = "";
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      final += chunk.value;
+    }
+    expect(final).toContain("85,555.00");
   });
   it("accepts a complete response when there is no early price", async () => {
     expect(await render(null, Promise.resolve({ result }))).toContain("85,123.50");

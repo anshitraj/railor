@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
+  allow: vi.fn(async () => true),
   record: vi.fn(async () => undefined),
   check: vi.fn(async () => ({ rows: [] })),
 }));
@@ -9,7 +10,7 @@ vi.mock("next/server", () => ({ NextResponse: Response, after: (run: () => void)
 vi.mock("../../../lib/activity", () => ({ recordPriceCheck: mocks.record }));
 vi.mock("../../../lib/auth", () => ({ getSession: mocks.session }));
 vi.mock("../../../lib/pricing", () => ({ parsePriceQuery: () => ({}), runPriceCheck: mocks.check }));
-vi.mock("../../../lib/rate-limit", () => ({ requestIdentity: () => "guest", consumeLimit: async () => true }));
+vi.mock("../../../lib/rate-limit", () => ({ requestIdentity: () => "guest", consumeLimit: mocks.allow }));
 
 import { GET } from "./route";
 import { fetchPrices } from "../../../lib/price-stream";
@@ -20,6 +21,14 @@ describe("workspace comparison history", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.session.mockResolvedValue({ user: { id: "account" }, organization: { id: "workspace" } });
+  });
+  it("does not start a price check when the counter is unavailable", async () => {
+    mocks.allow.mockRejectedValueOnce(new Error("unavailable"));
+    const response = await GET(new Request("https://example.org/api/prices"));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("5");
+    expect(mocks.check).not.toHaveBeenCalled();
+    expect(mocks.record).not.toHaveBeenCalled();
   });
   it.each(["intent=poll", "view=quick", "view=quick&intent=poll"])("returns prices without logging %s", async query => {
     const response = await GET(new Request("https://example.org/api/prices?" + query));

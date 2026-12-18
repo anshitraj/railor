@@ -1,6 +1,6 @@
 "use client";
 
-import { use } from "react";
+import { Suspense, use } from "react";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { priceResponseMatches } from "../../lib/price-response";
 import { priceView } from "../../lib/price-view";
@@ -51,7 +51,17 @@ export function OpeningPayout({ first, complete, initial }: {
   complete: InitialQuote;
   initial: Parameters<typeof priceResponseMatches>[1];
 }) {
-  const result = use(first) ?? use(complete).result;
+  const early = use(first);
+  return <Suspense fallback={<Payout result={early} initial={initial} />}>
+    <FinalPayout complete={complete} initial={initial} />
+  </Suspense>;
+}
+
+function FinalPayout({ complete, initial }: { complete: InitialQuote; initial: Parameters<typeof priceResponseMatches>[1] }) {
+  return <Payout result={use(complete).result} initial={initial} />;
+}
+
+function Payout({ result, initial }: { result: PriceCheckResult | null; initial: Parameters<typeof priceResponseMatches>[1] }) {
   if (!result || !priceResponseMatches(result, initial)) return <>…</>;
   const { quotes, estimates, best } = priceView(result, Date.now());
   const row = leadingPayout(quotes, estimates, initial.from, initial.to) ?? best ?? quotes[0] ?? estimates[0];

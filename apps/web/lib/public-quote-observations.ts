@@ -11,7 +11,7 @@ import { geminiConfigured } from "@railor/core";
 const PARSER = "public_calculator_quote";
 const VALID_FOR = 60 * 60_000;
 
-function requestKey(input: PriceCheckInput) {
+export function observationRequestKey(input: PriceCheckInput) {
   const { context } = input;
   return [input.sourceCurrency, input.destinationCurrency, input.destinationCountry ?? "", input.amount,
     context?.profile, context?.country, context?.direction, context?.purpose, context?.paymentMethod].join(":");
@@ -22,7 +22,7 @@ export async function loadPublicQuoteObservations(input: PriceCheckInput, now = 
   const snapshots = await db.select({ payload: sourceSnapshots.rawPayload })
     .from(sourceSnapshots)
     .where(and(gt(sourceSnapshots.fetchedAt, new Date(now.getTime() - VALID_FOR)),
-      sql`(${sourceSnapshots.rawPayload}->>'kind') = ${PARSER} and (${sourceSnapshots.rawPayload}->>'requestKey') = ${requestKey(input)}`))
+      sql`(${sourceSnapshots.rawPayload}->>'kind') = ${PARSER} and (${sourceSnapshots.rawPayload}->>'requestKey') = ${observationRequestKey(input)}`))
     .orderBy(desc(sourceSnapshots.fetchedAt)).limit(32);
   const rows = new Map<string, PriceRow>();
   for (const { payload } of snapshots) {
@@ -42,7 +42,7 @@ export async function savePublicQuoteObservation(input: PriceCheckInput, quote: 
   if (deadline <= Date.now()) return;
 
   const db = await getDb();
-  const key = requestKey(input);
+  const key = observationRequestKey(input);
   const row: PriceRow = { ...quote, partial: true, costComplete: false, shortfall: null, totalCostPct: null, expiresAt: new Date(deadline).toISOString() };
   const contentHash = createHash("sha256").update(JSON.stringify([key, row])).digest("hex");
   const findDocument = async () => (await db.select({ id: sourceDocuments.id }).from(sourceDocuments)
@@ -159,7 +159,7 @@ export async function warmProviderCalculators(input: PriceCheckInput, referenceR
   const wanted = calculatorSlugsFor(input).filter((slug) => !present.has(slug));
   const queue: string[] = [];
   for (const slug of wanted) {
-    if (!await consumeLimit("calculator-warm", `${slug}:${requestKey(input)}`, 1, 60 * 60_000).catch(() => false)) continue;
+    if (!await consumeLimit("calculator-warm", `${slug}:${observationRequestKey(input)}`, 1, 60 * 60_000).catch(() => false)) continue;
     if (!await consumeLimit("calculator-warm-hour", "all", Number(process.env.QUOTE_WARM_PER_HOUR) || 10, 3_600_000).catch(() => false)) break;
     queue.push(slug);
   }

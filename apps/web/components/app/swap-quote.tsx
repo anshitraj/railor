@@ -40,7 +40,7 @@ import { priceView, nextPriceExpiry } from "../../lib/price-view";
 import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { PriceModeTabs } from "./price-panels";
-import { useBankWires } from "../price/use-bank-wires";
+import { useBankWires, type InitialBanks } from "../price/use-bank-wires";
 import { wireKey } from "../../lib/bank-tt";
 import styles from "./price-check.module.css";
 import priceStyles from "../price/price.module.css";
@@ -312,6 +312,7 @@ export interface SwapQuoteProps {
   initial: { from: string; to: string; amount: number; market: boolean; context: CustomerContext; destinationCountry?: string };
   initialPrices?: Promise<PriceCheckResult | null>;
   initialQuote: InitialQuote;
+  initialBanks?: InitialBanks;
   /** Providers Railor can execute payouts through. */
   executable: string[];
   /** Providers this workspace has a production connection for. */
@@ -329,7 +330,7 @@ export interface SwapQuoteProps {
   alertPlan?: Plan;
 }
 
-export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, initialPrices, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
+export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, initialPrices, initialBanks, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
   const navigation = useContext(ModeNavigation);
   const [opening, setOpening] = useState(true);
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
@@ -563,7 +564,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   }
 
   const { quotes, estimates, excluded, best } = priceView(result, now);
-  const wires = useBankWires(from, to, amount);
+  const wires = useBankWires(from, to, amount, initialBanks);
   const pickedWire = wires.rows.find(row => wireKey(row) === picked);
   function candidates() {
     const covered = new Set([...quotes, ...excluded].map(row => providerIdentity(row.providerSlug)));
@@ -872,6 +873,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       {!cardComingSoon && <>
       {comparing && <p className="px-3 py-1 text-sm text-[var(--color-muted)]" role="status">Checking more providers…</p>}
       <PriceProviderBrowser comparing={comparing} wires={wires}
+        opening={showOpening ? { initial, complete: initialQuote, banks: initialBanks } : undefined}
         profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
         bookmark={bookmark && valid && (guest || savedPairs) ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} guest={guest} /> : null}

@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ttCurrencies, wireQuotes, type TTBank, type TTCurrency } from "../../lib/bank-tt";
 
-type Sheets = { data: Record<TTCurrency, TTBank[]>; today: string };
+type Sheets = { data: Partial<Record<TTCurrency, TTBank[]>>; today: string };
+export type InitialBanks = Promise<{ currency: TTCurrency; banks: TTBank[]; today: string } | null>;
 
-export function useBankWires(from: string, to: string, amount: number) {
+export function useBankWires(from: string, to: string, amount: number, initialBanks?: InitialBanks) {
   const currency = to === "INR" ? ttCurrencies.find(c => c === from) : undefined;
   const [sheets, setSheets] = useState<Sheets>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [fees, setFees] = useState<Record<string, string>>({});
   const enabled = Boolean(currency);
+  const initialCurrency = useRef(currency);
   useEffect(() => {
-    if (!enabled) return;
+    if (currency !== initialCurrency.current) initialCurrency.current = undefined;
+    if (!currency) return;
     const controller = new AbortController();
     async function load() {
       try {
@@ -26,15 +29,22 @@ export function useBankWires(from: string, to: string, amount: number) {
         if (!controller.signal.aborted) setFailed(true);
       }
     }
-    void load();
+    if (initialBanks && initialCurrency.current === currency && attempt === 0) {
+      void initialBanks.then(sheet => {
+        if (controller.signal.aborted) return;
+        if (!sheet || sheet.currency !== currency || !sheet.banks.length) return load();
+        setSheets({ data: { [currency]: sheet.banks }, today: sheet.today });
+        setFailed(false);
+      });
+    } else void load();
     const timer = setInterval(load, 3600000);
     return () => { controller.abort(); clearInterval(timer); };
-  }, [enabled, attempt]);
+  }, [currency, attempt, initialBanks]);
   const rows = useMemo(() => currency && sheets
     ? wireQuotes(sheets.data[currency] ?? [], amount, fees, sheets.today) : [], [currency, sheets, amount, fees]);
   return {
-    rows, fees, enabled, loading: enabled && !sheets && !failed,
-    unavailable: Boolean(currency && (failed || (sheets && !sheets.data[currency]?.length))),
+    rows, fees, enabled, loading: Boolean(currency && !sheets?.data[currency] && !failed),
+    unavailable: Boolean(currency && (failed || (sheets?.data[currency]?.length === 0))),
     retry: () => setAttempt(n => n + 1),
     changeFee: (slug: string, value: string) => setFees(previous => ({ ...previous, [slug]: value })),
   };
