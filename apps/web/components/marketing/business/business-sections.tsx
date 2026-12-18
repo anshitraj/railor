@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, BellRing, Check, Code2, FileSpreadsheet, FileText, MessagesSquare, ReceiptText, Scale, Search, TrendingUp, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, Code2, FileSpreadsheet, FileText, MessagesSquare, ReceiptText, Scale, Search, type LucideIcon } from "lucide-react";
 import { Flag } from "@railor/ui";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
-import { SundayLogo } from "../../app/ask/sunday-logo";
 import { ProviderLogo } from "../../app/provider-logo";
 import { LoopOnView } from "../home/loop-on-view";
 import home from "../home/home.module.css";
@@ -16,7 +15,6 @@ const LADDER: ReadonlyArray<{ id: string; icon: LucideIcon; title: string; text:
   { id: "prices", icon: Scale, title: "Price every payment", text: "Before money leaves" },
   { id: "payroll", icon: FileSpreadsheet, title: "Run payroll abroad", text: "From one sheet" },
   { id: "audit", icon: ReceiptText, title: "Audit what arrived", text: "Against your bank" },
-  { id: "sunday", icon: BellRing, title: "Watch your rivals", text: "With Sunday" },
   { id: "build", icon: Code2, title: "Build it into your product", text: "API and MCP" },
 ];
 
@@ -27,7 +25,7 @@ export function BusinessHero() {
         <div>
           <p className={home.eyebrow}>Railor for business</p>
           <h1 id="business-title" className={styles.heroTitle}>Grow across borders. Keep more of every payment.</h1>
-          <p className={home.lead}>Compare what each route really delivers, price your payroll, check what actually arrived and watch the market, in one place.</p>
+          <p className={home.lead}>Compare payment routes, estimate payroll costs and check what each recipient received.</p>
           <div className={styles.actions}>
             <Link href={BUSINESS_PRICES_HREF} className={`${home.btn} ${home.btnPrimary} press`}>Compare business prices<ArrowRight size={17} aria-hidden /></Link>
             <Link href="/pricing" className={`${home.btn} ${home.btnSecondary} press`}>See plans</Link>
@@ -175,54 +173,11 @@ export function MetabolicBusiness() {
   );
 }
 
-const FEED = [
-  { tone: "move", title: "Rival A cut its price on USD → INR", text: "Recipients now get more for $10,000" },
-  { tone: "leader", title: "New price leader on GBP → INR", text: "Rival B moved to first place" },
-  { tone: "rank", title: "Your rank changed on AED → INR", text: "From 3rd to 2nd today" },
-] as const;
-
-export function SundayBusiness() {
-  return (
-    <section id="sunday" className={styles.sunday} aria-labelledby="sunday-title">
-      <div className={`${home.container} ${styles.split} ${styles.flip}`}>
-        <LoopOnView className={`${styles.scene} ${styles.watch}`}>
-          <div className={styles.sunrise}><span data-anim="breathe" /><SundayLogo size={64} /></div>
-          <ul>
-            {FEED.map((alert, index) => (
-              <li key={alert.title} data-tone={alert.tone} data-anim="in" style={delay(index * 0.9)}>
-                {alert.tone === "move" ? <TrendingUp size={17} aria-hidden /> : <BellRing size={17} aria-hidden />}
-                <span><strong>{alert.title}</strong>{alert.text}</span>
-              </li>
-            ))}
-          </ul>
-          <p className={styles.caption}>Example alerts</p>
-        </LoopOnView>
-
-        <div data-home-reveal>
-          <div className={styles.product}>
-            <SundayLogo size={48} />
-            <span>Sunday</span>
-            <em>Invite only</em>
-          </div>
-          <h2 id="sunday-title" className={home.title}>Know when a competitor moves, the same day.</h2>
-          <p className={home.lead}>Sunday is the analyst for fintechs. Ask who can partner with you, who could buy from you or what a launch needs. Name your company, rivals and corridors once, and it also tells you what changed, using Railor’s daily price checks.</p>
-          <ul className={styles.points}>
-            <li><Check size={16} aria-hidden />Price moves, new leaders and changes to your rank</li>
-            <li><Check size={16} aria-hidden />Alerts by email, and CSV or API for your pricing sheet</li>
-            <li><Check size={16} aria-hidden />Ask follow-up questions about any rival or corridor</li>
-          </ul>
-          <Link href={signIn("/app/sunday")} className={`${home.btn} ${home.btnPrimary} press`}>Request access<ArrowRight size={17} aria-hidden /></Link>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 const TEAMS = [
   { title: "Agencies and exporters", text: "Invoice clients abroad and compare what each way of getting paid leaves you.", flags: ["US", "GB", "IN"] },
   { title: "Remote-first teams", text: "Price a whole payroll across countries before you send any of it.", flags: ["PH", "NG", "MX"] },
   { title: "Importers", text: "Check the exchange margin on supplier payments, not only the listed fee.", flags: ["CN", "AE", "SG"] },
-  { title: "Fintechs and platforms", text: "Find partners and clients and watch competitor pricing with Sunday, or pull prices through the API.", flags: ["GB", "SG", "US"] },
+  { title: "Fintechs and platforms", text: "Use the API to compare provider fees and exchange rates in your own product.", flags: ["GB", "SG", "US"] },
 ] as const;
 
 export function BusinessTeams() {

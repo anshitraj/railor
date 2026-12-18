@@ -1,13 +1,12 @@
 import type { CSSProperties } from "react";
 import { Check, FileText } from "lucide-react";
 import { RailorMark } from "../../brand";
-import { SundayLogo } from "../../app/ask/sunday-logo";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
 import s from "./why-rows.module.css";
 
 export function ProductMark({ id }: { id: string }) {
   return <span className={s.mark} aria-hidden>
-    {id === "invoice" ? <FileText size={25} color="#19775b" /> : id === "metabolic" ? <MetabolicLogo size={32} /> : id === "sunday" ? <SundayLogo size={32} /> :
+    {id === "invoice" ? <FileText size={25} color="#19775b" /> : id === "metabolic" ? <MetabolicLogo size={32} /> :
       id === "pay" ? <RailorMark size={25} /> :
         <span className={s.logo}><img src="/brand/railor-r.png" alt="" width={16} height={21} /></span>}
   </span>;

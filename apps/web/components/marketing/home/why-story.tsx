@@ -18,11 +18,6 @@ const products = [
     action: "Explore Metabolic", href: "/business#metabolic", status: "Coming soon",
   },
   {
-    id: "sunday", label: "Sunday", title: "Track your competition.",
-    body: "Follow the markets your fintech serves. Sunday flags changes in competitor pricing and shows where your offer stands.",
-    action: "Request access", href: "/app/sunday", status: "Invite only",
-  },
-  {
     id: "pay", label: "Railor Pay", title: "Get paid in stablecoins.",
     body: "Send a payment link or add checkout to your app. Customers pay from their wallet and your order updates on confirmation.",
     action: "Visit Railor Pay", href: "https://pay.railor.xyz",
@@ -134,7 +129,7 @@ export function WhyStory({ signedIn }: { signedIn: boolean }) {
                 onError={() => setFailed(true)} />
             ) : <img src={`/video/products/${product.id}.jpg`} alt="" />}
           </div>
-          <span className={s.caption}>0{index + 1} / 05 &nbsp; · &nbsp; Example</span>
+          <span className={s.caption}>{String(index + 1).padStart(2, "0")} / {String(count).padStart(2, "0")} &nbsp; · &nbsp; Example</span>
           {!reduced && <button type="button" className={s.play} aria-label={paused ? "Play product tour" : "Pause product tour"}
             onClick={() => setPaused(value => !value)}>{paused ? <Play /> : <Pause />}</button>}
           {!video && <span key={"progress-" + product.id} className={s.progress} aria-hidden

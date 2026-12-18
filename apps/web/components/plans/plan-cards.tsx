@@ -101,7 +101,7 @@ export function PlanCards({ current, action, forSale = [] }: {
       </section>
       <details className={styles.usage}>
         <summary><Wallet size={18} aria-hidden />Pay per use with your wallet <ChevronDown size={16} aria-hidden /></summary>
-        <p>Sunday answers from {agentPrice("sunday")} · Metabolic answers from {agentPrice("metabolic")} · Daily email updates {walletPrice("daily_update")} each. Failed answers are free.</p>
+        <p>Metabolic answers from {agentPrice("metabolic")} · Daily email updates {walletPrice("daily_update")} each. Failed answers are free.</p>
         <p>On paid plans, WhatsApp alerts cost {walletPrice("whatsapp_alert")} each{channelConfigured("whatsapp") ? "." : " (coming soon)."} {channelConfigured("telegram") && "Telegram alerts are free."}</p>
         {topUp.card || topUp.usdc ? <Link href="/app/wallet">Open wallet →</Link> : <p>Wallet top-ups are coming soon.</p>}
       </details>

@@ -1,5 +1,5 @@
 // From apps/web, with Playwright, Chrome and FFmpeg installed:
-// node scripts/render-product-tour.cjs [metabolic|sunday|pay|invoice]
+// node scripts/render-product-tour.cjs [metabolic|pay|invoice]
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
@@ -107,38 +107,6 @@ async function studio(assets) {
       });
     },k);
   }
-  function sunday() {
-    background("#20113f","#be80cb");
-    const sun=gradient(50,330,"#fff0be","#ed80a9");
-    box(112,254-211*ease(0,3),416,416,208,sun);
-    for(let i=0;i<15;i++)box(0,240+i*13,640,1+i*.9,0,"#603078");
-    box(0,432,640,208,0,gradient(432,184,"#603078","#231237"));
-    const drop=ease(2.4,1.15);
-    group(90,220-86*ease(.05,1.3),()=>{
-      box(0,0,460,323,26,"#fffaff",true);
-      text("Sunday",28,49,27,660,"#7831b3");text("USD → INR",430,47,20,550,muted,"right");
-      line("M26 72H434","#e3d9e9",1);
-      text("Competitor fee",27,112,21,540,muted);
-      text((.55-.15*drop).toFixed(2)+"%",26,171,59,650);
-      group(319,149,()=>{box(-50,-24,166,41,20,"#dbf7ed");text("−15 basis pts",-32,4,21,600,green);},drop);
-      for(let j=0;j<3;j++)line("M30 "+(207+j*33)+"H430","#e2d9ed",1);
-      const p=progress(.75,3.45);
-      c.beginPath();
-      for(let i=0;i<=400*p;i++){
-        const y=206+30*Math.min(1,Math.max(0,(i-145)/18))+38*Math.min(1,Math.max(0,(i-257)/18));
-        c.lineTo(30+i,y);
-      }
-      c.strokeStyle="#7934be";c.lineWidth=5;c.stroke();
-      text("Mon",28,307,16,520,muted);text("Today",432,307,16,520,muted,"right");
-    });
-    const k=ease(4,.7);
-    group(72,506-k*27,()=>{
-      box(0,0,496,75,20,"#271337",true);
-      text("Pricing alert",24,31,20,610,"#f1bfff");
-      text("A rival cut its fee from 0.55% to 0.40%.",24,58,21,530,white);
-    },k);
-  }
-
   function pay() {
     background("#31091b","#c63e28");
     const fly=ease(.1,1), paid=ease(3.15,.8);
@@ -207,7 +175,7 @@ async function studio(assets) {
   }
   window.renderFrame = ([scene,frame]) => {
     t=frame/30;
-    ({metabolic,sunday,pay,invoice})[scene]();
+    ({metabolic,pay,invoice})[scene]();
     return canvas.toDataURL("image/jpeg",frame === 206 ? .8 : .97).split(",")[1];
   };
 }
@@ -224,7 +192,8 @@ async function main(){
     });
     const folder="public/video/products";
     fs.mkdirSync(folder,{recursive:true});
-    for(const scene of process.argv.length>2 ? process.argv.slice(2) : ["metabolic","sunday","pay","invoice"]){
+    for(const scene of process.argv.length>2 ? process.argv.slice(2) : ["metabolic","pay","invoice"]){
+      if (!["metabolic", "pay", "invoice"].includes(scene)) throw new Error("Unknown public product");
       const base=folder+"/"+scene;
       const ff=spawn("ffmpeg",["-v","error","-y","-f","image2pipe","-framerate","30","-c:v","mjpeg","-i","-","-an","-c:v","libx264","-threads","4","-preset","fast","-crf","22","-pix_fmt","yuv420p","-movflags","+faststart",base+".mp4"],{stdio:["pipe","ignore","inherit"]});
       const closed=once(ff,"close");

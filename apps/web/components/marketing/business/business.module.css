@@ -59,20 +59,6 @@
 .lanes b { display: block; height: 100%; background: linear-gradient(90deg, #0ea5e9, #2563eb); transform-origin: left; }
 .checked { display: flex; justify-content: center; gap: 10px; }
 
-.sunday { padding: 96px 0; background: linear-gradient(180deg, #f6f0ff, #ede4fe); scroll-margin-top: 80px; }
-.sunday .product em { background: #7c3aed; color: #fff; }
-.sunday .points { color: var(--color-ink-soft); }
-.sunday .points svg { color: #7c3aed; }
-.watch { display: grid; gap: 14px; padding: 22px; border-radius: 28px; background: #170f2b; color: #fff; box-shadow: 0 40px 70px -40px rgb(76 29 149 / .6); }
-.watch .caption { color: rgb(237 233 254 / .55); }
-.sunrise { position: relative; display: grid; height: 120px; place-items: center; }
-.sunrise span { position: absolute; width: 110px; height: 110px; border-radius: 50%; background: radial-gradient(closest-side, rgb(192 132 252 / .75), transparent); }
-.sunrise svg { position: relative; }
-.watch ul { display: grid; gap: 10px; }
-.watch li { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; border: 1px solid rgb(192 132 252 / .22); border-radius: 16px; background: rgb(255 255 255 / .05); color: #c084fc; }
-.watch li span { display: grid; color: rgb(237 233 254 / .65); font-size: 13px; }
-.watch li strong { color: #fff; font-size: 14px; }
-
 .teams { display: grid; gap: 14px; }
 .teams li { padding: 22px; border: 1px solid var(--color-line); border-radius: 24px; background: var(--color-surface); }
 .flags { display: inline-flex; }
@@ -88,14 +74,13 @@
 /* Home page: the way into the business page. */
 .teaser { display: grid; gap: 32px; align-items: center; padding: 36px 24px; overflow: hidden; border: 1px solid var(--color-line); border-radius: 32px; background: var(--color-surface); }
 .teaser > * { min-width: 0; }
-.growth { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 12px; min-height: 260px; }
+.growth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; min-height: 260px; }
 .column { display: grid; justify-items: center; gap: 10px; }
 .column > i { display: block; width: 100%; border-radius: 18px 18px 8px 8px; transform-origin: bottom; }
 .column strong { color: var(--color-ink); font-size: 14px; text-align: center; }
 .column em { color: var(--color-muted); font-size: 12px; font-style: normal; }
 .column[data-tone="railor"] > i { height: 80px; background: linear-gradient(180deg, #f29f73, #e9562a); }
 .column[data-tone="metabolic"] > i { height: 130px; background: linear-gradient(180deg, #7dd3fc, #2563eb); }
-.column[data-tone="sunday"] > i { height: 180px; background: linear-gradient(180deg, #c084fc, #5b21b6); }
 .mark { display: grid; width: 44px; height: 44px; place-items: center; }
 
 @media (min-width: 900px) {
@@ -106,7 +91,7 @@
 }
 @media (max-width: 899px) {
   .flip > :first-child { order: 2; }
-  .metabolic, .sunday { padding: 56px 0; }
+  .metabolic { padding: 56px 0; }
   .ladder li { max-width: 100%; margin-left: 0 !important; }
 }
 
@@ -118,7 +103,6 @@
 .scene[data-playing] [data-anim="in"] { animation: arrive 7s ease infinite both; }
 .scene[data-playing] [data-anim="fill"] { animation: fill 6s ease-in-out infinite both; }
 .scene[data-playing] [data-anim="spin"]::before { animation: spin 1.4s linear infinite; }
-.scene[data-playing] [data-anim="breathe"] { animation: breathe 3.2s ease-in-out infinite; }
 .scene[data-playing] [data-anim="meet-left"] { animation: meetLeft 4.5s ease infinite both; }
 .scene[data-playing] [data-anim="meet-right"] { animation: meetRight 4.5s ease infinite both; }
 
@@ -128,7 +112,6 @@
 @keyframes arrive { 0% { opacity: 0; transform: translateY(14px); } 10%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes fill { 0% { transform: scaleX(0); } 45%, 100% { transform: scaleX(1); } }
 @keyframes spin { to { transform: rotate(1turn); } }
-@keyframes breathe { 50% { transform: scale(1.35); opacity: .6; } }
 @keyframes meetLeft { 0% { opacity: 0; transform: translateX(-18px); } 25%, 100% { opacity: 1; transform: none; } }
 @keyframes meetRight { 0% { opacity: 0; transform: translateX(18px); } 25%, 100% { opacity: 1; transform: none; } }
 @keyframes rise { 0% { transform: scaleY(.05); } 40%, 100% { transform: scaleY(1); } }

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
-import { SundayLogo } from "../../app/ask/sunday-logo";
 import { RailorMark } from "../../brand";
 import business from "../business/business.module.css";
 import { LoopOnView } from "./loop-on-view";
@@ -30,11 +29,6 @@ export function BusinessTeaser() {
               <span className={business.mark}><MetabolicLogo size={40} /></span>
               <strong>Metabolic<br /><em>Coming soon</em></strong>
               <i data-anim="rise" style={{ animationDelay: ".25s" }} />
-            </div>
-            <div className={business.column} data-tone="sunday">
-              <span className={business.mark}><SundayLogo size={40} /></span>
-              <strong>Sunday<br /><em>Invite only</em></strong>
-              <i data-anim="rise" style={{ animationDelay: ".5s" }} />
             </div>
           </LoopOnView>
         </div>

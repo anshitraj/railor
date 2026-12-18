@@ -1,7 +1,7 @@
 import { ensureMigrated } from "@railor/database";
 import { MarketingNav } from "../../components/marketing/nav";
 import { MarketingFooter } from "../../components/marketing/footer";
-import { BusinessHero, BusinessTeams, BusinessTools, MetabolicBusiness, SundayBusiness } from "../../components/marketing/business/business-sections";
+import { BusinessHero, BusinessTeams, BusinessTools, MetabolicBusiness } from "../../components/marketing/business/business-sections";
 import { CompanyRulesSection } from "../../components/marketing/home/company-rules";
 import { HomeScrollMotion } from "../../components/marketing/home/scroll-motion";
 import { SmoothScroll } from "../../components/marketing/motion/smooth-scroll";
@@ -16,7 +16,7 @@ export const metadata = pageMetadata({
   markdown: true,
   title: "Railor for business",
   absoluteTitle: true,
-  description: "How businesses use Railor: compare cross-border prices, price payroll, audit payouts, set company rules, and watch competitors with Sunday.",
+  description: "How businesses use Railor: compare cross-border prices, price payroll, audit payouts and connect to the API.",
   path: "/business",
 });
 
@@ -33,7 +33,6 @@ export default async function BusinessPage() {
         <BusinessHero />
         <BusinessTools />
         <MetabolicBusiness />
-        <SundayBusiness />
         <CompanyRulesSection />
         <BusinessTeams />
       </main>

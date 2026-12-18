@@ -39,7 +39,7 @@ export const policies: Record<"privacy" | "terms" | "refunds", Policy> = {
         id: "ai",
         title: "Research agents and document uploads",
         paragraphs: [
-          "Sunday and Metabolic can send your question, recent conversation and relevant workspace details to Google Gemini to prepare an answer. This context can include your company name, countries, currencies and business interests. Research tools may send search queries to external search services to check public sources.",
+          "Railor’s AI assistants, including Metabolic, can send your question, recent conversation and relevant workspace details to Google Gemini to prepare an answer. This context can include your company name, countries, currencies and business interests. Research tools may send search queries to external search services to check public sources.",
           "We save questions, answers, feedback and usage details against the workspace to review accuracy and handle charges. We may reuse facts supported by public sources in later answers. Clearing a chat in your browser does not delete the server record.",
           "If you agree to document extraction, we send the selected invoice or payslip to Google Gemini. The file may include names, addresses, pay figures or bank details. Remove unnecessary details first. You can enter figures manually instead. Review extracted values before saving them. An invoice explanation can also send amounts, currencies and country codes to Gemini.",
           "An external assistant using our read-only Model Context Protocol (MCP) tools sends tool arguments to Railor and receives results. Railor does not save those calls as chat conversations. The assistant may keep its own copy under its own privacy settings.",
@@ -240,7 +240,7 @@ export const policies: Record<"privacy" | "terms" | "refunds", Policy> = {
         id: "answers",
         title: "When a research answer fails",
         paragraphs: [
-          "If Sunday or Metabolic fails to deliver an answer or only asks for clarification, the charge is automatically returned to your Railor wallet. This restores credit rather than issuing a payment to your card or bank.",
+          "If a Railor AI assistant fails to deliver an answer or only asks for clarification, the charge is automatically returned to your Railor wallet. This restores credit rather than issuing a payment to your card or bank.",
           "Some longer reports can finish after you close the tab. Check your email and wallet activity first. If you still see a charge without an answer or a credit, send us the request reference and approximate time.",
         ],
       },
