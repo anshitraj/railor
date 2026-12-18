@@ -9,7 +9,10 @@ describe("Settings navigation", () => {
   it.each([
     ["#connections", "developers"],
     ["#account", "profile"],
-    ["#team", "team"],
+    ["#team", "dashboard"],
+    ["#notifications", "alerts"],
+    ["#plan", "billing"],
+    ["#history", "transactions"],
     ["#dashboard", "dashboard"],
     ["#unknown", "profile"],
     ["", "profile"],
@@ -19,23 +22,28 @@ describe("Settings navigation", () => {
 
   it("starts on Profile, keeps the workspace draft hidden and defers integrations", () => {
     const html = renderToStaticMarkup(<SettingsView panels={{
-      profile: "Profile panel", dashboard: "Workspace panel", team: "Team panel",
-      notifications: "Alert channels", developers: "Developer panel", plan: "Plan panel",
+      profile: "Profile panel", dashboard: "Workspace panel", transactions: "Activity",
+      alerts: "Alert channels", developers: "Developer panel", billing: "Plan panel",
     }} />);
     expect(html).toContain('href="#profile" aria-current="page"');
     expect(html).toContain("Profile panel");
     expect(html).toMatch(/<section[^>]*hidden[^>]*>Workspace panel/);
     expect(html).not.toContain("Alert channels");
     expect(html).not.toContain('href="#connections"');
+    expect(html).not.toMatch(/invite|#team|team members/i);
+    for (const id of ["alerts", "billing", "transactions"]) expect(html).toContain('href="#' + id + '"');
     expect(html.match(/<option /g)).toHaveLength(6);
   });
 
-  it.each([[false, "display-name", 80], [true, "workspace-name", 120]] as const)(
-    "labels and limits the name field for workspace=%s", (workspace, id, limit) => {
-      const html = renderToStaticMarkup(<NameForm initialName="Example" workspace={workspace} />);
-      expect(html).toContain(`for="${id}"`);
-      expect(html.toLowerCase()).toContain(`maxlength="${limit}"`);
-      expect(html).toMatch(/<button[^>]*disabled/);
-    },
-  );
+  it("keeps workspace edits out of read-only accounts", () => {
+    const html = renderToStaticMarkup(<NameForm initialName="Example" workspace readOnly />);
+    expect(html).toContain("Example");
+    expect(html).not.toMatch(/button|input/);
+  });
+
+  it("offers editing only on demand", () => {
+    const html = renderToStaticMarkup(<NameForm initialName="Example" />);
+    expect(html).toContain('aria-label="Edit display name"');
+    expect(html).not.toContain("Save changes");
+  });
 });

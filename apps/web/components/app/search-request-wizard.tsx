@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, Building2, Check, ChevronDown, CircleDollarSign, Coins, Landmark, LoaderCircle, Route, Scale, Search, ShieldCheck, Timer, UserRound, Wallet } from "lucide-react";
 import { Flag, currencyFlagCode, type PickerOption } from "@railor/ui";
 import { RANKING_PRESET_LABEL, type RankingPreset } from "@railor/types";
-import { workspacePolicySetup, type SavedSetupPolicy } from "../../lib/workspace-policy-setup";
+import type { SavedSetupPolicy } from "../../lib/workspace-policy-setup";
 import { CurrencyLogo } from "../marketing/currency-logo";
 import { NetworkLogo } from "../marketing/network-logo";
 import { missingIntentFields, type IntentDraft, type IntentOptions } from "./intent-builder";
@@ -57,11 +56,11 @@ function OptionPicker({ label, options, value, onChange, kind, suggested = [] }:
   </div>;
 }
 
-export function SearchRequestWizard({ value, onChange, options, policies, policyId, onPolicyChange, preference, onPreferenceChange, savedPolicy, canEditPolicies, busy, onSearch }: {
+export function SearchRequestWizard({ value, onChange, options, policies, policyId, onPolicyChange, preference, onPreferenceChange, busy, onSearch }: {
   value: IntentDraft; onChange: (value: IntentDraft) => void; options: IntentOptions;
   policies: SavedSetupPolicy[]; policyId: string; onPolicyChange: (id: string) => void;
   preference: RankingPreset; onPreferenceChange: (value: RankingPreset) => void;
-  savedPolicy: SavedSetupPolicy | null; canEditPolicies: boolean; busy: boolean; onSearch: () => void;
+  busy: boolean; onSearch: () => void;
 }) {
   const [step, setStep] = useState(0);
   const [furthest, setFurthest] = useState(0);
@@ -73,7 +72,6 @@ export function SearchRequestWizard({ value, onChange, options, policies, policy
   const set = <K extends keyof IntentDraft>(key: K, next: IntentDraft[K]) => onChange({ ...value, [key]: next });
   const unit = value.sourceKind === "fiat" ? value.sourceCurrency : value.sourceAsset;
   const countryName = (code: string) => options.countries.find((option) => option.value === code)?.label ?? code;
-  const policy = workspacePolicySetup(false, savedPolicy, canEditPolicies);
   const title = ["Who’s sending?", "What are you sending?", "Where should it arrive?", "Ready to compare?"][step];
   const description = ["Choose the sender’s profile and home country.", "Choose your funding currency or stablecoin, then enter the amount.", "Tell us who receives the funds and how they should arrive.", "Review your route and choose what matters most."][step];
 
@@ -147,7 +145,7 @@ export function SearchRequestWizard({ value, onChange, options, policies, policy
                 <fieldset className={styles.choiceGroup}><legend>What matters most?</legend><div className={styles.rankingChoices}>
                   {rankings.map((ranking) => <Choice key={ranking.value} name={`${groupId}-ranking`} value={ranking.value} title={RANKING_PRESET_LABEL[ranking.value]} description={ranking.description} icon={ranking.icon} checked={preference === ranking.value} onChange={() => onPreferenceChange(ranking.value)} />)}
                 </div></fieldset>
-                {policies.length ? <div className={styles.policy}><ShieldCheck size={19} aria-hidden /><div><span>Active company policy</span>{policies.length > 1 ? <select aria-label="Active company policy" value={policyId} onChange={(e) => onPolicyChange(e.target.value)}>{policies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select> : <strong>{policies[0]?.name}</strong>}<small>Providers must pass your guardrails before ranking.</small></div></div> : <details className={styles.advanced}><summary>Company rules · optional<ChevronDown size={14} /></summary><div><p className={styles.note}>Explore provider coverage now. Add company rules later to check limits and record team decisions.</p><Link href={policy.href}>{savedPolicy ? policy.action : "Set company rules"} <ArrowRight size={13} /></Link></div></details>}
+                {policies.length ? <div className={styles.policy}><ShieldCheck size={19} aria-hidden /><div><span>Active company policy</span>{policies.length > 1 ? <select aria-label="Active company policy" value={policyId} onChange={(e) => onPolicyChange(e.target.value)}>{policies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select> : <strong>{policies[0]?.name}</strong>}<small>Providers must pass your guardrails before ranking.</small></div></div> : null}
               </>}
             </motion.div>
           </AnimatePresence>

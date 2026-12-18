@@ -8,12 +8,10 @@ import { controlCommand } from "../../app/app/control-actions";
 import { InfrastructureResults } from "./infrastructure-results";
 import { defaultIntentDraft, intentFromDraft, type IntentDraft, type IntentOptions } from "./intent-builder";
 import { SearchRequestWizard } from "./search-request-wizard";
-import type { SavedSetupPolicy } from "../../lib/workspace-policy-setup";
 import { exploreRouteHref } from "../../lib/explore-route";
 
-export function SearchCompare({ policies, options, entityCountry, canDecide, defaultEmail, savedPolicy = null, canEditPolicies = false, prefill }: {
+export function SearchCompare({ policies, options, entityCountry, canDecide, defaultEmail, prefill }: {
   policies: Array<{ id: string; name: string }>; options: IntentOptions; entityCountry: string; canDecide: boolean; defaultEmail?: string;
-  savedPolicy?: SavedSetupPolicy | null; canEditPolicies?: boolean;
   /** A question carried over from the public site, with whatever Railor understood of it. */
   prefill?: { text: string; draft: Partial<IntentDraft> };
 }) {
@@ -60,7 +58,7 @@ export function SearchCompare({ policies, options, entityCountry, canDecide, def
     <SearchRequestWizard value={intent} onChange={(next) => { setIntent(next); setPreview(null); setError(""); }} options={options}
       policies={policies} policyId={policyId} onPolicyChange={(next) => { setPolicyId(next); setPreview(null); setError(""); }}
       preference={preference} onPreferenceChange={(next) => { setPreference(next); setPreview(null); setError(""); }}
-      savedPolicy={savedPolicy} canEditPolicies={canEditPolicies} busy={pending} onSearch={runSearch} />
+      busy={pending} onSearch={runSearch} />
     {error ? <p role="alert" className="search-error">{error}</p> : null}
     {pending && !preview ? <div role="status" className="search-progress"><span className="search-progress-dot" /><div><strong>Checking evidence and company policy</strong><p>Quotes are requested only where pricing access is available.</p></div></div> : null}
     {preview ? <div ref={results} tabIndex={-1} aria-label="Route comparison results" style={{ scrollMarginTop: 90, outline: "none" }}><InfrastructureResults preview={preview} canDecide={canDecide} busy={pending} defaultEmail={defaultEmail} onSelect={decide} /></div> : null}

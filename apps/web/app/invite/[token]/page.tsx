@@ -20,7 +20,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
           {invite?.state === "accepted" ? "This invitation was already used." : "This invitation has expired."}
         </h1>
         <p className="text-[14px] leading-relaxed text-[var(--color-muted)]">
-          Invitations are single-use and last seven days. Ask whoever invited you to send a fresh one from their workspace settings.
+          Invitations are single-use and last seven days.
         </p>
         <Link href={session ? "/app" : "/"} className="w-fit rounded-full bg-[var(--color-ink)] px-5 py-2.5 text-[14px] font-bold text-white transition hover:bg-[var(--color-orange-deep)]">
           {session ? "Go to your workspace" : "Back to Railor"}

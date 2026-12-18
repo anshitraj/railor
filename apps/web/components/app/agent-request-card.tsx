@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Building2, Check, ChevronDown, CircleAlert, Pencil, ShieldCheck, User } from "lucide-react";
@@ -210,7 +209,7 @@ export function AgentRequestCard({
         </div>
       </div>
 
-      <footer className={styles.foot}>
+      {(policies.length > 0 || !hasResults) && <footer className={styles.foot}>
         {policies.length ? (
           <label className={styles.policy}>
             <ShieldCheck size={14} aria-hidden />
@@ -219,15 +218,13 @@ export function AgentRequestCard({
               {policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name}</option>)}
             </select>
           </label>
-        ) : (
-          <span className={styles.policyNote}><ShieldCheck size={14} aria-hidden />Exploring coverage · <Link href="/app/policies">add company rules</Link></span>
-        )}
+        ) : null}
         {!hasResults ? (
           <button type="button" className={`${styles.primary} press`} disabled={pending || !ready} onClick={onSearch}>
             {pending ? "Comparing…" : "Compare providers"}<ArrowRight size={16} aria-hidden />
           </button>
         ) : null}
-      </footer>
+      </footer>}
 
       <AnimatePresence initial={false}>
         {editing ? (

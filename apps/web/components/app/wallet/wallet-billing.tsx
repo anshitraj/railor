@@ -8,7 +8,7 @@ type Subscription = Pick<BillingSubscription, "plan" | "status" | "currentPeriod
 type Props = { plan: Plan; validUntil: Date | null; subscription: Subscription | null; canManage: boolean };
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-function billingStatus(plan: Plan, until: Date | null, subscription: Subscription | null) {
+export function billingStatus(plan: Plan, until: Date | null, subscription: Subscription | null) {
   if (subscription) {
     const end = subscription.currentPeriodEnd;
     if (subscription.status === "paused") return "Subscription paused";

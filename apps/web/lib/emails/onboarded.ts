@@ -24,7 +24,7 @@ export function createOnboardedEmail(input: { to: string; name?: string | null; 
   const steps: Array<[string, string, string]> = [
     ["Check a price", "See what arrives with every provider, and where each number comes from.", `${app}/app/prices`],
     ["Saved routes", "Review your saved transfers and rate alerts.", `${app}/app/saved`],
-    ["Invite your team", "Share the workspace and decide together.", `${app}/app/settings#team`],
+    ["Workspace settings", "Review your plan, billing and transaction history.", `${app}/app/settings#billing`],
   ];
 
   return {

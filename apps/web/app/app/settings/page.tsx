@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { BellRing, Building2, ChevronRight, KeyRound, LockKeyhole, LogOut, Mail, PlugZap, ShieldCheck, Sparkles, Users, Wallet } from "lucide-react";
+import { ArrowUpRight, BellRing, Building2, CalendarDays, ChevronDown, ChevronRight, History, KeyRound, LockKeyhole, LogOut, Mail, PlugZap, ReceiptText, ShieldCheck, Sparkles, Wallet } from "lucide-react";
+import { currentBillingSubscription, getDb } from "@railor/database";
+import { availableMethods } from "../../../lib/billing/config";
+import { shellWalletBalance, walletTestModeEnabled } from "../../../lib/wallet";
+import { formatCents } from "../../../lib/wallet-options";
+import { SettingsAlerts, Transactions } from "../../../components/app/settings/activity";
+import { AddMoneyButton, PromoCard } from "../../../components/app/wallet/wallet-controls";
+import { billingStatus } from "../../../components/app/wallet/wallet-billing";
 import { getSession } from "../../../lib/auth";
 import { getOrgMembers } from "../../../lib/org";
-import { PayoutWave } from "../../../components/app/payout-wave";
 import { TeamPanel, WorkspaceSwitcher } from "../../../components/app/team-panel";
 import { NameForm, ProfilePhoto, SettingsView } from "../../../components/app/settings/settings-sections";
-import { inviteUrl, listPendingInvites, listUserWorkspaces } from "../../../lib/invites";
+import { listUserWorkspaces } from "../../../lib/invites";
 import { getEntitlement } from "../../../lib/entitlements";
 import { API_TIERS, apiTierFor, planName } from "../../../lib/plans";
 import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import styles from "../../../components/app/settings/settings.module.css";
 import { AlertChannels } from "../../../components/price/alert-channels";
 import { CHANNELS, channelConfigured } from "../../../lib/messaging";
-import { COMING_SOON } from "../../../lib/coming-soon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
@@ -24,7 +29,6 @@ const ROLE_LABEL: Record<string, string> = { owner: "Owner", admin: "Admin", mem
 function Heading({ id, title, hint }: { id: string; title: string; hint: string }) {
   return (
     <header className={styles.heading}>
-      <PayoutWave />
       <h2 id={id + "-title"}>{title}</h2>
       <p>{hint}</p>
     </header>
@@ -51,18 +55,20 @@ export default async function SettingsPage() {
   const canManage = session.role === "owner" || session.role === "admin";
   const company = hasCompanyAccess(org, user.isAdmin);
 
-  const [members, entitlement, invites, workspaces] = await Promise.all([
+  const db = await getDb();
+  const [members, entitlement, workspaces, balance, subscription] = await Promise.all([
     getOrgMembers(org.id),
-    getEntitlement(org.id),
-    listPendingInvites(org.id),
+    getEntitlement(org.id, db),
     listUserWorkspaces(user.id),
+    shellWalletBalance(org.id, user.id),
+    currentBillingSubscription(db, org.id),
   ]);
 
   return (
     <SettingsView key={org.id} panels={{
       profile: (
         <>
-          <Heading id="profile" title="Profile" hint="How you appear to your team." />
+          <Heading id="profile" title="Profile" hint="Manage your photo, display name and sign-in details." />
           <ProfilePhoto initial={user.avatarUrl} name={user.name} email={user.email} />
           <NameForm initialName={user.name ?? ""} />
           <div className={styles.email}>
@@ -77,66 +83,86 @@ export default async function SettingsPage() {
           </footer>
         </>
       ),
-      notifications: (
+      alerts: (
         <>
-          <Heading id="notifications" title="Notifications" hint="Choose which changes you want to hear about." />
-          <LinkRow href="/app/monitoring" icon={BellRing} label="Route changes" hint="Manage email updates for providers and routes you watch." />
-          <LinkRow href="/app/saved" icon={Mail} label="Rate alerts" hint="Set a target for a saved currency pair." />
+          <Heading id="alerts" title="Rate alerts" hint={`Choose when to send rate updates to ${user.email}.`} />
+          <SettingsAlerts workspaceId={org.id} plan={entitlement.plan} email={user.email} />
+          <LinkRow href="/app/monitoring" icon={BellRing} label="Route changes" hint="Manage updates for providers and routes you watch." />
           {CHANNELS.some(channelConfigured) && (
             <div className={styles.block}><h3>Messaging apps</h3><AlertChannels /></div>
           )}
-          <div className={styles.detail}><span>Sign-in links</span><strong>Email · Always on</strong></div>
         </>
       ),
       dashboard: (
         <>
-          <Heading id="dashboard" title="Workspace settings" hint="These details apply to everyone in this workspace." />
-          {canManage ? <NameForm workspace initialName={org.name} /> : (
-            <div className={styles.detail}><span>Workspace name</span><strong>{org.name}</strong></div>
-          )}
+          <Heading id="dashboard" title="Workspace details" hint="Manage your workspace identity and access." />
+          <div className={styles.banner}>
+            <NameForm workspace initialName={org.name} readOnly={!canManage} />
+          </div>
           <div className={styles.detail}>
-            <span>Workspace type</span>
-            <strong><Building2 size={16} aria-hidden />
+            <span><Building2 size={17} aria-hidden />Workspace type</span>
+            <strong>
               {company ? (org.companyDomain ? `Business · ${org.companyDomain}` : "Company") : PROFILE_LABEL[org.building ?? ""] ?? "Personal"}
-              <Link href="/welcome">Change</Link>
+              {canManage && <Link href="/welcome">Change</Link>}
             </strong>
           </div>
-          <div className={styles.detail}><span>Your role</span><strong>{ROLE_LABEL[session.role ?? ""] ?? "Member"}</strong></div>
-          <div className={styles.detail}><span>Created</span><strong>{org.createdAt ? new Date(org.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</strong></div>
+          <div className={styles.detail}><span><ShieldCheck size={17} aria-hidden />Your role</span><strong className={styles.role}>{ROLE_LABEL[session.role ?? ""] ?? "Member"}</strong></div>
+          <div className={styles.detail}><span><CalendarDays size={17} aria-hidden />Created</span><strong>{org.createdAt ? new Date(org.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</strong></div>
           {workspaces.length > 1 && (
-            <div className={styles.block}><h3>Switch workspace</h3><WorkspaceSwitcher workspaces={workspaces} currentId={org.id} /></div>
+            <details className={styles.disclosure}>
+              <summary>Switch workspace<ChevronDown size={16} aria-hidden /></summary>
+              <WorkspaceSwitcher workspaces={workspaces} currentId={org.id} />
+            </details>
+          )}
+          {members.length > 1 && (
+            <details className={styles.disclosure}>
+              <summary>Workspace members ({members.length})<ChevronDown size={16} aria-hidden /></summary>
+              <TeamPanel
+                members={members.map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role, joinedAt: m.joinedAt ? new Date(m.joinedAt).toISOString() : null }))}
+                currentUserId={user.id}
+                currentRole={session.role}
+              />
+            </details>
           )}
         </>
       ),
-      team: (
+      billing: (
         <>
-          <Heading id="team" title="Team members" hint={`${members.length} ${members.length === 1 ? "member" : "members"} in ${org.name}`} />
-          <TeamPanel
-            members={members.map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role, joinedAt: m.joinedAt ? new Date(m.joinedAt).toISOString() : null }))}
-            invites={invites.map((i) => ({ token: i.token, email: i.email, role: i.role, expiresAt: i.expiresAt.toISOString(), url: inviteUrl(i.token) }))}
-            currentUserId={user.id}
-            currentRole={session.role}
-          />
-          {company && !COMING_SOON.rules && <LinkRow href="/app/policies" icon={ShieldCheck} label="Company rules" hint="Set limits and requirements for your team." />}
+          <Heading id="billing" title="Plan & billing" hint={`Subscription and prepaid credit for ${org.name}.`} />
+          <div className={styles.banner}>
+            <div className={styles.plan}>
+              <div>
+                <strong className={styles.planName}><Sparkles size={19} aria-hidden />{planName(entitlement.plan)} plan</strong>
+                <small>{subscription?.testMode && "Test · "}{subscription && subscription.plan !== entitlement.plan && planName(subscription.plan) + " · "}{billingStatus(entitlement.plan, entitlement.validUntil, subscription)}</small>
+              </div>
+              <Link href="/app/upgrade" className={styles.button}>{!canManage ? "View plans" : entitlement.plan === "free" && !subscription ? "Compare plans" : "Manage plan"}<ArrowUpRight size={15} aria-hidden /></Link>
+            </div>
+          </div>
+          <details className={styles.disclosure}>
+            <summary>Plan limits<ChevronDown size={16} aria-hidden /></summary>
+            <ul className={styles.limits}>
+              <li><strong>{entitlement.limits.savedCorridors}</strong><span>saved routes</span></li>
+              <li><strong>{entitlement.limits.monitors}</strong><span>monitors</span></li>
+              <li><strong>{entitlement.limits.rateAlerts}</strong><span>rate alerts</span></li>
+              <li><strong>{API_TIERS[apiTierFor(entitlement.plan)].perDay.toLocaleString("en-US")}</strong><span>API requests a day</span></li>
+            </ul>
+          </details>
+          <div className={styles.balance}>
+            <div><Link href="/app/wallet"><Wallet size={17} aria-hidden />Wallet balance<ArrowUpRight size={14} aria-hidden /></Link>
+              <strong>{balance === null ? "Unavailable" : formatCents(balance) + " USD"}</strong>
+            </div>
+            {canManage && balance !== null && <AddMoneyButton balanceCents={balance} testMode={walletTestModeEnabled()} canManage={canManage} methods={availableMethods("top_up")} />}
+          </div>
+          {!canManage && <small>Only owners and admins can change plans or add money.</small>}
+          {session.role !== "viewer" && <div className={styles.promo}><PromoCard canRedeem /></div>}
+          <a className={styles.linkRow} href="#transactions"><span className={styles.linkIcon}><ReceiptText size={19} aria-hidden /></span><span><strong>Transaction history</strong><small>Wallet activity and plan payments</small></span><ChevronRight size={17} aria-hidden /></a>
         </>
       ),
-      plan: (
+      transactions: (
         <>
-          <Heading id="plan" title="Plan & billing" hint="Your current plan, limits and payment details." />
-          <div className={styles.plan}>
-            <div>
-              <span className={styles.planName}><Sparkles size={15} aria-hidden />{planName(entitlement.plan)}</span>
-              {entitlement.validUntil ? <small>{entitlement.status === "expired" ? "Expired" : "Valid until"} {entitlement.validUntil.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small> : null}
-            </div>
-            <Link href="/app/upgrade" className={styles.button}>{entitlement.plan === "free" ? "See plans" : "Change plan"}</Link>
-          </div>
-          <ul className={styles.limits}>
-            <li><strong>{entitlement.limits.savedCorridors}</strong><span>saved routes</span></li>
-            <li><strong>{entitlement.limits.monitors}</strong><span>monitors</span></li>
-            <li><strong>{entitlement.limits.rateAlerts}</strong><span>rate alerts</span></li>
-            <li><strong>{API_TIERS[apiTierFor(entitlement.plan)].perDay.toLocaleString("en-US")}</strong><span>API requests a day</span></li>
-          </ul>
-          <LinkRow href="/app/wallet" icon={Wallet} label="Wallet & billing" hint="Manage credits, promo codes, auto-reload and billing history." />
+          <Heading id="transactions" title="Transaction history" hint={`Wallet activity and plan checkouts for ${org.name} in USD.`} />
+          <Transactions workspaceId={org.id} />
+          <LinkRow href="/app/payments" icon={History} label="Transfer history" hint="See recent transfers and comparisons." />
         </>
       ),
       developers: (

@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, UserMinus } from "lucide-react";
+import { UserMinus } from "lucide-react";
 import { cn } from "@railor/ui";
-import { removeTeamMember, revokeTeamInvite, setMemberRole, switchWorkspace } from "../../app/app/settings/actions";
+import { removeTeamMember, setMemberRole, switchWorkspace } from "../../app/app/settings/actions";
 
 const ROLE_HINT: Record<string, string> = {
   owner: "Everything, including ownership",
@@ -19,14 +19,6 @@ interface Member {
   name: string | null;
   role: string;
   joinedAt: string | null;
-}
-
-interface PendingInvite {
-  token: string;
-  email: string;
-  role: string;
-  expiresAt: string;
-  url: string;
 }
 
 function useAction() {
@@ -47,36 +39,12 @@ function useAction() {
   return { pending, error, run };
 }
 
-function CopyLink({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(url);
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1600);
-        } catch {
-          window.prompt("Copy this invite link", url);
-        }
-      }}
-      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] px-2.5 py-1 text-[12px] font-semibold transition hover:border-[var(--color-line-strong)]"
-    >
-      {copied ? <Check size={13} /> : <Copy size={13} />}
-      {copied ? "Copied" : "Copy link"}
-    </button>
-  );
-}
-
 export function TeamPanel({
   members,
-  invites,
   currentUserId,
   currentRole,
 }: {
   members: Member[];
-  invites: PendingInvite[];
   currentUserId: string;
   currentRole: string | null;
 }) {
@@ -140,7 +108,7 @@ export function TeamPanel({
                       type="button"
                       disabled={memberAction.pending}
                       onClick={() => {
-                        if (window.confirm("Leave this workspace? You'll need a new invite to come back.")) {
+                        if (window.confirm("Leave this workspace? You will lose access to its data.")) {
                           memberAction.run(() => removeTeamMember(m.userId));
                         }
                       }}
@@ -157,30 +125,6 @@ export function TeamPanel({
       </ul>
       {memberAction.error ? <p role="alert" className="text-[12.5px] text-[var(--color-bad)]">{memberAction.error}</p> : null}
 
-      {invites.length ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-[12.5px] font-bold text-[var(--color-faint)]">Pending invitations</p>
-          <ul className="flex flex-col divide-y divide-[var(--color-line)] rounded-xl border border-[var(--color-line)]">
-            {invites.map((i) => (
-              <li key={i.token} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-[12.5px] sm:text-[13px]">
-                <span className="min-w-[min(140px,100%)] flex-1 truncate font-medium">{i.email}</span>
-                <span className="rounded-full border border-[var(--color-line)] px-2 py-0.5 text-[11.5px] capitalize sm:text-[12.5px]">{i.role}</span>
-                <span className="text-[11.5px] text-[var(--color-muted)] sm:text-[13px]">expires {new Date(i.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</span>
-                <CopyLink url={i.url} />
-                {manage ? (
-                  <button
-                    type="button"
-                    onClick={() => memberAction.run(() => revokeTeamInvite(i.token))}
-                    className={cn("rounded-full px-2.5 py-1 text-[11.5px] text-[var(--color-muted)] transition hover:bg-[var(--color-bad-bg)] hover:text-[var(--color-bad)] sm:text-[12px]")}
-                  >
-                    Revoke
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </div>
   );
 }

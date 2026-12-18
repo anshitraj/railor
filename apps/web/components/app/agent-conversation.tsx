@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUp, History, MessageSquare, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowUp, History, MessageSquare, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useModalFocus } from "@railor/ui";
 import type { SearchPreviewResult, draftPaymentIntent } from "@railor/core";
 import { RANKING_PRESET_LABEL, ProductType, PaymentMethod, type RankingPreset } from "@railor/types";
@@ -389,7 +388,6 @@ export function AgentConversation({ policies, options, entityCountry, defaultEma
           <h1>Ask anything.</h1><p>Describe a payment in your own words. The agent checks providers and shows the reasons behind every answer.</p>
           <span className={styles.suggestionLabel}>Try one of these</span>
           <AgentStarters onChoose={(value) => { setText(value); composer.current?.focus(); }} />
-          {!policies.length ? <div className={styles.policyNotice}><div><ShieldCheck size={18} /><p><strong>Start with your route</strong>Explore provider coverage now. Company rules are optional team setup.</p></div><Link href="/app/policies">Team rules <ArrowRight size={13} /></Link></div> : null}
         </div>}
         {pending ? <AgentWorking /> : null}
         {error ? <p className={styles.error} role="alert">{error}</p> : null}

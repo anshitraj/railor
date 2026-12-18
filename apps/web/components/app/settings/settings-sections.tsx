@@ -1,22 +1,24 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
-import { Bell, Camera, ChevronDown, ChevronRight, Code2, CreditCard, LayoutDashboard, Trash2, UserRound, Users } from "lucide-react";
+import { BellRing, Camera, ChevronDown, Code2, CreditCard, LayoutDashboard, Pencil, ReceiptText, Trash2, UserRound } from "lucide-react";
 import { updateProfileName, updateProfilePhoto, updateWorkspaceName } from "../../../app/app/settings/actions";
 import { UserAvatar } from "../user-avatar";
 import { toast } from "../../toast";
 import styles from "./settings.module.css";
 
 const groups = [
-  { label: "Personal", items: [
+  { label: "Account", items: [
     { id: "profile", label: "Profile", icon: UserRound },
-    { id: "notifications", label: "Notifications", icon: Bell },
+    { id: "alerts", label: "Rate alerts", icon: BellRing },
   ] },
   { label: "Workspace", items: [
     { id: "dashboard", label: "Workspace details", icon: LayoutDashboard },
-    { id: "team", label: "Team members", icon: Users },
-    { id: "plan", label: "Plan & billing", icon: CreditCard },
     { id: "developers", label: "Developers", icon: Code2 },
+  ] },
+  { label: "Payments", items: [
+    { id: "billing", label: "Plan & billing", icon: CreditCard },
+    { id: "transactions", label: "Transaction history", icon: ReceiptText },
   ] },
 ] as const;
 
@@ -24,7 +26,11 @@ type Section = (typeof groups)[number]["items"][number];
 const sections: readonly Section[] = groups.flatMap<Section>(group => group.items);
 
 export function settingsSection(hash: string) {
-  const id = hash === "#connections" ? "developers" : hash === "#account" ? "profile" : hash.slice(1);
+  const aliases: Record<string, string> = {
+    "#connections": "developers", "#account": "profile", "#team": "dashboard",
+    "#notifications": "alerts", "#plan": "billing", "#history": "transactions",
+  };
+  const id = aliases[hash] ?? hash.slice(1);
   return sections.find(item => item.id === id) ?? sections[0]!;
 }
 
@@ -37,16 +43,15 @@ export function SettingsView({ panels }: { panels: Record<Section["id"], ReactNo
   const active = useSyncExternalStore(subscribe, () => settingsSection(window.location.hash), () => sections[0]!);
   return (
     <div className={styles.page}>
-      <h1>Settings</h1>
       <div className={styles.layout}>
         <nav className={styles.nav} aria-label="Settings sections">
+          <h1>Settings</h1>
           {groups.map(group => (
             <div key={group.label} className={styles.group}>
               <h2>{group.label}</h2>
               {group.items.map(({ id, icon: Icon, label }) => (
                 <a key={id} href={`#${id}`} aria-current={id === active.id ? "page" : undefined}>
                   <Icon size={18} aria-hidden />{label}
-                  {id === active.id && <ChevronRight size={15} aria-hidden />}
                 </a>
               ))}
             </div>
@@ -76,7 +81,8 @@ export function SettingsView({ panels }: { panels: Record<Section["id"], ReactNo
   );
 }
 
-export function NameForm({ initialName, workspace = false }: { initialName: string; workspace?: boolean }) {
+export function NameForm({ initialName, workspace = false, readOnly = false }: { initialName: string; workspace?: boolean; readOnly?: boolean }) {
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(initialName);
   const [saved, setSaved] = useState(initialName);
   const [pending, start] = useTransition();
@@ -84,6 +90,16 @@ export function NameForm({ initialName, workspace = false }: { initialName: stri
   const value = name.trim();
   const dirty = value !== saved;
   const id = workspace ? "workspace-name" : "display-name";
+  const label = workspace ? "Workspace name" : "Display name";
+  if (!editing || readOnly) return (
+    <div className={styles.identity}>
+      {workspace && <span className={styles.monogram} aria-hidden>{Array.from(saved)[0]?.toUpperCase()}</span>}
+      <div><small>{label}</small><strong>{saved || "No display name"}</strong></div>
+      {!readOnly && <button type="button" className={styles.buttonGhost} aria-label={"Edit " + label.toLowerCase()} onClick={() => setEditing(true)}>
+        <Pencil size={14} aria-hidden />Edit
+      </button>}
+    </div>
+  );
   return (
     <form className={styles.nameForm} onSubmit={event => {
       event.preventDefault();
@@ -92,6 +108,7 @@ export function NameForm({ initialName, workspace = false }: { initialName: stri
         try {
           const result = await (workspace ? updateWorkspaceName(value) : updateProfileName(value));
           if (result.ok) {
+            setEditing(false);
             setSaved(value);
             setName(value);
             toast.success(workspace ? "Workspace name saved" : "Display name saved");
@@ -105,9 +122,12 @@ export function NameForm({ initialName, workspace = false }: { initialName: stri
     }}>
       <label htmlFor={id}>{workspace ? "Workspace name" : "Display name"}</label>
       <div>
-        <input id={id} value={name} onChange={event => { setName(event.target.value); setError(""); }}
+        <input autoFocus id={id} value={name} onChange={event => { setName(event.target.value); setError(""); }}
           maxLength={workspace ? 120 : 80} required disabled={pending} autoComplete={workspace ? "organization" : "name"}
           placeholder={workspace ? "Workspace name" : "Your name"} />
+        <button type="button" disabled={pending} className={styles.buttonGhost} onClick={() => {
+          setName(saved); setEditing(false); setError("");
+        }}>Cancel</button>
         <button type="submit" className={styles.button} disabled={pending || !dirty || !value}>
           {pending ? "Saving…" : "Save changes"}
         </button>
@@ -147,7 +167,7 @@ export function ProfilePhoto({ initial, name, email }: { initial: string | null;
   return (
     <div className={styles.photo}>
       <button type="button" className={styles.photoButton} onClick={() => input.current?.click()} disabled={pending} aria-label="Change profile photo">
-        <UserAvatar src={photo} name={name} email={email} size={76} key={photo ? "photo" : "initials"} />
+        <UserAvatar src={photo} name={name} email={email} size={68} key={photo ? "photo" : "initials"} />
         <span className={styles.photoCamera} aria-hidden><Camera size={14} /></span>
       </button>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (event) => {
@@ -160,7 +180,7 @@ export function ProfilePhoto({ initial, name, email }: { initial: string | null;
       }} />
       <div className={styles.photoCopy}>
         <strong>Profile photo</strong>
-        <span>JPG, PNG or WebP · Up to 10 MB</span>
+        <span>JPG, PNG or WebP · 10 MB max</span>
       </div>
       <div className={styles.photoActions}>
         <button type="button" className={styles.buttonGhost} onClick={() => input.current?.click()} disabled={pending}>{pending ? "Saving…" : photo ? "Change photo" : "Upload photo"}</button>
