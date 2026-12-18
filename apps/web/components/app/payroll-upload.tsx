@@ -21,6 +21,8 @@ type UploadProps = ConnectionProps & {
 
 export function PayrollUpload({ reading, onChoose, onDrop, onExample, onPayslips, ...connections }: UploadProps) {
   const [dragging, setDragging] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const blocked = reading || connecting;
   return (
     <section className={p.importGrid} aria-label="Import payroll">
       <div className={p.importFiles}>
@@ -28,11 +30,12 @@ export function PayrollUpload({ reading, onChoose, onDrop, onExample, onPayslips
           className={p.dropSheet}
           type="button"
           aria-busy={reading}
-          disabled={reading}
+          disabled={blocked}
           data-dragging={dragging}
           onClick={onChoose}
           onDragOver={event => {
             event.preventDefault();
+            if (blocked) return;
             event.dataTransfer.dropEffect = "copy";
             setDragging(true);
           }}
@@ -41,7 +44,7 @@ export function PayrollUpload({ reading, onChoose, onDrop, onExample, onPayslips
             event.preventDefault();
             setDragging(false);
             const file = event.dataTransfer.files[0];
-            if (file && !reading) onDrop(file);
+            if (file && !blocked) onDrop(file);
           }}
         >
           <span className={p.sheetArt} aria-hidden="true">
@@ -54,14 +57,14 @@ export function PayrollUpload({ reading, onChoose, onDrop, onExample, onPayslips
             {reading ? "Reading file" : "Choose file"}
           </span>
         </button>
-        <button className={p.payslipLink} type="button" onClick={onPayslips} disabled={reading}>
+        <button className={p.payslipLink} type="button" onClick={onPayslips} disabled={blocked}>
           <FileText size={17} aria-hidden />Import payslips instead<ArrowRight size={15} aria-hidden />
         </button>
       </div>
       <div className={p.importOptions}>
-        <PayrollConnections {...connections} disabled={reading} />
+        <PayrollConnections {...connections} disabled={reading} busy={connecting} setBusy={setConnecting} />
         <div className={p.sample}>
-          <button type="button" onClick={onExample} disabled={reading}>Use example sheet <ArrowRight size={15} aria-hidden /></button>
+          <button type="button" onClick={onExample} disabled={blocked}>Use example sheet <ArrowRight size={15} aria-hidden /></button>
           <details>
             <summary>Example payroll</summary>
             <p>Use one row per person. Include the payout currency and either net pay or the amount to send.</p>

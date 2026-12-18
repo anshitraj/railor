@@ -7,6 +7,19 @@ import { appOrigin } from "./security";
 import { hasCompanyAccess } from "./workspace-profile";
 import type { PayrollPlatform } from "./payroll-platform";
 
+function payrollCookie(provider: PayrollPlatform) {
+  return {
+    name: "__Secure-railor_payroll_" + provider,
+    options: { secure: true, httpOnly: true, path: "/api/payroll/connect/" + provider, sameSite: "lax" as const },
+  };
+}
+
+export function clearPayrollCookie(response: NextResponse, provider: PayrollPlatform) {
+  const { name, options } = payrollCookie(provider);
+  response.cookies.set(name, "", { ...options, maxAge: 0 });
+  return response;
+}
+
 export function canConnectPayroll(session: SessionContext) {
   return session.user.email !== "demo@railor.dev" && ["owner", "admin"].includes(session.role ?? "")
     && !!session.organization && hasCompanyAccess(session.organization, session.user.isAdmin);
@@ -20,7 +33,7 @@ export function payrollConfig(provider: PayrollPlatform) {
   let origin: string;
   try { origin = appOrigin(); } catch { return null; }
   if (!origin.startsWith("https://")) return null;
-  const path = "/api/payroll/connect/" + provider;
+  const { path } = payrollCookie(provider).options;
   const remote = process.env.REMOTE_SANDBOX === "true" ? "https://gateway.remote-sandbox.com" : "https://gateway.remote.com";
   return {
     provider, id, secret, origin, path, redirect: origin + path,
@@ -46,8 +59,7 @@ export async function providerJson(url: string, init: RequestInit) {
 
 // One interactive import. Never keep a refresh token or expose the bearer token to page scripts.
 export function payrollSession(request: NextRequest, session: SessionContext, config: PayrollConfig) {
-  const name = "__Secure-railor_payroll_" + config.provider;
-  const cookie = { secure: true, httpOnly: true, path: config.path, sameSite: "lax" as const };
+  const { name, options: cookie } = payrollCookie(config.provider);
   const login = request.cookies.get("railor_session")?.value;
   if (!login || !session.organization) throw new PayrollError("Sign in again.", 401);
   const binding = createHash("sha256").update(JSON.stringify([
@@ -69,7 +81,6 @@ export function payrollSession(request: NextRequest, session: SessionContext, co
     throw new PayrollError("Your connection expired. Connect again.", 401);
   }
   return {
-    clear(response: NextResponse) { response.cookies.set(name, "", { ...cookie, maxAge: 0 }); },
     start() {
       const state = randomBytes(32).toString("base64url");
       const url = new URL(config.authorize);

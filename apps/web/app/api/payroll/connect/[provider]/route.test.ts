@@ -158,6 +158,19 @@ describe("one-time payroll import", () => {
     expect((await post("remote", { action: "close" }, cookie)).cookies.getAll()[0]?.maxAge).toBe(0);
   });
 
+  it("allows same-origin cancellation even when provider access is no longer available", async () => {
+    const { cookie } = await connect("remote");
+    vi.stubEnv("REMOTE_CLIENT_SECRET", "");
+    mocks.limit.mockResolvedValue(false);
+    mocks.session.mockResolvedValue(null);
+    const cancel = { action: "close" };
+    expect((await post("remote", cancel, cookie, "https://other.invalid")).status).toBe(403);
+    const result = await post("remote", cancel, cookie);
+    expect(result.status).toBe(200);
+    expect(result.cookies.getAll()[0]?.maxAge).toBe(0);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("binds the import to the login, workspace and provider even after successful consent", async () => {
     const { cookie } = await connect("deel");
     const body = { action: "list" };

@@ -21,7 +21,9 @@ async function request(provider: PayrollPlatform, data: Record<string, string>, 
   return result;
 }
 
-export function PayrollConnections({ platforms, sourceCurrency, onCurrency, onImport, disabled }: ConnectionProps & { disabled: boolean }) {
+export function PayrollConnections({ platforms, sourceCurrency, onCurrency, onImport, disabled, busy, setBusy }: ConnectionProps & {
+  disabled: boolean; busy: boolean; setBusy: (busy: boolean) => void;
+}) {
   const [provider, setProvider] = useState<PayrollPlatform | null>(null);
   const [entities, setEntities] = useState<PayrollChoice[]>([]);
   const [entity, setEntity] = useState("");
@@ -29,7 +31,6 @@ export function PayrollConnections({ platforms, sourceCurrency, onCurrency, onIm
   const [run, setRun] = useState("");
   const [needsCurrency, setNeedsCurrency] = useState(false);
   const [currency, setCurrency] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -66,7 +67,7 @@ export function PayrollConnections({ platforms, sourceCurrency, onCurrency, onIm
       if (!controller.signal.aborted) setBusy(false);
     });
     return () => controller.abort();
-  }, [provider]);
+  }, [provider, setBusy]);
 
   async function send(platform: PayrollPlatform, data: Record<string, string>) {
     pending.current?.abort();
