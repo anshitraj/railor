@@ -7,7 +7,7 @@ const initial = { from: "USD", to: "INR", amount: 1000, market: true, context: {
   profile: "personal", country: "US", direction: "send", purpose: "personal",
 } } as const;
 const row: PriceRow = {
-  providerName: "Synthetic", providerSlug: "synthetic", basis: "live_public",
+  providerName: "Synthetic", providerSlug: "synthetic", basis: "live_public", partial: false, delivery: "Today",
   feeAmount: 4, feeCurrency: "USD", recipientAmount: 84000, rate: 84, totalCostPct: null,
   observedAt: "2026-01-01T12:00:00Z", notes: [], source: { label: "Example" },
 };
