@@ -9,6 +9,7 @@ import { CURRENCY_HOME_COUNTRY } from "../../lib/price-destination";
 import { comparisonGap, completePrice, methods, priceLabel, priceQuery, type QuoteInput } from "../../lib/provider-quote";
 import { currencySymbol, formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
 import { providerIdentity, shortApproxDelivery } from "../../lib/price-display";
+import { fetchPrices } from "../../lib/price-stream";
 import { priceView } from "../../lib/price-view";
 import { deliveryMinutes, effectiveCostPct } from "../../lib/price-sort";
 import { ComparisonSummary, ComparisonRow } from "./comparison-layout";
@@ -100,7 +101,7 @@ function usePrices(input: QuoteInput, paused: boolean) {
   const [revision, setRevision] = useState(0);
   const previousQuery = useRef(query);
   const key = query + "#" + revision;
-  const [response, setResponse] = useState<{ key: string; data?: PriceCheckResult; error?: string }>();
+  const [response, setResponse] = useState<{ key: string; data?: PriceCheckResult; comparing?: boolean; error?: string }>();
   useEffect(() => {
     if (paused || !query) return;
     const controller = new AbortController();
@@ -108,23 +109,19 @@ function usePrices(input: QuoteInput, paused: boolean) {
     previousQuery.current = query;
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch("/api/prices?" + query, { cache: "no-store", signal: controller.signal });
-        const data = await res.json();
-        if (controller.signal.aborted) return;
-        if (!res.ok || !Array.isArray(data.rows)) {
-          setResponse({ key, error: data.error || "Could not load prices. Try again." });
-        } else {
-          setResponse({ key, data });
-        }
+        const data = await fetchPrices("/api/prices?" + query, controller.signal, first => {
+          if (!controller.signal.aborted) setResponse({ key, data: first, comparing: true });
+        });
+        if (!controller.signal.aborted) setResponse({ key, data });
       } catch {
         if (!controller.signal.aborted) setResponse({ key, error: "Could not load prices. Try again." });
       }
-    }, typing ? 300 : 0);
+    }, typing ? 140 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [key, query, paused]);
   const current = response?.key === key ? response : undefined;
   return {
-    data: current?.data, busy: !!query && !current,
+    data: current?.data, comparing: current?.comparing, busy: !!query && !current,
     error: !query ? "Enter a positive amount up to 100 billion." : current?.error,
     refresh: () => setRevision(n => n + 1),
   };
@@ -140,7 +137,7 @@ export function ProviderWorkspace(props: BoardProps) {
   const [all, setAll] = useState(false);
   const [search, setSearch] = useState("");
   const top = useRef<HTMLElement>(null);
-  const { data, busy, error, refresh } = usePrices(input, !!advanced);
+  const { data, busy, comparing, error, refresh } = usePrices(input, !!advanced);
   const { from, to, amount, profile } = input;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -155,7 +152,7 @@ export function ProviderWorkspace(props: BoardProps) {
   const remaining = choices.filter(row => !preferred.includes(row));
   const rows = preferred.map(row => row ?? remaining.shift()).filter((row): row is PriceRow => !!row);
   const gap = comparisonGap(rows, to);
-  const canShare = rows.length === 2;
+  const canShare = !comparing && rows.length === 2;
   const sameFeeCurrency = (rows[0]?.feeCurrency ?? from) === (rows[1]?.feeCurrency ?? from);
   const named = rows.map(r => providerIdentity(r.providerSlug));
   const compareDetails = (withPair: boolean) => {
@@ -186,6 +183,7 @@ export function ProviderWorkspace(props: BoardProps) {
     </> : <>
       <header className={s.title}><h1>Compare providers</h1>{shareButton}</header>
       <CompareTypeTabs type="providers" />
+      {comparing && <p role="status">Checking more providers…</p>}
       <QuoteControls input={input} update={update} busy={busy} refresh={refresh} />
       <div className={s.status}>
         {data?.generatedAt && <span><Clock3 size={14} /> Checked {new Date(data.generatedAt).toLocaleTimeString("en-US", {hour:"numeric",minute:"2-digit"})}</span>}
@@ -239,7 +237,7 @@ export function ProviderWorkspace(props: BoardProps) {
               <button className={s.link} onClick={() => compareDetails(true)}>View full provider comparison <ArrowRight size={14} /></button>}
           </>}
         </div>
-        {rows.length === 1 && <p className={s.notice}>Only one provider has a price for this selection.</p>}
+        {!comparing && rows.length === 1 && <p className={s.notice}>Only one provider has a price for this selection.</p>}
         {canShare && <div className={s.bottom}>{shareButton}</div>}
       </>}
       {share && <ComparisonShare input={input} {...share} close={() => setShare(null)} />}

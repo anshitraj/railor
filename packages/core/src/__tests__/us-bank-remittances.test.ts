@@ -30,6 +30,39 @@ function providerFetch(destinationCountry = "SG", method = "ACH") {
 }
 
 describe("US bank-funded remittances", () => {
+  it("shows checked prices before a 6.5 second straggler, then includes the late quote without refetching", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    try {
+      const fetcher = vi.fn<typeof fetch>(async url => {
+        if (String(url).endsWith("/v3/quotes")) return Response.json({
+          rate: 90, sourceCurrency: "USD", expirationTime: new Date(+now + 60_000).toISOString(),
+          paymentOptions: [{ payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", sourceAmount: 1000, targetAmount: 89550, fee: { total: 5 } }],
+        });
+        if (String(url).startsWith("https://api.ofx.com/")) {
+          await new Promise(resolve => setTimeout(resolve, 6500));
+          return Response.json({ CustomerRate: 89, CustomerAmount: 89000, Fee: 0, DeliveryCountry: "India" });
+        }
+        return new Response(null, { status: 503 });
+      });
+      const deliver = vi.fn();
+      const complete = comparePrices({ ...input, destinationCountry: "IN", destinationCurrency: "INR" }, {
+        fetcher, firstPrices: { deliver },
+      });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(deliver).toHaveBeenCalledOnce();
+      const first = deliver.mock.calls[0]![0];
+      expect(first.rows).toEqual([expect.objectContaining({ providerSlug: "wise", recipientAmount: 89550, feeAmount: 5, shortfall: null })]);
+      await vi.advanceTimersByTimeAsync(6400);
+      const result = await complete;
+      expect(result.rows.some(row => row.providerSlug === "ofx")).toBe(true);
+      expect(result.rows.find(row => row.providerSlug === "wise" && row.basis === "live_public")).toMatchObject({ recipientAmount: 89550, feeAmount: 5 });
+      expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith("/v3/quotes"))).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["personal", "business"] as const)("does not block %s prices on slow OFX and keeps the validated quote for a matching refresh", async profile => {
     vi.useFakeTimers();
     vi.setSystemTime(now);

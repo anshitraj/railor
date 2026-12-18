@@ -76,7 +76,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         basePath="/prices"
         currencies={page.currencies}
         initial={page.initial}
-        initialQuote={page.quote}
+        initialQuote={page.quote} initialPrices={page.firstPrices}
         executable={page.executable}
         connected={[]}
         savedPairs={savedPairs}

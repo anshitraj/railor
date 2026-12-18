@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchPrices } from "../../lib/price-stream";
 import { useQuoteState, type InitialQuote } from "./use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
@@ -51,6 +52,7 @@ export interface QuickQuoteProps {
   variant: "hero" | "app";
   currencies: PickerOption[];
   initial: { from: string; to: string; amount: number; context: CustomerContext };
+  initialPrices?: Promise<PriceCheckResult | null>;
   initialQuote?: InitialQuote;
   /** Where "compare all" goes: the public page or the workspace page. */
   compareBase: string;
@@ -95,14 +97,14 @@ function ago(ms: number) {
   return s < 3 ? "just now" : s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
 }
 
-export function QuickQuote({ variant, currencies, initial, initialQuote, compareBase, entityCountry }: QuickQuoteProps) {
+export function QuickQuote({ variant, currencies, initial, initialQuote, initialPrices, compareBase, entityCountry }: QuickQuoteProps) {
   const root = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [amountText, setAmountText] = useState(String(initial.amount));
   const [context, setContext] = useState<CustomerContext>(initial.context);
-  const { response, setResponse, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote);
+  const { early, setEarly, response, setResponse, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote, initialPrices);
   const [spin, setSpin] = useState(0);
   const lastInput = useRef("");
   const record = useRecordResult();
@@ -113,7 +115,9 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
   const valid = Boolean(from && to && from !== to && amount > 0);
   const cardComingSoon = context.direction === "receive" && context.paymentMethod === "card";
   const request = useMemo(() => ({ from, to, amount, market: true, context }), [from, to, amount, context]);
-  const result = priceResponseMatches(response, request) ? response : null;
+  const final = priceResponseMatches(response, request) ? response : null;
+  const result = final ?? (priceResponseMatches(early, request) ? early : null);
+  const comparing = Boolean(result && !final);
   const { quotes, estimates, excluded, best } = priceView(result, now);
   // Live and published prices rank first; consumer estimates are listed after them and never called "best".
   const priced = [...quotes, ...estimates].filter((row) => row.recipientAmount !== null);
@@ -136,6 +140,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
   const invoiceHref = `/app/freelancer?${new URLSearchParams({ from: "prices", amount: amount > 0 ? String(amount) : "", currency: from, method: context.paymentMethod ?? "local_bank" })}#invoice`;
 
   function recordComparison() {
+    if (comparing) return;
     if (valid && !cardComingSoon) analytics.interact(from, to, result);
     if (!result || !top || error || cardComingSoon) return;
     const summary = comparisonResult(result, new URLSearchParams(query), top);
@@ -146,6 +151,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
     if (!valid || cardComingSoon) return;
     const check = intentional ? analytics.begin(from, to) : undefined;
     controller.current?.abort();
+    setEarly(null);
     const ctl = new AbortController();
     controller.current = ctl;
     setLoading(true);
@@ -153,11 +159,12 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
     try {
       const url = `/api/prices?${q}&view=quick${intentional ? "&intent=compare" : ""}`;
       const requestPrice = async (signal: AbortSignal) => {
-        const res = await fetch(url, { signal, cache: "no-store" });
-        const body = await res.json().catch(() => ({})) as PriceCheckResult & { error?: string };
-        if (!res.ok || !body?.input || !priceResponseMatches(body, request)) {
-          throw new Error(body?.error ?? "Prices couldn’t load right now.");
-        }
+        const body = await fetchPrices(url, signal, prices => {
+          if (controller.current !== ctl || ctl.signal.aborted || !priceResponseMatches(prices, request)) return;
+          setNow(Date.now());
+          setEarly(prices);
+        });
+        if (!priceResponseMatches(body, request)) throw new Error("Prices couldn’t load right now.");
         return body;
       };
       // Leaving Home detaches this consumer. A quick return can still use the
@@ -202,8 +209,9 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
       return;
     }
     controller.current?.abort();
+    setEarly(null);
     setLoading(valid && !cardComingSoon);
-    const timer = window.setTimeout(() => void load(true), 350);
+    const timer = window.setTimeout(() => void load(true), 140);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, amountText, context]);
@@ -319,7 +327,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
           <div className={styles.field} data-output>
             <span className={styles.fieldLabel}>{topIsEstimate ? "Recipient gets (estimate)" : "Recipient gets"}</span>
             <div className={styles.fieldRow}>
-              <output aria-live="polite" className={styles.amount} data-pending={pending || undefined}>
+              <output aria-live="polite" className={styles.amount} data-pending={(pending && !top) || undefined}>
                 <QuoteAmount key={`${from}-${to}`} value={top?.recipientAmount ?? null} identity={top ? priceRowKey(top) : undefined} placeholder={pending ? "…" : "—"} />
               </output>
               <CurrencyPicker label="Arriving currency" value={to} options={currencies} onChange={pickTo} />
@@ -370,7 +378,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
               </span>
               <span className={styles.live} title={`Prices refresh every ${REFRESH_SECONDS} seconds`}>
                 {pending ? <PriceLoadingMark size={14} /> : fetchedAt ? <span aria-hidden className={styles.liveDot} /> : null}
-                {pending ? "Checking" : fetchedAt ? `Checked ${ago(now - fetchedAt)}` : "Ready"}
+                {comparing ? "Checking more providers…" : pending ? "Checking" : fetchedAt ? `Checked ${ago(now - fetchedAt)}` : "Ready"}
               </span>
             </div>
             {excluded.length ? (
@@ -380,7 +388,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
         )}
 
         <Link href={compareHref} prefetch={false} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
-          {options.length > 1 ? `Compare all ${options.length} options` : "See the full comparison"}
+          {!comparing && options.length > 1 ? `Compare all ${options.length} options` : "See the full comparison"}
           <ArrowRight size={17} aria-hidden />
         </Link>
         {hero ? (

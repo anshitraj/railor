@@ -2,7 +2,7 @@ import "server-only";
 import { promotionsFor, recordPriceCheck } from "./quote-history";
 import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
-import { PAYOUT_ADAPTERS, calculatorSlugsFor, comparePrices, feePageChecks, getAdapter, priceWebChecks, savedWebChecks, waitForWebChecks, CustomerContext, type PriceCheckInput } from "@railor/core";
+import { PAYOUT_ADAPTERS, calculatorSlugsFor, comparePrices, feePageChecks, getAdapter, priceWebChecks, savedWebChecks, waitForWebChecks, CustomerContext, type PriceCheckInput, type PriceCheckResult } from "@railor/core";
 import { evidence, fees, getDb, providerConnections, providers } from "@railor/database";
 import { getConnectionCredentials } from "./connections";
 import { getIntentOptions } from "./reference";
@@ -33,7 +33,9 @@ const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", 
  * prices. Credentials are decrypted here and never leave the server.
  * `paidWork: false` (the free API check) starts no web check or calculator run.
  */
-export async function runPriceCheck(organizationId: string | null, input: PriceCheckInput, { paidWork = true, compact = false }: { paidWork?: boolean; compact?: boolean } = {}) {
+export async function runPriceCheck(organizationId: string | null, input: PriceCheckInput, {
+  paidWork = true, compact = false, onFirstPrices,
+}: { paidWork?: boolean; compact?: boolean; onFirstPrices?: (prices: PriceCheckResult) => void } = {}) {
   const options = await getIntentOptions();
   input = { ...input, destinationCountry: priceDestination(input, options.currencyByCountry) };
   const bankEvidence = compact ? [] : money2IndiaEvidence(input).catch(() => []);
@@ -56,6 +58,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   const nameOf = (slug: string) => rows.find((r) => r.slug === slug)?.name ?? ACCOUNT_PRICED.find((p) => p.slug === slug)?.name ?? slug;
 
   const result = await comparePrices(input, {
+    firstPrices: onFirstPrices ? { deliver: onFirstPrices, webChecks: savedWebChecks } : undefined,
     deferPublicQuote: pending => {
       try { after(() => pending); } catch { /* Outside a Next request the fetch is already running. */ }
     },
@@ -102,6 +105,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     const entry = result.unavailable.find(u => u.providerSlug === check.providerSlug);
     if (entry && check.status === "quoted") entry.reason = "Railor's backend FX observation is shown separately below. Connecting your own account is optional, for account-specific pricing.";
   }
+  const activePromotions = promotionsFor({ from: result.input.sourceCurrency, to: result.input.destinationCurrency, profile: input.context?.profile });
   const cachedQuotes = await loadPublicQuoteObservations(result.input).catch(() => []);
   const cachedProviders = new Set(cachedQuotes.map(row => providerIdentity(row.providerSlug)));
   const observations = result.rows.filter(row => row.basis === "live_public" && row.recipientAmount !== null
@@ -136,7 +140,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     result.marketCoverage = attachMarketPricingEvidence(coverage, input.destinationCurrency, result.rows, result.unavailable,
       [...await bankEvidence, ...captured.map(fee => ({ ...fee, observedAt: fee.observedAt?.toISOString() ?? null }))]);
   }
-  const promotions = await promotionsFor({ from: result.input.sourceCurrency, to: result.input.destinationCurrency, profile: input.context?.profile });
+  const promotions = await activePromotions;
   // Keep today's public quotes for the history chart, after the response is on its way.
   const recordable = [...result.rows];
   const recordInput = { ...result.input, profile: input.context?.profile ?? "personal" };
@@ -161,22 +165,25 @@ const STABLECOINS = new Set(["USDC", "USDT", "EURC", "PYUSD", "DAI", "USDP", "FD
 export async function startPricePage(params: Record<string, string | undefined>, organizationId: string | null, entityCountry?: string | null, profile: CustomerContext["profile"] = "business", options: { compact?: boolean } = {}) {
   const { currencies, ...initial } = await resolvePriceInput(params, entityCountry, profile);
   const { from, to, amount, market, context, destinationCountry } = initial;
+  // React can send the first validated prices independently of the final ranking.
+  let deliver!: (prices: PriceCheckResult | null) => void;
+  const firstPrices = new Promise<PriceCheckResult | null>(resolve => { deliver = resolve; });
   const quote = async () => {
     if (from === to) return { result: null, error: "Pick two different currencies." };
     if (context.direction === "receive" && context.paymentMethod === "card") return { result: null, error: undefined };
     try {
-      const result = await runPriceCheck(organizationId, { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, includeMarket: market, context }, options);
+      const result = await runPriceCheck(organizationId, { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, includeMarket: market, context }, { ...options, onFirstPrices: deliver });
       return { result, error: undefined };
     } catch {
       return { result: null, error: "Price comparison is temporarily unavailable. Please try again shortly." };
     }
   };
-  return { currencies, initial, quote: quote(), executable: Object.keys(PAYOUT_ADAPTERS) };
+  return { currencies, initial, firstPrices, quote: quote().finally(() => deliver(null)), executable: Object.keys(PAYOUT_ADAPTERS) };
 }
 
 /** Content pages that render a finished comparison still await the same check. */
 export async function loadPricePage(...args: Parameters<typeof startPricePage>) {
-  const { quote, ...page } = await startPricePage(...args);
+  const { quote, firstPrices: _firstPrices, ...page } = await startPricePage(...args);
   return { ...page, ...await quote };
 }
 

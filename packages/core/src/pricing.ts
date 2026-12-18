@@ -190,6 +190,11 @@ export interface PlatformQuoteCheck {
 export interface PriceCheckDeps {
   /** Interactive requests can keep a slow public calculator alive after responding. */
   deferPublicQuote?: (pending: Promise<void>) => void;
+  /** Optional, unranked public prices from the same requests as the completed comparison. */
+  firstPrices?: {
+    deliver: (prices: PriceCheckResult) => void;
+    webChecks?: PriceCheckDeps["webChecks"];
+  };
   platformQuotes?: (input: PriceCheckInput) => Promise<PlatformQuoteCheck[]>;
   /** Live quotes from the organization's connected accounts (credentials stay in the web app). */
   connectedQuotes?: (input: PriceCheckInput) => Promise<Array<{ providerSlug: string; providerName: string; quote?: UnifiedQuote; error?: string }>>;
@@ -4003,7 +4008,7 @@ function waitForOfx(quote: Promise<PriceRow | null>): Promise<void> {
   const existing = ofxWaits.get(quote);
   if (existing) return existing;
   const wait = new Promise<void>(resolve => {
-    const timer = setTimeout(resolve, 900);
+    const timer = setTimeout(resolve, 180);
     void quote.then(() => {
       clearTimeout(timer);
       resolve();
@@ -4054,7 +4059,8 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   let ofxRow: PriceRow | null | undefined;
   const ofxDone = ofx.then(row => { ofxRow = row; });
   const ofxWait = deps.deferPublicQuote ? waitForOfx(ofx) : ofxDone;
-  const retailCalculators = Promise.allSettled([
+  const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType)).catch((error: Error) => error);
+  const retailTasks = [
     ...(personal ? [
       cache(`sendwave:${consumerPair}`, 60_000, () => sendwavePublicPrice(input, fetcher, now)),
       cache(`lemfi:${consumerPair}`, 60_000, () => lemfiPublicPrice(input, fetcher, now)),
@@ -4082,11 +4088,12 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     cache(`kambista:${consumerPair}`, 60_000, () => kambistaPublicPrice(input, fetcher, now)),
     walutomatPublicPrice(input, fetcher, now, !deps.fetcher),
     bitsoPublicPrice(input, fetcher, now, !deps.fetcher),
-  ]);
+  ];
+  const retailCalculators = Promise.allSettled(retailTasks);
   const revolutRegion = input.context?.direction === "send" ? input.context.country : "GB";
-  const [connected, wisePublic, market, usdRate, platformQuotes, revolutPublic, skydoFx, mulyaFx, airwallexPublic, alAnsariPublic, usBankRows, asporaPublic, retailReferences] = await Promise.all([
+  const sources = [
     deps.connectedQuotes ? deps.connectedQuotes(input).catch(() => []) : Promise.resolve([]),
-    cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType)).catch((error: Error) => error),
+    wiseTask,
     input.includeMarket ? cache(`market:${pair}`, 60_000, () => marketEstimates(input, fetcher)).catch(() => []) : Promise.resolve([]),
     input.sourceCurrency === "USD"
       ? Promise.resolve(1)
@@ -4103,7 +4110,39 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     asporaCurrency && !usBankCurrency ? cache(`aspora:${pair}`, 60_000, () => asporaBankQuote(asporaCurrency, input.amount, fetcher, now)).catch(() => null) : Promise.resolve(null),
     retailCalculators,
     ofxWait,
-  ]);
+  ] as const;
+  const first = deps.firstPrices;
+  let collecting = true;
+  if (first) {
+    // Do not wait for unrelated calculators or the market survey. Only use
+    // public rows already available when the live benchmark arrives. Account
+    // quotes, saved observations, promotions and ranking belong to the final pass.
+    const ready = new Map<string, PriceRow>();
+    const add = (row: PriceRow | null) => {
+      if (row?.basis === "live_public" && !ready.has(row.providerSlug)) ready.set(row.providerSlug, row);
+    };
+    const [, , , usdTask, , revolut, , , airwallex, alAnsari, banks, aspora] = sources;
+    for (const task of [...retailTasks, revolut, airwallex, alAnsari, aspora, ofx]) {
+      void task.then(add, () => undefined);
+    }
+    void banks.then(batch => batch.forEach(add), () => undefined);
+    void Promise.all([wiseTask, usdTask]).then(async ([wise, usd]) => {
+      if (!collecting || !usd || wise instanceof Error) return;
+      const early = [...ready.values()].map(cloneRow);
+      const reference = addWisePublicPrice(input, wise, new Set(), early, [], indiaBankReference);
+      if (!reference) return;
+      const webCheck = await validateAndRank(input, early, [], reference, input.amount * usd, first.webChecks);
+      const visible = early.filter(row => row.recipientAmount != null && row.recipientAmount > 0
+        && row.profileAssessment?.status !== "not_supported"
+        && (!row.expiresAt || Date.parse(row.expiresAt) > Date.now())
+        && (!row.publicOffer || Date.parse(row.publicOffer.displayUntil) > Date.now()));
+      for (const row of visible) row.shortfall = null;
+      if (collecting && visible.length) first.deliver({
+        input, reference, rows: visible, unavailable: [], generatedAt: now.toISOString(), webCheck,
+      });
+    }).catch(() => undefined); // Preview errors never interrupt the complete check.
+  }
+  const [connected, wisePublic, market, usdRate, platformQuotes, revolutPublic, skydoFx, mulyaFx, airwallexPublic, alAnsariPublic, usBankRows, asporaPublic, retailReferences] = await Promise.all(sources);
 
   // Include OFX even past the budget if it arrived while another source was pending.
   if (ofxRow === undefined && deps.deferPublicQuote) {
@@ -4135,47 +4174,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   if (revolutPublic && !connectedSlugs.has("revolut")) rows.push(cloneRow(revolutPublic));
   else if (!revolutPublic && !connectedSlugs.has("revolut") && input.context === undefined) unavailable.push({ providerSlug: "revolut", providerName: "Revolut", reason: "No public UK FX reference for this request. Public pricing does not confirm business eligibility or total transfer cost." });
 
-  let reference: PriceCheckResult["reference"] = null;
-  if (!(wisePublic instanceof Error)) {
-    const rate = Number(wisePublic.exchangeRate);
-    if (Number.isFinite(rate) && rate > 0) reference = { rate, source: "Wise's public rate (Wise quotes the mid-market rate)", observedAt: wisePublic.observedAt };
-    if (!connectedSlugs.has("wise")) {
-      const wiseRow = fromQuote(input.sourceCurrency === "AED" ? { ...wisePublic, costPartial: true, costNote: "AED funding eligibility and complete transfer costs require confirmation." } : wisePublic, "Wise", "live_public", {
-        delivery: wisePublic.deliveryLabel ?? null,
-        source: { label: "Wise public quote", url: "https://wise.com/" },
-        notes: [`Paying ${wisePublic.payInLabel}. Your own account's price can be lower — connect Wise to see it.`, ...(input.sourceCurrency === "AED" ? ["Wise's AED funding guide limits sending AED to money already held in a Wise balance. This public reference does not confirm a UAE bank-funded transfer or its complete cost. https://wise.com/help/articles/2932360/guide-to-aed-transfers"] : [])],
-      });
-      if (wisePublic.fundingLabel) wiseRow.fundingLabel = wisePublic.fundingLabel;
-      if (wisePublic.payInMethod === "BANK_TRANSFER") wiseRow.paymentMethods = ["local_bank", "transfer_service"];
-      else if (wisePublic.payInMethod && ["DEBIT", "CREDIT", "CARD"].includes(wisePublic.payInMethod)) wiseRow.paymentMethods = ["card", "transfer_service"];
-      if (indiaBankReference && wisePublic.payInMethod === "BANK_TRANSFER") {
-        wiseRow.product = { id: "wise:india-bank", label: "Wise · Indian bank-funded transfer" };
-        wiseRow.source.url = input.destinationCurrency === "USD"
-          ? "https://wise.com/in/send-money/send-money-to-the-usa"
-          : "https://wise.com/help/articles/2932151/guide-to-inr-transfers";
-      }
-      if (isUsdToEur(input)) {
-        wiseRow.source.url = "https://wise.com/us/send-money/send-money-to-europe";
-        if (wisePublic.payInMethod === "BANK_TRANSFER") {
-          wiseRow.product = { id: "wise:usd-eur-bank", label: "Wise · sender-funded bank transfer" };
-        }
-        wiseRow.receipt = "The sender can download and share a PDF after the transfer completes.";
-        wiseRow.taxNote = "Wise says its funding methods are exempt from the U.S. 1% remittance tax. Any other tax depends on the sender’s location.";
-        const { platformFeeAmount, payoutFeeAmount } = wisePublic;
-        if (wiseRow.feeCurrency === "USD" && wiseRow.feeAmount !== null
-          && platformFeeAmount != null && payoutFeeAmount != null
-          && round(platformFeeAmount + payoutFeeAmount) === wiseRow.feeAmount) {
-          wiseRow.feeBreakdown = `USD ${platformFeeAmount.toFixed(2)} funding + USD ${payoutFeeAmount.toFixed(2)} Wise fee`;
-        }
-        wiseRow.partial = wiseRow.partial || wiseRow.feeCurrency !== "USD" || wiseRow.feeAmount === null
-          || wiseRow.feeAmount < 0 || wiseRow.recipientAmount === null || !reference
-          || Math.abs(wiseRow.recipientAmount - (input.amount - wiseRow.feeAmount) * reference.rate) > .03;
-      }
-      rows.push(wiseRow);
-    }
-  } else {
-    unavailable.push({ providerSlug: "wise", providerName: "Wise", reason: `No public quote: ${wisePublic.message}` });
-  }
+  let reference = addWisePublicPrice(input, wisePublic, connectedSlugs, rows, unavailable, indiaBankReference);
   // Wise has no public quote for some pairs (USD to SAR). Without a benchmark, nothing can be measured against the fair rate,
   // so read an independent mid-market rate instead. It is labelled as such and never stands in for any provider's price.
   const fallbackFetcher = deps.fallbackFetcher ?? (deps.fetcher ? undefined : fetch);
@@ -4266,6 +4265,60 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     unavailable.push({ providerSlug: provider.slug, providerName: provider.name, reason: "Pricing is account-specific — connect to check the quote and its fee coverage for this route.", connectable: true });
   }
 
+  const webCheck = await validateAndRank(input, rows, unavailable, reference, amountUsd, deps.webChecks);
+  collecting = false;
+  return { input, reference, rows, unavailable, generatedAt: now.toISOString(), platformQuotes, historicalPricing: remittanceSurvey(input), ...(webCheck ? { webCheck } : {}) };
+}
+
+function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnType<typeof wisePublicQuote>> | Error,
+  connectedSlugs: ReadonlySet<string>, rows: PriceRow[], unavailable: PriceUnavailable[], indiaBankReference: boolean) {
+  let reference: PriceCheckResult["reference"] = null;
+  if (!(wisePublic instanceof Error)) {
+    const rate = Number(wisePublic.exchangeRate);
+    if (Number.isFinite(rate) && rate > 0) reference = { rate, source: "Wise's public rate (Wise quotes the mid-market rate)", observedAt: wisePublic.observedAt };
+    if (!connectedSlugs.has("wise")) {
+      const wiseRow = fromQuote(input.sourceCurrency === "AED" ? { ...wisePublic, costPartial: true, costNote: "AED funding eligibility and complete transfer costs require confirmation." } : wisePublic, "Wise", "live_public", {
+        delivery: wisePublic.deliveryLabel ?? null,
+        source: { label: "Wise public quote", url: "https://wise.com/" },
+        notes: [`Paying ${wisePublic.payInLabel}. Your own account's price can be lower — connect Wise to see it.`, ...(input.sourceCurrency === "AED" ? ["Wise's AED funding guide limits sending AED to money already held in a Wise balance. This public reference does not confirm a UAE bank-funded transfer or its complete cost. https://wise.com/help/articles/2932360/guide-to-aed-transfers"] : [])],
+      });
+      if (wisePublic.fundingLabel) wiseRow.fundingLabel = wisePublic.fundingLabel;
+      if (wisePublic.payInMethod === "BANK_TRANSFER") wiseRow.paymentMethods = ["local_bank", "transfer_service"];
+      else if (wisePublic.payInMethod && ["DEBIT", "CREDIT", "CARD"].includes(wisePublic.payInMethod)) wiseRow.paymentMethods = ["card", "transfer_service"];
+      if (indiaBankReference && wisePublic.payInMethod === "BANK_TRANSFER") {
+        wiseRow.product = { id: "wise:india-bank", label: "Wise · Indian bank-funded transfer" };
+        wiseRow.source.url = input.destinationCurrency === "USD"
+          ? "https://wise.com/in/send-money/send-money-to-the-usa"
+          : "https://wise.com/help/articles/2932151/guide-to-inr-transfers";
+      }
+      if (isUsdToEur(input)) {
+        wiseRow.source.url = "https://wise.com/us/send-money/send-money-to-europe";
+        if (wisePublic.payInMethod === "BANK_TRANSFER") {
+          wiseRow.product = { id: "wise:usd-eur-bank", label: "Wise · sender-funded bank transfer" };
+        }
+        wiseRow.receipt = "The sender can download and share a PDF after the transfer completes.";
+        wiseRow.taxNote = "Wise says its funding methods are exempt from the U.S. 1% remittance tax. Any other tax depends on the sender’s location.";
+        const { platformFeeAmount, payoutFeeAmount } = wisePublic;
+        if (wiseRow.feeCurrency === "USD" && wiseRow.feeAmount !== null
+          && platformFeeAmount != null && payoutFeeAmount != null
+          && round(platformFeeAmount + payoutFeeAmount) === wiseRow.feeAmount) {
+          wiseRow.feeBreakdown = `USD ${platformFeeAmount.toFixed(2)} funding + USD ${payoutFeeAmount.toFixed(2)} Wise fee`;
+        }
+        wiseRow.partial = wiseRow.partial || wiseRow.feeCurrency !== "USD" || wiseRow.feeAmount === null
+          || wiseRow.feeAmount < 0 || wiseRow.recipientAmount === null || !reference
+          || Math.abs(wiseRow.recipientAmount - (input.amount - wiseRow.feeAmount) * reference.rate) > .03;
+      }
+      rows.push(wiseRow);
+    }
+  } else {
+    unavailable.push({ providerSlug: "wise", providerName: "Wise", reason: `No public quote: ${wisePublic.message}` });
+  }
+  return reference;
+}
+
+async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavailable: PriceUnavailable[],
+  reference: PriceCheckResult["reference"], amountUsd: number | null, checkWeb: PriceCheckDeps["webChecks"]) {
+  const receiving = input.context?.direction === "receive";
   // Rank: prices a business can act on before market estimates; within each,
   // complete rows by what arrives, then rows whose cost is complete but whose
   // product is unconfirmed for this profile, then FX-only figures (their
@@ -4355,9 +4408,9 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     }
   }
   let webCheck: WebCheckSummary | undefined;
-  if (deps.webChecks) {
+  if (checkWeb) {
     const claims = priceCheckClaims(input, rows);
-    const known = claims.length ? await deps.webChecks(claims).catch(() => null) : { results: [], pending: new Set<string>(), configured: true, paused: false };
+    const known = claims.length ? await checkWeb(claims).catch(() => null) : { results: [], pending: new Set<string>(), configured: true, paused: false };
     if (known) webCheck = { ...applyWebChecks(rows, claims, known.results, known.pending), configured: known.configured, paused: known.paused ?? false };
   }
   applyPaymentMethod(input, rows, unavailable);
@@ -4372,7 +4425,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const best = rows.find((r) => tier(r) === 0 && group(r) === 0 && fits(r));
   for (const row of rows) row.shortfall = best && tier(row) === 0 && fits(row) ? round(best.recipientAmount! - row.recipientAmount!) : null;
 
-  return { input, reference, rows, unavailable, generatedAt: now.toISOString(), platformQuotes, historicalPricing: remittanceSurvey(input), ...(webCheck ? { webCheck } : {}) };
+  return webCheck;
 }
 
 const METHOD_LABEL: Record<PaymentMethod, string> = {

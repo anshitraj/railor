@@ -1,3 +1,4 @@
+import type { PriceCheckResult } from "@railor/core";
 import { NextResponse, after } from "next/server";
 import { recordPriceCheck } from "../../../lib/activity";
 import { getSession } from "../../../lib/auth";
@@ -24,13 +25,44 @@ export async function GET(request: Request) {
   if (!allowed) return NextResponse.json({ error: "Too many price checks — try again in a minute." }, { status: 429 });
   // A visitor who isn't signed in gets a day's worth, not an unbounded stream: walking every pair and amount is how a catalogue gets copied.
   if (!org && !await consumeLimit("prices-day", requestIdentity(request), 1_200, 86_400_000)) return NextResponse.json({ error: "You've reached today's limit for visitors. Sign in to keep comparing." }, { status: 429 });
-  try {
-    const result = await runPriceCheck(org, input, { compact });
+  const check = async (onFirstPrices?: (prices: PriceCheckResult) => void) => {
+    const result = await runPriceCheck(org, input, { compact, onFirstPrices });
     // Only members have workspace history. Anonymous comparison metrics use /api/visit.
     // Loading a dashboard preview or refreshing it is not a user price check.
     const intent = query.get("intent");
     if (org && intent !== "poll" && (!compact || intent === "compare")) after(() => recordPriceCheck(org, session?.user.id ?? null, result).catch(() => undefined));
-    return NextResponse.json(result);
+    return result;
+  };
+  // One check, one rate-limit charge and one history entry. Other clients keep JSON.
+  if (request.headers.get("accept") === "application/x-ndjson") {
+    let closed = false;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (message: object) => {
+          if (!closed) controller.enqueue(encoder.encode(JSON.stringify(message) + "\n"));
+        };
+        try {
+          const result = await check(first => send({ first }));
+          send({ result });
+        } catch {
+          send({ error: "Prices couldn’t load right now. Please refresh." });
+        } finally {
+          if (!closed) controller.close();
+          closed = true;
+        }
+      },
+      cancel() { closed = true; },
+    });
+    return new Response(stream, { headers: {
+      "Content-Type": "application/x-ndjson",
+      "Cache-Control": "private, no-store, no-transform",
+      "X-Accel-Buffering": "no",
+      Vary: "Accept",
+    } });
+  }
+  try {
+    return NextResponse.json(await check());
   } catch (error) {
     // Logged so a 502 here has a cause in the server logs; the visitor still gets the plain message.
     console.error(`[prices] ${input.sourceCurrency}->${input.destinationCurrency} check failed:`, error);

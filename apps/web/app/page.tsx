@@ -47,7 +47,7 @@ async function HeroQuote({ params }: { params: Record<string, string | undefined
       compareBase="/app/prices"
       currencies={page.currencies}
       initial={{ from: page.initial.from, to: page.initial.to, amount: page.initial.amount, context: page.initial.context }}
-      initialQuote={page.quote}
+      initialQuote={page.quote} initialPrices={page.firstPrices}
     />
   );
 }

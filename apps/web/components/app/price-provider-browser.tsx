@@ -64,6 +64,7 @@ function tabKeys(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault(); tabs[next]?.focus(); tabs[next]?.click();
 }
 type Props = {
+  comparing?: boolean;
   rows: PriceRow[]; selected: PriceRow | null; best: PriceRow | null; onSelect: (slug: string, rowKey?: string) => void;
   candidates?: MarketCoverageProvider[]; selectedCandidate?: MarketCoverageProvider | null;
   bookmark?: ReactNode;
@@ -222,7 +223,7 @@ export function PriceProviderBrowser(props: Props) {
             const key = priceRowKey(quote);
             return <li key={key}>
               <BankProviderRow row={quote} from={from} to={to} delivery={deliveryLabelFor(providerSlug, quote)}
-                gap={gapFor(quote)} selected={quote === selected} flash={flashes[key]}
+                gap={props.comparing ? null : gapFor(quote)} selected={quote === selected} flash={flashes[key]}
                 promoted={activePromotions.has(providerIdentity(providerSlug))}
                 onSelect={() => choose(providerSlug, key)} />
             </li>;
@@ -327,7 +328,7 @@ export function PriceProviderBrowser(props: Props) {
       </div>
       <motion.div id="price-panel-3" role="tabpanel" aria-labelledby="price-tab-3" hidden={tab !== "Historical data"} initial={false} animate={{ opacity: tab === "Historical data" ? 1 : 0 }} transition={{ duration: reduce ? 0 : .18 }} className={styles.contextPanel}>{tab === "Historical data" ? props.history : null}</motion.div>
     </section>
-    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }

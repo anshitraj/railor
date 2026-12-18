@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchPrices } from "../../lib/price-stream";
 import { useQuoteState, type InitialQuote } from "../price/use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
@@ -291,6 +292,7 @@ export interface SwapQuoteProps {
   basePath: string;
   currencies: PickerOption[];
   initial: { from: string; to: string; amount: number; market: boolean; context: CustomerContext; destinationCountry?: string };
+  initialPrices?: Promise<PriceCheckResult | null>;
   initialQuote: InitialQuote;
   /** Providers Railor can execute payouts through. */
   executable: string[];
@@ -309,7 +311,7 @@ export interface SwapQuoteProps {
   alertPlan?: Plan;
 }
 
-export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
+export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, initialPrices, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -320,7 +322,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
   const [market, setMarket] = useState(initial.market);
   const [context, setContext] = useState(initial.context);
   const [chosenDirection, setChosenDirection] = useState<"send" | "receive" | null>(null);
-  const { response, setResponse: setResult, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote);
+  const { early, setEarly, response, setResponse: setResult, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote, initialPrices);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [destinationCountry, setDestinationCountry] = useState<string | undefined>(initial.destinationCountry);
   const customAmountRef = useRef(false);
@@ -350,18 +352,20 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
   const here = detectedCountry && SENDER_COUNTRIES.some((item) => item.code === detectedCountry) ? detectedCountry : null;
   const valid = Boolean(from && to && from !== to && amount > 0);
   const cardComingSoon = context.direction === "receive" && context.paymentMethod === "card";
-  const result = priceResponseMatches(response, { from, to, amount, market, context, destinationCountry }) ? response : null;
+  const final = priceResponseMatches(response, { from, to, amount, market, context, destinationCountry }) ? response : null;
+  const result = final ?? (priceResponseMatches(early, { from, to, amount, market, context, destinationCountry }) ? early : null);
+  const comparing = Boolean(result && !final);
   const contextCurrent = Boolean(result);
   useEffect(() => {
-    if (result || error) analytics.resume(from, to, result);
-  }, [analytics, from, to, result, error]);
+    if (final || error) analytics.resume(from, to, final);
+  }, [analytics, from, to, final, error]);
 
   function setPicked(slug: string, rowKey?: string) {
     const next = { scope, slug, rowKey };
     selectionRef.current = next;
     setSelection(next);
     const row = visibleRows.find(r => priceRowKey(r) === rowKey);
-    if (result && row) {
+    if (final && result && row) {
       analytics.interact(from, to, result);
       const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
       if (destinationCountry) q.set("destinationCountry", destinationCountry);
@@ -376,6 +380,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
     if (!valid || cardComingSoon) return;
     const check = options?.poll ? undefined : analytics.begin(from, to);
     controller.current?.abort();
+    setEarly(null);
     const ctl = new AbortController();
     controller.current = ctl;
     setLoading(true);
@@ -383,10 +388,12 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
     const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
     if (destinationCountry) q.set("destinationCountry", destinationCountry);
     try {
-      const res = await fetch(`/api/prices?${q}${options?.poll ? "&intent=poll" : ""}`, { signal: ctl.signal, cache: "no-store" });
-      const body = (await res.json()) as PriceCheckResult & { error?: string };
+      const body = await fetchPrices(`/api/prices?${q}${options?.poll ? "&intent=poll" : ""}`, ctl.signal, prices => {
+        if (controller.current !== ctl || ctl.signal.aborted) return;
+        setNow(Date.now());
+        setEarly(prices);
+      });
       if (controller.current !== ctl || ctl.signal.aborted) return;
-      if (!res.ok) throw new Error(body.error ?? `Price check failed (HTTP ${res.status}).`);
       // Flash rows whose price moved since the last poll of the same request.
       const moves: Record<string, "up" | "down"> = {};
       for (const row of body.rows) {
@@ -434,10 +441,11 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
     if (initialLoad) return;
     previous.current = {};
     controller.current?.abort();
+    setEarly(null);
     setLoading(valid && !cardComingSoon);
     const automatic = locating.current;
     locating.current = false;
-    const t = window.setTimeout(() => void load({ background: true, poll: automatic }), 380);
+    const t = window.setTimeout(() => void load({ background: true, poll: automatic }), 140);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, amountText, market, context, destinationCountry]);
@@ -588,7 +596,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
   const sourceUrl = selected?.source?.url && /^https:\/\//.test(selected.source.url) ? selected.source.url : null;
   function recordHandoff() {
     if (!chosenSlug) return;
-    if (result) analytics.interact(from, to, result, chosenSlug);
+    if (final) analytics.interact(from, to, final, chosenSlug);
     const visit = providerResult(chosenSlug, chosenName, from, to, amount);
     if (visit) record(visit);
   }
@@ -778,14 +786,15 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, e
         </div>
       </section>
       {!cardComingSoon && <>
-      <PriceProviderBrowser
+      {comparing && <p className="px-3 py-1 text-sm text-[var(--color-muted)]" role="status">Checking more providers…</p>}
+      <PriceProviderBrowser comparing={comparing}
         profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
         bookmark={bookmark && valid && (guest || savedPairs) ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} guest={guest} /> : null}
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}
-        from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing} checked={ago(now - fetchedAt)} flashes={flashes}
+        from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing && !comparing} checked={comparing ? "just now" : ago(now - fetchedAt)} flashes={flashes}
         reference={result?.reference ?? null}
-        action={cta}
+        action={comparing ? { label: "Comparing prices…", disabled: true } : cta}
         connection={selected && selected.side !== "payer" ? <ConnectionLink slug={selected.providerSlug} name={selected.providerName} mode={mode} connected={connected.includes(connectionProviderSlug(selected.providerSlug))} light /> : null}
         market={estimates.length ? <div className="price-surface p-3">{estimates.length ? (
             <details open={context.profile === "personal" && context.direction === "receive"} className="group rounded-2xl border border-[var(--color-line)] px-1.5 py-1">

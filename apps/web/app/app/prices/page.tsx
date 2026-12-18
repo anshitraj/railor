@@ -67,7 +67,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
           basePath="/app/prices"
           currencies={page.currencies}
           initial={page.initial}
-          initialQuote={page.quote}
+          initialQuote={page.quote} initialPrices={page.firstPrices}
           executable={page.executable}
           savedPairs={savedPairs}
           accountEmail={session.user.email}
@@ -121,7 +121,7 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
         basePath="/app/prices"
         currencies={page.currencies}
         initial={page.initial}
-        initialQuote={page.quote}
+        initialQuote={page.quote} initialPrices={page.firstPrices}
         executable={page.executable}
         connected={[]}
         entityCountry={detectedCountry}
