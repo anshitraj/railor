@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PriceCheckResult } from "@railor/core";
 
 export type InitialQuote = Promise<{ result: PriceCheckResult | null; error?: string }>;
@@ -18,7 +18,9 @@ export function useQuoteState(initialQuote?: InitialQuote, initialPrices?: Promi
   const controller = useRef<AbortController | null>(null);
   const [first] = useState(() => initialQuote);
 
-  useEffect(() => {
+  // Subscribe before the first paint so an already-streamed quote does not
+  // queue behind unrelated passive effects. Never block on the network here.
+  useLayoutEffect(() => {
     if (!first) return;
     const ctl = new AbortController();
     controller.current = ctl;

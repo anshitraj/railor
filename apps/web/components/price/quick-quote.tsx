@@ -6,7 +6,6 @@ import { createComparisonTracker } from "../../lib/comparison-tracking";
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { ArrowDownUp, ArrowRight, ChevronRight, CircleAlert, CircleCheck, FileUp, RefreshCw } from "lucide-react";
 import type { CustomerContext, PriceCheckResult, PriceRow } from "@railor/core";
 import { type PickerOption } from "@railor/ui";
@@ -99,7 +98,6 @@ function ago(ms: number) {
 
 export function QuickQuote({ variant, currencies, initial, initialQuote, initialPrices, compareBase, entityCountry }: QuickQuoteProps) {
   const root = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [amountText, setAmountText] = useState(String(initial.amount));
@@ -332,9 +330,9 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
           </div>
 
           <button type="button" className={`${styles.swap} press`} onClick={swap} aria-label={`Swap currencies: send ${to}, receive ${from}`}>
-            <motion.span animate={{ rotate: spin * 180 }} transition={reduce ? { duration: 0 } : { duration: 0.32, ease: [0.77, 0, 0.175, 1] }} style={{ display: "grid" }}>
+            <span className="grid motion-safe:transition-transform" style={{ rotate: String(spin * 180) + "deg" }}>
               <ArrowDownUp size={17} aria-hidden />
-            </motion.span>
+            </span>
           </button>
 
           <div className={styles.field} data-output>

@@ -10,19 +10,18 @@
  *    unique-visitor counts are not. That trade keeps the privacy policy's cookie
  *    statement true.
  */
-import * as Sentry from "@sentry/nextjs";
-import posthog from "posthog-js";
 
 type Props = Record<string, string | number | boolean | null | undefined>;
 
 const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN;
 const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 
-export function startTelemetry(): void {
+export async function startTelemetry(): Promise<void> {
   if (window.__railorTelemetry) return;
   const hooks: NonNullable<Window["__railorTelemetry"]> = {};
 
   if (SENTRY_DSN) {
+    const Sentry = await import("@sentry/nextjs");
     Sentry.init({
       dsn: SENTRY_DSN,
       tunnel: "/monitoring",
@@ -38,6 +37,7 @@ export function startTelemetry(): void {
   }
 
   if (POSTHOG_KEY) {
+    const { default: posthog } = await import("posthog-js");
     posthog.init(POSTHOG_KEY, {
       api_host: "/ingest",
       // Keep the SDK loader out of streamed React content (including JSON-LD).

@@ -7,7 +7,6 @@ import { isWireQuote, mergeWirePrices, wireKey } from "../../lib/bank-tt";
 import { howToReceive } from "../../lib/how-to-receive";
 import { lazy, Suspense, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, useReducedMotion } from "motion/react";
 import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Gift, Info, Coins, LockKeyhole, X } from "lucide-react";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 import bank from "./bank-provider-list.module.css";
@@ -21,7 +20,7 @@ import { CostBreakdown } from "../price/cost-breakdown";
 import { PricingMethodologyCard, type MethodologySourceItem } from "../price/pricing-methodology-card";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
-import { FeesAndLimits, hasKycContent, KycGuide } from "./provider-detail-panels";
+import { hasKycContent } from "../../lib/provider-kyc-content";
 import { buildOverviewJourney } from "../../lib/overview-journey";
 import type { Plan } from "../../lib/plans";
 import { PayoutWave } from "./payout-wave";
@@ -41,6 +40,12 @@ import { Flag as ReportFlag } from "lucide-react";
 import { discrepancyQuote, type DiscrepancyQuote } from "../../lib/price-discrepancy";
 import dynamic from "next/dynamic";
 
+const KycGuide = dynamic(() => import("./provider-detail-panels").then(m => m.KycGuide), {
+  loading: () => <RowsSkeleton label="Loading requirements" />,
+});
+const FeesAndLimits = dynamic(() => import("./provider-detail-panels").then(m => m.FeesAndLimits), {
+  loading: () => <RowsSkeleton label="Loading fees and limits" />,
+});
 const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").then(m => m.DiscrepancyDialog));
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -97,7 +102,6 @@ const offerEnds = (offer: Offer) => offer.endsAt ? `Ends ${new Date(offer.endsAt
 
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
 export function PriceProviderBrowser(props: Props) {
-  const reduce = useReducedMotion();
   const { rows, selected, best, from, to, amount, flashes, onSelect, wires } = props;
   const wire = selected && isWireQuote(selected) ? selected : null;
   const [report, setReport] = useState<DiscrepancyQuote>();
@@ -176,7 +180,7 @@ export function PriceProviderBrowser(props: Props) {
     requestAnimationFrame(() => {
       const panel = document.getElementById("price-selected-provider");
       if (panel && getComputedStyle(panel).position === "static") {
-        panel.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+        panel.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         panel.focus({ preventScroll: true });
       }
     });
@@ -184,11 +188,9 @@ export function PriceProviderBrowser(props: Props) {
   return <>
     <section className={`${styles.providers} ${styles.compactProviders}`} aria-label="Provider comparison"
       data-preview={(tab === "Providers" && !expanded && visible.length >= 3) || undefined}>
-      <AnimatePresence>
         {tab === "Providers" && props.refreshing && filtered.length > 0 ? (
           <RouteLoader key="price-refreshing" overlay title={`Refreshing ${from} → ${to} prices`} />
         ) : null}
-      </AnimatePresence>
       <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "How to receive"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length + wires.rows.length}</span>}</button>)}</div>
       <div id="price-panel-0" role="tabpanel" aria-labelledby="price-tab-0" hidden={tab !== "Providers"}>
         <div className={bank.sort} role="group" aria-label="Sort providers">

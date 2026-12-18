@@ -16,13 +16,26 @@ export function Telemetry() {
 
   useEffect(() => {
     if (!ENABLED) return;
-    const start = () => { void import("../lib/telemetry/client").then((module) => module.startTelemetry()); };
-    if ("requestIdleCallback" in window) {
-      const id = window.requestIdleCallback(start, { timeout: 4000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = globalThis.setTimeout(start, 1500);
-    return () => globalThis.clearTimeout(id);
+    // An idle callback can run between streamed chunks while the converter
+    // is still hydrating. Give the first result time to paint before the SDKs.
+    let idle: number | undefined;
+    let timer: number | undefined;
+    const start = () => {
+      void import("../lib/telemetry/client").then(module => module.startTelemetry()).catch(() => undefined);
+    };
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if ("requestIdleCallback" in window) idle = window.requestIdleCallback(start, { timeout: 3000 });
+        else start();
+      }, 2000);
+    };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+    return () => {
+      window.removeEventListener("load", schedule);
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
   }, []);
 
   useEffect(() => {
@@ -32,7 +45,7 @@ export function Telemetry() {
     let tries = 0;
     const send = () => {
       if (window.__railorTelemetry) { track("$pageview", { $current_url: `${window.location.origin}${pathname}`, $pathname: pathname }); return; }
-      if (tries++ < 8) timer = globalThis.setTimeout(send, 800);
+      if (tries++ < 30) timer = globalThis.setTimeout(send, 800);
     };
     let timer = globalThis.setTimeout(send, 400);
     return () => globalThis.clearTimeout(timer);

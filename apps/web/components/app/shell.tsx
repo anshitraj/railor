@@ -5,7 +5,7 @@ import { PendingLink } from "./pending-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { COMING_SOON } from "../../lib/coming-soon";
-import { motion, useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -16,7 +16,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { CommandPalette, StageBadge, cn, useModalFocus, type CommandItem } from "@railor/ui";
+import { StageBadge, cn, useModalFocus, type CommandItem } from "@railor/ui";
 import { RailorMark, RailorLogo } from "../brand";
 import { ProviderLogo } from "./provider-logo";
 import { workspaceArea } from "../../lib/workspace-navigation";
@@ -32,6 +32,8 @@ import { createDashboardPreview } from "../../lib/dashboard-preview";
 import { DashboardPreview, HistoryScope } from "./result-history";
 import { AGENT_NAME, AGENT_PRODUCTS } from "../../lib/agent/brand";
 import sidebarStyles from "./workspace-sidebar.module.css";
+
+const CommandPalette = dynamic(() => import("@railor/ui").then(m => m.CommandPalette));
 
 interface NavItem {
   href: string;
@@ -190,7 +192,6 @@ export function AppShell({
     window.addEventListener(WALLET_CHANGED, refresh);
     return () => window.removeEventListener(WALLET_CHANGED, refresh);
   }, [router]);
-  const reduceMotion = useReducedMotion();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keyboard, setKeyboard] = useState({ open: false, height: 0 });
@@ -227,7 +228,8 @@ export function AppShell({
       const editing = element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "file", "range", "color", "hidden", "reset", "image"].includes(element.type)) || (element instanceof HTMLElement && element.isContentEditable);
       if (!editing) baselineHeight = window.innerHeight;
       const open = window.innerWidth < 768 && editing && Math.max(window.innerHeight, baselineHeight) - viewport.height > 120;
-      setKeyboard(current => current.open === open && current.height === Math.round(viewport.height) ? current : { open, height: Math.round(viewport.height) });
+      const height = open ? Math.round(viewport.height) : 0;
+      setKeyboard(current => current.open === open && current.height === height ? current : { open, height });
     };
     fit(); viewport.addEventListener("resize", fit); window.addEventListener("resize", fit); document.addEventListener("focusin", fit); document.addEventListener("focusout", fit);
     return () => { viewport.removeEventListener("resize", fit); window.removeEventListener("resize", fit); document.removeEventListener("focusin", fit); document.removeEventListener("focusout", fit); };
@@ -364,12 +366,7 @@ export function AppShell({
                         onClick={lock(item.href) ? () => askToSignIn(item) : () => setMobileOpen(false)}
                       >
                         {active && (
-                          <motion.span
-                            layoutId="sidebar-active"
-                            className={sidebarStyles.activePlate}
-                            transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 470, damping: 38 }}
-                            aria-hidden
-                          />
+                          <span className={sidebarStyles.activePlate} aria-hidden />
                         )}
                         <span className={sidebarStyles.linkIcon}><NavGlyph name={item.glyph} active={active} tone="dark" size={18} /></span>
                         {!compact && <>

@@ -8,9 +8,11 @@ import type { SavedPair } from "../../lib/saved-pairs";
 import { savedTransferHref, transferBookmarkKey, type TransferBookmark } from "../../lib/saved-transfer";
 import { toast } from "../toast";
 import { ProviderLogo } from "../app/provider-logo";
-import { RateAlertButton } from "./rate-alert-button";
+import dynamic from "next/dynamic";
 import type { Plan } from "../../lib/plans";
 import styles from "./pair-actions.module.css";
+
+const RateAlertButton = dynamic(() => import("./rate-alert-button").then(m => m.RateAlertButton));
 
 
 type SavedControls = { saved: SavedPair[]; onSaved: Dispatch<SetStateAction<SavedPair[]>> };

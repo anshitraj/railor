@@ -19,7 +19,6 @@ import { savedProviderSlug } from "../../lib/saved-transfer";
 import { goHref } from "../../lib/provider-go";
 import type { SavedPair } from "../../lib/saved-pairs";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, ChevronDown, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
 import { Flag, cn, type PickerOption } from "@railor/ui";
@@ -698,7 +697,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         ? { label: `See ${chosenName}’s pricing`, href: sourceUrl, external: true }
         : { label: loading ? "Fetching prices…" : chosenName ? `${chosenName} has no public site link yet` : "Select a provider", disabled: true };
 
-  const reducedMotion = useReducedMotion();
   return (
     <>
     <div className={styles.comparisonLayout}>
@@ -768,7 +766,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
               aria-label="Swap currencies"
               className="absolute left-1/2 top-1/2 z-10 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-[var(--color-surface)] bg-[var(--color-ink)] text-[#fff] transition hover:bg-[#2a2722] sm:size-8"
             >
-              <motion.span initial={false} animate={{ rotate: (from > to) === (initial.from > initial.to) ? 0 : 180 }} transition={{ duration: reducedMotion ? 0 : .2 }}><ArrowDownUp size={14} className="sm:size-[15px]" /></motion.span>
+              <span className="grid motion-safe:transition-transform" style={{ rotate: (from > to) === (initial.from > initial.to) ? "0deg" : "180deg" }}><ArrowDownUp size={14} className="sm:size-[15px]" /></span>
             </button>
 
             <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-4 pb-2.5 sm:pt-3 sm:pb-2">
