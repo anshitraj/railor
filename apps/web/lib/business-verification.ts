@@ -56,8 +56,8 @@ export async function verifyDomainExists(rawDomain: string, timeoutMs = 4_500): 
     };
   }
 
-  // Test environments can opt into deterministic offline checking if DNS is disabled.
-  if (process.env.RAILOR_SKIP_LIVE_DNS === "true") {
+  // This switch is for existence checks in tests only. Ownership is always checked separately.
+  if (process.env.NODE_ENV === "test" && process.env.RAILOR_SKIP_LIVE_DNS === "true") {
     return { ok: true, domain, hasMx: true, resolvedBy: "MX" };
   }
 
@@ -120,4 +120,14 @@ export async function verifyBusinessIdentity(workEmail: string, companyDomain: s
 /** Admin contact email shown on pending-review screens ("if we don't reply within 24 hours"). */
 export function businessReviewContactEmail(): string {
   return contactEmail() ?? DEFAULT_ADMIN_CONTACT_EMAIL;
+}
+
+/** A public MX record only establishes reachability. Require the exact challenge at the invited domain. */
+export async function hasBusinessProof(host: string, value: string) {
+  try {
+    const records = await withTimeout(dns.resolveTxt(host), 4500);
+    return records.some(chunks => chunks.join("") === value);
+  } catch {
+    return false;
+  }
 }

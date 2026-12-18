@@ -212,11 +212,12 @@ export async function resolvePriceInput(params: Record<string, string | undefine
   const entity = (entityCountry ?? "").trim().toUpperCase();
   const home = entity ? options.currencyByCountry[entity] : undefined;
   const knownHome = home && known.has(home) ? home : undefined;
-  const outboundHome = !params.from && !params.to && entity && entity !== "IN" && knownHome ? knownHome : null;
-  const from = pick(params.from, outboundHome ?? "USD");
+  const receiving = !params.from && !params.to && (params.direction === "receive" || (!params.direction && profile === "freelancer"));
+  const outboundHome = !receiving && !params.from && !params.to && entity && entity !== "IN" && knownHome ? knownHome : null;
+  const from = pick(params.from, outboundHome ?? (receiving && knownHome === "USD" ? "EUR" : "USD"));
   const to = pick(
     params.to,
-    outboundHome
+    receiving && knownHome ? knownHome : outboundHome
       ? (outboundHome === "USD" ? "EUR" : "USD")
       : !entity || entity === "IN"
         ? "INR"
@@ -229,7 +230,7 @@ export async function resolvePriceInput(params: Record<string, string | undefine
   // optional because Wise's consumer estimates are context, not executable
   // business quotes.
   const market = params.market === undefined ? true : params.market === "1";
-  const direction = (!entity || entity === "IN") && to === "INR" ? "receive" : "send";
+  const direction = receiving || ((!entity || entity === "IN") && to === "INR") ? "receive" : "send";
   const directionForCountry = params.direction === "send" || params.direction === "receive" ? params.direction : direction;
   const destinationCountry = /^[A-Z]{2}$/.test(params.destinationCountry ?? "") ? params.destinationCountry : undefined;
   const rawCountry = defaultPriceCountry(entity, from, directionForCountry);

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { UserMinus } from "lucide-react";
 import { cn } from "@railor/ui";
-import { removeTeamMember, setMemberRole, switchWorkspace } from "../../app/app/settings/actions";
+import { inviteTeammate, removeTeamMember, setMemberRole, switchWorkspace } from "../../app/app/settings/actions";
 
 const ROLE_HINT: Record<string, string> = {
   owner: "Everything, including ownership",
@@ -37,6 +37,35 @@ function useAction() {
     });
   };
   return { pending, error, run };
+}
+
+export function TeamInvitation() {
+  const action = useAction();
+  const [message, setMessage] = useState("");
+  return <form className="mb-4 grid gap-2" onSubmit={event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setMessage("");
+    action.run(() => inviteTeammate({ email: String(fields.get("email")), role: String(fields.get("role")) }), result => {
+      if (result?.emailed) {
+        setMessage("Team invitation sent.");
+        form.reset();
+      } else setMessage("Email delivery failed. Try sending the invitation again.");
+    });
+  }}>
+    <div className="flex flex-wrap gap-2">
+      <input type="email" required name="email" maxLength={320} aria-label="Teammate email" placeholder="Teammate email" className="min-h-10 min-w-0 flex-auto rounded-xl border border-[var(--color-line)] px-3 text-sm" />
+      <select name="role" defaultValue="member" aria-label="Workspace role" className="min-h-10 rounded-xl border border-[var(--color-line)] px-3 text-sm">
+        <option value="viewer">Viewer</option><option value="member">Member</option><option value="admin">Admin</option>
+      </select>
+      <button disabled={action.pending} className="min-h-10 rounded-xl bg-[var(--color-ink)] px-4 text-sm font-semibold text-white">
+        {action.pending ? "Sending…" : "Invite teammate"}
+      </button>
+    </div>
+    {message && <p role="status" className="text-sm">{message}</p>}
+    {action.error && <p role="alert" className="text-sm text-[var(--color-bad)]">{action.error}</p>}
+  </form>;
 }
 
 export function TeamPanel({
@@ -141,7 +170,7 @@ export function WorkspaceSwitcher({ workspaces, currentId }: { workspaces: Array
               <button
                 type="button"
                 disabled={current || action.pending}
-                onClick={() => action.run(() => switchWorkspace(w.id))}
+                onClick={() => action.run(() => switchWorkspace(w.id), path => window.location.assign(path ?? "/app/prices"))}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition sm:gap-3 sm:py-2.5",
                   current ? "border-[var(--color-orange)]/40 bg-[var(--color-lavender)]" : "border-[var(--color-line)] hover:border-[var(--color-line-strong)] hover:bg-[var(--color-paper)]",

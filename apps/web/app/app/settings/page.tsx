@@ -10,7 +10,7 @@ import { AddMoneyButton, PromoCard } from "../../../components/app/wallet/wallet
 import { billingStatus } from "../../../components/app/wallet/wallet-billing";
 import { getSession } from "../../../lib/auth";
 import { getOrgMembers } from "../../../lib/org";
-import { TeamPanel, WorkspaceSwitcher } from "../../../components/app/team-panel";
+import { TeamInvitation, TeamPanel, WorkspaceSwitcher } from "../../../components/app/team-panel";
 import { NameForm, ProfilePhoto, SettingsView } from "../../../components/app/settings/settings-sections";
 import { listUserWorkspaces } from "../../../lib/invites";
 import { getEntitlement } from "../../../lib/entitlements";
@@ -103,20 +103,22 @@ export default async function SettingsPage() {
             <span><Building2 size={17} aria-hidden />Workspace type</span>
             <strong>
               {company ? (org.companyDomain ? `Business · ${org.companyDomain}` : "Company") : PROFILE_LABEL[org.building ?? ""] ?? "Personal"}
-              {canManage && <Link href="/welcome">Change</Link>}
+              {!company && session.role === "owner" && <Link href="/welcome">Change</Link>}
             </strong>
           </div>
           <div className={styles.detail}><span><ShieldCheck size={17} aria-hidden />Your role</span><strong className={styles.role}>{ROLE_LABEL[session.role ?? ""] ?? "Member"}</strong></div>
           <div className={styles.detail}><span><CalendarDays size={17} aria-hidden />Created</span><strong>{org.createdAt ? new Date(org.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</strong></div>
+          {!company && <Link href="/welcome?setup=business" className="text-sm font-semibold text-[var(--color-orange-deep)]">Create Business workspace</Link>}
           {workspaces.length > 1 && (
             <details className={styles.disclosure}>
               <summary>Switch workspace<ChevronDown size={16} aria-hidden /></summary>
               <WorkspaceSwitcher workspaces={workspaces} currentId={org.id} />
             </details>
           )}
-          {members.length > 1 && (
+          {(company || members.length > 1) && (
             <details className={styles.disclosure}>
               <summary>Workspace members ({members.length})<ChevronDown size={16} aria-hidden /></summary>
+              {org.businessStatus === "approved" && canManage && <TeamInvitation />}
               <TeamPanel
                 members={members.map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role, joinedAt: m.joinedAt ? new Date(m.joinedAt).toISOString() : null }))}
                 currentUserId={user.id}

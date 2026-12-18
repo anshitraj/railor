@@ -219,7 +219,7 @@ export async function removeMember(options: {
 export async function listUserWorkspaces(userId: string) {
   const db = await getDb();
   return db
-    .select({ id: organizations.id, name: organizations.name, role: organizationMembers.role })
+    .select({ id: organizations.id, name: organizations.name, role: organizationMembers.role, building: organizations.building, businessStatus: organizations.businessStatus })
     .from(organizationMembers)
     .innerJoin(organizations, eq(organizationMembers.organizationId, organizations.id))
     .where(eq(organizationMembers.userId, userId))

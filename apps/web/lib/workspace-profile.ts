@@ -44,3 +44,21 @@ export function isCompanyPath(href: string): boolean {
   const path = href.split(/[?#]/, 1)[0]!;
   return COMPANY_PATHS.some((company) => path === company || path.startsWith(`${company}/`));
 }
+
+export type WorkspaceOption = {
+  id: string;
+  name: string;
+  role: string;
+  building: string | null;
+  businessStatus: string | null;
+};
+
+export function workspaceHome(workspace: Pick<WorkspaceOption, "building" | "businessStatus">) {
+  if (hasApprovedBusinessAccess(workspace)) return "/app/business";
+  return workspace.building === "freelancer" ? "/app/prices?direction=receive" : "/app/prices";
+}
+
+export function visibleWorkspaceLink(href: string, approved: boolean, companyTools: boolean) {
+  if (isApprovedBusinessPath(href) || href === "/app/business") return approved;
+  return companyTools || !(isCompanyPath(href) || href === "/app/payroll" || href === "/app/sunday");
+}

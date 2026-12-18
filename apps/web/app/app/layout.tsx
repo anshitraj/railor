@@ -8,7 +8,8 @@ import { shellWalletBalance } from "../../lib/wallet";
 import { getWorkspaceApiUsage } from "../../lib/entitlements";
 import { planName } from "../../lib/plans";
 import { AppShell } from "../../components/app/shell";
-import { hasApprovedBusinessAccess } from "../../lib/workspace-profile";
+import { listUserWorkspaces } from "../../lib/invites";
+import { hasApprovedBusinessAccess, hasCompanyAccess } from "../../lib/workspace-profile";
 import { getSundayAccess } from "../../lib/sunday-access";
 
 export const dynamic = "force-dynamic";
@@ -30,13 +31,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   if (!session.organization) redirect("/welcome");
 
-  const [providers, corridors, walletBalanceCents, { entitlement, today, limits }, sunday] = await Promise.all([
+  const [providers, corridors, walletBalanceCents, { entitlement, today, limits }, sunday, workspaces] = await Promise.all([
     loadProviderNavigation(),
     getSavedCorridors(session.organization.id),
     // First signed-in visit also grants the one-time signup credit.
     shellWalletBalance(session.organization.id, session.user.id),
     getWorkspaceApiUsage(session.organization.id),
     getSundayAccess(session.user),
+    listUserWorkspaces(session.user.id),
   ]);
 
   const company = hasApprovedBusinessAccess(session.organization);
@@ -86,6 +88,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       isDemo={session.user.email === DEMO_EMAIL}
       isAdmin={session.user.isAdmin}
       company={company}
+      companyTools={hasCompanyAccess(session.organization)}
+      workspaceId={session.organization.id}
+      workspaces={workspaces}
       sundayInvited={sunday.allowed}
       walletBalanceCents={walletBalanceCents}
       planUsage={{

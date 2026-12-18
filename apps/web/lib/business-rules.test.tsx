@@ -64,7 +64,7 @@ describe("Business email, domain & OTP verification", () => {
   });
 });
 
-describe("Company access gate & instant upgrade UI", () => {
+describe("Company access gate", () => {
   it("grants company access only to verified businesses and admins, blocking personal workspaces", () => {
     expect(hasCompanyAccess({ building: "personal", businessStatus: "none" }, false)).toBe(false);
     expect(hasCompanyAccess({ building: "payments", businessStatus: "none" }, false)).toBe(false);
@@ -72,11 +72,12 @@ describe("Company access gate & instant upgrade UI", () => {
     expect(hasCompanyAccess({ building: "personal", businessStatus: "none" }, true)).toBe(true);
   });
 
-  it("renders the translucent CompanyGate with instant upgrade CTA and zero admin wait copy", () => {
+  it("routes the gate to Business onboarding", () => {
     const html = renderToStaticMarkup(<CompanyGate feature="Payment audit" next="/app/audit" />);
     const text = plainText(html);
     expect(text).toContain("Sorry, you can’t view payment audit");
-    expect(text).toContain("Upgrade to Business");
+    expect(text).toContain("Create Business workspace");
+    expect(html).toContain("/welcome?setup=business&amp;next=%2Fapp%2Faudit");
     expect(text).not.toContain("24 hours");
   });
 

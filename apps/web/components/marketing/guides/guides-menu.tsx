@@ -71,6 +71,8 @@ export function GuidesMenu({ countries, signedIn, onPick }: { countries: readonl
             </button>
           </li>
         ))}
+        <li><Link href="/app/prices?profile=personal" className={styles.megaRailLink} onClick={onPick}><Landmark size={16} aria-hidden />Compare transfers</Link></li>
+        <li><Link href="/app/compare" className={styles.megaRailLink} onClick={onPick}><CreditCard size={16} aria-hidden />Compare providers</Link></li>
       </ul>
 
       <div className={styles.megaPane}>
@@ -118,6 +120,13 @@ export function GuidesMenu({ countries, signedIn, onPick }: { countries: readonl
 export function GuidesMobileGroups({ countries, signedIn, onPick }: { countries: readonly Destination[]; signedIn: boolean; onPick: () => void }) {
   return (
     <>
+      <div className={styles.sheetGroup}>
+        <p>Personal</p>
+        <ul className={styles.sheetList}>
+          <li><Link href="/app/prices?profile=personal" onClick={onPick}>Compare transfers</Link></li>
+          <li><Link href="/app/compare" onClick={onPick}>Compare providers</Link></li>
+        </ul>
+      </div>
       {countries.length ? (
         <div className={styles.sheetGroup}>
           <p>Send money to</p>

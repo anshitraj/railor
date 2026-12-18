@@ -43,12 +43,11 @@ export function WorkspacePreview({
         <RailorMark size={26} />
         <div>
           <strong>{companyName?.trim() || "Your workspace"}</strong>
-          <small>Updates as you answer</small>
         </div>
       </div>
       <dl className={styles.previewList}>
         <div data-active={step === 0 || undefined}>
-          <dt>Account type</dt>
+          <dt>Profile</dt>
           <dd>
             {profile ? (
               <span key={profile} className={`sticker ${styles.previewValue}`} data-tone="ink" style={{ "--tilt": "-2deg" } as CSSProperties}>
@@ -56,7 +55,7 @@ export function WorkspacePreview({
                 {profile}
               </span>
             ) : (
-              <span className={styles.previewEmpty}>Choose Personal or Business</span>
+              <span className={styles.previewEmpty}>Choose a profile</span>
             )}
           </dd>
         </div>
@@ -152,7 +151,7 @@ export function WorkspacePreview({
       {api ? (
         <p className={styles.previewApi}>
           <Code2 size={15} />
-          Connect an agent and get a test API key after setup
+          API keys, SDKs and MCP
         </p>
       ) : null}
 

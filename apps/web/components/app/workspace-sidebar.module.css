@@ -123,3 +123,18 @@
 .guestCta { display: flex; min-height: 38px; align-items: center; justify-content: center; margin-top: 10px; border-radius: 10px; background: var(--nav-accent); color: #2a1a12; font-size: 13px; font-weight: 700; transition: filter .15s; }
 .guestCta:hover { filter: brightness(1.08); }
 .guestCta:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.workspaceMenu { position: relative; flex: none; z-index: 3; margin-top: 10px; }
+.workspaceButton, .workspaceList :is(button, a) {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 8px 10px;
+  border-radius: 10px; text-align: left; font-size: 13px; font-weight: 560;
+}
+.workspaceButton { justify-content: center; background: #ffffff0d; border: 1px solid var(--nav-border); }
+.workspaceList { position: absolute; top: calc(100% + 5px); inset-inline: 0; max-height: min(52dvh, 360px);
+  overflow-y: auto; padding: 5px; border-radius: 14px; background: #332822; border: 1px solid #ffffff26;
+  box-shadow: 0 10px 30px #100b0950; }
+.workspaceList a, .workspaceList [aria-current="true"] { color: var(--nav-accent); }
+.workspaceList a { border-top: 1px solid var(--nav-border); font-size: 12px; }
+.workspaceList svg { flex: none; }
+.workspaceList p { font-size: 12px; padding: 6px; color: #ffc1a3; }
+.workspaceButton:hover, .workspaceList :is(button, a):hover { background: #ffffff18; }

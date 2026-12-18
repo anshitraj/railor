@@ -11,7 +11,7 @@ const answers = { building: "freelancer", entityCountry: "IN", targetCountries: 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.session.mockResolvedValue({ user: { id: "user-test" }, organization: { id: "org-test" } });
+  mocks.session.mockResolvedValue({ role: "owner", user: { id: "user-test" }, organization: { id: "org-test" } });
   mocks.save.mockResolvedValue(undefined); mocks.materialize.mockResolvedValue(1);
   mocks.wallet.mockResolvedValue({ signupCreditGranted: true, balanceCents: 1000 });
 });
@@ -31,7 +31,7 @@ describe("onboarding completion", () => {
     await expect(actions.completeOnboarding(answers)).rejects.toThrow("Storage unavailable");
   });
   it("requires an authenticated workspace before saving", async () => {
-    mocks.session.mockResolvedValue({ user: { id: "user-test" } });
+    mocks.session.mockResolvedValue({ role: "owner", user: { id: "user-test" } });
     await expect(actions.completeOnboarding(answers)).rejects.toThrow("Workspace unavailable");
     expect(mocks.save).not.toHaveBeenCalled();
   });
@@ -40,7 +40,7 @@ describe("onboarding completion", () => {
     expect(mocks.wallet).toHaveBeenCalledWith("org-test", "user-test");
   });
   it("does not announce a credit when onboarding is redone", async () => {
-    mocks.session.mockResolvedValue({ user: { id: "user-test" }, organization: { id: "org-test", onboardingCompletedAt: new Date() } });
+    mocks.session.mockResolvedValue({ role: "owner", user: { id: "user-test" }, organization: { id: "org-test", onboardingCompletedAt: new Date() } });
     expect(await actions.completeOnboarding(answers)).toMatchObject({ creditCents: 0 });
     expect(mocks.wallet).not.toHaveBeenCalled();
   });
@@ -53,9 +53,16 @@ describe("onboarding completion", () => {
     expect(mocks.materialize).toHaveBeenCalledOnce();
     expect(mocks.redirect).toHaveBeenCalledWith("/app/developers");
   });
+  it("protects the active company profile and shared workspaces from personal setup", async () => {
+    for (const [role, businessStatus] of [["owner", "approved"], ["viewer", "none"], [null, "none"]]) {
+      mocks.session.mockResolvedValue({ role, user: { id: "user-test" }, organization: { id: "org-test", businessStatus } });
+      await expect(actions.saveStep(1, { building: "personal" })).rejects.toThrow("Personal workspace");
+    }
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
   it("blocks Personal workspaces from escalating to a Business building via server action", async () => {
     mocks.session.mockResolvedValue({
-      user: { id: "user-test", isAdmin: false },
+      role: "owner", user: { id: "user-test", isAdmin: false },
       organization: { id: "org-test", building: "personal", businessStatus: "none" },
     });
     await expect(actions.completeOnboarding({ ...answers, building: "payments" })).rejects.toThrow(/Verify your company email/i);
