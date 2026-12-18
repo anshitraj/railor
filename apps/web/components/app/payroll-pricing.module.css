@@ -260,7 +260,33 @@
 .browse { margin-top: 25px; padding: 0 22px; border-radius: 12px; color: white; background: #c8441e; box-shadow: inset 0 1px #ffffff38, 0 5px 10px -6px #a7370c88; }
 .dropSheet:hover .browse { background: #ad3815; }
 .payslipLink { color: var(--color-ink-soft); align-self: center; }
-.sample h2 { font-size: 21px; letter-spacing: -.035em; font-weight: 650; }
+.importOptions { min-width: 0; align-self: center; }
+.connections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.connections h2 { font-size: 23px; letter-spacing: -.035em; font-weight: 650; }
+.connections p, .connections label, .connections [role] { font-size: 14px; line-height: 1.5; color: var(--color-ink-soft); }
+.connections label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
+.connections select, .connections input, .platform {
+  width: 100%; min-width: 0; padding: 12px; border-radius: 12px; background: var(--color-surface);
+  color: var(--color-ink); border: 1px solid var(--color-line-strong); font-size: 14px;
+}
+.connections :is(input, select):focus-visible { outline: 3px solid var(--color-orange); outline-offset: 2px; }
+.platform { display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; }
+.platform:enabled:hover { border-color: var(--color-ink-soft); background: var(--color-canvas); }
+.platform > span {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
+  background: var(--color-ink); color: var(--color-surface); font-size: 20px; font-weight: 750;
+}
+.platform[data-platform="remote"] > span { background: var(--remote-mark, #5146c7); }
+.platform strong { font-size: 16px; font-weight: 650; }
+.platform small { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-weight: 600; font-size: 13px; }
+.connections .accessNote { display: flex; gap: 9px; font-size: 13px; color: var(--color-muted); }
+.accessNote svg { flex: none; margin-top: 2px; }
+.connectionActions { display: flex; gap: 14px; align-items: center; }
+.connectionActions button { font-size: 14px; font-weight: 650; min-height: 44px; cursor: pointer; }
+.importRun { padding: 0 16px; border-radius: 12px; color: var(--color-surface); background: var(--color-ink); }
+.connections [role="alert"] { color: var(--payroll-alert, #983917); }
+.sample { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--color-line); }
+.sample summary { cursor: pointer; font-weight: 650; font-size: 14px; padding: 8px 0; }
 .sample p { font-size: 14px; line-height: 1.55; margin: 6px 0 18px; color: var(--color-muted); max-width: 47ch; }
 .sample table { font-size: 13px; width: 100%; text-align: left; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .sample th { color: var(--color-muted); background: var(--color-bg, #f6f3ef); font-size: 12px; font-weight: 600; }
@@ -274,6 +300,9 @@
 .sample button:hover, .payslipLink:hover { text-decoration: underline; text-underline-offset: 4px; }
 .importGrid button:focus-visible { outline: 3px solid var(--color-orange); outline-offset: 4px; }
 .importGrid button:disabled { opacity: .65; cursor: wait; }
+.connections button:disabled { cursor: not-allowed; }
+.connections .platform:disabled { opacity: 1; border-color: var(--color-line); }
+.platform:disabled small { color: var(--color-muted); }
 @container (max-width: 760px) {
   .importGrid { grid-template-columns: minmax(0,1fr); gap: 20px; padding: 16px; }
   .dropSheet { min-height: 280px; }

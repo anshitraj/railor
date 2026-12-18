@@ -14,12 +14,12 @@ import { amountColumn, detectPayrollColumns, EXAMPLE_PAYROLL_CSV, PAYROLL_MAX_RO
 import { parseCsv, readTable, type Table } from "../../lib/spreadsheet";
 import { toast } from "../toast";
 import { PayrollUpload } from "./payroll-upload";
+import { PAY_FROM, type ImportedPay, type PayrollAccess } from "../../lib/payroll-platform";
 import { PayslipImport, type PayslipFigures } from "./payslip-import";
 import styles from "./company-tools.module.css";
 
-const PAY_FROM = ["USD", "EUR", "GBP", "SGD", "AED", "AUD", "CAD", "INR"];
 // Outbound INR is priced per account (LRS), so a public comparison can't start there.
-const PUBLICLY_PRICED = new Set(["USD", "EUR", "GBP", "SGD", "AED", "AUD", "CAD"]);
+const PUBLICLY_PRICED = new Set(PAY_FROM.filter((code) => code !== "INR"));
 const PAYSLIP_HEADER = ["Employee", "Country", "Currency", "Net pay"];
 
 // Whole amounts stay whole ("1,700 USD"); anything with cents shows both digits ("2,883.90 USD").
@@ -50,7 +50,7 @@ function shortProduct(product: string | null, provider: string): string | null {
   return parts[0]!.toLowerCase().startsWith(name) && parts.length > 1 ? parts.slice(1).join(" · ") : product;
 }
 
-type Sheet = { name: string; table: Table; columns: PayrollColumns; source: "file" | "example" | "payslips" };
+type Sheet = { name: string; table: Table; columns: PayrollColumns; source: "file" | "example" | "payslips" | "platform" };
 
 /**
  * Upload a payroll sheet (or payslips); each payout is priced on Railor's
@@ -58,7 +58,7 @@ type Sheet = { name: string; table: Table; columns: PayrollColumns; source: "fil
  * countries are sent. Amounts are either what the company sends or each
  * person's net pay; for net pay, the send amount is a mid-market estimate.
  */
-export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency: string; payslips: { aiEnabled: boolean; sharedDemo: boolean; canUpload: boolean } }) {
+export function PayrollPricing({ defaultCurrency, payslips, platforms }: { defaultCurrency: string; platforms: PayrollAccess; payslips: { aiEnabled: boolean; sharedDemo: boolean; canUpload: boolean } }) {
   const reduce = useReducedMotion();
   const input = useRef<HTMLInputElement>(null);
   const [sourceCurrency, setSourceCurrency] = useState(PUBLICLY_PRICED.has(defaultCurrency) ? defaultCurrency : "USD");
@@ -130,6 +130,14 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
     setImporting(false);
   }
 
+  function addPayRun(name: string, payouts: ImportedPay[]) {
+    record({ kind: "payroll", href: "/app/payroll", title: "Payroll run imported",
+      subtitle: payouts.length + (payouts.length === 1 ? " payout" : " payouts") });
+    const table = [PAYSLIP_HEADER, ...payouts.map((row, index) =>
+      ["Employee " + (index + 1), row.country ?? "", row.currency, String(row.amount)])];
+    load({ name, table, columns: detectPayrollColumns(PAYSLIP_HEADER), source: "platform" });
+  }
+
   function addPayslips(figures: PayslipFigures[]) {
     if (figures.length) record({ kind: "payroll", href: "/app/payroll", title: "Payslips imported",
       subtitle: `${figures.length} payslip${figures.length === 1 ? "" : "s"} added to payroll` });
@@ -192,7 +200,7 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
             <ChevronDown size={14} aria-hidden />
           </span>
         </label>
-        <p className={p.privacy}><span><Lock size={12} aria-hidden /></span>Employee names stay in your browser.</p>
+        <p className={p.privacy}><span><Lock size={12} aria-hidden /></span>Price checks exclude employee names.</p>
         <span className={styles.grow} />
         <div className={p.toolActions}>
           {sheet ? <button type="button" className={`${p.ghost} press`} onClick={() => { setSheet(null); setPriced(null); }}><RotateCcw size={14} aria-hidden />Start over</button> : null}
@@ -208,7 +216,9 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
 
       <input ref={input} type="file" hidden disabled={reading} accept=".csv,.xlsx,text/csv" aria-label="Choose a payroll sheet" onChange={(event) => void choose(event.target.files?.[0])} />
       {!sheet ? (
-        importing ? null : <PayrollUpload reading={reading} onChoose={() => input.current?.click()} onDrop={choose} onExample={useExample} onPayslips={() => setImporting(true)} />
+        importing ? null : <PayrollUpload platforms={platforms} onImport={addPayRun} sourceCurrency={sourceCurrency}
+          onCurrency={setSourceCurrency}
+          reading={reading} onChoose={() => input.current?.click()} onDrop={choose} onExample={useExample} onPayslips={() => setImporting(true)} />
       ) : (
         <section className={`${styles.results} ${p.results}`} aria-label="Payroll" aria-busy={busy}>
           <div className={p.sheetCard}>
@@ -223,7 +233,7 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
             {sheet.source === "payslips" ? <button type="button" className={`${p.ghost} press`} onClick={() => setImporting(true)}><Plus size={14} aria-hidden />Add payslips</button> : <button type="button" className={`${p.ghost} press`} onClick={() => input.current?.click()}><UploadCloud size={14} aria-hidden />Replace</button>}
           </div>
 
-          <div className={p.sideRow}>
+          {sheet.source === "platform" ? <p className={styles.estimateNote}>Imported net pay in each employee’s currency. Review amounts before comparing. Your payroll platform may handle payments directly.</p> : <div className={p.sideRow}>
             <span id="payroll-side">Amounts in my sheet are</span>
             <div role="group" aria-labelledby="payroll-side" className={p.segment}>
               {([["send", <><Send size={14} aria-hidden />What I send <b>{sourceCurrency}</b></>], ["receive", <><HandCoins size={14} aria-hidden />What each person receives <b>their currency</b></>]] as const).map(([value, label]) => (
@@ -233,7 +243,7 @@ export function PayrollPricing({ defaultCurrency, payslips }: { defaultCurrency:
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           {receive ? <p className={styles.estimateNote}><strong>Estimated send amounts.</strong> Railor prices by what you send, so each send amount is the net pay at the mid-market rate, priced and then checked against the net pay. Where Wise is best, “send to land it” is Wise’s own quote for the exact amount; otherwise it’s scaled from the best option’s price.</p> : null}
 
           {missing ? <p className={styles.warn}>Railor couldn’t find {missing} column. Name the columns “{receive ? "Net pay" : "Amount to send"}” and “Currency”.</p> : null}

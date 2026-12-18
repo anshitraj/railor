@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PriceCheckInput, PriceCheckResult, PriceRow, ProviderProfileAssessment } from "@railor/core";
 
-const mocks = vi.hoisted(() => ({ session: vi.fn(), limit: vi.fn(), price: vi.fn(), target: vi.fn(), ticker: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: vi.fn(), limit: vi.fn(), price: vi.fn(), target: vi.fn(), ticker: vi.fn(), publicRate: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("../../../lib/auth", () => ({ getSession: mocks.session }));
 vi.mock("../../../lib/rate-limit", () => ({ consumeLimit: mocks.limit }));
 vi.mock("../../../lib/pricing", () => ({ runPriceCheck: mocks.price }));
-vi.mock("@railor/core", async (original) => ({ ...await original<typeof import("@railor/core")>(), wisePublicTargetQuote: mocks.target, fxTicker: mocks.ticker }));
+vi.mock("@railor/core", async (original) => ({ ...await original<typeof import("@railor/core")>(), wisePublicTargetQuote: mocks.target, fxTicker: mocks.ticker, publicMidMarketRate: mocks.publicRate }));
 const { POST } = await import("./route");
 
 const unconfirmed = { status: "unconfirmed", reasons: ["No verified rules for this account holder, country and payment product yet."], verification: [], fees: "", limits: "", corridors: "", settlement: [], documents: [], purpose: "", priceApplicable: false, sources: [], reviewedAt: null } as unknown as ProviderProfileAssessment;
@@ -28,6 +28,7 @@ beforeEach(() => {
   mocks.session.mockResolvedValue({ user: { id: "USER", email: "fixture@test.invalid" }, organization: { id: "ORG", building: "company", entityCountry: "IN" }, role: "owner" });
   mocks.limit.mockResolvedValue(true);
   mocks.ticker.mockResolvedValue([]);
+  mocks.publicRate.mockResolvedValue(null);
   mocks.target.mockRejectedValue(new Error("no target quote"));
 });
 
@@ -62,6 +63,20 @@ describe("payroll pricing of net pay", () => {
     mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => result(input, [row("revolut", "Revolut · UK Standard", input, 118, 0, { costComplete: false })], 118));
     const body = await (await POST(post({ sourceCurrency: "GBP", amountSide: "receive", payouts: [{ id: "r1", amount: 118_000, currency: "INR" }] }))).json();
     expect(body.quotes[0]).toMatchObject({ status: "estimate", reason: expect.stringMatching(/transfer fee isn’t included/), best: { feeIncluded: false }, netPay: { sent: 1000, gap: null, land: null } });
+  });
+
+  it("falls back to publicMidMarketRate when Wise's fxTicker has no quote for the pair", async () => {
+    mocks.ticker.mockResolvedValue([]);
+    mocks.publicRate.mockResolvedValue({ from: "SAR", to: "PKR", rate: 74.5, source: "ECB / Frankfurter", observedAt: "2026-11-18T10:00:00Z" });
+    mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => result(input, [row("remitly", "Remitly", input, 74.0, 500)], 74.5));
+    const response = await POST(post({ sourceCurrency: "SAR", amountSide: "receive", payouts: [{ id: "r1", amount: 74_500, currency: "PKR", country: "PK" }] }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(mocks.publicRate).toHaveBeenCalledWith("SAR", "PKR");
+    expect(mocks.price).toHaveBeenCalledWith("ORG", expect.objectContaining({ sourceCurrency: "SAR", destinationCurrency: "PKR", amount: 1000 }));
+    expect(body.quotes[0].netPay).toMatchObject({ target: 74_500, sent: 1000, midRate: 74.5, rateSource: "ECB / Frankfurter" });
+    await POST(post({ sourceCurrency: "SAR", amountSide: "receive", payouts: [{ id: "r2", amount: 149_000, currency: "PKR", country: "PK" }] }));
+    expect(mocks.publicRate).toHaveBeenCalledTimes(1);
   });
 
   it("never prices a net pay without a mid-market rate, and never treats a stablecoin as a dollar", async () => {

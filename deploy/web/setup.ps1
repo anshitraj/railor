@@ -47,6 +47,7 @@ foreach ($line in Get-Content -LiteralPath $EnvFile -Encoding UTF8) {
 $secretNames = @(
   "DATABASE_URL", "CRON_SECRET", "CREDENTIALS_ENCRYPTION_KEY", "RESEND_API_KEY", "SMTP_URL",
   "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+  "DEEL_CLIENT_ID", "DEEL_CLIENT_SECRET", "REMOTE_CLIENT_ID", "REMOTE_CLIENT_SECRET",
   "GEMINI_API_KEY", "TAVILY_API_KEY", "FIRECRAWL_API_KEY", "EXA_API_KEY", "PARALLEL_API_KEY", "TINYFISH_API_KEY",
   "WISE_API_KEY", "WISE_PLATFORM_API_KEY", "WISE_PLATFORM_PROFILE_ID",
   "airwallex_sandbox_client_id", "airwallex_sandbox_scoped_api",
@@ -76,6 +77,7 @@ $plainNames = @(
 $missing = @("DATABASE_URL", "CRON_SECRET", "CREDENTIALS_ENCRYPTION_KEY") | Where-Object { -not $values.ContainsKey($_) }
 if ($missing) { throw "These are required and empty in ${EnvFile}: $($missing -join ', ')" }
 if ($values["DATABASE_URL"] -match "localhost|127\.0\.0\.1") { throw "DATABASE_URL points at this computer. Use the production database." }
+if ($values["REMOTE_SANDBOX"] -eq "true") { throw "Production setup requires Remote production credentials. Use a separate environment for sandbox testing." }
 if (-not ($values.ContainsKey("RESEND_API_KEY") -or $values.ContainsKey("SMTP_URL"))) { throw "Sign-in email needs RESEND_API_KEY or SMTP_URL." }
 Write-Host "Found $(($secretNames | Where-Object { $values.ContainsKey($_) }).Count) secrets and $(($plainNames | Where-Object { $values.ContainsKey($_) }).Count) settings."
 Write-Host "Not in the file (skipped): $(($secretNames | Where-Object { -not $values.ContainsKey($_) }) -join ', ')"
@@ -141,6 +143,7 @@ $plain["NEXT_PUBLIC_APP_URL"] = $AppOrigin
 $plain["AUTH_EMAIL_TRANSPORT"] = "smtp"
 $plain["RAILOR_AUTO_MIGRATE"] = "false"
 $plain["RAILOR_SHOW_SANDBOX_QUOTES"] = "false"
+$plain["REMOTE_SANDBOX"] = "false"
 if (-not $plain.Contains("RAILOR_LIVE_PAYMENTS")) { $plain["RAILOR_LIVE_PAYMENTS"] = "disabled" }
 
 $envYaml = [System.IO.Path]::GetTempFileName()
