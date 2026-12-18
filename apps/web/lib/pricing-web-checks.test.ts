@@ -32,6 +32,7 @@ vi.mock("./platform-pricing", () => ({ getPlatformQuoteChecks: async () => [] })
 vi.mock("./provider-market", () => ({ providerMarketCoverage: () => ({ providers: [] }) }));
 vi.mock("./market-pricing-evidence", () => ({ attachMarketPricingEvidence: (coverage: unknown) => coverage }));
 vi.mock("./public-quote-observations", () => ({
+  observationRequestKey: (request: PriceCheckInput) => JSON.stringify(request),
   loadPublicQuoteObservations: async () => [], savePublicQuoteObservation: async () => undefined, warmProviderCalculators: async () => undefined,
 }));
 vi.mock("./price-destination", () => ({ priceDestination: () => "IN" }));
