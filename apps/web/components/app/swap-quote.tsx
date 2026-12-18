@@ -40,8 +40,10 @@ import { deliveryMinutes, hasMissingFee, isFxOnlyReference } from "../../lib/pri
 import { providerFacts } from "../../lib/provider-facts";
 import { priceView } from "../../lib/price-view";
 import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
-import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
+import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { PriceModeTabs } from "./price-panels";
+import { useBankWires } from "../price/use-bank-wires";
+import { wireKey } from "../../lib/bank-tt";
 import styles from "./price-check.module.css";
 import priceStyles from "../price/price.module.css";
 
@@ -484,6 +486,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   }
 
   const { quotes, estimates, excluded, best } = priceView(result, now);
+  const wires = useBankWires(from, to, amount);
+  const pickedWire = wires.rows.find(row => wireKey(row) === picked);
   const candidates = (result?.marketCoverage?.allProviders ?? result?.marketCoverage?.providers ?? []).filter((candidate) => !excluded.some((row) => providerIdentity(row.providerSlug) === candidate.providerSlug) && !quotes.some(row => providerIdentity(row.providerSlug) === candidate.providerSlug));
   const visibleRows = [...quotes, ...estimates];
   const pickedPrice = picked ? visibleRows.find(row => priceRowKey(row) === selection.rowKey)
@@ -519,7 +523,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     }
   }
   const topPayout = winnerRow;
-  const selected = picked ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null;
+  const selectedWire = pickedWire ?? (!picked && !loading && !quotes.length && !estimates.length ? wires.rows[0] : undefined);
+  const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null);
   const presets = presetsForCurrency(from);
   const midValue = result?.reference ? amount * result.reference.rate : null;
   const rate = selected?.rate ?? result?.reference?.rate ?? null;
@@ -589,7 +594,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   // A working next step: the chosen provider's own site, or the page its price came from.
   const chosenSlug = selected?.providerSlug ?? selectedCandidate?.providerSlug ?? null;
   const chosenName = (selected?.providerName ?? selectedCandidate?.providerName ?? "").split(" · ")[0] ?? "";
-  const bookmarkSlug = savedProviderSlug(chosenSlug);
+  const bookmarkSlug = selectedWire ? wireKey(selectedWire) : savedProviderSlug(chosenSlug);
   const transfer = { from, to, amount: amount || 0 };
   const bookmark = bookmarkSlug ? { ...transfer, context, destinationCountry: result?.input.destinationCountry, provider: { slug: bookmarkSlug, name: chosenName } } : null;
   // The provider's own page for this transfer: Wise with the amount filled in, others on the route where checked.
@@ -606,6 +611,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   }
   const cta: { onOpen?: () => void; label: string; href?: string; external?: boolean; disabled?: boolean; secondary?: { label: string; href: string; external?: boolean } } = !valid
     ? { label: from === to ? "Pick two different currencies" : "Enter an amount", disabled: true }
+    : selectedWire
+      ? { label: selectedWire.bank.feeSource ? "View bank fee schedule" : "View rate source", href: selectedWire.bank.feeSource ?? selectedWire.source.url, external: true }
     : site
       ? { onOpen: recordHandoff, label: `Go to ${chosenName}`, href: outbound ?? site, external: true, ...(sourceUrl && !sourceUrl.startsWith(site) ? { secondary: { label: "See where this price came from", href: sourceUrl, external: true } } : {}) }
       : sourceUrl
@@ -629,7 +636,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 paymentMethod: c.direction === "receive" ? profile === "personal" ? "transfer_service" : "local_bank" : undefined,
               }))} />
             <QuotePicker label="Payment direction" options={directions} value={context.direction} onChange={chooseDirection} />
-            {!cardComingSoon && <RefreshRing elapsed={elapsed} loading={loading} valid={valid} onClick={() => void load()} />}
+            {!cardComingSoon && <RefreshRing elapsed={elapsed} loading={loading} valid={valid} onClick={() => { wires.retry(); void load(); }} />}
           </div>
           {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
 
@@ -640,7 +647,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <div className="flex min-w-0 items-center gap-1">
                   <label htmlFor="swap-amount" className="shrink-0 text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">
-                    {context.direction === "receive" ? (context.profile === "personal" ? "Your sender sends" : "Your client sends") : "You send"}
+                    {selectedWire ? "Amount reaching the bank" : context.direction === "receive" ? (context.profile === "personal" ? "Your sender sends" : "Your client sends") : "You send"}
                   </label>
                   {context.direction === "send" ? <SenderCountry country={context.country} currency={from} onChange={sendFrom} /> : null}
                 </div>
@@ -712,7 +719,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
               </div>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:gap-2 sm:text-[12px]">
                 <span>
-                  {isUnquotedFxSpread(selected) ? (
+                  {selectedWire ? (
+                    selectedWire.bank.net === null ? "Before fees · Wire charges extra" : "Wire charges extra"
+                  ) : isUnquotedFxSpread(selected) ? (
                     "Reference rate · FX spread extra"
                   ) : selectedCost?.kind === "cost" ? (
                     <>
@@ -729,7 +738,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                   )}
                 </span>
                 <span className="flex flex-wrap items-center gap-2">
-                  {selected ? (
+                  {selectedWire ? (
+                    <span>Inward fee: <strong>{selectedWire.bank.fee === null ? "Unknown" : feeMoney(selectedWire.bank.fee, "INR")}</strong></span>
+                  ) : selected ? (
                     <span>Fee: <strong className="font-semibold text-[var(--color-ink-soft)]">{formatProviderFee(selected, from) ?? "Confirm at provider"}</strong></span>
                   ) : null}
                   {selected?.delivery ? <span>· Arrives {selected.delivery}</span> : null}
@@ -785,7 +796,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       </section>
       {!cardComingSoon && <>
       {comparing && <p className="px-3 py-1 text-sm text-[var(--color-muted)]" role="status">Checking more providers…</p>}
-      <PriceProviderBrowser comparing={comparing}
+      <PriceProviderBrowser comparing={comparing} wires={wires}
         profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
         bookmark={bookmark && valid && (guest || savedPairs) ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} guest={guest} /> : null}

@@ -3,6 +3,7 @@ import type { PaymentMethod, PriceRow } from "@railor/core";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { isCashFirstProvider, priceCollectedLabel, pricingSourceLabel, shortApproxDelivery } from "../../lib/price-display";
 import { hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
+import { isWireQuote } from "../../lib/bank-tt";
 import { ProviderLogo } from "./provider-logo";
 import styles from "./bank-provider-list.module.css";
 
@@ -10,11 +11,13 @@ const fundingTags = {
   local_bank: { label: "Bank", icon: null },
   upi: { label: "UPI", icon: null },
   wire: { label: "Wire", icon: ArrowLeftRight },
+  swift: { label: "SWIFT", icon: null },
   card: { label: "Card", icon: CreditCard },
   transfer_service: { label: "App", icon: Smartphone },
   cash: { label: "Cash", icon: Banknote },
   wallet: { label: "Wallet", icon: Wallet },
   balance: { label: "Balance", icon: Wallet },
+  bankOrWire: { label: "Bank / wire", icon: ArrowLeftRight },
   bankOrCard: { label: "Bank / card", icon: CreditCard },
 };
 
@@ -24,9 +27,14 @@ function fundingTag(row: PriceRow, selected?: PaymentMethod): keyof typeof fundi
     .split(/→|->/)[0]!.replace(/[_-]/g, " ").trim();
   const bank = /\b(bank|bankaccount|ach|sepa|eft|interac|fpx|faster payments?)\b/i.test(funding);
   const card = /\b(card|debitcard|creditcard)\b|^(debit|credit)$/i.test(funding);
+  if (bank && /\b(local|ach|sepa)\b/i.test(funding) && /\b(swift|wire)\b/i.test(funding)) {
+    if (selected === "local_bank") return selected;
+    if (selected !== "wire") return "bankOrWire";
+  }
   if (/\bupi\b/i.test(funding)) return "upi";
   if (/\bcash\b/i.test(funding)) return "cash";
-  if (/\b(wire|swift)\b/i.test(funding)) return "wire";
+  if (/\bswift\b/i.test(funding)) return "swift";
+  if (/\bwire\b/i.test(funding)) return "wire";
   if (/\bbalance\b/i.test(funding)) return "balance";
   if (/\b(wallet|mobile money)\b/i.test(funding)) return "wallet";
   if (bank && card) return selected === "card" || selected === "local_bank" ? selected : "bankOrCard";
@@ -35,10 +43,15 @@ function fundingTag(row: PriceRow, selected?: PaymentMethod): keyof typeof fundi
   if (/\b(app|transfer service)\b/i.test(funding)) return "transfer_service";
 
   const methods = row.paymentMethods ?? [];
-  if (isCashFirstProvider(row.providerSlug) && !methods.some(method => method !== "transfer_service")) return "cash";
+  if (isCashFirstProvider(row.providerSlug) && !methods.length && !funding) return "cash";
+  if (methods.includes("wire") && /\bswift\b/i.test(row.product?.label ?? "")) {
+    if (selected === "wire" || !/\b(or|local|sepa|ach)\b/i.test(row.product!.label)) return "swift";
+  }
   if (selected && methods.includes(selected)) return selected;
   if (methods.includes("local_bank") && methods.includes("card")) return "bankOrCard";
-  return methods.find(method => method !== "transfer_service") ?? methods[0] ?? null;
+  if (methods.includes("local_bank") && methods.includes("wire")) return "bankOrWire";
+  const specific = methods.filter(method => method !== "transfer_service");
+  return specific.length > 1 ? null : specific[0] ?? methods[0] ?? null;
 }
 
 function comparable(row: PriceRow): row is PriceRow & { recipientAmount: number } {
@@ -83,24 +96,28 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
   const method = fundingTag(row, paymentMethod);
   const Icon = method && fundingTags[method].icon;
   const missingFee = hasMissingFee(row);
-  const fee = missingFee ? "Confirm fee" : isUnquotedFxSpread(row)
+  const wire = isWireQuote(row) ? row : null;
+  const fee = wire ? (wire.bank.fee === null ? "Confirm inward fee" : `${feeMoney(wire.bank.fee, "INR")} inward fee`)
+    : missingFee ? "Confirm fee" : isUnquotedFxSpread(row)
     ? "FX spread extra" : `${formatProviderFee(row, from)} fee`;
   const eta = delivery && shortApproxDelivery(delivery).replace(/ \(approx\)$/i, "");
   const payout = feeMoney(row.recipientAmount, to);
   const conditions = [
+    wire?.older && "Older rate",
     promoted && "Promoted",
     row.publicOffer && "First transfer only",
     /\bcash\b/i.test(row.publicOffer?.payoutMethod ?? row.fundingLabel?.split(/→|->/)[1] ?? "") && "Cash pickup",
   ].filter(Boolean).join(" · ");
-  const reference = missingFee ? "Before fees" : row.basis === "published" && row.partial && !isUnquotedFxSpread(row)
+  const reference = wire ? (wire.bank.net === null ? "Before fees" : "Wire charges extra")
+    : missingFee ? "Before fees" : row.basis === "published" && row.partial && !isUnquotedFxSpread(row)
     ? "FX spread extra" : "Reference only";
-  const source = pricingSourceLabel(row);
+  const source = wire ? "Direct bank estimate" : pricingSourceLabel(row);
   const difference = gap != null && gap > 0 ? feeMoney(gap, to) : null;
   return (
     <button type="button" className={styles.row} aria-pressed={selected} onClick={onSelect}
-      title={[row.providerName, source, priceCollectedLabel(row), row.feeBreakdown, delivery].filter(Boolean).join(" · ")}>
+      title={[row.providerName, source, wire?.bank.latest.date ?? priceCollectedLabel(row), row.feeBreakdown, delivery].filter(Boolean).join(" · ")}>
       <span className={styles.logo} aria-hidden>
-        <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={40} />
+        <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={44} />
       </span>
       <span className={styles.identity}>
         <span className={styles.heading}>

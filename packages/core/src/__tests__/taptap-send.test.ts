@@ -27,13 +27,14 @@ describe("Taptap Send published rates", () => {
 
   it("prices a US sender to India deducting the published fee from the send budget", async () => {
     const row = await taptapSendPublicPrice(send("USD", "INR", "US", "IN"), fetcher, now, false);
-    expect(row).toMatchObject({ providerSlug: "taptap-send", recipientAmount: 92_146.26, feeAmount: 1.99, rate: 92.33, basis: "live_public", senderCountry: "US", fundingLabel: "UPI", product: { label: "Taptap Send · published rate and fee" } });
+    expect(row).toMatchObject({ providerSlug: "taptap-send", recipientAmount: 92_146.26, feeAmount: 1.99, rate: 92.33, basis: "live_public", senderCountry: "US", paymentMethods: ["transfer_service"], product: { label: "Taptap Send · published rate and fee" } });
+    expect(row?.fundingLabel).toBeUndefined();
     // Matches live calculator: $100 @ 93.17 with $1.99 fee -> 9,317.00 - 185.41 = 9,131.59 INR.
     const hundredFetcher = async () => Response.json({
       availableCountries: [{ isoCountryCode: "US", currency: "USD", corridors: [{ isoCountryCode: "IN", currency: "INR", fxRate: "93.170", feeSchedule: { type: "standard", flatFee: "1.99" } }] }],
     });
     const hundred = await taptapSendPublicPrice(send("USD", "INR", "US", "IN", 100), hundredFetcher, now, false);
-    expect(hundred).toMatchObject({ providerSlug: "taptap-send", recipientAmount: 9_131.59, feeAmount: 1.99, rate: 93.17, fundingLabel: "UPI" });
+    expect(hundred).toMatchObject({ providerSlug: "taptap-send", recipientAmount: 9_131.59, feeAmount: 1.99, rate: 93.17, paymentMethods: ["transfer_service"] });
   });
 
   it("leaves an unpublished fee unknown instead of free, and stays out of other sender countries and business transfers", async () => {
