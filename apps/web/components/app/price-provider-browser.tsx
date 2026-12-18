@@ -6,7 +6,7 @@ import { WireDetails } from "../price/bank-tt";
 import type { useBankWires } from "../price/use-bank-wires";
 import { isWireQuote, mergeWirePrices, wireKey } from "../../lib/bank-tt";
 import { howToReceive } from "../../lib/how-to-receive";
-import { useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Gift, Info, Coins, LockKeyhole, X } from "lucide-react";
@@ -22,7 +22,7 @@ import { CostBreakdown } from "../price/cost-breakdown";
 import { PricingMethodologyCard, type MethodologySourceItem } from "../price/pricing-methodology-card";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderRequirements } from "./provider-requirements";
-import { DeliveryAndPaperwork, FeesAndLimits, hasDeliveryContent, hasKycContent, KycGuide } from "./provider-detail-panels";
+import { FeesAndLimits, hasKycContent, KycGuide } from "./provider-detail-panels";
 import { buildOverviewJourney } from "../../lib/overview-journey";
 import type { Plan } from "../../lib/plans";
 import { PayoutWave } from "./payout-wave";
@@ -34,7 +34,7 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
-import { approxDelivery, priceRowKey, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo } from "../../lib/price-display";
+import { priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
 import { isUnquotedFxSpread } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
@@ -46,7 +46,8 @@ import { DiscrepancyDialog } from "../price/discrepancy-dialog";
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
 const PREVIEW_COUNT = 5;
-const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "Delivery"] as const;
+const HistoryPanel = lazy(() => import("../price/price-history-tabs").then(m => ({ default: m.PriceHistoryTabs })));
+const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "History"] as const;
 const PRICE_LOADING_STEPS = [
   "Reading live mid-market rates",
   "Checking provider fees & spreads",
@@ -73,7 +74,7 @@ type Props = {
   from: string; to: string; amount: number; loading: boolean; refreshing?: boolean; checked: string;
   /** The mid-market benchmark every cost is measured against. */
   reference?: { rate: number; source: string; observedAt: string } | null;
-  flashes: Record<string, "up" | "down">; market?: ReactNode; history: ReactNode; coverage?: ReactNode;
+  flashes: Record<string, "up" | "down">; market?: ReactNode; coverage?: ReactNode;
   webEvidence: ReactNode; connection: ReactNode; action: { onOpen?: () => void; label: string; href?: string; external?: boolean; disabled?: boolean };
   /** Include comparison-feed estimates when grouping receiving options. */
   estimates?: PriceRow[];
@@ -107,6 +108,7 @@ export function PriceProviderBrowser(props: Props) {
   // Exact slug only: "wise-business" is a different product from "wise" and has its own offers.
   const offerFor = (slug: string) => offers.find((offer) => offer.providerSlug === slug);
   const [tab, setTab] = useState("Providers");
+  const [detailTab, setDetailTab] = useState<DetailTab>("Overview");
   const [query, setQuery] = useState("");
   const [basis, setBasis] = useState("all");
   useEffect(() => { if (!wires.enabled && (basis === "banks" || basis === "providers")) setBasis("all"); }, [wires.enabled, basis]);
@@ -183,13 +185,14 @@ export function PriceProviderBrowser(props: Props) {
     });
   }
   return <>
-    <section className={`${styles.providers} ${styles.compactProviders}`} aria-label="Provider comparison">
+    <section className={`${styles.providers} ${styles.compactProviders}`} aria-label="Provider comparison"
+      data-preview={(tab === "Providers" && !expanded && visible.length >= 3) || undefined}>
       <AnimatePresence>
         {tab === "Providers" && props.refreshing && filtered.length > 0 ? (
           <RouteLoader key="price-refreshing" overlay title={`Refreshing ${from} → ${to} prices`} />
         ) : null}
       </AnimatePresence>
-      <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "How to receive", "Historical data"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label === "Historical data" ? "History" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length + wires.rows.length}</span>}</button>)}</div>
+      <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "How to receive"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length + wires.rows.length}</span>}</button>)}</div>
       <div id="price-panel-0" role="tabpanel" aria-labelledby="price-tab-0" hidden={tab !== "Providers"}>
         <div className={bank.sort} role="group" aria-label="Sort providers">
           {SORTS.map(([value, label]) => (
@@ -315,13 +318,12 @@ export function PriceProviderBrowser(props: Props) {
           />
         ) : null}
       </div>
-      <motion.div id="price-panel-2" role="tabpanel" aria-labelledby="price-tab-2" hidden={tab !== "Historical data"} initial={false} animate={{ opacity: tab === "Historical data" ? 1 : 0 }} transition={{ duration: reduce ? 0 : .18 }} className={styles.contextPanel}>{tab === "Historical data" ? props.history : null}</motion.div>
     </section>
     {wire ? <WireDetails key={wire.bank.slug} row={wire} from={from} amount={amount} fee={wires.fees[wire.bank.slug] ?? ""}
       onFee={value => wires.changeFee(wire.bank.slug, value)}
       onReport={() => setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }))}
       identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Bank estimate" basis="published" bookmark={props.bookmark} />} />
-    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
@@ -469,8 +471,7 @@ function proofExplanation(label: string, detail: string) {
   return detail;
 }
 
-function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free", onReport }: { row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
-  const [tab, setTab] = useState<DetailTab>("Overview");
+function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free", onReport }: { tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: string; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
   const [showCompliance, setShowCompliance] = useState(false);
   const complianceId = useId();
   const liveAlerts = useProviderAlerts();
@@ -500,12 +501,9 @@ function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount,
   const payment = assessment?.payment;
   const facts = providerFacts(row.providerSlug, { from, to });
   const compliance = complianceFor(row.providerSlug, { from, to }, liveAlerts);
-  const receipt = payment?.receipt?.detail ?? row.receipt ?? (facts?.paperwork ? facts.paperwork.lines.join(" ") : undefined);
-  const delivery = row.basis === "exact" && row.delivery !== payment?.delivery?.label ? row.delivery : payment?.delivery?.detail ?? row.delivery ?? facts?.delivery?.detail;
   const deliveryLabel = row.delivery ?? payment?.delivery?.label ?? facts?.delivery?.label;
   const visibleTabs = DETAIL_TABS.filter((label) => {
     if (label === "KYC") return hasKycContent(assessment);
-    if (label === "Delivery") return hasDeliveryContent(row, assessment, delivery, receipt, from, to);
     return true;
   });
   const activeTab: DetailTab = visibleTabs.includes(tab) ? tab : "Overview";
@@ -549,7 +547,7 @@ function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount,
     : "No benchmark rate available";
 
   return (
-    <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider">
+    <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider" data-detail={activeTab}>
       <div className={styles.quoteHero} data-priced>
         <ProviderIdentity slug={row.providerSlug} name={row.providerName} logo={row.logoUrl}
           subtitle={row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
@@ -568,8 +566,8 @@ function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount,
           <div>
             <Clock3 size={17} aria-hidden />
             <dt>Delivery time</dt>
-            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={deliveryLabel ? approxDelivery(deliveryLabel) : undefined}>
-              {deliveryLabel ? shortApproxDelivery(deliveryLabel) : "Ask provider"}
+            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={payment?.delivery?.detail ?? facts?.delivery?.detail}>
+              {deliveryLabel || "Ask provider"}
             </span></dd>
           </div>
         </dl>
@@ -667,6 +665,15 @@ function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount,
                 <a href={offer.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms on the provider’s site<ArrowUpRight size={12} aria-hidden /></a>
               </div>
             ) : null}
+            <Link href="/app/freelancer#invoice-workbench" prefetch={false} className={styles.invoiceLink}>
+              <span>
+                <strong>Getting paid for an invoice?</strong>
+                <span>Compare providers and see how much you could receive after fees.</span>
+                <span className={styles.invoiceAction}>Upload your invoice <ArrowRight size={16} aria-hidden /></span>
+              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element -- local 20 KB WebP illustration */}
+              <img src="/images/documents/invoice.webp" width={480} height={320} alt="" loading="lazy" />
+            </Link>
             {isPremium ? (
               <PricingMethodologyCard
                 sourceLabel={sourceLabel}
@@ -684,7 +691,11 @@ function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount,
         )}
         {activeTab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
         {activeTab === "Fees & limits" && <FeesAndLimits row={row} assessment={assessment} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
-        {activeTab === "Delivery" && <DeliveryAndPaperwork row={row} assessment={assessment} delivery={delivery} receipt={receipt} from={from} to={to} />}
+        {activeTab === "History" && (
+          <Suspense fallback={<p role="status">Loading price history…</p>}>
+            <HistoryPanel from={from} to={to} amount={amount} profile={profile} providerSlug={row.providerSlug} providerName={providerName} />
+          </Suspense>
+        )}
       </motion.div>
     </aside>
   );

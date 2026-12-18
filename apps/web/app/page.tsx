@@ -22,7 +22,6 @@ import { SignupCreditBar } from "../components/marketing/home/signup-credit-bar"
 import { GuidesSection } from "../components/marketing/guides/home-guides";
 import { loadGuideDestinations } from "../lib/guides/load";
 import { QuickQuote, QuickQuoteSkeleton } from "../components/price/quick-quote";
-import { FxTicker } from "../components/app/fx-ticker";
 import { detectRequestCountry } from "../lib/ip-country";
 import { startPricePage } from "../lib/pricing";
 import { getSession } from "../lib/auth";
@@ -73,7 +72,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           }
         />
         <div className={homeStyles.container} style={{ paddingTop: 12 }}>
-          <FxTicker className="mb-6" />
           <ProviderMarquee />
         </div>
         <CollageSection />

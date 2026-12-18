@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 58 56">
+  <defs>
+    <linearGradient id="body" x2="1" y2="1"><stop stop-color="#485568"/><stop offset="1" stop-color="#171623"/></linearGradient>
+    <linearGradient id="screen" x2=".7" y2="1"><stop stop-color="#edfcf3"/><stop offset="1" stop-color="#9adcaa"/></linearGradient>
+    <linearGradient id="coin" x2=".8" y2="1"><stop stop-color="#fff6af"/><stop offset="1" stop-color="#eea022"/></linearGradient>
+  </defs>
+  <ellipse cx="28" cy="51" rx="21" ry="3" opacity=".1"/>
+  <g transform="rotate(-9 24 28)">
+    <rect x="10" y="3" width="30" height="49" rx="6" fill="url(#body)"/>
+    <rect x="13" y="6" width="24" height="42" rx="4" fill="url(#screen)"/>
+    <rect x="20" y="5" width="10" height="4" rx="2" fill="#252838"/>
+    <path d="M18 25l5 5 9-11" fill="none" stroke="#178043" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+  </g>
+  <circle cx="41" cy="40" r="12" fill="#bf7716"/>
+  <circle cx="40" cy="38" r="11.5" fill="url(#coin)" stroke="#e49c22"/>
+  <circle cx="40" cy="38" r="8" fill="none" stroke="#fff0b6" stroke-width="1.5"/>
+</svg>

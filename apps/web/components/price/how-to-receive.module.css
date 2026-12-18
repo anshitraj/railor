@@ -6,15 +6,19 @@
 .receive header h2 img { border-radius:5px; }
 .receive > p, .receive small { color:var(--color-muted,#635d56); line-height:1.45; margin-top:4px; }
 .methods { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:16px 0; }
-.methods button { border:1px solid var(--line); border-radius:15px; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:10px 6px; font-size:clamp(14px,4.2cqi,17px); font-weight:660; min-height:102px; }
+.methods button { border:1px solid var(--line); border-radius:15px; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:10px 6px; gap:4px; font-size:clamp(13px,3.5cqi,15px); font-weight:640; min-height:88px; }
 .methods button:only-child, .methods button:nth-child(3):last-child { grid-column:1/-1; }
-.methods button:nth-child(n+3) { min-height:42px; flex-direction:row; gap:8px; font-size:14px; }
-.methods button:nth-child(n+3) > svg { width:18px; height:18px; }
-.methods button:nth-child(n+3) span { width:44px; height:28px; }
 .methods button[aria-pressed=true] { box-shadow:inset 0 0 0 1px #198643; border-color:#198643; background:linear-gradient(145deg,#f7fff7,#e3f7e8); }
 .methods i { position:absolute; right:9px; top:9px; display:grid; place-items:center; width:19px; height:19px; border-radius:50%; background:var(--green); color:white; }
-.methods span { display:block; width:114px; max-width:90%; height:70px; background:url(/images/provider-details/receive.webp) left center / 200% auto no-repeat; }
+.methods span { display:block; width:74px; max-width:80%; height:46px; background:url(/images/provider-details/receive.webp) left center / 200% auto no-repeat; }
 .methods span[data-method=wallet] { background-position:right center; }
+.methods span[data-method=upi] { background:url(/brand/networks/upi.svg) center / 66px auto no-repeat; }
+.methods span[data-method=cash] { background:url(/images/provider-details/cash-pickup.svg) center / auto 45px no-repeat; }
+.methods span[data-method=upi_mobile] { background:url(/images/provider-details/mobile-wallet.svg) center / auto 45px no-repeat; }
+@container (max-width: 335px) {
+  .methods i { top:5px; right:5px; width:16px; height:16px; }
+  .methods span[data-method=upi] { background-size:54px auto; }
+}
 .receive dl,.receive ul { background:#fffefa; border:1px solid var(--line); border-radius:14px; padding:0 12px; margin-bottom:20px; }
 .receive dl > div { padding:12px 0; }
 .receive dt { flex:none; }

@@ -16,6 +16,7 @@ import { ComparisonSummary, ComparisonRow } from "./comparison-layout";
 import { CompareTypeTabs } from "./compare-type-tabs";
 import { ProviderLogo } from "./provider-logo";
 import { RouteOptionPicker } from "./route-option-picker";
+import { FxTicker } from "./fx-ticker";
 import dynamic from "next/dynamic";
 import s from "./provider-workspace.module.css";
 
@@ -183,6 +184,7 @@ export function ProviderWorkspace(props: BoardProps) {
     </> : <>
       <header className={s.title}><h1>Compare providers</h1>{shareButton}</header>
       <CompareTypeTabs type="providers" />
+      <FxTicker className="mb-3 sm:mb-4 aria-hidden:hidden" />
       {comparing && <p role="status">Checking more providers…</p>}
       <QuoteControls input={input} update={update} busy={busy} refresh={refresh} />
       <div className={s.status}>

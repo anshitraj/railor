@@ -248,6 +248,16 @@ describe("the fees and delivery tabs", () => {
     expect(shown).not.toContain("Amount converted");
   });
 
+  it("distinguishes missing GST data from a confirmed absence of extra GST", () => {
+    const unknown = fees({ to: "INR" });
+    expect(unknown).toContain("Nil data");
+    expect(unknown).toContain("GST may still apply");
+    expect(unknown).not.toContain("Nil added");
+    const none = fees({ to: "INR", row: row({ taxNote: "DashX says it adds no GST to its platform fee." }) });
+    expect(none).toContain("Nil added");
+    expect(none).not.toContain("Nil data");
+  });
+
   it("does not itemize mismatched fees or deduct a third currency from the sending amount", () => {
     const shown = fees({ row: row({
       feeAmount: 8, feeCurrency: "GBP", feeItems: [{ label: "Wrong component", amount: 2 }],

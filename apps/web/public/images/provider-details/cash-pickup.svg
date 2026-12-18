@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 56">
+  <defs>
+    <linearGradient id="paper" x2=".26" y2="1">
+      <stop stop-color="#a2dc8b"/><stop offset="1" stop-color="#3b9b58"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".85" y2="1">
+      <stop stop-color="#fff2a7"/><stop offset=".45" stop-color="#ffcc4c"/><stop offset="1" stop-color="#d98512"/>
+    </linearGradient>
+    <linearGradient id="strap" x2="0" y2="1">
+      <stop stop-color="#fff4c2"/><stop offset=".78" stop-color="#ffdc80"/><stop offset="1" stop-color="#d88c25"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="2"/></filter>
+  </defs>
+  <ellipse cx="38" cy="48" rx="30" ry="4" fill="#543114" opacity=".19" filter="url(#soft)"/>
+  <g transform="translate(4 13) rotate(-10 28 16)">
+    <rect y="7" width="59" height="27" rx="4" fill="#1a633c"/>
+    <rect y="5" width="59" height="27" rx="4" fill="#98ca86"/>
+    <rect y="3" width="59" height="27" rx="4" fill="#38874e"/>
+    <rect y="1.5" width="59" height="27" rx="4" fill="#cbebaa"/>
+    <rect width="59" height="27" rx="4" fill="url(#paper)" stroke="#438f4b"/>
+    <path d="M4 8q5 0 5-5h41q0 5 5 5v11q-5 0-5 5H9q0-5-5-5Z" fill="none" stroke="#d0efb0" stroke-width="1.6"/>
+    <circle cx="29.5" cy="13.5" r="10" fill="#287848"/>
+    <path d="M23 0h13v34H23z" fill="url(#strap)"/><path d="M24 1h11" stroke="white"/>
+  </g>
+  <circle cx="58" cy="39" r="12" fill="#b57312"/>
+  <circle cx="57" cy="37" r="11.5" fill="url(#gold)" stroke="#e49c22"/>
+  <circle cx="57" cy="37" r="8.5" fill="none" stroke="#fff0a1" stroke-width="1.5"/>
+  <path d="M53 37l3 3 5-6" stroke="#aa620b" fill="none" stroke-linecap="round" stroke-width="2.2"/>
+</svg>

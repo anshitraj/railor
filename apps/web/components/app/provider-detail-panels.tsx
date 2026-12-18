@@ -110,6 +110,10 @@ export function FeesAndLimits({
   const taxLines = cleanLines([row.taxNote, assessment?.payment?.feeTax?.detail, feeTax]);
   const tax = taxLines.length ? [taxLines[0]!] : row.taxIncluded == null ? cleanLines(facts?.tax?.lines ?? []) : [];
   const inclusiveTax = row.taxIncluded === true && /\bGST (?:is )?included\b|\binclud(?:ing|es) GST\b/i.test(tax[0] ?? feeDetail ?? "");
+  const gst = [...tax, feeDetail].some(line => /\bGST\b/i.test(line ?? "")) ||
+    (!tax.length && (from === "INR" || to === "INR"));
+  const noAddedGst = tax.length === 1 && /\b(?:adds no GST|no GST is added)\b/i.test(tax[0]!);
+  const missingGst = gst && !tax.length && row.taxIncluded == null && !/\bGST\b/i.test(feeDetail ?? "");
   const bankPattern = /intermediary|correspondent|(?:sender|receiv\w*|destination|beneficiary)[- ]bank|bank(?:ing)? (?:fees?|charges?|deductions?)/i;
   const missingItems = [...new Set(row.missing?.map(line => line.trim()).filter(Boolean))];
   const bankDetails = [...new Set([...missingItems, ...(row.notes ?? [])]
@@ -150,10 +154,11 @@ export function FeesAndLimits({
           {!itemized && !inclusiveTax && feeDetail && <dd className={ui.feeDetail}>{feeDetail}</dd>}
         </div>
         {!hasTaxItem && <div>
-          <dt><Percent />{[...tax, feeDetail].some(line => /\bGST\b/i.test(line ?? "")) ? "GST" : "Taxes"}
-            {inclusiveTax && tax[0] && <Explanation label="Tax details">{tax[0]}</Explanation>}
+          <dt><Percent />{gst ? "GST" : "Taxes"}
+            {(inclusiveTax || noAddedGst) && tax[0] && <Explanation label="Tax details">{tax[0]}</Explanation>}
+            {missingGst && <Explanation label="GST information">The provider hasn’t supplied GST details. GST may still apply.</Explanation>}
           </dt>
-          {inclusiveTax || !tax.length
+          {missingGst ? <dd>Nil data</dd> : noAddedGst ? <dd>Nil added</dd> : inclusiveTax || !tax.length
             ? <dd>{row.taxIncluded === true ? "Included in fee" : row.taxIncluded === false ? "Check separately" : "Not itemized"}</dd>
             : tax.map(line => <dd className={ui.feeDetail} key={line}><RichFactText text={line} /></dd>)}
         </div>}

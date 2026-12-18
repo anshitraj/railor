@@ -287,10 +287,26 @@
 .glanceCompany { display: inline-flex; align-items: center; gap: 12px; }
 .glance .visit { min-width: 92px; }
 .glance .tableWrap { border: 1px solid var(--color-line-strong); border-radius: 16px; background: var(--color-surface); }
-.relatedPrices { width: 100%; max-width: 1100px; margin: 44px auto 0; padding: 0 16px 8px; }
+.relatedPrices { width: 100%; min-width: 0; margin-top: 32px; padding-bottom: 8px; }
 .relatedPrices h2 { margin: 0 0 4px; color: var(--color-ink); font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
 .relatedPrices > p { margin: 0 0 18px; color: var(--color-muted); font-size: 14.5px; }
-.relatedPrices .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 32px 28px; }
+.relatedPrices .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 32px 16px; }
+@container price-page (min-width: 710px) {
+  .relatedPrices .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.relatedPrices .art { aspect-ratio: 1200 / 540; width: 100%; border-radius: 16px; }
+.relatedPrices .cardBody { padding-inline: 0; }
+@supports (grid-template-rows: subgrid) {
+  .relatedPrices .card { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; min-width: 0; }
+  .relatedPrices .cardBody { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; padding-top: 16px; }
+  .relatedPrices .cardTitle, .relatedPrices .cardSummary { margin-top: 10px; }
+  .relatedPrices .byline { align-self: start; margin-top: 0; padding-top: 20px; }
+}
+@container price-page (710px <= width < 930px) {
+  .relatedPrices .bylineText small { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .relatedPrices .cardTitle { font-size: 20px; }
+  .relatedPrices .cardSummary { font-size: 14px; }
+}
 
 @media (max-width: 767px) {
   .articleHead h1 { font-size: 1.65rem; line-height: 1.14; }

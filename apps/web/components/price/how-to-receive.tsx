@@ -1,7 +1,7 @@
 "use client";
 
 import type { PriceRow } from "@railor/core";
-import { Check, ChevronRight, Coins, ArrowRightLeft, Landmark, Smartphone, Banknote, ListFilter } from "lucide-react";
+import { Check, ChevronRight, Coins, ArrowRightLeft, Landmark, ListFilter } from "lucide-react";
 import { Flag, currencyFlagCode } from "@railor/ui";
 import { useState } from "react";
 import { ProviderLogo } from "../app/provider-logo";
@@ -62,7 +62,7 @@ export function HowToReceive({ selected, groups, from, to, onSelectProvider, onV
         {channels.map(ch => <button key={ch} type="button" aria-pressed={active === ch}
           onClick={() => { setChosen(ch); setFilter("All"); setExpanded(false); }}>
           {ch === active && <i><Check size={14} /></i>}
-          {ch === "bank" || ch === "wallet" ? <span data-method={ch} /> : ch === "cash" ? <Banknote size={44}/> : <Smartphone size={44}/>}
+          <span aria-hidden="true" data-method={ch === "upi_mobile" && to === "INR" ? "upi" : ch} />
           {title(ch)}
         </button>)}
       </div>

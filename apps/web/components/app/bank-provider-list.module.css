@@ -41,6 +41,11 @@
   font-variant-numeric: tabular-nums;
 }
 .list:not([data-expanded]) { max-height: none; }
+@container price-page (width > 960px) {
+  [data-preview] .list { display: flex; flex: 1; flex-direction: column; }
+  [data-preview] .list li { display: flex; flex: 1 0 auto; flex-direction: column; }
+  [data-preview] .row { flex: 1; }
+}
 .notice { padding: 8px 15px 12px; font-size: 13px; color: var(--color-muted); }
 .notice button { color: var(--color-orange-deep); font-weight: 600; }
 .list li + li::before {

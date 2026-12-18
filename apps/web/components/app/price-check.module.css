@@ -195,6 +195,56 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
 .detailTabs > button[aria-selected="true"] { color: var(--color-orange-deep); }
 .detailTabIndicator { position: absolute; left: 0; right: 0; bottom: -1px; height: 2.5px; border-radius: 999px; background: var(--color-orange); }
 .detailContent { min-width: 0; padding-top: 11px; }
+/* Keep the calculator at its natural height. The provider list takes any extra
+   space from the selected tab, without changing the gap between the cards. */
+@container price-page (width > 960px) {
+  .comparisonLayout:has(> .providers[data-preview]) { grid-template-rows: max-content auto; }
+  .providers[data-preview], .providers[data-preview] > [role="tabpanel"]:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    flex: 1;
+  }
+  .providers[data-preview] ~ .selectedPanel[data-detail] {
+    position: relative;
+    top: auto;
+    align-self: stretch;
+    max-height: none;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+  }
+  .selectedPanel[data-detail="Overview"] .detailContent { display: flex; flex-direction: column; flex: 1; }
+  .selectedPanel[data-detail="Overview"] .detailContent > :first-child {
+    flex: 1 0 auto;
+    align-content: space-between;
+  }
+}
+.invoiceLink {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding: clamp(16px, 2vw, 28px);
+  border: 1px solid #f1dbca;
+  border-radius: 16px;
+  background: linear-gradient(110deg, #fffaf4, #ffebdb);
+  color: var(--color-ink);
+  container-type: inline-size;
+}
+.invoiceLink > span { display: grid; gap: 8px; max-width: 36ch; color: var(--color-ink-soft); font-size: 14px; line-height: 1.5; }
+.invoiceLink strong { font-size: clamp(18px, 3.6cqi, 23px); line-height: 1.16; letter-spacing: -.035em; color: var(--color-ink); }
+.invoiceLink img { width: 42%; max-width: 256px; height: auto; flex: none; }
+.invoiceAction { display: inline-flex; align-items: center; gap: 8px; width: fit-content; min-height: 40px; margin-top: 6px; padding: 8px 15px; background: var(--color-ink); color: white; font-weight: 600; border-radius: 999px; }
+.invoiceLink:hover .invoiceAction { background: var(--color-orange-deep); }
+.invoiceLink:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 3px; }
+@container (max-width: 390px) {
+  .invoiceLink img { width: 27%; }
+  .invoiceLink > span { font-size: 13px; }
+  .invoiceAction { padding-inline: 11px; font-size: 12px; }
+}
 @container (max-width: 290px) { .detailTabs > button { font-size: 11px; letter-spacing: -.02em; } }
 .factList { display: grid; }
 .factList > div { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); align-items: baseline; gap: 9px; padding-block: 7px; border-bottom: 1px solid var(--color-line); font-size: 12.5px; line-height: 1.45; }
