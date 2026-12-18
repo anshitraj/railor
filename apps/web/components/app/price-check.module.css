@@ -710,6 +710,12 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
   .comparisonLayout > section[aria-label="Price comparison"] { grid-column: 1; grid-row: 1; width: 100%; max-width: none; justify-self: stretch; }
   .providers { grid-column: 1; grid-row: 2; }
   .selectedPanel { position: static; grid-column: 1; grid-row: 3; max-height: none; overflow: visible; }
+  /* Details follow the ranking on narrow screens. Skip offscreen layout
+     without containing a focused control, popover or open dialog. */
+  .selectedPanel:not(:focus-within):not(:has([role="dialog"], [role="tooltip"], [aria-expanded="true"])) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 680px;
+  }
   .mobileToolLinks { display: flex; }
 }
 @container price-page (max-width: 580px) {

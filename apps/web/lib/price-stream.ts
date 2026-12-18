@@ -24,12 +24,7 @@ export async function fetchPrices(url: string, signal: AbortSignal, show: (price
         const { first, result, error, directoryGzip } = JSON.parse(line) as Message;
         if (error) throw new Error(error);
         if (result?.input && Array.isArray(result.rows)) {
-          if (!directoryGzip) return result;
-          const bytes = Uint8Array.from(atob(directoryGzip), char => char.charCodeAt(0));
-          const directory = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-          const candidateDirectory = await new Response(directory).text();
-          signal.throwIfAborted();
-          return Object.assign(result, { candidateDirectory });
+          return directoryGzip ? Object.assign(result, { directoryGzip }) : result;
         }
         if (first?.input && first.rows?.length) show(first);
       }

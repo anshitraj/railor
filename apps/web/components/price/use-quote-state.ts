@@ -29,12 +29,6 @@ export function useQuoteState(initialQuote?: InitialQuote, initialPrices?: Promi
     if (!first || settled.current || controller.current !== initialController.current) return;
     const ctl = new AbortController();
     initialController.current = controller.current = ctl;
-    void firstBatch?.then(prices => {
-      if (prices && !settled.current && !ctl.signal.aborted && controller.current === ctl) {
-        setEarly(prices);
-        setNow(Date.now());
-      }
-    }, () => undefined);
     void first.then(({ result, error }) => {
       if (ctl.signal.aborted || controller.current !== ctl) return;
       settled.current = true;
@@ -51,6 +45,14 @@ export function useQuoteState(initialQuote?: InitialQuote, initialPrices?: Promi
       setFetchedAt(Date.now());
       setLoading(false);
     });
+    // React Flight may have delivered both batches before hydration. Subscribe
+    // to the final one first so the preview cannot queue a redundant render.
+    void firstBatch?.then(prices => {
+      if (prices && !settled.current && !ctl.signal.aborted && controller.current === ctl) {
+        setEarly(prices);
+        setNow(Date.now());
+      }
+    }, () => undefined);
     return () => ctl.abort();
   }, [first, firstBatch]);
 

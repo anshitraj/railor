@@ -1,5 +1,4 @@
-import { promisify } from "node:util";
-import { gzip } from "node:zlib";
+import { packConverter } from "../../../lib/pack-converter";
 import { converterResult } from "../../../lib/converter-result";
 import type { PriceCheckResult } from "@railor/core";
 import { NextResponse, after } from "next/server";
@@ -7,8 +6,6 @@ import { recordPriceCheck } from "../../../lib/activity";
 import { getSession } from "../../../lib/auth";
 import { parsePriceQuery, runPriceCheck } from "../../../lib/pricing";
 import { consumeLimit, requestIdentity } from "../../../lib/rate-limit";
-
-const compress = promisify(gzip);
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,15 +57,8 @@ export async function GET(request: Request) {
           // the optional directory when this browser opted in to that format.
           if (query.get("view") === "converter") {
             const prices = converterResult(result);
-            if (prices.candidateDirectory && query.get("directory") === "gzip") {
-              const { candidateDirectory, ...quote } = prices;
-              const packed = await compress(candidateDirectory, { level: 3 }).catch(() => null);
-              if (packed) {
-                send({ result: quote, directoryGzip: packed.toString("base64") });
-                return;
-              }
-            }
-            send({ result: prices });
+            const { directoryGzip, ...quote } = query.get("directory") === "gzip" ? await packConverter(prices) : prices;
+            send({ result: quote, directoryGzip });
           } else send({ result });
         } catch {
           send({ error: "Prices couldn’t load right now. Please refresh." });

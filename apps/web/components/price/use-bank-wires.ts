@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ttCurrencies, wireQuotes, type TTBank, type TTCurrency } from "../../lib/bank-tt";
 
 type Sheets = { data: Partial<Record<TTCurrency, TTBank[]>>; today: string };
@@ -14,7 +14,7 @@ export function useBankWires(from: string, to: string, amount: number, initialBa
   const [fees, setFees] = useState<Record<string, string>>({});
   const enabled = Boolean(currency);
   const initialCurrency = useRef(currency);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (currency !== initialCurrency.current) initialCurrency.current = undefined;
     if (!currency) return;
     const controller = new AbortController();

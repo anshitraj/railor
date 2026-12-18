@@ -35,7 +35,7 @@ import { DashboardPreview, HistoryScope } from "./result-history";
 import { AGENT_NAME, AGENT_PRODUCTS } from "../../lib/agent/brand";
 import sidebarStyles from "./workspace-sidebar.module.css";
 
-const CommandPalette = dynamic(() => import("@railor/ui").then(m => m.CommandPalette));
+const CommandPalette = dynamic(() => import("@railor/ui/command-palette").then(m => m.CommandPalette));
 
 interface NavItem {
   href: string;

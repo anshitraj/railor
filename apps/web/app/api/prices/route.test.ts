@@ -13,6 +13,7 @@ vi.mock("../../../lib/pricing", () => ({ parsePriceQuery: () => ({}), runPriceCh
 vi.mock("../../../lib/rate-limit", () => ({ requestIdentity: () => "guest", consumeLimit: mocks.allow }));
 
 import { GET } from "./route";
+import { packConverter } from "../../../lib/pack-converter";
 import { fetchPrices } from "../../../lib/price-stream";
 import { converterDirectory, converterResult } from "../../../lib/converter-result";
 import type { PriceCheckResult } from "@railor/core";
@@ -94,6 +95,19 @@ describe("converter transport", () => {
     expect(JSON.parse(text.split("\n")[1]!)).toEqual({ result: { rows: [] } });
   });
 
+  it("ships the directory separately from immediately usable server-rendered prices", async () => {
+    const plain = converterResult(result);
+    const directory = [{ ...candidate, providerName: "Synthetic ₹ – Δ" }];
+    const packed = await packConverter({ ...plain, candidateDirectory: JSON.stringify(directory) });
+    expect(packed.candidateDirectory).toBeUndefined();
+    expect(packed.directoryGzip).toBeTruthy();
+    expect(packed.rows).toBe(result.rows);
+    const decoded = converterDirectory(packed);
+    expect(decoded).toEqual(directory);
+    expect(converterDirectory(packed)).toBe(decoded);
+    expect(await packConverter({ ...plain, candidateDirectory: undefined })).toEqual({ ...plain, candidateDirectory: undefined });
+  });
+
   it("round-trips a compressed directory with the real browser decoder", async () => {
     mocks.session.mockResolvedValue(null);
     mocks.check.mockResolvedValueOnce(result as unknown as { rows: never[] });
@@ -105,6 +119,8 @@ describe("converter transport", () => {
     try {
       const prices = await fetchPrices("/api/prices", new AbortController().signal, vi.fn());
       expect(prices.rows).toEqual(result.rows);
+      expect(prices).toHaveProperty("directoryGzip");
+      expect(prices).not.toHaveProperty("candidateDirectory");
       expect(converterDirectory(prices)).toEqual([candidate]);
     } finally { vi.unstubAllGlobals(); }
   });

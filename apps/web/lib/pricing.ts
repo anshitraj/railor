@@ -1,4 +1,5 @@
 import "server-only";
+import { packConverter } from "./pack-converter";
 import { converterResult } from "./converter-result";
 import { promotionsFor, recordPriceCheck } from "./quote-history";
 import { after } from "next/server";
@@ -199,7 +200,7 @@ export async function startPricePage(params: Record<string, string | undefined>,
     if (context.direction === "receive" && context.paymentMethod === "card") return { result: null, error: undefined };
     try {
       const result = await runPriceCheck(organizationId, { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, includeMarket: market, context }, { ...options, onFirstPrices: deliver });
-      return { result: options.converter ? converterResult(result) : result, error: undefined };
+      return { result: options.converter ? await packConverter(converterResult(result)) : result, error: undefined };
     } catch {
       return { result: null, error: "Price comparison is temporarily unavailable. Please try again shortly." };
     }

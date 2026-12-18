@@ -64,22 +64,28 @@ export function priceStatus(row: PriceRow): { kind: PriceStatusKind; label: stri
   return reason ? { kind: "confirm", label: "Confirm at provider", reason } : { kind: "comparable", label: "Comparable price", reason: "A complete price for this amount, comparable with the others." };
 }
 
-const utcDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const utcTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
-const utcDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const utcDateTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+// The shell imports price helpers on every route. Construct each formatter
+// only when its first timestamp is actually displayed.
+function utcFormatter(options: Intl.DateTimeFormatOptions) {
+  let formatter: Intl.DateTimeFormat | undefined;
+  return (date: Date) => (formatter ??= new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" })).format(date);
+}
+const utcDay = utcFormatter({ day: "numeric", month: "short" });
+const utcTime = utcFormatter({ hour: "2-digit", minute: "2-digit" });
+const utcDate = utcFormatter({ day: "numeric", month: "short", year: "numeric" });
+const utcDateTime = utcFormatter({ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** When this specific price was collected, short enough for a row. */
 export function priceCollectedLabel(row: Pick<PriceRow, "observedAt" | "basis" | "rateSource">): string {
   const date = new Date(row.observedAt);
   if (!row.observedAt || Number.isNaN(date.getTime())) return "Time not given by source";
-  const day = utcDay.format(date);
-  const time = utcTime.format(date);
+  const day = utcDay(date);
+  const time = utcTime(date);
   if (row.basis === "published") {
     const rateDate = row.rateSource?.observedAt ? new Date(row.rateSource.observedAt) : null;
     if (rateDate && Number.isFinite(rateDate.getTime())) {
-      const rateDay = utcDay.format(rateDate);
-      const rateTime = utcTime.format(rateDate);
+      const rateDay = utcDay(rateDate);
+      const rateTime = utcTime(rateDate);
       return `Live FX ${rateDay}, ${rateTime} UTC · Schedule ${day}`;
     }
     return `Fee schedule from ${day}`;
@@ -98,13 +104,13 @@ export function priceFreshness(
 ): { text: string; title: string; tone: "live" | "recent" | "old" | "schedule" | "unknown" } {
   const time = Date.parse(row.observedAt);
   if (!row.observedAt || Number.isNaN(time)) return { text: "Time not stated", title: "The source gives no collection time.", tone: "unknown" };
-  const day = utcDay.format(new Date(time));
-  const scheduleFull = utcDate.format(new Date(time));
-  const title = `${row.basis === "published" ? "Fee schedule verified" : "Price collected"} ${utcDateTime.format(new Date(time))} UTC`;
+  const day = utcDay(new Date(time));
+  const scheduleFull = utcDate(new Date(time));
+  const title = `${row.basis === "published" ? "Fee schedule verified" : "Price collected"} ${utcDateTime(new Date(time))} UTC`;
   if (row.basis === "published") {
     const rateTime = row.rateSource?.observedAt ? Date.parse(row.rateSource.observedAt) : Number.NaN;
     if (Number.isFinite(rateTime)) {
-      const rateUtc = utcDateTime.format(new Date(rateTime));
+      const rateUtc = utcDateTime(new Date(rateTime));
       const rateMinutes = Math.max(0, Math.round((now - rateTime) / 60_000));
       const fullTitle = `Live FX rate collected ${rateUtc} UTC · Fee schedule verified ${scheduleFull}`;
       if (rateMinutes < 60) return { text: `Live FX · Schedule ${day}`, title: fullTitle, tone: "schedule" };
@@ -271,7 +277,7 @@ export function specialOfferInfo(
   }
   if (offer) {
     const ends = offer.endsAt && Number.isFinite(Date.parse(offer.endsAt))
-      ? `Ends ${utcDate.format(new Date(offer.endsAt))}`
+      ? `Ends ${utcDate(new Date(offer.endsAt))}`
       : undefined;
     return {
       badge: "Special offer",
