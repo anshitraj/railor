@@ -480,8 +480,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
         ) : (
           <div className={styles.empty}>
             <FileSearch size={24} />
-            <strong>Select a provider to explore its price</strong>
-            <p>Fees, eligibility and source evidence will appear here.</p>
+            <strong>Select a provider</strong>
           </div>
         )}
       </aside>

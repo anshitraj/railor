@@ -124,7 +124,6 @@ export function RecentPayments({ payments }: { payments: RecentPayment[] }) {
       ) : (
         <div className={styles.empty}>
           <strong>No payments yet</strong>
-          <p>Your latest payments and their status will appear here.</p>
         </div>
       )}
       <div className={styles.soon}>
@@ -165,7 +164,6 @@ export function Timeline({ items }: { items: TimelineItem[] }) {
       ) : (
         <div className={styles.empty}>
           <strong>Nothing recorded yet</strong>
-          <p>Price checks, providers you open, payments and team actions appear here as they happen.</p>
         </div>
       )}
     </section>
@@ -173,19 +171,19 @@ export function Timeline({ items }: { items: TimelineItem[] }) {
 }
 
 const shortcuts = [
-  { href: "/app/prices", title: "Compare prices", body: "Fees and payouts" },
-  { href: "/app/map", title: "Route map", body: "Explore transfer routes" },
-  { href: "/app/freelancer", title: "Get paid", body: "Create an invoice" },
-  { href: "/app/compare", title: "Compare providers", body: "Side by side" },
+  { href: "/app/prices", title: "Compare prices" },
+  { href: "/app/map", title: "Route map" },
+  { href: "/app/freelancer", title: "Get paid" },
+  { href: "/app/compare", title: "Compare providers" },
 ];
 
 export function QuickTools() {
   return (
     <nav aria-label="Quick tools" className={styles.shortcuts}>
-      {shortcuts.map(({ href, title, body }) => (
+      {shortcuts.map(({ href, title }) => (
         <Link key={href} href={href} prefetch={false}>
           <i aria-hidden />
-          <span><strong>{title}</strong><small>{body}</small></span>
+          <strong>{title}</strong>
           <ArrowUpRight size={16} aria-hidden />
         </Link>
       ))}
@@ -194,12 +192,12 @@ export function QuickTools() {
 }
 
 const TOOLS = [
-  { href: "/app/directory", title: "Provider directory", body: "Provider fees, supported markets and KYC guides" },
-  { href: "/app/fx", title: "FX monitor", body: "Track business payouts and rate targets" },
-  { href: "/app/prices?mode=gateways", title: "Payment gateways", body: "Compare processing fees" },
-  { href: "/app/payroll", title: "Payroll", body: "Price a whole payroll file at once" },
-  { href: "/app/audit", title: "Audit payments", body: "Provider records against the bank" },
-  ...(COMING_SOON.rules ? [] : [{ href: "/app/policies", title: "Company rules", body: "Limits, providers and approvals" }]),
+  { href: "/app/directory", title: "Provider directory" },
+  { href: "/app/fx", title: "FX monitor" },
+  { href: "/app/prices?mode=gateways", title: "Payment gateways" },
+  { href: "/app/payroll", title: "Payroll" },
+  { href: "/app/audit", title: "Audit payments" },
+  ...(COMING_SOON.rules ? [] : [{ href: "/app/policies", title: "Company rules" }]),
 ];
 
 /** Everything Railor offers this workspace, one click away. Company-only tools show for companies. */
@@ -209,9 +207,9 @@ export function Tools({ company, approvedBusiness }: { company: boolean; approve
     <section className={styles.card} aria-labelledby="tools-title">
       <header className={styles.cardHead}><h2 id="tools-title">More tools</h2></header>
       <nav className={styles.tools} aria-label="Railor tools">
-        {tools.map(({ href, title, body }) => (
+        {tools.map(({ href, title }) => (
           <Link key={href} href={href} className={styles.tool}>
-            <span><strong>{title}</strong><small>{body}</small></span>
+            <strong>{title}</strong>
             <ArrowRight size={16} aria-hidden />
           </Link>
         ))}

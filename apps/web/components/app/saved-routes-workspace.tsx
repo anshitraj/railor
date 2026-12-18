@@ -164,14 +164,7 @@ export function SavedRoutesWorkspace({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24, ease: EASE }}
       >
-        <div className={styles.headTitleBlock}>
-          <span className={styles.eyebrowPill}>
-            <span className={styles.liveDot} aria-hidden />
-            Watchlist &amp; Rate Alerts
-          </span>
-          <h1>Saved routes</h1>
-          <p>Track key FX corridors, re-check live provider payouts in one click, and automate email rate alerts.</p>
-        </div>
+        <h1>Saved routes</h1>
         <div className={styles.headActions}>
           <Link href="/app/search" className={styles.secondaryBtn}>
             Explore routes
@@ -242,18 +235,7 @@ export function SavedRoutesWorkspace({
                 <Mark code="EUR" size={24} />
               </span>
             </div>
-            <div>
-              <h2>Start your FX watchlist</h2>
-              <p>
-                Bookmark any currency pair or provider corridor to re-run live fee &amp; FX quotes with one click and catch
-                favorable rate moves by email.
-              </p>
-              <div className={styles.emptyFeatures}>
-                <span>1-click live re-quotes</span>
-                <span>Target-rate email alerts</span>
-                <span>Provider corridor bookmarks</span>
-              </div>
-            </div>
+            <h2>Start your FX watchlist</h2>
           </div>
           <Link href="/app/prices" className={styles.primaryBtn}>
             Compare a pair <ArrowRight size={15} aria-hidden />
@@ -427,10 +409,7 @@ export function SavedRoutesWorkspace({
           transition={{ duration: 0.26, delay: reduce ? 0 : 0.18, ease: EASE }}
         >
           <div className={styles.quickHead}>
-            <div>
-              <h2>Popular corridors · Quick-add</h2>
-              <p>Pin a route in one click with live mid-market benchmarks.</p>
-            </div>
+            <h2>Popular corridors</h2>
             <Link href="/app/prices" className={styles.quickBrowseLink}>
               Custom pair <ArrowUpRight size={13} aria-hidden />
             </Link>

@@ -87,16 +87,14 @@ a.row:hover + .row { border-top-color: transparent; }
 .go svg { transition: transform .2s var(--ease-out); }
 a.row:hover .go svg { transform: translateX(2px); }
 
-.empty { display: grid; justify-items: start; gap: 8px; padding: 20px; border-radius: 18px; background: var(--color-canvas); }
+.empty { padding: 16px; border-radius: 18px; background: var(--color-canvas); }
 .empty strong { color: var(--color-ink); font-size: 14px; font-weight: 650; }
-.empty p { color: var(--color-muted); font-size: 13px; line-height: 1.5; }
 .allClear { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 18px; background: #eef7f0; color: #1f6b3a; font-size: 14px; font-weight: 600; }
 
 /* Tools: a quiet list of everything Railor does, two columns. */
 .tools { display: grid; gap: 2px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
 .tool { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 8px 4px; border-top: 1px solid var(--color-line); color: inherit; }
 .tool strong { display: block; color: var(--color-ink); font-size: 14px; font-weight: 650; }
-.tool small { display: block; overflow: hidden; color: var(--color-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .tool svg { color: var(--color-faint); transition: transform .2s var(--ease-out), color .2s ease; }
 .tool:hover svg { color: var(--color-ink); transform: translateX(3px); }
 @media (prefers-reduced-motion: reduce) { .pill, .tool svg, a.row .go svg { transition: none; } }
@@ -114,7 +112,6 @@ a.row:hover .go svg { transform: translateX(2px); }
 .shortcuts a:nth-child(3) i { background-position: 0 100%; }
 .shortcuts a:nth-child(4) i { background-position: 100% 100%; }
 .shortcuts strong { display: block; font-size: 15px; font-weight: 670; letter-spacing: -.025em; line-height: 1.3; }
-.shortcuts small { display: block; margin-top: 4px; font-size: 12px; color: var(--color-muted); }
 .shortcuts svg { position: absolute; top: 10px; right: 10px; color: var(--color-muted); }
 @media (prefers-reduced-motion: no-preference) {
   .shortcuts i { transition: transform .2s var(--ease-out); }
@@ -174,16 +171,13 @@ a.row:hover .go svg { transform: translateX(2px); }
   .go { font-size: 12px; }
   .tool { min-height: 46px; }
   .tool strong { font-size: 13px; }
-  .tool small { font-size: 11.5px; }
   .empty { padding: 14px; gap: 6px; border-radius: 14px; }
   .empty strong { font-size: 13px; }
-  .empty p { font-size: 12px; }
   .rowTitle { font-size: 13px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
   .shortcuts a { padding: 9px 6px 12px; flex-direction: column; align-items: center; gap: 3px; border-radius: 17px; }
   .shortcuts { grid-template-columns: repeat(4,minmax(0, 1fr)); gap: 6px; }
   .shortcuts strong { font-size: 12px; text-align: center; text-wrap: balance; }
   .shortcuts svg { display: none; }
-  .shortcuts small { display: none; }
   .shortcuts i { width: 52px; }
   .rowEnd strong { font-size: 12px; }
   .editor li { font-size: 13px; }

@@ -203,7 +203,7 @@ export function WorldCorridorGlobe({
           <Flag code={hover.code} size={16} round />
           <div>
             <strong>{countryName(hover.code)}</strong>
-            <span>{corridorCounts.get(hover.code) ?? 0} corridors · Click to focus</span>
+            <span>{corridorCounts.get(hover.code) ?? 0} corridors</span>
           </div>
         </div>
       ) : null}

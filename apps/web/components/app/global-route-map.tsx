@@ -177,13 +177,7 @@ export function GlobalRouteMap({ routes: payload, countries, preset, presets, pr
   return (
     <section className={styles.page} aria-labelledby="route-map-title">
       <header className={styles.heading}>
-        <div>
-          <span className={styles.eyebrow}>
-            <i aria-hidden /> Cross-Border Payment Atlas
-          </span>
-          <h1 id="route-map-title">Global route map</h1>
-          <p>Select a route to see providers, fees and eligibility.</p>
-        </div>
+        <h1 id="route-map-title">Global route map</h1>
         <dl className={styles.totals}>
           <div>
             <dt>Cross-border corridors</dt>
@@ -256,21 +250,14 @@ export function GlobalRouteMap({ routes: payload, countries, preset, presets, pr
       <div className={styles.workspace} aria-busy={pending}>
         <div className={styles.visual}>
           <div className={styles.visualHeader}>
-            <div>
-              <h2>
-                <Compass size={16} aria-hidden />
-                {selected
-                  ? `${name(selected.entityCountry)} → ${name(selected.destinationCountry)}`
-                  : focus
-                    ? `${name(focus)} corridors`
-                    : "Provider map"}
-              </h2>
-              <p>
-                {selected
-                  ? `${selected.supported} verified ${selected.supported === 1 ? "provider" : "providers"} · zoomed to route`
-                  : `${mapped.length.toLocaleString("en-US")} of ${searchResults.length.toLocaleString("en-US")} corridors shown · click any route or country to zoom in`}
-              </p>
-            </div>
+            <h2>
+              <Compass size={16} aria-hidden />
+              {selected
+                ? `${name(selected.entityCountry)} → ${name(selected.destinationCountry)}`
+                : focus
+                  ? `${name(focus)} corridors`
+                  : "Provider map"}
+            </h2>
             <div className={styles.headerActions}>
               {selected || focus ? (
                 <button className={styles.mapButton} type="button" onClick={clearAll}>
@@ -297,22 +284,6 @@ export function GlobalRouteMap({ routes: payload, countries, preset, presets, pr
             onCountry={toggleFocus}
             onClearSelection={clearAll}
           />
-
-          <div className={styles.legend}>
-            <span>
-              <i className={styles.legendPriced} /> Complete published fee
-            </span>
-            <span>
-              <i className={styles.legendMapped} /> Documented coverage
-            </span>
-            <span>
-              <i className={styles.legendOrigin} /> Origin
-            </span>
-            <span>
-              <i className={styles.legendDest} /> Destination
-            </span>
-            <span className={styles.dragHint}>Drag to rotate · Scroll to zoom</span>
-          </div>
         </div>
 
         <aside className={styles.sidebar} aria-label="Route explorer">
@@ -414,7 +385,6 @@ export function GlobalRouteMap({ routes: payload, countries, preset, presets, pr
 
           {selected ? (
             <section aria-label="Selected route" className={styles.details} key={routeKey(selected) + preset}>
-              <span className={styles.selectedKicker}>Selected route</span>
               <div className={styles.selectedHeading}>
                 <div className={styles.selectedTitleWrap}>
                   <span className={styles.flags}>
@@ -484,31 +454,27 @@ export function GlobalRouteMap({ routes: payload, countries, preset, presets, pr
                 </Link>
               </div>
             </section>
-          ) : (
+          ) : highlight?.cheapest ? (
             <div className={styles.details}>
-              {highlight?.cheapest ? (
-                <button type="button" className={styles.highlight} onClick={() => selectRoute(routeKey(highlight))}>
-                  <span className={styles.highlightLeft}>
-                    <span className={styles.flags}>
-                      <Flag code={highlight.entityCountry} size={20} round />
-                      <Flag code={highlight.destinationCountry} size={20} round />
-                    </span>
-                    <span>
-                      <small>Lowest complete published fee · {highlight.cheapest.provider.name}</small>
-                      <strong>
-                        {name(highlight.entityCountry)} → {name(highlight.destinationCountry)}
-                      </strong>
-                    </span>
+              <button type="button" className={styles.highlight} onClick={() => selectRoute(routeKey(highlight))}>
+                <span className={styles.highlightLeft}>
+                  <span className={styles.flags}>
+                    <Flag code={highlight.entityCountry} size={20} round />
+                    <Flag code={highlight.destinationCountry} size={20} round />
                   </span>
-                  <span className={styles.highlightFee}>
-                    {fee(highlight.cheapest.feeBps)} <ArrowUpRight size={14} aria-hidden />
+                  <span>
+                    <small>Lowest complete published fee · {highlight.cheapest.provider.name}</small>
+                    <strong>
+                      {name(highlight.entityCountry)} → {name(highlight.destinationCountry)}
+                    </strong>
                   </span>
-                </button>
-              ) : (
-                <p className={styles.empty}>Click any route or country on the map to zoom in and see verified providers.</p>
-              )}
+                </span>
+                <span className={styles.highlightFee}>
+                  {fee(highlight.cheapest.feeBps)} <ArrowUpRight size={14} aria-hidden />
+                </span>
+              </button>
             </div>
-          )}
+          ) : null}
         </aside>
       </div>
     </section>

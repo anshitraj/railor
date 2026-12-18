@@ -40,6 +40,7 @@ describe("SavedRoutesWorkspace", () => {
     expect(shown).not.toContain("Unlock 10 alerts");
     expect(shown).toContain("Start your FX watchlist");
     expect(shown).toContain("Popular corridors");
+    expect(shown).not.toMatch(/Track key FX corridors|Pin a route in one click|1-click live re-quotes/);
     expect(shown).toContain("USD → INR");
     expect(shown).toContain("₹93.01");
     expect(shown).toContain("Compare a pair");

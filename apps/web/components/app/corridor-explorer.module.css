@@ -10,33 +10,9 @@
 .heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px 20px;
-}
-
-.headingText {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-  min-width: 280px;
-}
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  padding: 4px 10px;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-orange-deep);
-  font-size: 11px;
-  font-weight: 720;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .heading h1 {
@@ -48,12 +24,6 @@
   line-height: 1.08;
 }
 
-.heading p {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 14.5px;
-  line-height: 1.5;
-}
 
 .headingActions {
   display: flex;
@@ -1181,11 +1151,6 @@
   font-weight: 710;
 }
 
-.auditHead p {
-  margin: 2px 0 0;
-  color: var(--color-muted);
-  font-size: 12px;
-}
 
 .bucketTabs {
   display: inline-flex;
@@ -1615,9 +1580,4 @@
   .auditChevron {
     transition: none;
   }
-}
-
-/* Phones: no explanatory line under page headings, so the tool starts higher. */
-@media (max-width: 719px) {
-  .headingText h1 + p { display: none; }
 }

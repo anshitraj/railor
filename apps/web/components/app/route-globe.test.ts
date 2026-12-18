@@ -103,6 +103,7 @@ describe("GlobalRouteMap rendering", () => {
     );
 
     expect(markup).toContain("Interactive 3D globe of payment corridors");
+    expect(markup).not.toMatch(/Drag to rotate · Scroll to zoom|click any route or country|Documented coverage/i);
     expect(markup).toContain("Zoom in");
     expect(markup).toContain("Reset globe view");
     expect(markup).toContain("Preparing the globe");

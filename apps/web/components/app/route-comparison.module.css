@@ -11,7 +11,6 @@
 }
 .pageHeader h1, .resultsHeader h2 { margin: 0; font-weight: 670; letter-spacing: -.055em; line-height: 1.05; }
 .pageHeader h1 { font-size: clamp(2rem, 4vw, 3.25rem); }
-.pageHeader p { margin: .45rem 0 0; max-width: 42rem; color: var(--color-muted); font-size: .93rem; line-height: 1.55; }
 
 .setup { overflow: hidden; border: 1px solid var(--compare-line); border-radius: 24px; background: var(--compare-paper); box-shadow: 0 14px 40px #3b28100b; }
 .setup fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -88,9 +87,8 @@
 .slot[data-selected="true"] .slotMark { border: 0; background: transparent; }
 .slotContent { min-width: 0; }
 .slot button > span:first-child:has(img), .slot button > span[aria-hidden]:first-child { display: none; }
-.slotMeta { margin: .5rem 0 0; color: var(--color-muted); font-size: .78rem; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.slotMeta strong { color: var(--color-ink-soft); font-weight: 640; }
-.slotHint { margin: .5rem 0 0; color: var(--color-muted); font-size: .76rem; line-height: 1.4; }
+.slotMeta { margin: .5rem 0 0; color: var(--color-ink-soft); font-size: .78rem; line-height: 1.45; overflow-wrap: anywhere; }
+.slotMeta strong { font-weight: 640; }
 
 .vsColumn {
   position: relative;
@@ -191,7 +189,6 @@
 .routeCollapsedInfo { display: flex; align-items: flex-start; gap: .65rem; min-width: 0; }
 .routeCollapsedInfo > svg { flex: none; margin-top: 2px; color: var(--compare-night); }
 .routeCollapsedInfo strong { display: inline-flex; align-items: center; gap: .45rem; color: var(--color-ink); font-size: .84rem; font-weight: 660; }
-.routeCollapsedInfo p { margin: .15rem 0 0; color: var(--color-muted); font-size: .76rem; line-height: 1.4; }
 .optionalTagLight {
   padding: 1px 7px;
   border-radius: 999px;
@@ -261,8 +258,7 @@
 .routeFoot p { margin: 0; color: #cad6d5; font-size: .75rem; line-height: 1.4; }
 .routeWarn { color: #ffd9a8 !important; font-weight: 600; }
 
-.runRow { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .95rem 1.4rem; background: var(--compare-wash); border-top: 1px solid var(--compare-line); }
-.runRow p { margin: 0; color: var(--color-muted); font-size: .8rem; line-height: 1.45; }
+.runRow { display: flex; justify-content: flex-end; padding: .95rem 1.4rem; background: var(--compare-wash); border-top: 1px solid var(--compare-line); }
 .run, .share { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 43px; padding: .55rem .92rem; white-space: nowrap; border: 1px solid transparent; border-radius: 11px; font-size: .84rem; font-weight: 660; }
 .run { color: white; background: var(--compare-coral); }
 .run:hover:not(:disabled) { background: #a5371e; }
@@ -271,9 +267,7 @@
 @keyframes compare-spin { to { transform: rotate(360deg); } }
 
 .progress { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.2rem; border: 1px solid #d6e0dc; border-radius: 12px; background: #edf4f0; color: #253f39; }
-.progress strong, .progress small { display: block; }
 .progress strong { font-size: .86rem; }
-.progress small { margin-top: .18rem; font-size: .76rem; }
 .progressTrack { width: 66px; height: 4px; flex: none; border-radius: 8px; background: #aec8bb; overflow: hidden; }
 .progressTrack::after { display: block; width: 60%; height: 100%; border-radius: inherit; background: var(--compare-green); content: ""; animation: compare-progress 1.35s cubic-bezier(.4, 0, .3, 1) infinite; }
 @keyframes compare-progress { from { transform: translateX(-100%); } to { transform: translateX(170%); } }
@@ -391,7 +385,6 @@
   font-size: .72rem;
   font-weight: 680;
 }
-.presetHeader p { margin: 0; color: var(--color-muted); font-size: .82rem; }
 .presetToolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem .85rem; }
 .presetTabs { display: flex; flex-wrap: wrap; gap: .4rem; }
 .presetTab {
@@ -565,19 +558,12 @@
   .presetMetric strong { color: var(--color-muted); font-size: .74rem; font-weight: 600; }
   .presetCardTrigger > .presetMetric:nth-child(3) strong::before { content: "Send "; font-weight: 500; }
   .presetTitleWrap h2 { font-size: 1rem; }
-  .presetHeader p { font-size: .76rem; }
   .presetTabs { gap: .25rem; }
   .presetTab { min-height: 30px; padding: 0 .55rem; font-size: .7rem; }
   .presetSearchWrap { flex: 1 1 100%; min-width: 0; }
-  .pageHeader p { margin-top: .25rem; font-size: .8rem; line-height: 1.45; }
   .matchupTitle h2 { font-size: .9rem; }
   .slot { padding: .75rem .95rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .run[data-loading="true"] svg, .progressTrack::after, .presetLoadingBar { animation: none; }
-}
-
-/* Phones: no explanatory line under page headings, so the tool starts higher. */
-@media (max-width: 719px) {
-  .pageHeader p { display: none; }
 }

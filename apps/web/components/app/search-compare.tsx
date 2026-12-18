@@ -53,10 +53,10 @@ export function SearchCompare({ policies, options, entityCountry, canDecide, def
   }
 
   return <div className="product-page space-y-7">
-    <header className="search-intro"><div><p className="product-eyebrow">Search & compare</p><h1 style={{ fontSize: "clamp(22px, 3vw, 42px)" }}>Find your route.</h1>
-      <p>A few simple choices. Explore coverage and compare providers. Team rules are optional.</p></div>
+    <header className="search-intro">
+      <h1 style={{ fontSize: "clamp(22px, 3vw, 42px)", margin: 0 }}>Find your route</h1>
     </header>
-    {prefill ? <p role="status" className="search-carried"><strong>From your search:</strong> “{prefill.text}”. {Object.keys(prefill.draft).length ? "We filled in what we understood — check each step, then compare." : "Pick the details below to compare routes."}</p> : null}
+    {prefill ? <p role="status" className="search-carried"><strong>From your search:</strong> “{prefill.text}”</p> : null}
     <SearchRequestWizard value={intent} onChange={(next) => { setIntent(next); setPreview(null); setError(""); }} options={options}
       policies={policies} policyId={policyId} onPolicyChange={(next) => { setPolicyId(next); setPreview(null); setError(""); }}
       preference={preference} onPreferenceChange={(next) => { setPreference(next); setPreview(null); setError(""); }}

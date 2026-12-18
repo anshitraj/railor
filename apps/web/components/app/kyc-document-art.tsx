@@ -268,10 +268,7 @@ export function DocumentSpecimenGallery({ rows }: { rows: readonly KycDocumentRo
 
   return (
     <div className={styles.docGalleryWrap}>
-      <div className={styles.docGalleryHead}>
-        <span>Sample documents to have ready</span>
-        <small>Tap any card to preview</small>
-      </div>
+      <div className={styles.docGalleryHead}>Sample documents to have ready</div>
       <div className={styles.docGallery} role="list" aria-label="Sample KYC documents">
         {items.map((item) => {
           const meta = DOC_SPECIMENS[item.type]!;
