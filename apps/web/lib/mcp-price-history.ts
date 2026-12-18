@@ -1,0 +1,80 @@
+import { z } from "zod";
+import { ApiError, snake, type PublicApiContext } from "./api-auth";
+import { validRoute, type Insights } from "./fx-insights";
+import { historyMethodology, readPricingIntelligence, requirePricingIntelligence } from "./pricing-intelligence";
+import { ToolError } from "./railor-tools";
+
+const query = z.strictObject({
+  source_currency: z.string().trim().length(3).toUpperCase(),
+  destination_currency: z.string().trim().length(3).toUpperCase(),
+  amount: z.number().min(1).max(10_000_000).describe("Exact send amount in source currency, up to two decimal places."),
+  profile: z.enum(["business", "personal", "freelancer"]).default("business"),
+  days: z.literal([7, 30, 90]).default(30),
+  basis: z.enum(["live_public", "published", "both"]).default("both"),
+  provider: z.string().trim().min(1).max(128).toLowerCase().optional().describe("Provider slug from a summary. Returns daily observations for this provider."),
+  offset: z.int().min(0).default(0).describe("Use next_offset from the previous page with the same inputs."),
+});
+
+const title = "Get historical transfer prices";
+export const priceHistoryTool = {
+  name: "get_price_history",
+  title,
+  annotations: { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  description: "Compare recorded provider payouts and gaps to mid-market over 7, 30 or 90 UTC days for an exact send amount. Include a provider slug for dated payouts, fees, rates and sources. Requires Business or Enterprise access.",
+  inputSchema: z.toJSONSchema(query, { target: "draft-7", io: "input" }),
+} as const;
+
+function summary(p: Insights["stats"][number]) {
+  const first = p.observations[0]!;
+  return {
+    slug: p.latest.slug, name: p.latest.name, daysSeen: p.observations.length,
+    daysHighest: p.leads, daysCompared: p.contested, meanGapBps: p.mean,
+    firstDate: first.date, firstPayout: first.payout, firstUrl: first.url,
+    latestDate: p.latest.date, latestPayout: p.latest.payout, latestUrl: p.latest.url,
+    latestBasis: p.latest.basis,
+  };
+}
+
+export async function getPriceHistory(args: unknown, context: PublicApiContext) {
+  try {
+    requirePricingIntelligence(context);
+    const parsed = query.safeParse(args);
+    if (!parsed.success) {
+      throw new ToolError("Provide source_currency, destination_currency and a numeric amount. Use 7, 30 or 90 days and the listed optional filters.");
+    }
+    const { source_currency: from, destination_currency: to, amount, days, profile, basis, provider, offset } = parsed.data;
+    if (!validRoute({ from, to, amount })) {
+      throw new ToolError("Choose distinct supported currencies and an amount from 1 to 10,000,000 with up to two decimals.");
+    }
+    const { history, report } = await readPricingIntelligence({ from, to, amount, days, profile, basis });
+    const common = {
+      object: "price_history", sourceCurrency: from, destinationCurrency: to, amount, profile, days, basis,
+      periodStart: history.days[0]?.date, periodEnd: history.days.at(-1)?.date,
+      coveredDays: report.covered, providerCount: report.stats.length, reference: history.reference,
+      methodology: historyMethodology + " Only observed days are included. Days highest counts ties on days with multiple providers. A positive gap in basis points means a lower payout.",
+      offset,
+    };
+    if (!provider) {
+      const page = report.stats.slice(offset, offset + 10);
+      return snake({ ...common, providers: page.map(summary),
+        nextOffset: offset + page.length < report.stats.length ? offset + page.length : null });
+    }
+
+    // Select after ranking to keep comparisons against the entire market, including other pages.
+    const selected = report.stats.find(p => p.latest.slug === provider);
+    if (!selected) throw new ToolError("No observations for this provider and filters. Omit provider to list recorded providers.");
+    const page = selected.observations.slice(offset, offset + 30);
+    const references = new Map(report.days.map(day => [day.date, day.reference]));
+    return snake({ ...common, provider: summary(selected),
+      observations: page.map(({ date, payout, fee, feeCurrency, rate, basis, bps, url }) => ({
+        date, payout, fee, feeCurrency, rate, basis, referencePayout: references.get(date), gapBps: bps, url,
+      })),
+      nextOffset: offset + page.length < selected.observations.length ? offset + page.length : null });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "business_required") {
+      throw new ToolError("Price history requires a Business or Enterprise workspace. Connect with OAuth or a Railor API key.");
+    }
+    if (error instanceof ApiError && error.code === "no_exact_amount") throw new ToolError(error.message);
+    throw error;
+  }
+}

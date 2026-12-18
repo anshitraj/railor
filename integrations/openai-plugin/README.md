@@ -4,8 +4,9 @@ The package OpenAI's plugin directory takes (one directory, shared by ChatGPT an
 It points at the same MCP server Claude uses: `https://www.railor.xyz/api/mcp`.
 
 - `.codex-plugin/plugin.json`: listing text, links, icon, review test cases, release notes.
-- `.mcp.json`: the server URL and its auth. `none`: every tool works without an account, so
-  reviewers need no credentials. (Railor also supports OAuth; switch to `mixed` only with a ready reviewer account.)
+- `.mcp.json` uses `none` for the 12 public tools. The server also lists `get_price_history`.
+  It requires a Business or Enterprise workspace connected via OAuth or API key.
+  With this package's anonymous configuration, verify the access message for history.
 - `assets/icon.png`: copy of `apps/web/app/icon.png` (512×512).
 
 ## Build the ZIP
@@ -30,7 +31,7 @@ Leave this README out or in; it is ignored.
 4. MCPs → railor → Connect. The portal shows a domain-verification token: Railor must serve it at
    `https://www.railor.xyz/.well-known/openai-apps-challenge` as plain text. Send the token to the
    developer; it is added as a route like `app/.well-known/mcp-registry-auth` and deployed.
-   Then Connect, wait for the tool scan, and check the 12 tools show `readOnlyHint: true`.
+   Then Connect, wait for the tool scan, and check all 13 tools show `readOnlyHint: true`.
 5. Review details: the 5 positive and 3 negative cases import from the ZIP. Add a demo video URL
    (required): a screen recording of the five positive prompts in ChatGPT with Railor connected
    (Settings → Apps → Developer mode → create app with the MCP URL). Reviewer credentials: none;

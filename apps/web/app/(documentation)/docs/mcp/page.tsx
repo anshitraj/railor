@@ -25,6 +25,7 @@ const TOOLS: Array<[string, string]> = [
   ["get_kyb_requirements", "Normalized onboarding requirements."],
   ["get_supported_countries", "Countries indexed by Railor."],
   ["get_supported_currencies", "Fiat currencies and stablecoins indexed by Railor."],
+  ["get_price_history", "Historical payouts and gaps to mid-market for Business and Enterprise workspaces."],
 ];
 
 
@@ -63,6 +64,17 @@ export default function McpDocs() {
         <p>Railor also accepts client ID metadata documents. For a public comparison in ChatGPT or Claude, choose no authentication. Signing in applies your workspace limits.</p>
         <p>Use PKCE (S256) and the <code>prices:read</code> scope. Access tokens last one hour. Refresh tokens rotate on use.</p>
       </details>
+    </Step>
+    <Step title="Historical pricing" id="history">
+      <p>Connect a Business or Enterprise workspace with OAuth or a Railor API key. Public comparisons still work without a key.</p>
+      <blockquote className="manual-note">For a business sending 1,000 USD to EUR over the last 30 days, which provider quoted the highest payout most often? Show the days compared and the daily quotes with sources.</blockquote>
+      <p>Call <code>get_price_history</code> with the exact send amount. The default window is 30 UTC days. You can also request 7 or 90 days.</p>
+      <Snippet variants={[{ language: "json", label: "Tool arguments", code: JSON.stringify({
+        source_currency: "USD", destination_currency: "EUR", amount: 1000, days: 30, profile: "business", basis: "both",
+      }, null, 2) }]} />
+      <p>Choose <code>business</code>, <code>personal</code> or <code>freelancer</code> as the profile. Filter by <code>live_public</code> or <code>published</code> to separate public quotes from published terms. The default includes both.</p>
+      <p>The first call lists up to 10 providers. Repeat it with <code>provider</code> set to a returned slug for up to 30 dated payouts, rates, fees and source links. Pass <code>next_offset</code> as <code>offset</code> until it is null.</p>
+      <p>Only days with recorded quotes appear. Tied providers each count as highest when at least two providers quoted that day. A positive gap means the quoted payout fell below mid-market. The report excludes settlement data.</p>
     </Step>
     <Step title="Available tools" id="tools">
       <dl className="manual-terms">{TOOLS.map(([name, summary]) =>

@@ -28,7 +28,7 @@ export function mcpServerCard() {
     name: "xyz.railor/railor",
     title: SITE_NAME,
     // The schema caps this at 100 characters.
-    description: "Read-only: compare money transfer and stablecoin prices, provider coverage and requirements.",
+    description: "Read-only transfer prices, historical payouts, stablecoin routes and provider requirements.",
     version: MCP_SERVER_VERSION,
     websiteUrl: absoluteUrl("/docs/mcp"),
     icons: [{ src: absoluteUrl("/icon.png"), mimeType: "image/png" }],
@@ -40,7 +40,7 @@ export function mcpServerCard() {
         headers: [
           {
             name: "Authorization",
-            description: "Optional Railor API key as a bearer token, for higher limits. Public tools work without one.",
+            description: "Optional for public tools. Price history requires a Business or Enterprise key or OAuth sign-in.",
             isRequired: false,
             isSecret: true,
             value: "Bearer {api_key}",
@@ -60,11 +60,12 @@ export function ardManifest() {
         identifier: `urn:air:${ARD_PUBLISHER}:mcp:railor`,
         displayName: "Railor MCP server",
         type: "application/mcp-server-card+json",
-        description: "Read-only MCP server for provider payouts, stablecoin cash-out, eligibility and requirements. Public tools work without a key. API keys and OAuth are supported.",
+        description: "Read-only MCP server for provider payouts, stablecoin cash-out, eligibility and requirements. Public tools work without a key. Historical payouts require Business or Enterprise access via API key or OAuth.",
         version: MCP_SERVER_VERSION,
         capabilities: [...MCP_TOOL_NAMES],
         representativeQueries: [
           "how much arrives in INR if I send 1,000 USD abroad",
+          "which provider quoted the highest payout most often for 1,000 USD to EUR in the last 30 days",
           "which way of turning USDC on Base into rupees in my bank pays the most",
           "which providers can pay out AED for a company incorporated in India",
           "what documents does a payment provider ask for to onboard a business",
@@ -104,10 +105,11 @@ export function agentGuidanceLines(): string[] {
     "## How an agent calls Railor",
     `- MCP server (preferred, read-only), Streamable HTTP: ${absoluteUrl(MCP_PATH)}`,
     `  - Tools: ${MCP_TOOL_NAMES.join(", ")}.`,
+    "  - Use `get_price_history` for 7, 30 or 90 days of recorded payouts at the exact send amount. Business or Enterprise access is required via OAuth or API key. Pass a provider slug for daily quotes and sources.",
     "  - Start with `compare_prices` for \"how much arrives\" and `stablecoin_offramps` for stablecoin to bank.",
     `- REST API (beta): \`POST ${absoluteUrl("/v1/prices")}\` with {"source_currency":"USD","destination_currency":"INR","amount":1000}. Every endpoint: ${absoluteUrl(OPENAPI_PATH)}`,
     `- No sign-up needed: \`GET ${absoluteUrl("/v1/prices")}?from=USD&to=INR&amount=1000\` and the MCP server work with no key, at ${API_TIERS.anonymous.perMinute} requests a minute and ${API_TIERS.anonymous.perDay} a day (ChatGPT and Claude, from their published addresses: ${API_TIERS.agent.perMinute} a minute and ${API_TIERS.agent.perDay.toLocaleString("en-US")} a day, shared by their users). The answer's \`summary.text\` is one sentence you can show as it is; cite \`attribution.url\`.`,
-    "- Authentication (optional): `Authorization: Bearer <API key>`. MCP clients can sign in with OAuth instead of a key.",
+    "- Public tools allow anonymous access. For workspace access, send `Authorization: Bearer <API key>` or sign in with OAuth in an MCP client.",
     `- More speed: a free key (sign in at ${absoluteUrl("/login")}, then Developers) gives ${API_TIERS.free.perMinute} a minute and ${API_TIERS.free.perDay.toLocaleString("en-US")} a day. Business gives ${API_TIERS.business.perMinute} a minute and ${API_TIERS.business.perDay.toLocaleString("en-US")} a day.`,
     "- The website's own /api data endpoints are for its pages, not for agents. Use the MCP server or the REST API.",
   ];

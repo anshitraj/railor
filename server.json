@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "xyz.railor/railor",
   "title": "Railor",
-  "description": "Read-only: compare money transfer and stablecoin prices, provider coverage and requirements.",
-  "version": "0.3.0",
+  "description": "Read-only transfer prices, historical payouts, stablecoin routes and provider requirements.",
+  "version": "0.4.0",
   "websiteUrl": "https://www.railor.xyz/docs/mcp",
   "repository": {
     "url": "https://github.com/anshitraj/railor",
@@ -22,7 +22,7 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Optional Railor API key as a bearer token, for higher limits. Public tools work without one.",
+          "description": "Optional for public tools. Price history requires a Business or Enterprise key or OAuth sign-in.",
           "isRequired": false,
           "isSecret": true,
           "value": "Bearer {api_key}",
