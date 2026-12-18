@@ -1,6 +1,6 @@
 "use client";
 
-import { fetchPrices } from "../../lib/price-stream";
+import { amountEditDelay, fetchPrices } from "../../lib/price-stream";
 import { useQuoteState, type InitialQuote } from "./use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
@@ -107,6 +107,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
   const { early, setEarly, response, setResponse, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote, initialPrices);
   const [spin, setSpin] = useState(0);
   const lastInput = useRef("");
+  const editDelay = useRef(0);
   const record = useRecordResult();
   const preview = useContext(DashboardPreview);
   const [analytics] = useState(() => createComparisonTracker("quick"));
@@ -202,6 +203,8 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
       if (!initialQuote && !response && !error && controller.current?.signal.aborted) void load();
       return;
     }
+    const delay = editDelay.current;
+    editDelay.current = 0;
     const initialLoad = !lastInput.current;
     lastInput.current = key;
     if (initialLoad) {
@@ -211,7 +214,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
     controller.current?.abort();
     setEarly(null);
     setLoading(valid && !cardComingSoon);
-    const timer = window.setTimeout(() => void load(true), 140);
+    const timer = window.setTimeout(() => void load(true), delay);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, amountText, context]);
@@ -303,7 +306,10 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
               <AmountInput
                 id={`${variant}-amount`}
                 value={amountText}
-                onChange={(event) => setAmountText(event.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 11))}
+                onChange={(event) => {
+                  editDelay.current = amountEditDelay(event.nativeEvent);
+                  setAmountText(event.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 11));
+                }}
                 className={styles.amount}
                 aria-describedby={`${variant}-presets`}
               />

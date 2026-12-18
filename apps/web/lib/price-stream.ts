@@ -29,6 +29,14 @@ export async function fetchPrices(url: string, signal: AbortSignal, show: (price
     }
     throw new Error("The price comparison was interrupted. Please refresh.");
   } finally {
-    void reader.cancel().catch(() => undefined);
+    // The server closes the stream after the result. Cancelling it here
+    // makes Chromium report an aborted request even after a successful read.
+    reader.releaseLock();
   }
+}
+
+/** Batch individual keystrokes, but a pasted amount is already complete. */
+export function amountEditDelay(event: Event) {
+  const { inputType, data } = event as InputEvent;
+  return inputType === "insertFromPaste" || (data?.length ?? 0) > 1 ? 0 : 140;
 }

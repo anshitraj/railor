@@ -1,6 +1,6 @@
 "use client";
 
-import { fetchPrices } from "../../lib/price-stream";
+import { amountEditDelay, fetchPrices } from "../../lib/price-stream";
 import { useQuoteState, type InitialQuote } from "../price/use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
@@ -339,6 +339,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     if (response) previous.current = Object.fromEntries(response.rows.flatMap(r => r.recipientAmount === null ? [] : [[priceRowKey(r), r.recipientAmount]]));
   }, [response]);
   const lastInput = useRef("");
+  const editDelay = useRef(0);
   const touchedAt = useRef(0);
   useEffect(() => {
     const touch = () => { touchedAt.current = Date.now(); };
@@ -437,6 +438,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   useEffect(() => {
     const key = JSON.stringify([from, to, amountText, market, context, destinationCountry]);
     if (lastInput.current === key) return;
+    const delay = editDelay.current;
+    editDelay.current = 0;
     const initialLoad = !lastInput.current;
     lastInput.current = key;
     if (initialLoad) return;
@@ -446,7 +449,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     setLoading(valid && !cardComingSoon);
     const automatic = locating.current;
     locating.current = false;
-    const t = window.setTimeout(() => void load({ background: true, poll: automatic }), 140);
+    const t = window.setTimeout(() => void load({ background: true, poll: automatic }), delay);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, amountText, market, context, destinationCountry]);
@@ -662,6 +665,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                   id="swap-amount"
                   value={amountText}
                   onChange={(e) => {
+                    editDelay.current = amountEditDelay(e.nativeEvent);
                     customAmountRef.current = true;
                     setAmountText(e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12));
                   }}
