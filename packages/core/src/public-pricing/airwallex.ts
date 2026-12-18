@@ -351,6 +351,10 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     feeCurrency: fees.feeCurrency,
     feeAmount: fees.feeAmount,
     feeBreakdown: fees.feeBreakdown,
+    ...(!fees.unconvertedLocalFee ? { feeItems: [
+      { label: "FX margin", amount: fees.fxFeeAmount },
+      { label: "Local payout fee", amount: fees.localFeeInSource },
+    ] } : {}),
     rate,
     totalCostPct: null,
     partial: true,

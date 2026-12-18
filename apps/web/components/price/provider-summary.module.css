@@ -92,7 +92,16 @@
 .breakdown > div + div, .documents li + li { border-top: 1px solid var(--line); }
 .breakdown dt { font-weight: 520; gap: 7px; }
 .breakdown dd { font-weight: 660; text-align: right; margin-left: auto; }
-.benchmark { background: #fff8ec; border-radius: 0 0 13px 13px; }
+.breakdown .feeItems, .breakdown .feeDetail {
+  flex-basis: 100%; min-width: 0; padding-left: 26px; text-align: left;
+  color: var(--muted); font-size: 13px; line-height: 1.5; font-weight: 450;
+}
+.feeItems dl { display: grid; gap: 4px; }
+.feeItems dl > div { display: flex; justify-content: space-between; gap: 8px; }
+.feeItems dd { font-weight: 550; }
+.payout { background: #edf8ec; color: var(--green); border-radius: 0 0 13px 13px; }
+.payout dt, .payout dd { font-weight: 700; }
+.benchmark { background: #fff8ec; border-radius: 13px; }
 .funding { margin-top: -4px; }
 .callout { display: flex; align-items: flex-start; gap: 10px; }
 .callout > svg { color: var(--green); background: #edf8ec; padding: 6px; width: 30px; height: 30px; border-radius: 9px; }

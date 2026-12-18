@@ -56,6 +56,8 @@ export interface PriceRow {
   feeAmount: number | null;
   feeCurrency: string | null;
   feeBreakdown?: string;
+  /** Components of feeAmount in feeCurrency. Discounts are negative, never deduct these again. */
+  feeItems?: Array<{ label: string; amount: number; tax?: boolean }>;
   rate: number | null;
   rateSource?: { label: string; url: string; observedAt: string };
   /** 1 − recipient ÷ (amount × reference rate): everything the route costs, fee and FX together. */
@@ -213,6 +215,19 @@ export interface PriceCheckDeps {
   now?: Date;
 }
 
+// Only for schedules that explicitly model 18% GST on the service fee.
+function feeWithGst(base: number) {
+  const amount = round(base * 1.18);
+  const service = round(base);
+  return {
+    amount,
+    feeItems: [
+      { label: "Provider fee", amount: service },
+      { label: "GST on fee (18%)", amount: round(amount - service), tax: true },
+    ],
+  };
+}
+
 interface PublishedSchedule {
   slug: string;
   name: string;
@@ -221,7 +236,7 @@ interface PublishedSchedule {
   /** Null when the schedule applies; otherwise why it doesn't. */
   appliesTo(input: PriceCheckInput): string | null;
   /** Fee in USD or in the source currency, as the provider publishes it. */
-  fee(input: PriceCheckInput, amountUsd: number | null, referenceRate?: number | null): { amount: number; currency: string; parts: string[]; plan?: { id: string; label: string } } | null;
+  fee(input: PriceCheckInput, amountUsd: number | null, referenceRate?: number | null): { amount: number; currency: string; parts: string[]; feeItems?: PriceRow["feeItems"]; plan?: { id: string; label: string } } | null;
   notes: string[];
   /** Some published pages explicitly exclude partner/banking charges. */
   partial?: boolean;
@@ -339,7 +354,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "zendt", product: "Zendt · global account (local bank details or SWIFT)", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "FIRA (free, every payment)", name: "Zendt",
     sourceUrl: "https://www.zendtpayments.com/pricing", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
-    fee: input => ({ amount: round(input.amount * .005 * 1.18), currency: input.sourceCurrency, parts: ["0.5% fee on every currency, local or SWIFT, with no markup on the exchange rate", "18% GST on the fee only, not on the payment"] }),
+    fee: input => ({ ...feeWithGst(input.amount * .005), currency: input.sourceCurrency, parts: ["0.5% fee on every currency, local or SWIFT, with no markup on the exchange rate", "18% GST on the fee only, not on the payment"] }),
     taxNote: "GST at 18% is charged on Zendt's fee only, never on the payment. Railor includes it in the fee shown.",
     notes: ["Published bank-transfer model at Railor's reference FX rate, not a locked Zendt quote. Zendt says it converts at the live rate on the day your payment converts, with no markup.", "Card payments through a payment link are 2.9% plus GST and are priced separately; domestic links for clients in India start at 0.2% on UPI.", "Zendt is built for Indian freelancers: sign-up uses PAN and bank details, with a short video KYC before the first international payment. Local details are USD, GBP, EUR, CAD and AUD; SWIFT covers 33+ currencies at the same fee.", "INR reaches your own bank account the next working day. Sender-bank or intermediary charges are separate."],
   },
@@ -361,21 +376,21 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "payglocal", product: "PayGlocal · bank collections", payMethods: ["local_bank"], taxIncluded: false, receipt: null, name: "PayGlocal · bank collections",
     sourceUrl: "https://payglocal.in/compare/payglocal-vs-skydo", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
-    fee: (_input, amountUsd) => amountUsd === null ? null : { amount: round((amountUsd <= 2000 ? 10 : amountUsd <= 7500 ? 18 : amountUsd * .0025) * 1.18), currency: "USD", parts: [amountUsd <= 2000 ? "USD 10 through USD 2,000" : amountUsd <= 7500 ? "USD 18 through USD 7,500" : "0.25% above USD 7,500", "18% GST on the fee"] },
+    fee: (_input, amountUsd) => amountUsd === null ? null : { ...feeWithGst(amountUsd <= 2000 ? 10 : amountUsd <= 7500 ? 18 : amountUsd * .0025), currency: "USD", parts: [amountUsd <= 2000 ? "USD 10 through USD 2,000" : amountUsd <= 7500 ? "USD 18 through USD 7,500" : "0.25% above USD 7,500", "18% GST on the fee"] },
     notes: ["Bank-transfer collection product, not card checkout. Published zero FX markup; illustrated at the common reference rate, not PayGlocal's executable quote.", "The headline 'from 0.25%' is not applied to small invoices: the published flat-fee slabs apply first."],
   },
   {
     slug: "razorpay", product: "Razorpay MoneySaver · bank transfer", payMethods: ["local_bank"], taxIncluded: false, receipt: null, name: "Razorpay · MoneySaver bank transfer",
     sourceUrl: "https://razorpay.com/accept-international-payments/money-saver/", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
-    fee: (input, _amountUsd, referenceRate) => referenceRate ? { amount: round((input.amount * referenceRate < 100_000 ? 1000 : input.amount * referenceRate * .01) * 1.18), currency: "INR", parts: ["INR 1,000 flat below INR 100,000; otherwise 1%", "18% GST on the fee"] } : null,
+    fee: (input, _amountUsd, referenceRate) => referenceRate ? { ...feeWithGst(input.amount * referenceRate < 100_000 ? 1000 : input.amount * referenceRate * .01), currency: "INR", parts: ["INR 1,000 flat below INR 100,000; otherwise 1%", "18% GST on the fee"] } : null,
     notes: ["MoneySaver's standard bank-transfer product, not Razorpay card processing or its 2% payment-link product.", "Minimum fee is in INR and is compared to the invoice's INR equivalent. Expired promotional fee waivers are excluded. Zero published FX markup is illustrated at Railor's reference rate."],
   },
   {
     slug: "winvesta", product: "Winvesta · global collections account", payMethods: ["local_bank"], taxIncluded: false, receipt: null, name: "Winvesta · standard collection plan",
     sourceUrl: "https://www.winvesta.in/faqs/global-collections-account/what-are-the-charges-for-the-global-collections-account", observedAt: "2026-12-04",
     appliesTo: input => input.sourceCurrency === "USD" ? commercialIntoIndia(input) : "This modeled standard plan currently covers USD collections only; other currency fixed fees differ.",
-    fee: (_input, amountUsd) => amountUsd !== null && amountUsd <= 2000 ? { amount: round((3 + amountUsd * .0099) * 1.18), currency: "USD", parts: ["USD 3 + 0.99%", "Assumes non-JPMC account: 18% GST"] } : null,
+    fee: (_input, amountUsd) => amountUsd !== null && amountUsd <= 2000 ? { ...feeWithGst(3 + amountUsd * .0099), currency: "USD", parts: ["USD 3 + 0.99%", "Assumes non-JPMC account: 18% GST"] } : null,
     partial: true,
     missing: ["Your Winvesta account type and monthly volume (they set the pricing tier and GST)."],
     notes: ["Assumes standard pricing and total monthly USD receipts no higher than USD 2,000. Account type and monthly volume are unknown; higher tiers require custom pricing.", "JPMC accounts have different GST treatment. This is a conditional reference, not a complete account quote."],
@@ -434,7 +449,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
       if (amountUsd === null) return null;
       const base = amountUsd <= 2_000 ? 19 : amountUsd <= 10_000 ? 29 : round(amountUsd * 0.003);
       const slab = amountUsd <= 2_000 ? "$19 up to USD 2,000" : amountUsd <= 10_000 ? "$29 for USD 2,001–10,000" : "0.3% above USD 10,000";
-      return { amount: round(base * 1.18), currency: "USD", parts: [slab, "+18% GST on the fee"] };
+      return { ...feeWithGst(base), currency: "USD", parts: [slab, "+18% GST on the fee"] };
     },
     notes: ["For Indian businesses receiving from abroad (exports). The recipient pays the flat fee plus 18% GST; Skydo charges the sender nothing, though the sender's bank may charge its usual domestic transfer fee.", "Publishes zero FX margin at the live rate. Senders outside Skydo's local-account countries pay by SWIFT wire, where intermediary deductions may apply."],
   },
@@ -448,7 +463,13 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
       // The 1.6% comes off what is converted (the amount after every fee), so the fee solves X = 1.6% × (A − 1.18X) + fixed.
       const feeCents = Math.round(((variable * input.amount + fixedUsd) / (1 + (1 + gstPercent / 100) * variable)) * 100);
       const gstCents = Math.round(feeCents * gstPercent / 100);
-      return { amount: (feeCents + gstCents) / 100, currency: "USD", parts: [`${variable * 100}% conversion fee plus a fixed USD ${fixedUsd}, free to receive by ACH`, `${gstPercent}% GST on the fee`] };
+      return {
+        amount: (feeCents + gstCents) / 100, currency: "USD",
+        feeItems: [
+          { label: "Conversion fee", amount: feeCents / 100 },
+          { label: "GST on fee (" + gstPercent + "%)", amount: gstCents / 100, tax: true },
+        ],
+        parts: [`${variable * 100}% conversion fee plus a fixed USD ${fixedUsd}, free to receive by ACH`, `${gstPercent}% GST on the fee`] };
     },
     partial: true,
     missing: ["Whether Wise also charges the USD 2 e-FIRC fee its help centre describes; its pricing page calls the e-FIRC free."],
@@ -3681,7 +3702,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "cashfree", product: "Cashfree Global Collections · India RBI PA-CB", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "Automated e-FIRA",
     name: "Cashfree", sourceUrl: "https://www.cashfree.com/global-collections/", observedAt: "2026-11-30",
     appliesTo: commercialIntoIndia,
-    fee: input => ({ amount: round(input.amount * 0.01 * 1.18), currency: input.sourceCurrency, parts: ["Indicative ~1.00% bank-collection fee + 18% GST (custom volume pricing quoted on onboarding; int'l card checkout 2.99%)"] }),
+    fee: input => ({ ...feeWithGst(input.amount * 0.01), currency: input.sourceCurrency, parts: ["Indicative ~1.00% bank-collection fee + 18% GST (custom volume pricing quoted on onboarding; int'l card checkout 2.99%)"] }),
     partial: true,
     taxNote: "18% GST applies on Cashfree processing fees for Indian entities.",
     missing: ["Negotiated merchant Global Collections rate and live partner AD bank FX rate."],
@@ -3703,7 +3724,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "karbon", product: "Karbon · India export forex collection account", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "Free automated FIRA",
     name: "Karbon", sourceUrl: "https://www.karboncard.com/karbon-forex", observedAt: "2026-12-04",
     appliesTo: commercialIntoIndia,
-    fee: input => ({ amount: round(input.amount * 0.01 * 1.18), currency: input.sourceCurrency, parts: ["Published ~1.00% flat fee + 18% GST on fee (live forex conversion rate)"] }),
+    fee: input => ({ ...feeWithGst(input.amount * 0.01), currency: input.sourceCurrency, parts: ["Published ~1.00% flat fee + 18% GST on fee (live forex conversion rate)"] }),
     partial: true,
     taxNote: "18% GST is levied on Karbon's service fee only.",
     missing: ["Volume-discounted custom FX rate and final AD-bank settlement quote."],
@@ -4264,6 +4285,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       recipientAmount: recipient,
       feeAmount: fee.amount,
       feeCurrency: fee.currency,
+      ...(fee.feeItems ? { feeItems: fee.feeItems } : {}),
       rate: scheduleRate,
       ...(ownFx
         ? { rateSource: { label: `${schedule.slug === "skydo" ? "Skydo" : "Mulya"} public calculator FX feed`, url: ownFx.source, observedAt: ownFx.observedAt } }
@@ -4341,6 +4363,10 @@ function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnTy
         if (wiseRow.feeCurrency === "USD" && wiseRow.feeAmount !== null
           && platformFeeAmount != null && payoutFeeAmount != null
           && round(platformFeeAmount + payoutFeeAmount) === wiseRow.feeAmount) {
+          wiseRow.feeItems = [
+            { label: "Funding fee", amount: platformFeeAmount },
+            { label: "Wise fee", amount: payoutFeeAmount },
+          ];
           wiseRow.feeBreakdown = `USD ${platformFeeAmount.toFixed(2)} funding + USD ${payoutFeeAmount.toFixed(2)} Wise fee`;
         }
         wiseRow.partial = wiseRow.partial || wiseRow.feeCurrency !== "USD" || wiseRow.feeAmount === null

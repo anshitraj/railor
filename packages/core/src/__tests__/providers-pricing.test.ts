@@ -279,7 +279,10 @@ describe("price check", () => {
     // PayZoll: 1% of 1000 = 10 USD, 990 × 95.7792
     expect(bySlug.payzoll).toMatchObject({ basis: "published", feeAmount: 10, recipientAmount: 94821.41, partial: true, shortfall: null, totalCostPct: null });
     // Skydo: $19 slab + 18% GST = 22.42 USD
-    expect(bySlug.skydo).toMatchObject({ basis: "published", feeAmount: 22.42, feeCurrency: "USD" });
+    expect(bySlug.skydo).toMatchObject({
+      basis: "published", feeAmount: 22.42, feeCurrency: "USD",
+      feeItems: [{ label: "Provider fee", amount: 19 }, { label: "GST on fee (18%)", amount: 3.42, tax: true }],
+    });
     expect(bySlug["market:remitly"]).toMatchObject({ basis: "market_estimate", recipientAmount: 95530 });
     expect(bySlug["market:wise"]).toBeUndefined();
     const actionable = result.rows.filter((r) => r.basis !== "market_estimate");

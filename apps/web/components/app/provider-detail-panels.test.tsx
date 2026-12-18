@@ -212,11 +212,49 @@ describe("the fees and delivery tabs", () => {
     const shown = fees();
     expect(shown).toContain("Transfer fee");
     expect(shown).toContain("$9.87");
-    expect(shown).not.toContain("Estimated payout");
-    expect(shown).not.toContain("€902.46");
+    expect(shown).toContain("Estimated payout €902.46");
+    expect(shown).toContain("6.11 funding + 3.76 provider fee");
+    expect(shown).toContain("Bank charges Check with bank");
+    expect(shown).toContain("Taxes Not itemized");
     expect(shown).toContain("Bank transfer");
     expect(shown).toContain("Sender");
     expect(shown).not.toContain("How the provider charges");
+  });
+
+  it("itemizes a fee with tax without subtracting the tax twice", () => {
+    const shown = fees({ row: row({
+      feeAmount: 5.90, feeCurrency: "USD", rate: 1, recipientAmount: 994.1,
+      feeItems: [{ label: "Provider fee", amount: 5 }, { label: "GST on fee (18%)", amount: .90, tax: true }],
+      taxIncluded: false, notes: ["Intermediary charges are separate."],
+    }) });
+    expect(shown).toContain("Total fees (0.59%) −$5.90");
+    expect(shown).toContain("Provider fee $5.00 GST on fee (18%) $0.90");
+    expect(shown).toContain("Bank charges Intermediary charges are separate.");
+    expect(shown).toContain("Amount converted $994.10");
+    expect(shown).toContain("Estimated payout €994.10");
+    expect(shown).not.toContain("Check separately");
+  });
+
+  it("distinguishes inclusive GST from missing bank costs on a partial quote", () => {
+    const shown = fees({ row: row({
+      feeAmount: 5, feeCurrency: "USD", taxIncluded: true, taxNote: "GST included in the 0.5% fee.",
+      recipientAmount: 91540, rate: 92, partial: true, basis: "published",
+      missing: ["Receiving bank fees", "Account eligibility"],
+    }), to: "INR" });
+    expect(shown).toContain("GST included in the 0.5% fee.");
+    expect(shown).toContain("Bank charges Receiving bank fees");
+    expect(shown).toContain("Reference payout ₹91,540.00");
+    expect(shown).toContain("Still to confirm Account eligibility");
+    expect(shown).not.toContain("Amount converted");
+  });
+
+  it("does not itemize mismatched fees or deduct a third currency from the sending amount", () => {
+    const shown = fees({ row: row({
+      feeAmount: 8, feeCurrency: "GBP", feeItems: [{ label: "Wrong component", amount: 2 }],
+      rate: 1, recipientAmount: 992,
+    }), method: "Card" });
+    expect(shown).toContain("Transfer fee £8.00");
+    expect(shown).not.toMatch(/Wrong component|Amount converted|Bank charges|GST/);
   });
 
   it("hides unavailable or placeholder fee, limit, and tax blocks instead of showing apology copy", () => {

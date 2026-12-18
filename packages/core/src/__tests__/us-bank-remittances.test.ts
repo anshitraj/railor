@@ -155,6 +155,11 @@ describe("US bank-funded remittances", () => {
     const rows = await usBankRemittanceRows("BRL", 1000, fetcher, now);
     expect(rows).toEqual([expect.objectContaining({
       providerSlug: "remitly", recipientAmount: 5964.79, feeAmount: 3.89,
+      feeItems: [
+        { label: "Provider fee", amount: 3.99 },
+        { label: "Fee discount", amount: -3.99 },
+        { label: "IOF", amount: 3.89, tax: true },
+      ],
       taxIncluded: true, taxNote: expect.stringContaining("3.89 IOF"), partial: true,
     })]);
   });

@@ -7,6 +7,7 @@ import { PayoutWave } from "../app/payout-wave";
 import { RollingPrice } from "./animated-amount";
 import styles from "../app/price-check.module.css";
 import s from "./bank-tt.module.css";
+import ui from "./provider-summary.module.css";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const inr = (n: number) => rupees.format(n);
@@ -84,7 +85,17 @@ export function WireDetails({ row, from, amount, fee, onFee, onReport, identity 
         <span data-stale={row.older}>{row.older ? "Older rate · " : ""}{day(latest.date)} {latest.date.slice(0, 4)} {latest.time && "· " + latest.time + " IST"}</span>
         <button type="button" aria-haspopup="dialog" onClick={onReport}><Flag size={14} aria-hidden /> Report discrepancy</button>
       </div>
-      <p>Assumes {amount.toLocaleString("en-US")} {from} reaches {bank.name} for conversion. Sender and intermediary charges are excluded, so this estimate cannot earn Best payout.</p>
+      <section className={ui.wrap}>
+        <h2>Transfer breakdown</h2>
+        <dl className={ui.breakdown}>
+          <div><dt>Amount reaching {bank.name}</dt><dd>{amount.toLocaleString("en-US")} {from}</dd></div>
+          <div><dt>Sender and intermediary fees</dt><dd>Excluded</dd></div>
+          <div><dt>Credit before fees</dt><dd>{inr(bank.gross)}</dd></div>
+          <div><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Check with bank" : inr(-bank.fee || 0)}</dd></div>
+          <div><dt>Taxes on bank fees</dt><dd>Check with bank</dd></div>
+          {bank.net !== null && <div className={ui.payout}><dt>Estimated bank credit</dt><dd>{inr(bank.net)}</dd></div>}
+        </dl>
+      </section>
       <div className={s.fees}>
         <label htmlFor={id}>Inward fee (INR)</label>
         <input id={id} inputMode="decimal" value={fee} onChange={e => onFee(e.target.value)}
@@ -92,8 +103,7 @@ export function WireDetails({ row, from, amount, fee, onFee, onReport, identity 
         {fee && <button type="button" onClick={() => onFee("")}>Reset fee</button>}
         <p aria-live="polite">{fee && bank.fee === null ? "Enter a valid fee." :
           bank.net === null ? (bank.fee === null ? "Confirm the inward fee with your bank." : "The fee exceeds the credit.") :
-          inr(bank.gross) + " − " + inr(bank.fee!) + " = " + inr(bank.net)}</p>
-        <p>Default fees are for personal accounts. Business terms and taxes may differ.</p>
+          fee ? "Updated bank credit " + inr(bank.net) : "Default fees are for personal accounts. Business terms may differ."}</p>
       </div>
       <History bank={bank} currency={from} />
       <p>Rates from <a href={row.source.url} target="_blank" rel="noreferrer">TTBuy Rates <ArrowUpRight size={12} aria-hidden /></a>

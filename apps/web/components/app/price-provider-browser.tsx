@@ -500,11 +500,6 @@ function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount,
   const payment = assessment?.payment;
   const facts = providerFacts(row.providerSlug, { from, to });
   const compliance = complianceFor(row.providerSlug, { from, to }, liveAlerts);
-  const feeTax = payment?.feeTax?.detail ?? row.taxNote ?? (row.taxIncluded === true
-    ? "Included in the published provider fee."
-    : row.taxIncluded === false
-      ? "Added to the base fee and included in the displayed estimate."
-      : undefined);
   const receipt = payment?.receipt?.detail ?? row.receipt ?? (facts?.paperwork ? facts.paperwork.lines.join(" ") : undefined);
   const delivery = row.basis === "exact" && row.delivery !== payment?.delivery?.label ? row.delivery : payment?.delivery?.detail ?? row.delivery ?? facts?.delivery?.detail;
   const deliveryLabel = row.delivery ?? payment?.delivery?.label ?? facts?.delivery?.label;
@@ -688,7 +683,7 @@ function SelectedProvider({ row, offer, bestPayout, reference, from, to, amount,
           </>
         )}
         {activeTab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
-        {activeTab === "Fees & limits" && <FeesAndLimits row={row} assessment={assessment} feeTax={feeTax} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
+        {activeTab === "Fees & limits" && <FeesAndLimits row={row} assessment={assessment} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
         {activeTab === "Delivery" && <DeliveryAndPaperwork row={row} assessment={assessment} delivery={delivery} receipt={receipt} from={from} to={to} />}
       </motion.div>
     </aside>

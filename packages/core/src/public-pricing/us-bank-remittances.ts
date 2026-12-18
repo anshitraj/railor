@@ -208,6 +208,11 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
     fundingLabel: "US bank account",
     recipientAmount,
     feeAmount: fee,
+    ...(tax || feeDiscount ? { feeItems: [
+      { label: "Provider fee", amount: grossFee },
+      ...(feeDiscount ? [{ label: "Fee discount", amount: -feeDiscount }] : []),
+      ...taxes.map(entry => ({ label: entry.type.trim() || "Tax", amount: entry.amount, tax: true })),
+    ] } : {}),
     rate: effectiveRate,
     observedAt: now.toISOString(),
     expiresAt,
@@ -865,6 +870,11 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
     product: { id: `remitly:${originCode.toLowerCase()}-${targetCfg.currency.toLowerCase()}`, label: hasPromo ? `Remitly · ${originCode} welcome offer` : `Remitly · ${originCode} transfer` },
     recipientAmount,
     feeAmount: fee,
+    ...(tax || feeDiscount ? { feeItems: [
+      { label: "Provider fee", amount: grossFee },
+      ...(feeDiscount ? [{ label: "Fee discount", amount: -feeDiscount }] : []),
+      ...taxes.map(entry => ({ label: entry.type.trim() || "Tax", amount: entry.amount, tax: true })),
+    ] } : {}),
     rate: effectiveRate,
     observedAt: now.toISOString(),
     expiresAt,
