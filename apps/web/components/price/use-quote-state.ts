@@ -17,23 +17,27 @@ export function useQuoteState(initialQuote?: InitialQuote, initialPrices?: Promi
   const [now, setNow] = useState(0);
   const controller = useRef<AbortController | null>(null);
   const [first] = useState(() => initialQuote);
+  const initialController = useRef<AbortController | null>(null);
+  const settled = useRef(false);
 
   // Subscribe before the first paint so an already-streamed quote does not
   // queue behind unrelated passive effects. Never block on the network here.
   useLayoutEffect(() => {
-    if (!first) return;
+    // Suspense can reconnect layout effects when a detail panel loads.
+    // Only resume an unfinished initial subscription, never replace a later
+    // browser check (including one that already cleared its controller).
+    if (!first || settled.current || controller.current !== initialController.current) return;
     const ctl = new AbortController();
-    controller.current = ctl;
-    let complete = false;
+    initialController.current = controller.current = ctl;
     void firstBatch?.then(prices => {
-      if (prices && !complete && !ctl.signal.aborted) {
+      if (prices && !settled.current && !ctl.signal.aborted && controller.current === ctl) {
         setEarly(prices);
         setNow(Date.now());
       }
     }, () => undefined);
     void first.then(({ result, error }) => {
-      if (ctl.signal.aborted) return;
-      complete = true;
+      if (ctl.signal.aborted || controller.current !== ctl) return;
+      settled.current = true;
       const time = Date.now();
       setResponse(result);
       setError(error ?? "");
@@ -41,8 +45,8 @@ export function useQuoteState(initialQuote?: InitialQuote, initialPrices?: Promi
       setNow(time);
       setLoading(false);
     }, () => {
-      if (ctl.signal.aborted) return;
-      complete = true;
+      if (ctl.signal.aborted || controller.current !== ctl) return;
+      settled.current = true;
       setError("Prices couldn’t load right now. Please refresh.");
       setFetchedAt(Date.now());
       setLoading(false);

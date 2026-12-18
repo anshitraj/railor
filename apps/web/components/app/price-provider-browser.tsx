@@ -23,6 +23,7 @@ import { ProviderRequirements } from "./provider-requirements";
 import { hasKycContent } from "../../lib/provider-kyc-content";
 import { buildOverviewJourney } from "../../lib/overview-journey";
 import type { Plan } from "../../lib/plans";
+import { ReceivingOptions } from "../price/how-to-receive";
 import { PayoutWave } from "./payout-wave";
 import { ProviderSearch } from "./quote-picker";
 import { providerFacts } from "../../lib/provider-facts";
@@ -51,9 +52,6 @@ const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").th
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
 const PREVIEW_COUNT = 5;
-const HowToReceive = dynamic(() => import("../price/how-to-receive").then(m => m.ReceivingOptions), {
-  loading: () => <RowsSkeleton label="Loading receiving options" />,
-});
 const HistoryPanel = lazy(() => import("../price/price-history-tabs").then(m => ({ default: m.PriceHistoryTabs })));
 const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "History"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
@@ -307,7 +305,7 @@ export function PriceProviderBrowser(props: Props) {
       </div>
       <div id="price-panel-1" role="tabpanel" aria-labelledby="price-tab-1" hidden={tab !== "How to receive"} className={styles.contextPanel}>
         {tab === "How to receive" ? (
-          <HowToReceive
+          <ReceivingOptions
             selected={selected}
             rows={[...rows, ...(props.estimates ?? [])]} candidates={props.candidates} receiving={props.receiving}
             from={from}

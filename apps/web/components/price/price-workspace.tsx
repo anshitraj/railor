@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { RowsSkeleton } from "../loaders";
 import { ModeNavigation, PriceModeTabs, type PriceMode } from "./price-mode-tabs";
-import { GatewayCompare, StablecoinQuote, loadGateways, loadStablecoin } from "./price-modes";
+import { loadGateways, loadStablecoin, type StablecoinQuote } from "./price-modes";
 
 // Warm only code. The bank form stays mounted with its own input and expiry
 // checks. Other modes request their prices only when the user opens them.
@@ -15,6 +15,11 @@ export function PriceWorkspace({ children, base, stablecoin, country, lockedGate
   lockedGateway?: ReactNode;
 }) {
   const [mode, setMode] = useState<PriceMode>("bank");
+  // Render an already downloaded module directly. Re-entering a lazy
+  // boundary here used to flash a loader even when the chunk was in memory.
+  const [Stable, setStable] = useState<Awaited<ReturnType<typeof loadStablecoin>>>();
+  const [Gateways, setGateways] = useState<Awaited<ReturnType<typeof loadGateways>>>();
+  const [failed, setFailed] = useState<PriceMode>();
   const bankUrl = useRef(base);
   const locked = Boolean(lockedGateway);
   const navigation = useMemo(() => ({
@@ -26,10 +31,14 @@ export function PriceWorkspace({ children, base, stablecoin, country, lockedGate
     },
     rememberBank(url: string) { bankUrl.current = url; },
     warm(next: PriceMode) {
-      if (next === "stablecoin") void loadStablecoin().catch(() => {});
-      if (next === "gateways" && !locked) void loadGateways().catch(() => {});
+      if (next === "stablecoin") void loadStablecoin().then(component => setStable(() => component), () => setFailed(next));
+      if (next === "gateways" && !locked) void loadGateways().then(component => setGateways(() => component), () => setFailed(next));
     },
   }), [base, locked]);
+
+  useEffect(() => {
+    if (mode === "stablecoin" && !Stable || mode === "gateways" && !locked && !Gateways) navigation.warm(mode);
+  }, [mode, Stable, Gateways, locked, navigation]);
 
   useEffect(() => {
     const restore = () => {
@@ -60,15 +69,16 @@ export function PriceWorkspace({ children, base, stablecoin, country, lockedGate
     };
   }, [navigation]);
 
+  const panel = mode === "gateways"
+    ? lockedGateway ?? (Gateways && <Gateways basePath={base} country={country} />)
+    : mode === "stablecoin" && Stable && <Stable basePath={base} initial={stablecoin} locked={locked} />;
   return <ModeNavigation.Provider value={navigation}>
     <div hidden={mode !== "bank"} style={{ display: mode === "bank" ? "contents" : "none" }}>{children}</div>
-    {mode !== "bank" && <Suspense fallback={<section className="price-surface p-3">
+    {mode !== "bank" && (panel || <section className="price-surface p-3">
       <PriceModeTabs mode={mode} base={base} />
-      <RowsSkeleton label="Loading comparison" />
-    </section>}>
-      {mode === "gateways"
-        ? lockedGateway ?? <GatewayCompare basePath={base} country={country} />
-        : <StablecoinQuote basePath={base} initial={stablecoin} locked={locked} />}
-    </Suspense>}
+      {failed === mode
+        ? <a href={base + "?mode=" + mode}>Reload comparison</a>
+        : <RowsSkeleton label="Loading comparison" />}
+    </section>)}
   </ModeNavigation.Provider>;
 }
