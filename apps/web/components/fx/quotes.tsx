@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, RotateCw } from "lucide-react";
 import type { PriceCheckResult } from "@railor/core";
 import { amountLabel } from "./plot";
-import { priceParams, type Route } from "../../lib/fx-insights";
+import { priceParams, validRoute, type Route } from "../../lib/fx-insights";
 import { displayQuotes } from "../../lib/fx-quotes";
 import { CURRENCY_HOME_COUNTRY } from "../../lib/price-destination";
 import { ProviderLogo } from "../app/provider-logo";
@@ -12,14 +12,18 @@ import s from "./fx.module.css";
 
 export function useQuotes(route: Route, profile: "personal" | "business", widget: boolean) {
   const [cycle, setCycle] = useState(0);
-  const [result, setResult] = useState<PriceCheckResult | null>(null);
-  const [error, setError] = useState("");
+  const [responseFor, setResponseFor] = useState<{ params: string; data?: PriceCheckResult; error?: string }>();
   const [now, setNow] = useState(0);
   const params = priceParams(route, profile).toString();
+  const enabled = !widget || validRoute(route);
+  // Both calculator inputs stay mounted while typing. Never show a previous pair's payout.
+  const current = responseFor?.params === params ? responseFor : null;
+  const result = current?.data ?? null;
+  const error = current?.error ?? "";
   useEffect(() => {
+    setResponseFor(undefined);
+    if (!enabled) return;
     const controller = new AbortController();
-    setResult(null);
-    setError("");
     const timer = setTimeout(async () => {
       try {
         const response = await fetch("/api/prices?" + params + "&market=1&view=quick", {
@@ -27,16 +31,16 @@ export function useQuotes(route: Route, profile: "personal" | "business", widget
         });
         const data = await response.json();
         if (controller.signal.aborted) return;
-        if (!response.ok) { setError(data.error || "No prices returned."); return; }
+        if (!response.ok) { setResponseFor({ params, error: data.error || "No prices returned." }); return; }
         setNow(Date.now());
-        setResult(data);
+        setResponseFor({ params, data });
       } catch {
-        if (!controller.signal.aborted) setError("Couldn’t load prices. Please retry.");
+        if (!controller.signal.aborted) setResponseFor({ params, error: "Couldn’t load prices. Please retry." });
       }
     }, 400);
     const clock = setInterval(() => setNow(Date.now()), 30000);
     return () => { controller.abort(); clearTimeout(timer); clearInterval(clock); };
-  }, [params, cycle, widget]);
+  }, [params, cycle, widget, enabled]);
 
   const rows = displayQuotes(widget && result
     ? { ...result, rows: result.rows.filter(row => row.basis !== "exact") }

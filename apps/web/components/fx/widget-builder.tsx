@@ -15,12 +15,23 @@ function Thumbnail({ layout }: { layout: WidgetLayout }) {
   return <svg aria-hidden width="68" height="46" viewBox="0 0 68 46" fill="none">
     <rect x=".5" y=".5" width="67" height="45" rx="6" fill="var(--paper)" stroke="var(--rule)"/>
     <path d="M7 8h15m24 0h13" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/>
-    {layout === "spotlight" ? <>
-      <rect x="6" y="14" width="56" height="26" rx="4" fill="#65112f"/>
-      <path d="M12 21h13m24 0h6M12 31h24" stroke="#ffc6aa" strokeWidth="3" strokeLinecap="round"/>
+    {layout === "calculator" ? <>
+      {[12,25].map(y => <g key={y}>
+        <rect x="6" y={y} width="56" height="12" rx="3" fill="#eeeae5"/>
+        <path d={`M10 ${y+6}h13m25 0h8`} stroke="#453933" strokeWidth="2.5" strokeLinecap="round"/>
+      </g>)}
+      <circle cx="34" cy="24" r="4" fill="#211b17"/>
+      <path d="M33 26v-4m2 0v4" stroke="white"/>
+      <rect x="6" y="39" width="56" height="4" rx="2" fill="#cc4418"/>
+    </> : layout === "compare" ? <>
+      {[6,35].map(x => <g key={x}>
+        <rect x={x} y="14" width="27" height="26" rx="4" fill={x===6 ? "#ffdfcc" : "#eeeae5"}/>
+        <circle cx={x+6} cy="20" r="2.8" fill={x===6 ? "#ce481e" : "#817871"}/>
+        <path d={`M${x+5} 28h17m-17 6h10`} stroke="#62544b" strokeWidth="2.5" strokeLinecap="round"/>
+      </g>)}
     </> : [18,27,36].map((y,i) => <g key={y}>
       <circle cx="10" cy={y} r="3" fill={["#ea6134","#758685","#88405a"][i]}/>
-      <path d={layout === "list" ? "M17 "+y+"h13m16 0h13" : "M17 "+y+"h7m6 0h5m5 0h5m6 0h8"} stroke="currentColor" opacity=".55" strokeWidth="2.6" strokeLinecap="round"/>
+      <path d={"M17 "+y+"h13m16 0h13"} stroke="currentColor" opacity=".55" strokeWidth="2.6" strokeLinecap="round"/>
     </g>)}
   </svg>;
 }

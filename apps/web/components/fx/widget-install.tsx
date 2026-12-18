@@ -33,7 +33,7 @@ function WhiteLabel({ config, contact }: { config: WidgetConfig; contact: Widget
     <aside className={w.offer}>
       <span className={w.swatches} aria-hidden><i/><i/><i/></span>
       <div><h3>Want a white-label widget for your app?</h3>
-        <p>Use your own logo, colors and branding.</p></div>
+        <p>Talk to us about a custom version with your logo and colors.</p></div>
       <button type="button" onClick={() => { if (state.sent) setState({ sent:false }); dialog.current?.showModal(); }}>
         Contact us <ArrowUpRight size={16}/>
       </button>
@@ -154,8 +154,8 @@ export function WidgetInstall({ origin, config, id, contact }: {
       <div className={w.status} role="status" data-live={!!id}>
         <span>{id ? "Published" : "Draft"}</span>
         {manual === text ? "Text selected. Copy it manually." : id
-          ? `${designs[config.layout].name} · ${config.from} → ${config.to} · ${config.theme} theme`
-          : "Publish this design to include its live widget URL."}
+          ? "Your app will load this design directly from Railor."
+          : "Publish first to include the exact widget URL. Draft instructions are for planning only."}
       </div>
     </div>
     <WhiteLabel contact={contact} config={config}/>

@@ -44,6 +44,12 @@ describe("provider intelligence", () => {
 });
 
 describe("comparison embeds", () => {
+  it("keeps saved links usable while offering the three current designs", () => {
+    expect(layouts).toEqual(["list", "calculator", "compare"]);
+    for (const [old, current] of [["spotlight", "calculator"], ["breakdown", "compare"]]) {
+      expect(widgetConfig.parse({ ...route, theme: "light", layout: old }).layout).toBe(current);
+    }
+  });
   it("only accepts supported inputs, stripping arbitrary properties", () => {
     expect(widgetConfig.parse({ ...route, theme:"dark", secret:"private" })).toEqual({ ...route, theme:"dark", profile:"personal", layout:"list" });
     expect(widgetConfig.safeParse({ ...route, theme:"dark", layout:"custom" }).success).toBe(false);
@@ -62,6 +68,8 @@ describe("comparison embeds", () => {
     expect(prompt).toContain(designs[layout].instruction);
     expect(prompt).toContain("dark theme for business transfers starting at 1000 GBP → EUR");
     expect(prompt).toContain(origin + "/embed/compare/" + id);
+    expect(prompt).toContain("Do not recreate the UI");
+    expect(widgetPrompt(origin, config)).toContain("Wait for the published URL");
     expect(prompt).toContain(designs[layout].width + "px");
     expect(prompt).not.toContain("<iframe");
     expect(widgetSkill(origin, config, id)).toContain(prompt);

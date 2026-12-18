@@ -16,7 +16,7 @@ vi.mock("@railor/database", () => ({}));
 
 import { requestWhiteLabel } from "./actions";
 
-const config = { layout: "breakdown", profile: "business", amount: 750, from: "GBP", to: "EUR", theme: "dark" };
+const config = { layout: "calculator", profile: "business", amount: 750, from: "GBP", to: "EUR", theme: "dark" };
 function inquiry(overrides: Record<string, string> = {}) {
   const form = new FormData();
   for (const [field, value] of Object.entries({
@@ -33,7 +33,7 @@ describe("white-label widget contact", () => {
     const message = mocks.send.mock.calls[0]![0];
     expect(message).toMatchObject({ to: "anshitraj@railor.xyz", replyTo: "reply@example.com",
       subject: "Railor contact · White-label widget · Alex" });
-    for (const detail of ["Orbit", "example.com", "Breakdown", "dark", "business", "750 GBP → EUR",
+    for (const detail of ["Orbit", "example.com", "Calculator", "dark", "business", "750 GBP → EUR",
       "Use our logo in the payroll view.", "alex@example.com"]) expect(message.text).toContain(detail);
   });
   it("allows a request without optional comments or a domain", async () => {
