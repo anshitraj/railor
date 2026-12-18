@@ -21,7 +21,8 @@ import { StageBadge, cn, useModalFocus, type CommandItem } from "@railor/ui";
 import { RailorMark, RailorLogo } from "../brand";
 import { ProviderLogo } from "./provider-logo";
 import { workspaceArea } from "../../lib/workspace-navigation";
-import { isApprovedBusinessPath } from "../../lib/workspace-profile";
+import { WorkspaceMenu } from "./workspace-menu";
+import { isApprovedBusinessPath, visibleWorkspaceLink, workspaceHome, type WorkspaceOption } from "../../lib/workspace-profile";
 import { UserAvatar } from "./user-avatar";
 import { GuestGate, signUpHref, type GateTarget } from "./guest-gate";
 import { MobileGlassNav } from "./mobile-glass-nav";
@@ -96,27 +97,47 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
   { title: "Developers", glyph: "developers", items: DEVELOPER_LINKS },
 ];
 
-const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
-  { title: "Personal", items: [
+const PERSONAL_TOOLS: NavItem[] = [
     { href: "/app/prices", label: "Compare transfers", glyph: "convert" },
     { href: "/app/compare", label: "Compare providers", glyph: "compare" },
     { href: "/app/map", label: "Route map", glyph: "map" },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: COMING_SOON.ask ? "soon" : "beta" },
     { href: "/app/payments", label: "History", glyph: "activity" },
-  ] },
-  { title: "Business", items: [
+];
+const BUSINESS_TOOLS: NavItem[] = [
     { href: "/app/fx", label: "FX monitor", glyph: "activity" },
     { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
     { href: "/app/freelancer", label: "Check a transfer", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/audit", label: "Payment audit", glyph: "company" },
     { href: "/app/directory", label: "Provider directory", glyph: "directory" },
-  ] },
-  { title: "Build", items: [
-    { href: "/app/developers", label: "Developers", glyph: "developers" },
-  ] },
 ];
+
+function sidebarGroups(options: {
+  developer: boolean; home: string; guest: boolean; freelancer: boolean; company: boolean; companyTools: boolean;
+}): { title: string; items: NavItem[] }[] {
+  const { developer, home, guest, freelancer, company, companyTools } = options;
+  if (developer && !guest) return [
+    { title: "Workspace", items: [{ href: home, label: "Back to workspace", glyph: "home" }] },
+    { title: "Developer console", items: [...DEVELOPER_LINKS, { href: "/docs", label: "Documentation", glyph: "help" }] },
+  ];
+  const workspace = [...PERSONAL_TOOLS];
+  if (company) workspace.unshift({ href: "/app/business", label: "Overview", glyph: "home", exact: true });
+  if (!guest && !companyTools) {
+    const getPaid: NavItem = { href: "/app/freelancer", label: "Get paid", glyph: "invoice" };
+    if (freelancer) workspace.unshift(getPaid);
+    else workspace.push(getPaid);
+    workspace.push({ href: "/app/settings#alerts", label: "Rate alerts", glyph: "activity" });
+  }
+  const business = guest || companyTools ? [...BUSINESS_TOOLS] : [];
+  if (company) business.push({ href: "/app/settings#dashboard", label: "Team", glyph: "company" });
+  return [
+    { title: guest ? "Personal" : "Workspace", items: workspace },
+    { title: "Business", items: business },
+    { title: "Build", items: [{ href: "/app/developers", label: "Developers", glyph: "developers" }] },
+  ];
+}
 
 function isPrimaryNavActive(pathname: string, sidebarArea: string, item: NavItem) {
   if (item.exact) {
@@ -157,6 +178,9 @@ export function AppShell({
   isAdmin = false,
   sundayInvited = false,
   company = false,
+  companyTools = company,
+  workspaceId,
+  workspaces = [],
   walletBalanceCents = null,
   planUsage,
   palette,
@@ -176,6 +200,9 @@ export function AppShell({
   sundayInvited?: boolean;
   /** Explicit business approval for the provider directory and FX monitor. */
   company?: boolean;
+  companyTools?: boolean;
+  workspaceId?: string;
+  workspaces?: WorkspaceOption[];
   /** Prepaid credit shown in the sidebar pill; null hides it (wallet unavailable). */
   walletBalanceCents?: number | null;
   planUsage: { name: string; used: number; limit: number; accessUntil: string | null };
@@ -199,23 +226,29 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keyboard, setKeyboard] = useState({ open: false, height: 0 });
   const drawerRef = useModalFocus<HTMLElement>(mobileOpen, () => setMobileOpen(false));
+  const area = workspaceArea(pathname);
+  const current = workspaces.find(option => option.id === workspaceId);
+  const home = current ? workspaceHome(current) : "/app/prices";
+  const freelancer = current?.building === "freelancer" && !company;
   const { groups, primary } = useMemo(() => {
     const allowed = (item: NavItem) => {
-      if (isApprovedBusinessPath(item.href)) return company;
+      if (isApprovedBusinessPath(item.href) && !company) return false;
+      if (!guest && !visibleWorkspaceLink(item.href, company, companyTools)) return false;
       return isAdmin || !item.adminOnly;
     };
     const visible = <T extends { items: NavItem[] }>(group: T) => ({ ...group, items: group.items.filter(allowed) });
     return {
       groups: NAV_GROUPS.map(visible).filter(group => group.items.length > 0),
-      primary: PRIMARY_NAV.map(visible),
+      primary: sidebarGroups({ developer: area === "Developers", home, guest, company, companyTools, freelancer })
+        .map(visible).filter(group => group.items.length > 0),
     };
-  }, [company, isAdmin]);
+  }, [company, companyTools, isAdmin, area, guest, freelancer, home]);
   const currentGroup = NAV_GROUPS.find((group) => group.items.some((item) => isActive(pathname, item)));
   const walletActive = pathname === "/app/wallet" || pathname.startsWith("/app/wallet/");
   const corridorActive = pathname === "/app/corridors" || pathname.startsWith("/app/corridors/");
   const currentPage =
     currentGroup?.items.find((item) => isActive(pathname, item))?.label ??
-    (walletActive ? "Wallet" : corridorActive ? "Why this route" : "Settings");
+    (pathname === "/app/business" ? "Overview" : walletActive ? "Wallet" : corridorActive ? "Why this route" : "Settings");
   const paymentAuditPath = pathname === "/app/audit" || pathname.startsWith("/app/audit/");
   const compact = collapsed && !mobileOpen;
 
@@ -270,7 +303,7 @@ export function AppShell({
       href: item.href,
     }));
     const navItems = NAV_GROUPS.flatMap((group) => group.items);
-    const items: CommandItem[] = [...pageItems, ...palette, { id: "page:/app/settings", label: "Settings", group: "Go to", href: "/app/settings" }, { id: "page:/help", label: "Help centre", group: "Go to", href: "/help", keywords: "support contact faq articles question" }, { id: "page:/app/wallet", label: "Wallet & billing", group: "Go to", href: "/app/wallet", keywords: "credit balance top up add money promo code billing history auto reload" }].map((p) => {
+    const items: CommandItem[] = [...pageItems, ...palette.filter(p => visibleWorkspaceLink(p.href, company, companyTools)), { id: "page:/app/settings", label: "Settings", group: "Go to", href: "/app/settings" }, { id: "page:/help", label: "Help centre", group: "Go to", href: "/help", keywords: "support contact faq articles question" }, { id: "page:/app/wallet", label: "Wallet & billing", group: "Go to", href: "/app/wallet", keywords: "credit balance top up add money promo code billing history auto reload" }].map((p) => {
       const glyph: NavIconKey | undefined =
         p.id === "page:/app/wallet"
           ? "wallet"
@@ -301,9 +334,8 @@ export function AppShell({
       ...[...featuredProviders, ...providerItems.filter((i) => !featuredProviders.includes(i))].slice(0, 3),
     ];
     return { items, recent };
-  }, [groups, palette, router]);
+  }, [groups, palette, router, company, companyTools]);
 
-  const area = workspaceArea(pathname);
   const sidebarArea = area;
   const planActive = pathname === "/app/upgrade";
   const settingsActive = area === "Settings" && !walletActive && !planActive;
@@ -332,7 +364,7 @@ export function AppShell({
         data-compact={compact}
       >
         <div className={sidebarStyles.brandRow}>
-          <Link href={guest ? "/" : "/app/prices"} prefetch={false} aria-label={guest ? "Railor home" : "Compare transfers"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
+          <Link href={guest ? "/" : home} prefetch={false} aria-label={guest ? "Railor home" : "Workspace home"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
             {compact ? <span className={sidebarStyles.mark}><RailorMark size={24} /></span> : <RailorLogo tone="light" height={34} />}
           </Link>
           <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className={cn(sidebarStyles.control, sidebarStyles.close)}>
@@ -349,10 +381,13 @@ export function AppShell({
           </button>
         </div>
 
+        {!guest && !isDemo && current && (
+          <WorkspaceMenu key={current.id + ":" + mobileOpen} current={current} options={workspaces} compact={compact} onExpand={toggleCollapsed} />
+        )}
         <nav aria-label="Workspace" className={sidebarStyles.nav}>
           {primary.map(({ title, items }) => (
             <div key={title} className={sidebarStyles.group}>
-              {!compact && <p aria-hidden="true" className={sidebarStyles.groupTitle}>{title}</p>}
+              {!compact && title !== "Workspace" && <p aria-hidden="true" className={sidebarStyles.groupTitle}>{title}</p>}
               <ul aria-label={title}>
                 {items.map((item) => {
                   const active = isPrimaryNavActive(pathname, sidebarArea, item);
@@ -546,7 +581,7 @@ export function AppShell({
         <main id="main" className={cn("min-w-0 flex-1 px-4 py-6 sm:px-7 sm:py-8", mobileStyles.main)}>
           <div className="mx-auto max-w-[1320px]">
             {area === "Developers" && (
-              <nav aria-label="Developer tools" className="mb-6 flex flex-wrap gap-1 border-b border-[var(--color-line)] pb-3 text-sm font-medium">
+              <nav aria-label="Developer tools" className="mb-6 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-[var(--color-line)] pb-3 text-sm font-medium md:hidden">
                 {DEVELOPER_LINKS.map(item => (
                   <Link key={item.href} href={item.href} prefetch={false} aria-current={isActive(pathname, item) ? "page" : undefined}
                     className="inline-flex min-h-10 items-center rounded-xl px-3 hover:bg-[var(--color-sand)] aria-[current=page]:bg-[var(--color-ink)] aria-[current=page]:text-white">

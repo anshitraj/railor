@@ -1,7 +1,7 @@
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
+import { inviteDigest, issueFeatureInvite } from "./feature-invites";
+import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { apiKeys, auditLogs, ensureMigrated, featureInvites, getDb, organizationMembers, users } from "@railor/database";
 
 export interface SundayAccess {
@@ -11,29 +11,9 @@ export interface SundayAccess {
 
 type Account = { id: string; email: string };
 const emailOf = (user: Account) => user.email.trim().toLowerCase();
-const digest = (code: string) => createHash("sha256").update(code).digest("hex");
 
 export async function issueSundayInvite(admin: Account & { isAdmin: boolean }, email: string, company: string) {
-  if (!admin.isAdmin) throw new Error("Forbidden");
-  const db = await getDb();
-  const code = randomBytes(10).toString("hex").toUpperCase();
-  const now = new Date();
-  const fields = {
-    companyName: company, invitedBy: admin.id, revokedAt: null, updatedAt: now,
-    codeHash: digest(code), codeExpiresAt: new Date(now.getTime() + 7 * 86400000),
-    redeemedAt: null, redeemedBy: null,
-  };
-  return db.transaction(async tx => {
-    const [invite] = await tx.insert(featureInvites).values({ feature: "sunday", email, ...fields })
-      .onConflictDoUpdate({
-        target: [featureInvites.feature, featureInvites.email], set: fields,
-        // Reissuing a pending code invalidates the old code. Never reset an active account on resend.
-        setWhere: or(isNull(featureInvites.redeemedAt), isNotNull(featureInvites.revokedAt)),
-      }).returning({ id: featureInvites.id });
-    if (!invite) return null;
-    await tx.insert(auditLogs).values({ actorId: admin.id, action: "feature_invite.issued", target: email, metadata: { feature: "sunday", company } });
-    return code.match(/.{4}/g)!.join("-");
-  });
+  return issueFeatureInvite("sunday", admin, email, company);
 }
 
 export async function redeemSundayCode(user: Account, input: string) {
@@ -47,7 +27,7 @@ export async function redeemSundayCode(user: Account, input: string) {
       .where(and(
         eq(featureInvites.feature, "sunday"), eq(featureInvites.email, emailOf(user)),
         isNotNull(featureInvites.invitedBy), isNull(featureInvites.revokedAt), isNull(featureInvites.redeemedAt),
-        eq(featureInvites.codeHash, digest(code)), gt(featureInvites.codeExpiresAt, now),
+        eq(featureInvites.codeHash, inviteDigest(code)), gt(featureInvites.codeExpiresAt, now),
       )).returning({ id: featureInvites.id });
     if (!used) return false;
     await tx.insert(auditLogs).values({ actorId: user.id, action: "feature_invite.redeemed", target: used.id, metadata: { feature: "sunday" } });

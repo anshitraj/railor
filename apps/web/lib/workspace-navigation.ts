@@ -18,6 +18,6 @@ export function workspaceArea(pathname: string): WorkspaceArea {
   if (DEVELOPER_PATHS.some((path) => matchesPath(pathname, path))) return "Developers";
   if (ACTIVITY_PATHS.some((path) => matchesPath(pathname, path))) return "History";
   if (matchesPath(pathname, "/app/ask")) return "Personal";
-  if (matchesPath(pathname, "/app/sunday")) return "Business";
+  if (matchesPath(pathname, "/app/business") || matchesPath(pathname, "/app/sunday")) return "Business";
   return "Settings";
 }

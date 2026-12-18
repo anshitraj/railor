@@ -11,6 +11,7 @@ describe("new-account onboarding", () => {
   it("preserves invitation acceptance and does not restart completed onboarding", () => {
     expect(signInDestination("/invite/fixture", false)).toBe("/invite/fixture");
     expect(signInDestination("/app?from=USD", true)).toBe("/app/prices?from=USD");
+    expect(signInDestination("/welcome?setup=business", true)).toBe("/welcome?setup=business");
     expect(signInDestination("/welcome", true)).toBe("/app/prices");
     expect(signInDestination("/app/prices", true)).toBe("/app/prices");
   });

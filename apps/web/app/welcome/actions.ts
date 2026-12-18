@@ -8,17 +8,31 @@ import { requireSession } from "../../lib/auth";
 import { ensureWallet } from "../../lib/wallet";
 import { materializeWorkspace, saveOnboarding } from "../../lib/org";
 import { appOrigin, onboardingFinishPath } from "../../lib/security";
-import { hasCompanyAccess, isCompanyWorkspace } from "../../lib/workspace-profile";
+import { isCompanyWorkspace } from "../../lib/workspace-profile";
 
 function assertAllowedBuilding(
   building: string | undefined,
   org: { building?: string | null; businessStatus?: string | null },
-  isAdmin: boolean,
+  role: string | null,
 ) {
-  if (!building) return;
-  if (isCompanyWorkspace(building) && !hasCompanyAccess(org, isAdmin)) {
+  if ((org.businessStatus === "approved" && (!building || !isCompanyWorkspace(building))) || role !== "owner") {
+    throw new Error("Change your profile in your own Personal workspace.");
+  }
+  if (org.businessStatus !== "approved" && building && isCompanyWorkspace(building)) {
     throw new Error("Verify your company email and domain to unlock a Business workspace.");
   }
+}
+
+/** Going straight to the console must not create sample transfer routes or change a team profile. */
+export async function finishDeveloperSetup() {
+  const session = await requireSession();
+  const org = session.organization;
+  if (!org || org.onboardingCompletedAt || session.role !== "owner" || org.businessStatus !== "none") return;
+  const { organizations, getDb } = await import("@railor/database");
+  const { eq, and, isNull } = await import("drizzle-orm");
+  const db = await getDb();
+  await db.update(organizations).set({ onboardingCompletedAt: new Date(), onboardingStep: 5 })
+    .where(and(eq(organizations.id, org.id), eq(organizations.businessStatus, "none"), isNull(organizations.onboardingCompletedAt)));
 }
 
 /** Autosave after every answer, so a reload never costs the user their work. */
@@ -26,7 +40,7 @@ export async function saveStep(step: number, answers: unknown) {
   const session = await requireSession();
   if (!session.organization) return { ok: false as const };
   const parsed = OnboardingAnswers.partial().parse(answers);
-  assertAllowedBuilding(parsed.building, session.organization, Boolean(session.user?.isAdmin));
+  assertAllowedBuilding(parsed.building, session.organization, session.role);
   await saveOnboarding(session.organization.id, parsed, step);
   return { ok: true as const };
 }
@@ -39,7 +53,7 @@ export async function completeOnboarding(answers: unknown, returnTo?: string) {
   const session = await requireSession();
   if (!session.organization) throw new Error("Workspace unavailable");
   const parsed = OnboardingAnswers.parse(answers);
-  assertAllowedBuilding(parsed.building, session.organization, Boolean(session.user?.isAdmin));
+  assertAllowedBuilding(parsed.building, session.organization, session.role);
   const firstTime = !session.organization.onboardingCompletedAt;
   await saveOnboarding(session.organization.id, parsed, 5);
   const savedRoutes = await materializeWorkspace(session.organization.id, session.user.id, parsed);

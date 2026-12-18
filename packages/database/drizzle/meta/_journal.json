@@ -351,6 +351,13 @@
       "when": 1797638400000,
       "tag": "0049_sunday_invite_redemption",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797724800000,
+      "tag": "0050_business_invites",
+      "breakpoints": true
     }
   ]
 }

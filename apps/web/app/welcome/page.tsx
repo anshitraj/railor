@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { interpretRules } from "@railor/core";
 import { ReferralSource } from "@railor/types";
-import { getSession } from "../../lib/auth";
+import { getSession, loginPathFor } from "../../lib/auth";
 import { getReferenceOptions } from "../../lib/reference";
 import { createOrganizationForUser } from "../../lib/org";
 import { OnboardingFlow } from "../../components/onboarding/onboarding-flow";
@@ -43,8 +43,10 @@ export default async function WelcomePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await getSession();
-  if (!session) redirect("/login");
   const params = await searchParams;
+  const startBusiness = params.setup === "business" || (params.next === "/app/business" && session?.organization?.businessStatus !== "approved");
+  if (!session) redirect(loginPathFor(startBusiness ? "/welcome?setup=business" : "/welcome"));
+  if (!startBusiness && session.organization?.businessStatus === "approved") redirect("/app/business");
   if (!session.organization) {
     // Signed in without a workspace (left their last one, or declined an invite): make one
     // rather than bouncing between /login and /welcome.
@@ -75,7 +77,7 @@ export default async function WelcomePage({
           {org.name}
         </span>
         <span className="flex-1" />
-        <Link href={returnTo} className="rounded-full px-3 py-2 text-[14px] font-semibold text-[var(--color-ink-soft)] hover:bg-[var(--color-sand)]">
+        <Link href={startBusiness ? "/app/prices" : returnTo} className="rounded-full px-3 py-2 text-[14px] font-semibold text-[var(--color-ink-soft)] hover:bg-[var(--color-sand)]">
           Do this later
         </Link>
       </header>
@@ -85,6 +87,7 @@ export default async function WelcomePage({
           countries={reference.countries}
           currencies={reference.currencies}
           seed={{
+            startBusiness,
             workspaceId: org.id,
             userEmail: session.user.email,
             isAdmin: session.user.isAdmin,

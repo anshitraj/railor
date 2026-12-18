@@ -24,7 +24,7 @@ export function signInDestination(value: unknown, onboardingComplete: boolean): 
   const url = new URL(path, "https://railor.invalid");
   if (url.pathname.startsWith("/invite/")) return path;
   if (url.pathname === "/welcome") {
-    if (!onboardingComplete) return path;
+    if (!onboardingComplete || url.searchParams.get("setup") === "business") return path;
     if (url.searchParams.has("next")) return onboardingFinishPath(url.searchParams.get("next"));
     const query = url.searchParams.get("q");
     return query ? `/app/search?q=${encodeURIComponent(query)}` : "/app/prices";

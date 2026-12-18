@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { hasApprovedBusinessAccess, workspaceHome } from "../../../lib/workspace-profile";
 import { requireSession, setActiveOrganization } from "../../../lib/auth";
 import { renameOrganization } from "../../../lib/org";
 import { validProfilePhoto } from "../../../lib/profile-photo";
@@ -77,6 +78,7 @@ export async function inviteTeammate(input: { email: string; role: string }) {
     const parsed = z.object({ email: z.string().trim().email().max(320), role: z.enum(INVITE_ROLES) }).parse(input);
     const session = await requireSession();
     if (!session.organization) throw new TeamError("Create a workspace first.");
+    if (!hasApprovedBusinessAccess(session.organization)) throw new TeamError("Use a verified Business workspace to invite teammates.");
     const invite = await createInvite({
       organizationId: session.organization.id,
       organizationName: session.organization.name,
@@ -130,8 +132,23 @@ export async function switchWorkspace(organizationId: string) {
     const session = await requireSession();
     const id = z.string().uuid().parse(organizationId);
     const workspaces = await listUserWorkspaces(session.user.id);
-    if (!workspaces.some((w) => w.id === id)) throw new TeamError("You're not a member of that workspace.");
+    const target = workspaces.find(w => w.id === id);
+    if (!target) throw new TeamError("You're not a member of that workspace.");
     await setActiveOrganization(id);
     revalidatePath("/app", "layout");
+    return workspaceHome(target);
+  });
+}
+
+/** Existing Business-only accounts can add one independent Personal workspace. */
+export async function openPersonalWorkspace() {
+  return guarded(async () => {
+    const session = await requireSession();
+    if (!hasApprovedBusinessAccess(session.organization)) throw new TeamError("Switch to an existing workspace first.");
+    const { findOrCreatePersonal } = await import("../../../lib/org");
+    const personal = await findOrCreatePersonal(session.user.id, session.user.email);
+    await setActiveOrganization(personal.id);
+    revalidatePath("/app", "layout");
+    return workspaceHome(personal);
   });
 }

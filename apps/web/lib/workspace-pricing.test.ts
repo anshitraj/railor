@@ -1,0 +1,25 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("./reference", () => ({
+  getIntentOptions: async () => ({
+    currencies: ["USD", "EUR", "GBP", "INR"].map(value => ({ value, label: value })),
+    currencyByCountry: { US: "USD", GB: "GBP", IN: "INR" },
+  }),
+}));
+const { resolvePriceInput } = await import("./pricing");
+
+describe("workspace pricing defaults", () => {
+  it.each([["GB", "USD", "GBP"], ["US", "EUR", "USD"], ["IN", "USD", "INR"]])(
+    "starts freelancers in %s on an incoming transfer", async (country, from, to) => {
+      expect(await resolvePriceInput({}, country, "freelancer")).toMatchObject({
+        from, to, context: { profile: "freelancer", direction: "receive" },
+      });
+    });
+  it("leaves explicit transfers and personal defaults alone", async () => {
+    expect(await resolvePriceInput({ from: "GBP", to: "EUR", direction: "send" }, "GB", "freelancer"))
+      .toMatchObject({ from: "GBP", to: "EUR", context: { direction: "send" } });
+    expect(await resolvePriceInput({}, "GB", "personal"))
+      .toMatchObject({ from: "GBP", to: "USD", context: { profile: "personal" } });
+  });
+});

@@ -1825,7 +1825,7 @@ export const featureInvites = pgTable(
   },
   (t) => ({
     featureEmailIdx: uniqueIndex("feature_invites_feature_email_idx").on(t.feature, t.email),
-    featureCheck: check("feature_invites_feature_check", sql`${t.feature} in ('sunday')`),
+    featureCheck: check("feature_invites_feature_check", sql`${t.feature} in ('sunday', 'business')`),
     emailCheck: check("feature_invites_email_check", sql`${t.email} = lower(${t.email})`),
   }),
 );

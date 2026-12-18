@@ -125,7 +125,7 @@ export function BusinessMenu({ onPick }: { onPick: () => void }) {
       feature={{ icon: Briefcase, title: "Business", text: "Pay suppliers and get paid by clients abroad. Compare business accounts, export payments and every transfer company.", cta: "Compare business prices", href: "/app/prices?profile=business&direction=receive&country=IN&purpose=services" }}
       rails={[...BUSINESS_RAILS, ...COMPANY_RAILS]}
       tools={BUSINESS_TOOLS}
-      extra={[{ label: "How businesses grow", href: "/business", icon: Building2 }, { label: "Coverage map", href: "/coverage", icon: MapIcon }]}
+      extra={[{ label: "Business workspace", href: "/app/business", icon: Briefcase }, { label: "How businesses grow", href: "/business", icon: Building2 }, { label: "Coverage map", href: "/coverage", icon: MapIcon }]}
     />
   );
 }
@@ -133,7 +133,7 @@ export function BusinessMenu({ onPick }: { onPick: () => void }) {
 /** The phone menu's version: each kind with its first few companies. */
 export function ProvidersMobileGroups({ onPick }: { onPick: () => void }) {
   const groups: Array<{ title: string; rails: Rail[]; links: Array<{ label: string; href: string }> }> = [
-    { title: "Business", rails: [...BUSINESS_RAILS.slice(0, 2), ...COMPANY_RAILS], links: [{ label: "How businesses grow", href: "/business" }, { label: "Provider directory", href: "/app/directory" }, { label: "FX monitor", href: "/app/fx" }, { label: "Coverage map", href: "/coverage" }] },
+    { title: "Business", rails: [...BUSINESS_RAILS.slice(0, 2), ...COMPANY_RAILS], links: [{ label: "Business workspace", href: "/app/business" }, { label: "How businesses grow", href: "/business" }, { label: "Provider directory", href: "/app/directory" }, { label: "FX monitor", href: "/app/fx" }, { label: "Coverage map", href: "/coverage" }] },
   ];
   return (
     <>
