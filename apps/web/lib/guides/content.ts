@@ -960,7 +960,7 @@ const BASE_CONTENT: Record<string, GuideContent> = {
                 action: { label: "Open full price comparator", href: "/prices" },
               },
               {
-                title: "Check \"Ways to send\" and \"KYC\" before signing up anywhere",
+                title: "Check payout options and KYC requirements before signing up",
                 text: "Verify whether the top provider supports your exact payout method and inspect its **KYC approval time and required documents** so you aren't blindsided mid-transfer.",
               },
               {

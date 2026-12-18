@@ -3,9 +3,7 @@
 import Link from "next/link";
 import { HowToReceive } from "../price/how-to-receive";
 import { BankTT } from "../price/bank-tt";
-import { WaysToSend } from "../price/ways-to-send";
 import { howToReceive } from "../../lib/how-to-receive";
-import { waysToSend } from "../../lib/ways-to-send";
 import { useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -74,7 +72,7 @@ type Props = {
   reference?: { rate: number; source: string; observedAt: string } | null;
   flashes: Record<string, "up" | "down">; market?: ReactNode; history: ReactNode; coverage?: ReactNode;
   webEvidence: ReactNode; connection: ReactNode; action: { onOpen?: () => void; label: string; href?: string; external?: boolean; disabled?: boolean };
-  /** Comparison-feed estimates kept out of the main list; "Ways to send" still counts them, labelled. */
+  /** Include comparison-feed estimates when grouping receiving options. */
   estimates?: PriceRow[];
   /** Whether "get paid from abroad" accounts apply: the person is receiving, or isn't a personal sender. */
   receiving?: boolean;
@@ -165,10 +163,6 @@ export function PriceProviderBrowser(props: Props) {
   const gapFor = useMemo(() => payoutComparison(rows, to), [rows, to]);
   const visible = expanded ? filtered : filtered.slice(0, PREVIEW_COUNT);
   const filtersActive = Boolean(query || basis !== "all" || sort === "recommended");
-  const priceCount = filtered.filter(({ quote }) => quote?.recipientAmount != null).length;
-  const liveCount = filtered.filter(({ quote }) => quote?.recipientAmount != null && (quote.basis === "exact" || quote.basis === "live_public")).length;
-  const estimateCount = filtered.filter(({ quote }) => quote?.recipientAmount != null && quote.basis === "market_estimate").length;
-  const publishedCount = Math.max(0, priceCount - liveCount - estimateCount);
   function choose(slug: string, rowKey?: string) {
     onSelect(slug, rowKey);
     requestAnimationFrame(() => {
@@ -186,7 +180,7 @@ export function PriceProviderBrowser(props: Props) {
           <RouteLoader key="price-refreshing" overlay title={`Refreshing ${from} → ${to} prices`} />
         ) : null}
       </AnimatePresence>
-      <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "Ways to send", "How to receive", "Historical data"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label === "Historical data" ? "History" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length}</span>}</button>)}</div>
+      <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "How to receive", "Historical data"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label === "Historical data" ? "History" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length + wires.rows.length}</span>}</button>)}</div>
       <div id="price-panel-0" role="tabpanel" aria-labelledby="price-tab-0" hidden={tab !== "Providers"}>
         <div className={bank.sort} role="group" aria-label="Sort providers">
           {SORTS.map(([value, label]) => (
@@ -269,10 +263,10 @@ export function PriceProviderBrowser(props: Props) {
               </strong>
               <p>
                 {isReceiveTransferApp
-                  ? `Instant transfer apps don’t publish a live or verified rate on ${from} → ${to} yet.${skippedText} Try International wire for SWIFT bank tariffs, or check Ways to send and How to receive.`
+                  ? `Instant transfer apps don’t publish a live or verified rate on ${from} → ${to} yet.${skippedText} Try International wire for SWIFT bank fees.`
                   : isReceiveWire
-                    ? `No outward SWIFT bank fee schedule is published for ${from} → ${to} yet.${skippedText} Switch back to Transfer app or inspect Ways to send and How to receive.`
-                    : `Try another currency pair, or explore payout rails in Ways to send and How to receive.`}
+                    ? `No outward SWIFT bank fee schedule is published for ${from} → ${to} yet.${skippedText} Switch back to Transfer app.`
+                    : "Try another currency pair or check How to receive for payout options."}
               </p>
               <div className={styles.emptyActions}>
                 {isReceiveTransferApp && props.onChangePaymentMethod ? (
@@ -285,9 +279,6 @@ export function PriceProviderBrowser(props: Props) {
                     Try Transfer app
                   </button>
                 ) : null}
-                <button type="button" className={styles.emptyActionSecondary} onClick={() => setTab("Ways to send")}>
-                  Ways to send
-                </button>
                 <button type="button" className={styles.emptyActionSecondary} onClick={() => setTab("How to receive")}>
                   How to receive
                 </button>
@@ -296,22 +287,9 @@ export function PriceProviderBrowser(props: Props) {
           );
         })()}
         {props.reference && <div className={styles.phoneRate}>Mid-market rate <strong>1 {from} = <RollingRate value={props.reference.rate} /> {to}</strong></div>}
-        <div className={styles.tableFooter}>
-          <span>
-            {(() => {
-              const parts: string[] = [];
-              if (liveCount > 0) parts.push(`${liveCount} ${liveCount === 1 ? "live price" : "live prices"}`);
-              if (publishedCount > 0) parts.push(`${publishedCount} ${publishedCount === 1 ? "published schedule" : "published schedules"}`);
-              if (estimateCount > 0) parts.push(`${estimateCount} ${estimateCount === 1 ? "market estimate" : "market estimates"}`);
-              return parts.length ? parts.join(" · ") : "0 live prices";
-            })()}
-          </span>
-          <Link className={styles.phoneCompare} href="/docs/pricing">How we compare <ArrowUpRight size={13} /></Link>
-        </div>
-        <p className={styles.tableNote}>Complete estimates first; public comparisons keep their collection time and conditions. <Link href="/docs/pricing">How comparison works <ArrowUpRight size={10} /></Link></p>
         <BankTT key={from} from={from} to={to} amount={amount} />
       </div>
-      <div id="price-panel-2" role="tabpanel" aria-labelledby="price-tab-2" hidden={tab !== "How to receive"} className={styles.contextPanel}>
+      <div id="price-panel-1" role="tabpanel" aria-labelledby="price-tab-1" hidden={tab !== "How to receive"} className={styles.contextPanel}>
         {tab === "How to receive" ? (
           <HowToReceive
             selected={selected}
@@ -323,10 +301,7 @@ export function PriceProviderBrowser(props: Props) {
           />
         ) : null}
       </div>
-      <div id="price-panel-1" role="tabpanel" aria-labelledby="price-tab-1" hidden={tab !== "Ways to send"} className={styles.contextPanel}>
-        {tab === "Ways to send" ? <WaysToSend groups={waysToSend({ rows: [...rows, ...(props.estimates ?? [])], candidates: props.candidates, from, to, receiving: props.receiving })} from={from} to={to} onPick={(slug) => { setTab("Providers"); choose(slug); }} /> : null}
-      </div>
-      <motion.div id="price-panel-3" role="tabpanel" aria-labelledby="price-tab-3" hidden={tab !== "Historical data"} initial={false} animate={{ opacity: tab === "Historical data" ? 1 : 0 }} transition={{ duration: reduce ? 0 : .18 }} className={styles.contextPanel}>{tab === "Historical data" ? props.history : null}</motion.div>
+      <motion.div id="price-panel-2" role="tabpanel" aria-labelledby="price-tab-2" hidden={tab !== "Historical data"} initial={false} animate={{ opacity: tab === "Historical data" ? 1 : 0 }} transition={{ duration: reduce ? 0 : .18 }} className={styles.contextPanel}>{tab === "Historical data" ? props.history : null}</motion.div>
     </section>
     {props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}

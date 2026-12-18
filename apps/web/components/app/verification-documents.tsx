@@ -77,10 +77,9 @@ export function VerificationDocuments({ rows, groups, selected, onChange }: {
           ))}</ul>
         </section>
       ))}
-      <details className={s.notes} open={!items.length || rows.some(row => row.types.includes("other") || /\bor\b/i.test(row.text) && !alternatives)}>
-        <summary>Provider requirements</summary>
-        {rows.map(row => <p key={row.text}>{row.text}</p>)}
-      </details>
+      {rows.filter(row => row.types.every(type => type === "other")).map(row => (
+        <p className={s.note} key={row.text}>{row.text}</p>
+      ))}
       <dialog className={s.dialog} ref={dialog} aria-label="Sample documents to have ready"
         onClick={e => { if (e.target === dialog.current) dialog.current.close(); }}>
         <header>

@@ -20,6 +20,19 @@ const kyc = (over: Partial<NonNullable<Assessment["kyc"]>> = {}): NonNullable<As
 const row = (over: Partial<PriceRow> = {}) => ({ notes: [], missing: [], side: "payer", ...over }) as unknown as PriceRow;
 
 describe("the KYC tab", () => {
+  it("keeps document details in previews without repeating them below the checklist", () => {
+    const documents = ["PAN card and Aadhaar card for the business owner or authorised signatory.", "GSTIN certificate or Certificate of Incorporation.", "Bring a signed mandate."];
+    const markup = renderToStaticMarkup(<KycGuide assessment={{ ...base, kyc: kyc({ documents }) }} provider="Example" />);
+    const [checklist, preview] = markup.split("<dialog");
+    expect(markup).not.toContain("Provider requirements");
+    expect(checklist).toContain("Provide one");
+    expect(checklist).toContain("Bring a signed mandate.");
+    for (const detail of documents.slice(0, 2)) {
+      expect(checklist).not.toContain(detail);
+      expect(preview).toContain(detail);
+    }
+  });
+
   it("leads with digit-formatted approval time, documents, and named verifier (never 'You')", () => {
     const shown = text(renderToStaticMarkup(<KycGuide assessment={{ ...base, kyc: kyc() }} provider="Wise" />));
     expect(shown).toContain("~2 working days");

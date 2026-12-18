@@ -87,8 +87,6 @@
 .rowSource i { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--color-warn); }
 .rowSource i[data-basis="exact"] { background: var(--color-ok); }
 .rowSource i[data-basis="live_public"] { background: var(--color-unknown); }
-.tableFooter { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 15px; }
-.tableFooter > span { color: var(--color-muted); font-size: 13.5px; }
 .scrollHint { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .tableNote { margin: 0 15px; padding-block: 0 14px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }
 .contextPanel { min-width: 0; padding: 18px 15px; }
@@ -673,8 +671,6 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
   .rowFee > strong { font-size: 12.5px; }
   .rowFee > small { font-size: 12px; }
   .rowSource { grid-column: 2; grid-row: 2; justify-content: flex-end; font-size: 12.5px; }
-  .tableFooter { padding-inline: 13px; }
-  .tableFooter > span { font-size: 13px; }
   .selectedPanel { padding: 14px; }
   .factList > div { font-size: 13px; }
   .tableNote { font-size: 12px; }
@@ -1323,9 +1319,9 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
   .complianceDialog, .bpsDialog, .specialOfferDialog { pointer-events: auto; }
 }
 
-/* Phones: the four views share one row and wrap their own label instead of scrolling sideways. */
+/* Keep the available views on one row and allow labels to wrap on phones. */
 @media (max-width: 480px) {
-  .browserTabs { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px; padding-inline: 10px; overflow-x: visible; }
+  .browserTabs { display: grid; grid-auto-flow: column; justify-content: space-between; gap: 6px; padding-inline: 10px; overflow-x: visible; }
   .browserTabs button { justify-content: center; gap: 4px; font-size: 12px; line-height: 1.2; text-align: center; white-space: normal; }
 }
 
@@ -1339,7 +1335,7 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
 }
 
 /* Match the viewport, since the desktop list itself is also a narrow column. */
-.phoneSort,.phoneFilter,.phoneHead,.phoneTerms,.phoneCheck,.phoneArrow,.phoneRate,.phoneCompare,.phonePayout,.resetBasis { display:none; }
+.phoneSort,.phoneFilter,.phoneHead,.phoneTerms,.phoneCheck,.phoneArrow,.phoneRate,.phonePayout,.resetBasis { display:none; }
 @media (max-width:719px) {
   .compactProviders .tableTools { display:grid; grid-template-columns:minmax(0,1fr) auto 40px; gap:7px; padding:10px; border:0; }
   .compactProviders .sortPills,.compactProviders .cardTerms,.compactProviders .cardFooter,.compactProviders .selection,.compactProviders .tableNote,
@@ -1352,7 +1348,7 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
   .phoneSort select,.phoneFilter select { position:absolute; inset:0; width:100%; height:100%; opacity:0; font-size:16px; cursor:pointer; }
   .phoneSort:focus-within,.phoneFilter:focus-within { outline:2px solid var(--color-orange-deep); }
   .phoneFilter[data-filtered=true] { color:var(--color-orange-deep); border-color:currentColor; }
-  .resetBasis,.phoneHead,.phoneTerms,.phoneTerms > span,.phoneRate,.phoneCompare { display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:12px; }
+  .resetBasis,.phoneHead,.phoneTerms,.phoneTerms > span,.phoneRate { display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:12px; }
   .phoneHead { justify-content:space-between; margin:0 9px 5px; padding:6px 12px; border-radius:7px; background:var(--color-canvas); font-weight:620; }
   .resetBasis { color:var(--color-orange-deep); margin:0 10px 8px; min-height:32px; }
   .compactProviders .providerRows { grid-template-columns:minmax(0,1fr); gap:0; padding:0 7px; background:var(--color-surface); }
@@ -1374,9 +1370,6 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
   .phoneTerms { grid-column:1/-1; margin-left:47px; font-weight:560; gap:5px 10px; overflow-wrap:anywhere; }
   .phoneTerms strong { padding-left:10px; border-left:1px solid var(--color-line-strong); color:var(--color-muted); font-weight:620; }
   .phoneRate { padding:12px 12px 0; border-top:1px solid var(--color-line); }
-  .phoneCompare { color:var(--color-orange-deep); font-weight:600; }
-  .compactProviders .tableFooter { padding:7px 12px 12px; flex-wrap:wrap; gap:6px; }
-  .compactProviders .tableFooter > span { font-size:11.5px; }
 }
 @media(max-width:390px) {
   .phoneSort svg:first-child { display:none; }
