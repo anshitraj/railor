@@ -1,5 +1,5 @@
-import { Duplex } from "node:stream";
-import { constants, createGzip } from "node:zlib";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { converterResult } from "../../../lib/converter-result";
 import type { PriceCheckResult } from "@railor/core";
 import { NextResponse, after } from "next/server";
@@ -7,6 +7,8 @@ import { recordPriceCheck } from "../../../lib/activity";
 import { getSession } from "../../../lib/auth";
 import { parsePriceQuery, runPriceCheck } from "../../../lib/pricing";
 import { consumeLimit, requestIdentity } from "../../../lib/rate-limit";
+
+const compress = promisify(gzip);
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +49,20 @@ export async function GET(request: Request) {
         };
         try {
           const result = await check(first => send({ first }));
-          send({ result: query.get("view") === "converter" ? converterResult(result) : result });
+          // Keep the transport plain NDJSON through every proxy. Only compress
+          // the optional directory when this browser opted in to that format.
+          if (query.get("view") === "converter") {
+            const prices = converterResult(result);
+            if (prices.candidateDirectory && query.get("directory") === "gzip") {
+              const { candidateDirectory, ...quote } = prices;
+              const packed = await compress(candidateDirectory, { level: 3 }).catch(() => null);
+              if (packed) {
+                send({ result: quote, directoryGzip: packed.toString("base64") });
+                return;
+              }
+            }
+            send({ result: prices });
+          } else send({ result });
         } catch {
           send({ error: "Prices couldn’t load right now. Please refresh." });
         } finally {
@@ -57,19 +72,11 @@ export async function GET(request: Request) {
       },
       cancel() { closed = true; },
     });
-    // Flush each frame independently. Buffering until the gzip trailer would
-    // make the first validated payout wait for the slowest provider.
-    const gzip = request.headers.get("accept-encoding")?.split(",").some(part =>
-      /^gzip(?:\s*;\s*q=(?:1(?:\.0*)?|0?\.\d*[1-9]\d*))?$/i.test(part.trim()));
-    const body = gzip ? stream.pipeThrough(Duplex.toWeb(createGzip({
-      level: 3, flush: constants.Z_SYNC_FLUSH,
-    })) as ReadableWritablePair<Uint8Array, Uint8Array>) : stream;
-    return new Response(body, { headers: {
-      ...(gzip ? { "Content-Encoding": "gzip" } : {}),
+    return new Response(stream, { headers: {
       "Content-Type": "application/x-ndjson",
       "Cache-Control": "private, no-store, no-transform",
       "X-Accel-Buffering": "no",
-      Vary: "Accept, Accept-Encoding",
+      Vary: "Accept",
     } });
   }
   try {

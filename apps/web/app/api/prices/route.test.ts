@@ -12,6 +12,7 @@ vi.mock("../../../lib/pricing", () => ({ parsePriceQuery: () => ({}), runPriceCh
 vi.mock("../../../lib/rate-limit", () => ({ requestIdentity: () => "guest", consumeLimit: async () => true }));
 
 import { GET } from "./route";
+import { fetchPrices } from "../../../lib/price-stream";
 import { converterDirectory, converterResult } from "../../../lib/converter-result";
 import type { PriceCheckResult } from "@railor/core";
 
@@ -53,7 +54,7 @@ describe("converter transport", () => {
     } }))).toEqual([candidate]);
   });
 
-  it("flushes the gzip preview before completing the full price check", async () => {
+  it("flushes plain NDJSON preview before completing the full price check", async () => {
     mocks.session.mockResolvedValue(null);
     let finish!: () => void;
     const complete = new Promise<void>(resolve => { finish = resolve; });
@@ -65,8 +66,8 @@ describe("converter transport", () => {
     const response = await GET(new Request("https://example.org/api/prices?view=converter", {
       headers: { accept: "application/x-ndjson", "accept-encoding": "br, gzip, deflate" },
     }));
-    expect(response.headers.get("content-encoding")).toBe("gzip");
-    const reader = response.body!.pipeThrough(new DecompressionStream("gzip")).pipeThrough(new TextDecoderStream()).getReader();
+    expect(response.headers.has("content-encoding")).toBe(false);
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
     let text = "";
     try {
       while (!text.includes("\n")) {
@@ -82,6 +83,21 @@ describe("converter transport", () => {
       text += chunk.value;
     }
     expect(JSON.parse(text.split("\n")[1]!)).toEqual({ result: { rows: [] } });
+  });
+
+  it("round-trips a compressed directory with the real browser decoder", async () => {
+    mocks.session.mockResolvedValue(null);
+    mocks.check.mockResolvedValueOnce(result as unknown as { rows: never[] });
+    const response = await GET(new Request("https://example.org/api/prices?view=converter&directory=gzip", {
+      headers: { accept: "application/x-ndjson", "accept-encoding": "gzip" },
+    }));
+    expect(response.headers.has("content-encoding")).toBe(false);
+    vi.stubGlobal("fetch", vi.fn(async () => response));
+    try {
+      const prices = await fetchPrices("/api/prices", new AbortController().signal, vi.fn());
+      expect(prices.rows).toEqual(result.rows);
+      expect(converterDirectory(prices)).toEqual([candidate]);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("respects clients that decline gzip", async () => {

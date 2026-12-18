@@ -417,7 +417,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
     if (destinationCountry) q.set("destinationCountry", destinationCountry);
     try {
-      const body = await fetchPrices(`/api/prices?view=converter&${q}${options?.poll ? "&intent=poll" : ""}`, ctl.signal, prices => {
+      const encoding = typeof DecompressionStream === "function" ? "&directory=gzip" : "";
+      const body = await fetchPrices(`/api/prices?${q}&view=converter${encoding}${options?.poll ? "&intent=poll" : ""}`, ctl.signal, prices => {
         if (controller.current !== ctl || ctl.signal.aborted) return;
         setNow(Date.now());
         setEarly(prices);

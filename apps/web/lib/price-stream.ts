@@ -1,6 +1,6 @@
 import type { PriceCheckResult } from "@railor/core";
 
-type Message = { first?: PriceCheckResult; result?: PriceCheckResult; error?: string };
+type Message = { directoryGzip?: string; first?: PriceCheckResult; result?: PriceCheckResult; error?: string };
 
 /** A preview is never a successful completion, even if the stream cuts out. */
 export async function fetchPrices(url: string, signal: AbortSignal, show: (prices: PriceCheckResult) => void): Promise<PriceCheckResult> {
@@ -21,9 +21,16 @@ export async function fetchPrices(url: string, signal: AbortSignal, show: (price
       const lines = buffer.split("\n");
       buffer = lines.pop()!;
       for (const line of lines) {
-        const { first, result, error } = JSON.parse(line) as Message;
+        const { first, result, error, directoryGzip } = JSON.parse(line) as Message;
         if (error) throw new Error(error);
-        if (result?.input && Array.isArray(result.rows)) return result;
+        if (result?.input && Array.isArray(result.rows)) {
+          if (!directoryGzip) return result;
+          const bytes = Uint8Array.from(atob(directoryGzip), char => char.charCodeAt(0));
+          const directory = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+          const candidateDirectory = await new Response(directory).text();
+          signal.throwIfAborted();
+          return Object.assign(result, { candidateDirectory });
+        }
         if (first?.input && first.rows?.length) show(first);
       }
     }
