@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUp,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   Flag,
   Flame,
   Globe,
+  History,
   Layers,
   Loader2,
   Mail,
@@ -81,6 +83,7 @@ import {
   splitOptionFees,
 } from "./source-visuals";
 import { SiriOrb } from "./siri-orb";
+import { MetabolicRibbon, MobileResearch } from "./mobile-research";
 import { SundayWatchPanel, WatchFromBrief } from "./sunday-watch-panel";
 import styles from "./ask-agent.module.css";
 import briefStyles from "./competitive-brief.module.css";
@@ -761,6 +764,12 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
   }
 }
 
+const desktopPrompts = [
+  { title: "Get paid from abroad", hint: "Receive USD in India", question: "How can I receive a $1,700 payment from a US client in India with an e-FIRA?" },
+  { title: "Compare providers", hint: "Wise vs. Payoneer", question: "Compare Wise and Payoneer for a $5,000 USD to INR payment, including fees, exchange rates and delivery time." },
+  { title: "Cash out USDC", hint: "USDC to an INR account", question: "How can I convert USDC to INR and withdraw to an Indian bank account? What fees and documents should I check?" },
+];
+
 export function AskAgent({
   storageKey,
   userEmail = null,
@@ -835,6 +844,8 @@ export function AskAgent({
     [threads, activeThreadId],
   );
   const turns = activeThread?.turns ?? [];
+  const desktopHome = product === "metabolic" && !compactComposer && turns.length === 0;
+  const historySearch = useRef<HTMLInputElement>(null);
   const busy = turns.some((t) => t.status === "running");
   const isUltron = isUltronMode(mode);
   const activeModel = getModelOptionFor(mode, product);
@@ -888,6 +899,10 @@ export function AskAgent({
     abortRef.current?.abort();
     setActiveThreadId(null);
     setMobileHistoryOpen(false);
+    if (desktopHome) {
+      setInput("");
+      composerInput.current?.focus();
+    }
   }
 
   function deleteThread(threadId: string) {
@@ -951,6 +966,7 @@ export function AskAgent({
   async function ask(raw?: string, modeOverride?: AgentMode, replaceTurnId?: string) {
     const question = (raw ?? input).trim();
     if (question.length < 2 || busy) return;
+    if (desktopHome) setMobileHistoryOpen(false);
     if (!replaceTurnId) setInput("");
     setModelMenuOpen(false);
 
@@ -1180,7 +1196,7 @@ export function AskAgent({
               ? `Ask ${AGENT_NAME} with Ultron Pro (High Reasoning)...`
               : isUltron
                 ? `Ask ${AGENT_NAME} with Ultron Plus...`
-                : spec.labels.placeholder
+                : desktopHome ? "Ask about a transfer, provider or currency pair…" : spec.labels.placeholder
         }
         rows={compactComposer ? (turns.length ? 1 : 2) : turns.length ? 2 : 3}
         aria-label={`Ask ${AGENT_NAME}`}
@@ -1253,6 +1269,8 @@ export function AskAgent({
     <div
       className={styles.studio}
       data-product={product}
+      data-desktop-home={desktopHome || undefined}
+      data-mobile-research={(compactComposer && product === "metabolic" && busy) || undefined}
       data-mode={isUltron ? "ultron" : mode}
       data-sidebar={sidebarOpen ? "open" : "closed"}
       data-mobile-history={mobileHistoryOpen ? "open" : "closed"}
@@ -1265,14 +1283,14 @@ export function AskAgent({
               type="button"
               className={`${styles.iconBtn} ${styles.historyBtn}`}
               onClick={() => {
-                setSidebarOpen((v) => !v);
+                if (!desktopHome) setSidebarOpen((v) => !v);
                 setMobileHistoryOpen((v) => !v);
               }}
               aria-label="Toggle chat history"
               aria-expanded={mobileHistoryOpen}
               title="Toggle history"
             >
-              <PanelRight size={15} />
+              {desktopHome ? <><History size={15} />All chats</> : <PanelRight size={15} />}
             </button>
             <button
               type="button"
@@ -1369,48 +1387,78 @@ export function AskAgent({
         {turns.length === 0 ? (
           <div className={styles.startStage}>
             <div className={styles.hero}>
-              <h1 className={styles.heroTitle}>
-                <span>Start talking to</span>
-                <AgentLogo product={product} size={42} ultron={isUltron} />
-                <span className={styles.heroBrandName}>{AGENT_NAME}</span>
-              </h1>
+              {desktopHome ? (
+                <>
+                  <MetabolicRibbon />
+                  <h1 className={styles.heroTitle}>Ask Metabolic</h1>
+                </>
+              ) : (
+                <h1 className={styles.heroTitle}>
+                  <span>Start talking to</span>
+                  <AgentLogo product={product} size={42} ultron={isUltron} />
+                  <span className={styles.heroBrandName}>{AGENT_NAME}</span>
+                </h1>
+              )}
               {company ? <p className={styles.heroCompany}>for <strong>{company}</strong></p> : null}
               <p className={styles.heroSub}>
                 {mode === "ultron_pro"
                   ? `Ultron Pro (High Reasoning) engaged — takes ~2–4 min for an exhaustive multi-agent audit and emails the report to ${userEmail || "your inbox"}.`
                   : isUltron
                     ? `Ultron Plus engaged — takes ~1–2 min for deep 3-agent cross-verification and emails the report to ${userEmail || "your inbox"}.`
-                    : spec.tagline}
+                    : desktopHome ? "Compare transfer costs, check providers and explore payment routes." : spec.tagline}
               </p>
             </div>
 
             <div className={styles.composerStack}>
               {composerEl}
-              <div className={styles.promptTray}>
-                <span className={styles.promptTrayLabel}>
-                  <Zap size={12} aria-hidden />
-                  {spec.labels.examplesTitle}
-                </span>
-                <div className={styles.promptGrid}>
-                  {spec.examples.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      className={styles.promptCard}
-                      onClick={() => ask(prompt)}
-                    >
-                      {prompt}
+              {desktopHome ? (
+                <div className={styles.illustratedPrompts} role="group" aria-label="Try a question">
+                  {desktopPrompts.map(({ title, hint, question }) => (
+                    <button key={title} type="button" onClick={() => {
+                      setInput(question);
+                      composerInput.current?.focus();
+                    }}>
+                      <span className={styles.promptArt} aria-hidden />
+                      <span><strong>{title}</strong>{hint}</span>
+                      <ArrowUpRight size={16} aria-hidden />
                     </button>
                   ))}
                 </div>
-              </div>
+              ) : (
+                <div className={styles.promptTray}>
+                  <span className={styles.promptTrayLabel}>
+                    <Zap size={12} aria-hidden />
+                    {spec.labels.examplesTitle}
+                  </span>
+                  <div className={styles.promptGrid}>
+                    {spec.examples.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        className={styles.promptCard}
+                        onClick={() => ask(prompt)}
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {product === "sunday" && <SundayWatchPanel company={company} />}
 
             {threads.length > 0 && (
               <div className={styles.recentSection}>
-                <h2 className={styles.recentHeading}>Recent Chat</h2>
+                {desktopHome ? (
+                  <div className={styles.recentToolbar}>
+                    <h2>Recent chats</h2>
+                    <button type="button" aria-label="Search recent chats" onClick={() => {
+                      setMobileHistoryOpen(true);
+                      requestAnimationFrame(() => historySearch.current?.focus());
+                    }}><Search size={16} /></button>
+                  </div>
+                ) : <h2 className={styles.recentHeading}>Recent Chat</h2>}
                 <div className={styles.recentGrid}>
                   {threads.slice(0, 3).map((thread) => {
                     const topProvider = threadTopProvider(thread);
@@ -1473,6 +1521,7 @@ export function AskAgent({
         <div className={styles.searchWrap}>
           <Search size={14} className={styles.searchIcon} aria-hidden />
           <input
+            ref={historySearch}
             type="search"
             className={styles.searchInput}
             placeholder="Search history..."
@@ -1792,9 +1841,10 @@ export function stageStatusCopy(stage: StageKey, agents: number, ultron: boolean
   }
 }
 
-/** The spinner at the head of a timeline step: the Remotion orb on desktop, a light pulsing dot on phones. */
+/** Metabolic keeps the only moving artwork in the header. */
 function LiveMarker({ compact, size, ultron, phase }: { compact: boolean; size: number; ultron: boolean; phase: OrbPhase }) {
-  if (compact) return <span className={styles.liveDot} data-ultron={ultron ? "true" : "false"} />;
+  const product = useProduct();
+  if (compact || product.id === "metabolic") return <span className={styles.liveDot} data-ultron={ultron ? "true" : "false"} />;
   return <MetabolicOrbPlayer size={size} ultron={ultron} phase={phase} />;
 }
 
@@ -2022,15 +2072,28 @@ function MetabolicWork({ turn }: { turn: Turn }) {
     });
 
     const activeModel = getModelOptionFor(turn.mode, spec.id);
+    const metabolic = spec.id === "metabolic";
+    const writing = allAgentsDone && /writing|compiling/i.test(turn.statusText);
     const stageStates = {
       plan: turn.agents.length > 0 ? "done" : "active",
       research: allAgentsDone ? "done" : turn.agents.length > 0 ? "active" : "waiting",
-      verify: allAgentsDone ? "active" : "waiting",
-      write: allAgentsDone && /writing|compiling/i.test(turn.statusText) ? "active" : "waiting",
+      verify: writing ? "done" : allAgentsDone ? "active" : "waiting",
+      write: writing ? "active" : "waiting",
     } as const;
 
     if (compact) {
       const stage: StageKey = stageStates.write === "active" ? "write" : allAgentsDone ? "verify" : turn.agents.length > 0 ? "research" : "plan";
+      if (metabolic) {
+        return (
+          <MobileResearch
+            agents={turn.agents}
+            model={activeModel.name}
+            eta={eta.label}
+            stage={stage}
+            sources={totalSources}
+          />
+        );
+      }
       const stageIndex = STAGE_ORDER.indexOf(stage);
       return (
         <section
@@ -2072,13 +2135,15 @@ function MetabolicWork({ turn }: { turn: Turn }) {
 
     return (
       <section className={styles.workCard} data-ultron={turn.ultron ? "true" : "false"} aria-label={`${AGENT_NAME} thinking`}>
-        <MetabolicLiveBackdrop ultron={turn.ultron} phase={orbPhase} className={styles.workBackdrop} />
+        {!metabolic && <MetabolicLiveBackdrop ultron={turn.ultron} phase={orbPhase} className={styles.workBackdrop} />}
         <div className={styles.thinkingHeader}>
           <div className={styles.thinkingLeft}>
-            <span className={styles.thinkingAvatar}>
-              <MetabolicOrbPlayer size={44} ultron={turn.ultron} phase={orbPhase} />
-              <AgentLogo product={spec.id} size={20} ultron={turn.ultron} live className={styles.thinkingAvatarMark} />
-            </span>
+            {metabolic ? <MetabolicRibbon loading small /> : (
+              <span className={styles.thinkingAvatar}>
+                <MetabolicOrbPlayer size={44} ultron={turn.ultron} phase={orbPhase} />
+                <AgentLogo product={spec.id} size={20} ultron={turn.ultron} live className={styles.thinkingAvatarMark} />
+              </span>
+            )}
             <div className={styles.thinkingTitleWrap}>
               <div className={styles.thinkingTitleRow}>
                 <span className={styles.thinkingShimmer}>
@@ -2100,7 +2165,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
           </div>
 
           <div className={styles.thinkingRight}>
-            {turn.agents.length > 0 && !allAgentsDone && (
+            {!metabolic && turn.agents.length > 0 && !allAgentsDone && (
               <MetabolicParallelWavePlayer ultron={turn.ultron} activeCount={Math.max(1, runningAgents)} />
             )}
             <span

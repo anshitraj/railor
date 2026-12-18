@@ -1031,6 +1031,23 @@
   animation: textShimmer 1.4s linear infinite;
 }
 
+.turn[data-product="metabolic"] .workCard::before,
+.turn[data-product="metabolic"] .workCard :is(.thinkingShimmer, .liveDot) {
+  animation: none;
+}
+.turn[data-product="metabolic"] .workCard .stageItem[data-state="active"] .stageBar {
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .turn[data-product="metabolic"] .workCard .stageItem[data-state="active"] .stageBar {
+    animation: calmStage 3s ease-in-out infinite alternate;
+  }
+  .turn[data-product="metabolic"] .workCard .spin { animation-duration: 2.4s; }
+}
+@keyframes calmStage {
+  to { background-position: 100% 0; }
+}
+
 .stageLabel {
   font-size: 11px;
   font-weight: 550;
@@ -3372,4 +3389,150 @@
 @media (min-width: 640px) and (max-width: 767px) {
   .studio,
   .studio:has(.pinnedComposer) { margin: -32px -28px calc(-24px - var(--workspace-mobile-nav-height, 0px)); }
+}
+
+.studio[data-mobile-research] .main { background: #fff; }
+.studio[data-mobile-research] .turn:last-of-type .questionBubble {
+  background: #e1f1ff;
+  color: #101d36;
+  border-color: transparent;
+}
+.studio[data-mobile-research] .pinnedComposer { background: linear-gradient(transparent, white 12%); }
+.studio[data-mobile-research] .composer {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  border-color: #bbd2fe;
+  gap: 8px;
+  padding: 7px 8px 7px 15px;
+}
+.studio[data-mobile-research] .composerFooter { grid-column: 2; grid-row: 1; }
+.studio[data-mobile-research] .composerEmailNotice { grid-column: 1 / -1; }
+.studio[data-mobile-research] :is(.modelPickerWrap,.powerHint) { display: none; }
+.studio[data-mobile-research] .sendBtn { background: #0859ed; width: 42px; height: 42px; border-radius: 15px; }
+
+/* Metabolic's desktop welcome screen. History opens over the page on demand. */
+@media (min-width: 768px) {
+  .studio[data-desktop-home] {
+    grid-template-columns: minmax(0,1fr);
+    background: white;
+    --m-ink: #08142e;
+    --m-ink-muted: #465572;
+    --m-ink-soft: #63718b;
+  }
+  .studio[data-desktop-home] .main {
+    background: radial-gradient(ellipse 34% 24% at 50% 16%, #e4f4ff, transparent), #fff;
+    container-type: inline-size;
+  }
+  .studio[data-desktop-home] .sidebar { display: none; }
+  .studio[data-desktop-home][data-mobile-history="open"] .sidebar {
+    display: flex;
+    position: absolute;
+    inset: 57px 0 0 auto;
+    width: min(320px, 88vw);
+    background: white;
+    box-shadow: -16px 12px 40px #0e295617;
+    z-index: 20;
+  }
+  .studio[data-desktop-home] .topBar {
+    justify-content: flex-end;
+    background: transparent;
+    border: none;
+    padding: 15px 20px 0;
+    z-index: 1;
+  }
+  .studio[data-desktop-home] .topRight:empty,
+  .studio[data-desktop-home] .brandPill { display: none; }
+  .studio[data-desktop-home] .historyBtn { order: 2; }
+  .studio[data-desktop-home] .startStage {
+    padding: 0 30px 34px;
+    max-width: 934px;
+    justify-content: flex-start;
+    gap: clamp(20px, 3svh, 34px);
+  }
+  .studio[data-desktop-home] .hero {
+    --ribbon-height: clamp(96px,15svh,155px);
+    width: 100cqw;
+    align-self: center;
+    gap: 8px;
+  }
+  .studio[data-desktop-home] .heroTitle {
+    font-size: clamp(36px, 5.1cqw, 54px);
+    font-weight: 760;
+    letter-spacing: -.05em;
+    color: #08132c;
+  }
+  .studio[data-desktop-home] .heroSub { font-size: 16px; padding-inline: 22px; max-width: 640px; }
+  .studio[data-desktop-home] .composer {
+    width: 100%;
+    max-width: 810px;
+    margin-inline: auto;
+    border-color: #b5d1ff;
+    box-shadow: 0 16px 30px -16px #0964ef43, 0 3px 8px #3368c00a;
+  }
+  .studio[data-desktop-home] .composer:focus-within { border-color: #367dfa; box-shadow: 0 10px 30px #1161f21a; }
+  .studio[data-desktop-home] .textarea { font-size: 17px; }
+  .studio[data-desktop-home] .sendBtn { background: #0959ed; color: white; }
+  .studio[data-desktop-home] .sendBtn:disabled { opacity: .66; }
+  .illustratedPrompts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: 14px;
+    margin-top: 24px;
+  }
+  .illustratedPrompts button {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    position: relative;
+    gap: 9px;
+    padding: 12px 22px 12px 10px;
+    border: 1px solid #dce5f1;
+    border-radius: 15px;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #465572;
+    background: linear-gradient(110deg,#f2f7ff,white 68%);
+    cursor: pointer;
+  }
+  .illustratedPrompts button:nth-child(2) { background: linear-gradient(110deg,#fff8e8,white 68%); }
+  .illustratedPrompts button:nth-child(3) { background: linear-gradient(110deg,#f3f1ff,white 68%); }
+  .illustratedPrompts strong { display: block; color: #0f1b34; font-size: 15px; margin-bottom: 3px; letter-spacing: -.025em; }
+  .illustratedPrompts svg { position: absolute; right: 9px; top: 10px; }
+  .promptArt {
+    width: clamp(52px,7cqw,68px);
+    aspect-ratio: 1;
+    background: url("/brand/metabolic-prompts.webp") left center / 300% 100% no-repeat;
+  }
+  .illustratedPrompts button:nth-child(2) .promptArt { background-position: center; }
+  .illustratedPrompts button:nth-child(3) .promptArt { background-position: right center; }
+  .illustratedPrompts button:is(:hover,:focus-visible) { border-color: #79a4ff; }
+  .recentToolbar { display: flex; justify-content: space-between; align-items: center; }
+  .recentToolbar h2 { font-size: 18px; font-weight: 700; letter-spacing: -.025em; }
+  .recentToolbar button { padding: 8px; cursor: pointer; }
+  .studio[data-desktop-home] .recentSection { gap: 2px; }
+  .studio[data-desktop-home] .recentGrid { grid-template-columns: 1fr; gap: 0; }
+  .studio[data-desktop-home] .recentCard {
+    flex-direction: row;
+    align-items: center;
+    padding: 12px 8px;
+    border: none;
+    border-top: 1px solid #e6eaf3;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+  }
+  .studio[data-desktop-home] .recentCard:hover { background: #f6f9ff; }
+  .studio[data-desktop-home] .recentCardTitle { flex: 1; font-size: 14px; color: var(--m-ink); -webkit-line-clamp: 1; }
+  .studio[data-desktop-home] .recentCardTime { font-size: 12px; }
+  @container (max-width: 878px) {
+    .illustratedPrompts { gap: 8px; }
+    .illustratedPrompts button { grid-template-columns: 1fr; padding: 12px; }
+    .illustratedPrompts strong { font-size: 14px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .promptArt { transition: transform .22s ease-out; }
+    .illustratedPrompts button:is(:hover,:focus-visible) .promptArt { transform: translateY(-3px) rotate(-3deg); }
+  }
 }

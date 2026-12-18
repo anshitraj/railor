@@ -15,6 +15,7 @@ import {
 } from "./ask-agent";
 import { MetabolicLogo, MetabolicOrbPlayer, MetabolicParallelWavePlayer, ModelTierMark } from "./metabolic-visuals";
 import { SiriOrb } from "./siri-orb";
+import { MobileResearch } from "./mobile-research";
 import {
   SourceLogoStack,
   collectSourceVisuals,
@@ -33,12 +34,49 @@ const plainText = (html: string) =>
     .trim();
 
 describe("Metabolic agent UI", () => {
+  it("groups mobile research by topic without exposing raw labels or queries", () => {
+    const evidence = { id: "E1", kind: "web" as const, title: "Internal example", url: null, observedAt: null, snippet: "" };
+    const agents: Turn["agents"] = (["railor", "web", "web", "community"] as const).map((agent, i) => ({
+      task: { id: String(i), agent, goal: "Internal example" },
+      state: agent === "community" ? "running" : "done",
+      tools: ["Reddit search"],
+      evidenceItems: agent === "web" ? [evidence] : [],
+      sources: agent === "web" ? 1 : 0,
+    }));
+    const html = renderToStaticMarkup(
+      <MobileResearch stage="research" sources={1} agents={agents} model="Metabolic Fast" eta="Est. ~15s left" />,
+    );
+    expect(html).toContain("Railor Pricing Intelligence");
+    expect(html).toContain("Customer experiences");
+    expect(html.match(/Web research/g)).toHaveLength(1);
+    expect(html).toContain("1 source read");
+    expect(html).toContain("About 15s left");
+    expect(html).toContain('data-loading="true"');
+    expect(html).toContain("metabolic-infinity.webp");
+    expect(html).not.toMatch(/Reddit|Internal example|Railor data|2 sources/);
+  });
+
+  it("does not invent checks while planning or show a failed check as complete", () => {
+    const props = { sources: 0, model: "Metabolic Fast", eta: "Wrapping up…" };
+    const planning = renderToStaticMarkup(<MobileResearch {...props} stage="plan" agents={[]} />);
+    expect(planning).not.toMatch(/Customer experiences|sources read/);
+    const failed = renderToStaticMarkup(<MobileResearch {...props} stage="write" agents={[{
+      task: { id: "1", agent: "web", goal: "" }, state: "failed", tools: [], evidenceItems: [], sources: 0,
+    }]} />);
+    expect(failed).toContain("Writing your answer");
+    expect(failed).toContain("Incomplete");
+    expect(failed).not.toContain("Customer experiences");
+  });
+
   it("rebrands Switchman to Metabolic across the studio shell and shows model selector trigger", () => {
     expect(AGENT_NAME).toBe("Metabolic");
     const html = renderToStaticMarkup(<AskAgent storageKey="test-metabolic" userEmail="founder@example.com" />);
     const text = plainText(html);
 
-    expect(text).toContain("Start talking to");
+    expect(text).toContain("Ask Metabolic");
+    expect(text).toContain("Get paid from abroad");
+    expect(text).toContain("Compare providers");
+    expect(text).toContain("Cash out USDC");
     expect(text).toContain("Metabolic");
     expect(text).not.toMatch(/switchman/i);
     expect(text).toContain("Metabolic Fast");
@@ -46,6 +84,7 @@ describe("Metabolic agent UI", () => {
     expect(text).toContain("New chat");
     expect(html).toContain('aria-label="Chat history"');
     expect(html).toContain('data-mode="standard"');
+    expect(html).toContain('data-loading="false"');
     expect(html).toContain('aria-haspopup="listbox"');
     expect(html).toContain('data-tier-logo="standard"');
   });
@@ -106,6 +145,8 @@ describe("Metabolic agent UI", () => {
       />,
     );
     const proText = plainText(proHtml);
+    expect(proHtml).toContain('data-loading="true"');
+    expect(proHtml).not.toMatch(/data-metabolic-(orb|wave|backdrop)=/);
     expect(proText).toContain("Ultron Pro · High Reasoning");
     expect(proText).toContain("~2–4 min");
     expect(proText).toContain("founder@example.com");
@@ -599,7 +640,10 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("Est. ~15s left");
     expect(text).toContain("Completed 1 research agent");
     expect(text).not.toContain("1 agents");
-    expect(html).toContain('data-theme="jarvis-blue"');
+    expect(html).toContain('data-ultron="false"');
+    expect(html).toContain('data-loading="true"');
+    const stages = html.split('aria-label="Research stages"')[1]?.split('4. Write response')[0];
+    expect(stages?.match(/data-state="active"/g)).toHaveLength(1);
     expect(text).toContain("1. Plan");
     expect(text).toContain("4. Write response");
 
@@ -610,7 +654,8 @@ describe("Metabolic live source & provider logo resolution", () => {
         onRerunUltron={() => {}}
       />,
     );
-    expect(ultronRunningHtml).toContain('data-theme="ultron-red"');
+    expect(ultronRunningHtml).toContain('data-ultron="true"');
+    expect(ultronRunningHtml).toContain('data-loading="true"');
     expect(plainText(ultronRunningHtml)).toContain("Ultron Pro");
 
     const ultronAnswerHtml = renderToStaticMarkup(
