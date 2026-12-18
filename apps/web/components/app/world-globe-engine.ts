@@ -48,6 +48,7 @@ export interface EngineOptions {
   reducedMotion: boolean;
   atlasUrl?: string;
   signal?: AbortSignal;
+  pauseSetup?: () => boolean;
   /** First view and "reset" view. Defaults to GLOBE_HOME. */
   home?: GlobeView;
   /**
@@ -326,6 +327,7 @@ export class GlobeEngine {
   private height = 1;
   private visible = true;
   private disposed = false;
+  private ready = false;
   private raf = 0;
   private lastFrame = 0;
   private dirty = true;
@@ -343,9 +345,23 @@ export class GlobeEngine {
   private readonly cleanups: Array<() => void> = [];
 
   static async create(options: EngineOptions): Promise<GlobeEngine> {
+    const { signal, pauseSetup } = options;
+    const yieldToBrowser = async () => {
+      do {
+        await new Promise<void>(resolve => setTimeout(resolve, pauseSetup?.() ? 32 : 0));
+        signal?.throwIfAborted();
+      } while (pauseSetup?.());
+    };
+    // Avoid starting WebGL and compiling shaders while waiting for the atlas.
+    const response = await fetch(options.atlasUrl ?? "/geo/countries-50m.json", { cache: "force-cache", signal });
+    if (!response.ok) throw new Error(`World atlas failed to load (${response.status}).`);
+    const topology = (await response.json()) as { objects: { countries: unknown } };
+    await yieldToBrowser();
+    const collection = toFeatures(topology, topology.objects.countries);
+    await yieldToBrowser();
     const engine = new GlobeEngine(options);
     try {
-      await engine.loadWorld(options.atlasUrl ?? "/geo/countries-50m.json", options.signal);
+      await engine.loadWorld(collection, yieldToBrowser);
     } catch (error) {
       engine.dispose();
       throw error;
@@ -497,19 +513,8 @@ export class GlobeEngine {
     this.disposables.push(shellGeometry, shellMaterial);
   }
 
-  private async loadWorld(url: string, signal?: AbortSignal) {
-    // Let navigation and input run between expensive atlas preparation steps.
-    const yieldToBrowser = async () => {
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
-      signal?.throwIfAborted();
-    };
-    const response = await fetch(url, { cache: "force-cache", signal });
-    if (!response.ok) throw new Error(`World atlas failed to load (${response.status}).`);
-    const topology = (await response.json()) as { objects: { countries: unknown } };
-    if (this.disposed) return;
-    signal?.throwIfAborted();
-    const collection = toFeatures(topology, topology.objects.countries);
-
+  private async loadWorld(collection: ReturnType<typeof toFeatures>, yieldToBrowser: () => Promise<void>) {
+    await yieldToBrowser();
     const projection = geoEquirectangular().scale(BASE_W / (2 * Math.PI)).translate([BASE_W / 2, BASE_H / 2]).precision(0.1);
     const pathString = geoPath(projection);
     let sliceStart = performance.now();
@@ -584,7 +589,8 @@ export class GlobeEngine {
     this.applyState();
     this.updateLabels();
     this.updatePins();
-    this.renderer.render(this.scene, this.camera);
+    await yieldToBrowser();
+    this.ready = true;
     this.dirty = true;
     this.schedule();
   }
@@ -1226,7 +1232,7 @@ export class GlobeEngine {
   }
 
   private schedule() {
-    if (!this.raf && !this.disposed && this.visible && !document.hidden) this.raf = requestAnimationFrame(this.frame);
+    if (this.ready && !this.raf && !this.disposed && this.visible && !document.hidden) this.raf = requestAnimationFrame(this.frame);
   }
 
   private readonly frame = (time: number) => {

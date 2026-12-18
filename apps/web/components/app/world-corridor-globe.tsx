@@ -85,6 +85,9 @@ export function WorldCorridorGlobe({
         if (controller.signal.aborted) return;
         const engine = await Engine.create({
           signal: controller.signal,
+          // A pending Next link keeps this tree mounted until its response arrives.
+          // Stop preparing the atlas during that window. Resume if navigation fails.
+          pauseSetup: () => !!document.querySelector("[data-workspace-pending]"),
           container: stage,
           centroids: COUNTRY_CENTROIDS,
           home: { target: { lat: 26, lng: 45 }, distance: 3.5 },
