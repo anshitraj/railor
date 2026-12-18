@@ -569,6 +569,8 @@ export interface CashOutVenueQuote {
   tradeUrl: string;
   quote: CashOutQuote | null;
   reason?: string;
+  /** True when the venue does not publish its bank withdrawal fee. */
+  withdrawalFeeUnpublished?: boolean;
 }
 
 export type CashOutResponse =
