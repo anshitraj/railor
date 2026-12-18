@@ -2,6 +2,7 @@
 
 import { VerificationGuide } from "../app/verification-guide";
 import rowsUi from "../app/bank-provider-list.module.css";
+import { RateHistoryChart } from "./rate-history-chart";
 import { ComparisonTabs } from "./comparison-tabs";
 import { SummaryBanner } from "./provider-summary";
 import ui from "./provider-summary.module.css";
@@ -75,7 +76,7 @@ const sourceLabel = (url: string) => {
   return label.length > 44 ? `${label.slice(0, 43)}…` : label;
 };
 
-const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "Delivery"] as const;
+const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "History"] as const;
 
 type Rate = { rate: number; source: string } | "failed";
 
@@ -330,16 +331,13 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
             ) : (
               <p className={layout.contextEmpty}>Ask {gateway.name} which documents you need for a business account.</p>
             )
-          ) : tab === "Delivery" ? (
-            <div className={ui.wrap}>
-              <h2>Settlement</h2>
-              <SummaryBanner title="Money arrives" value={settlementFor(gateway, foreign)} art="bank">{gateway.name} · {own}</SummaryBanner>
-              <dl className={layout.factList}>
-                <div><dt>Customer pays</dt><dd>{how} · {paid}</dd></div>
-                <div><dt>Settlement currency</dt><dd>{own}</dd></div>
-                {gateway.payout && <div><dt>Paying out</dt><dd>{gateway.payout}</dd></div>}
-              </dl>
-            </div>
+          ) : tab === "History" ? (
+            foreign ? (
+              <RateHistoryChart mode="bank" from={paid} to={own} amount={amount}
+                caption={`Daily market rate before ${gateway.name} fees and exchange margins`} />
+            ) : (
+              <p className={layout.contextEmpty}>Both payment and settlement are in {own}. Choose a different payment currency to see exchange rate history.</p>
+            )
           ) : (
             <div className={ui.wrap}>
               <SummaryBanner title="Total cost" value={costText ?? (rate ? waiting ?? "—" : "Not published")} art="fees">{gateway.name} · {how}</SummaryBanner>
@@ -408,6 +406,7 @@ function RateSheet({ quote, paid, own }: { quote: PaymentQuote; paid: string; ow
           </dd>
         </div>
         {gateway.taxPct ? <div><dt>Tax on the fee</dt><dd>{gateway.taxPct}% {gateway.taxName}</dd></div> : null}
+        {gateway.payout && <div><dt>Paying out</dt><dd>{gateway.payout}</dd></div>}
         <div><dt>Model</dt><dd>{gateway.kind === "merchant_of_record" ? "Merchant of record (handles global VAT/sales tax)" : "Payment gateway (you handle tax compliance)"}</dd></div>
         {gateway.restriction ? <div><dt>Trading businesses</dt><dd>{gateway.restriction.text}</dd></div> : null}
       </dl>

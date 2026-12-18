@@ -48,9 +48,9 @@
 .comparisonLayout > section[aria-label="Price comparison"] { grid-column: 1; grid-row: 1; }
 .providers { position: relative; container: providers / inline-size; grid-column: 1; grid-row: 2; min-width: 0; overflow: hidden; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-soft); }
 .browserTabs { display: flex; align-items: stretch; gap: 20px; padding-inline: 18px; border-bottom: 1px solid var(--color-line); }
-.browserTabs button { display: inline-flex; min-height: 40px; align-items: center; gap: 5px; padding-block: 7px; border-bottom: 2px solid transparent; color: var(--color-muted); font-size: 13px; font-weight: 550; white-space: nowrap; transition: color .15s, border-color .15s; }
-.browserTabs button[aria-selected="true"] { color: var(--color-orange-deep); border-color: var(--color-orange); }
-.browserTabs button > span { display: grid; min-width: 19px; height: 19px; padding-inline: 5px; place-items: center; border-radius: 6px; background: var(--color-paper); color: var(--color-muted); font-size: 11.5px; font-weight: 650; }
+.browserTabs :is(button, h2) { display: inline-flex; min-height: 40px; align-items: center; gap: 5px; padding-block: 7px; border-bottom: 2px solid transparent; color: var(--color-muted); font-size: 13px; font-weight: 550; white-space: nowrap; transition: color .15s, border-color .15s; }
+.browserTabs :is(button[aria-selected="true"], h2) { color: var(--color-orange-deep); border-color: var(--color-orange); }
+.browserTabs :is(button, h2) > span { display: grid; min-width: 19px; height: 19px; padding-inline: 5px; place-items: center; border-radius: 6px; background: var(--color-paper); color: var(--color-muted); font-size: 11.5px; font-weight: 650; }
 .tableTools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; padding: 12px 14px; border-bottom: 1px solid var(--color-line); }
 .providerSearch { display: flex; min-width: 0; flex: 1 1 200px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-paper); color: var(--color-faint); transition: border-color .15s, color .15s; }
 .providerSearch input { width: 100%; min-width: 0; height: 36px; border: 0; outline: 0; background: transparent; color: var(--color-ink); font: 400 13.5px var(--font-sans); }
@@ -703,7 +703,7 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
   .pageHeader h1 { font-size: 18px; line-height: 1.15; }
   .pageHeader p { margin-top: 2px; font-size: 11.5px; line-height: 1.32; }
   .browserTabs { gap: 14px; padding-inline: 14px; scroll-padding-inline: 14px; }
-  .browserTabs button { flex: none; font-size: 12.5px; }
+  .browserTabs :is(button, h2) { flex: none; font-size: 12.5px; }
   .tableTools { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
   .providerSearch { flex: 1 1 auto; min-width: 0; }
   .sortPills { gap: 5px; }
@@ -1372,7 +1372,7 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
 /* Keep the available views on one row and allow labels to wrap on phones. */
 @media (max-width: 480px) {
   .browserTabs { display: grid; grid-auto-flow: column; justify-content: space-between; gap: 6px; padding-inline: 10px; overflow-x: visible; }
-  .browserTabs button { justify-content: center; gap: 4px; font-size: 12px; line-height: 1.2; text-align: center; white-space: normal; }
+  .browserTabs :is(button, h2) { justify-content: center; gap: 4px; font-size: 12px; line-height: 1.2; text-align: center; white-space: normal; }
 }
 
 @media (max-width: 480px) {

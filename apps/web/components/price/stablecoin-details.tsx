@@ -5,6 +5,7 @@ import { Clock3, Coins, Info, Wallet } from "lucide-react";
 import { NETWORKS, type Destination, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
 import { ProviderLogo } from "../app/provider-logo";
 import { PayoutWave } from "../app/payout-wave";
+import { RateHistoryChart } from "./rate-history-chart";
 import { ComparisonTabs } from "./comparison-tabs";
 import { SummaryBanner } from "./provider-summary";
 import ui from "./provider-summary.module.css";
@@ -38,7 +39,7 @@ export function StablecoinDetails({
   placeholder, status, fee, timing, warning, action, children,
 }: DetailsProps) {
   const { slug, name, hint, dex, route } = provider;
-  const tabs = dex ? ["Overview", "Swap details"] : ["Overview", "KYC", "Fees & limits", "Delivery"];
+  const tabs = dex ? ["Overview", "Swap details", "History"] : ["Overview", "KYC", "Fees & limits", "History"];
   const [tab, setTab] = useState("Overview");
   const chain = NETWORKS[network].label;
   const pickup = route?.id === "moneygram-ramps";
@@ -95,17 +96,13 @@ export function StablecoinDetails({
         />
       ) : tab === "KYC" ? (
         <StablecoinKyc slug={slug} provider={name} profile={profile} destination={destination} />
-      ) : tab === "Delivery" ? (
-        <div className={ui.wrap}>
-          <h2>Delivery</h2>
-          <SummaryBanner title="Delivery time" value={timing} art={tokenOutput || pickup ? null : "bank"}>{target}</SummaryBanner>
-          <dl className={layout.factList}>
-            <div><dt>From</dt><dd>{source}</dd></div>
-            <div><dt>To</dt><dd>{target}</dd></div>
-            <div><dt>Network</dt><dd>{chain}</dd></div>
-          </dl>
-          {route?.delivers && <p>{route.delivers}</p>}
-        </div>
+      ) : tab === "History" ? (
+        dex && destination !== "EURC" ? (
+          <p className={layout.contextEmpty}>Market history is unavailable for this swap.</p>
+        ) : (
+          <RateHistoryChart mode="stablecoin" from={asset} to={wire ? "USD" : destination}
+            provider={slug} network={network} amount={amount} inverse={buying} />
+        )
       ) : dex ? children : (
         <div className={ui.wrap}>
           <SummaryBanner title="Provider fee" value={fee} art="fees">{name} · {source} → {target}</SummaryBanner>

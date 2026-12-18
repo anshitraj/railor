@@ -10,7 +10,20 @@ const dateLabel = (date: string, year = false) => new Date(date + "T12:00:00Z").
 const format = (value: number, digits: number) => value.toLocaleString("en-US", { maximumFractionDigits: digits });
 const rangeLabels: Record<HistoryDays, string> = { 7: "1W", 30: "1M", 90: "3M", 365: "1Y" };
 
-export function RateHistoryChart({ amount, ...request }: HistoryRequest & { amount: number }) {
+// Buy quotes use the same token/fiat observations, displayed in the payer’s direction.
+export function reverseHistory(data: RateHistory): RateHistory {
+  return {
+    ...data, from: data.to, to: data.from,
+    points: data.points.map(({ date, rate }) => ({ date, rate: rate && rate > 0 ? 1 / rate : null })),
+  };
+}
+
+export function RateHistoryChart({ amount, caption = "Daily market rate before fees and taxes", inverse, ...request }: HistoryRequest & {
+  amount: number;
+  caption?: string;
+  inverse?: boolean;
+}) {
+  const { from, to } = inverse ? { from: request.to, to: request.from } : request;
   const ranges = HISTORY_RANGES[request.mode];
   const [range, setRange] = useState<HistoryDays>(request.days ?? 7);
   const days = ranges.some(item => item === range) ? range : 7;
@@ -32,19 +45,20 @@ export function RateHistoryChart({ amount, ...request }: HistoryRequest & { amou
     return () => controller.abort();
   }, [days, key, retry]);
 
-  const data = response?.key === key ? response.data : undefined;
+  const result = response?.key === key ? response.data : undefined;
+  const data = inverse && result ? reverseHistory(result) : result;
   const error = response?.key === key ? response.error : undefined;
   const hasRates = data?.points.some(point => point.rate !== null);
 
-  return <section className={styles.chart} aria-label={request.from + " to " + request.to + " rate history"} aria-busy={!data && !error}>
+  return <section className={styles.chart} aria-label={from + " to " + to + " rate history"} aria-busy={!data && !error}>
     <header className={styles.header}>
-      <div><h2>{request.from} <span>/</span> {request.to}</h2><p>Daily exchange rate</p></div>
+      <div><h2>{from} <span>/</span> {to}</h2><p>{caption}</p></div>
       <div className={styles.periods} role="group" aria-label="History range">
         {ranges.map(value => <button key={value} type="button" aria-pressed={days === value} aria-label={"Last " + value + " days"} onClick={() => { if (days !== value) { setResponse(null); setRange(value); } }}>{rangeLabels[value]}</button>)}
       </div>
     </header>
     {!data && !error ? (
-      <ChartSkeleton label={`Loading ${request.from} → ${request.to} history`} />
+      <ChartSkeleton label={`Loading ${from} → ${to} history`} />
     ) : error || !hasRates ? <div className={styles.state} role="status">
       <strong>{error ? "History unavailable" : "No observations for this period"}</strong><p>{error ?? "The source has yet to publish rates for these dates."}</p>
       <button type="button" onClick={() => { setResponse(null); setRetry(value => value + 1); }}><RefreshCw size={14} />Try again</button>

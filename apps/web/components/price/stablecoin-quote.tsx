@@ -27,7 +27,6 @@ import { AmountInput, QuoteAmount } from "./animated-amount";
 import { StablecoinDetails } from "./stablecoin-details";
 import { ProviderWordmark } from "../app/provider-wordmark";
 import { StablecoinPicker } from "./stablecoin-picker";
-import { RateHistoryChart } from "./rate-history-chart";
 import { RouteLoader } from "../loaders";
 import comparisonStyles from "../app/price-check.module.css";
 import priceStyles from "./price.module.css";
@@ -383,7 +382,6 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
   const quotes = useExchangeQuotes(asset, network, amount, showInrExchanges);
   const routeRefs = useRouteReferences(asset, network, amount, destination === "INR" && issued);
   const [picked, setPicked] = useState<{ context: string; id: string } | null>(null);
-  const [tab, setTab] = useState<"prices" | "history">("prices");
   const [costText, setCostText] = useState("");
   const cost = costText.trim() === "" ? null : Number(costText);
   const rankedExchanges = useMemo<Array<LockedExchange | ExchangeQuote>>(() => {
@@ -584,15 +582,10 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
       </section>
 
       <section className={`${comparisonStyles.providers} ${comparisonStyles.compactProviders}`} aria-label="Stablecoin provider comparison">
-        <div className={comparisonStyles.browserTabs} role="tablist" aria-label="Stablecoin pricing view" onKeyDown={(event) => {
-          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-          event.preventDefault(); const next = event.key === "Home" ? "prices" : event.key === "End" ? "history" : tab === "prices" ? "history" : "prices";
-          setTab(next); document.getElementById(`stablecoin-tab-${next}`)?.focus();
-        }}>
-          <button type="button" role="tab" id="stablecoin-tab-prices" aria-controls="stablecoin-panel-prices" aria-selected={tab === "prices"} tabIndex={tab === "prices" ? 0 : -1} onClick={() => setTab("prices")}>Prices <span>{count}</span></button>
-          <button type="button" role="tab" id="stablecoin-tab-history" aria-controls="stablecoin-panel-history" aria-selected={tab === "history"} tabIndex={tab === "history" ? 0 : -1} onClick={() => setTab("history")}>History</button>
+        <div className={comparisonStyles.browserTabs}>
+          <h2>Prices <span>{count}</span></h2>
         </div>
-        <div id="stablecoin-panel-prices" role="tabpanel" aria-labelledby="stablecoin-tab-prices" hidden={tab !== "prices"} style={{ position: "relative" }}>
+        <div style={{ position: "relative" }}>
           <AnimatePresence>
             {pending ? (
               <RouteLoader key="stablecoin-panel-loading" overlay title={`Checking ${asset} → ${destination} prices`} note="Live order books, fees and network costs" />
@@ -852,9 +845,6 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
           {!filtered.length && entries.length > 0 && <p className={comparisonStyles.contextEmpty}>No matching providers.</p>}
           {!entries.length ? <div className={comparisonStyles.contextEmpty}>{emptyReason}</div> : null}
           <p className={comparisonStyles.tableNote}>Select a provider to see its fees, network support and handoff details.</p>
-        </div>
-        <div id="stablecoin-panel-history" role="tabpanel" aria-labelledby="stablecoin-tab-history" hidden={tab !== "history"} className={comparisonStyles.contextPanel}>
-          {tab === "history" && destination === "EURC" ? <p className={comparisonStyles.contextEmpty}>Historical payout estimates are unavailable for on-chain EURC swaps.</p> : tab === "history" ? <RateHistoryChart key={`${context}:${selected?.slug}`} mode="stablecoin" from={asset} to={destination} network={network} provider={selected?.slug} amount={amount} /> : null}
         </div>
       </section>
 
