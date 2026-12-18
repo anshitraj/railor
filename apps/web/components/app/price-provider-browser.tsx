@@ -9,14 +9,14 @@ import { waysToSend } from "../../lib/ways-to-send";
 import { useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowDownWideNarrow, ChevronDown, SlidersHorizontal, Check, ChevronRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Award, Banknote, Clock3, CreditCard, FileBadge, FileSearch, Gift, Globe2, Info, Landmark, Coins, LockKeyhole, Megaphone, ShieldCheck, Tag, Wallet, X, Zap } from "lucide-react";
-import { Flag } from "@railor/ui";
+import { SlidersHorizontal, ArrowRight, ArrowUpRight, Award, Clock3, FileBadge, FileSearch, Gift, Info, Coins, LockKeyhole, ShieldCheck, X } from "lucide-react";
+import { BankProviderRow, payoutComparison } from "./bank-provider-row";
+import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
 import { complianceFor } from "@railor/core/compliance";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
-import { ComplianceBadge, ComplianceNotice } from "./compliance-badge";
-import { BpsBadge } from "./bps-badge";
+import { ComplianceNotice } from "./compliance-badge";
 import { useChipTooltip } from "./use-chip-tooltip";
 import { CostBreakdown } from "../price/cost-breakdown";
 import { PricingMethodologyCard, type MethodologySourceItem } from "../price/pricing-methodology-card";
@@ -32,16 +32,17 @@ import { RailorLoadingScreen } from "../railor-loading-screen";
 import { RouteLoader, RowsSkeleton } from "../loaders";
 import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
-import { deliveryMinutes, hasMissingFee, isFxOnlyReference, sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
-import { RollingCost, RollingNumber, RollingPayoutDifference, RollingPercent, RollingPrice, RollingRate } from "../price/animated-amount";
-import { approxDelivery, cashNeededInfo, isCashFirstProvider, priceFreshness, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo, type SpecialOfferInfo } from "../../lib/price-display";
-import { FEE_LOW_BPS, FEE_MODERATE_BPS, feeLevel, feeMoney, feePercent, isUnquotedFxSpread } from "../../lib/fee-level";
-import { benchmarkCost, benchmarkPayoutDifference, formatBenchmarkCost, formatPayoutDifference } from "../../lib/price-cost";
+import { sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
+import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
+import { approxDelivery, priceRowKey, pricingSourceLabel, providerIdentity, shortApproxDelivery, specialOfferInfo } from "../../lib/price-display";
+import { isUnquotedFxSpread } from "../../lib/fee-level";
+import { benchmarkCost, benchmarkPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 import { goHref } from "../../lib/provider-go";
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-const SORTS = [["cheapest", "Cheapest"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"], ["recommended", "Standard"]] as const;
+const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
+const PREVIEW_COUNT = 3;
 const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "Delivery"] as const;
 const PRICE_LOADING_STEPS = [
   "Reading live mid-market rates",
@@ -89,46 +90,9 @@ type Props = {
 type Offer = PricePromotions["offers"][number];
 const offerEnds = (offer: Offer) => offer.endsAt ? `Ends ${new Date(offer.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : null;
 
-function SpecialOfferBadge({ offer }: { offer: SpecialOfferInfo }) {
-  const { coords, chipProps } = useChipTooltip({ width: 292, height: 175, minTop: 180 });
-
-  return (
-    <span
-      {...chipProps}
-      className={styles.specialOfferChip}
-      role="note"
-      aria-label={`${offer.badge}: ${offer.title}. ${offer.detail}`}
-    >
-      <span className={styles.specialOfferPct} aria-hidden>{offer.glyph ?? "%"}</span>
-      <span>{offer.badge === "Special offer" ? "Offer" : offer.badge}</span>
-      <span className={styles.specialOfferInfo} aria-hidden><Info size={10.5} /></span>
-      {coords && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              role="tooltip"
-              className={styles.specialOfferDialog}
-              data-flip={coords.flip || undefined}
-              style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
-            >
-              <div className={styles.specialOfferDialogHead}>
-                <span className={styles.specialOfferDialogPct} aria-hidden>{offer.glyph ?? "%"}</span>
-                <strong>{offer.title}</strong>
-              </div>
-              <p className={styles.specialOfferDialogBody}>{offer.detail}</p>
-              {offer.extra ? <p className={styles.specialOfferDialogExtra}>{offer.extra}</p> : null}
-              <small className={styles.specialOfferDialogFoot}>{offer.footnote}</small>
-            </div>,
-            document.body,
-          )
-        : null}
-    </span>
-  );
-}
-
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
 export function PriceProviderBrowser(props: Props) {
   const reduce = useReducedMotion();
-  const liveAlerts = useProviderAlerts();
   const { rows, selected, best, from, to, amount, flashes, onSelect } = props;
   const offers = props.promotions?.offers ?? [];
   // Exact slug only: "wise-business" is a different product from "wise" and has its own offers.
@@ -136,12 +100,9 @@ export function PriceProviderBrowser(props: Props) {
   const [tab, setTab] = useState("Providers");
   const [query, setQuery] = useState("");
   const [basis, setBasis] = useState("all");
-  useEffect(() => {
-    const phone = window.matchMedia("(max-width: 719px)");
-    const reset = () => { if (!phone.matches) setBasis("all"); };
-    phone.addEventListener("change", reset);
-    return () => phone.removeEventListener("change", reset);
-  }, []);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const filterId = useId();
   const [sort, setSort] = useState<PriceSortMode>("cheapest");
   const [promotions, setPromotions] = useState<{ pair: string; rows: { slug: string; endsAt: string }[] }>();
   const pair = `${from}:${to}`;
@@ -175,68 +136,28 @@ export function PriceProviderBrowser(props: Props) {
     ? promotions.rows.filter(item => Date.parse(item.endsAt) > Date.now()).map(item => item.slug)
     : []), [pair, promotions]);
   const listRef = useRef<HTMLOListElement>(null);
-  useEffect(() => { if (listRef.current) listRef.current.scrollTop = 0; }, [query, sort, basis, from, to]);
+  useEffect(() => { if (listRef.current) listRef.current.scrollTop = 0; }, [query, sort, basis, from, to, expanded]);
   const deliveryLabelFor = (slug: string, quote?: PriceRow) => quote?.delivery ?? providerFacts(slug, { from, to })?.delivery?.label ?? null;
   const filtered = useMemo(() => {
-    const pricedRows = rows.filter(row => row.recipientAmount != null &&
+    const pricedRows = rows.filter(row => Number.isFinite(row.recipientAmount) &&
       (basis === "all" || (basis === "live" ? ["exact", "live_public"].includes(row.basis) : row.basis === basis)));
     const ordered = sort === "recommended" ? recommendedPriceRows(pricedRows, best) : pricedRows;
-    const entries = ordered.map((quote) => ({ providerSlug: quote.providerSlug, providerName: quote.providerName, quote, candidate: undefined as MarketCoverageProvider | undefined }));
+    const entries = ordered.map((quote) => ({ providerSlug: quote.providerSlug, providerName: quote.providerName, quote }));
     const term = query.trim().toLowerCase();
     const matched = term ? entries.filter(entry => `${entry.providerName} ${entry.providerSlug}`.toLowerCase().includes(term)) : entries;
     return sortPriceEntries(matched, {
       sort,
+      from,
       amount,
       referenceRate: props.reference?.rate ?? null,
       deliveryFor: (entry) => deliveryLabelFor(entry.providerSlug, entry.quote),
       activePromotions,
     });
   }, [rows, best, query, sort, basis, activePromotions, amount, props.reference?.rate, from, to]);
-  const liveOrCompleteRows = useMemo(() => {
-    const live = rows.filter((row) => row.recipientAmount != null && !(row.basis === "published" && row.partial));
-    // A provider that needs cash paid by hand never wears the cheapest or fastest badge while an easier one is priced.
-    const easy = live.filter((row) => !isCashFirstProvider(row.providerSlug));
-    return easy.length ? easy : live;
-  }, [rows]);
-  const topPayoutKey = useMemo(() => {
-    const transferWithFee = liveOrCompleteRows.filter((row) => !hasMissingFee(row) && !isFxOnlyReference(row));
-    const withFee = liveOrCompleteRows.filter((row) => !hasMissingFee(row));
-    const pool = transferWithFee.length ? transferWithFee : withFee.length ? withFee : liveOrCompleteRows;
-    let winner: { key: string; amount: number; fee: number; mins: number; name: string } | null = null;
-    for (const row of pool) {
-      if (row.recipientAmount == null) continue;
-      const fee = row.feeAmount != null && Number.isFinite(row.feeAmount) ? row.feeAmount : Number.POSITIVE_INFINITY;
-      const mins = deliveryMinutes(deliveryLabelFor(row.providerSlug, row));
-      const wins = !winner
-        || row.recipientAmount > winner.amount
-        || (row.recipientAmount === winner.amount && (
-          fee < winner.fee
-          || (fee === winner.fee && (
-            mins < winner.mins
-            || (mins === winner.mins && row.providerName.localeCompare(winner.name) < 0)
-          ))
-        ));
-      if (wins) {
-        winner = { key: priceRowKey(row), amount: row.recipientAmount, fee, mins, name: row.providerName };
-      }
-    }
-    return winner?.key ?? null;
-  }, [liveOrCompleteRows, from, to]);
-  const topQuote = liveOrCompleteRows.find(row => priceRowKey(row) === topPayoutKey);
-  const topAmount = topQuote && !topQuote.partial && !hasMissingFee(topQuote) && !isFxOnlyReference(topQuote)
-    ? topQuote.recipientAmount : null;
-  const fastestKey = useMemo(() => {
-    let winner: { key: string; mins: number; amount: number } | null = null;
-    for (const row of liveOrCompleteRows) {
-      if (row.recipientAmount == null || isFxOnlyReference(row)) continue;
-      const mins = deliveryMinutes(deliveryLabelFor(row.providerSlug, row));
-      if (!Number.isFinite(mins) || mins >= 1440) continue;
-      if (!winner || mins < winner.mins || (mins === winner.mins && row.recipientAmount > winner.amount)) {
-        winner = { key: priceRowKey(row), mins, amount: row.recipientAmount };
-      }
-    }
-    return winner?.key ?? null;
-  }, [liveOrCompleteRows, from, to]);
+  // Keep the same benchmark when searching, filtering or sorting by speed.
+  const gapFor = useMemo(() => payoutComparison(rows, to), [rows, to]);
+  const visible = expanded ? filtered : filtered.slice(0, PREVIEW_COUNT);
+  const filtersActive = Boolean(query || basis !== "all" || sort === "recommended");
   const priceCount = filtered.filter(({ quote }) => quote?.recipientAmount != null).length;
   const liveCount = filtered.filter(({ quote }) => quote?.recipientAmount != null && (quote.basis === "exact" || quote.basis === "live_public")).length;
   const estimateCount = filtered.filter(({ quote }) => quote?.recipientAmount != null && quote.basis === "market_estimate").length;
@@ -260,207 +181,53 @@ export function PriceProviderBrowser(props: Props) {
       </AnimatePresence>
       <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "Ways to send", "How to receive", "Historical data"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label === "Historical data" ? "History" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length}</span>}</button>)}</div>
       <div id="price-panel-0" role="tabpanel" aria-labelledby="price-tab-0" hidden={tab !== "Providers"}>
-        <div className={styles.tableTools}>
-          <ProviderSearch query={query} onChange={setQuery} />
-          <label className={styles.phoneSort}>
-            <ArrowDownWideNarrow size={15} aria-hidden />{SORTS.find(([id]) => id === sort)?.[1]}<ChevronDown size={13} aria-hidden />
-            <select value={sort} aria-label="Sort providers" onChange={e => setSort(e.target.value as PriceSortMode)}>
-              {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <label className={styles.phoneFilter} data-filtered={basis !== "all"}>
-            <SlidersHorizontal size={17} aria-hidden />
+        <div className={bank.sort} role="group" aria-label="Sort providers">
+          {SORTS.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={sort === value} onClick={() => setSort(value)}>{label}</button>
+          ))}
+          <button type="button" className={bank.toggle} aria-label="Search and filter providers"
+            aria-controls={filterId} aria-expanded={filtersOpen} data-active={filtersActive || undefined}
+            onClick={() => setFiltersOpen(open => !open)}>
+            <SlidersHorizontal size={18} aria-hidden />
+          </button>
+        </div>
+        <div id={filterId} hidden={!filtersOpen}>
+          <div className={bank.filters}>
+            <ProviderSearch query={query} onChange={setQuery} />
             <select aria-label="Filter price source" value={basis} onChange={e => setBasis(e.target.value)}>
               <option value="all">All prices</option>
               <option value="live">Live prices</option>
               <option value="published">Published schedules</option>
             </select>
-          </label>
-          <div className={styles.sortPills} role="group" aria-label="Sort providers">
-            {SORTS.map(([value, label]) => (
-              <button key={value} type="button" aria-pressed={sort === value} onClick={() => setSort(value)} className={styles.sortPill}>
-                {label}
-              </button>
-            ))}
+            <button type="button" aria-pressed={sort === "recommended"}
+              onClick={() => setSort(sort === "recommended" ? "cheapest" : "recommended")}>Standard order</button>
           </div>
         </div>
-        {basis !== "all" && <button type="button" className={styles.resetBasis} onClick={() => setBasis("all")}>
-          {basis === "live" ? "Live only" : "Published schedules only"} <X size={14} />
-        </button>}
-        <div className={styles.phoneHead}><span>Provider</span><span>{props.receiving ? "You receive" : "Recipient gets"}</span></div>
-        <ol id="price-provider-list" ref={listRef} className={styles.providerRows} tabIndex={filtered.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
-          {filtered.map(({ providerSlug, providerName, quote, candidate }) => {
-            const promoted = quote?.recipientAmount != null && activePromotions.has(providerIdentity(providerSlug));
-            const current = quote ? quote === selected : providerSlug === props.selectedCandidate?.providerSlug;
-            const badges = quote ? fundingBadges(quote) : [];
-            const subtitle = quote ? productSubtitle(quote) : candidate?.category ?? null;
-            const difference = quote ? benchmarkPayoutDifference(quote.recipientAmount, amount, props.reference?.rate, to) : null;
-            const cost = quote ? benchmarkCost(quote, amount, props.reference?.rate, to) : null;
-            const status = quote ? priceStatus(quote) : null;
-            const fee = quote ? feeLevel(quote.feeAmount, quote.feeCurrency, from, amount) : null;
-            const isPartialReference = Boolean(quote?.basis === "published" && quote.partial);
-            const unquotedFxSpread = Boolean(isPartialReference && quote?.feeAmount === 0);
-            // Every row with a stated fee displays the dollar fee in the footer chip and only the bps pill above the rate.
-            const feeChip = Boolean(status && fee && quote?.feeAmount != null && !unquotedFxSpread);
-            const source = quote ? pricingSourceLabel(quote) : candidate?.pricingStatus?.label ?? "Check provider";
-            const key = quote ? priceRowKey(quote) : providerSlug;
-            const offer = offerFor(providerSlug);
-            const specialOffer = specialOfferInfo(quote, offer);
-            const cashTag = cashNeededInfo(providerSlug);
-            const compliance = complianceFor(providerSlug, { from, to }, liveAlerts);
-            const showMetrics = Boolean(quote || candidate?.feeHighlight);
-            const deliveryText = deliveryLabelFor(providerSlug, quote);
-            const isCheapest = Boolean(quote && key === topPayoutKey);
-            const gap = topAmount != null && quote?.recipientAmount != null && !quote.partial &&
-              !hasMissingFee(quote) && !isFxOnlyReference(quote) && !isCashFirstProvider(providerSlug)
-                ? topAmount - quote.recipientAmount : null;
-            const isFastest = Boolean(quote && key === fastestKey);
-            const primaryBadge = sort === "fastest" && isFastest
-              ? { kind: "fastest" as const, label: "Fastest" }
-              : isCheapest
-                ? { kind: "cheapest" as const, label: quote === best ? "Best overall" : "Cheapest" }
-                : quote && quote === best
-                  ? { kind: "best" as const, label: "Best standard" }
-                  : isFastest
-                    ? { kind: "fastest" as const, label: "Fastest" }
-                    : promoted
-                      ? { kind: "promoted" as const, label: "Promoted" }
-                      : null;
+        {filtersActive && !filtersOpen && (
+          <button type="button" className={bank.reset} onClick={() => {
+            setQuery(""); setBasis("all"); if (sort === "recommended") setSort("cheapest");
+          }}>
+            {[query, basis === "live" && "Live only", basis === "published" && "Published schedules", sort === "recommended" && "Standard order"].filter(Boolean).join(" · ")}
+            <X size={14} aria-label="Clear filters" />
+          </button>
+        )}
+        <ol id="price-provider-list" ref={listRef} className={bank.list} tabIndex={visible.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
+          {visible.map(({ providerSlug, quote }) => {
+            const key = priceRowKey(quote);
             return <li key={key}>
-              <button type="button" className={styles.providerRow} data-promoted={promoted || undefined} aria-pressed={current}
-                aria-label={`Select ${providerName}${promoted ? ", promoted" : ""}${quote?.recipientAmount != null ? ", " + feeMoney(quote.recipientAmount, to) : ""}`} onClick={() => choose(providerSlug, quote ? key : undefined)}>
-                {current && <motion.span layoutId="price-provider-selection" className={styles.selection} transition={{ duration: reduce ? 0 : .18 }} />}
-                {current && <span className={styles.phoneCheck}><Check size={11} strokeWidth={3} /></span>}
-                <span className={styles.phoneArrow}><ChevronRight size={15} /></span>
-                <span className={styles.cardTop}>
-                  <span className={styles.cardIdentity}>
-                    <ProviderLogo slug={providerSlug} name={providerName} src={quote?.logoUrl} size={54} className={styles.cardLogo} />
-                    <span className={styles.cardIdentityText}>
-                      <span className={styles.cardNameRow}>
-                        <span className={styles.cardNameGroup}>
-                          <strong>{providerName}</strong>
-                          {compliance && !specialOffer && !cashTag && <ComplianceBadge badge={compliance} />}
-                        </span>
-                        {primaryBadge?.kind === "cheapest" && <span className={styles.comparableBadge}><Tag size={10.5} strokeWidth={2.4} aria-hidden />{primaryBadge.label}</span>}
-                        {primaryBadge?.kind === "best" && <span className={styles.comparableBadge}><Award size={11} strokeWidth={2.3} aria-hidden />{primaryBadge.label}</span>}
-                        {primaryBadge?.kind === "fastest" && <span className={styles.fastestBadge}><Zap size={10.5} fill="currentColor" strokeWidth={2} aria-hidden />{primaryBadge.label}</span>}
-                        {primaryBadge?.kind === "promoted" && <span className={styles.promotedBadge} title="Paid placement"><Megaphone size={10.5} aria-hidden />{primaryBadge.label}</span>}
-                      </span>
-                      {(specialOffer || cashTag) && (
-                        <span className={styles.cardTagRow}>
-                          {compliance && <ComplianceBadge badge={compliance} />}
-                          {specialOffer && <SpecialOfferBadge offer={specialOffer} />}
-                          {cashTag && <SpecialOfferBadge offer={cashTag} />}
-                        </span>
-                      )}
-                      <span className={styles.cardSubRow}>
-                        {badges.map((badge) => (
-                          <FundingBadge key={badge.label} badge={badge} />
-                        ))}
-                        {subtitle && <em className={styles.productLabel}>{subtitle}</em>}
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span className={styles.cardBody}>
-                  {showMetrics ? (
-                    <span className={styles.cardTerms}>
-                      <span className={styles.cardTermLine}>
-                        {unquotedFxSpread ? (
-                          <>
-                            <strong>Custom FX spread</strong>
-                            <span className={styles.fxSpreadPill} title="Provider charges $0 upfront wire/transfer fee and earns its fee in an unquoted FX spread">{feeMoney(0, from)} transfer fee</span>
-                          </>
-                        ) : !isPartialReference && difference?.kind === "cost" ? (
-                          <BpsBadge
-                            bps={difference.bps}
-                            level={difference.bps <= FEE_LOW_BPS ? "low" : difference.bps <= FEE_MODERATE_BPS ? "moderate" : "high"}
-                            detail={
-                              difference.bps < 0
-                                ? `${(Math.abs(difference.bps) / 100).toFixed(2)}% above mid-market (promo or better-than-benchmark rate).`
-                                : cost?.kind === "cost" && !hasMissingFee(quote) && !isFxOnlyReference(quote)
-                                  ? `Total cost vs mid-market: ${(difference.bps / 100).toFixed(2)}% all-in (upfront fee + FX spread).`
-                                  : `Visible payout gap vs mid-market: ${(difference.bps / 100).toFixed(2)}% (FX spread or fee still to confirm).`
-                            }
-                          />
-                        ) : fee && quote?.feeAmount != null ? (
-                          <BpsBadge
-                            bps={fee.bps}
-                            level={fee.level}
-                            detail={
-                              isPartialReference
-                                ? `${fee.label}: ${feePercent(fee.share)} upfront fee (+ unquoted FX spread).`
-                                : `${fee.label}: ${feePercent(fee.share)} of the amount sent.`
-                            }
-                          />
-                        ) : quote?.feeAmount != null ? (
-                          quote.feeCurrency ? null : <strong><RollingNumber value={quote.feeAmount} /></strong>
-                        ) : (
-                          <>
-                            {/* A quote's fee wording is shown once, in the footer: repeating it here squeezed it into a thin column. */}
-                            {quote?.feeBreakdown ? null : <strong>{candidate?.feeHighlight ?? "Check fee"}</strong>}
-                          </>
-                        )}
-                      </span>
-                      {quote?.rate != null && (
-                        <span className={styles.cardTermRate}>
-                          1 {from} = <strong><RollingRate value={quote.rate} /> {to}</strong>
-                        </span>
-                      )}
-                      {isPartialReference && difference?.kind === "cost" && difference.costMinor === 0 ? (
-                        <span className={styles.quoteRowDifference}>
-                          <span>Reference rate · FX spread extra</span>
-                        </span>
-                      ) : difference?.kind === "cost" && (
-                        <span className={styles.quoteRowDifference} data-favorable={difference.costMinor < 0 || undefined}>
-                          <b title={cost?.kind === "gap" ? "Payout difference. Total cost still needs confirmation." : "Cost compared with mid-market"}><RollingPercent bps={difference.bps} /></b>
-                          <span aria-hidden>·</span>
-                          <span><RollingPayoutDifference difference={difference} />{isPartialReference ? " · FX spread extra" : ""}</span>
-                        </span>
-                      )}
-                    </span>
-                  ) : <span className={styles.cardTerms} />}
-                  <span className={styles.cardPayout}>
-                    {quote?.recipientAmount != null && <span className={styles.payoutLabel}>{unquotedFxSpread ? "Mid-market ref." : isPartialReference ? "Reference est." : "Recipient gets"}</span>}
-                    {quote?.recipientAmount != null && <strong className={styles.phonePayout}>{feeMoney(quote.recipientAmount, to)}</strong>}
-                    <strong className={styles.cardAmount} data-move={quote ? flashes[key] : undefined} data-reference={(unquotedFxSpread || isPartialReference) || undefined}>{quote?.recipientAmount != null ? <><RollingPrice key={to} value={quote.recipientAmount} /><small> {to}</small></> : "No payout quote"}</strong>
-                    {deliveryText && (
-                      <span className={styles.cardDelivery} title={approxDelivery(deliveryText)}>
-                        <Clock3 size={11.5} aria-hidden />
-                        <span>{shortApproxDelivery(deliveryText)}</span>
-                      </span>
-                    )}
-                  </span>
-                </span>
-                <span className={styles.phoneTerms}>
-                  <span><Coins size={13} aria-hidden />
-                    {unquotedFxSpread ? "FX spread extra" : feeChip && fee && quote?.feeAmount != null
-                      ? "Fee " + feeMoney(quote.feeAmount, from) + " (" + feePercent(fee.share) + ")" + (isPartialReference ? " + FX" : "")
-                      : quote?.feeAmount != null && quote.feeCurrency ? "Fee " + feeMoney(quote.feeAmount, quote.feeCurrency)
-                      : quote?.feeBreakdown ?? "Confirm fee"}
-                  </span>
-                  {gap != null && gap >= 0 && <strong data-best={gap === 0}>{gap === 0 ? "Highest payout" : feeMoney(gap, to) + " less"}</strong>}
-                  {promoted && primaryBadge?.kind !== "promoted" && <em>Promoted</em>}
-                </span>
-                <span className={styles.cardFooter}>
-                  <span className={styles.cardMeta}>
-                    <span className={styles.rowSource}><i data-basis={quote?.basis ?? "unavailable"} aria-hidden />{source}</span>
-                    {quote && <><span className={styles.metaDot} aria-hidden>·</span><Freshness row={quote} /></>}
-                  </span>
-                  {unquotedFxSpread && status
-                    ? <span className={styles.statusChip} data-status="confirm" title={status.reason}>FX spread quoted by provider</span>
-                    : feeChip && status && fee && quote?.feeAmount != null
-                      ? <span className={styles.feeChip} data-fee={fee.level} title={`${fee.label}. ${status.reason}`}>{feeMoney(quote.feeAmount, from)} fee ({feePercent(fee.share)}){isPartialReference ? " + FX spread" : ""}</span>
-                      : quote?.feeAmount != null && quote.feeCurrency
-                        ? <span className={styles.statusChip} data-status={status?.kind ?? "confirm"} title={status?.reason ?? "Stated fee in provider billing currency"}>{feeMoney(quote.feeAmount, quote.feeCurrency)} fee</span>
-                        : quote?.feeBreakdown
-                          ? <span className={styles.statusChip} data-status={status?.kind ?? "confirm"} title={status?.reason ?? quote.feeBreakdown}>{quote.feeBreakdown}</span>
-                          : status ? <span className={styles.statusChip} data-status={status.kind} title={status.reason}>{status.label}</span> : <span className={styles.statusChip} data-status="confirm">Confirm at provider</span>}
-                </span>
-              </button>
+              <BankProviderRow row={quote} from={from} to={to} delivery={deliveryLabelFor(providerSlug, quote)}
+                gap={gapFor(quote)} selected={quote === selected} flash={flashes[key]}
+                promoted={activePromotions.has(providerIdentity(providerSlug))}
+                onSelect={() => choose(providerSlug, key)} />
             </li>;
           })}
         </ol>
+        {filtered.length > PREVIEW_COUNT && (
+          <button type="button" className={bank.expand} aria-expanded={expanded} aria-controls="price-provider-list"
+            onClick={() => setExpanded(open => !open)}>
+            {expanded ? "Show fewer providers" : "See all providers"} <ArrowRight size={16} aria-hidden />
+          </button>
+        )}
         {!filtered.length && (() => {
           if (props.loading && !query) {
             return <RowsSkeleton label={`Checking ${from} → ${to} prices`} />;
@@ -634,126 +401,6 @@ function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provid
 }
 
 const METHOD_NAME: Record<string, string> = { local_bank: "Bank transfer", wire: "International wire", card: "Card", transfer_service: "Transfer app" };
-
-type FundingKind = "bank" | "balance" | "card" | "wire" | "app" | "cash" | "upi" | "unknown";
-type FundingBadgeInfo = { label: string; kind: FundingKind; flagCode?: string };
-
-function classifyFunding(label: string): FundingKind {
-  if (/\bupi\b/i.test(label)) return "upi";
-  if (/card|debit|credit/i.test(label)) return "card";
-  if (/balance|wallet/i.test(label)) return "balance";
-  if (/wire|swift/i.test(label)) return "wire";
-  if (/cash/i.test(label)) return "cash";
-  if (/transfer app|app/i.test(label)) return "app";
-  return "bank";
-}
-
-function fundingFlagCode(label: string, kind: FundingKind): string | undefined {
-  if (kind !== "bank" && kind !== "wire") return undefined;
-  if (/\b(?:US|U\.S\.|ACH)\b/.test(label) || /\bUnited States\b/i.test(label)) return "US";
-  if (/\b(?:UK|U\.K\.)\b/.test(label) || /\b(?:United Kingdom|Faster Payments)\b/i.test(label)) return "GB";
-  if (/\b(?:EU|SEPA)\b/.test(label) || /\bEuro(?:zone)?\b/i.test(label)) return "EU";
-  if (/\b(?:Canada|Canadian|Interac)\b/i.test(label)) return "CA";
-  if (/\b(?:Australia(?:n)?|PayID)\b/i.test(label) || /\bNPP\b/.test(label)) return "AU";
-  if (/\b(?:IMPS|NEFT|RTGS)\b/.test(label) || /\bIndia(?:n)?\b/i.test(label)) return "IN";
-  if (/\b(?:Singapore|PayNow)\b/i.test(label)) return "SG";
-  if (/\bUAE\b/.test(label) || /\bEmirates\b/i.test(label)) return "AE";
-  if (/\bPeru\b/i.test(label)) return "PE";
-  if (/\bSPEI\b/.test(label) || /\bMexico\b/i.test(label)) return "MX";
-  if (/\bPIX\b/.test(label) || /\bBrazil\b/i.test(label)) return "BR";
-  return undefined;
-}
-
-function makeFundingBadge(label: string, raw: string): FundingBadgeInfo {
-  const kind = classifyFunding(raw);
-  const flagCode = fundingFlagCode(raw, kind);
-  return flagCode ? { label, kind, flagCode } : { label, kind };
-}
-
-function fundingIcon(kind: FundingKind) {
-  if (kind === "card") return CreditCard;
-  if (kind === "balance") return Wallet;
-  if (kind === "wire") return Globe2;
-  if (kind === "cash") return Banknote;
-  if (kind === "app") return ArrowLeftRight;
-  if (kind === "unknown") return Info;
-  return Landmark;
-}
-
-function FundingBadge({ badge }: { badge: FundingBadgeInfo }) {
-  if (badge.kind === "upi") {
-    if (/^Pay via UPI$/i.test(badge.label)) {
-      return (
-        <span className={styles.fundingBadge} data-kind="upi" aria-label={badge.label}>
-          <span>Pay via</span>
-          {/* eslint-disable-next-line @next/next/no-img-element -- static local SVG payment mark */}
-          <img src="/brand/networks/upi.svg" alt="UPI" width={37} height={11} className={styles.upiBadgeLogo} decoding="async" />
-        </span>
-      );
-    }
-    return (
-      <span className={styles.fundingBadge} data-kind="upi">
-        {/* eslint-disable-next-line @next/next/no-img-element -- static local SVG payment mark */}
-        <img src="/brand/networks/upi-mark.svg" alt="" aria-hidden width={9} height={12} className={styles.upiBadgeMark} decoding="async" />
-        <span>{badge.label}</span>
-      </span>
-    );
-  }
-  if (badge.flagCode) {
-    return (
-      <span className={styles.fundingBadge} data-kind={badge.kind} data-flag={badge.flagCode}>
-        <Flag code={badge.flagCode} size={13} round className={styles.fundingFlag} />
-        <span>{badge.label}</span>
-      </span>
-    );
-  }
-  const Icon = fundingIcon(badge.kind);
-  return (
-    <span className={styles.fundingBadge} data-kind={badge.kind}>
-      <Icon size={11} aria-hidden />
-      <span>{badge.label}</span>
-    </span>
-  );
-}
-
-function fundingBadges(quote: PriceRow): FundingBadgeInfo[] {
-  if (quote.publicOffer?.fundingMethod) {
-    const label = quote.publicOffer.fundingMethod;
-    return [makeFundingBadge(`Pay via ${label}`, label)];
-  }
-  if (quote.fundingLabel) {
-    return [makeFundingBadge(`Pay via ${quote.fundingLabel}`, quote.fundingLabel)];
-  }
-  const methods = quote.paymentMethods?.filter(method => method !== "transfer_service") ?? [];
-  const specific = methods.length ? methods : quote.paymentMethods ?? [];
-  if (!specific.length) {
-    return [{ label: "Funding: Confirm at provider", kind: "unknown" }];
-  }
-  return specific.map((method, index) => {
-    const name = METHOD_NAME[method] ?? method;
-    if (method === "transfer_service") {
-      return makeFundingBadge(index === 0 ? "Pay in app" : "or in app", name);
-    }
-    return makeFundingBadge(index === 0 ? `Pay via ${name}` : `or ${name}`, name);
-  });
-}
-
-/** "Live · 4 min ago" with the exact UTC time on hover, so every row reads the same way. */
-function Freshness({ row }: { row: PriceRow }) {
-  const fresh = priceFreshness(row, Date.now());
-  return <span className={styles.rowCollected} data-fresh={fresh.tone} title={fresh.title} suppressHydrationWarning><i aria-hidden />{fresh.text}</span>;
-}
-
-function productSubtitle(quote: PriceRow): string | null {
-  const raw = quote.product?.label?.trim();
-  if (!raw || /^(send|client sends) with /i.test(raw) || /calculator/i.test(raw)) return null;
-  const baseName = quote.providerName.split(" · ")[0]?.trim() ?? quote.providerName;
-  const stripped = raw.toLowerCase().startsWith(`${baseName.toLowerCase()} · `)
-    ? raw.slice(baseName.length + 3).trim()
-    : raw;
-  if (!stripped || stripped.toLowerCase() === quote.providerName.toLowerCase()) return null;
-  return stripped.charAt(0).toUpperCase() + stripped.slice(1);
-}
 
 function fundingMethod(quote: PriceRow) {
   if (quote.publicOffer?.fundingMethod) return quote.publicOffer.fundingMethod;
