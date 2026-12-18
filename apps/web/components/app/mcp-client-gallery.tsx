@@ -5,13 +5,15 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, ArrowUpRight, Copy, KeyRound, Plug, Route, Search, Terminal, X } from "lucide-react";
 import { TechnologyLogo, useModalFocus } from "@railor/ui";
-import { AGENT_FIRST_REQUEST, AGENT_KEY_PLACEHOLDER, AGENT_SETUP_PATH, MCP_CLIENT_INSTRUCTIONS, SETUP_CLIENTS, mcpEndpoint, setupSnippet, usesOAuth, type SetupClient } from "../../lib/developer-setup";
+import { AGENT_FIRST_REQUEST, AGENT_KEY_PLACEHOLDER, AGENT_SETUP_PATH, MCP_CLIENT_INSTRUCTIONS, SETUP_CLIENTS, cursorInstallUrl, mcpEndpoint, setupSnippet, usesKeyVariable, usesOAuth, type SetupClient } from "../../lib/developer-setup";
 import portal from "./developer-portal.module.css";
 import styles from "./mcp-client-gallery.module.css";
 
 const CLIENT_LABELS: Record<SetupClient, string> = {
   Claude: "Custom connector",
   ChatGPT: "Custom connector",
+  "Google Gemini": "Connected Apps",
+  "Gemini CLI": "Terminal",
   "Claude Code": "Terminal",
   Codex: "Terminal",
   Cursor: "Editor",
@@ -97,7 +99,8 @@ function ClientDialog({ client, baseUrl, onClose }: { client: SetupClient; baseU
           <li>
             <h3>Add Railor to your client</h3>
             <p>{MCP_CLIENT_INSTRUCTIONS[client]}</p>
-            {usesOAuth(client) ? <p>Railor asks you to sign in and approve. Nothing to paste, and you can disconnect it later under Developers → All keys.</p> : <p>Replace the placeholder with your test key in your client or terminal.</p>}
+            {client === "Cursor" && <p><a href={cursorInstallUrl(baseUrl)}>Install public tools in Cursor</a> or use the workspace configuration below.</p>}
+            {usesOAuth(client) ? <p>Approve Railor access if prompted. You can disconnect it later under Developers → All keys.</p> : usesKeyVariable(client) ? <p>Keep the variable reference in the JSON. Your key stays in the environment.</p> : <p>Replace the placeholder with your test key in your client or terminal.</p>}
             {client === "Codex" ? <div className={styles.platform} role="group" aria-label="Terminal type">
               <button type="button" aria-pressed={powershell} onClick={() => setPowershell(true)}>PowerShell</button>
               <button type="button" aria-pressed={!powershell} onClick={() => setPowershell(false)}>macOS / Linux</button>

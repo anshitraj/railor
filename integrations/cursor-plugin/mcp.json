@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "railor": {
+      "url": "https://www.railor.xyz/api/mcp"
+    }
+  }
+}

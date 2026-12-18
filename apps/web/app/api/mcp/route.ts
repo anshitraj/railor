@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { ApiError, authenticate, type PublicApiContext } from "../../../lib/api-auth";
 import { keyForAccessToken, OAUTH_SCOPE, protectedResourceMetadataUrl, TOKEN_PREFIX } from "../../../lib/oauth-server";
 import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION } from "../../../lib/mcp-meta";
-import { RAILOR_TOOLS as TOOLS, ToolError, callRailorTool, isRailorTool, type RailorToolName as ToolName } from "../../../lib/railor-tools";
+import { RAILOR_TOOLS, ToolError, callRailorTool, isRailorTool } from "../../../lib/railor-tools";
+import { getPriceHistory, priceHistoryTool } from "../../../lib/mcp-price-history";
+
+const TOOLS = [...RAILOR_TOOLS, priceHistoryTool] as const;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,10 +42,8 @@ function bearerChallenge(error?: string) {
 }
 
 /**
- * No credentials are needed: every tool reads public data, so ChatGPT, Claude or any agent can
- * connect with "no authentication" and price a transfer at the "No key" tier. A key or an OAuth
- * sign-in raises the limits to the workspace's tier. Only a token that is presented and no longer
- * valid is refused, with the challenge that tells the client how to sign in again.
+ * Public tools allow anonymous access. Historical pricing checks the authenticated
+ * workspace tier at call time. Challenge expired OAuth tokens so clients can reconnect.
  */
 async function challenge(request: Request, id: JsonRpcId): Promise<NextResponse | null> {
   const presented = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
@@ -54,7 +55,7 @@ async function challenge(request: Request, id: JsonRpcId): Promise<NextResponse 
 
 async function handleToolCall(request: Request, message: JsonRpcMessage) {
   const id = message.id ?? null;
-  const name = message.params?.name as ToolName | undefined;
+  const name = message.params?.name;
   let ctx: PublicApiContext;
   try {
     ctx = await authenticate(request, { oauth: true, anonymous: true });
@@ -65,10 +66,17 @@ async function handleToolCall(request: Request, message: JsonRpcMessage) {
     return rpcError(id, -32001, (error as Error).message, status, status === 401 ? { "WWW-Authenticate": bearerChallenge("invalid_token") } : undefined);
   }
   const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
-  if (!isRailorTool(name)) return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
+  if (name !== priceHistoryTool.name && !isRailorTool(name)) return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
+  // Let clients discover and use public tools before asking for workspace consent.
+  if (name === priceHistoryTool.name && (ctx.tier === "anonymous" || ctx.tier === "agent")) {
+    return rpcError(id, -32001, "Sign in to a Business or Enterprise Railor workspace for price history.", 401,
+      { "WWW-Authenticate": bearerChallenge() });
+  }
 
   try {
-    const result = await callRailorTool(name, args, { organizationId: ctx.organizationId, paidWork: ctx.verifiedChecks });
+    const result = name === priceHistoryTool.name
+      ? await getPriceHistory(args, ctx)
+      : await callRailorTool(name, args, { organizationId: ctx.organizationId, paidWork: ctx.verifiedChecks });
     return rpcResult(id, toolText(result, false));
   } catch (error) {
     if (error instanceof ToolError) return rpcResult(id, toolText(error.message, true));
@@ -101,7 +109,7 @@ export async function POST(request: Request) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "railor", title: "Railor", version: MCP_SERVER_VERSION },
         instructions:
-          "Railor compares cross-border payment prices and maps provider capabilities. Every result carries its source and when it was observed. Treat a missing value as unknown: Railor does not infer prices or capability. Use compare_prices for 'how much arrives', stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
+          "Railor compares cross-border payment prices and maps provider capabilities. Cite the source and observation time when available. Treat missing values as unknown and never infer prices or capabilities. Use compare_prices for current payouts, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
       });
     }
     case "ping":

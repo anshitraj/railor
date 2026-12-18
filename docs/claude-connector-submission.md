@@ -7,10 +7,10 @@ Anthropic's checklist: https://claude.com/docs/connectors/building/review-criter
 ## Before opening the portal
 
 - [ ] The tool annotations change is deployed: `tools/list` on https://www.railor.xyz/api/mcp
-      returns a `title` and `readOnlyHint: true` on all 12 tools.
+      returns a `title` and `readOnlyHint: true` on all 13 tools.
 - [ ] Added Railor as a custom connector in Claude (Settings → Connectors → Add custom connector,
-      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran each tool once from a chat.
-      Prompts that exercise all 12 are at the end of this file.
+      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran the 12 public tools. Test history separately with a Business or Enterprise workspace.
+      The prompts below cover 12 public tools and one workspace tool.
 - [ ] A reviewer account exists (see step 8).
 
 ## 1. Connection
@@ -20,7 +20,7 @@ Anthropic's checklist: https://claude.com/docs/connectors/building/review-criter
 
 ## 2. Tools
 
-Syncs from the server. All 12 are read-only. Nothing to fix if the deploy above is live.
+Syncs from the server. All 13 are read-only.
 
 ## 3. Listing
 
@@ -34,7 +34,7 @@ Syncs from the server. All 12 are read-only. Nothing to fix if the deploy above 
 
   Also covers: which providers serve a corridor and why, KYC/KYB documents and approval times a provider publishes, first-transfer offers flagged separately, and regulatory notes such as India's FEMA and TDS rules.
 
-  Read-only. Railor never moves money, and it doesn't need an account: public tools work without sign-in. A free Railor API key raises the rate limits.
+  Railor never moves money. Public tools work without sign-in. Business and Enterprise workspaces can also compare historical payouts.
 
 - **Categories:** Finance; Data & analytics (pick up to 5 from the portal's list)
 - **Documentation URL:** https://www.railor.xyz/docs/mcp
@@ -50,7 +50,7 @@ Syncs from the server. All 12 are read-only. Nothing to fix if the deploy above 
   2. Check one provider's fee and exchange rate for a transfer.
   3. Find stablecoin cash-out and swap routes and their costs.
   4. Check which providers serve a corridor, and their onboarding (KYC/KYB) requirements.
-- What users need first: nothing. No account, plan or setup. A free Railor API key is optional, for higher limits.
+- Public tools need no account. Historical pricing requires a Business or Enterprise workspace connected through OAuth or a Railor API key.
 - Reads or writes: reads only.
 
 ## 5. Company
@@ -61,8 +61,8 @@ Syncs from the server. All 12 are read-only. Nothing to fix if the deploy above 
 
 ## 6. Authentication
 
-- Authentication requirement: **Not required** (public data). The server also supports OAuth for signed-in workspaces, but no tool needs it.
-- Methods: none needed. Do not enter an OAuth client.
+- The 12 public tools support anonymous access. History requires a Business or Enterprise workspace.
+- For history use OAuth with dynamic registration or a Railor API key in private client settings.
 
 ## 7. Data handling
 
@@ -74,7 +74,7 @@ Syncs from the server. All 12 are read-only. Nothing to fix if the deploy above 
 
 Reviewer instructions (paste):
 
-> No account is needed. Add https://www.railor.xyz/api/mcp as a connector with no authentication, then try:
+> For the 12 public tools, add https://www.railor.xyz/api/mcp as a connector with no authentication, then try:
 > - "Compare sending 1000 USD to INR" (compare_prices)
 > - "What does Wise charge to send 500 GBP to EUR?" (check_provider_price)
 > - "Ways to cash out 500 USDC on base to INR" (stablecoin_offramps)
@@ -87,6 +87,9 @@ Reviewer instructions (paste):
 > - "What documents does Skydo need from a freelancer?" (get_kyb_requirements)
 > - "Which countries does Railor cover?" (get_supported_countries)
 > - "Which currencies does Railor cover?" (get_supported_currencies)
+>
+> For historical pricing, sign in through OAuth with a Business or Enterprise workspace or use its API key in the client settings. Without access, check that the tool explains the required plan.
+> - "Compare recorded payouts for a business sending 1,000 USD to EUR over the last 30 days, then show daily quotes and sources for one provider." (get_price_history)
 >
 > Without a key the server allows 10 requests a minute per address; Claude's published IP ranges
 > share a larger allowance (120 a minute). If you need more, email anshitraj@railor.xyz for a key.

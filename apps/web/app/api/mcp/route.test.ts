@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
+  history: vi.fn(),
   priceCheck: vi.fn(),
   quotes: vi.fn(),
   cashOut: vi.fn(),
@@ -12,6 +13,12 @@ const mocks = vi.hoisted(() => ({
   reference: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("../../../lib/provider-history", () => ({ loadProviderHistory: mocks.history }));
+vi.mock("../../../lib/cache", async (original) => ({
+  ...(await original<typeof import("../../../lib/cache")>()),
+  cached: (_key: string, _ttl: number, load: () => Promise<unknown>) => load(),
+}));
+vi.mock("../../../lib/agent/knowledge", () => ({ safeLoadLiveAlerts: vi.fn(async () => []) }));
 vi.mock("../../../lib/api-auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../lib/api-auth")>()), authenticate: mocks.authenticate }));
 vi.mock("../../../lib/pricing", () => ({ runPriceCheck: mocks.priceCheck }));
 vi.mock("../../../lib/india-exchange-quotes", () => ({ indiaExchangeQuotes: mocks.quotes }));
@@ -44,6 +51,99 @@ const toolBody = async (response: Response) => {
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.authenticate.mockResolvedValue(ctx);
+});
+
+describe("MCP historical pricing", () => {
+  const route = { source_currency: "usd", destination_currency: "eur", amount: 1000 };
+  const read = async (args = {}) => toolBody(await call("get_price_history", { ...route, ...args }));
+  const quote = (slug: string, recipientAmount: number, basis = "live_public") => ({
+    providerSlug: slug, providerName: slug, recipientAmount, basis, rate: 0.92, fee: 2, feeCurrency: "USD",
+    sourceUrl: `https://example.test/${slug}`,
+  });
+  const day = (index: number, ...quotes: ReturnType<typeof quote>[]) => ({
+    date: new Date(Date.UTC(2026, 0, index)).toISOString().slice(0, 10), midMarket: index === 1 ? 1000 : null, quotes,
+  });
+
+  beforeEach(() => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier: "business" });
+    mocks.history.mockResolvedValue({ amount: 1000, amounts: [1000], days: [
+      day(1, quote("alpha", 900), quote("beta", 920, "published"), quote("other", 990, "market_estimate")),
+      day(2), day(3, quote("alpha", 910)),
+    ] });
+  });
+
+  it("advertises the required inputs and numeric windows", async () => {
+    const { result } = await (await rpc({ jsonrpc: "2.0", id: 3, method: "tools/list" }, {})).json();
+    expect(result.tools.find((t: { name: string }) => t.name === "get_price_history")).toMatchObject({
+      inputSchema: { type: "object", required: Object.keys(route), properties: { amount: { multipleOf: 0.01 }, days: { enum: [7, 30, 90], default: 30 } } },
+    });
+  });
+
+  it.each(["anonymous", "agent"])("invites %s clients to sign in when they first request history", async tier => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier, organizationId: null, keyId: null });
+    const response = await rpc({ jsonrpc: "2.0", id: 7, method: "tools/call",
+      params: { name: "get_price_history", arguments: route } }, {});
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain('scope="prices:read"');
+    expect((await response.json()).error.message).toContain("Business or Enterprise");
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("denies free workspaces before reading history even when other paid checks are available", async () => {
+    const tier = "free";
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier, verifiedChecks: true });
+    expect(await read({ tier: "enterprise" })).toEqual({ isError: true, data: expect.stringContaining("Business or Enterprise") });
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid routes, amounts, windows and filters before reading", async () => {
+    for (const args of [{ days: 14 }, { amount: 1.234 }, { amount: 0 }, { source_currency: "eur" },
+      { basis: "estimate" }, { profile: "unknown" }, { offset: -1 }, { tier: "enterprise" }]) {
+      expect((await read(args)).isError).toBe(true);
+    }
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("compares only observed days and eligible quote bases", async () => {
+    expect(await read()).toMatchObject({ isError: false, data: { covered_days: 2, provider_count: 2, next_offset: null,
+      providers: [
+        { slug: "alpha", first_payout: 900, latest_payout: 910, days_seen: 2, days_highest: 0, days_compared: 1, mean_gap_bps: 1000 },
+        { slug: "beta", days_highest: 1 },
+      ] } });
+    expect(mocks.history).toHaveBeenCalledWith({ from: "USD", to: "EUR", amount: 1000, profile: "business", days: 30 });
+    expect(await read({ basis: "published" })).toMatchObject({ data: { covered_days: 1, providers: [{ slug: "beta", days_compared: 0 }] } });
+  });
+
+  it("returns evidence and preserves gaps and market comparisons for a single provider", async () => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier: "enterprise" });
+    expect(await read({ provider: "Alpha", days: 7, profile: "personal" })).toMatchObject({ isError: false, data: {
+      provider: { slug: "alpha", days_compared: 1 }, observations: [
+        { date: "2026-01-01", payout: 900, rate: 0.92, fee: 2, fee_currency: "USD", basis: "live_public",
+          gap_bps: 1000, reference_payout: 1000, url: "https://example.test/alpha" },
+        { date: "2026-01-03", payout: 910, gap_bps: null, reference_payout: null },
+      ],
+    } });
+    expect(mocks.history).toHaveBeenCalledWith(expect.objectContaining({ profile: "personal", days: 7 }));
+    expect((await read({ provider: "absent" })).isError).toBe(true);
+  });
+
+  it("distinguishes no data from a nearby amount and never substitutes its payout", async () => {
+    mocks.history.mockResolvedValueOnce({ amount: 1000, days: [day(1)] });
+    expect(await read()).toMatchObject({ data: { covered_days: 0, providers: [], next_offset: null } });
+    mocks.history.mockResolvedValueOnce({ amount: 500, amounts: [500, 2000], days: [day(1, quote("alpha", 450))] });
+    expect(await read()).toEqual({ isError: true, data: "No observations for this amount. Some recorded amounts: 500, 2000" });
+  });
+
+  it("pages both providers and daily observations without changing the full window stats", async () => {
+    const quotes = Array.from({ length: 11 }, (_, i) => quote("p" + i, 950 - i));
+    mocks.history.mockResolvedValue({ amount: 1000, days: Array.from({ length: 31 }, (_, i) => day(i + 1, ...quotes)) });
+    expect(await read({ days: 90 })).toMatchObject({ data: { provider_count: 11, next_offset: 10 } });
+    expect(await read({ days: 90, offset: 10 })).toMatchObject({ data: { providers: [{ slug: "p10" }], next_offset: null } });
+    expect(await read({ days: 90, provider: "p0" })).toMatchObject({ data: { next_offset: 30 } });
+    expect(await read({ days: 90, provider: "p0", offset: 30 })).toMatchObject({ data: {
+      provider: { days_highest: 31 }, observations: [{ date: "2026-01-31" }], next_offset: null,
+    } });
+  });
 });
 
 describe("MCP protocol", () => {
@@ -204,7 +304,7 @@ describe("MCP tools", () => {
 });
 
 describe("MCP limits", () => {
-  it("serves every tool with or without a key, and starts paid checks only for a tier that has them", async () => {
+  it("serves public price tools with or without a key, and starts paid checks only for a tier that has them", async () => {
     await call("compare_prices");
     expect(mocks.authenticate.mock.calls[0]?.[1]).toEqual({ oauth: true, anonymous: true });
     const args = { source_currency: "USD", destination_currency: "INR", amount: 100 };

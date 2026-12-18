@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, Eye, EyeOff, KeyRound, Radio, Route, Terminal } from "lucide-react";
 import { TechnologyLogo } from "@railor/ui";
 import { prepareAgentKey } from "../../app/app/developers/actions";
-import { AGENT_FIRST_REQUEST, AGENT_KEY_PLACEHOLDER, MCP_CLIENT_INSTRUCTIONS, SEND_TARGETS, SETUP_CLIENTS, agentSetupPrompt, setupSnippet, usesOAuth, type SetupClient } from "../../lib/developer-setup";
+import { AGENT_FIRST_REQUEST, AGENT_KEY_PLACEHOLDER, MCP_CLIENT_INSTRUCTIONS, SEND_TARGETS, SETUP_CLIENTS, agentSetupPrompt, cursorInstallUrl, setupSnippet, usesKeyVariable, usesOAuth, type SetupClient } from "../../lib/developer-setup";
 import { RailorMark } from "../brand";
 import styles from "./agent-setup.module.css";
 
@@ -104,11 +104,12 @@ export function AgentSetup({ baseUrl, canManage, initialClient, embedded = false
                     <span className={styles.clientTile}><ClientMark client={option} />{option}<Check size={16} className={styles.selectedIcon} aria-hidden /></span>
                   </label>)}
                 </fieldset>
-                <p className={styles.note}>{usesOAuth(client) ? `${client} asks you to sign in to Railor when you connect. No key to paste.` : canManage ? "Railor prepares a live workspace API key when you continue." : "Ask a workspace owner or admin for an API key before you connect."}</p>
+                {client === "Cursor" && <p className={styles.note}><a href={cursorInstallUrl(baseUrl)}>Install public tools in Cursor</a> or continue for workspace access.</p>}
+                <p className={styles.note}>{usesOAuth(client) ? `${client} can ask you to sign in to Railor. No key to paste.` : canManage ? "Railor prepares a live workspace API key when you continue." : "Ask a workspace owner or admin for an API key before you connect."}</p>
               </>
             ) : step === 1 ? (
               <>
-                {usesOAuth(client) ? <section className={styles.keyBox} aria-labelledby="agent-oauth"><div className={styles.boxHead}><h2 id="agent-oauth"><KeyRound size={16} aria-hidden /> Sign in with Railor</h2></div><p className={styles.note}>When you connect, {client} sends you to Railor to sign in and approve. There is no key to copy, and you can disconnect it later under Developers → All keys.</p></section> : key ? <section className={styles.keyBox} aria-labelledby="agent-live-key">
+                {usesOAuth(client) ? <section className={styles.keyBox} aria-labelledby="agent-oauth"><div className={styles.boxHead}><h2 id="agent-oauth"><KeyRound size={16} aria-hidden /> Sign in with Railor</h2></div><p className={styles.note}>{client === "Google Gemini" ? MCP_CLIENT_INSTRUCTIONS[client] : `When you connect, ${client} sends you to Railor to sign in and approve.`} You can disconnect it later under Developers → All keys.</p></section> : key ? <section className={styles.keyBox} aria-labelledby="agent-live-key">
                   <div className={styles.boxHead}><h2 id="agent-live-key"><KeyRound size={16} aria-hidden /> Your live API key</h2><span>Live key</span></div>
                   <div className={styles.keyLine}>
                     <code>{revealed ? key.secret : `${key.secret.slice(0, 12)}••••••••••••`}</code>
@@ -124,18 +125,18 @@ export function AgentSetup({ baseUrl, canManage, initialClient, embedded = false
                   <div className={styles.sendTo} role="group" aria-label="Send this prompt to">
                     <h3>Send this prompt to</h3>
                     <div className={styles.sendList}>
-                      {SEND_TARGETS.map((target) => <a key={target.name} className={styles.sendButton} href={target.href(prompt)} target={target.prefilled ? "_blank" : undefined} rel="noreferrer noopener"
+                      {SEND_TARGETS.map((target) => <a key={target.name} className={styles.sendButton} href={target.href(prompt)} target={target.prefilled || target.name === "Google Gemini" ? "_blank" : undefined} rel="noreferrer noopener"
                         onClick={target.prefilled ? undefined : () => { void copy(prompt, "Setup prompt"); }}>
                         <TechnologyLogo name={target.name} size={20} />{target.name}<ArrowUpRight size={13} aria-hidden />
                       </a>)}
                     </div>
-                    <p className={styles.note}>ChatGPT, Claude and Cursor open with the prompt already filled in. Antigravity and VS Code open with the prompt copied: paste it into their chat. Your key is never put in a link.</p>
+                    <p className={styles.note}>ChatGPT, Claude and Cursor open with the prompt filled in. For Gemini, Antigravity and VS Code, paste the copied prompt into chat. Your key stays out of links.</p>
                   </div>
                 </div>
                 <details className={styles.snippetBox}>
                   <summary>Install manually</summary>
                   <p className={styles.note}>{MCP_CLIENT_INSTRUCTIONS[client]}</p>
-                  {usesOAuth(client) ? null : <p className={styles.note}>Replace <code>{AGENT_KEY_PLACEHOLDER}</code> locally with your live API key.</p>}
+                  {usesOAuth(client) ? null : usesKeyVariable(client) ? <p className={styles.note}>Leave the variable reference in place. Keep your key in the environment.</p> : <p className={styles.note}>Replace <code>{AGENT_KEY_PLACEHOLDER}</code> locally with your live API key.</p>}
                   {client === "Codex" ? <div className={styles.platform} role="group" aria-label="Terminal type">
                     <button type="button" aria-pressed={powershell} onClick={() => setPowershell(true)}>PowerShell</button>
                     <button type="button" aria-pressed={!powershell} onClick={() => setPowershell(false)}>macOS / Linux</button>

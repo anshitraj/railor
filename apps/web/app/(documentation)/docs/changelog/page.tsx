@@ -13,6 +13,14 @@ export const metadata = pageMetadata({
 
 const ENTRIES: Array<{ version: string; date: string; items: string[] }> = [
   {
+    version: "0.4.0",
+    date: "18 Dec 2026",
+    items: [
+      "Business and Enterprise workspaces can use `get_price_history` over MCP to compare recorded provider payouts over 7, 30 or 90 days.",
+      "Added installation guides for Cursor, Google Gemini and Gemini CLI, a Cursor plugin and a Gemini CLI extension.",
+    ],
+  },
+  {
     version: "0.3.0",
     date: "17 Aug 2026",
     items: [
