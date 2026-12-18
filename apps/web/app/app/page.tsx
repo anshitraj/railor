@@ -2,24 +2,20 @@ import type { Viewport } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDefaultActivePolicy, listPolicies } from "@railor/core";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { getSession } from "../../lib/auth";
-import { getOrgAlerts } from "../../lib/org";
+import { dashboardUpdates, ROTATION_MS } from "../../lib/provider-updates";
 import { listSavedPairsWithAlerts } from "../../lib/rate-alerts";
-import { resolvePriceInput } from "../../lib/pricing";
 import { onboardingPriceProfile } from "../../lib/onboarding";
 import { loadDashboard } from "../../lib/dashboard";
-import { greeting, summaryLine } from "../../lib/dashboard-metrics";
 import { shellWalletBalance } from "../../lib/wallet";
 import { hasApprovedBusinessAccess, hasCompanyAccess } from "../../lib/workspace-profile";
 import { SavedPairsList } from "../../components/app/saved-pairs-list";
 import { ActivityCards } from "../../components/app/activity-cards";
-import { DesktopQuote } from "../../components/app/dashboard/desktop-quote";
 import { FxTicker } from "../../components/app/fx-ticker";
-import { RateWidget } from "../../components/app/dashboard/rate-widget";
-import { MobileHome } from "../../components/app/dashboard/mobile-home";
+import { WidgetBoard } from "../../components/app/dashboard/widget-board";
 import { ShareDonut } from "../../components/app/dashboard/share-donut";
-import { NeedsYou, Overview, RecentPayments, Timeline, Tools, providerLabel, type NeedItem } from "../../components/app/dashboard/widgets";
+import { NeedsYou, Overview, QuickTools, RecentPayments, Timeline, Tools, providerLabel, type NeedItem } from "../../components/app/dashboard/widgets";
 import styles from "../../components/app/dashboard/dashboard.module.css";
 import { COMING_SOON } from "../../lib/coming-soon";
 
@@ -29,12 +25,6 @@ export const dynamic = "force-dynamic";
 export const viewport: Viewport = { initialScale: 1, themeColor: "#ffffff" };
 export const metadata = { title: "Home" };
 
-/** Where the workspace is registered decides the clock its greeting reads; anywhere else reads UTC. */
-const TIME_ZONE: Record<string, string> = {
-  IN: "Asia/Kolkata", US: "America/New_York", GB: "Europe/London", AE: "Asia/Dubai", SG: "Asia/Singapore",
-  AU: "Australia/Sydney", CA: "America/Toronto", DE: "Europe/Berlin", FR: "Europe/Paris", NL: "Europe/Amsterdam",
-};
-
 export default async function HomePage() {
   const session = await getSession();
   if (!session?.organization) redirect("/login");
@@ -43,19 +33,16 @@ export default async function HomePage() {
   const profile = onboardingPriceProfile(org.building);
   const business = profile === "business";
   const showRules = business && !COMING_SOON.rules;
-  const [savedPairs, alerts, activePolicy, policies, data, walletCents, quote] = await Promise.all([
-    listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), getOrgAlerts(org.id, 3),
+  const [savedPairs, updates, activePolicy, policies, data, walletCents] = await Promise.all([
+    listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), dashboardUpdates(now),
     showRules ? getDefaultActivePolicy(org.id) : null,
     showRules ? listPolicies(org.id) : [],
     loadDashboard(org.id, now),
     shellWalletBalance(org.id, session.user.id).catch(() => null),
-    resolvePriceInput({}, org.entityCountry, profile),
   ]);
-  const name = (session.user.name ?? session.user.email.split("@")[0] ?? "there").split(" ")[0];
   const approvedBusiness = hasApprovedBusinessAccess(org);
   const company = hasCompanyAccess(org, session.user.isAdmin);
   const savedPolicy = activePolicy?.policy ?? policies.find((policy) => policy.status === "draft" || policy.status === "active") ?? null;
-  const timeZone = TIME_ZONE[org.entityCountry ?? ""] ?? "UTC";
 
   // A real checklist: each step is done only when the workspace shows it.
   const steps = [
@@ -76,87 +63,55 @@ export default async function HomePage() {
     ...steps.filter((step) => !step.done).map((step) => ({ id: `step-${step.title}`, title: step.title, detail: "Setup", href: step.href, action: step.action, tone: "info" as const })),
   ].slice(0, 5);
 
-  const topRoute = data.topRoute ?? (savedPairs[0] ? { from: savedPairs[0].from, to: savedPairs[0].to } : { from: "USD", to: "INR" });
-  const pairs = [topRoute, ...savedPairs.map(({ from, to }) => ({ from, to })),
-    ...["USD/INR", "EUR/INR", "GBP/INR", "USD/EUR", "GBP/USD", "USD/AED"].map(key => ({ from: key.slice(0, 3), to: key.slice(4) })),
-  ].filter(({ from, to }, i, list) => /^[A-Z]{3}$/.test(from) && /^[A-Z]{3}$/.test(to) && from !== to &&
-    list.findIndex(p => p.from === from && p.to === to) === i);
-  const dateLine = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone }).format(now);
-
+  const scope = org.id + ":" + session.user.id;
+  const refreshAt = (Math.floor(now.getTime() / ROTATION_MS) + 1) * ROTATION_MS;
   return (
-    <MobileHome company={company} approvedBusiness={approvedBusiness} pairs={pairs} data={{ checks: data.checks, extra: data.extra, daily: data.daily, timeline: data.timeline.slice(0, 4) }}
-      needs={needs} wallet={walletCents} savedCount={savedPairs.length}>
     <div className={styles.home}>
       <FxTicker />
-      <header className={styles.head}>
-        <div>
-          <p className={styles.eyebrow}>{dateLine}</p>
-          <h1>{greeting(now, timeZone)}, {name}</h1>
-          <p className={styles.summary}>{summaryLine({ needs: needs.length, checks: data.checks.value, topRoute: data.routes.find((share) => share.key !== "other")?.label ?? null, payments: data.payments.value })}</p>
-        </div>
-        <div className={styles.headActions}>
-          <Link href="/app/wallet" className={`${styles.pill} ${styles.walletPill}`}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
-              <path d="M17.5 7l-.8-3.2a1.5 1.5 0 0 0-1.8-1.1L3.5 5.6A2 2 0 0 0 2 7.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M2 7h16a2 2 0 0 1 2 2v3" />
-              <path d="M18 12h4v4h-4a2 2 0 0 1 0-4Z" />
-              <circle cx="18" cy="14" r=".65" fill="currentColor" stroke="none" />
-            </svg>
-            Wallet
-            <span>{walletCents === null ? "—" : `$${(walletCents / 100).toFixed(2)}`}</span>
-          </Link>
-          <Link href="/app/prices" prefetch={false} className={`${styles.pill} ${styles.pillDark}`}>
-            Compare a transfer
-            <ArrowUpRight size={26} strokeWidth={2.5} aria-hidden />
-          </Link>
-        </div>
-      </header>
-
-      <div className={styles.grid}>
-        <Overview data={data} savedCount={savedPairs.length} index={1} />
-
-        <div className={`${styles.span7} ${styles.quote}`} style={{ "--i": 2 } as React.CSSProperties}>
-          <DesktopQuote entityCountry={org.entityCountry} currencies={quote.currencies}
-            initial={{ from: quote.from, to: quote.to, amount: quote.amount, context: quote.context }} />
-        </div>
-
-        <div className={`${styles.span5} ${styles.stack}`}>
-          <NeedsYou items={needs} setup={{ done: doneCount, total: steps.length }} index={3} />
-          <RateWidget key={topRoute.from + topRoute.to} from={topRoute.from} to={topRoute.to} />
-          <section className={styles.card} style={{ "--i": 5 } as React.CSSProperties} aria-labelledby="home-saved">
-            <header className={styles.cardHead}>
-              <h2 id="home-saved">Saved routes</h2>
-              <Link href="/app/saved">View all<ChevronRight size={15} aria-hidden /></Link>
-            </header>
-            <SavedPairsList initial={savedPairs.slice(0, 3)} compact />
-          </section>
-        </div>
-
-        <section className={`${styles.card} ${styles.span4} ${styles.stretch}`} style={{ "--i": 6 } as React.CSSProperties} aria-labelledby="share-title">
-          <header className={styles.cardHead}><h2 id="share-title">Where it goes</h2></header>
-          <ShareDonut views={[
-            { id: "routes", label: "Routes", unit: "price checks", shares: data.routes, empty: "Compare a transfer and the routes you check most are split out here." },
-            { id: "providers", label: "Providers", unit: "visits and payments", shares: data.providers, empty: "Open a provider from a comparison, or pay through one, to see where your money goes." },
-            { id: "currencies", label: "Payouts", unit: "payments", shares: data.currencies, empty: "Payments you make are split by the currency they arrive in." },
-          ]} />
-        </section>
-        <div className={`${styles.span4} ${styles.stretch}`} style={{ display: "grid", minWidth: 0 }}><RecentPayments payments={data.recentPayments} index={7} /></div>
-        <div className={`${styles.span4} ${styles.stretch}`} style={{ display: "grid", minWidth: 0 }}><Timeline items={data.timeline} index={8} /></div>
-
-        <section className={`${styles.card} ${styles.span6} ${styles.stretch}`} style={{ "--i": 9 } as React.CSSProperties} aria-labelledby="changes-title">
-          <header className={styles.cardHead}>
-            <h2 id="changes-title">Provider changes</h2>
-            <Link href="/app/changes">View all<ChevronRight size={15} aria-hidden /></Link>
-          </header>
-          {alerts.length ? <ActivityCards items={alerts.map(({ alert, change, providerName, providerSlug }) => ({ id: alert.id, providerName, providerSlug, summary: change.summary, detectedAt: change.detectedAt }))} /> : (
-            <div className={styles.empty}>
-              <strong>You’re all caught up</strong>
-              <p>Changes to fees, limits or coverage land here.</p>
-            </div>
-          )}
-        </section>
-        <div className={`${styles.span6} ${styles.stretch}`} style={{ display: "grid", minWidth: 0 }}><Tools company={company} approvedBusiness={approvedBusiness} index={10} /></div>
-      </div>
+      <WidgetBoard key={scope} scope={scope} wallet={walletCents} refreshAt={refreshAt}>
+        {{
+          activity: <Overview data={data} savedCount={savedPairs.length} />,
+          shortcuts: <QuickTools />,
+          saved: (
+            <section className={styles.card} aria-labelledby="home-saved">
+              <header className={styles.cardHead}>
+                <h2 id="home-saved">Saved routes</h2>
+                <Link href="/app/saved">View all<ChevronRight size={15} aria-hidden /></Link>
+              </header>
+              <SavedPairsList initial={savedPairs.slice(0, 4)} compact />
+            </section>
+          ),
+          tasks: <NeedsYou items={needs} setup={{ done: doneCount, total: steps.length }} />,
+          history: <Timeline items={data.timeline} />,
+          updates: (
+            <section className={styles.card} aria-labelledby="changes-title">
+              <header className={styles.cardHead}>
+                <h2 id="changes-title">Provider changes</h2>
+                <Link href="/app/changes">View all<ChevronRight size={15} aria-hidden /></Link>
+              </header>
+              {updates.length ? <>
+                <p className={styles.sub}>Updates every 6 hours</p>
+                <ActivityCards items={updates} />
+              </> : <div className={styles.empty}>
+                <strong>No updates yet</strong>
+                <p>Changes to provider terms, fees and coverage will appear here.</p>
+              </div>}
+            </section>
+          ),
+          breakdown: (
+            <section className={styles.card} aria-labelledby="share-title">
+              <header className={styles.cardHead}><h2 id="share-title">Activity breakdown</h2><span className={styles.sub}>Last 7 days</span></header>
+              <ShareDonut views={[
+                { id: "routes", label: "Routes", unit: "price checks", shares: data.routes, empty: "Compare a transfer to see your most checked routes." },
+                { id: "providers", label: "Providers", unit: "visits and payments", shares: data.providers, empty: "Open a provider from a comparison to see it here." },
+                { id: "currencies", label: "Payouts", unit: "payments", shares: data.currencies, empty: "See payments by the currency they arrive in." },
+              ]} />
+            </section>
+          ),
+          payments: <RecentPayments payments={data.recentPayments} />,
+          tools: <Tools company={company} approvedBusiness={approvedBusiness} />,
+        }}
+      </WidgetBoard>
     </div>
-    </MobileHome>
   );
 }

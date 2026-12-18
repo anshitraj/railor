@@ -26,18 +26,18 @@ function niceMax(value: number) {
 /** Stacked daily bars: what the workspace did each day. One axis, three series, a tooltip per day. */
 export function ActivityChart({ points: allPoints }: { points: DayPoint[] }) {
   const [hover, setHover] = useState<number | null>(null);
-  // Drawn at the real width so text stays 11px; a phone shows the last 14 days.
+  // Draw at the available width so labels stay legible on a phone.
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(720);
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => { if (entry) setW(Math.max(280, Math.round(entry.contentRect.width))); });
+    const observer = new ResizeObserver(([entry]) => { if (entry) setW(Math.max(220, Math.round(entry.contentRect.width))); });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
   const points = W < 520 ? allPoints.slice(-14) : allPoints;
-  const H = W < 520 ? 200 : 220;
+  const H = W < 520 ? 156 : 186;
   const totals = points.map((point) => point.checks + point.visits + point.payments);
   const sums = SERIES.map((series) => allPoints.reduce((sum, point) => sum + point[series.key], 0));
   const empty = totals.every((total) => total === 0);
@@ -48,7 +48,7 @@ export function ActivityChart({ points: allPoints }: { points: DayPoint[] }) {
   const barW = Math.max(4, Math.min(28, Math.round(slot * 0.36)));
   const y = (value: number) => PAD.top + plotH - (value / max) * plotH;
   const ticks = [0, max / 2, max];
-  const allLabeled = points.length <= 7;
+  const allLabeled = points.length <= 7 && slot >= 44;
   const labelDays = allLabeled ? points.map((_, i) => i) : [0, Math.floor(points.length / 2), points.length - 1];
   const point = hover === null ? null : points[hover];
 
@@ -81,7 +81,10 @@ export function ActivityChart({ points: allPoints }: { points: DayPoint[] }) {
                   base += value;
                   return <rect key={series.key} x={x} y={top} width={barW} height={height} rx={Math.min(3, barW / 2)} fill={series.color} />;
                 })}
-                <rect className={styles.hit} x={PAD.left + index * slot} y={PAD.top} width={slot} height={plotH} onMouseEnter={() => setHover(index)} onFocus={() => setHover(index)} />
+                <rect className={styles.hit} x={PAD.left + index * slot} y={PAD.top} width={slot} height={plotH} tabIndex={0} role="img"
+                  aria-label={shortDay(day.day) + ", " + SERIES.map(s => day[s.key] + " " + s.label).join(", ")}
+                  onPointerEnter={() => setHover(index)} onFocus={() => setHover(index)} onBlur={() => setHover(null)}
+                  onKeyDown={e => { if (e.key === "Escape") setHover(null); }} />
               </g>
             );
           })}
@@ -90,7 +93,7 @@ export function ActivityChart({ points: allPoints }: { points: DayPoint[] }) {
           ))}
         </svg>
         {point && hover !== null ? (
-          <div className={styles.tooltip} style={{ left: `${Math.min(86, Math.max(14, ((PAD.left + hover * slot + slot / 2) / W) * 100))}%` }}>
+          <div className={styles.tooltip} style={{ left: `clamp(76px, ${PAD.left + (hover + .5) * slot}px, 100% - 76px)` }}>
             <strong>{shortDay(point.day)}</strong>
             {SERIES.map((series) => (
               <div key={series.key} className={styles.tooltipRow}><span><i className={styles.swatch} style={{ background: series.color }} />{series.label}</span><b>{point[series.key]}</b></div>

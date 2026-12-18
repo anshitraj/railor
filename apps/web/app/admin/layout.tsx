@@ -1,3 +1,4 @@
+import { activeNewsDraft, awaitingChangeReview } from "../../lib/provider-updates";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
@@ -41,14 +42,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const db = await getDb();
   const [[unknown], [pending], [discoveryPending], flags] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(payments).where(eq(payments.status, "unknown")),
-    db.select({ n: sql<number>`count(*)::int` }).from(changeEvents).where(eq(changeEvents.reviewStatus, "pending")),
+    db.select({ n: sql<number>`count(*)::int` }).from(changeEvents).where(awaitingChangeReview),
     db.select({ n: sql<number>`count(*)::int` }).from(providerCandidates).where(eq(providerCandidates.status, "pending")),
     getPlatformPaymentFlags(),
   ]);
   const newsDrafts = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(providerAlerts)
-    .where(eq(providerAlerts.status, "draft"))
+    .where(activeNewsDraft)
     .then(([row]) => row?.n ?? 0, () => 0);
 
   return (

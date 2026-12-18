@@ -13,9 +13,8 @@
  *   -> otherwise hash the body and compare to the stored contentHash
  *   -> unchanged hash means unchanged, stop
  *   -> changed hash creates one change_event (kind: documentation_changed)
- *      and stops. It does NOT re-run extraction — a changed source enters
- *      review as a fact to re-verify, not an automatically-trusted new fact.
- *      That's `provider-research/ingest.ts`'s job, deliberately kept separate.
+ *      and stops. The notice is automatic. It never changes published facts
+ *      or re-runs extraction.
  */
 import { createHash } from "node:crypto";
 import { and, eq, isNull, lte, or } from "drizzle-orm";
@@ -109,11 +108,11 @@ export async function checkSource(sourceDocumentId: string, now: Date = new Date
     detectedAt: now,
     sourceDocumentId: doc.id,
     confidence: "0.85",
-    reviewStatus: "pending",
+    reviewStatus: "auto_published",
     affects: { sourceUrl: doc.url },
   });
 
-  return { sourceDocumentId, url: doc.url, outcome: "changed", detail: "content hash changed — change_event created, pending review" };
+  return { sourceDocumentId, url: doc.url, outcome: "changed", detail: "content hash changed — documentation notice recorded" };
 }
 
 export interface CheckDueSourcesSummary {

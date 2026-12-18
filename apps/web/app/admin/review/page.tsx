@@ -1,4 +1,5 @@
-import { desc, eq } from "drizzle-orm";
+import { awaitingChangeReview } from "../../../lib/provider-updates";
+import { desc, eq, sql } from "drizzle-orm";
 import { changeEvents, evidence as evidenceTable, getDb, providers, sourceDocuments } from "@railor/database";
 import { Card, Freshness, SectionLabel } from "@railor/ui";
 import { AdminHeader } from "../../../components/admin/admin-shell";
@@ -13,11 +14,11 @@ export default async function ReviewPage() {
   const db = await getDb();
   const [pending, crawlers] = await Promise.all([
     db
-      .select({ change: changeEvents, providerName: providers.name, evidenceUrl: evidenceTable.sourceUrl, evidenceTitle: evidenceTable.sourceTitle })
+      .select({ change: changeEvents, providerName: providers.name, evidenceUrl: evidenceTable.sourceUrl, evidenceTitle: evidenceTable.sourceTitle, total: sql<number>`count(*) over()::int` })
       .from(changeEvents)
       .innerJoin(providers, eq(changeEvents.providerId, providers.id))
       .leftJoin(evidenceTable, eq(changeEvents.evidenceId, evidenceTable.id))
-      .where(eq(changeEvents.reviewStatus, "pending"))
+      .where(awaitingChangeReview)
       .orderBy(desc(changeEvents.detectedAt))
       .limit(50),
     db
@@ -32,11 +33,12 @@ export default async function ReviewPage() {
     <>
       <AdminHeader
         title="Review queue"
-        description="Detected changes never publish themselves. Approve what the evidence supports; coverage changes are applied to the capability graph, everything else is recorded for a human to action."
+        description="Routine documentation updates appear automatically. Review the evidence for changes to provider terms and coverage here."
       />
       <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-[1.5fr_1fr]">
         <div className="flex flex-col gap-3">
-          <SectionLabel>Changes awaiting review · {pending.length}</SectionLabel>
+          <SectionLabel>Changes awaiting review · {pending[0]?.total ?? 0}</SectionLabel>
+          {(pending[0]?.total ?? 0) > pending.length && <p className="text-sm text-[var(--color-muted)]">Showing the latest {pending.length} distinct changes. Repeat reports from the same source appear once.</p>}
           <ReviewQueue
             items={pending.map((row) => ({
               id: row.change.id,

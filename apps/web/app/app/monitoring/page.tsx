@@ -131,7 +131,7 @@ export default async function MonitoringPage() {
                   <p className="text-[13.5px] leading-snug text-[var(--color-ink)]">
                     {change.summary}
                   </p>
-                  {change.previousValue && change.currentValue ? (
+                  {change.field !== "content_hash" && change.previousValue && change.currentValue ? (
                     <p className="tabular text-[12px] text-[var(--color-muted)]">
                       {change.previousValue} → {change.currentValue} · confidence{" "}
                       {Number(change.confidence).toFixed(2)}

@@ -1,3 +1,4 @@
+import { activeNewsDraft } from "../../../lib/provider-updates";
 import { desc } from "drizzle-orm";
 import { ArrowUpRight } from "lucide-react";
 import { getDb, providerAlerts } from "@railor/database";
@@ -30,13 +31,16 @@ export default async function ProviderNewsPage() {
   let alerts: Alert[] = [];
   let missing = false;
   try {
-    alerts = await db.select().from(providerAlerts).orderBy(desc(providerAlerts.foundAt)).limit(150);
+    alerts = await db.select().from(providerAlerts).orderBy(desc(activeNewsDraft), desc(providerAlerts.foundAt)).limit(150);
   } catch {
     missing = true;
   }
+  const now = new Date();
+  const expired = (alert: Alert) => alert.expiresAt !== null && alert.expiresAt <= now;
   const groups = [
-    { id: "draft", title: "To review", empty: "Nothing waiting. New findings arrive here after each scan.", rows: alerts.filter((alert) => alert.status === "draft") },
-    { id: "live", title: "Showing on Railor", empty: "No news alerts are showing.", rows: alerts.filter((alert) => alert.status === "live") },
+    { id: "draft", title: "To review", empty: "Nothing waiting. New findings arrive here after each scan.", rows: alerts.filter((alert) => alert.status === "draft" && !expired(alert)) },
+    { id: "live", title: "Showing on Railor", empty: "No news alerts are showing.", rows: alerts.filter((alert) => alert.status === "live" && !expired(alert)) },
+    { id: "expired", title: "Expired", empty: "None yet.", rows: alerts.filter(alert => (alert.status === "live" || alert.status === "draft") && expired(alert)).slice(0, 30) },
     { id: "closed", title: "Dismissed and resolved", empty: "None yet.", rows: alerts.filter((alert) => alert.status === "dismissed" || alert.status === "resolved").slice(0, 30) },
   ];
   return (

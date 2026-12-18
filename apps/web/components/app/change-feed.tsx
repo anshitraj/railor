@@ -115,7 +115,7 @@ export function ChangeFeed({ items, providerBase, now, providersMonitored }: { i
   const kinds = Object.keys(counts).sort((a, b) => counts[b]! - counts[a]!);
   const labelOf = (k: string) => items.find((i) => i.kind === k)?.label ?? k;
 
-  const visible = items.filter((i) => (kind === "all" || i.kind === kind) && (status === "all" || (status === "pending" ? i.status === "pending" : i.status !== "pending")));
+  const visible = items.filter((i) => (kind === "all" || i.kind === kind) && (status === "all" || (status === "pending" ? i.status === "pending" : i.status === "approved" || i.status === "auto_published")));
   const groups = useMemo(() => {
     const out: Array<{ day: string; items: FeedItem[] }> = [];
     for (const item of visible) {
@@ -167,7 +167,7 @@ export function ChangeFeed({ items, providerBase, now, providersMonitored }: { i
               onClick={() => setStatus(s)}
               className={cn("rounded-full px-3 py-1 text-[12px] font-semibold capitalize transition", status === s ? "bg-[var(--color-ink)] text-white" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
             >
-              {s === "pending" ? "Awaiting review" : s === "published" ? "Reviewed" : "Any status"}
+              {s === "pending" ? "Awaiting review" : s === "published" ? "Published" : "Any status"}
             </button>
           ))}
         </div>
@@ -215,6 +215,8 @@ export function ChangeFeed({ items, providerBase, now, providersMonitored }: { i
                               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[12.5px] font-bold text-amber-700">
                                 <span className="size-1.5 animate-pulse rounded-full bg-amber-500" /> Awaiting review
                               </span>
+                            ) : item.status === "auto_published" || item.status === "rejected" ? (
+                              <span className="text-xs text-[var(--color-muted)]">{item.status === "rejected" ? "Rejected" : "Automatic update"}</span>
                             ) : (
                               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[12.5px] font-bold text-emerald-700">Reviewed</span>
                             )}
@@ -223,7 +225,7 @@ export function ChangeFeed({ items, providerBase, now, providersMonitored }: { i
                             </time>
                           </header>
                           <p className="text-[14.5px] leading-relaxed text-[var(--color-ink)]">{item.summary}</p>
-                          <Diff previous={item.previous} current={item.current} />
+                          {item.field !== "content_hash" && <Diff previous={item.previous} current={item.current} />}
                           <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-dashed border-[var(--color-line)] pt-3">
                             <Confidence value={item.confidence} />
                             <span className="font-mono text-[12.5px] text-[var(--color-faint)]">{item.field}</span>

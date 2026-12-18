@@ -82,7 +82,7 @@ describe("checkSource", () => {
     expect(updated!.contentHash).toBe("deadbeef"); // untouched — 304 body was never fetched
   });
 
-  it("detects a real content change and creates a pending change_event", async () => {
+  it("detects a real content change and creates an automatic documentation notice", async () => {
     const oldHash = "0".repeat(64);
     const doc = await insertDoc({ contentHash: oldHash });
     (fetch as any).mockResolvedValue(new Response("brand new content", { status: 200 }));
@@ -96,7 +96,7 @@ describe("checkSource", () => {
 
     const events = await db.select().from(changeEvents).where(eq(changeEvents.sourceDocumentId, doc.id));
     expect(events).toHaveLength(1);
-    expect(events[0]!.reviewStatus).toBe("pending");
+    expect(events[0]!.reviewStatus).toBe("auto_published");
     expect(events[0]!.previousValue).toBe(oldHash);
     expect(events[0]!.kind).toBe("documentation_changed");
   });

@@ -1,3 +1,4 @@
+import { activeNewsDraft, awaitingChangeReview } from "../../../lib/provider-updates";
 import { headers } from "next/headers";
 import { eq, sql } from "drizzle-orm";
 import { changeEvents, getDb, payments, providerAlerts, providerCandidates } from "@railor/database";
@@ -25,13 +26,13 @@ export default async function AdminToolsPage() {
   const db = await getDb();
   const [[unknownPayments], [pendingReview], [discoveryPending]] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(payments).where(eq(payments.status, "unknown")),
-    db.select({ n: sql<number>`count(*)::int` }).from(changeEvents).where(eq(changeEvents.reviewStatus, "pending")),
+    db.select({ n: sql<number>`count(*)::int` }).from(changeEvents).where(awaitingChangeReview),
     db.select({ n: sql<number>`count(*)::int` }).from(providerCandidates).where(eq(providerCandidates.status, "pending")),
   ]);
   const newsDrafts = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(providerAlerts)
-    .where(eq(providerAlerts.status, "draft"))
+    .where(activeNewsDraft)
     .then(([row]) => row?.n ?? 0, () => 0);
 
   return (

@@ -44,6 +44,19 @@
 .share b { color: var(--color-ink); font-variant-numeric: tabular-nums; }
 .share em { min-width: 40px; color: var(--color-muted); font-style: normal; font-variant-numeric: tabular-nums; text-align: right; }
 
+@container (max-width: 450px) {
+  .legend { gap: 5px 12px; }
+  .legendItem { font-size: 11.5px; gap: 4px; }
+  .legendItem b { display: none; }
+  .swatch { width: 8px; height: 8px; }
+  .switch button { height: 34px; padding-inline: 9px; }
+}
+@container (max-width: 320px) {
+  .legend { gap: 5px 8px; }
+  .legendItem { font-size: 10.5px; }
+  .switch button { font-size: 11.5px; padding-inline: 7px; }
+}
+
 /* Sparkline */
 .spark { position: relative; margin-top: 8px; }
 .spark svg { display: block; width: 100%; height: 64px; overflow: visible; }

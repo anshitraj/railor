@@ -14,6 +14,7 @@ vi.mock("@railor/database", async (original) => ({ ...await original<typeof impo
 const database = await import("@railor/database");
 const activity = await import("./activity");
 const dashboard = await import("./dashboard");
+const { dashboardUpdates, rotateUpdates, ROTATION_MS, activeNewsDraft, awaitingChangeReview, changeStatus } = await import("./provider-updates");
 const client = new PGlite();
 const DAY = 86_400_000;
 const NOW = new Date("2026-11-26T12:00:00Z");
@@ -130,5 +131,78 @@ describe("recording activity", () => {
     expect(dashboard.providerSlugFromName("Ria Money Transfer")).toBe("ria");
     expect(dashboard.providerSlugFromName("HDFC Bank")).toBe("hdfc-bank");
     expect(dashboard.providerSlugFromName(null)).toBeNull();
+  });
+});
+
+describe("dashboard widget data", () => {
+  it("uses the same seven calendar days as the chart, including at the cutoff", async () => {
+    const { org, user } = await workspace();
+    await state.db.insert(database.productEvents).values(["2026-11-19T23:59Z", "2026-11-20T00:00Z", "2026-11-26T01:00Z"].map(at => ({
+      organizationId: org, actorId: user, kind: "price_checked", targetId: "test",
+      data: { from: "USD", to: "EUR", amount: 10, options: 0 }, createdAt: new Date(at),
+    })));
+    const data = await dashboard.loadDashboard(org, NOW);
+    expect(data.checks).toEqual({ value: 2, previous: 1, change: 100 });
+    expect(data.daily.reduce((total, day) => total + day.checks, 0)).toEqual(data.checks.value);
+  });
+
+  it("rotates four unique providers on the six-hour boundary without inventing updates", () => {
+    const items = Array.from({ length: 8 }, (_, i) => ({
+      id: String(i), providerName: "Test", providerSlug: "test-" + i, summary: "Updated", detectedAt: NOW,
+    }));
+    const first = rotateUpdates(items, NOW);
+    expect(first).toHaveLength(4);
+    expect(rotateUpdates(items, new Date(+NOW + ROTATION_MS - 1))).toEqual(first);
+    expect(rotateUpdates(items, new Date(+NOW + ROTATION_MS)).some(item => first.includes(item))).toBe(false);
+    expect(rotateUpdates(items.slice(0, 2), NOW)).toEqual(items.slice(0, 2));
+    const four = items.slice(0, 4);
+    expect(rotateUpdates(four, NOW)).not.toEqual(rotateUpdates(four, new Date(+NOW + ROTATION_MS)));
+    expect(new Set(rotateUpdates(items.slice(0, 5), NOW)).size).toBe(4);
+  });
+
+  it("leaves expired drafts in history without counting them as pending admin work", async () => {
+    const alerts = database.providerAlerts;
+    await state.db.insert(alerts).values([new Date(0), null, new Date("2099-01-01"), null].map((expiresAt, i) => ({
+      providerSlug: "test", providerName: "Test", status: i === 3 ? "dismissed" : "draft", severity: "caution",
+      kind: "other", label: "Test", title: "Example", regime: "test", detail: "Example",
+      sourceLabel: "Test", sourceUrl: "https://example.test", fingerprint: "sample-" + i, expiresAt,
+    })));
+    const pending = await state.db.select().from(alerts).where(activeNewsDraft);
+    expect(pending.map((row: { fingerprint: string }) => row.fingerprint).sort()).toEqual(["sample-1", "sample-2"]);
+    expect(await state.db.select().from(alerts)).toHaveLength(4);
+  });
+
+  it("keeps old page notices out of admin review and excludes unverified proposals, rejected and demo updates", async () => {
+    const events = database.changeEvents;
+    const providers = await state.db.insert(database.providers).values(Array.from({ length: 7 }, (_, index) => ({
+      slug: "fixture-" + index, name: "Provider " + index, category: "Test", description: "Fixture", isDemo: index === 6,
+    }))).returning();
+    const event = (index: number, status: string, field = "content_hash") => ({
+      providerId: providers[index].id, summary: "Update " + index, confidence: "0.95", reviewStatus: status,
+      kind: field === "content_hash" ? "documentation_changed" : "limit_changed", field, detectedAt: NOW,
+    });
+    await state.db.insert(events).values([
+      event(0, "pending"), event(1, "auto_published"), event(2, "approved", "limit"),
+      { ...event(2, "approved", "limit"), detectedAt: new Date(+NOW - DAY), summary: "Older" },
+      event(3, "pending", "limit"), event(4, "rejected"), event(5, "approved", "limit"), event(6, "approved"),
+    ]);
+    const items = await dashboardUpdates(NOW);
+    expect(items.map(item => item.providerSlug).sort()).toEqual(["fixture-0", "fixture-1", "fixture-2", "fixture-5"]);
+    expect(items.map(item => item.summary)).not.toContain("Older");
+    const queue = await state.db.select().from(events).where(awaitingChangeReview);
+    expect(queue.map((item: { field: string }) => item.field)).toEqual(["limit"]);
+    await state.db.insert(events).values([
+      { ...event(3, "pending", "limit"), detectedAt: new Date(+NOW - DAY) },
+      { ...event(3, "pending", "limit"), currentValue: "different" },
+    ]);
+    const distinct = await state.db.select().from(events).where(awaitingChangeReview);
+    expect(distinct).toHaveLength(2);
+    expect(distinct.every((row: { detectedAt: Date }) => +row.detectedAt === +NOW)).toBe(true);
+    await state.db.insert(events).values({ ...event(3, "rejected", "limit"), detectedAt: new Date(+NOW + DAY) });
+    const remaining = await state.db.select().from(events).where(awaitingChangeReview);
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]?.currentValue).toBe("different");
+    expect(changeStatus({ kind: "documentation_changed", field: "content_hash", reviewStatus: "rejected" })).toBe("rejected");
+    expect(changeStatus({ kind: "documentation_changed", field: "content_hash", reviewStatus: "pending" })).toBe("auto_published");
   });
 });

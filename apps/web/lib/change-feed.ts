@@ -1,4 +1,5 @@
 import "server-only";
+import { changeStatus } from "./provider-updates";
 import { loadChangeFeed, loadPlatformCounts } from "@railor/core";
 import { CHANGE_KIND_LABEL } from "@railor/types";
 import type { FeedItem } from "../components/app/change-feed";
@@ -19,7 +20,7 @@ export async function loadFeedItems(limit: number): Promise<{ items: FeedItem[];
       summary: change.summary,
       detectedAt: change.detectedAt.toISOString(),
       confidence: Number(change.confidence),
-      status: change.reviewStatus,
+      status: changeStatus(change),
       providerName,
       providerSlug,
       affects: (change.affects ?? {}) as Record<string, string>,

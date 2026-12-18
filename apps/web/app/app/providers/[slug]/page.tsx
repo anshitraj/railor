@@ -1,3 +1,4 @@
+import { changeStatus } from "../../../../lib/provider-updates";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadProviderBySlug } from "@railor/core";
@@ -470,13 +471,13 @@ export default async function ProviderProfile({
             {changes.length ? (
               <ul className="flex flex-col gap-3">
                 {changes.map((c) => (
-                  <li key={c.id} className="flex flex-col gap-0.5">
+                  <li key={c.id} id={`change-${c.id}`} className="flex scroll-mt-24 flex-col gap-0.5 target:bg-[var(--color-canvas)]">
                     <span className="text-[12.5px] text-[var(--color-purple)] font-semibold">
                       {CHANGE_KIND_LABEL[c.kind]}
                     </span>
                     <span className="text-[13px] leading-snug">{c.summary}</span>
                     <span className="text-[12.5px] text-[var(--color-faint)]">
-                      {c.previousValue && c.currentValue
+                      {c.field !== "content_hash" && c.previousValue && c.currentValue
                         ? `${c.previousValue} → ${c.currentValue} · `
                         : ""}
                       {c.detectedAt.toLocaleDateString(undefined, {
@@ -484,7 +485,7 @@ export default async function ProviderProfile({
                         month: "short",
                         year: "numeric",
                       })}
-                      {c.reviewStatus === "pending" ? " · pending review" : ""}
+                      {changeStatus(c) === "pending" ? " · pending review" : ""}
                     </span>
                   </li>
                 ))}

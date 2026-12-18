@@ -94,8 +94,9 @@ const money = (value: number, currency: string) => `${value.toLocaleString("en-U
 /** Everything the dashboard home reads, from what this workspace recorded. One round of queries, no provider calls. */
 export async function loadDashboard(organizationId: string, now = new Date()): Promise<DashboardData> {
   const db = await getDb();
-  const start = new Date(now.getTime() - DASHBOARD_DAYS * DAY);
-  const previousStart = new Date(now.getTime() - 2 * DASHBOARD_DAYS * DAY);
+  // The chart uses calendar days in UTC. Include today and the six preceding dates.
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - (DASHBOARD_DAYS - 1) * DAY);
+  const previousStart = new Date(start.getTime() - DASHBOARD_DAYS * DAY);
   const [events, paymentRows, recentRows, approvals, actions] = await Promise.all([
     db.select({ id: productEvents.id, kind: productEvents.kind, data: productEvents.data, createdAt: productEvents.createdAt }).from(productEvents)
       .where(and(eq(productEvents.organizationId, organizationId), inArray(productEvents.kind, [ACTIVITY.priceChecked, ACTIVITY.providerOpened]), gte(productEvents.createdAt, previousStart)))
@@ -111,7 +112,7 @@ export async function loadDashboard(organizationId: string, now = new Date()): P
       .where(and(eq(auditLogs.organizationId, organizationId), inArray(auditLogs.action, Object.keys(ACTION_TITLE)))).orderBy(desc(auditLogs.createdAt)).limit(10),
   ]);
 
-  const inWindow = (at: Date) => at >= start;
+  const inWindow = (at: Date) => at >= start && at <= now;
   const inPrevious = (at: Date) => at >= previousStart && at < start;
   const checks = events.filter((event) => event.kind === ACTIVITY.priceChecked);
   const visits = events.filter((event) => event.kind === ACTIVITY.providerOpened);

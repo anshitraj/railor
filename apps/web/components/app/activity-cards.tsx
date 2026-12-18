@@ -5,7 +5,7 @@ import { ProviderLogo } from "./provider-logo";
 
 export function ActivityCards({ items }: { items: Array<{ id: string; providerName: string; providerSlug: string; summary: string; detectedAt: Date }> }) {
   return <ul className="overview-activity">{items.map(item => <li key={item.id}>
-    <Link href="/app/changes" className="overview-activity-card">
+    <Link href={`/app/providers/${item.providerSlug}#change-${item.id}`} prefetch={false} className="overview-activity-card">
       <ProviderLogo slug={item.providerSlug} name={item.providerName} size={36} />
       <div className="overview-activity-body">
         <div className="overview-activity-meta"><span className="overview-activity-provider">{item.providerName}</span><Freshness date={item.detectedAt} prefix="" /></div>

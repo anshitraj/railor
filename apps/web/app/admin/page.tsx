@@ -1,3 +1,4 @@
+import { activeNewsDraft, awaitingChangeReview } from "../../lib/provider-updates";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
@@ -86,7 +87,7 @@ export default async function AdminOverview() {
     db.select({ n: sql<number>`count(*)::int` }).from(organizations).where(gte(organizations.createdAt, since7)),
     db.select({ n: sql<number>`count(*)::int` }).from(users),
     db.select({ n: sql<number>`count(*)::int` }).from(orgPaymentSettings).where(eq(orgPaymentSettings.liveEnabled, false)),
-    db.select({ n: sql<number>`count(*)::int` }).from(changeEvents).where(eq(changeEvents.reviewStatus, "pending")),
+    db.select({ n: sql<number>`count(*)::int` }).from(changeEvents).where(awaitingChangeReview),
     db.select({ n: sql<number>`count(*)::int` }).from(sourceDocuments).where(sql`${sourceDocuments.failureCount} > 0`),
     db.select({ n: sql<number>`count(*)::int` }).from(payments).where(eq(payments.status, "unknown")),
     db.select({ n: sql<number>`count(*)::int` }).from(payments).where(and(eq(payments.status, "failed"), gte(payments.updatedAt, since1))),
@@ -105,7 +106,7 @@ export default async function AdminOverview() {
   const newsDrafts = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(providerAlerts)
-    .where(eq(providerAlerts.status, "draft"))
+    .where(activeNewsDraft)
     .then(([row]) => row?.n ?? 0, () => 0);
 
   const byMode = (mode: string) => stats.filter((s) => s.mode === mode);
