@@ -1,5 +1,7 @@
 "use client";
 
+import { PriceModeTabs } from "../app/price-panels";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -101,7 +103,7 @@ function useMidRates(pairs: string[]) {
 }
 
 /** What a customer pays, what each gateway takes and what reaches the merchant in their own currency. */
-export function GatewayCompare({ country }: { country?: string | null }) {
+export function GatewayCompare({ country, basePath = "/prices" }: { country?: string | null; basePath?: string }) {
   const [market, setMarket] = useState<GatewayMarket>(() => marketFor(country));
   // A customer paying in dollars is the cross-border case this page is opened for.
   const [paid, setPaid] = useState("USD");
@@ -171,7 +173,8 @@ export function GatewayCompare({ country }: { country?: string | null }) {
 
   return (
     <div className={layout.comparisonLayout}>
-      <section className="price-surface p-2.5 sm:p-4" aria-label="Price comparison">
+      <section className="price-surface px-2.5 pb-2.5 sm:px-3 sm:pb-3" aria-label="Price comparison">
+        <PriceModeTabs mode="gateways" base={basePath} />
         <div className="relative z-10 flex flex-col gap-2">
           <div className={cn(layout.quoteControls, styles.controls)}>
             <QuotePicker label="How your customers pay" value={method} onChange={setMethod}
@@ -463,10 +466,11 @@ function journeyFor({ gateway, conversion }: PaymentQuote, paid: string, own: st
 }
 
 /** Visitors without an account see which gateways are compared, not the figures. */
-export function GatewayLocked() {
+export function GatewayLocked({ basePath = "/prices" }: { basePath?: string }) {
   const names = [...new Set(GATEWAYS.map((gateway) => gateway.name))];
   return (
     <section className={styles.locked} aria-label="Payment gateway comparison">
+      <PriceModeTabs mode="gateways" base={basePath} />
       <Lock size={22} aria-hidden />
       <h2>Compare what payment gateways charge you</h2>
       <p>UPI, cards, mobile money and bank payments, with fees and settlement times for {names.join(", ")}.</p>

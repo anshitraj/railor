@@ -135,10 +135,10 @@
 .documents { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
 .documents li { padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-paper); color: var(--color-ink); font-size: 13px; font-weight: 600; line-height: 1.45; }
 
-.locked { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px 22px; border: 1px solid var(--color-line); border-radius: 18px; background: var(--color-surface); text-align: center; }
+.locked { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(100%, 640px); margin-inline: auto; padding: 0 12px 32px; border: 1px solid var(--color-line); border-radius: 18px; background: var(--color-surface); text-align: center; }
 .locked h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
 .locked p { max-width: 54ch; margin: 0; color: var(--color-muted); font-size: 14.5px; line-height: 1.55; }
-.locked a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; background: var(--color-ink); color: #fff; font-size: 14px; font-weight: 650; }
+.locked > a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; background: var(--color-ink); color: #fff; font-size: 14px; font-weight: 650; }
 
 
 .rowTags { display:flex; flex-wrap:wrap; gap:5px; }

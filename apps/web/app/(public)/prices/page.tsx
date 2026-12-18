@@ -3,7 +3,7 @@ import { getEntitlement } from "../../../lib/entitlements";
 import { listSavedPairs } from "../../../lib/saved-pairs";
 import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage } from "../../../lib/pricing";
-import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
+import { PriceCheckHeader, PriceHelpLinks } from "../../../components/app/price-panels";
 import { GatewayCompare, GatewayLocked, StablecoinQuote } from "../../../components/price/price-modes";
 import { stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
@@ -26,10 +26,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
   if (params.mode === "gateways") {
     return (
       <div className={styles.page}>
-        <div className={styles.pageIntro}>
-          <PriceCheckHeader mode="public" guest={!session} />
-          <PriceModeTabs mode="gateways" base="/prices" />
-        </div>
+        <PriceCheckHeader mode="public" guest={!session} />
         {session ? <GatewayCompare country={effectiveCountry} /> : <GatewayLocked />}
         <PriceHelpLinks mode="public" guest={!session} />
       </div>
@@ -39,10 +36,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
-        <div className={styles.pageIntro}>
-          <PriceCheckHeader mode="public" guest={!session} />
-          <PriceModeTabs mode="stablecoin" base="/prices" />
-        </div>
+        <PriceCheckHeader mode="public" guest={!session} />
         <StablecoinQuote initial={stablecoinInitial(params)} locked={!session} />
         <PriceHelpLinks mode="public" guest={!session} />
       </div>
@@ -65,10 +59,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         }),
         breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: "Prices", path: "/prices" }]),
       ]} />
-      <div className={styles.pageIntro}>
-        <PriceCheckHeader mode="public" guest={!session} />
-        <PriceModeTabs mode="bank" base="/prices" />
-      </div>
+      <PriceCheckHeader mode="public" guest={!session} />
       <SwapQuote
         key={JSON.stringify(page.initial)}
         mode="public"
