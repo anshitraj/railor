@@ -1,0 +1,11 @@
+[Unit]
+Description=Archive Railor pricing twice daily
+
+[Timer]
+OnCalendar=*-*-* 04,16:35:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+Unit=railor-pricing-archive.service
+
+[Install]
+WantedBy=timers.target
