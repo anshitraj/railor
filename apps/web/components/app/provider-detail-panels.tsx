@@ -1,18 +1,12 @@
 "use client";
 
 import { currencyFlagCode, Flag } from "@railor/ui";
-import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   Plane, Clock3, FileBadge, Globe2, Landmark, Percent, ArrowDownToLine,
-  ShieldCheck, Target, TrendingUp, TriangleAlert, Wallet, Tag, RefreshCw,
+  Target, TrendingUp, TriangleAlert, Wallet, Tag, RefreshCw,
 } from "lucide-react";
 import type { PriceRow } from "@railor/core";
-import {
-  formatKycApprovalTime,
-  kycDocumentRows,
-  resolveKycVerifiers,
-} from "../../lib/kyc-documents";
 import {
   extractTransferLimits,
   formatCurrencyMoney,
@@ -25,7 +19,7 @@ import { localReceiveRail } from "../../lib/how-to-receive";
 import { shortApproxDelivery } from "../../lib/price-display";
 import { isPartialPublishedReference } from "../../lib/price-sort";
 import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
-import { VerificationDocuments, documentGroups } from "./verification-documents";
+import { VerificationGuide } from "./verification-guide";
 import { Explanation, SummaryBanner, TransferLimits } from "../price/provider-summary";
 import ui from "../price/provider-summary.module.css";
 import styles from "./price-check.module.css";
@@ -66,41 +60,9 @@ export function hasDeliveryContent(
 }
 
 export function KycGuide({ assessment, provider }: { assessment: Assessment; provider: string }) {
-  const [selection, setSelection] = useState("");
   const kyc = assessment?.kyc;
-  const time = kyc?.approvalTime ?? null;
-  const approvalDigits = time ? formatKycApprovalTime(time.label, time.detail) : null;
   const documents = kyc?.documents?.length ? kyc.documents : cleanLines(assessment?.verification ?? []);
-  const rows = kycDocumentRows(documents, kyc?.documentsNote, { country: kyc?.country, scope: kyc?.scope });
-  const sender = kyc?.appliesTo === "sender";
-  const verifier = kyc ? resolveKycVerifiers(provider, kyc) : null;
-
-  if (!time && !rows.length) return null;
-
-  const groups = documentGroups(rows);
-  const group = groups.find(g => g.name === selection) ?? groups[0];
-  const business = groups.length > 0 || /business|compan|partnership|enterprise|KYB/i.test(kyc?.scope ?? "");
-  return (
-    <div className={ui.wrap}>
-      <h2>{business ? "Business" : "Identity"} verification
-        <Explanation label="About verification">
-          {kyc?.scope} {time?.detail}
-        </Explanation>
-      </h2>
-      {time && approvalDigits ? (
-        <SummaryBanner title="Typical approval" value={approvalDigits} art="verification">
-          {/full PDFs/i.test(time.detail) ? `After ${provider} receives complete PDFs` : sender ? "For the sender" : "After document submission"}
-        </SummaryBanner>
-      ) : <p>{time?.label || "Ask " + provider + " for the current approval time."}</p>}
-      {verifier && <div className={ui.verified}>
-        <ShieldCheck size={20} />Verified by {verifier.primary}
-        {!!verifier.partners.length && <Explanation label="Verification partners">{verifier.partners.join(", ")}</Explanation>}
-      </div>}
-      {sender && <p>Your sender verifies. The recipient shares bank or wallet details.</p>}
-      {rows.length > 0 && <VerificationDocuments key={group?.name ?? provider} rows={group?.rows ?? rows}
-        groups={groups} selected={group?.name} onChange={setSelection} />}
-    </div>
-  );
+  return <VerificationGuide provider={provider} kyc={kyc} documents={documents} />;
 }
 
 export function FeesAndLimits({

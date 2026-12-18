@@ -14,7 +14,8 @@ describe("StablecoinQuote provider cards", () => {
     expect(panel).toContain("Xflow");
     expect(panel).toContain("Provider fee Partner quote Delivery time T+2 business days");
     expect(panel).toContain("Open Xflow");
-    expect(panel).toContain("Overview KYC Fees &amp; limits");
+    expect(panel).toContain("Overview KYC Fees &amp; limits Delivery");
+    expect(text(markup)).not.toContain("Sources checked");
     expect(panel).toContain("Payout destination INR · Bank account");
   });
 

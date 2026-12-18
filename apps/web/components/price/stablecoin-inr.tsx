@@ -9,7 +9,7 @@ import type { SettleInrReference, StablecoinInrRouteEstimates } from "@railor/co
 import { ProviderLogo } from "../app/provider-logo";
 import { CurrencyLogo } from "../marketing/currency-logo";
 import { NetworkLogo } from "../marketing/network-logo";
-import { EXCHANGES_CHECKED, depositSupport, exchangeBySlug, exchangesFor, rankIndiaExchanges, vdaTax, type DepositSupport, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
+import { depositSupport, exchangeBySlug, exchangesFor, rankIndiaExchanges, vdaTax, type DepositSupport, type ExchangeQuote, type LiveBid } from "../../lib/india-exchanges";
 import { ALL_NETWORKS, NETWORKS, TOKENS, type ExchangeCashOutCurrency, type Network, type Stablecoin } from "../../lib/stablecoin-routes";
 import type { CashOutResponse, CashOutSide } from "../../lib/stablecoin-cash-out";
 import styles from "./stablecoin.module.css";
@@ -18,7 +18,6 @@ export type LockedExchange = Pick<ExchangeQuote, "slug" | "name" | "support" | "
 export type ExchangeResponse = { locked: true; exchanges: LockedExchange[] } | { locked: false; exchanges: ExchangeQuote[]; reference?: { rate: number; source: string; observedAt: string } | null; settle?: SettleInrReference };
 
 const REFRESH_MS = 60_000;
-const CHECKED = new Date(`${EXCHANGES_CHECKED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export const inr = (value: number) => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -209,7 +208,6 @@ export function ExchangeCard({ quote, asset, network, amount, cost, locked, load
   const trade = full?.trade;
   const tax = breakdown ? vdaTax(breakdown, cost) : null;
   const marketReference = full?.status === "market_reference" ? full.fill : null;
-  const reviewDate = exchange.reviewedAt ? new Date(`${exchange.reviewedAt}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : CHECKED;
   const rows: Array<[string, string, string?]> = breakdown && full?.fill ? [
     ["Sale value", inr(breakdown.gross), `${full.fill.filled.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${asset} at ₹${full.fill.averagePrice.toFixed(2)} average`],
     [exchange.feeRate === null ? "Trading fee" : `Trading fee (${(exchange.feeRate * 100).toFixed(2)}%${exchange.gstIncluded ? ", GST included" : ""})`, `− ${inr(breakdown.tradingFee)}`],
@@ -284,7 +282,7 @@ export function ExchangeCard({ quote, asset, network, amount, cost, locked, load
         </>
       )}
       <footer>
-        <span>{full?.live ? `${full.live.depth === "top" ? "Best bid" : "Order book"} read live · fees` : "Fees"} checked {reviewDate}</span>
+        <span>{full?.live ? `${full.live.depth === "top" ? "Best bid" : "Order book"} read live` : "Published fees"}</span>
         <span className={styles.links}>
           {trade ? <a href={trade.source.url} target="_blank" rel="noreferrer noopener">Recent trades <ArrowUpRight size={11} /></a> : null}
           <a href={exchange.feeSource} target="_blank" rel="noreferrer noopener">Fees <ArrowUpRight size={11} /></a>
@@ -392,7 +390,7 @@ export function NetworkSupportTable({ asset, network }: { asset: Stablecoin; net
                     <CurrencyLogo symbol={asset} size={30} />
                     <div>
                       <h3 id={titleId}>Which networks each exchange takes for {asset}</h3>
-                      <p>Checked against each exchange’s published deposit list ({CHECKED}). Highlighted row: <strong>{NETWORKS[network].label}</strong>.</p>
+                      <p>Published deposit networks. Highlighted row: <strong>{NETWORKS[network].label}</strong>.</p>
                     </div>
                   </div>
                   <button

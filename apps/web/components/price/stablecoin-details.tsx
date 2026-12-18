@@ -5,6 +5,9 @@ import { Clock3, Coins, Info, Wallet } from "lucide-react";
 import { NETWORKS, type Destination, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
 import { ProviderLogo } from "../app/provider-logo";
 import { PayoutWave } from "../app/payout-wave";
+import { ComparisonTabs } from "./comparison-tabs";
+import { SummaryBanner } from "./provider-summary";
+import ui from "./provider-summary.module.css";
 import { CostBreakdown } from "./cost-breakdown";
 import { StablecoinKyc } from "./stablecoin-kyc";
 import layout from "../app/price-check.module.css";
@@ -35,7 +38,7 @@ export function StablecoinDetails({
   placeholder, status, fee, timing, warning, action, children,
 }: DetailsProps) {
   const { slug, name, hint, dex, route } = provider;
-  const tabs = dex ? ["Overview", "Swap details"] : ["Overview", "KYC", "Fees & limits"];
+  const tabs = dex ? ["Overview", "Swap details"] : ["Overview", "KYC", "Fees & limits", "Delivery"];
   const [tab, setTab] = useState("Overview");
   const chain = NETWORKS[network].label;
   const pickup = route?.id === "moneygram-ramps";
@@ -49,7 +52,7 @@ export function StablecoinDetails({
   return <>
     <div className={layout.quoteHero} data-priced>
       <header className={layout.selectedIdentity}>
-        <ProviderLogo slug={slug} name={name} size={42} loading="eager" />
+        <ProviderLogo slug={slug} name={name} size={34} loading="eager" />
         <div><h2>{name}</h2><p>{hint}</p></div>
         <span className={layout.quoteStatus}>{status}</span>
       </header>
@@ -72,27 +75,7 @@ export function StablecoinDetails({
       <span className={styles.routeMeta}><Wallet size={15} aria-hidden />{source} → {target}</span>
     </div>
     {warning && <p className={layout.warning}><Info size={14} aria-hidden />{warning}</p>}
-    <div className={layout.detailTabs} role="tablist" aria-label="Stablecoin provider information" onKeyDown={event => {
-      const index = tabs.indexOf(tab);
-      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-        : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length
-        : event.key === "ArrowRight" ? (index + 1) % tabs.length : null;
-      if (next === null) return;
-      event.preventDefault();
-      setTab(tabs[next]!);
-      event.currentTarget.querySelectorAll("button")[next]?.focus();
-    }}>
-      {tabs.map((label, index) => (
-        <button key={label} type="button" role="tab" id={`stablecoin-detail-${index}`}
-          aria-controls="stablecoin-detail-content" aria-selected={tab === label}
-          tabIndex={tab === label ? 0 : -1} onClick={() => setTab(label)}>
-          <span>{label}</span>
-          {tab === label && <span className={layout.detailTabIndicator} />}
-        </button>
-      ))}
-    </div>
-    <div role="tabpanel" id="stablecoin-detail-content" aria-labelledby={`stablecoin-detail-${tabs.indexOf(tab)}`}
-      className={`${layout.detailContent} ${styles.selectedDetails}`} tabIndex={0}>
+    <ComparisonTabs tabs={tabs} tab={tab} setTab={setTab} label="Stablecoin provider information" className={styles.selectedDetails}>
       {tab === "Overview" ? (
         <CostBreakdown
           amount={amount} from={from} to={to} recipient={lastTrade ? null : payout}
@@ -112,7 +95,23 @@ export function StablecoinDetails({
         />
       ) : tab === "KYC" ? (
         <StablecoinKyc slug={slug} provider={name} profile={profile} destination={destination} />
-      ) : children}
-    </div>
+      ) : tab === "Delivery" ? (
+        <div className={ui.wrap}>
+          <h2>Delivery</h2>
+          <SummaryBanner title="Delivery time" value={timing} art={tokenOutput || pickup ? null : "bank"}>{target}</SummaryBanner>
+          <dl className={layout.factList}>
+            <div><dt>From</dt><dd>{source}</dd></div>
+            <div><dt>To</dt><dd>{target}</dd></div>
+            <div><dt>Network</dt><dd>{chain}</dd></div>
+          </dl>
+          {route?.delivers && <p>{route.delivers}</p>}
+        </div>
+      ) : dex ? children : (
+        <div className={ui.wrap}>
+          <SummaryBanner title="Provider fee" value={fee} art="fees">{name} · {source} → {target}</SummaryBanner>
+          {children}
+        </div>
+      )}
+    </ComparisonTabs>
   </>;
 }

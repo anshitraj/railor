@@ -115,7 +115,7 @@
 .selector select { width: 100%; height: 46px; padding: 0 8px 0 40px; font-weight: 570; cursor: pointer; }
 .documents h3 { margin-bottom: 9px; font-size: 17px; }
 .documents h3 span { color: var(--muted); font-size: 14px; }
-.documents button { display: flex; align-items: center; width: 100%; text-align: left; padding: 10px 4%; gap: 12px; font-weight: 600; font-size: clamp(14px, 4.1cqi, 16px); }
+.documents button, .documents .requirement { display: flex; align-items: center; width: 100%; text-align: left; padding: 10px 4%; gap: 12px; font-weight: 600; font-size: clamp(14px, 4.1cqi, 16px); }
 .documents button > svg:last-child { margin-left: auto; color: var(--muted); }
 .documents button:hover, .preview:hover { background: #72706a0a; }
 .dialog { margin: auto; border-radius: 18px; border: 1px solid var(--line); width: min(92vw, 490px); max-height: 85dvh; color: #151311; background: var(--panel); overscroll-behavior: contain; }

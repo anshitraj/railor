@@ -27,7 +27,8 @@ describe("an exchange card in the stablecoin page", () => {
     expect(shown).toMatch(/as of \d\d:\d\d:\d\d/);
     expect(shown).toContain("Against Wise mid-market +10.07% of ₹93.44 per USD");
     expect(shown).toContain("Market reference, not a quote.");
-    expect(shown).toContain("Order book read live · fees checked");
+    expect(shown).toContain("Order book read live");
+    expect(shown).not.toContain("fees checked");
   });
 
   it("says when the time is Railor's read time, because the exchange sends none", () => {

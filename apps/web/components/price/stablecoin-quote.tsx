@@ -1,11 +1,12 @@
 "use client";
 
+import rowsUi from "../app/bank-provider-list.module.css";
 import { PriceModeTabs } from "../app/price-panels";
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { ArrowDown, ArrowDownToLine, ArrowUpFromLine, ChevronRight, ArrowRight, ArrowUpRight, Check, Clock3, Copy, Info, Landmark, ShieldCheck, Tag, TriangleAlert, Wallet } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUpFromLine, ChevronRight, ArrowRight, ArrowUpRight, Check, Copy, Info, TriangleAlert } from "lucide-react";
 import { profiles, QuotePicker, ProviderSearch } from "../app/quote-picker";
 import type { SettleInrReference, StablecoinInrRouteEstimates } from "@railor/core";
 import { complianceFor } from "@railor/core/compliance";
@@ -18,7 +19,7 @@ import { feeLevel, feePercent, type FeeLevelName } from "../../lib/fee-level";
 import { formatCurrencyMoney } from "../../lib/format-provider-facts";
 import { approxDelivery, priceFreshness, shortApproxDelivery } from "../../lib/price-display";
 import { toast } from "../toast";
-import { ALL_NETWORKS, NETWORKS, SETTLE_MODELED_FEE, STABLECOIN_CHECKED, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
+import { ALL_NETWORKS, NETWORKS, SETTLE_MODELED_FEE, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
 import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, useRouteReferences, type LockedExchange } from "./stablecoin-inr";
 import { GST_RATE, depositSupport, exchangeBySlug, exchangePublishedFeeSummary, exchangesFor, isBankPayoutEstimate, rankIndiaExchanges, vdaTax, type ExchangeQuote, type IndiaExchange } from "../../lib/india-exchanges";
 import { CASH_OUT_RAILS, GLOBAL_CASHOUT_VENUES, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
@@ -33,7 +34,6 @@ import priceStyles from "./price.module.css";
 import styles from "./stablecoin.module.css";
 
 const PRICE_CTA = `${priceStyles.compare} ${styles.cardCta} press`;
-const CHECKED = new Date(`${STABLECOIN_CHECKED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 function short(address: string) {
   return address.length > 14 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
@@ -541,9 +541,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
               { value: "sell", label: "Cash out", icon: ArrowDownToLine },
               { value: "buy", label: "Buy", icon: ArrowUpFromLine },
             ] as const} value={activeSide} onChange={setSide} />
-          ) : (
-            <span className={`${styles.checked} ${styles.sourceDate}`}><ShieldCheck size={14} aria-hidden />Sources checked {CHECKED}</span>
-          )}
+          ) : null}
         </div>
 
         <div className={`${priceStyles.fields} ${styles.swapFields}`}>
@@ -617,8 +615,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
               </label>
             </div>
           ) : null}
-          <div className={comparisonStyles.phoneHead}><span>Provider</span><span>Quote</span></div>
-          <ol className={comparisonStyles.providerRows} aria-label="Stablecoin provider prices" aria-busy={pending}>
+          <ol className={rowsUi.list} data-expanded aria-label="Stablecoin provider prices" aria-busy={pending}>
             {filtered.map((entry) => {
               const full = entry.quote && "checkedAt" in entry.quote ? entry.quote : undefined;
               const marketReference = full?.status === "market_reference" && full.fill;
@@ -742,50 +739,76 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
                   ? entry.venue.reason
                   : routeLive?.subNote ?? entry.route?.feeDetail ?? (entry.route?.networkSupported === false ? `Unsupported on ${NETWORKS[network].label}` : undefined);
               const compliance = complianceFor(entry.slug, { from: asset, to: destination }, liveAlerts);
-              return <li key={entry.id}><button type="button" className={`${comparisonStyles.providerRow} ${styles.quoteRow}`} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
-                <span className={comparisonStyles.cardTop}>
-                  <span className={comparisonStyles.cardIdentity}>
-                    <ProviderLogo slug={entry.slug} name={entry.name} size={48} className={comparisonStyles.cardLogo} />
-                    <span className={comparisonStyles.cardIdentityText}>
-                      <span className={comparisonStyles.cardNameRow}>
-                        <span className={comparisonStyles.cardNameGroup}><strong>{entry.name}</strong>{compliance && <ComplianceBadge badge={compliance} />}</span>
-                        {isBest ? <span className={comparisonStyles.comparableBadge}><Tag size={10.5} strokeWidth={2.4} aria-hidden />{activeSide === "buy" ? "Most tokens" : afterTax ? "Most after tax" : "Most in your bank"}</span> : null}
-                      </span>
-                      <span className={comparisonStyles.cardSubRow}>
-                        {buying
-                          ? <span className={comparisonStyles.fundingBadge} data-kind="wire"><Landmark size={11} aria-hidden /><span>Pay via Bank transfer</span></span>
-                          : <span className={comparisonStyles.fundingBadge} data-kind="app"><Wallet size={11} aria-hidden /><span>Pay via {asset} · {NETWORKS[network].label}</span></span>}
-                        <em className={comparisonStyles.productLabel}>{productLabel}</em>
-                      </span>
-                      {supportedNets.length > 0 ? (
-                        <span
-                          className={styles.cardNetworks}
-                          data-unsupported={currentUnsupported || undefined}
-                          title={`Supported networks for ${asset}: ${supportedNets.map((net) => NETWORKS[net].label).join(", ")}`}
-                        >
-                          <span className={styles.cardNetworksLabel}>
-                            {currentUnsupported ? `Unsupported on ${NETWORKS[network].label} · Supports:` : "Networks:"}
-                          </span>
-                          {visibleNets.map((net) => (
-                            <span
-                              key={net}
-                              className={styles.cardNetworkChip}
-                              data-active={net === network || undefined}
-                            >
-                              <i style={{ background: NETWORKS[net].color }} aria-hidden />
-                              {NETWORKS[net].label}
-                            </span>
-                          ))}
-                          {extraNetCount > 0 ? (
-                            <span className={styles.cardNetworkMore}>+{extraNetCount} more</span>
-                          ) : null}
-                        </span>
-                      ) : null}
+              return <li key={entry.id}>
+                <button type="button" className={rowsUi.row} aria-pressed={entry.id === selected?.id} aria-label={`Select ${entry.name}`} onClick={() => choose(entry.id)}>
+                  <span className={rowsUi.logo}><ProviderLogo slug={entry.slug} name={entry.name} size={44} /></span>
+                  <span className={rowsUi.identity}>
+                    <span className={rowsUi.heading}>
+                      <strong className={rowsUi.name}>{entry.name}</strong>
+                      <span className={rowsUi.method}>{buying ? "Bank transfer" : asset + " · " + NETWORKS[network].label}</span>
                     </span>
+                    <span className={rowsUi.terms}>
+                      {exchangeFee
+                        ? <span title={exchangeFee.title}>{exchangeFee.chipLabel}</span>
+                        : venueBps !== null && venueLevel && entry.venue
+                            ? entry.venue.quote && activeSide === "sell" && cashCurrency && !entry.venue.withdrawalFeeUnpublished
+                              ? <span title={feeSummary}>
+                                  {fiat(entry.venue.quote.tradingFee + entry.venue.quote.withdrawalFee, cashCurrency)} fee ({feePercent(amount > 0 ? (entry.venue.quote.tradingFee + entry.venue.quote.withdrawalFee) / amount : entry.venue.takerRate)})
+                                </span>
+                              : <span title={feeSummary}>{(venueBps / 100).toFixed(2)}% trade fee</span>
+                            : entry.dex
+                              ? <span title="No Railor fee; DEX pool fee is baked into the output quote (network gas extra)">DEX pool + gas</span>
+                              : routeChip
+                                ? <span title={routeChip.title}>{routeChip.label}</span>
+                                : <span>{feeSummary ?? "Published schedule"}</span>}
+                      {timing && <span title={approxDelivery(timing)}>· {shortApproxDelivery(timing)}</span>}
+                    </span>
+                    {currentUnsupported && <strong className={styles.unsupported}>Unsupported on {NETWORKS[network].label}</strong>}
+                    {fresh?.tone === "old" && <strong className={styles.unsupported}>Older quote · Confirm rate</strong>}
                   </span>
-                </span>
-                <span className={comparisonStyles.cardBody}>
-                  <span className={comparisonStyles.cardTerms}>
+                  <span className={rowsUi.result}>
+                    {basis && <span>{basis}</span>}
+                    <strong className={rowsUi.amount}>{value}</strong>
+                    {afterTax ? (
+                      <span className={styles.afterTaxLine} title={afterTax.worstCase ? "After 31.2% VDA tax (30% + 4% cess) assuming ₹0 acquisition cost; 1% TDS already credited." : `After 31.2% VDA tax on ${inr(afterTax.gain)} gain; 1% TDS already credited.`}>
+                        After tax <strong>{inr(afterTax.afterTax)}</strong>
+                      </span>
+                    ) : entry.route?.taxNote ? (
+                      <span className={styles.taxNoteLine}>{entry.route.taxNote}</span>
+                    ) : null}
+                    {isBest && <span className={rowsUi.best}>{activeSide === "buy" ? "Most tokens" : afterTax ? "Most after tax" : "Most in your bank"}</span>}
+                  </span>
+                  <ChevronRight size={16} aria-hidden />
+                </button>
+                <details className={styles.rowDetails}>
+                  <summary>Fees &amp; networks</summary>
+                  <div>
+                    <span>{productLabel} · {source}</span>
+                    {compliance && <ComplianceBadge badge={compliance} />}
+                    {supportedNets.length > 0 ? (
+                      <span
+                        className={styles.cardNetworks}
+                        data-unsupported={currentUnsupported || undefined}
+                        title={`Supported networks for ${asset}: ${supportedNets.map((net) => NETWORKS[net].label).join(", ")}`}
+                      >
+                        <span className={styles.cardNetworksLabel}>
+                          {currentUnsupported ? `Unsupported on ${NETWORKS[network].label} · Supports:` : "Networks:"}
+                        </span>
+                        {visibleNets.map((net) => (
+                          <span
+                            key={net}
+                            className={styles.cardNetworkChip}
+                            data-active={net === network || undefined}
+                          >
+                            <i style={{ background: NETWORKS[net].color }} aria-hidden />
+                            {NETWORKS[net].label}
+                          </span>
+                        ))}
+                        {extraNetCount > 0 ? (
+                          <span className={styles.cardNetworkMore}>+{extraNetCount} more</span>
+                        ) : null}
+                      </span>
+                    ) : null}
                     <span className={comparisonStyles.cardTermLine}>
                       {exchangeFee ? (
                         <BpsBadge
@@ -817,63 +840,13 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
                     {breakdown ? (
                       <span className={comparisonStyles.quoteRowDifference}><span>+ {inr(breakdown.tds)} TDS (1%){profile === "freelancer" ? " · No e-FIRA" : ""}</span></span>
                     ) : entry.venue?.quote?.withdrawalFee != null && activeSide === "sell" && cashCurrency ? (
-                      <span className={comparisonStyles.quoteRowDifference}><span>{entry.venue.quote.withdrawalFee > 0 ? `+ ${fiat(entry.venue.quote.withdrawalFee, cashCurrency)} payout fee` : "0 payout fee"}</span></span>
+                      <span className={comparisonStyles.quoteRowDifference}><span>{entry.venue.withdrawalFeeUnpublished ? "Bank withdrawal fee in account" : entry.venue.quote.withdrawalFee > 0 ? `+ ${fiat(entry.venue.quote.withdrawalFee, cashCurrency)} payout fee` : "0 payout fee"}</span></span>
                     ) : supportNote ? (
                       <span className={comparisonStyles.quoteRowDifference}><span>{entry.quote && profile === "freelancer" ? `${supportNote} · No e-FIRA` : supportNote}</span></span>
                     ) : null}
-                  </span>
-                  <span className={comparisonStyles.cardPayout}>
-                    {basis ? <span className={comparisonStyles.payoutLabel}>{basis}</span> : null}
-                    <strong className={comparisonStyles.cardAmount} data-text={/[a-z]{3}/i.test(value) || undefined}>{value}</strong>
-                    {afterTax ? (
-                      <span className={styles.afterTaxLine} title={afterTax.worstCase ? "After 31.2% VDA tax (30% + 4% cess) assuming ₹0 acquisition cost; 1% TDS already credited." : `After 31.2% VDA tax on ${inr(afterTax.gain)} gain; 1% TDS already credited.`}>
-                        After tax <strong>{inr(afterTax.afterTax)}</strong>
-                      </span>
-                    ) : entry.route?.taxNote ? (
-                      <span className={styles.taxNoteLine}>{entry.route.taxNote}</span>
-                    ) : null}
-                    {timing ? (
-                      <span className={comparisonStyles.cardDelivery} title={approxDelivery(timing)}>
-                        <Clock3 size={11.5} aria-hidden />
-                        <span>{/\d|min|hour|hr|day|sec|instant|immediate|same\s*day|T\+\d/i.test(timing) ? shortApproxDelivery(timing) : timing}</span>
-                      </span>
-                    ) : null}
-                  </span>
-                </span>
-                <span className={comparisonStyles.cardFooter}>
-                  <span className={comparisonStyles.cardMeta}>
-                    <span className={comparisonStyles.rowSource}><i data-basis={full || entry.dex ? "live_public" : "published"} aria-hidden />{source}</span>
-                    {fresh ? (
-                      <>
-                        <span className={comparisonStyles.metaDot} aria-hidden>·</span>
-                        <span className={comparisonStyles.rowCollected} data-fresh={fresh.tone} title={fresh.title} suppressHydrationWarning>
-                          <i aria-hidden />
-                          {fresh.text}
-                        </span>
-                      </>
-                    ) : null}
-                  </span>
-                  {exchangeFee
-                    ? <span className={comparisonStyles.feeChip} data-fee={exchangeFee.level} title={exchangeFee.title}>{exchangeFee.chipLabel}</span>
-                    : venueBps !== null && venueLevel && entry.venue
-                        ? entry.venue.quote && activeSide === "sell" && cashCurrency
-                          ? <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>
-                              {fiat(entry.venue.quote.tradingFee + entry.venue.quote.withdrawalFee, cashCurrency)} fee ({feePercent(amount > 0 ? (entry.venue.quote.tradingFee + entry.venue.quote.withdrawalFee) / amount : entry.venue.takerRate)})
-                            </span>
-                          : <span className={comparisonStyles.feeChip} data-fee={venueLevel} title={feeSummary}>{(venueBps / 100).toFixed(2)}% trade fee</span>
-                        : entry.dex
-                          ? <span className={comparisonStyles.feeChip} data-fee="low" title="No Railor fee; DEX pool fee is baked into the output quote (network gas extra)">DEX pool + gas</span>
-                          : routeChip
-                            ? <span className={comparisonStyles.feeChip} data-fee={routeChip.level} title={routeChip.title}>{routeChip.label}</span>
-                            : <span className={comparisonStyles.feeChip} data-fee="moderate">{feeSummary ?? "Published schedule"}</span>}
-                </span>
-                <span className={comparisonStyles.phoneTerms}>
-                  {currentUnsupported ? <strong>Unsupported on {NETWORKS[network].label}</strong> : null}
-                  {exchangeFee?.chipLabel ?? (routeChip?.label === value ? null : routeChip?.label) ?? (venueBps !== null ? (venueBps / 100).toFixed(2) + "% trade fee" : entry.dex ? "DEX pool + gas" : null)}
-                </span>
-                <ChevronRight className={comparisonStyles.phoneArrow} size={14} />
-                {entry.id === selected?.id && <span className={comparisonStyles.phoneCheck}><Check size={12} /></span>}
-              </button></li>;
+                  </div>
+                </details>
+              </li>;
             })}
           </ol>
           {!filtered.length && entries.length > 0 && <p className={comparisonStyles.contextEmpty}>No matching providers.</p>}
@@ -938,7 +911,6 @@ function CashOutDetails({ asset, currency, venue, side = "sell" }: { asset: Stab
       {quote ? <div><dt>{isBuy ? `Estimated ${asset} bought` : "Estimated bank payout"}<small>{isBuy ? "After entry-level taker fee, before network withdrawal fee" : "After known charges, before personal tax"}</small></dt><dd>{isBuy ? `${quote.payout.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${asset}` : fiat(quote.payout, currency)}</dd></div> : null}
     </dl>
     {reason ? <p className={styles.caution}><TriangleAlert size={14} aria-hidden />{reason}</p> : null}
-    {quote ? <p className={styles.footnote}>{venue.depthKind === "top" ? "Best bid" : "Order book"} checked {new Date(quote.observedAt).toLocaleString()}.</p> : null}
     <p className={styles.footnote}>
       <a href={venue.feesUrl} target="_blank" rel="noreferrer noopener">Trading fees</a>
       {isKraken ? <>{" · "}<a href={KRAKEN_WITHDRAWALS} target="_blank" rel="noreferrer noopener">Bank fees and delivery</a>{" · "}<a href={KRAKEN_NETWORKS} target="_blank" rel="noreferrer noopener">Deposit networks</a></> : null}
@@ -964,7 +936,6 @@ function Route({
   settleEstimate?: number;
   routeRefs?: StablecoinInrRouteEstimates | null;
 }) {
-  const checked = new Date(`${route.checkedAt}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const dashx = route.id === "dashx-stablecoins" ? routeRefs?.dashx : null;
   const xflow = route.id === "xflow-stablecoins" ? routeRefs?.xflow : null;
   const xerof = route.id === "xerof-payouts" ? routeRefs?.xerof : null;
@@ -1047,7 +1018,7 @@ function Route({
         <p className={styles.liveNote}>Circle Mint redeems USDC 1:1 to USD by wire for approved institutions. Reference equivalent ≈ {inr(amount * usdInr.rate)} at ₹{usdInr.rate.toFixed(4)}/USD ({usdInr.source}), before Circle Mint fees, bank wire charges and INR conversion.</p>
       </> : null}
       <ul className={styles.points}>{route.points.map((point) => <li key={point}><Check size={13} aria-hidden />{point}</li>)}</ul>
-      <footer><span>{route.priceNote}</span><a href={route.sourceUrl} target="_blank" rel="noreferrer noopener">Source · checked {checked} <ArrowUpRight size={11} /></a></footer>
+      <footer><span>{route.priceNote}</span><a href={route.sourceUrl} target="_blank" rel="noreferrer noopener">Source <ArrowUpRight size={11} /></a></footer>
     </article>
   );
 }

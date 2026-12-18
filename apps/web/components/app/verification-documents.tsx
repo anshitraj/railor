@@ -33,10 +33,11 @@ export function documentGroups(rows: KycDocumentRow[]) {
   }));
 }
 
-export function VerificationDocuments({ rows, groups, selected, onChange }: {
+export function VerificationDocuments({ rows, groups, selected, onChange, useProviderWording }: {
   rows: KycDocumentRow[];
   groups: ReturnType<typeof documentGroups>;
   selected?: string;
+  useProviderWording?: boolean;
   onChange: (name: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -65,7 +66,20 @@ export function VerificationDocuments({ rows, groups, selected, onChange }: {
           {groups.map(g => <option key={g.name}>{g.name}</option>)}
         </select>
       </label>}
-      {sections.map(({ label, list }) => list.length > 0 && (
+      {useProviderWording ? (
+        <section className={s.documents}>
+          <ul>{rows.map(row => {
+            const sample = items.find(item => row.types.includes(item.type));
+            return <li key={row.text}>{sample ? (
+              <button type="button" onClick={() => preview(sample.type)}>
+                <DocumentArt type={sample.type} height={34} />
+                {row.text}
+                <ChevronRight size={18} />
+              </button>
+            ) : <p className={s.requirement}>{row.text}</p>}</li>;
+          })}</ul>
+        </section>
+      ) : sections.map(({ label, list }) => list.length > 0 && (
         <section key={label} className={s.documents}>
           <h3>{label} <span>{list.length}</span></h3>
           <ul>{list.map(({ type }) => (
@@ -77,7 +91,7 @@ export function VerificationDocuments({ rows, groups, selected, onChange }: {
           ))}</ul>
         </section>
       ))}
-      {rows.filter(row => row.types.every(type => type === "other")).map(row => (
+      {!useProviderWording && rows.filter(row => row.types.every(type => type === "other")).map(row => (
         <p className={s.note} key={row.text}>{row.text}</p>
       ))}
       <dialog className={s.dialog} ref={dialog} aria-label="Sample documents to have ready"

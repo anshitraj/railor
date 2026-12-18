@@ -1,19 +1,22 @@
 "use client";
 
+import { VerificationGuide } from "../app/verification-guide";
+import rowsUi from "../app/bank-provider-list.module.css";
+import { ComparisonTabs } from "./comparison-tabs";
+import { SummaryBanner } from "./provider-summary";
+import ui from "./provider-summary.module.css";
 import { PriceModeTabs } from "../app/price-panels";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowUpRight, Check, ChevronRight, Coins, Clock3, Info, Layers3, Lock, Share2 } from "lucide-react";
+import { ArrowDown, ArrowUpRight, ChevronRight, Coins, Clock3, Info, Layers3, Lock, Share2 } from "lucide-react";
 import { cn, currencyFlagCode } from "@railor/ui";
 import {
   GATEWAY_MARKETS,
   GATEWAYS,
-  GATEWAYS_CHECKED,
   arrivesText,
   gatewayDetailTags,
-  gatewayListTags,
   methodLabel,
   payerCurrencies,
   paymentMethods,
@@ -47,7 +50,6 @@ const plainNumber = (value: number) => value.toLocaleString("en-US", { minimumFr
 const shortAmount = (value: number, currency: string) =>
   currency === "INR" && value >= 100_000 ? `${value / 100_000}L` : value >= 1_000_000 ? `${value / 1_000_000}M` : value >= 1000 ? `${value / 1000}K` : String(value);
 
-const checkedOn = new Date(`${GATEWAYS_CHECKED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 const marketFor = (country: string | null | undefined): GatewayMarket =>
   country && country.toUpperCase() in GATEWAY_MARKETS ? (country.toUpperCase() as GatewayMarket) : "IN";
@@ -73,7 +75,7 @@ const sourceLabel = (url: string) => {
   return label.length > 44 ? `${label.slice(0, 43)}…` : label;
 };
 
-const DETAIL_TABS = ["Overview", "KYC", "Fees & settlement"] as const;
+const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "Delivery"] as const;
 
 type Rate = { rate: number; source: string } | "failed";
 
@@ -159,6 +161,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
   const receiveLabel = net !== null && !selected.complete ? "You receive, at most" : "You receive";
   const how = foreign ? "Card from abroad" : methodLabel(method, market);
   const kyc = GATEWAY_KYC[gateway.id];
+  const review = foreign && gateway.id === "cashfree" ? undefined : kyc?.review;
   const waiting = failed ? "Rate did not load" : !midRate || !usdRate ? "Loading rate" : null;
 
   return (
@@ -167,7 +170,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
         <PriceModeTabs mode="gateways" base={basePath} />
         <div className="relative z-10 flex flex-col gap-2">
           <div className="relative flex flex-col gap-1.5">
-            <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:px-4 sm:pt-4 sm:pb-6">
+            <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:pb-5">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <label htmlFor="gateway-amount" className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">Your customer pays</label>
                 <div className="ml-auto flex gap-1">
@@ -176,12 +179,12 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
                   ))}
                 </div>
               </div>
-              <div className="mt-1 flex items-center gap-2 sm:mt-2 sm:gap-3">
+              <div className="mt-1 flex items-center gap-2 sm:gap-3">
                 <AmountInput
                   id="gateway-amount"
                   value={amountInput}
                   onChange={(event) => setAmountInput(event.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 10))}
-                  className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.45rem,5.5vw,2.25rem)] font-semibold tracking-tight text-[var(--color-ink)] outline-none"
+                  className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.25rem,5.5vw,1.625rem)] font-semibold tracking-tight text-[var(--color-ink)] outline-none"
                 />
                 <CurrencyPicker label="Currency your customer pays in" value={paid} options={payerCurrencies(market).map((code) => option(code, currencyNames.of(code) ?? code))} onChange={(code) => choose(market, code)} />
               </div>
@@ -189,20 +192,20 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
 
             <span aria-hidden className="relative z-10 mx-auto -my-[21px] grid size-9 place-items-center rounded-full border-4 border-[var(--color-surface)] bg-[var(--color-ink)] text-[#fff]"><ArrowDown size={15} /></span>
 
-            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-5 pb-2.5 sm:px-4 sm:pt-6 sm:pb-4">
+            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-5 pb-2.5 sm:pt-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{receiveLabel}</span>
                 <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                   via <ProviderWordmark slug={slug} name={gateway.name} size="compact" />
                 </span>
               </div>
-              <div className="mt-1 flex items-center gap-2 sm:mt-2 sm:gap-3">
-                <output aria-live="polite" className="min-w-0 flex-1 truncate font-display text-[clamp(1.45rem,5.5vw,2.25rem)] font-semibold tracking-tight tabular text-[var(--color-ink)]">
+              <div className="mt-1 flex items-center gap-2 sm:gap-3">
+                <output aria-live="polite" className="min-w-0 flex-1 truncate font-display text-[clamp(1.25rem,5.5vw,1.625rem)] font-semibold tracking-tight tabular text-[var(--color-ink)]">
                   <QuoteAmount key={own} value={net} identity={gateway.id} placeholder="—" />
                 </output>
                 <CurrencyPicker label="Your business's currency and country" value={own} options={RECEIVE_OPTIONS} onChange={pickReceive} />
               </div>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:mt-2 sm:text-[12px]">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                 <span>{costText ? <>Cost <span className="font-semibold text-[var(--color-ink-soft)]">{costText}</span></> : rate ? waiting ?? "Enter an amount" : "Fee not published"}</span>
                 <span>{arrivesText(settlementFor(gateway, foreign))}</span>
               </div>
@@ -211,7 +214,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
             </div>
           </div>
 
-          <a href={gateway.website} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] px-5 py-3.5 text-[15px] font-bold text-[#fff] shadow-[0_10px_30px_-12px_rgba(233,90,44,.8)] transition hover:bg-[#d94c22]">
+          <a href={gateway.website} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] h-10 px-5 text-[14px] font-bold text-[#fff] shadow-[0_10px_30px_-12px_rgba(233,90,44,.8)] transition hover:bg-[#d94c22]">
             Go to {gateway.name}<ArrowUpRight size={16} aria-hidden />
           </a>
           <Link href="/app/compare?type=gateways" className={styles.secondary}><Share2 size={14} aria-hidden />Compare two gateways and share</Link>
@@ -221,60 +224,45 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
       <div className={cn(layout.providers, layout.compactProviders)}>
         <div className={cn(layout.browserTabs, styles.listHead)}>
           <span className={styles.listTitle}>Prices <span>{rows.length}</span></span>
-          <span className={styles.checked}>Rates checked {checkedOn}</span>
         </div>
         <div className={layout.searchBar}><ProviderSearch query={query} onChange={setQuery} /></div>
-        <div className={layout.phoneHead}><span>Provider</span><span>You receive</span></div>
         {!filtered.length && <p className={layout.contextEmpty}>No matching providers.</p>}
-        <ol className={layout.providerRows}>
+        <ol className={rowsUi.list} data-expanded>
           {filtered.map((row) => {
             const total = costOf(row);
-            const listTags = gatewayListTags(row, market, foreign);
             return (
               <li key={row.gateway.id}>
-                <button type="button" className={layout.providerRow} aria-pressed={row === selected} aria-label={`Select ${row.gateway.name}`} onClick={() => selectGateway(row.gateway.id)}>
-                  <span className={layout.cardTop}>
-                    <span className={layout.cardIdentity}>
-                    <ProviderLogo slug={gatewaySlug(row.gateway.name)} name={row.gateway.name} size={48} className={layout.cardLogo} />
-                    <span className={layout.cardIdentityText}>
-                      <span className={layout.cardNameRow}><strong>{row.gateway.name}</strong>
-                        {row === best && <span className={layout.comparableBadge}>{bestLabel}</span>}
-                      </span>
-                      <span className={layout.cardSubRow}><span className={layout.fundingBadge}>{how}</span></span>
-                    </span></span>
-                  </span>
-                  <span className={layout.cardBody}>
-                    <span className={layout.cardTerms}>
-                      <span className={styles.rowTags}>
-                        {listTags.map(tag => <GatewayTagChip key={tag.label} tag={tag} size="sm" />)}
-                      </span>
+                <button type="button" className={rowsUi.row} aria-pressed={row === selected} aria-label={`Select ${row.gateway.name}`} onClick={() => selectGateway(row.gateway.id)}>
+                  <span className={rowsUi.logo}><ProviderLogo slug={gatewaySlug(row.gateway.name)} name={row.gateway.name} size={44} /></span>
+                  <span className={rowsUi.identity}>
+                    <span className={rowsUi.heading}>
+                      <strong className={rowsUi.name}>{row.gateway.name}</strong>
+                      <span className={rowsUi.method}>{how}</span>
                     </span>
-                    <span className={layout.cardPayout}>
-                      <span className={styles.rowPayout}>You receive</span>
-                      <strong className={layout.cardAmount}>{row.net === null ? (row.rate ? "—" : "Quote only") : <>{row.complete ? null : <small>up to </small>}{amountText(row.net, own)}</>}</strong>
-                      <span className={layout.cardDelivery}><Clock3 size={12} />{settlementFor(row.gateway, foreign)}</span>
+                    <span className={rowsUi.terms}>
+                      <span>{total === null ? (row.rate ? waiting : "No published fee") : `Cost ${amountText(total, own)}${row.complete ? "" : "+"}`}</span>
+                      <span>· {settlementFor(row.gateway, foreign)}</span>
                     </span>
                   </span>
-                  <span className={styles.rowCost}>
-                    {total === null ? (row.rate ? waiting ?? "" : "No published fee") : `Cost ${amountText(total, own)}${row.complete ? "" : "+"}`}
-                    {!row.complete && row.net !== null && <span> · Check final rate</span>}
+                  <span className={rowsUi.result}>
+                    <strong className={rowsUi.amount}>{row.net === null ? (row.rate ? "—" : "Quote only") : <>{!row.complete && <small>Up to </small>}{amountText(row.net, own)}</>}</strong>
+                    {row === best ? <span className={rowsUi.best}>{bestLabel}</span> : !row.complete && row.net !== null ? "Check final rate" : null}
                   </span>
-                  <ChevronRight size={14} className={layout.phoneArrow} />
-                  {row === selected && <span className={layout.phoneCheck}><Check size={12} /></span>}
+                  <ChevronRight size={16} aria-hidden />
                 </button>
               </li>
             );
           })}
         </ol>
         <p className={layout.tableNote}>
-          Published list rates, read on {checkedOn}.{foreign && mid && mid !== "failed" ? ` Exchange: ${mid.source}.` : ""} Offers, volume discounts and your contract change them. Railor has not tested any gateway, and nobody pays to be listed or to rank higher.
+          Published list rates.{foreign && mid && mid !== "failed" ? ` Exchange: ${mid.source}.` : ""} Offers, volume discounts and your contract change them. Railor has not tested any gateway, and nobody pays to be listed or to rank higher.
         </p>
       </div>
 
       <aside id="selected-gateway" tabIndex={-1} className={layout.selectedPanel} aria-label="Selected gateway">
         <div className={layout.quoteHero} data-priced>
           <header className={layout.selectedIdentity}>
-            <ProviderLogo slug={slug} name={gateway.name} size={42} loading="eager" />
+            <ProviderLogo slug={slug} name={gateway.name} size={34} loading="eager" />
             <div>
               <h2>{gateway.name}</h2>
               <p>{gateway.kind === "merchant_of_record" ? "Merchant of record" : "Payment gateway"} · {label}</p>
@@ -314,18 +302,11 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
         {conversionNote(selected, paid, own, amount) ? <p className={layout.warning}><Info size={14} aria-hidden />{conversionNote(selected, paid, own, amount)}</p> : null}
         {foreign && gateway.abroad?.note ? <p className={layout.warning}><Info size={14} aria-hidden />{gateway.abroad.note}</p> : null}
 
-        <div className={layout.detailTabs} role="tablist" aria-label="Selected gateway information">
-          {DETAIL_TABS.map((name) => (
-            <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
-              <span>{name}</span>
-              {tab === name ? <span className={layout.detailTabIndicator} /> : null}
-            </button>
-          ))}
-        </div>
-        <div className={layout.detailContent} role="tabpanel">
+        <ComparisonTabs tabs={DETAIL_TABS} tab={tab} setTab={setTab} label="Selected gateway information">
           {tab === "Overview" ? (
             <CostBreakdown
               gateway
+              onViewFees={() => setTab("Fees & limits")}
               amount={amount}
               from={paid}
               to={own}
@@ -338,20 +319,35 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
           ) : tab === "KYC" ? (
             kyc ? (
               <>
-                {kyc.review && !(foreign && gateway.id === "cashfree") && <p className={styles.review}>{kyc.review}</p>}
-                <ul className={styles.documents}>{kyc.documents.map((document) => <li key={document}>{document}</li>)}</ul>
+                <VerificationGuide useProviderWording key={gateway.id} provider={gateway.name} documents={kyc.documents} kyc={{
+                  appliesTo: "you",
+                  country: market === "GLOBAL" ? undefined : market,
+                  scope: `Business account with ${gateway.name} · ${label}`,
+                  approvalTime: review ? { label: review, detail: review, url: kyc.url } : null,
+                }} />
                 <a className={layout.sourceLink} href={kyc.url} target="_blank" rel="noreferrer noopener">{gateway.name}&apos;s own page<ArrowUpRight size={12} aria-hidden /></a>
               </>
             ) : (
-              <p className={layout.contextEmpty}>Railor has not read {gateway.name}&apos;s sign-up page yet. Ask them which documents they need.</p>
+              <p className={layout.contextEmpty}>Ask {gateway.name} which documents you need for a business account.</p>
             )
+          ) : tab === "Delivery" ? (
+            <div className={ui.wrap}>
+              <h2>Settlement</h2>
+              <SummaryBanner title="Money arrives" value={settlementFor(gateway, foreign)} art="bank">{gateway.name} · {own}</SummaryBanner>
+              <dl className={layout.factList}>
+                <div><dt>Customer pays</dt><dd>{how} · {paid}</dd></div>
+                <div><dt>Settlement currency</dt><dd>{own}</dd></div>
+                {gateway.payout && <div><dt>Paying out</dt><dd>{gateway.payout}</dd></div>}
+              </dl>
+            </div>
           ) : (
-            <>
+            <div className={ui.wrap}>
+              <SummaryBanner title="Total cost" value={costText ?? (rate ? waiting ?? "—" : "Not published")} art="fees">{gateway.name} · {how}</SummaryBanner>
               <FeeLines quote={selected} paid={paid} own={own} amount={amount} />
               <RateSheet quote={selected} paid={paid} own={own} />
-            </>
+            </div>
           )}
-        </div>
+        </ComparisonTabs>
       </aside>
     </div>
   );
@@ -413,8 +409,6 @@ function RateSheet({ quote, paid, own }: { quote: PaymentQuote; paid: string; ow
         </div>
         {gateway.taxPct ? <div><dt>Tax on the fee</dt><dd>{gateway.taxPct}% {gateway.taxName}</dd></div> : null}
         <div><dt>Model</dt><dd>{gateway.kind === "merchant_of_record" ? "Merchant of record (handles global VAT/sales tax)" : "Payment gateway (you handle tax compliance)"}</dd></div>
-        <div><dt>Money arrives</dt><dd>{gateway.settlement}</dd></div>
-        {gateway.payout ? <div><dt>Paying out</dt><dd>{gateway.payout}</dd></div> : null}
         {gateway.restriction ? <div><dt>Trading businesses</dt><dd>{gateway.restriction.text}</dd></div> : null}
       </dl>
       {gateway.note ? <p className={layout.detailIntro}>{gateway.note}</p> : null}

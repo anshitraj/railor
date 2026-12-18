@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowUpRight, IdCard, ShieldCheck, Timer } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import type { ProviderKyc } from "@railor/core";
-import { DOC_LABEL, formatKycApprovalTime, kycDocumentRows, resolveKycVerifiers } from "../../lib/kyc-documents";
 import {
   CASH_OUT_CURRENCIES,
   CASH_PICKUP_CURRENCIES,
@@ -12,9 +11,8 @@ import {
   type Destination,
   type StablecoinProfile,
 } from "../../lib/stablecoin-routes";
-import { DocumentSpecimenGallery } from "../app/kyc-document-art";
+import { VerificationGuide } from "../app/verification-guide";
 import layout from "../app/price-check.module.css";
-import styles from "./stablecoin.module.css";
 
 const kycCache = new Map<string, ProviderKyc | null>();
 
@@ -60,7 +58,7 @@ export function StablecoinKyc({
       })
       .then((kyc) => {
         if (ctl.signal.aborted) return;
-        kycCache.set(cacheKey, kyc);
+        if (kyc) kycCache.set(cacheKey, kyc);
         setState({ key: cacheKey, kyc });
       })
       .catch(() => {
@@ -74,59 +72,13 @@ export function StablecoinKyc({
   const unavailable = <p className={layout.contextEmpty}>Ask {provider} which documents you need for this account and destination.</p>;
   if (!kyc) return unavailable;
 
-  const rows = kycDocumentRows(kyc.documents, kyc.documentsNote, { country: kyc.country ?? country, scope: kyc.scope });
-  if (!rows.length) return unavailable;
-  const approvalDigits = kyc.approvalTime
-    ? formatKycApprovalTime(kyc.approvalTime.label, kyc.approvalTime.detail)
-    : null;
-  const verifier = resolveKycVerifiers(provider, kyc);
-
+  if (!kyc.documents.length && !kyc.approvalTime) return unavailable;
   return (
-    <section className={styles.kycBox} aria-label={`${provider} KYC documents`}>
-      <header className={styles.kycHead}>
-        <div className={styles.kycTitle}>
-          <IdCard size={15} aria-hidden />
-          <h4>KYC &amp; documents to prepare</h4>
-        </div>
-        <span className={styles.kycTime} data-published={Boolean(approvalDigits) || undefined}>
-          <Timer size={12} aria-hidden />
-          {approvalDigits ?? "Turnaround not published"}
-        </span>
-      </header>
-      <div className={styles.kycVerifierRow}>
-        <span className={styles.kycVerifierLabel}>
-          <ShieldCheck size={12} aria-hidden /> Verified by <strong>{verifier.primary}</strong>
-        </span>
-        {verifier.partners.length > 0 ? (
-          <ul className={styles.kycPartnerPills} aria-label="KYC verification partners">
-            {verifier.partners.map((partner) => (
-              <li key={partner}>{partner}</li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-      <p className={styles.kycScope}>{kyc.scope}</p>
-
-      <DocumentSpecimenGallery rows={rows} />
-
-      <ul className={styles.kycDocList}>
-        {rows.map((row) => (
-          <li key={row.text}>
-            <div className={styles.kycDocRowHead}>
-              <strong>{row.types.map((type) => DOC_LABEL[type]).join(" · ")}</strong>
-              <em data-need={row.need}>{row.need === "required" ? "Required" : "If asked"}</em>
-            </div>
-            <p>{row.text}</p>
-          </li>
-        ))}
-      </ul>
-
-      <footer className={styles.kycFoot}>
-        <span>{kyc.approvalTime ? kyc.approvalTime.detail : `${provider} doesn’t publish a fixed KYC turnaround for this account.`}</span>
-        <a href={kyc.documentsUrl} target="_blank" rel="noreferrer noopener">
-          {provider} KYC source <ArrowUpRight size={12} aria-hidden />
-        </a>
-      </footer>
-    </section>
+    <>
+      <VerificationGuide key={cacheKey} provider={provider} documents={kyc.documents} kyc={{ ...kyc, country: kyc.country ?? country }} />
+      <a className={layout.sourceLink} href={kyc.documentsUrl} target="_blank" rel="noreferrer noopener">
+        {provider} KYC source <ArrowUpRight size={12} aria-hidden />
+      </a>
+    </>
   );
 }
