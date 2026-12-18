@@ -441,7 +441,6 @@ export async function usBankRemittanceRows(currency: Corridor, amount: number, f
     currency === "INR" ? asporaBankQuote("USD", amount, fetcher, now) : Promise.resolve(null),
     Object.hasOwn(remitlyCorridors, currency) ? remitlyBankQuote(currency as keyof typeof remitlyCorridors, amount, fetcher, now) : Promise.resolve(null),
     xoomBankQuote(currency, amount, fetcher, now),
-    currency === "INR" ? ofxIndiaPublicCalculator(amount, fetcher, now) : Promise.resolve(null),
     currency === "INR" ? worldRemitIndiaPublicCalculator(amount, fetcher, now) : Promise.resolve(null),
   ]);
   return rows.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
@@ -513,8 +512,9 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
   if (input.sourceCurrency === input.destinationCurrency || !OFX_TARGETS.has(input.destinationCurrency)) return null;
   const corporate = context.profile !== "personal" || context.purpose !== "personal";
-  // US->INR personal is already fetched via usBankRemittanceRows; skip duplicate call here.
-  if (!corporate && input.sourceCurrency === "USD" && input.destinationCurrency === "INR" && (!input.destinationCountry || input.destinationCountry === "IN") && (context.direction === "send" ? context.country === "US" : context.country === "IN")) return null;
+  // Run this independently of the US bank bundle so one slow request cannot
+  // hold up the other banks. Keep the stricter India-specific payout checks.
+  if (usBankRemittanceCorridor(input) === "INR") return ofxIndiaPublicCalculator(input.amount, fetcher, now);
   const originEntries = Object.entries(OFX_ORIGINS).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
   const matched = context.direction === "send"
     ? originEntries.find(([code]) => code === context.country)

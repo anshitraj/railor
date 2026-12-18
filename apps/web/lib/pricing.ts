@@ -56,6 +56,9 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   const nameOf = (slug: string) => rows.find((r) => r.slug === slug)?.name ?? ACCOUNT_PRICED.find((p) => p.slug === slug)?.name ?? slug;
 
   const result = await comparePrices(input, {
+    deferPublicQuote: pending => {
+      try { after(() => pending); } catch { /* Outside a Next request the fetch is already running. */ }
+    },
     // The daily fee watch's re-reads move a published fee's date forward while its page is unchanged.
     feePageChecks,
     // Google-grounded checks of what each row implies; new checks run in the background.

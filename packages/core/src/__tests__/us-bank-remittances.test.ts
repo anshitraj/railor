@@ -30,13 +30,51 @@ function providerFetch(destinationCountry = "SG", method = "ACH") {
 }
 
 describe("US bank-funded remittances", () => {
+  it.each(["personal", "business"] as const)("does not block %s prices on slow OFX and keeps the validated quote for a matching refresh", async profile => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    const { clearSharedCache } = await import("../public-pricing/shared-cache.js");
+    clearSharedCache();
+    try {
+      const check: PriceCheckInput = {
+        ...input, destinationCurrency: "INR", destinationCountry: "IN",
+        context: { profile, country: "US", direction: "send", purpose: profile === "personal" ? "personal" : "services", paymentMethod: "local_bank" },
+      };
+      let finish!: (response: Response) => void;
+      const pending = new Promise<Response>(resolve => { finish = resolve; });
+      const fetcher = vi.fn<typeof fetch>(async url => String(url).startsWith("https://api.ofx.com/") ? pending : new Response(null, { status: 503 }));
+      vi.stubGlobal("fetch", fetcher);
+      const deferPublicQuote = vi.fn<(pending: Promise<void>) => void>();
+      const deps = { deferPublicQuote, fallbackFetcher: fetcher };
+      const first = comparePrices(check, deps);
+      await vi.advanceTimersByTimeAsync(900);
+      const initial = await first;
+      expect(initial.rows.some(row => row.providerSlug === "ofx" && row.basis === "live_public")).toBe(false);
+      expect(initial.unavailable).toContainEqual(expect.objectContaining({ providerSlug: "ofx", reason: expect.stringContaining("pending") }));
+      expect(deferPublicQuote).toHaveBeenCalledOnce();
+      const repeat = await comparePrices(check, deps);
+      expect(repeat.rows.some(row => row.providerSlug === "ofx" && row.basis === "live_public")).toBe(false);
+      finish(Response.json({ CustomerRate: 88.9741, CustomerAmount: 88_974.10, Fee: 5, DeliveryCountry: "India" }));
+      await deferPublicQuote.mock.calls[0]![0];
+      const refreshed = await comparePrices(check, deps);
+      expect(refreshed.rows.filter(row => row.providerSlug === "ofx")).toEqual([expect.objectContaining({
+        rate: 88.9741, recipientAmount: 88_529.23, feeAmount: 5, observedAt: now.toISOString(), partial: true,
+      })]);
+      expect(fetcher.mock.calls.filter(([url]) => String(url).startsWith("https://api.ofx.com/"))).toHaveLength(1);
+    } finally {
+      clearSharedCache();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it("reads the OFX US calculator for the requested INR amount and preserves unknown funding charges", async () => {
     const fetcher: typeof fetch = async url => String(url) === "https://api.ofx.com/PublicSite.ApiService/OFX/spotrate/Individual/USD/INR/1000"
       ? Response.json({ CustomerRate: 88.9741, CustomerAmount: 88_974.10, Fee: 5, DeliveryCountry: "India" })
       : new Response(null, { status: 404 });
-    expect(await usBankRemittanceRows("INR", 1000, fetcher, now)).toEqual([expect.objectContaining({
+    expect(await ofxPublicPrice({ ...input, destinationCurrency: "INR", destinationCountry: "IN" }, fetcher, now)).toMatchObject({
       providerSlug: "ofx", rate: 88.9741, recipientAmount: 88_529.23, feeAmount: 5, partial: true, costComplete: false,
-    })]);
+    });
   });
 
   it("reads WorldRemit's calculator for a bank deposit before funding is selected", async () => {

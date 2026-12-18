@@ -188,6 +188,8 @@ export interface PlatformQuoteCheck {
 }
 
 export interface PriceCheckDeps {
+  /** Interactive requests can keep a slow public calculator alive after responding. */
+  deferPublicQuote?: (pending: Promise<void>) => void;
   platformQuotes?: (input: PriceCheckInput) => Promise<PlatformQuoteCheck[]>;
   /** Live quotes from the organization's connected accounts (credentials stay in the web app). */
   connectedQuotes?: (input: PriceCheckInput) => Promise<Array<{ providerSlug: string; providerName: string; quote?: UnifiedQuote; error?: string }>>;
@@ -3994,6 +3996,23 @@ const wiseTransferReceipt = "https://wise.com/help/articles/2977946/how-do-i-dow
 const wiseRemittanceTax = "https://wise.com/help/articles/3uQHBn8NCiafZqlTWMvfkO/remittance-tax";
 const isUsdToEur = (input: PriceCheckInput) => input.sourceCurrency === "USD" && input.destinationCurrency === "EUR";
 
+// All requests joining the same in-flight OFX call share one foreground deadline.
+// The weak key is the exact public quote promise, never an account or price.
+const ofxWaits = new WeakMap<Promise<PriceRow | null>, Promise<void>>();
+function waitForOfx(quote: Promise<PriceRow | null>): Promise<void> {
+  const existing = ofxWaits.get(quote);
+  if (existing) return existing;
+  const wait = new Promise<void>(resolve => {
+    const timer = setTimeout(resolve, 900);
+    void quote.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+  ofxWaits.set(quote, wait);
+  return wait;
+}
+
 export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckDeps = {}): Promise<PriceCheckResult> {
   const input: PriceCheckInput = {
     ...rawInput,
@@ -4023,6 +4042,18 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const wiseProfileType = input.context?.direction === "send" && (input.context.profile === "business" || input.context.profile === "sole_proprietor")
     ? "BUSINESS" as const
     : undefined;
+  // Race only the wait, never the quote or its cache entry. A late response
+  // remains available for the next identical check, with its original timestamp.
+  const ofxStart = Date.now();
+  const loadOfx = () => ofxPublicPrice(input, fetcher, now).catch(() => null);
+  const ofx = deps.fetcher ? loadOfx() : shared(
+    `ofx:${consumerPair}:${input.context?.profile ?? ""}:${input.context?.purpose ?? ""}`,
+    row => row ? Math.max(0, 60_000 - (Date.now() - ofxStart)) : 5_000,
+    loadOfx,
+  );
+  let ofxRow: PriceRow | null | undefined;
+  const ofxDone = ofx.then(row => { ofxRow = row; });
+  const ofxWait = deps.deferPublicQuote ? waitForOfx(ofx) : ofxDone;
   const retailCalculators = Promise.allSettled([
     ...(personal ? [
       cache(`sendwave:${consumerPair}`, 60_000, () => sendwavePublicPrice(input, fetcher, now)),
@@ -4042,7 +4073,6 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       smilesRemitPublicPrice(input, fetcher, now, !deps.fetcher),
       bookMyForexPublicPrice(input, fetcher, now, !deps.fetcher),
     ] : []),
-    cache(`ofx:${consumerPair}:${input.context?.profile ?? ""}:${input.context?.purpose ?? ""}`, 60_000, () => ofxPublicPrice(input, fetcher, now)),
     cache(`instarem:${consumerPair}`, 60_000, () => instaremPublicPrice(input, fetcher, now)),
     cache(`atlantic-money:${consumerPair}`, 60_000, () => atlanticMoneyPublicPrice(input, fetcher, now)),
     cache(`singx:${consumerPair}:${input.context?.profile ?? ""}:${input.context?.purpose ?? ""}`, 60_000, () => singxPublicPrice(input, fetcher, now)),
@@ -4072,7 +4102,14 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     usBankCurrency ? cache(`us-bank-remittances:${pair}`, 60_000, () => usBankRemittanceRows(usBankCurrency, input.amount, fetcher, now)) : Promise.resolve([]),
     asporaCurrency && !usBankCurrency ? cache(`aspora:${pair}`, 60_000, () => asporaBankQuote(asporaCurrency, input.amount, fetcher, now)).catch(() => null) : Promise.resolve(null),
     retailCalculators,
+    ofxWait,
   ]);
+
+  // Include OFX even past the budget if it arrived while another source was pending.
+  if (ofxRow === undefined && deps.deferPublicQuote) {
+    deps.deferPublicQuote(ofxDone);
+    unavailable.push({ providerSlug: "ofx", providerName: "OFX", reason: "The live OFX quote is still pending. Refresh to check again." });
+  }
 
   for (const c of connected) {
     if (c.quote?.expiresAt && (!Number.isFinite(Date.parse(c.quote.expiresAt)) || Date.parse(c.quote.expiresAt) <= now.getTime())) {
@@ -4082,7 +4119,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   }
   const connectedSlugs = new Set(connected.filter((c) => c.quote && (!c.quote.expiresAt || (Number.isFinite(Date.parse(c.quote.expiresAt)) && Date.parse(c.quote.expiresAt) > now.getTime()))).map((c) => c.providerSlug));
   const seenRetail = new Set<string>();
-  const liveRetail = [...usBankRows, ...(asporaPublic ? [asporaPublic] : []),
+  const liveRetail = [...usBankRows, ...(ofxRow ? [ofxRow] : []), ...(asporaPublic ? [asporaPublic] : []),
     ...retailReferences.flatMap(reference => reference.status === "fulfilled" && reference.value ? [reference.value] : [])]
     .filter((row) => {
       if (seenRetail.has(row.providerSlug)) return false;
