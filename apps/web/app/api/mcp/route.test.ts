@@ -75,7 +75,7 @@ describe("MCP historical pricing", () => {
   it("advertises the required inputs and numeric windows", async () => {
     const { result } = await (await rpc({ jsonrpc: "2.0", id: 3, method: "tools/list" }, {})).json();
     expect(result.tools.find((t: { name: string }) => t.name === "get_price_history")).toMatchObject({
-      inputSchema: { type: "object", required: Object.keys(route), properties: { days: { enum: [7, 30, 90], default: 30 } } },
+      inputSchema: { type: "object", required: Object.keys(route), properties: { amount: { multipleOf: 0.01 }, days: { enum: [7, 30, 90], default: 30 } } },
     });
   });
 
@@ -131,7 +131,7 @@ describe("MCP historical pricing", () => {
     mocks.history.mockResolvedValueOnce({ amount: 1000, days: [day(1)] });
     expect(await read()).toMatchObject({ data: { covered_days: 0, providers: [], next_offset: null } });
     mocks.history.mockResolvedValueOnce({ amount: 500, amounts: [500, 2000], days: [day(1, quote("alpha", 450))] });
-    expect(await read()).toEqual({ isError: true, data: "No observations for this amount. Recorded amounts: 500, 2000" });
+    expect(await read()).toEqual({ isError: true, data: "No observations for this amount. Some recorded amounts: 500, 2000" });
   });
 
   it("pages both providers and daily observations without changing the full window stats", async () => {

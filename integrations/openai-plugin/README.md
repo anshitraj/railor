@@ -4,9 +4,9 @@ The package OpenAI's plugin directory takes (one directory, shared by ChatGPT an
 It points at the same MCP server Claude uses: `https://www.railor.xyz/api/mcp`.
 
 - `.codex-plugin/plugin.json`: listing text, links, icon, review test cases, release notes.
-- `.mcp.json` uses `none` for the 12 public tools. The server also lists `get_price_history`.
-  It requires a Business or Enterprise workspace connected via OAuth or API key.
-  With this package's anonymous configuration, verify the access message for history.
+- `.mcp.json` uses `none` for the entire server. The 12 public tools work anonymously.
+  `get_price_history` requires a Business or Enterprise workspace connected via OAuth or API key.
+  With this package's anonymous configuration, expect HTTP 401 and an OAuth challenge for history.
 - `assets/icon.png`: copy of `apps/web/app/icon.png` (512×512).
 
 ## Build the ZIP

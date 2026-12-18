@@ -9,7 +9,7 @@ Anthropic's checklist: https://claude.com/docs/connectors/building/review-criter
 - [ ] The tool annotations change is deployed: `tools/list` on https://www.railor.xyz/api/mcp
       returns a `title` and `readOnlyHint: true` on all 13 tools.
 - [ ] Added Railor as a custom connector in Claude (Settings → Connectors → Add custom connector,
-      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran each tool once from a chat.
+      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran the 12 public tools. Test history separately with a Business or Enterprise workspace.
       The prompts below cover 12 public tools and one workspace tool.
 - [ ] A reviewer account exists (see step 8).
 
@@ -61,8 +61,8 @@ Syncs from the server. All 13 are read-only.
 
 ## 6. Authentication
 
-- Authentication requirement: **Not required** (public data). The server also supports OAuth for signed-in workspaces, but no tool needs it.
-- Methods: none needed. Do not enter an OAuth client.
+- The 12 public tools support anonymous access. History requires a Business or Enterprise workspace.
+- For history use OAuth with dynamic registration or a Railor API key in private client settings.
 
 ## 7. Data handling
 
@@ -74,7 +74,7 @@ Syncs from the server. All 13 are read-only.
 
 Reviewer instructions (paste):
 
-> No account is needed. Add https://www.railor.xyz/api/mcp as a connector with no authentication, then try:
+> For the 12 public tools, add https://www.railor.xyz/api/mcp as a connector with no authentication, then try:
 > - "Compare sending 1000 USD to INR" (compare_prices)
 > - "What does Wise charge to send 500 GBP to EUR?" (check_provider_price)
 > - "Ways to cash out 500 USDC on base to INR" (stablecoin_offramps)

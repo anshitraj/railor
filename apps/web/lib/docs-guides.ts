@@ -77,7 +77,7 @@ export const docsGuides = [
     path: "/docs/changelog", title: "Changelog",
     steps: [
       "18 December 2026: Convert currencies opens first. History contains weekly activity and recent payments.",
-      "0.3.0: CLI and change feed date filters. 0.2.0: eligibility checks, watchlists and alerts. 0.1.0: provider search, evidence, API and MCP.",
+      "0.4.0 adds historical MCP pricing and Cursor and Gemini setup. 0.3.0: CLI and change feed date filters. 0.2.0: eligibility checks, watchlists and alerts. 0.1.0: provider search, evidence, API and MCP.",
     ],
   },
 ];

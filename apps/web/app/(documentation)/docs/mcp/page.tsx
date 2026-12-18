@@ -92,7 +92,7 @@ export default function McpDocs() {
         source_currency: "USD", destination_currency: "EUR", amount: 1000, days: 30, profile: "business", basis: "both",
       }, null, 2) }]} />
       <p>Choose <code>business</code>, <code>personal</code> or <code>freelancer</code> as the profile. Filter by <code>live_public</code> or <code>published</code> to separate public quotes from published terms. The default includes both.</p>
-      <p>The first call lists up to 10 providers. Repeat it with <code>provider</code> set to a returned slug for up to 30 dated payouts, rates, fees and source links. Pass <code>next_offset</code> as <code>offset</code> until it is null.</p>
+      <p>The first call lists up to 10 providers. Repeat it with <code>provider</code> set to a returned slug for up to 30 dated payouts, rates, fees and available source links. Pass <code>next_offset</code> as <code>offset</code> until it is null.</p>
       <p>Only days with recorded quotes appear. Tied providers each count as highest when at least two providers quoted that day. A positive gap means the quoted payout fell below mid-market. The report excludes settlement data.</p>
     </Step>
     <Step title="Available tools" id="tools">

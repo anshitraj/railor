@@ -40,7 +40,7 @@ export function mcpServerCard() {
         headers: [
           {
             name: "Authorization",
-            description: "Optional for public tools. Price history requires a Business or Enterprise key or OAuth sign-in.",
+            description: "Price history requires a Business or Enterprise workspace via API key or OAuth. Public tools need no key.",
             isRequired: false,
             isSecret: true,
             value: "Bearer {api_key}",

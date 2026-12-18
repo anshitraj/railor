@@ -20,7 +20,7 @@ export async function readPricingIntelligence({ from, to, amount, profile, days,
   const history = await cached(`provider-history:${today}:${from}:${to}:${amount}:${profile}:${days}`, 120_000,
     () => loadProviderHistory({ from, to, amount, profile, days }));
   if (history.amount !== amount) {
-    throw new ApiError(404, "no_exact_amount", "No observations for this amount. Recorded amounts: " + history.amounts.join(", "));
+    throw new ApiError(404, "no_exact_amount", "No observations for this amount. Some recorded amounts: " + history.amounts.join(", "));
   }
   return { history, report: summarize(history, basis) };
 }

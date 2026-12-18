@@ -109,7 +109,7 @@ export async function POST(request: Request) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "railor", title: "Railor", version: MCP_SERVER_VERSION },
         instructions:
-          "Railor compares cross-border payment prices and maps provider capabilities. Treat a missing value as unknown. Use compare_prices for current payouts, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
+          "Railor compares cross-border payment prices and maps provider capabilities. Cite the source and observation time when available. Treat missing values as unknown and never infer prices or capabilities. Use compare_prices for current payouts, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
       });
     }
     case "ping":

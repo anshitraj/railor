@@ -7,7 +7,7 @@ import { ToolError } from "./railor-tools";
 const query = z.strictObject({
   source_currency: z.string().trim().length(3).toUpperCase(),
   destination_currency: z.string().trim().length(3).toUpperCase(),
-  amount: z.number().min(1).max(10_000_000).describe("Exact send amount in source currency, up to two decimal places."),
+  amount: z.number().min(1).max(10_000_000).meta({ multipleOf: 0.01 }).describe("Exact send amount in source currency, up to two decimal places."),
   profile: z.enum(["business", "personal", "freelancer"]).default("business"),
   days: z.literal([7, 30, 90]).default(30),
   basis: z.enum(["live_public", "published", "both"]).default("both"),
@@ -20,7 +20,7 @@ export const priceHistoryTool = {
   name: "get_price_history",
   title,
   annotations: { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-  description: "Compare recorded provider payouts and gaps to mid-market over 7, 30 or 90 UTC days for an exact send amount. Include a provider slug for dated payouts, fees, rates and sources. Requires Business or Enterprise access.",
+  description: "Compare recorded provider payouts and gaps to mid-market over 7, 30 or 90 UTC days for an exact send amount. Include a provider slug for dated payouts, fees, rates and available sources. Requires Business or Enterprise access.",
   inputSchema: z.toJSONSchema(query, { target: "draft-7", io: "input" }),
 } as const;
 
