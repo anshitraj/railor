@@ -3,7 +3,7 @@
 import { useQuoteState, type InitialQuote } from "./use-quote-state";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowDownUp, ArrowRight, ChevronRight, CircleAlert, CircleCheck, FileUp, RefreshCw } from "lucide-react";
 import type { CustomerContext, PriceCheckResult, PriceRow } from "@railor/core";
@@ -12,7 +12,7 @@ import { ProfileGlyph } from "../app/nav-icons";
 import { ProfileGlassSwitch } from "../ui/liquid-glass";
 import { ProviderLogo } from "../app/provider-logo";
 import { headlineRows } from "../../lib/headline-price";
-import { useRecordResult } from "../app/result-history";
+import { DashboardPreview, useRecordResult } from "../app/result-history";
 import { comparisonResult } from "../../lib/recent-views";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { priceView } from "../../lib/price-view";
@@ -105,6 +105,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
   const [spin, setSpin] = useState(0);
   const lastInput = useRef("");
   const record = useRecordResult();
+  const preview = useContext(DashboardPreview);
 
   const amount = Number(amountText);
   const valid = Boolean(from && to && from !== to && amount > 0);
@@ -146,17 +147,30 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
     setLoading(true);
     const q = new URLSearchParams({ from, to, amount: String(amount), market: "1", ...contextParams(context) });
     try {
-      const res = await fetch(`/api/prices?${q}&view=quick${intentional ? "&intent=compare" : ""}`, { signal: ctl.signal, cache: "no-store" });
-      const body = (await res.json().catch(() => ({}))) as (PriceCheckResult) & { error?: string };
+      const url = `/api/prices?${q}&view=quick${intentional ? "&intent=compare" : ""}`;
+      const requestPrice = async (signal: AbortSignal) => {
+        const res = await fetch(url, { signal, cache: "no-store" });
+        const body = await res.json().catch(() => ({})) as PriceCheckResult & { error?: string };
+        if (!res.ok || !body?.input || !priceResponseMatches(body, request)) {
+          throw new Error(body?.error ?? "Prices couldn’t load right now.");
+        }
+        return body;
+      };
+      // Leaving Home detaches this consumer. A quick return can still use the
+      // same provider request. User edits and retries always go to the server.
+      if (intentional) preview?.clear();
+      const { result: body, fetchedAt } = preview && !intentional
+        ? await preview.read(url, () => requestPrice(AbortSignal.timeout(30_000)))
+        : { result: await requestPrice(ctl.signal), fetchedAt: Date.now() };
       if (controller.current !== ctl || ctl.signal.aborted) return;
-      if (!res.ok) throw new Error(body.error ?? "Prices couldn’t load right now.");
-      if (intentional && priceResponseMatches(body, request)) {
+      if (intentional) {
         const summary = comparisonResult(body, q);
         if (summary) record(summary);
       }
       setResponse(body);
       setError("");
-      setFetchedAt(Date.now());
+      setNow(Date.now());
+      setFetchedAt(fetchedAt);
     } catch (cause) {
       if (!ctl.signal.aborted && controller.current === ctl && (cause as Error).name !== "AbortError") {
         setError((cause as Error).message || "Prices couldn’t load right now.");
@@ -165,7 +179,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
     } finally {
       if (controller.current === ctl) setLoading(false);
     }
-  }, [valid, cardComingSoon, from, to, amount, context, request, record]);
+  }, [valid, cardComingSoon, from, to, amount, context, request, record, preview]);
 
   // Any change re-quotes after a short pause (typing doesn't fire a request per key).
   useEffect(() => {
@@ -318,7 +332,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
         ) : (
           <div className={styles.heroPick} aria-busy={pending || undefined}>
             {top ? (
-              <Link href={compareHref} onClick={recordComparison} className={`${styles.heroBest} press`} data-estimate={topIsEstimate || undefined} aria-label={`${top.providerName.split(" · ")[0]}: ${money(top.recipientAmount)} ${to} arrives. See every option`}>
+              <Link href={compareHref} prefetch={false} onClick={recordComparison} className={`${styles.heroBest} press`} data-estimate={topIsEstimate || undefined} aria-label={`${top.providerName.split(" · ")[0]}: ${money(top.recipientAmount)} ${to} arrives. See every option`}>
                 <ProviderLogo slug={top.providerSlug} name={top.providerName} src={top.logoUrl} size={38} />
                 <span className={styles.heroBestName}>
                   <span>
@@ -359,7 +373,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, compare
           </div>
         )}
 
-        <Link href={compareHref} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
+        <Link href={compareHref} prefetch={false} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
           {options.length > 1 ? `Compare all ${options.length} options` : "See the full comparison"}
           <ArrowRight size={17} aria-hidden />
         </Link>

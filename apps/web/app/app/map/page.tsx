@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { buildGlobalRouteMap, loadReferenceData } from "@railor/core";
 import { RankingPreset, RANKING_PRESET_LABEL } from "@railor/types";
 import { getSession } from "../../../lib/auth";
+import { encodeMapRoutes } from "../../../lib/map-routes";
 import { GlobalRouteMap } from "../../../components/app/global-route-map";
 
 export const metadata = { title: "Global route map" };
@@ -36,7 +37,7 @@ export default async function MapPage({
 
   return (
     <GlobalRouteMap
-      routes={map.routes}
+      routes={encodeMapRoutes(map.routes)}
       countries={countries}
       preset={preset}
       presets={RankingPreset.options.map((value) => ({

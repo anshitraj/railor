@@ -76,13 +76,15 @@ export function WorldCorridorGlobe({
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    let cancelled = false;
+    const controller = new AbortController();
     let created: GlobeEngine | null = null;
     setStatus("loading");
     void (async () => {
       try {
         const { GlobeEngine: Engine } = await import("./world-globe-engine");
+        if (controller.signal.aborted) return;
         const engine = await Engine.create({
+          signal: controller.signal,
           container: stage,
           centroids: COUNTRY_CENTROIDS,
           home: { target: { lat: 26, lng: 45 }, distance: 3.5 },
@@ -95,16 +97,16 @@ export function WorldCorridorGlobe({
             onLimits: setLimits,
           },
         });
-        if (cancelled) { engine.dispose(); return; }
+        if (controller.signal.aborted) { engine.dispose(); return; }
         created = engine;
         engineRef.current = engine;
         setStatus("ready");
       } catch {
-        if (!cancelled) setStatus("error");
+        if (!controller.signal.aborted) setStatus("error");
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
       created?.dispose();
       engineRef.current = null;
     };

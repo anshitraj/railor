@@ -30,7 +30,8 @@ import { NavGlyph, type NavIconKey } from "./nav-icons";
 import mobileStyles from "./mobile-navigation.module.css";
 import walletStyles from "./wallet/wallet.module.css";
 import { formatCents, WALLET_CHANGED } from "../../lib/wallet-options";
-import { HistoryScope } from "./result-history";
+import { createDashboardPreview } from "../../lib/dashboard-preview";
+import { DashboardPreview, HistoryScope } from "./result-history";
 import { AGENT_NAME, AGENT_PRODUCTS } from "../../lib/agent/brand";
 import sidebarStyles from "./workspace-sidebar.module.css";
 
@@ -178,6 +179,7 @@ export function AppShell({
   guest?: boolean;
   historyScope?: string;
 }) {
+  const preview = useMemo(() => historyScope ? createDashboardPreview() : null, [historyScope]);
   const [gate, setGate] = useState<GateTarget | null>(null);
   const lock = (href: string) => guest && href !== "/app/prices";
   const askToSignIn = (target: GateTarget) => { setMobileOpen(false); setGate(target); };
@@ -409,7 +411,7 @@ export function AppShell({
             </section>
           )}
           <Link
-            href="/help"
+            href="/help" prefetch={false}
             title={compact ? "Help centre" : undefined}
             aria-label={compact ? "Help centre" : undefined}
             className={cn(sidebarStyles.link, sidebarStyles.settings)}
@@ -420,7 +422,7 @@ export function AppShell({
           </Link>
           {walletBalanceCents !== null ? (
             <Link
-              href="/app/wallet"
+              href="/app/wallet" prefetch={false}
               className={walletStyles.pillLink}
               data-compact={compact}
               aria-current={walletActive ? "page" : undefined}
@@ -428,6 +430,7 @@ export function AppShell({
               title={compact ? `Wallet ${formatCents(walletBalanceCents)}` : undefined}
               onClick={() => setMobileOpen(false)}
             >
+              <PendingLink />
               <span className={walletStyles.pillIcon}><Wallet size={15} aria-hidden /></span>
               {!compact && <>
                 <span className={walletStyles.pillLabel}>Wallet</span>
@@ -445,6 +448,7 @@ export function AppShell({
                 title={`${userName ?? orgName} · Profile & settings`}
                 onClick={() => setMobileOpen(false)}
               >
+                <PendingLink />
                 <UserAvatar src={userAvatar} name={userName} email={userEmail} size={32} />
               </Link>
             ) : (
@@ -455,6 +459,7 @@ export function AppShell({
                 onClick={() => setMobileOpen(false)}
                 aria-label="Your profile and settings"
               >
+                <PendingLink />
                 <UserAvatar src={userAvatar} name={userName} email={userEmail} size={32} />
                 <span className={sidebarStyles.accountText}>
                   <strong title={userName ?? orgName}>{userName ?? orgName}</strong>
@@ -544,7 +549,9 @@ export function AppShell({
 
         <main id="main" className={cn("min-w-0 flex-1 px-4 py-6 sm:px-7 sm:py-8", mobileStyles.main)}>
           <div className="mx-auto max-w-[1320px]">
-            <HistoryScope.Provider value={historyScope}>{children}</HistoryScope.Provider>
+            <HistoryScope.Provider value={historyScope}>
+              <DashboardPreview.Provider value={preview}>{children}</DashboardPreview.Provider>
+            </HistoryScope.Provider>
           </div>
         </main>
       </div>

@@ -47,6 +47,7 @@ export interface EngineOptions {
   handlers: EngineHandlers;
   reducedMotion: boolean;
   atlasUrl?: string;
+  signal?: AbortSignal;
   /** First view and "reset" view. Defaults to GLOBE_HOME. */
   home?: GlobeView;
   /**
@@ -344,7 +345,7 @@ export class GlobeEngine {
   static async create(options: EngineOptions): Promise<GlobeEngine> {
     const engine = new GlobeEngine(options);
     try {
-      await engine.loadWorld(options.atlasUrl ?? "/geo/countries-50m.json");
+      await engine.loadWorld(options.atlasUrl ?? "/geo/countries-50m.json", options.signal);
     } catch (error) {
       engine.dispose();
       throw error;
@@ -496,16 +497,27 @@ export class GlobeEngine {
     this.disposables.push(shellGeometry, shellMaterial);
   }
 
-  private async loadWorld(url: string) {
-    const response = await fetch(url, { cache: "force-cache" });
+  private async loadWorld(url: string, signal?: AbortSignal) {
+    // Let navigation and input run between expensive atlas preparation steps.
+    const yieldToBrowser = async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+    };
+    const response = await fetch(url, { cache: "force-cache", signal });
     if (!response.ok) throw new Error(`World atlas failed to load (${response.status}).`);
     const topology = (await response.json()) as { objects: { countries: unknown } };
     if (this.disposed) return;
+    signal?.throwIfAborted();
     const collection = toFeatures(topology, topology.objects.countries);
 
     const projection = geoEquirectangular().scale(BASE_W / (2 * Math.PI)).translate([BASE_W / 2, BASE_H / 2]).precision(0.1);
     const pathString = geoPath(projection);
+    let sliceStart = performance.now();
     for (const raw of collection.features) {
+      if (performance.now() - sliceStart > 10) {
+        await yieldToBrowser();
+        sliceStart = performance.now();
+      }
       if (this.countries.length >= 254) break;
       const d = pathString(raw as unknown as GeoPermissibleObjects);
       if (!d) continue;
@@ -518,8 +530,11 @@ export class GlobeEngine {
     }
 
     const graticule = new Path2D(pathString(geoGraticule10()) ?? "");
+    await yieldToBrowser();
     const base = this.paintBase(graticule);
+    await yieldToBrowser();
     const ids = this.paintIds();
+    await yieldToBrowser();
 
     const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
     const baseTexture = new THREE.CanvasTexture(base);

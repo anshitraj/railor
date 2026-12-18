@@ -21,7 +21,7 @@ export function FxTicker({ className = "" }: { className?: string }) {
       // Polls pause while the tab is hidden; the first load and a return to the tab never wait.
       if (!force && (document.visibilityState !== "visible" || Date.now() - loadedAt < 295_000)) return;
       try {
-        const res = await fetch("/api/prices/ticker", { cache: "no-store" });
+        const res = await fetch("/api/prices/ticker");
         if (!res.ok) return;
         const body = (await res.json()) as { rates: TickerRate[] };
         if (!alive) return;

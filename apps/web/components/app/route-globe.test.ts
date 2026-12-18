@@ -1,3 +1,4 @@
+import { decodeMapRoutes, encodeMapRoutes } from "../../lib/map-routes";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -79,9 +80,16 @@ describe("GlobalRouteMap rendering", () => {
       },
     ];
 
+    const variant = { ...routes[1]!, providers: [{ ...routes[1]!.providers[0]!, feeBps: 29 }] };
+    const graph = [...routes, variant, routes[1]!];
+    const decoded = decodeMapRoutes(encodeMapRoutes(graph));
+    expect(decoded).toEqual(graph);
+    expect(decoded[1]!.providers[0]).toBe(decoded[4]!.providers[0]);
+    expect(decoded[1]!.providers[0]).not.toBe(decoded[3]!.providers[0]);
+
     const markup = renderToStaticMarkup(
       createElement(GlobalRouteMap, {
-        routes,
+        routes: encodeMapRoutes(routes),
         countries: [
           { code: "US", name: "United States" },
           { code: "IN", name: "India" },

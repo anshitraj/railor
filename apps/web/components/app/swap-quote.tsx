@@ -26,7 +26,8 @@ import { ProviderLogo } from "./provider-logo";
 import { ProviderWordmark } from "./provider-wordmark";
 import { PriceHistoryTabs } from "../price/price-history-tabs";
 import { connectionProviderSlug, priceSourceTime } from "../../lib/connection-navigation";
-import { PriceProviderBrowser, type ProviderQuoteAdvice } from "./price-provider-browser";
+import dynamic from "next/dynamic";
+import type { ProviderQuoteAdvice } from "./price-provider-browser";
 import { providerLink, providerSite } from "../../lib/provider-sites";
 import { AmountInput, QuoteAmount, RollingCost, RollingNumber, RollingRate } from "../price/animated-amount";
 import { CurrencyPicker } from "../price/currency-picker";
@@ -48,6 +49,12 @@ import priceStyles from "../price/price.module.css";
  * Every number keeps its basis label — a published schedule or a market
  * estimate is never dressed up as a live quote.
  */
+
+// Let the transfer form become interactive while the results panel and
+// provider details load in parallel with the first quote.
+const PriceProviderBrowser = dynamic(() => import("./price-provider-browser").then(m => m.PriceProviderBrowser), {
+  loading: () => <div role="status" className="min-h-48 py-6 text-sm">Loading provider details…</div>,
+});
 
 const REFRESH_SECONDS = 60;
 /** A tab left open and untouched stops re-quoting: each quote costs server time. The refresh button still works. */

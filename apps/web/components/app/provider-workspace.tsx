@@ -15,10 +15,14 @@ import { ComparisonSummary, ComparisonRow } from "./comparison-layout";
 import { CompareTypeTabs } from "./compare-type-tabs";
 import { ProviderLogo } from "./provider-logo";
 import { RouteOptionPicker } from "./route-option-picker";
-import { RouteComparisonBoard } from "./route-comparison-board";
-import { ComparisonShare } from "./comparison-share";
+import dynamic from "next/dynamic";
 import s from "./provider-workspace.module.css";
 
+// The default view needs neither the advanced route editor nor the share dialog.
+const RouteComparisonBoard = dynamic(() => import("./route-comparison-board").then(m => m.RouteComparisonBoard), {
+  loading: () => <div className={s.notice} role="status">Loading route options…</div>,
+});
+const ComparisonShare = dynamic(() => import("./comparison-share").then(m => m.ComparisonShare));
 type BoardProps = ComponentProps<typeof RouteComparisonBoard>;
 type Pair = [string, string];
 const currencies = Object.keys(CURRENCY_HOME_COUNTRY).sort();

@@ -7,6 +7,7 @@ import { ArrowDownWideNarrow, ArrowRight, ArrowUpRight, ChevronDown, Compass, Se
 import { Flag } from "@railor/ui";
 import { COUNTRY_CENTROIDS } from "@railor/core/geo";
 import type { GlobalRoute } from "@railor/core/route-map";
+import { decodeMapRoutes } from "../../lib/map-routes";
 import { PROVIDER_HUBS } from "../../lib/provider-hubs";
 import { ProviderLogo } from "./provider-logo";
 import { routeKey } from "./route-globe";
@@ -14,7 +15,7 @@ import { WorldCorridorGlobe } from "./world-corridor-globe";
 import styles from "./global-route-map.module.css";
 
 export interface GlobalRouteMapProps {
-  routes: GlobalRoute[];
+  routes: string;
   countries: Array<{ code: string; name: string }>;
   preset: string;
   presets: Array<{ value: string; label: string }>;
@@ -64,7 +65,8 @@ function featuredRoutes(routes: GlobalRoute[], limit: number): GlobalRoute[] {
   return featured;
 }
 
-export function GlobalRouteMap({ routes, countries, preset, presets, providersChecked, cheapestOverall }: GlobalRouteMapProps) {
+export function GlobalRouteMap({ routes: payload, countries, preset, presets, providersChecked, cheapestOverall }: GlobalRouteMapProps) {
+  const routes = useMemo(() => decodeMapRoutes(payload), [payload]);
   const router = useRouter();
   const [pending, transition] = useTransition();
   const [sortValue, setSortValue] = useOptimistic(preset);
@@ -97,7 +99,7 @@ export function GlobalRouteMap({ routes, countries, preset, presets, providersCh
   );
 
   const searchResults = useMemo(() => {
-    const results = visible.filter((route) =>
+    const results = !query.trim() ? visible.slice() : visible.filter((route) =>
       matchesRouteSearch(
         query,
         `${route.entityCountry} ${route.sourceCurrency ?? ""} ${labels.get(route.entityCountry) ?? ""}${cities.get(route.entityCountry) ?? ""}`,
