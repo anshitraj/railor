@@ -191,7 +191,10 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
         setFetchedAt(Date.now());
       }
     } finally {
-      if (controller.current === ctl) setLoading(false);
+      if (controller.current === ctl) {
+        controller.current = null;
+        setLoading(false);
+      }
     }
   }, [valid, cardComingSoon, from, to, amount, context, request, record, analytics, preview]);
 
@@ -214,6 +217,10 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
     controller.current?.abort();
     setEarly(null);
     setLoading(valid && !cardComingSoon);
+    if (!delay) {
+      void load(true);
+      return;
+    }
     const timer = window.setTimeout(() => void load(true), delay);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

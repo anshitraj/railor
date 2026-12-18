@@ -36,11 +36,13 @@ const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", 
 export async function runPriceCheck(organizationId: string | null, input: PriceCheckInput, {
   paidWork = true, compact = false, onFirstPrices,
 }: { paidWork?: boolean; compact?: boolean; onFirstPrices?: (prices: PriceCheckResult) => void } = {}) {
-  const options = await getIntentOptions();
-  input = { ...input, destinationCountry: priceDestination(input, options.currencyByCountry) };
+  // Guests have no connected account IDs to resolve. The fallback names below
+  // already cover every public provider in the connection list.
+  const [options, db] = await Promise.all([input.destinationCountry ? null : getIntentOptions(), getDb()]);
+  input = { ...input, destinationCountry: priceDestination(input, options?.currencyByCountry ?? {}) };
   const bankEvidence = compact ? [] : money2IndiaEvidence(input).catch(() => []);
-  const db = await getDb();
-  const rows = await db.select({ id: providers.id, slug: providers.slug, name: providers.name }).from(providers).where(inArray(providers.slug, ACCOUNT_PRICED.map((p) => p.slug)));
+  const rows = organizationId ? await db.select({ id: providers.id, slug: providers.slug, name: providers.name })
+    .from(providers).where(inArray(providers.slug, ACCOUNT_PRICED.map((p) => p.slug))) : [];
   const connected = new Map<string, Record<string, string>>();
   const sandboxOnly = new Set<string>();
   if (organizationId) {

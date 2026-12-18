@@ -4,7 +4,7 @@ import { airwallexPublicReference, computeAirwallexFees, hasAirwallexPublicRefer
 import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pricing/al-ansari.js";
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
-import { shared } from "./public-pricing/shared-cache.js";
+import { registerCacheReset, shared } from "./public-pricing/shared-cache.js";
 import { publicMidMarketRate } from "./public-pricing/mid-market.js";
 import { skydoPublicFx } from "./public-pricing/skydo.js";
 import { mulyaPublicFx } from "./public-pricing/mulya.js";
@@ -4018,6 +4018,21 @@ function waitForOfx(quote: Promise<PriceRow | null>): Promise<void> {
   return wait;
 }
 
+// A public sanity check for consecutive edits. Never price a transfer from this
+// value. Only provider calculators run for the current amount can supply a row.
+type Benchmark = { reference: NonNullable<PriceCheckResult["reference"]>; until: number };
+const benchmarks = new Map<string, Benchmark>();
+registerCacheReset(() => benchmarks.clear());
+
+function rememberBenchmark(key: string, reference: Benchmark["reference"], expiresAt?: string) {
+  const observed = Date.parse(reference.observedAt);
+  const until = Math.min(observed + 10_000, expiresAt ? Date.parse(expiresAt) : Infinity);
+  if (!(observed <= Date.now() && until > Date.now() && reference.rate > 0 && Number.isFinite(reference.rate))) return;
+  if ((benchmarks.get(key)?.until ?? 0) >= until) return;
+  benchmarks.set(key, { reference: { ...reference }, until });
+  if (benchmarks.size > 128) benchmarks.delete(benchmarks.keys().next().value!);
+}
+
 export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckDeps = {}): Promise<PriceCheckResult> {
   const input: PriceCheckInput = {
     ...rawInput,
@@ -4114,32 +4129,56 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const first = deps.firstPrices;
   let collecting = true;
   if (first) {
-    // Do not wait for unrelated calculators or the market survey. Only use
-    // public rows already available when the live benchmark arrives. Account
-    // quotes, saved observations, promotions and ranking belong to the final pass.
     const ready = new Map<string, PriceRow>();
-    const add = (row: PriceRow | null) => {
-      if (row?.basis === "live_public" && !ready.has(row.providerSlug)) ready.set(row.providerSlug, row);
-    };
     const [, , , usdTask, , revolut, , , airwallex, alAnsari, banks, aspora] = sources;
+    const key = personal && !deps.fetcher ? [input.sourceCurrency, input.destinationCurrency, input.destinationCountry,
+      input.context?.country, input.context?.direction, input.context?.paymentMethod].join(":") : null;
+    const recent = key ? benchmarks.get(key) : undefined;
+    let liveBenchmarkReady = false;
+    let checkingFirst = false;
+    const publish = async (early: PriceRow[], reference: Benchmark["reference"], usd: number, guard?: Benchmark) => {
+      const webCheck = await validateAndRank(input, early, [], reference, input.amount * usd, first.webChecks);
+      if (!collecting || (guard && (liveBenchmarkReady || guard.until <= Date.now()))) return;
+      const visible = early.filter(row => row.recipientAmount != null && row.recipientAmount > 0
+        && row.profileAssessment?.status !== "not_supported"
+        && (!row.expiresAt || Date.parse(row.expiresAt) > Date.now())
+        && (!row.publicOffer || Date.parse(row.publicOffer.displayUntil) > Date.now()));
+      for (const row of visible) {
+        row.shortfall = null;
+        if (guard) row.totalCostPct = null;
+      }
+      if (visible.length) first.deliver({
+        input, reference: guard ? null : reference, rows: visible, unavailable: [], generatedAt: now.toISOString(), webCheck,
+      });
+    };
+    const add = (row: PriceRow | null) => {
+      if (!collecting || row?.basis !== "live_public" || ready.has(row.providerSlug)) return;
+      ready.set(row.providerSlug, row);
+      // A provider can finish before Wise, particularly when its own fee
+      // schedule covers several amounts. Require a known fee and a close match
+      // to the recent public benchmark. Never show a prior rate or comparison.
+      if (liveBenchmarkReady || checkingFirst || !recent || recent.until <= Date.now()
+        || row.publicOffer || row.feeAmount == null || row.feeCurrency !== input.sourceCurrency
+        || !(row.rate && row.recipientAmount && row.feeAmount >= 0)
+        || !(Math.abs(row.rate / recent.reference.rate - 1) <= 0.05)
+        || !(Math.abs(row.recipientAmount / (input.amount * recent.reference.rate) - 1) <= 0.05)) return;
+      checkingFirst = true;
+      void usdTask.then(usd => {
+        if (usd && collecting && !liveBenchmarkReady) return publish([cloneRow(row)], recent.reference, usd, recent);
+      }).catch(() => undefined);
+    };
     for (const task of [...retailTasks, revolut, airwallex, alAnsari, aspora, ofx]) {
       void task.then(add, () => undefined);
     }
     void banks.then(batch => batch.forEach(add), () => undefined);
     void Promise.all([wiseTask, usdTask]).then(async ([wise, usd]) => {
       if (!collecting || !usd || wise instanceof Error) return;
+      liveBenchmarkReady = true;
       const early = [...ready.values()].map(cloneRow);
       const reference = addWisePublicPrice(input, wise, new Set(), early, [], indiaBankReference);
       if (!reference) return;
-      const webCheck = await validateAndRank(input, early, [], reference, input.amount * usd, first.webChecks);
-      const visible = early.filter(row => row.recipientAmount != null && row.recipientAmount > 0
-        && row.profileAssessment?.status !== "not_supported"
-        && (!row.expiresAt || Date.parse(row.expiresAt) > Date.now())
-        && (!row.publicOffer || Date.parse(row.publicOffer.displayUntil) > Date.now()));
-      for (const row of visible) row.shortfall = null;
-      if (collecting && visible.length) first.deliver({
-        input, reference, rows: visible, unavailable: [], generatedAt: now.toISOString(), webCheck,
-      });
+      if (key) rememberBenchmark(key, reference, wise.expiresAt);
+      await publish(early, reference, usd);
     }).catch(() => undefined); // Preview errors never interrupt the complete check.
   }
   const [connected, wisePublic, market, usdRate, platformQuotes, revolutPublic, skydoFx, mulyaFx, airwallexPublic, alAnsariPublic, usBankRows, asporaPublic, retailReferences] = await Promise.all(sources);

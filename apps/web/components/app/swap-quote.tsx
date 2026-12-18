@@ -430,6 +430,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       }
     } finally {
       if (controller.current === ctl) {
+        controller.current = null;
         setLoading(false);
         setManualRefreshing(false);
       }
@@ -451,7 +452,12 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     setLoading(valid && !cardComingSoon);
     const automatic = locating.current;
     locating.current = false;
-    const t = window.setTimeout(() => void load({ background: true, poll: automatic }), delay);
+    const refresh = () => void load({ background: true, poll: automatic });
+    if (!delay) {
+      refresh();
+      return;
+    }
+    const t = window.setTimeout(refresh, delay);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, amountText, market, context, destinationCountry]);

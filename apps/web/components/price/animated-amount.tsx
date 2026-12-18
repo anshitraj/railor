@@ -12,7 +12,7 @@ const formatters = {
   "en-IN": new Intl.NumberFormat("en-IN", priceFormat),
 };
 type PriceLocale = keyof typeof formatters;
-const timing = { duration: 620, easing: "cubic-bezier(.30, .65, .35, 1)" };
+const timing = { duration: 180, easing: "cubic-bezier(.30, .65, .35, 1)" };
 
 export function RollingPrice({ value, locale = "en-US" }: { value: number; locale?: PriceLocale }) {
   return <>
