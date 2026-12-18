@@ -79,7 +79,18 @@ describe("MCP historical pricing", () => {
     });
   });
 
-  it.each(["anonymous", "free", "agent"])("denies %s before reading history", async tier => {
+  it.each(["anonymous", "agent"])("invites %s clients to sign in when they first request history", async tier => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier, organizationId: null, keyId: null });
+    const response = await rpc({ jsonrpc: "2.0", id: 7, method: "tools/call",
+      params: { name: "get_price_history", arguments: route } }, {});
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain('scope="prices:read"');
+    expect((await response.json()).error.message).toContain("Business or Enterprise");
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("denies free workspaces before reading history even when other paid checks are available", async () => {
+    const tier = "free";
     mocks.authenticate.mockResolvedValue({ ...ctx, tier, verifiedChecks: true });
     expect(await read({ tier: "enterprise" })).toEqual({ isError: true, data: expect.stringContaining("Business or Enterprise") });
     expect(mocks.history).not.toHaveBeenCalled();

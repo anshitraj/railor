@@ -67,6 +67,11 @@ async function handleToolCall(request: Request, message: JsonRpcMessage) {
   }
   const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
   if (name !== priceHistoryTool.name && !isRailorTool(name)) return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
+  // Let clients discover and use public tools before asking for workspace consent.
+  if (name === priceHistoryTool.name && (ctx.tier === "anonymous" || ctx.tier === "agent")) {
+    return rpcError(id, -32001, "Sign in to a Business or Enterprise Railor workspace for price history.", 401,
+      { "WWW-Authenticate": bearerChallenge() });
+  }
 
   try {
     const result = name === priceHistoryTool.name

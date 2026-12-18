@@ -4,6 +4,7 @@ import { Screen } from "../../../../components/docs/screens";
 import { Snippet } from "../../../../components/docs/snippet";
 import { pageMetadata, siteOrigin } from "../../../../lib/seo";
 import { API_TIERS } from "../../../../lib/plans";
+import { clientConfig, cursorInstallUrl } from "../../../../lib/developer-setup";
 export const metadata = pageMetadata({
   markdown: true,
   title: "MCP Server for Payment & FX Agents",
@@ -36,7 +37,7 @@ export default function McpDocs() {
       Connect an assistant to Railor with the Model Context Protocol (MCP). Ask it to check prices, provider coverage and requirements. These tools are read-only.
     </DocsHeader>
     <Step n={1} title="Choose a client" id="client">
-      <p>Open <a href="/app/developers/ai">Developers → MCP &amp; AI tools</a> and select your assistant. The guided setup prepares a live workspace key when you continue. For public access without a key, use the manual setup below.</p>
+      <p>Open <a href="/app/developers/ai">Developers → MCP &amp; AI tools</a> and select your assistant for workspace access. For public access without a key, use the manual setup below. See <a href="#cursor">Cursor</a> or <a href="#gemini">Google Gemini and Gemini CLI</a> for client instructions.</p>
       <Screen name="ai" eager>Choose the client where you want to use Railor. The next screen shows its connection steps.</Screen>
     </Step>
     <Step n={2} title="Connect to Railor" id="install">
@@ -45,6 +46,8 @@ export default function McpDocs() {
         { language:"claude", label:"Claude Code", code:`claude mcp add --transport http railor ${base}/api/mcp` },
         { language:"bash", label:"Codex", code:`codex mcp add railor --url ${base}/api/mcp` },
         { language:"json", label:"mcp.json", code:JSON.stringify({mcpServers:{railor:{url: base + "/api/mcp"}}}, null, 2) },
+        { language:"json", label:"Cursor", code:JSON.stringify(clientConfig("Cursor", base), null, 2) },
+        { language:"json", label:"Gemini CLI", code:JSON.stringify(clientConfig("Gemini CLI", base), null, 2) },
         { language:"json", label:"Antigravity", code:JSON.stringify({mcpServers:{railor:{serverUrl: base + "/api/mcp"}}}, null, 2) },
       ]} />
       <p>Public network limits are {API_TIERS.anonymous.perMinute} requests per minute and {API_TIERS.anonymous.perDay} per day. Supported shared assistant networks have separate <a href="/docs/api#limits">rate limits</a>.</p>
@@ -52,6 +55,22 @@ export default function McpDocs() {
     <Step n={3} title="Try a question" id="ask-your-agent">
       <blockquote className="manual-note">Which providers support a business in India sending USDC on Base to an AED account in the UAE? Show each source, verification date and any outstanding checks.</blockquote>
       <p>Check that the answer distinguishes confirmed routes from those that need more information. Ask for the underlying evidence when a source is missing.</p>
+    </Step>
+    <Step title="Cursor" id="cursor">
+      <p><a href={cursorInstallUrl(base)}>Install Railor in Cursor</a> and review the server URL. To install manually, merge the Cursor configuration above into <code>~/.cursor/mcp.json</code> or your project’s <code>.cursor/mcp.json</code>.</p>
+      <p>Enable Railor in MCP settings. In Agent chat, ask for a USD to EUR comparison and check the source links. The <a href="https://github.com/anshitraj/railor/tree/main/integrations/cursor-plugin">Cursor plugin</a> contains the same server configuration.</p>
+    </Step>
+    <Step title="Google Gemini and Gemini CLI" id="gemini">
+      <p>In <a href="https://gemini.google.com/app">Gemini on the web</a>, open Settings → Connected Apps → Custom apps → Add a custom app. Paste <code>{base}/api/mcp</code> and choose Next. Leave advanced credentials blank. Approve sign-in if prompted, then select Railor with <code>@</code> in chat.</p>
+      <p>If your account lacks <a href="https://support.google.com/gemini/answer/17209137">Google’s custom apps feature</a>, use Gemini CLI. Merge the Gemini CLI configuration above into <code>~/.gemini/settings.json</code> or run the command below. Restart the CLI and use <code>/mcp list</code> to check the connection.</p>
+      <Snippet variants={[{ language: "bash", label: "Gemini CLI", code: `gemini mcp add --transport http --scope user railor ${base}/api/mcp` }]} />
+      <p>From a Railor checkout you can also install the <a href="https://github.com/anshitraj/railor/tree/main/integrations/gemini-extension">Gemini extension</a> with <code>gemini extensions install ./integrations/gemini-extension</code>. Choose one installation method.</p>
+    </Step>
+    <Step title="Workspace access in Cursor and Gemini CLI" id="workspace">
+      <p>For historical pricing, approve OAuth if prompted or set <code>RAILOR_API_KEY</code> privately for the client process. For key access replace the public Railor entry with the matching entry below, keep the variable reference intact and restart the client.</p>
+      <Snippet variants={([ "Cursor", "Gemini CLI" ] as const).map(client => ({
+        language: "json", label: client, code: JSON.stringify(clientConfig(client, base, true), null, 2),
+      }))} />
     </Step>
     <Step title="Sign in with OAuth" id="oauth">
       <p>If your client supports bearer authentication, it can also send <code>Authorization: Bearer &lt;API key&gt;</code> using its private credential setting. Keep the key out of chat messages and shared configuration.</p>

@@ -27,10 +27,10 @@ export const PRICE_EXAMPLE = {
   context: { profile: "personal", country: "US", direction: "send", purpose: "personal", paymentMethod: "local_bank" },
 } as const;
 
-export const SETUP_CLIENTS = ["Claude", "ChatGPT", "Claude Code", "Codex", "Cursor", "VS Code", "Any MCP client"] as const;
+export const SETUP_CLIENTS = ["Claude", "ChatGPT", "Google Gemini", "Cursor", "Gemini CLI", "Claude Code", "Codex", "VS Code", "Any MCP client"] as const;
 export type SetupClient = typeof SETUP_CLIENTS[number];
 /** Chat apps connect by signing in to Railor (OAuth); there is no key to paste. */
-export const OAUTH_CLIENTS: readonly SetupClient[] = ["Claude", "ChatGPT"];
+export const OAUTH_CLIENTS: readonly SetupClient[] = ["Claude", "ChatGPT", "Google Gemini"];
 export const usesOAuth = (client: SetupClient) => OAUTH_CLIENTS.includes(client);
 /** Setting up an agent lives on the Connect via AI page. */
 export const AGENT_SETUP_PATH = "/app/developers/ai";
@@ -42,7 +42,9 @@ export const MCP_CLIENT_INSTRUCTIONS: Record<SetupClient, string> = {
   ChatGPT: "In ChatGPT, turn on Developer mode in Settings (menu names change between versions), then add a custom connector: paste the server URL, set Authentication to OAuth and leave the client ID and secret empty. Choose Connect, sign in to Railor and approve.",
   "Claude Code": "Run the command in your terminal, then use /mcp in Claude Code to check the connection.",
   Codex: "Run both lines in your terminal. Launch Codex from that same terminal so it can read the environment variable.",
-  Cursor: "Add the Railor entry to your project's .cursor/mcp.json or your user MCP configuration. Merge it with any existing servers.",
+  "Google Gemini": "On gemini.google.com open Settings → Connected Apps → Custom apps → Add a custom app. Enter the server URL and select Next. Leave advanced credentials blank. Approve Railor sign-in if prompted. Choose @Railor in chat. If custom apps are unavailable, use Gemini CLI.",
+  Cursor: "Set RAILOR_API_KEY in your private environment and restart Cursor. Merge the entry into ~/.cursor/mcp.json or .cursor/mcp.json, then enable railor in MCP settings.",
+  "Gemini CLI": "Set RAILOR_API_KEY in your private environment. Merge the entry into ~/.gemini/settings.json, restart Gemini CLI and run /mcp list.",
   "VS Code": "Add the Railor entry to your project's .vscode/mcp.json, then start the server from the editor. Merge it with any existing servers.",
   "Any MCP client": "Add a Streamable HTTP server in your client's MCP settings and set the Authorization request header.",
 };
@@ -51,8 +53,27 @@ export function mcpEndpoint(baseUrl: string) {
   return `${baseUrl.replace(/\/$/, "")}/api/mcp`;
 }
 
+export function cursorInstallUrl(baseUrl: string) {
+  const config = btoa(JSON.stringify({ url: mcpEndpoint(baseUrl) }));
+  return `cursor://anysphere.cursor-deeplink/mcp/install?name=railor&config=${encodeURIComponent(config)}`;
+}
+
+export function clientConfig(client: "Cursor" | "Gemini CLI", baseUrl: string, withKey = false) {
+  const url = mcpEndpoint(baseUrl);
+  const transport = client === "Cursor" ? { url } : { httpUrl: url };
+  const token = client === "Cursor" ? "${env:RAILOR_API_KEY}" : "${RAILOR_API_KEY}";
+  return { mcpServers: { railor: { ...transport, ...(withKey ? { headers: { Authorization: "Bearer " + token } } : {}) } } };
+}
+
+export function usesKeyVariable(client: SetupClient) {
+  return client === "Cursor" || client === "Gemini CLI";
+}
+
 export function agentSetupPrompt(client: SetupClient, baseUrl: string) {
   const endpoint = mcpEndpoint(baseUrl);
+  if (usesKeyVariable(client) || client === "Google Gemini") {
+    return `Help me connect Railor to ${client} at ${endpoint} over Streamable HTTP. ${MCP_CLIENT_INSTRUCTIONS[client]} Keep credentials out of chat and source control. Confirm get_price_history is listed, then use compare_prices to compare sending 1,000 USD to EUR and cite the sources.`;
+  }
   return `Help me connect Railor to ${client}. Railor compares cross-border transfer prices and provider coverage.
 
 ${usesOAuth(client) ? `Use the Streamable HTTP MCP endpoint ${endpoint}. ${client} signs in to Railor with OAuth when I connect, so there is no key to paste.` : `Use the Streamable HTTP MCP endpoint ${endpoint} with an Authorization: Bearer header. Show me where to enter my Railor API key in my client or local environment. Keep the key out of this conversation and source control.`}
@@ -62,6 +83,8 @@ Once Railor is connected, check that its tools are available. Then guide me thro
 
 export function setupSnippet(client: SetupClient, baseUrl: string, key: string, powershell = true) {
   const url = mcpEndpoint(baseUrl);
+  if (usesKeyVariable(client)) return JSON.stringify(clientConfig(client, baseUrl, true), null, 2);
+  if (client === "Google Gemini") return url;
   if (usesOAuth(client)) return `Server URL: ${url}\nAuthentication: OAuth (leave the client ID and secret empty)`;
   if (client === "Any MCP client") return `Server URL: ${url}\nAuthorization: Bearer ${key}`;
   if (client === "Claude Code") return `claude mcp add --transport http railor "${url}" --header "Authorization: Bearer ${key}"`;
@@ -99,6 +122,7 @@ export interface SendTarget {
  * and links end up in browser history and the destination's servers.
  */
 export const SEND_TARGETS: readonly SendTarget[] = [
+  { name: "Google Gemini", prefilled: false, href: () => "https://gemini.google.com/app" },
   { name: "ChatGPT", prefilled: true, href: (prompt) => `https://chatgpt.com/?q=${encodeURIComponent(prompt)}` },
   { name: "Claude", prefilled: true, href: (prompt) => `https://claude.ai/new?q=${encodeURIComponent(prompt)}` },
   { name: "Cursor", prefilled: true, href: (prompt) => `https://cursor.com/link/prompt?text=${encodeURIComponent(prompt)}` },

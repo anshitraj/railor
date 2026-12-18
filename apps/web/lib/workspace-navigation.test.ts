@@ -22,7 +22,7 @@ describe("simpler workspace journeys", () => {
   it("generates client-specific setup without mixing shell commands into JSON", () => {
     const key = "rail_test_fixture_not_a_real_key";
     const cursor = JSON.parse(setupSnippet("Cursor", "https://railor.invalid/", key));
-    expect(cursor.mcpServers.railor).toEqual({ url: "https://railor.invalid/api/mcp", headers: { Authorization: `Bearer ${key}` } });
+    expect(cursor.mcpServers.railor).toEqual({ url: "https://railor.invalid/api/mcp", headers: { Authorization: "Bearer ${env:RAILOR_API_KEY}" } });
     const vscode = JSON.parse(setupSnippet("VS Code", "https://railor.invalid", key));
     expect(vscode.servers.railor.type).toBe("http");
     expect(setupSnippet("Codex", "https://railor.invalid", key)).toContain("$env:RAILOR_KEY = '");

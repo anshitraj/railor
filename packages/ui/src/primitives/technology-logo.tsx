@@ -19,7 +19,8 @@ const MARKS = {
 const ALIASES: Record<string, keyof typeof MARKS> = {
   ts: "typescript", typescript: "typescript", python: "python", py: "python",
   nodejs: "nodejs", node: "nodejs", curl: "curl", mcp: "mcp", mcpjson: "mcp",
-  google: "google", github: "github", cursor: "cursor", vscode: "vscode",
+  google: "google", googlegemini: "google", gemini: "google", geminicli: "google",
+  github: "github", cursor: "cursor", vscode: "vscode",
   visualstudiocode: "vscode", antigravity: "antigravity", claude: "claude", claudecode: "claude",
   codex: "codex", chatgpt: "chatgpt",
 };

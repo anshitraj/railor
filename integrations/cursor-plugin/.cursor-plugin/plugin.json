@@ -1,0 +1,12 @@
+{
+  "name": "railor",
+  "displayName": "Railor",
+  "version": "1.0.0",
+  "description": "Compare cross-border transfer prices, provider eligibility and historical payouts with the read-only Railor MCP server.",
+  "author": {
+    "name": "Railor"
+  },
+  "homepage": "https://www.railor.xyz/docs/mcp",
+  "repository": "https://github.com/anshitraj/railor",
+  "mcpServers": "./mcp.json"
+}

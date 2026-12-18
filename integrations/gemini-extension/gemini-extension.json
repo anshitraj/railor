@@ -1,0 +1,10 @@
+{
+  "name": "railor",
+  "version": "1.0.0",
+  "description": "Compare transfer prices, provider requirements and historical payouts with Railor.",
+  "mcpServers": {
+    "railor": {
+      "httpUrl": "https://www.railor.xyz/api/mcp"
+    }
+  }
+}
