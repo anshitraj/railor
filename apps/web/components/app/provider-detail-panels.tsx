@@ -7,6 +7,7 @@ import {
   Target, TrendingUp, TriangleAlert, Wallet, Tag, RefreshCw,
 } from "lucide-react";
 import type { PriceRow } from "@railor/core";
+import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import {
   extractTransferLimits,
   formatCurrencyMoney,
@@ -122,7 +123,8 @@ export function FeesAndLimits({
     ? (row.feeAmount / amount * 100).toFixed(2) : null;
   const flatFee = feeDetail?.match(/^(\d+(?:\.\d+)?)% flat fee on fiat collections\.?$/i);
   const repeatsFee = flatFee && feePct && Number(flatFee[1]) === Number(feePct);
-  const referenceOnly = unquotedFx || row.partial || row.costComplete === false || row.feeAmount == null || missingItems.length > 0;
+  const completeLive = isCompleteLivePublicQuote(row);
+  const referenceOnly = !completeLive && (unquotedFx || row.partial || row.costComplete === false || row.feeAmount == null || missingItems.length > 0);
   const funding = [
     method && !isPlaceholder(method) ? method : null,
     row.feeAmount && row.side === "payer" ? "Sender pays the fee" : reconciles && row.feeAmount && row.side === "recipient" ? "Fee deducted from payout" : null,
@@ -179,7 +181,7 @@ export function FeesAndLimits({
       </dl>}
       {row.shortfall != null && row.shortfall > 0 && <p>{formatCurrencyMoney(row.shortfall, to)} below the top quote</p>}
       <TransferLimits limits={limitsSummary} />
-      {remaining.length > 0 && <section className={ui.callout}>
+      {!completeLive && remaining.length > 0 && <section className={ui.callout}>
         <TriangleAlert /><div><h3>Still to confirm</h3>{remaining.map(line => <p key={line}>{line}</p>)}</div>
       </section>}
     </div>

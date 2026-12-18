@@ -7,6 +7,11 @@ describe("cost against a benchmark", () => {
   it("shows the quoted cost when account eligibility still needs confirmation", () => {
     expect(benchmarkCost({ partial: true, costComplete: true, recipientAmount: 902.70 }, 1000, .911702, "EUR"))
       .toMatchObject({ kind: "cost", costMinor: 900, bps: 99 });
+    expect(benchmarkCost({
+      basis: "live_public", providerSlug: "airwallex", feeAmount: 6, rate: 1.29599,
+      partial: true, costComplete: false, recipientAmount: 1294.7,
+      missing: ["Confirm your Airwallex plan tier (Grow/Accelerate waive the local fee; SWIFT transfers carry separate fees)"],
+    }, 1000, 1.30295, "SGD")).toMatchObject({ kind: "cost", costMinor: 825, bps: 63 });
   });
 
   it("matches the worked example: ₹100,000 baseline, ₹99,500 arrives → ₹500 and 50 bps", () => {

@@ -14,6 +14,7 @@ import { publicOfferRows } from "./public-pricing/offers.js";
 import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, dcomPublicPrice, felixPagoPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, internetowyKantorPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, pandaRemitPublicPrice, pangeaPublicPrice, paysendPublicPrice, remitbeePublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
+import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
 import { confirmedScheduleDate, type FeePageCheck } from "./fee-watch/schedule-date.js";
 import { applyWebChecks, priceCheckClaims, type RowWebCheck, type WebCheckClaim, type WebCheckResult, type WebCheckSummary } from "./web-check.js";
@@ -850,7 +851,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "WorldFirst", sourceUrl: "https://www.worldfirst.com/uk/pricing/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "AUD", "CAD", "SGD", "HKD", "JPY", "NZD", "CNY", "AED", "CHF"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "WorldFirst business FX pricing covers commercial cross-border payments.",
     fee: input => ({ amount: round(input.amount * 0.005), currency: input.sourceCurrency, parts: ["0 local transfer fee; up to 0.50% standard FX margin (lower with volume)"] }),
     partial: true,
@@ -879,7 +881,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Verto", sourceUrl: "https://www.vertofx.com/pricing", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "AED", "SGD", "NGN", "KES", "ZAR"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Verto covers business FX and emerging-market cross-border payouts.",
     fee: input => {
       const major = ["USD", "GBP", "EUR", "CAD", "AUD"].includes(input.destinationCurrency);
@@ -947,7 +950,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Sokin", sourceUrl: "https://sokin.com/pricing", observedAt: "2026-11-30",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "SGD", "AED"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Sokin covers global business multi-currency accounts and international transfers.",
     fee: input => {
       const majors = new Set(["USD", "GBP", "EUR", "CAD", "AUD", "SGD", "CHF", "JPY", "NZD"]);
@@ -969,7 +973,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Currenxie", sourceUrl: "https://www.currenxie.com/pricing/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "HKD", "SGD", "AUD", "CAD", "JPY"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Currenxie covers global business cross-border FX transfers.",
     fee: input => ({ amount: round(input.amount * 0.005), currency: input.sourceCurrency, parts: ["0 local payout fee; 0.50% standard published FX markup (lower with volume)"] }),
     partial: true,
@@ -981,7 +986,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Statrys", sourceUrl: "https://statrys.com/pricing", observedAt: "2026-11-29",
     appliesTo: input => ["HKD", "SGD", "USD", "GBP", "EUR", "AUD", "CAD", "CNY", "JPY"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && ["HK", "SG"].includes(input.context.country) && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal" && ["HK", "SG"].includes(input.context.country)
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Statrys covers Hong Kong and Singapore business multi-currency FX transfers.",
     fee: input => ({ amount: round(input.amount * 0.003), currency: input.sourceCurrency, parts: ["Indicative 0.30% FX markup (0.10%–0.50% published range; rail fees separate)"] }),
     partial: true,
@@ -993,7 +999,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Aspire", sourceUrl: "https://aspireapp.com/pricing", observedAt: "2026-11-29",
     appliesTo: input => ["SGD", "USD", "EUR", "GBP", "HKD", "IDR"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && ["SG", "HK", "ID"].includes(input.context.country) && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal" && ["SG", "HK", "ID"].includes(input.context.country)
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Aspire covers Singapore, Hong Kong and Indonesian business transfers.",
     fee: input => ({ amount: round(input.amount * 0.005), currency: input.sourceCurrency, parts: ["Indicative 0.50% FX markup (0.35%–0.65% typical; local payout from SGD 0.99)"] }),
     partial: true,
@@ -1246,7 +1253,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Corpay", sourceUrl: "https://www.corpay.com/cross-border", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "NZD", "SGD", "HKD", "CHF", "JPY", "SEK", "NOK", "DKK", "PLN", "AED", "SAR", "ZAR", "MXN", "BRL"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Corpay Cross-Border covers commercial FX payouts across 145+ currencies.",
     fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 platform wire fee on standard corporate tiers (bespoke FX spread applies)"] }),
     partial: true,
@@ -1258,7 +1266,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Convera", sourceUrl: "https://convera.com/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "NZD", "SGD", "HKD", "CHF", "JPY", "PLN", "CZK", "HUF", "SEK", "NOK", "DKK", "AED", "ZAR"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Convera covers global B2B cross-border payments across 140+ currencies.",
     fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 online local-rail transfer fee on eligible B2B tiers (FX spread applies)"] }),
     partial: true,
@@ -1270,7 +1279,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Ebury", sourceUrl: "https://ebury.com/", observedAt: "2026-11-29",
     appliesTo: input => ["GBP", "EUR", "USD", "CAD", "AUD", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "HUF", "RON", "AED", "HKD", "SGD", "BRL", "MXN", "CLP", "ZAR"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Ebury covers corporate FX and emerging-market business payouts across 130+ currencies.",
     fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 standard online local payout fee (negotiated B2B FX spread applies)"] }),
     partial: true,
@@ -1282,7 +1292,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "iBanFirst", sourceUrl: "https://www.ibanfirst.com/pricing", observedAt: "2026-11-29",
     appliesTo: input => ["EUR", "GBP", "USD", "CHF", "PLN", "RON", "HUF", "CZK", "SEK", "NOK", "DKK"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       && ["GB", "DE", "FR", "ES", "IT", "NL", "BE", "IE", "PT", "AT", "FI", "PL", "RO", "HU", "CZ", "BG", "CH", "SE", "NO", "DK"].includes(input.context.country)
       ? null : "iBanFirst covers European and UK businesses sending multi-currency FX payments.",
     fee: input => ({ amount: round(input.amount * 0.004), currency: input.sourceCurrency, parts: ["Indicative ~0.40% B2B FX spread (EUR 0 SEPA / EUR 10–15 non-SEPA wire)"] }),
@@ -1295,7 +1306,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Sunrate", sourceUrl: "https://www.sunrate.com/", observedAt: "2026-11-29",
     appliesTo: input => ["SGD", "HKD", "USD", "GBP", "EUR", "AUD", "JPY", "CNY", "MYR", "IDR", "THB", "AED"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Sunrate covers global B2B FX payouts across 130+ currencies and 190+ countries.",
     fee: input => ({ amount: round(input.amount * 0.004), currency: input.sourceCurrency, parts: ["Indicative ~0.40% B2B FX markup (local rail fees vary by corridor)"] }),
     partial: true,
@@ -1307,7 +1319,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     name: "Wallex", sourceUrl: "https://www.wallex.asia/pricing", observedAt: "2026-11-29",
     appliesTo: input => ["SGD", "HKD", "IDR", "USD", "GBP", "EUR", "AUD", "JPY", "MYR", "THB"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && ["SG", "HK", "ID"].includes(input.context.country) && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal" && ["SG", "HK", "ID"].includes(input.context.country)
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Wallex covers Singapore, Hong Kong and Indonesian businesses sending international FX.",
     fee: input => {
       const feeByCcy: Record<string, number> = {
@@ -2461,7 +2474,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "transwap", product: "TranSwap · APAC / UK business cross-border FX", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
     name: "TranSwap", sourceUrl: "https://www.transwap.com/", observedAt: "2026-11-29",
     appliesTo: input => ["SGD", "HKD", "IDR", "MYR", "GBP", "EUR", "USD"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && ["SG", "HK", "ID", "MY", "GB"].includes(input.context.country) && input.context.direction === "send"
+      && input.context && input.context.profile !== "personal" && ["SG", "HK", "ID", "MY", "GB"].includes(input.context.country)
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "TranSwap covers APAC and UK business cross-border FX across 180+ countries.",
     fee: input => ({ amount: round(input.amount * 0.005), currency: input.sourceCurrency, parts: ["Indicative ~0.50% B2B FX spread (local payout rail fee separate)"] }),
     partial: true,
@@ -2527,7 +2541,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "tazapay", product: "Tazapay · global B2B cross-border payout", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
     name: "Tazapay", sourceUrl: "https://tazapay.com/", observedAt: "2026-11-29",
     appliesTo: input => ["USD", "EUR", "GBP", "SGD", "HKD", "AUD", "CAD", "AED", "INR", "IDR", "MYR", "THB", "PHP", "BRL", "MXN", "COP", "ILS"].includes(input.sourceCurrency)
-      && input.sourceCurrency !== input.destinationCurrency && input.context && input.context.profile !== "personal" && input.context.direction === "send"
+      && input.sourceCurrency !== input.destinationCurrency && input.context && input.context.profile !== "personal"
+      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
       ? null : "Tazapay covers B2B cross-border collections and local payouts across 85+ markets.",
     fee: input => ({ amount: round(input.amount * 0.01), currency: input.sourceCurrency, parts: ["Indicative ~1.00% B2B cross-border collection/payout fee (custom volume pricing)"] }),
     partial: true,
@@ -4845,7 +4860,13 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   for (const row of rows) {
     row.totalCostPct = !row.partial && row.recipientAmount !== null && expected ? round((1 - row.recipientAmount / expected) * 100, 2) : null;
   }
-  const tier = (r: PriceRow) => (r.recipientAmount === null ? 3 : !r.costComplete ? 2 : r.partial ? 1 : 0);
+  const tier = (r: PriceRow) =>
+    r.recipientAmount === null ? 4
+      : r.basis === "exact" && r.partial ? 3
+        : !r.partial && r.costComplete ? 0
+          : r.costComplete || isCompleteLivePublicQuote(r) ? 1
+            : r.basis === "live_public" ? 2
+              : 3;
   const group = (r: PriceRow) => (r.basis === "market_estimate" ? 1 : 0);
   rows.sort((a, b) => group(a) - group(b) || tier(a) - tier(b) || (b.recipientAmount ?? 0) - (a.recipientAmount ?? 0) || basisOrder(a.basis) - basisOrder(b.basis));
   // Dated consumer estimates are context, never "the best price".

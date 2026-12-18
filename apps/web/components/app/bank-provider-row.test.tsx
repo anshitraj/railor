@@ -133,4 +133,39 @@ describe("bank provider comparison", () => {
     expect(html).toContain("First transfer only");
     expect(html).toContain("$0.00 fee");
   });
+
+  it("compares complete live public quotes outside India (Airwallex vs Wise) instead of marking them Reference only", () => {
+    const airwallex = quote({
+      providerSlug: "airwallex", providerName: "Airwallex", basis: "live_public",
+      recipientAmount: 1294.7, feeAmount: 6, feeCurrency: "USD", rate: 1.29599,
+      partial: true, costComplete: false,
+      missing: ["Confirm your Airwallex plan tier (Grow/Accelerate waive the local fee; SWIFT transfers carry separate fees)"],
+    });
+    const wise = quote({
+      providerSlug: "wise", providerName: "Wise", basis: "live_public",
+      recipientAmount: 1289.19, feeAmount: 10.56, feeCurrency: "USD", rate: 1.30295,
+      partial: true, costComplete: true, missing: [],
+    });
+    const revolut = quote({
+      providerSlug: "revolut", providerName: "Revolut · UK Standard", basis: "live_public",
+      recipientAmount: 1301.26, feeAmount: 0, feeCurrency: "USD", rate: 1.30126,
+      partial: true, costComplete: false,
+      missing: ["Revolut outbound transfer fee, plan allowance and payout rail charges"],
+    });
+    const ifx = quote({
+      providerSlug: "ifx-payments", providerName: "IFX Payments", basis: "published",
+      recipientAmount: 1302.95, feeAmount: 0, feeCurrency: "USD", rate: 1.30295,
+      partial: true, costComplete: false,
+      missing: ["IFX Payments's bespoke dealer FX quote for your volume tier."],
+    });
+    const gap = payoutComparison([airwallex, wise, revolut, ifx], "SGD");
+    expect(gap(airwallex)).toBe(0);
+    expect(gap(wise)).toBe(5.51);
+    expect(gap(revolut)).toBeNull();
+    expect(gap(ifx)).toBeNull();
+    expect(render(airwallex, gap(airwallex))).toContain("Best payout");
+    expect(render(wise, gap(wise))).not.toContain("Reference only");
+    expect(render(revolut, gap(revolut))).toContain("Reference only");
+    expect(render(ifx, gap(ifx))).toContain("FX spread extra");
+  });
 });

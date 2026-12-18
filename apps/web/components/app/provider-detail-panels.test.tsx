@@ -256,6 +256,22 @@ describe("the fees and delivery tabs", () => {
     expect(shown).not.toContain("Amount converted");
   });
 
+  it("shows Estimated payout and Below mid-market (not Reference payout or Still to confirm) for complete live public quotes", () => {
+    const shown = fees({
+      row: row({
+        providerSlug: "airwallex", basis: "live_public", feeAmount: 6, feeCurrency: "USD",
+        rate: 1.29599, recipientAmount: 1294.7, partial: true, costComplete: false,
+        missing: ["Confirm your Airwallex plan tier (Grow/Accelerate waive the local fee; SWIFT transfers carry separate fees)"],
+      }),
+      from: "USD", to: "SGD", amount: 1000, reference: 1.30295, provider: "Airwallex",
+    });
+    expect(shown).toContain("Estimated payout S$1,294.70");
+    expect(shown).toContain("Below mid-market");
+    expect(shown).not.toContain("Reference payout");
+    expect(shown).not.toContain("Reference gap");
+    expect(shown).not.toContain("Still to confirm");
+  });
+
   it("distinguishes missing GST data from a confirmed absence of extra GST", () => {
     const unknown = fees({ to: "INR" });
     expect(unknown).toContain("Nil data");

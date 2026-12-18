@@ -1,5 +1,6 @@
 import { ArrowLeftRight, Banknote, ChevronRight, CreditCard, Smartphone, Wallet } from "lucide-react";
 import type { PaymentMethod, PriceRow } from "@railor/core";
+import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { isCashFirstProvider, priceCollectedLabel, pricingSourceLabel, shortApproxDelivery } from "../../lib/price-display";
 import { hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
@@ -71,10 +72,12 @@ function appPayoutTag(row: PriceRow, to: string): keyof typeof fundingTags | nul
 }
 
 function comparable(row: PriceRow): row is PriceRow & { recipientAmount: number } {
-  return row.recipientAmount != null && Number.isFinite(row.recipientAmount)
-    && !row.partial && row.costComplete !== false && !row.missing?.length
-    && !hasMissingFee(row) && !isFxOnlyReference(row) && !isCashFirstProvider(row.providerSlug)
-    && row.basis !== "market_estimate" && row.profileAssessment?.priceApplicable !== false;
+  if (row.recipientAmount == null || !Number.isFinite(row.recipientAmount)) return false;
+  if (hasMissingFee(row) || isFxOnlyReference(row) || isCashFirstProvider(row.providerSlug)) return false;
+  if (row.basis === "market_estimate" || row.profileAssessment?.status === "not_supported") return false;
+  if (row.basis === "live_public" && isCompleteLivePublicQuote(row)) return !row.publicOffer;
+  return !row.partial && row.costComplete !== false && !row.missing?.length
+    && row.profileAssessment?.priceApplicable !== false;
 }
 
 /** Compare the displayed payouts, including in currencies without cents. */
@@ -127,6 +130,7 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
     /\bcash\b/i.test(row.publicOffer?.payoutMethod ?? row.fundingLabel?.split(/→|->/)[1] ?? "") && "Cash pickup",
   ].filter(Boolean).join(" · ");
   const reference = wire ? (wire.bank.net === null ? "Before fees" : "Wire charges extra")
+    : row.publicOffer ? "Intro offer"
     : missingFee ? "Before fees" : row.basis === "published" && row.partial && !isUnquotedFxSpread(row)
     ? "FX spread extra" : "Reference only";
   const source = wire ? "Direct bank estimate" : pricingSourceLabel(row);

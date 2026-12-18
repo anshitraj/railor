@@ -18,6 +18,7 @@ import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
 import { complianceFor } from "@railor/core/compliance";
+import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
 import { ComplianceNotice } from "./compliance-badge";
 import { useChipTooltip } from "./use-chip-tooltip";
@@ -538,7 +539,8 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
   const cost = benchmarkCost(row, amount, reference?.rate, to);
   const difference = benchmarkPayoutDifference(row.recipientAmount, amount, reference?.rate, to);
   const isPartialRef = row.basis === "published" && Boolean(row.partial);
-  const receiveLabel = row.partial || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
+  const completeLive = isCompleteLivePublicQuote(row);
+  const receiveLabel = (row.partial && !completeLive) || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
   const sourceLabel = pricingSourceLabel(row);
   const sourceTime = priceSourceTime(row.observedAt, row.basis);
   const providerName = row.providerName.split(" · ")[0]!;
@@ -624,7 +626,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
       {compliance && <div id={complianceId} hidden={compliance.status === "compliant" && !showCompliance}>
         <ComplianceNotice badge={compliance} />
       </div>}
-      {row.partial && <p className={styles.warning}><Info size={14} aria-hidden />{
+      {(row.publicOffer || (row.partial && !completeLive)) && <p className={styles.warning}><Info size={14} aria-hidden />{
         row.publicOffer ? `${specialOfferInfo(row, offer)?.detail ?? `First-transfer offer for ${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}.`} (${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}). ${sourceTime}.`
           : row.costComplete && !row.missing?.length ? assessment?.reasons[0] ?? "Confirm account eligibility and the final price with the provider."
             : "Some costs or account requirements are unconfirmed."

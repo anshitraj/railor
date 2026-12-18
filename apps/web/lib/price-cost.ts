@@ -1,4 +1,5 @@
 import type { PriceRow } from "@railor/core";
+import { isCompleteLivePublicQuote, type QuoteCompletenessInput } from "@railor/core/live-completeness";
 
 /**
  * What a route costs against a benchmark rate, in the destination currency and
@@ -41,14 +42,17 @@ function divRound(numerator: bigint, denominator: bigint): bigint {
 }
 
 export function benchmarkCost(
-  row: Pick<PriceRow, "recipientAmount" | "partial" | "costComplete" | "missing">,
+  row: Pick<PriceRow, "recipientAmount" | "partial" | "costComplete" | "missing"> & Partial<QuoteCompletenessInput>,
   amount: number,
   referenceRate: number | null | undefined,
   currency: string,
 ): BenchmarkCost | BenchmarkGap {
   const difference = benchmarkPayoutDifference(row.recipientAmount, amount, referenceRate, currency);
   if (difference.kind === "gap") return difference;
-  if (!(row.costComplete ?? !row.partial) || row.missing?.length) return { kind: "gap", reason: row.missing?.[0] ?? "Some fees are unknown, so the all-in cost isn’t calculated." };
+  const completeLive = row.basis === "live_public" && row.providerSlug
+    ? isCompleteLivePublicQuote(row as QuoteCompletenessInput)
+    : false;
+  if (!completeLive && (!(row.costComplete ?? !row.partial) || row.missing?.length)) return { kind: "gap", reason: row.missing?.[0] ?? "Some fees are unknown, so the all-in cost isn’t calculated." };
   return difference;
 }
 

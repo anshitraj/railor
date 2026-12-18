@@ -272,6 +272,7 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
   if (sell === "USD" && buy === "INR") {
     return context.direction === "send" && (!input.destinationCountry || input.destinationCountry === "IN");
   }
+  if (buy === "INR" && context.direction === "receive") return false;
   if (sell === "USD" && buy === "SGD") {
     return (!input.destinationCountry || input.destinationCountry === "SG")
       && (context.direction === "send" || (context.direction === "receive" && (context.country === "SG" || input.destinationCountry === "SG")));
@@ -280,8 +281,12 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
     return (!input.destinationCountry || euroCountries.has(input.destinationCountry))
       && (context.direction === "send" || context.direction === "receive");
   }
-  return context.direction === "send";
+  return context.direction === "send" || context.direction === "receive";
 }
+
+const RECEIVE_SENDER_BY_SELL_CURRENCY: Record<string, string> = {
+  USD: "US", GBP: "GB", EUR: "DE", AUD: "AU", CAD: "CA", SGD: "SG", NZD: "NZ",
+};
 
 /** Public indicative FX calculator across Airwallex's supported currencies, applying Airwallex's published regional FX margin and standard local payout fee. */
 export async function airwallexPublicReference(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
@@ -289,7 +294,11 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
 
   const sell = input.sourceCurrency.toUpperCase();
   const buy = input.destinationCurrency.toUpperCase();
-  const senderCountry = (input.context?.direction === "send" ? input.context.country : "US").toUpperCase();
+  const senderCountry = (
+    input.context?.direction === "send"
+      ? input.context.country
+      : RECEIVE_SENDER_BY_SELL_CURRENCY[sell] ?? "US"
+  ).toUpperCase();
   const fees = computeAirwallexFees(senderCountry, sell, buy, input.amount);
   if (!fees) return null;
 

@@ -1,4 +1,5 @@
 import type { PriceRow } from "@railor/core";
+import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { hasMissingFee, isFxOnlyReference } from "./price-sort";
 import { formatCurrencyMoney } from "./format-provider-facts";
@@ -37,10 +38,11 @@ export function priceQuery(input: QuoteInput) {
 }
 
 export function completePrice(row: PriceRow) {
-  return row.recipientAmount != null && Number.isFinite(row.recipientAmount) &&
-    !row.partial && !hasMissingFee(row) && !isFxOnlyReference(row) && row.costComplete !== false &&
-    row.profileAssessment?.priceApplicable !== false && row.profileAssessment?.status !== "not_supported" &&
-    row.basis !== "market_estimate" && !row.missing?.length;
+  if (row.recipientAmount == null || !Number.isFinite(row.recipientAmount)) return false;
+  if (hasMissingFee(row) || isFxOnlyReference(row) || row.basis === "market_estimate") return false;
+  if (row.profileAssessment?.status === "not_supported") return false;
+  if (row.basis === "live_public" && isCompleteLivePublicQuote(row)) return !row.publicOffer;
+  return !row.partial && row.costComplete !== false && row.profileAssessment?.priceApplicable !== false && !row.missing?.length;
 }
 
 export function comparisonGap(rows: PriceRow[], to: string) {

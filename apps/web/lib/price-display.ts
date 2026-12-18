@@ -1,4 +1,5 @@
-import { isCompleteLivePublicQuote, type PriceCheckInput, type PriceRow } from "@railor/core";
+import type { PriceCheckInput, PriceRow } from "@railor/core";
+import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 
 /** Fresh consumer observations belong beside prices, with their origin and conditions intact. */
 export function freshComparison(row: PriceRow, input: PriceCheckInput, now: number): boolean {
