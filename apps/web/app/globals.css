@@ -219,11 +219,6 @@
 @keyframes railor-page-out { to { opacity: 0; } }
 ::view-transition-old(root) { animation: railor-page-out .12s var(--ease-out) both; }
 ::view-transition-new(root) { animation: railor-page-in .2s var(--ease-out) both; }
-/* Keep persistent workspace chrome still while the page beneath it changes. */
-.workspace-sidebar { view-transition-name: workspace-sidebar; }
-.workspace-topbar { view-transition-name: workspace-topbar; }
-::view-transition-old(workspace-sidebar), ::view-transition-new(workspace-sidebar),
-::view-transition-old(workspace-topbar), ::view-transition-new(workspace-topbar) { animation: none; }
 
 /* Live pricing: the FX ticker scrolls (pauses on hover), changed prices flash once. */
 @keyframes railor-marquee {

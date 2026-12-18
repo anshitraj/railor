@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuoteState, type InitialQuote } from "./use-quote-state";
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
@@ -48,8 +50,7 @@ export interface QuickQuoteProps {
   variant: "hero" | "app";
   currencies: PickerOption[];
   initial: { from: string; to: string; amount: number; context: CustomerContext };
-  initialResult: PriceCheckResult | null;
-  initialError?: string;
+  initialQuote?: InitialQuote;
   /** Where "compare all" goes: the public page or the workspace page. */
   compareBase: string;
   /** The workspace's own country, when known; otherwise India-receiving rules apply as on the price page. */
@@ -93,21 +94,15 @@ function ago(ms: number) {
   return s < 3 ? "just now" : s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
 }
 
-export function QuickQuote({ variant, currencies, initial, initialResult, initialError, compareBase, entityCountry }: QuickQuoteProps) {
+export function QuickQuote({ variant, currencies, initial, initialQuote, compareBase, entityCountry }: QuickQuoteProps) {
   const root = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [amountText, setAmountText] = useState(String(initial.amount));
   const [context, setContext] = useState<CustomerContext>(initial.context);
-  const [response, setResponse] = useState(initialResult);
-  const [error, setError] = useState(initialError ?? "");
-  const [loading, setLoading] = useState(false);
-  const serverTime = Date.parse(initialResult?.generatedAt ?? "") || 0;
-  const [fetchedAt, setFetchedAt] = useState(serverTime);
-  const [now, setNow] = useState(serverTime);
+  const { response, setResponse, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote);
   const [spin, setSpin] = useState(0);
-  const controller = useRef<AbortController | null>(null);
   const lastInput = useRef("");
   const record = useRecordResult();
 
@@ -177,16 +172,17 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
     const key = JSON.stringify([from, to, amountText, context]);
     if (lastInput.current === key) {
       // Strict Mode may have just cancelled the initial request on cleanup.
-      if (!response && !error && controller.current?.signal.aborted) void load();
+      if (!initialQuote && !response && !error && controller.current?.signal.aborted) void load();
       return;
     }
     const initialLoad = !lastInput.current;
     lastInput.current = key;
     if (initialLoad) {
-      if (!initialResult && !initialError) void load();
+      if (!initialQuote) void load();
       return;
     }
     controller.current?.abort();
+    setLoading(valid && !cardComingSoon);
     const timer = window.setTimeout(() => void load(true), 350);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -216,7 +212,6 @@ export function QuickQuote({ variant, currencies, initial, initialResult, initia
   useEffect(() => {
     if (!loading && valid && !cardComingSoon && !error && document.visibilityState === "visible" && fetchedAt && now - fetchedAt >= REFRESH_SECONDS * 1000) void load();
   }, [now, fetchedAt, loading, valid, cardComingSoon, error, load]);
-  useEffect(() => () => controller.current?.abort(), []);
 
   const setProfile = (profile: Profile) => setContext((previous) => contextFor(from, to, profile, entityCountry, previous));
   const pickTo = (code: string) => {

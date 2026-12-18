@@ -64,9 +64,22 @@ export function PresetCorridorComparisons({
   initialRates,
   onInspectMatchup,
 }: {
-  initialRates: Record<string, number>;
+  initialRates?: Record<string, number>;
   onInspectMatchup?: (providers: [string, string], fromCountry: string, toCountry: string) => void;
 }) {
+  // Only load the preset rates when this board is actually mounted.
+  const [rates, setRates] = useState(initialRates ?? {});
+  useEffect(() => {
+    if (initialRates) return;
+    const controller = new AbortController();
+    void fetch("/api/prices/ticker?set=compare", { signal: controller.signal })
+      .then(async res => res.ok ? await res.json() as { rates: Array<{ from: string; to: string; rate: number }> } : null)
+      .then(body => {
+        if (body && !controller.signal.aborted) setRates(Object.fromEntries(body.rates.map(r => [r.from + ":" + r.to, r.rate])));
+      })
+      .catch(() => { /* Expanded comparisons also supply their own reference rate. */ });
+    return () => controller.abort();
+  }, [initialRates]);
   const [region, setRegion] = useState<PresetRegion>("all");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -172,7 +185,7 @@ export function PresetCorridorComparisons({
           const entry = cache[preset.id];
           const readyData = entry?.status === "ready" ? entry.data : null;
           const liveTop = readyData ? pickTopComparisonRows(readyData.rows, 2) : [];
-          const midRate = readyData?.reference?.rate ?? initialRates[`${preset.from}:${preset.to}`] ?? null;
+          const midRate = readyData?.reference?.rate ?? rates[`${preset.from}:${preset.to}`] ?? null;
           const rankedHeaders = liveTop.length >= 2
             ? liveTop.map((row) => ({ slug: row.providerSlug, name: row.providerName, logoUrl: row.logoUrl }))
             : preset.previewProviders.map((p) => ({ ...p, logoUrl: undefined }));

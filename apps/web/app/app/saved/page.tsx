@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { fxTicker, midMarketRate } from "@railor/core";
+import { fxTicker, TICKER_PAIRS } from "@railor/core";
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
@@ -41,35 +41,28 @@ export default async function SavedPage() {
   const session = await getSession();
   if (!session?.organization) redirect("/login");
   const org = session.organization;
-  const [pairs, entitlement, ticker] = await Promise.all([
+  const [pairs, entitlement] = await Promise.all([
     listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []),
     getEntitlement(org.id),
-    fxTicker().catch(() => []),
   ]);
 
-  const liveRates: Record<string, number> = {};
-  for (const item of ticker) {
-    liveRates[`${item.from}:${item.to}`] = item.rate;
-  }
-
-  const missingPairs = Array.from(
-    new Map(
-      pairs
-        .filter((pair) => liveRates[`${pair.from}:${pair.to}`] == null)
-        .map((pair) => [`${pair.from}:${pair.to}`, [pair.from, pair.to] as const]),
-    ).values(),
-  ).slice(0, 8);
-
-  if (missingPairs.length) {
-    const extra = await Promise.all(
-      missingPairs.map(([from, to]) => midMarketRate(from, to).catch(() => null)),
-    );
-    for (const item of extra) {
-      if (item) liveRates[`${item.from}:${item.to}`] = item.rate;
-    }
-  }
-
   const suggestedCorridors = orderSuggestions(org.entityCountry);
+  // Batch visible routes in one pass. Keep the existing limit on custom saved pairs.
+  const standard = new Set(TICKER_PAIRS.map(([from, to]) => from + ":" + to));
+  const requested = new Map<string, [string, string]>();
+  let custom = 0;
+  for (const { from, to } of [...pairs, ...suggestedCorridors]) {
+    const key = from + ":" + to;
+    if (requested.has(key)) continue;
+    if (!standard.has(key)) {
+      if (custom >= 8) continue;
+      custom++;
+    }
+    requested.set(key, [from, to]);
+  }
+  const rates = fxTicker([...requested.values()])
+    .then(rows => Object.fromEntries(rows.map(row => [row.from + ":" + row.to, row.rate])))
+    .catch(() => ({}));
 
   return (
     <SavedRoutesWorkspace
@@ -80,7 +73,7 @@ export default async function SavedPage() {
         rateAlerts: entitlement.limits.rateAlerts,
       }}
       email={session.user.email}
-      liveRates={liveRates}
+      pendingRates={rates}
       suggestedCorridors={suggestedCorridors}
     />
   );

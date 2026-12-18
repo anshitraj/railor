@@ -2,14 +2,11 @@ import Link from "next/link";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { Freshness } from "@railor/ui";
 import type { DashboardData, RecentPayment, TimelineItem } from "../../../lib/dashboard";
-import type { RateHistory } from "../../../lib/rate-history";
 import { providerWordmark } from "../../../lib/provider-wordmarks";
 import { isCompanyPath } from "../../../lib/workspace-profile";
-import { CountUp } from "../../marketing/home/count-up";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
 import { ActivityChart } from "./activity-chart";
-import { RateSparkline } from "./rate-sparkline";
 import styles from "./dashboard.module.css";
 import { COMING_SOON } from "../../../lib/coming-soon";
 
@@ -38,28 +35,28 @@ export function Overview({ data, api, index = 1 }: { data: DashboardData; api: {
       <div className={styles.overviewTop}>
         <div>
           <h2 id="overview-title" className={styles.bigLabel}>Price checks, last {data.days} days</h2>
-          <p className={styles.big}><CountUp value={data.checks.value} /><small>{data.checks.value === 1 ? "check" : "checks"}</small></p>
+          <p className={styles.big}>{data.checks.value.toLocaleString("en-US")}<small>{data.checks.value === 1 ? "check" : "checks"}</small></p>
           <p className={styles.bigFoot}><Delta change={data.checks.change} />{data.checks.change !== null ? `vs the ${data.days} days before` : null}{topRoute ? <span>Mostly {topRoute.label}</span> : <span>Compare a transfer to start</span>}</p>
         </div>
         <div className={styles.stats}>
           <div className={styles.stat}>
             <span className={styles.statLabel}>Extra found</span>
-            <span className={styles.statValue}>{data.extra ? <>+<CountUp value={Math.round(data.extra.amount)} /><small>{data.extra.currency}</small></> : "—"}</span>
+            <span className={styles.statValue}>{data.extra ? <>+{Math.round(data.extra.amount).toLocaleString("en-US")}<small>{data.extra.currency}</small></> : "—"}</span>
             <span className={styles.statFoot}>{data.extra ? `vs middle option · ${data.extra.checks} checks` : "Needs 2+ priced options"}</span>
           </div>
           <div className={styles.stat}>
             <span className={styles.statLabel}>Provider visits</span>
-            <span className={styles.statValue}><CountUp value={data.visits.value} /></span>
+            <span className={styles.statValue}>{data.visits.value.toLocaleString("en-US")}</span>
             <span className={styles.statFoot}>{topProvider ? `Top: ${topProvider.label}` : "From your comparisons"}</span>
           </div>
-          <Link href="/app/payments" className={styles.stat}>
+          <Link href="/app/payments" prefetch={false} className={styles.stat}>
             <span className={styles.statLabel}>Payments</span>
-            <span className={styles.statValue}><CountUp value={data.payments.value} /></span>
+            <span className={styles.statValue}>{data.payments.value.toLocaleString("en-US")}</span>
             <span className={styles.statFoot}>{data.payments.completed} completed{waiting ? ` · ${waiting} waiting` : ""}</span>
           </Link>
-          <Link href="/app/developers" className={styles.stat}>
+          <Link href="/app/developers" prefetch={false} className={styles.stat}>
             <span className={styles.statLabel}>API calls today</span>
-            <span className={styles.statValue}><CountUp value={api.used} /><small>/ {api.limit.toLocaleString("en-US")}</small></span>
+            <span className={styles.statValue}>{api.used.toLocaleString("en-US")}<small>/ {api.limit.toLocaleString("en-US")}</small></span>
             <span className={styles.meter} role="meter" aria-valuemin={0} aria-valuemax={api.limit} aria-valuenow={api.used} aria-label="API calls used today"><span style={{ width: `${Math.max(usedPct, api.used ? 2 : 0)}%` }} /></span>
           </Link>
         </div>
@@ -94,37 +91,6 @@ export function NeedsYou({ items, setup, index = 0 }: { items: NeedItem[]; setup
   );
 }
 
-/** Mid-market rate for the route this workspace checks most, over 30 days. */
-export async function RateWidget({ from, to, rates, index = 0 }: { from: string; to: string; rates: Promise<RateHistory | null>; index?: number }) {
-  const history = await rates;
-  const points = (history?.points ?? []).filter((point): point is { date: string; rate: number } => typeof point.rate === "number");
-  const first = points[0]?.rate;
-  const last = points[points.length - 1]?.rate;
-  const change = first && last ? ((last - first) / first) * 100 : null;
-  return (
-    <section className={styles.card} style={order(index)} aria-labelledby="rate-title">
-      <header className={styles.cardHead} style={{ marginBottom: 6 }}>
-        <h2 id="rate-title">{from} → {to}</h2>
-        <Link href={`/app/prices?from=${from}&to=${to}`}>Compare<ChevronRight size={15} aria-hidden /></Link>
-      </header>
-      {last ? (
-        <>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-            <span className={styles.statValue} style={{ fontSize: 30 }}>{last.toLocaleString("en-US", { maximumFractionDigits: 4 })}</span>
-            {change !== null ? <span className={styles.delta} data-dir={change > 0.005 ? "up" : change < -0.005 ? "down" : "flat"}>{change > 0 ? "+" : ""}{change.toFixed(2)}% · 30 days</span> : null}
-          </div>
-          <RateSparkline points={points} pair={`${from} → ${to}`} />
-          <p className={styles.sub} style={{ marginTop: 6 }}>Mid-market, {history?.source ?? "public reference rate"}</p>
-        </>
-      ) : <p className={styles.sub}>The rate history for this pair isn’t available right now.</p>}
-    </section>
-  );
-}
-
-export function RateWidgetSkeleton() {
-  return <section className={styles.card} aria-busy><div className={styles.empty} style={{ height: 150 }} /></section>;
-}
-
 const STATUS_TONE: Record<string, "ok" | "info" | "warn" | "bad"> = {
   completed: "ok", processing: "info", submitting: "info", ready: "info",
   requires_approval: "warn", awaiting_funds: "warn", blocked: "warn",
@@ -136,7 +102,7 @@ export function RecentPayments({ payments, index = 0 }: { payments: RecentPaymen
     <section className={`${styles.card} ${styles.stretch}`} style={order(index)} aria-labelledby="payments-title">
       <header className={styles.cardHead}>
         <h2 id="payments-title">Recent payments</h2>
-        <Link href="/app/payments">View all<ChevronRight size={15} aria-hidden /></Link>
+        <Link href="/app/payments" prefetch={false}>View all<ChevronRight size={15} aria-hidden /></Link>
       </header>
       {payments.length ? (
         <div className={styles.list}>

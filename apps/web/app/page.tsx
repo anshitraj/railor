@@ -23,7 +23,7 @@ import { GuidesSection } from "../components/marketing/guides/home-guides";
 import { loadGuideDestinations } from "../lib/guides/load";
 import { QuickQuote, QuickQuoteSkeleton } from "../components/price/quick-quote";
 import { detectRequestCountry } from "../lib/ip-country";
-import { loadPricePage } from "../lib/pricing";
+import { startPricePage } from "../lib/pricing";
 import { getSession } from "../lib/auth";
 import { JsonLd } from "../components/seo/json-ld";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMetadata } from "../lib/seo";
@@ -39,15 +39,14 @@ const PROFILES = new Set(["personal", "freelancer", "business"]);
 async function HeroQuote({ params }: { params: Record<string, string | undefined> }) {
   const profile = PROFILES.has(params.profile ?? "") ? (params.profile as "personal" | "freelancer" | "business") : "personal";
   const detectedCountry = await detectRequestCountry();
-  const page = await loadPricePage({ from: params.from, to: params.to, amount: params.amount ?? "1000" }, null, detectedCountry, profile, { compact: true });
+  const page = await startPricePage({ from: params.from, to: params.to, amount: params.amount ?? "1000" }, null, detectedCountry, profile, { compact: true });
   return (
     <QuickQuote
       variant="hero"
       compareBase="/app/prices"
       currencies={page.currencies}
       initial={{ from: page.initial.from, to: page.initial.to, amount: page.initial.amount, context: page.initial.context }}
-      initialResult={page.result}
-      initialError={page.error}
+      initialQuote={page.quote}
     />
   );
 }

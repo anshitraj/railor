@@ -2,14 +2,13 @@ import { redirect } from "next/navigation";
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { detectRequestCountry } from "../../../lib/ip-country";
-import { loadPricePage, productionConnectedSlugs } from "../../../lib/pricing";
+import { startPricePage, productionConnectedSlugs } from "../../../lib/pricing";
 import { FxTicker } from "../../../components/app/fx-ticker";
 import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
 import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
-import { StablecoinQuote } from "../../../components/price/stablecoin-quote";
+import { GatewayCompare, GatewayLocked, StablecoinQuote } from "../../../components/price/price-modes";
 import { parseStablecoinProfile, stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
-import { GatewayCompare, GatewayLocked } from "../../../components/price/gateway-compare";
 import styles from "../../../components/app/price-check.module.css";
 import { onboardingPriceProfile } from "../../../lib/onboarding";
 import { savedProviderSlug } from "../../../lib/saved-transfer";
@@ -50,7 +49,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
       </div>
     );
   }
-  const [page, connected, savedPairs, entitlement] = await Promise.all([loadPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building)), productionConnectedSlugs(org.id), listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), getEntitlement(org.id).catch(() => null)]);
+  const [page, connected, savedPairs, entitlement] = await Promise.all([startPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building)), productionConnectedSlugs(org.id), listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), getEntitlement(org.id).catch(() => null)]);
   const initialProvider = savedProviderSlug(params.provider);
 
   return (
@@ -66,8 +65,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
           basePath="/app/prices"
           currencies={page.currencies}
           initial={page.initial}
-          initialResult={page.result}
-          initialError={page.error}
+          initialQuote={page.quote}
           executable={page.executable}
           savedPairs={savedPairs}
           accountEmail={session.user.email}
@@ -108,7 +106,7 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
       </div>
     );
   }
-  const page = await loadPricePage(params, null, detectedCountry, "personal");
+  const page = await startPricePage(params, null, detectedCountry, "personal");
   return (
     <div className={styles.page}>
       <FxTicker />
@@ -117,13 +115,13 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
         <PriceModeTabs mode="bank" base="/app/prices" />
       </div>
       <SwapQuote
+        key={JSON.stringify(page.initial)}
         mode="public"
         guest
         basePath="/app/prices"
         currencies={page.currencies}
         initial={page.initial}
-        initialResult={page.result}
-        initialError={page.error}
+        initialQuote={page.quote}
         executable={page.executable}
         connected={[]}
         entityCountry={detectedCountry}

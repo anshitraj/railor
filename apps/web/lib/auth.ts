@@ -200,34 +200,22 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
 
   await ensureMigrated();
   const db = await getDb();
+  // One round trip. Only joined memberships may win, even with a stale workspace cookie.
+  const chosen = jar.get(ORG_COOKIE)?.value;
+  const preferred = chosen && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(chosen)
+    ? [desc(eq(organizationMembers.organizationId, chosen))]
+    : [];
   const [row] = await db
-    .select({ session: sessions, user: users })
+    .select({ user: users, org: organizations, role: organizationMembers.role })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
+    .leftJoin(organizationMembers, eq(organizationMembers.userId, users.id))
+    .leftJoin(organizations, eq(organizationMembers.organizationId, organizations.id))
     .where(and(eq(sessions.token, value), gt(sessions.expiresAt, new Date())))
+    .orderBy(...preferred, desc(organizations.createdAt))
     .limit(1);
 
   if (!row) return null;
-
-  // The chosen workspace wins when the user still belongs to it; otherwise the newest one.
-  const chosen = jar.get(ORG_COOKIE)?.value;
-  const [preferred] = chosen && /^[0-9a-f-]{36}$/i.test(chosen)
-    ? await db
-        .select({ org: organizations, role: organizationMembers.role })
-        .from(organizationMembers)
-        .innerJoin(organizations, eq(organizationMembers.organizationId, organizations.id))
-        .where(and(eq(organizationMembers.userId, row.user.id), eq(organizationMembers.organizationId, chosen)))
-        .limit(1)
-    : [];
-  const [membership] = preferred
-    ? [preferred]
-    : await db
-        .select({ org: organizations, role: organizationMembers.role })
-        .from(organizationMembers)
-        .innerJoin(organizations, eq(organizationMembers.organizationId, organizations.id))
-        .where(eq(organizationMembers.userId, row.user.id))
-        .orderBy(desc(organizations.createdAt))
-        .limit(1);
 
   return {
     user: {
@@ -237,8 +225,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       avatarUrl: row.user.avatarUrl,
       isAdmin: isOperatorAccount(row.user),
     },
-    organization: membership?.org ?? null,
-    role: membership?.role ?? null,
+    organization: row.org,
+    role: row.role,
   };
 });
 

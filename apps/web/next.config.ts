@@ -20,6 +20,9 @@ const config: NextConfig = {
     ? { output: "standalone" as const, outputFileTracingRoot: path.resolve(__dirname, "..", "..") }
     : {}),
   reactStrictMode: true,
+  // The nonce layout makes every UI route dynamic. Reusing the initial route's
+  // cached loading screen forces a second render even on a fast return to Home.
+  experimental: { staleTimes: { static: 0 } },
   // The provider graph, reference data and platform counts are shared, slow to
   // compute and rarely change: served from a per-process stale-while-revalidate
   // cache (packages/core repository.ts). Inlined at build so serverless

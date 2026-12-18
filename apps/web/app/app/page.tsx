@@ -1,6 +1,5 @@
 import type { Viewport } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDefaultActivePolicy, listPolicies } from "@railor/core";
@@ -20,11 +19,10 @@ import { hasCompanyAccess } from "../../lib/workspace-profile";
 import { SavedPairsList } from "../../components/app/saved-pairs-list";
 import { ActivityCards } from "../../components/app/activity-cards";
 import { DesktopQuote } from "../../components/app/dashboard/desktop-quote";
-import { loadRateHistory } from "../../lib/rate-history";
-import { cached } from "../../lib/cache";
+import { RateWidget } from "../../components/app/dashboard/rate-widget";
 import { MobileHome } from "../../components/app/dashboard/mobile-home";
 import { ShareDonut } from "../../components/app/dashboard/share-donut";
-import { NeedsYou, Overview, RateWidget, RateWidgetSkeleton, RecentPayments, Timeline, Tools, providerLabel, type NeedItem } from "../../components/app/dashboard/widgets";
+import { NeedsYou, Overview, RecentPayments, Timeline, Tools, providerLabel, type NeedItem } from "../../components/app/dashboard/widgets";
 import styles from "../../components/app/dashboard/dashboard.module.css";
 import { COMING_SOON } from "../../lib/coming-soon";
 
@@ -40,21 +38,16 @@ const TIME_ZONE: Record<string, string> = {
   AU: "Australia/Sydney", CA: "America/Toronto", DE: "Europe/Berlin", FR: "Europe/Paris", NL: "Europe/Amsterdam",
 };
 
-// Only the visible desktop calculator should start a provider search.
-async function HomeQuote({ entityCountry, building }: { entityCountry: string | null; building: string | null }) {
-  const { currencies, from, to, amount, context } = await resolvePriceInput({}, entityCountry, onboardingPriceProfile(building));
-  return <DesktopQuote entityCountry={entityCountry} currencies={currencies} initial={{ from, to, amount, context }} />;
-}
-
 export default async function HomePage() {
   const session = await getSession();
   if (!session?.organization) redirect("/login");
   const org = session.organization;
   const db = await getDb();
   const now = new Date();
-  const business = onboardingPriceProfile(org.building) === "business";
+  const profile = onboardingPriceProfile(org.building);
+  const business = profile === "business";
   const showRules = business && !COMING_SOON.rules;
-  const [savedPairs, alerts, activePolicy, policies, keys, data, walletCents, usage] = await Promise.all([
+  const [savedPairs, alerts, activePolicy, policies, keys, data, walletCents, usage, quote] = await Promise.all([
     listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []), getOrgAlerts(org.id, 3),
     showRules ? getDefaultActivePolicy(org.id) : null,
     showRules ? listPolicies(org.id) : [],
@@ -63,6 +56,7 @@ export default async function HomePage() {
     loadDashboard(org.id, now),
     shellWalletBalance(org.id, session.user.id).catch(() => null),
     getWorkspaceApiUsage(org.id),
+    resolvePriceInput({}, org.entityCountry, profile),
   ]);
   // bool_or is null when there are no active keys and false for unused keys.
   const keyUsed = keys[0]?.used;
@@ -92,9 +86,6 @@ export default async function HomePage() {
   ].slice(0, 5);
 
   const topRoute = data.topRoute ?? (savedPairs[0] ? { from: savedPairs[0].from, to: savedPairs[0].to } : { from: "USD", to: "INR" });
-  const { from, to } = topRoute;
-  const rates = cached(`rate-history:${now.toISOString().slice(0, 10)}:bank:${from}:${to}:market:fiat:30`,
-    15 * 60_000, () => loadRateHistory({ mode: "bank", from, to, days: 30 })).catch(() => null);
   const pairs = [topRoute, ...savedPairs.map(({ from, to }) => ({ from, to })),
     ...["USD/INR", "EUR/INR", "GBP/INR", "USD/EUR", "GBP/USD", "USD/AED"].map(key => ({ from: key.slice(0, 3), to: key.slice(4) })),
   ].filter(({ from, to }, i, list) => /^[A-Z]{3}$/.test(from) && /^[A-Z]{3}$/.test(to) && from !== to &&
@@ -102,7 +93,7 @@ export default async function HomePage() {
   const dateLine = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone }).format(now);
 
   return (
-    <MobileHome rates={rates} company={company} pairs={pairs} data={{ checks: data.checks, extra: data.extra, daily: data.daily, timeline: data.timeline.slice(0, 4) }}
+    <MobileHome company={company} pairs={pairs} data={{ checks: data.checks, extra: data.extra, daily: data.daily, timeline: data.timeline.slice(0, 4) }}
       needs={needs} wallet={walletCents} api={usage.today + " / " + usage.limits.perDay}>
     <div className={styles.home}>
       <header className={styles.head}>
@@ -114,7 +105,7 @@ export default async function HomePage() {
         <div className={styles.headActions}>
           <Link href="/app/wallet" className={styles.pill}>Wallet <small>{walletCents === null ? "—" : `$${(walletCents / 100).toFixed(2)}`}</small></Link>
           {COMING_SOON.agent ? null : <Link href="/app/agent" className={styles.pill}>Ask the agent</Link>}
-          <Link href="/app/prices" className={`${styles.pill} ${styles.pillDark}`}>Compare a transfer</Link>
+          <Link href="/app/prices" prefetch={false} className={`${styles.pill} ${styles.pillDark}`}>Compare a transfer</Link>
         </div>
       </header>
 
@@ -122,16 +113,13 @@ export default async function HomePage() {
         <Overview data={data} api={{ used: usage.today, limit: usage.limits.perDay, plan: planName(usage.entitlement.plan) }} index={1} />
 
         <div className={`${styles.span7} ${styles.quote}`} style={{ "--i": 2 } as React.CSSProperties}>
-          <Suspense fallback={<div className={styles.quotePlaceholder} aria-busy />}>
-            <HomeQuote entityCountry={org.entityCountry ?? null} building={org.building ?? null} />
-          </Suspense>
+          <DesktopQuote entityCountry={org.entityCountry} currencies={quote.currencies}
+            initial={{ from: quote.from, to: quote.to, amount: quote.amount, context: quote.context }} />
         </div>
 
         <div className={`${styles.span5} ${styles.stack}`}>
           <NeedsYou items={needs} setup={{ done: doneCount, total: steps.length }} index={3} />
-          <Suspense fallback={<RateWidgetSkeleton />}>
-            <RateWidget rates={rates} from={topRoute.from} to={topRoute.to} index={4} />
-          </Suspense>
+          <RateWidget key={topRoute.from + topRoute.to} from={topRoute.from} to={topRoute.to} />
           <section className={styles.card} style={{ "--i": 5 } as React.CSSProperties} aria-labelledby="home-saved">
             <header className={styles.cardHead}>
               <h2 id="home-saved">Saved routes</h2>

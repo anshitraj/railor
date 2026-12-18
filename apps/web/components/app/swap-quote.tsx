@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuoteState, type InitialQuote } from "../price/use-quote-state";
+
 import { comparisonResult, providerResult } from "../../lib/recent-views";
 import { useRecordResult } from "./result-history";
 
@@ -281,8 +283,7 @@ export interface SwapQuoteProps {
   basePath: string;
   currencies: PickerOption[];
   initial: { from: string; to: string; amount: number; market: boolean; context: CustomerContext; destinationCountry?: string };
-  initialResult: PriceCheckResult | null;
-  initialError?: string;
+  initialQuote: InitialQuote;
   /** Providers Railor can execute payouts through. */
   executable: string[];
   /** Providers this workspace has a production connection for. */
@@ -300,7 +301,7 @@ export interface SwapQuoteProps {
   alertPlan?: Plan;
 }
 
-export function SwapQuote({ mode, basePath, currencies, initial, initialResult, initialError, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
+export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -309,14 +310,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const [market, setMarket] = useState(initial.market);
   const [context, setContext] = useState(initial.context);
   const [chosenDirection, setChosenDirection] = useState<"send" | "receive" | null>(null);
-  const [response, setResult] = useState(initialResult);
-  const [error, setError] = useState(initialError ?? "");
-  const [loading, setLoading] = useState(false);
+  const { response, setResponse: setResult, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote);
   const [manualRefreshing, setManualRefreshing] = useState(false);
-  // Both clocks start at the server's quote time so server and client render the same markup.
-  const serverTime = Date.parse(initialResult?.generatedAt ?? "") || 0;
-  const [fetchedAt, setFetchedAt] = useState(serverTime);
-  const [now, setNow] = useState(serverTime);
   const [destinationCountry, setDestinationCountry] = useState<string | undefined>(initial.destinationCountry);
   const customAmountRef = useRef(false);
   const scope = JSON.stringify([from, to, context, destinationCountry]);
@@ -326,8 +321,10 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const picked = selection.scope === scope ? selection.slug : null;
   const [inverted, setInverted] = useState(false);
   const [flashes, setFlashes] = useState<Record<string, "up" | "down">>({});
-  const controller = useRef<AbortController | null>(null);
   const previous = useRef<Record<string, number>>({});
+  useEffect(() => {
+    if (response) previous.current = Object.fromEntries(response.rows.flatMap(r => r.recipientAmount === null ? [] : [[priceRowKey(r), r.recipientAmount]]));
+  }, [response]);
   const lastInput = useRef("");
   const touchedAt = useRef(0);
   useEffect(() => {
@@ -382,7 +379,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
         const before = previous.current[key];
         if (before !== undefined && row.recipientAmount !== null && row.recipientAmount !== before) moves[key] = row.recipientAmount > before ? "up" : "down";
       }
-      previous.current = Object.fromEntries(body.rows.flatMap((r) => (r.recipientAmount === null ? [] : [[priceRowKey(r), r.recipientAmount]])));
       setFlashes(moves);
       if (body.input?.amount && Number.isFinite(body.input.amount) && body.input.amount !== amount) {
         setAmountText(String(body.input.amount));
@@ -418,12 +414,10 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
     if (lastInput.current === key) return;
     const initialLoad = !lastInput.current;
     lastInput.current = key;
-    if (initialLoad) {
-      previous.current = Object.fromEntries((initialResult?.rows ?? []).flatMap((r) => (r.recipientAmount === null ? [] : [[priceRowKey(r), r.recipientAmount]])));
-      return;
-    }
+    if (initialLoad) return;
     previous.current = {};
     controller.current?.abort();
+    setLoading(valid && !cardComingSoon);
     const t = window.setTimeout(() => void load({ background: true }), 380);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -499,7 +493,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialResult, 
   const midValue = result?.reference ? amount * result.reference.rate : null;
   const rate = selected?.rate ?? result?.reference?.rate ?? null;
   const selectedCost = selected ? benchmarkCost(selected, amount, result?.reference?.rate, to) : null;
-  const elapsed = (now - fetchedAt) / 1000;
+  const elapsed = fetchedAt ? Math.max(0, now - fetchedAt) / 1000 : 0;
   const sym = (code: string) => currencies.find((c) => c.value === code)?.emoji;
 
   // A new pair gets a fresh context: receiving and paying abroad follow different rules.

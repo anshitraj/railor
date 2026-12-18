@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { PendingLink } from "./pending-link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { COMING_SOON } from "../../lib/coming-soon";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -16,8 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { CommandPalette, StageBadge, cn, useModalFocus, type CommandItem } from "@railor/ui";
-import { RailorMark } from "../marketing/nav";
-import { RailorLogo } from "../brand";
+import { RailorMark, RailorLogo } from "../brand";
 import { ProviderLogo } from "./provider-logo";
 import { workspaceArea } from "../../lib/workspace-navigation";
 import { isCompanyPath } from "../../lib/workspace-profile";
@@ -132,7 +132,8 @@ function NavLink({ soon = false, locked = false, href, className, children, titl
   // A visitor without an account: the item is shown, and asks them to sign in instead of opening.
   if (locked && !soon) return <button type="button" className={className} title={title} onClick={onClick} aria-haspopup="dialog" aria-label={rest["aria-label"]}>{children}</button>;
   if (soon) return <span className={className} aria-disabled="true" data-soon="true" title={title ?? "Coming soon"} style={{ cursor: "default", opacity: 0.55 }}>{children}</span>;
-  return <Link href={href} className={className} title={title} onClick={onClick} {...rest}>{children}</Link>;
+  // Avoid firing a background request for every dynamic destination in the sidebar.
+  return <Link href={href} prefetch={false} className={className} title={title} onClick={onClick} {...rest}>{children}<PendingLink /></Link>;
 }
 
 function isActive(pathname: string, item: NavItem) {
@@ -192,17 +193,17 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keyboard, setKeyboard] = useState({ open: false, height: 0 });
   const drawerRef = useModalFocus<HTMLElement>(mobileOpen, () => setMobileOpen(false));
-  const allowed = (item: NavItem) => (item.inviteOnly ? isAdmin || sundayInvited : isAdmin || !item.adminOnly);
-  const visibleGroups = NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter(allowed),
-  })).filter((group) => group.items.length > 0);
+  const { groups, primary } = useMemo(() => {
+    const allowed = (item: NavItem) => {
+      return item.inviteOnly ? isAdmin || sundayInvited : isAdmin || !item.adminOnly;
+    };
+    const visible = <T extends { items: NavItem[] }>(group: T) => ({ ...group, items: group.items.filter(allowed) });
+    return {
+      groups: NAV_GROUPS.map(visible).filter(group => group.items.length > 0),
+      primary: PRIMARY_NAV.map(visible),
+    };
+  }, [isAdmin, sundayInvited]);
   const currentGroup = NAV_GROUPS.find((group) => group.items.some((item) => isActive(pathname, item)));
-  const groups = visibleGroups;
-  const primary = PRIMARY_NAV.map((group) => ({
-    ...group,
-    items: group.items.filter(allowed),
-  }));
   const walletActive = pathname === "/app/wallet" || pathname.startsWith("/app/wallet/");
   const corridorActive = pathname === "/app/corridors" || pathname.startsWith("/app/corridors/");
   const currentPage =
@@ -253,43 +254,46 @@ export function AppShell({
       return !v;
     });
 
-  const pageItems: typeof palette = groups.flatMap((g) => g.items).filter((item) => !item.hidden).map((item) => ({
-    id: `page:${item.href}`,
-    label: item.label,
-    group: "Go to",
-    href: item.href,
-  }));
-  const navItems = NAV_GROUPS.flatMap((group) => group.items);
-  const items: CommandItem[] = [...pageItems, ...palette, { id: "page:/app/settings", label: "Settings", group: "Go to", href: "/app/settings" }, { id: "page:/help", label: "Help centre", group: "Go to", href: "/help", keywords: "support contact faq articles question" }, { id: "page:/app/wallet", label: "Wallet & billing", group: "Go to", href: "/app/wallet", keywords: "credit balance top up add money promo code billing history auto reload" }].map((p) => {
-    const glyph: NavIconKey | undefined =
-      p.id === "page:/app/wallet"
-        ? "wallet"
-        : p.id === "action:invite"
-          ? "payroll"
-          : p.id === "page:/app/settings"
-            ? "settings"
-            : p.id === "page:/help"
-              ? "help"
-              : navItems.find((item) => item.href === p.href || (!item.exact && p.href.startsWith(`${item.href}/`)))?.glyph;
-    return {
-      id: p.id,
-      label: p.label,
-      group: p.group,
-      hint: p.hint,
-      keywords: p.keywords,
-      icon: p.group === "Provider"
-        ? <ProviderLogo slug={p.id.replace(/^provider:/, "")} name={p.label} size={30} />
-        : glyph ? <NavGlyph name={glyph} active size={17} tone="light" /> : undefined,
-      run: () => router.push(p.href),
-    };
-  });
-  const providerItems = items.filter((i) => i.group === "Provider");
-  const featuredProviders = ["wise", "circle", "bridge"].flatMap((slug) => providerItems.find((i) => i.id === `provider:${slug}`) ?? []);
-  const recent = [
-    ...items.filter((i) => i.group === "Corridor").slice(0, 2),
-    ...items.filter((i) => i.group === "Action").slice(0, 4),
-    ...[...featuredProviders, ...providerItems.filter((i) => !featuredProviders.includes(i))].slice(0, 3),
-  ];
+  const { items, recent } = useMemo(() => {
+    const pageItems: typeof palette = groups.flatMap((g) => g.items).filter((item) => !item.hidden).map((item) => ({
+      id: `page:${item.href}`,
+      label: item.label,
+      group: "Go to",
+      href: item.href,
+    }));
+    const navItems = NAV_GROUPS.flatMap((group) => group.items);
+    const items: CommandItem[] = [...pageItems, ...palette, { id: "page:/app/settings", label: "Settings", group: "Go to", href: "/app/settings" }, { id: "page:/help", label: "Help centre", group: "Go to", href: "/help", keywords: "support contact faq articles question" }, { id: "page:/app/wallet", label: "Wallet & billing", group: "Go to", href: "/app/wallet", keywords: "credit balance top up add money promo code billing history auto reload" }].map((p) => {
+      const glyph: NavIconKey | undefined =
+        p.id === "page:/app/wallet"
+          ? "wallet"
+          : p.id === "action:invite"
+            ? "payroll"
+            : p.id === "page:/app/settings"
+              ? "settings"
+              : p.id === "page:/help"
+                ? "help"
+                : navItems.find((item) => item.href === p.href || (!item.exact && p.href.startsWith(`${item.href}/`)))?.glyph;
+      return {
+        id: p.id,
+        label: p.label,
+        group: p.group,
+        hint: p.hint,
+        keywords: p.keywords,
+        icon: p.group === "Provider"
+          ? <ProviderLogo slug={p.id.replace(/^provider:/, "")} name={p.label} size={30} />
+          : glyph ? <NavGlyph name={glyph} active size={17} tone="light" /> : undefined,
+        run: () => router.push(p.href),
+      };
+    });
+    const providerItems = items.filter((i) => i.group === "Provider");
+    const featuredProviders = ["wise", "circle", "bridge"].flatMap((slug) => providerItems.find((i) => i.id === `provider:${slug}`) ?? []);
+    const recent = [
+      ...items.filter((i) => i.group === "Corridor").slice(0, 2),
+      ...items.filter((i) => i.group === "Action").slice(0, 4),
+      ...[...featuredProviders, ...providerItems.filter((i) => !featuredProviders.includes(i))].slice(0, 3),
+    ];
+    return { items, recent };
+  }, [groups, palette, router]);
 
   const area = workspaceArea(pathname);
   const sidebarArea = pathname === "/app/connectors" ? "Connectors" : area;
@@ -320,7 +324,7 @@ export function AppShell({
         data-compact={compact}
       >
         <div className={sidebarStyles.brandRow}>
-          <Link href={guest ? "/" : "/app"} aria-label={guest ? "Railor home" : "Railor overview"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
+          <Link href={guest ? "/" : "/app"} prefetch={false} aria-label={guest ? "Railor home" : "Railor overview"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
             {compact ? <span className={sidebarStyles.mark}><RailorMark size={24} /></span> : <RailorLogo tone="light" height={34} />}
           </Link>
           <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className={cn(sidebarStyles.control, sidebarStyles.close)}>
@@ -391,12 +395,12 @@ export function AppShell({
               <Link href={signUpHref("/app/prices")} className={sidebarStyles.guestCta}>Sign in</Link>
             </section>
           )) : compact ? (
-            <Link href="/app/upgrade" className={sidebarStyles.link} title="Manage plan" aria-label="Manage plan" aria-current={planActive ? "page" : undefined}>
+            <Link href="/app/upgrade" prefetch={false} className={sidebarStyles.link} title="Manage plan" aria-label="Manage plan" aria-current={planActive ? "page" : undefined}>
               <span className={sidebarStyles.linkIcon}><NavGlyph name="plan" active={planActive} tone="dark" size={18} /></span>
             </Link>
           ) : (
             <section className={sidebarStyles.plan} aria-label="Workspace plan">
-              <div className={sidebarStyles.planRow}><strong>{planUsage.name} plan</strong><Link href="/app/upgrade" aria-current={planActive ? "page" : undefined} onClick={() => setMobileOpen(false)}>Manage plan</Link></div>
+              <div className={sidebarStyles.planRow}><strong>{planUsage.name} plan</strong><Link href="/app/upgrade" prefetch={false} aria-current={planActive ? "page" : undefined} onClick={() => setMobileOpen(false)}>Manage plan</Link></div>
               <div className={sidebarStyles.planUsage}><span>API requests today</span><span>{planUsage.used.toLocaleString("en-US")} / {planUsage.limit.toLocaleString("en-US")}</span></div>
               <div className={sidebarStyles.planMeter} role="meter" aria-label="API requests used today" aria-valuemin={0} aria-valuemax={planUsage.limit} aria-valuenow={Math.min(planUsage.limit, planUsage.used)}>
                 <span style={{ width: `${Math.min(100, planUsage.used / planUsage.limit * 100)}%` }} />
@@ -434,7 +438,7 @@ export function AppShell({
           {!guest && (
             compact ? (
               <Link
-                href="/app/settings"
+                href="/app/settings" prefetch={false}
                 className={sidebarStyles.accountCompact}
                 aria-current={settingsActive ? "page" : undefined}
                 aria-label="Your profile and settings"
@@ -445,7 +449,7 @@ export function AppShell({
               </Link>
             ) : (
               <Link
-                href="/app/settings"
+                href="/app/settings" prefetch={false}
                 className={sidebarStyles.account}
                 aria-current={settingsActive ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
@@ -482,7 +486,7 @@ export function AppShell({
             <RailorLogo height={29} priority /><ChevronDown size={17} />
           </button>
           <Link href="/app/changes" aria-label="Provider changes"><Bell size={22} /></Link>
-          <Link href="/app/settings" aria-label="Account settings"><UserAvatar src={userAvatar} name={userName} email={userEmail} size={36} /></Link>
+          <Link href="/app/settings" prefetch={false} aria-label="Account settings"><UserAvatar src={userAvatar} name={userName} email={userEmail} size={36} /></Link>
         </div>}
         <header className="workspace-topbar sticky top-0 z-30 flex min-h-[72px] items-center gap-2 border-b border-[var(--color-line)] bg-[var(--color-paper)]/95 px-3 py-3 backdrop-blur sm:gap-3 sm:px-7">
           <button
@@ -495,7 +499,7 @@ export function AppShell({
           >
             <Menu size={19} />
           </button>
-          <Link href={guest ? "/" : "/app"} aria-label={guest ? "Railor home" : "Railor overview"} className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
+          <Link href={guest ? "/" : "/app"} prefetch={false} aria-label={guest ? "Railor home" : "Railor overview"} className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
           <div className="mr-auto hidden min-w-0 items-center gap-2 text-[12px] lg:flex">
             {paymentAuditPath || pathname === "/app/payments" ? (
               <span className="truncate font-semibold">{currentPage}</span>
@@ -519,6 +523,7 @@ export function AppShell({
           ) : (<>
             <Link
               href="/app/prices"
+              prefetch={false}
               aria-label="New transfer"
               className="inline-flex min-h-10 shrink-0 items-center rounded-xl bg-[var(--color-action)] px-3 text-[12px] font-semibold text-white transition hover:bg-[var(--color-orange-deep)] sm:px-3.5"
             >
@@ -538,8 +543,7 @@ export function AppShell({
         </header>
 
         <main id="main" className={cn("min-w-0 flex-1 px-4 py-6 sm:px-7 sm:py-8", mobileStyles.main)}>
-          {/* Keyed by path so each workspace page lands with the same short rise (CSS; reduced-motion aware). */}
-          <div key={pathname} className="railor-page-in mx-auto max-w-[1320px]">
+          <div className="mx-auto max-w-[1320px]">
             <HistoryScope.Provider value={historyScope}>{children}</HistoryScope.Provider>
           </div>
         </main>

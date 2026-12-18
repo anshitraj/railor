@@ -373,7 +373,7 @@ export async function materializeWorkspace(
 export const getSavedCorridors = cache(async (organizationId: string) => {
   const db = await getDb();
   return db
-    .select()
+    .select({ id: savedCorridors.id, label: savedCorridors.label })
     .from(savedCorridors)
     .where(eq(savedCorridors.organizationId, organizationId))
     .orderBy(desc(savedCorridors.createdAt));

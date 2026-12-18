@@ -101,7 +101,7 @@
     border-top:1px solid var(--rule);
     box-shadow:0 -6px 20px #34190106;
   }
-  .dock a { display:grid; justify-items:center; gap:3px; padding:6px 2px; color:#655e58; font-size:.72rem; line-height:1.25; font-weight:570; border-radius:28px; }
+  .dock a { position:relative; display:grid; justify-items:center; gap:3px; padding:6px 2px; color:#655e58; font-size:.72rem; line-height:1.25; font-weight:570; border-radius:28px; }
   .dock svg { width:21px; height:21px; }
   .dock a[aria-current] { color:var(--accent); background:#ffede4; }
 }

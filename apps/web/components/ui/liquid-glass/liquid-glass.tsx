@@ -136,7 +136,10 @@ export function LiquidGlass({
   const lensH = lensRect ? Math.max(4, lensRect.height) : 36;
   const lensRadius = lensRect?.radius ?? lensH / 2;
 
+  // Hidden navigation (desktop) and unmeasured controls never display a filter.
+  const canRefract = Boolean(lensRect && containerSize.width > 0 && !prefersReducedMotion);
   useEffect(() => {
+    if (!canRefract) return;
     const url = generateLensMap({
       width: lensW,
       height: lensH,
@@ -152,6 +155,7 @@ export function LiquidGlass({
     });
     setMapUrl(url);
   }, [
+    canRefract,
     lensW,
     lensH,
     lensRadius,
@@ -251,7 +255,7 @@ export function LiquidGlass({
         : dark
           ? `${styles.glassRim} ${styles.glassRimDark}`
           : styles.glassRim;
-  const shouldApplySvgFilter = Boolean(mapUrl && lensRect && containerSize.width > 0 && !prefersReducedMotion);
+  const shouldApplySvgFilter = Boolean(mapUrl && canRefract);
 
   return (
     <div className={rootClass}>

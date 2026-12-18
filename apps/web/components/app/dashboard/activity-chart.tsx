@@ -79,7 +79,7 @@ export function ActivityChart({ points: allPoints }: { points: DayPoint[] }) {
                   const top = y(base + value);
                   const height = Math.max(1, y(base) - top - (base > 0 ? GAP : 0));
                   base += value;
-                  return <rect key={series.key} className={styles.bar} style={{ "--d": index } as React.CSSProperties} x={x} y={top} width={barW} height={height} rx={Math.min(3, barW / 2)} fill={series.color} />;
+                  return <rect key={series.key} x={x} y={top} width={barW} height={height} rx={Math.min(3, barW / 2)} fill={series.color} />;
                 })}
                 <rect className={styles.hit} x={PAD.left + index * slot} y={PAD.top} width={slot} height={plotH} onMouseEnter={() => setHover(index)} onFocus={() => setHover(index)} />
               </g>

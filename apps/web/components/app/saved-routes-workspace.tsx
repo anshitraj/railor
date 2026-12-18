@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
@@ -41,7 +41,8 @@ export interface SavedRoutesWorkspaceProps {
   plan: Plan;
   limits: { savedPairs: number; rateAlerts: number };
   email: string;
-  liveRates: Record<string, number>;
+  liveRates?: Record<string, number>;
+  pendingRates?: Promise<Record<string, number>>;
   suggestedCorridors: SuggestedCorridor[];
 }
 
@@ -62,10 +63,18 @@ export function SavedRoutesWorkspace({
   plan,
   limits,
   email,
-  liveRates,
+  liveRates: initialRates,
+  pendingRates,
   suggestedCorridors,
 }: SavedRoutesWorkspaceProps) {
   const reduce = useReducedMotion();
+  const [liveRates, setLiveRates] = useState(initialRates ?? {});
+  useEffect(() => {
+    if (!pendingRates) return;
+    let active = true;
+    void pendingRates.then(rates => { if (active) setLiveRates(rates); }, () => {});
+    return () => { active = false; };
+  }, [pendingRates]);
   const [pairs, setPairs] = useState<SavedPair[]>(initialPairs);
   const [filter, setFilter] = useState<FilterMode>("all");
   const [query, setQuery] = useState("");

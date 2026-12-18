@@ -25,6 +25,9 @@ export function PageMotion() {
       const anchor = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
       if (!anchor || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
       const next = new URL(anchor.href, window.location.href);
+      // A workspace already has persistent navigation and a streaming loading state.
+      // Let Next start immediately, without freezing the old screen for a snapshot.
+      if (/^\/app(?:\/|$)/.test(location.pathname) || /^\/app(?:\/|$)/.test(next.pathname)) return;
       if (next.origin !== window.location.origin || /^\/(api|auth|v1)\//.test(next.pathname)) return;
       if (next.pathname === window.location.pathname && next.search === window.location.search) return;
       event.preventDefault();

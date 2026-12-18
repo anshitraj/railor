@@ -1,0 +1,42 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { PriceCheckResult } from "@railor/core";
+
+export type InitialQuote = Promise<{ result: PriceCheckResult | null; error?: string }>;
+
+/** The first server result and subsequent browser requests share a cancellation guard.
+ * Editing or refreshing the form supersedes any still-streaming initial quote. */
+export function useQuoteState(initialQuote?: InitialQuote) {
+  const [response, setResponse] = useState<PriceCheckResult | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(Boolean(initialQuote));
+  const [fetchedAt, setFetchedAt] = useState(0);
+  const [now, setNow] = useState(0);
+  const controller = useRef<AbortController | null>(null);
+  const [first] = useState(() => initialQuote);
+
+  useEffect(() => {
+    if (!first) return;
+    const ctl = new AbortController();
+    controller.current = ctl;
+    void first.then(({ result, error }) => {
+      if (ctl.signal.aborted) return;
+      const time = Date.now();
+      setResponse(result);
+      setError(error ?? "");
+      setFetchedAt(Date.parse(result?.generatedAt ?? "") || time);
+      setNow(time);
+      setLoading(false);
+    }, () => {
+      if (ctl.signal.aborted) return;
+      setError("Prices couldn’t load right now. Please refresh.");
+      setFetchedAt(Date.now());
+      setLoading(false);
+    });
+    return () => ctl.abort();
+  }, [first]);
+
+  useEffect(() => () => controller.current?.abort(), []);
+  return { response, setResponse, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller };
+}

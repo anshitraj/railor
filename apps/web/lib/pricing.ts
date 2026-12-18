@@ -42,14 +42,15 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   const connected = new Map<string, Record<string, string>>();
   const sandboxOnly = new Set<string>();
   if (organizationId) {
-    for (const row of rows) {
-      // Xflow quotes an Indian recipient's own account; outbound payout
-      // accounts belong to the sender and cannot price a recipient's deal.
-      if (input.context?.direction === "receive" && row.slug !== "xflow") continue;
-      const credentials = await getConnectionCredentials(organizationId, row.id);
+    // Xflow alone can price a recipient's own account. Resolve independent accounts together.
+    const eligible = rows.filter(row => input.context?.direction !== "receive" || row.slug === "xflow");
+    const accounts = await Promise.all(eligible.map(async row => ({
+      slug: row.slug, credentials: await getConnectionCredentials(organizationId, row.id),
+    })));
+    for (const { slug, credentials } of accounts) {
       if (!credentials) continue;
-      if (credentials.environment === "production") connected.set(row.slug, credentials);
-      else sandboxOnly.add(row.slug);
+      if (credentials.environment === "production") connected.set(slug, credentials);
+      else sandboxOnly.add(slug);
     }
   }
   const nameOf = (slug: string) => rows.find((r) => r.slug === slug)?.name ?? ACCOUNT_PRICED.find((p) => p.slug === slug)?.name ?? slug;
@@ -153,24 +154,27 @@ export async function productionConnectedSlugs(organizationId: string): Promise<
 
 const STABLECOINS = new Set(["USDC", "USDT", "EURC", "PYUSD", "DAI", "USDP", "FDUSD", "USDE", "RLUSD"]);
 
-/**
- * Everything a price page renders first: fiat currency options, the pair
- * from the URL (or a sensible default for the workspace's country), and a
- * server-side first quote so the card never opens empty.
- */
-export async function loadPricePage(params: Record<string, string | undefined>, organizationId: string | null, entityCountry?: string | null, profile: CustomerContext["profile"] = "business", options: { compact?: boolean } = {}) {
-  const { currencies, from, to, amount, market, context, destinationCountry } = await resolvePriceInput(params, entityCountry, profile);
-  let result: Awaited<ReturnType<typeof runPriceCheck>> | null = null;
-  let error: string | undefined;
-  if (from === to) error = "Pick two different currencies.";
-  else if (context.direction !== "receive" || context.paymentMethod !== "card") {
+/** Start the first check on the server. The form can stream before the providers answer. */
+export async function startPricePage(params: Record<string, string | undefined>, organizationId: string | null, entityCountry?: string | null, profile: CustomerContext["profile"] = "business", options: { compact?: boolean } = {}) {
+  const { currencies, ...initial } = await resolvePriceInput(params, entityCountry, profile);
+  const { from, to, amount, market, context, destinationCountry } = initial;
+  const quote = async () => {
+    if (from === to) return { result: null, error: "Pick two different currencies." };
+    if (context.direction === "receive" && context.paymentMethod === "card") return { result: null, error: undefined };
     try {
-      result = await runPriceCheck(organizationId, { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, includeMarket: market, context }, options);
-    } catch (e) {
-      error = "Price comparison is temporarily unavailable. Please try again shortly.";
+      const result = await runPriceCheck(organizationId, { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, includeMarket: market, context }, options);
+      return { result, error: undefined };
+    } catch {
+      return { result: null, error: "Price comparison is temporarily unavailable. Please try again shortly." };
     }
-  }
-  return { currencies, initial: { from, to, amount, market, context, destinationCountry }, result, error, executable: Object.keys(PAYOUT_ADAPTERS) };
+  };
+  return { currencies, initial, quote: quote(), executable: Object.keys(PAYOUT_ADAPTERS) };
+}
+
+/** Content pages that render a finished comparison still await the same check. */
+export async function loadPricePage(...args: Parameters<typeof startPricePage>) {
+  const { quote, ...page } = await startPricePage(...args);
+  return { ...page, ...await quote };
 }
 
 /**

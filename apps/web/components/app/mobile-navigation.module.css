@@ -1,11 +1,13 @@
 .frame{--workspace-mobile-nav-height:0px;--workspace-viewport-height:100dvh}
 .bottomNav{display:none}
+.pending{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:rgb(243 136 83 / .13);box-shadow:inset 0 -2px var(--nav-accent,#cb5426)}
 @media(max-width:767px){
   /* Floating glass pill sitting cleanly above the page with a refracting liquid glass lens across tabs. */
   .frame{--workspace-mobile-nav-height:calc(86px + env(safe-area-inset-bottom,0px))}
   .main{padding-bottom:calc(24px + var(--workspace-mobile-nav-height))}
   .bottomNav{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;display:block;padding:5px;border-radius:999px;background:rgb(255 255 255 / .88);box-shadow:0 0 0 1px rgb(21 19 16 / .08),0 18px 40px -16px rgb(21 19 16 / .36);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px)}
   .bottomNav[hidden], :global(html[data-keyboard-open="true"]) .bottomNav{display:none}
+.pending{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:rgb(243 136 83 / .13);box-shadow:inset 0 -2px var(--nav-accent,#cb5426)}
   :global(html[data-keyboard-open="true"]) .frame{--workspace-mobile-nav-height:0px}
   .navGrid{display:grid;width:100%;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
   .item{position:relative;isolation:isolate;display:flex;min-width:0;min-height:54px;align-items:center;justify-content:center;flex-direction:column;gap:3px;padding:6px 2px;border:0;border-radius:999px;background:transparent;color:var(--color-muted,#727274);font-size:10.5px;font-weight:550;line-height:1.2;text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:color .2s ease}

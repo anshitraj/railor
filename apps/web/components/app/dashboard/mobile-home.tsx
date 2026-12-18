@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { PendingLink } from "../pending-link";
+import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowLeftRight, ArrowUpRightFromSquare, CodeXml, ArrowDownRight, ArrowUpRight, ChartNoAxesColumn, Check, ChevronDown, ChevronRight, Clock3, Globe2, House, LayoutGrid, ReceiptText, Star, UserRound, Wallet, X } from "lucide-react";
 import { currencyFlagCode, Flag } from "@railor/ui";
 import type { DashboardData } from "../../../lib/dashboard";
-import type { RateHistory } from "../../../lib/rate-history";
+import { useDashboardRates } from "./use-dashboard-rates";
 import { ProviderLogo } from "../provider-logo";
 import type { NeedItem } from "./widgets";
 import s from "./mobile-home.module.css";
@@ -13,7 +14,6 @@ import s from "./mobile-home.module.css";
 type Pair = { from: string; to: string };
 type Props = {
   pairs: Pair[];
-  rates?: Promise<RateHistory | null>;
   data: Pick<DashboardData, "checks" | "extra" | "daily" | "timeline">;
   needs: NeedItem[];
   wallet: number | null;
@@ -33,31 +33,18 @@ function PairFlags({ from, to }: Pair) {
 export function HomeDock({ hidden }: { hidden: boolean }) {
   return <nav hidden={hidden} className={s.dock} aria-label="Workspace">
     <Link href="/app" aria-current="page"><House fill="currentColor" />Home</Link>
-    <Link href="/app/prices"><ChartNoAxesColumn />Prices</Link>
-    <Link href="/app/payments"><Clock3 />History</Link>
-    <Link href="/app/settings"><UserRound />Account</Link>
+    <Link href="/app/prices" prefetch={false}><ChartNoAxesColumn />Prices<PendingLink /></Link>
+    <Link href="/app/payments" prefetch={false}><Clock3 />History<PendingLink /></Link>
+    <Link href="/app/settings" prefetch={false}><UserRound />Account<PendingLink /></Link>
   </nav>;
 }
 
-function RateChart({ pair, rates }: { pair: Pair; rates?: Props["rates"] }) {
+function RateChart({ pair }: { pair: Pair }) {
   const gradient = useId();
   const [days, setDays] = useState(30);
-  const [history, setHistory] = useState<RateHistory | null>();
-  const [retry, setRetry] = useState(0);
+  const { history, retry } = useDashboardRates(pair.from, pair.to);
   const [cursor, setCursor] = useState<number | null>(null);
   const { from, to } = pair;
-  useEffect(() => {
-    const abort = new AbortController();
-    if (rates && !retry) {
-      void rates.then(value => { if (!abort.signal.aborted) setHistory(value); });
-      return () => abort.abort();
-    }
-    fetch("/api/prices/history?" + new URLSearchParams({ from, to, mode: "bank", days: "30" }), { signal: abort.signal })
-      .then(async res => res.ok ? await res.json() as RateHistory : null)
-      .then(value => { if (!abort.signal.aborted) setHistory(value); })
-      .catch(() => { if (!abort.signal.aborted) setHistory(null); });
-    return () => abort.abort();
-  }, [from, to, retry, rates]);
   const samples = (history?.points ?? []).slice(-days).flatMap((p, index) =>
     p.rate != null && Number.isFinite(p.rate) && p.rate > 0 ? [{ ...p, index, rate: p.rate }] : []);
   const min = Math.min(...samples.map(p => p.rate));
@@ -111,7 +98,7 @@ function RateChart({ pair, rates }: { pair: Pair; rates?: Props["rates"] }) {
         <i className={s.marker} style={{ left: 100 * x(point) / 360 + "%", top: 100 * y(point) / 132 + "%" }}/>
       </div> : <p className={s.empty}>One published rate in this period.</p>}
     </> : <div className={s.pending} role="status">{history === undefined ? "Loading rates…" : <>
-      No rates available for this period. <button onClick={() => { setHistory(undefined); setRetry(retry + 1); }}>Retry</button>
+      No rates available for this period. <button onClick={retry}>Retry</button>
     </>}</div>}
     <div className={s.ranges} role="group" aria-label="Chart period">
       {periods.map(([n, label]) => <button key={n} aria-pressed={days === n} onClick={() => { setDays(n); setCursor(null); }}>{label}</button>)}
@@ -137,7 +124,7 @@ export function MobileHome({ children, ...props }: Props & { children?: ReactNod
   </>;
 }
 
-function HomeContent({ pairs, rates, data, needs, wallet, api, company }: Props) {
+function HomeContent({ pairs, data, needs, wallet, api, company }: Props) {
   const [pinned, setPinned] = useState(() => {
     try { return localStorage.getItem("railor:home:pair") ?? ""; }
     catch { return ""; }
@@ -164,7 +151,7 @@ function HomeContent({ pairs, rates, data, needs, wallet, api, company }: Props)
           try { localStorage.setItem("railor:home:pair", next); } catch { /* Keep selection for this visit. */ }
         }}><Star size={23} fill={pinned === current ? "currentColor" : "none"}/></button>
       </div>
-      <RateChart key={current} pair={pair} rates={current === keyOf(pairs[0]!) ? rates : undefined}/>
+      <RateChart key={current} pair={pair}/>
     </div>
     <div className={s.actions}>
       <Link href={"/app/prices?" + new URLSearchParams(pair)}><span><ArrowLeftRight/></span>Compare</Link>
@@ -189,7 +176,7 @@ function HomeContent({ pairs, rates, data, needs, wallet, api, company }: Props)
       </div>
     </section>
     <section className={s.activity}>
-      <div className={s.sectionTitle}><h2>Recent activity</h2><Link href="/app/payments">See all</Link></div>
+      <div className={s.sectionTitle}><h2>Recent activity</h2><Link href="/app/payments" prefetch={false}>See all</Link></div>
       {data.timeline.slice(0, 4).map(item => <Link className={s.event} key={item.id} href={item.href}>
         {item.providerSlug ? <ProviderLogo slug={item.providerSlug} name={item.providerName ?? item.title} size={36}/> : <Clock3 size={22}/>}
         <span><strong>{item.payout && item.providerName ? item.providerName : item.title}</strong>
@@ -197,7 +184,7 @@ function HomeContent({ pairs, rates, data, needs, wallet, api, company }: Props)
         <span>{item.payout && <strong>{price(item.payout.value, item.payout.currency)}</strong>}
           <small>{new Date(item.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>
       </Link>)}
-      {!data.timeline.length && <Link className={s.start} href="/app/prices">Compare your first transfer <ChevronRight size={17}/></Link>}
+      {!data.timeline.length && <Link className={s.start} href="/app/prices" prefetch={false}>Compare your first transfer <ChevronRight size={17}/></Link>}
     </section>
     {!!needs.length && <section className={s.tasks}><h2>Next steps</h2>
       {needs.map(item => <Link key={item.id} href={item.href}>{item.title}<ChevronRight size={16}/></Link>)}

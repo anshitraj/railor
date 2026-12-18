@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PendingLink } from "./pending-link";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { animate, useMotionValue } from "motion/react";
 import type { WorkspaceArea } from "../../lib/workspace-navigation";
@@ -284,10 +285,12 @@ export function MobileGlassNav({
               itemRefs.current[idx] = el;
             }}
             href={item.href}
+            prefetch={false}
             aria-current={active ? "page" : undefined}
             className={itemClass}
           >
             {inner}
+            <PendingLink />
           </Link>
         );
       })}

@@ -37,6 +37,27 @@ afterEach(() => state.cookies.clear());
 afterAll(async () => { await client.close(); vi.unstubAllEnvs(); });
 
 describe("sign-in to the first authenticated API request", () => {
+  it("opens a chosen membership and falls back to the newest accessible workspace", async () => {
+    const user = await auth.findOrCreateUserByEmail("switching@test.invalid");
+    if (!user) throw new Error("Missing fixture user");
+    await auth.startSession(user.id);
+    expect(await auth.getSession()).toMatchObject({ organization: null, role: null });
+    const [older, newer, other] = await state.db.insert(db.organizations).values(
+      ["older", "newer", "other"].map((slug, index) => ({ name: slug, slug, createdAt: new Date(2025, 0, index + 1) })),
+    ).returning();
+    await state.db.insert(db.organizationMembers).values([
+      { userId: user.id, organizationId: older.id, role: "viewer" },
+      { userId: user.id, organizationId: newer.id, role: "owner" },
+    ]);
+    expect(await auth.getSession()).toMatchObject({ organization: { id: newer.id }, role: "owner" });
+    await auth.setActiveOrganization(older.id);
+    expect(await auth.getSession()).toMatchObject({ organization: { id: older.id }, role: "viewer" });
+    for (const id of [other.id, "-".repeat(36)]) {
+      await auth.setActiveOrganization(id);
+      expect(await auth.getSession()).toMatchObject({ organization: { id: newer.id }, role: "owner" });
+    }
+  });
+
   it.each([["personal", "individual"], ["freelancer", "individual"], ["payments", "business"]] as const)("keeps a %s workspace's identity and enforces its key limits", async (building, customerType) => {
     const link = await auth.createMagicLink(`${building}-flow@test.invalid`, AGENT_SETUP_PATH);
     const signedIn = await verify(new Request(link.url));

@@ -26,7 +26,6 @@ export function RouteComparisonBoard({
   initialProviders,
   initialCountry,
   initialRoute,
-  initialRates = {},
   initialCustomer = "business",
 }: {
   providers: CompareProviderOption[];
@@ -34,7 +33,6 @@ export function RouteComparisonBoard({
   initialProviders: [string, string];
   initialCountry: string;
   initialRoute?: { from: string; to: string };
-  initialRates?: Record<string, number>;
   initialCustomer?: Draft["customerType"];
 }) {
   const [draft, setDraft] = useState<Draft>({
@@ -429,7 +427,6 @@ export function RouteComparisonBoard({
       ) : null}
 
       <PresetCorridorComparisons
-        initialRates={initialRates}
         onInspectMatchup={([firstSlug, secondSlug], fromCountry, toCountry) => {
           const validFirst = providers.some(p => p.value === firstSlug);
           const validSecond = providers.some(p => p.value === secondSlug);

@@ -1,13 +1,12 @@
 import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { detectRequestCountry } from "../../../lib/ip-country";
-import { loadPricePage } from "../../../lib/pricing";
+import { startPricePage } from "../../../lib/pricing";
 import { FxTicker } from "../../../components/app/fx-ticker";
 import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
-import { StablecoinQuote } from "../../../components/price/stablecoin-quote";
+import { GatewayCompare, GatewayLocked, StablecoinQuote } from "../../../components/price/price-modes";
 import { stablecoinInitial } from "../../../lib/stablecoin-routes";
 import { SwapQuote } from "../../../components/app/swap-quote";
-import { GatewayCompare, GatewayLocked } from "../../../components/price/gateway-compare";
 import { JsonLd } from "../../../components/seo/json-ld";
 import { pageMetadata } from "../../../lib/seo";
 import { breadcrumbJsonLd, webPageJsonLd } from "../../../lib/seo-schema";
@@ -52,7 +51,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
     );
   }
   const [page, entitlement] = await Promise.all([
-    loadPricePage(params, null, effectiveCountry, session ? "business" : "personal"),
+    startPricePage(params, null, effectiveCountry, session ? "business" : "personal"),
     session?.organization ? getEntitlement(session.organization.id).catch(() => null) : null,
   ]);
 
@@ -72,13 +71,13 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         <PriceModeTabs mode="bank" base="/prices" />
       </div>
       <SwapQuote
+        key={JSON.stringify(page.initial)}
         mode="public"
         guest={!session}
         basePath="/prices"
         currencies={page.currencies}
         initial={page.initial}
-        initialResult={page.result}
-        initialError={page.error}
+        initialQuote={page.quote}
         executable={page.executable}
         connected={[]}
         entityCountry={effectiveCountry}

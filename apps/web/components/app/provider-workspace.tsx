@@ -94,11 +94,14 @@ function QuoteControls({ input, update, busy, refresh }: {
 function usePrices(input: QuoteInput, paused: boolean) {
   const query = priceQuery(input);
   const [revision, setRevision] = useState(0);
+  const previousQuery = useRef(query);
   const key = query + "#" + revision;
   const [response, setResponse] = useState<{ key: string; data?: PriceCheckResult; error?: string }>();
   useEffect(() => {
     if (paused || !query) return;
     const controller = new AbortController();
+    const typing = previousQuery.current !== query;
+    previousQuery.current = query;
     const timer = setTimeout(async () => {
       try {
         const res = await fetch("/api/prices?" + query, { cache: "no-store", signal: controller.signal });
@@ -112,7 +115,7 @@ function usePrices(input: QuoteInput, paused: boolean) {
       } catch {
         if (!controller.signal.aborted) setResponse({ key, error: "Could not load prices. Try again." });
       }
-    }, 450);
+    }, typing ? 300 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [key, query, paused]);
   const current = response?.key === key ? response : undefined;
