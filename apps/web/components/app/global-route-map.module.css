@@ -15,45 +15,15 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: end;
+  align-items: center;
   gap: 1.2rem;
 }
 
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  margin-bottom: 8px;
-  border: 1px solid var(--map-line);
-  border-radius: 999px;
-  background: var(--map-paper);
-  color: var(--color-muted);
-  font-size: 11.5px;
-  font-weight: 650;
-  letter-spacing: .01em;
-}
-.eyebrow i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #22a35a;
-  box-shadow: 0 0 0 3px rgb(34 163 90 / .16);
-}
-
 .heading h1 {
-  margin: 0 0 .25rem;
+  margin: 0;
   color: var(--color-ink);
   font: 700 clamp(1.85rem, 3.2vw, 2.55rem)/1.06 var(--font-display, inherit);
   letter-spacing: -.04em;
-}
-
-.heading p {
-  max-width: 40rem;
-  margin: 0;
-  font-size: .9rem;
-  line-height: 1.52;
-  color: var(--color-muted);
 }
 
 .totals {
@@ -135,7 +105,7 @@
 .visual {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 620px;
   color: #e6e8ec;
@@ -144,7 +114,7 @@
   border-right: 1px solid #1a1d24;
 }
 
-.visualHeader, .legend {
+.visualHeader {
   position: relative;
   z-index: 2;
   display: flex;
@@ -156,15 +126,6 @@
   backdrop-filter: blur(12px);
 }
 .visualHeader { border-bottom: 1px solid rgba(255, 255, 255, .08); }
-.legend {
-  border-top: 1px solid rgba(255, 255, 255, .08);
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  padding-block: .72rem;
-  gap: .5rem 1.05rem;
-  font-size: .73rem;
-  color: #9aa2b1;
-}
 
 .visualHeader h2, .finder h2, .selectedHeading h2 {
   font-size: .96rem;
@@ -175,7 +136,7 @@
 }
 .visualHeader h2 { display: flex; align-items: center; gap: .48rem; color: #f4f5f7; }
 .visualHeader h2 svg { color: #e86b35; flex: none; }
-.visualHeader p { margin: .2rem 0 0; color: #9aa2b1; font-size: .76rem; }
+
 
 .headerActions { display: flex; align-items: center; gap: .45rem; flex: none; }
 .mapButton {
@@ -326,15 +287,6 @@
 .zoomControls button:hover:not(:disabled) { background: rgba(255, 255, 255, .09); }
 .zoomControls button[aria-pressed="true"] { color: #e86b35; }
 .zoomControls button:disabled { opacity: .35; cursor: default; }
-
-/* Legend swatches */
-.legend span { display: inline-flex; align-items: center; gap: .4rem; font-weight: 550; }
-.legend i { display: inline-block; flex: none; }
-.legendPriced { width: 16px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #d95f2b, #f2a57c); }
-.legendMapped { width: 16px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #5b6778, #9aa6b8); }
-.legendOrigin { width: 8px; height: 8px; border-radius: 50%; background: #e86b35; }
-.legendDest { width: 8px; height: 8px; border-radius: 50%; background: #ffb272; }
-.dragHint { margin-left: auto; color: #78808f; }
 
 /* Right-hand "Find a route" Sidebar */
 .sidebar {
@@ -490,15 +442,6 @@
 .more:hover { text-decoration: underline; }
 
 /* Keep the selected route in sight until the user searches for another. */
-.selectedKicker {
-  display: block;
-  font-size: .69rem;
-  font-weight: 650;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--map-accent);
-  margin-bottom: .5rem;
-}
 .sidebar:has(input:placeholder-shown) .details[aria-label] {
   order: -1;
   margin-top: 0;
@@ -509,7 +452,7 @@
 .selectedTitleWrap h2 { font-size: 1.17rem; }
 .providerFee small, .providerFeePartial small { display: block; }
 @media (min-width: 981px) {
-  .sidebar:has(.selectedKicker) .results { max-height: 206px; }
+  .sidebar:has(.details[aria-label]) .results { max-height: 206px; }
 }
 .details {
   margin-top: auto;
@@ -632,8 +575,8 @@
 }
 @media (max-width: 520px) {
   .workspace { border-radius: 18px; }
-  .visualHeader, .legend { padding-inline: .8rem; }
-  .dragHint { display: none !important; }
+  .visualHeader { padding-inline: .8rem; }
+
   .zoomControls { right: 10px; bottom: 10px; }
   .visualHeader h2 { font-size: .9rem; }
 }
@@ -648,9 +591,9 @@
 @media (max-width: 640px) {
   .page { gap: .7rem; }
   .heading { gap: .6rem; }
-  .eyebrow { display: none; }
-  .heading h1 { margin-bottom: .15rem; }
-  .heading p { font-size: .78rem; line-height: 1.45; }
+
+
+
   .totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; width: 100%; padding: .5rem .7rem; border-radius: 12px; }
   .totals div + div { padding-left: .7rem; }
   .totals dt { font-size: .66rem; line-height: 1.3; }
@@ -659,7 +602,7 @@
   .controls > * { min-height: 36px; font-size: .76rem; }
   .visualHeader { align-items: center; flex-wrap: wrap; gap: .6rem; }
   .globeLabelPill { font-size: 10.5px; max-width: 128px; overflow: hidden; }
-  .visualHeader p { display: none; }
+
   .mapStage { height: min(480px, 97vw); }
   .finder { padding: .75rem .75rem .4rem; }
   .finder h2 { font-size: .9rem; }

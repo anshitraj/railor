@@ -22,7 +22,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -392,18 +391,8 @@ export function CorridorExplorer({
 
   return (
     <div className={styles.explorer}>
-      {/* YC-grade Executive Page Header */}
       <header className={styles.heading}>
-        <div className={styles.headingText}>
-          <span className={styles.eyebrow}>
-            <Sparkles size={12} aria-hidden />
-            Corporate route intelligence
-          </span>
-          <h1>{savedId ? "Why this saved route" : "Why this route"}</h1>
-          <p>
-            Company-grade feasibility breakdown — see exactly what works, which rails break and why, and what unlocks this corridor.
-          </p>
-        </div>
+        <h1>{savedId ? "Why this saved route" : "Why this route"}</h1>
         <div className={styles.headingActions}>
           <button
             type="button"
@@ -910,7 +899,7 @@ export function CorridorExplorer({
                   <div>
                     <h3>No verified direct rail covers every constraint yet</h3>
                     <p>
-                      Railor checked {data.providersChecked} providers without fabricating a fallback match. Inspect the exact blockers below or adjust entity/asset constraints to unlock working rails.
+                      {data.providersChecked} providers checked.
                     </p>
                   </div>
                 </div>
@@ -1000,21 +989,12 @@ export function CorridorExplorer({
                   </motion.article>
                 ))}
               </div>
-            ) : (
-              <p className={styles.emptyNote}>
-                {data.counts.unavailable === 0
-                  ? "No hard rejections recorded across evaluated providers for this configuration."
-                  : "Expand the full rail breakdown below to inspect individual provider notes."}
-              </p>
-            )}
+            ) : null}
 
             {/* Bucketed Audit Inspector (replaces redundant provider search table) */}
             <div className={styles.auditCard}>
               <div className={styles.auditHead}>
-                <div>
-                  <h3>Full rail-by-rail audit</h3>
-                  <p>Filter by verdict to inspect exact evidence for any of the {data.results.length} evaluated rails.</p>
-                </div>
+                <h3>Full rail-by-rail audit</h3>
                 <div className={styles.bucketTabs} role="tablist" aria-label="Filter rails by verdict">
                   {([
                     { id: "supported", label: "Works", count: analysis.workingRails.length },
@@ -1057,7 +1037,7 @@ export function CorridorExplorer({
                             <ProviderLogo slug={item.provider.slug} name={item.provider.name} size={26} localOnly />
                             <div>
                               <strong>{item.provider.name}</strong>
-                              <small>{item.reasons[0]?.message ?? item.facts.feeSummary ?? "Click to inspect evidence"}</small>
+                              {(item.reasons[0]?.message ?? item.facts.feeSummary) && <small>{item.reasons[0]?.message ?? item.facts.feeSummary}</small>}
                             </div>
                           </div>
                           <span className={styles.auditMeta}>
@@ -1256,7 +1236,7 @@ export function CorridorExplorer({
               <p className={styles.emptyNote}>
                 {destCountryCode
                   ? `No destination regulatory profile indexed yet for ${destCountryName}.`
-                  : "Pick a destination country above to load its local rail and regulatory dossier."}
+                  : "No destination selected."}
               </p>
             )}
 

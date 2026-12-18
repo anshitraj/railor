@@ -148,7 +148,6 @@ export function PresetCorridorComparisons({
             <h2 id="preset-corridors-title">Popular live comparisons</h2>
             <span className={styles.presetCountPill}>{PRESET_COMPARISONS.length} corridors</span>
           </div>
-          <p>Click any corridor to compare live payouts, transfer fees, FX rate markup, speed and payment method side by side.</p>
         </div>
       </div>
 

@@ -51,43 +51,15 @@
 .workspaceHead {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 14px 24px;
 }
-.headTitleBlock { min-width: 0; }
-.eyebrowPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-muted);
-  font-size: 11.5px;
-  font-weight: 650;
-  letter-spacing: .01em;
-}
-.liveDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #22a35a;
-  box-shadow: 0 0 0 3px rgb(34 163 90 / .16);
-}
-.headTitleBlock h1 {
-  margin-top: 8px;
+.workspaceHead h1 {
+  margin: 0;
   color: var(--color-ink);
   font: 700 clamp(26px, 3vw, 34px)/1.08 var(--font-display, inherit);
   letter-spacing: -.035em;
-}
-.headTitleBlock p {
-  margin-top: 6px;
-  max-width: 64ch;
-  color: var(--color-muted);
-  font-size: 14px;
-  line-height: 1.5;
 }
 
 .headActions {
@@ -222,28 +194,6 @@
   color: var(--color-ink);
   font: 700 18px/1.2 var(--font-display, inherit);
   letter-spacing: -.02em;
-}
-.emptyHeroMain p {
-  margin-top: 5px;
-  max-width: 58ch;
-  color: var(--color-muted);
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-.emptyFeatures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-.emptyFeatures span {
-  padding: 3px 9px;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  background: var(--color-paper);
-  color: var(--color-ink-soft);
-  font-size: 11.5px;
-  font-weight: 600;
 }
 
 /* Watchlist card */
@@ -453,7 +403,7 @@
 .quickHead {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
 }
@@ -461,11 +411,6 @@
   color: var(--color-ink);
   font: 700 15.5px/1.25 var(--font-display, inherit);
   letter-spacing: -.015em;
-}
-.quickHead p {
-  margin-top: 2px;
-  color: var(--color-muted);
-  font-size: 13px;
 }
 .quickBrowseLink {
   display: inline-flex;
@@ -593,9 +538,4 @@
 @media (max-width: 600px) {
   .kpiValue { font-size: 20px; }
   .kpiValue small { font-size: 12px; }
-}
-
-/* Phones: no explanatory line under page headings, so the tool starts higher. */
-@media (max-width: 719px) {
-  .headTitleBlock h1 + p { display: none; }
 }

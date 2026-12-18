@@ -168,14 +168,10 @@ export function RouteComparisonBoard({
     await runComparison(draft, true);
   }
 
-  const fromName = countries.find(c => c.value === draft.from)?.label;
-  const toName = countries.find(c => c.value === draft.to)?.label;
-
   return (
     <section className={styles.page} aria-labelledby="compare-providers-title">
       <header className={styles.pageHeader}>
         <h1 id="compare-providers-title">Compare providers</h1>
-        <p>Pick any two providers to compare fees, KYC documents, limits and speed side by side — then optionally narrow to a country corridor.</p>
       </header>
 
       <form className={styles.setup} onSubmit={submit} aria-busy={pending}>
@@ -222,14 +218,7 @@ export function RouteComparisonBoard({
                   onChange={value => chooseProvider(0, value)}
                   renderMark={value => <ProviderLogo slug={value} name={providers.find(item => item.value === value)?.label ?? value} size={22} />}
                 />
-                {firstProvider ? (
-                  <p className={styles.slotMeta}>
-                    <strong>{firstProvider.category}</strong>
-                    {firstProvider.description ? ` · ${firstProvider.description}` : ""}
-                  </p>
-                ) : (
-                  <p className={styles.slotHint}>Pick any provider — we’ll suggest its closest peers next.</p>
-                )}
+                {firstProvider && <p className={styles.slotMeta}><strong>{firstProvider.category}</strong></p>}
               </div>
             </div>
 
@@ -263,16 +252,7 @@ export function RouteComparisonBoard({
                   onChange={value => chooseProvider(1, value)}
                   renderMark={value => <ProviderLogo slug={value} name={providers.find(item => item.value === value)?.label ?? value} size={22} />}
                 />
-                {secondProvider ? (
-                  <p className={styles.slotMeta}>
-                    <strong>{secondProvider.category}</strong>
-                    {secondProvider.description ? ` · ${secondProvider.description}` : ""}
-                  </p>
-                ) : (
-                  <p className={styles.slotHint}>
-                    {firstProvider ? `Top peers for ${firstProvider.label} are listed first.` : "Select a second provider to compare instantly."}
-                  </p>
-                )}
+                {secondProvider && <p className={styles.slotMeta}><strong>{secondProvider.category}</strong></p>}
               </div>
             </div>
           </div>
@@ -378,7 +358,6 @@ export function RouteComparisonBoard({
                 <Globe2 size={16} aria-hidden />
                 <div>
                   <strong>Filter by country route <span className={styles.optionalTagLight}>Optional</span></strong>
-                  <p>Check exact From → To eligibility, local payout rails, transfer taxes and country-specific KYC.</p>
                 </div>
               </div>
               <button type="button" className={styles.addRouteBtn} onClick={openRouteFilter}>
@@ -389,19 +368,6 @@ export function RouteComparisonBoard({
         </fieldset>
 
         <div className={styles.runRow}>
-          <p>
-            {pending
-              ? `Comparing ${firstProvider?.label ?? "providers"}${secondProvider ? ` vs ${secondProvider.label}` : ""}…`
-              : partialRoute
-                ? "Choose both From and To countries to apply route filtering, or click Clear route."
-                : ready && hasFullRoute
-                  ? `Showing ${firstProvider?.label} vs ${secondProvider?.label} for ${fromName} → ${toName}.`
-                  : ready
-                    ? `Showing ${firstProvider?.label} vs ${secondProvider?.label} (${draft.customerType === "business" ? "Business" : "Personal"} overview).`
-                    : firstProvider
-                      ? `Pick a second provider to compare against ${firstProvider.label}.`
-                      : "Pick two providers above to compare fees, KYC documents, limits and speed."}
-          </p>
           <button className={styles.run} type="submit" disabled={!ready || pending} data-loading={pending}>
             {pending ? <LoaderCircle size={17} aria-hidden /> : <Scale size={17} aria-hidden />}
             {pending ? "Comparing…" : comparison ? "Refresh comparison" : "Compare providers"}
@@ -413,10 +379,7 @@ export function RouteComparisonBoard({
       {pending && !comparison ? (
         <div className={styles.progress} role="status">
           <span className={styles.progressTrack} aria-hidden />
-          <span>
-            <strong>{hasFullRoute ? "Checking your route" : "Comparing providers"}</strong>
-            <small>Pulling verified fees, limits, KYC requirements and official sources.</small>
-          </span>
+          <strong>{hasFullRoute ? "Checking your route" : "Comparing providers"}</strong>
         </div>
       ) : null}
       {error ? <p className={styles.error} role="alert">{error}</p> : null}

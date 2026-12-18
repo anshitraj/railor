@@ -29,12 +29,7 @@ export default async function MonitoringPage() {
   return (
     <div className="flex flex-col gap-5">
       <div className="workspace-heading flex flex-col gap-1">
-        <span className="product-eyebrow">Stay informed</span>
         <h1 className="font-semibold tracking-tight">Monitoring</h1>
-        <p className="text-[14px] text-[var(--color-muted)]">
-          Watch your providers and corridors for coverage, requirement and pricing changes, with
-          the evidence attached.
-        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-[1fr_1.4fr]">
