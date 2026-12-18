@@ -1,23 +1,21 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { ttAmount, ttComparison, ttCurrencies, type TTBank, type TTCurrency } from "../../lib/bank-tt";
-import { ProviderLogo } from "../app/provider-logo";
-import { CountryFlag } from "../marketing/country-flag";
-
+import { useId, useState, type ReactNode } from "react";
+import { ArrowUpRight, Coins, Flag, Landmark } from "lucide-react";
+import type { TTBank, WireQuote } from "../../lib/bank-tt";
+import { PayoutWave } from "../app/payout-wave";
+import { RollingPrice } from "./animated-amount";
+import styles from "../app/price-check.module.css";
 import s from "./bank-tt.module.css";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const inr = (n: number) => rupees.format(n);
 const day = (date: string) => new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-type Row = ReturnType<typeof ttComparison>[number];
 
-function History({ bank, banks, currency, select }: { bank: TTBank; banks: TTBank[]; currency: string; select: (slug: string) => void }) {
+function History({ bank, currency }: { bank: TTBank; currency: string }) {
   const [range, setRange] = useState(30);
   const [cursor, setCursor] = useState<number | null>(null);
   const id = useId();
-  useEffect(() => setCursor(null), [bank.slug]);
   const series = bank.history.slice(-range);
   const rates = series.map(p => p.rate);
   const min = Math.min(...rates), max = Math.max(...rates);
@@ -28,12 +26,7 @@ function History({ bank, banks, currency, select }: { bank: TTBank; banks: TTBan
   const point = series[index] ?? bank.latest;
   return <section className={s.history} aria-label="Historical TT buying rates">
     <div className={s.flex}>
-      <div className={s.bankPicker}>
-        <select aria-label="Bank for rate history" value={bank.slug} onChange={e => select(e.target.value)}>
-          {banks.map(b => <option key={b.slug} value={b.slug}>{b.name}</option>)}
-        </select>
-        <ChevronDown size={14}/>
-      </div>
+      <strong>TT buying rate history</strong>
       <div className={s.ranges}>{[7, 30].map(n => <button key={n} aria-pressed={range === n} onClick={() => { setRange(n); setCursor(null); }}>{n} rates</button>)}</div>
     </div>
     <div className={s.readout}><strong>₹{point.rate.toFixed(4)}</strong> {day(point.date)} {point.time && `· ${point.time} IST`}</div>
@@ -61,96 +54,50 @@ function History({ bank, banks, currency, select }: { bank: TTBank; banks: TTBan
   </section>;
 }
 
-function BankRow({ row, active, select }: { row: Row; active: boolean; select: () => void }) {
-  return <button className={s.row} aria-pressed={active} onClick={select}>
-    <span className={s.name}><ProviderLogo slug={row.slug} name={row.name} size={32} loading="eager" localOnly />
-      <span>{row.name}<small>{day(row.latest.date)} {row.latest.time && `· ${row.latest.time} IST`}</small></span>
-    </span>
-    <span><small>TT buy </small>₹{row.latest.rate.toFixed(4)}</span>
-    <span><small>Fee </small>{row.fee === null ? "Unknown" : inr(row.fee)}</span>
-    <strong>{row.net !== null ? inr(row.net) : inr(row.gross)}
-      {row.net === null && <small>{row.fee === null ? "Before fees" : "Fee exceeds credit"}</small>}
-    </strong>
-  </button>;
-}
-
-export function BankTT({ from, to, amount }: { from: string; to: string; amount: number }) {
-  const currency = ttCurrencies.find(c => c === from);
-  if (!currency || to !== "INR" || !ttAmount(String(amount))) return null;
-  return <ReceivingBanks currency={currency} amount={amount} />;
-}
-
-function ReceivingBanks({ currency, amount }: { currency: TTCurrency; amount: number }) {
-  const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState("");
-  const [fees, setFees] = useState<Record<string,string>>({});
-  const [result, setResult] = useState<{ banks: TTBank[]; today: string }>();
-  const [retry, setRetry] = useState(0);
+export function WireDetails({ row, from, amount, fee, onFee, onReport, identity }: {
+  row: WireQuote; from: string; amount: number; fee: string;
+  onFee: (value: string) => void; onReport: () => void; identity: ReactNode;
+}) {
   const id = useId();
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const response = await fetch("/api/prices/bank-tt", { signal: controller.signal });
-        if (!response.ok) throw new Error();
-        const { data, today } = await response.json();
-        if (!controller.signal.aborted) setResult({ banks: data[currency], today });
-      } catch {
-        if (!controller.signal.aborted) setResult({ banks: [], today: "" });
-      }
-    }
-    void load();
-    const timer = setInterval(load, 3600000);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, [currency, retry]);
-
-  const rows = ttComparison(result?.banks ?? [], amount, fees);
-  const bank = rows.find(r => r.slug === selected) ?? rows[0];
-  if (!result) return <p className={s.note} role="status">Checking Indian bank rates…</p>;
-  if (!bank) return <p className={s.note}>Bank TT rates unavailable. <button onClick={() => { setResult(undefined); setRetry(n => n + 1); }}>Retry</button></p>;
-  const latest = rows.reduce((d, r) => r.latest.date > d ? r.latest.date : d, "");
-  const stale = Date.parse(result.today) - Date.parse(latest) > 3 * 86400000;
-  const ranked = rows.filter(r => r.ranked);
-  const preview = ranked.slice(0, 3);
-  function showHistory(slug: string) {
-    setSelected(slug);
-    setExpanded(true);
-    requestAnimationFrame(() => {
-      const chart = document.getElementById(id)?.firstElementChild;
-      if (chart && chart.getBoundingClientRect().top < 90) chart.scrollIntoView({ block: "start" });
-    });
-  }
-
-  return <section className={s.root} aria-label="Receiving bank rates">
-    <div className={s.heading}>
-      <h3><CountryFlag code="IN" size={16}/>Receiving bank rates</h3>
-      <span data-stale={stale}>{stale && "Older rates · "}{day(latest)} {latest.slice(0,4)}</span>
-    </div>
-    <p className={s.description}>If {amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })} {currency} reaches your bank by wire, it converts at its TT buying rate. Sender and intermediary charges are excluded.</p>
-    {expanded && <div id={id}>
-      <History bank={bank} banks={result.banks} currency={currency} select={setSelected}/>
-      <div className={s.fees}>
-        <label htmlFor={id+"-fee"}>{bank.name} · Inward fee (INR)</label>
-        <input key={bank.slug} id={id+"-fee"} inputMode="decimal" maxLength={15}
-          placeholder={bank.fee === null ? "Enter fee" : String(bank.fee)}
-          value={fees[bank.slug] ?? ""} onChange={e => { setSelected(bank.slug); setFees({ ...fees, [bank.slug]: e.target.value }); }}/>
-        <p aria-live="polite">{fees[bank.slug] && bank.fee === null ? "Enter a valid fee." :
-          bank.net === null ? "Before fees · " + inr(bank.gross) : inr(bank.gross) + " − " + inr(bank.fee!) + " = " + inr(bank.net)}</p>
-        {bank.feeSource ? <a href={bank.feeSource} target="_blank" rel="noreferrer">Fee schedule · {bank.checked} <ArrowUpRight size={13}/></a> : <p>Confirm the fee with your bank.</p>}
-        {fees[bank.slug] && <button onClick={() => setFees({...fees, [bank.slug]: ""})}>Reset fee</button>}
+  const { bank } = row;
+  const { latest } = bank;
+  return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected bank">
+    <div className={styles.quoteHero} data-priced>
+      {identity}
+      <dl className={styles.selectedMetrics}>
+        <div>
+          <PayoutWave />
+          <dt>{bank.net === null ? "Credit before fees" : "Estimated bank credit"}</dt>
+          <dd><RollingPrice value={row.recipientAmount} /> <small>INR</small></dd>
+        </div>
+        <div><Landmark size={17} aria-hidden /><dt>TT buying rate</dt><dd>1 {from} = ₹{latest.rate.toFixed(4)}</dd></div>
+        <div><Coins size={17} aria-hidden /><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Unknown" : inr(bank.fee)}</dd></div>
+      </dl>
+      <div className={styles.selectedActions}>
+        <a className={styles.providerAction} href={bank.feeSource ?? row.source.url} target="_blank" rel="noreferrer">
+          {bank.feeSource ? "View bank fee schedule" : "View rate source"} <ArrowUpRight size={15} aria-hidden />
+        </a>
       </div>
-    </div>}
-    <div className={s.columns}><span>Bank</span><span>TT buy</span><span>Inward fee</span><span>Est. credit</span></div>
-    {(expanded ? ranked : preview).map(row => <BankRow key={row.slug} row={row} active={expanded && row.slug === bank.slug}
-      select={() => showHistory(row.slug)}/>)}
-    {(expanded || !preview.length) && ranked.length < rows.length && <>
-      <p className={s.note}>Unranked · Unknown fees, older rates or fees above the credit</p>
-      {rows.filter(row => !row.ranked).slice(0, expanded ? rows.length : 3).map(row =>
-        <BankRow key={row.slug} row={row} active={expanded && row.slug === bank.slug} select={() => showHistory(row.slug)}/>)}
-    </>}
-    <button className={s.expand} aria-expanded={expanded} onClick={() => expanded ? setExpanded(false) : showHistory(bank.slug)}>
-      {expanded ? "Show fewer banks" : `View all ${rows.length} banks & historical rates`} <ChevronDown size={16}/>
-    </button>
-    <p className={s.description}>Estimates use standard personal inward fees or your edits. Taxes and account terms may vary. Source <a href="https://ttbuyrates.rakshithnettar.com/about" target="_blank" rel="noreferrer">TTBuy Rates <ArrowUpRight size={12}/></a></p>
-  </section>;
+    </div>
+    <div className={s.root}>
+      <div className={s.flex}>
+        <span data-stale={row.older}>{row.older ? "Older rate · " : ""}{day(latest.date)} {latest.date.slice(0, 4)} {latest.time && "· " + latest.time + " IST"}</span>
+        <button type="button" aria-haspopup="dialog" onClick={onReport}><Flag size={14} aria-hidden /> Report discrepancy</button>
+      </div>
+      <p>Assumes {amount.toLocaleString("en-US")} {from} reaches {bank.name} for conversion. Sender and intermediary charges are excluded, so this estimate cannot earn Best payout.</p>
+      <div className={s.fees}>
+        <label htmlFor={id}>Inward fee (INR)</label>
+        <input id={id} inputMode="decimal" value={fee} onChange={e => onFee(e.target.value)}
+          placeholder={bank.fee === null ? "Enter fee" : String(bank.fee)} aria-invalid={!!fee && bank.fee === null} />
+        {fee && <button type="button" onClick={() => onFee("")}>Reset fee</button>}
+        <p aria-live="polite">{fee && bank.fee === null ? "Enter a valid fee." :
+          bank.net === null ? (bank.fee === null ? "Confirm the inward fee with your bank." : "The fee exceeds the credit.") :
+          inr(bank.gross) + " − " + inr(bank.fee!) + " = " + inr(bank.net)}</p>
+        <p>Default fees are for personal accounts. Business terms and taxes may differ.</p>
+      </div>
+      <History bank={bank} currency={from} />
+      <p>Rates from <a href={row.source.url} target="_blank" rel="noreferrer">TTBuy Rates <ArrowUpRight size={12} aria-hidden /></a>
+        {bank.checked && <> · Fee schedule checked {bank.checked}</>}</p>
+    </div>
+  </aside>;
 }

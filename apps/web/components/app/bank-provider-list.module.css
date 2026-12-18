@@ -33,13 +33,16 @@
 
 .list {
   --inset: 16px;
-  --logo: 40px;
+  --logo: 44px;
   --gap: 12px;
-  max-height: min(620px, 70dvh);
+  max-height: clamp(470px, 70dvh, 680px);
   overflow-y: auto;
   scrollbar-width: thin;
   font-variant-numeric: tabular-nums;
 }
+.list:not([data-expanded]) { max-height: none; }
+.notice { padding: 8px 15px 12px; font-size: 13px; color: var(--color-muted); }
+.notice button { color: var(--color-orange-deep); font-weight: 600; }
 .list li + li::before {
   content: "";
   display: block;
@@ -52,7 +55,8 @@
   align-items: center;
   gap: var(--gap);
   width: 100%;
-  padding: 13px var(--inset);
+  min-height: 84px;
+  padding: 16px var(--inset);
   color: var(--color-muted);
   font-size: 13px;
   line-height: 1.35;
@@ -93,6 +97,14 @@
   background: url("/brand/networks/bank-transfer.webp") center / contain no-repeat;
 }
 .method[data-method="upi"]::before { width: 11px; background-image: url("/brand/networks/upi-mark.svg"); }
+.method[data-method="swift"] { color: #263333; background: #f0f4f4; }
+.method[data-method="swift"]::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  background: url("/brand/networks/swift.jpg") center / contain no-repeat;
+  mix-blend-mode: multiply;
+}
 .amount[data-move="up"], .best { color: var(--color-ok); }
 .amount[data-move="down"], .gap strong { color: #cf2029; }
 .terms { display: flex; flex-wrap: wrap; gap: 2px 5px; }
@@ -106,9 +118,9 @@
   .suffix { display: inline; }
 }
 @container providers (max-width: 460px) {
-  .list { --inset: 12px; --logo: 36px; --gap: 8px; }
+  .list { --inset: 12px; --logo: 38px; --gap: 8px; }
   .sort { gap: 4cqi; padding-inline: 12px; font-size: 13px; }
-  .row { font-size: 12.5px; padding-block: 12px; }
+  .row { font-size: 12.5px; min-height: 78px; padding-block: 14px; }
   .name { font-size: 15px; }
   .amount { font-size: 16px; }
   .heading { column-gap: 5px; }

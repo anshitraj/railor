@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PaymentMethod, PriceRow } from "@railor/core";
+import { wireQuotes } from "../../lib/bank-tt";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 
 function quote(overrides: Partial<PriceRow> = {}): PriceRow {
@@ -21,7 +22,7 @@ function render(row: PriceRow, gap: number | null, paymentMethod?: PaymentMethod
 
 describe("bank provider comparison", () => {
   it.each([
-    ["UPI", "upi"], ["US bank account (ACH)", "local_bank"], ["SWIFT wire", "wire"],
+    ["UPI", "upi"], ["US bank account (ACH)", "local_bank"], ["SWIFT wire", "swift"], ["International wire", "wire"],
     ["Debit card", "card"], ["Mobile wallet", "wallet"], ["Revolut balance", "balance"],
     ["Cash at agent", "cash"], ["Transfer app", "transfer_service"], ["Bank or card", "bankOrCard"],
   ])("shows one payment tag for %s", (fundingLabel, method) => {
@@ -37,6 +38,28 @@ describe("bank provider comparison", () => {
     expect(render(row, 0, "card")).not.toContain('data-method="card"');
     expect(render(quote(), 0, "local_bank")).not.toContain("data-method=");
     expect(render(quote({ fundingLabel: "UPI", paymentMethods: ["local_bank"] }), 0, "local_bank")).toContain('data-method="upi"');
+  });
+
+
+  it("distinguishes local funding from SWIFT on a mixed bank product", () => {
+    const row = quote({ product: { id: "account", label: "Local bank details or SWIFT" }, paymentMethods: ["local_bank", "wire"] });
+    expect(render(row, 0, "wire")).toContain('data-method="swift"');
+    expect(render(row, 0, "local_bank")).toContain('data-method="local_bank"');
+    expect(render(row, 0)).toContain('data-method="bankOrWire"');
+  });
+
+  it("labels even a zero-fee bank as SWIFT and excludes it from payout awards", () => {
+    const latest = { date: "2026-12-11", rate: 92, time: null };
+    const wire = wireQuotes([{ slug: "sample", name: "Sample", latest, history: [latest], fee: 0, feeSource: null, checked: null }], 1000, {}, latest.date)[0]!;
+    const provider = quote();
+    const gap = payoutComparison([wire, provider], "INR");
+    expect(gap(wire)).toBeNull();
+    expect(gap(provider)).toBe(0);
+    const html = render(wire, gap(wire), "local_bank");
+    expect(html).toContain('data-method="swift"');
+    expect(html).toContain("₹0.00 inward fee");
+    expect(html).toContain("Wire charges extra");
+    expect(html).not.toContain("Best payout");
   });
 
   it("keeps offer funding distinct from the payout method", () => {

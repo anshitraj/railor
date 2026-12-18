@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ttAmount, ttComparison } from "./bank-tt";
+import type { PriceRow } from "@railor/core";
+import { mergeWirePrices, ttAmount, ttComparison, wireKey, wireQuotes } from "./bank-tt";
 import { parseTTData } from "./bank-tt-data";
 
 const today = "2026-12-11";
@@ -38,5 +39,27 @@ describe("TT buying rates", () => {
   it("rejects malformed input without an implicit default", () => {
     expect(["", "-1", "0", "2e3", "1.999", "100000001"].map(ttAmount)).toEqual(Array(6).fill(null));
     expect(ttAmount("1.25")).toBe(1.25);
+  });
+});
+
+describe("direct bank prices", () => {
+  const providers = [91000, 90000].map(recipientAmount => ({ recipientAmount } as PriceRow));
+  it("interleaves current credits, keeping old and unpriced wires after providers", () => {
+    const wires = wireQuotes(data.USD, 1000, { "hdfc-bank": "0" }, today);
+    expect(mergeWirePrices(providers, wires, true).map(r => r.recipientAmount))
+      .toEqual([91000, 90828.4, 90000, 94000, 93000]);
+    expect(mergeWirePrices(providers, wires, false)).toEqual([...providers, ...wires]);
+    expect(wireKey(wires[0]!)).toBe("swift-axis-bank");
+    expect(wires[1]!.bank.net).toBeNull();
+    expect(wires[2]!.older).toBe(true);
+  });
+
+  it("keeps stale rates out of the ranking and recalculates edited fees", () => {
+    const wires = wireQuotes(data.USD, 1000, { "axis-bank": "0" }, "2026-12-18");
+    expect(wires.every(w => w.older)).toBe(true);
+    expect(wires[0]!.recipientAmount).toBe(91123.4);
+    expect(mergeWirePrices(providers, wires, true)).toEqual([...providers, ...wires]);
+    expect(wireQuotes(data.USD, 0, {}, today)).toEqual([]);
+    expect(wireQuotes([], 100, {}, today)).toEqual([]);
   });
 });
