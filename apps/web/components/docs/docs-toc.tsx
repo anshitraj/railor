@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { cn } from "@railor/ui";
+import { Check, ChevronDown, Link2, List } from "lucide-react";
 
 interface Heading {
   id: string;
@@ -21,9 +21,11 @@ export function DocsToc({ articleId }: { articleId: string }) {
   const pathname = usePathname();
   const [items, setItems] = useState<Heading[]>([]);
   const [active, setActive] = useState("");
+  const [expanded, setExpanded] = useState(false);
 
   // Collect headings (and give any that lack an id one) whenever the page changes.
   useEffect(() => {
+    setExpanded(false);
     const article = document.getElementById(articleId);
     if (!article) return;
 
@@ -31,11 +33,11 @@ export function DocsToc({ articleId }: { articleId: string }) {
       const seen = new Set<string>();
       const next = Array.from(article.querySelectorAll<HTMLElement>("h2")).map((heading) => {
         const label = heading.dataset.toc ?? heading.textContent?.trim() ?? "";
-        const base = heading.id || slug(label) || "section";
+        const base = heading.id || heading.closest("section")?.id || slug(label) || "section";
         let id = base;
         for (let n = 2; seen.has(id); n++) id = `${base}-${n}`;
         seen.add(id);
-        if (heading.id !== id) heading.id = id;
+        if (!document.getElementById(id)) heading.id = id;
         return { id, label };
       });
       setItems((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
@@ -47,6 +49,7 @@ export function DocsToc({ articleId }: { articleId: string }) {
       frame = requestAnimationFrame(scan);
     });
     scan();
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     observer.observe(article, { childList: true, subtree: true });
     return () => {
       observer.disconnect();
@@ -86,39 +89,28 @@ export function DocsToc({ articleId }: { articleId: string }) {
     };
   }, [items]);
 
-  if (items.length < 2) return null;
-
-  return (
-    <nav aria-label="On this page" className="sticky top-20 hidden self-start xl:block">
-      <p className="mb-3 font-mono text-[12.5px] font-semibold uppercase tracking-[0.14em] text-[var(--color-faint)]">
-        On this page
-      </p>
-      <ul className="flex flex-col border-l border-[var(--color-line)]">
-        {items.map((item) => (
-          <li key={item.id}>
-            <a
-              href={`#${item.id}`}
-              aria-current={item.id === active ? "location" : undefined}
-              onClick={(event) => {
-                const target = document.getElementById(item.id);
-                if (!target) return;
-                event.preventDefault();
-                const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
-                history.replaceState(null, "", `#${item.id}`);
-              }}
-              className={cn(
-                "-ml-px block border-l-2 py-1.5 pl-3.5 text-[13px] leading-snug transition-colors duration-150",
-                item.id === active
-                  ? "border-[var(--color-orange)] font-semibold text-[var(--color-ink)]"
-                  : "border-transparent text-[var(--color-muted)] hover:text-[var(--color-ink)]",
-              )}
-            >
-              {item.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
+  const [feedback, setFeedback] = useState("");
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(location.href.split("#")[0] + (active ? "#" + active : ""));
+      setFeedback("Link copied");
+    } catch { setFeedback("Copy unavailable"); }
+    window.setTimeout(() => setFeedback(""), 1800);
+  }
+  if (pathname === "/docs" || items.length < 2) return null;
+  return <nav aria-label="On this page" className="manual-outline" data-expanded={expanded} onKeyDown={e => { if (e.key === "Escape") setExpanded(false); }}>
+    <button type="button" className="manual-jump" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      <List size={15} />On this page<ChevronDown size={15} />
+    </button>
+    <p><List size={16} />On this page</p>
+    <ul className="border-l border-[var(--color-line)]">
+      {items.map(item => <li key={item.id}>
+        <a href={"#" + item.id} onClick={() => setExpanded(false)} aria-current={item.id === active ? "location" : undefined}>{item.label}</a>
+      </li>)}
+    </ul>
+    <button type="button" onClick={copyLink} aria-live="polite">
+      {feedback === "Link copied" ? <Check size={15} /> : <Link2 size={15} />}
+      {feedback || "Copy section link"}
+    </button>
+  </nav>;
 }

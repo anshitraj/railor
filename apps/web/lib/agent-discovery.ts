@@ -1,6 +1,7 @@
 import { MCP_PATH, MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION, MCP_TOOL_NAMES } from "./mcp-meta";
 import { API_TIERS } from "./plans";
-import { SITE_NAME, absoluteUrl } from "./seo";
+import { SITE_NAME, absoluteUrl, markdownPath } from "./seo";
+import { docsGuides } from "./docs-guides";
 
 /**
  * What Railor tells AI agents about itself: the ARD catalog (/.well-known/ard.json)
@@ -125,5 +126,14 @@ export function developerResourceLines(): string[] {
     `- [Agentic Resource Discovery catalog](${absoluteUrl(ARD_PATH)})`,
     `- [OAuth authorization server metadata](${absoluteUrl("/.well-known/oauth-authorization-server")})`,
     `- [Trust & Methodology](${absoluteUrl("/company/trust")})`,
+    "",
+    "## Documentation in Markdown",
+    ...[
+      { path: "/docs", title: "Railor documentation" },
+      { path: "/docs/api", title: "API reference" },
+      { path: "/docs/mcp", title: "MCP and AI tools" },
+      { path: "/docs/pricing", title: "Pricing and sources" },
+      ...docsGuides,
+    ].map(({ path, title }) => `- [${title}](${absoluteUrl(markdownPath(path))}) ([HTML](${absoluteUrl(path)}))`),
   ];
 }

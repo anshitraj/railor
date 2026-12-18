@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { DOCS_PAGES } from "../components/docs/docs-nav";
+import { GET as indexText } from "../app/llms.txt/route";
+import { GET as aliasText } from "../app/llmsa.txt/route";
+import { GET as fullText } from "../app/llms-full.txt/route";
 import { GET } from "../app/markdown/[...path]/route";
 import { COUNTRY_SEO_PAGES } from "./country-seo";
 import { GUIDES } from "./guides/catalog";
@@ -13,7 +17,7 @@ const read = (key: string) => GET(new Request(absoluteUrl(key)), { params: Promi
 describe("Railor public Markdown", () => {
   it("lists only canonical public documents and renders every alternate", async () => {
     const index = markdownIndex();
-    expect(markdownCatalog.size).toBe(9 + SEO_PAGES.length + COUNTRY_SEO_PAGES.length + GUIDES.length);
+    expect(markdownCatalog.size).toBe(5 + DOCS_PAGES.length + SEO_PAGES.length + COUNTRY_SEO_PAGES.length + GUIDES.length);
     for (const [key, doc] of markdownCatalog) {
       expect(isPrivatePath(doc.path)).toBe(false);
       expect(index).toContain(absoluteUrl(key));
@@ -24,6 +28,18 @@ describe("Railor public Markdown", () => {
       const body = await response.text();
       expect(body).toContain(doc.title);
       expect(body).not.toMatch(/\]\(\/|\bundefined\b|\[object Object\]/);
+    }
+  });
+
+  it("exposes every docs page to agents through both indexes and the alias", async () => {
+    const index = await indexText().text();
+    const full = await fullText().text();
+    expect(await aliasText().text()).toBe(index);
+    for (const { href } of DOCS_PAGES) {
+      const key = markdownPath(href);
+      expect(markdownCatalog.get(key)?.path).toBe(href);
+      expect(index).toContain(absoluteUrl(key));
+      expect(full).toContain(absoluteUrl(key));
     }
   });
 

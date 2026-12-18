@@ -8,7 +8,7 @@ import { absoluteUrl } from "../lib/seo";
 /** Public pages with no dated content: listed without a lastmod rather than with an invented one. */
 const STATIC_PAGES = [
   "/", "/business", "/prices","/prices/providers", "/coverage", "/pricing", "/guides", "/guides/countries", "/company", "/company/trust", "/company/roadmap",
-  "/docs", "/docs/api", "/docs/sdks", "/docs/mcp", "/docs/cli", "/docs/guides", "/docs/payments", "/docs/pricing", "/docs/changelog",
+  "/docs", "/docs/quickstart", "/docs/history", "/docs/compare", "/docs/saved", "/docs/keys", "/docs/api", "/docs/sdks", "/docs/mcp", "/docs/cli", "/docs/guides", "/docs/payments", "/docs/pricing", "/docs/changelog",
   "/help", "/contact", "/legal/privacy", "/legal/terms", "/legal/refunds",
 ];
 

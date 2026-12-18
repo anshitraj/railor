@@ -1,6 +1,7 @@
 import { agentGuidanceLines, developerResourceLines } from "./agent-discovery";
 import { buildCountrySeoPage, COUNTRY_SEO_PAGES, countrySeoPath } from "./country-seo";
 import { coverageCountLines } from "./coverage-count-notes";
+import { docsGuides } from "./docs-guides";
 import { GUIDES, guideHref } from "./guides/catalog";
 import { GUIDE_CONTENT, type Block } from "./guides/content";
 import { PRICING_ANSWERS, PRICING_SUMMARY } from "./pricing-answers";
@@ -80,6 +81,9 @@ function list(documents: readonly Document[]) {
 }
 
 const reference: Document[] = [
+  ...docsGuides.map(({ path, title, steps }) => ({
+    path, title, render: () => steps.map((step, i) => `${i + 1}. ${step}`),
+  })),
   { path: "/", title: "Railor", render: () => [
     SITE_DESCRIPTION, "Railor compares routes. The chosen provider handles the transfer.", PRICING_SUMMARY,
     link("Compare a transfer", "/prices"), link("Pricing and plans", "/pricing"), link("Developer documentation", "/docs"),
