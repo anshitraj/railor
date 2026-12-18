@@ -9,8 +9,11 @@
 .headActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill { display: inline-flex; height: 42px; align-items: center; gap: 8px; padding: 0 18px; border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: 14px; font-weight: 650; white-space: nowrap; box-shadow: 0 0 0 1px rgb(21 19 16 / .08); transition: transform .2s var(--ease-out), box-shadow .2s ease; }
 .pill:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px rgb(21 19 16 / .16), 0 10px 22px -16px rgb(21 19 16 / .4); }
-.pill small { color: var(--color-muted); font-size: 13px; font-weight: 600; }
-.pillDark { background: var(--color-ink); color: #fff; box-shadow: 0 12px 26px -16px rgb(21 19 16 / .7); }
+.walletPill, .pillDark { font-size: 16px; line-height: 1; letter-spacing: -.02em; }
+.walletPill { padding: 0 16px; background: #fff; box-shadow: inset 0 0 0 1px #e6dfd7; }
+.walletPill span { margin-left: 2px; padding-left: 10px; border-left: 1px solid #e6dfd7; font-variant-numeric: tabular-nums; }
+.pillDark { padding: 0 8px 0 14px; letter-spacing: -.005em; background: var(--color-ink); color: #fff; box-shadow: 0 5px 10px -6px rgb(21 19 16 / .24); }
+.pillDark svg { box-sizing: border-box; padding: 2.5px; border-radius: 50%; background: rgb(255 255 255 / .09); }
 .pillDark:hover { background: #2a2622; }
 
 /* Surfaces */
@@ -123,7 +126,6 @@ a.row:hover .go svg { transform: translateX(2px); }
   .head > * { min-width: 0; }
   .headActions { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; gap: 8px; padding: 2px 0 4px; overflow: visible; }
   .pill { height: 36px; padding: 0 14px; font-size: 12.5px; }
-  .pill small { font-size: 12px; }
   .grid, .stack { gap: 12px; }
   .card { padding: 14px 14px 16px; border-radius: 18px; }
   .cardHead { margin-bottom: 10px; }

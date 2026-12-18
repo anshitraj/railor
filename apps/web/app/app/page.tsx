@@ -2,7 +2,7 @@ import type { Viewport } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDefaultActivePolicy, listPolicies } from "@railor/core";
-import { ChevronRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { getSession } from "../../lib/auth";
 import { getOrgAlerts } from "../../lib/org";
 import { listSavedPairsWithAlerts } from "../../lib/rate-alerts";
@@ -95,9 +95,20 @@ export default async function HomePage() {
           <p className={styles.summary}>{summaryLine({ needs: needs.length, checks: data.checks.value, topRoute: data.routes.find((share) => share.key !== "other")?.label ?? null, payments: data.payments.value })}</p>
         </div>
         <div className={styles.headActions}>
-          <Link href="/app/wallet" className={styles.pill}>Wallet <small>{walletCents === null ? "—" : `$${(walletCents / 100).toFixed(2)}`}</small></Link>
+          <Link href="/app/wallet" className={`${styles.pill} ${styles.walletPill}`}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+              <path d="M17.5 7l-.8-3.2a1.5 1.5 0 0 0-1.8-1.1L3.5 5.6A2 2 0 0 0 2 7.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M2 7h16a2 2 0 0 1 2 2v3" />
+              <path d="M18 12h4v4h-4a2 2 0 0 1 0-4Z" />
+              <circle cx="18" cy="14" r=".65" fill="currentColor" stroke="none" />
+            </svg>
+            Wallet
+            <span>{walletCents === null ? "—" : `$${(walletCents / 100).toFixed(2)}`}</span>
+          </Link>
           {COMING_SOON.agent ? null : <Link href="/app/agent" className={styles.pill}>Ask the agent</Link>}
-          <Link href="/app/prices" prefetch={false} className={`${styles.pill} ${styles.pillDark}`}>Compare a transfer</Link>
+          <Link href="/app/prices" prefetch={false} className={`${styles.pill} ${styles.pillDark}`}>
+            Compare a transfer
+            <ArrowUpRight size={26} strokeWidth={2.5} aria-hidden />
+          </Link>
         </div>
       </header>
 
