@@ -14,6 +14,18 @@ const makeItem = (idx: number): RecentHistoryItem => ({
 });
 
 describe("PaymentHistory (completed results)", () => {
+  it("uses provider identity for old snapshots and distinct marks for the two assistants", () => {
+    const html = renderToStaticMarkup(<PaymentHistory initialItems={[
+      { ...makeItem(1), providerSlug: "wise", subtitle: "Wise · 8,501.70 INR · Public quote" },
+      { ...makeItem(2), kind: "ask", href: "/app/ask?turn=example" },
+      { ...makeItem(3), kind: "sunday", href: "/app/sunday?turn=example" },
+    ]} />);
+    expect(html).toContain("Wise logo");
+    expect(html).toContain("Metabolic AI · ");
+    expect(html).toContain("Sunday · ");
+    expect(html).toContain("Recheck");
+  });
+
   it("shows the latest 10 results without a payment status panel", () => {
     const html = renderToStaticMarkup(
       <PaymentHistory initialItems={Array.from({ length: 14 }, (_, i) => makeItem(i + 1))} />,

@@ -11,6 +11,7 @@ import {
   ArrowUpRight,
   ChevronsLeft,
   ChevronsRight,
+  LockKeyhole,
   LogIn,
   Menu,
   Wallet,
@@ -42,7 +43,7 @@ interface NavItem {
   stage?: "beta" | "soon";
   /** Only shown when the signed-in user is an operator/admin account. */
   adminOnly?: boolean;
-  /** Sunday: shown to the people invited to it, and to operators. */
+  /** Sunday opens the invite form until a code is redeemed. */
   inviteOnly?: boolean;
   /** Only the exact path counts as active (the Overview root would otherwise match every page). */
   exact?: boolean;
@@ -62,14 +63,16 @@ const DEVELOPER_LINKS: NavItem[] = [
 
 /** Every workspace page, grouped by area — used by the command palette and the breadcrumb. */
 export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items: NavItem[] }> = [
-  { title: null, items: [
+  { title: "Personal", items: [
     { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
-    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
   ] },
+  { title: "Business", items: [
+    { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
+  ] },
   { title: "Transfer", glyph: "convert", items: [
-    { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
-    { href: "/app/freelancer", label: "Invoice route", glyph: "invoice", stage: "beta" },
+    { href: "/app/prices", label: "Compare transfers", glyph: "convert" },
+    { href: "/app/freelancer", label: "Check a transfer", glyph: "invoice", stage: "beta" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
   ] },
   { title: "Routes", glyph: "find-route", items: [
@@ -95,17 +98,17 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
 
 const PRIMARY_NAV: Array<{ title: string; items: NavItem[] }> = [
   { title: "Personal", items: [
-    { href: "/app/prices", label: "Convert currencies", glyph: "convert" },
+    { href: "/app/prices", label: "Compare transfers", glyph: "convert" },
     { href: "/app/compare", label: "Compare providers", glyph: "compare" },
     { href: "/app/map", label: "Route map", glyph: "map" },
     { href: "/app/saved", label: "Saved routes", glyph: "saved" },
+    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: COMING_SOON.ask ? "soon" : "beta" },
     { href: "/app/payments", label: "History", glyph: "activity" },
   ] },
   { title: "Business", items: [
     { href: "/app/fx", label: "FX monitor", glyph: "activity" },
-    { href: "/app/ask", label: `Ask ${AGENT_NAME}`, glyph: "ask", stage: "beta", adminOnly: true },
     { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
-    { href: "/app/freelancer", label: "Invoice route", glyph: "invoice" },
+    { href: "/app/freelancer", label: "Check a transfer", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/audit", label: "Payment audit", glyph: "company" },
     { href: "/app/directory", label: "Provider directory", glyph: "directory" },
@@ -177,7 +180,7 @@ export function AppShell({
   walletBalanceCents?: number | null;
   planUsage: { name: string; used: number; limit: number; accessUntil: string | null };
   palette: Array<{ id: string; label: string; group: string; href: string; hint?: string; keywords?: string }>;
-  /** A visitor without an account: only Convert currencies opens; the rest asks them to sign in. */
+  /** A visitor without an account: only Compare transfers opens; the rest asks them to sign in. */
   guest?: boolean;
   historyScope?: string;
 }) {
@@ -199,14 +202,14 @@ export function AppShell({
   const { groups, primary } = useMemo(() => {
     const allowed = (item: NavItem) => {
       if (isApprovedBusinessPath(item.href)) return company;
-      return item.inviteOnly ? isAdmin || sundayInvited : isAdmin || !item.adminOnly;
+      return isAdmin || !item.adminOnly;
     };
     const visible = <T extends { items: NavItem[] }>(group: T) => ({ ...group, items: group.items.filter(allowed) });
     return {
       groups: NAV_GROUPS.map(visible).filter(group => group.items.length > 0),
       primary: PRIMARY_NAV.map(visible),
     };
-  }, [company, isAdmin, sundayInvited]);
+  }, [company, isAdmin]);
   const currentGroup = NAV_GROUPS.find((group) => group.items.some((item) => isActive(pathname, item)));
   const walletActive = pathname === "/app/wallet" || pathname.startsWith("/app/wallet/");
   const corridorActive = pathname === "/app/corridors" || pathname.startsWith("/app/corridors/");
@@ -329,7 +332,7 @@ export function AppShell({
         data-compact={compact}
       >
         <div className={sidebarStyles.brandRow}>
-          <Link href={guest ? "/" : "/app/prices"} prefetch={false} aria-label={guest ? "Railor home" : "Convert currencies"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
+          <Link href={guest ? "/" : "/app/prices"} prefetch={false} aria-label={guest ? "Railor home" : "Compare transfers"} className={sidebarStyles.brand} onClick={() => setMobileOpen(false)}>
             {compact ? <span className={sidebarStyles.mark}><RailorMark size={24} /></span> : <RailorLogo tone="light" height={34} />}
           </Link>
           <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className={cn(sidebarStyles.control, sidebarStyles.close)}>
@@ -371,7 +374,7 @@ export function AppShell({
                         <span className={sidebarStyles.linkIcon}><NavGlyph name={item.glyph} active={active} tone="dark" size={18} /></span>
                         {!compact && <>
                           <span className={sidebarStyles.linkLabel}>{item.label}</span>
-                          {item.stage && <span className={sidebarStyles.stageBadge}><StageBadge stage={item.stage} /></span>}
+                          {item.inviteOnly && !sundayInvited ? <LockKeyhole size={14} aria-label="Invite only" /> : item.stage && <span className={sidebarStyles.stageBadge}><StageBadge stage={item.href === "/app/ask" && isAdmin ? "beta" : item.stage} /></span>}
                           {active && !item.stage && <ArrowUpRight className={sidebarStyles.currentArrow} size={14} aria-hidden />}
                         </>}
                       </NavLink>
@@ -497,7 +500,7 @@ export function AppShell({
           >
             <Menu size={19} />
           </button>
-          <Link href={guest ? "/" : "/app/prices"} prefetch={false} aria-label={guest ? "Railor home" : "Convert currencies"} className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
+          <Link href={guest ? "/" : "/app/prices"} prefetch={false} aria-label={guest ? "Railor home" : "Compare transfers"} className="mr-1 shrink-0 md:hidden"><RailorMark size={23} /></Link>
           <div className="mr-auto hidden min-w-0 items-center gap-2 text-[12px] lg:flex">
             {paymentAuditPath || pathname === "/app/payments" ? (
               <span className="truncate font-semibold">{currentPage}</span>

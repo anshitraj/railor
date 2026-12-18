@@ -324,3 +324,10 @@
   .ledger label { width:100%; }
   .ledger td button { min-height:40px; }
 }
+
+
+.layout[data-workbench=check] { grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); align-items:start; }
+.uploadForm .dropzone .manualLink { font-size:12px; }
+@container (max-width:850px) {
+  .layout[data-workbench=check] { grid-template-columns:minmax(0,1fr); }
+}

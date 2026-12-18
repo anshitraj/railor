@@ -264,7 +264,7 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
     id: "sunday-invites",
     name: "Sunday Invites",
     tagline: "Who can open Sunday, and for which company",
-    description: "Invite an email address to Sunday with its company name, answer access requests, and revoke invites. Every change is audited.",
+    description: "Email Sunday codes and links, review requests, and revoke access. Every change is audited.",
     href: "/admin/invites",
     scope: "admin",
     category: "preview",

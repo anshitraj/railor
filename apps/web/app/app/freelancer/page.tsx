@@ -5,7 +5,7 @@ import { getReferenceOptions } from "../../../lib/reference";
 import { FreelancerWorkspace } from "../../../components/app/freelancer-workspace";
 import { geminiConfigured } from "@railor/core";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Check your invoice route" };
+export const metadata = { title: "Check your transfer" };
 const METHODS = new Set(["local_bank", "wire", "card", "transfer_service"]);
 type Search = Promise<Record<string, string | string[] | undefined>>;
 

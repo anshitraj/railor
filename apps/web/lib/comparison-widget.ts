@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { validRoute } from "./fx-insights";
+import { defaultRoute, validRoute } from "./fx-insights";
 
 export const layouts = ["list", "calculator", "compare"] as const;
 export type WidgetLayout = typeof layouts[number];
@@ -9,7 +9,7 @@ export const designs = {
     instruction: "Place the list in the main content column so visitors can compare providers and estimated payouts side by side.",
   },
   calculator: {
-    name: "Calculator", width: 480, height: 530, hint: "Convert currencies and see the payout",
+    name: "Calculator", width: 480, height: 530, hint: "Compare transfer payouts after fees",
     instruction: "Place the calculator near the transfer amount or checkout summary. Leave both currency selectors and the swap control accessible.",
   },
   compare: {
@@ -28,6 +28,18 @@ export const widgetConfig = z.object({
 
 export type WidgetConfig = z.infer<typeof widgetConfig>;
 export type PublishedWidget = { id: string; config: WidgetConfig };
+
+// A converter link opens a draft only. Publishing still requires an explicit action.
+export function widgetStartingConfig(params: Record<string, string | string[] | undefined>): WidgetConfig {
+  const layout = params.layout === "calculator" ? "calculator" : "list";
+  const profile = params.profile === "business" ? "business" : "personal";
+  const base = { layout, profile, theme: "light" } as const;
+  const config = widgetConfig.safeParse({
+    ...base, from: params.from, to: params.to,
+    amount: typeof params.amount === "string" ? Number(params.amount) : NaN,
+  });
+  return config.success ? config.data : { ...base, ...defaultRoute };
+}
 
 export function widgetPrompt(origin: string, config: WidgetConfig, id?: string) {
   const design = designs[config.layout];

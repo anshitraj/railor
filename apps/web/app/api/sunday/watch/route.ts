@@ -13,7 +13,7 @@ async function access() {
   const session = await getSession();
   const org = session?.organization;
   if (!session || !org) return { error: json({ error: "Sign in first." }, 401) } as const;
-  const sunday = await getSundayAccess(session.user, org);
+  const sunday = await getSundayAccess(session.user);
   if (!sunday.allowed) return { error: json({ error: "Sunday is invite only." }, 403) } as const;
   return { session, org, company: sunday.company } as const;
 }

@@ -1,3 +1,4 @@
+import { hasSundayMember } from "../../../lib/sunday-access";
 import { ApiError } from "../../../lib/api-auth";
 import { alertRecord, savingRecord, standingRecord } from "../../../lib/sunday-export";
 import { watchReport } from "../../../lib/sunday-watch";
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
  * member) gets data.
  */
 export const GET = v1Route("/v1/sunday", "GET", async (context) => {
+  if (!await hasSundayMember(context.organizationId, { keyId: context.keyId })) throw new ApiError(403, "invite_required", "The key owner needs an active Sunday invitation.");
   const report = await watchReport(context.organizationId);
   if (!report) throw new ApiError(404, "no_sunday_watch", "This workspace has no Sunday watch. Set one up in Railor first.");
   const { watch } = report;

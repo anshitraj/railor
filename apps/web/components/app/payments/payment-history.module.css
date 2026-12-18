@@ -23,11 +23,13 @@
 .row[data-first=true] { background:#fff8ed; box-shadow:inset 0 0 0 1px #f5dabb; }
 .mark { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; color:var(--color-ink-soft); background:var(--color-canvas); }
 .mark[data-kind=invoice], .mark[data-kind=audit] { color:var(--color-orange-deep); background:#ffefe1; }
-.mark[data-kind=ask],.mark[data-kind=sunday] { color:#255ab3; background:#edf3ff; }
+
 .mark[data-kind=price_check], .mark[data-kind=provider] { color:var(--color-ok); background:#e9f6ef; }
 .mark[data-kind=payroll] { color:#6841a1; background:#f3edff; }
-.body { display:grid; gap:2px; }
-.body > * { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.mark[data-logo=true],.mark[data-kind=ask],.mark[data-kind=sunday] { background:transparent; }
+.body { display:grid; min-width:0; gap:3px; }
+.body small b { font-weight:600; color:var(--color-ink-soft); }
+.body > * { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
 .body strong { font-size:16px; letter-spacing:-.015em; }
 .body small,.row time { font-size:13px; color:var(--color-muted); }
 .go { justify-content:flex-end; font-size:14px; font-weight:650; }

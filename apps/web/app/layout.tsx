@@ -48,6 +48,10 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Nonce CSP requires request-time rendering; static HTML would contain a different nonce.
   const path = (await headers()).get("x-railor-path");
+  // The invitation page clears a private link fragment before entering the app.
+  if (path === "/sunday/invite") {
+    return <html lang="en"><body>{children}</body></html>;
+  }
   if (path?.startsWith("/embed/compare/")) {
     return <html lang="en"><body style={{ background: "transparent" }}>{children}</body></html>;
   }

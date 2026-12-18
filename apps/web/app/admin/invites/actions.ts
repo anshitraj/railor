@@ -1,6 +1,11 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { headers } from "next/headers";
+import { adminRouteHref, isAdminHost } from "../../../lib/admin-host";
+import { sendMail } from "../../../lib/mail";
+import { appOrigin } from "../../../lib/security";
+import { issueSundayInvite } from "../../../lib/sunday-access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -20,22 +25,31 @@ const Invite = z.object({
   company: z.string().trim().min(2).max(80),
 });
 
-/** Opens Sunday for one email address. Inviting again updates the company name and undoes a revoke. */
 export async function inviteToSunday(form: FormData) {
   const session = await operator();
   const parsed = Invite.safeParse({ email: form.get("email"), company: form.get("company") });
-  if (!parsed.success) redirect("/admin/invites?error=invalid");
+  const h = await headers();
+  const onAdminHost = h.get("x-railor-admin-host") === "1" || isAdminHost(h.get("x-forwarded-host") ?? h.get("host"));
+  const page = adminRouteHref("/admin/invites", onAdminHost);
+  if (!parsed.success) redirect(page + "?error=invalid");
   const { email, company } = parsed.data;
-  const db = await getDb();
-  await db
-    .insert(featureInvites)
-    .values({ feature: "sunday", email, companyName: company, invitedBy: session.user.id })
-    .onConflictDoUpdate({
-      target: [featureInvites.feature, featureInvites.email],
-      set: { companyName: company, invitedBy: session.user.id, revokedAt: null, updatedAt: new Date() },
-    });
-  await db.insert(auditLogs).values({ actorId: session.user.id, action: "feature_invite.granted", target: email, metadata: { feature: "sunday", company } });
+  const origin = appOrigin();
+  const code = await issueSundayInvite(session.user, email, company);
+  if (!code) redirect(page + "?notice=active");
+  const result = await sendMail({
+    to: email,
+    subject: "Your Railor Sunday invitation",
+    text: [
+      "A Railor admin invited you to Sunday, Railor’s AI analyst for fintech teams.",
+      "Sign in with this email address and select Unlock Sunday.",
+      origin + "/sunday/invite#code=" + code,
+      "You can also open Sunday in Railor and enter this code manually.",
+      code,
+      "This invitation expires in 7 days and works once. Please keep it private.",
+    ].join("\n\n"),
+  });
   revalidatePath("/admin/invites");
+  redirect(page + (result.sent ? "?notice=sent" : "?error=mail"));
 }
 
 export async function revokeSundayInvite(form: FormData) {
@@ -44,9 +58,10 @@ export async function revokeSundayInvite(form: FormData) {
   const db = await getDb();
   const [row] = await db
     .update(featureInvites)
-    .set({ revokedAt: new Date(), updatedAt: new Date() })
-    .where(eq(featureInvites.id, id))
+    .set({ revokedAt: new Date(), updatedAt: new Date(), codeHash: null, codeExpiresAt: null })
+    .where(and(eq(featureInvites.id, id), eq(featureInvites.feature, "sunday")))
     .returning({ email: featureInvites.email });
   if (row) await db.insert(auditLogs).values({ actorId: session.user.id, action: "feature_invite.revoked", target: row.email, metadata: { feature: "sunday" } });
   revalidatePath("/admin/invites");
+  revalidatePath("/app", "layout");
 }

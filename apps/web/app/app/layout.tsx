@@ -20,7 +20,7 @@ const GUEST_PATH = "/app/prices";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) {
-    // The Convert currencies page is open to everyone, inside the same shell. Everything else asks them to sign in.
+    // The Compare transfers page is open to everyone, inside the same shell. Everything else asks them to sign in.
     const path = (await headers()).get("x-railor-path");
     if (path !== GUEST_PATH) redirect(loginPathFor(path));
     return (
@@ -37,7 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // First signed-in visit also grants the one-time signup credit.
     shellWalletBalance(session.organization.id, session.user.id),
     getWorkspaceApiUsage(session.organization.id),
-    getSundayAccess(session.user, session.organization),
+    getSundayAccess(session.user),
   ]);
 
   const company = hasApprovedBusinessAccess(session.organization);
@@ -59,10 +59,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     })),
     ...(company ? [{ id: "action:directory", label: "Browse provider directory", group: "Action", href: "/app/directory", keywords: "directory providers catalog alliance search banks stablecoins kyc" }] : []),
     { id: "action:new-corridor", label: "New corridor search", group: "Action", href: "/app/corridors", keywords: "route search find" },
-    { id: "action:prices", label: "Compare prices (fees & FX)", group: "Action", href: "/app/prices", keywords: "price fee fx rate cheapest wise airwallex skydo payzoll compare cost" },
+    { id: "action:prices", label: "Compare transfers", group: "Action", href: "/app/prices", keywords: "convert currencies price fee fx rate cheapest wise airwallex skydo payzoll compare cost" },
     { id: "action:gateways", label: "Compare payment gateway fees", group: "Action", href: "/app/prices?mode=gateways", keywords: "gateway upi card processing merchant fees settlement razorpay cashfree dodo paystack flutterwave accept payments" },
     { id: "action:gateway-compare", label: "Compare two payment gateways", group: "Action", href: "/app/compare?type=gateways", keywords: "versus vs cashfree razorpay paystack paystrax stripe share card" },
-    { id: "action:invoice", label: "Upload an invoice · Freelancer", group: "Action", href: "/app/freelancer", keywords: "freelancer invoice get paid receive reconciliation receipt client" },
+    { id: "action:invoice", label: "Upload invoice or screenshot", group: "Action", href: "/app/freelancer", keywords: "freelancer invoice get paid receive reconciliation receipt client check my transfer quote screenshot" },
     { id: "action:history", label: "View history", group: "Action", href: "/app/payments", keywords: "history payments transactions activity status sandbox live" },
     { id: "action:connect", label: "Connect a provider account", group: "Action", href: "/app/connectors", keywords: "credentials api key sandbox production circle bridge" },
     { id: "action:audit", label: "Audit payments against the bank statement", group: "Action", href: "/app/audit", keywords: "audit reconcile bank statement csv excel short paid missing duplicate" },

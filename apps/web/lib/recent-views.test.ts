@@ -17,10 +17,25 @@ describe("result history", () => {
     } as PriceCheckResult;
     expect(comparisonResult(result, query)).toMatchObject({
       href: "/app/prices?" + query, providerSlug: "wise",
-      subtitle: expect.stringContaining("8,500 INR"), title: expect.stringContaining("100 USD"),
+      subtitle: expect.stringContaining("8,500.00 INR"), title: expect.stringContaining("100 USD"),
     });
     expect(comparisonResult({ ...result, rows: [] }, query)).toBeNull();
     expect(comparisonResult({ ...result, rows: [{ ...result.rows[0]!, expiresAt: new Date(0).toISOString() }] }, query)).toBeNull();
+  });
+
+  it("records the displayed provider, currency precision and public pricing source", () => {
+    const query = new URLSearchParams("from=USD&to=INR&amount=100&provider=sample");
+    const result = {
+      input: { amount: 100, sourceCurrency: "USD", destinationCurrency: "INR" },
+      rows: [
+        { providerSlug: "other", providerName: "Other", recipientAmount: 8500, basis: "published" },
+        { providerSlug: "sample", providerName: "Sample", recipientAmount: 8501.7, basis: "live_public" },
+      ],
+    } as PriceCheckResult;
+    expect(comparisonResult(result, query, result.rows[1])).toMatchObject({
+      href: "/app/prices?" + query, providerSlug: "sample", providerName: "Sample",
+      subtitle: "Sample · 8,501.70 INR · Public quote",
+    });
   });
 
   it("keeps results and clear times separate for each user and workspace", () => {

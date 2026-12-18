@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const session = await getSession();
   const org = session?.organization;
   if (!session || !org) return new Response("Sign in first.", { status: 401 });
-  if (!(await getSundayAccess(session.user, org)).allowed) return new Response("Sunday is invite only.", { status: 403 });
+  if (!(await getSundayAccess(session.user)).allowed) return new Response("Sunday is invite only.", { status: 403 });
   const kindParam = new URL(request.url).searchParams.get("kind") ?? "alerts";
   if (!(EXPORT_KINDS as readonly string[]).includes(kindParam)) return new Response("Ask for alerts, standing or savings.", { status: 400 });
   const kind = kindParam as ExportKind;

@@ -4,7 +4,7 @@ import { amountEditDelay, fetchPrices } from "../../lib/price-stream";
 import { useQuoteState, type InitialQuote } from "../price/use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
-import { comparisonResult, providerResult, recentComparisons, type ResultSummary } from "../../lib/recent-views";
+import { comparisonResult, providerResult, recentComparisons } from "../../lib/recent-views";
 import { HistoryScope, useRecordResult } from "./result-history";
 
 import Link from "next/link";
@@ -12,7 +12,7 @@ import { contextForDirection, contextForPair, countryCurrency, CURRENCY_HOME_COU
 import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { profiles, QuotePicker } from "./quote-picker";
 
-import { PairActions, SavedPairsStrip, TransferBookmarkButton } from "../price/pair-actions";
+import { PairActions, TransferBookmarkButton } from "../price/pair-actions";
 import { DeferredGuides } from "../marketing/guides/deferred-guides";
 import type { Plan } from "../../lib/plans";
 import { savedProviderSlug } from "../../lib/saved-transfer";
@@ -28,7 +28,7 @@ import { ProviderWordmark } from "./provider-wordmark";
 import { connectionProviderSlug, priceSourceTime } from "../../lib/connection-navigation";
 import { PriceProviderBrowser, type ProviderQuoteAdvice } from "./price-provider-browser";
 import { providerLink, providerSite } from "../../lib/provider-sites";
-import { AmountInput, QuoteAmount, RollingCost, RollingNumber, RollingRate } from "../price/animated-amount";
+import { AmountInput, QuoteAmount, RollingCost, RollingRate } from "../price/animated-amount";
 import { CurrencyPicker } from "../price/currency-picker";
 import { CardPricingComingSoon } from "../price/pay-method-select";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
@@ -328,12 +328,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const historyScope = useContext(HistoryScope);
-  const [recent, setRecent] = useState<ReturnType<typeof recentComparisons>>([]);
-  const recordResult = useRecordResult();
-  const record = useCallback((summary: ResultSummary) => {
-    recordResult(summary);
-    if (historyScope && summary.kind === "price_check") setRecent(recentComparisons(historyScope));
-  }, [historyScope, recordResult]);
+  const record = useRecordResult();
+  const completedCheck = useRef<PriceCheckResult | null>(null);
   const [analytics] = useState(() => createComparisonTracker("full"));
   const locating = useRef(false);
   const [amountText, setAmountText] = useState(String(initial.amount));
@@ -386,7 +382,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     const next = { scope, slug, rowKey };
     selectionRef.current = next;
     setSelection(next);
-    const row = visibleRows.find(r => priceRowKey(r) === rowKey);
+    const row = wires.rows.find(r => wireKey(r) === slug) ?? visibleRows.find(r => priceRowKey(r) === rowKey)
+      ?? visibleRows.find(r => r.providerSlug === slug);
     if (final && result && row) {
       analytics.interact(from, to, result);
       const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
@@ -437,8 +434,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       if (mode === "app" && savedSlug) q.set("provider", savedSlug);
       if (!options?.poll && priceResponseMatches(body, { from, to, amount, market, context, destinationCountry })) {
         analytics.finish(check, body);
-        const summary = comparisonResult(body, q);
-        if (summary) record(summary);
+        completedCheck.current = body;
       }
       window.history.replaceState(null, "", `${basePath}?${q}`);
     } catch (e) {
@@ -455,7 +451,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         setManualRefreshing(false);
       }
     }
-  }, [valid, cardComingSoon, from, to, amount, market, context, destinationCountry, basePath, scope, mode, record, analytics]);
+  }, [valid, cardComingSoon, from, to, amount, market, context, destinationCountry, basePath, scope, mode, analytics]);
 
   // Re-quote on any input change (typing waits a beat); a new pair resets the flash baseline.
   useEffect(() => {
@@ -547,7 +543,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const selectedWire = pickedWire ?? (!picked && !loading && !quotes.length && !estimates.length ? wires.rows[0] : undefined);
   const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null);
   const presets = presetsForCurrency(from);
-  const midValue = result?.reference ? amount * result.reference.rate : null;
   const rate = selected?.rate ?? result?.reference?.rate ?? null;
   const selectedCost = selected ? benchmarkCost(selected, amount, result?.reference?.rate, to) : null;
   const sym = (code: string) => currencies.find((c) => c.value === code)?.emoji;
@@ -603,13 +598,11 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   useEffect(() => {
     const asked = new URLSearchParams(window.location.search);
     if (mode === "app" && !guest && historyScope) {
-      const comparisons = recentComparisons(historyScope);
-      setRecent(comparisons);
       if (asked.has("from") || asked.has("to") || asked.has("amount")) {
         linkedQuote.current = controller.current;
         return;
       }
-      const last = comparisons[0];
+      const last = recentComparisons(historyScope)[0];
       if (!asked.size && last && [last.from, last.to].every(code => currencies.some(c => c.value === code))) {
         customAmountRef.current = true;
         if (last.from !== from || last.to !== to || last.amount !== amount) {
@@ -628,14 +621,17 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (!final || !linkedQuote.current || linkedQuote.current !== controller.current) return;
+    // Record the same visible row as the calculator, once per completed check. Polls do not create history.
+    if (!final || !selected || (completedCheck.current !== final && (!linkedQuote.current || linkedQuote.current !== controller.current))) return;
+    completedCheck.current = null;
     linkedQuote.current = null;
     const query = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
     if (destinationCountry) query.set("destinationCountry", destinationCountry);
-    if (picked) query.set("provider", picked);
-    const summary = comparisonResult(final, query);
+    const provider = savedProviderSlug(picked ?? selected.providerSlug);
+    if (provider) query.set("provider", provider);
+    const summary = comparisonResult(final, query, selected);
     if (summary) record(summary);
-  }, [final, controller, from, to, amount, market, context, destinationCountry, picked, record]);
+  }, [final, controller, from, to, amount, market, context, destinationCountry, picked, selected, record]);
 
   const swap = () => setPair(to, from);
 
@@ -687,7 +683,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
           {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
 
           {cardComingSoon ? <CardPricingComingSoon personal={context.profile === "personal"} onCompare={() => setContext(c => ({ ...c, paymentMethod: c.profile === "personal" ? "transfer_service" : "local_bank" }))} /> : <>
-          <div className="relative flex flex-col gap-1 sm:gap-1.5">
+          <div className="grid grid-cols-1 grid-rows-[auto_0_auto] gap-0.5 sm:gap-[3px]">
             <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:pt-2 sm:pb-3">
               {/* On a phone a long country name pushes the presets to their own line instead of being cut short. */}
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -727,14 +723,13 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(c, to)} />
                 <CurrencyPicker compact label="Send currency" value={from} options={currencies} onChange={(c) => (c === to ? swap() : setPair(c, to))} />
               </div>
-              <p className="mt-1 text-[11px] text-[var(--color-muted)] sm:text-[12px]">{midValue !== null ? <>≈ <RollingNumber value={midValue} /> {to} at the mid-market rate</> : " "}</p>
             </div>
 
             <button
               type="button"
               onClick={swap}
               aria-label="Swap currencies"
-              className="absolute left-1/2 top-1/2 z-10 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-[var(--color-surface)] bg-[var(--color-ink)] text-[#fff] transition hover:bg-[#2a2722] sm:size-8"
+              className="z-10 grid size-8 place-self-center place-items-center rounded-full border-[3px] border-[var(--color-surface)] bg-[var(--color-ink)] text-[#fff] transition hover:bg-[#2a2722] sm:size-8"
             >
               <span className="grid motion-safe:transition-transform" style={{ rotate: (from > to) === (initial.from > initial.to) ? "0deg" : "180deg" }}><ArrowDownUp size={14} className="sm:size-[15px]" /></span>
             </button>
@@ -789,14 +784,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                     " "
                   )}
                 </span>
-                <span className="flex flex-wrap items-center gap-2">
-                  {selectedWire ? (
-                    <span>Inward fee: <strong>{selectedWire.bank.fee === null ? "Unknown" : feeMoney(selectedWire.bank.fee, "INR")}</strong></span>
-                  ) : selected ? (
-                    <span>Fee: <strong className="font-semibold text-[var(--color-ink-soft)]">{formatProviderFee(selected, from) ?? "Confirm at provider"}</strong></span>
-                  ) : null}
-                  {selected?.delivery ? <span>· Arrives {selected.delivery}</span> : null}
-                </span>
+                {selectedWire && <span>Inward fee: <strong>{selectedWire.bank.fee === null ? "Unknown" : feeMoney(selectedWire.bank.fee, "INR")}</strong></span>}
               </div>
             </div>
           </div>
@@ -876,26 +864,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       />
       </>}
     </div>
-    {mode === "app" && !guest && historyScope && (
-      <div className="mt-4 grid min-w-0 gap-3 text-sm">
-        <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} />
-        {!saved.length && <Link href="/app/saved" className="font-medium hover:underline">Saved routes · Save a route to see it here</Link>}
-        <section className="price-surface p-4" aria-label="Recent comparisons">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">Recent comparisons</h2>
-            <Link href="/app/payments" className="hover:underline">View history</Link>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {recent.map(item => (
-              <Link key={item.href} href={item.href} prefetch={false} className="rounded-full border border-[var(--color-line)] px-3 py-2 hover:bg-[var(--color-canvas)]">
-                {item.amount.toLocaleString("en-US", { maximumFractionDigits: 6 })} {item.from} → {item.to}
-              </Link>
-            ))}
-            {!recent.length && <p>Compare a transfer to see it here.</p>}
-          </div>
-        </section>
-      </div>
-    )}
     <DeferredGuides from={from} to={to} />
     </>
   );

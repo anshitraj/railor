@@ -1,3 +1,4 @@
+import { hasSundayMember } from "../../../../lib/sunday-access";
 import { ApiError } from "../../../../lib/api-auth";
 import { alertRecord } from "../../../../lib/sunday-export";
 import { getWatch, listAlerts } from "../../../../lib/sunday-watch";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** GET /v1/sunday/alerts?since=YYYY-MM-DD&limit=100 — what Sunday found moved, newest first. */
 export const GET = v1Route("/v1/sunday/alerts", "GET", async (context, request) => {
+  if (!await hasSundayMember(context.organizationId, { keyId: context.keyId })) throw new ApiError(403, "invite_required", "The key owner needs an active Sunday invitation.");
   const url = new URL(request.url);
   const since = url.searchParams.get("since");
   if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new ApiError(400, "invalid_request", "Give `since` as a date, YYYY-MM-DD.");

@@ -79,6 +79,7 @@ export function DocumentUpload({
       setFailed(true);
       return;
     }
+    if (input.current) input.current.value = "";
     setFile(value);
     void uploadAndScan(value);
   }
@@ -129,11 +130,12 @@ export function DocumentUpload({
       await new Promise((resolve) => setTimeout(resolve, COMPLETE_PAUSE_MS));
       if (runId.current !== currentRun) return;
 
+      if (result.proposal.documentType === "unknown") throw new Error("Use an invoice or a transfer quote showing what you pay and what arrives. Add a receipt to a saved invoice.");
       onProposal(result.proposal);
-      record({ kind: "invoice", href: "/app/freelancer", title: kind === "invoice" ? "Invoice scanned" : "Receipt scanned",
+      record({ kind: "invoice", href: "/app/freelancer", title: result.proposal.documentType === "quote" ? "Transfer quote scanned" : kind === "invoice" ? "Invoice scanned" : "Receipt scanned",
         subtitle: "Document fields extracted for review" });
       const warnings = Array.isArray(result.proposal.warnings) ? result.proposal.warnings : [];
-      setMessage(`Uploaded & filled. Review every field before saving. ${warnings.join(" ")}`.trim());
+      setMessage(kind === "invoice" ? warnings.join(" ") : `Uploaded & filled. Review every field before saving. ${warnings.join(" ")}`.trim());
       setScanPhase("idle");
     } catch (error) {
       if (runId.current !== currentRun) return;
@@ -152,7 +154,7 @@ export function DocumentUpload({
         <div>
           <strong>Keep private documents in your own workspace</strong>
           <p>
-            This demo is shared. Use fictional details here, or <Link href="/login">create your own workspace</Link> to upload an invoice.
+            This demo is shared. Use fictional details here, or <Link href="/login">create your own workspace</Link> to upload an invoice or screenshot.
           </p>
         </div>
         {manual}
@@ -166,7 +168,7 @@ export function DocumentUpload({
         ref={input}
         hidden
         type="file"
-        aria-label={`Upload ${kind} file`}
+        aria-label={kind === "invoice" ? "Upload invoice or transfer screenshot" : "Upload receipt file"}
         accept="application/pdf,image/png,image/jpeg"
         disabled={unavailable}
         onChange={(e) => choose(e.target.files?.[0] ?? null)}
@@ -193,7 +195,7 @@ export function DocumentUpload({
         >
           {kind === "invoice" ? <div className={styles.invoiceDrop}>
             <button type="button" disabled={unavailable} className={styles.invoiceArt} onClick={() => input.current?.click()}>
-              <strong>{file ? file.name : aiEnabled ? "Drop your invoice here" : "Enter invoice details"}</strong>
+              <strong>{file ? file.name : aiEnabled ? "Upload invoice or screenshot" : "Enter invoice details"}</strong>
             </button>
             <div>
               {aiEnabled && <button type="button" className={workflow.choose} disabled={unavailable} onClick={() => input.current?.click()}>

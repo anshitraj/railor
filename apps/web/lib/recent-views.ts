@@ -14,27 +14,34 @@ export interface RecentHistoryItem {
   subtitle: string;
   viewedAt: string;
   providerSlug?: string;
+  providerName?: string;
   source: "browser" | "workspace";
 }
 
-export type ResultSummary = Pick<RecentHistoryItem, "title" | "subtitle" | "kind" | "href" | "providerSlug">;
+export type ResultSummary = Pick<RecentHistoryItem, "title" | "subtitle" | "kind" | "href" | "providerSlug" | "providerName">;
 
 export function comparisonResult(result: PriceCheckResult, query: URLSearchParams, picked?: PriceRow): ResultSummary | null {
   const { amount, sourceCurrency: from, destinationCurrency: to } = result.input;
   const { quotes, estimates, best } = priceView(result, Date.now());
   const row = picked ?? best ?? [...quotes, ...estimates].find(r => r.recipientAmount != null && r.recipientAmount > 0);
   if (!row?.recipientAmount || row.recipientAmount <= 0) return null;
-  const format = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 6 });
-  return { kind: "price_check", title: `${format(amount)} ${from} → ${to}`,
-    subtitle: `${row.providerName.split(" · ")[0]} · ${format(row.recipientAmount)} ${to} · ${pricingSourceLabel(row)}`,
-    href: `/app/prices?${query}`, providerSlug: row.providerSlug };
+  const providerName = row.providerName.split(" · ")[0] || row.providerSlug;
+  const digits = /^[A-Z]{3}$/.test(to)
+    ? new Intl.NumberFormat("en-US", { style: "currency", currency: to }).resolvedOptions().maximumFractionDigits ?? 2 : 2;
+  const payout = row.recipientAmount.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const source = row.basis === "live_public" && !row.publicOffer
+    ? row.partial || row.costComplete === false ? "Public quote · Costs incomplete" : "Public quote"
+    : pricingSourceLabel(row);
+  return { kind: "price_check", title: amount.toLocaleString("en-US", { maximumFractionDigits: 6 }) + " " + from + " → " + to,
+    subtitle: [providerName, payout + " " + to, source].join(" · "),
+    href: "/app/prices?" + query, providerSlug: row.providerSlug, providerName };
 }
 
 export function providerResult(slug: string, name: string, from: string, to: string, amount: number): ResultSummary | null {
   if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || !(amount > 0 && Number.isFinite(amount))) return null;
   const href = goHref(slug, { from, to, amount });
   if (!href) return null;
-  return { href, kind: "provider", providerSlug: slug, title: name,
+  return { href, kind: "provider", providerSlug: slug, providerName: name, title: name,
     subtitle: `${amount.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${from} → ${to} · Go to ${name}` };
 }
 

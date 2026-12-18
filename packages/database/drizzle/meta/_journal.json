@@ -344,6 +344,13 @@
       "when": 1797552000000,
       "tag": "0048_comparison_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797638400000,
+      "tag": "0049_sunday_invite_redemption",
+      "breakpoints": true
     }
   ]
 }

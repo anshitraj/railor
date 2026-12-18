@@ -7,7 +7,8 @@ import { isWireQuote, mergeWirePrices, wireKey } from "../../lib/bank-tt";
 import { howToReceive } from "../../lib/how-to-receive";
 import { lazy, Suspense, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Gift, Info, Coins, LockKeyhole, X } from "lucide-react";
+import { Flag, currencyFlagCode } from "@railor/ui";
+import { ArrowDownUp, CodeXml, SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Gift, Info, Coins, LockKeyhole, X } from "lucide-react";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
@@ -650,14 +651,26 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
                 <a href={offer.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms on the provider’s site<ArrowUpRight size={12} aria-hidden /></a>
               </div>
             ) : null}
-            <Link href="/app/freelancer#invoice-workbench" prefetch={false} className={styles.invoiceLink}>
+            <Link href={"/app/developers/widget?" + new URLSearchParams({
+              layout: "calculator", from, to, amount: String(amount), profile: profile === "personal" || !profile ? "personal" : "business",
+            })} prefetch={false} className={styles.widgetLink}>
               <span>
-                <strong>Getting paid for an invoice?</strong>
-                <span>Compare providers and see how much you could receive after fees.</span>
-                <span className={styles.invoiceAction}>Upload your invoice <ArrowRight size={16} aria-hidden /></span>
+                <strong>Add this calculator to your app</strong>
+                <span>Let your users compare transfer fees, exchange rates and payouts with a Railor widget.</span>
+                <span className={styles.widgetAction}>Customize widget <ArrowRight size={16} aria-hidden /></span>
               </span>
-              {/* eslint-disable-next-line @next/next/no-img-element -- local 20 KB WebP illustration */}
-              <img src="/images/documents/invoice.webp" width={480} height={320} alt="" loading="lazy" />
+              <span className={styles.widgetPreview} aria-hidden="true">
+                {[from, to].map(currency => {
+                  const flag = currencyFlagCode(currency);
+                  return <span key={currency}>
+                    <i />
+                    {flag && <Flag code={flag} size={16} round />}
+                    {currency}
+                  </span>;
+                })}
+                <ArrowDownUp size={22} />
+                <b><CodeXml size={25} /></b>
+              </span>
             </Link>
             {isPremium ? (
               <PricingMethodologyCard

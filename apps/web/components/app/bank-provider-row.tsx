@@ -3,6 +3,7 @@ import type { PaymentMethod, PriceRow } from "@railor/core";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { isCashFirstProvider, priceCollectedLabel, pricingSourceLabel, shortApproxDelivery } from "../../lib/price-display";
 import { hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
+import { taptapIndiaPayout } from "../../lib/how-to-receive";
 import { isWireQuote } from "../../lib/bank-tt";
 import { ProviderLogo } from "./provider-logo";
 import styles from "./bank-provider-list.module.css";
@@ -13,7 +14,8 @@ const fundingTags = {
   wire: { label: "Wire", icon: ArrowLeftRight },
   swift: { label: "SWIFT", icon: null },
   card: { label: "Card", icon: CreditCard },
-  transfer_service: { label: "App", icon: Smartphone },
+  transfer_service: { label: "Transfer app", icon: Smartphone },
+  bankOrUpi: { label: "Bank / UPI", icon: null },
   cash: { label: "Cash", icon: Banknote },
   wallet: { label: "Wallet", icon: Wallet },
   balance: { label: "Balance", icon: Wallet },
@@ -52,6 +54,20 @@ function fundingTag(row: PriceRow, selected?: PaymentMethod): keyof typeof fundi
   if (methods.includes("local_bank") && methods.includes("wire")) return "bankOrWire";
   const specific = methods.filter(method => method !== "transfer_service");
   return specific.length > 1 ? null : specific[0] ?? methods[0] ?? null;
+}
+
+// The transfer service filter identifies a channel, not the actual payment method.
+function appPayoutTag(row: PriceRow, to: string): keyof typeof fundingTags | null {
+  const payout = (row.publicOffer?.payoutMethod || row.fundingLabel?.split(/→|->/)[1] || "").replace(/[_-]/g, " ").trim();
+  if (payout) {
+    if (/^UPI\b/i.test(payout)) return "upi";
+    if (/^bank (deposit|transfer|account)$/i.test(payout)) return "local_bank";
+    return null;
+  }
+  const product = row.product?.id ?? "";
+  if (product === "taptap-send:public-rates" && to === "INR") return taptapIndiaPayout(row.recipientAmount);
+  if (/^aspora:[a-z]+-inr-bank$|^world-remit:[a-z]+-[a-z]+-deposit$/.test(product)) return "local_bank";
+  return null;
 }
 
 function comparable(row: PriceRow): row is PriceRow & { recipientAmount: number } {
@@ -93,7 +109,9 @@ type RowProps = {
 
 export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, selected, promoted, flash, onSelect }: RowProps) {
   if (row.recipientAmount == null) return null;
-  const method = fundingTag(row, paymentMethod);
+  const funding = fundingTag(row, paymentMethod);
+  const payoutTag = funding === "transfer_service" ? appPayoutTag(row, to) : null;
+  const method = payoutTag ?? funding;
   const Icon = method && fundingTags[method].icon;
   const missingFee = hasMissingFee(row);
   const wire = isWireQuote(row) ? row : null;
@@ -122,7 +140,7 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
       <span className={styles.identity}>
         <span className={styles.heading}>
           <span className={styles.name}>{row.providerName}</span>
-          {method && <span className={styles.method} data-method={method}>
+          {method && <span className={styles.method} data-method={method} title={payoutTag ? "Payout options" : undefined}>
             {Icon && <Icon size={13} aria-hidden />}
             <span>{fundingTags[method].label}{method === "local_bank" && <span className={styles.transfer}> transfer</span>}</span>
           </span>}

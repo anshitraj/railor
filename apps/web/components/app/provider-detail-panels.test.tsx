@@ -221,6 +221,14 @@ describe("the fees and delivery tabs", () => {
     expect(shown).not.toContain("How the provider charges");
   });
 
+  it("omits repeated flat fee copy while keeping the rate and amount", () => {
+    const shown = fees({ row: row({ providerSlug: "dashx", feeAmount: 3.5, feeCurrency: "USD",
+      notes: ["Fee: 0.35% flat fee on fiat collections."] }) });
+    expect(shown).toContain("Transfer fee (0.35%)");
+    expect(shown).toContain("$3.50");
+    expect(shown).not.toContain("flat fee on fiat collections");
+  });
+
   it("itemizes a fee with tax without subtracting the tax twice", () => {
     const shown = fees({ row: row({
       feeAmount: 5.90, feeCurrency: "USD", rate: 1, recipientAmount: 994.1,

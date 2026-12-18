@@ -1,4 +1,5 @@
 import "server-only";
+import { hasSundayMember } from "./sunday-access";
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { ensureMigrated, getDb, quoteSnapshots, sundayAlerts, sundayWatches, users, type SundayAlert, type SundayWatch } from "@railor/database";
 import { corridorLabel, detectMovesAllAmounts, partnerSavings, standingsAllAmounts, type Corridor, type CorridorStanding, type DetectedAlert, type PartnerCost, type PartnerSaving, type SnapshotRow, type WatchSpec } from "./sunday-watch-rules";
@@ -246,6 +247,7 @@ export async function runAllWatches(send: (watch: SundayWatch, to: string, alert
   const summary: WatchRunSummary = { watches: watches.length, alerts: 0, emailed: 0, failed: 0 };
   for (const watch of watches) {
     try {
+      if (!watch.createdBy || !await hasSundayMember(watch.organizationId, { userId: watch.createdBy })) continue;
       const alerts = await runWatch(watch);
       summary.alerts += alerts.length;
       if (!alerts.length || !watch.emailEnabled || !watch.createdBy) continue;

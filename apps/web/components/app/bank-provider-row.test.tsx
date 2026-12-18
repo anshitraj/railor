@@ -41,6 +41,19 @@ describe("bank provider comparison", () => {
   });
 
 
+  it("shows confirmed payout options when the transfer app filter has no funding details", () => {
+    const preview = (id: string, recipientAmount = 92000) => render(quote({
+      product: { id, label: "Calculator" }, paymentMethods: ["local_bank", "transfer_service"], recipientAmount,
+    }), null, "transfer_service");
+    expect(preview("taptap-send:public-rates")).toContain("Bank / UPI");
+    expect(preview("taptap-send:public-rates", 200001)).toContain('data-method="local_bank"');
+    expect(preview("taptap-send:public-rates", 500001)).not.toContain("UPI");
+    expect(preview("aspora:usd-inr-bank")).toContain('data-method="local_bank"');
+    expect(preview("world-remit:us-india-deposit")).toContain('data-method="local_bank"');
+    expect(preview("unknown")).not.toContain("UPI");
+    expect(render(quote({ fundingLabel: "Transfer app → UPI" }), null)).toContain('data-method="upi"');
+  });
+
   it("distinguishes local funding from SWIFT on a mixed bank product", () => {
     const row = quote({ product: { id: "account", label: "Local bank details or SWIFT" }, paymentMethods: ["local_bank", "wire"] });
     expect(render(row, 0, "wire")).toContain('data-method="swift"');

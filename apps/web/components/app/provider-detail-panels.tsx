@@ -120,6 +120,8 @@ export function FeesAndLimits({
     Math.abs(row.rate * net - row.recipientAmount) < 0.011 && !unquotedFx && !partialRef;
   const feePct = row.feeAmount != null && amount > 0 && feeCurrency === from && row.feeAmount > 0
     ? (row.feeAmount / amount * 100).toFixed(2) : null;
+  const flatFee = feeDetail?.match(/^(\d+(?:\.\d+)?)% flat fee on fiat collections\.?$/i);
+  const repeatsFee = flatFee && feePct && Number(flatFee[1]) === Number(feePct);
   const referenceOnly = unquotedFx || row.partial || row.costComplete === false || row.feeAmount == null || missingItems.length > 0;
   const funding = [
     method && !isPlaceholder(method) ? method : null,
@@ -140,7 +142,7 @@ export function FeesAndLimits({
               <dt>{item.label}</dt><dd>{formatCurrencyMoney(item.amount, feeCurrency)}</dd>
             </div>)}</dl>
           </dd>}
-          {!itemized && !inclusiveTax && feeDetail && <dd className={ui.feeDetail}>{feeDetail}</dd>}
+          {!itemized && !inclusiveTax && !repeatsFee && feeDetail && <dd className={ui.feeDetail}>{feeDetail}</dd>}
         </div>
         {!hasTaxItem && <div>
           <dt><Percent />{gst ? "GST" : "Taxes"}

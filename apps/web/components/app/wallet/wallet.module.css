@@ -47,7 +47,7 @@
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1.42fr) minmax(19rem, 1fr);
-  grid-template-areas: "balance controls" "history history";
+  grid-template-areas: "balance controls" "billing billing" "history history";
   align-items: stretch;
   gap: var(--wallet-gap);
 }
@@ -209,8 +209,8 @@
   color: var(--color-orange-deep);
 }
 
-.cardHead h2, .historyHead h2 { color: var(--color-ink); font: 800 1.12rem/1.3 var(--wallet-display); letter-spacing: -0.028em; }
-.cardHead p, .historyHead p { margin-top: 0.16rem; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.45; }
+.billing h2, .cardHead h2, .historyHead h2 { color: var(--color-ink); font: 800 1.12rem/1.3 var(--wallet-display); letter-spacing: -0.028em; }
+.billing p, .cardHead p, .historyHead p { margin-top: 0.16rem; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.45; }
 
 
 .field { min-width: 0; padding: 0; border: 0; }
@@ -273,6 +273,28 @@
 .promoInput::placeholder { color: var(--color-muted); font: 500 0.875rem var(--font-sans); text-transform: none; }
 .promoInput:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 1px; }
 .promoInput[aria-invalid="true"] { border-color: var(--color-bad); }
+
+.billing {
+  grid-area: billing;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) auto;
+  align-items: center;
+}
+.billing dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 1rem; }
+.billing dt { font-size: .8125rem; color: var(--color-muted); }
+.billing dd { font-size: .9375rem; font-weight: 650; margin-top: .2rem; }
+.billing a { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 42px; padding: .5rem 1rem; background: var(--color-ink); border-radius: 999px; color: white; font-size: .875rem; font-weight: 600; }
+.billing a:hover { background: var(--color-orange-deep); }
+.billing a:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 3px; }
+@container (max-width: 900px) {
+  .billing { grid-template-columns: 1fr auto; }
+  .billing dl { grid-column: 1/-1; grid-row: 2; border-top: 1px solid var(--color-line); padding-top: 1rem; }
+}
+@container (max-width: 490px) {
+  .billing { grid-template-columns: minmax(0, 1fr); }
+  .billing dl { grid-template-columns: 1fr; gap: .6rem; }
+  .billing dl > div { display: flex; justify-content: space-between; gap: .75rem; }
+  .billing dd { text-align: right; font-size: .875rem; margin: 0; }
+}
 
 .history {
   --ledger-pad: clamp(0.875rem, 2vw, 1.25rem);
@@ -368,7 +390,7 @@
 .testTag { padding: 0.15rem 0.36rem; border-radius: 0.3rem; background: rgb(255 255 255 / 0.16); font: 700 0.65rem/1.4 var(--font-mono); letter-spacing: 0.08em; }
 
 @container (max-width: 760px) {
-  .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "balance" "controls" "history"; }
+  .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "balance" "controls" "billing" "history"; }
 }
 
 @container (max-width: 490px) {

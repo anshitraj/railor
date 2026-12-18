@@ -94,7 +94,7 @@
   white-space: nowrap;
 }
 .method[data-method="local_bank"] { color: #263f60; background: #eef3fa; }
-.method[data-method="upi"] { color: #155b37; background: #ebf7f0; }
+.method[data-method="bankOrUpi"], .method[data-method="upi"] { color: #155b37; background: #ebf7f0; }
 .method[data-method="local_bank"]::before, .method[data-method="upi"]::before {
   content: "";
   width: 15px;

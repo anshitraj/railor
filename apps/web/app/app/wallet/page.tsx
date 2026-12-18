@@ -2,7 +2,9 @@ import "@fontsource/manrope/latin-800.css";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Activity, Building2, Gift, History, Plus, RotateCcw, SlidersHorizontal, Ticket, Wallet, type LucideIcon } from "lucide-react";
-import type { WalletEntry } from "@railor/database";
+import { currentBillingSubscription, getDb, type WalletEntry } from "@railor/database";
+import { getEntitlement } from "../../../lib/entitlements";
+import { WalletBilling } from "../../../components/app/wallet/wallet-billing";
 import { getSession } from "../../../lib/auth";
 import { ensureWallet, listWalletEntries, walletTestModeEnabled } from "../../../lib/wallet";
 import { availableMethods } from "../../../lib/billing/config";
@@ -62,7 +64,12 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   const canRedeem = session.role !== "viewer";
 
   const totals = await ensureWallet(organizationId, session.user.id);
-  const entries = await listWalletEntries(organizationId, range);
+  const db = await getDb();
+  const [entries, entitlement, subscription] = await Promise.all([
+    listWalletEntries(organizationId, range),
+    getEntitlement(organizationId, db),
+    currentBillingSubscription(db, organizationId),
+  ]);
   const billingError = billingErrorText(params.billing_error);
   const promoFromLink =typeof params.code === "string" ? params.code.replace(/[^A-Za-z0-9-]/g, "").slice(0, 32).toUpperCase() : "";
 
@@ -71,7 +78,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       <header className={styles.header}>
         <div>
           <h1>Wallet</h1>
-          <p>Prepaid credit and activity for your workspace.</p>
+          <p>Manage your workspace plan, prepaid credit and payments.</p>
         </div>
         <span className={styles.workspace}><Building2 size={15} aria-hidden />{session.organization.name}</span>
       </header>
@@ -106,12 +113,14 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
           </section>
         </div>
 
+        <WalletBilling plan={entitlement.plan} validUntil={entitlement.validUntil} subscription={subscription} canManage={canManage} />
+
         <section className={`${styles.card} ${styles.history}`} aria-labelledby="wallet-history-title">
           <div className={styles.historyHead}>
             <div className={styles.titleRow}>
               <span className={styles.cardIcon}><History size={18} aria-hidden /></span>
               <div>
-                <h2 id="wallet-history-title">Billing history</h2>
+                <h2 id="wallet-history-title">Wallet history</h2>
                 <p>Credits and charges in USD, newest first.</p>
               </div>
             </div>

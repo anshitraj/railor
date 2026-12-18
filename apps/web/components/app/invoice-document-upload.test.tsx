@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DocumentUpload } from "./invoice-document-upload";
 import { InvoiceScanPlayer } from "./invoice-scan-player";
 import { FreelancerWorkspace } from "./freelancer-workspace";
+
+vi.mock("../../app/app/prices/actions", () => ({savePricePair:vi.fn()}));
 
 const text = (markup: string) =>
   markup
@@ -25,8 +27,9 @@ describe("DocumentUpload", () => {
     );
     const shown = text(markup);
 
-    expect(shown).toContain("Drop your invoice here");
+    expect(shown).toContain("Upload invoice or screenshot");
     expect(shown).toContain("Choose file");
+    expect(markup).toContain("Upload invoice or transfer screenshot");
     expect(shown).not.toContain("Google Gemini");
     expect(shown).not.toContain("AI fills the details");
     expect(shown).not.toContain("Extract details");
@@ -93,13 +96,13 @@ describe("FreelancerWorkspace layout", () => {
     );
     const shown = text(markup);
 
-    expect(shown).toContain("Check your invoice route");
-    expect(shown).toContain("Drop your invoice here");
+    expect(shown).toContain("Check your transfer");
+    expect(shown).toContain("Upload invoice or screenshot");
     expect(shown).toContain("Gemini for extraction");
     expect(markup).toContain("Find invoice");
     expect(shown).toContain("What we compare");
     expect(shown).toContain("Enter manually");
-    expect(shown).toContain("New invoice");
+    expect(shown).toContain("New check");
     expect(shown).not.toContain("Google Gemini");
     expect(shown).not.toContain("AI fills the details");
   });

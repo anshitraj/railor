@@ -513,6 +513,12 @@ function bankDetailsForCurrency(currency: string): string[] {
   }
 }
 
+// https://support.taptapsend.com/en/receiving-countries/how-can-i-send-money-to-india
+export function taptapIndiaPayout(amount?: number | null) {
+  if (amount == null || amount <= 200_000) return "bankOrUpi";
+  return amount <= 500_000 ? "local_bank" : null;
+}
+
 function normalizeSlug(slug: string): string {
   return providerIdentity(slug);
 }
@@ -521,7 +527,7 @@ export function receiveChannelsFor(
   slug: string,
   _name: string,
   to: string,
-  row?: Pick<PriceRow, "side" | "profileAssessment">,
+  row?: Pick<PriceRow, "side" | "profileAssessment"> & { recipientAmount?: number | null },
 ): ReceiveChannel[] {
   const id = normalizeSlug(slug);
   const upperTo = to.toUpperCase();
@@ -543,7 +549,7 @@ export function receiveChannelsFor(
   }
 
   if (
-    (upperTo === "INR" && UPI_INR_SLUGS.has(id)) ||
+    (upperTo === "INR" && (UPI_INR_SLUGS.has(id) || (id === "taptap-send" && taptapIndiaPayout(row?.recipientAmount) === "bankOrUpi"))) ||
     (upperTo !== "INR" && MOBILE_WALLET_CURRENCIES.has(upperTo) && (CASH_SLUGS.has(id) || MOBILE_MONEY_SLUGS.has(id)))
   ) {
     channels.push("upi_mobile");
@@ -582,7 +588,7 @@ function corridorNoteFor(channel: ReceiveChannel, to: string): ReceiveCorridorNo
 }
 
 function buildProviderSteps(
-  slug: string,
+  supportsUpi: boolean,
   name: string,
   from: string,
   to: string,
@@ -631,7 +637,7 @@ function buildProviderSteps(
       title: `Share your ${upperTo} receiving details with the sender`,
       detail:
         upperTo === "INR"
-          ? `Provide your bank account number, 11-character IFSC code${UPI_INR_SLUGS.has(normalizeSlug(slug)) ? " (or UPI ID)" : ""}, and legal name.`
+          ? `Provide your bank account number, 11-character IFSC code${supportsUpi ? " (or UPI ID)" : ""}, and legal name.`
           : `Provide the ${upperTo} bank details required for ${rail}.`,
     },
     {
@@ -712,7 +718,7 @@ export function receiveGuideForProvider(
   const feeSummary = formatProviderFee(row, upperFrom);
 
   const steps = buildProviderSteps(
-    row.providerSlug,
+    channels.includes("upi_mobile"),
     row.providerName,
     upperFrom,
     upperTo,

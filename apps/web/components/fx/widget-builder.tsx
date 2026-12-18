@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Check, Monitor, Smartphone, Sun, Moon, UserRound, Building2, Trash2, ArrowRight } from "lucide-react";
 import { publishWidget, unpublishWidget } from "../../app/app/developers/widget/actions";
-import { defaultRoute, fmt, validRoute } from "../../lib/fx-insights";
+import { fmt, validRoute } from "../../lib/fx-insights";
 import { designs, layouts, type PublishedWidget, type WidgetConfig, type WidgetLayout } from "../../lib/comparison-widget";
 import { WidgetInstall, type WidgetContact } from "./widget-install";
 import { ComparisonWidget } from "./widget";
@@ -36,10 +36,11 @@ function Thumbnail({ layout }: { layout: WidgetLayout }) {
   </svg>;
 }
 
-export function WidgetBuilder({ origin, initial, business, manage, contact }: {
+export function WidgetBuilder({ origin, initial, business, manage, contact, startingConfig }: {
+  startingConfig: WidgetConfig;
   origin: string; initial: PublishedWidget[]; business: boolean; manage: boolean; contact: WidgetContact;
 }) {
-  const [config, setConfig] = useState<WidgetConfig>({ ...defaultRoute, profile:"personal", theme:"light", layout:"list" });
+  const [config, setConfig] = useState<WidgetConfig>(startingConfig);
   const [widgets, setWidgets] = useState(initial);
   const [message, setMessage] = useState("");
   const [mobile,setMobile] = useState(false);

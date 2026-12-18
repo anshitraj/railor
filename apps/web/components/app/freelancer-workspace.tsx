@@ -7,6 +7,7 @@ import { useModalFocus } from "@railor/ui";
 import { ArrowRight, Building2, Check, ChevronRight, Clock3, Copy, Download, FileText, Loader2, Plus, Search, Lock, Coins, ArrowRightLeft, X } from "lucide-react";
 import type { InvoiceDraft } from "@railor/core";
 import type { FreelancerInvoice, InvoiceRouting, InvoiceSettlementView } from "../../lib/freelancer";
+import { TransferCheck } from "./transfer-check";
 import { DocumentUpload } from "./invoice-document-upload";
 import { InvoiceSettlement } from "./invoice-settlement";
 import { toast } from "../toast";
@@ -55,6 +56,8 @@ export function FreelancerWorkspace({ initialId, initialInvoices, countries, cur
   const [provider, setProvider] = useState("");
   const [copied, setCopied] = useState(false);
   const [uploadKey, setUploadKey] = useState(0);
+  const [checkKey,setCheckKey] = useState(0);
+  const [proposal,setProposal] = useState<Record<string,unknown>|null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const form = useRef<HTMLDivElement>(null);
   const invoice = invoices.find((i) => i.id === selected) ?? null;
@@ -123,32 +126,36 @@ export function FreelancerWorkspace({ initialId, initialInvoices, countries, cur
   const visible = invoices.filter(row => [row.invoiceNumber, row.clientName, row.currency, statusLabel(row.status)].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   const step = invoice?.status === "recorded_paid" || view?.receipts.length ? 2 : invoice ? 1 : 0;
   const receivingCountry = countries.find((item) => item.value === draft.accountCountry)?.label ?? draft.accountCountry;
-  function newInvoice() { setCarried(null); setSelected(null); setRouting(null); setProvider(""); setError(""); setDraft(fresh()); setView(null); setUploadKey((value) => value + 1); requestAnimationFrame(() => { form.current?.scrollIntoView({ block: "start" }); form.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true }); }); }
+  function newInvoice() { setProposal(null); setCarried(null); setSelected(null); setRouting(null); setProvider(""); setError(""); setDraft(fresh()); setView(null); setUploadKey((value) => value + 1); requestAnimationFrame(() => { form.current?.scrollIntoView({ block: "start" }); form.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true }); }); }
   return <div className={styles.workspace}>
     <header className={workflow.header}>
       <div>
-        <h1>Check your invoice route</h1>
-        <p>Compare fees, exchange rates and payout times before you get paid.</p>
+        <h1>Check your transfer</h1>
+        <p>Upload an invoice or transfer screenshot to compare what arrives after fees.</p>
       </div>
       <button type="button" disabled={locked} className={workflow.action} data-primary onClick={newInvoice}>
-        <Plus size={16} aria-hidden />New invoice
+        <Plus size={16} aria-hidden />New check
       </button>
     </header>
-    <DocumentSteps labels={["Add invoice", "Compare routes", "Reconcile"]} current={step} />
-    {!canWrite && <p role="status" className="text-[13px]">You have view-only access. A workspace member can upload invoices and record receipts.</p>}
+    <DocumentSteps labels={proposal?.documentType==="quote" ? ["Add quote","Compare payouts","Monitor"] : ["Add document", "Compare routes", "Reconcile"]} current={proposal && !invoice ? 1 : step} />
+    {!canWrite && <p role="status" className="text-[13px]">You have view-only access. A workspace member can upload invoices or transfer screenshots and record receipts.</p>}
     {error && !manualOpen && <div role="alert" className="rounded-xl border border-[var(--color-bad)]/30 bg-[var(--color-bad-bg)] p-4 text-[13px]">{error}</div>}
-    <div id="invoice-workbench" className={styles.layout} data-workbench={!invoice && !routing ? "upload" : undefined}>
+    <div id="invoice-workbench" className={styles.layout} data-workbench={!invoice && !routing ? (proposal ? "check" : "upload") : undefined}>
       <section className={panelClass} aria-label={invoice ? "Selected invoice" : "Review invoice"}>
         {invoice ? <><div className="mb-4 flex items-center gap-2"><FileText size={18} /><h2 className="text-[17px] font-bold">{invoice.invoiceNumber}</h2></div><p className="text-[13px] text-[var(--color-muted)]">{invoice.clientName} · {invoice.clientCountry} → {invoice.accountCountry}</p><div className="my-5"><span className="text-[12.5px] text-[var(--color-muted)] font-semibold">Still to collect</span><p className="mt-1 text-[24px] font-bold tracking-tight sm:text-[32px]">{Number(invoice.outstanding).toLocaleString(undefined, { maximumFractionDigits: 3 })} <span className="text-[17px]">{invoice.currency}</span></p><p className="mt-2 text-[12px] text-[var(--color-muted)]">{statusLabel(invoice.status)}{invoice.dueDate ? ` · Due ${invoice.dueDate}` : ""}</p></div><dl className="space-y-2 border-t border-[var(--color-line)] pt-4 text-[12px]"><div className="flex justify-between"><dt>Invoice total</dt><dd>{displayMoney(invoice.amount, invoice.currency)}</dd></div><div className="flex justify-between"><dt>Allocated receipts</dt><dd>{invoice.covered} {invoice.currency}</dd></div><div className="flex justify-between"><dt>Bank settlement</dt><dd>{invoice.settlementCurrency}</dd></div></dl><div className="mt-5"><PayMethodSelect value={payMethod} label="Client pays by" onChange={(method) => { setPayMethod(method); if (!locked && invoice.status !== "recorded_paid") { setBusy(true); setError(""); compare(invoice.id, method).catch((e) => setError((e as Error).message)).finally(() => setBusy(false)); } }} /></div><div className="mt-3 flex flex-wrap gap-2"><button onClick={reroute} disabled={locked || invoice.status === "recorded_paid"} className={buttonClass}>{busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />} Compare routes</button><a className={secondaryClass} href={`/api/freelancer?id=${invoice.id}&format=csv`}><Download size={13} /> Export CSV</a></div><p className="mt-4 text-[12.5px] leading-relaxed text-[var(--color-muted)]">Invoice details are saved after your review. Payment status reflects receipts you record; live provider tracking requires an authorized receiving integration.</p></> : <div ref={form} id="invoice" className={styles.uploadForm}>
           {carried ? <p role="status" className={styles.carried}><span>From your price check: <strong>{[carried.amount ? Number(carried.amount).toLocaleString("en-US", { maximumFractionDigits: 2 }) : null, carried.currency].filter(Boolean).join(" ") || "your setup"}</strong>{carried.paymentMethod ? <> · client pays by {PAY_METHODS.find((option) => option.value === carried.paymentMethod)?.label.toLowerCase()}</> : null}. Upload the invoice to fill in the rest, or add the details by hand.</span><button type="button" aria-label="Dismiss" onClick={() => setCarried(null)}><X size={14} /></button></p> : null}
-          <DocumentUpload manual={<button type="button" disabled={locked} className={styles.manualLink} aria-haspopup="dialog" onClick={() => setManualOpen(true)}>
-            {draft.invoiceNumber || draft.amount ? "Review details" : "Enter manually"}
-          </button>} key={uploadKey} kind="invoice" aiEnabled={aiEnabled} disabled={locked} sharedDemo={sharedDemo} onBusyChange={setExtracting} onProposal={(value) => { setDraft((d) => ({ ...d, invoiceNumber: String(value.invoiceNumber ?? ""), clientName: String(value.clientName ?? ""), clientCountry: String(value.clientCountry ?? ""), currency: String(value.currency ?? ""), amount: String(value.amount ?? ""), dueDate: typeof value.dueDate === "string" ? value.dueDate : null })); setManualOpen(true); }} />
+          <DocumentUpload manual={<>{proposal?.documentType!=="quote" && <button type="button" className={styles.manualLink} disabled={locked} onClick={()=>{setProposal({documentType:"quote",currency:prefill?.currency,amount:prefill?.amount});setCheckKey(k=>k+1);setUploadKey(k=>k+1)}}>Enter a quote</button>}
+            <button type="button" disabled={locked} className={styles.manualLink} aria-haspopup="dialog" onClick={() => {setProposal(null);setManualOpen(true)}}>
+            {draft.invoiceNumber || draft.amount ? "Review invoice" : proposal?.documentType==="quote" ? "Enter invoice" : "Enter manually"}
+          </button></>} key={uploadKey} kind="invoice" aiEnabled={aiEnabled} disabled={locked} sharedDemo={sharedDemo} onBusyChange={busy=>{setExtracting(busy);if(busy)setProposal(null)}} onProposal={(value) => {
+            setProposal(value);setCheckKey(k=>k+1);setCarried(null);
+            if(value.documentType==="quote")return;
+            setDraft((d) => ({ ...d, invoiceNumber: String(value.invoiceNumber ?? ""), clientName: String(value.clientName ?? ""), clientCountry: String(value.clientCountry ?? ""), currency: String(value.currency ?? ""), amount: String(value.amount ?? ""), dueDate: typeof value.dueDate === "string" ? value.dueDate : null })); }} />
           <ManualDetailsDialog open={manualOpen} onClose={() => setManualOpen(false)} onSubmit={save} locked={locked} busy={busy} error={error} draft={draft} field={field} countries={countries} currencies={currencies} receivingCountry={receivingCountry} />
         </div>}
       </section>
       <div className="space-y-5">
-        {!invoice && !routing ? (
+        {!invoice && !routing && proposal ? <TransferCheck key={checkKey} proposal={proposal} invoice={draft} countries={countries} currencies={currencies} method={payMethod} disabled={locked} review={()=>setManualOpen(true)} close={()=>setProposal(null)}/> : !invoice && !routing ? (
           <aside className={styles.compare}>
             <h2>What we compare</h2>
             <div><Coins /><p><strong>Fees</strong>What each provider charges</p></div>
@@ -165,7 +172,7 @@ export function FreelancerWorkspace({ initialId, initialInvoices, countries, cur
       </div>
     </div>
     {!invoice && !sharedDemo && aiEnabled && canWrite &&
-      <p className={workflow.privacy}><Lock size={15} aria-hidden />Uploading sends the file to Gemini for extraction. Review the details before saving.</p>}
+      <p className={workflow.privacy}><Lock size={15} aria-hidden />Uploading sends the file to Gemini for extraction. Hide account details first. Review the amounts before saving or switching.</p>}
     <section className={styles.ledger} aria-label="Saved invoices">
       <header>
         <h2>Your invoices</h2>
@@ -184,7 +191,7 @@ export function FreelancerWorkspace({ initialId, initialInvoices, countries, cur
               <td data-label="Status"><span data-paid={row.status === "recorded_paid"}>{row.status === "recorded_paid" ? <Check size={14}/> : <Clock3 size={14}/>}{statusLabel(row.status)}</span></td>
               <td><button type="button" disabled={working} className={secondaryClass} aria-label={`Open ${row.invoiceNumber}`}
                 onClick={() => {
-                  setSelected(row.id); setRouting(null); setProvider(""); setError("");
+                  setProposal(null);setSelected(row.id); setRouting(null); setProvider(""); setError("");
                   requestAnimationFrame(() => document.getElementById("invoice-workbench")?.scrollIntoView({ block: "start" }));
                 }}>Open <ArrowRight size={14} /></button></td>
             </tr>
