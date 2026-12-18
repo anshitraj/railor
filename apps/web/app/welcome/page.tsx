@@ -7,7 +7,9 @@ import { getReferenceOptions } from "../../lib/reference";
 import { createOrganizationForUser } from "../../lib/org";
 import { OnboardingFlow } from "../../components/onboarding/onboarding-flow";
 import { RailorBrand } from "../../components/brand";
-import { businessReviewContactEmail } from "../../lib/business-verification";
+import { getBusinessProgress } from "../../lib/business-activation";
+import { listUserWorkspaces } from "../../lib/invites";
+import { workspaceSlots } from "../../lib/workspace-profile";
 import { onboardingFinishPath } from "../../lib/security";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +57,11 @@ export default async function WelcomePage({
     redirect(`/welcome${qs.size ? `?${qs}` : ""}`);
   }
 
+  const { business } = workspaceSlots(await listUserWorkspaces(session.user.id));
+  const hasBusiness = !!business && (business.businessStatus !== null || business.role !== "owner");
+  if (startBusiness && hasBusiness) redirect("/app/business");
+  const verification = hasBusiness ? null : await getBusinessProgress(session.user.id);
+
   const query = typeof params.q === "string" ? params.q : undefined;
   const returnTo = onboardingFinishPath(params.next);
   const reference = await getReferenceOptions();
@@ -73,16 +80,16 @@ export default async function WelcomePage({
         <Link href="/" className="flex items-center gap-2">
           <RailorBrand />
         </Link>
-        <span className="order-3 w-full text-[13px] text-[var(--color-muted)] sm:order-none sm:w-auto">
+        {!startBusiness && <span className="order-3 w-full text-[13px] text-[var(--color-muted)] sm:order-none sm:w-auto">
           {org.name}
-        </span>
+        </span>}
         <span className="flex-1" />
         <Link href={startBusiness ? "/app/prices" : returnTo} className="rounded-full px-3 py-2 text-[14px] font-semibold text-[var(--color-ink-soft)] hover:bg-[var(--color-sand)]">
           Do this later
         </Link>
       </header>
 
-      <div className="mx-auto w-[min(1080px,calc(100%-2rem))] pb-24">
+      <div className="mx-auto w-[min(1080px,calc(100%-2rem))] pb-10">
         <OnboardingFlow
           countries={reference.countries}
           currencies={reference.currencies}
@@ -95,7 +102,9 @@ export default async function WelcomePage({
             companyName: org.name,
             companyDomain: org.companyDomain ?? undefined,
             teamSize: org.teamSize ?? undefined,
-            contactEmail: businessReviewContactEmail(),
+            hasBusiness,
+            verification,
+            legacyBusiness: !hasBusiness ? business?.name : undefined,
             initialStep: org.onboardingCompletedAt ? 0 : org.onboardingStep,
             assumptions: org.assumptions ?? [],
             building: org.building ?? undefined,

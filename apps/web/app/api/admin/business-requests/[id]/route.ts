@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { businessAccessRequests, ensureMigrated, getDb, organizations } from "@railor/database";
+import { businessAccessRequests, ensureMigrated, getDb, organizationMembers, organizations } from "@railor/database";
+import { lockWorkspaceSlots } from "../../../../../lib/workspace-slots";
 import { getSession } from "../../../../../lib/auth";
 
 export const runtime = "nodejs";
@@ -47,34 +48,35 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const now = new Date();
   const nextStatus = input.action === "approve" ? "approved" : "rejected";
 
-  await db
-    .update(businessAccessRequests)
-    .set({
-      status: nextStatus,
-      reviewedBy: session.user.id,
-      reviewedAt: now,
-      reviewNote: input.reviewNote ?? null,
-      updatedAt: now,
-    })
-    .where(eq(businessAccessRequests.id, id));
-
-  await db
-    .update(organizations)
-    .set({
+  return db.transaction(async tx => {
+    if (input.action === "approve") {
+      // Older pending requests predate self-service setup. Check every member before changing the workspace type.
+      const members = await tx.select({ id: organizationMembers.userId }).from(organizationMembers)
+        .where(eq(organizationMembers.organizationId, existing.organizationId)).orderBy(organizationMembers.userId);
+      for (const member of members) {
+        const { business } = await lockWorkspaceSlots(tx, member.id);
+        if (business && business.id !== existing.organizationId) {
+          return json({ error: "A member already has another Business workspace." }, 409);
+        }
+      }
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${existing.companyDomain}))`);
+      const [other] = await tx.select({ id: organizations.id }).from(organizations)
+        .where(and(eq(organizations.companyDomain, existing.companyDomain),
+          eq(organizations.businessStatus, "approved"), ne(organizations.id, existing.organizationId))).limit(1);
+      if (other) return json({ error: "This domain already has a Business workspace." }, 409);
+    }
+    await tx.update(businessAccessRequests).set({
+      status: nextStatus, reviewedBy: session.user.id, reviewedAt: now,
+      reviewNote: input.reviewNote ?? null, updatedAt: now,
+    }).where(eq(businessAccessRequests.id, id));
+    await tx.update(organizations).set({
       businessStatus: nextStatus,
-      ...(input.action === "approve"
-        ? {
-            name: existing.companyName,
-            companyDomain: existing.companyDomain,
-            teamSize: existing.teamSize,
-            building: "payments",
-            businessApprovedAt: now,
-            businessApprovedBy: session.user.id,
-          }
-        : {}),
+      ...(input.action === "approve" ? {
+        name: existing.companyName, companyDomain: existing.companyDomain, teamSize: existing.teamSize,
+        building: "payments", businessApprovedAt: now, businessApprovedBy: session.user.id,
+      } : {}),
       updatedAt: now,
-    })
-    .where(eq(organizations.id, existing.organizationId));
-
-  return json({ ok: true, id, status: nextStatus });
+    }).where(eq(organizations.id, existing.organizationId));
+    return json({ ok: true, id, status: nextStatus });
+  });
 }

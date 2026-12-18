@@ -8,14 +8,14 @@ import { requireSession } from "../../lib/auth";
 import { ensureWallet } from "../../lib/wallet";
 import { materializeWorkspace, saveOnboarding } from "../../lib/org";
 import { appOrigin, onboardingFinishPath } from "../../lib/security";
-import { isCompanyWorkspace } from "../../lib/workspace-profile";
+import { isCompanyWorkspace, isBusinessWorkspace } from "../../lib/workspace-profile";
 
 function assertAllowedBuilding(
   building: string | undefined,
-  org: { building?: string | null; businessStatus?: string | null },
+  org: { building?: string | null; businessStatus?: string | null; businessApprovedAt?: Date | null },
   role: string | null,
 ) {
-  if ((org.businessStatus === "approved" && (!building || !isCompanyWorkspace(building))) || role !== "owner") {
+  if ((org.businessStatus !== undefined && isBusinessWorkspace(org) && (!building || !isCompanyWorkspace(building))) || role !== "owner") {
     throw new Error("Change your profile in your own Personal workspace.");
   }
   if (org.businessStatus !== "approved" && building && isCompanyWorkspace(building)) {

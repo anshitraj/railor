@@ -47,13 +47,13 @@ describe("Business email, domain & OTP verification", () => {
     expect(validateWorkEmail("ops@other.io", "acme.com").ok).toBe(false);
   });
 
-  it("issues and verifies signed 6-digit work-email OTP tokens securely", () => {
-    const otp = createWorkEmailOtp("user-1", "founder@acme.com");
+  it("binds a six-digit email code to the account and address", async () => {
+    const otp = await createWorkEmailOtp("user-1", "founder@acme.com");
     expect(otp.code).toMatch(/^\d{6}$/);
-    expect(verifyWorkEmailOtp(otp.cookieValue, "user-1", "founder@acme.com", otp.code)).toBe(true);
-    expect(verifyWorkEmailOtp(otp.cookieValue, "user-1", "founder@acme.com", "000000")).toBe(false);
-    expect(verifyWorkEmailOtp(otp.cookieValue, "user-2", "founder@acme.com", otp.code)).toBe(false);
-    expect(verifyWorkEmailOtp(otp.cookieValue, "user-1", "ceo@stripe.com", otp.code)).toBe(false);
+    expect(await verifyWorkEmailOtp(otp.codeHash, "user-1", "founder@acme.com", otp.code)).toBe(true);
+    expect(await verifyWorkEmailOtp(otp.codeHash, "user-1", "founder@acme.com", otp.code === "000000" ? "111111" : "000000")).toBe(false);
+    expect(await verifyWorkEmailOtp(otp.codeHash, "user-2", "founder@acme.com", otp.code)).toBe(false);
+    expect(await verifyWorkEmailOtp(otp.codeHash, "user-1", "ceo@stripe.com", otp.code)).toBe(false);
   });
 
   it("provides separate Personal and Business plans, both with Continue on Free", () => {
@@ -76,7 +76,7 @@ describe("Company access gate", () => {
     const html = renderToStaticMarkup(<CompanyGate feature="Payment audit" next="/app/audit" />);
     const text = plainText(html);
     expect(text).toContain("Sorry, you can’t view payment audit");
-    expect(text).toContain("Create Business workspace");
+    expect(text).toContain("Open Business setup");
     expect(html).toContain("/welcome?setup=business&amp;next=%2Fapp%2Faudit");
     expect(text).not.toContain("24 hours");
   });

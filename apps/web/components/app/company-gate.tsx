@@ -10,7 +10,7 @@ export function CompanyGate({ feature, next }: { feature: string; next?: string;
       <p className={styles.lead}>Available with an approved business workspace, including on the free plan.</p>
       <div className={styles.actions}>
         <Link className={styles.primaryBtn} href={"/welcome?setup=business&next=" + encodeURIComponent(next ?? "/app/business")}>
-          Create Business workspace <ArrowRight size={15} aria-hidden />
+          Open Business setup <ArrowRight size={15} aria-hidden />
         </Link>
         <Link className={styles.ghostBtn} href="/app/business">Switch workspace</Link>
       </div>

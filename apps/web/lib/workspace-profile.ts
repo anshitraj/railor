@@ -51,7 +51,23 @@ export type WorkspaceOption = {
   role: string;
   building: string | null;
   businessStatus: string | null;
+  businessApprovedAt?: Date | null;
 };
+
+type Profile = Pick<WorkspaceOption, "building" | "businessStatus" | "businessApprovedAt">;
+
+/** Revoking access must not turn the company's data into another Personal workspace. */
+export function isBusinessWorkspace(item: Partial<Profile>) {
+  return hasCompanyAccess(item) || Boolean(item.businessApprovedAt);
+}
+
+/** A Freelancer profile shares the Personal slot. A team membership uses Business. */
+export function workspaceSlots<T extends Profile>(options: T[]) {
+  return {
+    personal: options.find(item => !isBusinessWorkspace(item)),
+    business: options.find(item => isBusinessWorkspace(item)),
+  };
+}
 
 export function workspaceHome(workspace: Pick<WorkspaceOption, "building" | "businessStatus">) {
   if (hasApprovedBusinessAccess(workspace)) return "/app/business";

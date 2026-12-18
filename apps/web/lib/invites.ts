@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { auditLogs, getDb, invites, organizationMembers, organizations, users } from "@railor/database";
 import { appOrigin } from "./security";
+import { lockWorkspaceSlots } from "./workspace-slots";
 import { sendMail } from "./mail";
 
 export const INVITE_ROLES = ["admin", "member", "viewer"] as const;
@@ -135,18 +136,25 @@ export async function acceptInvite(token: string, user: { id: string; email: str
   if (invite.email !== user.email.trim().toLowerCase()) {
     throw new TeamError(`This invitation is for ${invite.email}. Sign in with that address to accept it.`);
   }
-  const [claimed] = await db
-    .update(invites)
-    .set({ acceptedAt: new Date() })
-    .where(and(eq(invites.token, token), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())))
-    .returning();
-  if (!claimed) throw new TeamError("This invitation is no longer valid.");
-  await db
-    .insert(organizationMembers)
-    .values({ organizationId: claimed.organizationId, userId: user.id, role: claimed.role })
-    .onConflictDoNothing();
-  await audit(claimed.organizationId, user.id, "invite.accepted", claimed.email, { role: claimed.role });
-  return { organizationId: claimed.organizationId };
+  return db.transaction(async tx => {
+    const { business } = await lockWorkspaceSlots(tx, user.id);
+    if (business && business.id !== invite.organizationId) {
+      throw new TeamError("You already belong to a Business workspace.");
+    }
+    const [company] = await tx.select({ status: organizations.businessStatus }).from(organizations)
+      .where(eq(organizations.id, invite.organizationId));
+    if (company?.status !== "approved") throw new TeamError("This Business workspace is not verified.");
+    const [claimed] = await tx.update(invites).set({ acceptedAt: new Date() })
+      .where(and(eq(invites.token, token), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())))
+      .returning();
+    if (!claimed) throw new TeamError("This invitation is no longer valid.");
+    await tx.insert(organizationMembers)
+      .values({ organizationId: claimed.organizationId, userId: user.id, role: claimed.role })
+      .onConflictDoNothing();
+    await tx.insert(auditLogs).values({ organizationId: claimed.organizationId, actorId: user.id,
+      action: "invite.accepted", target: claimed.email, metadata: { role: claimed.role } });
+    return { organizationId: claimed.organizationId };
+  });
 }
 
 async function ownerCount(organizationId: string) {
@@ -219,7 +227,7 @@ export async function removeMember(options: {
 export async function listUserWorkspaces(userId: string) {
   const db = await getDb();
   return db
-    .select({ id: organizations.id, name: organizations.name, role: organizationMembers.role, building: organizations.building, businessStatus: organizations.businessStatus })
+    .select({ id: organizations.id, name: organizations.name, role: organizationMembers.role, building: organizations.building, businessStatus: organizations.businessStatus, businessApprovedAt: organizations.businessApprovedAt })
     .from(organizationMembers)
     .innerJoin(organizations, eq(organizationMembers.organizationId, organizations.id))
     .where(eq(organizationMembers.userId, userId))

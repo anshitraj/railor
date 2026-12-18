@@ -1,0 +1,167 @@
+.setup {
+  width: min(100%, 40rem);
+  margin: clamp(1rem, 6svh, 5rem) auto 0;
+  text-align: center;
+  color: var(--color-ink);
+  --ease: cubic-bezier(.2, .8, .24, 1);
+}
+
+.progress {
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  width: min(100%, 30rem);
+  gap: 1.25rem;
+  color: var(--color-muted);
+  font-size: .9rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.progress :is(a, button), .record button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 50%;
+  color: var(--color-ink-soft);
+  transition: background .18s;
+}
+.progress :is(a, button):hover, .record button:hover { background: var(--color-sand); }
+.steps { display: flex; gap: 6px; }
+.steps span {
+  position: relative;
+  height: 4px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-line);
+}
+.steps span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-orange);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .38s var(--ease);
+}
+.steps span[data-active=true]::after { transform: scaleX(1); }
+
+.screen {
+  --travel: 24px;
+  padding-block: clamp(1.7rem, 6svh, 4rem) 1rem;
+  animation: arrive .42s var(--ease) both;
+}
+.screen[data-back=true] { --travel: -24px; }
+.art { width: 184px; display: block; margin: 0 auto 1.5rem; overflow: visible; }
+.trail { stroke: var(--color-accent-light); stroke-width: 1.6; stroke-dasharray: 4 5; stroke-linecap: round; animation: dash .85s var(--ease); }
+.envelope { filter: drop-shadow(0 7px 4px color-mix(in srgb, var(--color-action) 13%, transparent)); }
+.letter { transform: translateY(26px); }
+.openLetter { animation: unfold .6s var(--ease) both; }
+.plane { animation: fly .75s var(--ease) both; }
+.kicker {
+  color: var(--color-orange-deep);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  font-size: .95rem;
+  letter-spacing: -.01em;
+}
+.kicker:has(svg) { color: var(--color-ok); }
+.screen h1 {
+  margin: .7rem auto 0;
+  font: 650 clamp(2.35rem, 5.3vw, 3.35rem)/1.06 var(--font-heading);
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.screen h1:focus { outline: none; }
+.body {
+  margin: 1rem auto 0;
+  width: min(100%, 28rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  animation: arrive .42s .055s var(--ease) both;
+}
+.body p {
+  color: var(--color-muted);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  margin-bottom: .8rem;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.body strong { color: var(--color-ink); font-weight: 600; }
+.input, .code, .records, .options label {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 16px;
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--color-ink) 3%, transparent);
+  transition: border-color .18s, box-shadow .18s;
+}
+.input { display: flex; gap: 12px; align-items: center; padding-inline: 18px; color: var(--color-muted); }
+.input input { flex: 1; width: 0; min-height: 60px; color: var(--color-ink); font-size: 1.125rem; }
+.input input:focus-visible, .code:focus-visible { outline: none; }
+.input:focus-within, .code:focus-visible, .options label:has(:focus-visible) {
+  border-color: var(--color-action);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-orange) 12%, transparent);
+}
+.input input::placeholder, .code::placeholder { color: var(--color-faint); }
+.code {
+  width: 100%;
+  min-height: 78px;
+  font: 600 2.125rem var(--font-heading);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .44em;
+  padding-left: .44em;
+  text-align: center;
+}
+.code::placeholder { opacity: .5; }
+.records { text-align: left; }
+.record { display: flex; align-items: center; padding: 1rem; gap: .75rem; justify-content: space-between; }
+.record + .record { border-top: 1px solid var(--color-line); }
+.record span { display: block; font-size: .92rem; font-weight: 600; margin-bottom: .4rem; }
+.record code { display: block; user-select: all; overflow-wrap: anywhere; font: .9rem/1.55 var(--font-mono); color: var(--color-ink-soft); }
+.options { display: grid; gap: 10px; margin-block: .75rem; min-width: 0; text-align: left; }
+.options label { cursor: pointer; display: flex; align-items: center; gap: .85rem; padding: 1rem 1.2rem; font-size: 1.05rem; font-weight: 550; }
+.options label:hover { border-color: var(--color-muted); }
+.options label:has(:checked) { border-color: var(--color-action); background: var(--color-lavender); }
+.options input { width: 18px; height: 18px; flex: none; }
+.options small { color: var(--color-muted); display: block; font-size: .875rem; line-height: 1.45; font-weight: 450; margin-top: .25rem; }
+.options b { margin-left: auto; white-space: nowrap; text-align: right; }
+.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65rem;
+  min-height: 56px;
+  background: var(--color-action);
+  color: var(--color-surface);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  border-radius: 999px;
+  transition: background .18s, transform .18s, opacity .18s;
+}
+.primary:not(:disabled):hover { background: var(--color-orange-deep); transform: translateY(-1px); }
+.primary:disabled { opacity: .6; cursor: default; }
+.secondary { justify-self: center; font-size: .95rem; font-weight: 550; color: var(--color-orange-deep); min-height: 44px; }
+.secondary:disabled { color: var(--color-muted); cursor: default; }
+.body .error { color: var(--color-bad); margin: 0; text-align: left; font-size: .98rem; }
+.spin { animation: spin .9s linear infinite; }
+@keyframes arrive { from { opacity: 0; transform: translateX(var(--travel)); } to { opacity: 1; transform: translateX(0); } }
+@keyframes dash { from { stroke-dashoffset: 80; } }
+@keyframes unfold { from { transform: translateY(26px); } }
+@keyframes fly { from { opacity: 0; transform: translate(-24px, 16px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 560px), (max-height: 740px) {
+  .setup { margin-top: .5rem; }
+  .screen { padding-top: 1.5rem; }
+  .art { width: 148px; margin-bottom: 1rem; }
+  .body p { font-size: 1rem; margin-bottom: .4rem; }
+  .input input { min-height: 54px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup *, .steps span::after { transition: none; animation: none; }
+}

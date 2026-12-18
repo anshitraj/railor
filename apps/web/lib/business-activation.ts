@@ -1,81 +1,155 @@
 import "server-only";
-import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
-import { auditLogs, businessAccessRequests, featureInvites, getDb, organizationMembers, organizations } from "@railor/database";
-import { normalizeDomain, validateWorkEmail } from "./business-rules";
+import { createHash, randomUUID } from "node:crypto";
+import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  auditLogs, businessAccessRequests, businessVerifications as checks, getDb,
+  organizationMembers, organizations,
+} from "@railor/database";
+import { validateWorkEmail } from "./business-rules";
+import { createWorkEmailOtp, verifyWorkEmailOtp } from "./business-otp";
 import { hasBusinessProof } from "./business-verification";
-import { inviteDigest } from "./feature-invites";
+import { sendMail } from "./mail";
+import { consumeLimit } from "./rate-limit";
+import { listUserWorkspaces } from "./invites";
+import { workspaceSlots } from "./workspace-profile";
+import { lockWorkspaceSlots } from "./workspace-slots";
 
-type Application = {
-  workEmail: string;
-  inviteCode: string;
-  companyDomain: string;
-  teamSize: string;
-  selectedPlan: "free" | "business";
-};
+const hour = 3_600_000;
+const codeLifetime = 600_000;
+const resendDelay = 60_000;
+const error = (message: string, http = 400) => ({ status: "error", error: message, http } as const);
+const expired = error("Verification expired. Verify your work email again.", 410);
+const taken = error("This company already has a workspace. Ask its owner to invite you.", 409);
+const occupied = error("You already have a Business workspace. Open it from the workspace menu.", 409);
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+type Check = typeof checks.$inferSelect;
 
-const invalid = { status: "error", error: "Check your work email and invite code. The invitation may have expired or already been used." } as const;
-const exists = { status: "error", error: "This domain already has a workspace. Ask its owner for a team invitation." } as const;
+function dnsRecord(check: Check) {
+  const domain = check.workEmail.split("@")[1]!;
+  return {
+    domain, host: "_railor." + domain,
+    value: "railor-verification=" + digest([check.userId, check.challenge, check.workEmail].join(":")),
+  };
+}
 
-// The invitation is sent only to the work inbox. The public TXT value must never be a redeemable code.
-export async function activateBusiness(userId: string, input: Application) {
-  const identity = validateWorkEmail(input.workEmail, input.companyDomain);
-  const domain = normalizeDomain(input.companyDomain);
-  if (!identity.ok) return { status: "error", error: identity.reason } as const;
-  if (!domain || identity.emailDomain !== domain || domain.length > 245) {
-    return { status: "error", error: "Enter the exact domain after @ in your work email." } as const;
-  }
-  const code = input.inviteCode.replace(/[\s-]/g, "").toUpperCase();
-  if (!/^[A-F0-9]{20}$/.test(code)) return invalid;
-  const hash = inviteDigest(code);
+export async function getBusinessProgress(userId: string) {
   const db = await getDb();
-  const usable = () => and(
-    eq(featureInvites.feature, "business"), eq(featureInvites.email, identity.email),
-    eq(featureInvites.codeHash, hash), isNotNull(featureInvites.invitedBy),
-    isNull(featureInvites.revokedAt), isNull(featureInvites.redeemedAt), gt(featureInvites.codeExpiresAt, new Date()),
-  );
-  const [invite] = await db.select({ id: featureInvites.id, name: featureInvites.companyName })
-    .from(featureInvites).where(usable()).limit(1);
-  if (!invite) return invalid;
-  const [existing] = await db.select({ id: organizations.id }).from(organizations)
-    .where(and(eq(organizations.companyDomain, domain), eq(organizations.businessStatus, "approved"))).limit(1);
-  if (existing) return exists;
-
-  const host = "_railor." + domain;
-  const value = "railor-verification=" + inviteDigest([hash, userId, invite.id, domain].join(":"));
-  if (!(await hasBusinessProof(host, value))) {
-    return { status: "verify_domain", host, value, companyName: invite.name } as const;
+  const [row] = await db.select().from(checks).where(and(eq(checks.userId, userId), gt(checks.expiresAt, new Date())));
+  if (!row) return null;
+  if (!row.emailVerifiedAt) {
+    if (!row.codeHash || row.attempts >= 5) return null;
+    const resendIn = Math.max(0, Math.ceil((row.expiresAt.getTime() - codeLifetime + resendDelay - Date.now()) / 1000));
+    return { workEmail: row.workEmail, resendIn };
   }
+  return { workEmail: row.workEmail, ...dnsRecord(row), verified: Boolean(row.domainVerifiedAt) };
+}
 
-  // Serialize simultaneous claims for a domain via the unique workspace slug. If any
-  // insert fails the transaction also rolls back the one-time redemption.
+export async function sendWorkCode(userId: string, address: string) {
+  const identity = validateWorkEmail(address);
+  if (!identity.ok) return error(identity.reason);
+  if (identity.emailDomain.length > 245) return error("This company domain is too long.");
+  const { business } = workspaceSlots(await listUserWorkspaces(userId));
+  if (business && (business.businessStatus !== null || business.role !== "owner")) return occupied;
+  const { email } = identity;
+  if (!await consumeLimit("business-email-minute", userId + ":" + email, 1, resendDelay)
+    || !await consumeLimit("business-email-user", userId, 6, hour)
+    || !await consumeLimit("business-email-address", email, 6, hour)) {
+    return error("Too many codes requested. Wait before trying again.", 429);
+  }
+  const { code, codeHash } = await createWorkEmailOtp(userId, email);
+  const db = await getDb();
+  const challenge = randomUUID();
+  const fields = { challenge, workEmail: email, codeHash, expiresAt: new Date(Date.now() + codeLifetime),
+    attempts: 0, emailVerifiedAt: null, domainVerifiedAt: null };
+  await db.insert(checks).values({ userId, ...fields })
+    .onConflictDoUpdate({ target: checks.userId, set: fields });
+  const mail = await sendMail({
+    to: email,
+    subject: "Verify your Railor work email",
+    text: [code, "Enter this code in Railor to verify your work email. It expires in 10 minutes.",
+      "If you didn’t request this code, ignore this email. Never share the code."].join("\n\n"),
+  });
+  if (!mail.sent) {
+    await db.delete(checks).where(and(eq(checks.userId, userId), eq(checks.challenge, challenge)));
+    return error("We couldn’t send the email. Try again in a minute.", 503);
+  }
+  return { status: "sent" } as const;
+}
+
+export async function confirmWorkCode(userId: string, email: string, code: string) {
+  const db = await getDb();
   return db.transaction(async tx => {
-    const now = new Date();
-    const [claimed] = await tx.update(featureInvites)
-      .set({ redeemedBy: userId, redeemedAt: now, updatedAt: now, codeHash: null, codeExpiresAt: null })
-      .where(and(eq(featureInvites.id, invite.id), usable()))
-      .returning({ owner: featureInvites.invitedBy });
-    if (!claimed) return invalid;
-    const [org] = await tx.insert(organizations).values({
-      slug: "business-" + inviteDigest(domain).slice(0, 32),
-      name: invite.name, companyDomain: domain, emailDomain: identity.emailDomain,
-      building: "payments", teamSize: input.teamSize, businessStatus: "approved",
-      businessApprovedBy: claimed.owner, businessApprovedAt: now, onboardingStep: 5, onboardingCompletedAt: now,
-    }).onConflictDoNothing({ target: organizations.slug }).returning({ id: organizations.id });
-    if (!org) throw new DomainClaimed();
-    await tx.insert(organizationMembers).values({ userId, organizationId: org.id, role: "owner" });
-    await tx.insert(businessAccessRequests).values({
-      organizationId: org.id, userId, companyName: invite.name, workEmail: identity.email,
-      companyDomain: domain, domainVerified: true, teamSize: input.teamSize, selectedPlan: input.selectedPlan,
-      status: "approved", reviewedAt: now, reviewedBy: claimed.owner, reviewNote: "Work email invitation and DNS TXT confirmed",
-    });
-    await tx.insert(auditLogs).values({
-      actorId: userId, organizationId: org.id, target: invite.id, action: "feature_invite.redeemed", metadata: { feature: "business" },
-    });
-    return { status: "approved", organizationId: org.id } as const;
-  }).catch(error => {
-    if (error instanceof DomainClaimed) return exists;
-    throw error;
+    const [row] = await tx.select().from(checks).where(and(eq(checks.userId, userId),
+      eq(checks.workEmail, email), gt(checks.expiresAt, new Date()))).for("update");
+    if (!row?.codeHash || row.emailVerifiedAt || row.attempts >= 5) return expired;
+    if (!await verifyWorkEmailOtp(row.codeHash, userId, email, code)) {
+      const attempts = row.attempts + 1;
+      await tx.update(checks).set({ attempts, codeHash: attempts >= 5 ? null : row.codeHash })
+        .where(eq(checks.userId, userId));
+      return attempts >= 5 ? error("Too many attempts. Request a new code.", 410)
+        : error("That code doesn’t match. Try again.");
+    }
+    if (await domainTaken(tx, dnsRecord(row).domain)) return taken;
+    await tx.update(checks).set({ codeHash: null, emailVerifiedAt: new Date(),
+      expiresAt: new Date(Date.now() + 48 * hour) }).where(eq(checks.userId, userId));
+    return { status: "verify_domain", ...dnsRecord(row) } as const;
   });
 }
 
-class DomainClaimed extends Error {}
+export async function checkDomain(userId: string, email: string) {
+  const db = await getDb();
+  const [row] = await db.select().from(checks).where(and(eq(checks.userId, userId), eq(checks.workEmail, email),
+    isNotNull(checks.emailVerifiedAt), gt(checks.expiresAt, new Date())));
+  if (!row) return expired;
+  const { host, value } = dnsRecord(row);
+  if (!await hasBusinessProof(host, value)) return { status: "waiting" } as const;
+  // A newer email challenge may have replaced this one while the DNS query ran.
+  const [verified] = await db.update(checks).set({ domainVerifiedAt: new Date() })
+    .where(and(eq(checks.userId, userId), eq(checks.challenge, row.challenge), gt(checks.expiresAt, new Date())))
+    .returning({ userId: checks.userId });
+  return verified ? { status: "verified" } as const : expired;
+}
+
+async function domainTaken(db: Awaited<ReturnType<typeof getDb>>, domain: string) {
+  const [existing] = await db.select({ id: organizations.id }).from(organizations)
+    .where(and(eq(organizations.companyDomain, domain), eq(organizations.businessStatus, "approved"))).limit(1);
+  return Boolean(existing);
+}
+
+type Application = { workEmail: string; teamSize: string; selectedPlan: "free" | "business" };
+export async function activateBusiness(userId: string, input: Application) {
+  const db = await getDb();
+  return db.transaction(async tx => {
+    const { business } = await lockWorkspaceSlots(tx, userId);
+    if (business && (business.businessStatus !== null || business.role !== "owner")) return occupied;
+    const [row] = await tx.select().from(checks).where(and(eq(checks.userId, userId),
+      eq(checks.workEmail, input.workEmail), isNotNull(checks.emailVerifiedAt),
+      isNotNull(checks.domainVerifiedAt), gt(checks.expiresAt, new Date()))).for("update");
+    if (!row) return expired;
+    const { domain } = dnsRecord(row);
+    // Serialize domain claims across users, including upgrades of pre-verification companies.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${domain}))`);
+    if (await domainTaken(tx, domain)) return taken;
+    const now = new Date();
+    const fields = {
+      companyDomain: domain, emailDomain: domain, building: "payments", teamSize: input.teamSize,
+      businessStatus: "approved", businessApprovedAt: now, onboardingStep: 5, onboardingCompletedAt: now,
+    };
+    const [org] = business
+      ? await tx.update(organizations).set(fields)
+        .where(and(eq(organizations.id, business.id), isNull(organizations.businessStatus))).returning()
+      : await tx.insert(organizations).values({ ...fields, name: domain, slug: "business-" + digest(domain).slice(0, 32) })
+        .onConflictDoNothing({ target: organizations.slug }).returning();
+    if (!org) return business ? occupied : taken;
+    if (!business) await tx.insert(organizationMembers).values({ userId, organizationId: org.id, role: "owner" });
+    await tx.insert(businessAccessRequests).values({
+      organizationId: org.id, userId, companyName: org.name, workEmail: row.workEmail,
+      companyDomain: domain, domainVerified: true, teamSize: input.teamSize, selectedPlan: input.selectedPlan,
+      status: "approved", reviewedAt: now, reviewNote: "Work email and DNS TXT verified during onboarding",
+    });
+    await tx.insert(auditLogs).values({ actorId: userId, organizationId: org.id,
+      target: org.id, action: "business.verified" });
+    await tx.delete(checks).where(eq(checks.userId, userId));
+    return { status: "approved", organizationId: org.id } as const;
+  });
+}
