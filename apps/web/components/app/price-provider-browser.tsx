@@ -221,7 +221,7 @@ export function PriceProviderBrowser(props: Props) {
           {visible.map(({ providerSlug, quote }) => {
             const key = priceRowKey(quote);
             return <li key={key}>
-              <BankProviderRow row={quote} from={from} to={to} delivery={deliveryLabelFor(providerSlug, quote)}
+              <BankProviderRow row={quote} paymentMethod={props.paymentMethod} from={from} to={to} delivery={deliveryLabelFor(providerSlug, quote)}
                 gap={gapFor(quote)} selected={quote === selected} flash={flashes[key]}
                 promoted={activePromotions.has(providerIdentity(providerSlug))}
                 onSelect={() => choose(providerSlug, key)} />

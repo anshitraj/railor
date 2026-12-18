@@ -88,9 +88,9 @@
 .rowSource i[data-basis="exact"] { background: var(--color-ok); }
 .rowSource i[data-basis="live_public"] { background: var(--color-unknown); }
 .tableFooter { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 15px; }
-.tableFooter > span { color: var(--color-muted); font-size: 12.5px; }
+.tableFooter > span { color: var(--color-muted); font-size: 13.5px; }
 .scrollHint { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.tableNote { margin: 0 15px; padding-block: 0 14px; color: var(--color-muted); font-size: 12px; line-height: 1.7; }
+.tableNote { margin: 0 15px; padding-block: 0 14px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }
 .contextPanel { min-width: 0; padding: 18px 15px; }
 .contextPanel h2 { font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
 .contextPanel > p { margin-block: 8px 15px; color: var(--color-muted); font-size: 13px; line-height: 1.75; }
@@ -674,7 +674,7 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
   .rowFee > small { font-size: 12px; }
   .rowSource { grid-column: 2; grid-row: 2; justify-content: flex-end; font-size: 12.5px; }
   .tableFooter { padding-inline: 13px; }
-  .tableFooter > span { font-size: 12px; }
+  .tableFooter > span { font-size: 13px; }
   .selectedPanel { padding: 14px; }
   .factList > div { font-size: 13px; }
   .tableNote { font-size: 12px; }

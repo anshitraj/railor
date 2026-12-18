@@ -27,14 +27,14 @@
 }
 .filters > button[aria-pressed="true"] { color: var(--color-orange-deep); border-color: currentColor; }
 .reset { min-height: 40px; overflow-wrap: anywhere; text-align: left; font-size: 13px; }
-.expand { min-height: 40px; }
+.expand { min-height: 44px; font-size: 14px; }
 .expand:hover { text-decoration: underline; text-underline-offset: 4px; }
 .expand[aria-expanded="true"] svg { transform: rotate(-90deg); }
 
 .list {
-  --inset: 13px;
-  --logo: 34px;
-  --gap: 10px;
+  --inset: 16px;
+  --logo: 40px;
+  --gap: 12px;
   max-height: min(620px, 70dvh);
   overflow-y: auto;
   scrollbar-width: thin;
@@ -52,9 +52,9 @@
   align-items: center;
   gap: var(--gap);
   width: 100%;
-  padding: 10px var(--inset);
+  padding: 13px var(--inset);
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.35;
   text-align: left;
 }
@@ -67,9 +67,32 @@
 }
 .logo { display: grid; border-radius: 28%; }
 .logo > span { max-width: var(--logo); max-height: var(--logo); }
-.identity, .result { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
-.name, .amount { color: var(--color-ink); font-weight: 620; font-size: 14px; letter-spacing: -.02em; }
-.amount { font-size: 15px; }
+.identity, .result { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.name, .amount { color: var(--color-ink); font-weight: 640; font-size: 16px; letter-spacing: -.02em; }
+.amount { font-size: 17px; }
+.method {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--color-canvas);
+  color: var(--color-ink-soft);
+  font-size: 11.5px;
+  font-weight: 570;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.method[data-method="local_bank"] { color: #263f60; background: #eef3fa; }
+.method[data-method="upi"] { color: #155b37; background: #ebf7f0; }
+.method[data-method="local_bank"]::before, .method[data-method="upi"]::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  background: url("/brand/networks/bank-transfer.webp") center / contain no-repeat;
+}
+.method[data-method="upi"]::before { width: 11px; background-image: url("/brand/networks/upi-mark.svg"); }
 .amount[data-move="up"], .best { color: var(--color-ok); }
 .amount[data-move="down"], .gap strong { color: #cf2029; }
 .terms { display: flex; flex-wrap: wrap; gap: 2px 5px; }
@@ -78,18 +101,24 @@
 .best, .gap strong { font-weight: 570; }
 .suffix { display: none; }
 
-@container providers (max-width: 460px) {
-  .list { --inset: 12px; --logo: 31px; --gap: 8px; }
-  .sort { gap: 4cqi; padding-inline: 12px; font-size: 13px; }
-  .row { font-size: 12px; padding-block: 10px; }
-  .amount { font-size: 14px; }
+@container providers (max-width: 515px) {
   .prefix { display: none; }
   .suffix { display: inline; }
 }
+@container providers (max-width: 460px) {
+  .list { --inset: 12px; --logo: 36px; --gap: 8px; }
+  .sort { gap: 4cqi; padding-inline: 12px; font-size: 13px; }
+  .row { font-size: 12.5px; padding-block: 12px; }
+  .name { font-size: 15px; }
+  .amount { font-size: 16px; }
+  .heading { column-gap: 5px; }
+  .method { padding: 3px 5px; font-size: 11px; gap: 3px; }
+  .transfer { display: none; }
+}
 @container providers (max-width: 350px) {
-  .list { --inset: 9px; --logo: 29px; --gap: 6px; }
+  .list { --inset: 9px; --logo: 32px; --gap: 6px; }
   .sort { gap: 3cqi; padding-inline: 9px; font-size: 12px; }
-  .name, .amount { font-size: 14px; }
+  .name, .amount { font-size: 15px; }
   .row { grid-template-columns: var(--logo) minmax(0, 1fr) fit-content(43%) 12px; }
   .row > svg { width: 13px; }
 }
