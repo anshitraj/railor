@@ -1,23 +1,4 @@
-.setup { display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-soft); }
-.pickers { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 10px; }
-.picker { display: flex; flex-direction: column; gap: 6px; color: var(--color-muted); font-size: 13px; font-weight: 600; }
-.picker select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-line-strong); border-radius: 12px; background: var(--color-surface); color: var(--color-ink); font-size: 16px; font-weight: 650; }
-.pickers > button { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--color-line); border-radius: 999px; background:white; color:var(--color-action); cursor: pointer; }
-.popular { display: flex; flex-wrap: wrap; gap: 8px; }
-.popular button { min-height: 36px; padding: 0 13px; border: 1px solid var(--color-line); border-radius: 999px; background: transparent; color: var(--color-ink-soft); font-size: 13px; font-weight: 600; cursor: pointer; }
-.popular button[aria-pressed="true"] { border-color: var(--color-ink); background: var(--color-action); color: #fff; }
-
-.setup { margin:14px 0 18px; box-shadow:none; background:linear-gradient(115deg,#fff,#fff5eb) }
 .market h3 { margin:20px 0 0; font-size:18px; font-weight:660; letter-spacing:-.03em }
 .market summary { padding:12px; margin-top:12px; border-radius:10px; border:1px solid #e6e4df; font-weight:590; cursor:pointer }
 .sources { margin-top:16px; color:#645c57; font-size:13px; overflow-wrap:anywhere }
 .sources a { margin-left:8px; color:var(--accent); display:inline-block; max-width:100% }
-@media(max-width:600px) {
-  .setup { padding:12px 9px; gap:10px }
-  .pickers { gap:4px }
-  .picker { min-width:0; font-size:12px }
-  .picker select { padding-inline:4px; font-weight:550 }
-  .pickers > button { width:36px;height:36px;margin-bottom:4px }
-  .popular { flex-wrap:nowrap; overflow-x:auto; padding:4px; scrollbar-width:thin }
-  .popular button { flex:none; font-size:12px }
-}

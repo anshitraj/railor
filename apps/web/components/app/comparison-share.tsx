@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, Share2, X } from "lucide-react";
+import type { GatewayMatchup } from "../../lib/gateway-matchup";
 import type { PriceRow } from "@railor/core";
 import { comparisonGap, priceLabel, type QuoteInput } from "../../lib/provider-quote";
 import { formatCurrencyMoney } from "../../lib/format-provider-facts";
@@ -15,7 +16,54 @@ function deliveryTime(row: PriceRow) {
   return row.delivery?.trim() || row.profileAssessment?.payment?.delivery?.label?.trim() || "Confirm with provider";
 }
 
-async function loadMark(row: PriceRow) {
+type CardSide = {
+  providerName: string; providerSlug: string; logoUrl?: string;
+  value: string; detail: string; timing: string; source: string; winner: boolean;
+};
+type ShareCard = {
+  fileName: string; context: string; headline: string; caption: string; footer: string;
+  sides: CardSide[];
+};
+
+function transferCard({ input, rows, checkedAt }: Snapshot): ShareCard {
+  const { from, to, amount } = input;
+  const gap = comparisonGap(rows, to);
+  const winner = gap?.winner == null ? null : rows[gap.winner];
+  return {
+    fileName: `railor-${from}-${to}.png`,
+    context: `${formatCurrencyMoney(Number(amount), from)} ${from}  →  ${to}`,
+    headline: winner ? "+" + gap!.amount : gap ? "Same payout" : "Payout estimates",
+    caption: winner ? `Higher estimated payout with ${winner.providerName}` : rows.map(row => row.providerName).join("  vs  "),
+    footer: new Date(checkedAt).toISOString().slice(0,16).replace("T"," ") + " UTC   ·   Estimates may change",
+    sides: rows.map((row, index) => ({
+      providerName: row.providerName, providerSlug: row.providerSlug, logoUrl: row.logoUrl,
+      value: formatCurrencyMoney(row.recipientAmount!, to),
+      detail: row.feeAmount == null ? "Confirm fees" : "Fee  " + formatFeeAmountCell(row, from),
+      timing: deliveryTime(row), source: priceLabel(row), winner: gap?.winner === index,
+    })),
+  };
+}
+
+function gatewayCard({ brands, names, example, checkedOn, card, markets }: GatewayMatchup): ShareCard {
+  const winner = example?.winner;
+  const fact = (label: string, index: number) => card.find(row => row.label.startsWith(label))?.[index === 0 ? "a" : "b"];
+  return {
+    fileName: "railor-" + brands.map(b => b.slug).join("-vs-") + ".png",
+    context: example ? example.where + "  ·  " + example.amount : "Payment gateways",
+    headline: !example ? "Gateway coverage" : winner == null ? "Same fee" : example.gap + " less",
+    caption: winner == null ? names.join("  vs  ") : "Lower processing fee with " + names[winner],
+    footer: "Rates checked " + checkedOn + "   ·   Contract pricing may vary",
+    sides: brands.map((brand, i) => ({
+      providerSlug: brand.slug, providerName: brand.name, winner: winner === i,
+      value: example?.fees[i] ?? markets[i]!,
+      detail: example ? "Processing fee" : fact("Fee", i) ?? "Check with gateway",
+      timing: example?.settlement[i] ?? fact("Money arrives", i) ?? "Check with gateway",
+      source: "Published terms",
+    })),
+  };
+}
+
+async function loadMark(row: CardSide) {
   const { url } = providerMark(row.providerSlug, row.logoUrl);
   if (!url) return null;
   const image = new Image();
@@ -30,14 +78,12 @@ async function loadMark(row: PriceRow) {
 }
 
 // Render only the quote fields shown in the preview. Never capture the workspace or user details.
-async function drawCard(canvas: HTMLCanvasElement, { input, rows, checkedAt }: Snapshot) {
+async function drawCard(canvas: HTMLCanvasElement, { sides: rows, context, headline, caption, footer }: ShareCard) {
   const logo = new Image();
   logo.src = "/brand/railor-r.png";
   const [marks] = await Promise.all([Promise.all(rows.map(loadMark)), logo.decode().catch(() => null), document.fonts.ready]);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Image export unavailable");
-  const { from, to, amount, profile } = input;
-  const gap = comparisonGap(rows, to);
   const bg = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
   bg.addColorStop(0, "#161218");
   bg.addColorStop(.62, "#380c20");
@@ -59,10 +105,9 @@ async function drawCard(canvas: HTMLCanvasElement, { input, rows, checkedAt }: S
   };
   if (logo.naturalWidth) ctx.drawImage(logo, 65, 53, 41, 51);
   text("Railor", logo.naturalWidth ? 119 : 64, 96, 48, undefined, 700);
-  text(`${formatCurrencyMoney(Number(amount), from)} ${from}  →  ${to}    /    ${profile === "business" ? "Business" : "Personal"}`, 64, 178, 32);
-  const winner = gap?.winner == null ? null : rows[gap.winner];
-  text(winner ? "+" + gap!.amount : gap ? "Same payout" : "Payout estimates", 60, 299, 100, "#ffb48a", 700);
-  text(winner ? `Higher estimated payout with ${winner.providerName}` : rows.map(row => row.providerName).join("  vs  "), 64, 357, 34);
+  text(context, 64, 178, 32);
+  text(headline, 60, 299, 100, "#ffb48a", 700);
+  text(caption, 64, 357, 34);
   ctx.fillStyle = "#fffaf3";
   ctx.beginPath();
   ctx.roundRect(60, 405, 1080, 355, 24);
@@ -89,24 +134,34 @@ async function drawCard(canvas: HTMLCanvasElement, { input, rows, checkedAt }: S
     }
     ctx.restore();
     text(row.providerName, x + 70, 472, 33, "#221a1e", 650, 384);
-    text(formatCurrencyMoney(row.recipientAmount!, to), x, 553, 57, gap?.winner === i ? "#087346" : "#221a1e", 700, 454);
-    text(row.feeAmount == null ? "Confirm fees" : "Fee  " + formatFeeAmountCell(row, from), x, 601, 28, "#403736", 500, 454);
+    text(row.value, x, 553, 57, row.winner ? "#087346" : "#221a1e", 700, 454);
+    text(row.detail, x, 601, 28, "#403736", 500, 454);
     text("Delivery", x, 646, 26, "#403736");
     // Keep ranges and conditions such as the bank receipt cutoff together.
-    const words = deliveryTime(row).split(/\s+/);
+    const words = row.timing.split(/\s+/);
     let split = words.length;
     while (split > 1 && ctx.measureText(words.slice(0, split).join(" ")).width > 336) split--;
     if (split > 1 && split < words.length && /^(after|from|within|of|in)$/i.test(words[split - 1]!)) split--;
     text(words.slice(0, split).join(" "), x + 118, 646, 26, "#221a1e", 600, 336);
     if (split < words.length) text(words.slice(split).join(" "), x, 681, 24, "#403736", 500, 454);
-    text(priceLabel(row), x, 729, 24, "#716862", 500, 454);
+    text(row.source, x, 729, 24, "#716862", 500, 454);
   });
-  text(new Date(checkedAt).toISOString().slice(0,16).replace("T"," ") + " UTC   ·   Estimates may change", 64, 842, 24, "#ffe1d5", 450, 805);
+  text(footer, 64, 842, 24, "#ffe1d5", 450, 805);
   text("railor.xyz", 971, 842, 32, undefined, 660);
   return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(), "image/png"));
 }
 
 export function ComparisonShare({ input, rows, checkedAt, close }: Snapshot & { close: () => void }) {
+  const card = useMemo(() => transferCard({ input, rows, checkedAt }), [input, rows, checkedAt]);
+  return <ShareDialog card={card} close={close} />;
+}
+
+export function GatewayShare({ matchup, close }: { matchup: GatewayMatchup; close: () => void }) {
+  const card = useMemo(() => gatewayCard(matchup), [matchup]);
+  return <ShareDialog card={card} close={close} />;
+}
+
+function ShareDialog({ card, close }: { card: ShareCard; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [file, setFile] = useState<File>();
@@ -115,11 +170,11 @@ export function ComparisonShare({ input, rows, checkedAt, close }: Snapshot & { 
     const el = dialog.current!;
     el.showModal();
     let active = true;
-    drawCard(canvas.current!, { input, rows, checkedAt }).then(blob => {
-      if (active) setFile(new File([blob], `railor-${input.from}-${input.to}.png`, { type: "image/png" }));
+    drawCard(canvas.current!, card).then(blob => {
+      if (active) setFile(new File([blob], card.fileName, { type: "image/png" }));
     }).catch(() => { if (active) setMessage("Could not create the card. Close and try again."); });
     return () => { active = false; el.close(); };
-  }, [checkedAt, input, rows]);
+  }, [card]);
 
   function download() {
     if (!file) return;
@@ -147,7 +202,7 @@ export function ComparisonShare({ input, rows, checkedAt, close }: Snapshot & { 
     onClick={e => { if (e.target === e.currentTarget) close(); }}>
     <div>
       <header><h2 id="share-title">Share comparison</h2><button aria-label="Close" onClick={close}><X size={20} /></button></header>
-      <canvas width={1200} height={900} ref={canvas} aria-label={rows.map(r => r.providerName + " " + formatCurrencyMoney(r.recipientAmount!, input.to) + ", delivery " + deliveryTime(r)).join(" vs ")} />
+      <canvas width={1200} height={900} ref={canvas} aria-label={card.sides.map(r => r.providerName + " " + r.value + ", " + r.detail + ", " + r.timing).join(" vs ")} />
       <footer>
         <button onClick={download} disabled={!file}><Download size={16} /> Download PNG</button>
         {typeof ClipboardItem !== "undefined" && <button onClick={copy} disabled={!file}><Copy size={16} /> Copy image</button>}

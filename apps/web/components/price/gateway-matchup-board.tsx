@@ -1,67 +1,46 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowLeftRight, Share2 } from "lucide-react";
-import { GATEWAY_COMPANIES, gatewayCompany, gatewayMatchup, matchupPath, POPULAR_MATCHUPS } from "../../lib/gateway-matchup";
+import dynamic from "next/dynamic";
+import { useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, Clock3, Share2 } from "lucide-react";
+import { GATEWAY_COMPANIES, gatewayCompany, gatewayMatchup, POPULAR_MATCHUPS } from "../../lib/gateway-matchup";
 import { matchupDate } from "./matchup-view";
 import { ComparisonRow, ComparisonSummary } from "../app/comparison-layout";
 import { CompareTypeTabs } from "../app/compare-type-tabs";
 import { ProviderLogo } from "../app/provider-logo";
 import s from "../app/provider-workspace.module.css";
-import { SharePanel } from "../share/share-panel";
+import { RouteOptionPicker } from "../app/route-option-picker";
 import styles from "./gateway-matchup-board.module.css";
+
+const GatewayShare = dynamic(() => import("../app/comparison-share").then(m => m.GatewayShare));
 
 /** Pick any two gateways, see how they differ, send it to someone. */
 export function GatewayMatchupBoard({ initial }: { initial: [string, string] }) {
   const [pair, setPair] = useState<[string, string]>(initial);
-  const [sharing, setSharing] = useState<"top" | "bottom" | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const top = useRef<HTMLElement>(null);
   const a = gatewayCompany(pair[0]);
   const b = gatewayCompany(pair[1]);
 
-
   function choose(next: [string, string]) {
     setPair(next);
-    setSharing(null);
+    setSharing(false);
     window.history.replaceState(null, "", `/app/compare?type=gateways&a=${next[0]}&b=${next[1]}`);
   }
 
-  const picker = (index: 0 | 1, label: string) => (
-    <label className={styles.picker}>
-      <span>{label}</span>
-      <select value={pair[index]} onChange={(event) => choose(index === 0 ? [event.target.value, pair[1]] : [pair[0], event.target.value])}>
-        {GATEWAY_COMPANIES.filter((company) => company.slug !== pair[index === 0 ? 1 : 0]).map((company) => (
-          <option key={company.slug} value={company.slug}>{company.name}</option>
-        ))}
-      </select>
-    </label>
-  );
-
-  if (!a || !b || a === b) return null;
-  const matchup = gatewayMatchup(a,b);
+  const matchup = useMemo(() => a && b && a !== b ? gatewayMatchup(a, b, 1000) : null, [a, b]);
+  if (!a || !b || !matchup) return null;
   const { example } = matchup;
   const sources = [...new Set([...a.entries, ...b.entries].flatMap(entry => entry.sources))];
-  const share = (at: "top" | "bottom") => <button className={s.share} aria-expanded={sharing === at} onClick={() => setSharing(sharing === at ? null : at)}><Share2 size={16}/> Share<span> comparison</span></button>;
-  const panel = <SharePanel key={pair.join("-")} path={matchupPath(a.slug,b.slug)} title={a.name + " vs " + b.name}/>;
+  const share = <button className={s.share} onClick={() => setSharing(true)}><Share2 size={16}/> Share<span> comparison</span></button>;
   return (
-    <section className={s.page} aria-label="Compare payment gateways">
-      <header className={s.title}><h1>Compare providers</h1>{share("top")}</header>
-      {sharing === "top" && panel}
+    <section ref={top} className={s.page} aria-label="Compare payment gateways">
+      <header className={s.title}><h1>Compare providers</h1>{share}</header>
       <CompareTypeTabs type="gateways" />
-      <div className={styles.setup}>
-        <div className={styles.pickers}>
-          {picker(0, "First gateway")}
-          <button type="button" aria-label="Swap gateways" onClick={() => choose([pair[1], pair[0]])}><ArrowLeftRight size={16} aria-hidden /></button>
-          {picker(1, "Second gateway")}
-        </div>
-        <div className={styles.popular} aria-label="Popular matchups">
-          {POPULAR_MATCHUPS.map(([first, second]) => (
-            <button key={`${first}-${second}`} type="button" aria-pressed={first === pair[0] && second === pair[1]} onClick={() => choose([first, second])}>
-              {gatewayCompany(first)?.name} vs {gatewayCompany(second)?.name}
-            </button>
-          ))}
-        </div>
+      <div className={s.status}>
+        <span><Clock3 size={14} /> Checked {matchupDate(matchup.checkedOn)}</span>
+        <button type="button" className={s.link} onClick={() => choose([b.slug, a.slug])}><ArrowLeftRight size={15} /> Swap gateways</button>
       </div>
-
       <div className={s.grid}>
         <ComparisonSummary
           context={example ? example.where + " · " + example.amount : "Payment gateways"}
@@ -69,9 +48,13 @@ export function GatewayMatchupBoard({ initial }: { initial: [string, string] }) 
             <><em>{example.gap}</em> less with {matchup.names[example.winner]}</>}
           detail={example ? "Published fees for this payment method." : matchup.verdict}
           cards={[a,b].map((company,i) => ({
-            name: <><ProviderLogo slug={company.slug} name={company.name} size={26}/>{company.name}</>,
+            name: <RouteOptionPicker label={i ? "Second gateway" : "First gateway"} value={company.slug}
+              hint={i === 0 ? "Select your own gateway" : undefined} showCode={false} menuWidth={290}
+              options={GATEWAY_COMPANIES.filter(item => item.slug !== pair[1 - i]).map(item => ({ value: item.slug, label: item.name }))}
+              renderMark={slug => <ProviderLogo slug={slug} name={gatewayCompany(slug)!.name} size={25} />}
+              onChange={slug => choose(i === 0 ? [slug, b.slug] : [a.slug, slug])} />,
             label: example ? "Processing fee" : "Markets",
-            value: example ? example.fees[i]! : company.entries.map(entry => matchup.sections.find(sec => sec.market === entry.market)?.title).join(", "),
+            value: example ? example.fees[i]! : matchup.markets[i]!,
             note: example?.settlement[i],
             winner: example?.winner === i,
           }))}/>
@@ -88,8 +71,24 @@ export function GatewayMatchupBoard({ initial }: { initial: [string, string] }) 
           {sources.map(url => <a key={url} href={url} target="_blank" rel="noreferrer">{new URL(url).hostname} ↗</a>)}
         </div>
       </div>
-      <div className={s.bottom}>{share("bottom")}</div>
-      {sharing === "bottom" && panel}
+      <div className={s.bottom}>{share}</div>
+      {sharing && <GatewayShare matchup={matchup} close={() => setSharing(false)} />}
+      <section className={s.popular}>
+        <h2>Popular comparisons</h2>
+        <div className={s.routes}>
+          {POPULAR_MATCHUPS.map(([first, second]) => {
+            const left = gatewayCompany(first)!;
+            const right = gatewayCompany(second)!;
+            return <button key={first + second} type="button" onClick={() => {
+              choose([first, second]);
+              top.current?.scrollIntoView({ block: "start" });
+            }}>
+              <span><ProviderLogo slug={first} name={left.name} size={23} /><ProviderLogo slug={second} name={right.name} size={23} /></span>
+              <span>{left.name}<small>vs {right.name}</small></span>
+            </button>;
+          })}
+        </div>
+      </section>
     </section>
   );
 }
