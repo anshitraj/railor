@@ -18,7 +18,7 @@ import type { Plan } from "../../lib/plans";
 import { savedProviderSlug } from "../../lib/saved-transfer";
 import { goHref } from "../../lib/provider-go";
 import type { SavedPair } from "../../lib/saved-pairs";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, ChevronDown, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
 import { Flag, cn, type PickerOption } from "@railor/ui";
@@ -26,16 +26,14 @@ import { fallbackFill } from "../marketing/logo-fallback";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderWordmark } from "./provider-wordmark";
 import { connectionProviderSlug, priceSourceTime } from "../../lib/connection-navigation";
-import dynamic from "next/dynamic";
-import type { ProviderQuoteAdvice } from "./price-provider-browser";
+import { PriceProviderBrowser, type ProviderQuoteAdvice } from "./price-provider-browser";
 import { providerLink, providerSite } from "../../lib/provider-sites";
 import { AmountInput, QuoteAmount, RollingCost, RollingNumber, RollingRate } from "../price/animated-amount";
 import { CurrencyPicker } from "../price/currency-picker";
 import { CardPricingComingSoon } from "../price/pay-method-select";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/price-display";
-import { deliveryMinutes, hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
-import { providerFacts } from "../../lib/provider-facts";
+import { leadingPayout, OpeningPayout } from "../price/opening-payout";
 import { priceView, nextPriceExpiry } from "../../lib/price-view";
 import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
@@ -52,12 +50,6 @@ import priceStyles from "../price/price.module.css";
  * Every number keeps its basis label — a published schedule or a market
  * estimate is never dressed up as a live quote.
  */
-
-// Let the transfer form become interactive while the results panel and
-// provider details load in parallel with the first quote.
-const PriceProviderBrowser = dynamic(() => import("./price-provider-browser").then(m => m.PriceProviderBrowser), {
-  loading: () => <div role="status" className="min-h-48 py-6 text-sm">Loading provider details…</div>,
-});
 
 const REFRESH_SECONDS = 60;
 /** A tab left open and untouched stops re-quoting: each quote costs server time. The refresh button still works. */
@@ -331,6 +323,7 @@ export interface SwapQuoteProps {
 }
 
 export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, initialPrices, executable, connected, savedPairs, initialProvider, guest = false, entityCountry = null, detectedCountry = null, accountEmail = null, alertPlan = "free" }: SwapQuoteProps) {
+  const [opening, setOpening] = useState(true);
   const [saved, setSaved] = useState<SavedPair[]>(savedPairs ?? []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -381,6 +374,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const final = priceResponseMatches(response, { from, to, amount, market, context, destinationCountry }) ? response : null;
   const result = final ?? (priceResponseMatches(early, { from, to, amount, market, context, destinationCountry }) ? early : null);
   const comparing = Boolean(result && !final);
+  const showOpening = opening && loading && !picked && !result && !error && !cardComingSoon
+    && from === initial.from && to === initial.to && amount === initial.amount
+    && context === initial.context && destinationCountry === initial.destinationCountry;
   const contextCurrent = Boolean(result);
   useEffect(() => {
     if (final || error) analytics.resume(from, to, final);
@@ -404,6 +400,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
 
   const load = useCallback(async (options?: { background?: boolean; poll?: boolean }) => {
     if (!valid || cardComingSoon) return;
+    setOpening(false);
     const check = options?.poll ? undefined : analytics.begin(from, to);
     controller.current?.abort();
     setEarly(null);
@@ -469,6 +466,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     const initialLoad = !lastInput.current;
     lastInput.current = key;
     if (initialLoad) return;
+    setOpening(false);
     previous.current = {};
     controller.current?.abort();
     setEarly(null);
@@ -545,35 +543,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     ?? visibleRows.find(row => row.providerSlug === picked)
     ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked)) : null;
   const selectedCandidate = picked && !pickedPrice ? candidates.find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
-  const liveOrCompleteQuotes = quotes.filter((row) => !(row.basis === "published" && row.partial));
-  const transferFeeQuotes = liveOrCompleteQuotes.filter((row) => !hasMissingFee(row) && !isFxOnlyReference(row));
-  const feeIncludedLiveQuotes = liveOrCompleteQuotes.filter((row) => !hasMissingFee(row));
-  // The headline is never a cash-paid provider while any easier one has a price, even a dated estimate.
-  const easy = (rows: PriceRow[]) => rows.filter((row) => row.recipientAmount != null && !isCashFirstProvider(row.providerSlug));
-  const payoutPool = [easy(transferFeeQuotes), easy(feeIncludedLiveQuotes), easy(liveOrCompleteQuotes), liveOrCompleteQuotes, easy(estimates), easy(quotes)].find((rows) => rows.length) ?? quotes;
-  let winnerRow: PriceRow | null = null;
-  let winnerFee = Number.POSITIVE_INFINITY;
-  let winnerMins = Number.POSITIVE_INFINITY;
-  for (const row of payoutPool) {
-    if (row.recipientAmount == null) continue;
-    const fee = row.feeAmount != null && Number.isFinite(row.feeAmount) ? row.feeAmount : Number.POSITIVE_INFINITY;
-    const mins = deliveryMinutes(row.delivery ?? providerFacts(row.providerSlug, { from, to })?.delivery?.label ?? null);
-    const wins = !winnerRow
-      || row.recipientAmount > (winnerRow.recipientAmount ?? -Infinity)
-      || (row.recipientAmount === winnerRow.recipientAmount && (
-        fee < winnerFee
-        || (fee === winnerFee && (
-          mins < winnerMins
-          || (mins === winnerMins && row.providerName.localeCompare(winnerRow.providerName) < 0)
-        ))
-      ));
-    if (wins) {
-      winnerRow = row;
-      winnerFee = fee;
-      winnerMins = mins;
-    }
-  }
-  const topPayout = winnerRow;
+  const topPayout = leadingPayout(quotes, estimates, from, to);
   const selectedWire = pickedWire ?? (!picked && !loading && !quotes.length && !estimates.length ? wires.rows[0] : undefined);
   const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null);
   const presets = presetsForCurrency(from);
@@ -788,7 +758,13 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                     loading && !result && "animate-pulse text-[var(--color-faint)]",
                   )}
                 >
-                  <QuoteAmount key={`${from}-${to}`} value={selected?.recipientAmount ?? null} identity={selected ? priceRowKey(selected) : undefined} placeholder={loading ? "…" : "—"} />
+                  {showOpening && initialPrices ? (
+                    <Suspense fallback="…">
+                      <OpeningPayout first={initialPrices} complete={initialQuote} initial={initial} />
+                    </Suspense>
+                  ) : (
+                    <QuoteAmount key={`${from}-${to}`} value={selected?.recipientAmount ?? null} identity={selected ? priceRowKey(selected) : undefined} placeholder={loading ? "…" : "—"} />
+                  )}
                 </output>
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(from, c)} />
                 <CurrencyPicker compact label="Receive currency" value={to} options={currencies} onChange={(c) => (c === from ? swap() : setPair(from, c))} />
