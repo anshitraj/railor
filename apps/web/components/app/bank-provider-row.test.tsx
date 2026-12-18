@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { PriceRow } from "@railor/core";
+import type { PaymentMethod, PriceRow } from "@railor/core";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 
 function quote(overrides: Partial<PriceRow> = {}): PriceRow {
@@ -12,14 +12,50 @@ function quote(overrides: Partial<PriceRow> = {}): PriceRow {
   };
 }
 
-function render(row: PriceRow, gap: number | null) {
+function render(row: PriceRow, gap: number | null, paymentMethod?: PaymentMethod) {
   return renderToStaticMarkup(
-    <BankProviderRow row={row} gap={gap} from="USD" to="INR" selected={false}
+    <BankProviderRow row={row} paymentMethod={paymentMethod} gap={gap} from="USD" to="INR" selected={false}
       promoted={false} delivery={row.delivery} onSelect={() => {}} />,
   );
 }
 
 describe("bank provider comparison", () => {
+  it.each([
+    ["UPI", "upi"], ["US bank account (ACH)", "local_bank"], ["SWIFT wire", "wire"],
+    ["Debit card", "card"], ["Mobile wallet", "wallet"], ["Revolut balance", "balance"],
+    ["Cash at agent", "cash"], ["Transfer app", "transfer_service"], ["Bank or card", "bankOrCard"],
+  ])("shows one payment tag for %s", (fundingLabel, method) => {
+    const html = render(quote({ fundingLabel }), 0);
+    expect(html.match(/data-method=/g)).toHaveLength(1);
+    expect(html).toContain(`data-method="${method}"`);
+  });
+
+  it("uses a supported method for the selected quote and never assumes one from the currency", () => {
+    const row = quote({ paymentMethods: ["local_bank", "wire"] });
+    expect(render(row, 0, "wire")).toContain('data-method="wire"');
+    expect(render(row, 0, "local_bank")).toContain('data-method="local_bank"');
+    expect(render(row, 0, "card")).not.toContain('data-method="card"');
+    expect(render(quote(), 0, "local_bank")).not.toContain("data-method=");
+    expect(render(quote({ fundingLabel: "UPI", paymentMethods: ["local_bank"] }), 0, "local_bank")).toContain('data-method="upi"');
+  });
+
+  it("keeps offer funding distinct from the payout method", () => {
+    const html = render(quote({
+      fundingLabel: "UPI",
+      publicOffer: { kind: "first_transfer", fundingMethod: "US_BANK_ACCOUNT", payoutMethod: "UPI", displayUntil: "" },
+    }), 0);
+    expect(html).toContain('data-method="local_bank"');
+    expect(html).not.toContain('data-method="upi"');
+    expect(html).toContain("First transfer only");
+  });
+
+  it("keeps cash pickup visible without treating the payout as cash funding", () => {
+    const html = render(quote({ providerSlug: "ria", fundingLabel: "Bank account → Cash pickup" }), null);
+    expect(html).toContain('data-method="local_bank"');
+    expect(html).toContain("Cash pickup");
+    expect(html).not.toContain('data-method="cash"');
+  });
+
   it("shows the stated fee, ETA, payout and difference from the best eligible payout", () => {
     const best = quote();
     const second = quote({ recipientAmount: 861.47, feeCurrency: "EUR" });

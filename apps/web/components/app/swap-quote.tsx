@@ -9,7 +9,7 @@ import { useRecordResult } from "./result-history";
 
 import Link from "next/link";
 import { contextForDirection, contextForPair, countryCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency, pairForSender, presetsForCurrency } from "../../lib/price-destination";
-import { ArrowDownToLine, ArrowUpFromLine, SlidersHorizontal } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { profiles, QuotePicker } from "./quote-picker";
 
 import { PairActions, SavedPairsStrip, TransferBookmarkButton } from "../price/pair-actions";
@@ -41,6 +41,7 @@ import { providerFacts } from "../../lib/provider-facts";
 import { priceView } from "../../lib/price-view";
 import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
 import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
+import { PriceModeTabs } from "./price-panels";
 import styles from "./price-check.module.css";
 import priceStyles from "../price/price.module.css";
 
@@ -267,16 +268,16 @@ function QuickPicks({ options, exclude, onPick }: { options: PickerOption[]; exc
   );
 }
 
-function RefreshRing({ elapsed, loading, onClick }: { elapsed: number; loading: boolean; onClick: () => void }) {
+function RefreshRing({ elapsed, loading, valid, onClick }: { elapsed: number; loading: boolean; valid: boolean; onClick: () => void }) {
   const r = 11;
   const c = 2 * Math.PI * r;
   return (
-    <button type="button" onClick={onClick} aria-label="Refresh quotes now" title={`Refreshes every ${REFRESH_SECONDS}s`} className="relative grid size-9 place-items-center rounded-full text-[var(--color-ink-soft)] transition hover:bg-[var(--color-canvas)] hover:text-[var(--color-ink)]">
+    <button type="button" onClick={onClick} aria-label="Refresh prices" title="Refresh prices" aria-busy={loading} disabled={!valid || loading} className="relative grid size-9 self-center place-items-center rounded-full text-[var(--color-ink-soft)] transition hover:bg-[var(--color-canvas)] hover:text-[var(--color-ink)] disabled:opacity-60">
       <svg viewBox="0 0 28 28" className="absolute inset-0 size-9 -rotate-90" aria-hidden>
         <circle cx="14" cy="14" r={r} fill="none" stroke="rgb(21 19 16 / .1)" strokeWidth="2" />
         <circle cx="14" cy="14" r={r} fill="none" stroke="var(--color-orange)" strokeWidth="2" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(1, elapsed / REFRESH_SECONDS))} className="transition-[stroke-dashoffset] duration-1000 ease-linear" />
       </svg>
-      <RefreshCw size={14} className={cn(loading && "animate-spin")} />
+      <RefreshCw size={15} aria-hidden className={cn(loading && "motion-safe:animate-spin")} />
     </button>
   );
 }
@@ -319,7 +320,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const [analytics] = useState(() => createComparisonTracker("full"));
   const locating = useRef(false);
   const [amountText, setAmountText] = useState(String(initial.amount));
-  const [market, setMarket] = useState(initial.market);
+  const market = initial.market;
   const [context, setContext] = useState(initial.context);
   const [chosenDirection, setChosenDirection] = useState<"send" | "receive" | null>(null);
   const { early, setEarly, response, setResponse: setResult, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote, initialPrices);
@@ -612,7 +613,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   return (
     <>
     <div className={styles.comparisonLayout}>
-      <section className="price-surface p-2.5 sm:p-3" aria-label="Price comparison">
+      <section className="price-surface px-2.5 pb-2.5 sm:px-3 sm:pb-3" aria-label="Price comparison">
+        <PriceModeTabs mode="bank" base={basePath} />
         <div className="relative z-10 flex flex-col gap-1.5">
           {mode === "app" && savedPairs ? <SavedPairsStrip saved={saved} active={picked && bookmark ? bookmark : transfer} onSaved={setSaved} /> : null}
           <div className={styles.quoteControls}>
@@ -624,15 +626,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 paymentMethod: c.direction === "receive" ? profile === "personal" ? "transfer_service" : "local_bank" : undefined,
               }))} />
             <QuotePicker label="Payment direction" options={directions} value={context.direction} onChange={chooseDirection} />
-            {!cardComingSoon && <details className={styles.quoteSettings} onKeyDown={e => {
-              if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); }
-            }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-              <summary aria-label="Price settings"><SlidersHorizontal size={18} /></summary>
-              <div>
-                <label><input type="checkbox" checked={market} onChange={e => setMarket(e.target.checked)} />Market estimates</label>
-                <span>Refresh prices <RefreshRing elapsed={elapsed} loading={loading} onClick={() => void load()} /></span>
-              </div>
-            </details>}
+            {!cardComingSoon && <RefreshRing elapsed={elapsed} loading={loading} valid={valid} onClick={() => void load()} />}
           </div>
           {!contextCurrent && !cardComingSoon ? <span role="status" className="sr-only">Checking this profile…</span> : null}
 
@@ -808,7 +802,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 ))}
               </ol>
             </details>
-          ) : null}</div> : <p className={styles.contextEmpty}>No consumer estimates were returned. The calculator’s Market estimates toggle controls whether they are requested.</p>}
+          ) : null}</div> : <p className={styles.contextEmpty}>No consumer estimates were returned.</p>}
         promotions={result?.promotions}
         history={<PriceHistoryTabs from={from} to={to} amount={amount} profile={context.profile} />}
         coverage={null}

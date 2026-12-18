@@ -3,7 +3,7 @@ import { getSession } from "../../../lib/auth";
 import { getEntitlement } from "../../../lib/entitlements";
 import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage, productionConnectedSlugs } from "../../../lib/pricing";
-import { PriceCheckHeader, PriceHelpLinks, PriceModeTabs } from "../../../components/app/price-panels";
+import { PriceCheckHeader, PriceHelpLinks } from "../../../components/app/price-panels";
 import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
 import { GatewayCompare, GatewayLocked, StablecoinQuote } from "../../../components/price/price-modes";
 import { parseStablecoinProfile, stablecoinInitial } from "../../../lib/stablecoin-routes";
@@ -26,11 +26,8 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
   if (params.mode === "gateways") {
     return (
       <div className={styles.page}>
-        <div className={styles.pageIntro}>
-          <PriceCheckHeader mode="app" />
-          <PriceModeTabs mode="gateways" base="/app/prices" />
-        </div>
-        <GatewayCompare country={effectiveCountry} />
+        <PriceCheckHeader mode="app" />
+        <GatewayCompare basePath="/app/prices" country={effectiveCountry} />
         <PriceHelpLinks mode="app" />
       </div>
     );
@@ -38,11 +35,8 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
-        <div className={styles.pageIntro}>
-          <PriceCheckHeader mode="app" />
-          <PriceModeTabs mode="stablecoin" base="/app/prices" />
-        </div>
-        <StablecoinQuote initial={stablecoinInitial(params, parseStablecoinProfile(onboardingPriceProfile(org.building)))} />
+        <PriceCheckHeader mode="app" />
+        <StablecoinQuote basePath="/app/prices" initial={stablecoinInitial(params, parseStablecoinProfile(onboardingPriceProfile(org.building)))} />
         <PriceHelpLinks mode="app" />
       </div>
     );
@@ -57,26 +51,23 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className={styles.page}>
-      <div className={styles.pageIntro}>
-        <PriceCheckHeader mode="app" />
-        <PriceModeTabs mode="bank" base="/app/prices" />
-      </div>
-        <SwapQuote
-          key={JSON.stringify([page.initial, initialProvider])}
-          mode="app"
-          basePath="/app/prices"
-          currencies={page.currencies}
-          initial={page.initial}
-          initialQuote={page.quote} initialPrices={page.firstPrices}
-          executable={page.executable}
-          savedPairs={savedPairs}
-          accountEmail={session.user.email}
-          alertPlan={entitlement?.plan}
-          initialProvider={initialProvider}
-          connected={connected}
-          entityCountry={effectiveCountry}
-          detectedCountry={detectedCountry}
-        />
+      <PriceCheckHeader mode="app" />
+      <SwapQuote
+        key={JSON.stringify([page.initial, initialProvider])}
+        mode="app"
+        basePath="/app/prices"
+        currencies={page.currencies}
+        initial={page.initial}
+        initialQuote={page.quote} initialPrices={page.firstPrices}
+        executable={page.executable}
+        savedPairs={savedPairs}
+        accountEmail={session.user.email}
+        alertPlan={entitlement?.plan}
+        initialProvider={initialProvider}
+        connected={connected}
+        entityCountry={effectiveCountry}
+        detectedCountry={detectedCountry}
+      />
       <PriceHelpLinks mode="app" />
     </div>
   );
@@ -86,11 +77,8 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
   if (params.mode === "gateways") {
     return (
       <div className={styles.page}>
-        <div className={styles.pageIntro}>
-          <PriceCheckHeader mode="public" guest />
-          <PriceModeTabs mode="gateways" base="/app/prices" />
-        </div>
-        <GatewayLocked />
+        <PriceCheckHeader mode="public" guest />
+        <GatewayLocked basePath="/app/prices" />
         <PriceHelpLinks mode="public" guest />
       </div>
     );
@@ -98,11 +86,8 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
-        <div className={styles.pageIntro}>
-          <PriceCheckHeader mode="public" guest />
-          <PriceModeTabs mode="stablecoin" base="/app/prices" />
-        </div>
-        <StablecoinQuote initial={stablecoinInitial(params)} locked />
+        <PriceCheckHeader mode="public" guest />
+        <StablecoinQuote basePath="/app/prices" initial={stablecoinInitial(params)} locked />
         <PriceHelpLinks mode="public" guest />
       </div>
     );
@@ -110,10 +95,7 @@ async function GuestPrices({ params, detectedCountry }: { params: Record<string,
   const page = await startPricePage(params, null, detectedCountry, "personal");
   return (
     <div className={styles.page}>
-      <div className={styles.pageIntro}>
-        <PriceCheckHeader mode="public" guest />
-        <PriceModeTabs mode="bank" base="/app/prices" />
-      </div>
+      <PriceCheckHeader mode="public" guest />
       <SwapQuote
         key={JSON.stringify(page.initial)}
         mode="public"

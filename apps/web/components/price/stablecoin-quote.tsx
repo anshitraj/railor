@@ -1,5 +1,7 @@
 "use client";
 
+import { PriceModeTabs } from "../app/price-panels";
+
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import Link from "next/link";
@@ -334,7 +336,7 @@ export function resolveExchangeFeeDisplay(
   };
 }
 
-export function StablecoinQuote({ initial, locked = false }: { initial: { asset: Stablecoin; network: Network | null; destination: Destination; amount: number; profile?: StablecoinProfile }; locked?: boolean }) {
+export function StablecoinQuote({ initial, locked = false, basePath = "/prices" }: { basePath?: string; initial: { asset: Stablecoin; network: Network | null; destination: Destination; amount: number; profile?: StablecoinProfile }; locked?: boolean }) {
   const reduce = useReducedMotion();
   const liveAlerts = useProviderAlerts();
   const [profile, setProfile] = useState<StablecoinProfile>(initial.profile ?? "personal");
@@ -529,7 +531,8 @@ export function StablecoinQuote({ initial, locked = false }: { initial: { asset:
   return (
     <div className={styles.pageStack}>
       <section className={comparisonStyles.comparisonLayout} aria-labelledby="stablecoin-title">
-      <section aria-label="Price comparison" className="price-surface flex min-w-0 flex-col gap-1.5 p-2.5 sm:gap-2 sm:p-4">
+      <section aria-label="Price comparison" className="price-surface flex min-w-0 flex-col gap-1.5 px-2.5 pb-2.5 sm:gap-2 sm:px-3 sm:pb-3">
+        <PriceModeTabs mode="stablecoin" base={basePath} />
         <h2 id="stablecoin-title" className="sr-only">Stablecoin routes</h2>
         <div className={comparisonStyles.quoteControls}>
           <QuotePicker label="Using stablecoins as" options={profiles} value={profile} onChange={setProfile} />
