@@ -29,7 +29,7 @@ const makeRow = (over: Partial<PriceRow> = {}): PriceRow =>
   }) as unknown as PriceRow;
 
 describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
-  it("shows the route and mid-market comparison without repeating the payout or transfer limits", () => {
+  it("shows the route and compact cost gauge without repeating the payout or transfer limits", () => {
     const row = makeRow();
     const journey = buildOverviewJourney({ row, from: "USD", to: "INR", receiving: true });
 
@@ -53,12 +53,12 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
     expect(plain).not.toContain("92,662.74");
     expect(plain).not.toContain("Transfer limits");
 
-    // Linear cost indicator
-    expect(html).toContain("<svg");
-    expect(plain).toContain("35 bps");
+    // One accessible gauge next to the payout steps
+    expect(html).toContain('role="img" aria-label="Low cost, 0.35%"');
+    expect(plain).not.toContain("bps");
     expect(plain).toContain("0.35%");
     expect(plain).toContain("Low cost");
-    expect(plain).toContain("Compared with mid-market");
+    expect(plain).not.toContain("mid-market");
     expect(html).toContain("/images/provider-details/bank.webp");
 
     // 3-step send/receive guide
@@ -136,6 +136,25 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
     expect(zendtPlain).not.toContain("Check provider");
   });
 
+  it("omits the gauge when the price cannot be calculated", () => {
+    const journey = buildOverviewJourney({ row: makeRow(), from: "USD", to: "INR", receiving: true });
+    const props = { amount: 1000, from: "USD", to: "INR", rate: 92, recipient: 91000, midRate: 92, complete: false, journey };
+    for (const missing of [{ midRate: null }, { recipient: null }, { unquotedFxSpread: true }]) {
+      const html = renderToStaticMarkup(<CostBreakdown {...props} {...missing}/>);
+      expect(html).not.toContain('role="img"');
+      expect(text(html)).toContain("How you get paid");
+    }
+  });
+
+  it("keeps fee details accessible and labels incomplete gateway costs as a minimum", () => {
+    const journey = buildOverviewJourney({ row: makeRow(), from: "USD", to: "INR", receiving: true });
+    const html = renderToStaticMarkup(<CostBreakdown amount={100} from="USD" to="USD" rate={0.98}
+      recipient={98} midRate={1} complete={false} gateway journey={journey} onViewFees={() => {}}/>);
+    expect(html).toContain('aria-label="Moderate cost, at least 2.00%"');
+    expect(text(html)).toContain("View fees");
+    expect(text(html)).toContain("exchange margin is excluded");
+  });
+
   it("clamps the indicator to its scale and formats negative and large costs", () => {
     expect([-25, 0, 35, 250, 500, 1250].map(costPosition)).toEqual([0, 0, 7, 50, 100, 100]);
 
@@ -153,9 +172,8 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
       />,
     );
     const promoPlain = text(promoHtml);
-    expect(promoPlain).toContain("−13 bps");
-    expect(promoPlain).toContain("0.13% better");
-    expect(promoPlain).toContain("Better than mid-market");
+    expect(promoPlain).toContain("0.13%");
+    expect(promoPlain).toContain("Extra payout");
 
     const highHtml = renderToStaticMarkup(
       <CostBreakdown
@@ -170,7 +188,7 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
       />,
     );
     const highPlain = text(highHtml);
-    expect(highPlain).toContain("1,251 bps");
+    expect(highHtml).toContain("rotate(175.5 90 91)");
     expect(highPlain).toContain("12.51%");
     expect(highHtml).toContain("High cost");
 
@@ -189,7 +207,7 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
     );
     const smallRatePlain = text(smallRateHtml);
     expect(smallRatePlain).toContain("0.004753");
-    expect(smallRatePlain).toContain("0.004791");
+    expect(smallRatePlain).not.toContain("0.004791");
   });
 });
 
@@ -331,8 +349,8 @@ describe("partial & unquoted-FX safeguards and SWIFT journey copy", () => {
       />,
     );
     const plain = text(html);
-    expect(plain).toContain("Stated fee gap vs mid-market");
-    expect(plain).toContain("59.00% stated fee gap");
+    expect(plain).not.toContain("mid-market");
+    expect(plain).toContain("59.00%");
     expect(plain).toContain("reflects only the stated upfront fee");
   });
 
@@ -354,7 +372,7 @@ describe("partial & unquoted-FX safeguards and SWIFT journey copy", () => {
     expect(plainAtMid).toContain("FX spread quoted by provider");
     expect(plainAtMid).toContain("FX unquoted");
 
-    // Tiny sub-cent rounding noise (-0.002 EUR -> bps === 0) must not show "Better than mid-market".
+    // Tiny sub-cent rounding noise (-0.002 EUR -> bps === 0) must not show "Extra payout".
     const htmlTinyNoise = renderToStaticMarkup(
       <CostBreakdown
         amount={1000}
@@ -367,7 +385,7 @@ describe("partial & unquoted-FX safeguards and SWIFT journey copy", () => {
         journey={buildOverviewJourney({ row: makeRow({ providerSlug: "wise", providerName: "Wise", side: "payer" }), from: "USD", to: "EUR", receiving: false })}
       />,
     );
-    expect(text(htmlTinyNoise)).not.toContain("Better than mid-market");
+    expect(text(htmlTinyNoise)).not.toContain("Extra payout");
 
     // Partial published low-fee schedule clarifies "Stated fee only" instead of "Small gap".
     const htmlStatedOnly = renderToStaticMarkup(

@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowRightLeft, Banknote, Coins, FileText, Landmark, Send, Smartphone, Wallet } from "lucide-react";
-import { benchmarkPayoutDifference, formatPayoutDifference } from "../../lib/price-cost";
+import { ArrowRightLeft, Banknote, FileText, Landmark, Send, Smartphone, Wallet } from "lucide-react";
+import { benchmarkPayoutDifference } from "../../lib/price-cost";
 import { currencySymbol, formatCurrencyMoney } from "../../lib/format-provider-facts";
 import { Explanation, SummaryBanner } from "./provider-summary";
 import { FEE_GAUGE_MAX_BPS, FEE_LOW_BPS, FEE_MODERATE_BPS } from "../../lib/fee-level";
@@ -21,6 +21,32 @@ function fmtRate(value: number): string {
 
 export function costPosition(bps: number) {
   return Math.min(100, Math.max(0, bps * 100 / FEE_GAUGE_MAX_BPS));
+}
+
+const segments = ["#16a470", "#91c732", "#edc620", "#fb923c", "#e65547"];
+
+function CostGauge({ bps, label, minimum, onViewFees }: {
+  bps: number; label: string; minimum: boolean; onViewFees?: () => void;
+}) {
+  const percent = (Math.abs(bps) / 100).toFixed(2) + "%";
+  const value = minimum ? percent + "+" : percent;
+  // Five arcs span 0–5%. Cap only the marker for higher costs.
+  return (
+    <div className={styles.gauge}>
+      <svg viewBox="0 0 180 108" role="img" aria-label={`${label}, ${minimum ? "at least " : ""}${percent}`}>
+        {segments.map((color, index) => (
+          <path key={color} d="M 12 91 A 78 78 0 0 1 168 91" fill="none" stroke={color}
+            strokeWidth="9" strokeLinecap="round" pathLength="100" strokeDasharray="15 100"
+            transform={`rotate(${index * 36 + 4.5} 90 91)`}/>
+        ))}
+        <circle cx="12" cy="91" r="7" fill="#201e1b" stroke="white" strokeWidth="3"
+          transform={`rotate(${4.5 + costPosition(bps) * 1.71} 90 91)`}/>
+        <text x="90" y="76" textAnchor="middle" fontSize={value.length > 6 ? 23 : 29} fontWeight="740" letterSpacing="-1.1">{value}</text>
+        <text x="90" y="98" textAnchor="middle" fontSize={label.length <= 10 ? 17 : 15} fontWeight="580" fill="var(--muted)">{label}</text>
+      </svg>
+      {onViewFees && <button type="button" onClick={onViewFees}>View fees ›</button>}
+    </div>
+  );
 }
 
 function stepIcon(icon: OverviewStepIcon) {
@@ -62,7 +88,7 @@ export function CostBreakdown({
   const better = bps < 0;
   const level = better || bps <= FEE_LOW_BPS ? "low" : bps <= FEE_MODERATE_BPS ? "moderate" : "high";
   const levelLabel = better
-    ? "Better than mid-market"
+    ? "Extra payout"
     : complete || gatewayFee
       ? { low: "Low cost", moderate: "Moderate cost", high: "High cost" }[level]
       : partialReference
@@ -71,6 +97,7 @@ export function CostBreakdown({
   const effective = rate ?? (recipient !== null && amount > 0 ? recipient / amount : null);
 
   const showUnquotedFx = unquotedFxSpread || (partialReference && comparison.kind === "cost" && !comparison.costMinor);
+  const showGauge = !showUnquotedFx && comparison.kind === "cost";
   const collection = journey.kind === "collection";
   const heading = collection ? "How you get paid" : journey.heading;
   return (
@@ -90,30 +117,10 @@ export function CostBreakdown({
           <div className={styles.bar}><h3>FX spread quoted by provider</h3><span className={styles.badge} data-tone="moderate">FX unquoted</span></div>
           <p className={styles.note}>The provider does not publish its live FX spread. Check the final rate before sending.</p>
         </section>
-      ) : comparison.kind === "cost" && (
-        <section className={styles.card}>
-          <div className={styles.bar}>
-            <h3><Coins />{gatewayFee ? "Cost of this payment" : complete ? "Compared with mid-market" : partialReference ? "Stated fee gap vs mid-market" : "Payout gap"}
-              <Explanation label="About this cost">
-                100 basis points (bps) = 1%. {gatewayFee ? "This compares the net payout with the original payment." : `Mid-market rate: 1 ${from} = ${fmtRate(midRate!)} ${to}. This compares the payout with the same transfer at that rate.`}
-              </Explanation>
-            </h3>
-            <span className={styles.badge} data-tone={level}>{levelLabel}</span>
-          </div>
-          <div className={styles.cost}>
-            <strong>{(Math.abs(bps) / 100).toFixed(2)}%{better ? " better" : !complete && gatewayFee ? " or more" : partialReference ? " stated fee gap" : ""}</strong>
-            <span>{bps < 0 ? "−" : ""}{Math.abs(bps).toLocaleString("en-US")} bps</span>
-          </div>
-          <div className={styles.track} aria-hidden><i style={{ left: costPosition(bps) + "%" }} data-tone={level}/></div>
-          <div className={styles.foot}>
-            <span>{gatewayFee ? formatCurrencyMoney(Math.abs(comparison.costMinor) / 100, to) + (complete ? " taken" : " or more taken") : formatPayoutDifference(comparison)}</span>
-            {onViewFees && <button type="button" onClick={onViewFees}>View fees ›</button>}
-          </div>
-          {!complete && <p className={styles.note}>{gatewayFee ? "The exchange margin is excluded." : partialReference ? "This reflects only the stated upfront fee. The FX spread may add to the cost." : "Some fees are unknown. This compares the visible payout only."}</p>}
-        </section>
-      )}
-      <section className={styles.timeline}>
+      ) : null}
+      <section className={showGauge ? `${styles.timeline} ${styles.withGauge}` : styles.timeline}>
         <h2>{heading}</h2>
+        {showGauge && <CostGauge bps={bps} label={levelLabel} minimum={gatewayFee && !complete && !better} onViewFees={onViewFees}/>}
         <ol>
           {journey.steps.map((step, index) => {
             const Icon = collection && !index ? FileText : step.highlightProvider ? ArrowRightLeft : stepIcon(step.icon);
@@ -128,6 +135,13 @@ export function CostBreakdown({
           })}
         </ol>
       </section>
+      {comparison.kind === "cost" && !showUnquotedFx && (gatewayFee || !complete) && (
+        <p className={styles.note}>
+          {gatewayFee ? <>{formatCurrencyMoney(Math.abs(comparison.costMinor) / 100, to)} {better ? "extra" : complete ? "taken" : "or more taken. The exchange margin is excluded."}</>
+            : partialReference ? "This reflects only the stated upfront fee. The FX spread may add to the cost."
+            : "Some fees are unknown. This compares the visible payout only."}
+        </p>
+      )}
     </div>
   );
 }
