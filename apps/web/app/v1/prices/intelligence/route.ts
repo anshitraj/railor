@@ -18,11 +18,11 @@ export const GET = v1Route("/v1/prices/intelligence", "GET", async (context, req
   requirePricingIntelligence(context);
   const { from,to,amount,profile,days,basis } = query.parse(Object.fromEntries(new URL(request.url).searchParams));
   const range = days === "7" ? 7 : days === "30" ? 30 : 90;
-  const { history, report } = await readPricingIntelligence({ from, to, amount, profile, days: range, basis });
+  const { history, report, benchmarks } = await readPricingIntelligence({ from, to, amount, profile, days: range, basis });
   return { body: snake({
     object:"pricing_intelligence", from,to,amount,profile,basis, days:range, coveredDays:report.covered,
     periodStart:history.days[0]?.date, periodEnd:history.days.at(-1)?.date,
-    methodology: historyMethodology,
+    reference: history.reference, benchmarks, methodology: historyMethodology,
     providers: report.stats.map(p => ({ slug:p.latest.slug, name:p.latest.name, meanGapBps:p.mean, daysSeen:p.observations.length,
       daysHighest:p.leads, daysCompared:p.contested, observations:p.observations })),
   }) };

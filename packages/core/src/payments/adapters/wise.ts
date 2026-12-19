@@ -139,7 +139,7 @@ const PUBLIC_FUNDING_LABELS: Record<string, string> = {
 };
 
 /** Wise's public price for anyone — not the customer's own pricing, and it cannot be used to send. */
-export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fetch = fetch, preferBankTransfer = false, allowIndiaBankReference = false, profileType?: "PERSONAL" | "BUSINESS"): Promise<UnifiedQuote & { payInLabel: string; payInMethod?: string; fundingLabel?: string; deliveryLabel?: string }> {
+export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fetch = fetch, preferBankTransfer = false, allowIndiaBankReference = false, profileType?: "PERSONAL" | "BUSINESS"): Promise<UnifiedQuote & { payInLabel: string; payInMethod?: string; payOutMethod?: string; fundingLabel?: string; deliveryLabel?: string }> {
   const sourceCurrency = assertFiat(request.sourceAsset);
   const response = await fetcher(`${PUBLIC_BASE}/v3/quotes`, {
     method: "POST",
@@ -164,6 +164,7 @@ export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fet
     ...(indianBank ? { costPartial: true, costNote: "Public Indian bank-transfer calculator. Verify your transfer purpose, account eligibility and any applicable tax with Wise." } : {}),
     ...(option && ["DEBIT", "CREDIT", "CARD"].includes(option.payIn) ? { costPartial: true, costNote: "Public card-funded reference. Confirm card and sender eligibility, including any card issuer fees." } : {}),
     payInMethod: option?.payIn,
+    payOutMethod: option?.payOut,
     fundingLabel,
     payInLabel:
       option?.payIn === "BALANCE"

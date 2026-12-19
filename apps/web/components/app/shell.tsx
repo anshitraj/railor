@@ -129,6 +129,7 @@ function sidebarGroups(options: {
     workspace.push({ href: "/app/settings#alerts", label: "Rate alerts", glyph: "activity" });
   }
   const business = guest || companyTools ? [...BUSINESS_TOOLS] : [];
+  if (company) business.splice(1, 0, { href: "/app/intelligence", label: "Pricing intelligence", glyph: "compare" });
   if (company) business.push({ href: "/app/settings#dashboard", label: "Team", glyph: "company" });
   return [
     { title: guest ? "Personal" : "Workspace", items: workspace },
@@ -224,7 +225,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keyboard, setKeyboard] = useState({ open: false, height: 0 });
   const drawerRef = useModalFocus<HTMLElement>(mobileOpen, () => setMobileOpen(false));
-  const area = workspaceArea(pathname);
+  const area = company && pathname === "/app/intelligence" ? "Business" : workspaceArea(pathname);
   const current = workspaces.find(option => option.id === workspaceId);
   const home = current ? workspaceHome(current) : "/app/prices";
   const freelancer = current?.building === "freelancer" && !company;
@@ -539,7 +540,7 @@ export function AppShell({
               <span className="truncate font-semibold">{currentPage}</span>
             ) : (
               <>
-                <span className="text-[var(--color-muted)]">{workspaceArea(pathname) === currentPage ? "Workspace" : workspaceArea(pathname)}</span>
+                <span className="text-[var(--color-muted)]">{area === currentPage ? "Workspace" : area}</span>
                 <span aria-hidden className="text-[var(--color-faint)]">/</span>
                 <span className="truncate font-semibold">{currentPage}</span>
               </>

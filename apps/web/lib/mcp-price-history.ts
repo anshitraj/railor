@@ -46,11 +46,11 @@ export async function getPriceHistory(args: unknown, context: PublicApiContext) 
     if (!validRoute({ from, to, amount })) {
       throw new ToolError("Choose distinct supported currencies and an amount from 1 to 10,000,000 with up to two decimals.");
     }
-    const { history, report } = await readPricingIntelligence({ from, to, amount, days, profile, basis });
+    const { history, report, benchmarks } = await readPricingIntelligence({ from, to, amount, days, profile, basis });
     const common = {
       object: "price_history", sourceCurrency: from, destinationCurrency: to, amount, profile, days, basis,
       periodStart: history.days[0]?.date, periodEnd: history.days.at(-1)?.date,
-      coveredDays: report.covered, providerCount: report.stats.length, reference: history.reference,
+      coveredDays: report.covered, providerCount: report.stats.length, reference: history.reference, benchmarks,
       methodology: historyMethodology + " Only observed days are included. Days highest counts ties on days with multiple providers. A positive gap in basis points means a lower payout.",
       offset,
     };

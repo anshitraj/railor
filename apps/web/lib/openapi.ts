@@ -116,6 +116,21 @@ export function openApiDocument() {
       { name: "Monitoring", description: "Detected changes and your monitors." },
     ],
     paths: {
+      "/v1/prices/intraday": {
+        get: {
+          tags: ["Prices"], operationId: "intradayPrices", summary: "Scheduled public quotes with customer-specific delivery rights",
+          parameters: [
+            { ...query("from", "Source currency", currency("Sent")), required: true },
+            { ...query("to", "Destination currency", currency("Received")), required: true },
+            { ...query("amount", "Scheduled send amount", {type:"number",exclusiveMinimum:0}), required: true },
+            { ...query("profile", "Customer", choice(["personal","business"])), required: true },
+            query("hours","Lookback in UTC hours, default 24",choice(["24","72","168"])),
+            query("day","Completed UTC date for a daily JSON file. Omit hours.",{type:"string",format:"date"}),
+          ],
+          responses: { ...ERRORS, ...NOT_FOUND, "403": { description:"Business or Enterprise key required" },
+            "200": json("Permitted intraday observations",object({captures:list(open("Immutable id, UTC slot and capture time, country pair, quotes by method and offer"))})) },
+        },
+      },
       "/v1/prices/intelligence": {
         get: {
           tags: ["Prices"], operationId: "priceIntelligence", summary: "Daily provider pricing benchmarks for Business and Enterprise keys",
@@ -129,6 +144,8 @@ export function openApiDocument() {
           ],
           responses: { ...ERRORS, ...NOT_FOUND, "403": { description: "Business or Enterprise API key required" },
             "200": json("Historical public quotes, excluding market estimates and private settlement data", object({
+              reference: open("Daily reference series and source URL"),
+              benchmarks: list(open("One per observed basis, including observed_on, prior_date, comparable_days, full_peer_days, provider_count, matched_providers, median_payout, median_gap_bps, leaders, and largest_cost_move")),
               covered_days: { type: "integer" }, providers: list(object({ slug: str(), mean_gap_bps: { type: ["number", "null"] },
                 days_seen: { type: "integer" }, days_highest: { type: "integer" }, days_compared: { type: "integer" },
                 observations: list(open("UTC date, payout, fee, rate, basis, gap in bps and source URL")) })),

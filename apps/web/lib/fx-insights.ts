@@ -26,18 +26,25 @@ type Obs = { date: string; slug: string; name: string; payout: number; basis: st
   fee: number | null; feeCurrency: string | null; rate: number | null; url: string | null };
 export function summarize(history: ProviderHistory, filter: BasisFilter) {
   const providers = new Map<string, { latest: Obs; observations: Obs[]; leads: number; contested: number }>();
+  // Keep one stable identity when a collected slug loses its historical market: prefix.
+  const canonical = new Map<string,string>();
+  for (const day of history.days) for (const {providerSlug:slug} of day.quotes) {
+    const key = slug.toLowerCase().replace(/^market:/,"");
+    if (!canonical.has(key) || !/^market:/i.test(slug)) canonical.set(key,slug);
+  }
   const days = history.days.map(day => {
     const rows: Obs[] = [];
     const seen = new Set<string>();
     for (const q of [...day.quotes].sort((a,b) => b.recipientAmount - a.recipientAmount)) {
       if (q.basis !== "live_public" && q.basis !== "published") continue;
       if (filter !== "both" && q.basis !== filter) continue;
-      if (!Number.isFinite(q.recipientAmount) || q.recipientAmount <= 0 || seen.has(q.providerSlug)) continue;
-      seen.add(q.providerSlug);
+      const key = q.providerSlug.toLowerCase().replace(/^market:/, "");
+      if (!Number.isFinite(q.recipientAmount) || q.recipientAmount <= 0 || seen.has(key)) continue;
+      seen.add(key);
       const ref = day.midMarket;
-      rows.push({ name: q.providerName, slug: q.providerSlug, date: day.date, payout: q.recipientAmount,
+      rows.push({ name: q.providerName, slug: canonical.get(key)!, date: day.date, payout: q.recipientAmount,
         fee: q.fee, feeCurrency: q.feeCurrency, rate: q.rate, url: q.sourceUrl, basis: q.basis,
-        bps: ref && ref > 0 ? Math.round((1 - q.recipientAmount / ref) * 10000) : null });
+        bps: ref && Number.isFinite(ref) && ref > 0 ? Math.round((1 - q.recipientAmount / ref) * 10000) : null });
     }
     for (const row of rows) {
       const value = providers.get(row.slug) ?? { latest: row, observations: [], leads: 0, contested: 0 };
@@ -59,13 +66,14 @@ export function summarize(history: ProviderHistory, filter: BasisFilter) {
 }
 export type Insights = ReturnType<typeof summarize>;
 
-export function observationsCsv(history: ProviderHistory, report: Insights) {
-  const cell = (value: string | number | null) => {
+export function csvCell(value: string | number | null) {
     const raw = String(value ?? "");
     const safe = typeof value === "string" && /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
     return '"' + safe.replaceAll('"','""') + '"';
-  };
+}
+
+export function observationsCsv(history: ProviderHistory, report: Insights) {
   return ["date_utc,profile,from,to,amount,provider,basis,quoted_payout,fee,fee_currency,rate,reference_payout,gap_bps,source",
     ...report.days.flatMap(day => day.rows.map(q => [day.date,history.profile,history.from,history.to,history.amount,
-      q.name,q.basis,q.payout,q.fee,q.feeCurrency,q.rate,day.reference,q.bps,q.url].map(cell).join(",")))].join("\r\n");
+      q.name,q.basis,q.payout,q.fee,q.feeCurrency,q.rate,day.reference,q.bps,q.url].map(csvCell).join(",")))].join("\r\n");
 }

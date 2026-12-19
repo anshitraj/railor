@@ -141,6 +141,7 @@ describe("retail publisher calculators", () => {
       context: { profile: "personal", purpose: "personal", direction: "send", country: "US", paymentMethod: "transfer_service" },
     };
     const promo = await riaPublicPrice(usIn, riaFetcher, now, false);
+    expect(promo?.observedMethods).toEqual({ payIn: "Bank account", payOut: "Bank deposit" });
     expect(promo).toMatchObject({
       providerSlug: "ria",
       basis: "live_public",

@@ -19,7 +19,8 @@ function download(history: ProviderHistory, report: Insights) {
 }
 
 
-function ChartCard({ history, report, provider, onPick, days, onDays }: {
+function ChartCard({ history, report, provider, onPick, days, onDays, externalRange }: {
+  externalRange?: boolean;
   history: ProviderHistory; report: Insights; provider: Insights["stats"][number]; onPick: (slug:string)=>void;
   days: number; onDays: (days:7|30|90)=>void;
 }) {
@@ -49,8 +50,8 @@ function ChartCard({ history, report, provider, onPick, days, onDays }: {
     <div className={s.between}>
       <h2>Payout history</h2>
       <div className={s.row}>
-        <div className={s.range}>{([7,30,90] as const).map(d=>
-          <button key={d} type="button" aria-label={d+" days"} aria-pressed={days===d} onClick={()=>onDays(d)}>{d}D</button>)}</div>
+        {!externalRange && <div className={s.range}>{([7,30,90] as const).map(d=>
+          <button key={d} type="button" aria-label={d+" days"} aria-pressed={days===d} onClick={()=>onDays(d)}>{d}D</button>)}</div>}
         <button className={s.icon} aria-label="Expand chart" title="Expand chart" onClick={()=>{setExpanded(true);dialog.current?.showModal();}}><Expand size={16}/></button>
       </div>
     </div>
@@ -80,11 +81,11 @@ function ChartCard({ history, report, provider, onPick, days, onDays }: {
 
 type Props = {
   history?: ProviderHistory; status: ReactNode; canExport: boolean; onAmount: (value: number) => void; days:7|30|90; onDays:(d:7|30|90)=>void;
-  side?: ReactNode;
+  side?: ReactNode; source?: BasisFilter; focus?: string;
 };
-export function Report({history,status,canExport,onAmount,days,onDays,side}:Props) {
-  const [filter,setFilter] = useState<BasisFilter>("both");
-  const [slug,setSlug] = useState("");
+export function Report({history,status,canExport,onAmount,days,onDays,side,source,focus}:Props) {
+  const [filter,setFilter] = useState<BasisFilter>(source ?? "both");
+  const [slug,setSlug] = useState(focus ?? "");
   const [showAll,setShowAll] = useState(false);
   const [search,setSearch] = useState("");
   const chart = useRef<HTMLDivElement>(null);
@@ -104,11 +105,11 @@ export function Report({history,status,canExport,onAmount,days,onDays,side}:Prop
     {status ? <div className={s.notice} role="status">{status} Showing {days} days.</div> : history.amount !== history.requested && <div className={s.notice}>No historical quotes for {fmt(history.requested)} {history.from}. History shows {fmt(history.amount)} {history.from}, the nearest recorded amount.
       <button onClick={()=>onAmount(history.amount)}>Use this amount</button></div>}
     <div key="comparison" className={side ? s.split : s.full} ref={chart}>
-      {selected ? <ChartCard history={history} report={report} provider={selected} onPick={setSlug} days={days} onDays={onDays}/> :
+      {selected ? <ChartCard history={history} report={report} provider={selected} onPick={setSlug} days={days} onDays={onDays} externalRange={!!source}/> :
         <section className={s.panel}>
           <h2>No matching quotes</h2><p>Try another source, transfer amount or date range for {history.from} → {history.to}.</p>
           <div className={s.row}>{([7,30,90] as const).map(d=><button className={s.chip} key={d} aria-pressed={days===d} onClick={()=>onDays(d)}>{d} days</button>)}
-          {filter!=="both" && <button className={s.chip} onClick={()=>setFilter("both")}>All sources</button>}</div>
+          {!source && filter!=="both" && <button className={s.chip} onClick={()=>setFilter("both")}>All sources</button>}</div>
         </section>}
       {side}
     </div>
@@ -117,10 +118,10 @@ export function Report({history,status,canExport,onAmount,days,onDays,side}:Prop
         <div><h2>Provider comparison</h2><small>{report.stats.length} providers · {report.covered} of {days} days recorded</small></div>
         <div className={s.row}>
           {report.stats.length>5 && <label className={s.search}><Search size={15}/><input aria-label="Find a provider" placeholder="Find provider" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
-          <select className={s.control} aria-label="Quote sources" value={filter} onChange={e=>{setSearch("");setFilter(e.target.value as BasisFilter);}}>
+          {!source && <select className={s.control} aria-label="Quote sources" value={filter} onChange={e=>{setSearch("");setFilter(e.target.value as BasisFilter);}}>
             <option value="both">All sources</option><option value="live_public">Public quotes</option><option value="published">Published fees</option>
-          </select>
-          {history.amounts.length>1 && <select className={s.control} aria-label="Recorded amounts" value={history.amount} onChange={e=>onAmount(Number(e.target.value))}>
+          </select>}
+          {!source && history.amounts.length>1 && <select className={s.control} aria-label="Recorded amounts" value={history.amount} onChange={e=>onAmount(Number(e.target.value))}>
             {[...new Set([history.amount,...history.amounts])].filter(a=>a>=1 && a<=10000000).map(a=><option key={a} value={a}>{fmt(a)} {history.from}</option>)}
           </select>}
           {canExport ? <button className={s.chip} disabled={!selected} onClick={()=>download(history,report)}><Download size={15}/>Export CSV</button> :

@@ -57,13 +57,14 @@ export function PlanCards({ current, action, forSale = [] }: {
               <p className={styles.who}>{audience}</p>
               <div className={styles.action}>{active ? <span>Your plan</span> : action(id)}</div>
               <Features items={[
-                ...(id === "business" ? ["Publish comparison widgets", "Export pricing intelligence"] : []),
+                ...(id === "business" ? ["Publish comparison widgets", "Benchmark transfer pricing by API and CSV"] : []),
                 limits.rateAlerts === 1 ? "1 rate alert" : `${limits.rateAlerts} rate alerts`,
                 `${limits.savedPairs} saved transfers`,
                 `${limits.savedCorridors} saved routes`,
                 limits.monitors === 1 ? "1 route monitor" : `${limits.monitors} route monitors`,
                 `API: ${n(API_TIERS[apiTierFor(id)].perMinute)} / min, ${n(API_TIERS[apiTierFor(id)].perDay)} / day`,
               ]} />
+              {id === "business" && <Link href="/app/intelligence" className="mt-3 inline-flex text-sm font-semibold text-[var(--color-orange-deep)]">Try pricing intelligence →</Link>}
             </section>
           );
         })}

@@ -39,8 +39,9 @@ const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", 
  * `paidWork: false` (the free API check) starts no web check or calculator run.
  */
 export async function runPriceCheck(organizationId: string | null, input: PriceCheckInput, {
-  paidWork = true, compact = false, fresh = false, onFirstPrices,
-}: { paidWork?: boolean; compact?: boolean; fresh?: boolean; onFirstPrices?: (prices: PriceCheckResult) => void } = {}) {
+  paidWork = true, compact = false, fresh = false, onFirstPrices, intraday = false,
+}: { paidWork?: boolean; compact?: boolean; fresh?: boolean; intraday?: boolean; onFirstPrices?: (prices: PriceCheckResult) => void } = {}) {
+  if (intraday && (organizationId || paidWork || !compact)) throw new Error("Intraday captures require a public, unpaid comparison");
   // Guests have no connected account IDs to resolve. The fallback names below
   // already cover every public provider in the connection list.
   const [options, db] = await Promise.all([input.destinationCountry ? null : getIntentOptions(), getDb()]);
@@ -84,7 +85,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     return { coverage, captured };
   };
   const comparison = comparePrices(input, {
-    fresh,
+    fresh: fresh || intraday,
     firstPrices: onFirstPrices ? { deliver: onFirstPrices, webChecks: savedWebChecks } : undefined,
     deferPublicQuote: pending => {
       try { after(() => pending); } catch { /* Outside a Next request the fetch is already running. */ }
@@ -127,6 +128,8 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
       );
     },
   });
+  // Keep scheduled captures independent from cached observations, daily writes and account offers.
+  if (intraday) return comparison;
   // Start the exact-request fallback lookup alongside live sources. Live
   // responses always win. Recheck the key and expiry after slow providers.
   const [result, marketEvidence, promotions, snapshots, { connected, sandboxOnly }] = await Promise.all([
