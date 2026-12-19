@@ -47,7 +47,7 @@ function fundingTag(row: PriceRow, selected?: PaymentMethod): keyof typeof fundi
   if (/\b(app|transfer service)\b/i.test(funding)) return "transfer_service";
 
   const methods = row.paymentMethods ?? [];
-  if (isCashFirstProvider(row.providerSlug) && !methods.length && !funding) return "cash";
+  if (isCashFirstProvider(row.providerSlug, row) && !methods.length && !funding) return "cash";
   if (methods.includes("wire") && /\bswift\b/i.test(row.product?.label ?? "")) {
     if (selected === "wire" || !/\b(or|local|sepa|ach)\b/i.test(row.product!.label)) return "swift";
   }
@@ -74,7 +74,7 @@ function appPayoutTag(row: PriceRow, to: string): keyof typeof fundingTags | nul
 
 export function isComparablePayout(row: PriceRow): row is PriceRow & { recipientAmount: number } {
   if (row.recipientAmount == null || !Number.isFinite(row.recipientAmount)) return false;
-  if (hasMissingFee(row) || isFxOnlyReference(row) || isCashFirstProvider(row.providerSlug)) return false;
+  if (hasMissingFee(row) || isFxOnlyReference(row) || isCashFirstProvider(row.providerSlug, row)) return false;
   if (row.basis === "market_estimate" || row.profileAssessment?.status === "not_supported") return false;
   if (row.basis === "live_public" && isCompleteLivePublicQuote(row)) return !row.publicOffer;
   return !row.partial && row.costComplete !== false && !row.missing?.length

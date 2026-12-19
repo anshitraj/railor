@@ -16,7 +16,7 @@ export function leadingPayout(quotes: PriceRow[], estimates: PriceRow[]) {
   const transferFeeQuotes = liveOrCompleteQuotes.filter((row) => !hasMissingFee(row) && !isFxOnlyReference(row));
   const feeIncludedLiveQuotes = liveOrCompleteQuotes.filter((row) => !hasMissingFee(row));
   // The headline is never a cash-paid provider while any easier one has a price, even a dated estimate.
-  const easy = (rows: PriceRow[]) => rows.filter((row) => row.recipientAmount != null && !isCashFirstProvider(row.providerSlug));
+  const easy = (rows: PriceRow[]) => rows.filter((row) => row.recipientAmount != null && !isCashFirstProvider(row.providerSlug, row));
   const payoutPool = [easy(transferFeeQuotes), easy(feeIncludedLiveQuotes), easy(liveOrCompleteQuotes), liveOrCompleteQuotes, easy(estimates), easy(quotes)].find((rows) => rows.length) ?? quotes;
   let winnerRow: PriceRow | null = null;
   let winnerFee = Number.POSITIVE_INFINITY;

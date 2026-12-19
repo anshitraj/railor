@@ -21,6 +21,14 @@ function render(row: PriceRow, gap: number | null, paymentMethod?: PaymentMethod
 }
 
 describe("bank provider comparison", () => {
+  it("ranks bank deposits from a cash-capable provider without promoting cash pickup", () => {
+    const bank = quote({ providerSlug: "ria", paymentMethods: ["local_bank"] });
+    const cash = quote({ providerSlug: "ria", fundingLabel: "Cash at agent", recipientAmount: 1100 });
+    const gap = payoutComparison([bank, cash, quote({ recipientAmount: 980 })], "INR");
+    expect(gap(bank)).toBe(0);
+    expect(gap(cash)).toBeNull();
+  });
+
   it.each([
     ["UPI", "upi"], ["US bank account (ACH)", "local_bank"], ["SWIFT wire", "swift"], ["International wire", "wire"],
     ["Debit card", "card"], ["Mobile wallet", "wallet"], ["Revolut balance", "balance"],

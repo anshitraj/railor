@@ -34,6 +34,19 @@ describe("sortPriceEntries", () => {
   const sendwave = make("sendwave", "Sendwave", { partial: true, recipientAmount: 92400.0, feeAmount: 0, totalCostPct: null, delivery: "Instant" });
   const unpriced = make("xe", "Xe");
 
+  it("keeps Ria's live bank-to-bank quote at its earned rank instead of demoting it as manual cash", () => {
+    const riaBank = make("ria", "Ria Money Transfer", {
+      basis: "live_public",
+      partial: false,
+      recipientAmount: 93586.93,
+      feeAmount: 0.99,
+      product: { id: "ria:us-bank", label: "Ria · bank transfer to bank deposit" },
+      paymentMethods: ["local_bank", "transfer_service"],
+    });
+    const out = sortPriceEntries([wise, riaBank, sendwave, unpriced], { sort: "cheapest", amount: 1000, referenceRate: 92.91 });
+    expect(out.map((e) => e.providerSlug)).toEqual(["ria", "sendwave", "wise", "xe"]);
+  });
+
   it("ranks the genuine highest-payout provider first under cheapest (never pinning Wise), with cash-paid Ria demoted", () => {
     const out = sortPriceEntries([wise, ria, sendwave, unpriced], { sort: "cheapest", amount: 1000, referenceRate: 92.91 });
     expect(out.map((e) => e.providerSlug)).toEqual(["sendwave", "wise", "ria", "xe"]);
@@ -209,16 +222,4 @@ describe("provider list controls", () => {
     expect(list("recommended", "all", "mint")).toEqual(["mint"]);
   });
 
-  it("keeps Ria's live bank-to-bank quote at its earned rank instead of demoting it as manual cash", () => {
-    const riaBank = make("ria", "Ria Money Transfer", {
-      basis: "live_public",
-      partial: false,
-      recipientAmount: 93586.93,
-      feeAmount: 0.99,
-      product: { id: "ria:us-bank", label: "Ria · bank transfer to bank deposit" },
-      paymentMethods: ["local_bank", "transfer_service"],
-    });
-    const out = sortPriceEntries([wise, riaBank, sendwave, unpriced], { sort: "cheapest", amount: 1000, referenceRate: 92.91 });
-    expect(out.map((e) => e.providerSlug)).toEqual(["ria", "sendwave", "wise", "xe"]);
-  });
 });
