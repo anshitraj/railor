@@ -43,6 +43,18 @@ describe("scheduled collection",()=>{
     expect(c.rows[0]!.url).toBe("https://example.invalid/calculator");
     expect(c.rejected).toBe(6);
   });
+  it("retains priced public quotes when eligibility is unknown but rejects documented exclusions",()=>{
+    const unknown={status:"unconfirmed",priceApplicable:false} as NonNullable<PriceRow["profileAssessment"]>;
+    const open={profileAssessment:unknown,partial:true};
+    const c=capture(route,result(quote("wise",990,open),quote("ria",989,open),
+      quote("unsupported",999,{profileAssessment:{...unknown,status:"not_supported"}}),
+      quote("excluded",999,{profileAssessment:{...unknown,status:"documented"}}),
+      quote("missing",985,{...open,costComplete:false})),now);
+    expect(c.rejected).toBe(2);
+    expect(c.rows[0]).toMatchObject({eligibility:"unconfirmed",reason:null});
+    expect(c.rows[2]!.reason).toBe("Incomplete price");
+    expect(matchedGroups(c.rows).map(g=>g.map(q=>q.slug))).toEqual([["wise","ria"]]);
+  });
   it("separates welcome, discount, ambiguous, incomplete, and method cohorts",()=>{
     const offer={kind:"first_transfer" as const,displayUntil:iso(now+HOUR),fundingMethod:"Bank",payoutMethod:"Bank",standardRate:1,standardFee:5};
     const c=capture(route,result(quote("a",990),quote("b",993),quote("c",991,{publicOffer:offer}),

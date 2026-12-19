@@ -10,6 +10,7 @@ export type Observation = {
   payIn:Rail; payOut:Rail; delivery:string|null; offer:"intro"|"discount"|"unmarked";
   payout:number; fee:number|null; feeCurrency:string|null; rate:number|null; costBps:number|null;
   standardRate:number|null; standardFee:number|null; checkoutCredit:number|null;
+  eligibility?:"documented"|"unconfirmed";
   reason:string|null;
 };
 export type Capture = {
@@ -71,7 +72,10 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
     const url=evidenceUrl(row.source.url);
     const comparison=row.publicComparison;
     if (!url || !validPayout(row.recipientAmount) || !fresh(row.observedAt) || staleQuote(row,now) ||
-      (row.rateSource && !fresh(row.rateSource.observedAt)) || row.profileAssessment?.priceApplicable===false ||
+      (row.rateSource && !fresh(row.rateSource.observedAt)) ||
+      // A public calculator can price the transaction before customer eligibility is known.
+      // Documented exclusions and unsupported products still fail closed.
+      (row.profileAssessment?.priceApplicable===false && row.profileAssessment.status!=="unconfirmed") ||
       row.side==="recipient" || row.profileAssessment?.status==="not_supported" ||
       row.webChecks?.some(w=>w.state==="contradicted") || (row.senderCountry && row.senderCountry!==origin) ||
       (comparison && (comparison.amount!==ticket.amount || comparison.sourceCurrency!==ticket.from ||
@@ -96,6 +100,7 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
       offer:promo?"intro":discounted?"discount":"unmarked",payout,fee,feeCurrency:row.feeCurrency,rate,
       costBps:ratio===null?null:Math.round((1-ratio)*10_000),
       standardRate:positive(promo?.standardRate),standardFee:finite(promo?.standardFee),checkoutCredit:finite(promo?.checkoutCredit),
+      eligibility:row.profileAssessment?.status==="documented" && row.profileAssessment.priceApplicable?"documented":"unconfirmed",
       reason,
     };
   }
