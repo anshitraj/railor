@@ -714,6 +714,29 @@ function Phone({ who, items, ultron, pulse, sheenX }: { who: ComparisonPhone; it
               </span>
             </span>
 
+            <span
+              style={{
+                position: "absolute",
+                right: 72,
+                top: 12,
+                width: 64,
+                height: 30,
+                display: "grid",
+                placeItems: "center",
+                borderRadius: 999,
+                background: railor ? "#e8f7ee" : "#f6f5f2",
+                border: `1px solid ${railor ? "#bfe8ce" : "#e7e4de"}`,
+                color: railor ? "#096738" : "#45423c",
+                fontSize: 18,
+                fontWeight: 750,
+                fontVariantNumeric: "tabular-nums",
+                letterSpacing: "-0.035em",
+                lineHeight: 1,
+              }}
+            >
+              {railor ? "$0.10" : "$0.50"}
+            </span>
+
             <span style={navBtnStyle}>
               <svg width="22" height="16" viewBox="0 0 22 16" fill="none" stroke={iconStroke} strokeWidth="1.9">
                 <rect x="1" y="2" width="13" height="12" rx="3.5" />
@@ -766,6 +789,9 @@ function Phone({ who, items, ultron, pulse, sheenX }: { who: ComparisonPhone; it
   );
 }
 
+const HEADER_HEIGHT = 44;
+const HEADER_GAP = 14;
+
 function Column({ who }: { who: ComparisonPhone }) {
   const railor = who === "railor";
   const verdict = useEnter(690);
@@ -773,7 +799,7 @@ function Column({ who }: { who: ComparisonPhone }) {
   const { level: ultron, scanPulse, sheenX } = useUltron(railor);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: HEADER_GAP }}>
       {/* Column Header with Real Brand Logos */}
       <div
         style={{
@@ -781,7 +807,7 @@ function Column({ who }: { who: ComparisonPhone }) {
           alignItems: "center",
           justifyContent: "center",
           gap: 10,
-          height: 44,
+          height: HEADER_HEIGHT,
           opacity: title,
           whiteSpace: "nowrap",
         }}
@@ -884,20 +910,39 @@ function Column({ who }: { who: ComparisonPhone }) {
   );
 }
 
-export function MetabolicComparisonVideo() {
+function PhoneComparison({ compact = false }: { compact?: boolean }) {
   return (
-    <AbsoluteFill style={{ background: "#f6f2ea", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 112 }}>
+    <AbsoluteFill style={{ background: "#f6f2ea", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: compact ? 6 : 26 }}>
       <Column who="chatbot" />
+      <span
+        style={{
+          ...roundButton,
+          width: 60,
+          height: 60,
+          flexShrink: 0,
+          // Center on the phones, excluding the brand labels above them.
+          marginTop: HEADER_HEIGHT + HEADER_GAP,
+          position: "relative",
+          zIndex: 1,
+          color: INK,
+          fontFamily: HEADING,
+          fontWeight: 800,
+          fontSize: 26,
+          letterSpacing: "-0.04em",
+          lineHeight: 1,
+        }}
+      >
+        VS
+      </span>
       <Column who="railor" />
     </AbsoluteFill>
   );
 }
 
+export function MetabolicComparisonVideo() {
+  return <PhoneComparison />;
+}
+
 export function PairedPhoneComparisonVideo() {
-  return (
-    <AbsoluteFill style={{ background: "#f6f2ea", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 }}>
-      <Column who="chatbot" />
-      <Column who="railor" />
-    </AbsoluteFill>
-  );
+  return <PhoneComparison compact />;
 }

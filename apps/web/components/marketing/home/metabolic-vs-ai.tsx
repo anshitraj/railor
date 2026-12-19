@@ -162,7 +162,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
           </div>
         </div>
 
-        <p className={styles.note}>Example chat · fees checked December 2026</p>
+        <p className={styles.note}>Example chat and AI costs · Transfer fees checked December 2026</p>
       </div>
     </section>
   );

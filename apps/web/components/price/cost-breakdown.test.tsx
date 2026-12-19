@@ -52,6 +52,9 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
     expect(plain).not.toContain("Estimated payout");
     expect(plain).not.toContain("92,662.74");
     expect(plain).not.toContain("Transfer limits");
+    expect(plain).toContain("Effective rate after fees");
+    expect(plain).toContain("$1 = ₹92.6627");
+    expect(plain).not.toContain("92.9882");
 
     // One accessible gauge next to the payout steps
     expect(html).toContain('role="img" aria-label="Low cost, 0.35%"');
@@ -71,6 +74,16 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
     expect(plain).not.toContain("Where the cost comes from");
     expect(plain).not.toContain("Exchange-rate margin");
     expect(plain).not.toContain("Transfer requirements");
+  });
+
+  it.each(["Free eFIRA for fiat receipts", "Free e-FIRA advertised", "Free FIRA"])("leaves %s in the provider header only", label => {
+    const row = makeRow({
+      receipt: label,
+      profileAssessment: { payment: { receipt: { label } } } as PriceRow["profileAssessment"],
+    });
+    const route = { from: "USD", to: "INR", receiving: true };
+    expect(buildOverviewJourney({ ...route, row }).proof).toBeNull();
+    expect(buildOverviewJourney({ ...route, row: makeRow({ receipt: label }) }).proof).toBe(label);
   });
 
   it("detects crypto/wallet providers and surfaces crypto wallet requirement in the 3-step flow", () => {
@@ -152,7 +165,7 @@ describe("revamped Overview tab (CostBreakdown + buildOverviewJourney)", () => {
       recipient={98} midRate={1} complete={false} gateway journey={journey} onViewFees={() => {}}/>);
     expect(html).toContain('aria-label="Moderate cost, at least 2.00%"');
     expect(text(html)).toContain("View fees");
-    expect(text(html)).toContain("exchange margin is excluded");
+    expect(text(html)).not.toContain("exchange margin is excluded");
   });
 
   it("clamps the indicator to its scale and formats negative and large costs", () => {
@@ -310,6 +323,7 @@ describe("partial & unquoted-FX safeguards and SWIFT journey copy", () => {
     const plain = text(html);
     expect(plain).toContain("FX spread quoted by provider");
     expect(plain).toContain("FX unquoted");
+    expect(plain).not.toContain("Effective rate after fees");
     expect(plain).toContain("does not publish its live FX spread");
     expect(plain).not.toContain("0 bps");
     expect(plain).not.toContain("Small gap");
@@ -351,6 +365,7 @@ describe("partial & unquoted-FX safeguards and SWIFT journey copy", () => {
     const plain = text(html);
     expect(plain).not.toContain("mid-market");
     expect(plain).toContain("59.00%");
+    expect(plain).not.toContain("Effective rate after fees");
     expect(plain).toContain("reflects only the stated upfront fee");
   });
 

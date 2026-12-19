@@ -125,6 +125,20 @@ describe("bank provider comparison", () => {
     expect(render(fx, null)).not.toContain("$0.00 fee");
   });
 
+  it("keeps a Revolut balance conversion out of the best payout comparison", () => {
+    const bank = quote({ recipientAmount: 1200 });
+    const conversion = quote({
+      providerSlug: "revolut", providerName: "Revolut · US Standard", fundingLabel: "Revolut balance",
+      basis: "live_public", partial: true, missing: ["Outbound transfer fee"], recipientAmount: 1250,
+    });
+    const gap = payoutComparison([conversion, bank], "INR");
+    const html = render(conversion, gap(conversion), "local_bank");
+    expect(html).toContain("Balance");
+    expect(html).toContain("Reference only");
+    expect(html).not.toContain("Best payout");
+    expect(gap(bank)).toBe(0);
+  });
+
   it("keeps promotion disclosures and real zero fees visible", () => {
     const html = render(quote({
       publicOffer: { kind: "first_transfer", fundingMethod: "Bank", payoutMethod: "Bank", displayUntil: "" },

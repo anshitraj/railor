@@ -2,7 +2,7 @@
 
 import { ArrowRightLeft, Banknote, FileText, Landmark, Send, Smartphone, Wallet } from "lucide-react";
 import { benchmarkPayoutDifference } from "../../lib/price-cost";
-import { currencySymbol, formatCurrencyMoney } from "../../lib/format-provider-facts";
+import { currencySymbol } from "../../lib/format-provider-facts";
 import { Explanation, SummaryBanner } from "./provider-summary";
 import { FEE_GAUGE_MAX_BPS, FEE_LOW_BPS, FEE_MODERATE_BPS } from "../../lib/fee-level";
 import type { OverviewJourney, OverviewStepIcon } from "../../lib/overview-journey";
@@ -94,9 +94,13 @@ export function CostBreakdown({
       : partialReference
         ? { low: "Stated fee only", moderate: "Moderate gap", high: "Large gap" }[level]
         : { low: "Small gap", moderate: "Moderate gap", high: "Large gap" }[level];
-  const effective = rate ?? (recipient !== null && amount > 0 ? recipient / amount : null);
-
   const showUnquotedFx = unquotedFxSpread || (partialReference && comparison.kind === "cost" && !comparison.costMinor);
+  // The payout already reflects the fees. Dividing by the original amount
+  // includes them once, even when the provider quotes a separate FX rate.
+  const payoutRate = recipient !== null && Number.isFinite(recipient) && amount > 0 && Number.isFinite(amount) ? recipient / amount : null;
+  const afterFees = complete && !showUnquotedFx && payoutRate !== null;
+  const displayedRate = afterFees ? payoutRate : rate ?? payoutRate;
+  const rateLabel = afterFees ? "Effective rate after fees" : showUnquotedFx || partialReference ? "Reference rate" : rate === null ? "Effective rate" : "Exchange rate";
   const showGauge = !showUnquotedFx && comparison.kind === "cost";
   const collection = journey.kind === "collection";
   const heading = collection ? "How you get paid" : journey.heading;
@@ -107,10 +111,10 @@ export function CostBreakdown({
           {journey.requirementLabel}
         </SummaryBanner>
       )}
-      {effective !== null && !gatewayFee && (
+      {displayedRate !== null && !gatewayFee && (
         <div className={styles.rate}>
-          <h3><ArrowRightLeft />{rate == null ? "Effective rate" : "Exchange rate"}</h3>
-          <strong>{currencySymbol(from)}1 = {currencySymbol(to)}{fmtRate(effective)}</strong>
+          <h3><ArrowRightLeft />{rateLabel}</h3>
+          <strong>{currencySymbol(from)}1 = {currencySymbol(to)}{fmtRate(displayedRate)}</strong>
         </div>
       )}
       {showUnquotedFx ? (
@@ -136,10 +140,9 @@ export function CostBreakdown({
           })}
         </ol>
       </section>
-      {comparison.kind === "cost" && !showUnquotedFx && (gatewayFee || !complete) && (
+      {comparison.kind === "cost" && !showUnquotedFx && !gatewayFee && !complete && (
         <p className={styles.note}>
-          {gatewayFee ? <>{formatCurrencyMoney(Math.abs(comparison.costMinor) / 100, to)} {better ? "extra" : complete ? "taken" : "or more taken. The exchange margin is excluded."}</>
-            : partialReference ? "This reflects only the stated upfront fee. The FX spread may add to the cost."
+          {partialReference ? "This reflects only the stated upfront fee. The FX spread may add to the cost."
             : "Some fees are unknown. This compares the visible payout only."}
         </p>
       )}

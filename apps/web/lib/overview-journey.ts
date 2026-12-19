@@ -118,7 +118,10 @@ export function buildOverviewJourney({
   const rail = localReceiveRail(upperTo);
   const channels = receiveChannelsFor(row.providerSlug, name, upperTo, row);
   const primary = channels[0] ?? "bank";
-  const receiptText = row.profileAssessment?.payment?.receipt?.label ?? row.receipt ?? null;
+  // The provider header already shows structured free FIRA benefits with
+  // their conditions. Keep standalone receipt notes when there is no badge.
+  const receiptLabel = row.profileAssessment?.payment?.receipt?.label;
+  const receiptText = receiptLabel && /^free (?:e-?)?fira\b/i.test(receiptLabel) ? null : receiptLabel ?? row.receipt ?? null;
   const supportsUpi = channels.includes("upi_mobile") && upperTo === "INR";
   const supportsCash = channels.includes("cash");
   const rawFunding = fundingMethod?.trim() || "";

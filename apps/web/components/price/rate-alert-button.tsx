@@ -25,7 +25,7 @@ function Switch({ checked, onChange, label, disabled, locked }: { checked: boole
 }
 
 /**
- * Email me updates for this pair, in a glass dialog: where the email goes, then
+ * Set rate alert for this pair, in a glass dialog: where the email goes, then
  * three switches: Daily updates (paid plans only, disabled on Free), Weekly
  * updates (available to everyone), and Threshold updates (emails once when the
  * best price reaches a rate you choose, also on Telegram or WhatsApp). A pair
@@ -123,7 +123,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
     toast.success("Updates are on", `${describeAlert(result.alert)} for ${saved.from} → ${saved.to}.`);
   });
 
-  const label = alert ? describeAlert(alert) : compact ? "Updates" : "Email me updates";
+  const label = alert ? describeAlert(alert) : compact ? "Updates" : "Set rate alert";
   const pairText = from && to ? `${from} → ${to}` : "this transfer";
   const dailyOn = hasDaily && digestMode === "daily";
   const weeklyOn = digestMode === "weekly";

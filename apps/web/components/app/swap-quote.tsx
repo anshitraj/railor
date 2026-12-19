@@ -31,14 +31,13 @@ import { ProviderWordmark } from "./provider-wordmark";
 import { connectionProviderSlug, priceSourceTime } from "../../lib/connection-navigation";
 import { PriceProviderBrowser, type ProviderQuoteAdvice } from "./price-provider-browser";
 import { providerLink, providerSite } from "../../lib/provider-sites";
-import { AmountInput, QuoteAmount, RollingCost, RollingRate } from "../price/animated-amount";
+import { AmountInput, QuoteAmount, RollingRate } from "../price/animated-amount";
 import { CurrencyPicker } from "../price/currency-picker";
 import { CardPricingComingSoon } from "../price/pay-method-select";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/price-display";
 import { leadingPayout, OpeningPayout } from "../price/opening-payout";
 import { priceView, nextPriceExpiry } from "../../lib/price-view";
-import { benchmarkCost, formatBenchmarkCost } from "../../lib/price-cost";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { PriceModeTabs } from "./price-panels";
 import { useBankWires, type InitialBanks } from "../price/use-bank-wires";
@@ -585,7 +584,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null);
   const presets = presetsForCurrency(from);
   const rate = selected?.rate ?? result?.reference?.rate ?? null;
-  const selectedCost = selected ? benchmarkCost(selected, amount, result?.reference?.rate, to) : null;
   const sym = (code: string) => currencies.find((c) => c.value === code)?.emoji;
 
   // A new pair gets a fresh context: receiving and paying abroad follow different rules.
@@ -811,10 +809,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                     selectedWire.bank.net === null ? "Before fees · Wire charges extra" : "Wire charges extra"
                   ) : isUnquotedFxSpread(selected) ? (
                     "Reference rate · FX spread extra"
-                  ) : selectedCost?.kind === "cost" ? (
-                    <>
-                      Cost <span className={cn("font-semibold", selectedCost.bps <= 50 ? "text-[var(--color-ok)]" : selectedCost.bps <= 150 ? "text-[var(--color-ink-soft)]" : "text-[var(--color-bad)]")}><RollingCost cost={selectedCost} unit="percent" /></span> vs mid-market
-                    </>
                   ) : selected?.partial && !isCompleteLivePublicQuote(selected) ? (
                     selected.publicOffer
                       ? (selected.publicOffer.fundingMethod ? `First transfer · ${selected.publicOffer.fundingMethod}` : "First transfer offer")

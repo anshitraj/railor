@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { GatewayCompare } from "./gateway-compare";
 
 import { GATEWAYS } from "../../lib/gateways";
-import { GATEWAY_PAYMENT_METHODS } from "../../lib/gateway-payment-methods";
+import { chargebackPolicy, GATEWAY_PAYMENT_METHODS } from "../../lib/gateway-payment-methods";
 
 describe("Gateway comparison", () => {
   it("shows a single seller role by each name and keeps payment methods in the overview", () => {
@@ -13,10 +13,11 @@ describe("Gateway comparison", () => {
     const cashfree = rows.find(row => row.includes('aria-label="Select Cashfree"'))!;
     const paddle = rows.find(row => row.includes('aria-label="Select Paddle"'))!;
     expect(cashfree).toContain(">You handle tax<");
-    expect(paddle).toContain(">MoR<");
+    expect(paddle).toContain(">MoR · Handles tax<");
+    expect(rows.find(row => row.includes('aria-label="Select Dodo Payments"'))).toContain(">MoR · Handles tax<");
     expect(paddle).toContain('aria-description="Merchant of record.');
     for (const row of rows) {
-      expect(row.match(/>(?:MoR|You handle tax)</g)).toHaveLength(1);
+      expect(row.match(/>(?:MoR · Handles tax|You handle tax)</g)).toHaveLength(1);
     }
     expect(list).not.toMatch(/UPI|Net banking|Wallets/);
     expect(html).not.toMatch(/Card from abroad|Customer payment method|No tax burden/);
@@ -24,6 +25,23 @@ describe("Gateway comparison", () => {
     expect(overview).toContain("What’s supported");
     expect(overview).toContain("Provider site");
     expect(overview).toContain("Cards");
+    expect(overview).toContain("Recurring payments");
+    expect(html.match(/Go to /g)).toHaveLength(1);
+    expect(html).not.toContain("Check final rate");
+  });
+
+  it("distinguishes automatic billing, one-time checkout and unverified support", () => {
+    expect(GATEWAY_PAYMENT_METHODS.cashfree?.recurring?.supported).toBe(true);
+    expect(GATEWAY_PAYMENT_METHODS.instamojo?.recurring?.supported).toBe(false);
+    expect(GATEWAY_PAYMENT_METHODS.paystrax?.recurring).toBeUndefined();
+    expect(GATEWAY_PAYMENT_METHODS.dodo?.refund?.detail).toBe("$1 per refund");
+    expect(chargebackPolicy("dodo-in", "INR")?.detail).toBe("$30 per dispute");
+    expect(chargebackPolicy("cashfree", "USD")).toBeUndefined();
+    expect(chargebackPolicy("paddle", "CAD")?.detail).toContain("40 CAD");
+    expect(chargebackPolicy("paypal-in", "GBP")?.detail).toContain("6 GBP");
+    expect(chargebackPolicy("paypal-in", "AED")?.detail).not.toContain("USD");
+    expect(chargebackPolicy("stripe-in", "USD")?.detail).toContain("₹1,000");
+    expect(chargebackPolicy("stripe-gb", "USD")?.detail).toContain("£20");
   });
 
   it("has a provider source for every market entry, even without a published rate", () => {
@@ -33,6 +51,9 @@ describe("Gateway comparison", () => {
       expect(support.methods.length).toBeGreaterThan(0);
       expect(new Set(support.methods).size).toBe(support.methods.length);
       expect(new URL(support.url).protocol).toBe("https:");
+      for (const policy of [support.recurring, support.refund, chargebackPolicy(gateway.id, "USD")]) {
+        if (policy) expect(new URL(policy.url).protocol).toBe("https:");
+      }
     }
     expect(GATEWAY_PAYMENT_METHODS.payu?.methods).toContain("UPI");
     expect(GATEWAY_PAYMENT_METHODS["paystack-ke"]?.methods).toContain("M-Pesa");

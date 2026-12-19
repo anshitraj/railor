@@ -220,13 +220,21 @@ function Browser(props: Props) {
     });
   }
   return <>
-    <section className={`${styles.providers} ${styles.compactProviders}`} aria-label="Provider comparison"
+    <section className={`${styles.providers} ${styles.compactProviders} ${bank.directory}`} aria-label="Provider comparison"
       data-ranking-ready={!props.loading && !wires.loading && !props.comparing && !!props.generatedAt && rows.length > 0 || undefined}
       data-preview={(tab === "Providers" && !expanded && visible.length >= 3) || undefined}>
         {tab === "Providers" && props.refreshing && filtered.length > 0 ? (
           <RouteLoader key="price-refreshing" overlay title={`Refreshing ${from} → ${to} prices`} />
         ) : null}
-      <div className={styles.browserTabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>{["Providers", "How to receive"].map((label, index) => <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`} aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>{index === 0 ? "Prices" : label}{index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length + wires.rows.length}</span>}</button>)}</div>
+      <div className={bank.tabs} role="tablist" aria-label="Pricing view" onKeyDown={tabKeys}>
+        {["Providers", "How to receive"].map((label, index) => (
+          <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`}
+            aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>
+            {index === 0 ? "Prices" : label}
+            {index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length + wires.rows.length}</span>}
+          </button>
+        ))}
+      </div>
       <div id="price-panel-0" role="tabpanel" aria-labelledby="price-tab-0" hidden={tab !== "Providers"}>
         <div className={bank.sort} role="group" aria-label="Sort providers">
           {SORTS.map(([value, label]) => (
@@ -500,7 +508,8 @@ function QuoteTag({ label, description, tone }: {
 }
 
 function receiptTag(label: string) {
-  if (/^free e-?fira\b/i.test(label)) return "Free FIRA";
+  if (/^free e-?fira\b/i.test(label)) return "Free eFIRA";
+  if (/^free fira\b/i.test(label)) return "Free FIRA";
   if (/^fira\/firc\b/i.test(label)) return "FIRA/FIRC";
   if (/^fira, firs or noc/i.test(label)) return "Receipt options";
   const match = label.match(/^(?:digital )?(?:e-?)?(fira|firc|firs)(?: available| advertised)?$/i);

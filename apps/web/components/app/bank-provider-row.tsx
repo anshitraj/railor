@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Banknote, ChevronRight, CreditCard, Smartphone, Wallet } from "lucide-react";
+import { ArrowLeftRight, Banknote, Check, ChevronRight, CreditCard, Landmark, Smartphone, Wallet } from "lucide-react";
 import type { PaymentMethod, PriceRow } from "@railor/core";
 import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
@@ -10,7 +10,7 @@ import { ProviderLogo } from "./provider-logo";
 import styles from "./bank-provider-list.module.css";
 
 const fundingTags = {
-  local_bank: { label: "Bank", icon: null },
+  local_bank: { label: "Bank", icon: Landmark },
   upi: { label: "UPI", icon: null },
   wire: { label: "Wire", icon: ArrowLeftRight },
   swift: { label: "SWIFT", icon: null },
@@ -139,7 +139,7 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
     <button type="button" className={styles.row} aria-pressed={selected} onClick={onSelect}
       title={[row.providerName, source, wire?.bank.latest.date ?? priceCollectedLabel(row), row.feeBreakdown, delivery].filter(Boolean).join(" · ")}>
       <span className={styles.logo} aria-hidden>
-        <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={44} />
+        <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={48} />
       </span>
       <span className={styles.identity}>
         <span className={styles.heading}>
@@ -163,7 +163,7 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
             <span className={styles.prefix}>You get less by </span>
             <strong>{difference}</strong><span className={styles.suffix}> less</span>
           </span>
-        ) : gap === 0 ? <span className={styles.best}>Best payout</span>
+        ) : gap === 0 ? <span className={styles.best}><Check size={16} strokeWidth={2.75} aria-hidden />Best payout</span>
           : <span>{reference}</span>}
       </span>
       <ChevronRight size={17} aria-hidden />

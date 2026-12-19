@@ -4,7 +4,6 @@ import { VerificationGuide } from "../app/verification-guide";
 import rowsUi from "../app/bank-provider-list.module.css";
 import { RateHistoryChart } from "./rate-history-chart";
 import { ComparisonTabs } from "./comparison-tabs";
-import { SummaryBanner } from "./provider-summary";
 import ui from "./provider-summary.module.css";
 import { PriceModeTabs } from "../app/price-panels";
 
@@ -15,7 +14,6 @@ import { ArrowDown, ArrowUpRight, ChevronRight, Coins, Clock3, CreditCard, Info,
 import { cn, currencyFlagCode } from "@railor/ui";
 import {
   GATEWAY_MARKETS,
-  arrivesText,
   gatewayDetailTags,
   gatewayRole,
   methodLabel,
@@ -30,7 +28,7 @@ import {
   type PaymentQuote,
 } from "../../lib/gateways";
 import { GATEWAY_KYC } from "../../lib/gateway-kyc";
-import { GATEWAY_PAYMENT_METHODS } from "../../lib/gateway-payment-methods";
+import { chargebackPolicy, GATEWAY_PAYMENT_METHODS } from "../../lib/gateway-payment-methods";
 import { gatewaySlug } from "../../lib/gateway-matchup";
 import type { OverviewJourney } from "../../lib/overview-journey";
 import { PayoutWave } from "../app/payout-wave";
@@ -131,6 +129,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
 
   const rows = quotePayments({ market, paid, amount, method, midRate, usdRate });
   const filtered = rows.filter(row => row.gateway.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const hasUnknownFx = filtered.some(row => row.net !== null && row.conversion?.kind === "unpublished");
   const selected = rows.find((row) => row.gateway.id === picked) ?? rows[0]!;
   // Sorted by what arrives, so a complete first row beats even the most the others could pay.
   const best = rows[0]!.net !== null ? rows[0]! : null;
@@ -163,6 +162,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
   const costText = cost === null ? null : `${amountText(cost, own)} · ${percent}${selected.complete ? "" : " or more"}`;
   const receiveLabel = net !== null && !selected.complete ? "You receive, at most" : "You receive";
   const how = foreign ? "Card" : methodLabel(method, market);
+  const fxNote = conversionNote(selected, paid, own, amount);
   const kyc = GATEWAY_KYC[gateway.id];
   const review = foreign && gateway.id === "cashfree" ? undefined : kyc?.review;
   const waiting = failed ? "Rate did not load" : !midRate || !usdRate ? "Loading rate" : null;
@@ -210,16 +210,15 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
               </div>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                 <span>{costText ? <>Cost <span className="font-semibold text-[var(--color-ink-soft)]">{costText}</span></> : rate ? waiting ?? "Enter an amount" : "Fee not published"}</span>
-                <span>{arrivesText(settlementFor(gateway, foreign))}</span>
               </div>
               {foreign && midRate ? <p className="mt-1 text-[11px] text-[var(--color-muted)] sm:text-[12px]">1 {paid} = {midRate.toFixed(midRate >= 1 ? 2 : 4)} {own} at mid-market</p> : null}
               {failed ? <p className="mt-1 text-[12px] text-[var(--color-muted)]">The exchange rate did not load. <button type="button" className="font-bold text-[var(--color-orange)] underline" onClick={fx.retry}>Try again</button></p> : null}
             </div>
           </div>
 
-          <a href={gateway.website} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] h-10 px-5 text-[14px] font-bold text-[#fff] shadow-[0_10px_30px_-12px_rgba(233,90,44,.8)] transition hover:bg-[#d94c22]">
-            Go to {gateway.name}<ArrowUpRight size={16} aria-hidden />
-          </a>
+          <button type="button" className={styles.jump} onClick={() => selectGateway(gateway.id)}>
+            View {gateway.name} details <ArrowDown size={15} aria-hidden />
+          </button>
           <Link href="/app/compare?type=gateways" className={styles.secondary}><Share2 size={14} aria-hidden />Compare two gateways and share</Link>
         </div>
       </section>
@@ -227,6 +226,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
       <div className={cn(layout.providers, layout.compactProviders)}>
         <div className={cn(layout.browserTabs, styles.listHead)}>
           <span className={styles.listTitle}>Prices <span>{rows.length}</span></span>
+          {hasUnknownFx && <span className={styles.fxKey}>“Up to” excludes FX markup</span>}
         </div>
         <div className={layout.searchBar}><ProviderSearch query={query} onChange={setQuery} /></div>
         {!filtered.length && <p className={layout.contextEmpty}>No matching providers.</p>}
@@ -252,7 +252,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
                   </span>
                   <span className={cn(rowsUi.result, styles.result)}>
                     <strong className={rowsUi.amount}>{row.net === null ? (row.rate ? "—" : "Quote only") : <>{!row.complete && <small>Up to </small>}{amountText(row.net, own)}</>}</strong>
-                    {row === best ? <span className={rowsUi.best}>{bestLabel}</span> : !row.complete && row.net !== null ? "Check final rate" : null}
+                    {row === best ? <span className={rowsUi.best}>{bestLabel}</span> : null}
                   </span>
                   <ChevronRight size={16} aria-hidden />
                 </button>
@@ -273,7 +273,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
               <h2>{gateway.name}</h2>
               <p>{gatewayRole(gateway).heading} · {label}</p>
             </div>
-            <span className={layout.quoteStatus} data-basis="published"><Layers3 size={13} aria-hidden />{rate ? "Published rate" : "Quote only"}</span>
+            <span className={layout.quoteStatus} data-basis="published"><Layers3 size={13} aria-hidden />{!rate ? "Quote only" : selected.complete ? "Published rate" : "Estimate"}</span>
           </header>
           <dl className={layout.selectedMetrics}>
             <div>
@@ -302,11 +302,11 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
           {gatewayDetailTags(selected, market, foreign).map((tag) => (
             <GatewayTagChip key={tag.label} tag={tag} size="md" />
           ))}
-          {gateway.taxPct ? <span>{gateway.taxName} added to the fee</span> : null}
+          {foreign && gateway.abroad?.payoutFeeLabel && (
+            <button type="button" className={styles.payoutFee} onClick={() => setTab("Fees & limits")}>Payout fees <ChevronRight size={13} aria-hidden /></button>
+          )}
         </div>
-        {gateway.offer && !foreign ? <p className={layout.warning}><Info size={14} aria-hidden />{gateway.offer}</p> : null}
-        {conversionNote(selected, paid, own, amount) ? <p className={layout.warning}><Info size={14} aria-hidden />{conversionNote(selected, paid, own, amount)}</p> : null}
-        {foreign && gateway.abroad?.note ? <p className={layout.warning}><Info size={14} aria-hidden />{gateway.abroad.note}</p> : null}
+        {fxNote && <p className={cn(layout.warning, styles.fxNote)}><Info size={14} aria-hidden />{fxNote}</p>}
 
         <ComparisonTabs tabs={DETAIL_TABS} tab={tab} setTab={setTab} label="Selected gateway information">
           {tab === "Overview" ? (
@@ -322,7 +322,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
                 rate={net !== null && amount > 0 ? net / amount : null}
                 midRate={midRate || null}
                 complete={selected.complete}
-                journey={journeyFor(selected, paid, own, how, settlementFor(gateway, foreign))}
+                journey={journeyFor(selected, paid, own, how)}
               />
             </>
           ) : tab === "KYC" ? (
@@ -348,9 +348,13 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
             )
           ) : (
             <div className={ui.wrap}>
-              <SummaryBanner title="Total cost" value={costText ?? (rate ? waiting ?? "—" : "Not published")} art="fees">{gateway.name} · {how}</SummaryBanner>
               <FeeLines quote={selected} paid={paid} own={own} amount={amount} />
-              <RateSheet quote={selected} paid={paid} own={own} />
+              <AdditionalFees gateway={gateway} paid={paid} />
+              {!foreign && gateway.offer && <p className={ui.note}>{gateway.offer}</p>}
+              <details key={gateway.id} className={styles.rates}>
+                <summary>All rates and sources</summary>
+                <RateSheet quote={selected} paid={paid} own={own} />
+              </details>
             </div>
           )}
         </ComparisonTabs>
@@ -361,6 +365,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
 
 function GatewayPaymentMethods({ gateway }: { gateway: Gateway }) {
   const support = GATEWAY_PAYMENT_METHODS[gateway.id];
+  const recurring = support?.recurring;
   return (
     <section className={cn(ui.banner, styles.support)} aria-label="Supported payment methods">
       <header>
@@ -373,19 +378,52 @@ function GatewayPaymentMethods({ gateway }: { gateway: Gateway }) {
       {support ? (
         <>
           <ul>{support.methods.map((name) => <li key={name}>{name}</li>)}</ul>
-          <p>Options vary by country, currency and account.</p>
+          <div className={styles.billing}>
+            <span data-supported={recurring?.supported}>
+              {!recurring ? "Recurring payments unconfirmed" : recurring.supported ? "Recurring payments" : "One-time payments only"}
+            </span>
+            <p>Availability varies by country, currency and account.</p>
+          </div>
         </>
       ) : <p>Check with {gateway.name} for available payment methods.</p>}
     </section>
   );
 }
 
+function AdditionalFees({ gateway, paid }: { gateway: Gateway; paid: string }) {
+  const support = GATEWAY_PAYMENT_METHODS[gateway.id];
+  const rows = [
+    ["Recurring payments", support?.recurring],
+    ["Refund fee", support?.refund],
+    ["Chargeback fee", chargebackPolicy(gateway.id, paid)],
+  ] as const;
+  return (
+    <section className={styles.fees} aria-label="Subscriptions, refunds and disputes">
+      <h3>Subscriptions, refunds and disputes</h3>
+      <p className={styles.policyNote}>These costs are separate from the one-time payment estimate.</p>
+      <dl className={layout.factList}>
+        {rows.map(([name, policy]) => (
+          <div key={name}>
+            <dt>{policy ? (
+              <a className={styles.policyLink} target="_blank" rel="noopener noreferrer" href={policy.url}
+                aria-label={`${name} policy at ${gateway.name}`}>
+                {name}<ArrowUpRight size={13} aria-hidden />
+              </a>
+            ) : name}</dt>
+            <dd>{policy?.detail ?? <span className={styles.unconfirmed}>Confirm with {gateway.name}</span>}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 /** What to know about the exchange, where the figures alone would mislead. */
 function conversionNote({ conversion, gateway, rate }: PaymentQuote, paid: string, own: string, amount: number): string | null {
-  if (!conversion || !rate) return null;
-  if (conversion.kind === "unpublished") return `${conversion.by} sets the exchange rate and does not publish its margin, so you receive less than the figure shown.`;
-  if (conversion.kind === "customer") return amount > 0 ? `You price this in ${own} and the customer's bank converts from ${paid}. Their bank may add its own fee, so they can pay a little more than ${amountText(amount, paid)}.` : null;
-  return conversion.ceiling ? `Includes ${gateway.name}'s conversion margin at its ${conversion.pct}% ceiling.` : null;
+  if (!conversion || !rate || amount <= 0) return null;
+  if (conversion.kind === "unpublished") return `FX markup unknown. ${conversion.by} sets the final rate, so you may receive less.`;
+  if (conversion.kind === "customer") return `The buyer’s bank converts ${paid} to ${own} and may charge the buyer a fee.`;
+  return conversion.ceiling ? `The estimate includes ${gateway.name}’s maximum ${conversion.pct}% exchange markup. Your payout may be higher.` : null;
 }
 
 /** The payment, line by line, down to what reaches the merchant. */
@@ -402,10 +440,10 @@ function FeeLines({ quote, paid, own, amount }: { quote: PaymentQuote; paid: str
         <div><dt>{gateway.name} fee · {rateText(rate, GATEWAY_MARKETS[gateway.market].currency, paid)}</dt><dd>{less(fee)}</dd></div>
         {tax ? <div><dt>{gateway.taxName} · {gateway.taxPct}% of the fee</dt><dd>{less(tax)}</dd></div> : null}
         {conversion?.kind === "published" && conversion.pct ? <div><dt>Exchange margin · {conversion.pct}%{conversion.ceiling ? " at most" : ""}</dt><dd>{less(conversionCost ?? 0)}</dd></div> : null}
-        {conversion?.kind === "unpublished" ? <div><dt>Exchange margin</dt><dd>Not published</dd></div> : null}
+        {conversion?.kind === "unpublished" ? <div><dt>FX margin</dt><dd className={styles.fx}>Unknown · excluded</dd></div> : null}
         {conversion?.kind === "customer" ? <div><dt>Exchange margin</dt><dd>None to you</dd></div> : null}
         {payoutCost ? <div><dt>Payout fee · {gateway.abroad?.payoutPct}%</dt><dd>{less(payoutCost)}</dd></div> : null}
-        {paid !== own && gateway.abroad?.payoutFeeLabel ? <div><dt>Payout / wire fee</dt><dd>{gateway.abroad.payoutFeeLabel}</dd></div> : null}
+        {paid !== own && gateway.abroad?.payoutFeeLabel ? <div><dt>Payout terms</dt><dd>{gateway.abroad.payoutFeeLabel}</dd></div> : null}
       </dl>
     </section>
   );
@@ -417,7 +455,7 @@ function RateSheet({ quote, paid, own }: { quote: PaymentQuote; paid: string; ow
   const priced = GATEWAY_MARKETS[gateway.market];
   const abroad = gateway.abroad;
   const abroadRate = abroad?.by?.[paid] ?? abroad?.rate ?? abroad?.by?.USD;
-  const conversion = abroad?.conversion;
+  const conversion = paid === own ? abroad?.conversion : quote.conversion;
   return (
     <>
       <dl className={layout.factList}>
@@ -431,12 +469,11 @@ function RateSheet({ quote, paid, own }: { quote: PaymentQuote; paid: string; ow
           <dt>Customer pays another currency</dt>
           <dd>
             {abroadRate ? rateText(abroadRate, priced.currency, paid === own ? "USD" : paid) : "Not published"}
-            {conversion?.kind === "published" && conversion.pct ? `, plus ${conversion.pct}% to convert` : ""}
+            {conversion?.kind === "published" && conversion.pct ? `, plus ${conversion.ceiling ? "up to " : ""}${conversion.pct}% to convert` : ""}
           </dd>
         </div>
         {gateway.taxPct ? <div><dt>Tax on the fee</dt><dd>{gateway.taxPct}% {gateway.taxName}</dd></div> : null}
         {gateway.payout && <div><dt>Paying out</dt><dd>{gateway.payout}</dd></div>}
-        <div><dt>Model</dt><dd>{gateway.kind === "merchant_of_record" ? "Merchant of record (handles global VAT/sales tax)" : "Payment gateway (you handle tax compliance)"}</dd></div>
         {gateway.restriction ? <div><dt>Trading businesses</dt><dd>{gateway.restriction.text}</dd></div> : null}
       </dl>
       {gateway.note ? <p className={layout.detailIntro}>{gateway.note}</p> : null}
@@ -448,7 +485,7 @@ function RateSheet({ quote, paid, own }: { quote: PaymentQuote; paid: string; ow
 }
 
 /** The three steps a payment takes, for the overview. */
-function journeyFor({ gateway, conversion, rate }: PaymentQuote, paid: string, own: string, method: string, arrives: string): OverviewJourney {
+function journeyFor({ gateway, conversion, rate }: PaymentQuote, paid: string, own: string, method: string): OverviewJourney {
   const converts = paid !== own && conversion?.kind !== "customer";
   const payment = !rate
     ? `No published price for ${method} payments in ${paid}.`
@@ -462,15 +499,17 @@ function journeyFor({ gateway, conversion, rate }: PaymentQuote, paid: string, o
     whereBadge: method,
     steps: [
       { title: "Customer pays", detail: payment, icon: "phone" },
-      { title: `${gateway.name} takes its fee`, detail: converts ? `The fee comes out and the rest is converted to ${own}` : "The fee and any tax come out of the payment", icon: "provider", highlightProvider: true },
-      { title: "Money reaches your bank", detail: arrives === "Not published" ? "Timing not published" : arrives, icon: "bank" },
+      { title: `${gateway.name} takes its fee`, detail: gateway.taxPct ? `${gateway.taxName} applies to the processing fee.` : "The processing fee comes out of the payment.", icon: "provider", highlightProvider: true },
+      { title: "Money reaches your bank", detail: converts && gateway.abroad?.payoutFeeLabel
+          ? gateway.abroad.payoutFeeLabel
+          : converts ? `The remaining balance converts to ${own}.` : `You receive the remaining balance in ${own}.`, icon: "bank" },
     ],
   };
 }
 
 /** Gateway tag pill with an `(i)` info affordance that opens a frosted tooltip on hover or tap. */
 function GatewayTagChip({ tag, size }: { tag: GatewayTag; size: "sm" | "md" }) {
-  const { coords, chipProps } = useChipTooltip({ width: 280, height: 150, minTop: 150 });
+  const { coords, chipProps, open, close } = useChipTooltip({ width: 280, height: 150, minTop: 150 });
 
   return (
     <span
@@ -479,6 +518,10 @@ function GatewayTagChip({ tag, size }: { tag: GatewayTag; size: "sm" | "md" }) {
       data-tone={tag.tone}
       data-size={size}
       role="note"
+      tabIndex={0}
+      onFocus={event => { if (event.currentTarget.matches(":focus-visible")) open(); }}
+      onBlur={close}
+      onKeyDown={(event) => { if (event.key === "Escape") close(); }}
       aria-label={`${tag.label}: ${tag.heading}. ${tag.detail}`}
     >
       <span>{tag.label}</span>

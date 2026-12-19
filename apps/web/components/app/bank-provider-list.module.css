@@ -1,3 +1,44 @@
+/* Only the bank comparison has this wrapper. Other lists reuse the row primitives. */
+section.directory {
+  --rule: #e1e1df;
+  --accent: #ff5c00;
+  --highlight: #fff4ec;
+  border-color: #cececb;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: none;
+}
+.tabs {
+  display: flex;
+  gap: 22px;
+  padding-inline: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border-bottom: 2px solid transparent;
+  font-size: 16px;
+  letter-spacing: -.025em;
+  font-weight: 600;
+  color: #626262;
+}
+.tabs button[aria-selected="true"] {
+  color: #111;
+  border-color: var(--accent);
+  font-weight: 720;
+}
+.tabs button span {
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: #595959;
+  background: #f4f4f3;
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.3;
+}
 .sort, .filters, .expand, .reset {
   display: flex;
   align-items: center;
@@ -7,12 +48,15 @@
   font-weight: 550;
 }
 .sort {
-  gap: clamp(12px, 5cqi, 30px);
-  color: var(--color-muted);
-  border-bottom: 1px solid var(--color-line);
+  gap: clamp(2px, 2cqi, 12px);
+  padding: 5px 16px 5px 11px;
+  color: #5e5e5e;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+  font-weight: 590;
 }
-.sort button { min-height: 40px; border-block: 2px solid transparent; }
-.sort button[aria-pressed="true"] { border-bottom-color: var(--color-orange); color: var(--color-orange-deep); }
+.sort button { min-height: 36px; padding-inline: 9px; border-radius: 6px; white-space: nowrap; }
+.sort button[aria-pressed="true"] { background: #fff0e5; color: #be4100; font-weight: 650; }
 .toggle { display: grid; place-items: center; width: 40px; margin-left: auto; margin-right: -9px; }
 .toggle:is([aria-expanded="true"], [data-active]), .sort button:hover, .expand, .reset { color: var(--color-orange-deep); }
 .filters { padding-block: 10px; flex-wrap: wrap; font-size: 13px; }
@@ -70,7 +114,7 @@
 .row:hover { background: var(--color-paper); }
 .row[aria-pressed="true"] > svg { color: var(--color-orange-deep); stroke-width: 2.5; }
 .row[aria-pressed="true"] .logo { outline: 2px solid var(--color-orange); outline-offset: 2px; }
-.row:focus-visible, .list:focus-visible, .sort button:focus-visible, .expand:focus-visible {
+.row:focus-visible, .list:focus-visible, .tabs button:focus-visible, .sort button:focus-visible, .expand:focus-visible {
   outline: 2px solid var(--color-orange-deep);
   outline-offset: -2px;
 }
@@ -93,15 +137,13 @@
   line-height: 1.25;
   white-space: nowrap;
 }
-.method[data-method="local_bank"] { color: #263f60; background: #eef3fa; }
 .method[data-method="bankOrUpi"], .method[data-method="upi"] { color: #155b37; background: #ebf7f0; }
-.method[data-method="local_bank"]::before, .method[data-method="upi"]::before {
+.method[data-method="upi"]::before {
   content: "";
-  width: 15px;
+  width: 11px;
   height: 15px;
-  background: url("/brand/networks/bank-transfer.webp") center / contain no-repeat;
+  background: url("/brand/networks/upi-mark.svg") center / contain no-repeat;
 }
-.method[data-method="upi"]::before { width: 11px; background-image: url("/brand/networks/upi-mark.svg"); }
 .method[data-method="swift"] { color: #263333; background: #f0f4f4; }
 .method[data-method="swift"]::before {
   content: "";
@@ -118,13 +160,51 @@
 .best, .gap strong { font-weight: 570; }
 .suffix { display: none; }
 
-@container providers (max-width: 515px) {
+/* Full-width selection and separators keep the payout column aligned. */
+.directory .list li + li::before { margin: 0; border-color: var(--rule); }
+.directory .row { color: #707070; }
+.directory .row:hover { background: #fafafa; }
+.directory .row[aria-pressed="true"] {
+  background: var(--highlight);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.directory .row[aria-pressed="true"] .logo { outline: none; }
+.directory .row > svg { color: #979797; justify-self: center; }
+.directory .row[aria-pressed="true"] > svg { color: var(--accent); }
+.directory .logo, .directory .logo > span { border-radius: 8px; }
+.directory .logo > span { box-shadow: 0 0 0 1px var(--color-line-strong); }
+.directory .heading { gap: 5px 8px; }
+.directory .name, .directory .amount { font-weight: 710; letter-spacing: -.025em; }
+.directory .terms > :first-child { color: inherit; font-weight: inherit; }
+.directory .method { color: #39424d; background: #eceef0; border-radius: 5px; }
+.directory .method[data-method="balance"] { background: #f3f2f0; color: #403e3b; }
+.directory .best { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; color: #126733; font-weight: 620; }
+.directory .gap strong { color: #d52c2c; }
+
+@container price-page (width > 960px) {
+  .directory .list { --inset: 18px; --logo: 48px; --gap: 13px; }
+  .directory .row { min-height: 100px; padding-block: 19px; font-size: 14px; }
+  .directory .name { font-size: 17px; }
+  .directory .amount { font-size: 18px; }
+  .directory .method { font-size: 12px; }
+  .directory .row > svg { width: 20px; height: 20px; }
+}
+@container providers (max-width: 530px) {
+  .directory .list { --inset: 14px; --logo: 44px; --gap: 10px; }
+  .directory .name { font-size: 16px; }
+  .directory .method { font-size: 11.5px; padding-inline: 6px; }
+}
+@container providers (max-width: 475px) {
   .prefix { display: none; }
   .suffix { display: inline; }
 }
 @container providers (max-width: 460px) {
   .list { --inset: 12px; --logo: 38px; --gap: 8px; }
-  .sort { gap: 4cqi; padding-inline: 12px; font-size: 13px; }
+  .directory .list { --inset: 12px; --gap: 8px; --logo: 40px; }
+  .tabs { gap: 16px; padding-inline: 13px; }
+  .tabs button { min-height: 44px; font-size: 14px; }
+  .sort { gap: 1cqi; padding-inline: 7px 12px; font-size: 13px; }
+  .sort button { padding-inline: 6px; }
   .row { font-size: 12.5px; min-height: 78px; padding-block: 14px; }
   .name { font-size: 15px; }
   .amount { font-size: 16px; }
@@ -132,9 +212,17 @@
   .method { padding: 3px 5px; font-size: 11px; gap: 3px; }
   .transfer { display: none; }
 }
+@container providers (max-width: 400px) {
+  .directory .name { font-size: 15px; }
+  .directory .method { font-size: 11px; padding-inline: 5px; }
+  .directory .heading { column-gap: 5px; }
+}
 @container providers (max-width: 350px) {
   .list { --inset: 9px; --logo: 32px; --gap: 6px; }
-  .sort { gap: 3cqi; padding-inline: 9px; font-size: 12px; }
+  .directory .list { --inset: 9px; --logo: 32px; --gap: 6px; }
+  .sort { gap: 0; padding-inline: 5px 9px; font-size: 12px; }
+  .sort button { padding-inline: 4px; }
+  .toggle { width: 32px; margin-right: -5px; }
   .name, .amount { font-size: 15px; }
   .row { grid-template-columns: var(--logo) minmax(0, 1fr) fit-content(43%) 12px; }
   .row > svg { width: 13px; }

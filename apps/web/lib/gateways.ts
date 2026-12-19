@@ -615,7 +615,7 @@ export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, for
 export function gatewayRole(gateway: Gateway): GatewayTag {
   return gateway.kind === "merchant_of_record"
     ? {
-        label: "MoR",
+        label: "MoR · Handles tax",
         tone: "mor",
         heading: "Merchant of record",
         detail: `${gateway.name} is the seller at checkout and handles applicable sales tax on the purchase.`,
