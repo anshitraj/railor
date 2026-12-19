@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToReadableStream } from "react-dom/server.browser";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { wireQuotes } from "../../lib/bank-tt";
 import { withConverterDelivery } from "../../lib/converter-delivery";
 import { providerFacts } from "../../lib/provider-facts";
 import { publishedDelivery } from "../../lib/converter-result";
@@ -19,13 +20,13 @@ const result: PriceCheckResult = {
   generatedAt: row.observedAt, rows: [row], reference: null, unavailable: [],
 };
 
-async function render(final: PriceCheckResult) {
+async function render(final: PriceCheckResult, wires: ReturnType<typeof wireQuotes> = []) {
   const stream = await renderToReadableStream(<div><PriceProviderBrowser {...initial}
     opening={{ complete: Promise.resolve({ result: final }), initial }}
     rows={[]} best={null} selected={null} loading refreshing={false} flashes={{}}
-    onSelect={() => {}} checked={null} action={{ label: "Loading" }}
+    onSelect={() => {}} checked={null} rateAlerts={<button>Get rate alerts</button>}
     webEvidence={null} connection={null}
-    wires={{ enabled: false, loading: false, unavailable: false, rows: [], fees: {}, retry: () => {}, changeFee: () => {} }}
+    wires={{ enabled: !!wires.length, loading: false, unavailable: false, rows: wires, fees: {}, retry: () => {}, changeFee: () => {} }}
   /></div>);
   return new Response(stream).text();
 }
@@ -37,6 +38,7 @@ describe("server-rendered provider ranking", () => {
     ] });
     expect(html).toContain('data-ranking-ready="true"');
     expect(html).toContain("84,000.00");
+    expect(html).toContain("Get rate alerts");
     expect(html).not.toContain("99,000.00");
   });
   it("preserves exact quote fields and the published delivery fallback without mutating the check", async () => {
@@ -50,6 +52,34 @@ describe("server-rendered provider ranking", () => {
     expect(html).toContain(expected.label);
     const explicit = withConverterDelivery({ ...result, rows: [{ ...original, delivery: "Same hour" }] });
     expect(await render(explicit)).toContain("Same hour");
+  });
+
+  it("shows percentage fees and delivery bounds for a complete quote", async () => {
+    const html = await render({ ...result, reference: { rate: 84, observedAt: row.observedAt, source: "Example" },
+      rows: [{ ...row, recipientAmount: 83916, delivery: "Same day to 1–3 business days" }] });
+    const panel = html.split('id="price-selected-provider"').at(-1)!.replace(/<!--.*?-->/g, "");
+    expect(panel).toContain("Total fees");
+    expect(panel).toContain("₹84.00 (0.10%)");
+    expect(panel).toContain("Same day – 3 business days");
+    expect(panel).not.toContain("Go to Synthetic");
+  });
+
+  it("does not label an incomplete quote or a better-than-market payout as fees", async () => {
+    for (const quote of [{ ...row, recipientAmount: 84010 }, { ...row, basis: "published" as const, partial: true, recipientAmount: 83916 }]) {
+      const html = await render({ ...result, reference: { rate: 84, observedAt: row.observedAt, source: "Example" }, rows: [quote] });
+      expect(html).toContain("Payout vs mid-market");
+      expect(html).not.toContain("Total fees");
+    }
+  });
+
+  it("keeps a single route alert available with a SWIFT bank or no priced provider", async () => {
+    const latest = { date: "2026-01-01", rate: 84, time: null };
+    const wires = wireQuotes([{ slug: "sample", name: "Sample", latest, history: [latest], fee: 0, feeSource: null, checked: null }], 1000, {}, latest.date);
+    for (const banks of [wires, []]) {
+      const html = await render({ ...result, rows: [] }, banks);
+      expect(html).toContain(banks.length ? "Incoming SWIFT wire" : "Select a provider");
+      expect(html.match(/Get rate alerts/g)).toHaveLength(1);
+    }
   });
 
   it("does not publish a different amount", async () => {

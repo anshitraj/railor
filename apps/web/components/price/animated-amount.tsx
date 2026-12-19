@@ -69,15 +69,15 @@ export function RollingNumber({ value, format = TWO, prefix, suffix }: { value: 
 }
 
 /** "9.00 EUR · 0.99%": the cost against mid-market, using the same precision. */
-export function RollingCost({ cost, unit = "percent" }: { cost: BenchmarkCost; unit?: "bps" | "percent" }) {
+export function RollingCost({ cost, unit = "percent", parentheses = false }: { cost: BenchmarkCost; parentheses?: boolean; unit?: "bps" | "percent" }) {
   const symbol = cost.currency === "INR" ? "₹" : "";
   const value = Math.abs(cost.costMinor) / 100;
   const digits = value >= 100 ? 0 : 2;
   return <>
     <RollingNumber value={value} format={{ minimumFractionDigits: digits, maximumFractionDigits: digits }} prefix={symbol || undefined} suffix={symbol ? undefined : ` ${cost.currency}`} />
-    {cost.costMinor < 0 ? " better" : ""} · {unit === "percent"
+    {cost.costMinor < 0 ? " better" : ""}{parentheses ? " (" : " · "}{unit === "percent"
       ? <RollingNumber value={cost.bps / 10_000} format={{ style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }} />
-      : <RollingNumber value={cost.bps} format={{ maximumFractionDigits: 0 }} suffix=" bps" />}
+      : <RollingNumber value={cost.bps} format={{ maximumFractionDigits: 0 }} suffix=" bps" />}{parentheses && ")"}
   </>;
 }
 

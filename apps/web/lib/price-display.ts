@@ -75,6 +75,18 @@ const utcTime = utcFormatter({ hour: "2-digit", minute: "2-digit" });
 const utcDate = utcFormatter({ day: "numeric", month: "short", year: "numeric" });
 const utcDateTime = utcFormatter({ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/** Age of the provider observation, independent of when the comparison was fetched. */
+export function marketReferenceAge(observedAt: string, now: number): string | null {
+  const time = Date.parse(observedAt);
+  if (!Number.isFinite(time) || time > now) return null;
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return "Updated just now";
+  if (minutes < 60) return `Updated ${minutes} min ago`;
+  if (minutes < 1440) return `Updated ${Math.floor(minutes / 60)} h ago`;
+  const date = new Date(time);
+  return "Updated " + (date.getUTCFullYear() === new Date(now).getUTCFullYear() ? utcDay(date) : utcDate(date));
+}
+
 /** When this specific price was collected, short enough for a row. */
 export function priceCollectedLabel(row: Pick<PriceRow, "observedAt" | "basis" | "rateSource">): string {
   const date = new Date(row.observedAt);
@@ -135,6 +147,20 @@ const STRIP_QUALIFIER_RE = /\b(?:business|working)\s+(?=(?:days?|h(?:(?:ou)?rs?)
 export function approxDelivery(text: string): string {
   const clean = text.replace(STRIP_QUALIFIER_RE, "").replace(/\s{2,}/g, " ").trim();
   return /^(≈|~|approx|instant|same)/i.test(clean) ? clean : `≈ ${clean}`;
+}
+
+/** Keep the outer bounds of published delivery windows. Leave qualified estimates intact. */
+export function overviewDeliveryRange(text: string): string {
+  const parts = text.trim().split(/\s+(?:to|[-–—])\s+/i);
+  if (parts.length !== 2) return text.replace(/^(\d+)\s*[-–—]\s*(\d+)(?= (?:business |working )?(?:seconds|minutes|hours|days)$)/i, "$1–$2");
+  const [start, end] = parts as [string, string];
+  const duration = /^(?:(\d+)(?:\s*[-–—]\s*(\d+))?\s+)?((?:business |working )?days?|hours?|minutes?|seconds?)$/i;
+  const first = start.match(duration);
+  const last = end.match(duration);
+  if (!last || (!first && !/^(?:same[ -]day|instant|immediate)$/i.test(start))) return text;
+  const min = first?.[2] ? first[1] + " " + (first[1] === "1" ? first[3]!.replace(/s$/i, "") : first[3]) : start;
+  const max = last[2] ? last[2] + " " + last[3] : end;
+  return min + " – " + max;
 }
 
 /**

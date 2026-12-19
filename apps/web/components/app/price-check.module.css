@@ -101,9 +101,10 @@
 .selectedIdentity[data-provider] { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:9px; }
 .selectedIdentity[data-provider] > div { min-width:0; }
 .selectedIdentity[data-provider] .quoteStatus { font-size:11.5px; }
-@container quote-summary (max-width:420px) {
+.quoteStatus time { font-weight:450; white-space:nowrap; }
+@container quote-summary (max-width:480px) {
   .selectedIdentity[data-provider] { grid-template-columns:auto minmax(0,1fr) auto; row-gap:3px; }
-  .selectedIdentity[data-provider] .quoteStatus { grid-column:2; grid-row:2; }
+  .selectedIdentity[data-provider] .quoteStatus { grid-column:2/-1; grid-row:2; }
   .selectedIdentity[data-provider] > :is(button,a) { grid-column:3; grid-row:1; }
 }
 .selectedIdentity > div { flex:1; min-width:min(150px,100%); }
@@ -123,6 +124,7 @@
 .selectedMetrics > div + div { display:grid; grid-template-columns:auto minmax(0,1fr); align-content:start; column-gap:10px; }
 .selectedMetrics > div + div > svg { grid-row:span 2; align-self:center; color:var(--color-ink-soft); }
 .selectedMetrics > div:last-child { border-left:1px solid var(--color-line-strong); padding-left:5cqi; }
+.selectedMetrics dt button { display:inline-flex; gap:4px; align-items:center; cursor:help; }
 .deliverySticker { font:inherit; }
 .quoteHero[data-priced] .selectedActions { padding:0; gap:10px; }
 .selectedMeta { display:flex; flex-wrap:wrap; gap:2px 12px; margin-top:7px; }
@@ -182,10 +184,9 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
 .providerAction { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 41px; margin-top: 18px; padding: 10px 13px; border-radius: 8px; background: var(--color-action); color: var(--color-on-dark); font-size: 13px; font-weight: 600; line-height: 1.5; text-align: center; transition: background .15s; }
 .providerAction:hover { background: var(--color-orange-deep); }
 .selectedActions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
-.selectedActions .providerAction { min-width: min(100%, 124px); min-height: 38px; padding-block: 8px; flex: 1.35 1 124px; margin: 0; border-radius: 11px; font-weight: 750; background: linear-gradient(#d64c25, var(--color-action)); }
-.selectedActions .providerAction:hover { background: var(--color-orange-deep); }
-.selectedActions .providerAction:disabled { background: var(--color-sand); color: var(--color-muted); }
-.selectedActions > button:not(.providerAction) { flex: 1 1 118px; justify-content: center; min-height: 38px; border-radius: 11px; }
+.quoteHero .selectedActions :is(.providerAction, button) { width:100%; min-height:42px; margin:0; padding:8px 13px; border:0; border-radius:11px; font-weight:750; background:linear-gradient(#d64c25, var(--color-action)); color:var(--color-on-dark); white-space:normal; }
+.quoteHero .selectedActions :is(.providerAction, button):hover { background:var(--color-orange-deep); }
+.quoteHero .selectedActions button:disabled { background:var(--color-sand); color:var(--color-muted); }
 .accountLink { display: inline-flex; align-items: center; margin-top: 11px; padding: 5px 8px; border: 1px solid var(--color-line); border-radius: 6px; color: var(--color-orange-deep); font-size: 12.5px; }
 .accountLink:hover { border-color: var(--color-line-strong); background: var(--color-paper); }
 .noAction { margin-top: 17px; padding: 12px; border: 1px solid var(--color-line); border-radius: 8px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }

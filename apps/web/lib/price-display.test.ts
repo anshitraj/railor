@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckInput, PriceRow } from "@railor/core";
-import { freshComparison, priceCollectedLabel, priceFreshness, providerIdentity, shortApproxDelivery, specialOfferInfo } from "./price-display";
+import { freshComparison, priceCollectedLabel, priceFreshness, providerIdentity, marketReferenceAge, overviewDeliveryRange, shortApproxDelivery, specialOfferInfo } from "./price-display";
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000, context: { profile: "personal", direction: "receive", country: "IN", purpose: "personal" } };
 const now = Date.parse("2026-10-30T00:00:00Z");
 const row = { providerSlug: "market:remitly", basis: "market_estimate", partial: false, costComplete: true, observedAt: "2026-10-29T21:00:00Z", publicComparison: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", sourceCountry: "US", destinationCountry: "IN", freshUntil: "2026-10-30T21:00:00Z" } } as PriceRow;
@@ -71,6 +71,36 @@ describe("specialOfferInfo", () => {
       extra: "Ends 31 Dec 2026",
     });
     expect(specialOfferInfo({ publicOffer: undefined, notes: [] }, null)).toBeNull();
+  });
+});
+
+describe("marketReferenceAge", () => {
+  const viewedAt = Date.parse("2026-10-30T12:00:00Z");
+  it.each([
+    ["2026-10-30T11:59:45Z", "Updated just now"],
+    ["2026-10-30T11:57:30Z", "Updated 2 min ago"],
+    ["2026-10-30T08:01:00Z", "Updated 3 h ago"],
+    ["2026-10-29T12:00:00Z", "Updated 29 Oct"],
+    ["2025-10-29T12:00:00Z", "Updated 29 Oct 2025"],
+    ["2026-10-30T12:10:00Z", null],
+    ["", null],
+    ["invalid", null],
+  ])("shows the age of %s only when reliable", (observedAt, expected) => {
+    expect(marketReferenceAge(observedAt, viewedAt)).toBe(expected);
+  });
+});
+
+describe("overviewDeliveryRange", () => {
+  it.each([
+    ["Same day to 1–3 business days", "Same day – 3 business days"],
+    ["Minutes to 2 working days", "Minutes – 2 working days"],
+    ["1–2 hours to 3–5 days", "1 hour – 5 days"],
+    ["1-3 business days", "1–3 business days"],
+    ["Up to 2 days", "Up to 2 days"],
+    ["Instant", "Instant"],
+    ["Minutes (Express) to 3–5 days", "Minutes (Express) to 3–5 days"],
+  ])("displays %s without inventing an ETA", (input, expected) => {
+    expect(overviewDeliveryRange(input)).toBe(expected);
   });
 });
 

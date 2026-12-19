@@ -45,7 +45,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
   const [page, connected, savedPairs, entitlement] = await Promise.all([
     startPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building), { converter: true }),
     productionConnectedSlugs(org.id),
-    listSavedPairsWithAlerts(org.id, session.user.id).catch(() => []),
+    listSavedPairsWithAlerts(org.id, session.user.id).catch(() => undefined),
     getEntitlement(org.id).catch(() => null),
   ]);
   const initialProvider = savedProviderSlug(params.provider);
