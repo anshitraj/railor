@@ -88,6 +88,36 @@
 .timeline li > span { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--green); background: #e6f9e5; }
 .timeline .badge { margin-top: 7px; }
 .timeline p { margin-top: 3px; }
+.breakdownHeading {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px;
+}
+.offerSwitch {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
+  font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 8px;
+}
+.offerSwitch:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.offerSwitch span {
+  display: flex; align-items: center; padding: 3px; width: 36px; height: 21px;
+  background: #79736c; border-radius: 20px;
+}
+.offerSwitch span::before {
+  content: ""; width: 15px; height: 15px; border-radius: 50%; background: white;
+}
+.offerSwitch[aria-checked="true"] span { background: #10743d; justify-content: flex-end; }
+.credit, .extraOffer { color: var(--green); }
+.extraOffer { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.extraOffer svg { flex: none; align-self: flex-start; margin-top: 2px; }
+.extraOffer a { text-decoration: underline; }
+.breakdown .subtotal { background: #faf9f6; }
+.multiply::before { content: "×"; }
+.subtotal dd::before, .payout dd:not([data-unavailable])::before { content: "="; }
+.multiply::before, .subtotal dd::before, .payout dd::before {
+  margin-inline-end: 7px; font-weight: 600;
+}
+.breakdown > div.payout {
+  padding-block: 12px; border-top: 3px double #aecbb2; font-size: 15px;
+}
+.breakdown .payout dd { font-size: 1.1em; letter-spacing: -.02em; }
 .breakdown > div { padding: 10px 3%; }
 .breakdown > div + div, .documents li + li { border-top: 1px solid var(--line); }
 .breakdown dt { font-weight: 520; gap: 7px; }

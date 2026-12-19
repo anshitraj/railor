@@ -70,6 +70,7 @@ function tabKeys(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault(); tabs[next]?.focus(); tabs[next]?.click();
 }
 type Props = {
+  offerPreview?: { repeat: boolean; price: PriceRow | null; toggle: () => void };
   wires: ReturnType<typeof useBankWires>;
   comparing?: boolean;
   rows: PriceRow[]; selected: PriceRow | null; best: PriceRow | null; onSelect: (slug: string, rowKey?: string) => void;
@@ -365,7 +366,7 @@ function Browser(props: Props) {
       onFee={value => wires.changeFee(wire.bank.slug, value)}
       onReport={() => setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }))}
       identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Bank estimate" basis="published" bookmark={props.bookmark} />} />
-    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
@@ -539,7 +540,7 @@ function proofExplanation(label: string, detail: string) {
   return detail;
 }
 
-function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, rateAlerts, bookmark, receiving = false, plan = "free", onReport }: { tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: ReactNode; webEvidence: ReactNode; connection: ReactNode; rateAlerts: ReactNode; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
+function SelectedProvider({ tab, setTab, profile, row, offerPreview, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, rateAlerts, bookmark, receiving = false, plan = "free", onReport }: { offerPreview?: Props["offerPreview"]; tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: ReactNode; webEvidence: ReactNode; connection: ReactNode; rateAlerts: ReactNode; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
   // On mobile the cost diagram and methodology sit below the provider list.
   // Keep the price, fees, eligibility notices and actions in the initial view.
   const content = useRef<HTMLDivElement>(null);
@@ -586,27 +587,29 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
     return true;
   });
   const activeTab: DetailTab = visibleTabs.includes(tab) ? tab : "Overview";
-  const cost = benchmarkCost(row, amount, reference?.rate, to);
-  const difference = benchmarkPayoutDifference(row.recipientAmount, amount, reference?.rate, to);
-  const fees = cost.kind === "cost" && cost.costMinor >= 0 ? cost : null;
+  const repeating = Boolean(row.publicOffer && offerPreview?.repeat);
+  const preview = repeating && offerPreview ? offerPreview.price : row;
+  const cost = preview && benchmarkCost(preview, amount, reference?.rate, to);
+  const difference = benchmarkPayoutDifference(preview?.recipientAmount ?? null, amount, reference?.rate, to);
+  const fees = cost?.kind === "cost" && cost.costMinor >= 0 ? cost : null;
   const isPartialRef = row.basis === "published" && Boolean(row.partial);
   const referenceOnly = isPartialRef && difference.kind === "cost" && difference.costMinor === 0;
   const completeLive = isCompleteLivePublicQuote(row);
-  const receiveLabel = (row.partial && !completeLive) || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
-  const sourceLabel = pricingSourceLabel(row);
+  const receiveLabel = repeating ? "Repeat transfer estimate" : (row.partial && !completeLive) || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
+  const sourceLabel = repeating ? "Repeat transfer" : pricingSourceLabel(row);
   const sourceTime = priceSourceTime(row.observedAt, row.basis);
   const providerName = row.providerName.split(" · ")[0]!;
   return (
     <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider" data-detail={activeTab}>
       <div className={styles.quoteHero} data-priced>
         <ProviderIdentity slug={row.providerSlug} name={row.providerName} logo={row.logoUrl}
-          subtitle={row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
-          status={sourceLabel} observedAt={row.observedAt} basis={row.basis} offer={Boolean(row.publicOffer)} bookmark={bookmark} />
+          subtitle={repeating ? "Without the first-transfer offer" : row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
+          status={sourceLabel} observedAt={row.observedAt} basis={row.basis} offer={!repeating && Boolean(row.publicOffer)} bookmark={bookmark} />
         <dl className={styles.selectedMetrics}>
           <div>
             <PayoutWave />
             <dt>{receiveLabel}</dt>
-            <dd>{row.recipientAmount !== null ? <RollingPrice key={to} value={row.recipientAmount} /> : "—"} <small>{to}</small></dd>
+            <dd>{preview?.recipientAmount != null ? <RollingPrice key={to} value={preview.recipientAmount} /> : "—"} <small>{to}</small></dd>
           </div>
           <div>
             <Coins size={17} aria-hidden />
@@ -634,7 +637,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
           : <QuoteTag label="Check eligibility" description="Check that the provider accepts your country, account type and payment purpose before sending money." />}
         {hasKycContent(assessment) && <QuoteTag label="KYC" description="Know Your Customer (KYC) is the provider’s identity check. Open the KYC tab to review the requirements for this route." />}
         {row.taxIncluded === true && <QuoteTag label="Tax included" description="The published provider fee includes tax. Other taxes may still apply to your transaction." />}
-        {bestPayout && <QuoteTag tone="accent" label="Best payout" description="This route has the highest payout among comparable results for the amount you entered." />}
+        {!repeating && bestPayout && <QuoteTag tone="accent" label="Best payout" description="This route has the highest payout among comparable results for the amount you entered." />}
         {compliance?.status === "compliant" && (
           <button type="button" aria-expanded={showCompliance} aria-controls={complianceId} onClick={() => setShowCompliance(value => !value)}>
             {/^FEMA compliant$/i.test(compliance.label) ? "FEMA" : compliance.label}<Info size={12} aria-hidden />
@@ -645,7 +648,11 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
       {compliance && <div id={complianceId} hidden={compliance.status === "compliant" && !showCompliance}>
         <ComplianceNotice badge={compliance} />
       </div>}
-      {(row.publicOffer || (row.partial && !completeLive)) && <p className={styles.warning}><Info size={14} aria-hidden />{
+      {repeating && <p className={styles.warning}><Info size={14} aria-hidden />
+        {preview ? "Repeat transfer estimate using the provider’s base rate and known fees." : "Regular pricing is unavailable."}
+        {activeTab !== "Fees & limits" && <button type="button" className="underline" onClick={() => setTab("Fees & limits")}>View offer</button>}
+      </p>}
+      {!repeating && (row.publicOffer || (row.partial && !completeLive)) && <p className={styles.warning}><Info size={14} aria-hidden />{
         row.publicOffer ? `${specialOfferInfo(row, offer)?.detail ?? `First-transfer offer for ${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}.`} (${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}). ${sourceTime}.`
           : row.costComplete && !row.missing?.length ? assessment?.reasons[0] ?? "Confirm account eligibility and the final price with the provider."
             : "Some costs or account requirements are unconfirmed."
@@ -682,12 +689,12 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
         aria-labelledby={`provider-tab-${DETAIL_TABS.indexOf(activeTab)}`}
         className={styles.detailContent}
       >
-        {activeTab === "Overview" && (
+        {activeTab === "Overview" && preview && (
           <Suspense fallback={<RowsSkeleton label="Loading cost breakdown" />}>
             {overviewVisible ? <ProviderOverview
-              row={row} from={from} to={to} amount={amount} method={fundingMethod(row)} receiving={receiving}
-              reference={reference} complete={cost.kind === "cost"} isPartialRef={isPartialRef}
-              offer={offer} profile={profile} isPremium={plan !== "free"} sourceLabel={sourceLabel}
+              row={preview} from={from} to={to} amount={amount} method={fundingMethod(row)} receiving={receiving}
+              reference={reference} complete={cost?.kind === "cost"} isPartialRef={isPartialRef}
+              offer={repeating ? undefined : offer} profile={profile} isPremium={plan !== "free"} sourceLabel={sourceLabel}
               sourceTime={sourceTime} checked={checked} webEvidence={webEvidence}
               onViewFees={() => {
                 setTab("Fees & limits");
@@ -697,7 +704,9 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
           </Suspense>
         )}
         {activeTab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
-        {activeTab === "Fees & limits" && <FeesAndLimits row={row} assessment={assessment} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
+        {activeTab === "Fees & limits" && <FeesAndLimits row={preview ?? row} promotion={offer}
+          preview={offerPreview ? { repeat: repeating, unavailable: !preview, toggle: offerPreview.toggle } : undefined}
+          assessment={assessment} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
         {activeTab === "History" && (
           <Suspense fallback={<p role="status">Loading price history…</p>}>
             <HistoryPanel from={from} to={to} amount={amount} profile={profile} providerSlug={row.providerSlug} providerName={providerName} />

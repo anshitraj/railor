@@ -153,7 +153,10 @@ export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeo
     recipientAmount, feeAmount: amount.effectiveFeeAmount, feeCurrency: input.sourceCurrency, rate: amount.effectiveExchangeRate,
     paymentMethods: ["transfer_service"], delivery: null,
     source: { label: "Sendwave public calculator", url: `https://www.sendwave.com/en/countries/${target[1]}` },
-    ...(isPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "Debit card / bank", payoutMethod: "Bank or mobile wallet", displayUntil: expiresAt } } : {}),
+    ...(isPromo ? { publicOffer: {
+      kind: "first_transfer" as const, fundingMethod: "Debit card / bank", payoutMethod: "Bank or mobile wallet", displayUntil: expiresAt,
+      standardRate: amount.baseExchangeRate, standardFee: amount.baseFeeAmount,
+    } } : {}),
     missing: ["Confirm funding and delivery method in Sendwave."],
     notes: [
       "Sendwave’s website gives the amount, exchange rate and transfer fee for this route. Check the app for the funding and payout method at checkout.",
@@ -508,7 +511,11 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: null,
     source: { label: "Instarem public calculator", url: `https://www.instarem.com/${cfg.sitePath}/` },
-    ...(promo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "Bank transfer", payoutMethod: "Bank deposit", displayUntil: expiresAt } } : {}),
+    ...(promo ? { publicOffer: {
+      kind: "first_transfer" as const, fundingMethod: "Bank transfer", payoutMethod: "Bank deposit", displayUntil: expiresAt,
+      standardRate: d.regular_instarem_fx_rate,
+      standardFee: d.regular_transaction_fee_amount == null ? null : Math.round((totalFee - d.transaction_fee_amount + d.regular_transaction_fee_amount) * 100) / 100,
+    } } : {}),
     missing: ["Confirm the exact funding method and final fee in your Instarem account."],
     notes: [
       `Read directly from Instarem’s public calculator for ${input.amount} ${input.sourceCurrency} → ${input.destinationCurrency}.`,
@@ -672,7 +679,10 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: null,
     source: { label: "Ria public calculator", url: `https://www.riamoneytransfer.com/${localePath}/` },
-    ...(isPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "Bank account", payoutMethod: "Bank deposit", displayUntil: expiresAt } } : {}),
+    ...(isPromo ? { publicOffer: {
+      kind: "first_transfer" as const, fundingMethod: "Bank account", payoutMethod: "Bank deposit", displayUntil: expiresAt,
+      standardRate: calc.exchangeRate, standardFee: feeAmount,
+    } } : {}),
     missing: ["Confirm the funding method, delivery time and final fee at checkout."],
     notes: [
       `Read directly from Ria’s public calculator for ${origin} → ${destCountry} (bank account to bank deposit).`,
@@ -2138,7 +2148,10 @@ export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof
     paymentMethods: ["local_bank", "card", "transfer_service"],
     delivery: "Minutes to 1–3 business days",
     source: { label: "Paysend public calculator", url: "https://paysend.com/" },
-    ...(isPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: "Card or bank", payoutMethod: "Card or bank deposit", displayUntil: expiresAt } } : {}),
+    ...(isPromo ? { publicOffer: {
+      kind: "first_transfer" as const, fundingMethod: "Card or bank", payoutMethod: "Card or bank deposit", displayUntil: expiresAt,
+      standardRate: tx.bonusSpecialRate ? null : tx.conversionRate, standardFee: exactAmount ? regularFee : null,
+    } } : {}),
     missing: ["Confirm card-vs-bank payout option and account limits in Paysend."],
     notes: [
       `Read directly from Paysend’s live calculator API for ${origin} (${input.sourceCurrency}) → ${destCountry} (${input.destinationCurrency}).`,

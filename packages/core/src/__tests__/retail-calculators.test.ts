@@ -149,7 +149,7 @@ describe("retail publisher calculators", () => {
       feeCurrency: "USD",
       rate: 93.6277,
       partial: true,
-      publicOffer: { kind: "first_transfer" },
+      publicOffer: { kind: "first_transfer", standardRate: 92.64, standardFee: 0 },
     });
     expect(promo?.notes.join(" ")).toContain("92.64");
 
@@ -380,7 +380,7 @@ describe("retail publisher calculators", () => {
       context: { profile: "personal", purpose: "personal", direction: "send", country: "US", paymentMethod: "transfer_service" },
     };
     const swRow = await sendwavePublicPrice(usPk, swPromoFetcher, now);
-    expect(swRow).toMatchObject({ providerSlug: "sendwave", recipientAmount: 277430, feeAmount: 0, publicOffer: { kind: "first_transfer" } });
+    expect(swRow).toMatchObject({ providerSlug: "sendwave", recipientAmount: 277430, feeAmount: 0, publicOffer: { kind: "first_transfer", standardRate: 276.05, standardFee: 0 } });
 
     const lemPkPayload = [null, { data: 2 }, ["ShallowReactive", 3], { "currency-converter-v-0-0-0": 4 },
       { failure: 5, ageMs: 6, quote: 7 }, null, 0, { baseRate: 8, rate: 8, stale: 9, promotion: 5, fee: 10 },

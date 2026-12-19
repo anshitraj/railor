@@ -58,7 +58,7 @@ export interface PriceRow {
   feeCurrency: string | null;
   feeBreakdown?: string;
   /** Components of feeAmount in feeCurrency. Discounts are negative, never deduct these again. */
-  feeItems?: Array<{ label: string; amount: number; tax?: boolean }>;
+  feeItems?: Array<{ label: string; amount: number; tax?: boolean; includedInRate?: boolean }>;
   rate: number | null;
   rateSource?: { label: string; url: string; observedAt: string };
   /** 1 − recipient ÷ (amount × reference rate): everything the route costs, fee and FX together. */
@@ -107,7 +107,14 @@ export interface PriceRow {
     sourceCountry: string | null; destinationCountry: string | null; freshUntil: string;
   };
   /** Conditional calculator capture; the display deadline is not a provider rate guarantee. */
-  publicOffer?: { kind: "first_transfer"; fundingMethod: string; payoutMethod: string; displayUntil: string };
+  publicOffer?: {
+    kind: "first_transfer"; fundingMethod: string; payoutMethod: string; displayUntil: string;
+    /** Same calculator response only. Both are required for a repeat-transfer estimate. */
+    standardRate?: number | null;
+    standardFee?: number | null;
+    /** Source-currency credit against the sender's charge, separate from the payout. */
+    checkoutCredit?: number;
+  };
   /**
    * The sender country a public price is published for, when the source is
    * country-specific (Revolut's UK converter prices Revolut UK customers). A

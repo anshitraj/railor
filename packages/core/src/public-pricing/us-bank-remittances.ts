@@ -226,7 +226,11 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
     observedAt: now.toISOString(),
     expiresAt,
     source: { label: "Remitly public calculator", url: source },
-    ...(hasPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: fundingLabel, payoutMethod: payout, displayUntil: expiresAt } } : {}),
+    ...(hasPromo ? { publicOffer: {
+      kind: "first_transfer" as const, fundingMethod: fundingLabel, payoutMethod: payout, displayUntil: expiresAt,
+      standardRate: baseRate, standardFee: Math.round((grossFee + tax) * 100) / 100,
+      ...(sendDiscount > 0 ? { checkoutCredit: sendDiscount } : {}),
+    } } : {}),
     ...(tax ? {
       taxIncluded: true,
       taxNote: `Remitly’s total includes ${taxes.map(entry => `USD ${entry.amount.toFixed(2)} ${entry.type}`).join(" + ")}.`,
@@ -948,7 +952,11 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
     observedAt: now.toISOString(),
     expiresAt,
     source: { label: "Remitly public calculator", url: `https://www.remitly.com/${originCfg.path}/en/${targetCfg.slug}/pricing` },
-    ...(hasPromo ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: quote.pay_in_method, payoutMethod: payout, displayUntil: expiresAt } } : {}),
+    ...(hasPromo ? { publicOffer: {
+      kind: "first_transfer" as const, fundingMethod: quote.pay_in_method, payoutMethod: payout, displayUntil: expiresAt,
+      standardRate: baseRate, standardFee: Math.round((grossFee + tax) * 100) / 100,
+      ...(sendDiscount > 0 ? { checkoutCredit: sendDiscount } : {}),
+    } } : {}),
     ...(tax ? {
       taxIncluded: true,
       taxNote: `Remitly’s total includes ${taxes.map((entry) => `${originCfg.currency} ${entry.amount.toFixed(2)} ${entry.type}`).join(" + ")}.`,

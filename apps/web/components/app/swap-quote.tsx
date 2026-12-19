@@ -37,6 +37,7 @@ import { CardPricingComingSoon } from "../price/pay-method-select";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/price-display";
 import { leadingPayout, OpeningPayout } from "../price/opening-payout";
+import { repeatTransfer } from "../../lib/transfer-breakdown";
 import { priceView, nextPriceExpiry } from "../../lib/price-view";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { PriceModeTabs } from "./price-panels";
@@ -583,7 +584,15 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const selectedWire = pickedWire ?? (!picked && !loading && !quotes.length && !estimates.length ? wires.rows[0] : undefined);
   const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null);
   const presets = presetsForCurrency(from);
-  const rate = selected?.rate ?? result?.reference?.rate ?? null;
+  // Only the displayed calculation changes. History, provider ranking and evidence retain the actual quote.
+  const [repeatKey, setRepeatKey] = useState<string | null>(null);
+  const offerKey = selected?.publicOffer ? scope + priceRowKey(selected) : null;
+  const repeating = offerKey != null && repeatKey === offerKey;
+  const displayed = repeating && selected ? repeatTransfer(selected, amount, from) : selected;
+  const offerPreview = offerKey ? {
+    repeat: repeating, price: displayed, toggle: () => setRepeatKey(repeating ? null : offerKey),
+  } : undefined;
+  const rate = displayed?.rate ?? (repeating ? null : result?.reference?.rate ?? null);
   const sym = (code: string) => currencies.find((c) => c.value === code)?.emoji;
 
   // A new pair gets a fresh context: receiving and paying abroad follow different rules.
@@ -775,7 +784,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
 
             <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-4 pb-2.5 sm:pt-3 sm:pb-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{context.direction === "receive" ? "You receive" : "They receive"}{selected?.partial && !isCompleteLivePublicQuote(selected) ? " · reference amount" : ""}</span>
+                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{context.direction === "receive" ? "You receive" : "They receive"}{repeating ? " · repeat transfer" : selected?.partial && !isCompleteLivePublicQuote(selected) ? " · reference amount" : ""}</span>
                 {selected || selectedCandidate ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                     {selected?.side === "payer" ? "sent with" : "via"} <ProviderWordmark slug={selected?.providerSlug ?? selectedCandidate!.providerSlug} name={selected?.providerName ?? selectedCandidate!.providerName} src={selected?.logoUrl} size="compact" />
@@ -797,7 +806,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                       <OpeningPayout first={initialPrices} complete={initialQuote} initial={initial} />
                     </Suspense>
                   ) : (
-                    <QuoteAmount key={`${from}-${to}`} value={selected?.recipientAmount ?? null} identity={selected ? priceRowKey(selected) : undefined} placeholder={loading ? "…" : "—"} />
+                    <QuoteAmount key={`${from}-${to}`} value={displayed?.recipientAmount ?? null} identity={selected ? priceRowKey(selected) : undefined} placeholder={loading ? "…" : "—"} />
                   )}
                 </output>
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(from, c)} />
@@ -809,7 +818,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                     selectedWire.bank.net === null ? "Before fees · Wire charges extra" : "Wire charges extra"
                   ) : isUnquotedFxSpread(selected) ? (
                     "Reference rate · FX spread extra"
-                  ) : selected?.partial && !isCompleteLivePublicQuote(selected) ? (
+                  ) : repeating ? (displayed ? "Repeat transfer estimate" : "Regular price unavailable") : selected?.partial && !isCompleteLivePublicQuote(selected) ? (
                     selected.publicOffer
                       ? (selected.publicOffer.fundingMethod ? `First transfer · ${selected.publicOffer.fundingMethod}` : "First transfer offer")
                       : selected.missing?.[0]
@@ -862,7 +871,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       </section>
       {!cardComingSoon && <>
       {comparing && <p className="px-3 py-1 text-sm text-[var(--color-muted)]" role="status">Checking more providers…</p>}
-      <PriceProviderBrowser comparing={comparing} wires={wires}
+      <PriceProviderBrowser offerPreview={offerPreview} comparing={comparing} wires={wires}
         opening={showOpening ? { initial, complete: initialQuote, banks: initialBanks } : undefined}
         profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}

@@ -6,6 +6,7 @@ import type { PriceRow } from "@railor/core";
 import { DOC_SPECIMENS } from "./kyc-document-art";
 import { DeliveryAndPaperwork, FeesAndLimits, hasDeliveryContent, hasKycContent, KycGuide } from "./provider-detail-panels";
 import { ProviderRequirements } from "./provider-requirements";
+import { repeatTransfer } from "../../lib/transfer-breakdown";
 import { providerFacts } from "../../lib/provider-facts";
 
 type Assessment = NonNullable<PriceRow["profileAssessment"]>;
@@ -207,6 +208,71 @@ describe("the fees and delivery tabs", () => {
   const fees = (over: Partial<Parameters<typeof FeesAndLimits>[0]> = {}) => text(renderToStaticMarkup(
     <FeesAndLimits row={row({ providerSlug: "someprovider", feeAmount: 9.87, feeCurrency: "USD", feeBreakdown: "6.11 funding + 3.76 provider fee", rate: 0.911452, recipientAmount: 902.46 } as Partial<PriceRow>)} assessment={base} method="Bank transfer" from="USD" to="EUR" amount={1000} reference={0.9114} provider="Acme" {...over} />,
   ));
+
+  it("subtracts just the cash fee when FX margin is already in the rate", () => {
+    const shown = fees({ row: row({
+      providerSlug: "airwallex", basis: "live_public", feeAmount: 6, feeCurrency: "USD",
+      feeItems: [{ label: "FX margin", amount: 5, includedInRate: true }, { label: "Local payout fee", amount: 1 }],
+      rate: 0.776707, recipientAmount: 775.93,
+    }) });
+    expect(shown).toContain("FX margin · in exchange rate $5.00");
+    expect(shown).toContain("Deducted before conversion −$1.00");
+    expect(shown).toContain("Amount converted $999.00");
+    expect(shown).toContain("Estimated payout €775.93");
+    expect(shown).not.toContain("−$6.00");
+  });
+
+  it("subtracts a destination fee after conversion", () => {
+    const shown = fees({ row: row({ feeCurrency: "EUR", feeAmount: 3, rate: 0.9, recipientAmount: 897 }) });
+    expect(shown).toContain("Before fees €900.00 Transfer fee −€3.00");
+    expect(shown).toContain("Estimated payout €897.00");
+  });
+
+  const intro = row({
+    basis: "live_public", feeCurrency: "USD", feeAmount: 1, rate: 0.95, recipientAmount: 949.05,
+    publicOffer: { kind: "first_transfer", fundingMethod: "Bank", payoutMethod: "Deposit", displayUntil: "2030-01-01",
+      standardRate: 0.9, standardFee: 5 },
+  });
+
+  it("adds the fee discount before conversion and only the FX bonus after it", () => {
+    const shown = fees({ row: intro, preview: { repeat: false, unavailable: false, toggle() {} } });
+    expect(shown).toContain("Standard fee −$5.00 First-transfer discount +$4.00");
+    expect(shown).toContain("Amount converted $999.00");
+    expect(shown).toContain("At standard rate €899.10 First-transfer rate bonus +€49.95");
+    expect(shown).toContain("Estimated payout €949.05");
+    const repeat = repeatTransfer(intro, 1000, "USD")!;
+    const regular = fees({ row: repeat, preview: { repeat: true, unavailable: false, toggle() {} } });
+    expect(regular).toContain("Transfer fee (0.50%) −$5.00");
+    expect(regular).toContain("Repeat transfer estimate €895.50");
+    expect(regular).not.toMatch(/bonus|discount|949.05/);
+    expect(intro.recipientAmount).toBe(949.05);
+  });
+
+  it("keeps a discounted fee item and checkout credit out of the payout calculation", () => {
+    const shown = fees({ row: { ...intro, publicOffer: { ...intro.publicOffer!, checkoutCredit: 20 },
+      feeItems: [{ label: "Provider fee", amount: 5 }, { label: "Fee discount", amount: -4 }] } });
+    expect(shown).toContain("Standard fee −$5.00 Provider fee $5.00 First-transfer discount +$4.00");
+    expect(shown.match(/\+\$4\.00/g)).toHaveLength(1);
+    expect(shown).toContain("+$20.00 off at checkout");
+    expect(shown).toContain("Estimated payout €949.05");
+  });
+
+  it("keeps an unpriced campaign separate from the quoted payout", () => {
+    const shown = fees({ promotion: { id: "example", providerSlug: "someprovider", kind: "bonus",
+      headline: "Cashback available", terms: "Check eligibility", newCustomersOnly: true,
+      sourceUrl: "https://example.org", endsAt: null } });
+    expect(shown).toContain("Estimated payout €902.46");
+    expect(shown).toContain("+ Cashback available New customers only. Excluded from this payout.");
+  });
+
+  it("never substitutes the offer or mid-market rate for missing repeat pricing", () => {
+    const unknown = { ...intro, publicOffer: { ...intro.publicOffer!, standardFee: undefined } };
+    expect(repeatTransfer(unknown, 1000, "USD")).toBeNull();
+    expect(repeatTransfer(intro, 1000, "EUR")).toBeNull();
+    const shown = fees({ row: unknown, preview: { repeat: true, unavailable: true, toggle() {} } });
+    expect(shown).toContain("Price unavailable");
+    expect(shown).not.toMatch(/949.05|Estimated payout|Exchange rate|below mid-market/i);
+  });
 
   it("shows compact currency-symbolized snapshot metrics and removes 'How the provider charges'", () => {
     const shown = fees();

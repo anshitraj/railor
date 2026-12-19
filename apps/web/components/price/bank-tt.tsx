@@ -86,10 +86,11 @@ export function WireDetails({ row, from, amount, fee, onFee, onReport, identity,
         <dl className={ui.breakdown}>
           <div><dt>Amount reaching {bank.name}</dt><dd>{amount.toLocaleString("en-US")} {from}</dd></div>
           <div><dt>Sender and intermediary fees</dt><dd>Excluded</dd></div>
-          <div><dt>Credit before fees</dt><dd>{inr(bank.gross)}</dd></div>
-          <div><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Check with bank" : inr(-bank.fee || 0)}</dd></div>
+          <div><dt>TT buying rate</dt><dd className={ui.multiply}>₹{latest.rate.toFixed(4)} per {from}</dd></div>
+          <div className={ui.subtotal}><dt>Credit before fees</dt><dd>{inr(bank.gross)}</dd></div>
+          <div><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Check with bank" : bank.fee > 0 ? "−" + inr(bank.fee) : inr(0)}</dd></div>
           <div><dt>Taxes on bank fees</dt><dd>Check with bank</dd></div>
-          {bank.net !== null && <div className={ui.payout}><dt>Estimated bank credit</dt><dd>{inr(bank.net)}</dd></div>}
+          <div className={ui.payout} aria-live="polite"><dt>Estimated bank credit</dt><dd data-unavailable={bank.net == null || undefined}>{bank.net !== null ? inr(bank.net) : "Unavailable"}</dd></div>
         </dl>
       </section>
       <div className={s.fees}>

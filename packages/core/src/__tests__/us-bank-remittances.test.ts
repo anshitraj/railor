@@ -169,6 +169,7 @@ describe("US bank-funded remittances", () => {
     const rows = await usBankRemittanceRows("BRL", 1000, fetcher, now);
     expect(rows).toEqual([expect.objectContaining({
       providerSlug: "remitly", recipientAmount: 5964.79, feeAmount: 3.89,
+      publicOffer: expect.objectContaining({ standardRate: 5.8536, standardFee: 7.88 }),
       feeItems: [
         { label: "Provider fee", amount: 3.99 },
         { label: "Fee discount", amount: -3.99 },
@@ -317,7 +318,7 @@ describe("US bank-funded remittances", () => {
     const rows = await usBankRemittanceRows("PKR", 1000, fetcher, now);
     expect(rows).toEqual([expect.objectContaining({
       providerSlug: "remitly", recipientAmount: 279500, feeAmount: 0, rate: 279.5, partial: true,
-      publicOffer: expect.objectContaining({ kind: "first_transfer" }),
+      publicOffer: expect.objectContaining({ kind: "first_transfer", checkoutCredit: 20 }),
     })]);
   });
 
