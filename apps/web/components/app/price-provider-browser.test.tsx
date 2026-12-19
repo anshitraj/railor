@@ -23,7 +23,7 @@ async function render(final: PriceCheckResult) {
   const stream = await renderToReadableStream(<div><PriceProviderBrowser {...initial}
     opening={{ complete: Promise.resolve({ result: final }), initial }}
     rows={[]} best={null} selected={null} loading refreshing={false} flashes={{}}
-    onSelect={() => {}} checked={null} action={{ label: "Loading" }}
+    onSelect={() => {}} checked={null} rateAlerts={<button>Get rate alerts</button>}
     webEvidence={null} connection={null}
     wires={{ enabled: false, loading: false, unavailable: false, rows: [], fees: {}, retry: () => {}, changeFee: () => {} }}
   /></div>);
@@ -37,6 +37,7 @@ describe("server-rendered provider ranking", () => {
     ] });
     expect(html).toContain('data-ranking-ready="true"');
     expect(html).toContain("84,000.00");
+    expect(html).toContain("Get rate alerts");
     expect(html).not.toContain("99,000.00");
   });
   it("preserves exact quote fields and the published delivery fallback without mutating the check", async () => {
@@ -50,6 +51,24 @@ describe("server-rendered provider ranking", () => {
     expect(html).toContain(expected.label);
     const explicit = withConverterDelivery({ ...result, rows: [{ ...original, delivery: "Same hour" }] });
     expect(await render(explicit)).toContain("Same hour");
+  });
+
+  it("shows percentage fees and delivery bounds for a complete quote", async () => {
+    const html = await render({ ...result, reference: { rate: 84, observedAt: row.observedAt, source: "Example" },
+      rows: [{ ...row, recipientAmount: 83916, delivery: "Same day to 1–3 business days" }] });
+    const panel = html.split('id="price-selected-provider"').at(-1)!.replace(/<!--.*?-->/g, "");
+    expect(panel).toContain("Total fees");
+    expect(panel).toContain("₹84.00 (0.10%)");
+    expect(panel).toContain("Same day – 3 business days");
+    expect(panel).not.toContain("Go to Synthetic");
+  });
+
+  it("does not label an incomplete quote or a better-than-market payout as fees", async () => {
+    for (const quote of [{ ...row, recipientAmount: 84010 }, { ...row, basis: "published" as const, partial: true, recipientAmount: 83916 }]) {
+      const html = await render({ ...result, reference: { rate: 84, observedAt: row.observedAt, source: "Example" }, rows: [quote] });
+      expect(html).toContain("Payout vs mid-market");
+      expect(html).not.toContain("Total fees");
+    }
   });
 
   it("does not publish a different amount", async () => {

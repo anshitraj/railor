@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckInput, PriceRow } from "@railor/core";
-import { freshComparison, priceCollectedLabel, priceFreshness, providerIdentity, shortApproxDelivery, specialOfferInfo } from "./price-display";
+import { freshComparison, priceCollectedLabel, priceFreshness, providerIdentity, overviewDeliveryRange, shortApproxDelivery, specialOfferInfo } from "./price-display";
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000, context: { profile: "personal", direction: "receive", country: "IN", purpose: "personal" } };
 const now = Date.parse("2026-10-30T00:00:00Z");
 const row = { providerSlug: "market:remitly", basis: "market_estimate", partial: false, costComplete: true, observedAt: "2026-10-29T21:00:00Z", publicComparison: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", sourceCountry: "US", destinationCountry: "IN", freshUntil: "2026-10-30T21:00:00Z" } } as PriceRow;
@@ -71,6 +71,20 @@ describe("specialOfferInfo", () => {
       extra: "Ends 31 Dec 2026",
     });
     expect(specialOfferInfo({ publicOffer: undefined, notes: [] }, null)).toBeNull();
+  });
+});
+
+describe("overviewDeliveryRange", () => {
+  it.each([
+    ["Same day to 1–3 business days", "Same day – 3 business days"],
+    ["Minutes to 2 working days", "Minutes – 2 working days"],
+    ["1–2 hours to 3–5 days", "1 hour – 5 days"],
+    ["1-3 business days", "1–3 business days"],
+    ["Up to 2 days", "Up to 2 days"],
+    ["Instant", "Instant"],
+    ["Minutes (Express) to 3–5 days", "Minutes (Express) to 3–5 days"],
+  ])("displays %s without inventing an ETA", (input, expected) => {
+    expect(overviewDeliveryRange(input)).toBe(expected);
   });
 });
 

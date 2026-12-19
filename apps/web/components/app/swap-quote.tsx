@@ -17,11 +17,11 @@ import { profiles, QuotePicker } from "./quote-picker";
 import { PairActions, TransferBookmarkButton } from "../price/pair-actions";
 import { DeferredGuides } from "../marketing/guides/deferred-guides";
 import type { Plan } from "../../lib/plans";
-import { savedProviderSlug } from "../../lib/saved-transfer";
+import { savedProviderSlug, savedTransferHref } from "../../lib/saved-transfer";
 import { goHref } from "../../lib/provider-go";
 import type { SavedPair } from "../../lib/saved-pairs";
 import { Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, ChevronDown, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, BellPlus, ChevronDown, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
 import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { Flag, cn, type PickerOption } from "@railor/ui";
@@ -851,7 +851,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
               <LockKeyhole size={14} className="mr-2 inline" />{cta.label}
             </button>
           )}
-          {mode === "app" && savedPairs ? <PairActions transfer={{ ...transfer, profile: context.profile }} saved={saved} onSaved={setSaved} plan={alertPlan} email={accountEmail} bestRate={best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} /> : null}
           {error ? (
             <p role="alert" className="rounded-xl bg-[var(--color-bad-bg)] px-3 py-2 text-[12.5px] text-[var(--color-bad)]">
               {error}
@@ -871,7 +870,16 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}
         from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing && !comparing} checked={comparing ? "just now" : <CheckedAgo fetchedAt={fetchedAt} />} flashes={flashes}
         reference={result?.reference ?? null}
-        action={comparing ? { label: "Comparing prices…", disabled: true } : cta}
+        rateAlerts={valid && (mode === "app" && !guest && savedPairs ? (
+          <PairActions key={from + ":" + to} transfer={{ ...transfer, profile: context.profile }} saved={saved}
+            onSaved={setSaved} plan={alertPlan} email={accountEmail}
+            bestRate={!comparing && best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} />
+        ) : (
+          <Link prefetch={false} className={styles.providerAction} title="Sign in to set rate alerts"
+            href={`/login?next=${encodeURIComponent(savedTransferHref(bookmark ?? { ...transfer, context }))}`}>
+            <BellPlus size={15} aria-hidden />Get rate alerts
+          </Link>
+        ))}
         connection={selected && selected.side !== "payer" ? <ConnectionLink slug={selected.providerSlug} name={selected.providerName} mode={mode} connected={connected.includes(connectionProviderSlug(selected.providerSlug))} light /> : null}
         market={estimates.length ? <div className="price-surface p-3">{estimates.length ? (
             <details open={context.profile === "personal" && context.direction === "receive"} className="group rounded-2xl border border-[var(--color-line)] px-1.5 py-1">

@@ -11,7 +11,7 @@ import type { InitialBanks } from "../price/use-bank-wires";
 import { isWireQuote, mergeWirePrices, wireKey, wireQuotes } from "../../lib/bank-tt";
 import { lazy, Suspense, use, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Info, Coins, LockKeyhole, X } from "lucide-react";
+import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Info, Coins, X } from "lucide-react";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
@@ -33,7 +33,7 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
-import { priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
+import { overviewDeliveryRange, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
 import { benchmarkCost, benchmarkPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 import { goHref } from "../../lib/provider-go";
@@ -80,7 +80,7 @@ type Props = {
   /** The mid-market benchmark every cost is measured against. */
   reference?: { rate: number; source: string; observedAt: string } | null;
   flashes: Record<string, "up" | "down">; market?: ReactNode; coverage?: ReactNode;
-  webEvidence: ReactNode; connection: ReactNode; action: { onOpen?: () => void; label: string; href?: string; external?: boolean; disabled?: boolean };
+  webEvidence: ReactNode; connection: ReactNode; rateAlerts: ReactNode;
   /** Include comparison-feed estimates when grouping receiving options. */
   estimates?: PriceRow[];
   /** Whether "get paid from abroad" accounts apply: the person is receiving, or isn't a personal sender. */
@@ -130,8 +130,7 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
   const selected = leadingPayout(quotes, estimates) ?? best ?? quotes[0] ?? estimates[0] ?? wires.rows[0] ?? null;
   return <Browser {...props} wires={wires} loading={false} rows={quotes} estimates={estimates}
     best={best} selected={selected} excluded={excluded} unavailable={result.unavailable}
-    generatedAt={result.generatedAt} reference={result.reference} promotions={result.promotions}
-    action={{ label: "Preparing provider link…", disabled: true }} />;
+    generatedAt={result.generatedAt} reference={result.reference} promotions={result.promotions} />;
 }
 
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
@@ -365,7 +364,7 @@ function Browser(props: Props) {
       onFee={value => wires.changeFee(wire.bank.slug, value)}
       onReport={() => setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }))}
       identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Bank estimate" basis="published" bookmark={props.bookmark} />} />
-    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} action={props.action} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={props.rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
@@ -522,7 +521,7 @@ function proofExplanation(label: string, detail: string) {
   return detail;
 }
 
-function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free", onReport }: { tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: ReactNode; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
+function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, rateAlerts, bookmark, receiving = false, plan = "free", onReport }: { tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: ReactNode; webEvidence: ReactNode; connection: ReactNode; rateAlerts: ReactNode; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
   // On mobile the cost diagram and methodology sit below the provider list.
   // Keep the price, fees, eligibility notices and actions in the initial view.
   const content = useRef<HTMLDivElement>(null);
@@ -570,7 +569,9 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
   const activeTab: DetailTab = visibleTabs.includes(tab) ? tab : "Overview";
   const cost = benchmarkCost(row, amount, reference?.rate, to);
   const difference = benchmarkPayoutDifference(row.recipientAmount, amount, reference?.rate, to);
+  const fees = cost.kind === "cost" && cost.costMinor >= 0 ? cost : null;
   const isPartialRef = row.basis === "published" && Boolean(row.partial);
+  const referenceOnly = isPartialRef && difference.kind === "cost" && difference.costMinor === 0;
   const completeLive = isCompleteLivePublicQuote(row);
   const receiveLabel = (row.partial && !completeLive) || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
   const sourceLabel = pricingSourceLabel(row);
@@ -590,22 +591,21 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
           </div>
           <div>
             <Coins size={17} aria-hidden />
-            <dt>{isPartialRef && difference.kind === "cost" && difference.costMinor === 0 ? "Rate vs mid-market" : cost.kind === "cost" ? "Total cost" : "Payout vs mid-market"}</dt>
-            <dd>{isPartialRef && difference.kind === "cost" && difference.costMinor === 0 ? "Reference rate · FX spread extra" : cost.kind === "cost" ? <RollingCost cost={cost} unit="percent" /> : difference.kind === "cost" ? <RollingPayoutDifference difference={difference} /> : "Unavailable"}</dd>
+            <dt>{referenceOnly ? "Rate vs mid-market" : fees ? (
+              <QuoteTag label="Total fees" description="Includes transfer fees and the exchange-rate difference. The percentage compares this amount with the payout at the mid-market rate." />
+            ) : "Payout vs mid-market"}</dt>
+            <dd>{referenceOnly ? "Reference rate · FX spread extra" : fees ? <RollingCost cost={fees} parentheses />
+              : difference.kind === "cost" ? <RollingPayoutDifference difference={difference} /> : "Unavailable"}</dd>
           </div>
           <div>
             <Clock3 size={17} aria-hidden />
             <dt>Delivery time</dt>
-            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={payment?.delivery?.detail ?? delivery?.detail}>
-              {deliveryLabel || "Ask provider"}
+            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={payment?.delivery?.detail ?? delivery?.detail ?? deliveryLabel ?? undefined}>
+              {deliveryLabel ? overviewDeliveryRange(deliveryLabel) : "Ask provider"}
             </span></dd>
           </div>
         </dl>
-        <div className={styles.selectedActions}>
-          {action.href && !action.disabled
-            ? <Link prefetch={false} onClick={action.onOpen} href={action.href} target={action.external ? "_blank" : undefined} rel={action.external ? "noreferrer noopener" : undefined} className={styles.providerAction}>{action.label}{action.external ? <ArrowUpRight size={15} aria-hidden /> : <ArrowRight size={15} aria-hidden />}</Link>
-            : <button type="button" disabled className={styles.providerAction}><LockKeyhole size={14} aria-hidden />{action.label}</button>}
-        </div>
+        {rateAlerts && <div className={styles.selectedActions}>{rateAlerts}</div>}
       </div>
       <div className={`${styles.selectedMeta} ${styles.providerTags}`}>
         {payment?.receipt && <QuoteTag tone="green" label={receiptTag(payment.receipt.label)}

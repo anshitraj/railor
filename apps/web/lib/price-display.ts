@@ -137,6 +137,20 @@ export function approxDelivery(text: string): string {
   return /^(≈|~|approx|instant|same)/i.test(clean) ? clean : `≈ ${clean}`;
 }
 
+/** Keep the outer bounds of published delivery windows. Leave qualified estimates intact. */
+export function overviewDeliveryRange(text: string): string {
+  const parts = text.trim().split(/\s+(?:to|[-–—])\s+/i);
+  if (parts.length !== 2) return text.replace(/^(\d+)\s*[-–—]\s*(\d+)(?= (?:business |working )?(?:seconds|minutes|hours|days)$)/i, "$1–$2");
+  const [start, end] = parts as [string, string];
+  const duration = /^(?:(\d+)(?:\s*[-–—]\s*(\d+))?\s+)?((?:business |working )?days?|hours?|minutes?|seconds?)$/i;
+  const first = start.match(duration);
+  const last = end.match(duration);
+  if (!last || (!first && !/^(?:same[ -]day|instant|immediate)$/i.test(start))) return text;
+  const min = first?.[2] ? first[1] + " " + (first[1] === "1" ? first[3]!.replace(/s$/i, "") : first[3]) : start;
+  const max = last[2] ? last[2] + " " + last[3] : end;
+  return min + " – " + max;
+}
+
 /**
  * Condenses broad delivery ranges ("Minutes (Express) to 3–5 days", "Seconds to minutes",
  * "Immediate to 2 days") into one crisp approximate duration ("~15 min (approx)",

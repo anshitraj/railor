@@ -56,10 +56,8 @@ export function PairActions({ transfer, saved, onSaved, plan, email, bestRate }:
     return result.pair;
   };
   return (
-    <div className={styles.actions}>
-      <RateAlertButton pair={current} ensurePair={ensurePair} plan={plan} email={email} bestRate={bestRate} route={{ from: transfer.from, to: transfer.to }} disabled={transfer.from === transfer.to || transfer.amount < 1}
-        onChange={(id, alert) => onSaved(previous => previous.map(pair => pair.id === id ? { ...pair, alert } : pair))} />
-    </div>
+    <RateAlertButton triggerLabel="Get rate alerts" pair={current} ensurePair={ensurePair} plan={plan} email={email} bestRate={bestRate} route={{ from: transfer.from, to: transfer.to }} disabled={transfer.from === transfer.to || transfer.amount < 1}
+      onChange={(id, alert) => onSaved(previous => previous.map(pair => pair.id === id ? { ...pair, alert } : pair))} />
   );
 }
 

@@ -31,10 +31,11 @@ function Switch({ checked, onChange, label, disabled, locked }: { checked: boole
  * best price reaches a rate you choose, also on Telegram or WhatsApp). A pair
  * that isn't saved yet is saved first (ensurePair).
  */
-export function RateAlertButton({ pair, ensurePair, onChange, compact = false, disabled = false, plan, email, route, bestRate }: {
+export function RateAlertButton({ pair, ensurePair, onChange, triggerLabel, compact = false, disabled = false, plan, email, route, bestRate }: {
   pair: SavedPair | null;
   ensurePair?: () => Promise<SavedPair | null>;
   onChange: (pairId: string, alert: RateAlertSummary | undefined) => void;
+  triggerLabel?: string;
   compact?: boolean;
   disabled?: boolean;
   /** The workspace's plan, used to gate daily updates (also enforced server-side). */
@@ -123,7 +124,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
     toast.success("Updates are on", `${describeAlert(result.alert)} for ${saved.from} → ${saved.to}.`);
   });
 
-  const label = alert ? describeAlert(alert) : compact ? "Updates" : "Set rate alert";
+  const label = alert ? describeAlert(alert) : triggerLabel ?? (compact ? "Updates" : "Set rate alert");
   const pairText = from && to ? `${from} → ${to}` : "this transfer";
   const dailyOn = hasDaily && digestMode === "daily";
   const weeklyOn = digestMode === "weekly";
