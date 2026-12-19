@@ -137,6 +137,7 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
 function Browser(props: Props) {
   const { rows, selected, best, from, to, amount, flashes, onSelect, wires } = props;
   const wire = selected && isWireQuote(selected) ? selected : null;
+  const rateAlerts = props.rateAlerts && <div className={styles.selectedActions}>{props.rateAlerts}</div>;
   const [report, setReport] = useState<DiscrepancyQuote>();
   const offers = props.promotions?.offers ?? [];
   // Exact slug only: "wise-business" is a different product from "wise" and has its own offers.
@@ -360,16 +361,16 @@ function Browser(props: Props) {
         ) : null}
       </div>
     </section>
-    {wire ? <WireDetails key={wire.bank.slug} row={wire} from={from} amount={amount} fee={wires.fees[wire.bank.slug] ?? ""}
+    {wire ? <WireDetails key={wire.bank.slug} rateAlerts={rateAlerts} row={wire} from={from} amount={amount} fee={wires.fees[wire.bank.slug] ?? ""}
       onFee={value => wires.changeFee(wire.bank.slug, value)}
       onReport={() => setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }))}
       identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Bank estimate" basis="published" bookmark={props.bookmark} />} />
-    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={props.rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
 
-type UnpricedProps = { provider: MarketCoverageProvider; from: string; to: string; onGetQuote?: Props["onGetQuote"]; bookmark?: ReactNode };
+type UnpricedProps = { provider: MarketCoverageProvider; from: string; to: string; onGetQuote?: Props["onGetQuote"]; rateAlerts: ReactNode; bookmark?: ReactNode };
 const UnpricedProvider = dynamic(async () => {
   const { providerFacts } = await import("../../lib/provider-facts");
   return function Candidate(props: UnpricedProps) {
@@ -378,7 +379,7 @@ const UnpricedProvider = dynamic(async () => {
   };
 }, { loading: () => <RowsSkeleton label="Loading provider details" /> });
 
-function UnpricedDetails({ provider, from, to, onGetQuote, bookmark, facts }: UnpricedProps & { facts: ProviderFacts | null }) {
+function UnpricedDetails({ provider, from, to, onGetQuote, rateAlerts, bookmark, facts }: UnpricedProps & { facts: ProviderFacts | null }) {
   const liveAlerts = useProviderAlerts();
   const [pending, setPending] = useState(false);
   const [tried, setTried] = useState(false);
@@ -412,6 +413,7 @@ function UnpricedDetails({ provider, from, to, onGetQuote, bookmark, facts }: Un
   return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider">
     <div className={styles.quoteHero}>
       <ProviderIdentity slug={provider.providerSlug} name={provider.providerName} subtitle={provider.category} status={facts?.delivery?.label ?? "Quote required"} bookmark={bookmark} />
+      {rateAlerts}
     </div>
     {compliance && <ComplianceNotice badge={compliance} />}
     <div className={styles.pricingResearch}>
@@ -567,6 +569,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
           <div className={styles.empty}>
             <FileSearch size={24} />
             <strong>Select a provider</strong>
+            {rateAlerts}
           </div>
         )}
       </aside>
@@ -621,7 +624,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
             </span></dd>
           </div>
         </dl>
-        {rateAlerts && <div className={styles.selectedActions}>{rateAlerts}</div>}
+        {rateAlerts}
       </div>
       <div className={`${styles.selectedMeta} ${styles.providerTags}`}>
         {payment?.receipt && <QuoteTag tone="green" label={receiptTag(payment.receipt.label)}

@@ -55,9 +55,9 @@ function History({ bank, currency }: { bank: TTBank; currency: string }) {
   </section>;
 }
 
-export function WireDetails({ row, from, amount, fee, onFee, onReport, identity }: {
+export function WireDetails({ row, from, amount, fee, onFee, onReport, identity, rateAlerts }: {
   row: WireQuote; from: string; amount: number; fee: string;
-  onFee: (value: string) => void; onReport: () => void; identity: ReactNode;
+  onFee: (value: string) => void; onReport: () => void; identity: ReactNode; rateAlerts: ReactNode;
 }) {
   const id = useId();
   const { bank } = row;
@@ -74,11 +74,7 @@ export function WireDetails({ row, from, amount, fee, onFee, onReport, identity 
         <div><Landmark size={17} aria-hidden /><dt>TT buying rate</dt><dd>1 {from} = ₹{latest.rate.toFixed(4)}</dd></div>
         <div><Coins size={17} aria-hidden /><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Unknown" : inr(bank.fee)}</dd></div>
       </dl>
-      <div className={styles.selectedActions}>
-        <a className={styles.providerAction} href={bank.feeSource ?? row.source.url} target="_blank" rel="noreferrer">
-          {bank.feeSource ? "View bank fee schedule" : "View rate source"} <ArrowUpRight size={15} aria-hidden />
-        </a>
-      </div>
+      {rateAlerts}
     </div>
     <div className={s.root}>
       <div className={s.flex}>

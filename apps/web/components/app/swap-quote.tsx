@@ -870,7 +870,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}
         from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing && !comparing} checked={comparing ? "just now" : <CheckedAgo fetchedAt={fetchedAt} />} flashes={flashes}
         reference={result?.reference ?? null}
-        rateAlerts={valid && (mode === "app" && !guest && savedPairs ? (
+        rateAlerts={valid && (!guest && savedPairs ? (
           <PairActions key={from + ":" + to} transfer={{ ...transfer, profile: context.profile }} saved={saved}
             onSaved={setSaved} plan={alertPlan} email={accountEmail}
             bestRate={!comparing && best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} />
