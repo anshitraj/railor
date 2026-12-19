@@ -19,7 +19,7 @@ export function PriceCheckHeader({ mode, guest = false }: { mode: "app" | "publi
     <div><h1>Compare transfers</h1><p>See what arrives, what it costs and where every price comes from.</p></div>
     <nav aria-label="Price tools">
       {TOOLS[mode].slice(1).map(tool => <Link key={tool.href} href={tool.href}><tool.icon size={13} aria-hidden />{tool.label}</Link>)}
-      {guest ? <Link href="/tools">All tools <ArrowRight size={13} aria-hidden /></Link> : null}
+      {guest ? <Link href="/tools/currency-converter">Currency converter <ArrowRight size={13} aria-hidden /></Link> : null}
     </nav>
   </header>;
 }
@@ -38,8 +38,8 @@ export function PriceHelpLinks({ mode, guest = false }: { mode?: "app" | "public
             </Link>
           ))}
           {guest ? (
-            <Link href="/tools" className={styles.mobileToolPrimary}>
-              All tools <ArrowRight size={13} aria-hidden />
+            <Link href="/tools/currency-converter" className={styles.mobileToolPrimary}>
+              Currency converter <ArrowRight size={13} aria-hidden />
             </Link>
           ) : null}
         </nav>

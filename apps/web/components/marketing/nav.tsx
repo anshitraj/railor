@@ -30,16 +30,17 @@ import { RailorLogo, RailorMark } from "../brand";
 import type { Destination } from "../../lib/guides/destinations";
 import { GuidesMenu, GuidesMobileGroups } from "./guides/guides-menu";
 import { BusinessMenu, ProvidersMobileGroups } from "./providers-menu";
+import { MobileTools, ToolsMenu } from "./tools-menu";
 import styles from "./nav.module.css";
 export { RailorMark } from "../brand";
 
 interface MenuLink { label: string; href: string; hint: string; icon: LucideIcon }
-type NavLink = { label: string; href: string } | { label: string; mega: "personal" | "business" | "developers" };
+type NavLink = { label: string; href: string } | { label: string; mega: "personal" | "business" | "tools" | "developers" };
 
 const LINKS: NavLink[] = [
   { label: "Personal", mega: "personal" },
   { label: "Business", mega: "business" },
-  { label: "Tools", href: "/tools" },
+  { label: "Tools", mega: "tools" },
   { label: "Pricing", href: "/pricing" },
   { label: "Developers", mega: "developers" },
 ];
@@ -147,6 +148,7 @@ export function MarketingNav({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const header = useRef<HTMLElement>(null);
+  const clicked = useRef<string | null>(null);
   const closeTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -178,7 +180,11 @@ export function MarketingNav({
     };
   }, [mobileOpen]);
 
-  const openMenu = (label: string) => { window.clearTimeout(closeTimer.current); setOpen(label); };
+  const openMenu = (label: string) => {
+    window.clearTimeout(closeTimer.current);
+    if (open !== label) clicked.current = null;
+    setOpen(label);
+  };
   const closeSoon = () => { window.clearTimeout(closeTimer.current); closeTimer.current = window.setTimeout(() => setOpen(null), 120); };
 
   return (
@@ -188,7 +194,12 @@ export function MarketingNav({
       data-over-hero={overHero || undefined}
       data-below-bar={belowBar || undefined}
       data-scrolled={scrolled || mobileOpen || undefined}
-      onKeyDown={(event) => { if (event.key === "Escape") { setOpen(null); setMobileOpen(false); } }}
+      onKeyDown={(event) => { if (event.key === "Escape") {
+        if (open) header.current?.querySelector<HTMLButtonElement>("button[aria-expanded=true]")?.focus();
+        if (mobileOpen) header.current?.querySelector<HTMLButtonElement>('[aria-controls="mobile-menu"]')?.focus();
+        setOpen(null);
+        setMobileOpen(false);
+      } }}
     >
       <nav className={styles.bar} aria-label="Main">
         <Link href="/" className={styles.brand} aria-label="Railor home">
@@ -204,20 +215,28 @@ export function MarketingNav({
               </Link>
             </li>
           ) : (
-            <li key={link.label} className={styles.megaItem} onMouseEnter={() => { setHover(link.label); openMenu(link.label); }} onMouseLeave={closeSoon}>
+            <li key={link.label} className={styles.megaItem} onMouseEnter={() => { setHover(link.label); openMenu(link.label); }} onMouseLeave={closeSoon}
+              onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(null); }}>
               <button
                 type="button"
                 className={styles.link}
                 aria-expanded={open === link.label}
-                onClick={() => setOpen((current) => (current === link.label ? null : link.label))}
+                aria-controls={"nav-" + link.mega}
+                aria-current={link.mega === "tools" && pathname.startsWith("/tools/") ? "page" : undefined}
+                onFocus={event => { if (event.currentTarget.matches(":focus-visible")) openMenu(link.label); }}
+                onClick={() => {
+                  if (open === link.label && clicked.current === link.label) setOpen(null);
+                  else { openMenu(link.label); clicked.current = link.label; }
+                }}
               >
                 {hover === link.label || open === link.label ? <motion.span layoutId="nav-hover" className={styles.hoverPill} transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.3, bounce: 0 }} /> : null}
                 <span className={styles.linkText}>{link.label}</span>
                 <ChevronDown size={14} aria-hidden className={styles.chevron} data-open={open === link.label || undefined} />
               </button>
-              <div className={styles.mega} data-open={open === link.label || undefined} inert={open !== link.label}>
+              <div className={styles.mega} id={"nav-" + link.mega} data-open={open === link.label || undefined} inert={open !== link.label}>
                 {link.mega === "personal" ? <GuidesMenu countries={guideCountries} signedIn={signedIn} onPick={() => setOpen(null)} />
                   : link.mega === "business" ? <BusinessMenu signedIn={signedIn} onPick={() => setOpen(null)} />
+                  : link.mega === "tools" ? <ToolsMenu onPick={() => setOpen(null)} />
                   : <DevelopersMenu signedIn={signedIn} onPick={() => setOpen(null)} />}
               </div>
             </li>
@@ -250,6 +269,7 @@ export function MarketingNav({
 
       <div id="mobile-menu" className={styles.sheet} data-open={mobileOpen || undefined} inert={!mobileOpen}>
         <div className={styles.sheetInner}>
+          {mobileOpen && <MobileTools onPick={() => setMobileOpen(false)} />}
           <ul className={styles.sheetLinks}>
             {LINKS.filter((link): link is { label: string; href: string } => "href" in link).map((link) => (
               <li key={link.href}><Link href={link.href} onClick={() => setMobileOpen(false)}>{link.label}<ArrowRight size={18} aria-hidden /></Link></li>

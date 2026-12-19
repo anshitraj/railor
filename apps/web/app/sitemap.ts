@@ -8,7 +8,7 @@ import { previews } from "../lib/public-tool-catalog";
 
 /** Public pages with no dated content: listed without a lastmod rather than with an invented one. */
 const STATIC_PAGES = [
-  "/tools", "/tools/route-map", "/tools/compare", "/providers", "/changes",
+  "/tools/currency-converter", "/tools/route-map", "/tools/compare", "/providers", "/changes",
   ...Object.keys(previews).map(slug => "/tools/" + slug),
   "/", "/business", "/prices","/prices/providers", "/coverage", "/pricing", "/guides", "/guides/countries", "/company", "/company/trust", "/company/roadmap",
   "/docs", "/docs/quickstart", "/docs/history", "/docs/compare", "/docs/saved", "/docs/keys", "/docs/api", "/docs/sdks", "/docs/mcp", "/docs/cli", "/docs/guides", "/docs/payments", "/docs/pricing", "/docs/changelog",

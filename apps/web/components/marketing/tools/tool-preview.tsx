@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Moon, Sun } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Moon, Sun } from "lucide-react";
 import { designs, layouts, widgetDraftQuery, type WidgetConfig } from "../../../lib/comparison-widget";
 import { priceParams, validRoute, type Route } from "../../../lib/fx-insights";
 import { previews, type PreviewSlug } from "../../../lib/public-tool-catalog";
@@ -76,7 +76,7 @@ export function ToolPreview({ slug, initial, signedIn, children }: {
     <section className={s.hero} data-tool={slug} data-wide={wide || undefined}>
       <div className={s.copy}>
         <div>
-          <Link className={s.eyebrow} href="/tools"><ArrowLeft size={15}/> All tools</Link>
+          <span className={s.eyebrow}>Railor tools</span>
           <h1>{tool.name}</h1>
           <p>{tool.description}</p>
           {widget && <WidgetSettings value={config} change={change} />}

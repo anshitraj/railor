@@ -1,5 +1,3 @@
-import { toolPaths } from "./public-tools";
-
 export const previews = {
   "fx-widget": {
     name: "FX widget library",
@@ -51,38 +49,3 @@ export type PreviewSlug = keyof typeof previews;
 export function isPreviewSlug(slug: string): slug is PreviewSlug {
   return Object.hasOwn(previews, slug);
 }
-
-export const toolGroups = [
-  {
-    title: "Transfers",
-    links: [
-      ["/prices", "Compare transfers", "Check fees, exchange rates and delivery times."],
-      [toolPaths["/app/compare"], "Compare providers", "Compare two payouts side by side."],
-      [toolPaths["/app/freelancer"], previews["transfer-check"].name, "Check a quote against other offers."],
-      [toolPaths["/app/saved"], previews["rate-alerts"].name, "See what a target rate means for your payment."],
-      ["/prices?mode=stablecoin", "Stablecoins", "Explore supported networks and currencies."],
-    ],
-  },
-  {
-    title: "Business",
-    links: [
-      [toolPaths["/app/fx"], previews["fx-monitor"].name, "Inspect daily rates for any currency pair."],
-      [toolPaths["/app/intelligence"], previews["pricing-intelligence"].name, "Rank providers by payout and compare gaps."],
-      ["/prices?mode=gateways", "Gateway fees", "Estimate fees for accepting a customer payment."],
-      ["/tools/compare?type=gateways", "Compare gateways", "Compare published rates, methods and settlement."],
-      [toolPaths["/app/payroll"], previews.payroll.name, "Estimate the cost of paying a team."],
-      [toolPaths["/app/audit"], previews["payment-audit"].name, "Check a bank credit against an expected payout."],
-    ],
-  },
-  {
-    title: "Coverage and integrations",
-    links: [
-      [toolPaths["/app/developers/widget"], previews["fx-widget"].name, "Preview a widget for your website."],
-      [toolPaths["/app/map"], "Route map", "Explore providers by city and country."],
-      ["/providers", "Providers", "Find services for personal and business payments."],
-      ["/coverage", "Country coverage", "Check payout and onboarding coverage."],
-      ["/changes", "Change feed", "Review updates to provider capabilities."],
-      ["/docs/quickstart", "API quickstart", "Build a comparison into your product."],
-    ],
-  },
-] as const;
