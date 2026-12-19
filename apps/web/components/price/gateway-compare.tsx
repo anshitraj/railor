@@ -219,7 +219,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
           <button type="button" className={styles.jump} onClick={() => selectGateway(gateway.id)}>
             View {gateway.name} details <ArrowDown size={15} aria-hidden />
           </button>
-          <Link href="/app/compare?type=gateways" className={styles.secondary}><Share2 size={14} aria-hidden />Compare two gateways and share</Link>
+          <Link href={basePath === "/prices" ? "/tools/compare?type=gateways" : "/app/compare?type=gateways"} className={styles.secondary}><Share2 size={14} aria-hidden />Compare two gateways and share</Link>
         </div>
       </section>
 

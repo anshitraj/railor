@@ -14,17 +14,19 @@ import s from "./transfer-check.module.css";
 type Option = {value:string;label:string};
 type Props = {
   proposal: Record<string,unknown>; countries:Option[]; currencies:Option[];
-  invoice:InvoiceDraft; method:string; review:()=>void; close:()=>void; disabled:boolean;
-};
+} & (
+  | { preview: true; invoice?: never; method?: never; review?: never; close?: never; disabled?: false }
+  | { preview?: false; invoice: InvoiceDraft; method: string; review: () => void; close: () => void; disabled: boolean }
+);
 
 function validAmount(text:string, code:string) {
   if (!/^[A-Z]{3}$/.test(code) || !/^\d{1,8}(\.\d{1,4})?$/.test(text) || Number(text)<=0) return false;
   return (text.split(".")[1] ?? "").replace(/0+$/,"").length <= Math.log10(moneyScale(code));
 }
 
-export function TransferCheck({proposal,countries,currencies,invoice,method,review,close,disabled}:Props) {
+export function TransferCheck({proposal,countries,currencies,invoice,method,review,close,disabled = false,preview = false}:Props) {
   const panel = useRef<HTMLElement>(null);
-  const isInvoice = proposal.documentType !== "quote";
+  const isInvoice = !!invoice && proposal.documentType !== "quote";
   const [from,setFrom] = useState(String(proposal.currency ?? ""));
   const [to,setTo] = useState(String(proposal.recipientCurrency ?? ""));
   const [total,setTotal] = useState(String(proposal.amount ?? ""));
@@ -46,16 +48,16 @@ export function TransferCheck({proposal,countries,currencies,invoice,method,revi
     ...(isInvoice ? {profile:invoice.profile,purpose:invoice.purpose,direction:"receive",paymentMethod:method}
       : {profile,purpose:profile==="personal"?"personal":"services",direction:"send"})}).toString();
   useEffect(()=>{
-    if (panel.current && panel.current.getBoundingClientRect().top>window.innerHeight*0.55)
+    if (!preview && panel.current && panel.current.getBoundingClientRect().top>window.innerHeight*0.55)
       panel.current.scrollIntoView({block:"start"});
-  },[]);
+  },[preview]);
   const currency = (value:string,onChange:(v:string)=>void,label:string) =>
     <select value={value} aria-label={label} disabled={disabled} onChange={e=>onChange(e.target.value)}>
       <option value="">Unit</option>{currencies.map(c=><option key={c.value} value={c.value}>{c.value}</option>)}
     </select>;
   return <section ref={panel} className={s.check} aria-label="Transfer check">
-    <header><h2>{isInvoice?"Invoice payout":"Check my transfer"}</h2>
-      <button type="button" disabled={disabled} aria-label="Close transfer check" onClick={close}><X size={17}/></button></header>
+    {!preview && <header><h2>{isInvoice?"Invoice payout":"Check my transfer"}</h2>
+      <button type="button" disabled={disabled} aria-label="Close transfer check" onClick={close}><X size={17}/></button></header>}
     {isInvoice ? <div className={s.invoice}>
       <strong>{amount} {source} → {target}</strong>
       <button type="button" disabled={disabled} onClick={review}>Review & save invoice</button>
@@ -77,15 +79,15 @@ export function TransferCheck({proposal,countries,currencies,invoice,method,revi
     </fieldset>}
     {!isInvoice && <small>Check the countries and include fees in your total.</small>}
     {valid ? <Payouts key={query} query={query} currency={target} baseline={usePayout ? Number(net) : null}
-      name={name} disabled={disabled} invoice={isInvoice}/> :
+      name={name} disabled={disabled} invoice={isInvoice} preview={preview}/> :
       <p role="status">{isInvoice ? "Review the invoice amount and receiving setup to compare two currencies." :
         "Enter the total including fees (1 to 10,000,000), two different currencies and both countries. Check decimal places."}</p>}
     {isInvoice && <small>Save the invoice and choose a route to compare the quote with your bank receipt later.</small>}
   </section>;
 }
 
-function Payouts({query,currency,baseline,name,disabled,invoice}:{
-  query:string;currency:string;baseline:number|null;name:string;disabled:boolean;invoice:boolean
+function Payouts({query,currency,baseline,name,disabled,invoice,preview}:{
+  query:string;currency:string;baseline:number|null;name:string;disabled:boolean;invoice:boolean;preview:boolean
 }) {
   const [result,setResult] = useState<PriceCheckResult|null>(null);
   const [error,setError] = useState("");
@@ -145,9 +147,10 @@ function Payouts({query,currency,baseline,name,disabled,invoice}:{
     <small>Estimates for {amount.toLocaleString("en-US")} {from} → {to}. Confirm payment method, fees and eligibility at checkout.</small>
     <div className={s.actions}>
       {href && (gain>0 || !reference || !best) && <a href={href} rel="noopener noreferrer" target="_blank">Go to {provider!.providerName.split(" · ")[0]} <ArrowUpRight size={14}/></a>}
-      {provider && (saved ? <Link href="/app/saved">Saved · Set an alert →</Link> :
+      {provider && preview && <Link href={"/login?next=" + encodeURIComponent("/app/prices?" + query)}><Bell size={14}/>Sign in to monitor</Link>}
+      {provider && !preview && (saved ? <Link href="/app/saved">Saved · Set an alert →</Link> :
         <button type="button" disabled={disabled||save==="Saving…"} onClick={monitor}><Bell size={14}/>Monitor this transfer</button>)}
-      <Link href={"/app/prices?"+query}>Full comparison</Link>{refresh}
+      <Link href={(preview ? "/prices?" : "/app/prices?")+query}>Full comparison</Link>{refresh}
     </div>
     {save && <small role="status">{save}</small>}
   </div>;

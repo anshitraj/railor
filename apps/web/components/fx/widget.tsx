@@ -5,6 +5,7 @@ import { ArrowUpRight, ArrowDownUp, ArrowLeftRight, ChevronDown, ChevronLeft, Ch
 import type { PriceRow } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
 import { AmountInput, QuoteAmount } from "../price/animated-amount";
+import { RateHistoryChart } from "../price/rate-history-chart";
 import { presetsForCurrency } from "../../lib/price-destination";
 import { formatProviderFee } from "../../lib/fee-level";
 import { CurrencySelect, RoutePicker, type RouteControls } from "./route-picker";
@@ -352,7 +353,7 @@ export function ComparisonWidget({ config, onChange }: { config: WidgetConfig; o
   const [local, setLocal] = useState<Route>(config);
   const { from, to, amount } = onChange ? config : local;
   const route = { from, to, amount };
-  const prices = useQuotes(route, config.profile, true, 6);
+  const prices = useQuotes(route, config.profile, true, 6, config.layout === "chart");
   return <WidgetView config={{ ...config, ...route }} onChange={onChange ?? setLocal} prices={prices}/>;
 }
 
@@ -392,7 +393,12 @@ export function WidgetView({ config, onChange, prices }: {
     {ticker ? (message ? <div role="status" className={w.empty}>{message}</div>
       : tape ? <PayoutTape key={params} rows={rows} to={to}/>
       : <ProviderTicker key={params} rows={rows} from={from} to={to}/>)
-      : calculator ? <Calculator {...controls} horizontal={config.orientation === "horizontal"} rows={rows} mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
+      : layout === "chart" ? <>
+        <RoutePicker {...controls}/>
+        {valid ? <div className={w.history}>
+          <RateHistoryChart mode="bank" from={from} to={to} amount={amount} days={30} compact />
+        </div> : <div className={w.empty} role="status">{message}</div>}
+      </> : calculator ? <Calculator {...controls} horizontal={config.orientation === "horizontal"} rows={rows} mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
       <RoutePicker {...controls}/>
       <div className={w.caption}>
         <span>{layout === "cost" ? "Provider quote" : layout === "recurring" ? "Total received" :

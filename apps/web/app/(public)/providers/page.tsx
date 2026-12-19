@@ -5,7 +5,7 @@ import { loadProviderSummaries, remittanceProviderDirectory, remittanceSurvey } 
 import { ProviderDirectory } from "../../../components/app/provider-directory";
 import { SurveyProviderDirectory } from "../../../components/app/survey-provider-directory";
 import { FeaturedProviders } from "../../../components/marketing/featured-providers";
-import { requireSignedIn } from "../../../lib/sign-in-gate";
+import { getSession } from "../../../lib/auth";
 import { discoveredTransferDirectory } from "../../../lib/transfer-provider-discovery";
 import { enrichDirectoryProvider } from "../../../lib/provider-directory-coverage";
 
@@ -14,7 +14,25 @@ export const dynamic = "force-dynamic";
 
 export default async function PublicProvidersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const { view } = await searchParams;
-  const session = await requireSignedIn(view === "infrastructure" || view === "directory" ? `/providers?view=${view}` : "/providers");
+  const session = await getSession();
+  if (!session) {
+    return (
+      <div className="space-y-9">
+        <header className="max-w-3xl">
+          <h1 className="text-[clamp(32px,5vw,60px)] leading-tight">Find a payment provider</h1>
+          <p className="mt-3 text-[var(--color-muted)]">Filter popular services by who you pay, then check fees and payouts for your route.</p>
+        </header>
+        <FeaturedProviders key={view} initialFilter={view === "infrastructure" ? "Business" : "All"} />
+        <section className="flex flex-wrap items-center justify-between gap-5 border-t border-[var(--color-line-strong)] py-6">
+          <div>
+            <h2 className="text-2xl">Business provider directory</h2>
+            <p className="text-[var(--color-muted)]">Approved business workspaces can browse the full directory and check provider requirements.</p>
+          </div>
+          <Link href="/login?next=%2Fapp%2Fdirectory" className="rounded-full bg-[var(--color-ink)] px-5 py-3 text-white">Sign in for directory access</Link>
+        </section>
+      </div>
+    );
+  }
   if (!hasDirectoryAccess(session)) redirect("/app/directory");
   const infrastructure = view === "infrastructure";
   const discovery = view === "directory";

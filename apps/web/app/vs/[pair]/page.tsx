@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { RailorLogo } from "../../../components/brand";
+import { PublicHeader } from "../../../components/marketing/public-header";
 import { MatchupView } from "../../../components/price/matchup-view";
 import { SharePanel } from "../../../components/share/share-panel";
 import { gatewayMatchup, parseMatchup } from "../../../lib/gateway-matchup";
@@ -29,19 +29,18 @@ export default async function MatchupPage({ params }: Props) {
   if (!pair) notFound();
   const [a, b] = pair;
   return (
-    <main id="main" className="mx-auto flex w-[min(900px,calc(100%-2rem))] flex-col gap-6 py-8">
-      <header className="flex flex-wrap items-center gap-3">
-        <Link href="/" className="flex items-center" aria-label="Railor home">
-          <RailorLogo height={34} />
-        </Link>
-        <span className="flex-1" />
-        <Link href="/login?next=%2Fapp%2Fcompare%3Ftype%3Dgateways" className="rounded-full bg-[var(--color-ink)] px-4 py-2 text-[13px] font-semibold text-white">
-          Compare other gateways
-        </Link>
-      </header>
-      <h1 className="text-[30px] font-bold tracking-tight">{a.name} vs {b.name}</h1>
-      <MatchupView a={a} b={b} matchup={gatewayMatchup(a, b)} />
-      <SharePanel path={`/vs/${a.slug}-vs-${b.slug}`} title={`${a.name} vs ${b.name}`} />
-    </main>
+    <>
+      <PublicHeader />
+      <main id="main" className="mx-auto flex w-[min(900px,calc(100%-2rem))] flex-col gap-6 py-8">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-[30px] font-bold tracking-tight">{a.name} vs {b.name}</h1>
+          <Link href="/tools/compare?type=gateways" className="rounded-full bg-[var(--color-ink)] px-4 py-2 text-[13px] font-semibold text-white">
+            Compare other gateways
+          </Link>
+        </header>
+        <MatchupView a={a} b={b} matchup={gatewayMatchup(a, b)} />
+        <SharePanel path={`/vs/${a.slug}-vs-${b.slug}`} title={`${a.name} vs ${b.name}`} />
+      </main>
+    </>
   );
 }

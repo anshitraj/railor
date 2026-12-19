@@ -1,9 +1,15 @@
 import { z } from "zod";
 import { defaultRoute, validRoute } from "./fx-insights";
 
-export const layouts = ["list", "tape", "calculator", "gaps", "compare", "cost", "recurring", "ticker"] as const;
+export const layouts = ["list", "tape", "calculator", "gaps", "compare", "cost", "recurring", "ticker", "chart"] as const;
 export type WidgetLayout = typeof layouts[number];
 export const designs = {
+  chart: {
+    name: "Exchange rate chart", width: 480, height: 710,
+    hint: "Let readers explore a currency pair over a week, a month, three months or a year. Daily market rates exclude provider fees.",
+    placement: "Currency guides and market reports",
+    instruction: "Keep both currency selectors, the time ranges, the daily market rate source and the comparison link visible.",
+  },
   list: {
     name: "Provider list", width: 480, height: 544, hint: "Help visitors shortlist providers. Show up to three offers for one transfer, with the estimated payout and the source of each price.",
     placement: "Remittance guides",
@@ -86,12 +92,22 @@ export type PublishedWidget = { id: string; config: WidgetConfig };
 export function widgetStartingConfig(params: Record<string, string | string[] | undefined>): WidgetConfig {
   const layout = params.layout === "converter" ? "calculator" : layouts.find(item => item === params.layout) ?? "list";
   const profile = params.profile === "business" ? "business" : "personal";
-  const base = { layout, profile, theme: "light" } as const;
+  const base = {
+    layout, profile, theme: params.theme === "dark" ? "dark" : "light",
+    ...(layout === "calculator" && params.orientation === "horizontal" && { orientation: "horizontal" as const }),
+  } as const;
   const config = widgetConfig.safeParse({
     ...base, from: params.from, to: params.to,
-    amount: typeof params.amount === "string" ? Number(params.amount) : NaN,
+    amount: params.amount === undefined ? defaultRoute.amount : typeof params.amount === "string" ? Number(params.amount) : NaN,
   });
   return config.success ? config.data : { ...base, ...defaultRoute };
+}
+
+/** Only public draft fields travel through the sign-in URL. */
+export function widgetDraftQuery({ from, to, amount, profile, layout, theme, orientation }: WidgetConfig) {
+  const params = new URLSearchParams({ layout, from, to, amount: String(amount), profile, theme });
+  if (layout === "calculator" && orientation === "horizontal") params.set("orientation", orientation);
+  return params.toString();
 }
 
 export function widgetSummary(c: WidgetConfig) {
@@ -112,7 +128,7 @@ export function widgetSize(config: WidgetConfig) {
 }
 
 function frame(origin: string, config: WidgetConfig, id: string) {
-  const title = "Compare transfer payouts";
+  const title = config.layout === "chart" ? "Exchange rate history" : "Compare transfer payouts";
   return { ...widgetSize(config), title, src: new URL("/embed/compare/" + encodeURIComponent(id), origin).href };
 }
 

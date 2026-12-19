@@ -11,8 +11,6 @@ const pages = readdirSync(root, { recursive: true, encoding: "utf8" })
   .map((file) => file.replaceAll("\\", "/"))
   .filter((file) => file === "page.tsx" || file.endsWith("/page.tsx"));
 
-/** The one page that is open to guests on purpose. */
-const GUEST_PAGE = "prices/page.tsx";
 const OWN_CHECK = /requireSignedIn\(|requirePageSession\(|requireSession\(|getSession\(|loadDeveloperData\(|redirect\(/;
 /** Pages that show the same provider data to every account, so nothing else in them would stop a stranger. */
 const SHARED_DATA = ["changes/page.tsx", "compare/page.tsx", "connectors/page.tsx", "providers/[slug]/page.tsx"];
@@ -24,7 +22,7 @@ const read = (file: string) => readFileSync(join(root, file), "utf8").replaceAll
 
 describe("signed-in pages", () => {
   it("each page checks the visitor itself", () => {
-    const unchecked = pages.filter((file) => file !== GUEST_PAGE && !OWN_CHECK.test(read(file)));
+    const unchecked = pages.filter((file) => !OWN_CHECK.test(read(file)));
     expect(unchecked.map((file) => relative(".", file))).toEqual([]);
   });
 

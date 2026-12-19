@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { toolHref, workspaceForTool } from "../../lib/public-tools";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -38,6 +39,7 @@ type NavLink = { label: string; href: string } | { label: string; mega: "persona
 const LINKS: NavLink[] = [
   { label: "Personal", mega: "personal" },
   { label: "Business", mega: "business" },
+  { label: "Tools", href: "/tools" },
   { label: "Pricing", href: "/pricing" },
   { label: "Developers", mega: "developers" },
 ];
@@ -73,6 +75,11 @@ const DEVELOPER_GROUPS: { title: string; links: MenuLink[] }[] = [
   },
 ];
 
+function developerHref(href: string, signedIn: boolean) {
+  if (!signedIn && href === "/app/developers") return "/docs/keys";
+  return toolHref(href, signedIn);
+}
+
 /** The featured card in the Developers menu. */
 function DevelopersFeature({ signedIn, onPick }: { signedIn: boolean; onPick: () => void }) {
   return (
@@ -98,7 +105,7 @@ function DevelopersMenu({ signedIn, onPick }: { signedIn: boolean; onPick: () =>
             <ul>
               {group.links.map((item) => (
                 <li key={item.href}>
-                  <Link href={item.href} className={styles.menuLink} onClick={onPick}>
+                  <Link href={developerHref(item.href, signedIn)} className={styles.menuLink} onClick={onPick}>
                     <span className={styles.menuIcon}><item.icon size={18} aria-hidden /></span>
                     <span>
                       <strong>{item.label}</strong>
@@ -129,6 +136,11 @@ export function MarketingNav({
   belowBar?: boolean;
 }) {
   const pathname = usePathname();
+  const search = useSearchParams();
+  const workspace = workspaceForTool(pathname, search.toString());
+  const next = workspace ? encodeURIComponent(workspace) : "";
+  const login = next ? "/login?next=" + next : "/login";
+  const signup = "/login?intent=start" + (next ? "&next=" + next : "");
   const reduce = useReducedMotion();
   const [hover, setHover] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -205,7 +217,7 @@ export function MarketingNav({
               </button>
               <div className={styles.mega} data-open={open === link.label || undefined} inert={open !== link.label}>
                 {link.mega === "personal" ? <GuidesMenu countries={guideCountries} signedIn={signedIn} onPick={() => setOpen(null)} />
-                  : link.mega === "business" ? <BusinessMenu onPick={() => setOpen(null)} />
+                  : link.mega === "business" ? <BusinessMenu signedIn={signedIn} onPick={() => setOpen(null)} />
                   : <DevelopersMenu signedIn={signedIn} onPick={() => setOpen(null)} />}
               </div>
             </li>
@@ -214,11 +226,11 @@ export function MarketingNav({
 
         <div className={styles.actions}>
           {signedIn ? (
-            <Link href="/app/prices" className={`${styles.cta} press`} aria-label="Open Railor"><LayoutDashboard size={15} aria-hidden /><span className={styles.ctaLong}>Open Railor</span><span className={styles.ctaShort}>Railor</span></Link>
+            <Link href={workspace ?? "/app/prices"} className={`${styles.cta} press`} aria-label="Open Railor"><LayoutDashboard size={15} aria-hidden /><span className={styles.ctaLong}>Open Railor</span><span className={styles.ctaShort}>Railor</span></Link>
           ) : (
             <>
-              <Link href="/login" className={styles.signIn}>Sign in</Link>
-              <Link href="/login?intent=start" className={`${styles.cta} press`}>
+              <Link href={login} className={styles.signIn}>Sign in</Link>
+              <Link href={signup} className={`${styles.cta} press`}>
                 Get started
               </Link>
             </>
@@ -245,22 +257,22 @@ export function MarketingNav({
             <li><Link href="/guides" onClick={() => setMobileOpen(false)}>All guides<ArrowRight size={18} aria-hidden /></Link></li>
           </ul>
           <GuidesMobileGroups countries={guideCountries} signedIn={signedIn} onPick={() => setMobileOpen(false)} />
-          <ProvidersMobileGroups onPick={() => setMobileOpen(false)} />
+          <ProvidersMobileGroups signedIn={signedIn} onPick={() => setMobileOpen(false)} />
           <div className={styles.sheetGroup}>
             <p>Developers</p>
             <ul>
               {DEVELOPER_GROUPS.flatMap((group) => group.links).map((item) => (
-                <li key={item.href}><Link href={item.href} onClick={() => setMobileOpen(false)}><item.icon size={16} aria-hidden />{item.label}</Link></li>
+                <li key={item.href}><Link href={developerHref(item.href, signedIn)} onClick={() => setMobileOpen(false)}><item.icon size={16} aria-hidden />{item.label}</Link></li>
               ))}
             </ul>
           </div>
           <div className={styles.sheetActions}>
             {signedIn ? (
-              <Link href="/app/prices" className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Open Railor</Link>
+              <Link href={workspace ?? "/app/prices"} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Open Railor</Link>
             ) : (
               <>
-                <Link href="/login?intent=start" className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Get started</Link>
-                <Link href="/login" className={styles.sheetSecondary} onClick={() => setMobileOpen(false)}>Sign in</Link>
+                <Link href={signup} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Get started</Link>
+                <Link href={login} className={styles.sheetSecondary} onClick={() => setMobileOpen(false)}>Sign in</Link>
               </>
             )}
           </div>

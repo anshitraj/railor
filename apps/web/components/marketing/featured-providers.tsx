@@ -17,8 +17,8 @@ const PROFILE: Record<Audience, string> = {
 };
 
 /** Well-known providers with who they serve, a price check for that audience, and their own site. */
-export function FeaturedProviders() {
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
+export function FeaturedProviders({ initialFilter = "All" }: { initialFilter?: "All" | Audience }) {
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>(initialFilter);
   const shown = FEATURED_PROVIDERS.filter((provider) => filter === "All" || provider.for.includes(filter));
   return (
     <div>
@@ -44,7 +44,7 @@ export function FeaturedProviders() {
               </div>
               <p>{provider.summary}</p>
               <div className={styles.actions}>
-                <Link href={`/app/prices?market=1&${PROFILE[audience]}`} className={`${styles.primary} press`}>Compare prices<ArrowRight size={15} aria-hidden /></Link>
+                <Link href={`/prices?market=1&provider=${provider.slug}&${PROFILE[audience]}`} className={`${styles.primary} press`}>Compare prices<ArrowRight size={15} aria-hidden /></Link>
                 {site ? <a href={site} target="_blank" rel="noreferrer noopener" className={styles.secondary}>Website<ArrowUpRight size={14} aria-hidden /></a> : null}
               </div>
             </li>

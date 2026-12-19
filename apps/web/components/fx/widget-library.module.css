@@ -1,7 +1,7 @@
 .library { --soft-border:#ded8d0; scroll-margin-top:90px; }
 .index,.settings,.actions,.brandToggle,.uploadRow,.upload,.colors,.kicker { display:flex; align-items:center; }
 .header p { line-height:1.55; }
-.index { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.index { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .index a { display:flex; align-items:center; gap:10px; padding:12px 14px; font-weight:590; font-size:14px; border:1px solid var(--rule); border-radius:12px; background:var(--paper); }
 .index svg { color:var(--hot); flex-shrink:0; }
 .index a:hover,.index a:focus-visible { background:var(--tint); border-color:var(--hot); }

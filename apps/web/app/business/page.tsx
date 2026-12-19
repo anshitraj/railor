@@ -31,7 +31,7 @@ export default async function BusinessPage() {
         <SmoothScroll />
         <HomeScrollMotion />
         <BusinessHero />
-        <BusinessTools />
+        <BusinessTools signedIn={Boolean(session)} />
         <MetabolicBusiness />
         <CompanyRulesSection />
         <BusinessTeams />

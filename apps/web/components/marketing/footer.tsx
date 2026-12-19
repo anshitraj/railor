@@ -6,8 +6,8 @@ import { SOCIAL_LINKS } from "../../lib/social";
 import styles from "./footer.module.css";
 
 const GROUPS: Array<{ title: string; links: Array<[string, string]> }> = [
-  { title: "Product", links: [["Compare prices", "/app/prices"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
-  { title: "Developers", links: [["Documentation", "/docs"], ["API reference", "/docs/api"], ["SDKs", "/docs/sdks"], ["MCP for AI tools", "/docs/mcp"], ["Changelog", "/docs/changelog"]] },
+  { title: "Product", links: [["All tools", "/tools"], ["Compare prices", "/prices"], ["Compare providers", "/tools/compare"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
+  { title: "Developers", links: [["Widget library", "/tools/fx-widget"], ["Documentation", "/docs"], ["API reference", "/docs/api"], ["SDKs", "/docs/sdks"], ["MCP for AI tools", "/docs/mcp"], ["Changelog", "/docs/changelog"]] },
   { title: "Company", links: [["About", "/company"], ["Trust", "/company/trust"], ["How we earn", "/company/trust#money"], ["Help centre", "/help"], ["Contact us", "/contact"], ["Roadmap", "/company/roadmap"], ["Status", "/status"], ["Terms", "/legal/terms"], ["Privacy", "/legal/privacy"], ["Refunds", "/legal/refunds"]] },
   { title: "Compare", links: [["Compare providers", "/compare-payment-providers"], ["GBP to EUR", "/prices?from=GBP&to=EUR&country=GB&direction=send&destinationCountry=FR"], ["CAD to PHP", "/prices?from=CAD&to=PHP&country=CA&direction=send&destinationCountry=PH"], ["USD to MXN", "/prices?from=USD&to=MXN&country=US&direction=send&destinationCountry=MX"], ["USD to INR", "/usd-to-inr"], ["Send money abroad", "/send-money-abroad"], ["Send to family", "/send-money-to-family"], ["Zero-fee transfers", "/exchange-rate-markup"], ["First-transfer offers", "/first-transfer-offers"], ["Pay contractors", "/contractor-payments"], ["Comparison API", "/money-transfer-comparison-api"], ["Monito alternative", "/monito-alternative"]] },
 ];
@@ -25,7 +25,7 @@ export function MarketingFooter(_props: { counts?: unknown } = {}) {
             <p>Compare every way to move money across borders, with the source behind every number.</p>
             <div className={styles.actions}>
               <Link href="/login?intent=start" className={`${styles.primary} press`}>Get started free</Link>
-              <Link href="/app/prices" className={`${styles.secondary} press`}>Compare prices</Link>
+              <Link href="/prices" className={`${styles.secondary} press`}>Compare prices</Link>
             </div>
           </div>
           <nav className={styles.columns} aria-label="Footer">

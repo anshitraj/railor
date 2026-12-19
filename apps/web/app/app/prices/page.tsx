@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
 import { getSession } from "../../../lib/auth";
+import { workspacePricesPath } from "../../../lib/workspace-prices-path";
 import { getEntitlement } from "../../../lib/entitlements";
 import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage, productionConnectedSlugs } from "../../../lib/pricing";
 import { PriceCheckHeader, PriceHelpLinks } from "../../../components/app/price-panels";
 import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
-import { GatewayLocked } from "../../../components/price/gateway-locked";
 import { PriceWorkspace } from "../../../components/price/price-workspace";
 import { GatewayCompare, StablecoinQuote } from "../../../components/price/price-modes";
 import { parseStablecoinProfile, stablecoinInitial } from "../../../lib/stablecoin-routes";
@@ -18,10 +18,10 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Compare transfers" };
 
 export default async function PricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const [session, params, detectedCountry] = await Promise.all([getSession(), searchParams, detectRequestCountry()]);
-  if (session && !session.organization) redirect("/welcome");
-  // A visitor without an account sees the same page; prices stay locked behind sign-in, as on the landing calculator.
-  if (!session?.organization) return <GuestPrices params={params} detectedCountry={detectedCountry} />;
+  const session = await getSession();
+  if (!session) redirect(workspacePricesPath(await searchParams, "/prices"));
+  if (!session.organization) redirect("/welcome");
+  const [params, detectedCountry] = await Promise.all([searchParams, detectRequestCountry()]);
   const org = session.organization;
   const effectiveCountry = org.entityCountry ?? detectedCountry;
   if (params.mode === "gateways") {
@@ -72,50 +72,6 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
         />
       </PriceWorkspace>
       <PriceHelpLinks mode="app" />
-    </div>
-  );
-}
-
-async function GuestPrices({ params, detectedCountry }: { params: Record<string, string | undefined>; detectedCountry: string | null }) {
-  if (params.mode === "gateways") {
-    return (
-      <div className={styles.page}>
-        <PriceCheckHeader mode="public" guest />
-        <GatewayLocked basePath="/app/prices" />
-        <PriceHelpLinks mode="public" guest />
-      </div>
-    );
-  }
-  if (params.mode === "stablecoin") {
-    return (
-      <div className={styles.page}>
-        <PriceCheckHeader mode="public" guest />
-        <StablecoinQuote basePath="/app/prices" initial={stablecoinInitial(params)} locked />
-        <PriceHelpLinks mode="public" guest />
-      </div>
-    );
-  }
-  const page = await startPricePage(params, null, detectedCountry, "personal", { converter: true });
-  return (
-    <div className={styles.page}>
-      <PriceCheckHeader mode="public" guest />
-      <PriceWorkspace base="/app/prices" country={detectedCountry} stablecoin={stablecoinInitial({})} lockedGateway={<GatewayLocked basePath="/app/prices" />}>
-        <SwapQuote
-          key={JSON.stringify(page.initial)}
-          mode="public"
-          guest
-          basePath="/app/prices"
-          currencies={page.currencies}
-          initial={page.initial}
-          initialQuote={page.quote} initialPrices={page.firstPrices} initialBanks={page.initialBanks}
-          executable={page.executable}
-          connected={[]}
-          entityCountry={detectedCountry}
-          detectedCountry={detectedCountry}
-          accountEmail={null}
-        />
-      </PriceWorkspace>
-      <PriceHelpLinks mode="public" guest />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { toolHref } from "../../../lib/public-tools";
 import { ArrowRight, Check, Code2, FileSpreadsheet, FileText, MessagesSquare, ReceiptText, Scale, Search, type LucideIcon } from "lucide-react";
 import { Flag } from "@railor/ui";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
@@ -8,7 +9,7 @@ import home from "../home/home.module.css";
 import styles from "./business.module.css";
 
 const signIn = (path: string) => `/login?intent=start&next=${encodeURIComponent(path)}`;
-export const BUSINESS_PRICES_HREF = "/app/prices?profile=business&direction=receive&country=IN&purpose=services";
+export const BUSINESS_PRICES_HREF = "/prices?profile=business&direction=receive&country=IN&purpose=services";
 const delay = (seconds: number) => ({ animationDelay: `${seconds}s` });
 
 const LADDER: ReadonlyArray<{ id: string; icon: LucideIcon; title: string; text: string }> = [
@@ -56,7 +57,7 @@ const PAYROLL = [
 ];
 
 /** The three tools that are open today, each with a small looping picture of what it does. */
-export function BusinessTools() {
+export function BusinessTools({ signedIn = false }: { signedIn?: boolean }) {
   return (
     <section className={home.section} aria-labelledby="tools-title">
       <div className={home.container}>
@@ -99,7 +100,7 @@ export function BusinessTools() {
             </LoopOnView>
             <h3>Run payroll abroad</h3>
             <p>Upload a payroll sheet or payslips. Railor prices every payout: the cheapest way to pay each person and what arrives against their net pay.</p>
-            <Link href={signIn("/app/payroll")} className={home.textLink}>Price your payroll<ArrowRight size={15} aria-hidden /></Link>
+            <Link href={toolHref("/app/payroll", signedIn)} className={home.textLink}>Price your payroll<ArrowRight size={15} aria-hidden /></Link>
           </article>
 
           <article id="audit" className={styles.tool} data-home-reveal>
@@ -113,7 +114,7 @@ export function BusinessTools() {
             </LoopOnView>
             <h3>Audit what arrived</h3>
             <p>Match your provider’s payouts to what reached your bank, so a quiet fee or a worse rate does not go unnoticed.</p>
-            <Link href={signIn("/app/audit")} className={home.textLink}>Audit a payout<ArrowRight size={15} aria-hidden /></Link>
+            <Link href={toolHref("/app/audit", signedIn)} className={home.textLink}>Audit a payout<ArrowRight size={15} aria-hidden /></Link>
           </article>
         </div>
       </div>

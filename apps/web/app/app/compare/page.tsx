@@ -2,7 +2,7 @@ import { loadProviderSummaries, loadReferenceData } from "@railor/core";
 import { ProviderWorkspace } from "../../../components/app/provider-workspace";
 import { requireSignedIn } from "../../../lib/sign-in-gate";
 import { GatewayMatchupBoard } from "../../../components/price/gateway-matchup-board";
-import { gatewayCompany, POPULAR_MATCHUPS } from "../../../lib/gateway-matchup";
+import { initialGatewayPair } from "../../../lib/gateway-matchup";
 import { comparisonCoverage } from "../../../lib/comparison-coverage";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +16,7 @@ export default async function ComparePage({
   const params = await searchParams;
   const session = await requireSignedIn(params.type === "gateways" ? "/app/compare?type=gateways" : "/app/compare");
   if (params.type === "gateways") {
-    const known = (value: string | string[] | undefined) => (typeof value === "string" && gatewayCompany(value) ? value : null);
-    const first = known(params.a) ?? POPULAR_MATCHUPS[0]![0];
-    const second = known(params.b);
-    return (
-        <GatewayMatchupBoard initial={[first, second && second !== first ? second : POPULAR_MATCHUPS.find(([a]) => a === first)?.[1] ?? (first === "razorpay" ? "cashfree" : "razorpay")]} />
-    );
+    return <GatewayMatchupBoard initial={initialGatewayPair(params)} />;
   }
   const [summaries, reference, routes] = await Promise.all([loadProviderSummaries(), loadReferenceData(), comparisonCoverage()]);
   const providers = summaries.filter(provider => !provider.isDemo)

@@ -7,12 +7,12 @@ import { loadGateways, loadStablecoin, type StablecoinQuote } from "./price-mode
 
 // Warm only code. The bank form stays mounted with its own input and expiry
 // checks. Other modes request their prices only when the user opens them.
-export function PriceWorkspace({ children, base, stablecoin, country, lockedGateway }: {
+export function PriceWorkspace({ children, base, stablecoin, country, lockedStablecoin = false }: {
   children: ReactNode;
   base: string;
   stablecoin: ComponentProps<typeof StablecoinQuote>["initial"];
   country: string | null;
-  lockedGateway?: ReactNode;
+  lockedStablecoin?: boolean;
 }) {
   const [mode, setMode] = useState<PriceMode>("bank");
   // Render an already downloaded module directly. Re-entering a lazy
@@ -21,7 +21,6 @@ export function PriceWorkspace({ children, base, stablecoin, country, lockedGate
   const [Gateways, setGateways] = useState<Awaited<ReturnType<typeof loadGateways>>>();
   const [failed, setFailed] = useState<PriceMode>();
   const bankUrl = useRef(base);
-  const locked = Boolean(lockedGateway);
   const navigation = useMemo(() => ({
     open(next: PriceMode) {
       const current = new URLSearchParams(location.search).get("mode");
@@ -33,13 +32,13 @@ export function PriceWorkspace({ children, base, stablecoin, country, lockedGate
     rememberBank(url: string) { bankUrl.current = url; },
     warm(next: PriceMode) {
       if (next === "stablecoin") void loadStablecoin().then(component => setStable(() => component), () => setFailed(next));
-      if (next === "gateways" && !locked) void loadGateways().then(component => setGateways(() => component), () => setFailed(next));
+      if (next === "gateways") void loadGateways().then(component => setGateways(() => component), () => setFailed(next));
     },
-  }), [base, locked]);
+  }), [base]);
 
   useEffect(() => {
-    if (mode === "stablecoin" && !Stable || mode === "gateways" && !locked && !Gateways) navigation.warm(mode);
-  }, [mode, Stable, Gateways, locked, navigation]);
+    if (mode === "stablecoin" && !Stable || mode === "gateways" && !Gateways) navigation.warm(mode);
+  }, [mode, Stable, Gateways, navigation]);
 
   useEffect(() => {
     const restore = () => {
@@ -73,8 +72,8 @@ export function PriceWorkspace({ children, base, stablecoin, country, lockedGate
   }, [navigation]);
 
   const panel = mode === "gateways"
-    ? lockedGateway ?? (Gateways && <Gateways basePath={base} country={country} />)
-    : mode === "stablecoin" && Stable && <Stable basePath={base} initial={stablecoin} locked={locked} />;
+    ? Gateways && <Gateways basePath={base} country={country} />
+    : mode === "stablecoin" && Stable && <Stable basePath={base} initial={stablecoin} locked={lockedStablecoin} />;
   return <ModeNavigation.Provider value={navigation}>
     <div hidden={mode !== "bank"} style={{ display: mode === "bank" ? "contents" : "none" }}>{children}</div>
     {mode !== "bank" && (panel || <section className="price-surface p-3">

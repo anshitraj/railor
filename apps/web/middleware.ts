@@ -5,6 +5,7 @@ import { canonicalRedirectEnabled } from "./lib/deploy-env";
 import { isPrivatePath } from "./lib/seo";
 import { isBlockedCrawler, isBrowserOnlyPath, isSameSiteBrowserRequest } from "./lib/bot-guard";
 import { edgeGeoCountry } from "./lib/ip-country-header";
+import { publicToolHref } from "./lib/public-tools";
 
 /**
  * A cookie-authenticated API call must come from this site: the canonical origin, or the origin the request
@@ -114,8 +115,11 @@ export function middleware(request: NextRequest) {
   const geoCountry = edgeGeoCountry(request.headers);
   if (geoCountry) headers.set("x-railor-ip-country", geoCountry);
   headers.set("x-nonce", nonce);
-  // Lets layouts tell which page they wrap (they only get children): /app/prices is open to visitors, /admin/login bypasses the console gate.
+  // Layouts receive no searchParams. Carry only the destination of a known public tool.
   headers.set("x-railor-path", effectivePath);
+  headers.delete("x-railor-public-tool");
+  const tool = !adminHost && publicToolHref(effectivePath, request.nextUrl.search);
+  if (tool) headers.set("x-railor-public-tool", tool);
   if (adminHost) headers.set("x-railor-admin-host", "1");
   headers.set("Content-Security-Policy", policy);
   const response = rewrittenAdminPath

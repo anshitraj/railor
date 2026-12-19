@@ -10,12 +10,12 @@ import { CURRENCY_HOME_COUNTRY } from "../../lib/price-destination";
 import { ProviderLogo } from "../app/provider-logo";
 import s from "./fx.module.css";
 
-export function useQuotes(route: Route, profile: "personal" | "business", widget: boolean, limit = 3) {
+export function useQuotes(route: Route, profile: "personal" | "business", widget: boolean, limit = 3, paused = false) {
   const [cycle, setCycle] = useState(0);
   const [responseFor, setResponseFor] = useState<{ params: string; data?: PriceCheckResult; error?: string }>();
   const [now, setNow] = useState(0);
   const params = priceParams(route, profile).toString();
-  const enabled = !widget || validRoute(route);
+  const enabled = !paused && (!widget || validRoute(route));
   // Both calculator inputs stay mounted while typing. Never show a previous pair's payout.
   const current = responseFor?.params === params ? responseFor : null;
   const result = current?.data ?? null;

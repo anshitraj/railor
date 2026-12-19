@@ -7,6 +7,16 @@
 .saved small { overflow-wrap:anywhere; }
 .saved { border-top:1px solid var(--rule); padding-top:14px; }
 .card.card { border-radius:20px; gap:12px; padding:18px; box-shadow:0 6px 18px #25190908; container: widget / inline-size; }
+.history {
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink);
+  --color-muted: var(--muted);
+  --color-surface: var(--paper);
+  --color-canvas: var(--wash);
+  --color-paper: var(--wash);
+  --color-line: var(--rule);
+  --color-orange-deep: var(--hot);
+}
 .tag { font-size:11px; font-weight:550; color:var(--muted); }
 .caption,.caption button,.provider,.cta,.list > div { display:flex; align-items:center; }
 .caption { justify-content:space-between; font-size:14px; font-weight:650; letter-spacing:-.02em; }
