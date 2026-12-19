@@ -65,12 +65,16 @@ describe("global-country-coverage seed", () => {
         "remote", "oyster", "multiplier", "gusto", "ontop", "rippling", "deel",
         "stc-pay", "sadapay", "nayapay", "sentbe", "hanpass", "bigpay", "merchantrade",
         "polar", "mollie", "square", "hitpay", "mercado-pago", "paymongo", "xendit", "tap-payments", "ziina",
+        "payoneer", "paypal", "skrill", "airtm", "paddle", "ruul", "dlocal", "onafriq",
+        "ecobank", "standard-bank", "absa", "mtn-momo", "innbucks", "kushki", "banco-general",
+        "bank-audi", "banca-intesa-rs", "bna-algerie", "raiffeisen-al", "islandsbanki",
+        "mpesa-mz", "benefitpay", "nbk", "bank-muscat", "myfatoorah", "paytabs", "iyzico", "uala", "wechat-pay", "esewa",
       ]) {
         assert.ok(seededSlugs.has(slug), `expected provider ${slug} to be seeded`);
       }
 
       const entityCountrySet = new Set(entityCovered.map((r) => r.entity));
-      for (const cc of ["GB", "DE", "FR", "NL", "SG", "AU", "ID", "PH", "MY", "PK", "AE", "SA", "KW", "BR", "MX", "CO", "CL", "ZA", "NG", "KE"]) {
+      for (const cc of ["GB", "DE", "FR", "NL", "SG", "AU", "ID", "PH", "MY", "PK", "AE", "SA", "KW", "BR", "MX", "CO", "CL", "ZA", "NG", "KE", "ZW", "SV", "EC", "LB", "RS", "DZ", "CD", "PA", "IS", "MZ", "AL", "BH", "OM", "CM", "SN", "DO"]) {
         assert.ok(entityCountrySet.has(cc), `expected entity onboarding coverage for ${cc}`);
       }
 
@@ -81,9 +85,12 @@ describe("global-country-coverage seed", () => {
 
       assert.equal(allCountries.length, 109);
       assert.equal(covered.length, 109);
+      assert.equal(entityCovered.length, 109);
       assert.equal(railCountries.length, 109);
       const minProviders = Math.min(...covered.map((r) => Number(r.count)));
-      assert.ok(minProviders >= 10, `expected every country to have >= 10 real providers, lowest was ${minProviders}`);
+      const minEntities = Math.min(...entityCovered.map((r) => Number(r.count)));
+      assert.ok(minProviders >= 25, `expected every country to have >= 25 real providers, lowest was ${minProviders}`);
+      assert.ok(minEntities >= 15, `expected every country to have >= 15 real entity providers, lowest was ${minEntities}`);
     } finally {
       await close();
       fs.rmSync(dir, { recursive: true, force: true });

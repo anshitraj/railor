@@ -6,6 +6,7 @@ import {
 } from "@railor/core";
 import { PROVIDER_KYC } from "@railor/core/kyc";
 import { COUNTRY_TERMS } from "@railor/core/vocab";
+import { GLOBAL_COVERAGE_SPECS } from "@railor/database/global-coverage";
 import corridorDiscovery from "../../../packages/core/src/public-pricing/corridor-discovery.json";
 import type { CoverageRow } from "../components/marketing/coverage-explorer";
 import { GATEWAYS } from "./gateways";
@@ -123,6 +124,10 @@ const CANONICAL_ALIASES: Readonly<Record<string, string>> = {
   "flutterwave-ke": "flutterwave",
   "flutterwave-gh": "flutterwave",
   "flutterwave-za": "flutterwave",
+  alipay: "alipay-cn",
+  "wave-money": "wave-africa",
+  "payhere-lk": "payhere",
+  chapa: "chapa-et",
 };
 
 const EUROZONE_COUNTRIES = [
@@ -844,6 +849,16 @@ function buildStaticRegistryMaps(): {
       }
 
       if (coversOnboarding) addOnboarding(code, schedule.slug);
+    }
+  }
+
+  // 8. Verified global, regional & local provider coverage specs (shared with `global-country-coverage` seed).
+  for (const spec of GLOBAL_COVERAGE_SPECS) {
+    for (const dest of spec.destinationCountries) {
+      addPayout(dest, spec.slug);
+    }
+    for (const entity of spec.entityCountries ?? []) {
+      addOnboarding(entity, spec.slug);
     }
   }
 
