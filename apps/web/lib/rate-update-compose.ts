@@ -2,6 +2,8 @@ import "server-only";
 import type { PriceCheckInput, PriceCheckResult } from "@railor/core";
 import type { MailMessage } from "./mail";
 import { renderRateChart } from "./emails/rate-chart";
+import { createBusinessRateEmail } from "./emails/business-rate";
+import { providerDelivery } from "./delivery-window";
 import { createRateUpdateEmail } from "./emails/rate-update";
 import { createSubscribedEmail, type SubscribedEmailInput } from "./emails/rate-subscribed";
 import { goHref } from "./provider-go";
@@ -11,7 +13,7 @@ import { loadRateHistory } from "./rate-history";
 
 export interface ComposeInput {
   to: string;
-  priceInput: Pick<PriceCheckInput, "sourceCurrency" | "destinationCurrency" | "amount">;
+  priceInput: Pick<PriceCheckInput, "sourceCurrency" | "destinationCurrency" | "amount" | "context">;
   result: Pick<PriceCheckResult, "rows" | "reference">;
   /** Watch one provider only, for a saved provider corridor. */
   providerSlug?: string;
@@ -46,13 +48,23 @@ async function thirtyDayChart(from: string, to: string): Promise<{ png: Buffer; 
  */
 export async function composeRateUpdate(input: ComposeInput): Promise<MailMessage | null> {
   const { sourceCurrency: from, destinationCurrency: to, amount } = input.priceInput;
-  const prices = completePrices(input.result.rows as never, input.providerSlug);
+  const business = input.priceInput.context?.profile === "business";
+  const rows = business ? input.result.rows.map(row => ({ ...row, delivery: providerDelivery(row) })) : input.result.rows;
+  const eligible = completePrices(rows, input.providerSlug);
+  // One payout per provider, including when it publishes multiple payment products.
+  const seen = new Set<string>();
+  const prices = business ? eligible.filter(price => {
+    if (seen.has(price.providerSlug)) return false;
+    seen.add(price.providerSlug);
+    return true;
+  }) : eligible;
   if (!prices.length) return null;
   const offers = prices.slice(0, 3).map((price) => {
     const path = goHref(price.providerSlug, { from, to, amount });
     return { ...price, href: path ? `${input.origin}${path}` : null };
   });
-  return createRateUpdateEmail({
+  const render = business ? createBusinessRateEmail : createRateUpdateEmail;
+  return render({
     to: input.to, from, toCurrency: to, amount, frequency: input.frequency, reason: input.reason,
     ...(input.targetRate !== undefined ? { targetRate: input.targetRate } : {}),
     offers, compared: prices.length, reference: input.result.reference?.rate ?? null,
