@@ -580,7 +580,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     ?? visibleRows.find(row => row.providerSlug === picked)
     ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked)) : null;
   const selectedCandidate = picked && !pickedPrice ? candidates().find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
-  const topPayout = leadingPayout(quotes, estimates, from, to);
+  const topPayout = leadingPayout(quotes, estimates);
   const selectedWire = pickedWire ?? (!picked && !loading && !quotes.length && !estimates.length ? wires.rows[0] : undefined);
   const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null);
   const presets = presetsForCurrency(from);

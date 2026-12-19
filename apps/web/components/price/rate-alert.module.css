@@ -73,3 +73,8 @@
 .save:hover:not(:disabled) { background: #2a2622; }
 .save:disabled { cursor: progress; opacity: .7; }
 @media (prefers-reduced-motion: reduce) { .switch, .switch > span { transition: none; } }
+
+@keyframes alertEnter { from { opacity: 0; transform: translateY(8px) scale(.99); } }
+@media (prefers-reduced-motion: no-preference) {
+  .dialog { animation: alertEnter 140ms ease-out; }
+}

@@ -75,3 +75,8 @@
     animation: none;
   }
 }
+
+@keyframes commandEnter { from { opacity: 0; transform: translateY(-6px) scale(.99); } }
+@media (prefers-reduced-motion: no-preference) {
+  .command-panel { animation: commandEnter 130ms ease-out; }
+}

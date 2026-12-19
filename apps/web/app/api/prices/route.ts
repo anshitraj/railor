@@ -1,4 +1,5 @@
 import { packConverter } from "../../../lib/pack-converter";
+import { withConverterDelivery } from "../../../lib/converter-delivery";
 import { converterResult } from "../../../lib/converter-result";
 import type { PriceCheckResult } from "@railor/core";
 import { NextResponse, after } from "next/server";
@@ -53,11 +54,12 @@ export async function GET(request: Request) {
           if (!closed) controller.enqueue(encoder.encode(JSON.stringify(message) + "\n"));
         };
         try {
-          const result = await check(first => send({ first }));
+          const converter = query.get("view") === "converter";
+          const result = await check(first => send({ first: converter ? withConverterDelivery(first) : first }));
           // Keep the transport plain NDJSON through every proxy. Only compress
           // the optional directory when this browser opted in to that format.
-          if (query.get("view") === "converter") {
-            const prices = converterResult(result);
+          if (converter) {
+            const prices = converterResult(withConverterDelivery(result));
             const { directoryGzip, ...quote } = query.get("directory") === "gzip" ? await packConverter(prices) : prices;
             send({ result: quote, directoryGzip });
           } else send({ result });

@@ -4,7 +4,7 @@ import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { isCashFirstProvider, priceCollectedLabel, pricingSourceLabel, shortApproxDelivery } from "../../lib/price-display";
 import { hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
-import { taptapIndiaPayout } from "../../lib/how-to-receive";
+import { taptapIndiaPayout } from "../../lib/taptap-india-payout";
 import { isWireQuote } from "../../lib/bank-tt";
 import { ProviderLogo } from "./provider-logo";
 import styles from "./bank-provider-list.module.css";

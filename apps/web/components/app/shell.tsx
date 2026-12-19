@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { PendingLink } from "./pending-link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { COMING_SOON } from "../../lib/coming-soon";
-import dynamic from "next/dynamic";
+import { CommandPalette } from "@railor/ui/command-palette";
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -34,8 +34,6 @@ import { createDashboardPreview } from "../../lib/dashboard-preview";
 import { DashboardPreview, HistoryScope } from "./result-history";
 import { AGENT_NAME, AGENT_PRODUCTS } from "../../lib/agent/brand";
 import sidebarStyles from "./workspace-sidebar.module.css";
-
-const CommandPalette = dynamic(() => import("@railor/ui/command-palette").then(m => m.CommandPalette));
 
 interface NavItem {
   href: string;
@@ -295,7 +293,7 @@ export function AppShell({
       return !v;
     });
 
-  const { items, recent } = useMemo(() => {
+  const loadItems = useCallback(() => {
     const pageItems: typeof palette = groups.flatMap((g) => g.items).filter((item) => !item.hidden).map((item) => ({
       id: `page:${item.href}`,
       label: item.label,
@@ -547,7 +545,7 @@ export function AppShell({
               </>
             )}
           </div>
-          {!guest && <CommandPalette items={items} recent={recent} brand={<RailorMark size={22} />} />}
+          {!guest && <CommandPalette loadItems={loadItems} brand={<RailorMark size={22} />} />}
           <span className="flex-1 lg:hidden" />
           {guest ? (
             <Link

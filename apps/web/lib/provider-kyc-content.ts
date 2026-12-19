@@ -1,5 +1,5 @@
 import type { PriceRow } from "@railor/core";
-import { isPlaceholder } from "./provider-facts";
+import { isPlaceholder } from "./fact-placeholder";
 
 type Assessment = PriceRow["profileAssessment"];
 const BOILERPLATE_NOTE = /^(?:Rate and fee as |Read from |The calculator used |Public .* funding|The website gives a standard|Includes .*?\. Confirm )/i;

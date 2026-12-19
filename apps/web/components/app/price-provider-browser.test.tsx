@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { renderToReadableStream } from "react-dom/server.browser";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { withConverterDelivery } from "../../lib/converter-delivery";
+import { providerFacts } from "../../lib/provider-facts";
+import { publishedDelivery } from "../../lib/converter-result";
 import { PriceProviderBrowser } from "./price-provider-browser";
 
 const initial = { from: "USD", to: "INR", amount: 1000, market: true, context: {
@@ -36,6 +39,19 @@ describe("server-rendered provider ranking", () => {
     expect(html).toContain("84,000.00");
     expect(html).not.toContain("99,000.00");
   });
+  it("preserves exact quote fields and the published delivery fallback without mutating the check", async () => {
+    const original = { ...row, providerSlug: "wise", delivery: null };
+    const priced = withConverterDelivery({ ...result, rows: [original] });
+    const expected = providerFacts(original.providerSlug, initial)!.delivery!;
+    expect(publishedDelivery(priced.rows[0])).toEqual({ label: expected.label, detail: expected.detail });
+    expect(priced.rows[0]).toMatchObject(original);
+    expect(original).not.toHaveProperty("publishedDelivery");
+    const html = await render(priced);
+    expect(html).toContain(expected.label);
+    const explicit = withConverterDelivery({ ...result, rows: [{ ...original, delivery: "Same hour" }] });
+    expect(await render(explicit)).toContain("Same hour");
+  });
+
   it("does not publish a different amount", async () => {
     const html = await render({ ...result, input: { ...result.input, amount: 1300 } });
     expect(html).not.toContain("data-ranking-ready");

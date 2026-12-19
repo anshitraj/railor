@@ -190,6 +190,8 @@ export interface PlatformQuoteCheck {
   error: string | null;
 }
 
+type ConnectableProvider = { slug: string; name: string; connected: boolean };
+
 export interface PriceCheckDeps {
   /** Interactive requests can keep a slow public calculator alive after responding. */
   deferPublicQuote?: (pending: Promise<void>) => void;
@@ -202,7 +204,7 @@ export interface PriceCheckDeps {
   /** Live quotes from the organization's connected accounts (credentials stay in the web app). */
   connectedQuotes?: (input: PriceCheckInput) => Promise<Array<{ providerSlug: string; providerName: string; quote?: UnifiedQuote; error?: string }>>;
   /** Providers the customer could connect for an exact price, with whether they're connected already. */
-  connectable?: Array<{ slug: string; name: string; connected: boolean }>;
+  connectable?: ConnectableProvider[] | (() => Promise<ConnectableProvider[]>);
   /** Known web checks for these claims, and which are still running. Must not wait for new checks. */
   webChecks?: (claims: WebCheckClaim[]) => Promise<{ results: WebCheckResult[]; pending: ReadonlySet<string>; configured: boolean; paused?: boolean }>;
   fetcher?: typeof fetch;
@@ -4699,7 +4701,8 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   // Cached public observations must not acquire another customer's profile or ranking.
   rows.push(...market.map(cloneRow));
 
-  for (const provider of deps.connectable ?? []) {
+  const connectable = typeof deps.connectable === "function" ? await deps.connectable() : deps.connectable;
+  for (const provider of connectable ?? []) {
     if (provider.connected || rows.some((r) => r.providerSlug === provider.slug)) continue;
     // Already listed (e.g. Wise's public quote failed for this pair): one entry, now also connectable.
     const listed = unavailable.find((u) => u.providerSlug === provider.slug);

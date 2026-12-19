@@ -1,3 +1,5 @@
+import { taptapIndiaPayout } from "./taptap-india-payout";
+export { taptapIndiaPayout } from "./taptap-india-payout";
 import type { MarketCoverageProvider, PriceRow } from "@railor/core";
 import { formatProviderFee } from "./fee-level";
 import { priceStatus, providerIdentity, type PriceStatusKind } from "./price-display";
@@ -511,12 +513,6 @@ function bankDetailsForCurrency(currency: string): string[] {
         "Account holder full name",
       ];
   }
-}
-
-// https://support.taptapsend.com/en/receiving-countries/how-can-i-send-money-to-india
-export function taptapIndiaPayout(amount?: number | null) {
-  if (amount == null || amount <= 200_000) return "bankOrUpi";
-  return amount <= 500_000 ? "local_bank" : null;
 }
 
 function normalizeSlug(slug: string): string {

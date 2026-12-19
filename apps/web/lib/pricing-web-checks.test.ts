@@ -3,7 +3,7 @@ import type { PriceCheckInput } from "@railor/core";
 
 const claim = { key: "k", kind: "corridor", providerSlug: "wise", providerName: "Wise", domain: "wise.com", statement: "s" };
 const empty = { results: [], pending: new Set<string>(), configured: true, paused: false };
-const mocks = vi.hoisted(() => ({ start: vi.fn(), saved: vi.fn() }));
+const mocks = vi.hoisted(() => ({ start: vi.fn(), saved: vi.fn(), accounts: vi.fn(async () => []) }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: vi.fn() }));
@@ -23,7 +23,7 @@ vi.mock("@railor/core", () => ({
 }));
 vi.mock("@railor/database", () => ({
   evidence: {}, fees: {}, providerConnections: {}, providers: {},
-  getDb: async () => ({ select: () => ({ from: () => ({ where: async () => [] }) }) }),
+  getDb: async () => ({ select: () => ({ from: () => ({ where: mocks.accounts }) }) }),
 }));
 vi.mock("./quote-history", () => ({ promotionsFor: async () => [], recordPriceCheck: async () => undefined }));
 vi.mock("./connections", () => ({ getConnectionCredentials: async () => null }));
@@ -52,6 +52,23 @@ describe("who starts a paid web check", () => {
     await runPriceCheck(null, input);
     expect(mocks.saved).toHaveBeenCalledWith([claim]);
     expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it("starts the comparison during account discovery but still waits for the workspace", async () => {
+    let finish!: () => void;
+    mocks.accounts.mockImplementationOnce(() => new Promise<never[]>(resolve => { finish = () => resolve([]); }));
+    let done = false;
+    const pending = runPriceCheck("org-1", input).then(() => { done = true; });
+    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledOnce());
+    expect(done).toBe(false);
+    finish();
+    await pending;
+    expect(done).toBe(true);
+  });
+
+  it("does not silently serve public-only prices after a failed account lookup", async () => {
+    mocks.accounts.mockRejectedValueOnce(new Error("lookup failed"));
+    await expect(runPriceCheck("org-1", input)).rejects.toThrow("lookup failed");
   });
 
   it("starts missing checks for a signed-in workspace", async () => {

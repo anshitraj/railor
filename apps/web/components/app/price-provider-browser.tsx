@@ -11,8 +11,7 @@ import type { InitialBanks } from "../price/use-bank-wires";
 import { isWireQuote, mergeWirePrices, wireKey, wireQuotes } from "../../lib/bank-tt";
 import { lazy, Suspense, use, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Flag, currencyFlagCode } from "@railor/ui";
-import { ArrowDownUp, CodeXml, SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Gift, Info, Coins, LockKeyhole, X } from "lucide-react";
+import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Info, Coins, LockKeyhole, X } from "lucide-react";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
@@ -22,24 +21,19 @@ import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
 import { ComplianceNotice } from "./compliance-badge";
 import { useChipTooltip } from "./use-chip-tooltip";
-import { CostBreakdown } from "../price/cost-breakdown";
-import { PricingMethodologyCard, type MethodologySourceItem } from "../price/pricing-methodology-card";
 import { ProviderLogo } from "./provider-logo";
-import { ProviderRequirements } from "./provider-requirements";
 import { hasKycContent } from "../../lib/provider-kyc-content";
-import { buildOverviewJourney } from "../../lib/overview-journey";
 import type { Plan } from "../../lib/plans";
-import { ReceivingOptions } from "../price/how-to-receive";
 import { PayoutWave } from "./payout-wave";
 import { ProviderSearch } from "./quote-picker";
-import { providerFacts } from "../../lib/provider-facts";
+import { publishedDelivery } from "../../lib/converter-result";
+import type { ProviderFacts } from "../../lib/provider-facts";
 import { RouteLoader, RowsSkeleton } from "../loaders";
 import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
 import { priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
-import { isUnquotedFxSpread } from "../../lib/fee-level";
 import { benchmarkCost, benchmarkPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 import { goHref } from "../../lib/provider-go";
@@ -47,6 +41,10 @@ import { Flag as ReportFlag } from "lucide-react";
 import { discrepancyQuote, type DiscrepancyQuote } from "../../lib/price-discrepancy";
 import dynamic from "next/dynamic";
 
+const ReceivingOptions = dynamic(() => import("../price/how-to-receive").then(m => m.ReceivingOptions), {
+  loading: () => <RowsSkeleton label="Loading receiving options" />,
+});
+const ProviderRequirements = dynamic(() => import("./provider-requirements").then(m => m.ProviderRequirements));
 const KycGuide = dynamic(() => import("./provider-detail-panels").then(m => m.KycGuide), {
   loading: () => <RowsSkeleton label="Loading requirements" />,
 });
@@ -58,6 +56,7 @@ const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").th
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
 const PREVIEW_COUNT = 5;
+const ProviderOverview = lazy(() => import("./provider-overview").then(m => ({ default: m.ProviderOverview })));
 const HistoryPanel = lazy(() => import("../price/price-history-tabs").then(m => ({ default: m.PriceHistoryTabs })));
 const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "History"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
@@ -102,7 +101,6 @@ type Props = {
 };
 
 type Offer = PricePromotions["offers"][number];
-const offerEnds = (offer: Offer) => offer.endsAt ? `Ends ${new Date(offer.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : null;
 
 type Opening = {
   complete: InitialQuote;
@@ -129,7 +127,7 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
     ? { ...props.wires, loading: false, rows: wireQuotes(sheet.banks, amount, props.wires.fees, sheet.today) }
     : props.wires;
   const { quotes, estimates, best, excluded } = priceView(result, Date.now());
-  const selected = leadingPayout(quotes, estimates, from, to) ?? best ?? quotes[0] ?? estimates[0] ?? wires.rows[0] ?? null;
+  const selected = leadingPayout(quotes, estimates) ?? best ?? quotes[0] ?? estimates[0] ?? wires.rows[0] ?? null;
   return <Browser {...props} wires={wires} loading={false} rows={quotes} estimates={estimates}
     best={best} selected={selected} excluded={excluded} unavailable={result.unavailable}
     generatedAt={result.generatedAt} reference={result.reference} promotions={result.promotions}
@@ -186,7 +184,7 @@ function Browser(props: Props) {
     : []), [pair, promotions]);
   const listRef = useRef<HTMLOListElement>(null);
   useEffect(() => { if (listRef.current) listRef.current.scrollTop = 0; }, [query, sort, basis, from, to, expanded]);
-  const deliveryLabelFor = (slug: string, quote?: PriceRow) => quote?.delivery ?? providerFacts(slug, { from, to })?.delivery?.label ?? null;
+  const deliveryLabelFor = (quote: PriceRow) => quote?.delivery ?? publishedDelivery(quote)?.label ?? null;
   const filtered = useMemo(() => {
     const pricedRows = rows.filter(row => Number.isFinite(row.recipientAmount) &&
       (basis === "all" || basis === "providers" || (basis === "live" ? ["exact", "live_public"].includes(row.basis) : row.basis === basis)));
@@ -200,7 +198,7 @@ function Browser(props: Props) {
       from,
       amount,
       referenceRate: props.reference?.rate ?? null,
-      deliveryFor: (entry) => deliveryLabelFor(entry.providerSlug, entry.quote),
+      deliveryFor: (entry) => deliveryLabelFor(entry.quote),
       activePromotions,
     });
     const banks = basis === "all" || basis === "banks" ? wires.rows.filter(matches) : [];
@@ -267,7 +265,7 @@ function Browser(props: Props) {
             const key = priceRowKey(quote);
             const direct = isWireQuote(quote);
             return <li key={key}>
-              <BankProviderRow row={quote} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(providerSlug, quote)}
+              <BankProviderRow row={quote} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(quote)}
                 gap={props.comparing ? null : gapFor(quote)} selected={quote === selected} flash={flashes[key]}
                 promoted={!direct && activePromotions.has(providerIdentity(providerSlug))}
                 onSelect={() => choose(direct ? wireKey(quote) : providerSlug, key)} />
@@ -364,7 +362,16 @@ function Browser(props: Props) {
   </>;
 }
 
-function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provider: MarketCoverageProvider; from: string; to: string; onGetQuote?: Props["onGetQuote"]; bookmark?: ReactNode }) {
+type UnpricedProps = { provider: MarketCoverageProvider; from: string; to: string; onGetQuote?: Props["onGetQuote"]; bookmark?: ReactNode };
+const UnpricedProvider = dynamic(async () => {
+  const { providerFacts } = await import("../../lib/provider-facts");
+  return function Candidate(props: UnpricedProps) {
+    const { provider, from, to } = props;
+    return <UnpricedDetails {...props} facts={providerFacts(provider.providerSlug, { from, to })} />;
+  };
+}, { loading: () => <RowsSkeleton label="Loading provider details" /> });
+
+function UnpricedDetails({ provider, from, to, onGetQuote, bookmark, facts }: UnpricedProps & { facts: ProviderFacts | null }) {
   const liveAlerts = useProviderAlerts();
   const [pending, setPending] = useState(false);
   const [tried, setTried] = useState(false);
@@ -390,7 +397,6 @@ function UnpricedProvider({ provider, from, to, onGetQuote, bookmark }: { provid
     }
   }
 
-  const facts = providerFacts(provider.providerSlug, { from, to });
   const compliance = complianceFor(provider.providerSlug, { from, to }, liveAlerts);
   const fees = provider.feeEvidence?.slice(0, 3) ?? [];
   const factSources = facts ? [...(facts.fees?.sources ?? []), ...(facts.limits?.sources ?? []), ...(facts.tax?.sources ?? []), ...(facts.delivery?.sources ?? [])] : [];
@@ -508,6 +514,23 @@ function proofExplanation(label: string, detail: string) {
 }
 
 function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, action, bookmark, receiving = false, plan = "free", onReport }: { tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: ReactNode; webEvidence: ReactNode; connection: ReactNode; action: Props["action"]; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
+  // On mobile the cost diagram and methodology sit below the provider list.
+  // Keep the price, fees, eligibility notices and actions in the initial view.
+  const content = useRef<HTMLDivElement>(null);
+  const [overviewVisible, showOverview] = useState(false);
+  useEffect(() => {
+    const target = content.current;
+    if (!target || overviewVisible || tab !== "Overview") return;
+    if (!window.IntersectionObserver) { showOverview(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        showOverview(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "160px 0px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [overviewVisible, row, tab]);
   const [showCompliance, setShowCompliance] = useState(false);
   const complianceId = useId();
   const liveAlerts = useProviderAlerts();
@@ -528,9 +551,9 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
 
   const assessment = row.profileAssessment;
   const payment = assessment?.payment;
-  const facts = providerFacts(row.providerSlug, { from, to });
+  const delivery = publishedDelivery(row);
   const compliance = complianceFor(row.providerSlug, { from, to }, liveAlerts);
-  const deliveryLabel = row.delivery ?? payment?.delivery?.label ?? facts?.delivery?.label;
+  const deliveryLabel = row.delivery ?? payment?.delivery?.label ?? delivery?.label;
   const visibleTabs = DETAIL_TABS.filter((label) => {
     if (label === "KYC") return hasKycContent(assessment);
     return true;
@@ -544,38 +567,6 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
   const sourceLabel = pricingSourceLabel(row);
   const sourceTime = priceSourceTime(row.observedAt, row.basis);
   const providerName = row.providerName.split(" · ")[0]!;
-  const isPremium = plan !== "free";
-  const overviewJourney = buildOverviewJourney({
-    row,
-    from,
-    to,
-    fundingMethod: fundingMethod(row),
-    receiving,
-  });
-  // Every source for this provider is listed once in the premium methodology card.
-  const kyc = assessment?.kyc;
-  const providerSources = Array.from(new Map([
-    ...(assessment?.sources ?? []),
-    ...(kyc ? [{ label: `${providerName} · KYC documents`, url: kyc.documentsUrl }, ...(kyc.approvalTime ? [{ label: `${providerName} · KYC approval time`, url: kyc.approvalTime.url }] : [])] : []),
-    ...(facts ? [...(facts.fees?.sources ?? []), ...(facts.limits?.sources ?? []), ...(facts.tax?.sources ?? []), ...(facts.delivery?.sources ?? []), ...(facts.paperwork?.sources ?? [])] : []),
-  ].map(source => [source.url, source])).values());
-  const methodologySources: MethodologySourceItem[] = [
-    ...(row.source.url ? [{ label: row.source.label, url: row.source.url }] : []),
-    ...(row.rateSource ? [{ label: row.rateSource.label, url: row.rateSource.url, sublabel: priceSourceTime(row.rateSource.observedAt, "reference") }] : []),
-    ...(payment
-      ? ([
-          ["Delivery timing", payment.delivery],
-          ["Remittance proof", payment.receipt],
-          ["Tax on provider fees", payment.feeTax],
-          ["Export GST and LUT", payment.exportTax],
-        ] as const).flatMap(([label, fact]) => (fact ? [{ label, url: fact.url }] : []))
-      : []),
-    ...providerSources.map((source) => ({ label: source.label, url: source.url })),
-  ];
-  const midMarketSourceText = reference
-    ? `${reference.source} · ${priceSourceTime(reference.observedAt, "reference")}`
-    : "No benchmark rate available";
-
   return (
     <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider" data-detail={activeTab}>
       <div className={styles.quoteHero} data-priced>
@@ -596,7 +587,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
           <div>
             <Clock3 size={17} aria-hidden />
             <dt>Delivery time</dt>
-            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={payment?.delivery?.detail ?? facts?.delivery?.detail}>
+            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={payment?.delivery?.detail ?? delivery?.detail}>
               {deliveryLabel || "Ask provider"}
             </span></dd>
           </div>
@@ -633,7 +624,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
       }</p>}
       {row.publicComparison && <p className={styles.detailIntro}>Public price observed for {row.publicComparison.sourceCountry ?? "an unspecified sender country"} → {row.publicComparison.destinationCountry ?? to}. Funding method and first-transfer offers may change your price.</p>}
       {connection}
-      <div className={styles.detailTabs} role="tablist" aria-label="Selected provider information" onKeyDown={tabKeys}>
+      <div className={styles.detailTabs} onFocusCapture={() => showOverview(true)} role="tablist" aria-label="Selected provider information" onKeyDown={tabKeys}>
         {visibleTabs.map((label) => {
           const selectedTab = activeTab === label;
           return (
@@ -658,71 +649,24 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
       <div
         key={`${row.providerSlug}-${activeTab}`}
         id="provider-detail-content"
+        ref={content}
         role="tabpanel"
         aria-labelledby={`provider-tab-${DETAIL_TABS.indexOf(activeTab)}`}
         className={styles.detailContent}
       >
         {activeTab === "Overview" && (
-          <>
-            <CostBreakdown
-              amount={amount}
-              from={from}
-              to={to}
-              recipient={row.recipientAmount}
-              rate={row.rate}
-              midRate={reference?.rate ?? null}
-              complete={cost.kind === "cost"}
-              unquotedFxSpread={isUnquotedFxSpread(row)}
-              partialReference={isPartialRef}
-              journey={overviewJourney}
+          <Suspense fallback={<RowsSkeleton label="Loading cost breakdown" />}>
+            {overviewVisible ? <ProviderOverview
+              row={row} from={from} to={to} amount={amount} method={fundingMethod(row)} receiving={receiving}
+              reference={reference} complete={cost.kind === "cost"} isPartialRef={isPartialRef}
+              offer={offer} profile={profile} isPremium={plan !== "free"} sourceLabel={sourceLabel}
+              sourceTime={sourceTime} checked={checked} webEvidence={webEvidence}
               onViewFees={() => {
                 setTab("Fees & limits");
                 document.getElementById("provider-tab-2")?.focus();
               }}
-            />
-            {offer ? (
-              <div className={styles.offerBox}>
-                <span><Gift size={14} aria-hidden />Offer{offer.newCustomersOnly ? " · new customers" : ""}{offerEnds(offer) ? ` · ${offerEnds(offer)}` : ""}</span>
-                <strong>{offer.headline}</strong>
-                <p>{offer.terms} The price above doesn’t include it.</p>
-                <a href={offer.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms on the provider’s site<ArrowUpRight size={12} aria-hidden /></a>
-              </div>
-            ) : null}
-            <Link href={"/app/developers/widget?" + new URLSearchParams({
-              layout: "calculator", from, to, amount: String(amount), profile: profile === "personal" || !profile ? "personal" : "business",
-            })} prefetch={false} className={styles.widgetLink}>
-              <span>
-                <strong>Add this calculator to your app</strong>
-                <span>Let your users compare transfer fees, exchange rates and payouts with a Railor widget.</span>
-                <span className={styles.widgetAction}>Customize widget <ArrowRight size={16} aria-hidden /></span>
-              </span>
-              <span className={styles.widgetPreview} aria-hidden="true">
-                {[from, to].map(currency => {
-                  const flag = currencyFlagCode(currency);
-                  return <span key={currency}>
-                    <i />
-                    {flag && <Flag code={flag} size={16} round />}
-                    {currency}
-                  </span>;
-                })}
-                <ArrowDownUp size={22} />
-                <b><CodeXml size={25} /></b>
-              </span>
-            </Link>
-            {isPremium ? (
-              <PricingMethodologyCard
-                sourceLabel={sourceLabel}
-                sourceTime={sourceTime}
-                checked={checked}
-                expiresAt={row.expiresAt}
-                midMarketSource={midMarketSourceText}
-                primarySourceUrl={row.source.url}
-                primarySourceNote={row.source.label}
-                sources={methodologySources}
-                webEvidence={webEvidence}
-              />
-            ) : null}
-          </>
+            /> : <div className={styles.overviewSpace} />}
+          </Suspense>
         )}
         {activeTab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
         {activeTab === "Fees & limits" && <FeesAndLimits row={row} assessment={assessment} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}

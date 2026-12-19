@@ -1,5 +1,10 @@
 import { gunzipSync, strFromU8 } from "fflate";
-import type { MarketCoverageProvider, PriceCheckResult } from "@railor/core";
+import type { MarketCoverageProvider, PriceCheckResult, PriceRow } from "@railor/core";
+
+// An optional published estimate for display and delivery tie-breaking only.
+// Never substitute it for the provider's response or its price evidence.
+export type ConverterRow = PriceRow & { publishedDelivery?: { label: string; detail: string } };
+export function publishedDelivery(row?: ConverterRow) { return row?.publishedDelivery; }
 
 // The bank converter uses the full candidate list only for unpriced provider
 // details and receiving options. Keep it opaque to React Flight and parse it

@@ -1,5 +1,6 @@
 import "server-only";
 import { packConverter } from "./pack-converter";
+import { withConverterDelivery } from "./converter-delivery";
 import { converterResult } from "./converter-result";
 import { promotionsFor, recordPriceCheck } from "./quote-history";
 import { after } from "next/server";
@@ -45,23 +46,28 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   const [options, db] = await Promise.all([input.destinationCountry ? null : getIntentOptions(), getDb()]);
   input = { ...input, destinationCountry: priceDestination(input, options?.currencyByCountry ?? {}) };
   const bankEvidence = compact ? [] : money2IndiaEvidence(input).catch(() => []);
-  const rows = organizationId ? await db.select({ id: providers.id, slug: providers.slug, name: providers.name })
-    .from(providers).where(inArray(providers.slug, ACCOUNT_PRICED.map((p) => p.slug))) : [];
-  const connected = new Map<string, Record<string, string>>();
-  const sandboxOnly = new Set<string>();
-  if (organizationId) {
-    // Xflow alone can price a recipient's own account. Resolve independent accounts together.
-    const eligible = rows.filter(row => input.context?.direction !== "receive" || row.slug === "xflow");
-    const accounts = await Promise.all(eligible.map(async row => ({
-      slug: row.slug, credentials: await getConnectionCredentials(organizationId, row.id),
-    })));
-    for (const { slug, credentials } of accounts) {
-      if (!credentials) continue;
-      if (credentials.environment === "production") connected.set(slug, credentials);
-      else sandboxOnly.add(slug);
+  // Resolve this workspace's accounts concurrently with public calculators.
+  // Only account quotes and the final availability list need to wait for them.
+  const accountsReady = (async () => {
+    const rows = organizationId ? await db.select({ id: providers.id, slug: providers.slug, name: providers.name })
+      .from(providers).where(inArray(providers.slug, ACCOUNT_PRICED.map((p) => p.slug))) : [];
+    const connected = new Map<string, Record<string, string>>();
+    const sandboxOnly = new Set<string>();
+    if (organizationId) {
+      // Xflow alone can price a recipient's own account. Resolve independent accounts together.
+      const eligible = rows.filter(row => input.context?.direction !== "receive" || row.slug === "xflow");
+      const accounts = await Promise.all(eligible.map(async row => ({
+        slug: row.slug, credentials: await getConnectionCredentials(organizationId, row.id),
+      })));
+      for (const { slug, credentials } of accounts) {
+        if (!credentials) continue;
+        if (credentials.environment === "production") connected.set(slug, credentials);
+        else sandboxOnly.add(slug);
+      }
     }
-  }
-  const nameOf = (slug: string) => rows.find((r) => r.slug === slug)?.name ?? ACCOUNT_PRICED.find((p) => p.slug === slug)?.name ?? slug;
+    const nameOf = (slug: string) => rows.find((r) => r.slug === slug)?.name ?? ACCOUNT_PRICED.find((p) => p.slug === slug)?.name ?? slug;
+    return { connected, sandboxOnly, nameOf };
+  })();
 
   // Run the independent reads alongside the providers. Evidence still attaches
   // to the final validated result, and every request reads current fee records.
@@ -95,16 +101,20 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
       return checks;
     },
     platformQuotes: organizationId ? async (req) => getPlatformQuoteChecks({ sourceAsset: req.sourceCurrency, destinationCurrency: req.destinationCurrency, destinationCountry: req.destinationCountry, amount: req.amount }) : undefined,
-    connectable: ACCOUNT_PRICED.filter((p) => {
-      const dir = input.context?.direction;
-      const profile = input.context?.profile;
-      if (p.slug === "xflow") return input.destinationCurrency === "INR" && dir === "receive" && profile !== "personal";
-      if (p.slug === "airwallex") return dir !== "receive" && profile !== "personal";
-      if (p.slug === "dlocal") return dir !== "receive" && profile !== "personal" && DLOCAL_CURRENCIES.has(input.destinationCurrency);
-      return dir !== "receive";
-    }).map((p) => ({ slug: p.slug, name: nameOf(p.slug), connected: connected.has(p.slug) })),
-    connectedQuotes: async (req) =>
-      Promise.all(
+    connectable: async () => {
+      const { connected, nameOf } = await accountsReady;
+      return ACCOUNT_PRICED.filter((p) => {
+        const dir = input.context?.direction;
+        const profile = input.context?.profile;
+        if (p.slug === "xflow") return input.destinationCurrency === "INR" && dir === "receive" && profile !== "personal";
+        if (p.slug === "airwallex") return dir !== "receive" && profile !== "personal";
+        if (p.slug === "dlocal") return dir !== "receive" && profile !== "personal" && DLOCAL_CURRENCIES.has(input.destinationCurrency);
+        return dir !== "receive";
+      }).map((p) => ({ slug: p.slug, name: nameOf(p.slug), connected: connected.has(p.slug) }));
+    },
+    connectedQuotes: async (req) => {
+      const { connected, nameOf } = await accountsReady;
+      return Promise.all(
         [...connected].map(async ([slug, credentials]) => {
           const adapter = getAdapter(slug);
           try {
@@ -114,15 +124,18 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
             return { providerSlug: slug, providerName: nameOf(slug), error: "The connected account could not return a quote. Check its currency access and permissions." };
           }
         }),
-      ),
+      );
+    },
   });
   // Start the exact-request fallback lookup alongside live sources. Live
   // responses always win. Recheck the key and expiry after slow providers.
-  const [result, marketEvidence, promotions, snapshots] = await Promise.all([
+  const [result, marketEvidence, promotions, snapshots, { connected, sandboxOnly }] = await Promise.all([
     comparison,
     readEvidence(),
     promotionsFor({ from: input.sourceCurrency, to: input.destinationCurrency, profile: input.context?.profile }),
     fresh ? Promise.resolve([]) : loadPublicQuoteObservations(input).catch(() => []),
+    // A failed lookup must fail the check, never quietly drop account prices.
+    accountsReady,
   ]);
   for (const slug of sandboxOnly) {
     if (!connected.has(slug)) {
@@ -202,8 +215,8 @@ export async function startPricePage(params: Record<string, string | undefined>,
     if (from === to) return { result: null, error: "Pick two different currencies." };
     if (context.direction === "receive" && context.paymentMethod === "card") return { result: null, error: undefined };
     try {
-      const result = await runPriceCheck(organizationId, { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, includeMarket: market, context }, { ...options, onFirstPrices: deliver });
-      return { result: options.converter ? await packConverter(converterResult(result)) : result, error: undefined };
+      const result = await runPriceCheck(organizationId, { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, includeMarket: market, context }, { ...options, onFirstPrices: first => deliver(options.converter ? withConverterDelivery(first) : first) });
+      return { result: options.converter ? await packConverter(converterResult(withConverterDelivery(result))) : result, error: undefined };
     } catch {
       return { result: null, error: "Price comparison is temporarily unavailable. Please try again shortly." };
     }

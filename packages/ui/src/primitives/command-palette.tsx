@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { Search, X, ArrowUpRight, ArrowDown, ArrowUp, CornerDownLeft, Route, Building2, BookOpen, Code2, Zap, Compass } from "lucide-react";
 import { cn } from "../cn.js";
 import { useModalFocus } from "./use-modal-focus.js";
@@ -20,27 +19,26 @@ export interface CommandItem {
 /** ⌘K / Ctrl-K over providers, countries, corridors, changes, docs and actions. */
 export function CommandPalette({
   items,
+  loadItems,
   placeholder = "Search Railor…",
   recent = [],
   brand,
 }: {
-  items: CommandItem[];
+  items?: CommandItem[];
+  loadItems?: () => { items: CommandItem[]; recent: CommandItem[] };
   placeholder?: string;
   recent?: CommandItem[];
   brand?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useModalFocus<HTMLDivElement>(open, () => setOpen(false));
   const resultsId = useId();
-  const reduceMotion = useReducedMotion();
   // Show the shortcut people actually press on their platform.
   const [shortcut, setShortcut] = useState("⌘K");
   useEffect(() => {
-    setMounted(true);
     if (typeof navigator !== "undefined" && !/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) setShortcut("Ctrl K");
   }, []);
 
@@ -60,13 +58,18 @@ export function CommandPalette({
     if (!open) setQuery("");
   }, [open]);
 
+  // Provider names, icons and navigation callbacks are only needed in the open dialog.
+  const catalog = useMemo(() => open ? loadItems?.() : undefined, [open, loadItems]);
   const results = useMemo(() => {
+    if (!open) return [];
+    const all = catalog?.items ?? items ?? [];
+    const suggestions = catalog?.recent ?? recent;
     const q = query.trim().toLowerCase();
-    if (!q) return recent.length ? recent : items.slice(0, 8);
-    return items
+    if (!q) return suggestions.length ? suggestions : all.slice(0, 8);
+    return all
       .filter((i) => `${i.label} ${i.group} ${i.keywords ?? ""}`.toLowerCase().includes(q))
       .slice(0, 12);
-  }, [query, items, recent]);
+  }, [open, query, items, recent, catalog]);
 
   useEffect(() => setCursor(0), [query, open]);
   useEffect(() => {
@@ -107,25 +110,17 @@ export function CommandPalette({
         <kbd className="hidden shrink-0 rounded-md border border-[var(--color-line)] px-1.5 py-0.5 text-[11px] font-medium sm:inline">{shortcut}</kbd>
       </button>
 
-      {mounted ? createPortal(<AnimatePresence>{open ? (
-          <motion.div
+      {open ? createPortal(
+          <div
             className="command-backdrop fixed inset-0 z-[100] flex items-start justify-center p-3 pt-[8dvh] sm:p-4 sm:pt-[12dvh]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.16 }}
             onClick={() => setOpen(false)}
             role="dialog"
             aria-modal="true"
             aria-label="Command palette"
           >
-            <motion.div
+            <div
               ref={panelRef}
               tabIndex={-1}
-              initial={reduceMotion ? false : { opacity: 0, scale: 0.98, y: -8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: -4 }}
-              transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
               className="command-panel w-full max-w-[540px] overflow-hidden"
             >
@@ -150,7 +145,7 @@ export function CommandPalette({
               </div>
               <ul id={resultsId} role="listbox" aria-label="Search results" className="command-results">
                 {results.map((item, i) => (
-                  <motion.li key={item.id} role="presentation" initial={reduceMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.18, delay: reduceMotion ? 0 : Math.min(i * 0.018, 0.1) }}>
+                  <li key={item.id} role="presentation">
                     {i === 0 || results[i - 1]?.group !== item.group ? <div className="command-section" aria-hidden>{groupLabel(item.group)}</div> : null}
                     <button
                       id={`${resultsId}-${i}`}
@@ -171,7 +166,7 @@ export function CommandPalette({
                       <span className="command-copy"><span className="command-label">{item.label}</span>{item.hint ? <span className="command-hint">{item.hint}</span> : null}</span>
                       {i === cursor ? <CornerDownLeft size={15} aria-hidden className="command-open" /> : <ArrowUpRight size={14} aria-hidden className="command-open" />}
                     </button>
-                  </motion.li>
+                  </li>
                 ))}
                 {!results.length ? (
                   <li role="presentation" className="command-empty">
@@ -182,9 +177,10 @@ export function CommandPalette({
                 ) : null}
               </ul>
               <div className="command-footer"><span className="command-footer-brand"><Search size={12} aria-hidden /> Railor search</span><span className="command-key-help"><kbd><ArrowUp size={10} aria-hidden /></kbd><kbd><ArrowDown size={10} aria-hidden /></kbd><span>Navigate</span></span><span className="command-key-help"><kbd><CornerDownLeft size={11} aria-hidden /></kbd><span>Open</span></span><span className="command-key-help"><kbd>esc</kbd><span>Close</span></span></div>
-            </motion.div>
-          </motion.div>
-      ) : null}</AnimatePresence>, document.body) : null}
+            </div>
+          </div>,
+        document.body,
+      ) : null}
     </>
   );
 }

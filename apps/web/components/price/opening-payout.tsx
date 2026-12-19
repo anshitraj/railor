@@ -8,9 +8,9 @@ import { isCashFirstProvider } from "../../lib/price-display";
 import { QuoteAmount } from "./animated-amount";
 import type { InitialQuote } from "./use-quote-state";
 import { deliveryMinutes, hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
-import { providerFacts } from "../../lib/provider-facts";
+import { publishedDelivery } from "../../lib/converter-result";
 
-export function leadingPayout(quotes: PriceRow[], estimates: PriceRow[], from: string, to: string) {
+export function leadingPayout(quotes: PriceRow[], estimates: PriceRow[]) {
   const liveOrCompleteQuotes = quotes.filter((row) => !(row.basis === "published" && row.partial));
   const transferFeeQuotes = liveOrCompleteQuotes.filter((row) => !hasMissingFee(row) && !isFxOnlyReference(row));
   const feeIncludedLiveQuotes = liveOrCompleteQuotes.filter((row) => !hasMissingFee(row));
@@ -23,7 +23,7 @@ export function leadingPayout(quotes: PriceRow[], estimates: PriceRow[], from: s
   for (const row of payoutPool) {
     if (row.recipientAmount == null) continue;
     const fee = row.feeAmount != null && Number.isFinite(row.feeAmount) ? row.feeAmount : Number.POSITIVE_INFINITY;
-    const mins = deliveryMinutes(row.delivery ?? providerFacts(row.providerSlug, { from, to })?.delivery?.label ?? null);
+    const mins = deliveryMinutes(row.delivery ?? publishedDelivery(row)?.label ?? null);
     const wins = !winnerRow
       || row.recipientAmount > (winnerRow.recipientAmount ?? -Infinity)
       || (row.recipientAmount === winnerRow.recipientAmount && (
@@ -64,7 +64,7 @@ function FinalPayout({ complete, initial }: { complete: InitialQuote; initial: P
 function Payout({ result, initial }: { result: PriceCheckResult | null; initial: Parameters<typeof priceResponseMatches>[1] }) {
   if (!result || !priceResponseMatches(result, initial)) return <>…</>;
   const { quotes, estimates, best } = priceView(result, Date.now());
-  const row = leadingPayout(quotes, estimates, initial.from, initial.to) ?? best ?? quotes[0] ?? estimates[0];
+  const row = leadingPayout(quotes, estimates) ?? best ?? quotes[0] ?? estimates[0];
   if (!row || row.recipientAmount == null || !Number.isFinite(row.recipientAmount)) return <>…</>;
   const label = row.basis === "exact" ? "Account quote" : row.basis === "live_public" ? "Reference" : "Estimate";
   return <>

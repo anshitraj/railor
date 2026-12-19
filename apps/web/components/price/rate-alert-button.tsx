@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { BellPlus, BellRing, Loader2, Lock, Mail, X } from "lucide-react";
 import { removePriceAlert, setPriceAlert } from "../../app/app/prices/actions";
 import type { SavedPair } from "../../lib/saved-pairs";
@@ -16,7 +15,6 @@ import { AlertChannels } from "./alert-channels";
 import { track } from "../../lib/telemetry/track";
 import styles from "./rate-alert.module.css";
 
-const EASE = [0.23, 1, 0.32, 1] as const;
 
 function Switch({ checked, onChange, label, disabled, locked }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean; locked?: boolean }) {
   return (
@@ -48,7 +46,6 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
   /** The best rate right now (destination per 1 unit sent), to suggest a target and show what to beat. */
   bestRate?: number | null;
 }) {
-  const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const first = useRef<HTMLButtonElement>(null);
@@ -61,10 +58,6 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
   const [target, setTarget] = useState(false);
   const [rateText, setRateText] = useState("");
   const [error, setError] = useState("");
-  // The dialog is drawn into <body>, which only exists in the browser: wait until mounted so server rendering never touches it.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
   // Each time the dialog opens it starts from what is saved, or from the best available cadence for a new alert.
   useEffect(() => {
     if (!open) return;
@@ -141,85 +134,80 @@ export function RateAlertButton({ pair, ensurePair, onChange, compact = false, d
         {pending ? <Loader2 size={14} className={styles.spin} aria-hidden /> : alert ? <BellRing size={14} aria-hidden /> : <BellPlus size={14} aria-hidden />}
         {label}
       </button>
-      {mounted ? createPortal(
-        <AnimatePresence>
-          {open ? (
-            <motion.div key="layer" className={styles.layer} initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} transition={{ duration: 0.18 }}>
-              <button type="button" className={styles.backdrop} aria-label="Close" tabIndex={-1} onClick={() => setOpen(false)} />
-              <motion.div role="dialog" aria-modal="true" aria-labelledby={titleId} className={styles.dialog}
-                initial={reduce ? false : { opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.12 } }} transition={{ duration: 0.22, ease: EASE }}>
-                <button type="button" className={styles.close} aria-label="Close" ref={first} onClick={() => setOpen(false)}><X size={16} aria-hidden /></button>
-                <div className={styles.brand}><RailorBrand size={30} /></div>
-                <p id={titleId} className={styles.title}>{alert ? "Your rate updates" : "Get rate updates"}</p>
+      {open ? createPortal(
+        <div className={styles.layer}>
+          <button type="button" className={styles.backdrop} aria-label="Close" tabIndex={-1} onClick={() => setOpen(false)} />
+          <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={styles.dialog}>
+            <button type="button" className={styles.close} aria-label="Close" ref={first} onClick={() => setOpen(false)}><X size={16} aria-hidden /></button>
+            <div className={styles.brand}><RailorBrand size={30} /></div>
+            <p id={titleId} className={styles.title}>{alert ? "Your rate updates" : "Get rate updates"}</p>
 
-                {email ? (
-                  <div className={styles.emailRow}>
-                    <Mail size={16} aria-hidden />
-                    <span><small>Updates go to</small><strong>{email}</strong></span>
-                  </div>
-                ) : null}
+            {email ? (
+              <div className={styles.emailRow}>
+                <Mail size={16} aria-hidden />
+                <span><small>Updates go to</small><strong>{email}</strong></span>
+              </div>
+            ) : null}
 
-                <div className={styles.options}>
-                  <div className={styles.option} data-locked={!hasDaily || undefined}>
-                    <span className={styles.optionText}>
-                      <span className={styles.optionTitle}>
-                        <strong>Daily updates</strong>
-                        <span className={styles.proBadge}>
-                          {!hasDaily ? <Lock size={10} aria-hidden /> : null}
-                          {PLAN_PRICES.plus.name}
-                        </span>
-                      </span>
-                      <small>Get daily notifications about the {pairText} exchange rate</small>
-                      {hasDaily ? (
-                        <small className={styles.optionHint}>Each daily email uses $0.01 of your Railor credit.</small>
-                      ) : (
-                        <small className={styles.optionHint}>
-                          Premium feature on {PLAN_PRICES.plus.name} (${PLAN_PRICES.plus.monthlyUsd}/mo) and above.
-                          <Link href="/app/upgrade" className={styles.upgradeLink} onClick={() => setOpen(false)}>Upgrade</Link>
-                        </small>
-                      )}
+            <div className={styles.options}>
+              <div className={styles.option} data-locked={!hasDaily || undefined}>
+                <span className={styles.optionText}>
+                  <span className={styles.optionTitle}>
+                    <strong>Daily updates</strong>
+                    <span className={styles.proBadge}>
+                      {!hasDaily ? <Lock size={10} aria-hidden /> : null}
+                      {PLAN_PRICES.plus.name}
                     </span>
-                    <Switch checked={dailyOn} onChange={toggleDaily} label={`Daily updates (${PLAN_PRICES.plus.name})`} disabled={pending || !hasDaily} locked={!hasDaily} />
-                  </div>
+                  </span>
+                  <small>Get daily notifications about the {pairText} exchange rate</small>
+                  {hasDaily ? (
+                    <small className={styles.optionHint}>Each daily email uses $0.01 of your Railor credit.</small>
+                  ) : (
+                    <small className={styles.optionHint}>
+                      Premium feature on {PLAN_PRICES.plus.name} (${PLAN_PRICES.plus.monthlyUsd}/mo) and above.
+                      <Link href="/app/upgrade" className={styles.upgradeLink} onClick={() => setOpen(false)}>Upgrade</Link>
+                    </small>
+                  )}
+                </span>
+                <Switch checked={dailyOn} onChange={toggleDaily} label={`Daily updates (${PLAN_PRICES.plus.name})`} disabled={pending || !hasDaily} locked={!hasDaily} />
+              </div>
 
-                  <div className={styles.option}>
-                    <span className={styles.optionText}>
-                      <strong>Weekly updates</strong>
-                      <small>Get weekly notifications about the {pairText} exchange rate</small>
-                    </span>
-                    <Switch checked={weeklyOn} onChange={toggleWeekly} label="Weekly updates" disabled={pending} />
-                  </div>
+              <div className={styles.option}>
+                <span className={styles.optionText}>
+                  <strong>Weekly updates</strong>
+                  <small>Get weekly notifications about the {pairText} exchange rate</small>
+                </span>
+                <Switch checked={weeklyOn} onChange={toggleWeekly} label="Weekly updates" disabled={pending} />
+              </div>
 
-                  <div className={styles.option} data-open={target || undefined}>
-                    <span className={styles.optionText}>
-                      <strong>Threshold updates</strong>
-                      <small>Get a notification when {pairText} hits a desired rate</small>
-                    </span>
-                    <Switch checked={target} onChange={toggleTarget} label="Threshold updates" disabled={pending} />
-                  </div>
-                  {target ? (
-                    <label className={styles.rateField}>
-                      <span>Notify me when 1 {from || "unit"} arrives as</span>
-                      <span className={styles.rateInput}>
-                        <input type="number" inputMode="decimal" min="0" step="any" value={rateText} placeholder={bestRate ? formatTargetRate(bestRate * 1.01) : "Rate"}
-                          onChange={(event) => { setRateText(event.target.value); setError(""); }} aria-describedby={`${titleId}-rate`} />
-                        <b>{to}</b>
-                      </span>
-                      <small id={`${titleId}-rate`}>{bestRate ? `Best rate right now: ${formatTargetRate(bestRate)} ${to}. ` : ""}We tell you once, when the best price reaches your rate.</small>
-                    </label>
-                  ) : null}
-                  {target ? <AlertChannels onNavigate={() => setOpen(false)} /> : null}
-                </div>
+              <div className={styles.option} data-open={target || undefined}>
+                <span className={styles.optionText}>
+                  <strong>Threshold updates</strong>
+                  <small>Get a notification when {pairText} hits a desired rate</small>
+                </span>
+                <Switch checked={target} onChange={toggleTarget} label="Threshold updates" disabled={pending} />
+              </div>
+              {target ? (
+                <label className={styles.rateField}>
+                  <span>Notify me when 1 {from || "unit"} arrives as</span>
+                  <span className={styles.rateInput}>
+                    <input type="number" inputMode="decimal" min="0" step="any" value={rateText} placeholder={bestRate ? formatTargetRate(bestRate * 1.01) : "Rate"}
+                      onChange={(event) => { setRateText(event.target.value); setError(""); }} aria-describedby={`${titleId}-rate`} />
+                    <b>{to}</b>
+                  </span>
+                  <small id={`${titleId}-rate`}>{bestRate ? `Best rate right now: ${formatTargetRate(bestRate)} ${to}. ` : ""}We tell you once, when the best price reaches your rate.</small>
+                </label>
+              ) : null}
+              {target ? <AlertChannels onNavigate={() => setOpen(false)} /> : null}
+            </div>
 
-                {error ? <p className={styles.error} role="alert">{error}</p> : null}
-                <button type="button" className={`${styles.save} press`} disabled={pending} onClick={save}>
-                  {pending ? <><Loader2 size={15} className={styles.spin} aria-hidden />Saving…</> : alert ? "Save changes" : "Turn on updates"}
-                </button>
-                {alert ? <button type="button" className={styles.remove} disabled={pending} onClick={remove}><X size={13} aria-hidden />Turn everything off</button> : null}
-              </motion.div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>,
+            {error ? <p className={styles.error} role="alert">{error}</p> : null}
+            <button type="button" className={`${styles.save} press`} disabled={pending} onClick={save}>
+              {pending ? <><Loader2 size={15} className={styles.spin} aria-hidden />Saving…</> : alert ? "Save changes" : "Turn on updates"}
+            </button>
+            {alert ? <button type="button" className={styles.remove} disabled={pending} onClick={remove}><X size={13} aria-hidden />Turn everything off</button> : null}
+          </div>
+        </div>,
         document.body,
       ) : null}
     </div>

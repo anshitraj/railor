@@ -1476,3 +1476,5 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
   .compactProviders .cardNameRow { min-width:0; flex-wrap:wrap; }
   .compactProviders .cardDelivery { min-width:0; max-width:100%; }
 }
+
+.overviewSpace { min-height: 340px; }

@@ -1,3 +1,4 @@
+import { converterRow } from "../../../../lib/converter-delivery";
 import { after, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { COUNTRY_TERMS, priceWebChecks, readWebChecks, registrableDomain, waitForWebChecks, type WebCheckClaim } from "@railor/core";
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ message, evidence, researchPending: waiting.size > 0 });
     }
     if (quote.basis === "live_public") await savePublicQuoteObservation(result.input, quote).catch(() => undefined);
-    return NextResponse.json({ quote });
+    return NextResponse.json({ quote: converterRow(quote, result.input) });
   } catch {
     return NextResponse.json({ error: "The provider quote check couldn’t finish. Try again shortly." }, { status: 502 });
   }

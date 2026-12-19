@@ -53,7 +53,9 @@ export function PriceWorkspace({ children, base, stablecoin, country, lockedGate
 
   useEffect(() => {
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
+    // Touch users already warm a mode on pointer-down. Parsing both alternate
+    // calculators at startup competes with the first quote edit on phones.
+    if (connection?.saveData || connection?.effectiveType?.includes("2g") || window.matchMedia("(pointer: coarse), (max-width: 767px)").matches) return;
     let idle: number | undefined;
     const warm = () => {
       if (document.hidden) return;
