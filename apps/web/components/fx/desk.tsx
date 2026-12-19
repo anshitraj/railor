@@ -54,8 +54,8 @@ function Receipts({ route, days }: { route: Route; days: WindowDays }) {
     <div><h2>Invoice receipts</h2>
     {totals === undefined ? "Checking receipts…" : !totals ? "Unable to read receipts." :
       totals.count ? <p><b>{fmt(totals.received)} {route.to} received</b> for {fmt(totals.sent)} {route.from} across {totals.count} receipts in the last {days} days.</p> :
-      <p>No {route.from} → {route.to} receipts in {days} days. Record what arrived to check your payout.</p>}
-    <Link className={s.textLink} href="/app/freelancer">Open invoices →</Link></div>
+      <p>No {route.from} → {route.to} receipts in {days} days.</p>}
+    {!!totals?.count && <Link className={s.textLink} href="/app/freelancer">View receipts →</Link>}</div>
   </section>;
 }
 
@@ -78,6 +78,7 @@ function Monitor({ initial, email, plan, canEdit }: Props) {
   const [days,setDays] = useState<WindowDays>(30);
   const [message,setMessage] = useState("");
   const [pending,start] = useTransition();
+  const [alertPending,setAlertPending] = useState(false);
   const [cycle,setCycle] = useState(0);
   const pair = pairs.find(p => p.from === route.from && p.to === route.to && p.amount === route.amount) ?? null;
   function select({ from, to, amount }: Route) {
@@ -85,6 +86,13 @@ function Monitor({ initial, email, plan, canEdit }: Props) {
     setRoute({ from,to,amount });
     setMessage("");
     setCycle(n => n+1);
+  }
+  async function saveRoute() {
+    const result = await savePricePair({ ...route, fxMonitor:true });
+    if (!result.ok) { setMessage(result.error); return null; }
+    setPairs(prev => [result.pair,...prev.filter(p => p.id !== result.pair.id)]);
+    setMessage("Route saved.");
+    return result.pair;
   }
   function toggleMonitor() {
     if (pair && !window.confirm("Remove this business route and its alerts from the workspace?")) return;
@@ -95,10 +103,7 @@ function Monitor({ initial, email, plan, canEdit }: Props) {
           setPairs(prev => prev.filter(p => p.id !== pair.id));
           setMessage("Removed from the watchlist.");
         } else {
-          const result = await savePricePair({ ...route, fxMonitor:true });
-          if (!result.ok) { setMessage(result.error); return; }
-          setPairs(prev => [result.pair,...prev]);
-          setMessage("Route saved. Set a target with email updates.");
+          await saveRoute();
         }
       } catch { setMessage("Couldn’t update your watchlist. Try again."); }
     });
@@ -109,13 +114,6 @@ function Monitor({ initial, email, plan, canEdit }: Props) {
   const side = <aside className={s.stack}>
     <section className={s.panel}>
       <Quotes key={key} route={route}/>
-      {canEdit && <div className={s.actions}>
-        <button className={s.chip} disabled={pending} onClick={toggleMonitor} title={pair ? "Remove route from watchlist" : undefined} aria-label={pair ? "Remove route" : "Add to watchlist"}>
-          {pair ? <BookmarkCheck size={16}/> : <BookmarkPlus size={16}/>}{pair ? "Saved" : "Save route"}</button>
-        {pair && <RateAlertButton key={pair.id} pair={pair} plan={plan} email={email} disabled={pending}
-          onChange={(id,alert)=>{setMessage("");setPairs(prev=>prev.map(p=>p.id===id?{...p,alert}:p));}}/>}
-      </div>}
-      {canEdit && <p role="status" className={s.note}>{message || (pair?.alert ? "Rate updates enabled." : !pair ? "Save this amount to set an email alert." : "")}</p>}
     </section>
     <Receipts key={key+days} route={route} days={days}/>
   </aside>;
@@ -132,6 +130,13 @@ function Monitor({ initial, email, plan, canEdit }: Props) {
     </form>
     {!validRoute(draft) && <p role="alert">Enter 1 to 10,000,000 with up to two decimals.</p>}
     {dirty && <p className={s.note}>Still showing {fmt(route.amount)} {route.from} → {route.to}. Select Compare to update.</p>}
+    {canEdit && <div className={s.row}>
+      <RateAlertButton key={key} pair={pair} route={route} ensurePair={saveRoute} onPendingChange={setAlertPending} plan={plan} email={email} disabled={pending || dirty}
+        onChange={(id,alert)=>{setMessage("");setPairs(prev=>prev.map(p=>p.id===id?{...p,alert}:p));}}/>
+      <button className={s.chip} disabled={pending || dirty || alertPending} onClick={toggleMonitor} title={pair ? "Remove route from watchlist" : undefined} aria-label={pair ? "Saved — remove route" : "Save route"}>
+        {pair ? <BookmarkCheck size={16}/> : <BookmarkPlus size={16}/>}{pair ? "Saved" : "Save route"}</button>
+      <span role="status" className={s.note}>{message}</span>
+    </div>}
     {!!pairs.length && <div className={s.watchlist}>
       <span>Watchlist</span>
       {pairs.map(p=><button key={p.id} aria-pressed={pair?.id===p.id} onClick={()=>select(p)}>

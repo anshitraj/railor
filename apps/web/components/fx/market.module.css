@@ -164,7 +164,7 @@
   .tabs { gap:16px; font-size:13px; }
   .tabs span { font-size:11px; }
   .toolbar.toolbar > button { padding:0; flex:0 0 42px; }
-  .toolbar.toolbar > button span, .monitor.monitor { display:none; }
+  .toolbar.toolbar > button span { display:none; }
   .toolbar.toolbar > label select { padding-inline:5px; font-size:13px; }
   .toolbar.toolbar > label:nth-child(3) { flex:1.24; }
   .dialog.watch { padding:15px; }

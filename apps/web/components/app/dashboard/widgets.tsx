@@ -173,7 +173,7 @@ export function Timeline({ items }: { items: TimelineItem[] }) {
 const shortcuts = [
   { href: "/app/prices", title: "Compare prices" },
   { href: "/app/map", title: "Route map" },
-  { href: "/app/freelancer", title: "Get paid" },
+  { href: "/app/fx", title: "FX monitor" },
   { href: "/app/compare", title: "Compare providers" },
 ];
 
@@ -193,7 +193,7 @@ export function QuickTools() {
 
 const TOOLS = [
   { href: "/app/directory", title: "Provider directory" },
-  { href: "/app/fx", title: "FX monitor" },
+  { href: "/app/intelligence", title: "Pricing intelligence" },
   { href: "/app/prices?mode=gateways", title: "Payment gateways" },
   { href: "/app/payroll", title: "Payroll" },
   { href: "/app/audit", title: "Audit payments" },

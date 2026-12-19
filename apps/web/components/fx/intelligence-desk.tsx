@@ -103,7 +103,7 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
           ready={!dirty && history?.amount===route.amount && history.days.some(d=>d.quotes.some(q=>q.basis===basis))}
           onSelect={({profile,basis,...r})=>{setProfile(profile);setBasis(basis);select(r);}}/>}
         <Directory query={filter} filters={{ profile, basis, days }} onSelect={select}/>
-        {business && <Link className={s.chip+" "+m.monitor} href={"/app/fx?" + pair}>FX monitor <ArrowRight size={14}/></Link>}
+        {business && <Link className={s.chip} href={"/app/fx?" + pair}>FX monitor <ArrowRight size={14}/></Link>}
       </div>;
   const daily = <>
     <button ref={editButton} className={m.quickRoute} aria-expanded={editing} aria-controls="daily-filters"
