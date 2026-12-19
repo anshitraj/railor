@@ -78,6 +78,7 @@ function Monitor({ initial, email, plan, canEdit }: Props) {
   const [days,setDays] = useState<WindowDays>(30);
   const [message,setMessage] = useState("");
   const [pending,start] = useTransition();
+  const [alertPending,setAlertPending] = useState(false);
   const [cycle,setCycle] = useState(0);
   const pair = pairs.find(p => p.from === route.from && p.to === route.to && p.amount === route.amount) ?? null;
   function select({ from, to, amount }: Route) {
@@ -130,11 +131,11 @@ function Monitor({ initial, email, plan, canEdit }: Props) {
     {!validRoute(draft) && <p role="alert">Enter 1 to 10,000,000 with up to two decimals.</p>}
     {dirty && <p className={s.note}>Still showing {fmt(route.amount)} {route.from} → {route.to}. Select Compare to update.</p>}
     {canEdit && <div className={s.row}>
-      <RateAlertButton key={key} pair={pair} route={route} ensurePair={saveRoute} plan={plan} email={email} disabled={pending || dirty}
+      <RateAlertButton key={key} pair={pair} route={route} ensurePair={saveRoute} onPendingChange={setAlertPending} plan={plan} email={email} disabled={pending || dirty}
         onChange={(id,alert)=>{setMessage("");setPairs(prev=>prev.map(p=>p.id===id?{...p,alert}:p));}}/>
-      <button className={s.chip} disabled={pending || dirty} onClick={toggleMonitor} title={pair ? "Remove route from watchlist" : undefined} aria-label={pair ? "Remove route" : "Save route"}>
+      <button className={s.chip} disabled={pending || dirty || alertPending} onClick={toggleMonitor} title={pair ? "Remove route from watchlist" : undefined} aria-label={pair ? "Saved — remove route" : "Save route"}>
         {pair ? <BookmarkCheck size={16}/> : <BookmarkPlus size={16}/>}{pair ? "Saved" : "Save route"}</button>
-      {message && <span role="status" className={s.note}>{message}</span>}
+      <span role="status" className={s.note}>{message}</span>
     </div>}
     {!!pairs.length && <div className={s.watchlist}>
       <span>Watchlist</span>

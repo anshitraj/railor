@@ -19,6 +19,7 @@ it("offers an alert before history even on an empty business watchlist", () => {
   const html = renderMonitor(true);
   expect(html).toContain("Set rate alert");
   expect(html).toContain("Save route");
+  expect(html).toContain('role="status"');
   expect(html.indexOf("Set rate alert")).toBeLessThan(html.indexOf("History"));
 });
 

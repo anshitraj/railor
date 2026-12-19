@@ -31,10 +31,11 @@ function Switch({ checked, onChange, label, disabled, locked }: { checked: boole
  * best price reaches a rate you choose, also on Telegram or WhatsApp). A pair
  * that isn't saved yet is saved first (ensurePair).
  */
-export function RateAlertButton({ pair, ensurePair, onChange, triggerLabel, compact = false, disabled = false, plan, email, route, bestRate }: {
+export function RateAlertButton({ pair, ensurePair, onChange, onPendingChange, triggerLabel, compact = false, disabled = false, plan, email, route, bestRate }: {
   pair: SavedPair | null;
   ensurePair?: () => Promise<SavedPair | null>;
   onChange: (pairId: string, alert: RateAlertSummary | undefined) => void;
+  onPendingChange?: (pending: boolean) => void;
   triggerLabel?: string;
   compact?: boolean;
   disabled?: boolean;
@@ -49,6 +50,11 @@ export function RateAlertButton({ pair, ensurePair, onChange, triggerLabel, comp
 }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
+  useEffect(() => {
+    if (!pending || !onPendingChange) return;
+    onPendingChange(true);
+    return () => onPendingChange(false);
+  }, [pending, onPendingChange]);
   const first = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const alert = pair?.alert;
