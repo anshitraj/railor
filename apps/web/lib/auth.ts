@@ -8,6 +8,7 @@ import { attribute } from "../aeo/store";
 import { requestIdentityFromHeaders } from "./rate-limit";
 import { appOrigin, safeReturnPath } from "./security";
 import { sharedSessionCookieDomain } from "./admin-host";
+import { workspaceDisplayName } from "./workspace-name";
 import { MAGIC_LINK_MINUTES } from "./auth-constants";
 import { isOperatorAccount } from "./operators";
 import {
@@ -57,16 +58,6 @@ export function companyDomain(email: string): string | null {
   const domain = email.split("@")[1]?.toLowerCase();
   if (!domain || PUBLIC_DOMAINS.has(domain)) return null;
   return domain;
-}
-
-/** "acme-payments.io" → "Acme Payments". Pre-fills org name so nobody types it. */
-export function suggestedOrgName(email: string): string {
-  const domain = companyDomain(email);
-  const base = domain ? domain.split(".")[0]! : (email.split("@")[0] ?? "workspace");
-  return base
-    .replace(/[-_.]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase())
-    .trim();
 }
 
 export async function createMagicLink(email: string, returnTo?: string, originOverride?: string) {
@@ -225,7 +216,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       avatarUrl: row.user.avatarUrl,
       isAdmin: isOperatorAccount(row.user),
     },
-    organization: row.org,
+    organization: row.org ? { ...row.org, name: workspaceDisplayName(row.org.name, row.role, row.user) } : null,
     role: row.role,
   };
 });

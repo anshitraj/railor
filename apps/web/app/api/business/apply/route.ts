@@ -14,7 +14,7 @@ const workEmail = z.string().trim().toLowerCase().email().max(254).refine(value 
 const ApplyBody = z.discriminatedUnion("step", [
   z.object({ step: z.literal("send"), workEmail }).strict(),
   z.object({ step: z.literal("email"), workEmail, code: z.string().regex(/^\d{6}$/) }).strict(),
-  z.object({ step: z.literal("domain"), workEmail }).strict(),
+  z.object({ step: z.literal("domain"), workEmail, domain: z.string().trim().toLowerCase().min(3).max(253) }).strict(),
   z.object({
     step: z.literal("finish"), workEmail,
     teamSize: z.enum(["1-5", "6-20", "21-50", "51-200", "200+"]),
@@ -74,13 +74,13 @@ export async function POST(request: Request) {
   if (!parsed.success) return json({ error: "Check your details and try again." }, 400);
   const input = parsed.data;
   const userId = session.user.id;
-  if (!await consumeLimit("business_" + input.step, userId, input.step === "domain" ? 120 : 30, 3_600_000)) {
+  if (!await consumeLimit("business_" + input.step, userId, 30, 3_600_000)) {
     return json({ error: "Too many checks. Please try later." }, 429);
   }
   if (input.step !== "finish") {
     const result = input.step === "send" ? await sendWorkCode(userId, input.workEmail)
       : input.step === "email" ? await confirmWorkCode(userId, input.workEmail, input.code)
-      : await checkDomain(userId, input.workEmail);
+      : await checkDomain(userId, input.workEmail, input.domain);
     return result.status === "error" ? json({ error: result.error }, result.http) : json(result);
   }
   const result = await activateBusiness(userId, input);

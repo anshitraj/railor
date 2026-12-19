@@ -18,7 +18,7 @@
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
-.progress :is(a, button), .record button {
+.progress :is(a, button) {
   display: grid;
   place-items: center;
   min-height: 44px;
@@ -27,7 +27,7 @@
   color: var(--color-ink-soft);
   transition: background .18s;
 }
-.progress :is(a, button):hover, .record button:hover { background: var(--color-sand); }
+.progress :is(a, button):hover { background: var(--color-sand); }
 .steps { display: flex; gap: 6px; }
 .steps span {
   position: relative;
@@ -94,7 +94,7 @@
   text-wrap: pretty;
 }
 .body strong { color: var(--color-ink); font-weight: 600; }
-.input, .code, .records, .options label {
+.input, .code, .options label {
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: 16px;
@@ -119,11 +119,31 @@
   text-align: center;
 }
 .code::placeholder { opacity: .5; }
-.records { text-align: left; }
-.record { display: flex; align-items: center; padding: 1rem; gap: .75rem; justify-content: space-between; }
-.record + .record { border-top: 1px solid var(--color-line); }
-.record span { display: block; font-size: .92rem; font-weight: 600; margin-bottom: .4rem; }
-.record code { display: block; user-select: all; overflow-wrap: anywhere; font: .9rem/1.55 var(--font-mono); color: var(--color-ink-soft); }
+.domain { margin-top: 1.35rem; }
+.domain [role=status] {
+  margin-top: .7rem;
+  min-height: 1.5rem;
+  font-size: .95rem;
+  color: var(--color-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.domain [data-valid=true] { color: var(--color-ok); }
+.domain [data-invalid=true] { color: var(--color-bad); }
+.domain .input[data-valid=true] { border-color: color-mix(in srgb, var(--color-ok) 65%, transparent); }
+.domain .input[data-invalid=true] { border-color: var(--color-bad); }
+.domain .input[data-valid=true]:focus-within { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-ok) 12%, transparent); }
+.tick {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  background: var(--color-ok);
+  color: var(--color-surface);
+  border-radius: 50%;
+  animation: confirm .28s cubic-bezier(.22, 1.6, .45, 1) both;
+}
+@keyframes confirm { from { transform: scale(.6); opacity: 0; } }
 .options { display: grid; gap: 10px; margin-block: .75rem; min-width: 0; text-align: left; }
 .options label { cursor: pointer; display: flex; align-items: center; gap: .85rem; padding: 1rem 1.2rem; font-size: 1.05rem; font-weight: 550; }
 .options label:hover { border-color: var(--color-muted); }

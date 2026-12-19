@@ -1,5 +1,7 @@
 import "server-only";
 import { promises as dns } from "node:dns";
+import { isPrivateAddress } from "@railor/core";
+import { exaSearch, firecrawlSearch } from "./agent/web";
 import { contactEmail } from "./security";
 import {
   DEFAULT_ADMIN_CONTACT_EMAIL,
@@ -56,7 +58,7 @@ export async function verifyDomainExists(rawDomain: string, timeoutMs = 4_500): 
     };
   }
 
-  // This switch is for existence checks in tests only. Ownership is always checked separately.
+  // Used only by the basic existence check, never by Business activation.
   if (process.env.NODE_ENV === "test" && process.env.RAILOR_SKIP_LIVE_DNS === "true") {
     return { ok: true, domain, hasMx: true, resolvedBy: "MX" };
   }
@@ -122,12 +124,38 @@ export function businessReviewContactEmail(): string {
   return contactEmail() ?? DEFAULT_ADMIN_CONTACT_EMAIL;
 }
 
-/** A public MX record only establishes reachability. Require the exact challenge at the verified email domain. */
-export async function hasBusinessProof(host: string, value: string) {
+async function publicHost(host: string) {
   try {
-    const records = await withTimeout(dns.resolveTxt(host), 4500);
-    return records.some(chunks => chunks.join("") === value);
+    const addresses = await withTimeout(dns.lookup(host, { all: true }), 3_000);
+    return addresses.length > 0 && addresses.every(({ address }) => !isPrivateAddress(address));
   } catch {
     return false;
   }
+}
+
+/** Check public presence after the OTP. Only the domain is sent to search providers.
+ * A listing corroborates an email domain. It does not establish company ownership. */
+export async function checkPublicWebsite(domain: string) {
+  const candidates = domain.startsWith("www.") ? [domain] : [domain, "www." + domain];
+  const resolved = await Promise.all(candidates.map(publicHost));
+  const hosts = new Set(candidates.filter((_, i) => resolved[i]));
+  if (hosts.size === 0) return "unresolved";
+
+  const onSite = (hit: { url: string }) => {
+    try {
+      const url = new URL(hit.url);
+      return (url.protocol === "https:" || url.protocol === "http:") &&
+        !url.username && !url.password && hosts.has(url.hostname);
+    } catch {
+      return false;
+    }
+  };
+  const results = await exaSearch(domain, {
+    includeDomains: [domain], numResults: 5, livecrawl: "never", maxTextChars: 1_200,
+    signal: AbortSignal.timeout(4_000),
+  });
+  if (results.ok && results.value.some(onSite)) return "listed";
+  const fallback = await firecrawlSearch(domain, [domain], "any", 5, 3_000);
+  if (fallback.some(onSite)) return "listed";
+  return results.ok ? "unlisted" : "unavailable";
 }

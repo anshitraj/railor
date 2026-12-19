@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { UserMinus } from "lucide-react";
 import { cn } from "@railor/ui";
-import { inviteTeammate, removeTeamMember, setMemberRole, switchWorkspace } from "../../app/app/settings/actions";
+import { inviteTeammate, removeTeamMember, setMemberRole } from "../../app/app/settings/actions";
+import { switchWorkspace } from "./switch-workspace";
 
 const ROLE_HINT: Record<string, string> = {
   owner: "Everything, including ownership",
@@ -159,7 +160,8 @@ export function TeamPanel({
 }
 
 export function WorkspaceSwitcher({ workspaces, currentId }: { workspaces: Array<{ id: string; name: string; role: string }>; currentId: string }) {
-  const action = useAction();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState("");
   return (
     <div className="flex w-full flex-col gap-2">
       <ul className="flex flex-col gap-1.5">
@@ -169,8 +171,12 @@ export function WorkspaceSwitcher({ workspaces, currentId }: { workspaces: Array
             <li key={w.id}>
               <button
                 type="button"
-                disabled={current || action.pending}
-                onClick={() => action.run(() => switchWorkspace(w.id), path => window.location.assign(path ?? "/app/prices"))}
+                disabled={current || pending}
+                onClick={() => start(async () => {
+                  setError("");
+                  const message = await switchWorkspace(w.id);
+                  if (message) setError(message);
+                })}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition sm:gap-3 sm:py-2.5",
                   current ? "border-[var(--color-orange)]/40 bg-[var(--color-lavender)]" : "border-[var(--color-line)] hover:border-[var(--color-line-strong)] hover:bg-[var(--color-paper)]",
@@ -184,7 +190,7 @@ export function WorkspaceSwitcher({ workspaces, currentId }: { workspaces: Array
           );
         })}
       </ul>
-      {action.error ? <p role="alert" className="text-[12.5px] text-[var(--color-bad)]">{action.error}</p> : null}
+      {error ? <p role="alert" className="text-[12.5px] text-[var(--color-bad)]">{error}</p> : null}
     </div>
   );
 }

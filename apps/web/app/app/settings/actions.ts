@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { hasApprovedBusinessAccess, isBusinessWorkspace, workspaceHome } from "../../../lib/workspace-profile";
-import { requireSession, setActiveOrganization } from "../../../lib/auth";
+import { hasApprovedBusinessAccess } from "../../../lib/workspace-profile";
+import { requireSession } from "../../../lib/auth";
 import { renameOrganization } from "../../../lib/org";
 import { validProfilePhoto } from "../../../lib/profile-photo";
 import {
@@ -12,7 +12,6 @@ import {
   TeamError,
   changeMemberRole,
   createInvite,
-  listUserWorkspaces,
   removeMember,
   revokeInvite,
 } from "../../../lib/invites";
@@ -124,31 +123,5 @@ export async function removeTeamMember(userId: string) {
       actorRole: session.role,
       userId: z.string().uuid().parse(userId),
     });
-  });
-}
-
-export async function switchWorkspace(organizationId: string) {
-  return guarded(async () => {
-    const session = await requireSession();
-    const id = z.string().uuid().parse(organizationId);
-    const workspaces = await listUserWorkspaces(session.user.id);
-    const target = workspaces.find(w => w.id === id);
-    if (!target) throw new TeamError("You're not a member of that workspace.");
-    await setActiveOrganization(id);
-    revalidatePath("/app", "layout");
-    return workspaceHome(target);
-  });
-}
-
-/** Existing Business-only accounts can add one independent Personal workspace. */
-export async function openPersonalWorkspace() {
-  return guarded(async () => {
-    const session = await requireSession();
-    if (!session.organization || !isBusinessWorkspace(session.organization)) throw new TeamError("Switch to an existing workspace first.");
-    const { findOrCreatePersonal } = await import("../../../lib/org");
-    const personal = await findOrCreatePersonal(session.user.id, session.user.email);
-    await setActiveOrganization(personal.id);
-    revalidatePath("/app", "layout");
-    return workspaceHome(personal);
   });
 }

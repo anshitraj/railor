@@ -9,6 +9,7 @@ import { OnboardingFlow } from "../../components/onboarding/onboarding-flow";
 import { RailorBrand } from "../../components/brand";
 import { getBusinessProgress } from "../../lib/business-activation";
 import { listUserWorkspaces } from "../../lib/invites";
+import { suggestedProfileName } from "../../lib/workspace-name";
 import { workspaceSlots } from "../../lib/workspace-profile";
 import { onboardingFinishPath } from "../../lib/security";
 
@@ -73,6 +74,8 @@ export default async function WelcomePage({
   const detectedCountry = interpretation?.query.entityCountry ?? TLD_COUNTRY[tld];
 
   const org = session.organization;
+  const confirmName = session.role === "owner" && !org.onboardingCompletedAt && org.onboardingStep === 0 &&
+    !business && !verification;
 
   return (
     <main id="main" className="min-h-dvh">
@@ -80,9 +83,6 @@ export default async function WelcomePage({
         <Link href="/" className="flex items-center gap-2">
           <RailorBrand />
         </Link>
-        {!startBusiness && <span className="order-3 w-full text-[13px] text-[var(--color-muted)] sm:order-none sm:w-auto">
-          {org.name}
-        </span>}
         <span className="flex-1" />
         <Link href={startBusiness ? "/app/prices" : returnTo} className="rounded-full px-3 py-2 text-[14px] font-semibold text-[var(--color-ink-soft)] hover:bg-[var(--color-sand)]">
           Do this later
@@ -97,6 +97,7 @@ export default async function WelcomePage({
             startBusiness,
             workspaceId: org.id,
             userEmail: session.user.email,
+            suggestedName: confirmName ? suggestedProfileName(session.user) : undefined,
             isAdmin: session.user.isAdmin,
             businessStatus: org.businessStatus ?? null,
             companyName: org.name,

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { auditLogs, getDb, invites, organizationMembers, organizations, users } from "@railor/database";
 import { appOrigin } from "./security";
+import { workspaceDisplayName } from "./workspace-name";
 import { lockWorkspaceSlots } from "./workspace-slots";
 import { sendMail } from "./mail";
 
@@ -226,10 +227,19 @@ export async function removeMember(options: {
 /** Every workspace this user belongs to — powers the workspace switcher. */
 export async function listUserWorkspaces(userId: string) {
   const db = await getDb();
-  return db
-    .select({ id: organizations.id, name: organizations.name, role: organizationMembers.role, building: organizations.building, businessStatus: organizations.businessStatus, businessApprovedAt: organizations.businessApprovedAt })
+  const rows = await db
+    .select({
+      id: organizations.id, name: organizations.name, role: organizationMembers.role,
+      building: organizations.building, businessStatus: organizations.businessStatus,
+      businessApprovedAt: organizations.businessApprovedAt,
+      profile: { email: users.email, name: users.name },
+    })
     .from(organizationMembers)
     .innerJoin(organizations, eq(organizationMembers.organizationId, organizations.id))
+    .innerJoin(users, eq(organizationMembers.userId, users.id))
     .where(eq(organizationMembers.userId, userId))
     .orderBy(organizations.name);
+  return rows.map(({ profile, ...workspace }) => ({
+    ...workspace, name: workspaceDisplayName(workspace.name, workspace.role, profile),
+  }));
 }

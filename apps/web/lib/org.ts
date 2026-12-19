@@ -28,7 +28,8 @@ import { withOrgLock } from "./entitlements";
 import type { CorridorQuery, OnboardingAnswers } from "@railor/types";
 import { newLiveSecret } from "./live-key";
 import { randomBytes } from "node:crypto";
-import { hashApiKey, suggestedOrgName } from "./auth";
+import { hashApiKey } from "./auth";
+import { suggestedProfileName } from "./workspace-name";
 import { backfillWatchlistAlerts } from "./alerting";
 import { onboardingCustomerType } from "./onboarding";
 
@@ -47,8 +48,10 @@ export async function createOrganizationForUser(
 ) {
   const db = await getDb();
   return db.transaction(async tx => {
-    const { personal } = await lockWorkspaceSlots(tx, userId);
-    return personal ?? insertPersonalWorkspace(tx, userId, email, name);
+    const { personal, profileName } = await lockWorkspaceSlots(tx, userId);
+    if (personal) return personal;
+    const orgName = name?.trim() || suggestedProfileName({ email, name: profileName }) || "Personal";
+    return insertPersonalWorkspace(tx, userId, email, orgName);
   });
 }
 
@@ -56,8 +59,7 @@ export function findOrCreatePersonal(userId: string, email: string) {
   return createOrganizationForUser(userId, email, "Personal");
 }
 
-async function insertPersonalWorkspace(db: RailorDb, userId: string, email: string, name?: string) {
-  const orgName = name?.trim() || suggestedOrgName(email);
+async function insertPersonalWorkspace(db: RailorDb, userId: string, email: string, orgName: string) {
   const base = slugify(orgName);
   const slug = `${base}-${randomBytes(2).toString("hex")}`;
 

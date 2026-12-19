@@ -70,7 +70,7 @@ export function BusinessRequestsPanel({ initial }: { initial: AdminBusinessReque
           <Building2 size={24} className="mx-auto text-[var(--color-muted)]" />
           <p className="mt-3 text-sm font-semibold text-[var(--color-ink)]">No business requests yet</p>
           <p className="mt-1 text-xs text-[var(--color-muted)]">
-            When companies apply during onboarding or from a Personal account, their DNS-verified applications land here.
+            Review Business signups and their domain checks.
           </p>
         </div>
       ) : (
@@ -100,7 +100,7 @@ export function BusinessRequestsPanel({ initial }: { initial: AdminBusinessReque
                       </span>
                       {row.domainVerified ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                          <ShieldCheck size={11} /> DNS verified
+                          <ShieldCheck size={11} /> Domain checked
                         </span>
                       ) : null}
                     </div>

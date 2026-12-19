@@ -409,7 +409,7 @@ export async function readPage(
   });
 }
 
-async function firecrawlSearch(
+export async function firecrawlSearch(
   query: string,
   sites: string[],
   recent: "month" | "year" | "any",

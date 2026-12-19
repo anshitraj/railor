@@ -7,7 +7,7 @@ import {
 } from "@railor/database";
 import { validateWorkEmail } from "./business-rules";
 import { createWorkEmailOtp, verifyWorkEmailOtp } from "./business-otp";
-import { hasBusinessProof } from "./business-verification";
+import { checkPublicWebsite } from "./business-verification";
 import { sendMail } from "./mail";
 import { consumeLimit } from "./rate-limit";
 import { listUserWorkspaces } from "./invites";
@@ -22,15 +22,7 @@ const expired = error("Verification expired. Verify your work email again.", 410
 const taken = error("This company already has a workspace. Ask its owner to invite you.", 409);
 const occupied = error("You already have a Business workspace. Open it from the workspace menu.", 409);
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-type Check = typeof checks.$inferSelect;
-
-function dnsRecord(check: Check) {
-  const domain = check.workEmail.split("@")[1]!;
-  return {
-    domain, host: "_railor." + domain,
-    value: "railor-verification=" + digest([check.userId, check.challenge, check.workEmail].join(":")),
-  };
-}
+const emailDomain = (row: { workEmail: string }) => row.workEmail.split("@")[1]!;
 
 export async function getBusinessProgress(userId: string) {
   const db = await getDb();
@@ -41,13 +33,12 @@ export async function getBusinessProgress(userId: string) {
     const resendIn = Math.max(0, Math.ceil((row.expiresAt.getTime() - codeLifetime + resendDelay - Date.now()) / 1000));
     return { workEmail: row.workEmail, resendIn };
   }
-  return { workEmail: row.workEmail, ...dnsRecord(row), verified: Boolean(row.domainVerifiedAt) };
+  return { workEmail: row.workEmail, domain: emailDomain(row), verified: Boolean(row.domainVerifiedAt) };
 }
 
 export async function sendWorkCode(userId: string, address: string) {
   const identity = validateWorkEmail(address);
   if (!identity.ok) return error(identity.reason);
-  if (identity.emailDomain.length > 245) return error("This company domain is too long.");
   const { business } = workspaceSlots(await listUserWorkspaces(userId));
   if (business && (business.businessStatus !== null || business.role !== "owner")) return occupied;
   const { email } = identity;
@@ -89,25 +80,31 @@ export async function confirmWorkCode(userId: string, email: string, code: strin
       return attempts >= 5 ? error("Too many attempts. Request a new code.", 410)
         : error("That code doesn’t match. Try again.");
     }
-    if (await domainTaken(tx, dnsRecord(row).domain)) return taken;
+    if (await domainTaken(tx, emailDomain(row))) return taken;
     await tx.update(checks).set({ codeHash: null, emailVerifiedAt: new Date(),
       expiresAt: new Date(Date.now() + 48 * hour) }).where(eq(checks.userId, userId));
-    return { status: "verify_domain", ...dnsRecord(row) } as const;
+    return { status: "verify_domain", domain: emailDomain(row) } as const;
   });
 }
 
-export async function checkDomain(userId: string, email: string) {
+export async function checkDomain(userId: string, email: string, domain: string) {
   const db = await getDb();
   const [row] = await db.select().from(checks).where(and(eq(checks.userId, userId), eq(checks.workEmail, email),
     isNotNull(checks.emailVerifiedAt), gt(checks.expiresAt, new Date())));
   if (!row) return expired;
-  const { host, value } = dnsRecord(row);
-  if (!await hasBusinessProof(host, value)) return { status: "waiting" } as const;
-  // A newer email challenge may have replaced this one while the DNS query ran.
+  const identity = validateWorkEmail(row.workEmail);
+  if (!identity.ok || identity.emailDomain !== domain) return error("Use the domain from your verified work email.");
+  if (await domainTaken(db, domain)) return taken;
+  if (row.domainVerifiedAt) return { status: "verified", domain } as const;
+  const website = await checkPublicWebsite(domain);
+  if (website === "unresolved") return error("We couldn’t find a public website at this domain.", 422);
+  if (website === "unavailable") return error("Domain checks are temporarily unavailable. Try again.", 503);
+  if (website === "unlisted") return error("We couldn’t find this website in search results yet.", 422);
+  // Never apply an in-flight result to a replacement email verification.
   const [verified] = await db.update(checks).set({ domainVerifiedAt: new Date() })
     .where(and(eq(checks.userId, userId), eq(checks.challenge, row.challenge), gt(checks.expiresAt, new Date())))
     .returning({ userId: checks.userId });
-  return verified ? { status: "verified" } as const : expired;
+  return verified ? { status: "verified", domain } as const : expired;
 }
 
 async function domainTaken(db: Awaited<ReturnType<typeof getDb>>, domain: string) {
@@ -126,7 +123,7 @@ export async function activateBusiness(userId: string, input: Application) {
       eq(checks.workEmail, input.workEmail), isNotNull(checks.emailVerifiedAt),
       isNotNull(checks.domainVerifiedAt), gt(checks.expiresAt, new Date()))).for("update");
     if (!row) return expired;
-    const { domain } = dnsRecord(row);
+    const domain = emailDomain(row);
     // Serialize domain claims across users, including upgrades of pre-verification companies.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${domain}))`);
     if (await domainTaken(tx, domain)) return taken;
@@ -145,7 +142,7 @@ export async function activateBusiness(userId: string, input: Application) {
     await tx.insert(businessAccessRequests).values({
       organizationId: org.id, userId, companyName: org.name, workEmail: row.workEmail,
       companyDomain: domain, domainVerified: true, teamSize: input.teamSize, selectedPlan: input.selectedPlan,
-      status: "approved", reviewedAt: now, reviewNote: "Work email and DNS TXT verified during onboarding",
+      status: "approved", reviewedAt: now, reviewNote: "Verified work email matched a publicly listed company website",
     });
     await tx.insert(auditLogs).values({ actorId: userId, organizationId: org.id,
       target: org.id, action: "business.verified" });

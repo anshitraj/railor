@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Building2, Check, ChevronsUpDown, Plus, UserRound, Loader2 } from "lucide-react";
-import { openPersonalWorkspace, switchWorkspace } from "../../app/app/settings/actions";
+import { switchWorkspace } from "./switch-workspace";
 import { isBusinessWorkspace, workspaceSlots, type WorkspaceOption } from "../../lib/workspace-profile";
 import styles from "./workspace-sidebar.module.css";
 
@@ -35,12 +35,8 @@ export function WorkspaceMenu({ current, options, compact, onExpand }: {
   function choose(id?: string) {
     setError("");
     start(async () => {
-      try {
-        const result = id ? await switchWorkspace(id) : await openPersonalWorkspace();
-        if (!result.ok) { setError(result.error); return; }
-        // Drop client state, including any open forms and cached data from the previous workspace.
-        window.location.assign(result.data ?? "/app/prices");
-      } catch { setError("Couldn’t switch workspace. Try again."); }
+      const message = await switchWorkspace(id);
+      if (message) setError(message);
     });
   }
 

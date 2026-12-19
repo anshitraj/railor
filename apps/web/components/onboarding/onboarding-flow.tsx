@@ -22,6 +22,7 @@ import {
 import type { ReferralSource } from "@railor/types";
 import { ChoiceGrid, SmartPicker, StepFlow, Flag, type Choice, type PickerOption } from "@railor/ui";
 import { completeOnboarding, saveStep, finishDeveloperSetup } from "../../app/welcome/actions";
+import { NameConfirmation } from "./name-confirmation";
 import { BusinessSetup, type SetupProgress } from "./business-setup";
 import {
   PERSONAL_ONBOARDING_PLANS,
@@ -35,6 +36,7 @@ export interface OnboardingSeed {
   workspaceId?: string;
   startBusiness?: boolean;
   userEmail?: string;
+  suggestedName?: string;
   isAdmin?: boolean;
   businessStatus?: string | null;
   companyName?: string;
@@ -86,6 +88,7 @@ export function OnboardingFlow({
   countries: PickerOption[];
   currencies: PickerOption[];
 }) {
+  const [confirmName, setConfirmName] = useState(seed.suggestedName !== undefined);
   const [step, setStep] = useState(seed.startBusiness ? 1 : 0);
   const [accountType, setAccountType] = useState(seed.startBusiness ? "business"
     : seed.returnTo?.startsWith("/app/developers") ? "developer"
@@ -207,6 +210,9 @@ export function OnboardingFlow({
     }
   };
 
+  if (confirmName && seed.workspaceId) return (
+    <NameConfirmation initial={seed.suggestedName ?? ""} workspaceId={seed.workspaceId} onContinue={() => setConfirmName(false)} />
+  );
   if (completed) return <OnboardingComplete {...completed} />;
 
   if (accountType === "business" && step === 1) return (

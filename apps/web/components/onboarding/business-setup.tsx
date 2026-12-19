@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Copy, Loader2, Mail } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Globe2, Loader2, Mail } from "lucide-react";
 import { BUSINESS_ONBOARDING_PLANS, TEAM_SIZES, validateWorkEmail } from "../../lib/business-rules";
 import styles from "./business-setup.module.css";
 
 export type WorkVerification = {
-  workEmail: string; domain: string; host: string; value: string; verified: boolean;
+  workEmail: string; domain: string; verified: boolean;
 };
 
 export type SetupProgress = WorkVerification | { workEmail: string; resendIn: number };
@@ -22,22 +22,10 @@ type Step = typeof steps[number];
 const headings = {
   send: "What’s your work email?",
   email: "Check your inbox",
-  domain: "Verify your domain",
+  domain: "What’s your domain?",
   team: "How big is your team?",
   finish: "Choose your plan",
 };
-
-function RecordField({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  const content = useRef<HTMLElement>(null);
-  return <div className={styles.record}>
-    <div><span>{label}</span><code ref={content}>{value}</code></div>
-    <button type="button" aria-label={(copied ? "Copied " : "Copy ") + label} onClick={async () => {
-      try { await navigator.clipboard.writeText(value); setCopied(true); }
-      catch { if (content.current) window.getSelection()?.selectAllChildren(content.current); }
-    }}>{copied ? <Check size={18} /> : <Copy size={18} />}</button>
-  </div>;
-}
 
 /** The same folded letter opens when the email has been sent. */
 function Letter({ open }: { open: boolean }) {
@@ -70,7 +58,11 @@ export function BusinessSetup({ userEmail, next, onBack, verification, existingN
   const [pending, setPending] = useState(false);
   const [backwards, setBackwards] = useState(false);
   const [error, setError] = useState("");
-  const [waiting, setWaiting] = useState(false);
+  const [domainInput, setDomainInput] = useState(saved?.domain ?? "");
+  const domain = domainInput.trim().toLowerCase();
+  const matchesEmail = !!proof && domain === proof.domain;
+  const checked = matchesEmail && proof.verified;
+  const checking = step === "domain" && matchesEmail && !checked && !error;
   const [resendIn, setResendIn] = useState(sent?.resendIn ?? 0);
   const busy = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -88,10 +80,42 @@ export function BusinessSetup({ userEmail, next, onBack, verification, existingN
     return () => window.clearTimeout(timer);
   }, [resendIn]);
 
+  useEffect(() => {
+    if (!checking || !proof) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/business/apply", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ step: "domain", workEmail: proof.workEmail, domain }),
+          signal,
+        });
+        const result = await response.json();
+        if (signal.aborted) return;
+        if (response.status === 410) {
+          setProof(null);
+          setSentTo(undefined);
+          setCode("");
+          setStep("send");
+          setBackwards(true);
+        }
+        if (!response.ok || result.status !== "verified" || result.domain !== domain) {
+          setError(result.error || "We couldn’t verify this domain. Try again.");
+          return;
+        }
+        setProof({ ...proof, verified: true });
+      } catch {
+        if (!signal.aborted) setError("We couldn’t reach Railor. Try again.");
+      }
+    }, 450);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [checking, proof, domain]);
+
   function move(to: Step) {
     setBackwards(steps.indexOf(to) < index);
     setError("");
-    setWaiting(false);
+    if (to === "domain" && proof) setDomainInput(proof.domain);
     setStep(to);
   }
 
@@ -104,7 +128,11 @@ export function BusinessSetup({ userEmail, next, onBack, verification, existingN
       if (step === "send" && sentTo === address) { move("email"); return; }
       if (proof?.workEmail === address) { move(proof.verified ? "team" : "domain"); return; }
     }
-    if (action === "domain" && proof?.verified) { move("team"); return; }
+    if (action === "domain") {
+      if (checked) move("team");
+      else if (matchesEmail && error) setError("");
+      return;
+    }
     busy.current = true;
     setPending(true);
     setError("");
@@ -131,14 +159,10 @@ export function BusinessSetup({ userEmail, next, onBack, verification, existingN
         codeInput.current?.focus();
       } else if (result.status === "verify_domain") {
         setSentTo(undefined);
-        setProof({ workEmail: address, domain: result.domain, host: result.host, value: result.value, verified: false });
+        setProof({ workEmail: address, domain: result.domain, verified: false });
+        setDomainInput(result.domain);
         setCode("");
         move("domain");
-      } else if (result.status === "waiting") {
-        setWaiting(true);
-      } else if (result.status === "verified") {
-        setProof(current => current && { ...current, verified: true });
-        move("team");
       } else if (result.status === "approved") {
         window.location.assign(result.destination);
       } else setError("Something went wrong. Try again.");
@@ -152,11 +176,12 @@ export function BusinessSetup({ userEmail, next, onBack, verification, existingN
 
   const actionLabel = {
     send: proof?.workEmail === address || sentTo === address ? "Continue" : "Send verification code",
-    email: "Verify email", domain: proof?.verified ? "Continue" : waiting ? "Check again" : "Verify domain",
+    email: "Verify email", domain: error && matchesEmail ? "Try again" : "Continue",
     team: "Continue", finish: plan === "free" ? "Open workspace" : "Continue to checkout",
   }[step];
   const back = step === "send" ? onBack : () => move(step === "domain" ? "send" : steps[index - 1]!);
-  const canSubmit = step === "email" ? code.length === 6 : step === "team" ? Boolean(team) : true;
+  const canSubmit = step === "domain" ? checked || (matchesEmail && !!error)
+    : step === "email" ? code.length === 6 : step === "team" ? Boolean(team) : true;
   return <section className={styles.setup} aria-label="Business setup">
     <header className={styles.progress}>
       {back ? <button type="button" onClick={back} disabled={pending} aria-label="Back"><ArrowLeft size={19} /></button>
@@ -169,7 +194,7 @@ export function BusinessSetup({ userEmail, next, onBack, verification, existingN
     <form key={step} className={styles.screen} data-back={backwards} onSubmit={event => { event.preventDefault(); void submit(step); }}>
       {(step === "send" || step === "email") && <Letter open={step === "email"} />}
       <div className={styles.kicker}>
-        {step === "domain" || step === "team" ? <><Check size={16} /> {step === "domain" ? "Email verified" : "Domain verified"}</> : "Railor Business"}
+        {step === "domain" || step === "team" ? <><Check size={16} /> {step === "domain" ? "Email verified" : "Domain matched"}</> : "Railor Business"}
       </div>
       <h1 ref={title} id="setup-question" tabIndex={-1}>{headings[step]}</h1>
       <div className={styles.body}>
@@ -188,14 +213,22 @@ export function BusinessSetup({ userEmail, next, onBack, verification, existingN
             required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" placeholder="000000"
             value={code} readOnly={pending} onChange={e => { setCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setError(""); }} />
         </>}
-        {step === "domain" && proof && <>
-          <p>{proof.verified ? <>You verified <strong>{proof.domain}</strong>.</> : <>Add a TXT record to the DNS settings for <strong>{proof.domain}</strong>.</>}</p>
-          <div className={styles.records}>
-            <RecordField label="Host" value={proof.host} />
-            <RecordField label="TXT value" value={proof.value} />
+        {step === "domain" && proof && <div className={styles.domain}>
+          <label className={styles.input} data-valid={checked} data-invalid={!!error || (!!domain && !matchesEmail)}>
+            <Globe2 size={21} aria-hidden />
+            <input aria-label="Company domain" aria-describedby="domain-status" inputMode="url" autoComplete="off"
+              autoCapitalize="none" spellCheck={false} maxLength={253} placeholder="company.com"
+              aria-invalid={!!domain && !matchesEmail} value={domainInput}
+              onChange={event => { setDomainInput(event.target.value); setError(""); }} />
+            {checking && <Loader2 size={21} className={styles.spin} aria-hidden />}
+            {checked && <span className={styles.tick} aria-hidden><Check size={16} strokeWidth={3} /></span>}
+            {(error || (!!domain && !matchesEmail)) && <CircleAlert size={21} aria-hidden />}
+          </label>
+          <div id="domain-status" role="status" data-valid={checked} data-invalid={!!error || (!!domain && !matchesEmail)}>
+            {error || (checked ? "Domain matches your verified work email." : checking ? "Checking domain…"
+              : "Use " + proof.domain + " to match your work email.")}
           </div>
-          {waiting && <p role="status">The record isn’t visible yet. DNS changes can take time. Your progress is saved.</p>}
-        </>}
+        </div>}
         {step === "team" && <fieldset className={styles.options} aria-labelledby="setup-question">
           {TEAM_SIZES.map(size => <label key={size.value}>
             <input type="radio" name="team" checked={team === size.value} onChange={() => setTeam(size.value)} />
@@ -209,7 +242,7 @@ export function BusinessSetup({ userEmail, next, onBack, verification, existingN
             <b>{item.price}<small>{item.cadence}</small></b>
           </label>)}
         </fieldset>}
-        {error && <p className={styles.error} role="alert">{error}</p>}
+        {error && step !== "domain" && <p className={styles.error} role="alert">{error}</p>}
         <button className={styles.primary} disabled={pending || !canSubmit} type="submit">
           {pending ? <><Loader2 className={styles.spin} size={19} />{step === "finish" ? "Opening…" : step === "send" ? "Sending…" : "Verifying…"}</>
             : <>{actionLabel}<ArrowRight size={19} /></>}

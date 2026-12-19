@@ -43,7 +43,7 @@ export default async function AdminBusinessRequestsPage() {
       <ProductHeader
         eyebrow="Admin"
         title="Business access requests"
-        description="Review DNS-verified company applications. Approving a request unlocks all Company tools for that organization immediately."
+        description="Review company applications and Business workspace access."
       />
       <BusinessRequestsPanel
         initial={rows.map((r) => ({
