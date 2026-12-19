@@ -322,20 +322,64 @@ export function specialOfferInfo(
  * Providers whose price assumes the sender pays with cash by hand rather than an instant
  * in-app or bank payment. The price is real, but it is more effort, so these rows are never
  * what a comparison opens with: they are tagged "Cash" and ranked below the easy options.
+ *
+ * When a quote explicitly specifies bank funding / bank deposit (without cash funding or
+ * cash pickup), it is NOT classified as cash-first.
  */
 const CASH_FIRST_PROVIDERS = new Set(["ria"]);
 /** Fourth place (zero-based): behind the easiest options, still easy to find. */
 export const CASH_FIRST_POSITION = 3;
 
-/** Also matches the longer slugs comparison feeds use, such as "market:ria-money-transfer". */
-export const isCashFirstProvider = (slug: string) => {
+export type CashCheckQuote = Partial<
+  Pick<PriceRow, "fundingLabel" | "paymentMethods" | "product" | "publicOffer" | "notes" | "basis">
+>;
+
+const CASH_WORD_RE = /\bcash\b/i;
+const BANK_FUNDING_LABEL_RE = /\b(bank|ach|wire|sepa|faster payments?|transfer)\b/i;
+const BANK_PRODUCT_LABEL_RE = /\b(bank[- ]?funded|bank transfer|bank deposit|bank account|ach)\b/i;
+
+function isCashFirstSlug(slug: string): boolean {
   const id = providerIdentity(slug);
   return [...CASH_FIRST_PROVIDERS].some((cash) => id === cash || id.startsWith(`${cash}-`));
-};
+}
+
+/**
+ * True when this provider/quote requires manual cash payment or cash pickup.
+ * Live bank-to-bank quotes (e.g. Ria BankAccount → BankDeposit) are NOT flagged as cash-first.
+ */
+export function needsCashPayment(slug: string, quote?: CashCheckQuote | null): boolean {
+  if (!isCashFirstSlug(slug)) return false;
+  if (!quote) return true;
+
+  const cashMentioned = [
+    quote.fundingLabel,
+    quote.publicOffer?.fundingMethod,
+    quote.publicOffer?.payoutMethod,
+    quote.product?.label,
+  ].some((text) => typeof text === "string" && CASH_WORD_RE.test(text));
+  if (cashMentioned) return true;
+
+  const hasBankFundingLabel = typeof quote.fundingLabel === "string" && BANK_FUNDING_LABEL_RE.test(quote.fundingLabel);
+  const hasBankOfferFunding =
+    typeof quote.publicOffer?.fundingMethod === "string" && BANK_FUNDING_LABEL_RE.test(quote.publicOffer.fundingMethod);
+  const hasBankProductLabel =
+    typeof quote.product?.label === "string" && BANK_PRODUCT_LABEL_RE.test(quote.product.label);
+  const hasBankMethod =
+    Array.isArray(quote.paymentMethods) && quote.paymentMethods.some((m) => m === "local_bank" || m === "wire");
+
+  if (hasBankFundingLabel || hasBankOfferFunding || hasBankProductLabel || hasBankMethod) {
+    return false;
+  }
+
+  return true;
+}
+
+/** Also matches the longer slugs comparison feeds use, such as "market:ria-money-transfer". */
+export const isCashFirstProvider = (slug: string, quote?: CashCheckQuote | null) => needsCashPayment(slug, quote);
 
 /** The "Cash" tag and what it means, for a provider that needs cash paid by hand. */
-export function cashNeededInfo(slug: string): SpecialOfferInfo | null {
-  if (!isCashFirstProvider(slug)) return null;
+export function cashNeededInfo(slug: string, quote?: CashCheckQuote | null): SpecialOfferInfo | null {
+  if (!needsCashPayment(slug, quote)) return null;
   return {
     badge: "Cash",
     glyph: "$",
@@ -346,10 +390,25 @@ export function cashNeededInfo(slug: string): SpecialOfferInfo | null {
   };
 }
 
+function extractCashQuote(entry: { providerSlug: string }): CashCheckQuote | undefined {
+  const rec = entry as { quote?: CashCheckQuote } & CashCheckQuote;
+  if (rec.quote && typeof rec.quote === "object") return rec.quote;
+  if (
+    rec.fundingLabel !== undefined
+    || rec.paymentMethods !== undefined
+    || rec.product !== undefined
+    || rec.publicOffer !== undefined
+    || rec.basis !== undefined
+  ) {
+    return rec;
+  }
+  return undefined;
+}
+
 /** Moves cash-first providers down to fourth place; the rest keep their order. Rows without a price stay at the end. */
 export function demoteCashFirst<T extends { providerSlug: string }>(entries: readonly T[], hasPrice: (entry: T) => boolean = () => true): T[] {
   const list = [...entries];
-  for (const entry of entries.filter((item) => isCashFirstProvider(item.providerSlug) && hasPrice(item))) {
+  for (const entry of entries.filter((item) => needsCashPayment(item.providerSlug, extractCashQuote(item)) && hasPrice(item))) {
     const at = list.indexOf(entry);
     if (at < 0 || at >= CASH_FIRST_POSITION) continue;
     list.splice(at, 1);

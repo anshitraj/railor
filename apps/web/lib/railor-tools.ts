@@ -19,12 +19,13 @@ import { CorridorQuery } from "@railor/types";
 import { camelQuery } from "./api-auth";
 import { runPriceCheck } from "./pricing";
 import { priceStatus } from "./price-display";
+import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { providerFacts } from "./provider-facts";
 import { camelTop } from "./v1";
 import { indiaExchangeQuotes } from "./india-exchange-quotes";
 import { stablecoinCashOutQuote } from "./stablecoin-cash-out-quotes";
 import { liveEurcSwapQuote, liveStablecoinSwapQuote } from "./stablecoin-swap-quotes";
-import { NETWORKS, isExchangeCashOutCurrency, networksFor, stablecoinRoutes, type Network, type Stablecoin } from "./stablecoin-routes";
+import { NETWORKS, TOKENS, isExchangeCashOutCurrency, networksFor, stablecoinRoutes, type Network, type Stablecoin } from "./stablecoin-routes";
 import { safeLoadLiveAlerts } from "./agent/knowledge";
 import { providerPrice } from "./provider-price";
 import { hideDemoProvider } from "./demo-providers";
@@ -277,6 +278,7 @@ export function returnedPrice(result: unknown): boolean {
     prices?: { recipient_amount: number | null }[];
     dex_swap?: unknown;
     dex_eurc_swap?: unknown;
+    bridge_dex_swap?: unknown;
     exchanges?: { status: string }[];
     cash_out?: { quote?: unknown; venues?: { quote?: unknown }[] };
   };
@@ -284,6 +286,7 @@ export function returnedPrice(result: unknown): boolean {
     r.prices?.some((price) => price.recipient_amount !== null) ||
     r.dex_swap ||
     r.dex_eurc_swap ||
+    r.bridge_dex_swap ||
     r.exchanges?.some((quote) => quote.status === "priced") ||
     r.cash_out?.quote ||
     r.cash_out?.venues?.some((venue) => venue.quote),
@@ -606,11 +609,17 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
       if (!Object.hasOwn(NETWORKS, network)) throw new ToolError(`network must be one of: ${Object.keys(NETWORKS).join(", ")}.`);
       if (!(amount > 0) || amount > 10_000_000) throw new ToolError("amount must be above zero.");
 
-      // Live DEX stablecoin-to-stablecoin swap (e.g. EURC -> USDC on Base, or USDC -> EURC on Solana/Base/Ethereum/Avalanche)
-      if (asset === "EURC" || destination === "USDC" || destination === "USDT") {
-        const targetToken: "USDC" | "USDT" | "EURC" =
-          destination === "USDT" || destination === "EURC" || destination === "USDC" ? destination : "USDC";
-        if (asset === targetToken) throw new ToolError(`Cannot swap ${asset} to ${targetToken}; choose a different destination token or bank currency.`);
+      const issuedNetworks = asset === "EURC"
+        ? (Object.keys(TOKENS.EURC.addresses) as Network[])
+        : networksFor(asset as Stablecoin);
+      if (!issuedNetworks.includes(network as Network)) {
+        throw new ToolError(`${asset} isn't issued on ${network}. Try: ${issuedNetworks.join(", ")}.`);
+      }
+
+      // Live DEX stablecoin-to-stablecoin swap (USDC/USDT/EURC -> USDC/USDT; EURC -> EURC rejected)
+      if (destination === "USDC" || destination === "USDT" || (asset === "EURC" && destination === "EURC")) {
+        if (asset === destination) throw new ToolError(`Cannot swap ${asset} to ${destination}; choose a different destination token or bank currency.`);
+        const targetToken = destination as "USDC" | "USDT";
         const swapQuote = await liveStablecoinSwapQuote(asset, targetToken, network as Network, amount).catch(() => null);
         return {
           asset,
@@ -624,11 +633,148 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         };
       }
 
-      if (!networksFor(asset as Stablecoin).includes(network as Network)) {
-        throw new ToolError(`${asset} isn't issued on ${network}. Try: ${networksFor(asset as Stablecoin).join(", ")}.`);
-      }
       if (destination !== "INR" && destination !== "EURC" && !isExchangeCashOutCurrency(destination)) {
         throw new ToolError("destination must be INR, EURC, USDC, USDT, or a supported bank currency (EUR, USD, GBP, CAD, AUD, CHF, JPY, SGD, BRL, MXN, PHP, COP, NGN, ZAR, etc.).");
+      }
+
+      const enrichIndiaQuotes = (
+        quotes: Awaited<ReturnType<typeof indiaExchangeQuotes>>["quotes"],
+        alerts: Awaited<ReturnType<typeof safeLoadLiveAlerts>>,
+      ) => {
+        const withCompliance = quotes.map((q) => {
+          const compliance = complianceFor(q.slug, { to: "INR", destinationCountry: "IN" }, alerts);
+          return {
+            ...q,
+            compliance: compliance
+              ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
+              : null,
+          };
+        });
+        const compliantPriced = withCompliance.filter(
+          (q) => q.status === "priced" && q.breakdown && q.compliance?.status !== "alert",
+        );
+        const bestInBank = compliantPriced[0]?.breakdown?.inBank ?? null;
+        const runnerUpInBank = compliantPriced[1]?.breakdown?.inBank ?? null;
+        return withCompliance.map((q) => {
+          const inBank = q.status === "priced" && q.breakdown ? q.breakdown.inBank : null;
+          const isAlert = q.compliance?.status === "alert";
+          return {
+            ...q,
+            shortfall_vs_best_inr: bestInBank !== null && inBank !== null ? round2(Math.max(0, bestInBank - inBank)) : null,
+            ahead_of_runner_up_inr:
+              !isAlert && bestInBank !== null && runnerUpInBank !== null && inBank === bestInBank
+                ? round2(bestInBank - runnerUpInBank)
+                : null,
+          };
+        });
+      };
+
+      const enrichCashOut = (
+        cashOut: Awaited<ReturnType<typeof stablecoinCashOutQuote>>,
+        dest: string,
+        alerts: Awaited<ReturnType<typeof safeLoadLiveAlerts>>,
+      ) => {
+        const destCountry = dest === "EUR" ? undefined : CURRENCY_HOME_COUNTRY[dest];
+        const venuesWithCompliance = (cashOut.venues ?? []).map((v) => {
+          const compliance = complianceFor(
+            v.slug,
+            { to: dest, ...(destCountry ? { destinationCountry: destCountry } : {}) },
+            alerts,
+          );
+          return {
+            ...v,
+            compliance: compliance
+              ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
+              : null,
+          };
+        });
+        const compliantPriced = venuesWithCompliance.filter(
+          (v) => v.quote !== null && v.compliance?.status !== "alert",
+        );
+        const bestVenue = compliantPriced[0] ?? null;
+        const bestPayout = bestVenue?.quote?.payout ?? null;
+        const runnerUpPayout = compliantPriced[1]?.quote?.payout ?? null;
+        const enrichedVenues = venuesWithCompliance.map((v) => {
+          if (!v.quote) return v;
+          const totalFee = round2(v.quote.tradingFee + v.quote.withdrawalFee);
+          const isAlert = v.compliance?.status === "alert";
+          return {
+            ...v,
+            quote: {
+              ...v.quote,
+              totalFee,
+            },
+            total_fee_fiat: totalFee,
+            shortfall_vs_best_fiat: bestPayout !== null ? round2(Math.max(0, bestPayout - v.quote.payout)) : null,
+            ahead_of_runner_up_fiat:
+              !isAlert && bestPayout !== null && runnerUpPayout !== null && v.quote.payout === bestPayout
+                ? round2(bestPayout - runnerUpPayout)
+                : null,
+          };
+        });
+        const topQuote = bestVenue?.quote ?? (!venuesWithCompliance.length ? cashOut.quote : null);
+        return {
+          ...cashOut,
+          quote: topQuote
+            ? { ...topQuote, totalFee: round2(topQuote.tradingFee + topQuote.withdrawalFee) }
+            : null,
+          venues: enrichedVenues,
+        };
+      };
+
+      // EURC -> fiat bank currency (e.g. EURC -> EUR, USD, GBP, INR):
+      // Never force destination to "USDC"; surface Circle Mint (for EUR) plus live 2-hop EURC -> USDC -> fiat when available.
+      if (asset === "EURC") {
+        const [liveAlerts, bridgeSwap] = await Promise.all([
+          safeLoadLiveAlerts(),
+          liveStablecoinSwapQuote("EURC", "USDC", network as Network, amount).catch(() => null),
+        ]);
+        const issuerRedemption = destination === "EUR"
+          ? {
+              id: "circle-mint-eurc",
+              provider: "Circle",
+              slug: "circle",
+              title: "Circle Mint EURC redemption",
+              delivers: "EUR to a qualifying business bank account via SEPA / wire",
+              price: "Price on request",
+              priceNote: "Circle Mint redeems EURC directly for EUR for qualifying institutional accounts (KYB required). Railor never assumes retail 1:1 parity.",
+              sourceUrl: "https://www.circle.com/circle-mint",
+            }
+          : null;
+
+        let cashOut: ReturnType<typeof enrichCashOut> | null = null;
+        let inrData: { reference: Awaited<ReturnType<typeof indiaExchangeQuotes>>["reference"]; exchanges: ReturnType<typeof enrichIndiaQuotes> } | null = null;
+        if (bridgeSwap && bridgeSwap.outAmount > 0 && networksFor("USDC").includes(network as Network)) {
+          if (destination === "INR") {
+            const { quotes, reference } = await indiaExchangeQuotes("USDC", network as Network, bridgeSwap.outAmount);
+            inrData = { reference, exchanges: enrichIndiaQuotes(quotes, liveAlerts) };
+          } else if (isExchangeCashOutCurrency(destination)) {
+            const rawCashOut = await stablecoinCashOutQuote(
+              "USDC",
+              network as Network,
+              destination as Parameters<typeof stablecoinCashOutQuote>[2],
+              bridgeSwap.outAmount,
+            );
+            cashOut = enrichCashOut(rawCashOut, destination, liveAlerts);
+          }
+        }
+        return {
+          asset,
+          network,
+          amount,
+          destination,
+          ...(issuerRedemption ? { issuer_redemption: issuerRedemption } : {}),
+          bridge_dex_swap: bridgeSwap,
+          ...(cashOut ? { cash_out: cashOut } : {}),
+          ...(inrData ? { reference: inrData.reference, exchanges: inrData.exchanges } : {}),
+          note: destination === "EUR"
+            ? (bridgeSwap && cashOut?.quote
+                ? `EURC can be redeemed for EUR directly via Circle Mint (qualifying institutions) or routed via ${bridgeSwap.dex} (${amount} EURC → ${bridgeSwap.outAmount} USDC) and cashed out to EUR on live exchange order books. Never assume 1:1 parity.`
+                : "EURC can be redeemed for EUR directly via Circle Mint (qualifying institutions). No live 2-hop EURC → USDC → EUR order-book quote returned on this network right now.")
+            : (bridgeSwap
+                ? `Routed via live ${bridgeSwap.dex} DEX swap (${amount} EURC → ${bridgeSwap.outAmount} USDC) into ${destination} cash-out venues. Never assume 1:1 parity.`
+                : `No live EURC → USDC bridge DEX swap returned on ${network} to price a ${destination} cash-out right now.`),
+        };
       }
 
       const routes = stablecoinRoutes(
@@ -649,38 +795,13 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
 
       if (destination === "INR") {
         const { quotes, reference } = await indiaExchangeQuotes(asset as Stablecoin, network as Network, amount);
-        const withCompliance = quotes.map((q) => {
-          const compliance = complianceFor(q.slug, { to: "INR", destinationCountry: "IN" }, liveAlerts);
-          return {
-            ...q,
-            compliance: compliance
-              ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
-              : null,
-          };
-        });
-        const compliantPriced = withCompliance.filter(
-          (q) => q.status === "priced" && q.breakdown && q.compliance?.status !== "alert",
-        );
-        const bestInBank = compliantPriced[0]?.breakdown?.inBank ?? null;
-        const runnerUpInBank = compliantPriced[1]?.breakdown?.inBank ?? null;
-        const enrichedQuotes = withCompliance.map((q) => {
-          const inBank = q.status === "priced" && q.breakdown ? q.breakdown.inBank : null;
-          return {
-            ...q,
-            shortfall_vs_best_inr: bestInBank !== null && inBank !== null ? round2(Math.max(0, bestInBank - inBank)) : null,
-            ahead_of_runner_up_inr:
-              bestInBank !== null && runnerUpInBank !== null && inBank === bestInBank
-                ? round2(bestInBank - runnerUpInBank)
-                : null,
-          };
-        });
         return {
           asset,
           network,
           amount,
           destination,
           reference,
-          exchanges: enrichedQuotes,
+          exchanges: enrichIndiaQuotes(quotes, liveAlerts),
           other_routes: routes,
           ...(dexEurcSwap ? { dex_eurc_swap: dexEurcSwap } : {}),
         };
@@ -692,40 +813,12 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         destination as Parameters<typeof stablecoinCashOutQuote>[2],
         amount,
       );
-      const venues = cashOut.venues ?? [];
-      const pricedVenues = venues.filter((v) => v.quote !== null);
-      const bestPayout = pricedVenues[0]?.quote?.payout ?? null;
-      const runnerUpPayout = pricedVenues[1]?.quote?.payout ?? null;
-      const enrichedVenues = venues.map((v) => {
-        if (!v.quote) return v;
-        const totalFee = round2(v.quote.tradingFee + v.quote.withdrawalFee);
-        return {
-          ...v,
-          quote: {
-            ...v.quote,
-            totalFee,
-          },
-          total_fee_fiat: totalFee,
-          shortfall_vs_best_fiat: bestPayout !== null ? round2(Math.max(0, bestPayout - v.quote.payout)) : null,
-          ahead_of_runner_up_fiat:
-            bestPayout !== null && runnerUpPayout !== null && v.quote.payout === bestPayout
-              ? round2(bestPayout - runnerUpPayout)
-              : null,
-        };
-      });
-      const enrichedCashOut = {
-        ...cashOut,
-        quote: cashOut.quote
-          ? { ...cashOut.quote, totalFee: round2(cashOut.quote.tradingFee + cashOut.quote.withdrawalFee) }
-          : null,
-        venues: enrichedVenues,
-      };
       return {
         asset,
         network,
         amount,
         destination,
-        cash_out: enrichedCashOut,
+        cash_out: enrichCashOut(cashOut, destination, liveAlerts),
         other_routes: routes,
         ...(dexEurcSwap ? { dex_eurc_swap: dexEurcSwap } : {}),
       };

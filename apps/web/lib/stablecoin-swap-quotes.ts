@@ -1,7 +1,7 @@
 import "server-only";
-import { TOKENS, type Network, type Stablecoin } from "./stablecoin-routes";
+import { swapTokenAddress, type Network, type Stablecoin, type SwapAsset } from "./stablecoin-routes";
 
-export type SwapAsset = Stablecoin | "EURC";
+export type { SwapAsset };
 
 export interface SwapQuote {
   dex: "Jupiter" | "KyberSwap";
@@ -18,17 +18,20 @@ export interface SwapQuote {
   sourceUrl: string;
 }
 
-const DECIMALS = 1_000_000; // USDC, USDT and EURC on Solana, Ethereum, Base and Avalanche all use 6 decimals.
-const KYBERSWAP_CHAINS: Partial<Record<Network, string>> = {
+const DECIMALS = 1_000_000; // USDC, USDT and EURC on Solana, Ethereum, Base, Arbitrum, OP Mainnet, Polygon and Avalanche all use 6 decimals.
+export const KYBERSWAP_CHAINS: Partial<Record<Network, string>> = {
   ethereum: "ethereum",
   base: "base",
+  arbitrum: "arbitrum",
+  optimism: "optimism",
+  polygon: "polygon",
   avalanche: "avalanche",
 };
 
 /**
- * Live on-chain swap quotes across USDC, USDT, and EURC (e.g. USDC -> EURC or EURC -> USDC):
+ * Live on-chain swap quotes across USDC, USDT, and EURC (e.g. USDC -> EURC, USDC -> USDT, EURC -> USDC):
  *   - Solana via Jupiter public quote API (verified HTTP 200)
- *   - Ethereum, Base & Avalanche via KyberSwap public aggregator API (verified HTTP 200)
+ *   - Ethereum, Base, Arbitrum, OP Mainnet, Polygon & Avalanche via KyberSwap public aggregator API (verified HTTP 200)
  */
 export async function liveStablecoinSwapQuote(
   fromAsset: SwapAsset,
@@ -38,8 +41,8 @@ export async function liveStablecoinSwapQuote(
   fetcher: typeof fetch = fetch,
 ): Promise<SwapQuote | null> {
   if (!(amount > 0) || !Number.isFinite(amount) || fromAsset === toAsset) return null;
-  const inputAddr = TOKENS[fromAsset]?.addresses[network];
-  const outputAddr = TOKENS[toAsset]?.addresses[network];
+  const inputAddr = swapTokenAddress(fromAsset, network);
+  const outputAddr = swapTokenAddress(toAsset, network);
   if (!inputAddr || !outputAddr) return null;
   const rawIn = Math.round(amount * DECIMALS);
   if (!(rawIn > 0)) return null;

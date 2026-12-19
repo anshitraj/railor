@@ -15,6 +15,10 @@ export interface CashOutRail {
   minimum: number;
   flatFee: number;
   feeRate?: number;
+  takerRate?: number;
+  feesUrl?: string;
+  /** True when the venue does not publish a fixed fiat withdrawal fee publicly. */
+  withdrawalFeeUnpublished?: boolean;
   taxGuide?: { label: string; url: string };
 }
 
@@ -315,13 +319,13 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
     slug: "bitkub",
     name: "Bitkub",
     currencies: ["THB"],
-    assets: ["USDT"],
-    networks: { USDC: [], USDT: ["ethereum", "tron", "solana"] },
+    assets: ["USDT", "USDC"],
+    networks: { USDC: ["ethereum", "solana", "polygon"], USDT: ["ethereum", "tron", "solana"] },
     takerRate: 0.0025,
     minTrade: 5,
     depthKind: "book",
     feesUrl: "https://www.bitkub.com/fee/cryptocurrency",
-    tradeUrl: () => "https://www.bitkub.com/market/USDT",
+    tradeUrl: (asset) => `https://www.bitkub.com/market/${asset}`,
     rails: {
       THB: { method: "Thai PromptPay / local bank", availability: "Verified Thai Bitkub accounts (Thai SEC-licensed)", timing: "Minutes to same day", minimum: 20, flatFee: 20 },
     },
@@ -380,16 +384,34 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
   {
     slug: "upbit",
     name: "Upbit",
-    currencies: ["KRW"],
+    currencies: ["KRW", "SGD", "IDR", "THB"],
     assets: ["USDT", "USDC"],
     networks: { USDC: ["ethereum", "solana", "polygon", "arbitrum"], USDT: ["ethereum", "tron", "solana", "aptos"] },
     takerRate: 0.0005,
     minTrade: 5,
     depthKind: "book",
     feesUrl: "https://upbit.com/service_center/guide",
-    tradeUrl: (asset) => `https://upbit.com/exchange?code=CRIX.UPBIT.KRW-${asset}`,
+    tradeUrl: (asset, currency) => {
+      const host = currency === "SGD"
+        ? "https://sg.upbit.com"
+        : currency === "IDR"
+          ? "https://id.upbit.com"
+          : currency === "THB"
+            ? "https://th.upbit.com"
+            : "https://upbit.com";
+      return `${host}/exchange?code=CRIX.UPBIT.${currency}-${asset}`;
+    },
     rails: {
-      KRW: { method: "Kbank real-name KRW withdrawal", availability: "Verified Korean residents with linked Kbank account", timing: "Minutes", minimum: 5000, flatFee: 1000 },
+      KRW: { method: "Kbank real-name KRW withdrawal", availability: "Verified Korean residents with linked Kbank account", timing: "Minutes", minimum: 5000, flatFee: 1000, takerRate: 0.0005, feesUrl: "https://upbit.com/service_center/guide" },
+      SGD: { method: "FAST bank transfer", availability: "Verified Upbit Singapore accounts (MAS-licensed)", timing: "Minutes to 1 business day", minimum: 10, flatFee: 0, takerRate: 0.0025, feesUrl: "https://sg.upbit.com/service_center/guide", withdrawalFeeUnpublished: true },
+      IDR: { method: "Indonesian local bank transfer", availability: "Verified Upbit Indonesia accounts (Bappebti/OJK registered)", timing: "Minutes to same day", minimum: 100000, flatFee: 25000, takerRate: 0.0025, feesUrl: "https://id.upbit.com/service_center/guide" },
+      THB: { method: "Thai PromptPay / local bank", availability: "Verified Upbit Thailand accounts (Thai SEC-licensed)", timing: "Minutes to same day", minimum: 20, flatFee: 20, takerRate: 0.0025, feesUrl: "https://th.upbit.com/service_center/guide" },
+    },
+    restriction: (asset, _network, currency) => {
+      if (currency !== "KRW" && asset === "USDC") {
+        return `Upbit ${currency} order book is listed on USDT only; switch to USDT.`;
+      }
+      return null;
     },
   },
   {
@@ -528,13 +550,21 @@ export const GLOBAL_CASHOUT_VENUES: readonly CashOutVenueSpec[] = [
 /** Korean real-name retail KRW accounts are restricted to individual Korean residents. */
 const PERSONAL_ONLY_VENUES = new Set<CashOutVenueSlug>(["upbit", "bithumb", "coinone"]);
 
-export function venueSupportsProfile(slug: CashOutVenueSlug, profile: StablecoinProfile): boolean {
-  if (profile === "business" && PERSONAL_ONLY_VENUES.has(slug)) return false;
+export function venueSupportsProfile(
+  slug: CashOutVenueSlug,
+  profile: StablecoinProfile,
+  currency?: ExchangeCashOutCurrency,
+): boolean {
+  if (profile === "business" && PERSONAL_ONLY_VENUES.has(slug)) {
+    // Upbit's regional entities (SGD/IDR/THB) operate separately from Korean real-name KRW accounts.
+    if (slug === "upbit" && currency && currency !== "KRW") return true;
+    return false;
+  }
   return true;
 }
 
 export function cashOutVenuesFor(currency: ExchangeCashOutCurrency, profile?: StablecoinProfile): CashOutVenueSpec[] {
-  return GLOBAL_CASHOUT_VENUES.filter((v) => v.currencies.includes(currency) && (!profile || venueSupportsProfile(v.slug, profile)));
+  return GLOBAL_CASHOUT_VENUES.filter((v) => v.currencies.includes(currency) && (!profile || venueSupportsProfile(v.slug, profile, currency)));
 }
 
 export function venueDepositRestriction(venue: CashOutVenueSpec, asset: Stablecoin, network: Network, currency: ExchangeCashOutCurrency): string | null {
@@ -567,10 +597,9 @@ export interface CashOutVenueQuote {
   depthKind: "book" | "top";
   feesUrl: string;
   tradeUrl: string;
+  withdrawalFeeUnpublished?: boolean;
   quote: CashOutQuote | null;
   reason?: string;
-  /** True when the venue does not publish its bank withdrawal fee. */
-  withdrawalFeeUnpublished?: boolean;
 }
 
 export type CashOutResponse =

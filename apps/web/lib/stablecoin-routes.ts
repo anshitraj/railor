@@ -13,6 +13,11 @@
  * Funds, keys, conversion and settlement stay with the provider.
  */
 export type Stablecoin = "USDT" | "USDC";
+export type SwapAsset = Stablecoin | "EURC";
+export const SWAP_ASSETS: readonly SwapAsset[] = ["USDT", "USDC", "EURC"];
+export function isSwapAsset(value: string): value is SwapAsset {
+  return value === "USDT" || value === "USDC" || value === "EURC";
+}
 export type StablecoinProfile = "personal" | "freelancer" | "business";
 export type Network = "ethereum" | "base" | "arbitrum" | "optimism" | "polygon" | "avalanche" | "bnb" | "arc" | "solana" | "tron" | "ton" | "aptos";
 export const CASH_OUT_CURRENCIES = {
@@ -48,8 +53,8 @@ export const CASH_PICKUP_CURRENCIES = {
 } as const;
 export type CashPickupCurrency = keyof typeof CASH_PICKUP_CURRENCIES;
 export type ExchangeCashOutCurrency = CashOutCurrency | CashPickupCurrency;
-export type Destination = "INR" | CashOutCurrency | CashPickupCurrency | "EURC";
-export const DESTINATIONS: Destination[] = ["INR", ...Object.keys(CASH_OUT_CURRENCIES) as CashOutCurrency[], ...Object.keys(CASH_PICKUP_CURRENCIES) as CashPickupCurrency[], "EURC"];
+export type Destination = "INR" | CashOutCurrency | CashPickupCurrency | SwapAsset;
+export const DESTINATIONS: Destination[] = ["INR", ...Object.keys(CASH_OUT_CURRENCIES) as CashOutCurrency[], ...Object.keys(CASH_PICKUP_CURRENCIES) as CashPickupCurrency[], "EURC", "USDC", "USDT"];
 
 export function isCashOutCurrency(value: string): value is CashOutCurrency {
   return Object.hasOwn(CASH_OUT_CURRENCIES, value);
@@ -124,6 +129,23 @@ export const TOKENS: Record<Stablecoin | "EURC", { issuer: string; source: strin
   },
 };
 
+/**
+ * Canonical L2 contracts for DEX swap routing on EVM chains where Tether does not list a legacy
+ * native issuance in `TOKENS.USDT` (Arbitrum USDT0, OP Mainnet USDT, Polygon PoS USDT).
+ * Kept separate from `TOKENS` so issuer-native deposit/off-ramp lists remain exact.
+ */
+export const CANONICAL_SWAP_ADDRESSES: Partial<Record<SwapAsset, Partial<Record<Network, string>>>> = {
+  USDT: {
+    arbitrum: "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+    optimism: "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",
+    polygon: "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+  },
+};
+
+export function swapTokenAddress(asset: SwapAsset, network: Network): string | undefined {
+  return TOKENS[asset]?.addresses[network] ?? CANONICAL_SWAP_ADDRESSES[asset]?.[network];
+}
+
 /** Why a token isn't offered on a network, in the issuer's terms. */
 export function notIssuedReason(asset: Stablecoin, network: Network): string {
   const label = NETWORKS[network].label;
@@ -151,7 +173,7 @@ export function stablecoinInitial(
   const asset: Stablecoin = params.asset?.toUpperCase() === "USDC" ? "USDC" : "USDT";
   const network = params.network && Object.hasOwn(NETWORKS, params.network) ? (params.network as Network) : null;
   const target = params.dest?.toUpperCase() ?? "INR";
-  const destination = target === "EURC" || isCashOutCurrency(target) || isCashPickupCurrency(target) ? target : "INR";
+  const destination: Destination = isSwapAsset(target) || isCashOutCurrency(target) || isCashPickupCurrency(target) ? target : "INR";
   const amount = Math.min(10_000_000, Math.max(0, Number(params.amount) || 1_000));
   const profile = parseStablecoinProfile(params.profile, defaultProfile);
   return { asset, network, destination, amount, profile };
@@ -167,19 +189,25 @@ export type SwapOption =
   | { kind: "none"; reason: string };
 
 /**
- * Where to swap a stablecoin for EURC on the network it's already on.
+ * Where to swap between stablecoins (USDT, USDC, EURC) on the network they're already on.
  * Uniswap documents prefill parameters (chain, inputCurrency, outputCurrency,
  * value, field), so its link opens with the swap filled in. Titan documents
  * no prefill link, so it opens on the swap page and the mints are shown.
  */
-export function swapOption(asset: Stablecoin, network: Network, amount: number): SwapOption {
-  const from = TOKENS[asset].addresses[network];
-  const to = TOKENS.EURC.addresses[network];
+export function swapOption(asset: SwapAsset, network: Network, amount: number, target: SwapAsset = "EURC"): SwapOption {
+  if (asset === target) return { kind: "none", reason: `Choose two different stablecoins to swap.` };
+  const from = swapTokenAddress(asset, network);
+  const to = swapTokenAddress(target, network);
   const label = NETWORKS[network].label;
   if (!from) return { kind: "none", reason: `${TOKENS[asset].issuer} doesn’t list ${asset} on ${label}.` };
   if (!to) {
-    const both = (Object.keys(TOKENS.EURC.addresses) as Network[]).filter((value) => TOKENS[asset].addresses[value]).map((value) => NETWORKS[value].label);
-    return { kind: "none", reason: `Circle doesn’t issue EURC on ${label}. ${asset} and EURC are both issued on ${both.join(", ")}.` };
+    const both = (Object.keys(NETWORKS) as Network[])
+      .filter((value) => Boolean(swapTokenAddress(asset, value)) && Boolean(swapTokenAddress(target, value)))
+      .map((value) => NETWORKS[value].label);
+    return {
+      kind: "none",
+      reason: `${TOKENS[target].issuer} doesn’t issue ${target} on ${label}.${both.length ? ` ${asset} and ${target} are both available on ${both.join(", ")}.` : ""}`,
+    };
   }
   if (network === "solana") return { kind: "titan", name: "Titan", url: "https://app.titan.exchange/swap", network, prefilled: false, mints: { from, to } };
   const chain = NETWORKS[network].uniswap;
@@ -440,7 +468,7 @@ export function stablecoinRoutes(asset: Stablecoin, network: Network, destinatio
       checkedAt: STABLECOIN_CHECKED,
     });
   }
-  if (asset === "USDC") {
+  if (asset === "USDC" && (destination === "INR" || destination === "EURC")) {
     push({
       id: "circle-mint",
       provider: "Circle",

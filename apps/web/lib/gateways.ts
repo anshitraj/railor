@@ -612,7 +612,7 @@ export interface GatewayTag {
 }
 
 /** Compact list tags highlighting MoR vs Gateway, tax burden, FX gaps, and extra payout fees. */
-export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, foreign: boolean): GatewayTag[] {
+export function gatewayListTags(quote: PaymentQuote, market: GatewayMarket, foreign: boolean): GatewayTag[] {
   const { gateway, conversion } = quote;
   const tags: GatewayTag[] = [];
 
@@ -629,7 +629,9 @@ export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, for
       tone: "tax",
       heading: "No global tax filing burden",
       detail: `${gateway.name} calculates, collects, files and remits VAT, GST and US state sales tax in every buyer jurisdiction as Merchant of Record.`,
-      extra: "You only report your net payout income in India — zero foreign VAT/GST registrations needed.",
+      extra: market === "IN"
+        ? "You only report your net payout income in India — zero foreign VAT/GST registrations needed."
+        : "You only report your net payout income in your home country — zero foreign VAT/GST registrations needed.",
     });
   } else {
     tags.push({
@@ -655,7 +657,9 @@ export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, for
       label: "Exchange rate extra",
       tone: "warn",
       heading: "Unpublished FX conversion margin",
-      detail: "Neither the provider nor its settling bank publishes the live USD→INR (or foreign→local) spread beforehand, so your real cost exceeds the headline fee.",
+      detail: market === "IN"
+        ? "Neither the provider nor its settling bank publishes the live USD→INR (or foreign→local) spread beforehand, so your real cost exceeds the headline fee."
+        : "Neither the provider nor its settling bank publishes the live foreign→local currency spread beforehand, so your real cost exceeds the headline fee.",
       extra: gateway.abroad?.note,
     });
   }

@@ -19,7 +19,7 @@ import { feeLevel, feePercent, type FeeLevelName } from "../../lib/fee-level";
 import { formatCurrencyMoney } from "../../lib/format-provider-facts";
 import { approxDelivery, priceFreshness, shortApproxDelivery } from "../../lib/price-display";
 import { toast } from "../toast";
-import { ALL_NETWORKS, NETWORKS, SETTLE_MODELED_FEE, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile } from "../../lib/stablecoin-routes";
+import { ALL_NETWORKS, NETWORKS, SETTLE_MODELED_FEE, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, isSwapAsset, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile, type SwapAsset } from "../../lib/stablecoin-routes";
 import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, useRouteReferences, type LockedExchange } from "./stablecoin-inr";
 import { GST_RATE, depositSupport, exchangeBySlug, exchangePublishedFeeSummary, exchangesFor, isBankPayoutEstimate, rankIndiaExchanges, vdaTax, type ExchangeQuote, type IndiaExchange } from "../../lib/india-exchanges";
 import { CASH_OUT_RAILS, GLOBAL_CASHOUT_VENUES, KRAKEN_CANADA, KRAKEN_EEA, KRAKEN_FEES, KRAKEN_NETWORKS, KRAKEN_WITHDRAWALS, cashOutVenuesFor, fiat, venueDepositRestriction, venueSupportsProfile, type CashOutSide, type CashOutVenueQuote } from "../../lib/stablecoin-cash-out";
@@ -179,11 +179,12 @@ function supportedNetworksForEntry(
   entry: { slug: string; quote?: unknown; venue?: CashOutVenueQuote; route?: RouteCard; dex: boolean },
   asset: Stablecoin,
   amount: number,
+  swapDest: SwapAsset = "EURC",
 ): readonly Network[] {
   if (entry.route) return entry.route.supportedNetworks ?? [];
   if (entry.quote) return exchangeBySlug(entry.slug)?.networks[asset].listed ?? [];
   if (entry.venue) return GLOBAL_CASHOUT_VENUES.find((v) => v.slug === entry.slug)?.networks[asset] ?? [];
-  if (entry.dex) return ALL_NETWORKS.filter((chain) => swapOption(asset, chain, amount).kind === entry.slug);
+  if (entry.dex) return ALL_NETWORKS.filter((chain) => swapOption(asset, chain, amount, swapDest).kind === entry.slug);
   return [];
 }
 
@@ -355,7 +356,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
   const liveVenues: CashOutVenueQuote[] = useMemo(() => {
     if (!cashCurrency || !issued) return [];
     if (!locked && cash.data?.locked === false && cash.data.venues?.length) {
-      return cash.data.venues.filter((v) => venueSupportsProfile(v.slug, profile));
+      return cash.data.venues.filter((v) => venueSupportsProfile(v.slug, profile, cashCurrency));
     }
     return venueSpecs.map((spec) => {
       const rail = spec.rails[cashCurrency]!;
@@ -367,10 +368,11 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
         availability: rail.availability,
         timing: rail.timing,
         minimum: rail.minimum,
-        takerRate: spec.takerRate,
+        takerRate: rail.takerRate ?? spec.takerRate,
         depthKind: spec.depthKind,
-        feesUrl: spec.feesUrl,
+        feesUrl: rail.feesUrl ?? spec.feesUrl,
         tradeUrl: spec.tradeUrl(asset, cashCurrency),
+        ...(rail.withdrawalFeeUnpublished ? { withdrawalFeeUnpublished: true } : {}),
         quote: !locked && cash.data?.locked === false && spec.slug === "kraken" ? cash.data.quote : null,
         ...(restriction ? { reason: restriction } : !locked && cash.error ? { reason: cash.error } : {}),
       };
@@ -401,26 +403,27 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
   const showLocked = (showInrExchanges && (locked || quotes.data?.locked === true)) || (cashCurrency !== null && issued && anyVenueUnrestricted && (locked || cash.data?.locked === true));
   const pending = destination === "INR" ? ((showInrExchanges && quotes.loading) || (!showInrExchanges && routeRefs.loading)) : cash.loading;
   const routes = useMemo(() => (issued ? stablecoinRoutes(asset, network, destination, amount, profile) : []), [issued, asset, network, destination, amount, profile]);
-  const swap = useMemo(() => (destination === "EURC" && issued ? swapOption(asset, network, amount) : null), [issued, asset, network, destination, amount]);
+  const swapTarget: SwapAsset | null = isSwapAsset(destination) && destination !== asset ? destination : null;
+  const swap = useMemo(() => (swapTarget && issued ? swapOption(asset, network, amount, swapTarget) : null), [issued, asset, network, swapTarget, amount]);
   type LiveDexQuote = { dex: "Jupiter" | "KyberSwap"; outAmount: number; effectiveRate: number; priceImpactPct: number | null; gasUsd?: number | null; routeLabels: string[]; observedAt: string };
   const [dexQuote, setDexQuote] = useState<LiveDexQuote | null>(null);
-  const supportsLiveDex = network === "solana" || network === "ethereum" || network === "base" || network === "avalanche";
+  const supportsLiveDex = network === "solana" || network === "ethereum" || network === "base" || network === "avalanche" || network === "arbitrum" || network === "optimism" || network === "polygon";
   useEffect(() => {
-    if (destination !== "EURC" || !supportsLiveDex || !issued || !(amount > 0)) {
+    if (!swapTarget || !supportsLiveDex || !issued || !(amount > 0)) {
       setDexQuote(null);
       return;
     }
     const ctl = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(`/api/stablecoin/swap?${new URLSearchParams({ asset, network, dest: "EURC", amount: String(amount) })}`, { signal: ctl.signal, cache: "no-store" });
+        const res = await fetch(`/api/stablecoin/swap?${new URLSearchParams({ from: asset, to: swapTarget, network, amount: String(amount) })}`, { signal: ctl.signal, cache: "no-store" });
         if (!res.ok) return;
         const body = await res.json() as { quote?: LiveDexQuote | null };
         if (!ctl.signal.aborted) setDexQuote(body.quote ?? null);
       } catch { /* keep static DEX link fallback */ }
     }, 250);
     return () => { window.clearTimeout(timer); ctl.abort(); };
-  }, [destination, network, supportsLiveDex, issued, asset, amount]);
+  }, [swapTarget, network, supportsLiveDex, issued, asset, amount]);
   const query = new URLSearchParams({ mode: "stablecoin", profile, asset, network, dest: destination, amount: String(amount || 1000) });
   const signInHref = `/login?intent=start&next=${encodeURIComponent(`/app/prices?${query}`)}`;
   const exchanges = rankedExchanges.filter((quote) => {
@@ -436,7 +439,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
     ...liveVenues.map((venue) => ({ id: venue.slug, slug: venue.slug, name: venue.name, hint: venue.method, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue, route: undefined as RouteCard | undefined, dex: false })),
     ...exportRoutes.map(toRouteEntry),
     ...exchanges.map(toExchangeEntry),
-    ...(swap && swap.kind !== "none" ? [{ id: swap.kind, slug: swap.kind, name: swap.name, hint: `${asset} → EURC on ${NETWORKS[network].label}`, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue: undefined as CashOutVenueQuote | undefined, route: undefined as RouteCard | undefined, dex: false, dexOption: true }] : []).map(({ dexOption: _d, ...rest }) => ({ ...rest, dex: true })),
+    ...(swap && swap.kind !== "none" ? [{ id: swap.kind, slug: swap.kind, name: swap.name, hint: `${asset} → ${swapTarget ?? "EURC"} on ${NETWORKS[network].label}`, quote: undefined as LockedExchange | ExchangeQuote | undefined, venue: undefined as CashOutVenueQuote | undefined, route: undefined as RouteCard | undefined, dex: false, dexOption: true }] : []).map(({ dexOption: _d, ...rest }) => ({ ...rest, dex: true })),
     ...remainingRoutes.map(toRouteEntry),
   ];
   const [search, setSearch] = useState("");
@@ -450,7 +453,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
   const formatTokens = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${asset}`;
   const selectedVenue = selected?.venue;
   const cashOutLabel = cashCurrency && selectedVenue?.quote ? (activeSide === "buy" ? formatTokens(selectedVenue.quote.payout) : fiat(selectedVenue.quote.payout, cashCurrency)) : null;
-  const dexLabel = destination === "EURC" && dexQuote ? `${dexQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EURC` : null;
+  const dexLabel = swapTarget && dexQuote ? `${dexQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${swapTarget}` : null;
   const selectedQuote = selected?.quote && "checkedAt" in selected.quote ? selected.quote : undefined;
   const pricedSelection = !showLocked && selectedQuote && isBankPayoutEstimate(selectedQuote) ? selectedQuote : undefined;
   const settle = !showLocked && quotes.data?.locked === false && asset === "USDT" ? quotes.data.settle : undefined;
@@ -681,7 +684,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
                   else if (/in-account/i.test(r)) value = "Check in app";
                 }
               } else if (entry.dex) {
-                value = dexQuote ? `${dexQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EURC` : "Live rate on DEX";
+                value = dexQuote ? `${dexQuote.outAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${swapTarget ?? "EURC"}` : "Live rate on DEX";
                 basis = dexQuote ? `Live ${dexQuote.dex} DEX quote` : undefined;
               }
               const isBest = (profile === "personal" && entry.id === recommended?.slug) || (bestCashVenue !== undefined && entry.id === bestCashVenue.slug);
@@ -720,7 +723,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
               const routeBps = dashxEffectiveBps ?? entry.route?.feeBps ?? null;
               const routeLevel: FeeLevelName | null = routeBps === null ? null : routeBps <= 100 ? "low" : routeBps <= 300 ? "moderate" : "high";
               const routeChip = entry.route ? resolveRouteFeeChip(entry.route, asset, amount, routeLive, routeLevel) : null;
-              const supportedNets = supportedNetworksForEntry(entry, asset, amount);
+              const supportedNets = supportedNetworksForEntry(entry, asset, amount, swapTarget ?? "EURC");
               const visibleNets = supportedNets.slice(0, 5);
               const extraNetCount = Math.max(0, supportedNets.length - visibleNets.length);
               const currentUnsupported = entry.route?.networkSupported === false
@@ -883,7 +886,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
             ) : selected.quote ? (
               <ExchangeCard quote={selected.quote} asset={asset} network={network} amount={amount} cost={cost} locked={showLocked} loading={pending} best={selected.id === recommended?.slug} signInHref={signInHref} />
             ) : selected.dex && swap && swap.kind !== "none" ? (
-              <SwapCard asset={asset} network={network} amount={amount} option={swap} dexQuote={dexQuote} />
+              <SwapCard asset={asset} target={swapTarget ?? "EURC"} network={network} amount={amount} option={swap} dexQuote={dexQuote} />
             ) : selected.route ? (
               <Route route={selected.route} asset={asset} amount={amount} settleRef={selected.id === "settle-inr" ? settle : undefined} settleEstimate={selected.id === "settle-inr" ? settleEstimate : undefined} routeRefs={destination === "INR" ? routeRefs.data : null} />
             ) : null}
@@ -915,7 +918,7 @@ function CashOutDetails({ asset, currency, venue, side = "sell" }: { asset: Stab
       <div><dt>Bank delivery estimate</dt><dd>{venue.timing}</dd></div>
       {quote ? <div><dt>{isBuy ? "Gross tokens before fee" : "Gross sale"}<small>{quote.averagePrice.toLocaleString("en", { maximumFractionDigits: 6 })} {currency} per {asset} {venue.depthKind === "top" ? (isBuy ? "from the best ask" : "from the best bid") : "from the order book"}</small></dt><dd>{isBuy ? `${quote.gross.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${asset}` : fiat(quote.gross, currency)}</dd></div> : null}
       <div><dt>Trading fee<small>{venue.name} entry-level taker rate</small></dt><dd>{quote ? (isBuy ? `${quote.tradingFee.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${asset}` : fiat(quote.tradingFee, currency)) : (venue.takerRate * 100).toFixed(2) + "%"}</dd></div>
-      {!isBuy ? <div><dt>Bank withdrawal fee</dt><dd>{quote ? fiat(quote.withdrawalFee, currency) : "See provider"}</dd></div> : null}
+      {!isBuy ? <div><dt>Bank withdrawal fee</dt><dd>{quote && !venue.withdrawalFeeUnpublished ? fiat(quote.withdrawalFee, currency) : "See provider"}</dd></div> : null}
       <div><dt>Wallet network fee<small>{isBuy ? "Exchange on-chain withdrawal fee depends on the target network. Excluded from the estimate." : "Depends on the sender’s wallet and network. Excluded from the estimate."}</small></dt></div>
       <div><dt>Personal tax<small>Depends on tax residence, cost basis and how you acquired and held the token. Excluded from the estimate.</small></dt></div>
       {quote ? <div><dt>{isBuy ? `Estimated ${asset} bought` : "Estimated bank payout"}<small>{isBuy ? "After entry-level taker fee, before network withdrawal fee" : "After known charges, before personal tax"}</small></dt><dd>{isBuy ? `${quote.payout.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${asset}` : fiat(quote.payout, currency)}</dd></div> : null}
@@ -1033,13 +1036,13 @@ function Route({
   );
 }
 
-function SwapCard({ asset, network, amount, option, dexQuote }: { asset: Stablecoin; network: Network; amount: number; option: Exclude<ReturnType<typeof swapOption>, { kind: "none" }>; dexQuote?: { dex: "Jupiter" | "KyberSwap"; outAmount: number; effectiveRate: number; priceImpactPct: number | null; gasUsd?: number | null; routeLabels: string[]; observedAt: string } | null }) {
+function SwapCard({ asset, target = "EURC", network, amount, option, dexQuote }: { asset: Stablecoin; target?: SwapAsset; network: Network; amount: number; option: Exclude<ReturnType<typeof swapOption>, { kind: "none" }>; dexQuote?: { dex: "Jupiter" | "KyberSwap"; outAmount: number; effectiveRate: number; priceImpactPct: number | null; gasUsd?: number | null; routeLabels: string[]; observedAt: string } | null }) {
   const label = NETWORKS[network].label;
   return (
     <article className={styles.route} data-kind="dex">
       {dexQuote ? (
         <dl className={styles.breakdown}>
-          <div><dt>Live {dexQuote.dex} rate</dt><dd>1 {asset} = {dexQuote.effectiveRate.toFixed(6)} EURC</dd></div>
+          <div><dt>Live {dexQuote.dex} rate</dt><dd>1 {asset} = {dexQuote.effectiveRate.toFixed(6)} {target}</dd></div>
           {dexQuote.routeLabels.length ? <div><dt>Liquidity route</dt><dd>{dexQuote.routeLabels.join(" → ")}</dd></div> : null}
           {dexQuote.priceImpactPct !== null ? <div><dt>Estimated price impact</dt><dd>{dexQuote.priceImpactPct.toFixed(3)}%</dd></div> : null}
           {dexQuote.gasUsd !== null && dexQuote.gasUsd !== undefined ? <div><dt>Estimated network gas</dt><dd>${dexQuote.gasUsd.toFixed(2)} USD</dd></div> : null}
@@ -1047,14 +1050,14 @@ function SwapCard({ asset, network, amount, option, dexQuote }: { asset: Stablec
       ) : null}
       <ul className={styles.points}>
         {option.kind === "uniswap"
-          ? <li><Check size={13} aria-hidden />Opens Uniswap with {asset} → EURC on {label}{amount > 0 ? ` and ${amount.toLocaleString("en-US")} ${asset} filled in` : ""}.</li>
-          : <li><Check size={13} aria-hidden />Titan doesn’t document a prefilled link, so choose {asset} → EURC after it opens. Both token mints are below.</li>}
+          ? <li><Check size={13} aria-hidden />Opens Uniswap with {asset} → {target} on {label}{amount > 0 ? ` and ${amount.toLocaleString("en-US")} ${asset} filled in` : ""}.</li>
+          : <li><Check size={13} aria-hidden />Titan doesn’t document a prefilled link, so choose {asset} → {target} after it opens. Both token mints are below.</li>}
         <li><Check size={13} aria-hidden />You confirm in your own wallet. Check the rate, price impact and network fee first.</li>
-        <li><Check size={13} aria-hidden />Token addresses come from {TOKENS[asset].issuer}’s and Circle’s own lists.</li>
+        <li><Check size={13} aria-hidden />Token addresses come from {TOKENS[asset].issuer}’s and {TOKENS[target].issuer}’s own lists.</li>
       </ul>
       {option.kind === "titan" ? (
         <dl className={styles.mints}>
-          {([[asset, option.mints.from], ["EURC", option.mints.to]] as const).map(([symbol, mint]) => (
+          {([[asset, option.mints.from], [target, option.mints.to]] as const).map(([symbol, mint]) => (
             <div key={symbol}><dt><CurrencyLogo symbol={symbol} size={16} />{symbol} mint</dt><dd><code>{short(mint)}</code><button type="button" className={styles.copy} onClick={() => copy(mint, `${symbol} mint`)} aria-label={`Copy the ${symbol} mint`}><Copy size={12} /></button></dd></div>
           ))}
         </dl>

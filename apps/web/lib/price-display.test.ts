@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckInput, PriceRow } from "@railor/core";
-import { freshComparison, priceCollectedLabel, priceFreshness, providerIdentity, marketReferenceAge, overviewDeliveryRange, shortApproxDelivery, specialOfferInfo } from "./price-display";
+import { cashNeededInfo, demoteCashFirst, freshComparison, isCashFirstProvider, marketReferenceAge, needsCashPayment, overviewDeliveryRange, priceCollectedLabel, priceFreshness, providerIdentity, shortApproxDelivery, specialOfferInfo } from "./price-display";
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000, context: { profile: "personal", direction: "receive", country: "IN", purpose: "personal" } };
 const now = Date.parse("2026-10-30T00:00:00Z");
 const row = { providerSlug: "market:remitly", basis: "market_estimate", partial: false, costComplete: true, observedAt: "2026-10-29T21:00:00Z", publicComparison: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", sourceCountry: "US", destinationCountry: "IN", freshUntil: "2026-10-30T21:00:00Z" } } as PriceRow;
@@ -142,5 +142,50 @@ describe("published estimate freshness", () => {
     const plain = priceFreshness({ basis: "published", observedAt: "2026-12-04T00:00:00.000Z" }, checkNow);
     expect(plain.text).toBe("Fee schedule · 4 Dec");
     expect(plain.tone).toBe("schedule");
+  });
+});
+
+describe("cash-first detection (Ria bank-to-bank vs cash-only)", () => {
+  it("does not badge or demote Ria live bank-to-bank quotes", () => {
+    const bankQuote: Partial<PriceRow> = {
+      providerSlug: "ria",
+      basis: "live_public",
+      product: { id: "ria:us-bank", label: "Ria · bank transfer to bank deposit" },
+      paymentMethods: ["local_bank", "transfer_service"],
+    };
+    expect(needsCashPayment("ria", bankQuote)).toBe(false);
+    expect(isCashFirstProvider("ria", bankQuote)).toBe(false);
+    expect(cashNeededInfo("ria", bankQuote)).toBeNull();
+
+    const fundingLabelQuote: Partial<PriceRow> = {
+      providerSlug: "ria",
+      basis: "live_public",
+      fundingLabel: "ACH bank transfer",
+    };
+    expect(needsCashPayment("ria", fundingLabelQuote)).toBe(false);
+
+    const rows = [
+      { providerSlug: "ria", quote: bankQuote as PriceRow },
+      { providerSlug: "wise" },
+      { providerSlug: "remitly" },
+      { providerSlug: "xe" },
+    ];
+    expect(demoteCashFirst(rows).map((r) => r.providerSlug)).toEqual(["ria", "wise", "remitly", "xe"]);
+  });
+
+  it("keeps cash-funded, cash-pickup, and unknown-funding Ria quotes flagged and demoted", () => {
+    expect(needsCashPayment("ria")).toBe(true);
+    expect(needsCashPayment("ria", { basis: "published" })).toBe(true);
+    expect(needsCashPayment("ria", { fundingLabel: "Cash at agent", paymentMethods: ["local_bank"] })).toBe(true);
+    expect(needsCashPayment("ria", { fundingLabel: "Bank account → Cash pickup", paymentMethods: ["local_bank"] })).toBe(true);
+    expect(cashNeededInfo("ria", { fundingLabel: "Cash" })).toMatchObject({ badge: "Cash" });
+
+    const cashRows = [
+      { providerSlug: "ria", quote: { fundingLabel: "Cash at agent" } as PriceRow },
+      { providerSlug: "wise" },
+      { providerSlug: "remitly" },
+      { providerSlug: "xe" },
+    ];
+    expect(demoteCashFirst(cashRows).map((r) => r.providerSlug)).toEqual(["wise", "remitly", "xe", "ria"]);
   });
 });

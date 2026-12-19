@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const range = mode === "bank" || mode === "stablecoin" ? HISTORY_RANGES[mode].find((value) => String(value) === days) : undefined;
   if (!/^[A-Z]{3,4}$/.test(from) || !/^[A-Z]{3,4}$/.test(to) || from === to || !range ||
     (mode === "bank" && (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to))) ||
-    (mode === "stablecoin" && (!["USDT", "USDC"].includes(from) || (to !== "INR" && to !== "EURC" && !isExchangeCashOutCurrency(to)))) ||
+    (mode === "stablecoin" && (!["USDT", "USDC", "EURC"].includes(from) || (to !== "INR" && to !== "EURC" && !isExchangeCashOutCurrency(to)))) ||
     (network && !Object.hasOwn(NETWORKS, network)) || (provider && !/^[a-z0-9-]{1,64}$/.test(provider))) {
     return NextResponse.json({ error: "Choose a supported currency pair." }, { status: 400 });
   }

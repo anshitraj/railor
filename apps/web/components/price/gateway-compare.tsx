@@ -54,8 +54,11 @@ const shortAmount = (value: number, currency: string) =>
   currency === "INR" && value >= 100_000 ? `${value / 100_000}L` : value >= 1_000_000 ? `${value / 1_000_000}M` : value >= 1000 ? `${value / 1000}K` : String(value);
 
 
-const marketFor = (country: string | null | undefined): GatewayMarket =>
-  country && country.toUpperCase() in GATEWAY_MARKETS ? (country.toUpperCase() as GatewayMarket) : "IN";
+const marketFor = (country: string | null | undefined): GatewayMarket => {
+  const code = country?.trim().toUpperCase();
+  if (!code) return "IN";
+  return code in GATEWAY_MARKETS ? (code as GatewayMarket) : "GLOBAL";
+};
 
 const MARKETS = Object.keys(GATEWAY_MARKETS) as GatewayMarket[];
 const currencyNames = new Intl.DisplayNames(["en"], { type: "currency" });
@@ -144,7 +147,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
     setPicked(null);
   };
   const pickReceive = (code: string) => {
-    const next = MARKETS.find((key) => GATEWAY_MARKETS[key].currency === code) ?? "IN";
+    const next = MARKETS.find((key) => GATEWAY_MARKETS[key].currency === code) ?? "GLOBAL";
     const keep = paid !== own && payerCurrencies(next).includes(paid);
     choose(next, keep ? paid : GATEWAY_MARKETS[next].currency);
   };

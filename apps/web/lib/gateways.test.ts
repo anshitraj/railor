@@ -177,4 +177,23 @@ describe("a payment in the customer's currency", () => {
       }
     }
   });
+
+  it("scopes MoR tax and FX tooltip wording to the active market instead of assuming India", () => {
+    const inRows = quotePayments({ market: "IN", paid: "USD", amount: 200, method: "international_card", ...rates });
+    const inDodo = gatewayListTags(inRows.find((r) => r.gateway.id === "dodo")!, "IN", true);
+    expect(inDodo.find((t) => t.label === "No tax burden")?.extra).toContain("in India");
+    expect(inDodo.find((t) => t.label === "Exchange rate extra")?.detail).toContain("USD→INR");
+
+    const gbRows = quotePayments({ market: "GB", paid: "USD", amount: 200, method: "international_card", ...rates });
+    const gbDodo = gatewayListTags(gbRows.find((r) => r.gateway.id === "dodo")!, "GB", true);
+    expect(gbDodo.find((t) => t.label === "No tax burden")?.extra).toContain("in your home country");
+    expect(gbDodo.find((t) => t.label === "No tax burden")?.extra).not.toContain("India");
+    expect(gbDodo.find((t) => t.label === "Exchange rate extra")?.detail).toContain("foreign→local currency");
+    expect(gbDodo.find((t) => t.label === "Exchange rate extra")?.detail).not.toContain("USD→INR");
+
+    const globalRows = quotePayments({ market: "GLOBAL", paid: "EUR", amount: 200, method: "international_card", ...rates });
+    const globalPaddle = gatewayListTags(globalRows.find((r) => r.gateway.id === "paddle")!, "GLOBAL", true);
+    expect(globalPaddle.find((t) => t.label === "No tax burden")?.extra).toContain("in your home country");
+    expect(globalPaddle.find((t) => t.label === "Exchange rate extra")?.detail).not.toContain("USD→INR");
+  });
 });

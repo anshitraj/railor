@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hasDashxInrRoute, networksFor, notIssuedReason, parseStablecoinProfile, stablecoinInitial, stablecoinRoutes, swapOption, TOKENS } from "./stablecoin-routes";
-import { cashOutVenuesFor, venueSupportsProfile } from "./stablecoin-cash-out";
+import { cashOutVenuesFor, venueDepositRestriction, venueSupportsProfile } from "./stablecoin-cash-out";
 
 describe("stablecoin swap links", () => {
   it("prefills Uniswap with the issuer addresses, chain and amount", () => {
@@ -40,6 +40,31 @@ describe("stablecoin swap links", () => {
   it("swaps USDC to EURC on Arc only where a DEX link is verified", () => {
     expect(swapOption("USDC", "arc", 100)).toMatchObject({ kind: "none", reason: expect.stringContaining("No verified swap link for Arc") });
     expect(swapOption("USDC", "avalanche", 100).kind).toBe("uniswap");
+  });
+
+  it("supports non-EURC stablecoin swaps across EVM L2s (Arbitrum, Optimism, Polygon) and Solana", () => {
+    const arb = swapOption("USDC", "arbitrum", 500, "USDT");
+    expect(arb.kind).toBe("uniswap");
+    if (arb.kind === "uniswap") {
+      const url = new URL(arb.url);
+      expect(url.searchParams.get("chain")).toBe("arbitrum");
+      expect(url.searchParams.get("inputCurrency")).toBe(TOKENS.USDC.addresses.arbitrum);
+      expect(url.searchParams.get("outputCurrency")).toBe("0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9");
+    }
+
+    const op = swapOption("USDC", "optimism", 500, "USDT");
+    expect(op.kind === "uniswap" && new URL(op.url).searchParams.get("outputCurrency")).toBe("0x94b008aA00579c1307B0EF2c499aD98a8ce58e58");
+
+    const poly = swapOption("USDC", "polygon", 500, "USDT");
+    expect(poly.kind === "uniswap" && new URL(poly.url).searchParams.get("outputCurrency")).toBe("0xc2132D05D31c914a87C6611C10748AEb04B58e8F");
+
+    const sol = swapOption("USDC", "solana", 500, "USDT");
+    expect(sol).toMatchObject({ kind: "titan", network: "solana", mints: { from: TOKENS.USDC.addresses.solana, to: TOKENS.USDT.addresses.solana } });
+
+    expect(swapOption("USDC", "ethereum", 100, "USDC")).toMatchObject({ kind: "none" });
+    expect(stablecoinInitial({ dest: "USDT" }).destination).toBe("USDT");
+    expect(stablecoinInitial({ dest: "USDC" }).destination).toBe("USDC");
+    expect(stablecoinRoutes("USDC", "ethereum", "USDT", 500)).toEqual([]);
   });
 });
 
@@ -176,6 +201,20 @@ describe("stablecoin off-ramp routes", () => {
     expect(cashOutVenuesFor("KRW", "business")).toEqual([]);
     expect(venueSupportsProfile("kraken", "business")).toBe(true);
     expect(venueSupportsProfile("upbit", "business")).toBe(false);
+    expect(venueSupportsProfile("upbit", "business", "KRW")).toBe(false);
+    expect(venueSupportsProfile("upbit", "business", "SGD")).toBe(true);
+    expect(cashOutVenuesFor("SGD", "business").map((v) => v.slug)).toContain("upbit");
+    expect(cashOutVenuesFor("IDR", "business").map((v) => v.slug)).toContain("upbit");
+    expect(cashOutVenuesFor("THB", "business").map((v) => v.slug)).toEqual(["bitkub", "upbit"]);
+
+    const bitkub = cashOutVenuesFor("THB").find((v) => v.slug === "bitkub")!;
+    expect(venueDepositRestriction(bitkub, "USDC", "solana", "THB")).toBeNull();
+    expect(bitkub.tradeUrl("USDC", "THB")).toBe("https://www.bitkub.com/market/USDC");
+
+    const upbit = cashOutVenuesFor("SGD").find((v) => v.slug === "upbit")!;
+    expect(venueDepositRestriction(upbit, "USDT", "solana", "SGD")).toBeNull();
+    expect(venueDepositRestriction(upbit, "USDC", "solana", "SGD")).toContain("USDT only");
+    expect(venueDepositRestriction(upbit, "USDC", "solana", "KRW")).toBeNull();
   });
 
   it("populates fee metadata, supported networks, and delivery timing on every stablecoin route card", () => {

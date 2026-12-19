@@ -10,25 +10,58 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Saved routes" };
 
 const BASE_CORRIDORS: SuggestedCorridor[] = [
-  { from: "USD", to: "INR", amount: 1000, label: "US to India" },
-  { from: "GBP", to: "INR", amount: 1000, label: "UK to India" },
-  { from: "EUR", to: "INR", amount: 1000, label: "Europe to India" },
-  { from: "AED", to: "INR", amount: 5000, label: "UAE to India" },
   { from: "USD", to: "EUR", amount: 1000, label: "US to Europe" },
+  { from: "USD", to: "MXN", amount: 1000, label: "US to Mexico" },
+  { from: "USD", to: "INR", amount: 1000, label: "US to India" },
+  { from: "GBP", to: "EUR", amount: 1000, label: "UK to Europe" },
   { from: "USD", to: "GBP", amount: 1000, label: "US to UK" },
   { from: "USD", to: "PHP", amount: 1000, label: "US to Philippines" },
-  { from: "USD", to: "MXN", amount: 1000, label: "US to Mexico" },
+  { from: "GBP", to: "USD", amount: 1000, label: "UK to US" },
+  { from: "GBP", to: "INR", amount: 1000, label: "UK to India" },
+  { from: "GBP", to: "NGN", amount: 1000, label: "UK to Nigeria" },
+  { from: "AED", to: "INR", amount: 5000, label: "UAE to India" },
+  { from: "AED", to: "PKR", amount: 5000, label: "UAE to Pakistan" },
+  { from: "AED", to: "PHP", amount: 5000, label: "UAE to Philippines" },
+  { from: "AED", to: "GBP", amount: 5000, label: "UAE to UK" },
+  { from: "EUR", to: "USD", amount: 1000, label: "Europe to US" },
+  { from: "EUR", to: "GBP", amount: 1000, label: "Europe to UK" },
+  { from: "EUR", to: "INR", amount: 1000, label: "Europe to India" },
+  { from: "EUR", to: "MAD", amount: 1000, label: "Europe to Morocco" },
+  { from: "CAD", to: "USD", amount: 1000, label: "Canada to US" },
+  { from: "CAD", to: "INR", amount: 1000, label: "Canada to India" },
+  { from: "CAD", to: "PHP", amount: 1000, label: "Canada to Philippines" },
+  { from: "CAD", to: "EUR", amount: 1000, label: "Canada to Europe" },
+  { from: "AUD", to: "USD", amount: 1000, label: "Australia to US" },
+  { from: "AUD", to: "GBP", amount: 1000, label: "Australia to UK" },
+  { from: "AUD", to: "PHP", amount: 1000, label: "Australia to Philippines" },
+  { from: "AUD", to: "INR", amount: 1000, label: "Australia to India" },
+  { from: "SGD", to: "MYR", amount: 1000, label: "Singapore to Malaysia" },
+  { from: "SGD", to: "PHP", amount: 1000, label: "Singapore to Philippines" },
+  { from: "SGD", to: "IDR", amount: 1000, label: "Singapore to Indonesia" },
+  { from: "SGD", to: "INR", amount: 1000, label: "Singapore to India" },
 ];
 
+const EU_PRIORITY: Array<[string, string]> = [["EUR", "USD"], ["EUR", "GBP"], ["EUR", "INR"], ["EUR", "MAD"]];
+
 const COUNTRY_PRIORITY: Record<string, Array<[string, string]>> = {
-  US: [["USD", "INR"], ["USD", "EUR"], ["USD", "GBP"], ["USD", "MXN"]],
-  GB: [["GBP", "INR"], ["USD", "GBP"], ["EUR", "INR"], ["USD", "INR"]],
-  AE: [["AED", "INR"], ["USD", "INR"], ["GBP", "INR"], ["USD", "EUR"]],
+  US: [["USD", "MXN"], ["USD", "EUR"], ["USD", "INR"], ["USD", "PHP"], ["USD", "GBP"]],
+  GB: [["GBP", "EUR"], ["GBP", "USD"], ["GBP", "INR"], ["GBP", "NGN"]],
+  AE: [["AED", "INR"], ["AED", "PKR"], ["AED", "PHP"], ["AED", "GBP"]],
+  CA: [["CAD", "USD"], ["CAD", "INR"], ["CAD", "PHP"], ["CAD", "EUR"]],
+  AU: [["AUD", "USD"], ["AUD", "GBP"], ["AUD", "PHP"], ["AUD", "INR"]],
+  SG: [["SGD", "MYR"], ["SGD", "PHP"], ["SGD", "IDR"], ["SGD", "INR"]],
+  DE: EU_PRIORITY,
+  FR: EU_PRIORITY,
+  NL: EU_PRIORITY,
+  ES: EU_PRIORITY,
+  IT: EU_PRIORITY,
+  IE: EU_PRIORITY,
+  EU: EU_PRIORITY,
   IN: [["USD", "INR"], ["GBP", "INR"], ["EUR", "INR"], ["AED", "INR"]],
 };
 
 function orderSuggestions(country: string | null): SuggestedCorridor[] {
-  const priority = COUNTRY_PRIORITY[country ?? ""] ?? [];
+  const priority = COUNTRY_PRIORITY[country?.trim().toUpperCase() ?? ""] ?? [];
   if (!priority.length) return BASE_CORRIDORS.slice(0, 6);
   const rank = (c: SuggestedCorridor) => {
     const idx = priority.findIndex(([f, t]) => f === c.from && t === c.to);

@@ -105,6 +105,13 @@ function isoFrom(value: unknown, fallbackHeader: string | null): string {
   return fallbackHeader ?? new Date().toISOString();
 }
 
+const UPBIT_ORDERBOOK_HOSTS: Partial<Record<ExchangeCashOutCurrency, string>> = {
+  KRW: "https://api.upbit.com",
+  SGD: "https://sg-api.upbit.com",
+  IDR: "https://id-api.upbit.com",
+  THB: "https://th-api.upbit.com",
+};
+
 async function fetchVenueBook(venue: CashOutVenueSpec, asset: Stablecoin, currency: ExchangeCashOutCurrency, side: CashOutSide): Promise<ParsedBook | null> {
   const a = asset.toUpperCase();
   const c = currency.toUpperCase();
@@ -264,7 +271,10 @@ async function fetchVenueBook(venue: CashOutVenueSpec, asset: Stablecoin, curren
   }
 
   if (venue.slug === "upbit") {
-    const res = await fetch(`https://api.upbit.com/v1/orderbook?markets=${c}-${a}`, init);
+    if (c !== "KRW" && a !== "USDT") return null;
+    const host = UPBIT_ORDERBOOK_HOSTS[currency];
+    if (!host) return null;
+    const res = await fetch(`${host}/v1/orderbook?markets=${c}-${a}`, init);
     if (!res.ok) return null;
     const arr = await res.json();
     const first = Array.isArray(arr) ? rec(arr[0]) : null;
@@ -367,6 +377,8 @@ async function fetchVenueBook(venue: CashOutVenueSpec, asset: Stablecoin, curren
 
 async function quoteVenue(venue: CashOutVenueSpec, asset: Stablecoin, network: Network, destination: ExchangeCashOutCurrency, amount: number, side: CashOutSide): Promise<CashOutVenueQuote> {
   const rail = venue.rails[destination]!;
+  const takerRate = rail.takerRate ?? venue.takerRate;
+  const feesUrl = rail.feesUrl ?? venue.feesUrl;
   const base: Omit<CashOutVenueQuote, "quote" | "reason"> = {
     slug: venue.slug,
     name: venue.name,
@@ -374,10 +386,11 @@ async function quoteVenue(venue: CashOutVenueSpec, asset: Stablecoin, network: N
     availability: rail.availability,
     timing: rail.timing,
     minimum: rail.minimum,
-    takerRate: venue.takerRate,
+    takerRate,
     depthKind: venue.depthKind,
-    feesUrl: venue.feesUrl,
+    feesUrl,
     tradeUrl: venue.tradeUrl(asset, destination),
+    ...(rail.withdrawalFeeUnpublished ? { withdrawalFeeUnpublished: true } : {}),
   };
 
   const restriction = venueDepositRestriction(venue, asset, network, destination);
@@ -396,7 +409,7 @@ async function quoteVenue(venue: CashOutVenueSpec, asset: Stablecoin, network: N
         : fillAsks(book.levels, amount);
       if (!fill || fill.short) return { ...base, quote: null, reason: `${venue.name}’s visible asks can’t fill this amount right now.` };
       const grossTokens = micro(fill.tokens);
-      const tradingFee = micro(grossTokens * venue.takerRate);
+      const tradingFee = micro(grossTokens * takerRate);
       const netTokens = micro(grossTokens - tradingFee);
       if (netTokens < venue.minTrade) {
         return { ...base, quote: null, reason: `${venue.name} requires at least ${venue.minTrade} ${asset} per order.` };
@@ -419,7 +432,7 @@ async function quoteVenue(venue: CashOutVenueSpec, asset: Stablecoin, network: N
       : fillBids(book.levels, amount);
     if (!fill || fill.short) return { ...base, quote: null, reason: `${venue.name}’s visible bids can’t fill this amount right now.` };
 
-    const tradingFee = cents(fill.gross * venue.takerRate);
+    const tradingFee = cents(fill.gross * takerRate);
     const withdrawalAmount = cents(fill.gross - tradingFee);
     const withdrawalFee = cents(rail.flatFee + withdrawalAmount * (rail.feeRate ?? 0));
     const payout = cents(withdrawalAmount - withdrawalFee);
@@ -442,10 +455,8 @@ async function quoteVenue(venue: CashOutVenueSpec, asset: Stablecoin, network: N
 
 export async function stablecoinCashOutQuote(asset: Stablecoin, network: Network, destination: ExchangeCashOutCurrency, amount: number, side: CashOutSide = "sell"): Promise<Result> {
   const specs = cashOutVenuesFor(destination);
-  if (!specs.length) return { locked: false, side, quote: null, reason: `No live exchange venues configured for ${destination}.`, venues: [] };
-
   const [settled, partnerVenues] = await Promise.all([
-    Promise.all(specs.map((spec) => quoteVenue(spec, asset, network, destination, amount, side))),
+    specs.length ? Promise.all(specs.map((spec) => quoteVenue(spec, asset, network, destination, amount, side))) : Promise.resolve([]),
     stablecoinPartnerQuotes(asset, network, destination, amount, side),
   ]);
   const venues = [...settled, ...partnerVenues].sort((a, b) => {
@@ -457,6 +468,7 @@ export async function stablecoinCashOutQuote(asset: Stablecoin, network: Network
 
   const best = venues.find((v) => v.quote !== null);
   if (best?.quote) return { locked: false, side, quote: best.quote, venues };
+  if (!venues.length) return { locked: false, side, quote: null, reason: `No live exchange venues configured for ${destination}.`, venues: [] };
   const kraken = venues.find((v) => v.slug === "kraken");
   return { locked: false, side, quote: null, reason: kraken?.reason ?? venues[0]?.reason ?? "Order books are temporarily unavailable.", venues };
 }
