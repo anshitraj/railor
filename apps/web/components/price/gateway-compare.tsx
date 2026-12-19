@@ -39,6 +39,8 @@ import { useChipTooltip } from "../app/use-chip-tooltip";
 import { AmountInput, QuoteAmount } from "./animated-amount";
 import { CostBreakdown } from "./cost-breakdown";
 import { CurrencyPicker } from "./currency-picker";
+import { TransferLimits } from "./provider-summary";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
 import layout from "../app/price-check.module.css";
 import styles from "./gateway-compare.module.css";
 
@@ -350,6 +352,11 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
             <div className={ui.wrap}>
               <FeeLines quote={selected} paid={paid} own={own} amount={amount} />
               <AdditionalFees gateway={gateway} paid={paid} />
+              {gateway.limits?.length ? (
+                <TransferLimits
+                  limits={extractTransferLimits(gateway.limits, { from: paid, to: own, amount })}
+                />
+              ) : null}
               {!foreign && gateway.offer && <p className={ui.note}>{gateway.offer}</p>}
               <details key={gateway.id} className={styles.rates}>
                 <summary>All rates and sources</summary>

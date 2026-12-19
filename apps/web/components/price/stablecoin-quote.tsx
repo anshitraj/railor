@@ -517,6 +517,25 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
   const warning = selected?.route?.caution ?? selectedVenue?.reason
     ?? (selected?.quote && selected.quote.support.status !== "yes" ? selected.quote.support.note : null)
     ?? selectedRouteLive?.hint ?? (selectedGross !== undefined ? "Order book estimate before fees and taxes." : undefined);
+  const selectedLimits = (() => {
+    const lines: string[] = [];
+    if (selectedExchange) {
+      const parts: string[] = [];
+      if (selectedExchange.withdrawalMin != null) parts.push(`Minimum INR withdrawal ₹${selectedExchange.withdrawalMin.toLocaleString("en-IN")}`);
+      if (selectedExchange.withdrawalMax != null) parts.push(`maximum ₹${selectedExchange.withdrawalMax.toLocaleString("en-IN")} per withdrawal`);
+      if (parts.length) lines.push(`${parts.join("; ")}.`);
+    }
+    if (selectedVenue?.minimum) {
+      lines.push(`Minimum order ${selectedVenue.minimum}.`);
+    }
+    if (selected?.route?.id === "disburz-inr" && routeRefs.data?.disburz) {
+      const d = routeRefs.data.disburz;
+      if (d.minUsdt != null && d.maxUsdt != null) {
+        lines.push(`Live Disburz limits: minimum ${d.minUsdt} USDT, maximum ${d.maxUsdt.toLocaleString("en-US")} USDT per transfer.`);
+      }
+    }
+    return lines;
+  })();
   const choose = (id: string) => {
     setPicked({ context, id });
     requestAnimationFrame(() => {
@@ -856,6 +875,7 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
             payoutLabel={buyingTokens ? "You buy" : routeHeadline ? "You receive" : receiveLabel}
             placeholder={selectionLocked ? "Sign in to see" : selectedRouteLive?.statusText ?? (pending ? "Refreshing…" : selected.dex ? "Live rate on DEX" : selected.route?.price.startsWith("Below") ? selected.route.price : "—")}
             status={quoteStatus} fee={feeLabel} warning={warning}
+            limits={selectedLimits}
             timing={selectedVenue?.timing ?? selectedExchange?.payoutTiming ?? selected.route?.timing ?? (selected.dex ? "On-chain, usually seconds" : "Ask provider")}
             action={providerAction(comparisonStyles.providerAction)}>
             {selectedVenue && cashCurrency ? (

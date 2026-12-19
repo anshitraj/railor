@@ -8,7 +8,8 @@ import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { PRESET_COMPARISONS, formatFeeAmountCell, paymentMethodLabel, pickTopComparisonRows } from "../../lib/compare-presets";
 import { CURRENCY_HOME_COUNTRY } from "../../lib/price-destination";
 import { comparisonGap, completePrice, priceLabel, priceQuery, type QuoteInput } from "../../lib/provider-quote";
-import { formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
+import { extractTransferLimits, formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import { providerIdentity, shortApproxDelivery } from "../../lib/price-display";
 import { fetchPrices } from "../../lib/price-stream";
 import { priceView } from "../../lib/price-view";
@@ -224,7 +225,17 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
           <button className={s.disclose} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><ShieldCheck size={18}/>KYC &amp; limits <ChevronDown size={16} /></button>
           {expanded && <>
             <Metric label="Documents" rows={rows} render={row => row.profileAssessment?.documents.join(" ")} />
-            <Metric label="Transfer limits" rows={rows} render={row => row.profileAssessment?.limits} />
+            <Metric label="Transfer limits" rows={rows} render={row => {
+              const lines = providerFacts(row.providerSlug, { from, to })?.limits?.lines;
+              if (lines?.length) {
+                const summary = extractTransferLimits(lines, { from, to, amount: Number(amount) || undefined });
+                const parts: string[] = [];
+                if (summary.min) parts.push(`Min ${summary.min.formatted}`);
+                if (summary.max) parts.push(`Max ${summary.max.formatted}${summary.max.qualifier ? ` ${summary.max.qualifier}` : ""}`);
+                if (parts.length) return parts.join(" · ");
+              }
+              return row.profileAssessment?.limits;
+            }} />
             {!guest && canShare && named.every(slug => props.providers.some(p => p.value === slug)) &&
               <button className={s.link} onClick={() => compareDetails(true)}>View full provider comparison <ArrowRight size={14} /></button>}
           </>}

@@ -3,6 +3,8 @@ import { snake } from "../../../../lib/api-auth";
 import { v1Route } from "../../../../lib/v1";
 import { validRoute } from "../../../../lib/fx-insights";
 import { historyMethodology, readPricingIntelligence, requirePricingIntelligence } from "../../../../lib/pricing-intelligence";
+import { extractTransferLimits } from "../../../../lib/format-provider-facts";
+import { providerFacts } from "../../../../lib/provider-facts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +25,24 @@ export const GET = v1Route("/v1/prices/intelligence", "GET", async (context, req
     object:"pricing_intelligence", from,to,amount,profile,basis, days:range, coveredDays:report.covered,
     periodStart:history.days[0]?.date, periodEnd:history.days.at(-1)?.date,
     reference: history.reference, benchmarks, methodology: historyMethodology,
-    providers: report.stats.map(p => ({ slug:p.latest.slug, name:p.latest.name, meanGapBps:p.mean, daysSeen:p.observations.length,
-      daysHighest:p.leads, daysCompared:p.contested, observations:p.observations })),
+    providers: report.stats.map(p => {
+      const facts = providerFacts(p.latest.slug, { from, to });
+      const lim = facts?.limits?.lines.length
+        ? extractTransferLimits(facts.limits.lines, { from, to, amount })
+        : null;
+      return {
+        slug:p.latest.slug, name:p.latest.name, meanGapBps:p.mean, daysSeen:p.observations.length,
+        daysHighest:p.leads, daysCompared:p.contested,
+        delivery: facts?.delivery?.label ?? null,
+        transferLimits: lim && (lim.min || lim.max)
+          ? {
+              min: lim.min?.formatted ?? null,
+              max: lim.max ? `${lim.max.formatted}${lim.max.qualifier ? ` ${lim.max.qualifier}` : ""}` : null,
+              status: lim.status,
+            }
+          : null,
+        observations:p.observations,
+      };
+    }),
   }) };
 });

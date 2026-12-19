@@ -19,6 +19,8 @@ import { PriceDecision } from "./price-decision";
 import { QualityDesk, SourcesDesk } from "./intelligence-research";
 import type { QualityReport, RouteQuality } from "../../lib/intraday-quality";
 import type { SourceReport } from "../../lib/intel-sources";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 
 type Notice={id:string; captureId:string; captured:string; ticket:Ticket; signal:Signal};
 type PeerPair=NonNullable<RouteQuality["pair"]>;
@@ -349,18 +351,30 @@ function MatchedTrend({cohort,slots,bySlot,active,choose,focus,peer}:{
 }
 
 function Evidence({rows,ticket}:{rows:Observation[];ticket:Ticket}) {
-  return <div>{rows.map((q,i)=><details key={q.slug+q.product+i} className={w.quote}>
+  return <div>{rows.map((q,i)=>{
+    const facts = providerFacts(q.slug, { from: ticket.from, to: ticket.to });
+    const lim = facts?.limits?.lines.length
+      ? extractTransferLimits(facts.limits.lines, { from: ticket.from, to: ticket.to, amount: ticket.amount })
+      : null;
+    const limParts: string[] = [];
+    if (lim?.min) limParts.push("Min " + lim.min.formatted);
+    if (lim?.max) limParts.push("Max " + lim.max.formatted + (lim.max.qualifier ? " " + lim.max.qualifier : ""));
+    return <details key={q.slug+q.product+i} className={w.quote}>
     <summary><span className={w.identity}><ProviderLogo slug={q.slug} name={q.name} size={32} localOnly/>
-      <span><b>{q.name}</b><small>{q.payIn} → {q.payOut}</small></span></span>
+      <span><b>{q.name}</b><small>{q.payIn} → {q.payOut}{limParts.length ? " · " + limParts.join(" · ") : ""}</small></span></span>
       <span>{displayedFee(q)}<small>Fee</small></span>
       <span>{q.costBps===null?"—":(q.costBps/100).toFixed(2)+"%"}<small>Cost vs mid</small></span>
       <span><b>{amountLabel(q.payout)} {ticket.to}</b><small>{badge(q)}</small></span></summary>
-    <div>{q.reason && <b>{q.reason} · </b>}Rate {q.rate??"unknown"} · {time(q.observedAt)} UTC · {q.delivery??"Delivery unknown"}
+    <div>{q.reason && <b>{q.reason} · </b>}Rate {q.rate??"unknown"} · {time(q.observedAt)} UTC · {q.delivery??facts?.delivery?.label??"Delivery unknown"}
       {q.expiresAt && <> · Validity limit {time(q.expiresAt)} UTC</>}
       {q.offer!=="unmarked" && <p>Regular rate {q.standardRate??"unknown"} · Regular fee {q.standardFee===null?"unknown":fmt(q.standardFee)+" "+(q.feeCurrency??"")}
         {q.checkoutCredit!==null && <> · Checkout credit {fmt(q.checkoutCredit)} {ticket.from}</>}</p>}
+      {limParts.length > 0 && <p>Transfer limits: <b>{limParts.join(" · ")}</b>
+        {lim?.status === "below_min" ? " · Ticket below published min" : lim?.status === "above_max" ? " · Ticket above published max" : ""}</p>}
+      {facts?.fees?.lines[0] && <p>Published fees: {facts.fees.lines[0]}</p>}
       <p>{q.eligibility==="documented"?"Documented customer profile":"Customer eligibility unconfirmed"}</p>
       <a href={q.url} target="_blank" rel="noreferrer">Provider source ↗</a>
     </div>
-  </details>)}</div>;
+  </details>;
+  })}</div>;
 }

@@ -6,6 +6,8 @@ import { ArrowUpRight, Check, ChevronRight, Download, Info, SlidersHorizontal, X
 import { fmt, summarize, type Insights, type WindowDays } from "../../lib/fx-insights";
 import { frequentPeers, marketSnapshot, type Source, type Snapshot } from "../../lib/market-benchmark";
 import type { ProviderHistory } from "../../lib/provider-history";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import { ProviderLogo } from "../app/provider-logo";
 import { amountLabel, dateLabel } from "./plot";
 import { Report } from "./report";
@@ -23,6 +25,21 @@ const signed = (n: number) => (n>0 ? "+" : "") + fmt(n);
 const cost = (n: number | null) => n === null ? "—" : (n/100).toFixed(2) + "%";
 const tone = (n: number) => n>0 ? "up" : n<0 ? "down" : "flat";
 const safe = (url: string | null) => url && /^https?:\/\//i.test(url) ? url : null;
+
+function providerLimitsFor(slug: string, from: string, to: string, amount: number) {
+  const facts = providerFacts(slug, { from, to });
+  const lines = facts?.limits?.lines ?? [];
+  const summary = lines.length ? extractTransferLimits(lines, { from, to, amount }) : null;
+  const parts: string[] = [];
+  if (summary?.min) parts.push("Min " + summary.min.formatted);
+  if (summary?.max) parts.push("Max " + summary.max.formatted + (summary.max.qualifier ? " " + summary.max.qualifier : ""));
+  return {
+    text: parts.length ? parts.join(" · ") : null,
+    status: summary?.status ?? null,
+    delivery: facts?.delivery?.label ?? null,
+    feeNote: facts?.fees?.lines[0] ?? null,
+  };
+}
 
 function PeerPicker({ report, excluded, onChange }: {
   report: Insights; excluded: Set<string>; onChange:(next:Set<string>)=>void;
@@ -105,13 +122,14 @@ function CostTrend({ report, row }: { report: Insights; row: Row }) {
   </div>;
 }
 
-function Spotlight({ market, report, row, currency, onTest }: {
-  market:Snapshot; report:Insights; row:Row; currency:string; onTest:()=>void;
+function Spotlight({ market, report, row, from, currency, amount, onTest }: {
+  market:Snapshot; report:Insights; row:Row; from:string; currency:string; amount:number; onTest:()=>void;
 }) {
   const change=row.move;
   const previous=row.previous;
   const sameFeeCurrency=previous?.feeCurrency && previous.feeCurrency===row.feeCurrency;
   const feeChanged=sameFeeCurrency && previous?.fee!=null && row.fee!=null && previous.fee!==row.fee;
+  const info = providerLimitsFor(row.slug, from, currency, amount);
   return <div className={m.spotlight}>
     <section>
       <div className={s.row}><ProviderLogo localOnly slug={row.slug} name={row.name} size={27}/><h2>{row.name}</h2>
@@ -136,6 +154,11 @@ function Spotlight({ market, report, row, currency, onTest }: {
           change.changeBps===0 ? "Cost was steady relative to the market." :
           "After FX, cost "+(change.changeBps>0 ? "rose " : "fell ")+(Math.abs(change.changeBps)/100).toFixed(2)+" percentage points."}</p>
       </> : <p>Daily movement needs consecutive reference rates and at least two matching providers, including {row.name}.</p>}
+      {(info.text || info.delivery) && <p>
+        {info.text ? <>Transfer limits: <b>{info.text}</b>{info.status === "below_min" ? " (ticket below published min)" : info.status === "above_max" ? " (ticket above published max)" : ""}</> : null}
+        {info.text && info.delivery ? " · " : null}
+        {info.delivery ? <>Delivery: <b>{info.delivery}</b></> : null}
+      </p>}
       <div className={s.row}>
         {market.rows.length>=2 && <button className={s.textLink} onClick={onTest}>Model a new price <ArrowUpRight size={15}/></button>}
         <details key={row.slug} className={m.evidence}>
@@ -202,7 +225,7 @@ export function Market({ history, basis, onBasis, canExport, days, onDays, onAmo
         <small>{peers.length>1 ? "All "+peers.length+" on "+market.fullPeerDays+" days" : "One provider on latest date"}</small></div>
     </div>
       <div ref={spot} className={m.focus}>
-        <Spotlight market={market} row={row} report={report} currency={history.to} onTest={()=>openView("Price simulator")}/>
+        <Spotlight market={market} row={row} report={report} from={history.from} currency={history.to} amount={history.amount} onTest={()=>openView("Price simulator")}/>
       </div>
       <section className={m.board}>
         <div className={s.between}>
@@ -217,8 +240,10 @@ export function Market({ history, basis, onBasis, canExport, days, onDays, onAmo
           </div>
         </div>
         <div className={m.scroll} tabIndex={0} role="region" aria-label="Latest provider positions"><table>
-          <thead><tr><th>Rank</th><th>Provider</th><th>Payout · {history.to}</th><th>Cost vs mid</th><th>Cost change · 1D</th><th>Fee</th><th>Quote rate</th><th>Gap to first</th></tr></thead>
-          <tbody>{visible.map(q=><tr key={q.slug} data-selected={row.slug===q.slug}>
+          <thead><tr><th>Rank</th><th>Provider</th><th>Payout · {history.to}</th><th>Cost vs mid</th><th>Cost change · 1D</th><th>Fee</th><th>Quote rate</th><th>Transfer limits</th><th>Delivery</th><th>Gap to first</th></tr></thead>
+          <tbody>{visible.map(q=>{
+            const info = providerLimitsFor(q.slug, history.from, history.to, history.amount);
+            return <tr key={q.slug} data-selected={row.slug===q.slug}>
             <td>{q.rank??"—"}</td>
             <td><div><button aria-pressed={q.slug===row.slug} onClick={()=>{setFocus(q.slug);spot.current?.scrollIntoView({block:"nearest"});}}><ProviderLogo localOnly slug={q.slug} name={q.name} size={24}/>{q.name}</button>
               {safe(q.url) && <a aria-label={"Open "+q.name+" evidence"} href={q.url!} rel="noreferrer" target="_blank"><ArrowUpRight size={14}/></a>}</div></td>
@@ -226,8 +251,11 @@ export function Market({ history, basis, onBasis, canExport, days, onDays, onAmo
             <td>{q.move ? <span data-tone={tone(q.move.changeBps)}>{signed(q.move.changeBps)} bp</span> : "—"}</td>
             <td>{q.fee==null?"—":fmt(q.fee)+" "+(q.feeCurrency??"")}</td>
             <td>{q.rate==null?"—":Number(q.rate.toPrecision(7))}</td>
+            <td>{info.text ?? "—"}</td>
+            <td>{info.delivery ?? "—"}</td>
             <td>{q.gap===null?"—":q.gap===0?"Leader":amountLabel(q.gap)}</td>
-          </tr>)}</tbody>
+          </tr>;
+          })}</tbody>
         </table></div>
         {peers.length>8 && <button className={s.showMore} onClick={()=>setExpanded(!expanded)}>{expanded?"Show fewer":"Show all "+peers.length+" providers"}</button>}
         <button className={m.foot} onClick={()=>openView("History")}>View payout history <ChevronRight size={14}/></button>

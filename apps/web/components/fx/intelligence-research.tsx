@@ -7,6 +7,8 @@ import modal from "./market.module.css";
 import type { Ticket } from "../../lib/collection-plan";
 import type { QualityReport, RouteQuality } from "../../lib/intraday-quality";
 import type { SourceItem, SourceReport } from "../../lib/intel-sources";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import { ProviderLogo } from "../app/provider-logo";
 import s from "./fx.module.css";
 import m from "./intelligence-research.module.css";
@@ -134,37 +136,60 @@ export function QualityDesk({result,open,query,change}:{
 }
 
 const labels:Record<SourceItem["status"],string>={pending:"Awaiting check",changed:"Review change",missing:"Read failed",unpriced:"No fee figures",baseline:"First reading",stable:"Same figures"};
+function limitBrief(slug: string) {
+  const facts = providerFacts(slug, { from: "USD", to: "INR" });
+  const lines = facts?.limits?.lines ?? [];
+  const summary = lines.length ? extractTransferLimits(lines, { from: "USD", to: "INR" }) : null;
+  const parts: string[] = [];
+  if (summary?.min) parts.push("Min " + summary.min.formatted);
+  if (summary?.max) parts.push("Max " + summary.max.formatted + (summary.max.qualifier ? " " + summary.max.qualifier : ""));
+  return { facts, summary, text: parts.join(" · ") };
+}
 export function SourcesDesk({result}:{result:Result<SourceReport>}) {
   const [term,setTerm]=useState("");
   const [status,setStatus]=useState("all");
   const data=result?.data;
   if(!data)return <Loading error={result?.error}/>;
-  const items=data.items.filter(p=>(status==="all"||p.status===status)&&matches([p.name,p.url,...p.routes],term));
+  const enriched = data.items.map(p => ({ item: p, meta: limitBrief(p.slug) }));
+  const uniqueSlugs = new Set(data.items.map(p => p.slug));
+  const withLimitsCount = [...uniqueSlugs].filter(slug => {
+    const { summary } = limitBrief(slug);
+    return Boolean(summary?.min || summary?.max);
+  }).length;
+  const items = enriched.filter(({ item: p, meta }) =>
+    (status==="all"||p.status===status) &&
+    matches([p.name, p.url, meta.text, meta.facts?.delivery?.label ?? "", ...p.routes], term),
+  );
   return <section className={s.panel}>
     <div className={s.between}><h2>Provider sources</h2><small>{data.enabled?"Exa · Daily rotation":"Scheduled checks off"}{data.latestRun?" · Last run "+date(data.latestRun):""}</small></div>
     <div className={m.summary}>
-      <div>Providers in catalog<b>{new Set(data.items.map(p=>p.slug)).size}</b></div>
+      <div>Providers in catalog<b>{uniqueSlugs.size}</b></div>
+      <div>With published limits<b>{withLimitsCount} / {uniqueSlugs.size}</b></div>
       <div>Pages with figures<b>{data.items.filter(p=>p.last?.state==="priced").length} / {data.items.length}</b></div>
       <div>Changes to review<b>{data.items.filter(p=>p.status==="changed").length}</b></div>
     </div>
     {data.pendingRun && <p role="status">Waiting for the latest source check.</p>}
     <div className={m.tools}>
-      <input className={s.control} aria-label="Find provider sources" value={term} placeholder="Provider, website or currency" onChange={e=>setTerm(e.target.value)}/>
+      <input className={s.control} aria-label="Find provider sources" value={term} placeholder="Provider, website, limit or currency" onChange={e=>setTerm(e.target.value)}/>
       <select className={s.control} aria-label="Source status" value={status} onChange={e=>setStatus(e.target.value)}>
         <option value="all">All pages</option>{Object.entries(labels).map(([k,v])=><option value={k} key={k}>{v}</option>)}
       </select>
     </div>
-    <small>{items.length} pages · Last 90 days · Check the original terms for limits and examples.</small>
+    <small>{items.length} pages · Last 90 days · Published transfer limits, fees and delivery schedules from first-party pages.</small>
     {!items.length && <p>No matching sources.</p>}
-    <div className={m.list}>{items.map(p=><details key={p.url}>
-      <summary><div className={m.provider}><ProviderLogo localOnly size={32} slug={p.slug} name={p.name}/><span><b>{p.name}</b><small>{new URL(p.url).hostname}</small></span></div>
-        <div>{p.last?date(p.last.checkedAt):"—"}<small>{p.last?.topics.join(" · ")}</small></div>
+    <div className={m.list}>{items.map(({ item: p, meta })=><details key={p.url}>
+      <summary><div className={m.provider}><ProviderLogo localOnly size={32} slug={p.slug} name={p.name}/><span><b>{p.name}</b><small>{new URL(p.url).hostname}{meta.text ? " · " + meta.text : ""}</small></span></div>
+        <div>{p.last?date(p.last.checkedAt):"—"}<small>{p.last?.topics.join(" · ") || meta.facts?.delivery?.label || ""}</small></div>
         <strong data-status={p.status}>{labels[p.status]}</strong><ChevronDown size={16}/></summary>
       <div className={m.detail}>
         {p.status==="changed" && <div>{!!p.added.length && <div>Now shown · {p.added.join(", ")}</div>}
           {!!p.removed.length && <div>No longer found · {p.removed.join(", ")}</div>}</div>}
         {p.last?.state==="priced" && <div>Page figures · {p.last.figures.join(", ")}</div>}
         {p.prior && <small>Earlier reading · {date(p.prior.checkedAt)} · {p.prior.figures.join(", ")}</small>}
+        {meta.text && <div>Transfer limits · <b>{meta.text}</b>{meta.facts?.limits?.lines.length ? <small>{meta.facts.limits.lines.join(" ")}</small> : null}</div>}
+        {meta.facts?.delivery && <div>Delivery · <b>{meta.facts.delivery.label}</b>{meta.facts.delivery.detail ? <small>{meta.facts.delivery.detail}</small> : null}</div>}
+        {meta.facts?.fees?.lines.length ? <div>Published fees<small>{meta.facts.fees.lines.join(" ")}</small></div> : null}
+        {meta.facts?.tax?.lines.length ? <div>Tax treatment<small>{meta.facts.tax.lines.join(" ")}</small></div> : null}
         {p.last?.digest && <small>Source record · {p.last.id}<br/>Text SHA-256 · {p.last.digest}</small>}
         {p.routes.length>0 && <div>Documented routes for this provider<small>{p.routes.join(" • ")}</small></div>}
         <a className={s.textLink} href={p.url} target="_blank" rel="noreferrer">View original page <ArrowUpRight size={14}/></a>

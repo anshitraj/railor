@@ -24,13 +24,24 @@ describe("pricing intelligence API", () => {
     history.mockResolvedValue({amount:500,amounts:[500]});
     expect((await get()).status).toBe(404);
   });
-  it("returns a scoped, snake-case historical report",async () => {
+  it("returns a scoped, snake-case historical report with provider transfer limits and delivery",async () => {
     auth.mockResolvedValue({tier:"business"});
     history.mockResolvedValue({amount:1000,days:[{date:"2026-12-12",midMarket:1000,quotes:[
-      {providerName:"Example",providerSlug:"example",basis:"published",recipientAmount:980}]}]});
+      {providerName:"Example",providerSlug:"example",basis:"published",recipientAmount:980},
+      {providerName:"Wise",providerSlug:"wise",basis:"published",recipientAmount:992}]}]});
     const res=await get();
-    expect(await res.json()).toMatchObject({covered_days:1,providers:[{mean_gap_bps:200,days_compared:0}],
-      benchmarks:[{basis:"published",observed_on:"2026-12-12",comparable_days:0,matched_providers:0,
-        median_payout:null,leaders:[],largest_cost_move:null}]});
+    const body = await res.json();
+    expect(body).toMatchObject({
+      covered_days:1,
+      benchmarks:[{basis:"published",observed_on:"2026-12-12",comparable_days:1,matched_providers:0}],
+    });
+    const example = body.providers.find((p: { slug: string }) => p.slug === "example");
+    const wise = body.providers.find((p: { slug: string }) => p.slug === "wise");
+    expect(example).toMatchObject({ mean_gap_bps: 200, days_compared: 1, transfer_limits: null, delivery: null });
+    expect(wise).toMatchObject({
+      transfer_limits: { min: "No minimum", status: "within" },
+    });
+    expect(wise.transfer_limits.max).toContain("$20,000,000");
+    expect(wise.delivery).toBeTruthy();
   });
 });

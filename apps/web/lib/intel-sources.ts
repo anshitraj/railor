@@ -44,6 +44,7 @@ export function extractReading(page:{text:string;publishedAt:string|null}|undefi
   const topics=[
     [/\b(?:first[- ](?:transfer|transaction)|new customer|introductory|promotional)\b/i,"Intro offer"],
     [/\b(?:exchange[- ]rate markup|FX (?:fee|margin|markup)|conversion fee)\b/i,"FX fee"],
+    [/\b(?:minimum|maximum|transfer limits?|daily limit|monthly limit|per[- ]transaction cap)\b/i,"Limits"],
     [/\b(?:swift|wire transfer)\b/i,"Wire"],
     [/\b(?:bank transfer|bank deposit|ACH)\b/i,"Bank"],
     [/\b(?:debit|credit) card\b/i,"Card"],

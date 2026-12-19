@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GatewayCompare } from "./gateway-compare";
 
-import { GATEWAYS } from "../../lib/gateways";
+import { GATEWAY_MARKETS, GATEWAYS, type Gateway } from "../../lib/gateways";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
 import { chargebackPolicy, GATEWAY_PAYMENT_METHODS } from "../../lib/gateway-payment-methods";
 
 describe("Gateway comparison", () => {
@@ -67,5 +68,15 @@ describe("Gateway comparison", () => {
     expect(text).not.toMatch(/Rates checked|read on \d/i);
     expect(html).toContain('aria-label="Select Cashfree"');
     expect(html).toContain('role="tabpanel"');
+  });
+
+  it("extracts published min and max limits for every gateway", () => {
+    for (const gateway of GATEWAYS) {
+      const own = GATEWAY_MARKETS[gateway.market].currency;
+      expect(gateway.limits?.length, `${gateway.id} limits`).toBeGreaterThan(0);
+      const summary = extractTransferLimits(gateway.limits!, { from: own, to: own, amount: 1000 });
+      expect(summary.max, `${gateway.id} max`).not.toBeNull();
+      expect(summary.min, `${gateway.id} min`).not.toBeNull();
+    }
   });
 });

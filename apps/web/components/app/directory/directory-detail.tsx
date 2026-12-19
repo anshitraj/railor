@@ -40,6 +40,10 @@ import {
 } from "./provider-article";
 import { ProviderFlowDiagram } from "./provider-flow-diagram";
 import { RailorSwapCard, buildConverterHref } from "./railor-swap-card";
+import { TransferLimits } from "../../price/provider-summary";
+import summaryUi from "../../price/provider-summary.module.css";
+import { extractTransferLimits } from "../../../lib/format-provider-facts";
+import { providerFacts } from "../../../lib/provider-facts";
 import styles from "./directory-detail.module.css";
 
 const KNOWN_NETWORK_SLUGS = new Set([
@@ -529,10 +533,18 @@ export function DirectoryDetailView({
   );
 
   const routeNotes = record.pricingReview?.routeNotes ?? [];
+  const publishedLimits = useMemo(() => {
+    const fromCcy = record.currencies[0] ?? "USD";
+    const toCcy = record.currencies[1] ?? (fromCcy === "INR" ? "USD" : "INR");
+    const lines = providerFacts(record.slug, { from: fromCcy, to: toCcy })?.limits?.lines ?? [];
+    return lines.length ? extractTransferLimits(lines, { from: fromCcy, to: toCcy }) : null;
+  }, [record.slug, record.currencies]);
+
   const hasPricingDetails =
     article.extraPricingNotes.length > 0 ||
     record.dbFees.length > 0 ||
     record.dbLimits.length > 0 ||
+    publishedLimits !== null ||
     record.cryptoVenue !== null ||
     routeNotes.length > 0;
 
@@ -1183,6 +1195,10 @@ export function DirectoryDetailView({
                       </tbody>
                     </table>
                   </div>
+                </div>
+              ) : publishedLimits ? (
+                <div className={`${styles.tableBlock} ${summaryUi.wrap}`}>
+                  <TransferLimits limits={publishedLimits} />
                 </div>
               ) : null}
 

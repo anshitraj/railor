@@ -4,7 +4,7 @@
 .pilot textarea { border-radius:10px; border:1px solid var(--rule); resize:vertical; padding:10px; }
 .pilot :is(input,textarea,select) { font-size:14px; width:100%; min-width:0; font-weight:450; }
 .tools :is(input,select) { flex:1 1 170px; min-width:0; max-width:100%; font-size:13px; }
-.summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--wash); padding:17px; border-radius:14px; gap:12px; }
+.summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); background:var(--wash); padding:17px; border-radius:14px; gap:12px; }
 .summary div { color:var(--muted); font-size:13px; }
 .summary b { display:block; color:var(--ink); font:670 clamp(20px,2vw,27px)/1.35 var(--display); letter-spacing:-.035em; }
 .list { max-height:65vh; overflow:auto; scrollbar-width:thin; }

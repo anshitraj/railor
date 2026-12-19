@@ -264,9 +264,107 @@ describe("extractTransferLimits across key real provider schedules", () => {
     expect(sendwaveCad.max).toMatchObject({ amount: 12000, currency: "CAD", formatted: "C$12,000", qualifier: "/ month" });
 
     const wise = extractTransferLimits(providerFacts("wise", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
-    expect(wise.min).toBeNull();
+    expect(wise.min).toMatchObject({ amount: "none", formatted: "No minimum", qualifier: "Must cover fee" });
     expect(wise.max).toMatchObject({ amount: 20000000, currency: "USD", formatted: "$20,000,000" });
     expect(wise.status).toBe("within");
+
+    // Verified provider limit schedules & hardened parser cases
+    const disburz = extractTransferLimits(providerFacts("disburz", { from: "USDT", to: "INR" })?.limits?.lines ?? [], { from: "USDT", to: "INR", amount: 100 });
+    expect(disburz.min).toMatchObject({ amount: 13.95, currency: "USDT", formatted: "USDT 13.95" });
+    expect(disburz.max).toMatchObject({ amount: 100000, currency: "USDT", formatted: "USDT 100,000" });
+    expect(disburz.status).toBe("within");
+
+    const caxton = extractTransferLimits(providerFacts("caxton", { from: "GBP", to: "EUR" })?.limits?.lines ?? [], { from: "GBP", to: "EUR", amount: 500 });
+    expect(caxton.min).toMatchObject({ amount: 100, currency: "GBP", formatted: "£100" });
+    expect(caxton.max).toMatchObject({ amount: 100000, currency: "GBP", formatted: "£100,000" });
+
+    const kraken = extractTransferLimits(providerFacts("kraken", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(kraken.min).toMatchObject({ amount: 1, currency: "USD", formatted: "$1" });
+    expect(kraken.max).toMatchObject({ amount: 10000000, currency: "USD", formatted: "$10,000,000", qualifier: "/ day" });
+
+    const gemini = extractTransferLimits(providerFacts("gemini", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(gemini.min).toMatchObject({ amount: 1, currency: "USD", formatted: "$1" });
+    expect(gemini.max).toMatchObject({ amount: "dynamic", formatted: "Tiered by KYC" });
+
+    const maybank = extractTransferLimits(providerFacts("maybank", { from: "MYR", to: "INR" })?.limits?.lines ?? [], { from: "MYR", to: "INR", amount: 1000 });
+    expect(maybank.min).toMatchObject({ amount: 1, currency: "MYR", formatted: "RM1" });
+    expect(maybank.max).toMatchObject({ amount: 50000, currency: "MYR", formatted: "RM50,000", qualifier: "/ day" });
+
+    const mpesa = extractTransferLimits(providerFacts("mpesa-global", { from: "KES", to: "INR" })?.limits?.lines ?? [], { from: "KES", to: "INR", amount: 1000 });
+    expect(mpesa.min).toMatchObject({ amount: 101, currency: "KES", formatted: "KES 101" });
+    expect(mpesa.max).toMatchObject({ amount: 500000, currency: "KES", formatted: "KES 500,000", qualifier: "/ day" });
+
+    const e9pay = extractTransferLimits(providerFacts("e9pay", { from: "KRW", to: "INR" })?.limits?.lines ?? [], { from: "KRW", to: "INR", amount: 100000 });
+    expect(e9pay.min).toMatchObject({ amount: 1, currency: "KRW", formatted: "₩1" });
+    expect(e9pay.max).toMatchObject({ amount: 6500000, currency: "KRW", formatted: "₩6,500,000" });
+
+    const remitly = extractTransferLimits(providerFacts("remitly", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(remitly.min).toMatchObject({ amount: "none", formatted: "No minimum" });
+    expect(remitly.max).toMatchObject({ amount: 300000, currency: "USD", formatted: "$300,000" });
+
+    const wu = extractTransferLimits(providerFacts("western-union", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(wu.min).toMatchObject({ amount: 1, currency: "USD", formatted: "$1" });
+    expect(wu.max).toMatchObject({ amount: 50000, currency: "USD", formatted: "$50,000" });
+
+    const remitbee = extractTransferLimits(providerFacts("remitbee", { from: "CAD", to: "INR" })?.limits?.lines ?? [], { from: "CAD", to: "INR", amount: 500 });
+    expect(remitbee.min).toMatchObject({ amount: 10, currency: "CAD", formatted: "C$10" });
+    expect(remitbee.max).toMatchObject({ amount: 1000000, currency: "CAD", formatted: "C$1,000,000", qualifier: "/ month" });
+
+    const b2c2 = extractTransferLimits(providerFacts("b2c2", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(b2c2.min).toMatchObject({ amount: 0.0005, currency: "BTC", formatted: "BTC 0.0005" });
+    expect(b2c2.max).toMatchObject({ amount: "dynamic", formatted: "Account-specific" });
+
+    const covercy = extractTransferLimits(providerFacts("covercy-pay", { from: "USD", to: "ILS" })?.limits?.lines ?? [], { from: "USD", to: "ILS", amount: 2000 });
+    expect(covercy.min).toMatchObject({ amount: 1500, currency: "USD", formatted: "$1,500" });
+    expect(covercy.max).toMatchObject({ amount: "none", formatted: "No upper limit" });
+
+    const futureforex = extractTransferLimits(providerFacts("futureforex", { from: "ZAR", to: "USD" })?.limits?.lines ?? [], { from: "ZAR", to: "USD", amount: 250000 });
+    expect(futureforex.min).toMatchObject({ amount: 100000, currency: "ZAR", formatted: "R100,000" });
+    expect(futureforex.max).toMatchObject({ amount: 12000000, currency: "ZAR", formatted: "R12,000,000", qualifier: "/ year" });
+
+    const mobee = extractTransferLimits(providerFacts("mobee", { from: "IDR", to: "USDT" })?.limits?.lines ?? [], { from: "IDR", to: "USDT", amount: 100000 });
+    expect(mobee.min).toMatchObject({ amount: 28000, currency: "IDR", formatted: "Rp28,000" });
+    expect(mobee.max).toMatchObject({ amount: 330000000, currency: "IDR", formatted: "Rp330,000,000", qualifier: "/ day" });
+
+    const fonbnk = extractTransferLimits(providerFacts("fonbnk", { from: "USD", to: "NGN" })?.limits?.lines ?? [], { from: "USD", to: "NGN", amount: 100 });
+    expect(fonbnk.min).toMatchObject({ amount: "dynamic", formatted: "Varies by rail" });
+    expect(fonbnk.max).toMatchObject({ amount: 500, currency: "USD", formatted: "$500" });
+
+    const ebury = extractTransferLimits(providerFacts("ebury", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 5000 });
+    expect(ebury.min).toMatchObject({ amount: "dynamic", formatted: "Varies by rail" });
+    expect(ebury.max).toMatchObject({ amount: "dynamic", formatted: "Tiered by KYC" });
+
+    const stripe = extractTransferLimits(providerFacts("stripe", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 100 });
+    expect(stripe.min).toMatchObject({ amount: 0.5, currency: "USD", formatted: "$0.50" });
+    expect(stripe.max).toMatchObject({ amount: "none", formatted: "No fixed cap" });
+
+    const karbon = extractTransferLimits(providerFacts("karbon", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(karbon.min).toMatchObject({ amount: 23, currency: "USD", formatted: "$23" });
+    expect(karbon.max).toMatchObject({ amount: "none", formatted: "No upper limit" });
+
+    const worldfirst = extractTransferLimits(providerFacts("worldfirst", { from: "GBP", to: "USD" })?.limits?.lines ?? [], { from: "GBP", to: "USD", amount: 1000 });
+    expect(worldfirst.min).toMatchObject({ amount: 1, currency: "GBP", formatted: "£1" });
+    expect(worldfirst.max).toMatchObject({ amount: "none", formatted: "No fixed cap" });
+
+    const moonpay = extractTransferLimits(providerFacts("moonpay", { from: "USD", to: "USDC" })?.limits?.lines ?? [], { from: "USD", to: "USDC", amount: 500 });
+    expect(moonpay.min).toMatchObject({ amount: 20, currency: "EUR", formatted: "€20" });
+    expect(moonpay.max).toMatchObject({ amount: 2999, currency: "USD", formatted: "$2,999" });
+
+    const gcash = extractTransferLimits(providerFacts("gcash", { from: "PHP", to: "USD" })?.limits?.lines ?? [], { from: "PHP", to: "USD", amount: 1000 });
+    expect(gcash.min).toMatchObject({ amount: 500, currency: "PHP", formatted: "₱500" });
+    expect(gcash.max).toMatchObject({ amount: 100000, currency: "PHP", formatted: "₱100,000" });
+
+    const ibkr = extractTransferLimits(providerFacts("interactive-brokers", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(ibkr.min).toMatchObject({ amount: "none", formatted: "No minimum" });
+    expect(ibkr.max).toMatchObject({ amount: "none", formatted: "No fixed cap" });
+
+    const xerof = extractTransferLimits(providerFacts("xerof", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(xerof.min).toMatchObject({ amount: "none", formatted: "No minimum" });
+    expect(xerof.max).toMatchObject({ amount: 500000000, currency: "INR", formatted: "₹500,000,000" });
+
+    const bpd = extractTransferLimits(providerFacts("banco-popular-do", { from: "USD", to: "DOP" })?.limits?.lines ?? [], { from: "USD", to: "DOP", amount: 500 });
+    expect(bpd.min).toMatchObject({ amount: 8, currency: "USD", formatted: "$8" });
+    expect(bpd.max).toMatchObject({ amount: "dynamic", formatted: "Tiered by KYC" });
   });
 });
 

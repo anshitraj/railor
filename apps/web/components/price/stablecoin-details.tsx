@@ -7,7 +7,9 @@ import { ProviderLogo } from "../app/provider-logo";
 import { PayoutWave } from "../app/payout-wave";
 import { RateHistoryChart } from "./rate-history-chart";
 import { ComparisonTabs } from "./comparison-tabs";
-import { SummaryBanner } from "./provider-summary";
+import { SummaryBanner, TransferLimits } from "./provider-summary";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import ui from "./provider-summary.module.css";
 import { CostBreakdown } from "./cost-breakdown";
 import { StablecoinKyc } from "./stablecoin-kyc";
@@ -29,6 +31,7 @@ type DetailsProps = {
   status: string;
   fee: string;
   timing: string;
+  limits?: string[];
   warning?: string;
   action: ReactNode;
   children: ReactNode;
@@ -36,7 +39,7 @@ type DetailsProps = {
 
 export function StablecoinDetails({
   provider, asset, network, destination, profile, buying, amount, payout, lastTrade, payoutLabel,
-  placeholder, status, fee, timing, warning, action, children,
+  placeholder, status, fee, timing, limits, warning, action, children,
 }: DetailsProps) {
   const { slug, name, hint, dex, route } = provider;
   const tabs = dex ? ["Overview", "Swap details", "History"] : ["Overview", "KYC", "Fees & limits", "History"];
@@ -106,6 +109,13 @@ export function StablecoinDetails({
       ) : dex ? children : (
         <div className={ui.wrap}>
           <SummaryBanner title="Provider fee" value={fee} art="fees">{name} · {source} → {target}</SummaryBanner>
+          {(() => {
+            const factLines = providerFacts(slug, { from, to })?.limits?.lines ?? [];
+            const rawLines = Array.from(new Set([...(limits ?? []), ...factLines]));
+            if (!rawLines.length) return null;
+            const summary = extractTransferLimits(rawLines, { from, to, amount });
+            return <TransferLimits limits={summary} />;
+          })()}
           {children}
         </div>
       )}

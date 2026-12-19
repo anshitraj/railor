@@ -7,7 +7,9 @@ import { PayoutWave } from "../app/payout-wave";
 import { RollingPrice } from "./animated-amount";
 import styles from "../app/price-check.module.css";
 import s from "./bank-tt.module.css";
-import { BreakdownDetails } from "./provider-summary";
+import { BreakdownDetails, TransferLimits } from "./provider-summary";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import ui from "./provider-summary.module.css";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -105,6 +107,15 @@ export function WireDetails({ row, from, amount, fee, onFee, onReport, identity,
           bank.net === null ? (bank.fee === null ? "Confirm the inward fee with your bank." : "The fee exceeds the credit.") :
           fee ? "Updated bank credit " + inr(bank.net) : "Default fees are for personal accounts. Business terms may differ."}</p>
       </div>
+      {(() => {
+        const lines = providerFacts(bank.slug, { from, to: "INR" })?.limits?.lines;
+        if (!lines?.length) return null;
+        return (
+          <div className={ui.wrap}>
+            <TransferLimits limits={extractTransferLimits(lines, { from, to: "INR", amount })} />
+          </div>
+        );
+      })()}
       <History bank={bank} currency={from} />
       <p>Rates from <a href={row.source.url} target="_blank" rel="noreferrer">TTBuy Rates <ArrowUpRight size={12} aria-hidden /></a>
         {bank.checked && <> · Fee schedule checked {bank.checked}</>}</p>

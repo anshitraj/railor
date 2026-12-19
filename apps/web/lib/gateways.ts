@@ -96,6 +96,8 @@ export interface Gateway {
   note?: string;
   /** What its published rules say about trading, forex or crypto businesses. */
   restriction?: { level: "banned" | "conditions"; text: string; url: string };
+  /** Published minimum / maximum transaction and settlement limits from the gateway’s own docs. */
+  limits?: string[];
   sources: string[];
 }
 
@@ -131,6 +133,9 @@ export const GATEWAYS: Gateway[] = [
     offer: "No platform fee for new merchants for 90 days or ₹5 lakh, domestic only.",
     note: "UPI has no bank charge, but Razorpay still charges its platform fee on it. Foreign cards are listed as up to 3%.",
     restriction: { level: "banned", text: "Terms ban crypto and virtual currency activity and prohibited investments.", url: razorpayTerms },
+    limits: [
+      "Minimum transaction ₹1; default per-transaction cap up to ₹5,00,000 for cards/netbanking (UPI ₹1,00,000 standard, up to ₹5,00,000 for approved categories; cross-border PA-CB up to ₹25,00,000).",
+    ],
     sources: ["https://razorpay.com/blog/razorpay-payment-gateway-pricing-explained", "https://razorpay.com/docs/payments/settlements"],
   },
   {
@@ -141,6 +146,9 @@ export const GATEWAYS: Gateway[] = [
     abroad: { rate: { pct: 2.99 }, conversion: toInr },
     offer: "A festive offer waives the fee on a new merchant's first ₹20 lakh of domestic payments until 31 March 2027. GST is still charged.",
     restriction: { level: "conditions", text: "No crypto exchanges or trading platforms. Forex businesses must show FEMA registration.", url: "https://cashfree.com/docs/help/onboarding-related/onboarding-faqs.md" },
+    limits: [
+      "Minimum transaction ₹1; UPI standard limit ₹1,00,000 per transaction (up to ₹5,00,000 for approved categories; cross-border PA-CB up to ₹25,00,000; configurable Smart Rules in dashboard).",
+    ],
     sources: ["https://www.cashfree.com/payment-gateway-charges/", "https://cashfree.com/docs/payments/general-faqs"],
   },
   {
@@ -149,6 +157,9 @@ export const GATEWAYS: Gateway[] = [
     taxPct: 18, taxName: "GST",
     settlement: "Next working day (T+1)",
     offer: "Its pricing page shows the 1.99% struck out as free for now, with terms.",
+    limits: [
+      "Minimum transaction ₹1; standard UPI up to ₹1,00,000 per transaction (up to ₹5,00,000 per transaction for verified high-value merchant categories).",
+    ],
     sources: ["https://www.phonepe.com/business-solutions/payment-gateway/pricing/", "https://developer.phonepe.com/docs/settlements"],
   },
   {
@@ -159,6 +170,9 @@ export const GATEWAYS: Gateway[] = [
     abroad: { rate: { pct: 3 }, conversion: toInr },
     note: "Its price table has no UPI rate. Pricing varies by business type and volume.",
     restriction: { level: "banned", text: "Unauthorised forex merchants are on its banned list.", url: payuBanned },
+    limits: [
+      "Minimum transaction ₹1; UPI capped at ₹1,00,000 per transaction; card and netbanking caps depend on issuing bank and merchant risk profile.",
+    ],
     sources: ["https://payu.in/pricing/", "https://docs.payu.in/docs/faqs-for-dashboard"],
   },
   {
@@ -167,6 +181,9 @@ export const GATEWAYS: Gateway[] = [
     taxPct: 18, taxName: "GST",
     settlement: NOT_PUBLISHED,
     note: "Gateway and payment link rates. Corporate cards cost 3% + INR 3, foreign cards are quoted on request, and the free online store plan charges 5% + INR 3.",
+    limits: [
+      "Minimum transaction ₹9; default single-transaction cap up to ₹1,00,000 (basic KYC capped at ₹10,000/month until business KYC completes).",
+    ],
     sources: ["https://www.instamojo.com/pricing/"],
   },
   {
@@ -175,6 +192,9 @@ export const GATEWAYS: Gateway[] = [
     taxPct: 18, taxName: "GST",
     settlement: "1 working day (T+1), all methods",
     note: "Publishes no rates: pricing is quoted per business.",
+    limits: [
+      "Minimum transaction ₹1; no arbitrary platform cap (UPI capped at ₹1,00,000 per transaction under NPCI rules).",
+    ],
     sources: ["https://www.easebuzz.in/pricing/"],
   },
   {
@@ -185,6 +205,9 @@ export const GATEWAYS: Gateway[] = [
     abroad: { rate: { pct: 4.3 }, conversion: { kind: "published", pct: 2 } },
     note: "New Indian accounts are by invitation.",
     restriction: { level: "banned", text: "Funded prop trading is on its prohibited list.", url: "https://stripe.com/legal/restricted-businesses" },
+    limits: [
+      "Minimum charge 0.50 USD equivalent (₹1 for domestic INR); India cross-border export transactions capped at ₹25,00,000 per transaction under RBI rules.",
+    ],
     sources: ["https://stripe.com/en-in/pricing", stripeInSupport],
   },
   {
@@ -195,6 +218,9 @@ export const GATEWAYS: Gateway[] = [
     note: "Sells on your behalf and handles sales tax. Payouts in INR have been discontinued. Its page also notes international fees under this rate.",
     homeConversion: { kind: "unpublished", by: "Your bank, which converts Dodo's dollar payout back to rupees," },
     restriction: dodoRestriction,
+    limits: [
+      "Minimum checkout 0.50 USD (₹5 INR, 1 USD subscriptions); minimum merchant payout threshold 50 USD (default 100 USD); custom maximum cart limits configurable in dashboard.",
+    ],
     sources: ["https://dodopayments.com/pricing", dodoPayouts],
   },
   {
@@ -208,6 +234,9 @@ export const GATEWAYS: Gateway[] = [
       conversion: { kind: "published", pct: 3 },
     },
     note: "Indian accounts receive foreign payments only.",
+    limits: [
+      "Minimum transaction 0.01 USD; India export receipts capped at 10,000 USD per transaction (RBI PA-CB statutory ceiling ₹25,00,000 per transaction).",
+    ],
     sources: ["https://www.paypal.com/in/business/paypal-business-fees"],
   },
 
@@ -221,6 +250,9 @@ export const GATEWAYS: Gateway[] = [
     abroad: { rate: { pct: 3.15, fixed: 0.2 }, by: { EUR: { pct: 2.5, fixed: 0.2 } }, conversion: { kind: "published", pct: 2 } },
     note: "Standard UK cards. Premium UK cards and cards from outside Europe cost more.",
     restriction: { level: "banned", text: "Funded prop trading is on its prohibited list.", url: "https://stripe.com/legal/restricted-businesses" },
+    limits: [
+      "Minimum charge 0.50 GBP; standard API charge maximum up to 999,999.99 GBP per single charge (subject to merchant risk profile and banking rail caps).",
+    ],
     sources: ["https://stripe.com/gb/pricing"],
   },
   {
@@ -230,6 +262,9 @@ export const GATEWAYS: Gateway[] = [
     settlement: NOT_PUBLISHED,
     note: "Direct Visa and Mastercard acquirer for UK and European (EEA) merchants. Quotes interchange-plus pricing to each business.",
     restriction: { level: "conditions", text: "Says forex and financial brokerage need extra checks, which affect the account and its price.", url: "https://paystrax.com/pricing/" },
+    limits: [
+      "Minimums and maximums are underwritten per merchant acquiring agreement and risk profile (no universal fixed cap).",
+    ],
     sources: ["https://paystrax.com/pricing/", "https://paystrax.com/"],
   },
 
@@ -245,6 +280,9 @@ export const GATEWAYS: Gateway[] = [
     settlement: "Next working day (T+1)",
     abroad: converted({ pct: 3.9, fixed: 100 }),
     payout: "NGN 10, 25 or 50 a transfer, by size (up to 5,000, up to 50,000, above)",
+    limits: [
+      "Minimums vary by payment channel (local NGN fee capped at 2,000 NGN); transaction limits scale by Basic, Intermediate and Full KYC business tiers.",
+    ],
     sources: [paystackPricing, "https://paystack.com/pricing"],
   },
   {
@@ -254,6 +292,9 @@ export const GATEWAYS: Gateway[] = [
     settlement: "Next day for local payments",
     abroad: converted({ pct: 4.8 }),
     payout: "NGN 10, 25 or 50 a transfer, by size (up to 5,000, up to 50,000, above), plus VAT",
+    limits: [
+      "Minimum settlement payout 100 NGN (1,000 USD/GBP/EUR for foreign-currency settlements); per-transaction caps vary by channel and merchant KYB tier.",
+    ],
     sources: ["https://flutterwave.com/ng/pricing"],
   },
 
@@ -264,6 +305,9 @@ export const GATEWAYS: Gateway[] = [
     abroad: converted({ pct: 3.8 }),
     taxPct: 0,
     settlement: NOT_PUBLISHED,
+    limits: [
+      "Minimum automated payout threshold 100 KES; transaction caps scale by KYC business tier and M-Pesa/card rail limits.",
+    ],
     sources: [paystackPricing],
   },
   {
@@ -273,6 +317,9 @@ export const GATEWAYS: Gateway[] = [
     settlement: "Next day for local payments",
     abroad: converted({ pct: 4.8 }),
     payout: "KES 100 a transfer to a bank or mobile money, plus VAT",
+    limits: [
+      "Minimum settlement payout 20 KES; M-Pesa and card transaction caps vary by channel (typically up to 150,000 KES per M-Pesa transaction) and KYB tier.",
+    ],
     sources: ["https://flutterwave.com/ke/pricing"],
   },
 
@@ -283,6 +330,9 @@ export const GATEWAYS: Gateway[] = [
     abroad: converted({ pct: 1.95 }),
     taxPct: 0,
     settlement: NOT_PUBLISHED,
+    limits: [
+      "Minimum automated payout threshold 50 GHS; transaction caps scale by KYC business tier and mobile-money/card rail limits.",
+    ],
     sources: [paystackPricing],
   },
   {
@@ -292,6 +342,9 @@ export const GATEWAYS: Gateway[] = [
     taxPct: 0,
     settlement: NOT_PUBLISHED,
     note: "Tax may be added.",
+    limits: [
+      "Minimums vary by mobile-money/card rail; transaction and payout caps depend on channel and merchant KYB tier.",
+    ],
     sources: [flutterwavePricing],
   },
 
@@ -302,6 +355,9 @@ export const GATEWAYS: Gateway[] = [
     abroad: converted({ pct: 3.1, fixed: 1 }),
     taxPct: 15, taxName: "VAT",
     settlement: NOT_PUBLISHED,
+    limits: [
+      "Minimums vary by payment channel; card and EFT transaction caps scale by verified South African KYC business tier.",
+    ],
     sources: [paystackPricing],
   },
   {
@@ -310,6 +366,9 @@ export const GATEWAYS: Gateway[] = [
     abroad: converted({ pct: 4.8 }),
     taxPct: 15, taxName: "VAT",
     settlement: NOT_PUBLISHED,
+    limits: [
+      "Minimum settlement payout 20 ZAR; card transaction and payout caps depend on channel and merchant KYB tier.",
+    ],
     sources: [flutterwavePricing],
   },
   {
@@ -319,6 +378,9 @@ export const GATEWAYS: Gateway[] = [
     taxPct: 15, taxName: "VAT",
     settlement: "1 to 2 business days",
     note: "Online rate on its free plan, up to R50,000 of card sales a month. Lower above that.",
+    limits: [
+      "Minimum online transaction 2 ZAR; Core plan up to 50,000 ZAR/month card volume, Pro up to 200,000 ZAR/month (higher custom volumes available by risk tier).",
+    ],
     sources: ["https://www.yoco.com/za/pricing/"],
   },
 
@@ -337,6 +399,9 @@ export const GATEWAYS: Gateway[] = [
       payoutFeeLabel: "1% or $7 min per payout",
       note: "The payout fee is 1% or $7 a payout, whichever is higher.",
     },
+    limits: [
+      "No fixed maximum order cap published (subject to card-network and anti-fraud risk limits); non-SEPA bank payouts carry a 7 USD minimum payout fee.",
+    ],
     sources: ["https://www.creem.io/pricing", creemPayouts],
   },
   {
@@ -356,6 +421,9 @@ export const GATEWAYS: Gateway[] = [
       note: "Each payout under $1,000 also costs $5, and a SWIFT payout $25.",
     },
     restriction: dodoRestriction,
+    limits: [
+      "Minimum checkout 0.50 USD (1 USD subscriptions); minimum merchant payout threshold 50 USD (default 100 USD); custom maximum cart limits configurable in dashboard.",
+    ],
     sources: ["https://dodopayments.com/pricing", dodoPayouts, dodoCountries],
   },
   {
@@ -371,6 +439,9 @@ export const GATEWAYS: Gateway[] = [
       payoutFeeLabel: "$15 SWIFT wire (or Payoneer FX)",
       note: "Monthly payouts ($100 min). Non-local SWIFT wires carry a $15 fee; Payoneer payouts avoid the wire fee but carry Payoneer FX fees.",
     },
+    limits: [
+      "Minimum merchant payout threshold 100 USD (balances under 100 USD roll over); checkout quantity limits configurable per product with no fixed order ceiling.",
+    ],
     sources: ["https://www.paddle.com/pricing", paddlePayouts, "https://www.paddle.com/help/manage/get-paid/when-will-i-be-paid"],
   },
 ];

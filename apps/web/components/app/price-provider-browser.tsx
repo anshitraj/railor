@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { WireDetails } from "../price/bank-tt";
+import { TransferLimits } from "../price/provider-summary";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import summaryUi from "../price/provider-summary.module.css";
 import type { useBankWires } from "../price/use-bank-wires";
 import { leadingPayout } from "../price/opening-payout";
 import { priceView } from "../../lib/price-view";
@@ -367,12 +370,12 @@ function Browser(props: Props) {
       onFee={value => wires.changeFee(wire.bank.slug, value)}
       onReport={() => setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }))}
       identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Bank estimate" basis="published" bookmark={props.bookmark} />} />
-    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider guest={props.guest} offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} amount={amount} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider guest={props.guest} offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
 
-type UnpricedProps = { provider: MarketCoverageProvider; from: string; to: string; onGetQuote?: Props["onGetQuote"]; rateAlerts: ReactNode; bookmark?: ReactNode };
+type UnpricedProps = { provider: MarketCoverageProvider; from: string; to: string; amount: number; onGetQuote?: Props["onGetQuote"]; rateAlerts: ReactNode; bookmark?: ReactNode };
 const UnpricedProvider = dynamic(async () => {
   const { providerFacts } = await import("../../lib/provider-facts");
   return function Candidate(props: UnpricedProps) {
@@ -381,7 +384,7 @@ const UnpricedProvider = dynamic(async () => {
   };
 }, { loading: () => <RowsSkeleton label="Loading provider details" /> });
 
-function UnpricedDetails({ provider, from, to, onGetQuote, rateAlerts, bookmark, facts }: UnpricedProps & { facts: ProviderFacts | null }) {
+function UnpricedDetails({ provider, from, to, amount, onGetQuote, rateAlerts, bookmark, facts }: UnpricedProps & { facts: ProviderFacts | null }) {
   const liveAlerts = useProviderAlerts();
   const [pending, setPending] = useState(false);
   const [tried, setTried] = useState(false);
@@ -438,7 +441,11 @@ function UnpricedDetails({ provider, from, to, onGetQuote, rateAlerts, bookmark,
       ? <a className={styles.providerAction} href={goHref(provider.providerSlug) ?? provider.websiteUrl} target="_blank" rel="noreferrer noopener">Visit {provider.providerName}<ArrowUpRight size={14} /></a>
       : <p className={styles.noAction}>{provider.providerName} doesn’t publish a price for this route. Ask the provider for a quote.</p>}
     {facts?.fees && <div className={styles.publishedFee}><h3>Published fees</h3>{facts.fees.lines.map((line, i) => <p key={i}>{line}</p>)}</div>}
-    {facts?.limits && <div className={styles.publishedFee}><h3>Published transfer limits</h3>{facts.limits.lines.map((line, i) => <p key={i}>{line}</p>)}</div>}
+    {facts?.limits?.lines.length ? (
+      <div className={summaryUi.wrap}>
+        <TransferLimits limits={extractTransferLimits(facts.limits.lines, { from, to, amount })} />
+      </div>
+    ) : null}
     {facts?.delivery && <div className={styles.publishedFee}><h3>Delivery &amp; settlement · {facts.delivery.label}</h3><p>{facts.delivery.detail}</p></div>}
     {facts?.tax && <div className={styles.publishedFee}><h3>Tax &amp; charges</h3>{facts.tax.lines.map((line, i) => <p key={i}>{line}</p>)}</div>}
     {fees.map((fee, index) => <div className={styles.publishedFee} key={index}><h3>{index === 0 && provider.feeHighlight ? provider.feeHighlight : fee.product}</h3><p>{fee.summary}</p>{fee.sourceUrl && <a href={fee.sourceUrl} className={styles.sourceLink} target="_blank" rel="noreferrer noopener">Fee source <ArrowUpRight size={11} aria-hidden /></a>}</div>)}
