@@ -417,12 +417,52 @@ function localRailTips(entry: CountrySeoEntry): string[] {
   ];
 }
 
+/**
+ * Top real-world remittance-origin currency for each destination country so
+ * `/send-money/[country]` opens with the corridor senders actually use
+ * (e.g. EUR→MAD for Morocco, GBP→NGN for Nigeria, GBP→EUR for France,
+ * SGD→IDR for Indonesia, USD→INR for India, GBP→USD for the US).
+ */
+export const DEFAULT_ORIGIN_FOR_COUNTRY: Readonly<Record<string, string>> = {
+  // EUR — Maghreb, Francophone/Lusophone Africa, non-Euro Europe, Balkans & Türkiye
+  MA: "EUR", TN: "EUR", DZ: "EUR", SN: "EUR", CI: "EUR", CM: "EUR", CD: "EUR", MZ: "EUR", MU: "EUR",
+  RO: "EUR", PL: "EUR", TR: "EUR", UA: "EUR", BG: "EUR", CZ: "EUR", HU: "EUR",
+  CH: "EUR", NO: "EUR", SE: "EUR", DK: "EUR", IS: "EUR", RS: "EUR", AL: "EUR", GE: "EUR",
+
+  // GBP — Eurozone (all 20 EUR countries), Commonwealth Africa, South Asia UK diaspora, Oceania & US
+  FR: "GBP", DE: "GBP", ES: "GBP", IT: "GBP", NL: "GBP", IE: "GBP", PT: "GBP", BE: "GBP",
+  AT: "GBP", GR: "GBP", FI: "GBP", EE: "GBP", LT: "GBP", LV: "GBP", HR: "GBP", SK: "GBP",
+  SI: "GBP", LU: "GBP", CY: "GBP", MT: "GBP",
+  NG: "GBP", GH: "GBP", KE: "GBP", ZA: "GBP", ZW: "GBP", UG: "GBP", TZ: "GBP", RW: "GBP",
+  BW: "GBP", ZM: "GBP", MW: "GBP",
+  PK: "GBP", BD: "GBP", LK: "GBP",
+  AU: "GBP", NZ: "GBP", US: "GBP",
+
+  // AED — Top GCC-origin remittance destinations
+  EG: "AED", JO: "AED", LB: "AED", NP: "AED",
+
+  // SGD — Top Singapore-origin Southeast Asia corridors
+  MY: "SGD", ID: "SGD",
+
+  // USD — India, UK, Americas, East/Southeast Asia, GCC, Central Asia & Ethiopia
+  IN: "USD", GB: "USD", CA: "USD",
+  AE: "USD", SA: "USD", QA: "USD", KW: "USD", BH: "USD", OM: "USD", IL: "USD",
+  CN: "USD", PH: "USD", VN: "USD", TH: "USD", KR: "USD", JP: "USD", TW: "USD", HK: "USD", SG: "USD", KH: "USD",
+  MX: "USD", BR: "USD", CO: "USD", PE: "USD", CL: "USD", AR: "USD", DO: "USD", GT: "USD",
+  SV: "USD", HN: "USD", CR: "USD", PA: "USD", EC: "USD", JM: "USD", UY: "USD", BO: "USD", PY: "USD",
+  ET: "USD", KZ: "USD", UZ: "USD", AM: "USD", AZ: "USD",
+};
+
+export function defaultOriginForCountry(code: string): string {
+  return DEFAULT_ORIGIN_FOR_COUNTRY[code.trim().toUpperCase()] ?? "USD";
+}
+
 export const COUNTRY_SEO_PAGES: readonly CountrySeoEntry[] = COUNTRY_TERMS.map((c) => ({
   code: c.code,
   name: c.name,
   currency: c.defaultCurrency,
   slug: toSlug(c.name),
-  from: c.code === "US" ? "GBP" : "USD",
+  from: defaultOriginForCountry(c.code),
   regionLabel: regionLabelFor(c.code),
   updated: UPDATED,
 }));

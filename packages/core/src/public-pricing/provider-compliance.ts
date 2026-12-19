@@ -36,6 +36,7 @@ const ALIASES: Record<string, string> = {
   dolarapp: "arq",
   geegpay: "raenest",
   stcpay: "stc-bank",
+  "stc-pay": "stc-bank",
   vertofx: "verto",
   "saber-money": "mudrex",
   saber: "mudrex",
@@ -312,10 +313,15 @@ const COMPLIANT_RULES: ComplianceRule[] = [
       "orange-money", "bitvavo", "kraken", "coinbase", "sokin", "transfermate",
       "flywire", "interactive-brokers", "world-remit", "taptap-send",
       "paysend", "instarem", "currencies-direct", "moneycorp",
+      "qonto", "finom", "paysera", "ibanfirst", "moneytrans", "zen-com", "mollie",
     ],
     {
       currencies: ["EUR"],
-      countries: ["DE", "FR", "NL", "IE", "ES", "IT", "BE", "AT", "PT", "LT", "LU"],
+      countries: [
+        "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES",
+        "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU",
+        "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+      ],
       label: "EU PSD2",
       regime: "EU · EBA / PSD2",
       title: "EU PSD2 authorised institution",
@@ -442,6 +448,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
       "wise", "remessa-online", "husky", "techfx", "higlobe", "arq",
       "global66", "bitso", "foxbit", "western-union", "moneygram",
       "remitly", "lemfi", "sendwave", "taptap-send", "payoneer", "dlocal",
+      "nomad", "ria", "xoom", "world-remit", "xe", "paysend",
     ],
     {
       currencies: ["BRL"],
@@ -452,6 +459,25 @@ const COMPLIANT_RULES: ComplianceRule[] = [
       detail: "Operates cross-border BRL foreign exchange and PIX settlement directly or through correspondent banks authorised by Banco Central do Brasil (BCB).",
       sourceLabel: "Banco Central do Brasil",
       sourceUrl: "https://www.bcb.gov.br/",
+    },
+  ),
+
+  // Colombia — Superintendencia Financiera de Colombia (SFC)
+  ...addRegime(
+    [
+      "global66", "remitly", "wise", "western-union", "moneygram", "ria",
+      "world-remit", "xoom", "sendwave", "taptap-send", "dlocal", "payoneer",
+      "bitso", "intermex", "viamericas", "sharemoney", "arq",
+    ],
+    {
+      currencies: ["COP"],
+      countries: ["CO"],
+      label: "SFC supervised",
+      regime: "CO · SFC",
+      title: "Superintendencia Financiera de Colombia channel",
+      detail: "Settles cross-border COP remittances and local PSE / ACH Colombia payouts through banks, SEDPEs or exchange intermediaries supervised by the Superintendencia Financiera de Colombia (SFC).",
+      sourceLabel: "Superintendencia Financiera de Colombia",
+      sourceUrl: "https://www.superfinanciera.gov.co/",
     },
   ),
 
@@ -497,6 +523,7 @@ const COMPLIANT_RULES: ComplianceRule[] = [
     [
       "mpesa-global", "nala", "sendwave", "taptap-send", "world-remit",
       "remitly", "western-union", "moneygram", "lemfi", "chipper-cash", "airtel-money",
+      "ria", "wise", "flutterwave", "xe", "mukuru", "dahabshiil", "talkremit",
     ],
     {
       currencies: ["KES"],
@@ -510,17 +537,61 @@ const COMPLIANT_RULES: ComplianceRule[] = [
     },
   ),
 
+  // Ghana — Bank of Ghana (BoG)
+  ...addRegime(
+    [
+      "sendwave", "taptap-send", "world-remit", "remitly", "lemfi", "nala",
+      "western-union", "moneygram", "ria", "chipper-cash", "flutterwave", "wise",
+    ],
+    {
+      currencies: ["GHS"],
+      countries: ["GH"],
+      label: "BoG authorised",
+      regime: "GH · Bank of Ghana",
+      title: "Bank of Ghana authorised DEMI / remittance partner",
+      detail: "Settles inbound GHS bank and mobile-money remittances through Bank of Ghana (BoG) licensed banks, Dedicated Electronic Money Issuers (DEMIs) and authorised remittance partners.",
+      sourceLabel: "Bank of Ghana",
+      sourceUrl: "https://www.bog.gov.gh/",
+    },
+  ),
+
+  // Morocco — Bank Al-Maghrib (BAM)
+  ...addRegime(
+    [
+      "attijariwafa-bank", "cih-bank", "wafacash", "cash-plus-ma",
+      "western-union", "moneygram", "remitly", "world-remit", "ria",
+      "taptap-send", "wise", "moneytrans",
+    ],
+    {
+      currencies: ["MAD"],
+      countries: ["MA"],
+      label: "BAM licensed",
+      regime: "MA · Bank Al-Maghrib",
+      title: "Bank Al-Maghrib authorised bank / payment partner",
+      detail: "Licensed by Bank Al-Maghrib (BAM) as a Moroccan bank or payment institution (établissement de paiement), or settles inbound MAD remittances via BAM-authorised payout partners.",
+      sourceLabel: "Bank Al-Maghrib (BAM)",
+      sourceUrl: "https://www.bkam.ma/",
+    },
+  ),
+
   // South Africa — SARB / FSCA
-  ...addRegime(["shyft", "mukuru", "hello-paisa", "wise", "western-union", "moneygram"], {
-    currencies: ["ZAR"],
-    countries: ["ZA"],
-    label: "SARB ADLA",
-    regime: "ZA · SARB FinSurv",
-    title: "SARB Authorised Dealer / ADLA",
-    detail: "Authorised by the South African Reserve Bank (SARB) Financial Surveillance Department as an Authorised Dealer or ADLA under SA Exchange Control Regulations.",
-    sourceLabel: "South African Reserve Bank",
-    sourceUrl: "https://www.resbank.co.za/",
-  }),
+  ...addRegime(
+    [
+      "shyft", "mukuru", "hello-paisa", "futureforex", "mama-money",
+      "wise", "western-union", "moneygram", "remitly", "world-remit",
+      "ria", "xe", "ofx", "currencies-direct",
+    ],
+    {
+      currencies: ["ZAR"],
+      countries: ["ZA"],
+      label: "SARB ADLA",
+      regime: "ZA · SARB FinSurv",
+      title: "SARB Authorised Dealer / ADLA",
+      detail: "Authorised by the South African Reserve Bank (SARB) Financial Surveillance Department as an Authorised Dealer or ADLA under SA Exchange Control Regulations.",
+      sourceLabel: "South African Reserve Bank",
+      sourceUrl: "https://www.resbank.co.za/",
+    },
+  ),
   ...addRegime(["valr", "luno"], {
     currencies: ["ZAR"],
     countries: ["ZA"],
@@ -533,28 +604,72 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   }),
 
   // Saudi Arabia — SAMA
-  ...addRegime(["stc-bank", "barq", "western-union", "moneygram"], {
-    currencies: ["SAR"],
-    countries: ["SA"],
-    label: "SAMA licensed",
-    regime: "SA · SAMA",
-    title: "Saudi Central Bank (SAMA) licensed",
-    detail: "Licensed and supervised by the Saudi Central Bank (SAMA) for cross-border digital wallet and international remittance services.",
-    sourceLabel: "Saudi Central Bank (SAMA)",
-    sourceUrl: "https://www.sama.gov.sa/",
-  }),
+  ...addRegime(
+    [
+      "stc-bank", "barq", "urpay", "tiqmo", "mobily-pay", "d360", "enjaz",
+      "western-union", "moneygram", "ria",
+    ],
+    {
+      currencies: ["SAR"],
+      countries: ["SA"],
+      label: "SAMA licensed",
+      regime: "SA · SAMA",
+      title: "Saudi Central Bank (SAMA) licensed",
+      detail: "Licensed and supervised by the Saudi Central Bank (SAMA) for cross-border digital wallet and international remittance services.",
+      sourceLabel: "Saudi Central Bank (SAMA)",
+      sourceUrl: "https://www.sama.gov.sa/",
+    },
+  ),
 
   // Malaysia — BNM
-  ...addRegime(["maybank", "sunway-money", "moneymatch", "wise", "instarem", "western-union", "moneygram"], {
-    currencies: ["MYR"],
-    countries: ["MY"],
-    label: "BNM licensed",
-    regime: "MY · Bank Negara",
-    title: "Bank Negara Malaysia licensed",
-    detail: "Licensed by Bank Negara Malaysia (BNM) under the Financial Services Act or Money Services Business Act.",
-    sourceLabel: "Bank Negara Malaysia",
-    sourceUrl: "https://www.bnm.gov.my/",
-  }),
+  ...addRegime(
+    [
+      "maybank", "sunway-money", "moneymatch", "merchantrade", "bigpay",
+      "wise", "instarem", "western-union", "moneygram", "remitly",
+      "ria", "world-remit", "taptap-send", "paysend",
+    ],
+    {
+      currencies: ["MYR"],
+      countries: ["MY"],
+      label: "BNM licensed",
+      regime: "MY · Bank Negara",
+      title: "Bank Negara Malaysia licensed",
+      detail: "Licensed by Bank Negara Malaysia (BNM) under the Financial Services Act or Money Services Business Act.",
+      sourceLabel: "Bank Negara Malaysia",
+      sourceUrl: "https://www.bnm.gov.my/",
+    },
+  ),
+
+  // Thailand — Bank of Thailand (BOT) & SEC Thailand
+  ...addRegime(
+    [
+      "kbank-th", "deemoney", "wise", "remitly", "western-union",
+      "moneygram", "ria", "world-remit", "instarem", "xoom", "paysend",
+    ],
+    {
+      currencies: ["THB"],
+      countries: ["TH"],
+      label: "BOT licensed",
+      regime: "TH · Bank of Thailand",
+      title: "Bank of Thailand licensed bank / money transfer channel",
+      detail: "Licensed by the Bank of Thailand (BOT) under the Payment Systems Act / Exchange Control Act, or settles THB PromptPay and bank payouts through BOT-authorised Thai partner banks.",
+      sourceLabel: "Bank of Thailand",
+      sourceUrl: "https://www.bot.or.th/",
+    },
+  ),
+  {
+    slug: "bitkub",
+    currencies: ["THB"],
+    countries: ["TH"],
+    status: "compliant",
+    label: "SEC Thailand",
+    regime: "TH · SEC Thailand",
+    title: "SEC Thailand licensed digital asset exchange",
+    detail: "Bitkub Online Co., Ltd. is licensed by Thailand’s Ministry of Finance and supervised by the Securities and Exchange Commission (SEC) of Thailand with local THB banking rails.",
+    sourceLabel: "SEC Thailand Licensed Operators",
+    sourceUrl: "https://www.sec.or.th/",
+    updatedAt: COMPLIANCE_REVIEWED_AT,
+  },
 
   // Bangladesh — Bangladesh Bank (BB)
   ...addRegime(["bkash", "western-union", "moneygram", "ria", "remitly", "taptap-send", "world-remit"], {
@@ -569,16 +684,23 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   }),
 
   // Pakistan — State Bank of Pakistan (SBP / PRI)
-  ...addRegime(["easypaisa", "remitly", "western-union", "moneygram", "ria", "world-remit", "taptap-send", "wise", "placid"], {
-    currencies: ["PKR"],
-    countries: ["PK"],
-    label: "SBP / PRI",
-    regime: "PK · SBP / PRI",
-    title: "State Bank of Pakistan / PRI channel",
-    detail: "Settles home remittances to Pakistan through State Bank of Pakistan (SBP) Authorised Dealers and the Pakistan Remittance Initiative (PRI).",
-    sourceLabel: "Pakistan Remittance Initiative (PRI)",
-    sourceUrl: "https://www.pri.gov.pk/",
-  }),
+  ...addRegime(
+    [
+      "easypaisa", "sadapay", "nayapay", "ace-money-transfer",
+      "remitly", "western-union", "moneygram", "ria", "world-remit",
+      "taptap-send", "sendwave", "lemfi", "wise", "placid",
+    ],
+    {
+      currencies: ["PKR"],
+      countries: ["PK"],
+      label: "SBP / PRI",
+      regime: "PK · SBP / PRI",
+      title: "State Bank of Pakistan / PRI channel",
+      detail: "Settles home remittances to Pakistan through State Bank of Pakistan (SBP) Authorised Dealers, licensed EMIs and the Pakistan Remittance Initiative (PRI).",
+      sourceLabel: "Pakistan Remittance Initiative (PRI)",
+      sourceUrl: "https://www.pri.gov.pk/",
+    },
+  ),
 
   // Hong Kong — HKMA / Customs MSO
   ...addRegime(["hsbc-global-money", "standard-chartered", "airwallex", "currenxie", "statrys", "worldfirst", "wise", "instarem", "interactive-brokers"], {
@@ -605,28 +727,41 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   }),
 
   // Japan — FSA Japan
-  ...addRegime(["wise", "revolut", "remitly", "smiles-remit", "western-union", "moneygram", "interactive-brokers"], {
-    currencies: ["JPY"],
-    countries: ["JP"],
-    label: "FSA Japan",
-    regime: "JP · FSA Kanto",
-    title: "Japan FSA Funds Transfer Provider",
-    detail: "Registered with Japan’s Financial Services Agency (FSA) under the Payment Services Act for cross-border funds transfers.",
-    sourceLabel: "Financial Services Agency Japan",
-    sourceUrl: "https://www.fsa.go.jp/en/",
-  }),
+  ...addRegime(
+    [
+      "wise", "revolut", "remitly", "smiles-remit", "sbi-remit", "kyodai-remittance",
+      "dcom", "seven-bank", "western-union", "moneygram", "ria",
+      "payoneer", "airwallex", "interactive-brokers",
+    ],
+    {
+      currencies: ["JPY"],
+      countries: ["JP"],
+      label: "FSA Japan",
+      regime: "JP · FSA Kanto",
+      title: "Japan FSA Funds Transfer Provider",
+      detail: "Registered with Japan’s Financial Services Agency (FSA) under the Payment Services Act for cross-border funds transfers.",
+      sourceLabel: "Financial Services Agency Japan",
+      sourceUrl: "https://www.fsa.go.jp/en/",
+    },
+  ),
 
   // South Korea — MOEF & FIU Korea
-  ...addRegime(["sentbe", "kakaobank", "wise"], {
-    currencies: ["KRW"],
-    countries: ["KR"],
-    label: "MOEF licensed",
-    regime: "KR · MOEF / FSS",
-    title: "Korea MOEF licensed FX / remittance",
-    detail: "Licensed by South Korea’s Ministry of Economy and Finance (MOEF) or Financial Supervisory Service (FSS) for small-amount overseas remittances.",
-    sourceLabel: "Bank of Korea / MOEF",
-    sourceUrl: "https://www.bok.or.kr/eng/main/main.do",
-  }),
+  ...addRegime(
+    [
+      "sentbe", "kakaobank", "hanpass", "moin", "wirebarley", "gme-remit", "e9pay",
+      "wise", "western-union", "moneygram", "remitly",
+    ],
+    {
+      currencies: ["KRW"],
+      countries: ["KR"],
+      label: "MOEF licensed",
+      regime: "KR · MOEF / FSS",
+      title: "Korea MOEF licensed FX / remittance",
+      detail: "Licensed by South Korea’s Ministry of Economy and Finance (MOEF) or Financial Supervisory Service (FSS) for small-amount overseas remittances.",
+      sourceLabel: "Bank of Korea / MOEF",
+      sourceUrl: "https://www.bok.or.kr/eng/main/main.do",
+    },
+  ),
   ...addRegime(["upbit", "bithumb", "coinone"], {
     currencies: ["KRW"],
     countries: ["KR"],
@@ -639,16 +774,22 @@ const COMPLIANT_RULES: ComplianceRule[] = [
   }),
 
   // Indonesia — Bank Indonesia (BI) / OJK
-  ...addRegime(["flip", "wise", "instarem", "indodax", "western-union", "moneygram", "transfez"], {
-    currencies: ["IDR"],
-    countries: ["ID"],
-    label: "BI licensed",
-    regime: "ID · Bank Indonesia",
-    title: "Bank Indonesia licensed PSP / exchange",
-    detail: "Licensed by Bank Indonesia (BI) as a Fund Transfer Provider (PJP) or by Bappebti / OJK for domestic IDR settlement.",
-    sourceLabel: "Bank Indonesia Payment Systems",
-    sourceUrl: "https://www.bi.go.id/",
-  }),
+  ...addRegime(
+    [
+      "flip", "topremit", "transfez", "wise", "instarem", "indodax",
+      "western-union", "moneygram", "remitly", "ria", "world-remit",
+    ],
+    {
+      currencies: ["IDR"],
+      countries: ["ID"],
+      label: "BI licensed",
+      regime: "ID · Bank Indonesia",
+      title: "Bank Indonesia licensed PSP / exchange",
+      detail: "Licensed by Bank Indonesia (BI) as a Fund Transfer Provider (PJP) or by Bappebti / OJK for domestic IDR settlement.",
+      sourceLabel: "Bank Indonesia Payment Systems",
+      sourceUrl: "https://www.bi.go.id/",
+    },
+  ),
 ];
 
 export const PROVIDER_COMPLIANCE_RULES: ComplianceRule[] = [...ALERTS, ...COMPLIANT_RULES];

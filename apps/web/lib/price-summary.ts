@@ -1,16 +1,20 @@
+import { isActionableCompleteQuote, type PriceBasis, type QuoteCompletenessInput } from "@railor/core";
 import { goHref } from "./provider-go";
 
 /** The fields of a priced row the API summary reads. */
 export interface SummaryRow {
   providerSlug: string;
   providerName: string;
-  basis: string;
+  basis: PriceBasis | string;
   recipientAmount: number | null;
   feeAmount: number | null;
   feeCurrency: string | null;
+  rate?: number | null;
   partial: boolean;
+  costComplete?: boolean;
+  missing?: string[];
   publicOffer?: unknown;
-  profileAssessment?: { status: string } | null;
+  profileAssessment?: { status: string; priceApplicable?: boolean } | null;
 }
 
 export interface PriceSummary {
@@ -28,8 +32,19 @@ const money = (value: number) => value.toLocaleString("en-US", { minimumFraction
 
 /** A comparable row: the full cost is known, it is an everyday price (no welcome offer), and the profile can use it. */
 export function rankable(row: SummaryRow): row is SummaryRow & { recipientAmount: number } {
-  return typeof row.recipientAmount === "number" && Number.isFinite(row.recipientAmount) && !row.partial && row.basis !== "market_estimate" && !row.publicOffer
-    && row.profileAssessment?.status !== "not_supported";
+  if (typeof row.recipientAmount !== "number" || !Number.isFinite(row.recipientAmount) || row.recipientAmount <= 0) return false;
+  if (row.basis === "market_estimate" || row.publicOffer) return false;
+  return isActionableCompleteQuote({
+    providerSlug: row.providerSlug,
+    basis: row.basis as PriceBasis,
+    recipientAmount: row.recipientAmount,
+    feeAmount: row.feeAmount,
+    rate: row.rate ?? null,
+    partial: row.partial,
+    costComplete: row.costComplete,
+    missing: row.missing,
+    profileAssessment: (row.profileAssessment ?? undefined) as QuoteCompletenessInput["profileAssessment"],
+  });
 }
 
 /** Railor's tracked hand-off to the provider for this transfer, absolute; null when Railor has no site for it. */

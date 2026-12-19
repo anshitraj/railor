@@ -9,7 +9,8 @@ import { ArrowRight, Check, Download, Eye, EyeOff, FileText, Landmark, Loader2, 
 import { auditCsv, auditPayments, detectAuditColumns, EXAMPLE_BANK_CSV, EXAMPLE_PROVIDER_CSV, readAuditRows, STATUS_LABEL, summarizeAudit, type AuditColumns, type AuditStatus } from "../../lib/payment-audit";
 import { parseAmount, parseCsv, readTable, type Table } from "../../lib/spreadsheet";
 import { PdfPasswordError, readPdfTable } from "../../lib/pdf-table";
-import { AUDIT_PROVIDERS, compareSavings, detectBank, detectProvider, roundQuoteAmount, tableText, type AuditParty, type QuoteRow, type SavingsView } from "../../lib/audit-parties";
+import { AUDIT_PROVIDERS, auditPriceContext, bankCountry, compareSavings, detectBank, detectProvider, roundQuoteAmount, tableText, type AuditParty, type QuoteRow, type SavingsView } from "../../lib/audit-parties";
+import { countryCurrency } from "../../lib/price-destination";
 import { ProviderLogo } from "./provider-logo";
 import { toast } from "../toast";
 import { DocumentSteps } from "./document-workflow";
@@ -74,7 +75,7 @@ function download(name: string, text: string) {
  * add both files (PDF, CSV or Excel; protected PDFs ask for their password),
  * check what was read in the editor, then see what matched. Nothing is uploaded.
  */
-export function PaymentAudit() {
+export function PaymentAudit({ orgCountry }: { orgCountry?: string | null } = {}) {
   const record = useRecordResult();
   const reduce = useReducedMotion();
   const [slots, setSlots] = useState<Record<Kind, Slot | null>>({ provider: null, bank: null });
@@ -181,7 +182,7 @@ export function PaymentAudit() {
       <DocumentSteps labels={["Add files", "Review", "Results"]} current={step} />
       <div className={styles.flow}>
       <div className={styles.panels}>
-        <UploadPanel kind="provider" title="Payout report" hint="From Wise or Skydo" disabled={checking} slot={slots.provider} reading={reading.provider}
+        <UploadPanel kind="provider" title="Payout report" hint={orgCountry?.trim().toUpperCase() === "IN" ? "From Wise, Skydo, Payoneer, or Airwallex" : "From Wise, Payoneer, Airwallex, Deel, or Skydo"} orgCountry={orgCountry} disabled={checking} slot={slots.provider} reading={reading.provider}
           onFile={(file) => void load("provider", file)} onRemove={() => { setSlots((current) => ({ ...current, provider: null })); setAudited(null); }} />
         <span className={styles.join} aria-hidden><ArrowRightLeft size={22} /></span>
         <UploadPanel kind="bank" title="Bank statement" hint="For the same date range" disabled={checking} slot={slots.bank} reading={reading.bank}
@@ -208,7 +209,7 @@ export function PaymentAudit() {
             <small>Pairing each payout with a bank credit by its reference</small>
           </div>
         ) : result && audited ? (
-          <Results result={result} audited={audited} filter={filter} setFilter={setFilter} reduce={reduce} onEdit={() => setEditing(true)} />
+          <Results result={result} audited={audited} orgCountry={orgCountry} filter={filter} setFilter={setFilter} reduce={reduce} onEdit={() => setEditing(true)} />
         ) : null}
       </div>
 
@@ -218,8 +219,8 @@ export function PaymentAudit() {
   );
 }
 
-function UploadPanel({ kind, title, hint, slot, reading, disabled, onFile, onRemove }: {
-  kind: Kind; title: string; hint: string; disabled: boolean; slot: Slot | null; reading: Reading;
+function UploadPanel({ kind, title, hint, orgCountry, slot, reading, disabled, onFile, onRemove }: {
+  kind: Kind; title: string; hint: string; orgCountry?: string | null; disabled: boolean; slot: Slot | null; reading: Reading;
   onFile: (file: File) => void; onRemove: () => void;
 }) {
   const reduce = useReducedMotion();
@@ -240,7 +241,17 @@ function UploadPanel({ kind, title, hint, slot, reading, disabled, onFile, onRem
         {kind === "provider" ? (
           <span className={styles.logos} aria-hidden>
             <ProviderLogo slug="wise" name="Wise" size={26} />
-            <ProviderLogo slug="skydo" name="Skydo" size={26} />
+            {orgCountry?.trim().toUpperCase() === "IN" ? (
+              <>
+                <ProviderLogo slug="skydo" name="Skydo" size={26} />
+                <ProviderLogo slug="payoneer" name="Payoneer" size={26} />
+              </>
+            ) : (
+              <>
+                <ProviderLogo slug="payoneer" name="Payoneer" size={26} />
+                <ProviderLogo slug="airwallex" name="Airwallex" size={26} />
+              </>
+            )}
           </span>
         ) : null}
       </div>
@@ -494,9 +505,9 @@ function AuditDonut({ counts, total, reduce, filter, onPick }: { counts: Record<
   );
 }
 
-function Results({ result, audited, filter, setFilter, reduce, onEdit }: {
+function Results({ result, audited, orgCountry, filter, setFilter, reduce, onEdit }: {
   result: { lines: ReturnType<typeof auditPayments>; summary: ReturnType<typeof summarizeAudit>; skipped: number };
-  audited: Record<Kind, Slot>; filter: AuditStatus | "all"; setFilter: (status: AuditStatus | "all") => void; reduce: boolean | null; onEdit: () => void;
+  audited: Record<Kind, Slot>; orgCountry?: string | null; filter: AuditStatus | "all"; setFilter: (status: AuditStatus | "all") => void; reduce: boolean | null; onEdit: () => void;
 }) {
   const total = result.lines.length;
   const flagged = total - result.summary.counts.matched;
@@ -539,7 +550,7 @@ function Results({ result, audited, filter, setFilter, reduce, onEdit }: {
         ))}
         <div className={tools.tile} data-tone={flagged ? "warn" : "good"}><span>Need a look</span><strong>{flagged}<small> {flagged === 1 ? "row" : "rows"}</small></strong></div>
       </div>
-      <ProviderSavings used={used} lines={result.lines} example={audited.provider.example} />
+      <ProviderSavings used={used} bankSlug={bank?.slug ?? null} orgCountry={orgCountry} lines={result.lines} example={audited.provider.example} />
       <AuditDonut counts={result.summary.counts} total={total} reduce={reduce} filter={filter} onPick={setFilter} />
       <div className={tools.filters} role="group" aria-label="Show">
         <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All <span>{total}</span></button>
@@ -571,7 +582,7 @@ function Results({ result, audited, filter, setFilter, reduce, onEdit }: {
 }
 
 const SOURCE_CURRENCIES = ["USD", "EUR", "GBP", "AUD", "CAD", "SGD", "AED", "CHF"];
-const WELL_KNOWN = new Set(["wise", "skydo", "payoneer", "paypal", "xflow", "razorpay"]);
+const WELL_KNOWN = new Set(["wise", "skydo", "payoneer", "airwallex", "revolut", "paypal", "stripe", "xflow", "razorpay"]);
 
 function whole(value: number, currency: string) {
   const text = Math.abs(Math.round(value)).toLocaleString(currency === "INR" ? "en-IN" : "en-US");
@@ -583,21 +594,24 @@ function whole(value: number, currency: string) {
  * prices on Railor. Not the rates of the days they were paid: those are gone,
  * and a report rarely states them. Said plainly under the list.
  */
-function ProviderSavings({ used, lines, example }: { used: AuditParty | null; lines: ReturnType<typeof auditPayments>; example: boolean }) {
+function ProviderSavings({ used, bankSlug, orgCountry, lines, example }: { used: AuditParty | null; bankSlug?: string | null; orgCountry?: string | null; lines: ReturnType<typeof auditPayments>; example: boolean }) {
   const reduce = useReducedMotion();
   const paid = lines.filter((line) => line.provider);
-  const destination = paid.find((line) => line.currency && /^[A-Z]{3}$/.test(line.currency))?.currency ?? "INR";
+  const fallbackBankCountry = bankCountry(bankSlug);
+  const fallbackCurrency = (fallbackBankCountry ? countryCurrency(fallbackBankCountry) : null) ?? (orgCountry ? countryCurrency(orgCountry) : null) ?? "INR";
+  const destination = paid.find((line) => line.currency && /^[A-Z]{3}$/.test(line.currency))?.currency ?? fallbackCurrency;
   const reported = paid.reduce((sum, line) => sum + (line.currency && line.currency !== destination ? 0 : line.provider!.amount), 0);
   const count = paid.length;
   const [source, setSource] = useState(destination === "USD" ? "EUR" : "USD");
+  const effectiveSource = source === destination ? (destination === "USD" ? "EUR" : "USD") : source;
   const [state, setState] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "ready"; rows: QuoteRow[]; amount: number }>({ status: "loading" });
 
   useEffect(() => {
-    if (!count || !reported || source === destination) return;
+    if (!count || !reported || effectiveSource === destination) return;
     const controller = new AbortController();
-    const context: Record<string, string> = destination === "INR" ? { profile: "business", direction: "receive", purpose: "services", paymentMethod: "local_bank", country: "IN" } : {};
+    const context = auditPriceContext(destination, { orgCountry, bankSlug });
     const quote = async (amount: number) => {
-      const response = await fetch(`/api/prices?${new URLSearchParams({ from: source, to: destination, amount: String(amount), market: "1", ...context })}`, { signal: controller.signal, cache: "no-store" });
+      const response = await fetch(`/api/prices?${new URLSearchParams({ from: effectiveSource, to: destination, amount: String(amount), market: "1", ...context })}`, { signal: controller.signal, cache: "no-store" });
       const body = (await response.json().catch(() => ({}))) as { rows?: QuoteRow[]; reference?: { rate: number } | null; error?: string };
       if (!response.ok) throw new Error(body.error ?? "Prices couldn’t load right now.");
       return body;
@@ -616,7 +630,7 @@ function ProviderSavings({ used, lines, example }: { used: AuditParty | null; li
       }
     })();
     return () => controller.abort();
-  }, [source, destination, reported, count]);
+  }, [effectiveSource, destination, reported, count, orgCountry, bankSlug]);
 
   const view: SavingsView | null = state.status === "ready" ? compareSavings(state.rows, state.amount, used?.slug ?? null, reported) : null;
   // The best few, plus the names people compare against anyway, wherever they rank.
@@ -634,7 +648,7 @@ function ProviderSavings({ used, lines, example }: { used: AuditParty | null; li
         </div>
         <label className={styles.sourcePick}>
           <span>Client paid in</span>
-          <select value={source} onChange={(event) => setSource(event.target.value)}>
+          <select value={effectiveSource} onChange={(event) => setSource(event.target.value)}>
             {SOURCE_CURRENCIES.filter((code) => code !== destination).map((code) => <option key={code} value={code}>{code}</option>)}
           </select>
         </label>
@@ -660,15 +674,15 @@ function ProviderSavings({ used, lines, example }: { used: AuditParty | null; li
             </div>
           ) : (
             <p className={styles.savingsNote}>
-              {used ? `Railor has no price for ${used.name} on ${source} → ${destination} today, so the savings can’t be worked out. Here’s what others pay per ${source} 1.` : `Pick the provider that paid out, above, to see what you’d save. Here’s what others pay per ${source} 1 today.`}
+              {used ? `Railor has no price for ${used.name} on ${effectiveSource} → ${destination} today, so the savings can’t be worked out. Here’s what others pay per ${effectiveSource} 1.` : `Pick the provider that paid out, above, to see what you’d save. Here’s what others pay per ${effectiveSource} 1 today.`}
             </p>
           )}
           <ul className={styles.compareList}>
-            {view.used ? <CompareRow saving={view.used} destination={destination} source={source} you /> : null}
-            {others.map((saving) => <CompareRow key={saving.slug} saving={saving} destination={destination} source={source} showDifference={Boolean(view.used)} />)}
+            {view.used ? <CompareRow saving={view.used} destination={destination} source={effectiveSource} you /> : null}
+            {others.map((saving) => <CompareRow key={saving.slug} saving={saving} destination={destination} source={effectiveSource} showDifference={Boolean(view.used)} />)}
           </ul>
           <p className={styles.savingsNote}>
-            Today’s prices for {source} {view.quoteAmount.toLocaleString("en-US")} → {destination}, a typical payout in this report, applied to every payout. Not the rates on the days you were paid.{example ? " Example files: fictional payouts." : ""}
+            Today’s prices for {effectiveSource} {view.quoteAmount.toLocaleString("en-US")} → {destination}, a typical payout in this report, applied to every payout. Not the rates on the days you were paid.{example ? " Example files: fictional payouts." : ""}
           </p>
         </motion.div>
       ) : null}

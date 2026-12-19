@@ -7,6 +7,7 @@ import { useModalFocus } from "@railor/ui";
 import { ArrowRight, Building2, Check, ChevronRight, Clock3, Copy, Download, FileText, Loader2, Plus, Search, Lock, Coins, ArrowRightLeft, X } from "lucide-react";
 import type { InvoiceDraft } from "@railor/core";
 import type { FreelancerInvoice, InvoiceRouting, InvoiceSettlementView } from "../../lib/freelancer";
+import { countryCurrency } from "../../lib/price-destination";
 import { TransferCheck } from "./transfer-check";
 import { DocumentUpload } from "./invoice-document-upload";
 import { InvoiceSettlement } from "./invoice-settlement";
@@ -40,8 +41,69 @@ async function api(payload: unknown) {
 
 type Prefill = { amount?: string; currency?: string; paymentMethod?: PayMethod } | null;
 
+type ExampleProvider = { slug: string; name: string };
+
+function exampleProvidersForCountry(countryCode: string): ExampleProvider[] {
+  const code = countryCode.trim().toUpperCase();
+  if (code === "IN") {
+    return [
+      { slug: "wise", name: "Wise" },
+      { slug: "skydo", name: "Skydo" },
+      { slug: "airwallex", name: "Airwallex" },
+    ];
+  }
+  if (["NG", "GH", "KE", "UG", "TZ", "RW"].includes(code)) {
+    return [
+      { slug: "wise", name: "Wise" },
+      { slug: "raenest", name: "Raenest" },
+      { slug: "grey", name: "Grey" },
+    ];
+  }
+  if (code === "ZA") {
+    return [
+      { slug: "wise", name: "Wise" },
+      { slug: "shyft", name: "Shyft" },
+      { slug: "payoneer", name: "Payoneer" },
+    ];
+  }
+  if (code === "BR") {
+    return [
+      { slug: "wise", name: "Wise" },
+      { slug: "husky", name: "Husky" },
+      { slug: "remessa-online", name: "Remessa Online" },
+    ];
+  }
+  if (["MX", "CO", "AR", "PE", "CL"].includes(code)) {
+    return [
+      { slug: "wise", name: "Wise" },
+      { slug: "higlobe", name: "Higlobe" },
+      { slug: "payoneer", name: "Payoneer" },
+    ];
+  }
+  if (["MA", "TN", "DZ", "EG", "PK", "BD", "LK", "NP"].includes(code)) {
+    return [
+      { slug: "wise", name: "Wise" },
+      { slug: "payoneer", name: "Payoneer" },
+      { slug: "elevate-pay", name: "Elevate Pay" },
+    ];
+  }
+  if (["HK", "SG"].includes(code)) {
+    return [
+      { slug: "wise", name: "Wise" },
+      { slug: "airwallex", name: "Airwallex" },
+      { slug: "statrys", name: "Statrys" },
+    ];
+  }
+  return [
+    { slug: "wise", name: "Wise" },
+    { slug: "airwallex", name: "Airwallex" },
+    { slug: "payoneer", name: "Payoneer" },
+  ];
+}
+
 export function FreelancerWorkspace({ reports, initialId, initialInvoices, countries, currencies, country, settlementCurrency, canWrite, aiEnabled, sharedDemo, prefill = null }: { reports?: boolean; initialId?: string; initialInvoices: FreelancerInvoice[]; countries: Option[]; currencies: Option[]; country: string; settlementCurrency: string; canWrite: boolean; aiEnabled: boolean; sharedDemo: boolean; prefill?: Prefill }) {
-  const fresh = (): InvoiceDraft => ({ invoiceNumber: "", clientName: "", clientCountry: "", accountCountry: country, currency: "USD", amount: "", settlementCurrency, dueDate: null, profile: "freelancer", purpose: "services" });
+  const defaultInvoiceCurrency = settlementCurrency.toUpperCase() === "USD" ? "EUR" : "USD";
+  const fresh = (): InvoiceDraft => ({ invoiceNumber: "", clientName: "", clientCountry: "", accountCountry: country, currency: defaultInvoiceCurrency, amount: "", settlementCurrency, dueDate: null, profile: "freelancer", purpose: "services" });
   const [invoices, setInvoices] = useState(initialInvoices);
   // A price check can hand over its amount and currency; the invoice itself still wins once read.
   const [draft, setDraft] = useState<InvoiceDraft>(() => ({ ...fresh(), ...(prefill?.amount ? { amount: prefill.amount } : {}), ...(prefill?.currency ? { currency: prefill.currency } : {}) }));
@@ -166,7 +228,7 @@ export function FreelancerWorkspace({ reports, initialId, initialInvoices, count
             <div><ArrowRightLeft /><p><strong>Exchange rate</strong>How much arrives in {draft.settlementCurrency}</p></div>
             <div><Clock3 /><p><strong>Payout time</strong>When to expect the deposit</p></div>
             <ul aria-label="Example providers">
-              {["Wise", "Skydo", "Airwallex"].map(name => <li key={name}><ProviderLogo name={name} slug={name.toLowerCase()} size={22} />{name}</li>)}
+              {exampleProvidersForCountry(draft.accountCountry).map(({ slug, name }) => <li key={slug}><ProviderLogo name={name} slug={slug} size={22} />{name}</li>)}
             </ul>
           </aside>
         ) : null}
@@ -240,7 +302,7 @@ function ManualDetailsDialog({ open, onClose, onSubmit, locked, busy, error, dra
                 <summary><Building2 size={14} /><span>Receiving setup <strong>{receivingCountry} · {draft.settlementCurrency}</strong></span><ChevronRight size={13} /></summary>
                 <p>Tell us where you receive payments so we can check the right routes.</p>
                 <fieldset disabled={locked} className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Select label="Your account country" options={countries} value={draft.accountCountry} onChange={(v) => field("accountCountry", v)} />
+                  <Select label="Your account country" options={countries} value={draft.accountCountry} onChange={(v) => { field("accountCountry", v); const inferred = countryCurrency(v); if (inferred && currencies.some((c) => c.value === inferred)) field("settlementCurrency", inferred); }} />
                   <Select label="Bank currency" options={currencies} value={draft.settlementCurrency} onChange={(v) => field("settlementCurrency", v)} />
                   <Select label="Account holder" options={[{ value: "freelancer", label: "Freelancer (personal name)" }, { value: "sole_proprietor", label: "Registered sole proprietor" }]} value={draft.profile} onChange={(v) => field("profile", v as InvoiceDraft["profile"])} />
                   <Select label="Invoice purpose" options={[{ value: "services", label: "Services / client work" }, { value: "goods", label: "Goods export" }]} value={draft.purpose} onChange={(v) => field("purpose", v as InvoiceDraft["purpose"])} />

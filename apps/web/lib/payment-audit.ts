@@ -40,11 +40,23 @@ export interface AuditLine {
 }
 
 const SYNONYMS = {
-  reference: ["reference", "payment reference", "ref", "transaction id", "transfer id", "utr", "invoice", "invoice number", "narration", "description", "remarks", "details", "particulars"],
-  providerAmount: ["recipient amount", "target amount", "amount received", "payout amount", "credited amount", "net amount", "settlement amount", "amount"],
-  bankAmount: ["credit amount", "credit", "deposit", "deposits", "amount", "cr"],
-  currency: ["currency", "ccy", "target currency", "settlement currency"],
-  date: ["value date", "date", "transaction date", "posted", "created"],
+  reference: [
+    "reference", "payment reference", "ref", "transaction id", "transfer id",
+    "payout id", "payment id", "utr", "invoice", "invoice number",
+    "narration", "narrative", "description", "memo", "remittance info",
+    "remittance information", "remarks", "details", "particulars",
+  ],
+  providerAmount: [
+    "recipient amount", "target amount", "amount received", "payout amount",
+    "credited amount", "net amount", "settlement amount", "net payout",
+    "total payout", "amount",
+  ],
+  bankAmount: [
+    "credit amount", "credit", "money in", "paid in", "deposit", "deposits",
+    "amount", "cr",
+  ],
+  currency: ["currency", "ccy", "target currency", "settlement currency", "payout currency"],
+  date: ["value date", "date", "transaction date", "posting date", "posted", "settlement date", "payout date", "created"],
 };
 
 export function detectAuditColumns(header: string[], kind: "provider" | "bank"): AuditColumns {

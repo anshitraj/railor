@@ -1,5 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { AUDIT_PROVIDERS, auditPriceContext, bankCountry, detectBank, detectProvider } from "./audit-parties";
 import { auditCsv, auditPayments, detectAuditColumns, EXAMPLE_BANK_CSV, EXAMPLE_PROVIDER_CSV, readAuditRows, summarizeAudit } from "./payment-audit";
 import { parseAmount, parseCsv, parseXlsx } from "./spreadsheet";
 
@@ -71,6 +72,174 @@ describe("payment audit", () => {
     expect(summary.totals).toEqual([{ currency: "INR", reported: 531_850.4, credited: 527_730.4, differenceMinor: 412_000, bps: 77 }]);
     const csv = auditCsv([{ ...lines[0]!, note: "=HYPERLINK(\"x\")" }]);
     expect(csv.split("\r\n")[1]).toContain("\"'=HYPERLINK(\"\"x\"\")\"");
+  });
+});
+
+describe("global payment audit parties & receiving context", () => {
+  it("detects global EOR, MoR, and regional receiving providers", () => {
+    const cases: Array<[string, string, string]> = [
+      ["deel-payouts-2026.csv", "", "deel"],
+      ["remote_payouts.csv", "", "remote"],
+      ["statement.pdf", "Remote.com Payout Statement\nRemote Technology Inc.", "remote"],
+      ["oyster_hr_oct.pdf", "", "oyster"],
+      ["report.csv", "Multiplier Technologies payroll payout", "multiplier"],
+      ["revolut_business_export.csv", "", "revolut"],
+      ["mercury-transfers.csv", "", "mercury"],
+      ["higlobe_payouts.csv", "", "higlobe"],
+      ["husky_remessas.csv", "", "husky"],
+      ["raenest-oct.csv", "", "raenest"],
+      ["report.pdf", "Geegpay USD wallet withdrawal", "raenest"],
+      ["grey_payouts.csv", "", "grey"],
+      ["cleva-payouts.csv", "", "cleva"],
+      ["elevate-pay-statement.pdf", "", "elevate-pay"],
+      ["report.pdf", "DolarApp USD transfer", "arq"],
+      ["arq-payouts.csv", "", "arq"],
+      ["paddle-payouts.csv", "", "paddle"],
+      ["creem_payouts.csv", "", "creem"],
+      ["dodo-payments-oct.csv", "", "dodo-payments"],
+      ["polar-sh-payouts.csv", "", "polar"],
+      ["stripe_payouts.csv", "", "stripe"],
+      ["paypal_settlement.csv", "", "paypal"],
+    ];
+    for (const [fileName, text, slug] of cases) {
+      expect(detectProvider(fileName, text)?.slug).toBe(slug);
+    }
+    // Common English "remote" in invoice text should not override another provider.
+    expect(detectProvider("report.csv", "Wise Business\nRemote engineering services\nRemote dev work")?.slug).toBe("wise");
+    // All newly added canonical slugs are exposed in the provider picker.
+    const slugs = new Set(AUDIT_PROVIDERS.map((p) => p.slug));
+    for (const expected of [
+      "deel", "remote", "oyster", "multiplier", "revolut", "mercury",
+      "higlobe", "husky", "raenest", "grey", "cleva", "elevate-pay",
+      "arq", "paddle", "creem", "dodo-payments", "polar", "stripe", "paypal",
+    ]) {
+      expect(slugs.has(expected)).toBe(true);
+    }
+  });
+
+  it("detects global banks across US, GB, EU, CA, AU, SG, AE, BR, MX, PH, and NG without fabricated IFSCs", () => {
+    const cases: Array<[string, string, string, string]> = [
+      // US
+      ["statement.pdf", "JPMorgan Chase Bank, N.A.\nChase Total Business Checking", "chase", "US"],
+      ["statement.pdf", "Bank of America Business Advantage", "bank-of-america", "US"],
+      ["statement.pdf", "Wells Fargo Bank, N.A.", "wells-fargo", "US"],
+      ["statement.pdf", "Citibank, N.A. Commercial Account", "citibank", "US"],
+      ["mercury_statement.csv", "", "mercury", "US"],
+      ["brex_cash_oct.csv", "", "brex", "US"],
+      // GB
+      ["statement.pdf", "Barclays Bank UK PLC", "barclays", "GB"],
+      ["statement.pdf", "HSBC UK Bank plc Business Account", "hsbc-uk", "GB"],
+      ["statement.pdf", "Lloyds Bank plc Business Current Account", "lloyds", "GB"],
+      ["monzo_business.csv", "", "monzo", "GB"],
+      ["starling_statement.csv", "", "starling", "GB"],
+      // EU
+      ["statement.pdf", "Deutsche Bank AG Kontoauszug", "deutsche-bank", "DE"],
+      ["statement.pdf", "ING Bank N.V. Zakelijke rekening", "ing", "NL"],
+      ["ing_statement_2026.csv", "", "ing", "NL"],
+      ["n26-business.csv", "", "n26", "DE"],
+      ["statement.pdf", "BNP Paribas Relevé de compte", "bnp-paribas", "FR"],
+      ["statement.pdf", "Banco Santander S.A.", "santander", "ES"],
+      // CA
+      ["statement.pdf", "Royal Bank of Canada Business Account", "rbc", "CA"],
+      ["statement.pdf", "TD Canada Trust Business Chequing", "td-canada-trust", "CA"],
+      // AU
+      ["statement.pdf", "Commonwealth Bank of Australia", "commbank", "AU"],
+      ["statement.pdf", "ANZ Bank Business Essentials", "anz", "AU"],
+      // SG
+      ["statement.pdf", "DBS Bank Ltd Corporate Account", "dbs", "SG"],
+      ["statement.pdf", "OCBC Bank Business Banking", "ocbc", "SG"],
+      ["statement.pdf", "United Overseas Bank Limited UOB", "uob", "SG"],
+      // AE
+      ["statement.pdf", "Emirates NBD Bank PJSC", "emirates-nbd", "AE"],
+      ["statement.pdf", "Abu Dhabi Commercial Bank ADCB", "adcb", "AE"],
+      ["statement.pdf", "First Abu Dhabi Bank PJSC", "first-abu-dhabi-bank", "AE"],
+      // BR
+      ["statement.pdf", "Nu Pagamentos S.A. Nubank", "nubank", "BR"],
+      ["statement.pdf", "Itaú Unibanco S.A. Extrato", "itau", "BR"],
+      ["statement.pdf", "Banco Bradesco S.A.", "bradesco", "BR"],
+      // MX
+      ["statement.pdf", "BBVA México, S.A. Estado de cuenta", "bbva-mexico", "MX"],
+      ["statement.pdf", "Banco Mercantil del Norte Banorte", "banorte", "MX"],
+      // PH
+      ["statement.pdf", "BDO Unibank, Inc. Account Statement", "bdo-unibank", "PH"],
+      ["statement.pdf", "Bank of the Philippine Islands BPI", "bpi-ph", "PH"],
+      ["statement.pdf", "UnionBank of the Philippines", "unionbank-ph", "PH"],
+      // NG
+      ["statement.pdf", "Guaranty Trust Bank GTBank Statement", "gtbank", "NG"],
+      ["statement.pdf", "Access Bank Plc Corporate Statement", "access-bank", "NG"],
+      ["statement.pdf", "Zenith Bank Plc Account Statement", "zenith-bank", "NG"],
+    ];
+    for (const [fileName, text, slug, country] of cases) {
+      expect(detectBank(fileName, text)?.slug).toBe(slug);
+      expect(bankCountry(slug)).toBe(country);
+    }
+    // Preserve Indian bank IFSC detection and avoid false positives on short abbreviations like "TD".
+    expect(detectBank("statement.pdf", "HDFC BANK LTD\nIFSC HDFC0001234\nTD MATURITY")?.slug).toBe("hdfc-bank");
+  });
+
+  it("builds non-INR receiving price context cleanly across single- and multi-country currencies", () => {
+    expect(auditPriceContext("INR")).toEqual({
+      profile: "business", direction: "receive", purpose: "services", paymentMethod: "local_bank", country: "IN",
+    });
+    expect(auditPriceContext("GBP")).toEqual({
+      profile: "business", direction: "receive", purpose: "services", paymentMethod: "local_bank", country: "GB",
+    });
+    expect(auditPriceContext("USD")).toEqual({
+      profile: "business", direction: "receive", purpose: "services", paymentMethod: "local_bank", country: "US",
+    });
+    expect(auditPriceContext("PHP")).toEqual({
+      profile: "business", direction: "receive", purpose: "services", paymentMethod: "local_bank", country: "PH",
+    });
+    expect(auditPriceContext("BRL", { bankSlug: "nubank" })).toEqual({
+      profile: "business", direction: "receive", purpose: "services", paymentMethod: "local_bank", country: "BR",
+    });
+    expect(auditPriceContext("NGN", { bankSlug: "gtbank" })).toEqual({
+      profile: "business", direction: "receive", purpose: "services", paymentMethod: "local_bank", country: "NG",
+    });
+    // Multi-country EUR falls back to DE by default, or uses matching orgCountry / bank country.
+    expect(auditPriceContext("EUR").country).toBe("DE");
+    expect(auditPriceContext("EUR", { orgCountry: "FR" }).country).toBe("FR");
+    expect(auditPriceContext("EUR", { bankSlug: "bnp-paribas" }).country).toBe("FR");
+    expect(auditPriceContext("EUR", { bankSlug: "ing" }).country).toBe("NL");
+    // Unmapped currency falls back to valid orgCountry or returns empty context.
+    expect(auditPriceContext("ZZZ", { orgCountry: "SG" }).country).toBe("SG");
+    expect(auditPriceContext("ZZZ")).toEqual({});
+  });
+
+  it("parses and reconciles non-INR global payout reports and bank statements (EUR, GBP, USD, PHP)", () => {
+    const deelEurReport = `Payout ID,Net payout,Payout currency,Payout date
+DEEL-8801,4250.00,EUR,2026-10-01
+DEEL-8802,1850.50,EUR,2026-10-15`;
+    const sepaBankStatement = `Posting date;Remittance info;Credit;Currency
+2026-10-02;SEPA CR DEEL-8801 CONTRACTOR PAY;4.250,00;EUR
+2026-10-16;SEPA CR DEEL-8802 CONTRACTOR PAY;1.835,50;EUR`;
+    const eurLines = auditPayments(load(deelEurReport, "provider"), load(sepaBankStatement, "bank"));
+    const eurSummary = summarizeAudit(eurLines);
+    expect(eurSummary.counts.matched).toBe(2);
+    expect(eurSummary.totals).toEqual([
+      { currency: "EUR", reported: 6100.5, credited: 6085.5, differenceMinor: 1500, bps: 25 },
+    ]);
+
+    const paddleGbpReport = `Payout ID,Settlement amount,Settlement currency,Date
+PAD-4410,3200.00,GBP,2026-10-05`;
+    const ukBankStatement = `Date,Narrative,Money in,Currency
+2026-10-06,FPS PADDLE PAD-4410 SETTLEMENT,3192.00,GBP`;
+    const gbpLines = auditPayments(load(paddleGbpReport, "provider"), load(ukBankStatement, "bank"));
+    expect(gbpLines[0]).toMatchObject({ status: "matched", currency: "GBP", differenceMinor: 800, bps: 25 });
+
+    const stripeUsdReport = `Payout ID,Net amount,Currency,Created
+PO-99102,12500.00,USD,2026-10-10`;
+    const chaseUsdStatement = `Date,Memo,Deposit,Currency
+2026-10-11,ACH CREDIT STRIPE PO-99102,12500.00,USD`;
+    const usdLines = auditPayments(load(stripeUsdReport, "provider"), load(chaseUsdStatement, "bank"));
+    expect(usdLines[0]).toMatchObject({ status: "matched", currency: "USD", differenceMinor: 0, bps: 0 });
+
+    const phpReport = `Payment ID,Recipient amount,Currency,Date
+PH-7721,85000.00,PHP,2026-10-12`;
+    const bdoStatement = `Date,Description,Credit,Currency
+2026-10-12,PESONET INWARD PH-7721,84600.00,PHP`;
+    const phpLines = auditPayments(load(phpReport, "provider"), load(bdoStatement, "bank"));
+    expect(phpLines[0]).toMatchObject({ status: "matched", currency: "PHP", differenceMinor: 40_000, bps: 47 });
   });
 });
 

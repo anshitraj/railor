@@ -1,4 +1,5 @@
 import { ChangeKind, CustomerType, PaymentMethod, ProductType, RankingPreset, ReceivingEndpointType } from "@railor/types";
+import { GATEWAY_MARKETS } from "./gateways";
 import { API_TIERS } from "./plans";
 import { SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
 
@@ -67,10 +68,13 @@ const priceRow = object({
   recipient_amount: open("What arrives. Rows are ranked by this; rows with incomplete cost follow complete ones."),
   fee_amount: open("Stated fee, or null when it is not known."),
   fee_currency: open("Currency of the fee."),
+  fee_breakdown: open("Human-readable breakdown of fee components, or null."),
   rate: open("Exchange rate applied."),
   total_cost_pct: open("Cost against the mid-market rate, when it can be computed."),
-  cost_complete: { type: "boolean", description: "False when part of the cost is unknown." },
-  comparable: { type: "boolean", description: "True only for complete, documented, non-estimate rows when context was supplied." },
+  bps: open("Cost in basis points against the mid-market reference when the quote is complete, or null."),
+  cost_complete: { type: "boolean", description: "True when the quote carries an actionable all-in payout (exact, complete live public calculator, or complete published schedule)." },
+  comparable: { type: "boolean", description: "True for complete, non-estimate, non-promo, non-alerted rows when customer context was supplied." },
+  compliance: open("Corridor regulatory status or active enforcement alert (status, label, title, regime, detail, source_label, source_url, updated_at), or null."),
   observed_at: open("When the number was observed."),
   expires_at: open("When a quote expires, if it does."),
   source: open("Where the number came from."),
@@ -99,7 +103,7 @@ export function openApiDocument() {
       description: [
         "REST API (beta) for Railor's price comparison, provider coverage, eligibility and change monitoring.",
         "Railor is a comparison platform, not a bank or a payment provider. A missing value means unknown: Railor does not infer prices or capability.",
-        `The API is free. Prices, providers, compare, capabilities and changes work with no key at ${API_TIERS.anonymous.perMinute} requests a minute and ${API_TIERS.anonymous.perDay} a day per network address. Requests from the addresses OpenAI (ChatGPT) and Anthropic (Claude) publish share an allowance of ${API_TIERS.agent.perMinute} a minute and ${API_TIERS.agent.perDay.toLocaleString("en-US")} a day per assistant.`,
+        `The API is free. Prices, gateways, coverage, providers, compare, capabilities and changes work with no key at ${API_TIERS.anonymous.perMinute} requests a minute and ${API_TIERS.anonymous.perDay} a day per network address. Requests from the addresses OpenAI (ChatGPT) and Anthropic (Claude) publish share an allowance of ${API_TIERS.agent.perMinute} a minute and ${API_TIERS.agent.perDay.toLocaleString("en-US")} a day per assistant.`,
         `Authentication: send a free API key as \`Authorization: Bearer rail_…\` (create one under Developers after signing in) for ${API_TIERS.free.perMinute} a minute and ${API_TIERS.free.perDay.toLocaleString("en-US")} a day. Business raises it to ${API_TIERS.business.perMinute} a minute and ${API_TIERS.business.perDay.toLocaleString("en-US")} a day and adds Google-verified price checks.`,
         "Every answer carries RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset and X-RateLimit-Remaining-Day headers; a 429 carries Retry-After.",
         "Coverage: live and published prices for the providers Railor tracks, plus the World Bank Remittance Prices Worldwide survey (400 providers, quarterly) as a market reference.",
@@ -215,12 +219,94 @@ export function openApiDocument() {
             { name: "to", in: "query", required: true, schema: { type: "string", pattern: "^[A-Za-z]{3}$" }, description: "Currency received, e.g. INR." },
             { name: "amount", in: "query", required: true, schema: { type: "number", exclusiveMinimum: 0 }, description: "Amount in the source currency." },
             { name: "country", in: "query", schema: { type: "string", pattern: "^[A-Za-z]{2}$" }, description: "Destination country, when the currency is used in several." },
-            { name: "profile", in: "query", schema: { type: "string", enum: ["personal", "freelancer", "sole_proprietor", "business"] }, description: "Who sends or receives. Needs sender_country." },
+            { name: "profile", in: "query", schema: { type: "string", enum: ["personal", "freelancer", "sole_proprietor", "business"] }, description: "Who sends or receives. If sender_country is omitted, inferred from source currency (send) or destination country (receive)." },
             { name: "sender_country", in: "query", schema: { type: "string", pattern: "^[A-Za-z]{2}$" }, description: "Country of the account holder named by profile." },
             { name: "direction", in: "query", schema: { type: "string", enum: ["send", "receive"] }, description: "Default send." },
             { name: "purpose", in: "query", schema: { type: "string", enum: ["services", "goods", "salary", "personal"] } },
           ],
           responses: { "200": json("A price check, as POST returns it.", { type: "object" }), ...ERRORS },
+        },
+      },
+      "/v1/gateways": {
+        get: {
+          tags: ["Prices"],
+          operationId: "compareGateways",
+          summary: "Compare payment gateway and Merchant of Record fees across 16 global markets",
+          security: OPTIONAL_KEY,
+          parameters: [
+            query("market", "Merchant market code (defaults to US).", choice(Object.keys(GATEWAY_MARKETS))),
+            query("paid", "Currency the customer pays in (defaults to the market's local currency).", currency("Payer currency")),
+            query("amount", "Payment amount in the paid currency (defaults to 200).", { type: "number", exclusiveMinimum: 0, maximum: 10_000_000 }),
+            query("method", "Payment method (defaults to the market's primary method for the paid currency).", choice(["upi", "mobile_money", "card", "bank", "international_card"])),
+          ],
+          responses: {
+            "200": json(
+              "Published gateway and Merchant of Record fee comparison.",
+              object({
+                object: choice(["gateway_comparison"]),
+                request_id: str(),
+                market: str(),
+                currency: str(),
+                paid: str(),
+                amount: { type: "number" },
+                method: str(),
+                fx_rates: open("Live mid-market FX rates used when paid or USD differs from the merchant currency; never fabricated."),
+                warnings: list({ type: "string" }),
+                markets: list(open("Supported gateway markets with code, label, currency, methods and default_amounts.")),
+                gateways: list(object({
+                  id: str(),
+                  name: str(),
+                  kind: choice(["gateway", "merchant_of_record"]),
+                  net: open("Net amount arriving to the merchant in the market's currency, or null."),
+                  fee: open("Processing fee before tax, or null."),
+                  tax: open("Tax charged on the fee, or null."),
+                  complete: { type: "boolean", description: "True when every known fee and FX component is published and included." },
+                  settlement: str("Headline settlement speed."),
+                  limits: list({ type: "string" }),
+                  tags: list(open("Compact summary tags (MoR vs Gateway, tax responsibility, FX gaps, payout fees).")),
+                  kyc: open("Verified onboarding KYC/KYB requirements and source URL, or null."),
+                  sources: list({ type: "string" }),
+                })),
+              }),
+            ),
+            ...ERRORS,
+          },
+        },
+      },
+      "/v1/coverage": {
+        get: {
+          tags: ["Coverage"],
+          operationId: "getMarketCoverage",
+          summary: "Verified payout and onboarding provider depth across all indexed markets",
+          security: OPTIONAL_KEY,
+          parameters: [
+            query("region", "Filter by geographic region (case-insensitive, e.g. Europe, Asia, Africa)."),
+            query("country", "Filter to one country.", country("Country code")),
+          ],
+          responses: {
+            "200": json(
+              "Market coverage summary.",
+              object({
+                object: choice(["market_coverage"]),
+                request_id: str(),
+                total_markets: { type: "integer" },
+                well_served: { type: "integer", description: "Markets with 3 or more verified payout providers." },
+                thin: { type: "integer", description: "Markets with 1 or 2 verified payout providers." },
+                none_mapped: { type: "integer", description: "Markets with 0 verified payout providers." },
+                regions: list({ type: "string" }),
+                markets: list(object({
+                  code: str(),
+                  name: str(),
+                  region: str(),
+                  depth: choice(["well_served", "thin", "none_mapped"]),
+                  payout_providers: { type: "integer" },
+                  onboarding_providers: { type: "integer" },
+                  currencies: list({ type: "string" }),
+                })),
+              }),
+            ),
+            ...ERRORS,
+          },
         },
       },
       "/v1/usage": {

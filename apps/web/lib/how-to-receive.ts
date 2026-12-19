@@ -110,6 +110,22 @@ const COLLECTION_SLUGS = new Set([
   "payoneer",
   "airwallex",
   "worldfirst",
+  // Global non-India freelancer & export collection accounts
+  "higlobe",
+  "grabrfi",
+  "raenest",
+  "grey",
+  "cleva",
+  "elevate-pay",
+  "nsave",
+  "husky",
+  "remessa-online",
+  "takenos",
+  "wallbit",
+  "statrys",
+  "currenxie",
+  "sadapay",
+  "nayapay",
 ]);
 
 const WALLET_SLUGS = new Set([
@@ -504,6 +520,12 @@ function bankDetailsForCurrency(currency: string): string[] {
     case "BDT":
       return [
         "Bangladeshi bank name, branch / routing number & account number",
+        "Account holder full name",
+      ];
+    case "MAD":
+      return [
+        "24-digit Moroccan RIB (Relevé d'Identité Bancaire) / IBAN",
+        "Bank name & BIC / SWIFT code",
         "Account holder full name",
       ];
     default:

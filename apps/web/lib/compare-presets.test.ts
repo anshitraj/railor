@@ -29,10 +29,10 @@ function mockRow(over: Partial<PriceRow>): PriceRow {
 }
 
 describe("compare presets & helpers", () => {
-  it("provides 28 unique curated pre-built corridor comparisons", () => {
-    expect(PRESET_COMPARISONS.length).toBeGreaterThanOrEqual(20);
-    expect(PRESET_COMPARISONS.length).toBeLessThanOrEqual(30);
-    expect(PRESET_COMPARISONS).toHaveLength(28);
+  it("provides 39 unique curated pre-built global corridor comparisons", () => {
+    expect(PRESET_COMPARISONS.length).toBeGreaterThanOrEqual(35);
+    expect(PRESET_COMPARISONS.length).toBeLessThanOrEqual(50);
+    expect(PRESET_COMPARISONS).toHaveLength(39);
     const ids = new Set(PRESET_COMPARISONS.map((c) => `${c.from}:${c.to}`));
     expect(ids.size).toBe(PRESET_COMPARISONS.length);
   });

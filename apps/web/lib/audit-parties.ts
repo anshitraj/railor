@@ -5,18 +5,54 @@
  * paid through other providers at today's prices.
  */
 
+import { CURRENCY_HOME_COUNTRY, countryMatchesCurrency } from "./price-destination";
+
 export interface AuditParty { slug: string; name: string }
 
-/** Payout providers, most specific names first (a "Wise" match must not hide "Wise Business"). */
-const PROVIDERS: Array<AuditParty & { words: RegExp }> = [
-  { slug: "skydo", name: "Skydo", words: /\bskydo\b/i },
+interface AuditPartyRule extends AuditParty {
+  words: RegExp;
+  /** Optional looser matcher for short file names (e.g. "remote-payouts.csv", "ing_statement.pdf"). */
+  fileWords?: RegExp;
+  /** Home ISO 3166-1 alpha-2 country code for bank statements. */
+  country?: string;
+}
+
+/** Payout providers (global transfer apps, EORs, MoRs, and regional receiving platforms), most specific names first. */
+const PROVIDERS: AuditPartyRule[] = [
   { slug: "wise", name: "Wise", words: /\bwise\b|\btransferwise\b/i },
   { slug: "payoneer", name: "Payoneer", words: /\bpayoneer\b/i },
+  { slug: "airwallex", name: "Airwallex", words: /\bairwallex\b/i },
+  { slug: "revolut", name: "Revolut", words: /\brevolut\b/i },
+  { slug: "mercury", name: "Mercury", words: /\bmercury\b/i },
+  { slug: "stripe", name: "Stripe", words: /\bstripe\b/i },
   { slug: "paypal", name: "PayPal", words: /\bpaypal\b/i },
+  // Global EOR & contractor payroll
+  { slug: "deel", name: "Deel", words: /\bdeel\b/i },
+  {
+    slug: "remote",
+    name: "Remote",
+    words: /\bremote\.com\b|\bremote\s+(?:com|payroll|payouts?|payments?|technologies?|technology|global|inc|b\.?v\.?|ltd|statement|invoice|contractor|eor|report)\b/i,
+    fileWords: /\bremote\b/i,
+  },
+  { slug: "oyster", name: "Oyster", words: /\boyster(?:\s?hr)?\b/i },
+  { slug: "multiplier", name: "Multiplier", words: /\bmultiplier\b|\busemultiplier\b/i },
+  // Merchants of Record
+  { slug: "paddle", name: "Paddle", words: /\bpaddle(?:\.com)?\b/i },
+  { slug: "creem", name: "Creem", words: /\bcreem(?:\.io)?\b/i },
+  { slug: "dodo-payments", name: "Dodo Payments", words: /\bdodo\s?payments?\b/i },
+  { slug: "polar", name: "Polar", words: /\bpolar(?:\.sh)?\b/i },
+  // Global & regional receiving accounts (LATAM, Africa, MENA, South Asia)
+  { slug: "higlobe", name: "Higlobe", words: /\bhiglobe\b/i },
+  { slug: "husky", name: "Husky", words: /\bhusky\b/i },
+  { slug: "raenest", name: "Raenest", words: /\braenest\b|\bgeegpay\b/i },
+  { slug: "grey", name: "Grey", words: /\bgrey(?:\.co|\s?finance)?\b/i },
+  { slug: "cleva", name: "Cleva", words: /\bcleva\b|\bgetcleva\b/i },
+  { slug: "elevate-pay", name: "Elevate Pay", words: /\belevate\s?pay\b/i },
+  { slug: "arq", name: "ARQ", words: /\barq\b|\barqfinance\b|\bdolarapp\b/i },
+  // India export & receiving platforms
+  { slug: "skydo", name: "Skydo", words: /\bskydo\b/i },
   { slug: "xflow", name: "Xflow", words: /\bxflow\b/i },
   { slug: "razorpay", name: "Razorpay", words: /\brazorpay\b/i },
-  { slug: "airwallex", name: "Airwallex", words: /\bairwallex\b/i },
-  { slug: "stripe", name: "Stripe", words: /\bstripe\b/i },
   { slug: "infinity", name: "Infinity", words: /\binfinity\s?(?:app|payments?)?\b/i },
   { slug: "briskpe", name: "BRISKPE", words: /\bbriskpe\b/i },
   { slug: "dashx", name: "DashX", words: /\bdashx\b/i },
@@ -29,47 +65,160 @@ const PROVIDERS: Array<AuditParty & { words: RegExp }> = [
   { slug: "toucan-payments", name: "Toucan Payments", words: /\btoucan\b/i },
 ];
 
-/** Indian banks that send statements as PDFs, by the names and IFSC prefixes printed on them. */
-const BANKS: Array<AuditParty & { words: RegExp }> = [
-  { slug: "hdfc-bank", name: "HDFC Bank", words: /\bhdfc\s?bank\b|\bHDFC0\d{6}\b/i },
-  { slug: "icici-bank", name: "ICICI Bank", words: /\bicici\s?bank\b|\bICIC0\d{6}\b/i },
-  { slug: "state-bank-of-india", name: "State Bank of India", words: /\bstate bank of india\b|\bSBIN0\d{6}\b/i },
-  { slug: "axis-bank", name: "Axis Bank", words: /\baxis\s?bank\b|\bUTIB0\d{6}\b/i },
-  { slug: "kotak-mahindra-bank", name: "Kotak Mahindra Bank", words: /\bkotak\b|\bKKBK0\d{6}\b/i },
-  { slug: "idfc-first-bank", name: "IDFC FIRST Bank", words: /\bidfc\s?first\b|\bIDFB0\d{6}\b/i },
-  { slug: "yes-bank", name: "YES Bank", words: /\byes\s?bank\b|\bYESB0\d{6}\b/i },
-  { slug: "indusind-bank", name: "IndusInd Bank", words: /\bindusind\b|\bINDB0\d{6}\b/i },
-  { slug: "federal-bank", name: "Federal Bank", words: /\bfederal\s?bank\b|\bFDRL0\d{6}\b/i },
-  { slug: "canara-bank", name: "Canara Bank", words: /\bcanara\s?bank\b|\bCNRB0\d{6}\b/i },
-  { slug: "bank-of-baroda", name: "Bank of Baroda", words: /\bbank of baroda\b|\bBARB0[A-Z0-9]{6}\b/i },
-  { slug: "punjab-national-bank", name: "Punjab National Bank", words: /\bpunjab national bank\b|\bPUNB0\d{6}\b/i },
-  { slug: "au-small-finance-bank", name: "AU Small Finance Bank", words: /\bau small finance\b|\bAUBL0\d{6}\b/i },
-  { slug: "rbl-bank", name: "RBL Bank", words: /\brbl\s?bank\b|\bRATN0[A-Z0-9]{6}\b/i },
+/** Banks whose statements are audited, matched by bank name (and IFSC prefix for Indian banks). */
+const BANKS: AuditPartyRule[] = [
+  // India
+  { slug: "hdfc-bank", name: "HDFC Bank", country: "IN", words: /\bhdfc\s?bank\b|\bHDFC0\d{6}\b/i },
+  { slug: "icici-bank", name: "ICICI Bank", country: "IN", words: /\bicici\s?bank\b|\bICIC0\d{6}\b/i },
+  { slug: "state-bank-of-india", name: "State Bank of India", country: "IN", words: /\bstate bank of india\b|\bSBIN0\d{6}\b/i },
+  { slug: "axis-bank", name: "Axis Bank", country: "IN", words: /\baxis\s?bank\b|\bUTIB0\d{6}\b/i },
+  { slug: "kotak-mahindra-bank", name: "Kotak Mahindra Bank", country: "IN", words: /\bkotak\b|\bKKBK0\d{6}\b/i },
+  { slug: "idfc-first-bank", name: "IDFC FIRST Bank", country: "IN", words: /\bidfc\s?first\b|\bIDFB0\d{6}\b/i },
+  { slug: "yes-bank", name: "YES Bank", country: "IN", words: /\byes\s?bank\b|\bYESB0\d{6}\b/i },
+  { slug: "indusind-bank", name: "IndusInd Bank", country: "IN", words: /\bindusind\b|\bINDB0\d{6}\b/i },
+  { slug: "federal-bank", name: "Federal Bank", country: "IN", words: /\bfederal\s?bank\b|\bFDRL0\d{6}\b/i },
+  { slug: "canara-bank", name: "Canara Bank", country: "IN", words: /\bcanara\s?bank\b|\bCNRB0\d{6}\b/i },
+  { slug: "bank-of-baroda", name: "Bank of Baroda", country: "IN", words: /\bbank of baroda\b|\bBARB0[A-Z0-9]{6}\b/i },
+  { slug: "punjab-national-bank", name: "Punjab National Bank", country: "IN", words: /\bpunjab national bank\b|\bPUNB0\d{6}\b/i },
+  { slug: "au-small-finance-bank", name: "AU Small Finance Bank", country: "IN", words: /\bau small finance\b|\bAUBL0\d{6}\b/i },
+  { slug: "rbl-bank", name: "RBL Bank", country: "IN", words: /\brbl\s?bank\b|\bRATN0[A-Z0-9]{6}\b/i },
+  // United States
+  { slug: "chase", name: "Chase", country: "US", words: /\bjpmorgan\s+chase\b|\bchase\s+bank\b|\bchase\b/i },
+  { slug: "bank-of-america", name: "Bank of America", country: "US", words: /\bbank\s+of\s+america\b|\bbofa\b/i },
+  { slug: "wells-fargo", name: "Wells Fargo", country: "US", words: /\bwells\s+fargo\b/i },
+  { slug: "citibank", name: "Citibank", country: "US", words: /\bcitibank\b|\bciti\s+bank\b/i },
+  { slug: "mercury", name: "Mercury", country: "US", words: /\bmercury\b/i },
+  { slug: "brex", name: "Brex", country: "US", words: /\bbrex\b/i },
+  // United Kingdom
+  { slug: "barclays", name: "Barclays", country: "GB", words: /\bbarclays\b/i },
+  { slug: "hsbc-uk", name: "HSBC UK", country: "GB", words: /\bhsbc(?:\s+uk)?\b/i },
+  { slug: "lloyds", name: "Lloyds", country: "GB", words: /\blloyds(?:\s+bank)?\b/i },
+  { slug: "monzo", name: "Monzo", country: "GB", words: /\bmonzo\b/i },
+  { slug: "starling", name: "Starling", country: "GB", words: /\bstarling(?:\s+bank)?\b/i },
+  // European Union
+  { slug: "deutsche-bank", name: "Deutsche Bank", country: "DE", words: /\bdeutsche\s+bank\b/i },
+  {
+    slug: "ing",
+    name: "ING",
+    country: "NL",
+    words: /\bing\s+(?:bank|n\.?v\.?|groep|belgium|deutschland|direct|business|statement|account)\b|\bing[\s-]+diba\b/i,
+    fileWords: /\bing\b/i,
+  },
+  { slug: "n26", name: "N26", country: "DE", words: /\bn26\b/i },
+  { slug: "bnp-paribas", name: "BNP Paribas", country: "FR", words: /\bbnp\s+paribas\b/i },
+  { slug: "santander", name: "Santander", country: "ES", words: /\bsantander\b/i },
+  // Canada
+  { slug: "rbc", name: "RBC", country: "CA", words: /\broyal\s+bank\s+of\s+canada\b|\brbc\s+royal\s+bank\b|\brbc\b/i },
+  {
+    slug: "td-canada-trust",
+    name: "TD Canada Trust",
+    country: "CA",
+    words: /\btd\s+canada\s+trust\b|\btoronto[\s-]+dominion\b|\btd\s+bank\b/i,
+    fileWords: /\btd\b/i,
+  },
+  // Australia
+  { slug: "commbank", name: "CommBank", country: "AU", words: /\bcommbank\b|\bcommonwealth\s+bank\b/i },
+  { slug: "anz", name: "ANZ", country: "AU", words: /\banz\s+bank\b|\baustralia\s+and\s+new\s+zealand\s+banking\b|\banz\b/i },
+  // Singapore
+  { slug: "dbs", name: "DBS", country: "SG", words: /\bdbs\s+bank\b|\bdevelopment\s+bank\s+of\s+singapore\b|\bdbs\b/i },
+  { slug: "ocbc", name: "OCBC", country: "SG", words: /\bocbc\b|\boversea[\s-]+chinese\s+banking\b/i },
+  { slug: "uob", name: "UOB", country: "SG", words: /\buob\b|\bunited\s+overseas\s+bank\b/i },
+  // United Arab Emirates
+  { slug: "emirates-nbd", name: "Emirates NBD", country: "AE", words: /\bemirates\s+nbd\b|\benbd\b/i },
+  { slug: "adcb", name: "ADCB", country: "AE", words: /\badcb\b|\babu\s+dhabi\s+commercial\s+bank\b/i },
+  {
+    slug: "first-abu-dhabi-bank",
+    name: "First Abu Dhabi Bank",
+    country: "AE",
+    words: /\bfirst\s+abu\s+dhabi\s+bank\b|\bfab\s+bank\b/i,
+    fileWords: /\bfirst\s+abu\s+dhabi\b|\bfab\b/i,
+  },
+  // Brazil
+  { slug: "nubank", name: "Nubank", country: "BR", words: /\bnubank\b|\bnu\s+pagamentos\b/i },
+  { slug: "itau", name: "Itaú", country: "BR", words: /\bita[uú](?![a-z0-9\u00C0-\u024F])/i },
+  { slug: "bradesco", name: "Bradesco", country: "BR", words: /\bbradesco\b|\bbanco\s+bradesco\b/i },
+  // Mexico
+  { slug: "bbva-mexico", name: "BBVA México", country: "MX", words: /\bbbva(?:\s+m[eé]xico|\s+bancomer)?\b/i },
+  { slug: "banorte", name: "Banorte", country: "MX", words: /\bbanorte\b|\bbanco\s+mercantil\s+del\s+norte\b/i },
+  // Philippines
+  { slug: "bdo-unibank", name: "BDO", country: "PH", words: /\bbdo(?:\s+unibank)?\b|\bbanco\s+de\s+oro\b/i },
+  { slug: "bpi-ph", name: "BPI", country: "PH", words: /\bbpi\b|\bbank\s+of\s+the\s+philippine\s+islands\b/i },
+  { slug: "unionbank-ph", name: "UnionBank", country: "PH", words: /\bunion\s?bank(?:\s+of\s+the\s+philippines)?\b/i },
+  // Nigeria
+  { slug: "gtbank", name: "GTBank", country: "NG", words: /\bgtbank\b|\bgtco\b|\bguaranty\s+trust\s+bank\b/i },
+  { slug: "access-bank", name: "Access Bank", country: "NG", words: /\baccess\s+bank\b/i },
+  { slug: "zenith-bank", name: "Zenith Bank", country: "NG", words: /\bzenith\s+bank\b/i },
 ];
 
+const BANK_COUNTRY = new Map<string, string>(
+  BANKS.filter((bank): bank is AuditPartyRule & { country: string } => Boolean(bank.country))
+    .map((bank) => [bank.slug, bank.country]),
+);
+
 export const AUDIT_PROVIDERS: readonly AuditParty[] = PROVIDERS.map(({ slug, name }) => ({ slug, name }));
+
+export function bankCountry(slug: string | null | undefined): string | null {
+  if (!slug) return null;
+  return BANK_COUNTRY.get(slug.toLowerCase()) ?? null;
+}
+
+/**
+ * Receiving context for `/api/prices` when auditing payouts in `destination`.
+ * Prefers the workspace or detected bank country when it uses `destination`
+ * (e.g. a French org or BNP Paribas statement receiving EUR -> FR), then
+ * `CURRENCY_HOME_COUNTRY` (e.g. EUR -> DE, GBP -> GB, PHP -> PH, INR -> IN),
+ * then `orgCountry` as a fallback for unmapped currencies.
+ */
+export function auditPriceContext(
+  destination: string,
+  options?: { orgCountry?: string | null; bankSlug?: string | null },
+): Record<string, string> {
+  const currency = destination.trim().toUpperCase();
+  const org = options?.orgCountry?.trim().toUpperCase() ?? null;
+  const validOrg = org && /^[A-Z]{2}$/.test(org) ? org : null;
+  const bankCty = bankCountry(options?.bankSlug);
+  const home = CURRENCY_HOME_COUNTRY[currency] ?? null;
+
+  const inferredCountry =
+    (validOrg && countryMatchesCurrency(validOrg, currency) ? validOrg : null)
+    ?? (bankCty && countryMatchesCurrency(bankCty, currency) ? bankCty : null)
+    ?? home
+    ?? validOrg;
+
+  if (!inferredCountry) return {};
+  return {
+    profile: "business",
+    direction: "receive",
+    purpose: "services",
+    paymentMethod: "local_bank",
+    country: inferredCountry,
+  };
+}
 
 /**
  * The provider a payout report comes from. The file name and the report's own
  * title are the strongest signals; otherwise the provider named most often wins.
  */
 export function detectProvider(fileName: string, text: string): AuditParty | null {
-  const name = PROVIDERS.find((provider) => provider.words.test(fileName.replace(/[_\-.]+/g, " ")));
+  const normalizedName = fileName.replace(/[_\-.]+/g, " ");
+  const name = PROVIDERS.find((provider) => (provider.fileWords ?? provider.words).test(normalizedName));
   if (name) return { slug: name.slug, name: name.name };
   return mostMentioned(PROVIDERS, text);
 }
 
 /**
  * The bank a statement is from. A statement names its own bank in the title and
- * in its IFSC; narrations name other banks too, so the most-named bank wins.
+ * header (and IFSC on Indian statements); narrations name other banks too, so
+ * the most-named bank wins.
  */
 export function detectBank(fileName: string, text: string): AuditParty | null {
-  const name = BANKS.find((bank) => bank.words.test(fileName.replace(/[_\-.]+/g, " ")));
+  const normalizedName = fileName.replace(/[_\-.]+/g, " ");
+  const name = BANKS.find((bank) => (bank.fileWords ?? bank.words).test(normalizedName));
   if (name) return { slug: name.slug, name: name.name };
   return mostMentioned(BANKS, text);
 }
 
-function mostMentioned(parties: Array<AuditParty & { words: RegExp }>, text: string): AuditParty | null {
+function mostMentioned(parties: AuditPartyRule[], text: string): AuditParty | null {
   let best: AuditParty | null = null;
   let bestCount = 0;
   for (const party of parties) {
