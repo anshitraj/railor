@@ -1,8 +1,6 @@
-import path from "node:path";
-import sharp from "sharp";
+import { inlineBrand, providerMark } from "./provider-marks";
 import type { MailMessage } from "../mail";
 import { deliverySummary } from "../delivery-window";
-import logoFiles from "../provider-logo-manifest.json";
 import { FREQUENCY_LABEL } from "../plans";
 import { formatMoney } from "../rate-alert-rules";
 import { escapeHtml as esc, unsubscribeHeaders } from "./layout";
@@ -17,24 +15,9 @@ type Attachments = NonNullable<MailMessage["attachments"]>;
 // Render only bundled artwork. No remote logos, tracking requests or hosted chart URLs.
 async function artwork(offers: OfferLine[]) {
   const attachments: Attachments = [];
-  async function inline(file: string, name: string, width: number, alt = "") {
-    try {
-      const content = await sharp(path.join(process.cwd(), "public", "brand", file), { density: 144 })
-        .resize(width * 2, width * 2, { fit: "inside" }).png().toBuffer();
-      const cid = name + "@mail.railor.xyz";
-      attachments.push({ content, cid, filename: name + ".png", contentType: "image/png", contentDisposition: "inline" });
-      return `<img src="cid:${cid}" alt="${alt}" width="${width}" style="display:block;border:0;width:${width}px;max-width:100%;height:auto">`;
-    } catch {
-      return "";
-    }
-  }
-  const logo = await inline("railor-logo.png", "railor-logo", 106, "Railor");
-  const plane = await inline("railor-flight.svg", "railor-flight", 196);
-  const marks = await Promise.all(offers.map((offer, i) => {
-    const file = (logoFiles as Record<string, string>)[offer.providerSlug];
-    return typeof file === "string" && /^[\w.-]+\.(png|webp|svg)$/.test(file)
-      ? inline("providers/" + file, "provider-" + i, 28) : "";
-  }));
+  const logo = await inlineBrand(attachments, "railor-logo.png", "railor-logo", 106, "Railor");
+  const plane = await inlineBrand(attachments, "railor-flight.svg", "railor-flight", 196);
+  const marks = await Promise.all(offers.map((offer, i) => providerMark(attachments, offer.providerSlug, offer.providerName, i)));
   return { attachments, logo, plane, marks };
 }
 
@@ -45,7 +28,7 @@ const providerName = (offer: OfferLine) => offer.product && !offer.product.toLow
 
 /** Business rate notifications only. The quote and all controls remain readable with images off. */
 export async function createBusinessRateEmail(input: RateUpdateEmailInput): Promise<MailMessage> {
-  const { from, toCurrency: to, chart, previousAmount, reason, compared } = input;
+  const { from, toCurrency: to, chart, previousAmount, reason } = input;
   const offers = input.offers.slice(0, 3);
   const best = offers[0]!;
   const { attachments, logo, plane, marks } = await artwork(offers);
@@ -58,7 +41,7 @@ export async function createBusinessRateEmail(input: RateUpdateEmailInput): Prom
     : formatMoney(Math.abs(delta), to) + (delta > 0 ? " more" : " less") + " than your last update";
   const target = reason === "target" && input.targetRate ? "Target reached · 1 " + from + " = " + rate(input.targetRate) + " " + to : "";
   const label = reason === "target" ? "Target reached" : reason === "change" ? "Payout changed" : FREQUENCY_LABEL[input.frequency] + " rate update";
-  const comparison = compared > 1 ? "Compare all " + compared + " providers" : "View transfer details";
+  const comparison = "View transfer details";
   const reference = input.reference ? "1 " + from + " = " + rate(input.reference) + " " + to : "";
   const why = "You’re receiving this because you track this business transfer on Railor.";
   const timing = (o: OfferLine) => deliverySummary(o.delivery);
@@ -93,7 +76,7 @@ export async function createBusinessRateEmail(input: RateUpdateEmailInput): Prom
       ${plane ? '<td width="40%" class="flight" align="right" valign="bottom">'+plane+'</td>' : ""}</tr></table>
     </td></tr>
     <tr><td class="pad" style="padding:26px 30px 22px">
-      <div style="font-size:14px;color:${muted}">${compared > 1 ? "Highest estimated payout" : "Estimated payout"}</div>
+      <div style="font-size:14px;color:${muted}">${input.compared > 1 ? "Highest estimated payout" : "Estimated payout"}</div>
       <div class="price" style="font-weight:bold;letter-spacing:-1.4px;font-size:41px;line-height:1.2;margin-top:5px;overflow-wrap:anywhere">${esc(payout)}</div>
       ${target || moved ? `<div style="margin-top:7px;font-size:14px;line-height:20px;color:${target || (delta ?? 0) > 0 ? "#096a40" : (delta ?? 0) < 0 ? "#a33b21" : muted}">${esc(target || moved)}</div>` : ""}
       <div style="margin:21px 0 15px">${table}<tr>${mark(0)}<td style="font-size:18px;font-weight:bold">${esc(providerName(best))}</td></tr></table>

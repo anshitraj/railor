@@ -6,6 +6,7 @@ import { getEntitlement } from "./entitlements";
 import { appOrigin } from "./security";
 import { workspaceDisplayName } from "./workspace-name";
 import { lockWorkspaceSlots } from "./workspace-slots";
+import { workspaceInvite } from "./emails/notifications";
 import { sendMail } from "./mail";
 
 export const INVITE_ROLES = ["admin", "member", "viewer"] as const;
@@ -74,17 +75,8 @@ export async function createInvite(options: {
   await audit(options.organizationId, options.actorId, "invite.created", email, { role: options.role });
 
   const url = inviteUrl(token);
-  const mail = await sendMail({
-    to: email,
-    subject: `Join ${options.organizationName} on Railor`,
-    text: `${options.actorEmail} invited you to the ${options.organizationName} workspace on Railor as ${options.role}.\n\nAccept: ${url}\n\nThis invitation expires in ${INVITE_DAYS} days.`,
-    html: `<p>${escapeHtml(options.actorEmail)} invited you to the <strong>${escapeHtml(options.organizationName)}</strong> workspace on Railor as ${options.role}.</p><p><a href="${url}">Accept the invitation</a></p><p>This invitation expires in ${INVITE_DAYS} days.</p>`,
-  });
+  const mail = await sendMail(workspaceInvite(email, options, url, INVITE_DAYS));
   return { token, url, emailed: mail.sent, expiresAt };
-}
-
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
 export async function listPendingInvites(organizationId: string) {

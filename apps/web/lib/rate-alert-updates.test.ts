@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALERT_FREQUENCIES, FREQUENCY_PLAN, PLAN_LIMITS, allowedFrequencies, type Plan } from "./plans";
 import { updateDecision, PRICE_CHANGE_PCT, type BestPrice } from "./rate-alert-rules";
-import { createConfirmEmail, createRateUpdateEmail, planLine } from "./emails/rate-update";
+import { createConfirmEmail, createRateUpdateEmail } from "./emails/rate-update";
 
 const DAY = 86_400_000;
 const T0 = new Date("2026-11-01T02:30:00Z");
@@ -61,41 +61,44 @@ describe("the update email", () => {
     manageUrl: "https://www.railor.xyz/app/saved", plansUrl: "https://www.railor.xyz/pricing", ...over,
   });
 
-  it("leads with what arrives, names the cheapest provider and shows the rate chart and three offers", () => {
-    const mail = createRateUpdateEmail(input());
-    expect(mail.subject).toBe("Get INR 9,324.81 for a USD 100.00 USD → INR transfer today");
+  it("leads with what arrives, names the cheapest provider and shows the rate chart and three offers", async () => {
+    const mail = await createRateUpdateEmail(input());
+    expect(mail.subject).toBe("USD → INR · Weekly update · INR 9,324.81 with MoneyGram");
     expect(mail.html).toContain("INR 9,324.81");
     expect(mail.html).toContain("1 USD = 92.4844 INR");
     expect(mail.html).toContain('src="cid:rate-chart@mail.railor.xyz"');
-    expect(mail.html).toContain("TOP 3 CHEAPEST PROVIDERS TODAY");
-    expect(mail.html).toContain("Compare all 8 providers");
-    expect(mail.html).toContain("Go to MoneyGram");
-    expect(mail.html).not.toContain("Go to Western");
+    expect(mail.html).toContain("View transfer details");
+    expect(mail.html).not.toMatch(/Compare all|Show more|Go to |CHEAPEST PROVIDERS/);
+    expect(mail.html).toContain('href="https://www.railor.xyz/go/moneygram?');
+    expect(mail.html).toContain("cid:provider-0@mail.railor.xyz");
+    expect(mail.html).toContain("cid:provider-2@mail.railor.xyz");
     expect(mail.html).toContain("Western &lt;b&gt;Union&lt;/b&gt;");
     expect(mail.attachments?.some((item) => item.cid === "rate-chart@mail.railor.xyz" && item.content === png)).toBe(true);
     expect(mail.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     expect(mail.text).toContain("Unsubscribe: https://www.railor.xyz/api/alerts/unsubscribe?token=t");
   });
 
-  it("is sent without a chart when none could be drawn, and says a smart update is about a move", () => {
-    const mail = createRateUpdateEmail(input({ chart: null, frequency: "smart", reason: "change", previousAmount: 9_100 }));
+  it("is sent without a chart when none could be drawn, and says a smart update is about a move", async () => {
+    const mail = await createRateUpdateEmail(input({ chart: null, frequency: "smart", reason: "change", previousAmount: 9_100 }));
     expect(mail.html).not.toContain("cid:rate-chart");
-    expect(mail.subject).toContain("best price up 2.47%");
-    expect(mail.html).toContain("&#9650;");
-    expect(mail.text).toContain("since your last update");
+    expect(mail.subject).toContain("Payout up 2.47%");
+    expect(mail.html).toContain("INR 224.81 more");
+    expect(mail.text).toContain("than your last update");
   });
 
-  it("names the plan and what unlocks more, without promising anything unbuilt", () => {
-    expect(planLine("free", "weekly").text).toContain("Personal adds smart and daily updates");
-    expect(planLine("plus", "smart").text).not.toContain("adds");
-    expect(planLine("pro", "daily").text).not.toContain("coming soon");
-    expect(planLine(null, "weekly").text).toContain("Create a free account");
+  it("distinguishes the requested target from the actual payout and the market rate", async () => {
+    const mail = await createRateUpdateEmail(input({ reason: "target", targetRate: 92 }));
+    expect(mail.html).toContain("Your target was 1 USD = 92 INR.");
+    expect(mail.html).toContain("1 USD = 92.4844 INR");
+    expect(mail.html).toContain("INR 9,324.81");
+    expect(mail.html).not.toContain("See plans");
+    expect(mail.text).toContain("Manage alerts:");
   });
 
   it("asks an address to confirm before anything is sent", () => {
     const mail = createConfirmEmail({ to: "a@example.com", from: "USD", toCurrency: "INR", amount: 1000, frequency: "weekly", confirmUrl: "https://www.railor.xyz/api/alerts/confirm?token=c", unsubscribeUrl: "https://www.railor.xyz/api/alerts/unsubscribe?token=u" });
     expect(mail.subject).toBe("Confirm your weekly USD → INR rate updates");
-    expect(mail.html).toContain("Yes, send me updates");
+    expect(mail.html).toContain("Confirm rate alert");
     expect(mail.text).toContain("Nothing is sent until you confirm");
     expect(mail.text).toContain("https://www.railor.xyz/api/alerts/confirm?token=c");
   });

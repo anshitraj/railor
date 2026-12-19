@@ -3,6 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { adminRouteHref, isAdminHost } from "../../../lib/admin-host";
+import { sundayInvite } from "../../../lib/emails/notifications";
 import { sendMail } from "../../../lib/mail";
 import { appOrigin } from "../../../lib/security";
 import { issueSundayInvite } from "../../../lib/sunday-access";
@@ -36,18 +37,7 @@ export async function inviteToSunday(form: FormData) {
   const origin = appOrigin();
   const code = await issueSundayInvite(session.user, email, company);
   if (!code) redirect(page + "?notice=active");
-  const result = await sendMail({
-    to: email,
-    subject: "Your Railor Sunday invitation",
-    text: [
-      "A Railor admin invited you to Sunday, Railor’s AI analyst for fintech teams.",
-      "Sign in with this email address and select Unlock Sunday.",
-      origin + "/sunday/invite#code=" + code,
-      "You can also open Sunday in Railor and enter this code manually.",
-      code,
-      "This invitation expires in 7 days and works once. Please keep it private.",
-    ].join("\n\n"),
-  });
+  const result = await sendMail(sundayInvite(email, code, origin));
   revalidatePath("/admin/invites");
   redirect(page + (result.sent ? "?notice=sent" : "?error=mail"));
 }

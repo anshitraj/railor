@@ -1,9 +1,9 @@
 import "server-only";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, like } from "drizzle-orm";
 import { attribute } from "../aeo/store";
 import { requestIdentityFromHeaders } from "./rate-limit";
 import { appOrigin, safeReturnPath } from "./security";
@@ -60,10 +60,29 @@ export function companyDomain(email: string): string | null {
   return domain;
 }
 
+// The browser only gets the random lookup prefix. The full high-entropy link
+// stays in the email. Both methods consume the same row, including under races.
+function loginCode(value: string) {
+  const digest = createHash("sha256").update("railor-login-code:" + value).digest();
+  return String(digest.readUIntBE(0, 6) % 1_000_000).padStart(6, "0");
+}
+
+export async function consumeLoginCode(challenge: string, code: string) {
+  if (!/^[a-f0-9]{32}$/.test(challenge) || !/^[0-9]{6}$/.test(code)) return null;
+  await ensureMigrated();
+  const db = await getDb();
+  const [row] = await db.select({ token: magicLinks.token }).from(magicLinks)
+    .where(and(like(magicLinks.token, challenge + ".%"), gt(magicLinks.expiresAt, new Date()), isNull(magicLinks.consumedAt)))
+    .limit(1);
+  if (!row || !timingSafeEqual(Buffer.from(code), Buffer.from(loginCode(row.token)))) return null;
+  return consumeMagicLink(row.token);
+}
+
 export async function createMagicLink(email: string, returnTo?: string, originOverride?: string) {
   await ensureMigrated();
   const db = await getDb();
-  const value = token();
+  const challenge = randomBytes(16).toString("hex");
+  const value = challenge + "." + token();
   await db.insert(magicLinks).values({
     token: value,
     email: email.trim().toLowerCase(),
@@ -71,7 +90,7 @@ export async function createMagicLink(email: string, returnTo?: string, originOv
     expiresAt: new Date(Date.now() + MAGIC_LINK_MINUTES * 60_000),
   });
   const base = originOverride || appOrigin();
-  return { token: value, url: `${base}/auth/verify?token=${value}` };
+  return { token: value, challenge, code: loginCode(value), url: `${base}/auth/verify?token=${value}` };
 }
 
 /**

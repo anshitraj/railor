@@ -49,15 +49,15 @@ async function thirtyDayChart(from: string, to: string): Promise<{ png: Buffer; 
 export async function composeRateUpdate(input: ComposeInput): Promise<MailMessage | null> {
   const { sourceCurrency: from, destinationCurrency: to, amount } = input.priceInput;
   const business = input.priceInput.context?.profile === "business";
-  const rows = business ? input.result.rows.map(row => ({ ...row, delivery: providerDelivery(row) })) : input.result.rows;
+  const rows = input.result.rows.map(row => ({ ...row, delivery: providerDelivery(row) }));
   const eligible = completePrices(rows, input.providerSlug);
   // One payout per provider, including when it publishes multiple payment products.
   const seen = new Set<string>();
-  const prices = business ? eligible.filter(price => {
+  const prices = eligible.filter(price => {
     if (seen.has(price.providerSlug)) return false;
     seen.add(price.providerSlug);
     return true;
-  }) : eligible;
+  });
   if (!prices.length) return null;
   const offers = prices.slice(0, 3).map((price) => {
     const path = goHref(price.providerSlug, { from, to, amount });
@@ -73,7 +73,7 @@ export async function composeRateUpdate(input: ComposeInput): Promise<MailMessag
   });
 }
 
-/** The "You're subscribed" confirmation, with today's price and the 30-day chart when they can be had. */
-export async function composeSubscribedEmail(input: Omit<SubscribedEmailInput, "chart">): Promise<MailMessage> {
-  return createSubscribedEmail({ ...input, chart: await thirtyDayChart(input.from, input.toCurrency) });
+// Confirm settings immediately. Historical charts belong in the actual updates.
+export async function composeSubscribedEmail(input: SubscribedEmailInput): Promise<MailMessage> {
+  return createSubscribedEmail(input);
 }
