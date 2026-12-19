@@ -1,9 +1,25 @@
 "use client";
 
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowRightLeft, CheckCircle2, Info, Timer, TriangleAlert } from "lucide-react";
+import { ArrowDownToLine, ArrowRightLeft, CheckCircle2, ChevronDown, Info, Timer, TriangleAlert } from "lucide-react";
 import { RichFactText, type ExtractedLimitsSummary } from "../../lib/format-provider-facts";
 import s from "./provider-summary.module.css";
+
+/** A single calculation for every screen size. Only narrow panels collapse the supporting rows. */
+export function BreakdownDetails({ children, bank = false }: { children: ReactNode; bank?: boolean }) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className={s.ledger}>
+      <div id={id} className={s.calculation} data-expanded={expanded}>{children}</div>
+      <button type="button" className={s.showDetails} aria-expanded={expanded} aria-controls={id}
+        onClick={() => setExpanded(value => !value)}>
+        <span>{bank ? "Taxes & bank charges" : "Fees & taxes"}</span>
+        <strong>{expanded ? "Less" : "Details"} <ChevronDown size={15} aria-hidden /></strong>
+      </button>
+    </div>
+  );
+}
 
 export function Explanation({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();

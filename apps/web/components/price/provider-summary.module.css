@@ -154,6 +154,32 @@
 .dialog header button { width: 44px; height: 44px; display: grid; place-items: center; }
 .dialog section { padding: 16px; display: grid; gap: 12px; }
 .dialog img { max-width: 100%; width: 100%; height: auto; max-height: 40dvh; object-fit: contain; }
+.ledger, .calculation { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.showDetails, .shortTitle { display: none; }
+@container (max-width: 480px) {
+  .ledger { gap: 0; }
+  .breakdownHeading { gap: 2px 8px; }
+  .breakdownHeading h2 { font-size: 17px; }
+  .offerSwitch { min-height: 44px; font-size: 13px; }
+  .calculation[data-expanded="false"] :is(.supporting, .funding, .subtotal, .feeDetail) { display: none; }
+  .calculation .breakdown > div { padding: 7px 11px; gap: 4px 8px; font-size: 13px; }
+  .calculation .breakdown dt { gap: 6px; }
+  .calculation .breakdown dt > svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .calculation .breakdown > div.payout { padding-block: 10px; font-size: 14px; }
+  .calculation .breakdown .feeItems, .calculation .breakdown .feeDetail { padding-left: 22px; }
+  .calculation:has(.supporting, .funding, .subtotal, .feeDetail) + .showDetails {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 44px; padding: 5px 4px; border-radius: 8px;
+    color: var(--muted); font-size: 13px; text-align: left; cursor: pointer;
+  }
+  .showDetails strong { display: inline-flex; align-items: center; gap: 4px; color: var(--green); }
+  .showDetails[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .showDetails:focus-visible { outline: 2px solid var(--green); }
+}
+@container (max-width: 380px) {
+  .breakdownHeading:has(.offerSwitch) .fullTitle { display: none; }
+  .breakdownHeading:has(.offerSwitch) .shortTitle { display: inline; }
+}
 @container (max-width: 320px) {
   .banner > img { width: 28%; }
   .bounds > div + div { padding-left: 9px; }

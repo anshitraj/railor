@@ -22,7 +22,7 @@ import { shortApproxDelivery } from "../../lib/price-display";
 import { isPartialPublishedReference } from "../../lib/price-sort";
 import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
 import { VerificationGuide } from "./verification-guide";
-import { Explanation, SummaryBanner, TransferLimits } from "../price/provider-summary";
+import { BreakdownDetails, Explanation, SummaryBanner, TransferLimits } from "../price/provider-summary";
 import ui from "../price/provider-summary.module.css";
 import styles from "./price-check.module.css";
 
@@ -132,7 +132,7 @@ export function FeesAndLimits({
     row.feeAmount && row.side === "payer" ? "Sender pays the fee" : reconciles && row.feeAmount && row.side === "recipient" ? "Fee deducted from payout" : null,
   ].filter(Boolean).join(" · ");
   const heading = <div className={ui.breakdownHeading}>
-    <h2>Transfer breakdown</h2>
+    <h2><span className={ui.fullTitle}>Transfer breakdown</span><span className={ui.shortTitle}>Breakdown</span></h2>
     {preview && <button type="button" role="switch" aria-checked={!preview.repeat}
       className={ui.offerSwitch} onClick={preview.toggle}>First-transfer offer<span aria-hidden /></button>}
   </div>;
@@ -158,81 +158,83 @@ export function FeesAndLimits({
   return (
     <div className={ui.wrap}>
       {heading}
-      <dl className={ui.breakdown}>
-        <div><dt><Wallet />You send</dt><dd>{formatCurrencyMoney(amount, from)}</dd></div>
-        {deductAfter && <>
-          {conversion}
-          <div className={ui.subtotal}><dt><RefreshCw />Before fees</dt><dd>{formatCurrencyMoney(gross, to)}</dd></div>
-        </>}
-        <div>
-          <dt><Tag />{feeDiscount ? "Standard fee" : itemized ? "Total fees" : "Transfer fee"}{!feeDiscount && feePct && Number(feePct) > 0 ? ` (${feePct}%)` : ""}
-            {(itemized || inclusiveTax) && feeDetail && <Explanation label="Fee calculation">{feeDetail}</Explanation>}
-          </dt>
-          <dd>{amountLine}</dd>
-          {itemized && <dd className={ui.feeItems}>
-            <dl>{items.filter(item => !feeDiscount || item.amount >= 0).map((item, i) => <div key={i}>
-              <dt>{item.label}{item.includedInRate && " · in exchange rate"}</dt>
-              <dd className={item.amount < 0 ? ui.credit : undefined}>
-                {item.amount < 0 ? "+" : ""}{formatCurrencyMoney(Math.abs(item.amount), feeCurrency)}
-              </dd>
-            </div>)}</dl>
-          </dd>}
-          {!itemized && !inclusiveTax && !repeatsFee && feeDetail && <dd className={ui.feeDetail}>{feeDetail}</dd>}
-        </div>
-        {reconciles && embedded > 0 && cashFee != null && cashFee > 0 && <div>
-          <dt><Tag />Deducted before conversion</dt><dd>{formatCurrencyMoney(-cashFee, from)}</dd>
-        </div>}
-        {feeDiscount && <div className={ui.credit}>
-          <dt><Gift />First-transfer discount</dt><dd>+{formatCurrencyMoney(discount, from)}</dd>
-        </div>}
-        {!hasTaxItem && <div>
-          <dt><Percent />{gst ? "GST" : "Taxes"}
-            {(inclusiveTax || noAddedGst) && tax[0] && <Explanation label="Tax details">{tax[0]}</Explanation>}
-            {missingGst && <Explanation label="GST information">The provider hasn’t supplied GST details. GST may still apply.</Explanation>}
-          </dt>
-          {missingGst ? <dd>Nil data</dd> : noAddedGst ? <dd>Nil added</dd> : inclusiveTax || !tax.length
-            ? <dd>{row.taxIncluded === true ? "Included in fee" : row.taxIncluded === false ? "Check separately" : "Not itemized"}</dd>
-            : tax.map(line => <dd className={ui.feeDetail} key={line}><RichFactText text={line} /></dd>)}
-        </div>}
-        {bankRoute && <div>
-          <dt><Landmark />Bank charges</dt>
-          {bankDetails.length ? bankDetails.map(line => <dd key={line} className={ui.feeDetail}>{line}</dd>) :
-            <dd>Check with bank</dd>}
-        </div>}
-        {reconciles && <div className={ui.subtotal}><dt><RefreshCw />Amount converted</dt><dd>{formatCurrencyMoney(net, from)}</dd></div>}
-        {!deductAfter && conversion}
-        {rateBonus && base != null && <>
-          <div><dt><Wallet />At standard rate</dt><dd>{formatCurrencyMoney(base / 100, to)}</dd></div>
-          <div className={ui.credit}>
-            <dt><Gift />First-transfer rate bonus</dt><dd>+{formatCurrencyMoney(bonus, to)}</dd>
-            <dd className={ui.feeDetail}>Offer rate · {formatCurrencyRate(row.rate!, to)} per {from}</dd>
+      <BreakdownDetails bank={bankRoute}>
+        <dl className={ui.breakdown}>
+          <div><dt><Wallet />You send</dt><dd>{formatCurrencyMoney(amount, from)}</dd></div>
+          {deductAfter && <>
+            {conversion}
+            <div className={ui.subtotal}><dt><RefreshCw />Before fees</dt><dd>{formatCurrencyMoney(gross, to)}</dd></div>
+          </>}
+          <div>
+            <dt><Tag />{feeDiscount ? "Standard fee" : itemized ? "Total fees" : "Transfer fee"}{!feeDiscount && feePct && Number(feePct) > 0 ? ` (${feePct}%)` : ""}
+              {(itemized || inclusiveTax) && feeDetail && <Explanation label="Fee calculation">{feeDetail}</Explanation>}
+            </dt>
+            <dd>{amountLine}</dd>
+            {itemized && <dd className={ui.feeItems}>
+              <dl>{items.filter(item => !feeDiscount || item.amount >= 0).map((item, i) => <div key={i}>
+                <dt>{item.label}{item.includedInRate && " · in exchange rate"}</dt>
+                <dd className={item.amount < 0 ? ui.credit : undefined}>
+                  {item.amount < 0 ? "+" : ""}{formatCurrencyMoney(Math.abs(item.amount), feeCurrency)}
+                </dd>
+              </div>)}</dl>
+            </dd>}
+            {!itemized && !inclusiveTax && !repeatsFee && feeDetail && <dd className={ui.feeDetail}>{feeDetail}</dd>}
           </div>
-        </>}
-        {row.publicOffer && !rateBonus && !feeDiscount && !row.publicOffer.checkoutCredit &&
-          !items.some(item => item.amount < 0 && itemized) &&
-          <div className={ui.credit}><dt><Gift />First-transfer offer</dt><dd>+ Included in quote</dd></div>}
-        <div className={ui.payout} aria-live="polite">
-          <dt><ArrowDownToLine />{preview?.repeat ? "Repeat transfer estimate" : referenceOnly ? "Reference payout" : "Estimated payout"}</dt>
-          <dd data-unavailable={row.recipientAmount == null || undefined}>{row.recipientAmount == null ? "Unavailable" : formatCurrencyMoney(row.recipientAmount, to)}</dd>
-        </div>
-      </dl>
-      {!!row.publicOffer?.checkoutCredit && <p className={ui.extraOffer}>
-        <Gift size={16} />+{formatCurrencyMoney(row.publicOffer.checkoutCredit, from)} off at checkout. This reduces what you pay and leaves the payout unchanged.
-      </p>}
-      {promotion && !row.publicOffer && !preview?.repeat && <div className={ui.extraOffer}>
-        <Gift size={16} /><div><strong>+ {promotion.headline}</strong>
-          <p>{promotion.newCustomersOnly && "New customers only. "}Excluded from this payout. <a href={promotion.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms ↗</a></p>
-        </div>
-      </div>}
-      {funding && <p className={ui.funding}><Landmark size={17} />{funding}</p>}
-      {gap?.kind === "cost" && (!referenceOnly || gap.costMinor !== 0) && <dl className={ui.breakdown}>
-        <div className={ui.benchmark}>
-          <dt><TrendingUp />{referenceOnly ? "Reference gap" : gap.costMinor < 0 ? "Above mid-market" : gap.costMinor ? "Below mid-market" : "At mid-market"}
-            <Explanation label="Mid-market comparison">The difference between your payout and the full amount converted at the mid-market rate. This includes fees already deducted.</Explanation>
-          </dt>
-          <dd>{formatCurrencyMoney(Math.abs(gap.costMinor) / 100, to)}</dd>
-        </div>
-      </dl>}
+          {reconciles && embedded > 0 && cashFee != null && cashFee > 0 && <div>
+            <dt><Tag />Deducted before conversion</dt><dd>{formatCurrencyMoney(-cashFee, from)}</dd>
+          </div>}
+          {feeDiscount && <div className={ui.credit}>
+            <dt><Gift />First-transfer discount</dt><dd>+{formatCurrencyMoney(discount, from)}</dd>
+          </div>}
+          {!hasTaxItem && <div className={ui.supporting}>
+            <dt><Percent />{gst ? "GST" : "Taxes"}
+              {(inclusiveTax || noAddedGst) && tax[0] && <Explanation label="Tax details">{tax[0]}</Explanation>}
+              {missingGst && <Explanation label="GST information">The provider hasn’t supplied GST details. GST may still apply.</Explanation>}
+            </dt>
+            {missingGst ? <dd>Nil data</dd> : noAddedGst ? <dd>Nil added</dd> : inclusiveTax || !tax.length
+              ? <dd>{row.taxIncluded === true ? "Included in fee" : row.taxIncluded === false ? "Check separately" : "Not itemized"}</dd>
+              : tax.map(line => <dd className={ui.feeDetail} key={line}><RichFactText text={line} /></dd>)}
+          </div>}
+          {bankRoute && <div className={ui.supporting}>
+            <dt><Landmark />Bank charges</dt>
+            {bankDetails.length ? bankDetails.map(line => <dd key={line} className={ui.feeDetail}>{line}</dd>) :
+              <dd>Check with bank</dd>}
+          </div>}
+          {reconciles && <div className={ui.subtotal}><dt><RefreshCw />Amount converted</dt><dd>{formatCurrencyMoney(net, from)}</dd></div>}
+          {!deductAfter && conversion}
+          {rateBonus && base != null && <>
+            <div className={ui.supporting}><dt><Wallet />At standard rate</dt><dd>{formatCurrencyMoney(base / 100, to)}</dd></div>
+            <div className={ui.credit}>
+              <dt><Gift />First-transfer rate bonus</dt><dd>+{formatCurrencyMoney(bonus, to)}</dd>
+              <dd className={ui.feeDetail}>Offer rate · {formatCurrencyRate(row.rate!, to)} per {from}</dd>
+            </div>
+          </>}
+          {row.publicOffer && !rateBonus && !feeDiscount && !row.publicOffer.checkoutCredit &&
+            !items.some(item => item.amount < 0 && itemized) &&
+            <div className={ui.credit}><dt><Gift />First-transfer offer</dt><dd>+ Included in quote</dd></div>}
+          <div className={ui.payout} aria-live="polite">
+            <dt><ArrowDownToLine />{preview?.repeat ? "Repeat transfer estimate" : referenceOnly ? "Reference payout" : "Estimated payout"}</dt>
+            <dd data-unavailable={row.recipientAmount == null || undefined}>{row.recipientAmount == null ? "Unavailable" : formatCurrencyMoney(row.recipientAmount, to)}</dd>
+          </div>
+        </dl>
+        {!!row.publicOffer?.checkoutCredit && <p className={ui.extraOffer}>
+          <Gift size={16} />+{formatCurrencyMoney(row.publicOffer.checkoutCredit, from)} off at checkout. This reduces what you pay and leaves the payout unchanged.
+        </p>}
+        {promotion && !row.publicOffer && !preview?.repeat && <div className={ui.extraOffer}>
+          <Gift size={16} /><div><strong>+ {promotion.headline}</strong>
+            <p>{promotion.newCustomersOnly && "New customers only. "}Excluded from this payout. <a href={promotion.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms ↗</a></p>
+          </div>
+        </div>}
+        {funding && <p className={ui.funding}><Landmark size={17} />{funding}</p>}
+        {gap?.kind === "cost" && (!referenceOnly || gap.costMinor !== 0) && <dl className={ui.supporting + " " + ui.breakdown}>
+          <div className={ui.benchmark}>
+            <dt><TrendingUp />{referenceOnly ? "Reference gap" : gap.costMinor < 0 ? "Above mid-market" : gap.costMinor ? "Below mid-market" : "At mid-market"}
+              <Explanation label="Mid-market comparison">The difference between your payout and the full amount converted at the mid-market rate. This includes fees already deducted.</Explanation>
+            </dt>
+            <dd>{formatCurrencyMoney(Math.abs(gap.costMinor) / 100, to)}</dd>
+          </div>
+        </dl>}
+      </BreakdownDetails>
       {row.shortfall != null && row.shortfall > 0 && <p>{formatCurrencyMoney(row.shortfall, to)} below the top quote</p>}
       <TransferLimits limits={limitsSummary} />
       {!completeLive && remaining.length > 0 && <section className={ui.callout}>

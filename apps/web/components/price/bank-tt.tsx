@@ -7,6 +7,7 @@ import { PayoutWave } from "../app/payout-wave";
 import { RollingPrice } from "./animated-amount";
 import styles from "../app/price-check.module.css";
 import s from "./bank-tt.module.css";
+import { BreakdownDetails } from "./provider-summary";
 import ui from "./provider-summary.module.css";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -83,15 +84,17 @@ export function WireDetails({ row, from, amount, fee, onFee, onReport, identity,
       </div>
       <section className={ui.wrap}>
         <h2>Transfer breakdown</h2>
-        <dl className={ui.breakdown}>
-          <div><dt>Amount reaching {bank.name}</dt><dd>{amount.toLocaleString("en-US")} {from}</dd></div>
-          <div><dt>Sender and intermediary fees</dt><dd>Excluded</dd></div>
-          <div><dt>TT buying rate</dt><dd className={ui.multiply}>₹{latest.rate.toFixed(4)} per {from}</dd></div>
-          <div className={ui.subtotal}><dt>Credit before fees</dt><dd>{inr(bank.gross)}</dd></div>
-          <div><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Check with bank" : bank.fee > 0 ? "−" + inr(bank.fee) : inr(0)}</dd></div>
-          <div><dt>Taxes on bank fees</dt><dd>Check with bank</dd></div>
-          <div className={ui.payout} aria-live="polite"><dt>Estimated bank credit</dt><dd data-unavailable={bank.net == null || undefined}>{bank.net !== null ? inr(bank.net) : "Unavailable"}</dd></div>
-        </dl>
+        <BreakdownDetails bank>
+          <dl className={ui.breakdown}>
+            <div><dt>Amount reaching {bank.name}</dt><dd>{amount.toLocaleString("en-US")} {from}</dd></div>
+            <div className={ui.supporting}><dt>Sender and intermediary fees</dt><dd>Excluded</dd></div>
+            <div><dt>TT buying rate</dt><dd className={ui.multiply}>₹{latest.rate.toFixed(4)} per {from}</dd></div>
+            <div className={ui.subtotal}><dt>Credit before fees</dt><dd>{inr(bank.gross)}</dd></div>
+            <div><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Check with bank" : bank.fee > 0 ? "−" + inr(bank.fee) : inr(0)}</dd></div>
+            <div className={ui.supporting}><dt>Taxes on bank fees</dt><dd>Check with bank</dd></div>
+            <div className={ui.payout} aria-live="polite"><dt>Estimated bank credit</dt><dd data-unavailable={bank.net == null || undefined}>{bank.net !== null ? inr(bank.net) : "Unavailable"}</dd></div>
+          </dl>
+        </BreakdownDetails>
       </section>
       <div className={s.fees}>
         <label htmlFor={id}>Inward fee (INR)</label>
