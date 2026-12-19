@@ -122,7 +122,7 @@ export function businessReviewContactEmail(): string {
   return contactEmail() ?? DEFAULT_ADMIN_CONTACT_EMAIL;
 }
 
-/** A public MX record only establishes reachability. Require the exact challenge at the invited domain. */
+/** A public MX record only establishes reachability. Require the exact challenge at the verified email domain. */
 export async function hasBusinessProof(host: string, value: string) {
   try {
     const records = await withTimeout(dns.resolveTxt(host), 4500);

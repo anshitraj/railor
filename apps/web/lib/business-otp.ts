@@ -1,49 +1,24 @@
 import "server-only";
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 
-export const BUSINESS_OTP_COOKIE = "railor_biz_otp";
-const OTP_TTL_MS = 10 * 60_000;
+const derive = promisify(scrypt);
 
-function otpSecret(): string {
-  return (
-    process.env.SESSION_SECRET?.trim() ||
-    process.env.AUTH_SECRET?.trim() ||
-    process.env.DATABASE_URL?.trim() ||
-    "railor-local-otp-dev-secret"
-  );
+async function digest(userId: string, email: string, code: string, salt: string) {
+  const context = JSON.stringify([userId, email.trim().toLowerCase(), code.trim()]);
+  return await derive(context, salt, 32) as Buffer;
 }
 
-function sign(payload: string): string {
-  return createHmac("sha256", otpSecret()).update(payload).digest("base64url");
+/** Only this salted digest is persisted. Expiry and failed attempts live on the challenge. */
+export async function createWorkEmailOtp(userId: string, email: string) {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const salt = randomBytes(16).toString("hex");
+  const hash = await digest(userId, email, code, salt);
+  return { code, codeHash: salt + "." + hash.toString("hex") };
 }
 
-/** Generates a 6-digit work-email verification code and a signed HttpOnly cookie token. */
-export function createWorkEmailOtp(userId: string, email: string) {
-  const code = String(randomInt(100_000, 1_000_000));
-  const expiresAt = Date.now() + OTP_TTL_MS;
-  const normalized = email.trim().toLowerCase();
-  const payload = `${userId}|${normalized}|${expiresAt}`;
-  const expectedMac = sign(`${payload}|${code}`);
-  const cookieValue = Buffer.from(JSON.stringify({ p: payload, m: expectedMac })).toString("base64url");
-  return { code, cookieValue, maxAgeSeconds: Math.floor(OTP_TTL_MS / 1000) };
-}
-
-/** Verifies a user-entered 6-digit code against the signed HttpOnly cookie using constant-time equality. */
-export function verifyWorkEmailOtp(cookieValue: string | undefined, userId: string, email: string, code: string): boolean {
-  if (!cookieValue || !/^\d{6}$/.test(code.trim())) return false;
-  try {
-    const parsed = JSON.parse(Buffer.from(cookieValue, "base64url").toString("utf8")) as { p?: string; m?: string };
-    if (typeof parsed.p !== "string" || typeof parsed.m !== "string") return false;
-    const [cookieUser, cookieEmail, expRaw] = parsed.p.split("|");
-    const exp = Number(expRaw);
-    if (!cookieUser || !cookieEmail || !Number.isFinite(exp) || Date.now() > exp) return false;
-    if (cookieUser !== userId || cookieEmail !== email.trim().toLowerCase()) return false;
-
-    const candidateMac = sign(`${parsed.p}|${code.trim()}`);
-    const a = Buffer.from(candidateMac, "utf8");
-    const b = Buffer.from(parsed.m, "utf8");
-    return a.length === b.length && timingSafeEqual(a, b);
-  } catch {
-    return false;
-  }
+export async function verifyWorkEmailOtp(codeHash: string, userId: string, email: string, code: string) {
+  if (!/^\d{6}$/.test(code.trim()) || !/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(codeHash)) return false;
+  const [salt, hash] = codeHash.split(".");
+  return timingSafeEqual(await digest(userId, email, code, salt!), Buffer.from(hash!, "hex"));
 }

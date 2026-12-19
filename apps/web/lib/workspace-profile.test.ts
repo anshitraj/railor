@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCompanyPath, isCompanyWorkspace, workspaceHome, visibleWorkspaceLink } from "./workspace-profile";
+import { isCompanyPath, isCompanyWorkspace, workspaceHome, workspaceSlots, visibleWorkspaceLink } from "./workspace-profile";
 
 describe("company workspace gate", () => {
   it("keeps company tools for company workspaces only", () => {
@@ -17,6 +17,16 @@ describe("company workspace gate", () => {
 });
 
 describe("workspace navigation", () => {
+  it("counts freelancers as Personal and keeps revoked or legacy companies in Business", () => {
+    const personal = { building: "freelancer", businessStatus: "none" };
+    for (const business of [
+      { building: "payments", businessStatus: "approved" },
+      { building: "payments", businessStatus: null },
+      { building: "payments", businessStatus: "rejected", businessApprovedAt: new Date(0) },
+    ]) {
+      expect(workspaceSlots([business, personal])).toEqual({ personal, business });
+    }
+  });
   it("separates personal, freelancer and company destinations", () => {
     expect(workspaceHome({ building: "personal", businessStatus: "none" })).toBe("/app/prices");
     expect(workspaceHome({ building: "freelancer", businessStatus: "none" })).toBe("/app/prices?direction=receive");

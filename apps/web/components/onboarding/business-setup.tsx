@@ -1,123 +1,224 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useCallback } from "react";
-import { ArrowLeft, Building2, Check, Copy, Loader2 } from "lucide-react";
-import { BUSINESS_ONBOARDING_PLANS, extractEmailDomain, TEAM_SIZES, validateWorkEmail } from "../../lib/business-rules";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Copy, Loader2, Mail } from "lucide-react";
+import { BUSINESS_ONBOARDING_PLANS, TEAM_SIZES, validateWorkEmail } from "../../lib/business-rules";
+import styles from "./business-setup.module.css";
 
-type Challenge = { host: string; value: string; companyName: string };
-const field = "min-h-11 w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 text-sm font-normal focus:border-[var(--color-orange-deep)]";
-const label = "grid gap-1.5 text-[13px] font-semibold";
+export type WorkVerification = {
+  workEmail: string; domain: string; host: string; value: string; verified: boolean;
+};
 
-function RecordField({ title, value }: { title: string; value: string }) {
+export type SetupProgress = WorkVerification | { workEmail: string; resendIn: number };
+
+type Props = {
+  userEmail: string; next?: string; onBack?: () => void;
+  verification?: SetupProgress | null; existingName?: string;
+};
+
+const steps = ["send", "email", "domain", "team", "finish"] as const;
+type Step = typeof steps[number];
+const headings = {
+  send: "What’s your work email?",
+  email: "Check your inbox",
+  domain: "Verify your domain",
+  team: "How big is your team?",
+  finish: "Choose your plan",
+};
+
+function RecordField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   const content = useRef<HTMLElement>(null);
-  return <div className={label}>
-    <div className="flex items-center justify-between">
-      <span>{title}</span>
-      <button type="button" className="inline-flex min-h-9 items-center gap-1 text-xs text-[var(--color-orange-deep)]"
-        aria-label={"Copy " + title} onClick={async () => {
-          try { await navigator.clipboard.writeText(value); setCopied(true); }
-          catch { if (content.current) window.getSelection()?.selectAllChildren(content.current); }
-        }}>
-        {copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy"}
-      </button>
-    </div>
-    <code ref={content} className="select-all break-all rounded-xl border border-[var(--color-line)] bg-[var(--color-sand)] p-3 font-mono text-xs font-normal">{value}</code>
+  return <div className={styles.record}>
+    <div><span>{label}</span><code ref={content}>{value}</code></div>
+    <button type="button" aria-label={(copied ? "Copied " : "Copy ") + label} onClick={async () => {
+      try { await navigator.clipboard.writeText(value); setCopied(true); }
+      catch { if (content.current) window.getSelection()?.selectAllChildren(content.current); }
+    }}>{copied ? <Check size={18} /> : <Copy size={18} />}</button>
   </div>;
 }
 
-export function BusinessSetup({ userEmail, contact, next, onBack }: { onBack?: () => void; userEmail: string; contact: string; next?: string }) {
-  const [email, setEmail] = useState(validateWorkEmail(userEmail).ok ? userEmail : "");
+/** The same folded letter opens when the email has been sent. */
+function Letter({ open }: { open: boolean }) {
+  return <svg className={styles.art} viewBox="0 0 200 104" fill="none" aria-hidden="true">
+    <path className={styles.trail} d="M4 68C36 79 59 42 36 41C15 40 32 92 79 55M129 42Q169 52 181 15" />
+    <g className={styles.envelope} transform="rotate(-9 100 57)">
+      {open && <path d="M61 42 96 17Q101 13 106 17L140 42V86H61Z" fill="var(--color-orange-deep)" />}
+      <g className={open ? styles.openLetter : styles.letter}>
+        <rect x="69" y="11" width="63" height="50" rx="5" fill="var(--color-surface)" stroke="var(--color-line)" />
+        <path d="M80 24H96M80 32H120M80 40H109" stroke="var(--color-accent-light)" strokeWidth="3" strokeLinecap="round" />
+      </g>
+      <path d="M60 41 100 66 141 41V84Q141 90 135 90H66Q60 90 60 84Z" fill="var(--color-orange)" />
+      <path d="M61 87 96 61Q100 58 105 61L140 87Q139 90 135 90H66Q62 90 61 87Z" fill="var(--color-action)" />
+      {!open && <path d="M61 41Q62 37 67 37H134Q139 37 140 41L105 66Q100 70 95 66Z" fill="var(--color-accent-light)" />}
+    </g>
+    <path className={styles.plane} d="m153 14 38-8-16 32-4-16 15-12-19 10Z" fill="var(--color-orange)" />
+  </svg>;
+}
+
+export function BusinessSetup({ userEmail, next, onBack, verification, existingName }: Props) {
+  const saved = verification && "verified" in verification ? verification : null;
+  const sent = verification && "resendIn" in verification ? verification : null;
+  const [step, setStep] = useState<Step>(saved?.verified ? "team" : saved ? "domain" : sent ? "email" : "send");
+  const [proof, setProof] = useState(saved);
+  const [sentTo, setSentTo] = useState(sent?.workEmail);
+  const [email, setEmail] = useState(verification?.workEmail ?? (validateWorkEmail(userEmail).ok ? userEmail : ""));
   const [code, setCode] = useState("");
-  const [domain, setDomain] = useState<string | null>(null);
   const [team, setTeam] = useState("");
   const [plan, setPlan] = useState("free");
-  const [challenge, setChallenge] = useState<Challenge | null>(null);
-  const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [checked, setChecked] = useState(false);
+  const [backwards, setBackwards] = useState(false);
+  const [error, setError] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const [resendIn, setResendIn] = useState(sent?.resendIn ?? 0);
+  const busy = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
-  const companyDomain = domain ?? extractEmailDomain(email) ?? "";
-  useEffect(() => { if (challenge) title.current?.focus(); }, [challenge]);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const index = steps.indexOf(step);
+  const address = email.trim().toLowerCase();
 
-  const checking = useRef(false);
-  const verify = useCallback(async () => {
-    if (checking.current) return;
-    checking.current = true;
+  useEffect(() => {
+    if (step === "email") codeInput.current?.focus({ preventScroll: true });
+    else title.current?.focus({ preventScroll: true });
+  }, [step]);
+  useEffect(() => {
+    if (!resendIn) return;
+    const timer = window.setTimeout(() => setResendIn(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendIn]);
+
+  function move(to: Step) {
+    setBackwards(steps.indexOf(to) < index);
+    setError("");
+    setWaiting(false);
+    setStep(to);
+  }
+
+  async function submit(action: Step) {
+    if (busy.current) return;
+    if (action === "team") { if (team) move("finish"); return; }
+    if (action === "send") {
+      const identity = validateWorkEmail(address);
+      if (!identity.ok) { setError(identity.reason); return; }
+      if (step === "send" && sentTo === address) { move("email"); return; }
+      if (proof?.workEmail === address) { move(proof.verified ? "team" : "domain"); return; }
+    }
+    if (action === "domain" && proof?.verified) { move("team"); return; }
+    busy.current = true;
     setPending(true);
     setError("");
     try {
-      const res = await fetch("/api/business/apply", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workEmail: email, inviteCode: code, companyDomain, teamSize: team, selectedPlan: plan, returnTo: next }),
+      const response = await fetch("/api/business/apply", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: action, workEmail: address,
+          ...(action === "email" && { code }),
+          ...(action === "finish" && { teamSize: team, selectedPlan: plan, returnTo: next }),
+        }),
       });
-      const result = await res.json();
-      if (res.status === 202 && result.status === "verify_domain") {
-        if (challenge) setChecked(true);
-        else setChallenge(result);
-      } else if (res.ok && result.status === "approved") {
-        window.location.assign(result.destination);
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status === 410) { setSentTo(undefined); setProof(null); setCode(""); move("send"); }
+        setError(result.error || "We couldn’t verify your details. Try again.");
         return;
-      } else setError(result.error || "Couldn’t verify your invitation. Try again.");
-    } catch { setError("We couldn’t reach Railor. Please try again."); }
-    checking.current = false;
-    setPending(false);
-  }, [email, code, companyDomain, team, plan, next, challenge]);
+      }
+      if (result.status === "sent") {
+        setProof(null);
+        setCode("");
+        setResendIn(60);
+        setSentTo(address);
+        move("email");
+        codeInput.current?.focus();
+      } else if (result.status === "verify_domain") {
+        setSentTo(undefined);
+        setProof({ workEmail: address, domain: result.domain, host: result.host, value: result.value, verified: false });
+        setCode("");
+        move("domain");
+      } else if (result.status === "waiting") {
+        setWaiting(true);
+      } else if (result.status === "verified") {
+        setProof(current => current && { ...current, verified: true });
+        move("team");
+      } else if (result.status === "approved") {
+        window.location.assign(result.destination);
+      } else setError("Something went wrong. Try again.");
+    } catch {
+      setError("We couldn’t reach Railor. Check your connection and try again.");
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
 
-  useEffect(() => {
-    if (!challenge) return;
-    // Poll briefly while the setup is open. Longer DNS changes can be checked manually.
-    let attempts = 0;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible" || checking.current) return;
-      void verify();
-      if (++attempts >= 5) window.clearInterval(timer);
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [challenge, verify]);
-
-  return <div className="mx-auto max-w-lg">
-    {onBack ? <button type="button" onClick={onBack} className="mb-4 inline-flex items-center gap-1 text-sm"><ArrowLeft size={15} /> Back</button> : <Link href="/app/prices" className="mb-4 inline-flex items-center gap-1 text-sm"><ArrowLeft size={15} /> Back to workspace</Link>}
-    <form className="grid gap-5 rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-8"
-      onSubmit={e => { e.preventDefault(); void verify(); }}>
-      <div>
-        <span className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-orange-deep)]">
-          <Building2 size={15} /> Business · {onBack ? (challenge ? "3 of 3" : "2 of 3") : (challenge ? "2 of 2" : "1 of 2")}
-        </span>
-        <h1 tabIndex={-1} ref={title} className="break-words font-display text-2xl font-semibold tracking-tight">{challenge ? "Verify " + challenge.companyName : "Create a Business workspace"}</h1>
-        <p className="mt-2 text-sm text-[var(--color-muted)]">{challenge
-          ? "Add this TXT record in your domain’s DNS settings. You can send the record to your IT team."
-          : "Your Personal workspace and its history stay separate."}</p>
+  const actionLabel = {
+    send: proof?.workEmail === address || sentTo === address ? "Continue" : "Send verification code",
+    email: "Verify email", domain: proof?.verified ? "Continue" : waiting ? "Check again" : "Verify domain",
+    team: "Continue", finish: plan === "free" ? "Open workspace" : "Continue to checkout",
+  }[step];
+  const back = step === "send" ? onBack : () => move(step === "domain" ? "send" : steps[index - 1]!);
+  const canSubmit = step === "email" ? code.length === 6 : step === "team" ? Boolean(team) : true;
+  return <section className={styles.setup} aria-label="Business setup">
+    <header className={styles.progress}>
+      {back ? <button type="button" onClick={back} disabled={pending} aria-label="Back"><ArrowLeft size={19} /></button>
+        : <Link href="/app/prices" aria-label="Back to workspace"><ArrowLeft size={19} /></Link>}
+      <div className={styles.steps} role="progressbar" aria-label="Business setup" aria-valuemin={1} aria-valuemax={5} aria-valuenow={index + 1}>
+        {steps.map((item, i) => <span key={item} data-active={i <= index} />)}
       </div>
-      <fieldset className="grid min-w-0 gap-4" disabled={pending}>
-        {challenge ? <>
-          <RecordField title="Host" value={challenge.host} />
-          <RecordField title="TXT value" value={challenge.value} />
-          {checked && <p role="status" className="text-sm text-[var(--color-muted)]">Waiting for the TXT record. You can retry later with this invitation.</p>}
-          <button type="button" className="justify-self-start text-sm underline" onClick={() => { setChallenge(null); setChecked(false); setError(""); }}>Edit details</button>
-        </> : <>
-          <label className={label}>Work email<input type="email" required autoComplete="email" placeholder="name@company.com" value={email} maxLength={254}
-            onChange={e => { setEmail(e.target.value); setDomain(null); }} className={field} /></label>
-          <label className={label}>Invite code<input required autoComplete="one-time-code" maxLength={48} value={code}
-            onChange={e => setCode(e.target.value)} placeholder="From your Railor invitation" className={field} /></label>
-          <label className={label}>Company domain<input required value={companyDomain} onChange={e => setDomain(e.target.value)}
-            placeholder="company.com" autoCapitalize="none" spellCheck={false} className={field} /></label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className={label}>Team size<select required className={field} value={team} onChange={e => setTeam(e.target.value)}>
-              <option value="">Select size</option>{TEAM_SIZES.map(size => <option key={size.value} value={size.value}>{size.label}</option>)}
-            </select></label>
-            <label className={label}>Plan<select className={field} value={plan} onChange={e => setPlan(e.target.value)}>
-              {BUSINESS_ONBOARDING_PLANS.map(p => <option key={p.id} value={p.id}>{p.id === "free" ? "Free" : p.name + " · " + p.price + " " + p.cadence}</option>)}
-            </select></label>
-          </div>
+      <span>{index + 1} / {steps.length}</span>
+    </header>
+    <form key={step} className={styles.screen} data-back={backwards} onSubmit={event => { event.preventDefault(); void submit(step); }}>
+      {(step === "send" || step === "email") && <Letter open={step === "email"} />}
+      <div className={styles.kicker}>
+        {step === "domain" || step === "team" ? <><Check size={16} /> {step === "domain" ? "Email verified" : "Domain verified"}</> : "Railor Business"}
+      </div>
+      <h1 ref={title} id="setup-question" tabIndex={-1}>{headings[step]}</h1>
+      <div className={styles.body}>
+        {step === "send" && <>
+          <p>{existingName ? <>Verify <strong>{existingName}</strong> with your work email.</> : "We’ll send you a six-digit code."}</p>
+          <label className={styles.input}>
+            <Mail size={21} aria-hidden />
+            <input type="email" aria-label="Work email" required autoComplete="email" autoCapitalize="none"
+              placeholder="you@company.com" value={email} readOnly={pending} maxLength={254}
+              onChange={e => { setEmail(e.target.value); setError(""); }} />
+          </label>
         </>}
-      </fieldset>
-      {error && <p className="text-sm text-[var(--color-bad)]" role="alert">{error}</p>}
-      <button type="submit" disabled={pending} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--color-action)] px-4 text-sm font-semibold text-white disabled:opacity-60">
-        {pending ? <><Loader2 className="animate-spin" size={16} />Verifying…</> : challenge ? "Verify domain and open workspace" : "Check invitation"}
-      </button>
-      {!challenge && <a className="justify-self-center text-sm underline" href={"mailto:" + contact + "?subject=Railor%20Business%20invitation"}>Request an invite</a>}
+        {step === "email" && <>
+          <p id="email-hint">Enter the code sent to <strong>{address}</strong>.</p>
+          <input className={styles.code} ref={codeInput} aria-label="Verification code" aria-describedby="email-hint"
+            required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" placeholder="000000"
+            value={code} readOnly={pending} onChange={e => { setCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setError(""); }} />
+        </>}
+        {step === "domain" && proof && <>
+          <p>{proof.verified ? <>You verified <strong>{proof.domain}</strong>.</> : <>Add a TXT record to the DNS settings for <strong>{proof.domain}</strong>.</>}</p>
+          <div className={styles.records}>
+            <RecordField label="Host" value={proof.host} />
+            <RecordField label="TXT value" value={proof.value} />
+          </div>
+          {waiting && <p role="status">The record isn’t visible yet. DNS changes can take time. Your progress is saved.</p>}
+        </>}
+        {step === "team" && <fieldset className={styles.options} aria-labelledby="setup-question">
+          {TEAM_SIZES.map(size => <label key={size.value}>
+            <input type="radio" name="team" checked={team === size.value} onChange={() => setTeam(size.value)} />
+            {size.label}
+          </label>)}
+        </fieldset>}
+        {step === "finish" && <fieldset className={styles.options} aria-labelledby="setup-question" disabled={pending}>
+          {BUSINESS_ONBOARDING_PLANS.map(item => <label key={item.id}>
+            <input type="radio" name="plan" checked={plan === item.id} onChange={() => setPlan(item.id)} />
+            <span>{item.name}<small>{item.features[0]}</small></span>
+            <b>{item.price}<small>{item.cadence}</small></b>
+          </label>)}
+        </fieldset>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        <button className={styles.primary} disabled={pending || !canSubmit} type="submit">
+          {pending ? <><Loader2 className={styles.spin} size={19} />{step === "finish" ? "Opening…" : step === "send" ? "Sending…" : "Verifying…"}</>
+            : <>{actionLabel}<ArrowRight size={19} /></>}
+        </button>
+        {step === "email" && <button className={styles.secondary} type="button" disabled={pending || resendIn > 0} onClick={() => void submit("send")}>
+          {resendIn ? "Resend in " + resendIn + "s" : "Resend code"}
+        </button>}
+        {step === "domain" && <button className={styles.secondary} type="button" disabled={pending} onClick={() => move("send")}>Change work email</button>}
+      </div>
     </form>
-  </div>;
+  </section>;
 }

@@ -15,7 +15,7 @@ import { NameForm, ProfilePhoto, SettingsView } from "../../../components/app/se
 import { listUserWorkspaces } from "../../../lib/invites";
 import { getEntitlement } from "../../../lib/entitlements";
 import { API_TIERS, apiTierFor, planName } from "../../../lib/plans";
-import { hasCompanyAccess } from "../../../lib/workspace-profile";
+import { hasCompanyAccess, workspaceSlots } from "../../../lib/workspace-profile";
 import styles from "../../../components/app/settings/settings.module.css";
 import { AlertChannels } from "../../../components/price/alert-channels";
 import { CHANNELS, channelConfigured } from "../../../lib/messaging";
@@ -108,7 +108,7 @@ export default async function SettingsPage() {
           </div>
           <div className={styles.detail}><span><ShieldCheck size={17} aria-hidden />Your role</span><strong className={styles.role}>{ROLE_LABEL[session.role ?? ""] ?? "Member"}</strong></div>
           <div className={styles.detail}><span><CalendarDays size={17} aria-hidden />Created</span><strong>{org.createdAt ? new Date(org.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</strong></div>
-          {!company && <Link href="/welcome?setup=business" className="text-sm font-semibold text-[var(--color-orange-deep)]">Create Business workspace</Link>}
+          {!workspaceSlots(workspaces).business && <Link href="/welcome?setup=business" className="text-sm font-semibold text-[var(--color-orange-deep)]">Create Business workspace</Link>}
           {workspaces.length > 1 && (
             <details className={styles.disclosure}>
               <summary>Switch workspace<ChevronDown size={16} aria-hidden /></summary>

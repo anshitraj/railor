@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { hasApprovedBusinessAccess, workspaceHome } from "../../../lib/workspace-profile";
+import { hasApprovedBusinessAccess, isBusinessWorkspace, workspaceHome } from "../../../lib/workspace-profile";
 import { requireSession, setActiveOrganization } from "../../../lib/auth";
 import { renameOrganization } from "../../../lib/org";
 import { validProfilePhoto } from "../../../lib/profile-photo";
@@ -144,7 +144,7 @@ export async function switchWorkspace(organizationId: string) {
 export async function openPersonalWorkspace() {
   return guarded(async () => {
     const session = await requireSession();
-    if (!hasApprovedBusinessAccess(session.organization)) throw new TeamError("Switch to an existing workspace first.");
+    if (!session.organization || !isBusinessWorkspace(session.organization)) throw new TeamError("Switch to an existing workspace first.");
     const { findOrCreatePersonal } = await import("../../../lib/org");
     const personal = await findOrCreatePersonal(session.user.id, session.user.email);
     await setActiveOrganization(personal.id);

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Building2, Check, ChevronsUpDown, Plus, UserRound, Loader2 } from "lucide-react";
 import { openPersonalWorkspace, switchWorkspace } from "../../app/app/settings/actions";
-import { hasCompanyAccess, type WorkspaceOption } from "../../lib/workspace-profile";
+import { isBusinessWorkspace, workspaceSlots, type WorkspaceOption } from "../../lib/workspace-profile";
 import styles from "./workspace-sidebar.module.css";
 
 function workspaceTitle(workspace: WorkspaceOption) {
-  if (hasCompanyAccess(workspace) || workspace.role !== "owner") return workspace.name;
+  if (isBusinessWorkspace(workspace) || workspace.role !== "owner") return workspace.name;
   return workspace.building === "freelancer" ? "Personal · Freelancer" : "Personal";
 }
 
@@ -20,8 +20,8 @@ export function WorkspaceMenu({ current, options, compact, onExpand }: {
   const [pending, start] = useTransition();
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const hasPersonal = options.some(item => item.role === "owner" && !hasCompanyAccess(item));
-  const Icon = hasCompanyAccess(current) ? Building2 : UserRound;
+  const { personal, business } = workspaceSlots(options);
+  const Icon = isBusinessWorkspace(current) ? Building2 : UserRound;
 
   useEffect(() => {
     if (!open) return;
@@ -57,7 +57,7 @@ export function WorkspaceMenu({ current, options, compact, onExpand }: {
     </button>
     {open && !compact && <div id="workspace-list" className={styles.workspaceList}>
       {options.map(item => {
-        const Mark = hasCompanyAccess(item) ? Building2 : UserRound;
+        const Mark = isBusinessWorkspace(item) ? Building2 : UserRound;
         return <button key={item.id} type="button" disabled={pending} aria-current={item.id === current.id}
           onClick={() => item.id === current.id ? setOpen(false) : choose(item.id)}>
           <Mark size={15} />
@@ -65,8 +65,8 @@ export function WorkspaceMenu({ current, options, compact, onExpand }: {
           {item.id === current.id && <Check size={15} />}
         </button>;
       })}
-      {!hasPersonal && <button type="button" disabled={pending} onClick={() => choose()}><Plus size={15} />Personal workspace</button>}
-      <Link href="/welcome?setup=business" prefetch={false}><Plus size={15} />Create Business workspace</Link>
+      {!personal && <button type="button" disabled={pending} onClick={() => choose()}><Plus size={15} />Personal workspace</button>}
+      {!business && <Link href="/welcome?setup=business" prefetch={false}><Plus size={15} />Create Business workspace</Link>}
       {error && <p role="alert">{error}</p>}
     </div>}
   </div>;

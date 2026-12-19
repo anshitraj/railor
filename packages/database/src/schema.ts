@@ -1021,6 +1021,18 @@ export const users = pgTable(
   (t) => ({ emailIdx: uniqueIndex("users_email_idx").on(t.email) }),
 );
 
+/** Transient proof of work email and DNS control. Deleted on successful setup. */
+export const businessVerifications = pgTable("business_verifications", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  workEmail: text("work_email").notNull(),
+  challenge: uuid("challenge").defaultRandom().notNull(),
+  codeHash: text("code_hash"),
+  attempts: integer("attempts").default(0).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  domainVerifiedAt: timestamp("domain_verified_at", { withTimezone: true }),
+});
+
 export const magicLinks = pgTable("magic_links", {
   token: text("token").primaryKey(),
   email: text("email").notNull(),

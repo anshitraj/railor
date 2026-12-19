@@ -23,6 +23,7 @@ import {
   DEFAULT_LIVE_DAILY_PAYMENT_AMOUNT,
   DEFAULT_LIVE_MAX_PAYMENT_AMOUNT,
 } from "@railor/core";
+import { lockWorkspaceSlots } from "./workspace-slots";
 import { withOrgLock } from "./entitlements";
 import type { CorridorQuery, OnboardingAnswers } from "@railor/types";
 import { newLiveSecret } from "./live-key";
@@ -45,20 +46,14 @@ export async function createOrganizationForUser(
   name?: string,
 ) {
   const db = await getDb();
-  return db.transaction(tx => insertPersonalWorkspace(tx, userId, email, name));
+  return db.transaction(async tx => {
+    const { personal } = await lockWorkspaceSlots(tx, userId);
+    return personal ?? insertPersonalWorkspace(tx, userId, email, name);
+  });
 }
 
-export async function findOrCreatePersonal(userId: string, email: string) {
-  const db = await getDb();
-  return db.transaction(async tx => {
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
-    const [existing] = await tx.select({ org: organizations }).from(organizationMembers)
-      .innerJoin(organizations, eq(organizations.id, organizationMembers.organizationId))
-      .where(and(eq(organizationMembers.userId, userId), eq(organizationMembers.role, "owner"),
-        inArray(organizations.building, ["personal", "freelancer", "freelancer_business"]),
-        sql`${organizations.businessStatus} is distinct from 'approved'`)).limit(1);
-    return existing?.org ?? insertPersonalWorkspace(tx, userId, email, "Personal");
-  });
+export function findOrCreatePersonal(userId: string, email: string) {
+  return createOrganizationForUser(userId, email, "Personal");
 }
 
 async function insertPersonalWorkspace(db: RailorDb, userId: string, email: string, name?: string) {

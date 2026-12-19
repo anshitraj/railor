@@ -22,7 +22,7 @@ import {
 import type { ReferralSource } from "@railor/types";
 import { ChoiceGrid, SmartPicker, StepFlow, Flag, type Choice, type PickerOption } from "@railor/ui";
 import { completeOnboarding, saveStep, finishDeveloperSetup } from "../../app/welcome/actions";
-import { BusinessSetup } from "./business-setup";
+import { BusinessSetup, type SetupProgress } from "./business-setup";
 import {
   PERSONAL_ONBOARDING_PLANS,
   type OnboardingPlanOption,
@@ -40,7 +40,9 @@ export interface OnboardingSeed {
   companyName?: string;
   companyDomain?: string;
   teamSize?: string;
-  contactEmail?: string;
+  hasBusiness?: boolean;
+  legacyBusiness?: string;
+  verification?: SetupProgress | null;
   building?: string;
   entityCountry?: string;
   detectedCountry?: string;
@@ -58,7 +60,7 @@ export interface OnboardingSeed {
 const ACCOUNT_TYPES = [
   { value: "personal", label: "Personal", hint: "Send money or compare rates", icon: <UserRound size={18} aria-hidden /> },
   { value: "freelancer", label: "Freelancer", hint: "Get paid by clients", icon: <BriefcaseBusiness size={18} aria-hidden /> },
-  { value: "business", label: "Business", hint: "Set up a company by invitation", icon: <Building2 size={18} aria-hidden /> },
+  { value: "business", label: "Business", hint: "Verify your company domain", icon: <Building2 size={18} aria-hidden /> },
   { value: "developer", label: "Developer", hint: "Build with the Railor API", icon: <Code2 size={18} aria-hidden /> },
 ] satisfies Choice[];
 
@@ -164,7 +166,11 @@ export function OnboardingFlow({
     if (pending || !accountType) return;
     setError("");
     if (step === 0) {
-      if (accountType === "business") { setStep(1); return; }
+      if (accountType === "business") {
+        if (seed.hasBusiness) window.location.assign("/app/business");
+        else setStep(1);
+        return;
+      }
       if (accountType === "developer") {
         startTransition(async () => {
           try {
@@ -204,7 +210,7 @@ export function OnboardingFlow({
   if (completed) return <OnboardingComplete {...completed} />;
 
   if (accountType === "business" && step === 1) return (
-    <BusinessSetup userEmail={seed.userEmail ?? ""} contact={seed.contactEmail ?? ""}
+    <BusinessSetup userEmail={seed.userEmail ?? ""} verification={seed.verification} existingName={seed.legacyBusiness}
       next={seed.returnTo !== "/app/prices" ? seed.returnTo : undefined}
       onBack={seed.startBusiness ? undefined : () => setStep(0)} />
   );
@@ -216,7 +222,7 @@ export function OnboardingFlow({
     <section className={styles.shell} aria-label="Personalize your workspace">
       <div className={styles.columns}>
         <StepFlow className={`onboarding-screen ${styles.flow}`} step={step}
-          total={accountType === "developer" ? 1 : accountType === "business" ? 3 : 4}
+          total={accountType === "developer" ? 1 : accountType === "business" ? 1 : 4}
           title={titles[step]!}
           onBack={step && !pending ? () => { setError(""); setStep(step - 1); } : undefined}
           onNext={() => void advance()}
@@ -226,7 +232,8 @@ export function OnboardingFlow({
           nextDisabled={pending || !accountType || (step === 1 && !entityCountry.length) || (step === 2 && !referralSource)}
           skipLabel="Skip question">
           <fieldset disabled={pending} className="min-w-0">
-            {step === 0 && <ChoiceGrid className="onboarding-choices" options={ACCOUNT_TYPES}
+            {step === 0 && <ChoiceGrid className="onboarding-choices" options={ACCOUNT_TYPES.map(option =>
+              option.value === "business" && seed.hasBusiness ? { ...option, hint: "Open your Business workspace" } : option)}
               value={accountType ? [accountType] : []} columns={2} name="How you use Railor"
               onChange={([value]) => { setAccountType(value ?? ""); setError(""); }} />}
             {/* PERSONAL STEP 1: Country + Target markets */}

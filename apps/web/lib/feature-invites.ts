@@ -5,7 +5,7 @@ import { auditLogs, featureInvites, getDb } from "@railor/database";
 
 export const inviteDigest = (code: string) => createHash("sha256").update(code).digest("hex");
 
-export async function issueFeatureInvite(feature: "sunday" | "business", admin: { id: string; isAdmin: boolean }, email: string, company: string) {
+export async function issueFeatureInvite(feature: "sunday", admin: { id: string; isAdmin: boolean }, email: string, company: string) {
   if (!admin.isAdmin) throw new Error("Forbidden");
   const db = await getDb();
   const code = randomBytes(10).toString("hex").toUpperCase();

@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { listUserWorkspaces } from "../../../lib/invites";
 import { WorkspaceSwitcher } from "../../../components/app/team-panel";
 import { redirect } from "next/navigation";
 import { requirePageSession } from "../../../lib/auth";
-import { hasApprovedBusinessAccess } from "../../../lib/workspace-profile";
+import { hasApprovedBusinessAccess, workspaceSlots } from "../../../lib/workspace-profile";
 import { QuickTools, Tools } from "../../../components/app/dashboard/widgets";
 
 export const metadata = { title: "Business workspace" };
@@ -12,12 +11,16 @@ export default async function BusinessHome() {
   const { organization, user } = await requirePageSession();
   if (!organization) redirect("/welcome?setup=business");
   if (!hasApprovedBusinessAccess(organization)) {
-    const businesses = (await listUserWorkspaces(user.id)).filter(hasApprovedBusinessAccess);
+    const workspaces = await listUserWorkspaces(user.id);
+    const businesses = workspaces.filter(hasApprovedBusinessAccess);
+    const { business } = workspaceSlots(workspaces);
+    if (!businesses.length && business && (business.businessStatus !== null || business.role !== "owner")) {
+      return <p>Contact the workspace owner or Railor support to verify {business.name}.</p>;
+    }
     if (!businesses.length) redirect("/welcome?setup=business");
     return <div className="mx-auto grid max-w-lg gap-4">
-      <h1 className="font-display text-2xl font-semibold">Choose a Business workspace</h1>
+      <h1 className="font-display text-2xl font-semibold">Open your Business workspace</h1>
       <WorkspaceSwitcher workspaces={businesses} currentId={organization.id} />
-      <Link className="text-sm font-semibold text-[var(--color-orange-deep)]" href="/welcome?setup=business">Create Business workspace</Link>
     </div>;
   }
   return <div className="mx-auto grid max-w-5xl gap-6">
