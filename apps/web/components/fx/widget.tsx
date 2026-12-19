@@ -213,10 +213,89 @@ export function Payouts({ config, rows, mid }: { config: WidgetConfig; rows: Pri
       </div>
     </>;
   }
+  const highest = Math.max(...rows.map(cents));
   return <div className={w.list}>
-    {rows.map(r => <div key={r.providerSlug}>
-      {provider(r)}<b>{amount(r.recipientAmount!)} <span>{config.to}</span></b>
+    {rows.map(r => <div key={r.providerSlug} data-best={rows.length > 1 && cents(r) === highest}>
+      {provider(r)}
+      <b>{amount(r.recipientAmount!)} <span>{config.to}</span>
+        <small>{rows.length > 1 && cents(r) === highest && "Highest · "}Fee {formatProviderFee(r, config.from) ?? "unconfirmed"}</small>
+      </b>
     </div>)}
+  </div>;
+}
+
+export function PayoutTape({ rows, to }: { rows: PriceRow[]; to: string }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [paused, setPaused] = useState(true);
+  const [manual, setManual] = useState(false);
+  const values = rows.map(cents).sort((a,b) => a-b);
+  const mid = Math.floor(values.length / 2);
+  const median = values.length < 2 ? 0 : (values[mid]! + values[values.length - 1 - mid]!) / 2;
+
+  useEffect(() => {
+    const list = strip.current!;
+    const group = list.firstElementChild!;
+    const observer = new ResizeObserver(() => setOverflow(group.getBoundingClientRect().width > list.clientWidth + 1));
+    observer.observe(list);
+    observer.observe(group);
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => { setPaused(motion.matches); setManual(motion.matches); };
+    sync();
+    motion.addEventListener("change", sync);
+    return () => { observer.disconnect(); motion.removeEventListener("change", sync); };
+  }, []);
+
+  useEffect(() => {
+    if (!overflow || paused) return;
+    const list = strip.current!;
+    let position = list.scrollLeft;
+    let previous = performance.now();
+    let frame = 0;
+    function advance(now: number) {
+      if (!list.matches(":hover, :focus-within")) {
+        const width = list.firstElementChild!.getBoundingClientRect().width;
+        position = (position + Math.min(50, now - previous) * 0.038) % width;
+        list.scrollLeft = position;
+      } else position = list.scrollLeft;
+      previous = now;
+      frame = requestAnimationFrame(advance);
+    }
+    const visibility = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      if (entry?.isIntersecting) {
+        previous = performance.now();
+        frame = requestAnimationFrame(advance);
+      }
+    });
+    visibility.observe(list);
+    return () => { visibility.disconnect(); cancelAnimationFrame(frame); };
+  }, [overflow, paused]);
+
+  function stopScrolling() {
+    setPaused(true);
+    setManual(true);
+  }
+  const items = rows.map(row => {
+    const change = median ? (cents(row) - median) * 100 / median : 0;
+    const pct = Math.abs(change);
+    return <div key={row.providerSlug} role="listitem" className={w.tick} title={source(row)}>
+      <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={22}/>
+      <span>{row.providerName.split(" · ")[0]}</span>
+      <strong>{amount(row.recipientAmount!)} <span>{to}</span></strong>
+      {median > 0 && <b data-sign={Math.sign(change)}>
+        {change > 0 ? "▲ +" : change < 0 ? "▼ −" : ""}{pct > 0 && pct < .01 ? "<0.01" : pct.toFixed(2)}%
+      </b>}
+    </div>;
+  });
+  return <div className={w.tapeRow}>
+    <div className={w.tapeWindow} ref={strip} tabIndex={overflow ? 0 : undefined}
+      aria-label="Estimated payouts after fees" role="region" onPointerDown={stopScrolling} onKeyDown={stopScrolling} onWheel={e => { if (e.deltaX) stopScrolling(); }}>
+      <div role="list">{items}</div>
+      {overflow && !manual && <div aria-hidden="true">{items}</div>}
+    </div>
+    {overflow && <button type="button" aria-label={paused ? "Play payout ticker" : "Pause payout ticker"}
+      onClick={() => { setManual(false); setPaused(!paused); }}>{paused ? <Play size={15}/> : <Pause size={15}/>}</button>}
   </div>;
 }
 
@@ -284,7 +363,8 @@ export function WidgetView({ config, onChange, prices }: {
   const { from, to, amount, layout } = config;
   const route = { from, to, amount };
   const controls = { value: route, onChange };
-  const ticker = layout === "ticker";
+  const tape = layout === "tape";
+  const ticker = layout === "ticker" || tape;
   const { error, result, params, refresh } = prices;
   const rows = prices.rows.slice(0, ticker ? 6 : layout === "gaps" ? 5 : 3);
   const valid = validRoute(route);
@@ -298,16 +378,19 @@ export function WidgetView({ config, onChange, prices }: {
     href={href} aria-disabled={!href || undefined} target="_blank" rel="noopener noreferrer">
     {brand?.label.trim() || "Compare transfers"} <ArrowUpRight size={15} aria-hidden/>
   </a>;
-  return <div className={s.widget + " " + w.card} data-ticker={ticker} style={{ maxWidth: widgetSize(config).width }} data-theme={config.theme}>
+  return <div className={s.widget + " " + w.card} data-ticker={ticker} data-tape={tape} style={{ maxWidth: widgetSize(config).width }} data-theme={config.theme}>
     <div className={s.between + " " + w.top}>
       {brand ? <span className={w.wordmark}>
         {brand.logo ? <img src={brand.logo} alt={brand.name || "Your brand"}/> :
           <><i style={{background:brand.accent}}>{brand.name.trim().charAt(0).toUpperCase() || "Y"}</i><b>{brand.name.trim() || "Your brand"}</b></>}
-      </span> : !ticker && <strong>{designs[layout].name}</strong>}
+      </span> : !ticker && <strong>{layout === "list" ? "Compare payouts" : designs[layout].name}</strong>}
       {ticker && <b className={w.routeLabel}>{amount.toLocaleString("en-US")} {from} → {to}</b>}
+      {tape && <span className={w.benchmark}>Est. payout{rows.length > 1 && " · % vs median"}</span>}
+      {tape && valid && action}
       {ticker ? <button className={s.icon} type="button" aria-label="Refresh prices" onClick={refresh}><RotateCw size={15}/></button> : <span className={w.tag}>{config.profile === "business" ? "Business payments" : "Personal transfers"}</span>}
     </div>
     {ticker ? (message ? <div role="status" className={w.empty}>{message}</div>
+      : tape ? <PayoutTape key={params} rows={rows} to={to}/>
       : <ProviderTicker key={params} rows={rows} from={from} to={to}/>)
       : calculator ? <Calculator {...controls} horizontal={config.orientation === "horizontal"} rows={rows} mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
       <RoutePicker {...controls}/>
@@ -320,7 +403,7 @@ export function WidgetView({ config, onChange, prices }: {
         {message ? <div className={w.empty}>{message}</div> : <Payouts config={config} rows={rows} mid={result?.reference?.rate}/>}
       </div>
     </>}
-    {valid && ticker ? <div className={w.tickerFooter}>
+    {tape ? null : valid && ticker ? <div className={w.tickerFooter}>
       <small>Estimated payouts after fees</small>
       {action}
     </div> : valid && <>

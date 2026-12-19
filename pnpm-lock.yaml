@@ -176,6 +176,9 @@ importers:
       server-only:
         specifier: ^0.0.1
         version: 0.0.1
+      sharp:
+        specifier: ^0.35.4
+        version: 0.35.5(@types/node@24.13.3)
       tailwind-merge:
         specifier: ^2.5.4
         version: 2.6.1

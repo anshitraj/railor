@@ -45,7 +45,7 @@ describe("provider intelligence", () => {
 
 describe("comparison embeds", () => {
   it("keeps saved links usable while offering Railor transfer designs", () => {
-    expect(layouts).toEqual(["list", "calculator", "gaps", "compare", "cost", "recurring", "ticker"]);
+    expect(layouts).toEqual(["list", "tape", "calculator", "gaps", "compare", "cost", "recurring", "ticker"]);
     for (const [old, current] of [["spotlight", "calculator"], ["breakdown", "compare"]]) {
       expect(widgetConfig.parse({ ...route, theme: "light", layout: old }).layout).toBe(current);
     }

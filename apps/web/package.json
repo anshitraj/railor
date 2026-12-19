@@ -42,6 +42,7 @@
     "react-dom": "^19.0.0",
     "remotion": "^4.0.548",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.4",
     "tailwind-merge": "^2.5.4",
     "three": "^0.187.0",
     "topojson-client": "^3.1.0",

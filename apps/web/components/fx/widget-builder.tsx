@@ -1,17 +1,21 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ArrowUp, ArrowDown, Monitor, Smartphone, Sun, Moon, UserRound, Building2, Trash2, CodeXml, Paintbrush, Upload, X, Check } from "lucide-react";
+import { Monitor, Smartphone, Sun, Moon, UserRound, Building2, Trash2, CodeXml, ListOrdered, Calculator, Columns2, Receipt, Repeat2, GalleryHorizontal, ChartNoAxesColumn, Activity, Paintbrush, Upload, X, Check } from "lucide-react";
 import { publishWidget, unpublishWidget } from "../../app/app/developers/widget/actions";
+import { uploadWidgetLogo } from "../../app/app/developers/widget/upload";
 import { validRoute } from "../../lib/fx-insights";
 import { RoutePicker } from "./route-picker";
-import { accents, widgetBrand, brandLink, type WidgetBrand, designs, layouts, sameWidget, widgetSize, widgetSummary, type PublishedWidget, type WidgetConfig, type WidgetLayout } from "../../lib/comparison-widget";
+import { accents, widgetBrand, widgetConfig, brandLink, type WidgetBrand, designs, layouts, sameWidget, widgetSize, widgetSummary, type PublishedWidget, type WidgetConfig, type WidgetLayout } from "../../lib/comparison-widget";
 import { WhiteLabel, WidgetInstall, type WidgetContact } from "./widget-install";
 import { WidgetView } from "./widget";
 import { useQuotes } from "./quotes";
 import c from "./widget-library.module.css";
 import s from "./fx.module.css";
 import w from "./widget.module.css";
+
+const layoutIcons = { list: ListOrdered, calculator: Calculator, tape: Activity, gaps: ChartNoAxesColumn,
+  compare: Columns2, cost: Receipt, recurring: Repeat2, ticker: GalleryHorizontal };
 
 async function logoData(file: File) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
@@ -30,36 +34,50 @@ async function logoData(file: File) {
   } finally { image.close(); }
 }
 
-function BrandSettings({ brand, update, busy, setBusy }: {
+function BrandSettings({ config, brand, update, busy, setBusy, email }: {
+  config: WidgetConfig; email: string;
   brand: WidgetBrand; update: (patch: Partial<WidgetBrand>) => void;
   busy: boolean; setBusy: (value: boolean) => void;
 }) {
   const [error, setError] = useState("");
+  const [canRetry, setCanRetry] = useState(false);
+  const [shared, setShared] = useState("");
+  const ready = widgetConfig.safeParse(config).success;
   const validLink = brandLink.safeParse(brand.link).success;
-  async function upload(file: File) {
+  async function upload(file?: File) {
     setBusy(true);
     setError("");
-    try { update({ logo: await logoData(file) }); }
-    catch (err) { setError(err instanceof Error && !(err instanceof DOMException) ? err.message : "Couldn’t read that image. Try a different logo."); }
+    setCanRetry(false);
+    setShared("");
+    let decoded = false;
+    try {
+      const logo = file ? await logoData(file) : brand.logo;
+      decoded = true;
+      if (!logo) return;
+      update({ logo });
+      const response = await uploadWidgetLogo({ ...config, brand: { ...brand, logo } });
+      if (response.error) { setError(response.error); setCanRetry(true); }
+      else setShared(brand.name);
+    }
+    catch (err) {
+      setCanRetry(decoded);
+      setError(decoded ? "Couldn’t confirm delivery. Retry to share your setup." :
+        err instanceof Error && !(err instanceof DOMException) ? err.message : "Couldn’t read that image. Try a different logo.");
+    }
     finally { setBusy(false); }
   }
 
-  return <div id="brand-settings" className={c.brand}>
-    <div className={c.identity}>
+  return <fieldset disabled={busy} id="brand-settings" className={c.brand}>
+    <div className={c.fields}>
       <h2>White label</h2>
-      <p>Your logo and button appear in all previews. Only the widget you publish goes live.</p>
-      <div className={c.uploadRow}>
-        <label className={c.upload}><Upload size={15}/>{busy ? "Loading…" : brand.logo ? "Replace logo" : "Upload logo"}
-          <input type="file" disabled={busy} accept="image/png,image/jpeg,image/webp" aria-label="Upload logo" onChange={event => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void upload(file);
-          }}/>
-        </label>
-        {brand.logo && <button type="button" aria-label="Remove logo" disabled={busy} onClick={() => update({ logo: undefined })}><X size={16}/></button>}
-        <small>PNG, JPEG or WebP · 2 MB</small>
-      </div>
-      {error && <p role="alert">{error}</p>}
+      <label>Brand name<input value={brand.name} maxLength={40} placeholder="Your company" required
+        onChange={e => update({ name:e.target.value })}/></label>
+      <label>Button text<input value={brand.label} maxLength={32} placeholder="Compare transfers" required
+        onChange={e => update({ label:e.target.value })}/></label>
+      <label className={c.destination}>Button link<input type="url" required value={brand.link} maxLength={1024} placeholder="https://yourcompany.com/transfers"
+        aria-invalid={!!brand.link && !validLink} onChange={e => update({ link:e.target.value.trim() })}/>
+        <small>{validLink ? "Visitors go directly to this URL." : "Use a public HTTPS link for your button."}</small>
+      </label>
       <div className={c.colors} role="group" aria-label="Button color">
         {accents.map((color,i) => <button type="button" key={color} style={{background:color}} aria-pressed={brand.accent === color}
           aria-label={["Blue","Green","Purple","Orange","Black"][i]} onClick={() => update({ accent: color })}>
@@ -67,18 +85,26 @@ function BrandSettings({ brand, update, busy, setBusy }: {
         </button>)}
       </div>
     </div>
-    <div className={c.fields}>
-      <label>Brand name<input value={brand.name} maxLength={40} placeholder="Your company" required
-        onChange={e => update({ name:e.target.value })}/></label>
-      <label>Button text<input value={brand.label} maxLength={32} placeholder="Compare transfers" required
-        onChange={e => update({ label:e.target.value })}/></label>
-      <label className={c.destination}>Button link<input type="url" required value={brand.link} maxLength={1024} placeholder="https://yourcompany.com/transfers"
-        aria-invalid={!!brand.link && !validLink} onChange={e => update({ link:e.target.value.trim() })}/>
-        <small aria-live="polite">{validLink ? "Opens your link exactly as entered. Transfer details stay private." : "Enter a public HTTPS link to enable your button and generate code."}</small>
-      </label>
-      {(!brand.name.trim() || !brand.label.trim()) && <small>Enter your brand name and button text to finish setup.</small>}
+    <div className={c.identity}>
+      <h3>Company logo</h3>
+      {brand.logo && <img alt={brand.name} src={brand.logo} className={c.logoPreview}/>}
+      <p id="logo-notice">Upload to share your logo, workspace, contact details and widget settings with Railor. We’ll follow up at {email}. Uploading doesn’t publish your widget.</p>
+      <div className={c.uploadRow}>
+        <label className={c.upload} aria-disabled={!ready || busy}><Upload size={15}/>{busy ? "Sharing…" : brand.logo ? "Replace & share" : "Upload & share"}
+          <input type="file" aria-describedby="logo-notice" disabled={busy || !ready} accept="image/png,image/jpeg,image/webp" aria-label="Upload logo" onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void upload(file);
+          }}/>
+        </label>
+        {brand.logo && <button type="button" aria-label="Remove logo from preview" title="Remove from preview" disabled={busy} onClick={() => { update({ logo: undefined }); setShared(""); setError(""); }}><X size={16}/></button>}
+        <small>PNG, JPEG or WebP · 2 MB</small>
+      </div>
+      {!ready && <small>Complete the brand, button and transfer fields to upload.</small>}
+      {error && <p role="alert">{error} {canRetry && brand.logo && ready && <button type="button" className={c.retry} onClick={() => void upload()}>Retry</button>}</p>}
+      <p role="status">{shared && "Setup shared for " + shared + ". We’ll follow up by email."}</p>
     </div>
-  </div>;
+  </fieldset>;
 }
 
 export function WidgetBuilder({ origin, initial, business, manage, contact, startingConfig }: {
@@ -94,7 +120,7 @@ export function WidgetBuilder({ origin, initial, business, manage, contact, star
   const current = widgets.find(item => sameWidget(item.config, config));
   const [busy, setBusy] = useState(false);
   const [savedBrand, setSavedBrand] = useState<WidgetBrand>({
-    name: "", link: "", label: "Compare transfers", accent: accents[0],
+    name: contact.company.slice(0,40), link: "", label: "Compare transfers", accent: accents[0],
   });
   const brandValid = !config.brand || widgetBrand.safeParse(config.brand).success;
   const valid = validRoute(config) && !busy && brandValid;
@@ -139,14 +165,14 @@ export function WidgetBuilder({ origin, initial, business, manage, contact, star
   }
   return <div className={s.page + " " + c.library} id="widget-library">
     <header className={c.header}>
-      <div>
-        <h1>Widget library</h1>
-        <p>Compare fees and payouts on your own site. Try a transfer here to update every preview.</p>
-      </div>
-      <a href="#widget-guide">How to embed <ArrowDown size={15}/></a>
+      <h1>Widget library</h1>
+      <p>Choose a design for your site. Change a transfer once to update every preview.</p>
     </header>
     <nav aria-label="Jump to a widget" className={c.index}>
-      {order.map(layout => <a href={"#widget-" + layout} key={layout}>{designs[layout].name}</a>)}
+      {order.map(layout => {
+        const Icon = layoutIcons[layout];
+        return <a href={"#widget-" + layout} key={layout} onClick={() => change({ layout })}><Icon size={17} aria-hidden/>{designs[layout].name}</a>;
+      })}
     </nav>
     <section className={c.settings} aria-label="Shared preview settings">
       <div className={w.switcher} role="group" aria-label="Transfer type">
@@ -165,7 +191,7 @@ export function WidgetBuilder({ origin, initial, business, manage, contact, star
         <Paintbrush size={16}/>White label <span aria-hidden/>
       </button>
     </section>
-    {config.brand && <BrandSettings brand={config.brand} update={updateBrand} busy={busy} setBusy={setBusy}/>}
+    {config.brand && <BrandSettings config={config} email={contact.email} brand={config.brand} update={updateBrand} busy={busy} setBusy={setBusy}/>}
     <div>
       {order.map((layout, i) => {
         const draft = { ...config, layout };
@@ -173,7 +199,7 @@ export function WidgetBuilder({ origin, initial, business, manage, contact, star
         const size = widgetSize(draft);
         const published = business && widgets.some(item => sameWidget(item.config, draft));
         const title = "widget-title-" + layout;
-        return <section className={c.entry} key={layout} id={"widget-" + layout} aria-labelledby={title} tabIndex={-1}>
+        return <section className={c.entry} data-wide={layout === "tape" || layout === "ticker"} key={layout} id={"widget-" + layout} aria-labelledby={title} tabIndex={-1}>
           <div className={c.info}>
             <div className={c.kicker}><span>{String(i + 1).padStart(2,"0")}</span>{design.placement}</div>
             <h2 id={title}>{design.name}</h2>
@@ -182,7 +208,7 @@ export function WidgetBuilder({ origin, initial, business, manage, contact, star
               <button type="button" aria-pressed={config.orientation !== "horizontal"} onClick={() => change({ orientation: "vertical" })}>Vertical</button>
               <button type="button" aria-pressed={config.orientation === "horizontal"} onClick={() => change({ orientation: "horizontal" })}>Horizontal</button>
             </div>}
-            {layout === "ticker" && <div className={c.transfer}><RoutePicker value={config} onChange={change}/></div>}
+            {(layout === "ticker" || layout === "tape") && <div className={c.transfer}><RoutePicker value={config} onChange={change}/></div>}
           </div>
           <div className={c.stage} data-layout={layout}>
             <div className={w.canvas} style={{maxWidth: mobile ? 320 : size.width}}>
@@ -200,29 +226,6 @@ export function WidgetBuilder({ origin, initial, business, manage, contact, star
         </section>;
       })}
     </div>
-    <section id="widget-guide" aria-labelledby="guide-title" className={c.guide}>
-      <div className={s.between}>
-        <h2 id="guide-title">How to embed a widget</h2>
-        <a href="#widget-library">Back to widgets <ArrowUp size={15}/></a>
-      </div>
-      <ol>
-        <li><strong>Choose a starting transfer</strong><p>Set the amount and currencies in a preview. Pick the transfer type and theme above. Your visitors can change the transfer in every widget except the ticker.</p></li>
-        <li><strong>Generate your code</strong><p>Choose Generate code under a design. A Business workspace owner or admin can publish it to create a public widget URL.</p></li>
-        <li><strong>Add it to your site</strong><p>Paste the iframe into an HTML block, copy the AI prompt or download SKILL.md. Check the result at phone and desktop widths.</p></li>
-      </ol>
-      <details>
-        <summary>What happens when I change a design?</summary>
-        <p>Published widgets keep their settings. Publish the new design, replace the embed on your site and check it before unpublishing the old version.</p>
-      </details>
-      <details>
-        <summary>Where does the widget button send visitors?</summary>
-        <p>By default it opens the selected transfer on Railor. Turn on White label to display your name or logo, set the button color and send visitors to your own public link instead.</p>
-      </details>
-      <details>
-        <summary>Which prices can visitors see?</summary>
-        <p>Widgets use public quotes and estimates for the selected transfer. Account-specific quotes stay private. Visitors can open Railor for the full comparison.</p>
-      </details>
-    </section>
     {open && <WidgetInstall origin={origin} config={config} id={business ? current?.id : undefined} business={business}
       manage={manage} pending={pending} message={message} publish={publish} onClose={() => { setMessage(""); setOpen(false); }}/>}
     {message && !open && <p role="status">{message}</p>}

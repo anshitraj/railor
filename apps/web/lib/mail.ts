@@ -59,9 +59,9 @@ export interface MailMessage {
   attachments?: Array<{
     filename: string;
     content: Buffer;
-    cid: string;
+    cid?: string;
     contentType: "image/png" | "image/gif";
-    contentDisposition: "inline";
+    contentDisposition: "inline" | "attachment";
   }>;
 }
 

@@ -47,7 +47,7 @@ export default async function HistoryPage() {
         createdAt: savedSearches.createdAt,
       })
       .from(savedSearches)
-      .where(and(eq(savedSearches.organizationId, organizationId), sql`${savedSearches.query}->>'kind' is distinct from 'comparison_widget'`))
+      .where(and(eq(savedSearches.organizationId, organizationId), sql`coalesce(${savedSearches.query}->>'kind', '') not in ('comparison_widget', 'white_label_request')`))
       .orderBy(desc(savedSearches.createdAt))
       .limit(MAX_RECENT_HISTORY)
       .catch(() => []),

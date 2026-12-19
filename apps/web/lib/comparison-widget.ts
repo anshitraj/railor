@@ -1,13 +1,19 @@
 import { z } from "zod";
 import { defaultRoute, validRoute } from "./fx-insights";
 
-export const layouts = ["list", "calculator", "gaps", "compare", "cost", "recurring", "ticker"] as const;
+export const layouts = ["list", "tape", "calculator", "gaps", "compare", "cost", "recurring", "ticker"] as const;
 export type WidgetLayout = typeof layouts[number];
 export const designs = {
   list: {
     name: "Provider list", width: 480, height: 544, hint: "Help visitors shortlist providers. Show up to three offers for one transfer, with the estimated payout and the source of each price.",
     placement: "Remittance guides",
     instruction: "Place the list in the main content column so visitors can compare providers and estimated payouts side by side.",
+  },
+  tape: {
+    name: "Payout ticker", width: 1200, height: 156,
+    hint: "Scroll through up to six providers in one line. Green and red show how far each estimate sits above or below the median payout shown.",
+    placement: "News sites and dashboards",
+    instruction: "Place the ticker across the page. Keep the route, pause control and comparison with the median visible. The percentages compare providers for one transfer, not changes over time.",
   },
   calculator: {
     name: "Currency converter", width: 480, height: 560, hint: "Let visitors change the amount, switch providers and see the effective rate after fees alongside the amount that arrives.",
@@ -38,7 +44,7 @@ export const designs = {
     instruction: "Keep the transfer count selector and constant-price assumption visible. Explain that future rates and fees may change.",
   },
   ticker: {
-    name: "Provider ticker", width: 1120, height: 248, hint: "Show up to six provider offers in a scrolling strip for a fixed transfer. Visitors can pause it or step through at their own pace.",
+    name: "Provider carousel", width: 1120, height: 248, hint: "Show up to six provider offers in a scrolling strip for a fixed transfer. Visitors can pause it or step through at their own pace.",
     placement: "Page headers and footers",
     instruction: "Place the provider ticker in a full-width section. Keep the transfer amount, provider controls and estimated payouts visible.",
   },

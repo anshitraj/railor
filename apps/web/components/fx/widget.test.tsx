@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PriceRow } from "@railor/core";
 import { widgetStartingConfig, type WidgetConfig } from "../../lib/comparison-widget";
-import { ComparisonWidget, Payouts } from "./widget";
+import { ComparisonWidget, Payouts, PayoutTape } from "./widget";
 
 const config: WidgetConfig = {
   from: "USD", to: "EUR", amount: 1000, profile: "personal", theme: "light", layout: "compare",
@@ -18,6 +18,14 @@ function compare(...rows: PriceRow[]) {
 }
 
 describe("comparison widget", () => {
+  it("compares ticker payouts with the displayed median and omits percentages for one offer", () => {
+    const tape = (...values: number[]) => renderToStaticMarkup(<PayoutTape to="EUR" rows={values.map((n,i) => offer("Test" + i, n))}/>);
+    expect(tape(90, 110)).toContain("▲ +10.00%");
+    expect(tape(90, 110)).toContain("▼ −10.00%");
+    expect(tape(200, 100, 95)).toContain("▲ +100.00%");
+    expect(tape(95, 95)).not.toMatch(/▲|▼/);
+    expect(tape(101)).not.toContain("data-sign=");
+  });
   it("orders payout gaps by the rounded amount shown and preserves ties", () => {
     const html = renderToStaticMarkup(<Payouts config={{ ...config, layout:"gaps" }}
       rows={[offer("East", 900), offer("West", 901.005), offer("North", 901.01)]}/>);

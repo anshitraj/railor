@@ -225,6 +225,17 @@ export const ADMIN_TOOLS: readonly AdminToolItem[] = [
     icon: "radar",
   },
   {
+    id: "widget-requests",
+    name: "Widget requests",
+    tagline: "White-label follow-up",
+    description: "Review customer logos and widget settings, check email delivery and reply to the contact.",
+    href: "/admin/widgets",
+    scope: "admin",
+    category: "operations",
+    status: "Admin Console",
+    icon: "layout",
+  },
+  {
     id: "visitors",
     name: "Visitors",
     tagline: "Who came, from where",
