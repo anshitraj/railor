@@ -694,12 +694,12 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     const visit = providerResult(chosenSlug, chosenName, from, to, amount);
     if (visit) record(visit);
   }
-  const cta: { onOpen?: () => void; label: string; href?: string; external?: boolean; disabled?: boolean; secondary?: { label: string; href: string; external?: boolean } } = !valid
+  const cta: { onOpen?: () => void; label: string; href?: string; external?: boolean; disabled?: boolean } = !valid
     ? { label: from === to ? "Pick two different currencies" : "Enter an amount", disabled: true }
     : selectedWire
       ? { label: selectedWire.bank.feeSource ? "View bank fee schedule" : "View rate source", href: selectedWire.bank.feeSource ?? selectedWire.source.url, external: true }
     : site
-      ? { onOpen: recordHandoff, label: `Go to ${chosenName}`, href: outbound ?? site, external: true, ...(sourceUrl && !sourceUrl.startsWith(site) ? { secondary: { label: "See where this price came from", href: sourceUrl, external: true } } : {}) }
+      ? { onOpen: recordHandoff, label: `Go to ${chosenName}`, href: outbound ?? site, external: true }
       : sourceUrl
         ? { label: `See ${chosenName}’s pricing`, href: sourceUrl, external: true }
         : { label: loading ? "Fetching prices…" : chosenName ? `${chosenName} has no public site link yet` : "Select a provider", disabled: true };
@@ -857,16 +857,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
               <LockKeyhole size={14} className="mr-2 inline" />{cta.label}
             </button>
           )}
-          {"secondary" in cta && cta.secondary ? (
-            <Link
-              href={cta.secondary.href}
-              target={"external" in cta.secondary && cta.secondary.external ? "_blank" : undefined}
-              rel={"external" in cta.secondary && cta.secondary.external ? "noreferrer noopener" : undefined}
-              className="-mt-1 text-center text-[12px] font-semibold text-[var(--color-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--color-ink)]"
-            >
-              {cta.secondary.label}
-            </Link>
-          ) : null}
           {mode === "app" && savedPairs ? <PairActions transfer={{ ...transfer, profile: context.profile }} saved={saved} onSaved={setSaved} plan={alertPlan} email={accountEmail} bestRate={best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} /> : null}
           {error ? (
             <p role="alert" className="rounded-xl bg-[var(--color-bad-bg)] px-3 py-2 text-[12.5px] text-[var(--color-bad)]">
