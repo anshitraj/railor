@@ -1628,8 +1628,8 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "deel", product: "Deel · global contractor payout", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
-    name: "Deel", sourceUrl: "https://www.deel.com/pricing/", observedAt: "2026-11-29",
-    appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "SGD"].includes(input.sourceCurrency)
+    name: "Deel", sourceUrl: "https://www.deel.com/pricing/", observedAt: "2026-12-19",
+    appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "SGD", "AED", "CHF", "JPY", "HKD", "NZD", "SEK", "NOK", "DKK", "PLN"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
       && input.context && input.context.profile !== "personal" && input.context.purpose === "salary"
       ? null : "Deel covers cross-border contractor and payroll payouts in 150+ countries.",
@@ -4310,15 +4310,15 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   {
     slug: "remote", product: "Remote · Global EOR & contractor payouts", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
-    name: "Remote", sourceUrl: "https://remote.com/", observedAt: "2026-12-16",
+    name: "Remote", sourceUrl: "https://remote.com/pricing", observedAt: "2026-12-19",
     appliesTo: input => input.context?.profile !== "personal"
-      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "CHF"].includes(input.sourceCurrency)
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "CHF", "AED", "JPY", "HKD", "NZD", "SEK", "NOK", "DKK", "PLN"].includes(input.sourceCurrency)
       && input.sourceCurrency !== input.destinationCurrency
       ? null : "Remote covers global payroll, EOR and contractor payouts across 190+ countries.",
-    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Contractor management from USD 29/mo (local FX conversion spread additional)"] }),
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Published plans: EOR from USD 599/mo, Global Payroll from USD 29/mo, Contractor Management from USD 29/mo (live FX spread & per-seat tier separate)"] }),
     partial: true,
-    missing: ["Remote's per-seat subscription fee and contractor local-currency FX spread."],
-    notes: ["Remote enables companies to hire and pay international employees and contractors in 190+ countries with localized compliance and multi-currency settlement. Illustrated at Railor's reference rate."],
+    missing: ["Remote's per-seat subscription tier (EOR / Global Payroll / Contractor Management) and live local-currency FX conversion spread."],
+    notes: ["Remote publishes Employer of Record from USD 599/employee/mo, Global Payroll from USD 29/employee/mo, and Contractor Management from USD 29/contractor/mo across 190+ countries. Illustrated at Railor's reference rate."],
   },
   {
     slug: "monex", product: "Monex USA · Corporate FX & global wires", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
@@ -4452,6 +4452,90 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     partial: true,
     missing: ["Emirates NBD's live DirectRemit retail FX exchange-rate spread."],
     notes: ["Emirates NBD DirectRemit charges AED 0 transfer and correspondent fees via ENBD X / Online Banking to India, Pakistan, Philippines, Sri Lanka, UK and Emirates NBD Egypt accounts (60-second credit on partner rails). Illustrated at Railor's reference rate."],
+  },
+  // --- Global Payroll & EOR Platforms ---
+  {
+    slug: "oyster", product: "Oyster HR · Global EOR & contractor payouts", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Oyster HR", sourceUrl: "https://www.oysterhr.com/pricing", observedAt: "2026-12-19",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "CHF", "AED", "JPY", "HKD", "NZD", "SEK", "NOK", "DKK", "PLN"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Oyster HR covers global EOR, payroll and contractor payouts across 180+ countries.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Published plans: EOR from USD 599/mo (annual) and Global Contractors USD 29/contractor/mo (per-seat fee & live FX spread separate)"] }),
+    partial: true,
+    missing: ["Oyster HR's per-seat EOR/contractor subscription fee and live local-currency payout FX spread."],
+    notes: ["Oyster HR publishes Employer of Record from USD 599/employee/mo (billed annually) and Global Contractors at USD 29/contractor/mo across 180+ countries. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "multiplier", product: "Multiplier · Global EOR, payroll & contractors", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Multiplier", sourceUrl: "https://www.usemultiplier.com/pricing", observedAt: "2026-12-19",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "CHF", "AED", "JPY", "HKD", "NZD", "SEK", "NOK", "DKK", "PLN"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Multiplier covers global EOR, payroll and contractor payouts across 150+ countries.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Published plans: EOR from USD 459–499/mo, Global Payroll from USD 20/employee/mo, Contractors from USD 40/mo (per-seat fee & live FX spread separate)"] }),
+    partial: true,
+    missing: ["Multiplier's per-seat EOR/payroll/contractor tier fee and live local-currency FX conversion spread."],
+    notes: ["Multiplier publishes Employer of Record from USD 459–499/mo, Global Payroll from USD 20/employee/mo, and Contractor Management from USD 40/mo across 150+ countries. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "gusto", product: "Gusto · US payroll & international contractor payouts", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
+    name: "Gusto", sourceUrl: "https://gusto.com/product/pricing", observedAt: "2026-12-19",
+    appliesTo: input => input.context?.profile !== "personal"
+      && input.sourceCurrency === "USD"
+      && input.destinationCurrency !== "USD"
+      ? null : "Gusto covers US business USD funding for international contractor payouts across 120+ countries.",
+    fee: () => ({ amount: 0, currency: "USD", parts: ["Published Contractor Only plan USD 35/mo + USD 6/contractor/mo (international contractor FX spread & base plan fee separate)"] }),
+    partial: true,
+    missing: ["Gusto's monthly plan/per-contractor subscription fee and live international contractor payout FX conversion spread."],
+    notes: ["Gusto's Contractor Only plan publishes USD 35/mo base + USD 6/contractor/mo and supports international contractor payments to 120+ countries in local currency. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "ontop", product: "Ontop · Global contractor & EOR payouts", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Ontop", sourceUrl: "https://www.getontop.com/pricing", observedAt: "2026-12-19",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "CHF", "AED", "MXN", "BRL", "COP"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Ontop covers global contractor payouts and Employer of Record hiring across 150+ countries.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Published plans: Contractor Pro from USD 49/contractor/mo, EOR from USD 499/mo (per-seat fee, withdrawal rail fee & live FX spread separate)"] }),
+    partial: true,
+    missing: ["Ontop's per-seat contractor/EOR subscription fee, worker withdrawal rail fee, and live FX conversion spread."],
+    notes: ["Ontop publishes Contractor Pro from USD 49/contractor/mo and Employer of Record from USD 499/employee/mo with multi-rail worker payouts across 150+ countries. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "rippling", product: "Rippling · Global Payroll, EOR & Contractors", payMethods: ["local_bank", "wire"], taxIncluded: null, receipt: null,
+    name: "Rippling", sourceUrl: "https://www.rippling.com/pricing", observedAt: "2026-12-19",
+    appliesTo: input => input.context?.profile !== "personal"
+      && ["USD", "EUR", "GBP", "CAD", "AUD", "SGD", "CHF", "AED", "JPY", "HKD", "NZD", "SEK", "NOK", "DKK", "PLN"].includes(input.sourceCurrency)
+      && input.sourceCurrency !== input.destinationCurrency
+      ? null : "Rippling covers Global Payroll, EOR and international contractor payouts across 185+ countries.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["Custom per-seat Global Payroll, EOR and Global Contractors pricing across 185+ countries (platform seat fee & live FX spread separate)"] }),
+    partial: true,
+    missing: ["Rippling's per-user Global Payroll/EOR/Contractor subscription quote and live FX conversion spread."],
+    notes: ["Rippling supports Global Payroll, Employer of Record, and international contractor payouts in local currency across 185+ countries; platform fees are quoted per workforce seat. Illustrated at Railor's reference rate."],
+  },
+  // --- Thin-Corridor Pakistan Freelancer & Digital Wallet Receiving ---
+  {
+    slug: "sadapay", product: "SadaPay · Pakistan freelancer & personal receiving", payMethods: ["local_bank", "card", "transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
+    name: "SadaPay", sourceUrl: "https://sadapay.pk/", observedAt: "2026-12-19",
+    appliesTo: input => input.destinationCurrency === "PKR"
+      && ["USD", "GBP", "EUR", "AED", "SAR", "CAD", "AUD", "SGD"].includes(input.sourceCurrency)
+      ? null : "SadaPay covers inbound PKR receiving in Pakistan via personal IBAN/remittances and SadaBiz freelancer payment links.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["PKR 0 SadaPay personal IBAN/remittance credit fee (SadaBiz card payment-link fees & sender/Payoneer FX spread separate)"] }),
+    partial: true,
+    missing: ["Originating transfer/Payoneer withdrawal fee, SadaBiz card payment-link fee where applicable, and live PKR exchange-rate spread."],
+    notes: ["SadaPay (SBP-regulated Pakistani EMI) lets Pakistani freelancers and individuals receive international funds via IBAN/Raast remittances, linked Payoneer withdrawals, and SadaBiz payment links. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "nayapay", product: "NayaPay · Pakistan digital wallet & Payoneer receiving", payMethods: ["local_bank", "transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
+    name: "NayaPay", sourceUrl: "https://www.nayapay.com/", observedAt: "2026-12-19",
+    appliesTo: input => input.destinationCurrency === "PKR"
+      && ["USD", "GBP", "EUR", "AED", "SAR", "CAD", "AUD", "SGD"].includes(input.sourceCurrency)
+      ? null : "NayaPay covers inbound PKR wallet/IBAN home remittances and Payoneer freelancer withdrawals in Pakistan.",
+    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["PKR 0 NayaPay incoming IBAN/home-remittance credit fee (sender MTO or Payoneer withdrawal fee & PKR FX spread separate)"] }),
+    partial: true,
+    missing: ["Originating remittance partner or Payoneer withdrawal fee and live PKR conversion rate."],
+    notes: ["NayaPay (SBP-licensed Pakistani EMI) supports zero-credit-fee PKR IBAN/Raast home remittances and direct Payoneer freelancer withdrawals into Pakistani PKR wallets. Illustrated at Railor's reference rate."],
   },
 ];
 

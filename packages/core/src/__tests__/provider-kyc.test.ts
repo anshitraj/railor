@@ -146,6 +146,12 @@ const OWN_DOMAINS: Record<string, string[]> = {
   "rbc-international": ["rbcroyalbank.com"], "scotiabank-international": ["scotiabank.com"],
   "bmo-global": ["bmo.com"], westpac: ["westpac.com.au"], nab: ["nab.com.au"],
   "enbd-directremit": ["emiratesnbd.com"], vibrant: ["vibrantapp.com"],
+  oyster: ["oysterhr.com"], multiplier: ["usemultiplier.com"], gusto: ["gusto.com"],
+  ontop: ["getontop.com"], rippling: ["rippling.com"],
+  "stc-pay": ["stcpay.com.sa", "stcbank.com.sa"], sadapay: ["sadapay.pk"], nayapay: ["nayapay.com"],
+  polar: ["polar.sh"], mollie: ["mollie.com"], square: ["squareup.com"], hitpay: ["hitpayapp.com"],
+  "mercado-pago": ["mercadopago.com"], paymongo: ["paymongo.com"], xendit: ["xendit.co"],
+  "tap-payments": ["tap.company"], ziina: ["ziina.com"],
 };
 const onOwnDomain = (slug: string, url: string) => {
   const { protocol, hostname } = new URL(url);

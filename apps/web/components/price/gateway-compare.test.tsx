@@ -79,4 +79,17 @@ describe("Gateway comparison", () => {
       expect(summary.min, `${gateway.id} min`).not.toBeNull();
     }
   });
+
+  it("renders US and GLOBAL markets distinctly without USD option collision", () => {
+    const usHtml = renderToStaticMarkup(<GatewayCompare country="US" />);
+    expect(usHtml).toContain('aria-label="Select Stripe"');
+    expect(usHtml).toContain('aria-label="Select PayPal"');
+    expect(usHtml).toContain('aria-label="Select Square"');
+    expect(usHtml).toContain("Your business&#x27;s currency and country: USD");
+
+    const globalHtml = renderToStaticMarkup(<GatewayCompare country="JP" />);
+    expect(globalHtml).toContain('aria-label="Select Polar"');
+    expect(globalHtml).toContain('aria-label="Select Paddle"');
+    expect(globalHtml).toContain("Your business&#x27;s currency and country: GLOBAL");
+  });
 });

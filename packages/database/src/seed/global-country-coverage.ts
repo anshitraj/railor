@@ -43,6 +43,10 @@ interface CoverageSpec {
     excerpt: string;
   };
   destinationCountries: readonly string[];
+  /** Verified countries where this provider onboards entities / account holders (optional). */
+  entityCountries?: readonly string[];
+  /** Optional note for entity-onboarding capability rows (defaults to `note`). */
+  entityNote?: string;
   note: string;
 }
 
@@ -695,6 +699,11 @@ const SPECS: CoverageSpec[] = [
       "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "ZA", "NG", "KE", "GH", "MA",
       "BR", "MX", "CO", "AR", "CL", "PE", "UY", "CR", "PA", "EC", "DO", "UA", "GE", "RS", "KZ", "UZ",
     ],
+    entityCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "IE", "BE", "AT", "PL", "SE", "NO", "DK", "CH",
+      "AU", "NZ", "SG", "HK", "JP", "IL", "AE", "IN", "BR", "MX", "ZA",
+    ],
+    entityNote: "Papaya Global onboards corporate employers in this country for global payroll, EOR and contractor disbursements.",
     note: "Papaya Global supports regulated payroll and contractor disbursements into this country.",
   },
   {
@@ -710,10 +719,10 @@ const SPECS: CoverageSpec[] = [
     customerType: "business",
     products: [{ product: "payout", name: "Global payroll & contractor payouts", description: "Compliant employee and contractor disbursements across 190+ countries." }],
     evidence: {
-      url: "https://remote.com/",
-      title: "Remote | Global HR, Payroll & Contractor Management",
-      type: "official_docs",
-      excerpt: "Hire, manage, and pay employees and international contractors across 190+ countries in local currencies.",
+      url: "https://remote.com/pricing",
+      title: "Pricing | Remote Global HR, EOR & Payroll",
+      type: "pricing",
+      excerpt: "Employer of Record from $599/month, Global Payroll from $29/month, and Contractor Management from $29/month across 190+ countries.",
     },
     destinationCountries: [
       "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "PL", "IE", "BE", "AT", "PT", "FI", "GR", "CZ", "HU", "RO", "BG", "HR", "SK", "SI", "LT", "LV", "EE", "LU", "CY", "MT", "SE", "NO", "DK", "CH", "IS",
@@ -722,6 +731,11 @@ const SPECS: CoverageSpec[] = [
       "BR", "MX", "CO", "AR", "CL", "PE", "UY", "CR", "PA", "EC", "DO", "JM", "GT", "HN", "SV", "BO", "PY",
       "UA", "GE", "RS", "AL", "AM", "AZ", "KZ", "UZ",
     ],
+    entityCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "IE", "BE", "AT", "PT", "FI", "PL", "SE", "NO", "DK", "CH",
+      "AU", "NZ", "SG", "HK", "JP", "IL", "AE", "IN", "BR", "MX", "ZA",
+    ],
+    entityNote: "Remote onboards corporate entities in this country to hire and pay global EOR employees and contractors.",
     note: "Remote supports compliant global payroll and contractor payouts into this country.",
   },
   {
@@ -1094,6 +1108,8 @@ const SPECS: CoverageSpec[] = [
       "AU", "NZ", "IN", "NP", "LK", "BD", "PK", "PH", "VN", "ID", "TH", "MY", "CN", "HK", "SG", "JP", "KR",
       "GB", "US", "CA", "CH", "DK", "NO", "SE", "PL", "DE", "FR", "ES", "IT", "NL", "IE", "ZA",
     ],
+    entityCountries: ["AU", "NZ"],
+    entityNote: "OrbitRemit onboards verified senders located in Australia and New Zealand.",
     note: "OrbitRemit provides live AUD/NZD bank-transfer quotes into this country.",
   },
   {
@@ -1286,6 +1302,8 @@ const SPECS: CoverageSpec[] = [
       excerpt: "Send money to Zimbabwe, Malawi, Mozambique, Botswana, Zambia, DRC, Kenya, Uganda, Tanzania, Ethiopia, Rwanda, Nigeria and Ghana.",
     },
     destinationCountries: ["ZA", "ZW", "MW", "MZ", "BW", "ZM", "CD", "KE", "UG", "TZ", "ET", "RW", "NG", "GH"],
+    entityCountries: ["ZA", "GB", "ZW", "MW", "BW", "ZM", "KE"],
+    entityNote: "Mukuru onboards verified customers in this country for cross-border African remittances.",
     note: "Mukuru supports instant cash pickup, mobile wallet or bank transfers into this country.",
   },
   {
@@ -1521,6 +1539,8 @@ const SPECS: CoverageSpec[] = [
       excerpt: "Send international transfers across Chile, Colombia, Peru, Mexico, Argentina, Ecuador, Brazil, Uruguay, Paraguay, Bolivia, Costa Rica, Panama and Europe.",
     },
     destinationCountries: ["CL", "CO", "PE", "MX", "AR", "EC", "BR", "UY", "PY", "BO", "CR", "PA", "DO", "US", "ES", "GB"],
+    entityCountries: ["CL", "CO", "PE", "MX", "AR", "EC", "US"],
+    entityNote: "Global66 onboards account holders in this country for multi-currency wallets and international transfers.",
     note: "Global66 supports cross-border transfers and local bank deposits in this country.",
   },
   {
@@ -2195,6 +2215,592 @@ const SPECS: CoverageSpec[] = [
     destinationCountries: ["CM"],
     note: "Afriland First Bank supports international SWIFT bank transfers in Cameroon (XAF).",
   },
+  /* ---------------------------------------------------------------------- */
+  /* Global Payroll / EOR, Thin-Corridor Remittance & Regional Gateways     */
+  /* ---------------------------------------------------------------------- */
+  {
+    slug: "deel",
+    name: "Deel",
+    category: "Global payroll & workforce payments",
+    description: "Global payroll, Employer of Record (EOR), and contractor payout platform serving companies and workers across 150+ countries.",
+    websiteUrl: "https://www.deel.com",
+    headquartersCountry: "US",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "payout", name: "Deel Global Payroll & Contractors", description: "Compliant contractor and EOR payroll disbursements in 150+ countries." }],
+    evidence: {
+      url: "https://www.deel.com/pricing/",
+      title: "Pricing | Deel Global Payroll, EOR & Contractors",
+      type: "pricing",
+      excerpt: "Hire, manage, and pay international contractors and EOR employees across 150+ countries in local currencies.",
+    },
+    destinationCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "PL", "IE", "BE", "AT", "PT", "FI", "GR", "CZ", "HU", "RO", "BG", "HR", "SK", "SI", "LT", "LV", "EE", "LU", "CY", "MT", "SE", "NO", "DK", "CH", "IS",
+      "AU", "NZ", "SG", "HK", "JP", "KR", "TW", "IN", "PH", "ID", "TH", "MY", "VN", "PK", "BD", "LK", "NP", "IL", "TR",
+      "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "ZA", "NG", "KE", "GH", "MA", "RW", "MU",
+      "BR", "MX", "CO", "AR", "CL", "PE", "UY", "CR", "PA", "EC", "DO", "JM", "GT", "HN", "SV", "BO", "PY",
+      "UA", "GE", "RS", "AL", "AM", "AZ", "KZ", "UZ",
+    ],
+    entityCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "IE", "BE", "AT", "PT", "FI", "PL", "SE", "NO", "DK", "CH",
+      "AU", "NZ", "SG", "HK", "JP", "IL", "AE", "SA", "IN", "BR", "MX", "CO", "ZA", "NG", "KE",
+    ],
+    entityNote: "Deel onboards corporate entities in this country to fund global contractor and EOR payroll.",
+    note: "Deel supports compliant global contractor and EOR payroll disbursements into this country.",
+  },
+  {
+    slug: "oyster",
+    name: "Oyster HR",
+    category: "Global payroll & workforce payments",
+    description: "Distributed HR, Employer of Record (from $599/mo), and global contractor payout platform ($29/mo) covering 180+ countries.",
+    websiteUrl: "https://www.oysterhr.com",
+    headquartersCountry: "US",
+    hasApi: true,
+    apiAccess: "partner",
+    hasSandbox: false,
+    customerType: "business",
+    products: [{ product: "payout", name: "Oyster Global EOR & Contractors", description: "Global EOR payroll and contractor payouts across 180+ countries." }],
+    evidence: {
+      url: "https://www.oysterhr.com/pricing",
+      title: "Pricing | Oyster HR",
+      type: "pricing",
+      excerpt: "Employer of Record from $599/month (annual) and Global Contractors at $29/contractor/month across 180+ countries.",
+    },
+    destinationCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "PL", "IE", "BE", "AT", "PT", "FI", "GR", "CZ", "HU", "RO", "BG", "HR", "SK", "SI", "LT", "LV", "EE", "LU", "CY", "MT", "SE", "NO", "DK", "CH", "IS",
+      "AU", "NZ", "SG", "HK", "JP", "KR", "TW", "IN", "PH", "ID", "TH", "MY", "VN", "PK", "BD", "LK", "IL", "TR",
+      "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "ZA", "NG", "KE", "GH", "MA", "RW", "MU",
+      "BR", "MX", "CO", "AR", "CL", "PE", "UY", "CR", "PA", "EC", "DO", "JM", "GT", "HN", "SV",
+      "UA", "GE", "RS", "AL", "AM", "AZ", "KZ", "UZ",
+    ],
+    entityCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "IE", "BE", "AT", "PT", "PL", "SE", "NO", "DK", "CH",
+      "AU", "NZ", "SG", "HK", "JP", "IL", "AE", "IN", "BR", "MX", "ZA",
+    ],
+    entityNote: "Oyster HR onboards hiring companies in this country for global EOR and contractor payroll.",
+    note: "Oyster HR supports global EOR and contractor disbursements into this country.",
+  },
+  {
+    slug: "multiplier",
+    name: "Multiplier",
+    category: "Global payroll & workforce payments",
+    description: "Global EOR (from $459–$499/mo), Global Payroll (from $20/mo), and Contractor platform (from $40/mo) across 150+ countries.",
+    websiteUrl: "https://www.usemultiplier.com",
+    headquartersCountry: "SG",
+    hasApi: true,
+    apiAccess: "partner",
+    hasSandbox: false,
+    customerType: "business",
+    products: [{ product: "payout", name: "Multiplier Global EOR & Payroll", description: "Multi-currency payroll and contractor disbursements across 150+ countries." }],
+    evidence: {
+      url: "https://www.usemultiplier.com/pricing",
+      title: "Pricing | Multiplier",
+      type: "pricing",
+      excerpt: "EOR from $459–$499/month, Global Payroll from $20/month, and Contractor Management from $40/month across 150+ countries.",
+    },
+    destinationCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "PL", "IE", "BE", "AT", "PT", "FI", "GR", "CZ", "HU", "RO", "SE", "NO", "DK", "CH",
+      "AU", "NZ", "SG", "HK", "JP", "KR", "TW", "IN", "PH", "ID", "TH", "MY", "VN", "PK", "BD", "LK", "IL", "TR",
+      "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "ZA", "NG", "KE", "GH", "MA",
+      "BR", "MX", "CO", "AR", "CL", "PE", "UY", "CR", "PA", "EC", "DO", "UA", "GE", "RS",
+    ],
+    entityCountries: [
+      "SG", "US", "CA", "GB", "DE", "FR", "NL", "ES", "IE", "CH", "AU", "NZ", "HK", "JP",
+      "IN", "ID", "PH", "MY", "TH", "VN", "AE", "SA", "BR", "MX", "ZA",
+    ],
+    entityNote: "Multiplier onboards corporate entities in this country for Global Payroll, EOR and contractor payouts.",
+    note: "Multiplier supports compliant EOR, global payroll and contractor payouts into this country.",
+  },
+  {
+    slug: "gusto",
+    name: "Gusto",
+    category: "Global payroll & workforce payments",
+    description: "US payroll and HR platform offering international contractor payouts to 120+ countries on its Contractor Only ($35 + $6/contractor/mo) and full-service plans.",
+    websiteUrl: "https://gusto.com",
+    headquartersCountry: "US",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "payout", name: "Gusto International Contractor Payments", description: "USD-funded local-currency contractor payouts from US businesses to 120+ countries." }],
+    evidence: {
+      url: "https://gusto.com/product/pricing",
+      title: "Pricing | Gusto Payroll & Contractors",
+      type: "pricing",
+      excerpt: "Contractor Only plan at $35/mo + $6/contractor/mo with international contractor payment support across 120+ countries.",
+    },
+    destinationCountries: [
+      "CA", "GB", "DE", "FR", "NL", "ES", "IT", "PL", "IE", "BE", "AT", "PT", "FI", "GR", "CZ", "HU", "RO", "SE", "NO", "DK", "CH",
+      "AU", "NZ", "SG", "HK", "JP", "KR", "TW", "IN", "PH", "ID", "TH", "MY", "VN", "PK", "BD", "IL", "TR",
+      "AE", "EG", "ZA", "NG", "KE", "GH", "MA",
+      "BR", "MX", "CO", "AR", "CL", "PE", "UY", "CR", "PA", "EC", "DO", "JM", "GT", "HN", "SV", "UA", "GE", "RS",
+    ],
+    entityCountries: ["US"],
+    entityNote: "Gusto onboards US-registered businesses (EIN + US bank account) to pay domestic staff and international contractors.",
+    note: "Gusto supports USD-funded international contractor payouts into this country.",
+  },
+  {
+    slug: "ontop",
+    name: "Ontop",
+    category: "Global payroll & workforce payments",
+    description: "Global contractor management (from $49/contractor/mo) and EOR platform (from $499/mo) with multi-rail USD wallet and local bank payouts across 150+ countries.",
+    websiteUrl: "https://www.getontop.com",
+    headquartersCountry: "US",
+    hasApi: true,
+    apiAccess: "partner",
+    hasSandbox: false,
+    customerType: "business",
+    products: [
+      { product: "payout", name: "Ontop Global Contractor & EOR Payouts", description: "Global contractor and EOR payouts across 150+ countries." },
+      { product: "wallet", name: "Ontop Worker USD Wallet", description: "Multi-rail worker wallet for international contractors." },
+    ],
+    evidence: {
+      url: "https://www.getontop.com/pricing",
+      title: "Pricing | Ontop",
+      type: "pricing",
+      excerpt: "Contractor Pro from $49/contractor/month and Employer of Record from $499/month across 150+ countries.",
+    },
+    destinationCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "PT", "PL", "IE", "RO", "SE", "CH",
+      "MX", "BR", "CO", "AR", "CL", "PE", "UY", "EC", "CR", "PA", "DO", "GT", "HN", "SV", "BO", "PY",
+      "IN", "PH", "PK", "BD", "VN", "ID", "SG", "AU", "NZ", "AE", "ZA", "NG", "KE", "EG", "UA", "GE", "RS",
+    ],
+    entityCountries: [
+      "US", "CA", "GB", "DE", "FR", "ES", "NL", "IE", "PT",
+      "MX", "BR", "CO", "AR", "CL", "PE", "UY", "PA", "CR",
+    ],
+    entityNote: "Ontop onboards companies in this country to hire and pay remote international contractors and EOR workers.",
+    note: "Ontop supports contractor and EOR disbursements into this country.",
+  },
+  {
+    slug: "rippling",
+    name: "Rippling",
+    category: "Global payroll & workforce payments",
+    description: "Unified workforce platform providing Global Payroll, Employer of Record (EOR), and Global Contractors across 185+ countries.",
+    websiteUrl: "https://www.rippling.com",
+    headquartersCountry: "US",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "payout", name: "Rippling Global Payroll & EOR", description: "Global employee payroll, EOR and contractor disbursements across 185+ countries." }],
+    evidence: {
+      url: "https://www.rippling.com/pricing",
+      title: "Pricing | Rippling Global Payroll, EOR & Contractors",
+      type: "pricing",
+      excerpt: "Pay employees and international contractors in local currency across 185+ countries via Rippling Global Payroll, EOR, and Contractors.",
+    },
+    destinationCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "PL", "IE", "BE", "AT", "PT", "FI", "GR", "CZ", "HU", "RO", "BG", "HR", "SK", "SI", "LT", "LV", "EE", "LU", "CY", "MT", "SE", "NO", "DK", "CH", "IS",
+      "AU", "NZ", "SG", "HK", "JP", "KR", "TW", "IN", "PH", "ID", "TH", "MY", "VN", "PK", "BD", "LK", "NP", "IL", "TR",
+      "AE", "SA", "QA", "KW", "BH", "OM", "JO", "EG", "ZA", "NG", "KE", "GH", "MA", "RW", "MU",
+      "BR", "MX", "CO", "AR", "CL", "PE", "UY", "CR", "PA", "EC", "DO", "JM", "GT", "HN", "SV", "BO", "PY",
+      "UA", "GE", "RS", "AL", "AM", "AZ", "KZ", "UZ",
+    ],
+    entityCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "IE", "BE", "AT", "SE", "NO", "DK", "CH",
+      "AU", "NZ", "SG", "IN", "AE",
+    ],
+    entityNote: "Rippling onboards corporate employers in this country for Global Payroll, EOR and international contractor payouts.",
+    note: "Rippling supports Global Payroll, EOR and international contractor payouts into this country.",
+  },
+  {
+    slug: "stc-pay",
+    name: "stc pay",
+    category: "Regional remittance & digital wallet",
+    description: "Saudi Arabia's flagship SAMA-regulated digital wallet (transitioned to STC Bank) providing Western Union international remittances from Saudi Arabia across Asia, MENA and Africa.",
+    websiteUrl: "https://stcpay.com.sa/",
+    headquartersCountry: "SA",
+    hasApi: false,
+    apiAccess: "none",
+    hasSandbox: false,
+    customerType: "individual",
+    products: [
+      { product: "payout", name: "stc pay International Transfers", description: "SAR outbound Western Union bank, wallet and cash pickup transfers from Saudi Arabia." },
+      { product: "wallet", name: "stc pay Digital Wallet", description: "Saudi SAR consumer digital wallet." },
+    ],
+    evidence: {
+      url: "https://stcpay.com.sa/",
+      title: "stc pay | International Transfers from Saudi Arabia",
+      type: "official_docs",
+      excerpt: "Send international transfers from Saudi Arabia via Western Union to bank accounts, mobile wallets and cash pickup across Asia, MENA and Africa.",
+    },
+    destinationCountries: [
+      "IN", "PK", "BD", "PH", "NP", "LK", "ID", "VN", "EG", "JO", "LB", "MA", "TN",
+      "AE", "QA", "KW", "BH", "OM", "KE", "ET", "NG", "GH", "UG", "TZ", "ZA", "TR", "CN", "GB", "US",
+    ],
+    entityCountries: ["SA"],
+    entityNote: "stc pay onboards Saudi Arabia residents verified via Nafath for SAR wallets and international remittances.",
+    note: "stc pay supports SAR outbound international remittances from Saudi Arabia into this country.",
+  },
+  {
+    slug: "sadapay",
+    name: "SadaPay",
+    category: "Regional digital wallet & freelancer receiving",
+    description: "Pakistan SBP-regulated Electronic Money Institution (EMI) offering PKR Raast/IBAN accounts, Payoneer linkage, and SadaBiz international freelancer payment links.",
+    websiteUrl: "https://sadapay.pk/",
+    headquartersCountry: "PK",
+    hasApi: false,
+    apiAccess: "none",
+    hasSandbox: false,
+    customerType: "individual",
+    products: [
+      { product: "wallet", name: "SadaPay Personal & SadaBiz Wallet", description: "Pakistani PKR digital wallet with IBAN/Raast and SadaBiz freelancer payment links." },
+      { product: "collection", name: "SadaBiz Freelancer Receiving", description: "Receive international client card payments and Payoneer withdrawals in Pakistan." },
+    ],
+    evidence: {
+      url: "https://sadapay.pk/",
+      title: "SadaPay | Pakistan Digital Wallet & SadaBiz",
+      type: "official_docs",
+      excerpt: "SBP-regulated Pakistani digital wallet supporting PKR IBAN/Raast remittances, Payoneer withdrawals, and SadaBiz international freelancer collections.",
+    },
+    destinationCountries: ["PK"],
+    entityCountries: ["PK"],
+    entityNote: "SadaPay onboards Pakistani individuals and freelancers (CNIC + NADRA verification) in Pakistan.",
+    note: "SadaPay supports inbound PKR remittances and freelancer receiving in Pakistan.",
+  },
+  {
+    slug: "nayapay",
+    name: "NayaPay",
+    category: "Regional digital wallet & freelancer receiving",
+    description: "Pakistan SBP-licensed Electronic Money Institution (EMI) offering PKR IBAN/Raast wallets, zero-fee home remittance receiving, Payoneer integration, and NayaPay Arc business accounts.",
+    websiteUrl: "https://www.nayapay.com/",
+    headquartersCountry: "PK",
+    hasApi: false,
+    apiAccess: "none",
+    hasSandbox: false,
+    customerType: "individual",
+    products: [
+      { product: "wallet", name: "NayaPay PKR Wallet", description: "Pakistani PKR IBAN/Raast digital wallet with direct Payoneer and home remittance credit." },
+      { product: "collection", name: "NayaPay Arc & Remittance Receiving", description: "Receive inbound home remittances, Payoneer freelancer earnings, and local payments in Pakistan." },
+    ],
+    evidence: {
+      url: "https://www.nayapay.com/",
+      title: "NayaPay | Pakistan Digital Wallet & Remittances",
+      type: "official_docs",
+      excerpt: "SBP-licensed Pakistani EMI supporting PKR IBAN/Raast wallets, home remittance crediting, and direct Payoneer freelancer withdrawals.",
+    },
+    destinationCountries: ["PK"],
+    entityCountries: ["PK"],
+    entityNote: "NayaPay onboards Pakistani CNIC-verified residents and local businesses in Pakistan.",
+    note: "NayaPay supports inbound PKR home remittances and Payoneer freelancer withdrawals in Pakistan.",
+  },
+  {
+    slug: "sentbe",
+    name: "SentBe",
+    category: "Consumer & cross-border remittance",
+    description: "South Korea and Singapore licensed cross-border remittance provider delivering bank, wallet, and cash-pickup payouts to 50+ countries.",
+    websiteUrl: "https://www.sentbe.com",
+    headquartersCountry: "KR",
+    hasApi: true,
+    apiAccess: "partner",
+    hasSandbox: false,
+    customerType: "individual",
+    products: [{ product: "payout", name: "SentBe Overseas Remittance", description: "KRW and SGD outbound bank, wallet and cash pickup transfers across 50+ countries." }],
+    evidence: {
+      url: "https://www.sentbe.com/",
+      title: "SentBe | Global Money Transfers",
+      type: "official_docs",
+      excerpt: "Licensed in South Korea and Singapore for fast overseas remittances to 50+ countries across Asia, Europe, and North America.",
+    },
+    destinationCountries: ["VN", "PH", "ID", "TH", "MY", "SG", "IN", "PK", "BD", "NP", "LK", "KH", "CN", "JP", "KR", "AU", "NZ", "US", "CA", "GB", "DE", "FR", "UZ", "KZ"],
+    entityCountries: ["KR", "SG"],
+    entityNote: "SentBe onboards verified personal and business senders in South Korea and Singapore.",
+    note: "SentBe supports KRW and SGD outbound remittances into this country.",
+  },
+  {
+    slug: "hanpass",
+    name: "Hanpass",
+    category: "Consumer & cross-border remittance",
+    description: "South Korea MOEF-licensed small-amount overseas remittance app delivering bank, wallet, and cash transfers to 200+ countries.",
+    websiteUrl: "https://www.hanpass.com",
+    headquartersCountry: "KR",
+    hasApi: false,
+    apiAccess: "none",
+    hasSandbox: false,
+    customerType: "individual",
+    products: [{ product: "payout", name: "Hanpass Overseas Remittance", description: "KRW outbound transfers to banks, mobile wallets and cash pickup locations worldwide." }],
+    evidence: {
+      url: "https://www.hanpass.com/",
+      title: "Hanpass | South Korea Global Remittance",
+      type: "official_docs",
+      excerpt: "MOEF-licensed South Korean remittance app sending KRW to Asia, CIS, Europe, and the Americas.",
+    },
+    destinationCountries: ["VN", "PH", "ID", "TH", "MY", "SG", "IN", "PK", "BD", "NP", "LK", "KH", "CN", "JP", "US", "AU", "CA", "GB", "DE", "UZ", "KZ"],
+    entityCountries: ["KR"],
+    entityNote: "Hanpass onboards verified residents in South Korea for KRW outbound remittances.",
+    note: "Hanpass supports KRW outbound remittances from South Korea into this country.",
+  },
+  {
+    slug: "bigpay",
+    name: "BigPay",
+    category: "Consumer & cross-border remittance",
+    description: "Malaysia and Singapore e-money wallet (Capital A) offering low-fee international bank and wallet transfers across Southeast Asia, South Asia, Europe, and Australia.",
+    websiteUrl: "https://www.bigpayme.com",
+    headquartersCountry: "MY",
+    hasApi: false,
+    apiAccess: "none",
+    hasSandbox: false,
+    customerType: "individual",
+    products: [
+      { product: "payout", name: "BigPay International Transfers", description: "MYR and SGD outbound transfers to Asian, European, and Australian bank accounts and wallets." },
+      { product: "wallet", name: "BigPay E-Wallet", description: "Malaysia and Singapore multi-currency consumer wallet." },
+    ],
+    evidence: {
+      url: "https://www.bigpayme.com/",
+      title: "BigPay | International Bank Transfers",
+      type: "official_docs",
+      excerpt: "Send international transfers from Malaysia and Singapore to Indonesia, Philippines, Thailand, Vietnam, India, Bangladesh, Nepal, China, UK, Europe and Australia.",
+    },
+    destinationCountries: ["ID", "PH", "TH", "VN", "SG", "MY", "IN", "BD", "NP", "PK", "LK", "CN", "AU", "GB", "DE", "FR", "NL", "ES", "IT", "IE"],
+    entityCountries: ["MY", "SG"],
+    entityNote: "BigPay onboards verified personal users in Malaysia and Singapore.",
+    note: "BigPay supports MYR and SGD outbound international transfers into this country.",
+  },
+  {
+    slug: "merchantrade",
+    name: "Merchantrade Money",
+    category: "Consumer & cross-border remittance",
+    description: "Bank Negara Malaysia licensed Money Services Business and e-wallet offering MYR remittances to 200+ countries via bank deposit, wallet, and cash pickup.",
+    websiteUrl: "https://www.merchantrademoney.com",
+    headquartersCountry: "MY",
+    hasApi: true,
+    apiAccess: "partner",
+    hasSandbox: false,
+    customerType: "individual",
+    products: [{ product: "payout", name: "Merchantrade eRemit", description: "MYR outbound bank, mobile wallet and cash pickup remittances from Malaysia." }],
+    evidence: {
+      url: "https://www.merchantrademoney.com/",
+      title: "Merchantrade Money | International Remittance Malaysia",
+      type: "official_docs",
+      excerpt: "BNM-licensed Malaysian e-wallet and remittance service sending MYR to India, Indonesia, Bangladesh, Nepal, Philippines, Pakistan, Sri Lanka, Vietnam, Thailand, and global corridors.",
+    },
+    destinationCountries: ["IN", "ID", "BD", "NP", "PH", "PK", "LK", "VN", "TH", "SG", "CN", "AU", "GB", "US", "DE", "FR"],
+    entityCountries: ["MY"],
+    entityNote: "Merchantrade Money onboards verified residents in Malaysia under Bank Negara Malaysia eKYC rules.",
+    note: "Merchantrade Money supports MYR outbound remittances from Malaysia into this country.",
+  },
+  {
+    slug: "polar",
+    name: "Polar",
+    category: "Merchant of Record & SaaS billing",
+    description: "Developer-focused Merchant of Record handling global SaaS subscriptions, digital products, and worldwide VAT/sales-tax compliance.",
+    websiteUrl: "https://polar.sh",
+    headquartersCountry: "SE",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "collection", name: "Polar Merchant of Record", description: "Global SaaS & digital product checkout with automated sales tax/VAT and Stripe Express payouts." }],
+    evidence: {
+      url: "https://polar.sh",
+      title: "Polar | Merchant of Record for Developers",
+      type: "official_docs",
+      excerpt: "Polar acts as Merchant of Record for software and digital product creators worldwide, managing global taxes and payouts.",
+    },
+    destinationCountries: [],
+    entityCountries: [
+      "US", "CA", "GB", "DE", "FR", "NL", "ES", "IT", "IE", "BE", "AT", "PT", "FI", "PL", "SE", "NO", "DK", "CH",
+      "AU", "NZ", "SG", "HK", "JP",
+    ],
+    entityNote: "Polar onboards software creators and businesses in this country via Stripe Express for Merchant of Record payouts.",
+    note: "Polar operates as Merchant of Record for software and digital product businesses.",
+  },
+  {
+    slug: "mollie",
+    name: "Mollie",
+    category: "Payment gateway & European PSP",
+    description: "Dutch-regulated European payment service provider supporting iDEAL, SEPA, Bancontact, Klarna, Apple Pay, and card processing across the EEA, UK, and Switzerland.",
+    websiteUrl: "https://www.mollie.com",
+    headquartersCountry: "NL",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "collection", name: "Mollie European Payment Gateway", description: "Online card and European local payment method acquiring across EEA, UK, and Switzerland." }],
+    evidence: {
+      url: "https://www.mollie.com",
+      title: "Mollie | Effortless Payments for European Businesses",
+      type: "official_docs",
+      excerpt: "Accept cards, iDEAL, SEPA, Bancontact, Klarna, and local European payment methods across the EEA, UK, and Switzerland.",
+    },
+    destinationCountries: [],
+    entityCountries: [
+      "NL", "BE", "DE", "FR", "AT", "GB", "CH", "ES", "IT", "PT", "IE", "PL", "SE", "NO", "DK", "FI",
+      "LU", "CZ", "HU", "RO", "GR", "BG", "HR", "SK", "SI", "LT", "LV", "EE", "CY", "MT",
+    ],
+    entityNote: "Mollie onboards registered businesses in this European country for card and local payment method acquiring.",
+    note: "Mollie provides European online payment acquiring.",
+  },
+  {
+    slug: "square",
+    name: "Square",
+    category: "Payment gateway & POS",
+    description: "Block, Inc. omnichannel merchant acquiring, POS, invoicing, and online checkout platform serving businesses across North America, Europe, Japan, and Australia.",
+    websiteUrl: "https://squareup.com",
+    headquartersCountry: "US",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "collection", name: "Square Merchant Acquiring & Online Checkout", description: "In-person POS, online checkout, invoices, and card processing APIs." }],
+    evidence: {
+      url: "https://squareup.com",
+      title: "Square | Payment Processing & Point of Sale",
+      type: "official_docs",
+      excerpt: "Square provides merchant payment processing and POS in the US, Canada, UK, Australia, Japan, Ireland, France, and Spain.",
+    },
+    destinationCountries: [],
+    entityCountries: ["US", "CA", "GB", "AU", "JP", "IE", "FR", "ES"],
+    entityNote: "Square onboards sole proprietors and businesses in this country for card acquiring and POS settlement.",
+    note: "Square provides merchant payment processing and checkout.",
+  },
+  {
+    slug: "hitpay",
+    name: "HitPay",
+    category: "Payment gateway & SME commerce",
+    description: "MAS-licensed Singapore SME payment gateway supporting PayNow, DuitNow, QRPh, GrabPay, and cards across APAC, Europe, North America, and UAE.",
+    websiteUrl: "https://www.hitpayapp.com",
+    headquartersCountry: "SG",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "collection", name: "HitPay SME Payment Gateway", description: "Local QR, e-wallet, and card payment acceptance for SMEs across APAC and global hubs." }],
+    evidence: {
+      url: "https://www.hitpayapp.com",
+      title: "HitPay | Payment Gateway for SMEs",
+      type: "official_docs",
+      excerpt: "Accept PayNow, DuitNow, QRPh, GrabPay, Apple Pay, and cards across Singapore, Malaysia, Philippines, Australia, New Zealand, Hong Kong, UK, US, Canada, EU, and UAE.",
+    },
+    destinationCountries: [],
+    entityCountries: ["SG", "MY", "PH", "AU", "NZ", "HK", "GB", "US", "CA", "AE", "DE", "FR", "NL", "ES", "IT", "IE"],
+    entityNote: "HitPay onboards SMEs in this country for local QR, wallet, and card payment acceptance.",
+    note: "HitPay provides SME online and POS payment gateway acceptance.",
+  },
+  {
+    slug: "mercado-pago",
+    name: "Mercado Pago",
+    category: "Regional payment gateway & wallet",
+    description: "Latin America's largest payment gateway and digital wallet (MercadoLibre) supporting Pix, SPEI, PSE, cards, and local installments across 7 LatAm markets.",
+    websiteUrl: "https://www.mercadopago.com",
+    headquartersCountry: "AR",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [
+      { product: "collection", name: "Mercado Pago Merchant Checkout", description: "Online and POS payment acceptance across Pix, SPEI, PSE, cards, and installments." },
+      { product: "wallet", name: "Mercado Pago Digital Account", description: "Consumer and merchant digital wallet across Latin America." },
+    ],
+    evidence: {
+      url: "https://www.mercadopago.com",
+      title: "Mercado Pago | Latin America Payments Platform",
+      type: "official_docs",
+      excerpt: "Accept local payments, Pix, SPEI, cards and installments across Brazil, Mexico, Argentina, Chile, Colombia, Peru, and Uruguay.",
+    },
+    destinationCountries: [],
+    entityCountries: ["BR", "MX", "AR", "CL", "CO", "PE", "UY"],
+    entityNote: "Mercado Pago onboards merchants and individuals in this Latin American country for local payment acceptance.",
+    note: "Mercado Pago provides Latin American online and POS payment acquiring.",
+  },
+  {
+    slug: "paymongo",
+    name: "PayMongo",
+    category: "Regional payment gateway",
+    description: "Philippine BSP-regulated online payment gateway supporting GCash, Maya, QR Ph, BPI/UBP online banking, and Visa/Mastercard for Philippine merchants.",
+    websiteUrl: "https://www.paymongo.com",
+    headquartersCountry: "PH",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "collection", name: "PayMongo Online Payment Gateway", description: "GCash, Maya, QR Ph, online banking, and card checkout API for Philippine businesses." }],
+    evidence: {
+      url: "https://www.paymongo.com",
+      title: "PayMongo | Online Payment Gateway Philippines",
+      type: "official_docs",
+      excerpt: "Accept GCash, Maya, QR Ph, online banking, and Visa/Mastercard payments for Philippine registered businesses.",
+    },
+    destinationCountries: [],
+    entityCountries: ["PH"],
+    entityNote: "PayMongo onboards DTI/SEC-registered Philippine businesses for PHP online payment acceptance.",
+    note: "PayMongo provides Philippine online payment acquiring.",
+  },
+  {
+    slug: "xendit",
+    name: "Xendit",
+    category: "Regional payment gateway",
+    description: "Southeast Asian payment infrastructure gateway supporting QRIS, Virtual Accounts, e-wallets, DuitNow, PromptPay, and cards across Indonesia, Philippines, Malaysia, Thailand, Vietnam, and Singapore.",
+    websiteUrl: "https://www.xendit.co",
+    headquartersCountry: "ID",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [
+      { product: "collection", name: "Xendit SEA Payment Gateway", description: "Virtual Accounts, QRIS, e-wallets, DuitNow, PromptPay, and card payment acceptance." },
+      { product: "payout", name: "Xendit Local Disbursements", description: "Automated local bank and e-wallet disbursements across Southeast Asia." },
+    ],
+    evidence: {
+      url: "https://www.xendit.co",
+      title: "Xendit | Southeast Asia Payment Infrastructure",
+      type: "official_docs",
+      excerpt: "Accept payments and disburse funds via Virtual Accounts, QRIS, e-wallets, and cards across Indonesia, the Philippines, Malaysia, Thailand, Vietnam, and Singapore.",
+    },
+    destinationCountries: ["ID", "PH", "MY", "TH", "VN", "SG"],
+    entityCountries: ["ID", "PH", "MY", "TH", "VN", "SG"],
+    entityNote: "Xendit onboards registered Southeast Asian businesses in this country for payment acceptance and disbursements.",
+    note: "Xendit supports Southeast Asian local-rail disbursements and payment acceptance in this country.",
+  },
+  {
+    slug: "tap-payments",
+    name: "Tap Payments",
+    category: "Regional payment gateway",
+    description: "MENA & GCC online payment gateway unifying mada, KNET, Benefit, Apple Pay, and Visa/Mastercard acceptance across 9 Arab markets.",
+    websiteUrl: "https://www.tap.company",
+    headquartersCountry: "KW",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "collection", name: "Tap Payments MENA Gateway", description: "Unified mada, KNET, Benefit, Apple Pay, and card acquiring API for GCC and MENA merchants." }],
+    evidence: {
+      url: "https://www.tap.company",
+      title: "Tap Payments | Online Payments for MENA",
+      type: "official_docs",
+      excerpt: "Accept mada, KNET, Benefit, Apple Pay, Visa, and Mastercard across UAE, Saudi Arabia, Kuwait, Bahrain, Qatar, Oman, Egypt, Jordan, and Lebanon.",
+    },
+    destinationCountries: [],
+    entityCountries: ["AE", "SA", "KW", "BH", "QA", "OM", "EG", "JO", "LB"],
+    entityNote: "Tap Payments onboards licensed businesses in this MENA/GCC country for local scheme and card acquiring.",
+    note: "Tap Payments provides MENA & GCC online payment acquiring.",
+  },
+  {
+    slug: "ziina",
+    name: "Ziina",
+    category: "Regional payment gateway",
+    description: "Central Bank of the UAE (CBUAE) licensed payment gateway and business checkout platform supporting Apple Pay, Google Pay, payment links, and cards for UAE businesses and freelancers.",
+    websiteUrl: "https://ziina.com",
+    headquartersCountry: "AE",
+    hasApi: true,
+    apiAccess: "public",
+    hasSandbox: true,
+    customerType: "business",
+    products: [{ product: "collection", name: "Ziina UAE Payment Gateway", description: "Online checkout, payment links, Apple Pay, Google Pay, and card acquiring for UAE businesses." }],
+    evidence: {
+      url: "https://ziina.com",
+      title: "Ziina | UAE Payment Gateway & Business Payments",
+      type: "official_docs",
+      excerpt: "Central Bank of the UAE licensed payment gateway enabling UAE businesses and freelancers to accept Visa, Mastercard, Apple Pay, and Google Pay.",
+    },
+    destinationCountries: [],
+    entityCountries: ["AE"],
+    entityNote: "Ziina onboards CBUAE-verified UAE businesses and licensed freelancers for AED payment acceptance.",
+    note: "Ziina provides UAE online payment acquiring and checkout.",
+  },
 ];
 
 interface NamedRailSpec {
@@ -2339,6 +2945,7 @@ export async function bootstrapGlobalCountryCoverage(): Promise<string[]> {
 
     let providersCreated = 0;
     let capabilitiesCreated = 0;
+    let entityCapabilitiesCreated = 0;
 
     for (const spec of SPECS) {
       let [provider] = await tx.select().from(s.providers).where(eq(s.providers.slug, spec.slug)).limit(1);
@@ -2399,43 +3006,86 @@ export async function bootstrapGlobalCountryCoverage(): Promise<string[]> {
       }
 
       const validDests = [...new Set(spec.destinationCountries)].filter((code) => knownCountries.has(code));
-      if (!validDests.length) continue;
-
-      const existingDests = new Set(
-        (
-          await tx
-            .select({ dest: s.providerCapabilities.destinationCountry })
-            .from(s.providerCapabilities)
-            .where(
-              and(
-                eq(s.providerCapabilities.providerId, providerId),
-                eq(s.providerCapabilities.product, "payout"),
-                eq(s.providerCapabilities.customerType, spec.customerType),
-                isNull(s.providerCapabilities.entityCountry),
-                inArray(s.providerCapabilities.destinationCountry, validDests),
-              ),
-            )
-        )
-          .map((r) => r.dest)
-          .filter((d): d is string => Boolean(d)),
-      );
-
-      const toInsert = validDests.filter((code) => !existingDests.has(code));
-      if (toInsert.length) {
-        await tx.insert(s.providerCapabilities).values(
-          toInsert.map((code) => ({
-            providerId,
-            product: "payout" as const,
-            destinationCountry: code,
-            customerType: spec.customerType,
-            availability: "supported" as const,
-            note: spec.note,
-            derivation: "source" as const,
-            evidenceId,
-            lastVerifiedAt: READ_AT,
-          })),
+      if (validDests.length) {
+        const existingDests = new Set(
+          (
+            await tx
+              .select({ dest: s.providerCapabilities.destinationCountry })
+              .from(s.providerCapabilities)
+              .where(
+                and(
+                  eq(s.providerCapabilities.providerId, providerId),
+                  eq(s.providerCapabilities.product, "payout"),
+                  eq(s.providerCapabilities.customerType, spec.customerType),
+                  isNull(s.providerCapabilities.entityCountry),
+                  inArray(s.providerCapabilities.destinationCountry, validDests),
+                ),
+              )
+          )
+            .map((r) => r.dest)
+            .filter((d): d is string => Boolean(d)),
         );
-        capabilitiesCreated += toInsert.length;
+
+        const toInsert = validDests.filter((code) => !existingDests.has(code));
+        if (toInsert.length) {
+          await tx.insert(s.providerCapabilities).values(
+            toInsert.map((code) => ({
+              providerId,
+              product: "payout" as const,
+              destinationCountry: code,
+              customerType: spec.customerType,
+              availability: "supported" as const,
+              note: spec.note,
+              derivation: "source" as const,
+              evidenceId,
+              lastVerifiedAt: READ_AT,
+            })),
+          );
+          capabilitiesCreated += toInsert.length;
+        }
+      }
+
+      if (spec.entityCountries?.length) {
+        const validEntities = [...new Set(spec.entityCountries)].filter((code) => knownCountries.has(code));
+        if (validEntities.length) {
+          const entityProduct = spec.products[0]?.product ?? "payout";
+          const existingEntities = new Set(
+            (
+              await tx
+                .select({ entity: s.providerCapabilities.entityCountry })
+                .from(s.providerCapabilities)
+                .where(
+                  and(
+                    eq(s.providerCapabilities.providerId, providerId),
+                    eq(s.providerCapabilities.product, entityProduct),
+                    eq(s.providerCapabilities.customerType, spec.customerType),
+                    isNull(s.providerCapabilities.destinationCountry),
+                    inArray(s.providerCapabilities.entityCountry, validEntities),
+                  ),
+                )
+            )
+              .map((r) => r.entity)
+              .filter((e): e is string => Boolean(e)),
+          );
+
+          const entitiesToInsert = validEntities.filter((code) => !existingEntities.has(code));
+          if (entitiesToInsert.length) {
+            await tx.insert(s.providerCapabilities).values(
+              entitiesToInsert.map((code) => ({
+                providerId,
+                product: entityProduct,
+                entityCountry: code,
+                customerType: spec.customerType,
+                availability: "supported" as const,
+                note: spec.entityNote ?? spec.note,
+                derivation: "source" as const,
+                evidenceId,
+                lastVerifiedAt: READ_AT,
+              })),
+            );
+            entityCapabilitiesCreated += entitiesToInsert.length;
+          }
+        }
       }
     }
 
@@ -2448,6 +3098,7 @@ export async function bootstrapGlobalCountryCoverage(): Promise<string[]> {
 
     log.push(`providers created: ${providersCreated} (processed ${SPECS.length} specs)`);
     log.push(`destination capabilities created: ${capabilitiesCreated}`);
+    log.push(`entity capabilities created: ${entityCapabilitiesCreated}`);
     log.push(`named rails created: ${insertedRails.length}`);
     return log;
   });

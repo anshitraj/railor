@@ -65,7 +65,9 @@ const currencyNames = new Intl.DisplayNames(["en"], { type: "currency" });
 const option = (code: string, name: string, flag = currencyFlagCode(code) ?? undefined) => ({ value: code, label: `${code} — ${name}`, ...(flag ? { flag } : {}) });
 /** The currency you receive says which country your business is in. */
 const RECEIVE_OPTIONS = MARKETS.map((market) =>
-  market === "GLOBAL" ? option("USD", "United States and other countries", "US") : option(GATEWAY_MARKETS[market].currency, GATEWAY_MARKETS[market].label, market),
+  market === "GLOBAL"
+    ? { value: "GLOBAL", label: "GLOBAL — Sell worldwide (USD)", emoji: "🌍" }
+    : option(GATEWAY_MARKETS[market].currency, GATEWAY_MARKETS[market].label, market),
 );
 
 /** Quick amounts: the market's own at home, round dollar-sized ones from abroad. */
@@ -147,7 +149,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
     setPicked(null);
   };
   const pickReceive = (code: string) => {
-    const next = MARKETS.find((key) => GATEWAY_MARKETS[key].currency === code) ?? "GLOBAL";
+    const next = code === "GLOBAL" ? "GLOBAL" : MARKETS.find((key) => key !== "GLOBAL" && GATEWAY_MARKETS[key].currency === code) ?? "GLOBAL";
     const keep = paid !== own && payerCurrencies(next).includes(paid);
     choose(next, keep ? paid : GATEWAY_MARKETS[next].currency);
   };
@@ -211,7 +213,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
                 <output aria-live="polite" className="min-w-0 flex-1 truncate font-display text-[clamp(1.25rem,5.5vw,1.625rem)] font-semibold tracking-tight tabular text-[var(--color-ink)]">
                   <QuoteAmount key={own} value={net} identity={gateway.id} placeholder="—" />
                 </output>
-                <CurrencyPicker label="Your business's currency and country" value={own} options={RECEIVE_OPTIONS} onChange={pickReceive} />
+                <CurrencyPicker label="Your business's currency and country" value={market === "GLOBAL" ? "GLOBAL" : own} options={RECEIVE_OPTIONS} onChange={pickReceive} />
               </div>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                 <span>{costText ? <>Cost <span className="font-semibold text-[var(--color-ink-soft)]">{costText}</span></> : rate ? waiting ?? "Enter an amount" : "Fee not published"}</span>

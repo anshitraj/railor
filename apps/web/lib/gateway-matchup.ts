@@ -88,8 +88,18 @@ const money = (value: number, currency: string) =>
 const entryIn = (company: GatewayCompany, market: GatewayMarket) => company.entries.find((entry) => entry.market === market);
 /** The market as it reads inside a sentence or beside a rate. */
 const place = (market: GatewayMarket) => (market === "GLOBAL" ? "Worldwide" : GATEWAY_MARKETS[market].label);
-const marketNames = (company: GatewayCompany) => company.entries.map((entry) => (entry.market === "GB" ? "the UK" : entry.market === "GLOBAL" ? "worldwide sales" : place(entry.market))).join(", ");
-const FLAG: Record<GatewayMarket, string> = { IN: "🇮🇳", GB: "🇬🇧", NG: "🇳🇬", KE: "🇰🇪", GH: "🇬🇭", ZA: "🇿🇦", GLOBAL: "🌍" };
+const marketNames = (company: GatewayCompany) => company.entries.map((entry) => (
+  entry.market === "GB" ? "the UK"
+    : entry.market === "US" ? "the US"
+      : entry.market === "AE" ? "the UAE"
+        : entry.market === "PH" ? "the Philippines"
+          : entry.market === "GLOBAL" ? "worldwide sales"
+            : place(entry.market)
+)).join(", ");
+const FLAG: Record<GatewayMarket, string> = {
+  IN: "🇮🇳", US: "🇺🇸", GB: "🇬🇧", EU: "🇪🇺", CA: "🇨🇦", AU: "🇦🇺", SG: "🇸🇬", AE: "🇦🇪",
+  BR: "🇧🇷", MX: "🇲🇽", PH: "🇵🇭", NG: "🇳🇬", KE: "🇰🇪", GH: "🇬🇭", ZA: "🇿🇦", GLOBAL: "🌍",
+};
 /** Where a company takes payments: a flag and the currency, short enough for a chip. */
 const countryChips = (company: GatewayCompany) => company.entries.map((entry) => `${FLAG[entry.market]} ${GATEWAY_MARKETS[entry.market].currency}`);
 const tax = (entry: Gateway) => (entry.taxPct ? ` + ${entry.taxPct}% ${entry.taxName}` : "");

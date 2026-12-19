@@ -2646,9 +2646,9 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     fees: ["Per-worker payroll/EOR platform subscription plus contracted cross-border FX spread on local-rail disbursements."],
     limits: ["Minimums vary by local payroll rail; enterprise payouts support up to 10,000 batch items with custom authorization limits."],
   }),
-  remote: entry("Remote · Global Payroll & Contractor Payouts", "https://remote.com/", {
-    fees: ["Contractor management starts from 29 USD/contractor/month (EOR plans higher); local-currency FX conversion spread applies on non-USD payouts."],
-    limits: ["Minimum payout threshold typically 50 USD by payment method; enterprise contractor and payroll payouts have no rigid upper cap."],
+  remote: entry("Remote · Global Payroll & Contractor Payouts", "https://remote.com/pricing", {
+    fees: ["Employer of Record starts from 599 USD/employee/month, Global Payroll from 29 USD/employee/month, and Contractor Management from 29 USD/contractor/month; local-currency FX conversion spread applies on cross-currency payouts."],
+    limits: ["Minimum payout threshold typically 50 USD by payment method; supports recurring company payroll and contractor invoices across 190+ countries with no rigid enterprise upper cap."],
   }),
   monex: entry("Monex USA · Corporate FX & Wires", "https://www.monexusa.com/", {
     fees: ["0 USD standard wire fee on qualified corporate FX trades; revenue is built into the dealer-quoted FX spread across 130+ currencies."],
@@ -2706,6 +2706,74 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   "indian-overseas-bank": entry("Indian Overseas Bank · Foreign Remittances", "https://www.iob.bank.in", {
     limits: ["No minimum on inward remittances (no RBI upper cap on inward credits); outward personal transfers capped at RBI’s LRS limit of 250,000 USD per financial year."],
     tax: ["18% GST on service charges, slab-based FX GST and statutory Indian LRS TCS on outward transfers."],
+  }),
+  oyster: entry("Oyster HR · Global Payroll & EOR Pricing", "https://www.oysterhr.com/pricing", {
+    fees: ["Employer of Record starts from 599 USD/employee/month (billed annually) and Global Contractors at 29 USD/contractor/month; local-currency payout FX spread applies on cross-currency disbursements."],
+    limits: ["Supports recurring employee payroll and contractor payouts across 180+ countries under corporate KYB underwriting."],
+  }),
+  multiplier: entry("Multiplier · Global EOR & Payroll Pricing", "https://www.usemultiplier.com/pricing", {
+    fees: ["Employer of Record starts from 459–499 USD/employee/month, Global Payroll from 20 USD/employee/month, and Contractor Management from 40 USD/contractor/month; cross-currency FX conversion spread applies separately."],
+    limits: ["Covers recurring international payroll and contractor disbursements across 150+ countries."],
+  }),
+  gusto: entry("Gusto · Pricing & International Contractors", "https://gusto.com/product/pricing", {
+    fees: ["Contractor Only plan starts at 35 USD/month base plus 6 USD/contractor/month; international contractor payouts convert USD into local currency with Gusto's FX spread."],
+    limits: ["US-registered employers can pay international contractors in 120+ countries subject to employer KYB and funding-account limits."],
+  }),
+  ontop: entry("Ontop · Global Contractor & EOR Pricing", "https://www.getontop.com/pricing", {
+    fees: ["Contractor Pro starts from 49 USD/contractor/month and Employer of Record from 499 USD/employee/month; worker withdrawal rail fees and FX conversion spreads apply separately."],
+    limits: ["Supports multi-currency contractor and EOR payouts across 150+ countries with worker USD wallet and local-bank withdrawals."],
+  }),
+  rippling: entry("Rippling · Global Payroll & EOR", "https://www.rippling.com/pricing", {
+    fees: ["Modular per-seat pricing quoted per company for Global Payroll, Employer of Record, and Global Contractors across 185+ countries; cross-currency payout FX spreads apply separately."],
+    limits: ["Enterprise and mid-market payroll disbursement limits scale with corporate KYB underwriting across 185+ countries."],
+  }),
+  "stc-pay": entry("stc pay · Saudi International Remittances", "https://stcpay.com.sa/", {
+    fees: ["Saudi Arabia personal wallet (transitioned to STC Bank) offering Western Union international remittances from SAR 15–25 + 15% Saudi VAT (SAR 0 fee promo to Pakistan at SAR 375+) plus live SAR FX spread."],
+    limits: ["Tiered monthly remittance caps follow SAMA regulations and Nafath identity verification levels."],
+  }),
+  sadapay: entry("SadaPay · Pakistan Freelancer & Wallet Receiving", "https://sadapay.pk/", {
+    fees: ["0 PKR SadaPay personal IBAN/Raast incoming credit fee; SadaBiz international card payment links carry a published percentage processing fee and Payoneer/sender FX spreads apply separately."],
+    limits: ["SBP Electronic Money Institution (EMI) monthly receiving and wallet balance limits scale after CNIC and biometric verification; SadaBiz supports higher freelancer inflows."],
+  }),
+  nayapay: entry("NayaPay · Pakistan Digital Wallet & Remittances", "https://www.nayapay.com/", {
+    fees: ["0 PKR NayaPay incoming IBAN/home-remittance credit fee; direct Payoneer withdrawals and originating remittance partners apply their own transfer fee and PKR conversion rate."],
+    limits: ["SBP EMI wallet caps scale after NADRA biometric verification; business accounts (NayaPay Arc) support commercial settlement limits."],
+  }),
+  polar: entry("Polar · Merchant of Record Pricing", "https://polar.sh", {
+    fees: ["Published Merchant of Record fee of 4% + 0.40 USD per transaction, covering global sales tax / VAT remittance; additional fees apply for international cards, subscriptions, and Stripe Express payouts."],
+    limits: ["Designed for SaaS, digital products, and developer subscriptions worldwide with automated global tax handling."],
+  }),
+  mollie: entry("Mollie · European Payment Gateway Pricing", "https://www.mollie.com", {
+    fees: ["Pay-per-successful-transaction pricing with no monthly minimum: published rates vary by payment method (EEA consumer cards, iDEAL, Bancontact, SEPA, Klarna, Apple Pay) and currency conversion."],
+    limits: ["Available to registered businesses across the EEA, UK, and Switzerland subject to Mollie KYB underwriting."],
+  }),
+  square: entry("Square · Payment Processing & POS", "https://squareup.com", {
+    fees: ["Published flat-rate card processing fees vary by country and channel (in-person tap/chip vs online checkout/invoices), with no monthly subscription on standard plans."],
+    limits: ["Supports sole proprietors and registered businesses in the US, Canada, UK, Australia, Japan, Ireland, France, and Spain."],
+  }),
+  hitpay: entry("HitPay · SME Payment Gateway", "https://www.hitpayapp.com", {
+    fees: ["Pay-per-transaction pricing across PayNow, DuitNow, QRPh, GrabPay, and Visa/Mastercard with no mandatory monthly fee on standard plans; FX/cross-border card fees apply separately."],
+    limits: ["Onboards SMEs across Singapore, Malaysia, Philippines, Australia, New Zealand, Hong Kong, UK, US, Canada, EU, and UAE."],
+  }),
+  "mercado-pago": entry("Mercado Pago · Latin America Payment Gateway", "https://www.mercadopago.com", {
+    fees: ["Country- and rail-specific merchant processing fees across Pix, SPEI, PSE, debit/credit cards, and local installments, with lower fees for longer settlement windows."],
+    limits: ["Onboards individuals and businesses across Brazil, Mexico, Argentina, Chile, Colombia, Peru, and Uruguay."],
+  }),
+  paymongo: entry("PayMongo · Philippines Online Payment Gateway", "https://www.paymongo.com", {
+    fees: ["Published per-transaction fees across GCash, Maya, QR Ph, online banking (BPI/UBP), and Visa/Mastercard with zero setup or monthly minimum fee."],
+    limits: ["Onboards BSP-verified Philippine sole proprietors, partnerships, and corporations settling in PHP."],
+  }),
+  xendit: entry("Xendit · Southeast Asia Payment Infrastructure", "https://www.xendit.co", {
+    fees: ["Published per-transaction pricing by local rail across Virtual Accounts, QRIS, e-wallets (OVO, DANA, GCash, GrabPay), DuitNow, PromptPay, and cards, with no monthly minimum on standard tiers."],
+    limits: ["Supports registered businesses operating in Indonesia, the Philippines, Malaysia, Thailand, Vietnam, and Singapore."],
+  }),
+  "tap-payments": entry("Tap Payments · MENA & GCC Payment Gateway", "https://www.tap.company", {
+    fees: ["Published local-scheme and international card processing rates across mada, KNET, Benefit, Apple Pay, Visa, and Mastercard in GCC and MENA markets."],
+    limits: ["Onboards licensed businesses across UAE, Saudi Arabia, Kuwait, Bahrain, Qatar, Oman, Egypt, Jordan, and Lebanon."],
+  }),
+  ziina: entry("Ziina · UAE Payment Gateway & Business Checkout", "https://ziina.com", {
+    fees: ["Published per-transaction UAE card and Apple Pay / Google Pay processing fees (domestic vs international cards) with no monthly minimum on standard plans."],
+    limits: ["Onboards Central Bank of the UAE (CBUAE) verified UAE businesses, freelancers, and licensed entities settling in AED."],
   }),
 };
 
@@ -2868,6 +2936,23 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   westpac: { label: "1–3 business days", detail: "Westpac online international money transfers typically settle in 1–3 business days via SWIFT.", sources: [src("Westpac", "https://www.westpac.com.au/personal-banking/services/international-transfers/")] },
   nab: { label: "1–3 business days", detail: "NAB online international money transfers typically arrive within 1–3 business days.", sources: [src("NAB", "https://www.nab.com.au/personal/international-banking/transfer-money-overseas")] },
   "enbd-directremit": { label: "Instant to 1 business day", detail: "Emirates NBD DirectRemit delivers in 60 seconds to partner banks in India, Pakistan, Philippines, Sri Lanka, Egypt and UK.", sources: [src("Emirates NBD", "https://www.emiratesnbd.com/en/personal-banking/ways-of-banking/directremit")] },
+  oyster: { label: "1–3 business days", detail: "Oyster HR payroll and contractor payouts settle to local bank accounts across 180+ countries in 1–3 business days.", sources: [src("Oyster HR", "https://www.oysterhr.com/pricing")] },
+  multiplier: { label: "1–3 business days", detail: "Multiplier global payroll and contractor disbursements settle via local payment rails in 1–3 business days across 150+ countries.", sources: [src("Multiplier", "https://www.usemultiplier.com/pricing")] },
+  gusto: { label: "2–5 business days", detail: "Gusto international contractor payouts convert USD and settle to overseas local bank accounts in 2–5 business days.", sources: [src("Gusto", "https://gusto.com/product/pricing")] },
+  ontop: { label: "Instant (wallet) to 1–3 business days", detail: "Ontop credits worker USD wallets immediately after funding; local bank withdrawals typically settle in 1–3 business days.", sources: [src("Ontop", "https://www.getontop.com/pricing")] },
+  rippling: { label: "1–3 business days", detail: "Rippling Global Payroll and contractor disbursements settle in local currencies across 185+ countries in 1–3 business days.", sources: [src("Rippling", "https://www.rippling.com/pricing")] },
+  "stc-pay": { label: "Minutes to 2 business days", detail: "stc pay / STC Bank Western Union transfers settle in minutes for cash/wallets and 1–2 business days for bank accounts.", sources: [src("stc pay", "https://stcpay.com.sa/")] },
+  sadapay: { label: "Instant (Raast) to 1–2 business days", detail: "SadaPay receives domestic Raast/IBAN transfers instantly; incoming Payoneer and international remittances settle in minutes to 1–2 business days.", sources: [src("SadaPay", "https://sadapay.pk/")] },
+  nayapay: { label: "Instant (Raast) to 1–2 business days", detail: "NayaPay credits home remittances and Payoneer withdrawals into PKR wallets in minutes to 1–2 business days.", sources: [src("NayaPay", "https://www.nayapay.com/")] },
+  polar: { label: "1–3 business days (payouts)", detail: "Polar settles Merchant of Record creator and SaaS balances via Stripe Express payouts within 1–3 business days.", sources: [src("Polar", "https://polar.sh")] },
+  mollie: { label: "Next business day to 2 business days", detail: "Mollie settles European iDEAL, SEPA, and card collections to merchant bank accounts on daily, weekly, or custom schedules.", sources: [src("Mollie", "https://www.mollie.com")] },
+  square: { label: "1–2 business days (standard)", detail: "Square settles card and POS proceeds in 1–2 business days on standard schedule (instant transfers available for an extra fee).", sources: [src("Square", "https://squareup.com")] },
+  hitpay: { label: "1–3 business days", detail: "HitPay settles PayNow, DuitNow, QRPh, and card collections into local merchant bank accounts in 1–3 business days.", sources: [src("HitPay", "https://www.hitpayapp.com")] },
+  "mercado-pago": { label: "Instant to 14–30 days (by plan)", detail: "Mercado Pago settlement timing varies by country, payment rail (Pix/SPEI vs card installments), and selected merchant fee tier.", sources: [src("Mercado Pago", "https://www.mercadopago.com")] },
+  paymongo: { label: "1–3 business days (local banks)", detail: "PayMongo settles Philippine e-wallet, QR Ph, and card collections to merchant PHP bank accounts on its published payout schedule.", sources: [src("PayMongo", "https://www.paymongo.com")] },
+  xendit: { label: "1–2 business days (local rails)", detail: "Xendit settles Southeast Asian Virtual Account, QRIS, e-wallet, and card collections to merchant balances and local banks in 1–2 business days.", sources: [src("Xendit", "https://www.xendit.co")] },
+  "tap-payments": { label: "1–3 business days (GCC)", detail: "Tap Payments settles mada, KNET, Benefit, Apple Pay, and card collections to GCC/MENA merchant bank accounts in 1–3 business days.", sources: [src("Tap Payments", "https://www.tap.company")] },
+  ziina: { label: "1–2 business days (UAE AED)", detail: "Ziina settles card, Apple Pay, and payment-link collections into UAE bank accounts in AED within 1–2 business days.", sources: [src("Ziina", "https://ziina.com")] },
 };
 
 const FACT_ALIASES: Record<string, string> = {

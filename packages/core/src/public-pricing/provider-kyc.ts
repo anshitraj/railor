@@ -4731,6 +4731,211 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       approvalTime: null,
     },
   ],
+  oyster: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Oyster HR global Employer of Record and contractor payroll KYB onboarding.",
+      documents: [
+        "Company incorporation documents, tax registration number, corporate bank details, and authorized signatory/UBO identification.",
+        "Team member or contractor government photo ID, local tax identification, and payout bank details per country.",
+      ],
+      documentsUrl: "https://www.oysterhr.com/pricing",
+      approvalTime: null,
+    },
+  ],
+  multiplier: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Multiplier global EOR, payroll, and contractor management KYB onboarding.",
+      documents: [
+        "Certificate of incorporation, business tax ID, registered business address, and beneficial owner / authorized signatory ID.",
+        "Employee or contractor government-issued ID, local tax documents, and local bank payout details.",
+      ],
+      documentsUrl: "https://www.usemultiplier.com/pricing",
+      approvalTime: null,
+    },
+  ],
+  gusto: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["US"],
+      scope: "Gusto US employer payroll and international contractor payouts.",
+      documents: [
+        "US Employer Identification Number (EIN), business legal entity details, and US business bank account verification.",
+        "Authorized signatory government photo ID and SSN; international contractors complete W-8BEN/W-8BEN-E and local bank details.",
+      ],
+      documentsUrl: "https://gusto.com/product/pricing",
+      approvalTime: null,
+    },
+  ],
+  ontop: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Ontop global contractor payroll and EOR company KYB onboarding.",
+      documents: [
+        "Company registration documents, corporate tax ID, and beneficial owner / authorized representative government photo ID.",
+        "Contractor government ID, live selfie verification, and payout wallet/bank account details.",
+      ],
+      documentsUrl: "https://www.getontop.com/pricing",
+      approvalTime: null,
+    },
+  ],
+  rippling: [
+    {
+      for: "account_holder", profiles: BUSINESS,
+      scope: "Rippling Global Payroll, EOR, and Global Contractors KYB onboarding.",
+      documents: [
+        "Corporate incorporation papers, tax ID / EIN, corporate funding bank verification, and beneficial owner / signatory photo ID.",
+        "International employee or contractor identity, local tax registration, and bank payout credentials.",
+      ],
+      documentsUrl: "https://www.rippling.com/pricing",
+      approvalTime: null,
+    },
+  ],
+  "stc-pay": [
+    {
+      for: "sender", profiles: PERSON, countries: ["SA"],
+      scope: "stc pay / STC Bank Saudi Arabia personal wallet and Western Union international transfers.",
+      verifiedBy: ["Nafath"],
+      documents: [
+        "Valid Saudi National ID or Iqama verified digitally through the Saudi Nafath national identity platform.",
+        "Registered Saudi mobile number and source-of-funds confirmation for higher remittance limits.",
+      ],
+      documentsUrl: "https://stcpay.com.sa/",
+      approvalTime: null,
+    },
+  ],
+  sadapay: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["PK"],
+      scope: "SadaPay personal and SadaBiz freelancer accounts in Pakistan (SBP-regulated EMI).",
+      documents: [
+        "Valid Pakistani CNIC (front and back) with in-app live selfie and NADRA biometric/identity verification.",
+        "Registered Pakistani mobile SIM in your own name; SadaBiz accounts also ask for freelance/business activity details.",
+      ],
+      documentsUrl: "https://sadapay.pk/",
+      approvalTime: null,
+    },
+  ],
+  nayapay: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["PK"],
+      scope: "NayaPay personal and NayaPay Arc business wallets in Pakistan (SBP-licensed EMI).",
+      documents: [
+        "Valid Pakistani CNIC with live selfie and biometric verification (NADRA) to unlock full Raast/IBAN and remittance limits.",
+        "Registered Pakistani mobile number; business accounts require business registration and NTN documentation.",
+      ],
+      documentsUrl: "https://www.nayapay.com/",
+      approvalTime: null,
+    },
+  ],
+  polar: [
+    {
+      for: "account_holder", profiles: ANYONE,
+      scope: "Polar Merchant of Record creator and SaaS payout onboarding.",
+      documents: [
+        "Government-issued photo ID and payout bank account verification through Polar's Stripe Express onboarding flow.",
+        "For business accounts: company registration details, tax ID, and beneficial owner identification.",
+      ],
+      documentsUrl: "https://polar.sh",
+      approvalTime: null,
+    },
+  ],
+  mollie: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: [...EEA, "GB", "CH"],
+      scope: "Mollie European payment gateway merchant KYB onboarding.",
+      documents: [
+        "Chamber of Commerce / national company registry extract, VAT/tax number, and business website details.",
+        "Government-issued photo ID for authorized representatives and ultimate beneficial owners (25%+ ownership), plus a business bank verification payment.",
+      ],
+      documentsUrl: "https://www.mollie.com",
+      approvalTime: null,
+    },
+  ],
+  square: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["US", "CA", "GB", "AU", "JP", "IE", "FR", "ES"],
+      scope: "Square merchant payment processing and POS onboarding.",
+      documents: [
+        "Legal name, date of birth, residential address, and national tax/ID number (SSN/EIN in the US or local equivalent) for the account owner.",
+        "Business registration details, beneficial ownership disclosure (for entities), and a linked local bank account for settlement.",
+      ],
+      documentsUrl: "https://squareup.com",
+      approvalTime: null,
+    },
+  ],
+  hitpay: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["SG", "MY", "PH", "AU", "NZ", "HK", "GB", "US", "CA", "AE", ...EEA],
+      scope: "HitPay SME payment gateway merchant KYB onboarding.",
+      documents: [
+        "Business registration record (e.g. ACRA BizFile in Singapore, SSM in Malaysia, DTI/SEC in the Philippines, or local equivalent).",
+        "Government photo ID and proof of address for directors and beneficial owners, plus corporate bank account details.",
+      ],
+      documentsUrl: "https://www.hitpayapp.com",
+      approvalTime: null,
+    },
+  ],
+  "mercado-pago": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["BR", "MX", "AR", "CL", "CO", "PE", "UY"],
+      scope: "Mercado Pago Latin America merchant and digital wallet verification.",
+      documents: [
+        "Local national ID (RG/CNH in Brazil, INE/CURP in Mexico, DNI in Argentina/Peru, RUT in Chile, Cédula in Colombia/Uruguay) and live selfie.",
+        "For business merchant accounts: corporate tax ID (CNPJ, RFC, CUIT, RUT, NIT), incorporation papers, and legal representative ID.",
+      ],
+      documentsUrl: "https://www.mercadopago.com",
+      approvalTime: null,
+    },
+  ],
+  paymongo: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["PH"],
+      scope: "PayMongo Philippines BSP-regulated online payment gateway merchant KYB.",
+      documents: [
+        "DTI Certificate of Business Name Registration (sole proprietors) or SEC Certificate of Incorporation, Articles, and GIS (corporations).",
+        "BIR Certificate of Registration (Form 2303), valid government ID of authorized signatory/owners, and Philippine settlement bank account proof.",
+      ],
+      documentsUrl: "https://www.paymongo.com",
+      approvalTime: null,
+    },
+  ],
+  xendit: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["ID", "PH", "MY", "TH", "VN", "SG"],
+      scope: "Xendit Southeast Asia payment gateway merchant KYB onboarding.",
+      documents: [
+        "Local business incorporation documents (e.g. NIB/NPWP/Akta in Indonesia, SEC/BIR in the Philippines, SSM in Malaysia, ACRA in Singapore).",
+        "Government photo ID for directors and beneficial owners, plus verified corporate settlement bank account details.",
+      ],
+      documentsUrl: "https://www.xendit.co",
+      approvalTime: null,
+    },
+  ],
+  "tap-payments": [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["AE", "SA", "KW", "BH", "QA", "OM", "EG", "JO", "LB"],
+      scope: "Tap Payments MENA & GCC online payment gateway merchant KYB onboarding.",
+      documents: [
+        "Valid Commercial Registration / Trade License for the operating GCC or MENA jurisdiction.",
+        "Passport / National ID (Emirates ID, Saudi National ID/Iqama, Civil ID) for authorized signatories and UBOs, plus corporate IBAN letter.",
+      ],
+      documentsUrl: "https://www.tap.company",
+      approvalTime: null,
+    },
+  ],
+  ziina: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AE"],
+      scope: "Ziina UAE (CBUAE-licensed) merchant and freelancer payment gateway onboarding.",
+      documents: [
+        "Valid UAE Emirates ID (front and back) and passport/visa details for identity verification.",
+        "For Ziina Business accounts: UAE Trade License or freelance permit, beneficial ownership details, and UAE AED settlement bank IBAN.",
+      ],
+      documentsUrl: "https://ziina.com",
+      approvalTime: null,
+    },
+  ],
 };
 
 const ALIASES: Record<string, string> = {
@@ -4789,6 +4994,7 @@ const PROVIDER_KYC_PARTNERS: Record<string, readonly string[]> = {
   "al-ansari-exchange": ["UAE PASS"],
   "al-fardan-exchange": ["UAE PASS"],
   "stc-bank": ["Nafath"],
+  "stc-pay": ["Nafath"],
   enjaz: ["Nafath", "Absher"],
   urpay: ["Nafath", "Absher"],
   barq: ["Nafath"],

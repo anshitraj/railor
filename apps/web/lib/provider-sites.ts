@@ -472,6 +472,23 @@ const SITES: Record<string, string> = {
   westpac: "https://www.westpac.com.au/personal-banking/services/international-transfers/",
   nab: "https://www.nab.com.au/personal/international-banking/transfer-money-overseas",
   "enbd-directremit": "https://www.emiratesnbd.com/en/personal-banking/ways-of-banking/directremit",
+  oyster: "https://www.oysterhr.com",
+  multiplier: "https://www.usemultiplier.com",
+  gusto: "https://gusto.com",
+  ontop: "https://www.getontop.com",
+  rippling: "https://www.rippling.com",
+  "stc-pay": "https://stcpay.com.sa",
+  sadapay: "https://sadapay.pk",
+  nayapay: "https://www.nayapay.com",
+  polar: "https://polar.sh",
+  mollie: "https://www.mollie.com",
+  square: "https://squareup.com",
+  hitpay: "https://www.hitpayapp.com",
+  "mercado-pago": "https://www.mercadopago.com",
+  paymongo: "https://www.paymongo.com",
+  xendit: "https://www.xendit.co",
+  "tap-payments": "https://www.tap.company",
+  ziina: "https://ziina.com",
 };
 
 const SITE_ALIASES: Record<string, string> = {

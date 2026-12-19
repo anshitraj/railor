@@ -9,14 +9,39 @@
  * Nobody pays to appear or to rank higher: the order is the fee, then the name.
  */
 
-export const GATEWAYS_CHECKED = "2026-12-11";
+export const GATEWAYS_CHECKED = "2026-12-19";
 
-export type GatewayMarket = "IN" | "GB" | "NG" | "KE" | "GH" | "ZA" | "GLOBAL";
+export type GatewayMarket =
+  | "IN"
+  | "US"
+  | "GB"
+  | "EU"
+  | "CA"
+  | "AU"
+  | "SG"
+  | "AE"
+  | "BR"
+  | "MX"
+  | "PH"
+  | "NG"
+  | "KE"
+  | "GH"
+  | "ZA"
+  | "GLOBAL";
 export type GatewayMethod = "upi" | "mobile_money" | "card" | "bank" | "international_card";
 
 export const GATEWAY_MARKETS: Record<GatewayMarket, { label: string; currency: string; methods: GatewayMethod[]; amounts: number[] }> = {
   IN: { label: "India", currency: "INR", methods: ["upi", "card", "bank", "international_card"], amounts: [500, 2000, 10000, 100000] },
+  US: { label: "United States", currency: "USD", methods: ["card", "international_card"], amounts: [10, 50, 200, 1000] },
   GB: { label: "UK", currency: "GBP", methods: ["card", "international_card"], amounts: [10, 50, 200, 1000] },
+  EU: { label: "Eurozone", currency: "EUR", methods: ["card", "bank", "international_card"], amounts: [10, 50, 200, 1000] },
+  CA: { label: "Canada", currency: "CAD", methods: ["card", "international_card"], amounts: [15, 75, 300, 1500] },
+  AU: { label: "Australia", currency: "AUD", methods: ["card", "international_card"], amounts: [15, 75, 300, 1500] },
+  SG: { label: "Singapore", currency: "SGD", methods: ["card", "bank", "international_card"], amounts: [15, 75, 300, 1500] },
+  AE: { label: "UAE", currency: "AED", methods: ["card", "international_card"], amounts: [50, 200, 1000, 5000] },
+  BR: { label: "Brazil", currency: "BRL", methods: ["card", "bank", "international_card"], amounts: [50, 250, 1000, 5000] },
+  MX: { label: "Mexico", currency: "MXN", methods: ["card", "international_card"], amounts: [200, 1000, 5000, 20000] },
+  PH: { label: "Philippines", currency: "PHP", methods: ["card", "mobile_money", "bank", "international_card"], amounts: [500, 2500, 10000, 50000] },
   NG: { label: "Nigeria", currency: "NGN", methods: ["card", "bank", "international_card"], amounts: [2000, 10000, 100000, 500000] },
   KE: { label: "Kenya", currency: "KES", methods: ["mobile_money", "card", "international_card"], amounts: [500, 2000, 10000, 100000] },
   GH: { label: "Ghana", currency: "GHS", methods: ["mobile_money", "card", "international_card"], amounts: [50, 200, 1000, 10000] },
@@ -26,10 +51,24 @@ export const GATEWAY_MARKETS: Record<GatewayMarket, { label: string; currency: s
 
 export function methodLabel(method: GatewayMethod, market: GatewayMarket): string {
   if (method === "upi") return "UPI";
-  if (method === "mobile_money") return market === "KE" ? "M-Pesa" : "Mobile money";
-  if (method === "card") return market === "GLOBAL" ? "US card" : market === "GB" ? "UK card" : "Local card";
-  if (method === "bank") return market === "IN" ? "Netbanking" : "Bank transfer";
-  return market === "GLOBAL" ? "Card from outside the US" : market === "GB" ? "EU card" : "Foreign card";
+  if (method === "mobile_money") return market === "KE" ? "M-Pesa" : market === "PH" ? "E-wallet" : "Mobile money";
+  if (method === "card") {
+    if (market === "GLOBAL" || market === "US") return "US card";
+    if (market === "GB") return "UK card";
+    if (market === "EU") return "EEA card";
+    return "Local card";
+  }
+  if (method === "bank") {
+    if (market === "IN") return "Netbanking";
+    if (market === "EU") return "SEPA transfer";
+    if (market === "SG") return "PayNow";
+    if (market === "BR") return "Pix";
+    return "Bank transfer";
+  }
+  if (market === "GLOBAL" || market === "US") return "Card from outside the US";
+  if (market === "GB") return "EU card";
+  if (market === "EU") return "Non-EEA card";
+  return "Foreign card";
 }
 
 export interface GatewayRate {
@@ -121,6 +160,7 @@ const converted = (rate: GatewayRate): Abroad => ({ rate, conversion: { kind: "c
 const paypalFee = (fixedPaid: number): GatewayRate => ({ pct: 4.4, fixedPaid });
 
 const dodoRestriction = { level: "banned", text: "Does not support unlicensed financial tools, investment strategies, banking services or managing funds.", url: dodoPolicy } as const;
+const stripeRestriction = { level: "banned", text: "Funded prop trading is on its prohibited list.", url: "https://stripe.com/legal/restricted-businesses" } as const;
 
 export const GATEWAYS: Gateway[] = [
   // India
@@ -240,6 +280,48 @@ export const GATEWAYS: Gateway[] = [
     sources: ["https://www.paypal.com/in/business/paypal-business-fees"],
   },
 
+  // United States
+  {
+    id: "stripe-us", name: "Stripe", market: "US", website: "https://stripe.com", kind: "gateway",
+    rates: { card: { pct: 2.9, fixed: 0.3 }, international_card: { pct: 4.4, fixed: 0.3 } },
+    taxPct: 0,
+    settlement: "2 business days",
+    abroad: { rate: { pct: 4.4, fixed: 0.3 }, conversion: { kind: "published", pct: 1 } },
+    note: "Standard US domestic cards 2.9% + $0.30. International cards add 1.5%, and currency conversion adds 1%.",
+    restriction: stripeRestriction,
+    limits: [
+      "Minimum charge 0.50 USD; standard API charge maximum up to 999,999.99 USD per single charge (subject to merchant risk profile and banking rail caps).",
+    ],
+    sources: ["https://stripe.com/pricing", "https://docs.stripe.com/payouts"],
+  },
+  {
+    id: "paypal-us", name: "PayPal", market: "US", website: "https://www.paypal.com/us/business", kind: "gateway",
+    rates: { card: { pct: 2.99, fixed: 0.49 }, international_card: { pct: 4.49, fixed: 0.49 } },
+    taxPct: 0,
+    settlement: "1 to 3 business days to bank",
+    abroad: {
+      rate: { pct: 4.49, fixed: 0.49 },
+      conversion: { kind: "unpublished", by: "PayPal" },
+      note: "PayPal applies a variable currency conversion spread on foreign-currency payments.",
+    },
+    note: "Standard debit and credit card rate (2.99% + $0.49; +1.5% for international commercial transactions). Branded PayPal Checkout costs 3.49% + $0.49.",
+    limits: [
+      "Minimum transaction 0.01 USD; standard single card/PayPal checkout up to 10,000 USD for verified US accounts (higher limits available by merchant underwriting).",
+    ],
+    sources: ["https://www.paypal.com/us/webapps/mpp/merchant-fees"],
+  },
+  {
+    id: "square-us", name: "Square", market: "US", website: "https://squareup.com/us/en", kind: "gateway",
+    rates: { card: { pct: 2.9, fixed: 0.3 } },
+    taxPct: 0,
+    settlement: "1 to 2 business days",
+    note: "Online card payments settled domestically in USD. Check Square's current plan tiers for e-commerce and invoice rates.",
+    limits: [
+      "Minimum transaction 1 USD; standard single card charge up to 50,000 USD per transaction (subject to merchant risk underwriting).",
+    ],
+    sources: ["https://squareup.com/us/en/payments/our-fees"],
+  },
+
   // United Kingdom
   {
     id: "stripe-gb", name: "Stripe", market: "GB", website: "https://stripe.com/gb", kind: "gateway",
@@ -266,6 +348,221 @@ export const GATEWAYS: Gateway[] = [
       "Minimums and maximums are underwritten per merchant acquiring agreement and risk profile (no universal fixed cap).",
     ],
     sources: ["https://paystrax.com/pricing/", "https://paystrax.com/"],
+  },
+
+  // Eurozone
+  {
+    id: "stripe-eu", name: "Stripe", market: "EU", website: "https://stripe.com/en-de", kind: "gateway",
+    rates: { card: { pct: 1.5, fixed: 0.25 }, international_card: { pct: 3.25, fixed: 0.25 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 3.25, fixed: 0.25 }, conversion: { kind: "published", pct: 2 } },
+    note: "Standard EEA consumer cards 1.5% + EUR 0.25. Non-EEA international cards 3.25% + EUR 0.25, plus 2% when converting currency.",
+    restriction: stripeRestriction,
+    limits: [
+      "Minimum charge 0.50 EUR; standard API charge maximum up to 999,999.99 EUR per single charge (subject to merchant risk profile and SEPA/card rail caps).",
+    ],
+    sources: ["https://stripe.com/en-de/pricing"],
+  },
+  {
+    id: "mollie-eu", name: "Mollie", market: "EU", website: "https://www.mollie.com", kind: "gateway",
+    rates: { card: { pct: 1.8, fixed: 0.25 }, bank: { pct: 0, fixed: 0.25 }, international_card: { pct: 2.9, fixed: 0.25 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 2.9, fixed: 0.25 }, conversion: { kind: "unpublished", by: "Mollie" } },
+    note: "Standard EEA consumer cards 1.8% + EUR 0.25, SEPA bank transfer EUR 0.25 flat, non-EEA cards 2.9% + EUR 0.25. Commercial cards and local EU methods vary.",
+    limits: [
+      "Minimum transaction 0.01 EUR (0.01 EUR SEPA/iDEAL; 0.01–1 EUR cards); maximum transaction limits depend on payment method and merchant risk profile (SEPA transfers up to 100,000 EUR standard).",
+    ],
+    sources: ["https://www.mollie.com/pricing"],
+  },
+
+  // Canada
+  {
+    id: "stripe-ca", name: "Stripe", market: "CA", website: "https://stripe.com/en-ca", kind: "gateway",
+    rates: { card: { pct: 2.9, fixed: 0.3 }, international_card: { pct: 3.7, fixed: 0.3 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 3.7, fixed: 0.3 }, conversion: { kind: "published", pct: 2 } },
+    note: "Domestic Canadian cards 2.9% + CA$0.30. International cards add 0.8%, and currency conversion adds 2%.",
+    restriction: stripeRestriction,
+    limits: [
+      "Minimum charge 0.50 CAD; standard API charge maximum up to 999,999.99 CAD per single charge (subject to merchant risk profile and banking rail caps).",
+    ],
+    sources: ["https://stripe.com/en-ca/pricing"],
+  },
+  {
+    id: "square-ca", name: "Square", market: "CA", website: "https://squareup.com/ca/en", kind: "gateway",
+    rates: { card: { pct: 2.9, fixed: 0.3 } },
+    taxPct: 0,
+    settlement: "1 to 2 business days",
+    note: "Online card payments in CAD.",
+    limits: [
+      "Minimum transaction 1 CAD; standard single card charge up to 50,000 CAD per transaction (subject to merchant risk underwriting).",
+    ],
+    sources: ["https://squareup.com/ca/en/payments/our-fees"],
+  },
+
+  // Australia
+  {
+    id: "stripe-au", name: "Stripe", market: "AU", website: "https://stripe.com/en-au", kind: "gateway",
+    rates: { card: { pct: 1.65, fixed: 0.3 }, international_card: { pct: 3.5, fixed: 0.3 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 3.5, fixed: 0.3 }, conversion: { kind: "published", pct: 2 } },
+    note: "Domestic Australian cards 1.65% + A$0.30 (GST inclusive). International cards 3.5% + A$0.30, plus 2% when converting currency.",
+    restriction: stripeRestriction,
+    limits: [
+      "Minimum charge 0.50 AUD; standard API charge maximum up to 999,999.99 AUD per single charge (subject to merchant risk profile and banking rail caps).",
+    ],
+    sources: ["https://stripe.com/en-au/pricing"],
+  },
+  {
+    id: "square-au", name: "Square", market: "AU", website: "https://squareup.com/au/en", kind: "gateway",
+    rates: { card: { pct: 2.2 } },
+    taxPct: 0,
+    settlement: "1 to 2 business days",
+    note: "Online card payments 2.2% flat (GST inclusive).",
+    limits: [
+      "Minimum transaction 1 AUD; standard single card charge up to 50,000 AUD per transaction (subject to merchant risk underwriting).",
+    ],
+    sources: ["https://squareup.com/au/en/payments/our-fees"],
+  },
+
+  // Singapore
+  {
+    id: "stripe-sg", name: "Stripe", market: "SG", website: "https://stripe.com/en-sg", kind: "gateway",
+    rates: { card: { pct: 3.4, fixed: 0.5 }, international_card: { pct: 3.9, fixed: 0.5 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 3.9, fixed: 0.5 }, conversion: { kind: "published", pct: 2 } },
+    note: "Domestic Singapore cards 3.4% + S$0.50. International cards add 0.5%, and currency conversion adds 2%.",
+    restriction: stripeRestriction,
+    limits: [
+      "Minimum charge 0.50 SGD; standard API charge maximum up to 999,999.99 SGD per single charge (subject to merchant risk profile and PayNow/card rail caps).",
+    ],
+    sources: ["https://stripe.com/en-sg/pricing"],
+  },
+  {
+    id: "hitpay-sg", name: "HitPay", market: "SG", website: "https://www.hitpayapp.com", kind: "gateway",
+    rates: { card: { pct: 3.4, fixed: 0.5 }, bank: { pct: 0.9 }, international_card: { pct: 3.65, fixed: 0.5 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 3.65, fixed: 0.5 }, conversion: { kind: "unpublished", by: "HitPay" } },
+    note: "Online PayNow starts at 0.9% (0.65% + S$0.30 from S$100). Card processing shown conservatively at 3.4% + S$0.50 domestic and 3.65% + S$0.50 international.",
+    limits: [
+      "Minimum charge 0.50 SGD; transaction limits depend on payment rail (PayNow up to 200,000 SGD per transfer under FAST rules) and merchant KYB tier.",
+    ],
+    sources: ["https://www.hitpayapp.com/pricing"],
+  },
+
+  // United Arab Emirates
+  {
+    id: "stripe-ae", name: "Stripe", market: "AE", website: "https://stripe.com/en-ae", kind: "gateway",
+    rates: { card: { pct: 2.9, fixed: 1 }, international_card: { pct: 4.4, fixed: 1 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 4.4, fixed: 1 }, conversion: { kind: "published", pct: 1 } },
+    note: "Domestic UAE cards 2.9% + AED 1.00. International cards add 1.5%, and currency conversion adds 1%.",
+    restriction: stripeRestriction,
+    limits: [
+      "Minimum charge 2 AED; standard API charge maximum up to 999,999.99 AED per single charge (subject to merchant risk profile and banking rail caps).",
+    ],
+    sources: ["https://stripe.com/en-ae/pricing"],
+  },
+  {
+    id: "ziina-ae", name: "Ziina", market: "AE", website: "https://ziina.com/business", kind: "gateway",
+    rates: { card: { pct: 2.6, fixed: 1 }, international_card: { pct: 4.1, fixed: 1 } },
+    taxPct: 5, taxName: "VAT",
+    settlement: "1 to 2 business days",
+    abroad: { rate: { pct: 4.1, fixed: 1 }, conversion: { kind: "unpublished", by: "Ziina's settlement partner" } },
+    note: "Standard UAE business rate 2.6% + AED 1.00 (+1.5% for international cards or non-AED payments), plus 5% UAE VAT on the fee.",
+    limits: [
+      "Minimums and maximums depend on merchant CBUAE business verification tier and card-scheme limits (no universal fixed public cap).",
+    ],
+    sources: ["https://ziina.com/pricing", "https://ziina.com/business"],
+  },
+
+  // Brazil
+  {
+    id: "stripe-br", name: "Stripe", market: "BR", website: "https://stripe.com/en-br", kind: "gateway",
+    rates: { card: { pct: 3.99, fixed: 0.39 }, international_card: { pct: 5.99, fixed: 0.39 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 5.99, fixed: 0.39 }, conversion: { kind: "published", pct: 2 } },
+    note: "Domestic Brazilian cards 3.99% + R$0.39. International cards add 2%, and currency conversion adds 2%.",
+    restriction: stripeRestriction,
+    limits: [
+      "Minimum charge 0.50 BRL; standard API charge maximum up to 999,999.99 BRL per single charge (subject to merchant risk profile and local rail caps).",
+    ],
+    sources: ["https://stripe.com/en-br/pricing"],
+  },
+  {
+    id: "mercado-pago-br", name: "Mercado Pago", market: "BR", website: "https://www.mercadopago.com.br", kind: "gateway",
+    rates: { card: { pct: 3.09 }, bank: { pct: 0.89 } },
+    taxPct: 0,
+    settlement: "Instant to 30 days (by fee tier)",
+    note: "Online credit card 3.09% (30-day release; instant release costs more) and Pix 0.89%.",
+    limits: [
+      "Minimums vary by payment rail (Pix and card minimums start near 1 BRL); maximum single-transaction caps depend on issuing bank, Pix daytime/nighttime limits, and merchant verification tier.",
+    ],
+    sources: ["https://www.mercadopago.com.br/ajuda/custos-receber-pagamentos_220"],
+  },
+
+  // Mexico
+  {
+    id: "stripe-mx", name: "Stripe", market: "MX", website: "https://stripe.com/en-mx", kind: "gateway",
+    rates: { card: { pct: 3.6, fixed: 3 }, international_card: { pct: 4.1, fixed: 3 } },
+    taxPct: 16, taxName: "IVA",
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 4.1, fixed: 3 }, conversion: { kind: "published", pct: 2 } },
+    note: "Domestic Mexican cards 3.6% + MX$3.00 plus 16% IVA. International cards add 0.5%, and currency conversion adds 2%.",
+    restriction: stripeRestriction,
+    limits: [
+      "Minimum charge 10 MXN; standard API charge maximum up to 999,999.99 MXN per single charge (subject to merchant risk profile and banking rail caps).",
+    ],
+    sources: ["https://stripe.com/en-mx/pricing"],
+  },
+  {
+    id: "mercado-pago-mx", name: "Mercado Pago", market: "MX", website: "https://www.mercadopago.com.mx", kind: "gateway",
+    rates: { card: { pct: 3.49, fixed: 4 } },
+    taxPct: 16, taxName: "IVA",
+    settlement: "Instant to 21 days (by fee tier)",
+    note: "Checkout Pro list rate 3.49% + MX$4.00 plus 16% IVA; faster release carries a higher fee.",
+    limits: [
+      "Minimums vary by payment method (typically 5–10 MXN); maximum checkout caps depend on card issuer, OXXO/SPEI rail caps, and merchant verification tier.",
+    ],
+    sources: ["https://www.mercadopago.com.mx/ayuda/costos-recibir-pagos_220"],
+  },
+
+  // Philippines
+  {
+    id: "paymongo-ph", name: "PayMongo", market: "PH", website: "https://www.paymongo.com", kind: "gateway",
+    rates: { card: { pct: 3.5, fixed: 15 }, mobile_money: { pct: 2.5 }, bank: { pct: 2.5 }, international_card: { pct: 4.5, fixed: 15 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: { rate: { pct: 4.5, fixed: 15 }, conversion: { kind: "unpublished", by: "PayMongo's acquiring bank" } },
+    note: "Published headline rates (3.5% + PHP 15 domestic cards; 2.5% e-wallets and online banking; 4.5% + PHP 15 foreign cards); 12% VAT applies per published terms.",
+    limits: [
+      "Minimum transaction 100 PHP (cards and e-wallets); maximum per-transaction cap depends on payment channel (GCash/Maya wallet caps and merchant KYB tier).",
+    ],
+    sources: ["https://www.paymongo.com/pricing"],
+  },
+  {
+    id: "xendit-ph", name: "Xendit", market: "PH", website: "https://www.xendit.co/en-ph/", kind: "gateway",
+    rates: { card: { pct: 3.2, fixed: 15 } },
+    taxPct: 0,
+    settlement: NOT_PUBLISHED,
+    abroad: {
+      rate: { pct: 3.2, fixed: 15 },
+      conversion: { kind: "unpublished", by: "Xendit's acquiring bank" },
+      note: "Baseline card reference rate; international cards, e-wallets and direct debit vary by channel and merchant agreement.",
+    },
+    note: "Published baseline card reference rate (3.2% + PHP 15). E-wallets, direct debit and international card fees vary by channel and merchant agreement.",
+    limits: [
+      "Minimums vary by channel (typically 100 PHP for cards and 1–100 PHP for e-wallets/QR Ph); maximums depend on InstaPay/PESONet/card channel caps and merchant KYB tier.",
+    ],
+    sources: ["https://www.xendit.co/en-ph/pricing/"],
   },
 
   // Nigeria
@@ -394,7 +691,7 @@ export const GATEWAYS: Gateway[] = [
       rate: { pct: 3.9, fixedUsd: 0.4 },
       conversion: { kind: "unpublished", by: "Creem's banking partner" },
       // Selling into dollars, Creem says its fee already covers the sale's currency.
-      conversionIn: { GLOBAL: { kind: "published", pct: 0 } },
+      conversionIn: { US: { kind: "published", pct: 0 }, GLOBAL: { kind: "published", pct: 0 } },
       payoutPct: 1,
       payoutFeeLabel: "1% or $7 min per payout",
       note: "The payout fee is 1% or $7 a payout, whichever is higher.",
@@ -410,13 +707,13 @@ export const GATEWAYS: Gateway[] = [
     taxPct: 0,
     settlement: "Twice a month by default; weekly on request",
     note: "Subscriptions and PayPal cost more.",
-    sellers: ["IN", "GB", "GH", "ZA", "GLOBAL"],
+    sellers: ["IN", "US", "GB", "EU", "CA", "AU", "SG", "AE", "BR", "MX", "PH", "GH", "ZA", "GLOBAL"],
     abroad: {
       rate: { pct: 5.5, fixedUsd: 0.4 },
       by: { USD: { pct: 4, fixedUsd: 0.4 } },
       conversion: { kind: "unpublished", by: "Your bank, which converts Dodo's dollar payout," },
       // Dodo pays pounds out itself; rupees, rand and cedis it does not.
-      conversionIn: { GB: { kind: "unpublished", by: "Dodo, which pays out in pounds," }, GLOBAL: { kind: "customer" } },
+      conversionIn: { GB: { kind: "unpublished", by: "Dodo, which pays out in pounds," }, US: { kind: "customer" }, GLOBAL: { kind: "customer" } },
       payoutFeeLabel: "$5 under $1,000 · $25 SWIFT wire",
       note: "Each payout under $1,000 also costs $5, and a SWIFT payout $25.",
     },
@@ -435,7 +732,7 @@ export const GATEWAYS: Gateway[] = [
       rate: { pct: 5, fixedUsd: 0.5 },
       conversion: { kind: "unpublished", by: "Your bank, which converts Paddle's dollar payout," },
       // Paddle pays out pounds and rand itself, at a margin it caps.
-      conversionIn: { GB: { kind: "published", pct: 1.5, ceiling: true }, ZA: { kind: "published", pct: 1.5, ceiling: true }, GLOBAL: { kind: "unpublished", by: "Paddle" } },
+      conversionIn: { GB: { kind: "published", pct: 1.5, ceiling: true }, ZA: { kind: "published", pct: 1.5, ceiling: true }, US: { kind: "unpublished", by: "Paddle" }, GLOBAL: { kind: "unpublished", by: "Paddle" } },
       payoutFeeLabel: "$15 SWIFT wire (or Payoneer FX)",
       note: "Monthly payouts ($100 min). Non-local SWIFT wires carry a $15 fee; Payoneer payouts avoid the wire fee but carry Payoneer FX fees.",
     },
@@ -443,6 +740,26 @@ export const GATEWAYS: Gateway[] = [
       "Minimum merchant payout threshold 100 USD (balances under 100 USD roll over); checkout quantity limits configurable per product with no fixed order ceiling.",
     ],
     sources: ["https://www.paddle.com/pricing", paddlePayouts, "https://www.paddle.com/help/manage/get-paid/when-will-i-be-paid"],
+  },
+  {
+    id: "polar", name: "Polar", market: "GLOBAL", website: "https://polar.sh/", kind: "merchant_of_record",
+    rates: { card: { pct: 5, fixed: 0.5 }, international_card: { pct: 6.5, fixed: 0.5 } },
+    taxPct: 0,
+    settlement: "Paid out via Stripe Express",
+    note: "Starter plan ($0/mo): 5% + $0.50 US cards, +1.5% international cards. Handles global VAT, GST and US sales tax as Merchant of Record.",
+    abroad: {
+      rate: { pct: 6.5, fixedUsd: 0.5 },
+      by: { USD: { pct: 5, fixedUsd: 0.5 } },
+      conversion: { kind: "unpublished", by: "Stripe Express, which converts Polar's payout," },
+      conversionIn: { US: { kind: "published", pct: 0 }, GLOBAL: { kind: "published", pct: 0 } },
+      payoutPct: 0.25,
+      payoutFeeLabel: "0.25% + $0.25/payout (Stripe Express + cross-border)",
+      note: "Starter plan ($0/mo). Polar passes through Stripe Express payout fees: 0.25% + $0.25 per payout, $2 active-month fee, and 0%–1.25% cross-border transfer fee by country.",
+    },
+    limits: [
+      "Minimum checkout 1 USD (or Stripe Express supported minimum); no fixed maximum order cap published (subject to card-network and anti-fraud risk limits).",
+    ],
+    sources: ["https://polar.sh/docs/merchant-of-record/fees", "https://polar.sh/"],
   },
 ];
 
@@ -720,7 +1037,7 @@ export function gatewayDetailTags(quote: PaymentQuote, market: GatewayMarket, fo
         heading: "Registered entity required",
         detail: "Paddle generally requires a registered business/company domain and commercial product verification during onboarding.",
       });
-    } else if (gateway.id === "dodo" || gateway.id === "dodo-in" || gateway.id === "creem") {
+    } else if (gateway.id === "dodo" || gateway.id === "dodo-in" || gateway.id === "creem" || gateway.id === "polar") {
       tags.push({
         label: "Individuals & businesses",
         tone: "neutral",
@@ -737,12 +1054,14 @@ export function gatewayDetailTags(quote: PaymentQuote, market: GatewayMarket, fo
           detail: "Proceeds settle in USD via wire/international payout (Wise, Payoneer, USD bank, or SWIFT), where your receiving bank converts USD→INR and charges its own FX spread.",
           extra: gateway.abroad?.payoutFeeLabel,
         });
-      } else if (gateway.id === "creem") {
+      } else if (gateway.id === "creem" || gateway.id === "polar") {
         tags.push({
           label: "Bank / partner FX payout",
           tone: "warn",
-          heading: "Payout via Wise / bank rail",
-          detail: "Creem pays out via Stripe Express or Wise/international transfer with partner FX conversion applied at withdrawal.",
+          heading: gateway.id === "polar" ? "Payout via Stripe Express" : "Payout via Wise / bank rail",
+          detail: gateway.id === "polar"
+            ? "Polar pays out via Stripe Connect Express with Stripe's payout and cross-border FX conversion applied at withdrawal."
+            : "Creem pays out via Stripe Express or Wise/international transfer with partner FX conversion applied at withdrawal.",
           extra: gateway.abroad?.payoutFeeLabel,
         });
       }

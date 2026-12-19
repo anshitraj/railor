@@ -197,3 +197,66 @@ describe("a payment in the customer's currency", () => {
     expect(globalPaddle.find((t) => t.label === "Exchange rate extra")?.detail).not.toContain("USD→INR");
   });
 });
+
+describe("global 16-market coverage and Polar MoR", () => {
+  const NEW_MARKETS: GatewayMarket[] = ["US", "EU", "CA", "AU", "SG", "AE", "BR", "MX", "PH"];
+
+  it("covers all 16 markets with at least two local gateways each", () => {
+    expect(Object.keys(GATEWAY_MARKETS)).toHaveLength(16);
+    for (const market of NEW_MARKETS) {
+      expect(GATEWAYS.filter((g) => g.market === market).length, market).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("quotes key domestic and cross-border rates accurately across new markets", () => {
+    // US: Stripe 2.9% + $0.30 domestic; international 4.4% + $0.30 + 1% FX
+    expect(gatewayCost(find("stripe-us"), "card", 100)).toMatchObject({ fee: 3.2, tax: 0, net: 96.8 });
+    expect(quotePayment(find("stripe-us"), { market: "US", paid: "EUR", amount: 100, method: "international_card", midRate: 1.1, usdRate: 1 }))
+      .toMatchObject({ gross: 110, fee: 5.14, conversionCost: 1.05, net: 103.81, complete: true });
+    // PayPal US: unpublished FX spread marks foreign quote incomplete
+    expect(quotePayment(find("paypal-us"), { market: "US", paid: "EUR", amount: 100, method: "international_card", midRate: 1.1, usdRate: 1 }))
+      .toMatchObject({ complete: false, conversion: { kind: "unpublished", by: "PayPal" } });
+    // EU: Mollie SEPA €0.25 flat
+    expect(gatewayCost(find("mollie-eu"), "bank", 200)).toMatchObject({ fee: 0.25, tax: 0, net: 199.75 });
+    // CA, AU, SG
+    expect(gatewayCost(find("stripe-ca"), "card", 100)).toMatchObject({ fee: 3.2, net: 96.8 });
+    expect(gatewayCost(find("square-au"), "card", 100)).toMatchObject({ fee: 2.2, net: 97.8 });
+    expect(gatewayCost(find("hitpay-sg"), "bank", 100)).toMatchObject({ fee: 0.9, net: 99.1 });
+    // AE: Stripe 2.9% + AED 1; Ziina 2.6% + AED 1 + 5% VAT on fee
+    expect(gatewayCost(find("stripe-ae"), "card", 100)).toMatchObject({ fee: 3.9, tax: 0, net: 96.1 });
+    expect(gatewayCost(find("ziina-ae"), "card", 100)).toMatchObject({ fee: 3.6, tax: 0.18, net: 96.22 });
+    // BR: Mercado Pago Pix 0.89%
+    expect(gatewayCost(find("mercado-pago-br"), "bank", 1000)).toMatchObject({ fee: 8.9, net: 991.1 });
+    // MX: 16% IVA on processing fee
+    expect(gatewayCost(find("stripe-mx"), "card", 1000)).toMatchObject({ fee: 39, tax: 6.24, net: 954.76 });
+    expect(gatewayCost(find("mercado-pago-mx"), "card", 1000)).toMatchObject({ fee: 38.9, tax: 6.22, net: 954.88 });
+    // PH: PayMongo cards & wallets, Xendit reference
+    expect(gatewayCost(find("paymongo-ph"), "card", 1000)).toMatchObject({ fee: 50, net: 950 });
+    expect(gatewayCost(find("paymongo-ph"), "mobile_money", 1000)).toMatchObject({ fee: 25, net: 975 });
+    expect(gatewayCost(find("xendit-ph"), "card", 1000)).toMatchObject({ fee: 47, net: 953 });
+  });
+
+  it("quotes Polar MoR and all GLOBAL MoRs cleanly across every new market", () => {
+    const polar = find("polar");
+    expect(gatewayCost(polar, "card", 100)).toMatchObject({ fee: 5.5, tax: 0, net: 94.5 });
+    expect(gatewayCost(polar, "international_card", 100)).toMatchObject({ fee: 7, tax: 0, net: 93 });
+    const polarUsAbroad = quotePayment(polar, { market: "US", paid: "EUR", amount: 100, method: "international_card", midRate: 1.1, usdRate: 1 });
+    expect(polarUsAbroad).toMatchObject({ gross: 110, fee: 7.65, payoutCost: 0.26, net: 102.09, complete: true });
+
+    const polarTags = gatewayDetailTags(polarUsAbroad, "US", true).map((t) => t.label);
+    expect(polarTags).toContain("Handles sales tax");
+    expect(polarTags).toContain("Individuals & businesses");
+
+    for (const market of NEW_MARKETS) {
+      const paid = market === "US" ? "EUR" : "USD";
+      const rows = quotePayments({ market, paid, amount: 200, method: "international_card", midRate: 2, usdRate: 2 });
+      const ids = rows.map((row) => row.gateway.id);
+      for (const mor of ["creem", "dodo", "paddle", "polar"]) {
+        expect(ids, `${mor} in ${market}`).toContain(mor);
+        const quote = rows.find((row) => row.gateway.id === mor)!;
+        expect(quote.net, `${mor} net in ${market}`).toBeGreaterThan(0);
+        expect(quote.net!, `${mor} net < gross in ${market}`).toBeLessThan(quote.gross!);
+      }
+    }
+  });
+});

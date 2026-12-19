@@ -38,15 +38,24 @@ const flutterwavePolicies = {
   chargeback: { detail: "$38 or equivalent for international disputes", url: "https://flutterwave.com/ng/support/disputes/how-we-handle-chargebacks" },
 };
 
-function stripePolicies(country: "in" | "gb", fee: string) {
-  const pricing = `https://stripe.com/${country}/pricing`;
+function stripePolicies(region: string, fee?: string) {
+  const prefix = region === "us" ? "" : `/${region}`;
+  const pricing = `https://stripe.com${prefix}/pricing`;
   return {
-    recurring: { supported: true, detail: "Stripe Billing", url: country === "in" ? "https://docs.stripe.com/india-recurring-payments" : "https://stripe.com/gb/billing" },
-    refund: { detail: "No extra card refund fee. Original processing and FX fees retained.", url: pricing },
-    chargeback: {
-      detail: `${fee} per dispute. A manual challenge costs another ${fee}, returned if you win.`,
-      url: `https://stripe.com/${country}/payments/pricing`,
+    recurring: {
+      supported: true,
+      detail: "Stripe Billing",
+      url: region === "in" ? "https://docs.stripe.com/india-recurring-payments" : `https://stripe.com${prefix}/billing`,
     },
+    refund: { detail: "No extra card refund fee. Original processing and FX fees retained.", url: pricing },
+    ...(fee
+      ? {
+          chargeback: {
+            detail: `${fee} per dispute. A manual challenge costs another ${fee}, returned if you win.`,
+            url: `https://stripe.com${prefix}/payments/pricing`,
+          },
+        }
+      : {}),
   };
 }
 
@@ -146,6 +155,108 @@ export const GATEWAY_PAYMENT_METHODS: Partial<Record<string, GatewayMethods>> = 
     refund: { detail: "Paddle may pass on refund processing costs", url: "https://www.paddle.com/legal/terms" },
     methods: ["Cards", "Apple Pay", "Google Pay", "PayPal", "UPI (INR)", "iDEAL"],
     url: "https://developer.paddle.com/concepts/payment-methods/",
+  },
+  polar: {
+    recurring: { supported: true, detail: "Subscriptions", url: "https://polar.sh/docs/merchant-of-record/fees" },
+    refund: { detail: "No extra refund fee. Original processing fee retained.", url: "https://polar.sh/docs/merchant-of-record/fees" },
+    chargeback: { detail: "$15 per dispute", url: "https://polar.sh/docs/merchant-of-record/fees" },
+    methods: ["Cards", "Apple Pay", "Google Pay", "Link"],
+    url: "https://polar.sh/docs/merchant-of-record/fees",
+  },
+  "stripe-us": {
+    ...stripePolicies("us", "$15"),
+    methods: ["Cards", "Apple Pay", "Google Pay", "ACH Direct Debit", "Link"],
+    url: "https://stripe.com/pricing",
+  },
+  "paypal-us": {
+    recurring: { supported: true, detail: "PayPal Subscriptions", url: "https://www.paypal.com/us/business/accept-payments/checkout/subscriptions" },
+    refund: { detail: "No extra refund fee. Original processing fee retained.", url: "https://www.paypal.com/us/webapps/mpp/merchant-fees" },
+    methods: ["PayPal", "Venmo", "Credit and debit cards", "Pay Later"],
+    url: "https://www.paypal.com/us/webapps/mpp/merchant-fees",
+  },
+  "square-us": {
+    recurring: { supported: true, detail: "Square Subscriptions", url: "https://squareup.com/us/en/payments/our-fees" },
+    methods: ["Cards", "Apple Pay", "Google Pay", "Cash App Pay", "ACH bank transfer"],
+    url: "https://squareup.com/us/en/payments/our-fees",
+  },
+  "stripe-eu": {
+    ...stripePolicies("en-de", "€15"),
+    methods: ["Cards", "SEPA Direct Debit", "Apple Pay", "Google Pay", "iDEAL", "Bancontact"],
+    url: "https://stripe.com/en-de/pricing",
+  },
+  "mollie-eu": {
+    recurring: { supported: true, detail: "Mollie Recurring (SEPA and cards)", url: "https://www.mollie.com/pricing" },
+    methods: ["Cards", "SEPA Bank Transfer", "SEPA Direct Debit", "iDEAL", "Bancontact", "Apple Pay"],
+    url: "https://www.mollie.com/pricing",
+  },
+  "stripe-ca": {
+    ...stripePolicies("en-ca", "CA$15"),
+    methods: ["Cards", "Apple Pay", "Google Pay", "Pre-authorized debits"],
+    url: "https://stripe.com/en-ca/pricing",
+  },
+  "square-ca": {
+    recurring: { supported: true, detail: "Square Subscriptions", url: "https://squareup.com/ca/en/payments/our-fees" },
+    methods: ["Cards", "Apple Pay", "Google Pay"],
+    url: "https://squareup.com/ca/en/payments/our-fees",
+  },
+  "stripe-au": {
+    ...stripePolicies("en-au", "A$25"),
+    methods: ["Cards", "Apple Pay", "Google Pay", "BECS Direct Debit"],
+    url: "https://stripe.com/en-au/pricing",
+  },
+  "square-au": {
+    recurring: { supported: true, detail: "Square Subscriptions", url: "https://squareup.com/au/en/payments/our-fees" },
+    methods: ["Cards", "Apple Pay", "Google Pay", "Afterpay"],
+    url: "https://squareup.com/au/en/payments/our-fees",
+  },
+  "stripe-sg": {
+    ...stripePolicies("en-sg", "S$15"),
+    methods: ["Cards", "PayNow", "GrabPay", "Apple Pay", "Google Pay"],
+    url: "https://stripe.com/en-sg/pricing",
+  },
+  "hitpay-sg": {
+    recurring: { supported: true, detail: "HitPay Recurring Billing", url: "https://www.hitpayapp.com/pricing" },
+    methods: ["Cards", "PayNow", "GrabPay", "Apple Pay", "Google Pay"],
+    url: "https://www.hitpayapp.com/pricing",
+  },
+  "stripe-ae": {
+    ...stripePolicies("en-ae", "AED 55"),
+    methods: ["Cards", "Apple Pay", "Google Pay"],
+    url: "https://stripe.com/en-ae/pricing",
+  },
+  "ziina-ae": {
+    methods: ["Cards", "Apple Pay", "Google Pay", "Payment links", "QR codes"],
+    url: "https://ziina.com/pricing",
+  },
+  "stripe-br": {
+    ...stripePolicies("en-br"),
+    methods: ["Cards", "Boleto", "Apple Pay", "Google Pay"],
+    url: "https://stripe.com/en-br/pricing",
+  },
+  "mercado-pago-br": {
+    recurring: { supported: true, detail: "Mercado Pago Subscriptions", url: "https://www.mercadopago.com.br/ajuda/custos-receber-pagamentos_220" },
+    methods: ["Credit and debit cards", "Pix", "Boleto", "Mercado Pago wallet"],
+    url: "https://www.mercadopago.com.br/ajuda/custos-receber-pagamentos_220",
+  },
+  "stripe-mx": {
+    ...stripePolicies("en-mx"),
+    methods: ["Cards", "OXXO", "SPEI bank transfer", "Apple Pay", "Google Pay"],
+    url: "https://stripe.com/en-mx/pricing",
+  },
+  "mercado-pago-mx": {
+    recurring: { supported: true, detail: "Mercado Pago Subscriptions", url: "https://www.mercadopago.com.mx/ayuda/costos-recibir-pagos_220" },
+    methods: ["Credit and debit cards", "SPEI", "OXXO", "Mercado Pago wallet"],
+    url: "https://www.mercadopago.com.mx/ayuda/costos-recibir-pagos_220",
+  },
+  "paymongo-ph": {
+    recurring: { supported: true, detail: "PayMongo Subscriptions", url: "https://www.paymongo.com/pricing" },
+    methods: ["Cards", "GCash", "Maya", "GrabPay", "QR Ph", "Online banking"],
+    url: "https://www.paymongo.com/pricing",
+  },
+  "xendit-ph": {
+    recurring: { supported: true, detail: "Xendit Recurring", url: "https://www.xendit.co/en-ph/pricing/" },
+    methods: ["Cards", "GCash", "Maya", "GrabPay", "Direct debit", "QR Ph"],
+    url: "https://www.xendit.co/en-ph/pricing/",
   },
 };
 

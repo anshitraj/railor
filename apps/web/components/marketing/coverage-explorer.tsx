@@ -235,7 +235,7 @@ export function CoverageExplorer({ rows }: { rows: CoverageRow[] }) {
                     <td className={cn(TD, "hidden text-[var(--color-muted)] md:table-cell")}>{row.region}</td>
                     <td className={TD}>
                       <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                        <span className={cn("tabular w-4 text-[15px] font-semibold sm:text-right", level.count)}>{row.payoutProviders}</span>
+                        <span className={cn("tabular min-w-8 text-[15px] font-semibold sm:text-right", level.count)}>{row.payoutProviders}</span>
                         <span aria-hidden className="relative hidden h-1.5 w-full max-w-20 overflow-hidden rounded-full bg-[var(--color-line)] lg:block">
                           {row.payoutProviders > 0 ? (
                             <span

@@ -26,8 +26,10 @@ describe("global-country-coverage seed", () => {
       const second = await bootstrapGlobalCountryCoverage();
 
       assert.ok(first.some((line) => line.includes("destination capabilities created:")));
+      assert.ok(first.some((line) => line.includes("entity capabilities created:") && !line.endsWith(": 0")));
       assert.ok(second.some((l) => l.startsWith("providers created: 0")));
       assert.ok(second.includes("destination capabilities created: 0"));
+      assert.ok(second.includes("entity capabilities created: 0"));
       assert.ok(second.includes("named rails created: 0"));
 
       const db = await getDb();
@@ -43,6 +45,34 @@ describe("global-country-coverage seed", () => {
           sql`${s.providers.isDemo} = false AND ${s.providerCapabilities.destinationCountry} IS NOT NULL AND ${s.providerCapabilities.availability} IN ('supported', 'partial')`,
         )
         .groupBy(s.providerCapabilities.destinationCountry);
+
+      const entityCovered = await db
+        .select({
+          entity: s.providerCapabilities.entityCountry,
+          count: sql<number>`count(distinct ${s.providers.id})::int`,
+        })
+        .from(s.providerCapabilities)
+        .innerJoin(s.providers, eq(s.providers.id, s.providerCapabilities.providerId))
+        .where(
+          sql`${s.providers.isDemo} = false AND ${s.providerCapabilities.entityCountry} IS NOT NULL AND ${s.providerCapabilities.availability} IN ('supported', 'partial')`,
+        )
+        .groupBy(s.providerCapabilities.entityCountry);
+
+      const seededSlugs = new Set(
+        (await db.select({ slug: s.providers.slug }).from(s.providers)).map((r) => r.slug),
+      );
+      for (const slug of [
+        "remote", "oyster", "multiplier", "gusto", "ontop", "rippling", "deel",
+        "stc-pay", "sadapay", "nayapay", "sentbe", "hanpass", "bigpay", "merchantrade",
+        "polar", "mollie", "square", "hitpay", "mercado-pago", "paymongo", "xendit", "tap-payments", "ziina",
+      ]) {
+        assert.ok(seededSlugs.has(slug), `expected provider ${slug} to be seeded`);
+      }
+
+      const entityCountrySet = new Set(entityCovered.map((r) => r.entity));
+      for (const cc of ["GB", "DE", "FR", "NL", "SG", "AU", "ID", "PH", "MY", "PK", "AE", "SA", "KW", "BR", "MX", "CO", "CL", "ZA", "NG", "KE"]) {
+        assert.ok(entityCountrySet.has(cc), `expected entity onboarding coverage for ${cc}`);
+      }
 
       const railCountries = await db
         .select({ cc: s.namedRails.countryCode })
