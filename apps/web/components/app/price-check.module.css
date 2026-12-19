@@ -101,9 +101,10 @@
 .selectedIdentity[data-provider] { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:9px; }
 .selectedIdentity[data-provider] > div { min-width:0; }
 .selectedIdentity[data-provider] .quoteStatus { font-size:11.5px; }
-@container quote-summary (max-width:420px) {
+.quoteStatus time { font-weight:450; white-space:nowrap; }
+@container quote-summary (max-width:480px) {
   .selectedIdentity[data-provider] { grid-template-columns:auto minmax(0,1fr) auto; row-gap:3px; }
-  .selectedIdentity[data-provider] .quoteStatus { grid-column:2; grid-row:2; }
+  .selectedIdentity[data-provider] .quoteStatus { grid-column:2/-1; grid-row:2; }
   .selectedIdentity[data-provider] > :is(button,a) { grid-column:3; grid-row:1; }
 }
 .selectedIdentity > div { flex:1; min-width:min(150px,100%); }

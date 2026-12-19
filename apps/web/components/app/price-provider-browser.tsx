@@ -33,7 +33,7 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { recommendedPriceRows } from "../../lib/price-recommendations";
 import { sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
-import { overviewDeliveryRange, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
+import { marketReferenceAge, overviewDeliveryRange, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
 import { benchmarkCost, benchmarkPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 import { goHref } from "../../lib/provider-go";
@@ -466,8 +466,24 @@ function signedPercent(bps: number) {
   return `${sign}${(Math.abs(bps) / 100).toFixed(2)}%`;
 }
 
-function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer, bookmark }: {
-  slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; basis?: PriceRow["basis"]; offer?: boolean; bookmark?: ReactNode;
+function MarketReferenceAge({ observedAt }: { observedAt: string }) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => { if (!document.hidden) setNow(Date.now()); };
+    update();
+    const timer = window.setInterval(update, 60_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [observedAt]);
+  const age = now === null ? null : marketReferenceAge(observedAt, now);
+  return age ? <time dateTime={observedAt} title={priceSourceTime(observedAt, "reference")}> · {age}</time> : null;
+}
+
+function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basis, offer, bookmark }: {
+  slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; observedAt?: string; basis?: PriceRow["basis"]; offer?: boolean; bookmark?: ReactNode;
 }) {
   return (
     <header className={styles.selectedIdentity} data-provider={providerIdentity(slug)}>
@@ -477,7 +493,7 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, basis, offer, bo
         <p>{subtitle}</p>
       </div>
       <span className={styles.quoteStatus} data-basis={basis} data-offer={offer || undefined}>
-        {status}
+        <span>{status}{status === "Market reference" && observedAt && <MarketReferenceAge observedAt={observedAt} />}</span>
       </span>
       {bookmark}
     </header>
@@ -582,7 +598,7 @@ function SelectedProvider({ tab, setTab, profile, row, offer, bestPayout, refere
       <div className={styles.quoteHero} data-priced>
         <ProviderIdentity slug={row.providerSlug} name={row.providerName} logo={row.logoUrl}
           subtitle={row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
-          status={sourceLabel} basis={row.basis} offer={Boolean(row.publicOffer)} bookmark={bookmark} />
+          status={sourceLabel} observedAt={row.observedAt} basis={row.basis} offer={Boolean(row.publicOffer)} bookmark={bookmark} />
         <dl className={styles.selectedMetrics}>
           <div>
             <PayoutWave />

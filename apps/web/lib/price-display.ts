@@ -75,6 +75,18 @@ const utcTime = utcFormatter({ hour: "2-digit", minute: "2-digit" });
 const utcDate = utcFormatter({ day: "numeric", month: "short", year: "numeric" });
 const utcDateTime = utcFormatter({ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/** Age of the provider observation, independent of when the comparison was fetched. */
+export function marketReferenceAge(observedAt: string, now: number): string | null {
+  const time = Date.parse(observedAt);
+  if (!Number.isFinite(time) || time > now) return null;
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return "Updated just now";
+  if (minutes < 60) return `Updated ${minutes} min ago`;
+  if (minutes < 1440) return `Updated ${Math.floor(minutes / 60)} h ago`;
+  const date = new Date(time);
+  return "Updated " + (date.getUTCFullYear() === new Date(now).getUTCFullYear() ? utcDay(date) : utcDate(date));
+}
+
 /** When this specific price was collected, short enough for a row. */
 export function priceCollectedLabel(row: Pick<PriceRow, "observedAt" | "basis" | "rateSource">): string {
   const date = new Date(row.observedAt);
