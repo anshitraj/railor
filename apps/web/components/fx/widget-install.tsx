@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, ChevronDown, Copy, Download, Send, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, Check, CodeXml, Copy, Download, Send, Sparkles, X } from "lucide-react";
 import { requestWhiteLabel } from "../../app/app/developers/widget/actions";
-import { designs, widgetPrompt, widgetSkill, type WidgetConfig } from "../../lib/comparison-widget";
+import Link from "next/link";
+import { designs, widgetEmbed, widgetPrompt, widgetSkill, widgetSummary, type WidgetConfig } from "../../lib/comparison-widget";
 import type { ContactState } from "../../app/(public)/contact/actions";
 import s from "./fx.module.css";
 import w from "./widget-install.module.css";
@@ -17,7 +18,7 @@ function MarkdownMark() {
   </svg>;
 }
 
-function WhiteLabel({ config, contact }: { config: WidgetConfig; contact: WidgetContact }) {
+export function WhiteLabel({ config, contact }: { config: WidgetConfig; contact: WidgetContact }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<ContactState>({ sent: false });
@@ -32,8 +33,8 @@ function WhiteLabel({ config, contact }: { config: WidgetConfig; contact: Widget
   return <>
     <aside className={w.offer}>
       <span className={w.swatches} aria-hidden><i/><i/><i/></span>
-      <div><h3>Want a white-label widget for your app?</h3>
-        <p>Talk to us about a custom version with your logo and colors.</p></div>
+      <div><h3>Need a custom widget?</h3>
+        <p>Talk to us about a different layout or a tailored integration.</p></div>
       <button type="button" onClick={() => { if (state.sent) setState({ sent:false }); dialog.current?.showModal(); }}>
         Contact us <ArrowUpRight size={16}/>
       </button>
@@ -53,8 +54,8 @@ function WhiteLabel({ config, contact }: { config: WidgetConfig; contact: Widget
         }}>
           <p>Tell us how you’d like the widget to look and work in your app.</p>
           <div className={w.summary}>
-            <strong>{designs[config.layout].name} · {config.theme} theme</strong>
-            <span>{config.amount.toLocaleString("en-US")} {config.from} → {config.to} · {config.profile}</span>
+            <strong>{designs[config.layout].name} · {config.theme} theme{config.brand && " · " + config.brand.name}</strong>
+            <span>{widgetSummary(config)}</span>
           </div>
           <fieldset disabled={pending}>
             <label>Name<input name="name" autoComplete="name" maxLength={80} defaultValue={contact.name} required/></label>
@@ -73,91 +74,80 @@ function WhiteLabel({ config, contact }: { config: WidgetConfig; contact: Widget
   </>;
 }
 
-export function WidgetInstall({ origin, config, id, contact }: {
-  origin: string; config: WidgetConfig; id?: string; contact: WidgetContact;
+const formats = [
+  { label: "Embed code", icon: CodeXml, copy: "Copy code" },
+  { label: "AI prompt", icon: Sparkles, copy: "Copy prompt" },
+  { label: "SKILL.md", icon: MarkdownMark, copy: "Copy file" },
+] as const;
+
+export function WidgetInstall({ origin, config, id, business, manage, pending, publish, message, onClose }: {
+  origin: string; config: WidgetConfig; id?: string; business: boolean; manage: boolean;
+  pending: boolean; publish: () => void; message: string; onClose: () => void;
 }) {
-  const [skill, setSkill] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [copied, setCopied] = useState("");
-  const [manual, setManual] = useState("");
-  const field = useRef<HTMLDivElement>(null);
-  const text = skill ? widgetSkill(origin, config, id) : widgetPrompt(origin, config, id);
+  const [format, setFormat] = useState(0);
+  const [status, setStatus] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const text = format === 0 ? (id ? widgetEmbed(origin, config, id) : "")
+    : format === 1 ? widgetPrompt(origin, config, id) : widgetSkill(origin, config, id);
+
+  useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(""), 2200);
+    if (!status) return;
+    const timer = setTimeout(() => setStatus(""), 2500);
     return () => clearTimeout(timer);
-  }, [copied]);
-  function selectFormat(next: boolean) {
-    setSkill(next);
-    setExpanded(false);
-    setCopied("");
-    setManual("");
-  }
+  }, [status]);
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(text);
-      setManual("");
+      setStatus("Copied");
     } catch {
-      setExpanded(true);
-      setManual(text);
-      requestAnimationFrame(() => {
-        const content = field.current;
-        if (content) {
-          content.focus();
-          window.getSelection()?.selectAllChildren(content);
-        }
-      });
+      field.current?.focus();
+      field.current?.select();
+      setStatus("Text selected. Copy it manually.");
     }
   }
-  return <section className={w.install} aria-label="Add to your app">
-    <div className={w.top}>
-      <h2>Add to your app</h2>
-      <div className={w.formats} role="group" aria-label="Integration format">
-        <button type="button" aria-pressed={!skill} onClick={() => selectFormat(false)}><Sparkles size={16}/>AI prompt</button>
-        <button type="button" aria-pressed={skill} onClick={() => selectFormat(true)}><MarkdownMark/>SKILL.md</button>
-      </div>
+
+  return <dialog className={w.dialog + " " + w.install} ref={dialog} aria-labelledby="install-title" onClose={onClose}>
+    <div className={w.dialogTop}>
+      <h2 id="install-title">Add to your site</h2>
+      <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}><X size={19}/></button>
     </div>
-    <div className={w.body}>
-      <div className={w.method}>
-        {skill ? <>
-          <span className={w.file}><MarkdownMark/></span>
-          <div><strong>Install the Railor skill</strong>
-            <p>Save the file in <code>.agents/skills/railor-comparison-widget/</code> in your project.</p></div>
-        </> : <>
-          <div className={w.logos} aria-hidden>
-            {["codex.png","claude.svg","cursor.svg"].map(icon =>
-              <span key={icon}><img src={"/brand/technology/" + icon} alt="" width={21} height={21}/></span>)}
-          </div>
-          <div><strong>Use your coding assistant</strong>
-            <p>Paste the prompt into Codex, Claude Code or Cursor.</p></div>
-        </>}
-      </div>
-      <div className={w.document}>
-        <div className={w.content} data-skill={skill} ref={field} tabIndex={-1} id="railor-install-text" aria-label={skill ? "Skill contents" : "Integration prompt"}>
-          {expanded ? text : skill ? "SKILL.md · Railor " + designs[config.layout].name + " widget" : text.split("\n\n")[0]}
-        </div>
-        <div className={w.tools}>
-          <button type="button" aria-controls="railor-install-text" aria-expanded={expanded} className={w.expand} onClick={() => setExpanded(!expanded)}>
-            {expanded ? "Show less" : skill ? "Preview file" : "View full prompt"} <ChevronDown size={15}/>
-          </button>
-          <div className={w.actions}>
-            <button type="button" className={skill ? w.secondary : w.copy} onClick={copy}>
-              {copied === text ? <><Check size={16}/>Copied</> : <><Copy size={15}/>{skill ? "Copy" : "Copy prompt"}</>}
-            </button>
-            {skill && <a className={w.copy} href={"data:text/markdown;charset=utf-8," + encodeURIComponent(text)} download="SKILL.md">
-              <Download size={16}/>Download SKILL.md
-            </a>}
-          </div>
-        </div>
-      </div>
-      <div className={w.status} role="status" data-live={!!id}>
-        <span>{id ? "Published" : "Draft"}</span>
-        {manual === text ? "Text selected. Copy it manually." : id
-          ? "Your app will load this design directly from Railor."
-          : "Publish first to include the exact widget URL. Draft instructions are for planning only."}
-      </div>
+    <div className={w.status} data-live={!!id}>
+      <span>{id ? "Published" : "Draft"}</span>{designs[config.layout].name} · {config.theme} theme
     </div>
-    <WhiteLabel contact={contact} config={config}/>
-  </section>;
+    <div className={w.formats} role="group" aria-label="Integration format">
+      {formats.map(({ label, icon: Icon }, index) =>
+        <button type="button" key={label} aria-pressed={format === index} onClick={() => { setStatus(""); setFormat(index); }}>
+          <Icon size={16}/>{label}
+        </button>)}
+    </div>
+    {text ? <>
+      <p className={w.help}>{format === 0 ? "Paste this iframe into an HTML block on your website."
+        : format === 1 ? "Paste this into Codex, Claude Code or Cursor."
+        : <>Save this file in <code>.agents/skills/railor-comparison-widget/</code> in your project.</>}</p>
+      <textarea key={format} className={w.content} aria-label={formats[format]!.label} ref={field} readOnly value={text} spellCheck={false}/>
+      {!id && <p className={w.help}>Draft instructions only. Publish to include the widget URL.</p>}
+      <div className={w.actions}>
+        <span role="status">{status}</span>
+        <button type="button" className={format === 2 ? w.secondary : w.copy} onClick={copy}>
+          {status === "Copied" ? <Check size={16}/> : <Copy size={15}/>}{formats[format]!.copy}
+        </button>
+        {format === 2 && <a className={w.copy} href={"data:text/markdown;charset=utf-8," + encodeURIComponent(text)} download="SKILL.md">
+          <Download size={16}/>Download SKILL.md
+        </a>}
+      </div>
+    </> : <div className={w.draft}>
+      <CodeXml size={28} aria-hidden/>
+      <strong>Publish to get your embed code</strong>
+      <p>Publishing creates a public URL for this design. You can unpublish it at any time.</p>
+      {config.brand && <p className={w.publishedBrand}>Your branding and button link will be public. The button opens {config.brand.link}</p>}
+      {!business ? <Link className={s.primary} href="/app/upgrade">Upgrade to Business to publish</Link>
+        : !manage ? <p>Ask a workspace owner or admin to publish this widget.</p>
+        : <button type="button" className={s.primary} disabled={pending} onClick={publish}>
+          {pending ? "Publishing…" : "Publish & generate code"}</button>}
+      {message && <p role="alert">{message}</p>}
+    </div>}
+  </dialog>;
 }

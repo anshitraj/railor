@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PriceRow } from "@railor/core";
-import type { WidgetConfig } from "../../lib/comparison-widget";
+import { widgetStartingConfig, type WidgetConfig } from "../../lib/comparison-widget";
 import { ComparisonWidget, Payouts } from "./widget";
 
 const config: WidgetConfig = {
@@ -18,6 +18,32 @@ function compare(...rows: PriceRow[]) {
 }
 
 describe("comparison widget", () => {
+  it("orders payout gaps by the rounded amount shown and preserves ties", () => {
+    const html = renderToStaticMarkup(<Payouts config={{ ...config, layout:"gaps" }}
+      rows={[offer("East", 900), offer("West", 901.005), offer("North", 901.01)]}/>);
+    expect(html.indexOf("West")).toBeLessThan(html.indexOf("East"));
+    expect(html).toContain("−1.01");
+    expect(html.match(/Highest/g)).toHaveLength(2);
+  });
+  it("compares net payout with mid-market once and avoids an invented cost without a benchmark", () => {
+    const render = (mid?: number) => renderToStaticMarkup(<Payouts config={{ ...config, layout:"cost" }}
+      rows={[offer("East", 900)]} mid={mid}/>);
+    expect(render(0.91)).toContain("10.00 EUR · 1.10%");
+    expect(render()).toContain("Unavailable");
+  });
+  it("multiplies rounded payouts and explains the fixed rate assumption", () => {
+    const html = renderToStaticMarkup(<Payouts config={{ ...config, layout:"recurring" }} rows={[offer("East", 900.005)]}/>);
+    expect(html).toContain("10,800.12 EUR");
+    expect(html).toContain("Actual payouts may vary");
+  });
+  it("opens a calculator draft for a transfer link and retains the list default elsewhere", () => {
+    expect(widgetStartingConfig({ layout: "calculator", from: "GBP", to: "EUR", amount: "1234.5", profile: "business" }))
+      .toEqual({ layout: "calculator", from: "GBP", to: "EUR", amount: 1234.5, profile: "business", theme: "light" });
+    expect(widgetStartingConfig({}).layout).toBe("list");
+    expect(widgetStartingConfig({ layout: "calculator", from: "USD", to: "USD", amount: "-1" }))
+      .toMatchObject({ layout: "calculator", from: "USD", to: "EUR", amount: 1000 });
+  });
+
   it("uses the two displayed amounts even when the second provider pays more", () => {
     expect(compare(offer("East", 900), offer("West", 901.005))).toContain("1.01 EUR more</b> with West");
   });

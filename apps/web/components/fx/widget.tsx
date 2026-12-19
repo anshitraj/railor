@@ -1,9 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ArrowUpRight, ArrowDownUp, ArrowLeftRight, RotateCw } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowUpRight, ArrowDownUp, ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCw } from "lucide-react";
 import type { PriceRow } from "@railor/core";
-import { RailorLogo } from "../brand";
 import { ProviderLogo } from "../app/provider-logo";
 import { AmountInput, QuoteAmount } from "../price/animated-amount";
 import { presetsForCurrency } from "../../lib/price-destination";
@@ -11,7 +10,8 @@ import { formatProviderFee } from "../../lib/fee-level";
 import { CurrencySelect, RoutePicker, type RouteControls } from "./route-picker";
 import { useQuotes } from "./quotes";
 import { validRoute, type Route } from "../../lib/fx-insights";
-import { designs, type WidgetConfig } from "../../lib/comparison-widget";
+import { benchmarkCost } from "../../lib/price-cost";
+import { brandLink, designs, widgetSize, type WidgetConfig } from "../../lib/comparison-widget";
 import s from "./fx.module.css";
 import w from "./widget.module.css";
 
@@ -39,8 +39,8 @@ function rate(n: number) {
   return n.toLocaleString("en-US", { maximumSignificantDigits: 6 });
 }
 
-function Calculator({ value, onChange, row, mid, message, refresh }: RouteControls & {
-  row?: PriceRow; mid?: number; message: string; refresh: () => void;
+function Calculator({ value, onChange, rows, horizontal, mid, message, refresh }: RouteControls & {
+  rows: PriceRow[]; horizontal: boolean; mid?: number; message: string; refresh: () => void;
 }) {
   const id = useId();
   const [inverted, setInverted] = useState(false);
@@ -48,11 +48,13 @@ function Calculator({ value, onChange, row, mid, message, refresh }: RouteContro
   const { from, to, amount: sent } = value;
   const text = draft !== null && Number(draft) === sent ? draft : sent ? String(sent) : "";
   const presets = presetsForCurrency(from).filter(p => p.value <= 10_000_000);
-  const fx = row?.rate;
+  const [choice, setChoice] = useState("");
+  const row = rows.find(r => r.providerSlug === choice) ?? rows[0];
   const received = row?.recipientAmount;
+  const fx = received != null && sent > 0 ? received / sent : null;
   const payout = received != null ? amount(received) : "";
   return <>
-    <div className={w.calculator}>
+    <div className={w.calculator} data-horizontal={horizontal}>
       <div className={w.box}>
         <div className={w.line}>
           <label htmlFor={id}>You send</label>
@@ -82,7 +84,14 @@ function Calculator({ value, onChange, row, mid, message, refresh }: RouteContro
         <div className={w.line}>
           <span>They receive</span>
           {row && <span className={w.via}>via <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={18}/>
-            <b>{row.providerName.split(" · ")[0]}</b></span>}
+            <b>{row.providerName.split(" · ")[0]}</b>
+            {rows.length > 1 && <>
+              <ChevronDown size={14} aria-hidden/>
+              <select aria-label="Compare provider payouts" value={row.providerSlug} onChange={e => setChoice(e.target.value)}>
+                {rows.map(r => <option key={r.providerSlug} value={r.providerSlug}>{r.providerName} · {amount(r.recipientAmount!)} {to}</option>)}
+              </select>
+            </>}
+          </span>}
         </div>
         <div className={w.money} data-long={payout.length > 10}>
           <output className={w.amount} aria-label="Estimated payout">
@@ -94,7 +103,8 @@ function Calculator({ value, onChange, row, mid, message, refresh }: RouteContro
       </div>
     </div>
     <div className={w.caption}>
-      {fx != null && fx > 0 ? <button type="button" title="Flip the rate" onClick={() => setInverted(v => !v)}>
+      {fx != null && fx > 0 ? <button type="button" className={w.effective} title="Flip the rate" onClick={() => setInverted(v => !v)}>
+        <span>Rate after fees</span>
         {inverted ? `1 ${to} ≈ ${rate(1 / fx)} ${from}` : `1 ${from} ≈ ${rate(fx)} ${to}`} <ArrowLeftRight size={13}/>
       </button> : <span/>}
       {refreshButton(refresh)}
@@ -106,17 +116,81 @@ function refreshButton(refresh: () => void) {
   return <button type="button" aria-label="Refresh prices" onClick={refresh}><RotateCw size={14}/> Refresh</button>;
 }
 
-export function Payouts({ config, rows }: { config: WidgetConfig; rows: PriceRow[] }) {
+// Calculate differences from the same rounded amounts visitors see.
+function cents(row: PriceRow) {
+  return Number(amount(row.recipientAmount!).replace(/[,.]/g, ""));
+}
+
+function CostBreakdown({ config, rows, mid }: { config: WidgetConfig; rows: PriceRow[]; mid?: number }) {
+  const [slug, setSlug] = useState("");
+  const row = rows.find(r => r.providerSlug === slug) ?? rows[0]!;
+  const cost = benchmarkCost(row, config.amount, mid, config.to);
+  return <div className={w.receipt}>
+    <div className={w.choose}>
+      {provider(row)}
+      {rows.length > 1 && <>
+        <span>Change <ChevronDown size={14}/></span>
+        <select aria-label="Choose provider" value={row.providerSlug} onChange={event => setSlug(event.target.value)}>
+          {rows.map(item => <option key={item.providerSlug} value={item.providerSlug}>{item.providerName}</option>)}
+        </select>
+      </>}
+    </div>
+    <dl>
+      <div><dt>Provider fee</dt><dd>{formatProviderFee(row, config.from) ?? "Unconfirmed"}</dd></div>
+      {cost.kind === "cost" ? <>
+        <div><dt>At mid-market</dt><dd>{amount(cost.baselineMinor / 100)} {config.to}</dd></div>
+        <div><dt>{cost.costMinor < 0 ? "Above mid-market" : "Total cost"}</dt>
+          <dd>{amount(Math.abs(cost.costMinor) / 100)} {config.to} · {amount(Math.abs(cost.bps) / 100)}%</dd></div>
+      </> : <div><dt>Mid-market comparison</dt><dd>Unavailable</dd></div>}
+    </dl>
+    <div className={w.net}><span>Recipient gets</span><strong>{amount(row.recipientAmount!)} {config.to}</strong></div>
+    <small>The payout already includes the provider fee.</small>
+  </div>;
+}
+
+function RankedPayouts({ rows, to, recurring }: { rows: PriceRow[]; to: string; recurring: boolean }) {
+  const [count, setCount] = useState(12);
+  const ranked = [...rows].sort((a,b) => cents(b) - cents(a));
+  const highest = cents(ranked[0]!);
+  return <>
+    {recurring && <div className={w.frequency}>Transfers
+      <div className={w.switcher} role="group" aria-label="Number of transfers">
+        {[3,6,12].map(n => <button type="button" key={n} aria-pressed={count === n} onClick={() => setCount(n)}>{n}</button>)}
+      </div>
+    </div>}
+    <div className={w.rankings} data-recurring={recurring}>
+      {ranked.map(row => {
+        const payout = cents(row);
+        const gap = highest - payout;
+        return <div key={row.providerSlug}>
+          {provider(row)}
+          {recurring ? <div className={w.projection}>
+            <strong>{amount(payout * count / 100)} {to}</strong>
+            <small>{amount(payout / 100)} × {count}</small>
+          </div> : <div className={w.payoutCells}>
+            <span data-behind={gap > 0}>{gap ? "−" + amount(gap / 100) : ranked.length === 1 ? "Only offer" : "Highest"}</span>
+            <strong>{amount(payout / 100)} {to}</strong>
+          </div>}
+        </div>;
+      })}
+    </div>
+    {recurring && <small className={w.assumption}>Assumes the same rate and fees for all {count} transfers. Actual payouts may vary.</small>}
+  </>;
+}
+
+export function Payouts({ config, rows, mid }: { config: WidgetConfig; rows: PriceRow[]; mid?: number }) {
   const [alternative, setAlternative] = useState("");
   const first = rows[0];
   if (!first) return null;
+  if (config.layout === "cost") return <CostBreakdown config={config} rows={rows} mid={mid}/>;
+  if (config.layout === "gaps" || config.layout === "recurring") {
+    return <RankedPayouts rows={rows} to={config.to} recurring={config.layout === "recurring"}/>;
+  }
   if (config.layout === "compare") {
     const others = rows.slice(1);
     const other = others.find(r => r.providerSlug === alternative) ?? others[0];
     const next = others.find(r => r !== other);
     const pair = other ? [first, other] : [first];
-    // Subtract the two displayed payouts so half-cent rounding matches the cards.
-    const cents = (r: PriceRow) => Number(amount(r.recipientAmount!).replace(/[,.]/g, ""));
     const delta = other ? cents(first) - cents(other) : 0;
     const higher = delta > 0 ? first : other;
     return <>
@@ -146,36 +220,111 @@ export function Payouts({ config, rows }: { config: WidgetConfig; rows: PriceRow
   </div>;
 }
 
+function ProviderTicker({ rows, to, from }: { rows: PriceRow[]; to: string; from: string }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [paused, setPaused] = useState(false);
+  const [overflow, setOverflow] = useState(false);
+
+  useEffect(() => {
+    const list = strip.current!;
+    const observer = new ResizeObserver(() => setOverflow(list.scrollWidth > list.clientWidth + 1));
+    observer.observe(list);
+    for (const item of list.children) observer.observe(item);
+    setPaused(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    return () => observer.disconnect();
+  }, [rows.length]);
+
+  function move(direction: number) {
+    const list = strip.current!;
+    const end = list.scrollWidth - list.clientWidth;
+    const step = list.firstElementChild?.clientWidth ?? list.clientWidth;
+    const left = direction > 0 && list.scrollLeft >= end - 1 ? 0
+      : direction < 0 && list.scrollLeft <= 1 ? end : list.scrollLeft + direction * step;
+    list.scrollTo({ left, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+
+  useEffect(() => {
+    if (paused || !overflow) return;
+    const timer = setInterval(() => {
+      if (!document.hidden && !strip.current?.matches(":hover")) move(1);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [paused, overflow]);
+
+  return <div className={w.ticker}>
+    <div ref={strip} className={w.track} role="list" aria-label="Estimated provider payouts" onPointerDown={() => setPaused(true)}>
+      {rows.map(row => <div key={row.providerSlug} role="listitem">
+        {provider(row)}
+        <strong>{amount(row.recipientAmount!)} <span>{to}</span></strong>
+        <small>Fee {formatProviderFee(row, from) ?? "unconfirmed"}</small>
+      </div>)}
+    </div>
+    {overflow && <div className={w.tickerNav}>
+      <button type="button" aria-label="Previous provider" onClick={() => { setPaused(true); move(-1); }}><ChevronLeft size={16}/></button>
+      <button type="button" aria-label={paused ? "Play ticker" : "Pause ticker"} onClick={() => setPaused(!paused)}>
+        {paused ? <Play size={14}/> : <Pause size={14}/>}
+      </button>
+      <button type="button" aria-label="Next provider" onClick={() => { setPaused(true); move(1); }}><ChevronRight size={16}/></button>
+    </div>}
+  </div>;
+}
+
 export function ComparisonWidget({ config, onChange }: { config: WidgetConfig; onChange?: (route: Route) => void }) {
   const [local, setLocal] = useState<Route>(config);
   const { from, to, amount } = onChange ? config : local;
   const route = { from, to, amount };
-  const controls = { value: route, onChange: onChange ?? setLocal };
-  const { rows, error, result, params, refresh } = useQuotes(route, config.profile, true);
+  const prices = useQuotes(route, config.profile, true, 6);
+  return <WidgetView config={{ ...config, ...route }} onChange={onChange ?? setLocal} prices={prices}/>;
+}
+
+// The catalog renders all layouts from a single price check. Hosted frames fetch their own.
+export function WidgetView({ config, onChange, prices }: {
+  config: WidgetConfig; onChange: (route: Route) => void; prices: ReturnType<typeof useQuotes>;
+}) {
+  const { from, to, amount, layout } = config;
+  const route = { from, to, amount };
+  const controls = { value: route, onChange };
+  const ticker = layout === "ticker";
+  const { error, result, params, refresh } = prices;
+  const rows = prices.rows.slice(0, ticker ? 6 : layout === "gaps" ? 5 : 3);
   const valid = validRoute(route);
   const message = !valid ? "Enter 1 to 10,000,000 with up to two decimals."
     : error ? "Prices unavailable. Try refreshing." : !result ? "Checking provider prices…"
     : !rows.length ? "No comparable prices. Try a different amount or route." : "";
   const calculator = config.layout === "calculator";
-  return <div className={s.widget + " " + w.card} style={{ maxWidth: designs[config.layout].width }} data-theme={config.theme}>
-    <div className={s.between}>
-      <RailorLogo height={26} tone={config.theme === "light" ? "dark" : "light"}/>
-      <span className={w.tag}>{config.profile === "business" ? "Business payments" : "Personal transfers"}</span>
+  const brand = config.brand;
+  const href = brand ? (brandLink.safeParse(brand.link).success ? brand.link : undefined) : "/prices?" + params + "&market=1";
+  const action = <a className={ticker ? w.tickerAction : w.cta} style={brand ? { background: brand.accent, color: "white" } : undefined}
+    href={href} aria-disabled={!href || undefined} target="_blank" rel="noopener noreferrer">
+    {brand?.label.trim() || "Compare transfers"} <ArrowUpRight size={15} aria-hidden/>
+  </a>;
+  return <div className={s.widget + " " + w.card} data-ticker={ticker} style={{ maxWidth: widgetSize(config).width }} data-theme={config.theme}>
+    <div className={s.between + " " + w.top}>
+      {brand ? <span className={w.wordmark}>
+        {brand.logo ? <img src={brand.logo} alt={brand.name || "Your brand"}/> :
+          <><i style={{background:brand.accent}}>{brand.name.trim().charAt(0).toUpperCase() || "Y"}</i><b>{brand.name.trim() || "Your brand"}</b></>}
+      </span> : !ticker && <strong>{designs[layout].name}</strong>}
+      {ticker && <b className={w.routeLabel}>{amount.toLocaleString("en-US")} {from} → {to}</b>}
+      {ticker ? <button className={s.icon} type="button" aria-label="Refresh prices" onClick={refresh}><RotateCw size={15}/></button> : <span className={w.tag}>{config.profile === "business" ? "Business payments" : "Personal transfers"}</span>}
     </div>
-    {calculator ? <Calculator {...controls} row={rows[0]} mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
+    {ticker ? (message ? <div role="status" className={w.empty}>{message}</div>
+      : <ProviderTicker key={params} rows={rows} from={from} to={to}/>)
+      : calculator ? <Calculator {...controls} horizontal={config.orientation === "horizontal"} rows={rows} mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
       <RoutePicker {...controls}/>
       <div className={w.caption}>
-        <span>Estimated payout</span>
+        <span>{layout === "cost" ? "Provider quote" : layout === "recurring" ? "Total received" :
+          layout === "gaps" ? "Gap to highest · Payout" : "Estimated payout"}</span>
         {refreshButton(refresh)}
       </div>
       <div aria-live="polite">
-        {message ? <div className={w.empty}>{message}</div> : <Payouts config={{ ...config, ...route }} rows={rows}/>}
+        {message ? <div className={w.empty}>{message}</div> : <Payouts config={config} rows={rows} mid={result?.reference?.rate}/>}
       </div>
     </>}
-    {valid && <>
-      <a className={w.cta} data-calc={calculator} href={"/prices?" + params + "&market=1"} target="_blank" rel="noopener noreferrer">
-        Compare on Railor <ArrowUpRight size={16}/>
-      </a>
+    {valid && ticker ? <div className={w.tickerFooter}>
+      <small>Estimated payouts after fees</small>
+      {action}
+    </div> : valid && <>
+      {action}
       <small className={w.disclaimer}>Estimates only. Confirm fees and eligibility with the provider.</small>
     </>}
   </div>;
