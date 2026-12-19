@@ -140,7 +140,7 @@ describe("a payment in the customer's currency", () => {
     ]);
     const dodoDetail = gatewayDetailTags(byId.get("dodo")!, "IN", true);
     expect(dodoDetail.map((t) => t.label)).toEqual([
-      "MoR", "No tax burden", "Individuals & businesses", "USD payout (no direct INR)",
+      "Handles sales tax", "Individuals & businesses", "USD payout (no direct INR)",
     ]);
 
     const paddleList = gatewayListTags(byId.get("paddle")!, "IN", true);
@@ -149,7 +149,7 @@ describe("a payment in the customer's currency", () => {
     ]);
     const paddleDetail = gatewayDetailTags(byId.get("paddle")!, "IN", true);
     expect(paddleDetail.map((t) => t.label)).toEqual([
-      "MoR", "No tax burden", "Registered business only", "USD payout (no direct INR)",
+      "Handles sales tax", "Registered business only", "USD payout (no direct INR)",
     ]);
 
     const creemList = gatewayListTags(byId.get("creem")!, "IN", true);
@@ -163,7 +163,7 @@ describe("a payment in the customer's currency", () => {
     ]);
     const cashfreeForeignDetail = gatewayDetailTags(byId.get("cashfree")!, "IN", true);
     expect(cashfreeForeignDetail.map((t) => t.label)).toEqual([
-      "Gateway", "You handle tax", "Direct INR settlement",
+      "You handle sales tax", "Direct INR settlement",
     ]);
 
     const domesticRows = quotePayments({ market: "IN", paid: "INR", amount: 1000, method: "upi", ...rates });

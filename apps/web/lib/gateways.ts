@@ -611,25 +611,33 @@ export function gatewayListTags(quote: PaymentQuote, _market: GatewayMarket, for
   return tags;
 }
 
-/** Selected-panel meta chips explaining the business model, tax burden, onboarding scope, and payout rail. */
+/** A single seller role for each list row, independent of the quote currency. */
+export function gatewayRole(gateway: Gateway): GatewayTag {
+  return gateway.kind === "merchant_of_record"
+    ? {
+        label: "MoR",
+        tone: "mor",
+        heading: "Merchant of record",
+        detail: `${gateway.name} is the seller at checkout and handles applicable sales tax on the purchase.`,
+      }
+    : {
+        label: "You handle tax",
+        tone: "neutral",
+        heading: "Payment gateway",
+        detail: `${gateway.name} processes the payment. You remain the seller and handle applicable sales tax.`,
+      };
+}
+
+/** The selected header already names the business model. Explain what it means for this sale. */
 export function gatewayDetailTags(quote: PaymentQuote, market: GatewayMarket, foreign: boolean): GatewayTag[] {
   const { gateway } = quote;
-  const tags: GatewayTag[] = [];
+  const tags: GatewayTag[] = [{
+    ...gatewayRole(gateway),
+    label: gateway.kind === "merchant_of_record" ? "Handles sales tax" : "You handle sales tax",
+    tone: gateway.kind === "merchant_of_record" ? "tax" : "neutral",
+  }];
 
   if (gateway.kind === "merchant_of_record") {
-    tags.push({
-      label: "MoR",
-      tone: "mor",
-      heading: "Merchant of Record (MoR)",
-      detail: `${gateway.name} buys and resells your product to the end customer, taking on fraud, chargebacks and local compliance.`,
-    });
-    tags.push({
-      label: "No tax burden",
-      tone: "tax",
-      heading: "No global tax filing burden",
-      detail: "Global VAT, GST and US state sales tax are calculated, collected and remitted automatically under the MoR's own tax IDs.",
-      extra: "Saves solo founders from registering in 30+ countries.",
-    });
     if (gateway.id === "paddle") {
       tags.push({
         label: "Registered business only",
@@ -664,29 +672,15 @@ export function gatewayDetailTags(quote: PaymentQuote, market: GatewayMarket, fo
         });
       }
     }
-  } else {
+  } else if (market === "IN" && gateway.id !== "paypal-in") {
     tags.push({
-      label: "Gateway",
-      tone: "gateway",
-      heading: "Payment Gateway (Aggregator)",
-      detail: `${gateway.name} routes card, UPI or wallet payments directly to your merchant account while you remain the legal seller.`,
+      label: "Direct INR settlement",
+      tone: "neutral",
+      heading: "Direct INR bank settlement",
+      detail: foreign
+        ? `${gateway.name} converts international payments through a partner bank and deposits INR into your Indian bank account.`
+        : `${gateway.name} deposits INR into your Indian bank account.`,
     });
-    if (foreign) {
-      tags.push({
-        label: "You handle tax",
-        tone: "warn",
-        heading: "You handle buyer sales tax & VAT",
-        detail: "Payment gateways do not act as Merchant of Record, so tracking digital tax thresholds and remitting VAT/GST/sales tax abroad stays on you.",
-      });
-    }
-    if (market === "IN" && gateway.id !== "paypal-in") {
-      tags.push({
-        label: "Direct INR settlement",
-        tone: "neutral",
-        heading: "Direct INR bank settlement",
-        detail: `${gateway.name} converts international card/wallet payments through an AD-I partner bank and deposits INR directly into your Indian bank account.`,
-      });
-    }
   }
 
   return tags;

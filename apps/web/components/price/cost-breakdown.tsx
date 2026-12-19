@@ -102,10 +102,11 @@ export function CostBreakdown({
   const heading = collection ? "How you get paid" : journey.heading;
   return (
     <div className={styles.wrap}>
-      <SummaryBanner title={gatewayFee ? "Customer payment method" : "Payout destination"}
-        value={journey.whereBadge} art={to === "INR" && !gatewayFee ? "bank" : null}>
-        {journey.requirementLabel}
-      </SummaryBanner>
+      {!gatewayFee && (
+        <SummaryBanner title="Payout destination" value={journey.whereBadge} art={to === "INR" ? "bank" : null}>
+          {journey.requirementLabel}
+        </SummaryBanner>
+      )}
       {effective !== null && !gatewayFee && (
         <div className={styles.rate}>
           <h3><ArrowRightLeft />{rate == null ? "Effective rate" : "Exchange rate"}</h3>

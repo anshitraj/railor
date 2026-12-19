@@ -11,23 +11,26 @@ import { PriceModeTabs } from "../app/price-panels";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowUpRight, ChevronRight, Coins, Clock3, Info, Layers3, Share2 } from "lucide-react";
+import { ArrowDown, ArrowUpRight, ChevronRight, Coins, Clock3, CreditCard, Info, Layers3, Share2 } from "lucide-react";
 import { cn, currencyFlagCode } from "@railor/ui";
 import {
   GATEWAY_MARKETS,
   arrivesText,
   gatewayDetailTags,
+  gatewayRole,
   methodLabel,
   payerCurrencies,
   paymentMethods,
   quotePayments,
   rateText,
   settlementFor,
+  type Gateway,
   type GatewayMarket,
   type GatewayTag,
   type PaymentQuote,
 } from "../../lib/gateways";
 import { GATEWAY_KYC } from "../../lib/gateway-kyc";
+import { GATEWAY_PAYMENT_METHODS } from "../../lib/gateway-payment-methods";
 import { gatewaySlug } from "../../lib/gateway-matchup";
 import type { OverviewJourney } from "../../lib/overview-journey";
 import { PayoutWave } from "../app/payout-wave";
@@ -159,7 +162,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
   const percent = cost !== null && selected.gross ? `${((cost / selected.gross) * 100).toFixed(2)}%` : null;
   const costText = cost === null ? null : `${amountText(cost, own)} · ${percent}${selected.complete ? "" : " or more"}`;
   const receiveLabel = net !== null && !selected.complete ? "You receive, at most" : "You receive";
-  const how = foreign ? "Card from abroad" : methodLabel(method, market);
+  const how = foreign ? "Card" : methodLabel(method, market);
   const kyc = GATEWAY_KYC[gateway.id];
   const review = foreign && gateway.id === "cashfree" ? undefined : kyc?.review;
   const waiting = failed ? "Rate did not load" : !midRate || !usdRate ? "Loading rate" : null;
@@ -230,21 +233,24 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
         <ol className={rowsUi.list} data-expanded>
           {filtered.map((row) => {
             const total = costOf(row);
+            const role = gatewayRole(row.gateway);
+            const explanation = `${role.heading}. ${role.detail}`;
             return (
               <li key={row.gateway.id}>
-                <button type="button" className={rowsUi.row} aria-pressed={row === selected} aria-label={`Select ${row.gateway.name}`} onClick={() => selectGateway(row.gateway.id)}>
+                <button type="button" className={cn(rowsUi.row, styles.gatewayRow)} aria-pressed={row === selected}
+                  aria-label={`Select ${row.gateway.name}`} aria-description={explanation} onClick={() => selectGateway(row.gateway.id)}>
                   <span className={rowsUi.logo}><ProviderLogo slug={gatewaySlug(row.gateway.name)} name={row.gateway.name} size={44} /></span>
-                  <span className={rowsUi.identity}>
-                    <span className={rowsUi.heading}>
+                  <span className={cn(rowsUi.identity, styles.identity)}>
+                    <span className={cn(rowsUi.heading, styles.heading)}>
                       <strong className={rowsUi.name}>{row.gateway.name}</strong>
-                      <span className={rowsUi.method}>{how}</span>
+                      <span className={styles.role} data-tone={role.tone} title={explanation}>{role.label}</span>
                     </span>
-                    <span className={rowsUi.terms}>
+                    <span className={cn(rowsUi.terms, styles.terms)}>
                       <span>{total === null ? (row.rate ? waiting : "No published fee") : `Cost ${amountText(total, own)}${row.complete ? "" : "+"}`}</span>
-                      <span>· {settlementFor(row.gateway, foreign)}</span>
+                      <span> · {settlementFor(row.gateway, foreign)}</span>
                     </span>
                   </span>
-                  <span className={rowsUi.result}>
+                  <span className={cn(rowsUi.result, styles.result)}>
                     <strong className={rowsUi.amount}>{row.net === null ? (row.rate ? "—" : "Quote only") : <>{!row.complete && <small>Up to </small>}{amountText(row.net, own)}</>}</strong>
                     {row === best ? <span className={rowsUi.best}>{bestLabel}</span> : !row.complete && row.net !== null ? "Check final rate" : null}
                   </span>
@@ -265,7 +271,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
             <ProviderLogo slug={slug} name={gateway.name} size={34} loading="eager" />
             <div>
               <h2>{gateway.name}</h2>
-              <p>{gateway.kind === "merchant_of_record" ? "Merchant of record" : "Payment gateway"} · {label}</p>
+              <p>{gatewayRole(gateway).heading} · {label}</p>
             </div>
             <span className={layout.quoteStatus} data-basis="published"><Layers3 size={13} aria-hidden />{rate ? "Published rate" : "Quote only"}</span>
           </header>
@@ -304,18 +310,21 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
 
         <ComparisonTabs tabs={DETAIL_TABS} tab={tab} setTab={setTab} label="Selected gateway information">
           {tab === "Overview" ? (
-            <CostBreakdown
-              gateway
-              onViewFees={() => setTab("Fees & limits")}
-              amount={amount}
-              from={paid}
-              to={own}
-              recipient={net}
-              rate={net !== null && amount > 0 ? net / amount : null}
-              midRate={midRate || null}
-              complete={selected.complete}
-              journey={journeyFor(selected, paid, own, how, settlementFor(gateway, foreign))}
-            />
+            <>
+              <GatewayPaymentMethods gateway={gateway} />
+              <CostBreakdown
+                gateway
+                onViewFees={() => setTab("Fees & limits")}
+                amount={amount}
+                from={paid}
+                to={own}
+                recipient={net}
+                rate={net !== null && amount > 0 ? net / amount : null}
+                midRate={midRate || null}
+                complete={selected.complete}
+                journey={journeyFor(selected, paid, own, how, settlementFor(gateway, foreign))}
+              />
+            </>
           ) : tab === "KYC" ? (
             kyc ? (
               <>
@@ -347,6 +356,27 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
         </ComparisonTabs>
       </aside>
     </div>
+  );
+}
+
+function GatewayPaymentMethods({ gateway }: { gateway: Gateway }) {
+  const support = GATEWAY_PAYMENT_METHODS[gateway.id];
+  return (
+    <section className={cn(ui.banner, styles.support)} aria-label="Supported payment methods">
+      <header>
+        <h3><CreditCard size={17} aria-hidden />What’s supported</h3>
+        <a href={support?.url ?? gateway.website} target="_blank" rel="noopener noreferrer"
+          aria-label={`View payment methods on ${gateway.name}’s site`}>
+          Provider site <ArrowUpRight size={14} aria-hidden />
+        </a>
+      </header>
+      {support ? (
+        <>
+          <ul>{support.methods.map((name) => <li key={name}>{name}</li>)}</ul>
+          <p>Options vary by country, currency and account.</p>
+        </>
+      ) : <p>Check with {gateway.name} for available payment methods.</p>}
+    </section>
   );
 }
 
@@ -418,15 +448,20 @@ function RateSheet({ quote, paid, own }: { quote: PaymentQuote; paid: string; ow
 }
 
 /** The three steps a payment takes, for the overview. */
-function journeyFor({ gateway, conversion }: PaymentQuote, paid: string, own: string, method: string, arrives: string): OverviewJourney {
+function journeyFor({ gateway, conversion, rate }: PaymentQuote, paid: string, own: string, method: string, arrives: string): OverviewJourney {
   const converts = paid !== own && conversion?.kind !== "customer";
+  const payment = !rate
+    ? `No published price for ${method} payments in ${paid}.`
+    : paid !== own && !converts
+      ? `Card charged in ${own}. The buyer’s bank converts from ${paid}.`
+      : `${method} payment in ${paid}`;
   return {
     kind: "bank",
     heading: "How you get paid",
     requirementLabel: gateway.kind === "merchant_of_record" ? "Seller account with the merchant of record" : "Business account with the gateway",
     whereBadge: method,
     steps: [
-      { title: "Customer pays", detail: paid === own ? `By ${method === "UPI" ? "UPI" : method.toLowerCase()} on your checkout` : `By card, ${converts ? `in ${paid}` : `from ${paid} through their bank`}`, icon: "phone" },
+      { title: "Customer pays", detail: payment, icon: "phone" },
       { title: `${gateway.name} takes its fee`, detail: converts ? `The fee comes out and the rest is converted to ${own}` : "The fee and any tax come out of the payment", icon: "provider", highlightProvider: true },
       { title: "Money reaches your bank", detail: arrives === "Not published" ? "Timing not published" : arrives, icon: "bank" },
     ],
