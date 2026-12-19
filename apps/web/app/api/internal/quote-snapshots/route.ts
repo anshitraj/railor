@@ -6,6 +6,7 @@ import { resolvePriceInput, runPriceCheck } from "../../../../lib/pricing";
 import { snapshotRows } from "../../../../lib/quote-history";
 import { inspectSnapshot, priorSnapshots, taskKey, type QuoteIssue } from "../../../../lib/quote-monitor";
 import { alertOperators } from "../../../../lib/quote-monitor-alerts";
+import { SNAPSHOT_CORRIDORS } from "../../../../lib/collection-plan";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,20 +18,6 @@ export const maxDuration = 300;
  * when nobody checked them manually. Prices come strictly from the same live
  * public sources a visitor's check uses.
  */
-const SNAPSHOT_CORRIDORS: Array<[string, string]> = [
-  // India & South Asia
-  ["USD", "INR"], ["GBP", "INR"], ["EUR", "INR"], ["AED", "INR"], ["CAD", "INR"], ["AUD", "INR"], ["SGD", "INR"],
-  ["INR", "USD"], ["INR", "GBP"], ["USD", "PKR"], ["AED", "PKR"], ["GBP", "PKR"], ["SAR", "PKR"],
-  // Japan, Middle East & Asia-Pacific
-  ["JPY", "GBP"], ["JPY", "AED"], ["JPY", "USD"], ["EUR", "JPY"], ["USD", "JPY"],
-  ["GBP", "AUD"], ["AUD", "GBP"], ["AUD", "USD"], ["SGD", "MYR"], ["MYR", "AED"],
-  ["USD", "PHP"], ["AED", "PHP"], ["GBP", "PHP"], ["CAD", "PHP"], ["AUD", "PHP"], ["SGD", "PHP"], ["SAR", "PHP"],
-  ["SGD", "IDR"], ["USD", "VND"], ["USD", "SGD"], ["USD", "AED"],
-  // Europe, UK, North America, LatAm & Africa
-  ["USD", "EUR"], ["GBP", "EUR"], ["EUR", "GBP"], ["GBP", "USD"], ["USD", "GBP"],
-  ["USD", "CAD"], ["CAD", "EUR"], ["USD", "AUD"], ["CHF", "USD"], ["EUR", "PLN"], ["EUR", "MAD"],
-  ["USD", "MXN"], ["USD", "BRL"], ["USD", "COP"], ["USD", "NGN"], ["GBP", "NGN"], ["USD", "KES"],
-];
 const PROFILES = ["personal", "business"] as const;
 const CONCURRENCY = 4;
 

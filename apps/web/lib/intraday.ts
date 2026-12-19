@@ -1,0 +1,174 @@
+import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { isActionableCompleteQuote } from "@railor/core/live-completeness";
+import { cadence, HOUR, ticketId, type Ticket } from "./collection-plan";
+import { CURRENCY_HOME_COUNTRY } from "./price-destination";
+import { staleQuote, validPayout, knownFee } from "./quote-quality";
+
+export type Rail = "Bank" | "Debit card" | "Credit card" | "Card" | "Wallet" | "Cash" | "Balance" | "Unknown";
+export type Observation = {
+  slug:string; name:string; product:string; url:string; observedAt:string; expiresAt:string|null;
+  payIn:Rail; payOut:Rail; delivery:string|null; offer:"intro"|"discount"|"unmarked";
+  payout:number; fee:number|null; feeCurrency:string|null; rate:number|null; costBps:number|null;
+  standardRate:number|null; standardFee:number|null; checkoutCredit:number|null;
+  reason:string|null;
+};
+export type Capture = {
+  version:1; ticket:Ticket; origin:string; destination:string; direction:"send"; capturedAt:string;
+  reference:PriceCheckResult["reference"]; rows:Observation[]; rejected:number;
+};
+export type Signal = {
+  slug:string; name:string; payIn:Rail; payOut:Rail; kind:"promotion_seen"|"promotion_absent"|"cost";
+  product:string; offer:Observation["offer"];
+  changeBps:number|null; previousPayout:number; payout:number; previousAt:string; observedAt:string;
+  previousFee:number|null; fee:number|null; feeCurrency:string|null; url:string;
+};
+export type WindowRecord = { id:string; slot:string; payload:Capture; signals:Signal[] };
+
+export function rail(raw:string|undefined):Rail {
+  const key=raw?.toLowerCase().trim().replace(/[_-]+/g," ").replace(/\s+/g," ");
+  switch (key) {
+    case "bank": case "ach": case "bank transfer": case "bank account": case "bank deposit":
+    case "direct to bank": case "us bank account": case "us bank account (ach)": return "Bank";
+    case "debit": case "debit card": return "Debit card";
+    case "credit": case "credit card": return "Credit card";
+    case "card": return "Card";
+    case "mobile money": case "mobile wallet": return "Wallet";
+    case "cash pickup": case "cash": return "Cash";
+    case "balance": return "Balance";
+    default: return "Unknown";
+  }
+}
+
+function evidenceUrl(value:string|undefined) {
+  if (!value) return null;
+  try {
+    const url=new URL(value);
+    if (url.protocol!=="https:" || url.username || url.password) return null;
+    url.search=""; url.hash="";
+    return url.href;
+  } catch {return null;}
+}
+
+const finite = (n:number|null|undefined)=>n!=null && Number.isFinite(n) && n>=0 ? n : null;
+const positive = (n:number|null|undefined)=>n!=null && Number.isFinite(n) && n>0 ? n : null;
+const productKey=(q:Observation)=>JSON.stringify([q.slug,q.product,q.payIn,q.payOut]);
+export const groupKey=(q:Observation)=>JSON.stringify([q.payIn,q.payOut,q.offer]);
+
+/** Record only fresh public calculator results from the requested outbound transaction. */
+export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Capture {
+  const input=result.input, context=input.context;
+  const origin=CURRENCY_HOME_COUNTRY[ticket.from]!, destination=CURRENCY_HOME_COUNTRY[ticket.to]!;
+  if (!origin || !destination || context?.direction!=="send" || context.profile!==ticket.profile ||
+    context.country!==origin || input.destinationCountry!==destination || input.amount!==ticket.amount ||
+    input.sourceCurrency!==ticket.from || input.destinationCurrency!==ticket.to) throw Error("Wrong capture scope");
+  const ref=result.reference;
+  const fresh=(stamp:string)=>Date.parse(stamp)<=now+60_000 && Date.parse(stamp)>=now-15*60_000;
+  const reference=ref && positive(ref.rate) && fresh(ref.observedAt)
+    ? {rate:ref.rate,source:ref.source,observedAt:ref.observedAt} : null;
+  const rows:Observation[]=[];
+  let rejected=0;
+  function observe(row:PriceRow):Observation|null {
+    const url=evidenceUrl(row.source.url);
+    const comparison=row.publicComparison;
+    if (!url || !validPayout(row.recipientAmount) || !fresh(row.observedAt) || staleQuote(row,now) ||
+      (row.rateSource && !fresh(row.rateSource.observedAt)) || row.profileAssessment?.priceApplicable===false ||
+      row.side==="recipient" || row.profileAssessment?.status==="not_supported" ||
+      row.webChecks?.some(w=>w.state==="contradicted") || (row.senderCountry && row.senderCountry!==origin) ||
+      (comparison && (comparison.amount!==ticket.amount || comparison.sourceCurrency!==ticket.from ||
+        comparison.destinationCurrency!==ticket.to || (comparison.sourceCountry && comparison.sourceCountry!==origin) ||
+        (comparison.destinationCountry && comparison.destinationCountry!==destination)))) return null;
+    const payout=row.recipientAmount;
+    const ratio=reference ? payout/(reference.rate*ticket.amount) : null;
+    if (ratio!==null && (ratio>1.15 || ratio<0.35)) return null;
+    const payIn=rail(row.observedMethods?.payIn ?? row.fundingLabel);
+    const payOut=rail(row.observedMethods?.payOut);
+    const promo=row.publicOffer;
+    const discounted=row.feeItems?.some(f=>f.amount<0);
+    const fee=knownFee(row)?row.feeAmount:null;
+    const rate=positive(row.rate);
+    const reason=payIn==="Unknown" || payOut==="Unknown" ? "Method unknown" :
+      fee===null || !row.feeCurrency ? "Fee unknown" : !rate ? "Rate unknown" :
+      !isActionableCompleteQuote(row) ? "Incomplete price" : !reference ? "Reference missing" : null;
+    const deadlines=[row.expiresAt,promo?.displayUntil,comparison?.freshUntil].filter((d):d is string=>!!d);
+    return {
+      name:row.providerName,slug:row.providerSlug.toLowerCase().replace(/^market:/,""),product:row.product?.id??"",
+      url,observedAt:row.observedAt,expiresAt:deadlines.sort((a,b)=>Date.parse(a)-Date.parse(b))[0]??null,payIn,payOut,delivery:row.delivery,
+      offer:promo?"intro":discounted?"discount":"unmarked",payout,fee,feeCurrency:row.feeCurrency,rate,
+      costBps:ratio===null?null:Math.round((1-ratio)*10_000),
+      standardRate:positive(promo?.standardRate),standardFee:finite(promo?.standardFee),checkoutCredit:finite(promo?.checkoutCredit),
+      reason,
+    };
+  }
+  for(const row of result.rows) {
+    if(row.basis!=="live_public" || row.providerSlug.startsWith("market:")) continue;
+    const observed=observe(row);
+    if(observed) rows.push(observed); else rejected++;
+  }
+  return {version:1,ticket,origin,destination,direction:"send",capturedAt:new Date(now).toISOString(),reference,rows,rejected};
+}
+
+/** Include one observation per provider in each funding, delivery and offer cohort. */
+export function matchedGroups(rows:Observation[]) {
+  const groups=new Map<string,Observation[]>();
+  for(const row of rows) {
+    if(row.reason) continue;
+    const key=groupKey(row);
+    const list=groups.get(key)??[];
+    list.push(row);groups.set(key,list);
+  }
+  return [...groups.values()].map(list=>list.filter(q=>list.filter(p=>p.slug===q.slug).length===1)
+    .sort((a,b)=>b.payout-a.payout)).filter(list=>list.length>=2).sort((a,b)=>b.length-a.length);
+}
+
+/** Compare the same product across adjacent slots. Never call a promo transition a price move. */
+export function detectSignals(previous:Capture|undefined,current:Capture):Signal[] {
+  if(!previous || ticketId(previous.ticket)!==ticketId(current.ticket) || previous.origin!==current.origin ||
+    previous.destination!==current.destination || previous.direction!==current.direction) return [];
+  const elapsed=Date.parse(current.capturedAt)-Date.parse(previous.capturedAt);
+  if(!Number.isFinite(elapsed) || Math.abs(elapsed-cadence(current.ticket)*HOUR)>15*60_000) return [];
+  const signals:Signal[]=[];
+  for(const row of current.rows) {
+    if(row.payIn==="Unknown" || row.payOut==="Unknown") continue;
+    const same=(item:Observation)=>productKey(item)===productKey(row);
+    const matches=previous.rows.filter(same);
+    const old=matches[0];
+    if(matches.length!==1 || !old || current.rows.filter(same).length!==1 || Date.parse(old.observedAt)>=Date.parse(row.observedAt)) continue;
+    let kind:Signal["kind"]="cost";
+    let changeBps:number|null=null;
+    if(row.offer!==old.offer) {
+      kind=row.offer==="unmarked"?"promotion_absent":"promotion_seen";
+    } else {
+      if(row.reason || old.reason || !previous.reference || !current.reference ||
+        previous.reference.source!==current.reference.source || old.feeCurrency!==row.feeCurrency) continue;
+      changeBps=Math.round((old.payout/previous.reference.rate-row.payout/current.reference.rate)*10_000/current.ticket.amount);
+      if(Math.abs(changeBps)<5) continue;
+    }
+    signals.push({kind,slug:row.slug,name:row.name,product:row.product,offer:row.offer,payIn:row.payIn,payOut:row.payOut,changeBps,
+      previousAt:old.observedAt,observedAt:row.observedAt,previousPayout:old.payout,payout:row.payout,
+      previousFee:old.feeCurrency===row.feeCurrency?old.fee:null,fee:row.fee,feeCurrency:row.feeCurrency,url:row.url});
+  }
+  return signals;
+}
+
+/** Each point needs both named products on the same terms. Keep every scheduled gap. */
+export function pairHistory(slots:number[], bySlot:Map<number,WindowRecord>, active:Capture, a:Observation, b:Observation) {
+  const unit=10**(new Intl.NumberFormat("en",{style:"currency",currency:active.ticket.to})
+    .resolvedOptions().maximumFractionDigits??2);
+  const points=slots.map(slot=>{
+    const win=bySlot.get(slot);
+    const c=win?.payload;
+    if(!win || !c?.reference || c.reference.source!==active.reference?.source ||
+      ticketId(c.ticket)!==ticketId(active.ticket) || c.origin!==active.origin || c.destination!==active.destination ||
+      c.direction!==active.direction || groupKey(a)!==groupKey(b) || a.slug===b.slug) return null;
+    const set=matchedGroups(c.rows).find(g=>groupKey(g[0]!)===groupKey(a));
+    const left=set?.find(p=>productKey(p)===productKey(a));
+    const right=set?.find(p=>productKey(p)===productKey(b));
+    if(left?.costBps==null || right?.costBps==null) return null;
+    const gap=(Math.round(left.payout*unit)-Math.round(right.payout*unit))/unit;
+    return {id:win.id,stamp:c.capturedAt,left:left.costBps,right:right.costBps,gap};
+  });
+  const valid=points.filter(p=>p!==null);
+  const wins=valid.filter(p=>p.gap>0).length;
+  const ties=valid.filter(p=>p.gap===0).length;
+  return {points,valid,wins,ties,losses:valid.length-wins-ties};
+}

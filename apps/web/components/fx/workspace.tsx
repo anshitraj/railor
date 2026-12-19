@@ -15,5 +15,6 @@ export async function renderFxWorkspace(mode: "monitor" | "intelligence", sessio
     getEntitlement(organization.id)
   ]);
   return <FxDesk mode={mode} business={business} initial={pairs.filter(p => p.fxMonitor)} plan={entitlement.plan}
-    email={user.email} canEdit={canEditFxMonitor(organization, role)}/>;
+    email={user.email} watchScope={mode==="intelligence" ? organization.id+"."+user.id : undefined}
+    canEdit={canEditFxMonitor(organization, role)}/>;
 }

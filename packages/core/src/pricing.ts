@@ -92,6 +92,8 @@ export interface PriceRow {
   paymentMethods?: PaymentMethod[];
   /** The funding rail selected by a provider when it priced this quote. */
   fundingLabel?: string;
+  /** Selected calculator rails only, never a list of supported methods. */
+  observedMethods?: { payIn: string; payOut: string };
   /** Exact inputs the source leaves out; shown next to the amount. */
   missing?: string[];
   /** Whether the provider's fee includes tax: true, false, or null when the source doesn't say. */
@@ -4877,6 +4879,9 @@ function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnTy
         notes: [`Paying ${wisePublic.payInLabel}. Your own account's price can be lower — connect Wise to see it.`, ...(input.sourceCurrency === "AED" ? ["Wise's AED funding guide limits sending AED to money already held in a Wise balance. This public reference does not confirm a UAE bank-funded transfer or its complete cost. https://wise.com/help/articles/2932360/guide-to-aed-transfers"] : [])],
       });
       if (wisePublic.fundingLabel) wiseRow.fundingLabel = wisePublic.fundingLabel;
+      if (wisePublic.payInMethod && wisePublic.payOutMethod) {
+        wiseRow.observedMethods = { payIn: wisePublic.payInMethod, payOut: wisePublic.payOutMethod };
+      }
       if (wisePublic.payInMethod === "BANK_TRANSFER") wiseRow.paymentMethods = ["local_bank", "transfer_service"];
       else if (wisePublic.payInMethod && ["DEBIT", "CREDIT", "CARD"].includes(wisePublic.payInMethod)) wiseRow.paymentMethods = ["card", "transfer_service"];
       if (indiaBankReference && wisePublic.payInMethod === "BANK_TRANSFER") {

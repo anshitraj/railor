@@ -670,6 +670,7 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     expiresAt,
     providerSlug: "ria",
     providerName: "Ria Money Transfer",
+    observedMethods: { payIn: "Bank account", payOut: "Bank deposit" },
     senderCountry: origin,
     product: { id: `ria:${origin.toLowerCase()}-bank`, label: isPromo ? "Ria · bank-funded welcome offer" : "Ria · bank transfer to bank deposit" },
     recipientAmount,
@@ -855,6 +856,7 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
       feeCurrency: input.sourceCurrency,
       rate: best.fx_rate,
       ...(wuFundingLabel ? { fundingLabel: wuFundingLabel } : {}),
+      observedMethods: { payIn: wuFundingLabel ?? "", payOut: isBankPayout ? "Bank deposit" : group.service === "000" ? "Cash pickup" : "" },
       paymentMethods: WU_BANK_FUND_IN.has(best.fund_in)
         ? ["local_bank", "transfer_service"]
         : best.fund_in === "DC" || best.fund_in === "CC"
@@ -996,6 +998,7 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
     feeCurrency: input.sourceCurrency,
     rate: option.rate.value,
     paymentMethods: tgPaymentMethods,
+    observedMethods: { payIn: isCardPayIn || /^(bank|tink)-/.test(option.code) ? tgFundingLabel : "", payOut: "" },
     delivery: TG_DELIVERY_LABELS[estimateKey] ?? null,
     source: { label: "TransferGo public calculator", url: "https://www.transfergo.com/en/pricing" },
     ...(option.promotion?.isApplied ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: tgFundingLabel, payoutMethod: "Bank deposit", displayUntil: expiresAt } } : {}),

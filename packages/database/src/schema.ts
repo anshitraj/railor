@@ -2736,6 +2736,61 @@ export const billingSubscriptions = pgTable(
   }),
 );
 
+/** Scheduled public observations only. One immutable check per route and UTC slot. */
+export const pricingWindows = pgTable("pricing_windows", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  routeKey: text("route_key").notNull(),
+  slot: timestamp("slot",{withTimezone:true}).notNull(),
+  capturedAt: timestamp("captured_at",{withTimezone:true}).notNull(),
+  payload: jsonb("payload").notNull(),
+  signals: jsonb("signals").notNull(),
+}, t=>({
+  slotKey: uniqueIndex("pricing_windows_route_slot").on(t.routeKey,t.slot),
+  clock: index("pricing_windows_clock").on(t.slot),
+}));
+
+/** Explicit workspace submissions only. A completed review cannot be re-opened by the app. */
+export const pricingReviews = pgTable("pricing_reviews", {
+  id: uuid("id").primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),
+  authorId: uuid("author_id").notNull(),
+  captureId: uuid("capture_id").notNull().references(()=>pricingWindows.id),
+  submittedAt: timestamp("submitted_at",{withTimezone:true}).defaultNow().notNull(),
+  provider: text("provider").notNull(),
+  action: text("action").notNull(),
+  rationale: text("rationale").notNull(),
+  assumptions: jsonb("assumptions").notNull(),
+  summary: jsonb("summary").notNull(),
+  reviewerId: uuid("reviewer_id"),
+  outcome: text("outcome"),
+  reviewedAt: timestamp("reviewed_at",{withTimezone:true}),
+  comment: text("comment"),
+}, t=>({
+  queue:index("pricing_reviews_queue").on(t.organizationId,t.submittedAt,t.id),
+  separation:check("pricing_reviews_separation",sql`
+    (${t.reviewerId} IS NULL AND ${t.outcome} IS NULL AND ${t.reviewedAt} IS NULL AND ${t.comment} IS NULL)
+    OR (${t.reviewerId} IS NOT NULL AND ${t.reviewerId} <> ${t.authorId} AND ${t.reviewedAt} IS NOT NULL
+      AND ${t.comment} IS NOT NULL AND ${t.outcome} IS NOT NULL AND ${t.outcome} IN ('Approved','Declined'))`),
+}));
+
+/** Daily reservation bounds Exa spend even when scheduler invocations overlap. */
+export const pricingSourceRuns = pgTable("pricing_source_runs", {
+  day: text("day").primaryKey(),
+  startedAt: timestamp("started_at",{withTimezone:true}).defaultNow().notNull(),
+  requested: integer("requested").notNull(),
+});
+
+export const pricingSourceReads = pgTable("pricing_source_reads", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  day: text("day").notNull().references(()=>pricingSourceRuns.day),
+  url: text("url").notNull(),
+  checkedAt: timestamp("checked_at",{withTimezone:true}).notNull(),
+  reading: jsonb("reading").notNull(),
+}, t=>({
+  once: uniqueIndex("pricing_source_once").on(t.day,t.url),
+  history: index("pricing_source_history").on(t.url,t.checkedAt),
+}));
+
 /** One recorded quote per provider, corridor, amount and UTC day, as Railor priced it. */
 export const quoteSnapshots = pgTable(
   "quote_snapshots",

@@ -365,6 +365,27 @@
       "when": 1797811200000,
       "tag": "0051_business_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797897600000,
+      "tag": "0052_pricing_windows",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797984000000,
+      "tag": "0053_pricing_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798070400000,
+      "tag": "0054_pricing_reviews",
+      "breakpoints": true
     }
   ]
 }

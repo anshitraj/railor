@@ -29,6 +29,8 @@ describe("pricing intelligence API", () => {
     history.mockResolvedValue({amount:1000,days:[{date:"2026-12-12",midMarket:1000,quotes:[
       {providerName:"Example",providerSlug:"example",basis:"published",recipientAmount:980}]}]});
     const res=await get();
-    expect(await res.json()).toMatchObject({covered_days:1,providers:[{mean_gap_bps:200,days_compared:0}]});
+    expect(await res.json()).toMatchObject({covered_days:1,providers:[{mean_gap_bps:200,days_compared:0}],
+      benchmarks:[{basis:"published",observed_on:"2026-12-12",comparable_days:0,matched_providers:0,
+        median_payout:null,leaders:[],largest_cost_move:null}]});
   });
 });

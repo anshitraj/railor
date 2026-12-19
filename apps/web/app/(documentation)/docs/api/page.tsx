@@ -48,11 +48,19 @@ export default function ApiDocs() {
         <p><code>GET /v1/decisions</code> returns previous decisions. See <a href="/docs/payments">payment availability and states</a> for payout restrictions.</p>
       </details>
     </Step>
-    <Step title="Pricing history" id="intelligence">
+    <Step title="Pricing intelligence" id="intelligence">
       <p>Business and Enterprise keys can request daily public quotes for an exact amount. Choose 7, 30 or 90 days and a business, freelancer or personal profile.</p>
       <Snippet variants={[{ label: "cURL", language: "curl", code: `curl "${base}/v1/prices/intelligence?from=GBP&to=EUR&amount=1000&days=30" \\
   -H "Authorization: Bearer $RAILOR_API_KEY"` }]} />
       <p>Check <code>covered_days</code> before comparing providers. A missing day means there was no observation for that amount. Use <code>mean_gap_bps</code> for the average gap to mid-market and <code>days_highest</code> for days with the highest payout.</p>
+      <p>Use <code>basis=live_public</code> for public quotes or <code>basis=published</code> for fee schedules. The default includes both. The <code>benchmarks</code> array keeps each source separate. Check <code>observed_on</code> and <code>comparable_days</code> before using the median or leaders. The largest cost move compares consecutive days with at least two matched providers. A positive change means the payout fell relative to mid-market.</p>
+    </Step>
+    <Step title="Intraday delivery" id="intraday">
+      <p>For a daily JSON file, replace <code>hours</code> with <code>day=YYYY-MM-DD</code> for a completed UTC day. Compare <code>delivered_checks</code> with <code>scheduled_checks</code>. A check can contain a subset of the providers captured.</p>
+      <p>Verify <code>captures_sha256</code> against SHA-256 of the UTF-8 bytes of <code>JSON.stringify(response.captures)</code> in the original order. This checks the captures only. Delivery depends on current permissions, so a later download can differ.</p>
+      <p><code>GET /v1/prices/intraday?from=USD&amp;to=INR&amp;amount=1000&amp;profile=personal&amp;hours=24</code></p>
+      <p>Business and Enterprise keys can retrieve scheduled outbound observations for approved sources and products. Request 24, 72 or 168 UTC hours. A 404 means no deliverable data for this request. Unscheduled combinations return 400.</p>
+      <p>Deduplicate captures by <code>id</code>. Compare the same countries, profile, amount, pay-in, payout and offer within a single capture. The UTC slot identifies the job. Each quote has its own observation time. Skip rows with a reason when comparing. Unmarked offers may still have eligibility conditions. Missing observations stay empty.</p>
     </Step>
     <Step title="Rate limits" id="limits">
       <p>Read <code>RateLimit-Remaining</code> and <code>X-RateLimit-Remaining-Day</code> to check the remaining allowance. The public limit applies per network address.</p>
