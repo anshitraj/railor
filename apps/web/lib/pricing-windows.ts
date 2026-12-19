@@ -3,6 +3,18 @@ import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { getDb, pricingWindows as windows, type RailorDb } from "@railor/database";
 import { cadence, HOUR, ticketId, type Ticket } from "./collection-plan";
 import { detectSignals, matchedGroups, type Capture, type Signal, type WindowRecord } from "./intraday";
+import { alertCoverage, lastDueHour } from "./alert-coverage";
+
+export async function readAlertCoverage(now=Date.now()) {
+  const db=await getDb();
+  const last=lastDueHour(now);
+  const rows=await db.select({
+    slot:windows.slot,key:windows.routeKey,
+    observed:sql<boolean>`jsonb_array_length(${windows.payload}->'rows')>0`,
+    matched:sql<boolean>`coalesce(${windows.payload}->>'comparable','false')='true'`,
+  }).from(windows).where(and(gte(windows.slot,new Date(last-23*HOUR)),lt(windows.slot,new Date(last+HOUR))));
+  return alertCoverage(rows,now);
+}
 
 export const hourSlot=(time:number)=>new Date(Math.floor(time/HOUR)*HOUR);
 

@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Search, X } from "lucide-react";
 import { ResearchHeader,type Mode } from "./research-header";
 import { ReviewQueue } from "./review-queue";
+import { AlertHealth } from "./alert-health";
+import type { AlertCoverage } from "../../lib/alert-coverage";
 import { ProviderLogo } from "../app/provider-logo";
 import { HOUR, planned, schedule, ticketId, type Ticket } from "../../lib/collection-plan";
 import { fmt, type Route, type Segment } from "../../lib/fx-insights";
@@ -79,6 +81,7 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit}:{
     try { localStorage.setItem(cacheKey,JSON.stringify({ids,threshold:value})); } catch { /* tab only */ }
   }
   const feed=useMonitor<Notice[]>("/api/prices/intraday?view=alerts",reload);
+  const health=useMonitor<AlertCoverage>(mode==="Alerts"?"/api/prices/intraday?view=health":"",reload);
   const [qualityQuery,setQualityQuery]=useState("days=7");
   const quality=useMonitor<QualityReport>(mode==="Coverage"?"/api/prices/intraday/quality?"+qualityQuery:"",reload);
   const sources=useMonitor<SourceReport>(mode==="Sources"?"/api/prices/intraday?view=sources":"",reload);
@@ -102,6 +105,9 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit}:{
           {[5,10,25,50].map(n=><option value={n} key={n}>±{n} bp and promotions</option>)}
         </select>
       </div>
+      {health?.data?<AlertHealth data={health.data} open={()=>setMode("Coverage")}/>:
+        health?.error?<p role="alert">Collection status unavailable. Gaps can hide price changes.</p>:
+          <small role="status">Checking collection status…</small>}
       <div className={w.filters}>
         <label>Find an alert<input className={s.control} value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Provider or currency"/></label>
         <label>Transfers per month<input className={s.control} inputMode="numeric" autoComplete="off" value={monthly} onChange={e=>setMonthly(e.target.value)} placeholder="Estimate matching cost"/></label>
@@ -110,7 +116,8 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit}:{
       {monthly && !transfers && <p role="alert">Enter a whole number from 1 to 999,999,999.</p>}
       {!!transfers && <small>Estimated cost of matching each move at {fmt(transfers)} transfers of that size. Uses mid-market as the funding estimate. Each row is a separate scenario.</small>}
       {feed?.error ? <p role="alert">Couldn’t load alerts. Try Refresh.</p> : !feed?.data ? <p role="status">Checking for changes…</p> :
-        !shown.length ? <p>No matching alerts. We compare the same product and payment methods across consecutive checks.</p> :
+        !shown.length ? <p>{filter.trim()?"No alerts match this search.":health?.data?.hours.filter(h=>h.observed>0).length===1?
+          "Waiting for consecutive quotes on the same terms.":"No alerts recorded at this threshold."}</p> :
         shown.sort((a,b)=>Number(reviewed.includes(a.id))-Number(reviewed.includes(b.id)) ||
           (transfers ? a.ticket.from.localeCompare(b.ticket.from) ||
             Math.abs(b.signal.changeBps??0)*b.ticket.amount-Math.abs(a.signal.changeBps??0)*a.ticket.amount:0)).map(n=>{

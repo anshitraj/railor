@@ -122,6 +122,12 @@ describe("intraday delivery on disposable Postgres",()=>{
       expect((await web(request())).status).toBe(403);
       mocks.session.mockResolvedValue({organization:{businessStatus:"approved"}});
       expect((await web(request())).status).toBe(200);
+      const status=await web(new Request("https://example.invalid/?view=health"));
+      expect(status.headers.get("Cache-Control")).toContain("private");
+      const health=await status.json();
+      expect(health).toMatchObject({planned:696,observed:dueTickets(14).length,matched:dueTickets(14).length});
+      expect(health.hours).toHaveLength(24);
+      expect(health.hours.at(-1).slot).toBe(hourSlot(date).toISOString());
       mocks.auth.mockResolvedValue({tier:"free"});
       const ctx={params:Promise.resolve({})};
       expect((await api(request(),ctx)).status).toBe(403);

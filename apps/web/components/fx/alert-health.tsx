@@ -1,0 +1,40 @@
+import { useState } from "react";
+import { Activity, AlertTriangle, ArrowRight } from "lucide-react";
+import type { AlertCoverage } from "../../lib/alert-coverage";
+import s from "./fx.module.css";
+import m from "./alert-health.module.css";
+
+const format=(slot:string)=>new Date(slot).toLocaleString("en-GB",{
+  timeZone:"UTC",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",
+});
+
+export function AlertHealth({data,open}:{data:AlertCoverage;open:()=>void}) {
+  const [selected,setSelected]=useState<string>();
+  const latest=data.hours.at(-1)!;
+  const hour=data.hours.find(h=>h.slot===selected)??latest;
+  const gap=latest.observed<latest.planned;
+  const Icon=gap?AlertTriangle:Activity;
+  const title=!data.observed?"Waiting for quotes":!latest.observed?"No quotes in the latest check":
+    latest.saved<latest.planned?"Some checks are missing":gap?"Some checks returned no quotes":"Latest collection complete";
+  return <section aria-label="Quote collection" className={m.health} data-warning={gap}>
+    <div className={s.between}>
+      <strong role="status"><Icon size={17} aria-hidden="true"/>{title}</strong>
+      <button className={s.textLink} onClick={open}>View coverage <ArrowRight size={14}/></button>
+    </div>
+    <small>Last 24 scheduled hours · {data.observed} of {data.planned} checks returned quotes · {data.matched} with comparable providers</small>
+    <div className={m.timeline} role="group" aria-label="Checks returning quotes per hour, UTC">
+      {data.hours.map(h=><button key={h.slot} type="button"
+        aria-label={format(h.slot)+" UTC, "+h.observed+" of "+h.planned+" checks with quotes"}
+        title={format(h.slot)+" UTC · "+h.observed+"/"+h.planned}
+        aria-pressed={hour.slot===h.slot} onClick={()=>setSelected(h.slot)}>
+        <span aria-hidden="true"><i data-empty={h.observed===0} style={{height:h.observed?100*h.observed/h.planned+"%":"2px"}}/></span>
+        {h.slot.slice(11,13)}
+      </button>)}
+    </div>
+    <div className={s.between}>
+      <small aria-live="polite">{format(hour.slot)} UTC · {hour.observed} with quotes · {hour.saved-hour.observed} empty · {hour.planned-hour.saved} missing</small>
+      {hour!==latest && <button className={s.textLink} onClick={()=>setSelected(undefined)}>Latest</button>}
+    </div>
+    {gap && !latest.observed && <small>{data.lastObserved?"Last quotes in the "+format(data.lastObserved)+" UTC hour. ":""}Gaps can hide price changes.</small>}
+  </section>;
+}
