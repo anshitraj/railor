@@ -26,6 +26,16 @@ it("only forwards known public tool destinations to the workspace layout", () =>
   expect(tool("/app/saved?id=sample")).toBeNull();
 });
 
+it.each(["GET", "HEAD"])("redirects old Tools bookmarks before rendering the page (%s)", method => {
+  const response = middleware(new NextRequest("https://www.railor.xyz/tools", { method }));
+  expect(response.status).toBe(307);
+  expect(response.headers.get("location")).toBe("https://www.railor.xyz/tools/currency-converter");
+  const calculator = middleware(new NextRequest("https://www.railor.xyz/tools/currency-converter", { method }));
+  expect(calculator.headers.get("location")).toBeNull();
+  const admin = middleware(new NextRequest("https://admin.railor.xyz/tools", { method }));
+  expect(admin.headers.get("x-middleware-rewrite")).toBe("https://admin.railor.xyz/admin/tools");
+});
+
 describe("production canonical origin", () => {
   it("redirects pages and OAuth starts to the configured origin, preserving path and query", () => {
     vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("APP_ORIGIN", "https://www.railor.xyz");

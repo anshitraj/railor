@@ -79,6 +79,10 @@ export function middleware(request: NextRequest) {
       }
     } catch { /* Readiness reports invalid configuration; same-origin requests remain usable. */ }
   }
+  // Resolve old bookmarks before the public layout renders and preloads links.
+  if (!adminHost && path === "/tools" && (request.method === "GET" || request.method === "HEAD")) {
+    return NextResponse.redirect(new URL("/tools/currency-converter", requestOrigin(request)), 307);
+  }
   if (mutating && api) {
     const length = request.headers.get("content-length");
     const uploadRoute = path === "/api/freelancer/extract" || path === "/api/payroll/extract";
