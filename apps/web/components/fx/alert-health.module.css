@@ -1,0 +1,20 @@
+.health { display:grid; gap:8px; padding:16px; border-radius:14px; background:var(--wash); }
+.health strong,.health button { display:inline-flex; align-items:center; gap:6px; }
+.health strong { font-size:15px; color:#116250; }
+.health[data-warning=true] strong { color:#934409; }
+.timeline { display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:2px; }
+.timeline button { flex-direction:column; color:var(--muted); font-size:11px; padding:4px 1px; cursor:pointer; border-radius:4px; font-variant-numeric:tabular-nums; }
+.timeline button:is([aria-pressed=true],:hover) { background:var(--ink); color:white; }
+.timeline span { display:flex; align-items:end; width:82%; height:26px; border-radius:3px; background:#e2dfd8; }
+.timeline i { width:100%; border-radius:3px; background:#22816c; }
+.timeline [data-empty=true] { background:#bd670f; }
+@container(max-width:650px) {
+  .timeline { grid-template-columns:repeat(12,minmax(0,1fr)); }
+  .health { padding:10px; }
+}
+@container(max-width:350px) {
+  .timeline { grid-template-columns:repeat(8,minmax(0,1fr)); }
+}
+@media(prefers-reduced-motion:no-preference){
+  .timeline i { transition:height .24s ease; }
+}

@@ -1,7 +1,8 @@
 import { getSession } from "../../../../lib/auth";
 import { hasApprovedBusinessAccess } from "../../../../lib/workspace-profile";
 import { cached } from "../../../../lib/cache";
-import { observedCoverage, readWindows, recentAlerts } from "../../../../lib/pricing-windows";
+import { observedCoverage, readWindows, recentAlerts, readAlertCoverage } from "../../../../lib/pricing-windows";
+import { lastDueHour } from "../../../../lib/alert-coverage";
 import { permittedWindows, windowQuery } from "../../../../lib/window-access";
 import { ticketId } from "../../../../lib/collection-plan";
 import { sourceReport } from "../../../../lib/intel-sources";
@@ -11,13 +12,17 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 
 export async function GET(request:Request) {
-  const session=await getSession();
-  if(!session?.organization) return Response.json({error:"sign_in"},{status:401});
-  if(!hasApprovedBusinessAccess(session.organization)) return Response.json({error:"approval_required"},{status:403});
-  if(!await consumeLimit("intraday",requestIdentity(request),60,60_000)) return Response.json({error:"slow_down"},{status:429});
-  const params=new URL(request.url).searchParams;
-  const init={headers:{"Cache-Control":"private, no-store"}};
   try {
+    const session=await getSession();
+    if(!session?.organization) return Response.json({error:"sign_in"},{status:401});
+    if(!hasApprovedBusinessAccess(session.organization)) return Response.json({error:"approval_required"},{status:403});
+    if(!await consumeLimit("intraday",requestIdentity(request),60,60_000)) return Response.json({error:"slow_down"},{status:429});
+    const params=new URL(request.url).searchParams;
+    const init={headers:{"Cache-Control":"private, no-store"}};
+    if(params.get("view")==="health") {
+      const now=Date.now();
+      return Response.json(await cached("price-window-health:v1:"+lastDueHour(now),60_000,()=>readAlertCoverage(now)),init);
+    }
     if(params.get("view")==="sources") return Response.json(
       await cached("pricing-intelligence-sources:v1",120_000,()=>sourceReport()),init);
     if(params.get("view")==="coverage") return Response.json(
