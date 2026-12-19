@@ -75,6 +75,7 @@ export function workspaceHome(workspace: Pick<WorkspaceOption, "building" | "bus
 }
 
 export function visibleWorkspaceLink(href: string, approved: boolean, companyTools: boolean) {
+  if (href.split(/[?#]/, 1)[0] === "/app/freelancer") return !approved && !companyTools;
   if (isApprovedBusinessPath(href) || href === "/app/business") return approved;
   return companyTools || !(isCompanyPath(href) || href === "/app/payroll" || href === "/app/sunday");
 }

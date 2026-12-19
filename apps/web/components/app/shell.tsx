@@ -71,7 +71,7 @@ export const NAV_GROUPS: Array<{ title: string | null; glyph?: NavIconKey; items
   ] },
   { title: "Transfer", glyph: "convert", items: [
     { href: "/app/prices", label: "Compare transfers", glyph: "convert" },
-    { href: "/app/freelancer", label: "Check a transfer", glyph: "invoice", stage: "beta" },
+    { href: "/app/freelancer", label: "Get paid", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
   ] },
   { title: "Routes", glyph: "find-route", items: [
@@ -106,7 +106,6 @@ const PERSONAL_TOOLS: NavItem[] = [
 const BUSINESS_TOOLS: NavItem[] = [
     { href: "/app/fx", label: "FX monitor", glyph: "activity" },
     { href: "/app/sunday", label: AGENT_PRODUCTS.sunday.name, glyph: "compare", stage: "beta", inviteOnly: true },
-    { href: "/app/freelancer", label: "Check a transfer", glyph: "invoice" },
     { href: "/app/payroll", label: "Payroll pricing", glyph: "payroll" },
     { href: "/app/audit", label: "Payment audit", glyph: "company" },
     { href: "/app/directory", label: "Provider directory", glyph: "directory" },
@@ -225,13 +224,13 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keyboard, setKeyboard] = useState({ open: false, height: 0 });
   const drawerRef = useModalFocus<HTMLElement>(mobileOpen, () => setMobileOpen(false));
-  const area = company && pathname === "/app/intelligence" ? "Business" : workspaceArea(pathname);
+  const area = company && (pathname === "/app/intelligence" || pathname === "/app/fx") ? "Business" : workspaceArea(pathname);
   const current = workspaces.find(option => option.id === workspaceId);
   const home = current ? workspaceHome(current) : "/app/prices";
   const freelancer = current?.building === "freelancer" && !company;
   const { groups, primary } = useMemo(() => {
     const allowed = (item: NavItem) => {
-      if (isApprovedBusinessPath(item.href) && !company) return false;
+      if (guest && (isApprovedBusinessPath(item.href) || item.href === "/app/freelancer")) return false;
       if (!guest && !visibleWorkspaceLink(item.href, company, companyTools)) return false;
       return isAdmin || !item.adminOnly;
     };
@@ -300,6 +299,7 @@ export function AppShell({
       label: item.label,
       group: "Go to",
       href: item.href,
+      keywords: item.href === "/app/fx" ? "fx monitor monitoring rates exchange rate alerts watchlist currency" : undefined,
     }));
     const navItems = NAV_GROUPS.flatMap((group) => group.items);
     const items: CommandItem[] = [...pageItems, ...palette.filter(p => visibleWorkspaceLink(p.href, company, companyTools)), { id: "page:/app/settings", label: "Settings", group: "Go to", href: "/app/settings" }, { id: "page:/help", label: "Help centre", group: "Go to", href: "/help", keywords: "support contact faq articles question" }, { id: "page:/app/wallet", label: "Wallet & billing", group: "Go to", href: "/app/wallet", keywords: "credit balance top up add money promo code billing history auto reload" }].map((p) => {

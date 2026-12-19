@@ -17,6 +17,15 @@ describe("company workspace gate", () => {
 });
 
 describe("workspace navigation", () => {
+  it("keeps invoice shortcuts personal and FX monitor links exclusive to approved businesses", () => {
+    for (const suffix of ["", "?from=USD&to=INR", "#alerts"]) {
+      expect(visibleWorkspaceLink("/app/freelancer" + suffix, false, false)).toBe(true);
+      for (const approved of [false, true]) {
+        expect(visibleWorkspaceLink("/app/freelancer" + suffix, approved, true)).toBe(false);
+        expect(visibleWorkspaceLink("/app/fx" + suffix, approved, true)).toBe(approved);
+      }
+    }
+  });
   it("counts freelancers as Personal and keeps revoked or legacy companies in Business", () => {
     const personal = { building: "freelancer", businessStatus: "none" };
     for (const business of [

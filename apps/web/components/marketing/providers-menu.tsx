@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, Banknote, BellRing, ChartNoAxesCombined, Briefcase, Building2, FileSearch, FileText, Globe2, Layers, List, Map as MapIcon, ReceiptText, Smartphone, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, Banknote, BellRing, ChartNoAxesCombined, Briefcase, Building2, FileSearch, ChartColumn, Globe2, Layers, List, Map as MapIcon, ReceiptText, Smartphone, Users, type LucideIcon } from "lucide-react";
 import { ProviderLogo } from "../app/provider-logo";
 import styles from "./nav.module.css";
 
@@ -45,12 +45,12 @@ const BUSINESS_RAILS: Rail[] = [
 type Tool = { label: string; hint: string; href: string; icon: LucideIcon };
 
 const BUSINESS_TOOLS: Tool[] = [
-  { label: "Invoice routing", hint: "Best way to get paid", href: "/app/freelancer", icon: FileText },
+  { label: "FX monitor", hint: "Watch payouts and set alerts", href: "/app/fx", icon: ChartNoAxesCombined },
+  { label: "Pricing intelligence", hint: "Track competitor pricing", href: "/app/intelligence", icon: ChartColumn },
   { label: "Payroll pricing", hint: "Price a whole file", href: "/app/payroll", icon: Users },
   { label: "Payment audit", hint: "Check what arrived", href: "/app/audit", icon: FileSearch },
   { label: "Rate alerts", hint: "Email when a rate moves", href: "/app/saved", icon: BellRing },
   { label: "Provider directory", hint: "For approved businesses", href: "/app/directory", icon: List },
-  { label: "FX monitor", hint: "Track business payouts", href: "/app/fx", icon: ChartNoAxesCombined },
 ];
 
 function MegaMenu({ feature, rails, extra, tools, onPick }: {
@@ -133,7 +133,12 @@ export function BusinessMenu({ onPick }: { onPick: () => void }) {
 /** The phone menu's version: each kind with its first few companies. */
 export function ProvidersMobileGroups({ onPick }: { onPick: () => void }) {
   const groups: Array<{ title: string; rails: Rail[]; links: Array<{ label: string; href: string }> }> = [
-    { title: "Business", rails: [...BUSINESS_RAILS.slice(0, 2), ...COMPANY_RAILS], links: [{ label: "Business workspace", href: "/app/business" }, { label: "How businesses grow", href: "/business" }, { label: "Provider directory", href: "/app/directory" }, { label: "FX monitor", href: "/app/fx" }, { label: "Coverage map", href: "/coverage" }] },
+    { title: "Business", rails: [...BUSINESS_RAILS.slice(0, 2), ...COMPANY_RAILS], links: [
+      { label: "Business workspace", href: "/app/business" },
+      ...BUSINESS_TOOLS,
+      { label: "How businesses grow", href: "/business" },
+      { label: "Coverage map", href: "/coverage" },
+    ] },
   ];
   return (
     <>
