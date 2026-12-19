@@ -40,6 +40,7 @@ export {
   SIGNUP_CREDIT_CENTS,
   appendWalletEntry,
   debitWalletUsage,
+  refundWalletUsage,
   formatWalletCents,
   grantSignupCredit,
   normalizePromoCode,

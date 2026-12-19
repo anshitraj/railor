@@ -1,3 +1,4 @@
+import { reservePlanUse } from "../../../../lib/entitlements";
 import { NextResponse } from "next/server";
 import { extractInvoiceDocument, MAX_INVOICE_BYTES, validateInvoiceFile } from "@railor/core";
 import { InvoiceError } from "../../../../lib/freelancer";
@@ -26,6 +27,7 @@ export async function POST(request: Request) {
     try { validateInvoiceFile(bytes, file.type); } catch (error) { throw new InvoiceError((error as Error).message); }
     if (!geminiConfigured()) throw new InvoiceError("AI extraction is not configured. Enter details manually below.", 503);
     if (!(await consumeLimit("invoice-ai", org, 12, 3_600_000))) throw new InvoiceError("This workspace has used its 12 document extractions for this hour. Enter details manually or try later.", 429);
+    if (!await reservePlanUse(org, "scans")) throw new InvoiceError("No document scans available. Freelancer includes 10 per month and Business includes 50. You can still enter details manually.", 429);
     try {
       const proposal = await extractInvoiceDocument(bytes, file.type, kind);
       return NextResponse.json({ proposal, extraction: "gemini", requiresReview: true }, { headers: { "Cache-Control": "private, no-store" } });

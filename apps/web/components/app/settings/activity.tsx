@@ -97,7 +97,7 @@ export function Transactions({ workspaceId }: { workspaceId: string }) {
             <span className={styles.linkIcon} aria-hidden><Icon size={18} /></span>
             <div><strong>{entry.label}</strong><small><time dateTime={entry.createdAt}>{date.format(new Date(entry.createdAt))} UTC</time></small></div>
             <div><strong className={credited && entry.status === "completed" ? styles.credit : undefined}>
-              {formatCents(entry.amountCents, { signed: wallet })}</strong>
+              {"currency" in entry && entry.currency === "INR" ? `₹${(entry.amountCents / 100).toFixed(2)}` : formatCents(entry.amountCents, { signed: wallet })}</strong>
               <small data-status={entry.status}>{entry.status}</small></div>
           </li>;
         })}

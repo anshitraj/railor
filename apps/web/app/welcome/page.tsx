@@ -5,6 +5,7 @@ import { ReferralSource } from "@railor/types";
 import { getSession, loginPathFor } from "../../lib/auth";
 import { getReferenceOptions } from "../../lib/reference";
 import { createOrganizationForUser } from "../../lib/org";
+import { billingRegion } from "../../lib/billing/region";
 import { OnboardingFlow } from "../../components/onboarding/onboarding-flow";
 import { RailorBrand } from "../../components/brand";
 import { getBusinessProgress } from "../../lib/business-activation";
@@ -91,6 +92,7 @@ export default async function WelcomePage({
 
       <div className="mx-auto w-[min(1080px,calc(100%-2rem))] pb-10">
         <OnboardingFlow
+          region={await billingRegion()}
           countries={reference.countries}
           currencies={reference.currencies}
           seed={{

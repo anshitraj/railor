@@ -7,7 +7,7 @@ import type { CheckoutView } from "../../../lib/billing/view";
 import { PLAN_PRICES } from "../../../lib/plans";
 import styles from "./checkout-status.module.css";
 
-const PLAN_NAMES = { plus: PLAN_PRICES.plus.name, pro: PLAN_PRICES.pro.name, business: PLAN_PRICES.business.name, scale: PLAN_PRICES.scale.name };
+const PLAN_NAMES = { freelancer: PLAN_PRICES.freelancer.name, plus: PLAN_PRICES.plus.name, pro: PLAN_PRICES.pro.name, business: PLAN_PRICES.business.name, scale: PLAN_PRICES.scale.name };
 const POLL_MS = 2_500;
 const GIVE_UP_MS = 15 * 60_000;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -67,6 +67,12 @@ export function CheckoutStatus({ id, initial }: { id: string; initial: CheckoutV
               <h1>{usd(view.amountCents)} added to your wallet</h1>
               <p>It’s in your balance now and shows in billing history.</p>
               <div className={styles.actions}><Link className={styles.primary} href="/app/wallet">Go to wallet<ArrowUpRight size={16} aria-hidden /></Link></div>
+            </>
+          ) : view.trial && view.planUntil ? (
+            <>
+              <h1>Your one-day trial is active</h1>
+              <p>Cancel before {new Date(view.planUntil).toUTCString()} to avoid the first charge of {view.currency === "INR" ? `₹${view.amountCents / 100}` : usd(view.amountCents)} plus applicable taxes. Your card is billed monthly after that.</p>
+              <Link className={styles.primary} href="/app/upgrade">Manage trial or cancel</Link>
             </>
           ) : view.planActive === false ? (
             <>

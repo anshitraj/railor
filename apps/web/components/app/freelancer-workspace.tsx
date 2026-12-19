@@ -40,7 +40,7 @@ async function api(payload: unknown) {
 
 type Prefill = { amount?: string; currency?: string; paymentMethod?: PayMethod } | null;
 
-export function FreelancerWorkspace({ initialId, initialInvoices, countries, currencies, country, settlementCurrency, canWrite, aiEnabled, sharedDemo, prefill = null }: { initialId?: string; initialInvoices: FreelancerInvoice[]; countries: Option[]; currencies: Option[]; country: string; settlementCurrency: string; canWrite: boolean; aiEnabled: boolean; sharedDemo: boolean; prefill?: Prefill }) {
+export function FreelancerWorkspace({ reports, initialId, initialInvoices, countries, currencies, country, settlementCurrency, canWrite, aiEnabled, sharedDemo, prefill = null }: { reports?: boolean; initialId?: string; initialInvoices: FreelancerInvoice[]; countries: Option[]; currencies: Option[]; country: string; settlementCurrency: string; canWrite: boolean; aiEnabled: boolean; sharedDemo: boolean; prefill?: Prefill }) {
   const fresh = (): InvoiceDraft => ({ invoiceNumber: "", clientName: "", clientCountry: "", accountCountry: country, currency: "USD", amount: "", settlementCurrency, dueDate: null, profile: "freelancer", purpose: "services" });
   const [invoices, setInvoices] = useState(initialInvoices);
   // A price check can hand over its amount and currency; the invoice itself still wins once read.
@@ -137,6 +137,10 @@ export function FreelancerWorkspace({ initialId, initialInvoices, countries, cur
         <Plus size={16} aria-hidden />New check
       </button>
     </header>
+    {reports && <form method="get" action="/api/freelancer" className="flex flex-wrap items-center gap-3 text-sm">
+      <label>Settlement month <input type="month" required name="month" defaultValue={new Date().toISOString().slice(0, 7)} /></label>
+      <button className={workflow.action} type="submit">Download settlement CSV</button>
+    </form>}
     <DocumentSteps labels={proposal?.documentType==="quote" ? ["Add quote","Compare payouts","Monitor"] : ["Add document", "Compare routes", "Reconcile"]} current={proposal && !invoice ? 1 : step} />
     {!canWrite && <p role="status" className="text-[13px]">You have view-only access. A workspace member can upload invoices or transfer screenshots and record receipts.</p>}
     {error && !manualOpen && <div role="alert" className="rounded-xl border border-[var(--color-bad)]/30 bg-[var(--color-bad-bg)] p-4 text-[13px]">{error}</div>}

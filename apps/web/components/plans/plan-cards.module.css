@@ -53,3 +53,10 @@
   .enterprise a { width:100%; }
   .enterprise svg:first-child { width:100%; }
 }
+
+.api { margin-top:14px; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:18px 22px; border:1px solid var(--color-line); border-radius:16px; }
+.api div { flex:1 1 280px; }
+.api h2, .api a { font-size:16px; font-weight:650; }
+.api p,.discount { font-size:14px; color:var(--color-muted); }
+.api a { text-decoration:underline; text-underline-offset:4px; }
+.discount strong { color:var(--color-orange-deep); margin-inline-start:6px; }

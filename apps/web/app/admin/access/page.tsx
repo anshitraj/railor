@@ -45,7 +45,8 @@ export default async function AccessPage() {
           <label className="grid gap-1.5 text-[12.5px] font-semibold text-[var(--color-ink-soft)]">
             Plan tier
             <select name="plan" defaultValue="business" className={field}>
-              <option value="plus">Personal · $2.99</option>
+              <option value="plus">Personal</option>
+              <option value="freelancer">Freelancer</option>
               <option value="business">Business · $49</option>
               <option value="founding">Founding (legacy)</option>
             </select>

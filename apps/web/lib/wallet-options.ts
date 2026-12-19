@@ -6,7 +6,7 @@
 export const WALLET_CHANGED = "railor:wallet";
 
 // The smallest top-up is $2. The Dodo top-up product's minimum must not be higher (scripts/dodo-setup.mjs).
-export const TOP_UP_AMOUNTS_CENTS = [200, 1000, 2500, 5000, 10000] as const;
+export const TOP_UP_AMOUNTS_CENTS = [200, 500, 1000, 2500, 5000, 10000] as const;
 export const AUTO_RELOAD_THRESHOLDS_CENTS = [200, 500, 1000, 2500] as const;
 export const AUTO_RELOAD_AMOUNTS_CENTS = [200, 1000, 2500, 5000, 10000] as const;
 

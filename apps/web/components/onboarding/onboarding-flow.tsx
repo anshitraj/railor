@@ -1,5 +1,7 @@
 "use client";
 
+import { offerFor, STARTER_CREDITS, type PlanCurrency } from "@railor/database/catalog";
+
 import { useState, useTransition } from "react";
 import {
   AlertCircle,
@@ -80,10 +82,12 @@ const REFERRAL_OPTIONS = [
 ] satisfies Array<Choice & { value: ReferralSource }>;
 
 export function OnboardingFlow({
+  region = "USD",
   seed,
   countries,
   currencies,
 }: {
+  region?: PlanCurrency;
   seed: OnboardingSeed;
   countries: PickerOption[];
   currencies: PickerOption[];
@@ -114,7 +118,13 @@ export function OnboardingFlow({
     planName: string;
   } | null>(null);
 
-  const plans = PERSONAL_ONBOARDING_PLANS;
+  const plans = PERSONAL_ONBOARDING_PLANS.map(plan => {
+    const offer = plan.id === "free" ? null : offerFor(plan.id, region);
+    return {
+      ...plan, price: (region === "INR" ? "₹" : "$") + (offer?.amount ?? 0) / 100,
+      features: [offer ? `${offer.credits} credits per paid month` : `${STARTER_CREDITS} signup credits`, ...plan.features],
+    };
+  });
   const activePlan = plans.find((p) => p.id === selectedPlan) ?? plans[0]!;
   const isPlanStep = step === 3;
   const quickCountries = countries.filter((item) =>
@@ -144,7 +154,7 @@ export function OnboardingFlow({
     setSelectedPlan(planChoice);
     startTransition(async () => {
       try {
-        const baseReturn = planChoice !== "free" ? `/app/wallet?plan=${planChoice}`
+        const baseReturn = planChoice !== "free" ? `/app/upgrade?plan=${planChoice}`
           : personalKind === "freelancer" && (!seed.returnTo || seed.returnTo === "/app/prices")
             ? "/app/prices?direction=receive" : seed.returnTo;
         const result = await completeOnboarding(personalAnswers(), baseReturn);

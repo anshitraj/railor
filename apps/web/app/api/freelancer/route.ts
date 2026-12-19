@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { InvoiceDraft, ReceiptDeduction, ReceiptDraft } from "@railor/core";
-import { addReceiptDeduction, chooseQuote, findInvoice, invoiceCsv, invoiceSettlement, listInvoices, recordInvoiceReceipt, routeInvoice, saveInvoice, InvoiceError } from "../../../lib/freelancer";
+import { addReceiptDeduction, chooseQuote, findInvoice, monthlySettlementCsv, invoiceCsv, invoiceSettlement, listInvoices, recordInvoiceReceipt, routeInvoice, saveInvoice, InvoiceError } from "../../../lib/freelancer";
 import { freelancerSession, invoiceHttpError, limitedBody } from "../../../lib/freelancer-http";
+import { getEntitlement } from "../../../lib/entitlements";
+import { monthlyLimits } from "../../../lib/plans";
 import { consumeLimit } from "../../../lib/rate-limit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +19,15 @@ export async function GET(request: Request) {
   try {
     const { org } = await freelancerSession(request, false);
     const params = new URL(request.url).searchParams;
+    if (params.has("month")) {
+      const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).parse(params.get("month"));
+      const { plan } = await getEntitlement(org);
+      if (monthlyLimits(plan).scans === 0) throw new InvoiceError("Settlement reports require Freelancer or Business.", 403);
+      return new Response(await monthlySettlementCsv(org, month), { headers: {
+        "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="settlements-${month}.csv"`,
+        "Cache-Control": "private, no-store",
+      } });
+    }
     if (params.has("id")) {
       const id = z.string().uuid().parse(params.get("id"));
       if (params.get("format") === "csv") return new Response(await invoiceCsv(org, id), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="invoice-${id}.csv"`, "Cache-Control": "private, no-store" } });

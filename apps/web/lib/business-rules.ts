@@ -3,7 +3,7 @@
  * Personal vs Business onboarding and company verification.
  */
 
-import { API_TIERS } from "./plans";
+import { API_TIERS, monthlyLimits } from "./plans";
 
 export const TEAM_SIZES = [
   { value: "1-5", label: "1–5 people", hint: "Founders & early team" },
@@ -143,7 +143,7 @@ export function validateWorkEmail(
 }
 
 export interface OnboardingPlanOption {
-  id: "free" | "plus" | "pro" | "business";
+  id: "free" | "plus" | "freelancer" | "pro" | "business";
   name: string;
   price: string;
   cadence: string;
@@ -178,9 +178,15 @@ export const PERSONAL_ONBOARDING_PLANS: OnboardingPlanOption[] = [
       "25 rate alerts: daily, weekly or smart",
       "50 saved pairs & 25 corridors",
       "10 monitors, exports & provider links",
-      `Free API: ${API_TIERS.free.perDay.toLocaleString("en-US")} requests / day`,
+      `Free API: ${monthlyLimits("free").api!.toLocaleString("en-US")} requests / month`,
     ],
     cta: "Choose Personal",
+  },
+  {
+    id: "freelancer", name: "Freelancer", price: "$6.99", cadence: "/ month",
+    tagline: "Track client payments and compare your payout options.",
+    features: ["40 rate alerts", "100 saved transfers & 30 routes", "15 monitors, exports & provider links"],
+    cta: "Choose Freelancer",
   },
 ];
 
@@ -195,7 +201,7 @@ export const BUSINESS_ONBOARDING_PLANS: OnboardingPlanOption[] = [
       "Verified workspace with provider directory and FX monitor",
       "Live business & B2B fee comparison",
       "12 saved pairs & 3 corridors",
-      `Free API: ${API_TIERS.free.perDay.toLocaleString("en-US")} requests / day`,
+      `Free API: ${monthlyLimits("free").api!.toLocaleString("en-US")} requests / month`,
     ],
     cta: "Continue on Free",
   },
@@ -209,7 +215,7 @@ export const BUSINESS_ONBOARDING_PLANS: OnboardingPlanOption[] = [
       "200 saved pairs & 50 corridors",
       "100 rate alerts & 25 monitors",
       "Payment audit, payroll pricing & rules",
-      `API at ${API_TIERS.business.perMinute} / minute, ${API_TIERS.business.perDay.toLocaleString("en-US")} / day`,
+      `API at ${API_TIERS.business.perMinute} / minute, ${monthlyLimits("business").api!.toLocaleString("en-US")} / month`,
     ],
     cta: "Select Business",
   },

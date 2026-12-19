@@ -1,3 +1,4 @@
+vi.mock("../../../../lib/entitlements", () => ({ reservePlanUse: async () => true, getEntitlement: async () => ({ plan: "business" }) }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ session: vi.fn(), investigate: vi.fn(), limit: vi.fn() }));
 vi.mock("server-only", () => ({}));

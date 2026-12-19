@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSession } from "../../../lib/auth";
 import { isFeatureClosed } from "../../../lib/coming-soon";
 import { getSundayAccess } from "../../../lib/sunday-access";
+import { basicAnswer } from "../../../lib/agent/basic";
 import { runAgent, type AgentEvent } from "../../../lib/agent/engine";
 import type { Evidence } from "../../../lib/agent/evidence";
 import { recallLearnings, recordAnswer } from "../../../lib/agent/memory-store";
@@ -21,6 +22,7 @@ export const maxDuration = 300;
 
 const Body = z.object({
   question: z.string().trim().min(2, "Ask a question.").max(2_000, "Keep the question under 2,000 characters."),
+  approvedCredits: z.number().int().nonnegative().optional(),
   deep: z.boolean().optional(),
   ultron: z.boolean().optional(),
   ultronEffort: z.enum(["plus", "pro"]).optional(),
@@ -41,7 +43,6 @@ export async function POST(request: Request) {
   const session = await getSession();
   const org = session?.organization;
   if (!session || !org) return json({ error: "Sign in to ask the agent." }, 401);
-  if (!geminiConfigured()) return json({ error: "The agent is not configured on this server." }, 503);
 
   let input: z.infer<typeof Body>;
   try {
@@ -69,9 +70,21 @@ export async function POST(request: Request) {
 
   const requestId = randomUUID();
   const priceKey = agentPriceKey({ product, deep, ultronEffort });
+  if (priceKey === "metabolic" && !input.approvedCredits) {
+    try {
+      const answer = await basicAnswer(input.question, org);
+      return new Response(`data: ${JSON.stringify({ type: "answer", answer, model: "Metabolic Basic" })}\n\n`, {
+        headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "private, no-store" },
+      });
+    } catch {
+      return json({ error: "Basic comparison is temporarily unavailable. No credits were used." }, 503);
+    }
+  }
+  if (input.approvedCredits !== AGENT_PRICE_CENTS[priceKey]) return json({ error: "Please review the current price before starting research." }, 409);
+  if (!geminiConfigured()) return json({ error: "Research is unavailable on this server." }, 503);
   const charge = await chargeAgentAnswer(org.id, session.user.id, requestId, priceKey);
   if (!charge.ok) {
-    const balance = `$${(charge.balanceCents / 100).toFixed(2)}`;
+    const balance = `${charge.balanceCents} credits`;
     return json({ error: `This answer costs ${agentPrice(priceKey)} and your wallet has ${balance}. Add money to carry on.` }, 402);
   }
 
@@ -90,7 +103,6 @@ export async function POST(request: Request) {
       // The person pays for an answer: a run that fails, or only asks a question back, is given back.
       let delivered = false;
       // Facts earlier checked answers established on this topic: the agents get smarter with every answer.
-      const memory = await recallLearnings(input.question);
       let gathered: Evidence[] = [];
       let costUsd: number | null = null;
       let seconds: number | null = null;
@@ -100,6 +112,7 @@ export async function POST(request: Request) {
       };
       try {
         // Ultron Plus & Ultron Pro stay alive on the server even if the browser tab closes so the finished report still emails cleanly.
+        const memory = await recallLearnings(input.question);
         const answer = await runAgent({
           question: input.question,
           history: input.history ?? [],
@@ -154,6 +167,8 @@ export async function POST(request: Request) {
           const mailResult = await sendMail(mail);
           send({ type: "emailed", to: session.user.email, sent: mailResult.sent });
         }
+      } catch {
+        if (!delivered) send({ type: "error", message: "Research could not be completed." });
       } finally {
         // A question the person stopped themselves has already been researched, so it stays charged.
         const stopped = !ultron && request.signal.aborted;

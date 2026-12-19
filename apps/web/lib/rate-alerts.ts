@@ -85,14 +85,14 @@ export function alertLimitMessage(plan: Plan, limit: number) {
   const next = nextPlanFor(plan, "rateAlerts");
   const own = `Your plan includes ${limit} rate ${limit === 1 ? "alert" : "alerts"}.`;
   return next
-    ? `${own} Remove one, or upgrade to ${PLAN_PRICES[next].name} ($${PLAN_PRICES[next].monthlyUsd} a month) for ${PLAN_LIMITS[next].rateAlerts}.`
+    ? `${own} Remove one, or upgrade to ${PLAN_PRICES[next].name} for ${PLAN_LIMITS[next].rateAlerts}.`
     : `${own} Remove one to add another, or contact us for more.`;
 }
 
 /** Why a plan can't have a frequency, in words that name the plan that can. */
 export function frequencyLockMessage(frequency: AlertFrequency): string {
   const needs = FREQUENCY_PLAN[frequency];
-  return needs ? `${FREQUENCY_LABEL[frequency]} updates are on ${PLAN_PRICES[needs].name} ($${PLAN_PRICES[needs].monthlyUsd} a month) and above.` : "Choose how often you want updates.";
+  return needs ? `${FREQUENCY_LABEL[frequency]} updates are on ${PLAN_PRICES[needs].name} and above.` : "Choose how often you want updates.";
 }
 
 /**

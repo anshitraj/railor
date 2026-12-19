@@ -155,7 +155,7 @@ const KNOWN_PROVIDERS: Array<[RegExp, string]> = [
   [/\bsbi\b/i, "state-bank-of-india"],
 ];
 
-function extractProviders(text: string): string[] {
+export function extractProviders(text: string): string[] {
   const found: string[] = [];
   for (const [pattern, slug] of KNOWN_PROVIDERS) {
     if (pattern.test(text)) found.push(slug);
@@ -175,7 +175,7 @@ function isExchangeRateContext(text: string, matchStart: number, matchEnd: numbe
 
 const CURRENCY_CODE_GROUP = "USD|INR|GBP|EUR|JPY|AED|CAD|AUD|SGD|MYR|CHF|PLN|PHP|MXN|NGN|BRL|KES|ZAR|PKR|HKD|NZD|IDR|THB|VND|KRW|SAR|COP|PEN|CNY|RMB|GHS|TRY|EGP|USDC|USDT|EURC";
 
-function extractAmounts(text: string): Array<{ amount: number; symbolCurrency: string | null }> {
+export function extractAmounts(text: string): Array<{ amount: number; symbolCurrency: string | null }> {
   const found: Array<{ amount: number; symbolCurrency: string | null; start: number }> = [];
   const seenSpans: Array<[number, number]> = [];
   const overlaps = (start: number, end: number) => seenSpans.some(([s, e]) => start < e && end > s);

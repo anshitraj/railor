@@ -1,3 +1,4 @@
+vi.mock("../../../lib/entitlements", () => ({ reservePlanUse: async () => true, getEntitlement: async () => ({ plan: "business" }) }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PriceCheckInput, PriceCheckResult, PriceRow, ProviderProfileAssessment } from "@railor/core";
 

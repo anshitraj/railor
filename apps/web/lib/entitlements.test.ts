@@ -9,7 +9,7 @@ process.env.PGLITE_DATA_DIR = directory;
 process.env.DATABASE_URL = "";
 const { ensureMigrated, getDb, getDbHandle, organizations, organizationEntitlements } = await import("@railor/database");
 const { eq } = await import("drizzle-orm");
-const { countApiRequest, getEntitlement, getWorkspaceApiUsage } = await import("./entitlements");
+const { reservePlanUse, countApiRequest, getEntitlement, getWorkspaceApiUsage } = await import("./entitlements");
 const { API_TIERS, apiTierFor } = await import("./plans");
 const { consumeLimit } = await import("./rate-limit");
 const { createWatchlist, getOwnedWatchlist } = await import("./watchlists");
@@ -34,6 +34,18 @@ describe("shared production limits", () => {
     expect(await countApiRequest(org, "open-key", null)).toBe(true);
     expect(await countApiRequest(other, "other-key", null)).toBe(true);
     expect(await getWorkspaceApiUsage(org)).toMatchObject({ used: 3, tier: "free", limits: API_TIERS.free });
+  });
+  it("shares the calendar-month API quota across keys and enforces scan limits", async () => {
+    const db = await getDb();
+    const [workspace] = await db.insert(organizations).values({ name: "Solo", slug: "solo-quota" }).returning();
+    const id = workspace!.id;
+    expect(await countApiRequest(id, "solo-1", null, 1)).toBe(true);
+    expect(await countApiRequest(id, "solo-2", null, 1)).toBe(false);
+    expect(await reservePlanUse(id, "scans")).toBe(false);
+    await db.insert(organizationEntitlements).values({ organizationId: id, plan: "freelancer", validUntil: new Date(Date.now() + 60_000) });
+    expect(await reservePlanUse(id, "payroll")).toBe(false);
+    const requests = await Promise.all(Array.from({ length: 12 }, () => reservePlanUse(id, "scans")));
+    expect(requests.filter(Boolean)).toHaveLength(10);
   });
   it("enforces monitor quota, keeps creation idempotent, and isolates tenants", async () => {
     const first = await createWatchlist(org, null, { target_type: "country", target_id: "IN" });

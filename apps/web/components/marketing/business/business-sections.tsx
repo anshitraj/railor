@@ -136,16 +136,16 @@ export function MetabolicBusiness() {
           <div className={styles.product}>
             <MetabolicLogo size={48} />
             <span>Metabolic</span>
-            <em>Coming soon</em>
+            <em>Basic is free</em>
           </div>
           <h2 id="metabolic-title" className={home.title}>Ask a money question. Get a researched answer.</h2>
           <p className={home.lead}>Metabolic is Railor’s research agent. It works through prices, documents and user reports at the same time, then names the best pick and what to watch out for.</p>
           <ul className={styles.points}>
-            <li><Check size={16} aria-hidden />Standard and Deep for everyday corridor questions</li>
+            <li><Check size={16} aria-hidden />Free basic comparisons and optional paid research</li>
             <li><Check size={16} aria-hidden />Ultron for a longer audit, with the report emailed to you</li>
             <li><Check size={16} aria-hidden />Sources shown next to the claims</li>
           </ul>
-          <Link href={signIn("/app/ask")} className={`${home.btn} ${home.btnPrimary} press`}>Get told when it opens<ArrowRight size={17} aria-hidden /></Link>
+          <Link href={signIn("/app/ask")} className={`${home.btn} ${home.btnPrimary} press`}>Try Metabolic<ArrowRight size={17} aria-hidden /></Link>
         </div>
 
         <LoopOnView className={`${styles.scene} ${styles.chat}`}>

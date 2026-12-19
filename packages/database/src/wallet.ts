@@ -10,6 +10,7 @@
  * transaction and in tests against a throwaway PGlite.
  */
 import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { STARTER_CREDITS } from "./catalog.js";
 import type { RailorDb } from "./client.js";
 import {
   organizations,
@@ -19,8 +20,8 @@ import {
   type WalletEntryStatus,
 } from "./schema.js";
 
-/** $1.00 of credit, granted once on a workspace's first signed-in visit. Earlier workspaces keep the $10.00 they got. */
-export const SIGNUP_CREDIT_CENTS = 200;
+/** Existing grants are never repriced. */
+export const SIGNUP_CREDIT_CENTS = STARTER_CREDITS;
 export const SIGNUP_CREDIT_KEY = "signup_credit";
 
 export type WalletEntry = typeof walletEntries.$inferSelect;
@@ -84,25 +85,38 @@ export interface WalletTotals {
   /** Spent on metered usage, less what was refunded (a positive number). */
   usedCents: number;
   signupCreditGranted: boolean;
+  included?: Array<{ until: string; credits: number }>;
 }
 
 /** Balance and its breakdown, from completed entries only. */
-export async function walletTotals(db: RailorDb, organizationId: string): Promise<WalletTotals> {
+export async function walletTotals(db: RailorDb, organizationId: string, now = new Date()): Promise<WalletTotals> {
+  // Signed portions of each grant, debit and refund are grouped by expiry.
+  // Only the unused portion expires. Old ledger entries have no portions.
   const result = await db.execute(sql`
+    with ledger as (select * from wallet_entries where organization_id = ${organizationId}),
+    periods as (
+      select part.key as until, sum(part.value::integer)::int as credits
+      from ledger cross join lateral jsonb_each_text(metadata->'planPortions') part
+      where status = 'completed' group by part.key
+    )
     select
+      (select json_agg(periods order by until) from periods where credits > 0) as periods,
       coalesce(sum(amount_cents) filter (where status = 'completed'), 0)::bigint as balance,
       coalesce(sum(amount_cents) filter (where status = 'completed' and (kind = 'top_up' or metadata->>'topUpRefund' = 'true')), 0)::bigint as added,
       coalesce(sum(amount_cents) filter (where status = 'completed' and kind in ('signup_credit','promo_credit','adjustment') and amount_cents > 0), 0)::bigint as credits,
       coalesce(-sum(amount_cents) filter (where status = 'completed' and (kind in ('usage','refund') or (kind = 'adjustment' and amount_cents < 0 and metadata->>'topUpRefund' is null))), 0)::bigint as used,
       coalesce(bool_or(kind = 'signup_credit'), false) as signup
-    from wallet_entries
-    where organization_id = ${organizationId}
+    from ledger
   `);
-  const [row] = rowsOf<{ balance: string | number; added: string | number; credits: string | number; used: string | number; signup: boolean }>(result);
+  const [row] = rowsOf<{ periods: WalletTotals["included"]; balance: string | number; added: string | number; credits: string | number; used: string | number; signup: boolean }>(result);
+  const periods = row?.periods ?? [];
+  const included = periods.filter(({ until }) => Date.parse(until) > now.getTime());
+  const expired = periods.reduce((sum, part) => sum + (Date.parse(part.until) <= now.getTime() ? part.credits : 0), 0);
   return {
-    balanceCents: Number(row?.balance ?? 0),
+    ...(included.length ? { included } : {}),
+    balanceCents: Number(row?.balance ?? 0) - expired,
     addedCents: Number(row?.added ?? 0),
-    creditsCents: Number(row?.credits ?? 0),
+    creditsCents: Number(row?.credits ?? 0) - expired,
     usedCents: Number(row?.used ?? 0),
     signupCreditGranted: Boolean(row?.signup),
   };
@@ -216,7 +230,14 @@ export async function debitWalletUsage(
       .where(and(eq(walletEntries.organizationId, input.organizationId), eq(walletEntries.idempotencyKey, input.idempotencyKey)))
       .limit(1);
     if (existing) return { ok: true, entry: existing, created: false, balanceCents: await walletBalanceCents(conn, input.organizationId) } as const;
-    const balance = await walletBalanceCents(conn, input.organizationId);
+    const { balanceCents: balance, included } = await walletTotals(conn, input.organizationId);
+    const portions: Record<string, number> = {};
+    let remaining = input.amountCents;
+    for (const { until, credits } of included ?? []) {
+      if (!remaining) break;
+      portions[until] = -Math.min(credits, remaining);
+      remaining += portions[until]!;
+    }
     if (balance < input.amountCents) return { ok: false, reason: "insufficient_balance", balanceCents: balance } as const;
     const { entry } = await appendWalletEntry(conn, {
       organizationId: input.organizationId,
@@ -226,7 +247,7 @@ export async function debitWalletUsage(
       label: input.label,
       reference: input.reference,
       idempotencyKey: input.idempotencyKey,
-      metadata: input.metadata,
+      metadata: { ...input.metadata, planPortions: portions },
     });
     return { ok: true, entry: entry!, created: true, balanceCents: balance - input.amountCents } as const;
   });
@@ -242,3 +263,19 @@ export function formatWalletCents(cents: number, options: { signed?: boolean } =
   return options.signed && cents > 0 ? `+${text}` : text;
 }
 
+
+/** A late refund restores the original buckets, even if the plan has since expired. */
+export async function refundWalletUsage(db: RailorDb, organizationId: string, usageKey: string) {
+  const [entry] = await db.select().from(walletEntries).where(and(
+    eq(walletEntries.organizationId, organizationId), eq(walletEntries.idempotencyKey, usageKey),
+    eq(walletEntries.kind, "usage"), eq(walletEntries.status, "completed"),
+  )).limit(1);
+  if (!entry || entry.amountCents >= 0) return;
+  const spent = (entry.metadata.planPortions ?? {}) as Record<string, number>;
+  return appendWalletEntry(db, {
+    organizationId, userId: entry.userId, kind: "refund", amountCents: -entry.amountCents,
+    label: `Refund · ${entry.label}`, reference: entry.reference,
+    idempotencyKey: usageKey.replace(/^usage:/, "refund:"),
+    metadata: { planPortions: Object.fromEntries(Object.entries(spent).map(([until, cents]) => [until, -cents])) },
+  });
+}

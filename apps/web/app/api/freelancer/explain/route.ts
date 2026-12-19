@@ -1,3 +1,5 @@
+import { getEntitlement } from "../../../../lib/entitlements";
+import { monthlyLimits } from "../../../../lib/plans";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { InvoiceError, investigateInvoice } from "../../../../lib/freelancer";
@@ -17,6 +19,7 @@ export async function POST(request: Request) {
     try { input = JSON.parse(bytes.toString("utf8")); } catch { throw new InvoiceError("Choose an invoice to investigate."); }
     const { id } = z.object({ id: z.string().uuid() }).parse(input);
     if (!(await consumeLimit("shortfall", org, 12, 3_600_000))) throw new InvoiceError("This workspace has investigated 12 invoices this hour. Try again later.", 429);
+    if (monthlyLimits((await getEntitlement(org)).plan).scans === 0) throw new InvoiceError("Invoice investigations require Freelancer or Business.", 403);
     return NextResponse.json({ report: await investigateInvoice(org, id) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return invoiceHttpError(error); }
 }

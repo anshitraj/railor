@@ -1,4 +1,4 @@
-export type BillingErrorCode = "forbidden" | "unknown_plan" | "bad_amount" | "method_unavailable" | "provider_unavailable" | "founding" | "already_on_plan" | "has_subscription" | "no_subscription" | "discount_invalid" | "discount_not_here" | "discount_card_unavailable" | "discount_too_large";
+export type BillingErrorCode = "trial_unavailable" | "price_changed" | "forbidden" | "unknown_plan" | "bad_amount" | "method_unavailable" | "provider_unavailable" | "founding" | "already_on_plan" | "has_subscription" | "no_subscription" | "discount_invalid" | "discount_not_here" | "discount_card_unavailable" | "discount_too_large";
 
 export class BillingError extends Error {
   constructor(readonly code: BillingErrorCode, message: string) { super(message); }
@@ -7,6 +7,8 @@ export class BillingError extends Error {
 /** What each error says on the page it sends the person back to. */
 export const BILLING_ERROR_TEXT: Record<BillingErrorCode, string> = {
   forbidden: "Only workspace owners and admins can pay for Railor.",
+  trial_unavailable: "Free trials have ended. No payment was taken. Choose a plan to pay today.",
+  price_changed: "Your regional price changed. Check the price below before continuing.",
   unknown_plan: "That plan isn’t available. Pick one of the plans below.",
   bad_amount: "Pick one of the top-up amounts.",
   method_unavailable: "That way to pay isn’t switched on yet. Try the other one.",

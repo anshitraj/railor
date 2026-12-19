@@ -50,6 +50,7 @@ async function call<T>(
 }
 
 export interface DodoCheckoutInput {
+  planCurrency?: "USD" | "INR";
   productId: string;
   /** Pay-what-you-want amount in US cents (wallet top-ups). */
   amountCents?: number;
@@ -71,6 +72,7 @@ export async function createDodoCheckout(
     "POST",
     "/checkouts",
     {
+      ...(input.planCurrency ? { billing_currency: input.planCurrency } : {}),
       product_cart: [
         {
           product_id: input.productId,
@@ -87,7 +89,7 @@ export async function createDodoCheckout(
       metadata: input.metadata,
       // The code is applied by Railor and locked; customers can't type their own at Dodo.
       ...(input.discountCode ? { discount_codes: [input.discountCode] } : {}),
-      feature_flags: { allow_discount_code: false },
+      feature_flags: { allow_discount_code: false, ...(input.planCurrency ? { allow_currency_selection: false } : {}) },
     },
     fetcher,
   );
@@ -123,6 +125,13 @@ export interface DodoPayment {
 }
 
 export interface DodoSubscription {
+  trial_period_days?: number;
+  trial_amount?: number | null;
+  has_payment_method?: boolean;
+  currency?: string;
+  recurring_pre_tax_amount?: number;
+  created_at?: string;
+  collection_method?: string;
   subscription_id: string;
   status: string;
   product_id: string;

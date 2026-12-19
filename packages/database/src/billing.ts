@@ -27,12 +27,13 @@ import {
   type BillingPurpose,
   type BillingSubscription,
 } from "./schema.js";
+import { offerFor, type PlanCurrency } from "./catalog.js";
 import { appendWalletEntry } from "./wallet.js";
 
 /** A renewal is charged on the period's last day; this covers the hours until its webhook lands. */
 export const SUBSCRIPTION_GRACE_MS = 2 * 86_400_000;
 
-const PLANS: readonly BillingPlan[] = ["plus", "pro", "business", "scale"];
+const PLANS: readonly BillingPlan[] = ["plus", "freelancer", "pro", "business", "scale"];
 export const isBillingPlan = (value: unknown): value is BillingPlan => typeof value === "string" && (PLANS as readonly string[]).includes(value);
 
 type Tx = RailorDb;
@@ -60,6 +61,7 @@ export interface NewBillingCheckout {
   provider: BillingProvider;
   purpose: BillingPurpose;
   plan?: BillingPlan | null;
+  currency?: PlanCurrency;
   amountCents: number;
   testMode: boolean;
   /** A discount code applied at checkout, and what the person is charged after it. */
@@ -74,6 +76,7 @@ export async function createBillingCheckout(db: RailorDb, input: NewBillingCheck
     userId: input.userId,
     provider: input.provider,
     purpose: input.purpose,
+    currency: input.currency ?? "USD",
     plan: input.purpose === "plan" ? input.plan! : null,
     amountCents: input.amountCents,
     testMode: input.testMode,
@@ -175,7 +178,7 @@ async function applyPlanPeriodTx(tx: Tx, input: { organizationId: string; plan: 
   const live = existing && existing.status === "active" && existing.validFrom <= now && existing.validUntil !== null && existing.validUntil > now;
   // The original $29 Founding plan outranks every self-serve plan; a payment never replaces it.
   if (live && existing.plan === "founding") return { applied: false, reason: "founding" };
-  const samePlan = Boolean(live && existing.plan === input.plan);
+  const samePlan = Boolean(live && existing.plan === input.plan && existing.activationReference !== "trial");
   let validUntil: Date;
   if (input.period.mode === "extend") {
     validUntil = addMonthsUtc(samePlan ? existing!.validUntil! : now, input.period.months);
@@ -217,6 +220,8 @@ export interface SubscriptionSnapshot {
   providerSubscriptionId: string;
   providerCustomerId: string | null;
   plan: BillingPlan;
+  currency?: PlanCurrency;
+  trialEndsAt?: Date | null;
   /** The provider's status word. Only "active" turns plan time on. */
   status: string;
   /** When the paid period ends (the next billing date). */
@@ -230,6 +235,8 @@ async function syncSubscriptionTx(tx: Tx, snapshot: SubscriptionSnapshot, now: D
   const values = {
     providerCustomerId: snapshot.providerCustomerId,
     plan: snapshot.plan,
+    currency: snapshot.currency ?? "USD",
+    ...(snapshot.trialEndsAt ? { trialEndsAt: snapshot.trialEndsAt } : {}),
     status: snapshot.status,
     currentPeriodEnd: snapshot.currentPeriodEnd,
     cancelAtPeriodEnd: snapshot.cancelAtPeriodEnd,
@@ -249,13 +256,26 @@ async function syncSubscriptionTx(tx: Tx, snapshot: SubscriptionSnapshot, now: D
   if (!row || row.organizationId !== snapshot.organizationId) return null;
   // Cancelled, paused or failed subscriptions keep the time already paid for and simply don't renew it.
   if (snapshot.status !== "active" || !snapshot.currentPeriodEnd) return null;
-  return applyPlanPeriodTx(tx, {
+  if (row.trialEndsAt && (snapshot.currentPeriodEnd <= row.trialEndsAt || now < row.trialEndsAt)) {
+    return applyPlanPeriodTx(tx, {
+      organizationId: snapshot.organizationId, plan: snapshot.plan, reference: "trial", now,
+      period: { mode: "until", until: row.trialEndsAt },
+    });
+  }
+  const applied = await applyPlanPeriodTx(tx, {
     organizationId: snapshot.organizationId,
     plan: snapshot.plan,
     period: { mode: "until", until: new Date(snapshot.currentPeriodEnd.getTime() + SUBSCRIPTION_GRACE_MS) },
     reference: `${provider}:${snapshot.providerSubscriptionId}`,
     now,
   });
+  if (applied.applied && snapshot.currentPeriodEnd > now) {
+    const until = snapshot.currentPeriodEnd.toISOString();
+    // A prorated change within the same subscription period must not mint a second allowance.
+    await grantPeriod(tx, snapshot.organizationId, snapshot.plan, snapshot.currency ?? "USD", until,
+      `${provider}:${snapshot.providerSubscriptionId}:${until.slice(0, 10)}`);
+  }
+  return applied;
 }
 
 /** Records what the provider says about a subscription and, while it is active, keeps the plan paid through its period. */
@@ -280,7 +300,7 @@ export async function currentBillingSubscription(db: RailorDb, organizationId: s
     .where(and(
       eq(billingSubscriptions.organizationId, organizationId),
       inArray(billingSubscriptions.status, ["active", "on_hold", "past_due", "paused", "unpaid"]),
-      sql`(${billingSubscriptions.currentPeriodEnd} is null or ${billingSubscriptions.currentPeriodEnd} > ${now})`,
+      sql`(${billingSubscriptions.status} <> 'active' or ${billingSubscriptions.currentPeriodEnd} is null or ${billingSubscriptions.currentPeriodEnd} > ${now})`,
     ))
     .orderBy(desc(billingSubscriptions.updatedAt))
     .limit(1);
@@ -355,6 +375,9 @@ export async function settleBillingCheckout(
       });
     } else {
       if (checkout.purpose !== "plan" || !isBillingPlan(checkout.plan)) throw new Error("Checkout is not a plan");
+      if (checkout.trial && (input.effect.kind !== "subscription" || !input.effect.subscription.trialEndsAt)) throw new Error("Missing trial confirmation");
+      if (input.effect.kind === "subscription" && (input.effect.subscription.plan !== checkout.plan ||
+        (input.effect.subscription.currency ?? "USD") !== checkout.currency)) throw new Error("Subscription differs from checkout");
       plan = input.effect.kind === "plan_month"
         ? await applyPlanPeriodTx(conn, { organizationId: checkout.organizationId, plan: checkout.plan, period: { mode: "extend", months: 1 }, reference: `${checkout.provider}:${input.providerPaymentId}`, userId: checkout.userId, now })
         : await syncSubscriptionTx(conn, {
@@ -362,7 +385,20 @@ export async function settleBillingCheckout(
             provider: input.effect.subscription.provider ?? (checkout.provider === "dodo" ? "dodo" : "creem"),
             organizationId: checkout.organizationId,
           }, now);
+      if (input.effect.kind === "plan_month" && plan?.applied) {
+        await grantPeriod(conn, checkout.organizationId, checkout.plan, checkout.currency, plan.validUntil.toISOString(), `checkout:${checkout.id}`);
+      }
     }
     return { settled: true, checkout, plan } as const;
+  });
+}
+
+async function grantPeriod(tx: Tx, organizationId: string, plan: BillingPlan, currency: PlanCurrency, until: string, key: string) {
+  const { credits } = offerFor(plan, currency);
+  if (!credits) return;
+  await appendWalletEntry(tx, {
+    organizationId, kind: "promo_credit", amountCents: credits,
+    label: `Plan credits · expires ${until.slice(0, 10)}`, reference: plan,
+    idempotencyKey: `plan:${key}`, metadata: { planPortions: { [until]: credits } },
   });
 }

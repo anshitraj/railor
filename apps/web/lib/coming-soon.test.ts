@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { comingSoonFeatureFor, isComingSoonPath, isFeatureClosed } from "./coming-soon";
 
 describe("unreleased feature gating for admin vs normal users", () => {
-  it("closes unreleased preview features (including Ask Metabolic) for normal users", () => {
-    expect(isFeatureClosed("ask", false)).toBe(true);
+  it("opens Metabolic and keeps other previews closed for normal users", () => {
+    expect(isFeatureClosed("ask", false)).toBe(false);
     expect(isFeatureClosed("rules", false)).toBe(true);
     expect(isFeatureClosed("approvals", false)).toBe(true);
-    expect(comingSoonFeatureFor("/app/ask", false)).toBe("ask");
-    expect(isComingSoonPath("/app/ask", false)).toBe(true);
+    expect(comingSoonFeatureFor("/app/ask", false)).toBeNull();
+    expect(isComingSoonPath("/app/ask", false)).toBe(false);
   });
 
   it("opens unreleased preview features for admin accounts", () => {

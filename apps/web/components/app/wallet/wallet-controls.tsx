@@ -104,12 +104,12 @@ export function AddMoneyButton({ balanceCents, testMode, canManage, methods }: {
                 <div className={styles.dialog}>
                   <div className={styles.dialogHead}>
                     <span className={styles.cardIcon}><Plus size={20} aria-hidden /></span>
-                    <div><h2 id={titleId}>Add money</h2><p>Choose an amount in USD.</p></div>
+                    <div><h2 id={titleId}>Add money</h2><p>Top up any time. US$1 adds 100 credits.</p></div>
                   </div>
                   <AmountChoices label="Top-up amount" options={TOP_UP_AMOUNTS_CENTS} value={amount} onPick={setAmount} disabled={pending || leaving} />
                   <dl className={styles.preview}>
                     <div><dt>Current balance</dt><dd>{formatCents(balanceCents)}</dd></div>
-                    <div><dt>Top-up</dt><dd>{formatCents(amount, { signed: true })}</dd></div>
+                    <div><dt>Top-up</dt><dd>+{amount} credits</dd></div>
                     <div><dt>Balance after top-up</dt><dd>{formatCents(balanceCents + amount)}</dd></div>
                   </dl>
                   {canManage ? (

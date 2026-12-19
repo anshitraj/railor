@@ -3,6 +3,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { apiKeys, getDb, rateLimitBuckets } from "@railor/database";
 import { getUsageByEndpoint, getUsageDailySeries } from "@railor/core";
 import { getSession } from "../../../lib/auth";
+import { monthlyLimits } from "../../../lib/plans";
 import { getWorkspaceApiUsage } from "../../../lib/entitlements";
 import { appOrigin } from "../../../lib/security";
 import type { KeyRow } from "../../../components/app/developer-portal";
@@ -15,7 +16,7 @@ export async function loadDeveloperData() {
 
   const db = await getDb();
   const canManage = session.role === "owner" || session.role === "admin";
-  const { today, since, limits } = await getWorkspaceApiUsage(org.id);
+  const { today, since, limits, entitlement, used } = await getWorkspaceApiUsage(org.id);
   const [rows, usage, dailySeries] = await Promise.all([
     db.select().from(apiKeys).where(eq(apiKeys.organizationId, org.id)).orderBy(desc(apiKeys.createdAt)),
     getUsageByEndpoint(org.id),
@@ -30,7 +31,7 @@ export async function loadDeveloperData() {
   const usageByKey = new Map(counters.map((row) => [row.key.replace("api-month-key:", ""), row.count]));
 
   const primaryKey = activeKeys.find((k) => k.mode === "live") ?? activeKeys.find((k) => k.mode === "test");
-  const quota = primaryKey ? { today, perDay: limits.perDay, perMinute: limits.perMinute, tier: limits.name, mode: primaryKey.mode } : null;
+  const quota = primaryKey ? { today, used, perMonth: monthlyLimits(entitlement.plan).api, perDay: limits.perDay, perMinute: limits.perMinute, tier: limits.name, mode: primaryKey.mode } : null;
 
   const keys: KeyRow[] = rows.map((k) => ({
     id: k.id,

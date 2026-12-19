@@ -51,8 +51,7 @@ function EntryRow({ entry }: { entry: WalletEntry }) {
 }
 
 /**
- * Wallet: prepaid Railor credit. The balance is the sum of the ledger below,
- * so what you see in history always adds up to the number at the top.
+ * Wallet balances exclude unspent monthly credits once their paid period ends.
  */
 export default async function WalletPage({ searchParams }: { searchParams: Promise<{ range?: string; code?: string; billing_error?: string }> }) {
   const session = await getSession();
@@ -60,7 +59,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   const params = await searchParams;
   const range: WalletRange = parseWalletRange(params.range);
   const organizationId = session.organization.id;
-  const canManage = session.role === "owner" || session.role === "admin";
+  const canManage = session.user.email !== "demo@railor.dev" && (session.role === "owner" || session.role === "admin");
   const canRedeem = session.role !== "viewer";
 
   const totals = await ensureWallet(organizationId, session.user.id);
@@ -93,7 +92,8 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
             <div className={styles.heroActions}>
               <AddMoneyButton balanceCents={totals.balanceCents} testMode={walletTestModeEnabled()} canManage={canManage} methods={availableMethods("top_up")} />
             </div>
-            <p className={styles.balanceNote}>Manual top-ups only. Auto-reload is coming soon.</p>
+            <p className={styles.balanceNote}>{totals.balanceCents.toLocaleString("en-US")} credits · 100 credits per US dollar. Top-ups carry over.
+              {totals.included?.map(part => <span className="block" key={part.until}>{part.credits} monthly credits are used first and expire {new Date(part.until).toUTCString()}.</span>)}</p>
           </div>
           <dl className={styles.stats}>
             <div className={styles.stat}><dt>Top-ups</dt><dd>{formatCents(totals.addedCents)}</dd></div>
@@ -107,8 +107,13 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
           <section className={styles.rates} aria-labelledby="wallet-rates">
             <h2 id="wallet-rates">What credit covers</h2>
             <dl>
-              <div><dt>Sunday answer</dt><dd>From {agentPrice("sunday")}</dd></div>
-              <div><dt>Metabolic answer</dt><dd>From {agentPrice("metabolic")}</dd></div>
+              <div><dt>Sunday Brief · invite only</dt><dd>{agentPrice("sunday")}</dd></div>
+              <div><dt>Sunday Deep · invite only</dt><dd>{agentPrice("sunday_deep")}</dd></div>
+              <div><dt>Metabolic Basic</dt><dd>Free</dd></div>
+              <div><dt>Metabolic Fast</dt><dd>{agentPrice("metabolic")}</dd></div>
+              <div><dt>Metabolic Deep</dt><dd>{agentPrice("metabolic_deep")}</dd></div>
+              <div><dt>Ultron Plus</dt><dd>{agentPrice("ultron_plus")}</dd></div>
+              <div><dt>Ultron Pro</dt><dd>{agentPrice("ultron_pro")}</dd></div>
             </dl>
           </section>
         </div>

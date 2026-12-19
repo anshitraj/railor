@@ -18,10 +18,10 @@ export { readEnvFile };
 
 const WEBHOOK_URL = "https://www.railor.xyz/api/webhooks/dodo";
 
-const monthly = (cents) => ({
+const monthly = (cents, currency = "USD") => ({
   type: "recurring_price",
   price: cents,
-  currency: "USD",
+  currency,
   discount: 0,
   purchasing_power_parity: false,
   payment_frequency_count: 1,
@@ -34,6 +34,9 @@ const monthly = (cents) => ({
 /** Plan prices match apps/web/lib/plans.ts; the top-up minimum matches the smallest choice in lib/wallet-options.ts. */
 export const PRODUCTS = [
   { env: "DODO_PRODUCT_PLUS", name: "Railor Personal", description: "Railor Personal plan, billed monthly.", price: monthly(299) },
+  { env: "DODO_PRODUCT_FREELANCER", name: "Railor Freelancer", description: "Railor Freelancer plan, billed monthly.", price: monthly(699) },
+  { env: "DODO_PRODUCT_PLUS_IN", name: "Railor Personal India", description: "Personal billed monthly in INR.", price: monthly(9900, "INR") },
+  { env: "DODO_PRODUCT_FREELANCER_IN", name: "Railor Freelancer India", description: "Freelancer billed monthly in INR.", price: monthly(29900, "INR") },
   { env: "DODO_PRODUCT_BUSINESS", name: "Railor Business", description: "Railor Business plan, billed monthly.", price: monthly(4900) },
   {
     env: "DODO_PRODUCT_TOP_UP",
@@ -85,7 +88,12 @@ export async function setup({ apiKey, mode, webhookUrl = WEBHOOK_URL, fetcher = 
       if (!recurring && detail.pay_what_you_want !== true) {
         throw new Error(`"${product.name}" exists but is not pay-what-you-want, so every top-up would charge a fixed price. Change it in the Dodo dashboard, or rename it and run this again.`);
       }
+      if (recurring && (found.trial_period_days ?? detail.trial_period_days ?? 0) > 0) {
+        throw new Error(`Disable the trial on "${product.name}" before using it for paid checkout.`);
+      }
       const price = found.price ?? detail.price;
+      const currency = found.currency ?? detail.currency;
+      if (currency && currency !== product.price.currency) throw new Error(`Wrong currency for ${product.name}`);
       if (recurring && price !== product.price.price) {
         throw new Error(`"${product.name}" exists at ${price} cents, but Railor sells it for ${product.price.price}. Change one of them first.`);
       }

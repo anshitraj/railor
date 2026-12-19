@@ -34,15 +34,16 @@ export async function loadTransactions(workspaceId: string, source: "wallet" | "
   if (source === "plans") {
     const rows = await db.select({
       id: c.id, createdAt: c.createdAt, status: c.status, plan: c.plan,
-      amountCents: c.amountCents, chargeCents: c.chargeCents, testMode: c.testMode,
+      currency: c.currency, trial: c.trial, amountCents: c.amountCents, chargeCents: c.chargeCents, testMode: c.testMode,
     }).from(c).where(and(eq(c.organizationId, organization.id), eq(c.purpose, "plan"), since ? gte(c.createdAt, since) : undefined))
       .orderBy(desc(c.createdAt), desc(c.id)).limit(PAGE_SIZE + 1).offset(page * PAGE_SIZE);
     return {
       more: rows.length > PAGE_SIZE,
       entries: rows.slice(0, PAGE_SIZE).map(row => ({
         id: row.id, createdAt: row.createdAt.toISOString(), status: row.status,
-        label: (row.testMode ? "Test · " : "") + (row.plan ? planName(row.plan) + " plan" : "Plan checkout"),
-        amountCents: row.chargeCents ?? row.amountCents,
+        label: (row.testMode ? "Test · " : "") + (row.plan ? planName(row.plan) + (row.trial ? " trial" : " plan") : "Plan checkout"),
+        amountCents: row.trial ? 0 : row.chargeCents ?? row.amountCents,
+        ...(row.currency === "INR" ? { currency: row.currency } : {}),
       })),
     };
   }

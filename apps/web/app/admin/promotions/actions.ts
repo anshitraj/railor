@@ -92,7 +92,7 @@ const Discount = z.object({
   percent: z.coerce.number().optional(),
   amountOff: z.coerce.number().optional(),
   appliesTo: z.enum(["plan", "top_up", "any"]),
-  plans: z.array(z.enum(["plus", "pro", "business", "scale"])).transform((value) => value.length ? value : null),
+  plans: z.array(z.enum(["plus", "freelancer", "pro", "business", "scale"])).transform((value) => value.length ? value : null),
   cycles: z.coerce.number().int().min(1).max(24),
   maxRedemptions: z.string().trim().transform((value) => value ? Number(value) : null).refine((value) => value === null || (Number.isInteger(value) && value > 0), "Limit must be a whole number above zero"),
   startsAt: when,
@@ -117,7 +117,7 @@ export async function createDiscountCode(form: FormData) {
   let creemDiscountId: string | null = null;
   const dodo = dodoConfig();
   const dodoProducts = dodo ? [
-    ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "pro", "business", "scale"]).map((plan) => dodo.products[plan as "plus" | "pro" | "business" | "scale"]) : []),
+    ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "freelancer", "pro", "business", "scale"]).map((plan) => dodo.products[plan as "plus" | "freelancer" | "pro" | "business" | "scale"]) : []),
     ...(input.appliesTo !== "plan" ? [dodo.products.topUp] : []),
   ].filter((id): id is string => Boolean(id)) : [];
   if (dodo && dodoProducts.length) {
@@ -133,7 +133,7 @@ export async function createDiscountCode(form: FormData) {
   }
   const creem = creemConfig();
   const creemProducts = creem ? [
-    ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "pro", "business", "scale"]).map((plan) => creem.products[plan as "plus" | "pro" | "business" | "scale"]) : []),
+    ...(input.appliesTo !== "top_up" ? (input.plans ?? ["plus", "freelancer", "pro", "business", "scale"]).map((plan) => creem.products[plan as "plus" | "freelancer" | "pro" | "business" | "scale"]) : []),
     ...(input.appliesTo !== "plan" ? [creem.products.topUp] : []),
   ].filter((id): id is string => Boolean(id)) : [];
   if (creem && creemProducts.length) {

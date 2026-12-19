@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { getEntitlement } from "../../../lib/entitlements";
+import { monthlyLimits } from "../../../lib/plans";
 import { requirePageSession } from "../../../lib/auth";
 import { businessReviewContactEmail } from "../../../lib/business-verification";
 import { CompanyGate } from "../../../components/app/company-gate";
@@ -16,6 +19,13 @@ export default async function PayrollPage() {
   if (!session.organization) return null;
   if (!hasCompanyAccess(session.organization, session.user.isAdmin)) {
     return <div className="product-page"><CompanyGate feature="Payroll pricing" next="/app/payroll" contactEmail={businessReviewContactEmail()} /></div>;
+  }
+  const plan = (await getEntitlement(session.organization.id)).plan;
+  if (monthlyLimits(plan).payroll === 0) {
+    return <div className="product-page space-y-5">
+      <ProductHeader eyebrow="Transfer" title="Payroll pricing" description="Business includes four payroll batches per month with up to 50 payouts each." />
+      <Link className="underline" href="/app/upgrade">See Business plans</Link>
+    </div>;
   }
   const options = await getReferenceOptions();
   const home = options.currencyByCountry[session.organization.entityCountry ?? ""] ?? "USD";

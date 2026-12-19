@@ -3,14 +3,14 @@ import { cache } from "react";
 import { eq, sql } from "drizzle-orm";
 import { monthStart } from "@railor/core";
 import { getDb, organizationEntitlements, organizations, rateLimitBuckets, type RailorDb } from "@railor/database";
-import { API_TIERS, apiTierFor, effectivePlan, PLAN_LIMITS } from "./plans";
+import { API_TIERS, apiTierFor, effectivePlan, monthlyLimits, PLAN_LIMITS } from "./plans";
 import { limitKey } from "./rate-limit";
 
 export async function getEntitlement(organizationId: string, db?: RailorDb) {
   const connection = db ?? await getDb();
   const [row] = await connection.select().from(organizationEntitlements).where(eq(organizationEntitlements.organizationId, organizationId)).limit(1);
   const plan = effectivePlan(row);
-  return { plan, limits: PLAN_LIMITS[plan], validUntil: row?.validUntil ?? null, status: row?.status === "revoked" ? "revoked" : row && row.plan !== "free" && plan === "free" ? "expired" : "active" };
+  return { plan, trial: plan !== "free" && row?.activationReference === "trial", limits: PLAN_LIMITS[plan], validUntil: row?.validUntil ?? null, status: row?.status === "revoked" ? "revoked" : row && row.plan !== "free" && plan === "free" ? "expired" : "active" };
 }
 
 /** This month's requests, today's requests against the daily limit, and the workspace's API tier. */
@@ -43,33 +43,38 @@ export async function withOrgLock<T>(organizationId: string, action: (db: Railor
 
 const nextMonth = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
-function addToCounter(db: RailorDb, key: string, windowStart: Date, expiresAt: Date, by = 1) {
-  return db.insert(rateLimitBuckets).values({ key, windowStart, expiresAt, count: by })
-    .onConflictDoUpdate({ target: [rateLimitBuckets.key, rateLimitBuckets.windowStart], set: { count: sql`${rateLimitBuckets.count} + ${by}` } });
+async function reserveMonth(db: RailorDb, key: string, month: Date, cap: number | null) {
+  if (cap === 0) return false;
+  const [row] = await db.insert(rateLimitBuckets).values({ key, windowStart: month, expiresAt: nextMonth(month), count: 1 })
+    .onConflictDoUpdate({
+      target: [rateLimitBuckets.key, rateLimitBuckets.windowStart],
+      set: { count: sql`${rateLimitBuckets.count} + 1` },
+      ...(cap === null ? {} : { setWhere: sql`${rateLimitBuckets.count} < ${cap}` }),
+    }).returning({ count: rateLimitBuckets.count });
+  return Boolean(row);
 }
 
-/**
- * Counts one API request for the month: the workspace's usage figure, and the key's own
- * monthly cap when an owner set one. Speed limits are enforced before this (api-auth).
- * Returns false, counting nothing, when the key has reached its own cap.
- */
-export async function countApiRequest(organizationId: string, keyId: string, keyCap: number | null): Promise<boolean> {
+export async function reservePlanUse(organizationId: string, feature: "scans" | "payroll") {
   const db = await getDb();
-  const now = new Date();
-  const month = monthStart(now);
-  const perKey = `api-month-key:${keyId}`;
-  if (keyCap !== null) {
-    // Atomic: the row only grows while it is under the cap, so concurrent requests cannot overrun it.
-    const [row] = await db.insert(rateLimitBuckets).values({ key: perKey, windowStart: month, expiresAt: nextMonth(now), count: 1 })
-      .onConflictDoUpdate({
-        target: [rateLimitBuckets.key, rateLimitBuckets.windowStart],
-        set: { count: sql`${rateLimitBuckets.count} + 1` },
-        setWhere: sql`${rateLimitBuckets.count} < ${keyCap}`,
-      }).returning({ count: rateLimitBuckets.count });
-    if (!row || row.count > keyCap) return false;
-  } else {
-    await addToCounter(db, perKey, month, nextMonth(now));
+  const { plan } = await getEntitlement(organizationId, db);
+  const cap = monthlyLimits(plan)[feature];
+  if (cap === null) return true;
+  return reserveMonth(db, `plan-${feature}:${organizationId}`, monthStart(), cap);
+}
+
+/** A failed reservation must not consume the other counter. */
+export async function countApiRequest(organizationId: string, keyId: string, keyCap: number | null, workspaceCap: number | null = 500): Promise<boolean> {
+  const db = await getDb();
+  const month = monthStart();
+  const exhausted = new Error("Monthly cap reached");
+  try {
+    return await db.transaction(async tx => {
+      if (!await reserveMonth(tx, `api-month:${organizationId}`, month, workspaceCap)) return false;
+      if (!await reserveMonth(tx, `api-month-key:${keyId}`, month, keyCap)) throw exhausted;
+      return true;
+    });
+  } catch (error) {
+    if (error === exhausted) return false;
+    throw error;
   }
-  await addToCounter(db, `api-month:${organizationId}`, month, nextMonth(now));
-  return true;
 }

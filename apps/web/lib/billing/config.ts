@@ -4,7 +4,7 @@
  *   Card and UPI (Dodo Payments, merchant of record — primary when configured):
  *     DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY,
  *     DODO_PAYMENTS_ENVIRONMENT = test_mode | live_mode (default test_mode unless dodo_live_…),
- *     DODO_PRODUCT_PLUS / _PRO / _BUSINESS / _SCALE — monthly subscription products,
+ *     DODO_PRODUCT_PLUS / _FREELANCER / _PLUS_IN / _FREELANCER_IN / _BUSINESS — monthly subscription products,
  *     DODO_PRODUCT_TOP_UP                           — one-time, pay-what-you-want product.
  *   Card fallback / legacy subscriptions (Creem, merchant of record):
  *     CREEM_API_KEY (creem_test_… or a live key), CREEM_WEBHOOK_SECRET,
@@ -24,9 +24,10 @@ export type PayMethod = "card" | "usdc";
 export const PAY_METHODS: readonly PayMethod[] = ["card", "usdc"];
 export type CardBillingProvider = "dodo" | "creem";
 
-const ALL_BILLING_PLANS: readonly BillingPlan[] = ["plus", "pro", "business", "scale"];
+const ALL_BILLING_PLANS: readonly BillingPlan[] = ["plus", "freelancer", "pro", "business", "scale"];
 
 export interface DodoConfig {
+  india?: Partial<Record<BillingPlan, string | null>>;
   apiKey: string;
   webhookKey: string | null;
   baseUrl: string;
@@ -64,11 +65,13 @@ export function dodoConfig(): DodoConfig | null {
   if (testMode && !testModeAllowed()) return null;
   return {
     apiKey,
+    india: { plus: productId("DODO_PRODUCT_PLUS_IN"), freelancer: productId("DODO_PRODUCT_FREELANCER_IN") },
     webhookKey: read("DODO_PAYMENTS_WEBHOOK_KEY") ?? read("DODO_PAYMENTS_WEBHOOK_SECRET"),
     baseUrl: testMode ? "https://test.dodopayments.com" : "https://live.dodopayments.com",
     testMode,
     products: {
       plus: productId("DODO_PRODUCT_PLUS"),
+      freelancer: productId("DODO_PRODUCT_FREELANCER"),
       pro: productId("DODO_PRODUCT_PRO"),
       business: productId("DODO_PRODUCT_BUSINESS"),
       scale: productId("DODO_PRODUCT_SCALE"),
@@ -89,6 +92,7 @@ export function creemConfig(): CreemConfig | null {
     testMode,
     products: {
       plus: productId("CREEM_PRODUCT_PLUS"),
+      freelancer: productId("CREEM_PRODUCT_FREELANCER"),
       pro: productId("CREEM_PRODUCT_PRO"),
       business: productId("CREEM_PRODUCT_BUSINESS"),
       scale: productId("CREEM_PRODUCT_SCALE"),
@@ -126,8 +130,19 @@ export function arcpayConfig(): ArcPayConfig | null {
 /** The plan a Dodo product sells, or null for a product Railor doesn't know. */
 export function planForDodoProduct(config: DodoConfig, product: string | null | undefined): BillingPlan | null {
   if (!product) return null;
-  for (const plan of ALL_BILLING_PLANS) if (config.products[plan] === product) return plan;
-  return null;
+  const matches = ALL_BILLING_PLANS.filter(plan => config.products[plan] === product || config.india?.[plan] === product);
+  return matches.length === 1 && dodoCurrency(config, product) ? matches[0]! : null;
+}
+
+export function dodoCurrency(config: DodoConfig, product: string) {
+  const india = Object.values(config.india ?? {}).includes(product);
+  const global = Object.values(config.products).includes(product);
+  return india === global ? null : india ? "INR" : "USD";
+}
+
+export function dodoPlanProduct(config: DodoConfig, plan: BillingPlan, currency: "USD" | "INR") {
+  const product = currency === "INR" ? config.india?.[plan] : config.products[plan];
+  return product && planForDodoProduct(config, product) === plan ? product : null;
 }
 
 /** The plan a Creem product sells, or null for a product Railor doesn't know. */
@@ -146,14 +161,15 @@ export interface MethodAvailability {
 }
 
 /** Which methods can pay for this thing right now. */
-export function availableMethods(purpose: "plan" | "top_up", plan?: BillingPlan): MethodAvailability {
+export function availableMethods(purpose: "plan" | "top_up", plan?: BillingPlan, currency: "USD" | "INR" = "USD"): MethodAvailability {
   let dodo: DodoConfig | null = null;
   let creem: CreemConfig | null = null;
   let arc: ArcPayConfig | null = null;
   try { dodo = dodoConfig(); } catch { dodo = null; }
   try { creem = creemConfig(); } catch { creem = null; }
   try { arc = arcpayConfig(); } catch { arc = null; }
-  const dodoProduct = dodo ? (purpose === "plan" ? (plan ? dodo.products[plan] : null) : dodo.products.topUp) : null;
+  if (currency === "INR" && purpose === "plan") { creem = null; arc = null; }
+  const dodoProduct = dodo ? (purpose === "plan" ? (plan ? dodoPlanProduct(dodo, plan, currency) : null) : dodo.products.topUp) : null;
   const creemProduct = creem ? (purpose === "plan" ? (plan ? creem.products[plan] : null) : creem.products.topUp) : null;
   if (dodo && dodoProduct) {
     return { card: true, usdc: Boolean(arc), cardTest: dodo.testMode, usdcTest: Boolean(arc?.testMode), cardProvider: "dodo" };

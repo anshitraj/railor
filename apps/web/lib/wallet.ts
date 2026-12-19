@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import {
   appendWalletEntry,
   debitWalletUsage,
+  refundWalletUsage,
   getDb,
   grantSignupCredit,
   redeemWalletPromoCode,
@@ -207,13 +208,5 @@ export async function chargeAgentAnswer(organizationId: string, userId: string, 
 
 /** Gives the price back when no answer was delivered. Safe to call twice. */
 export async function refundAgentAnswer(organizationId: string, userId: string, requestId: string, key: AgentPriceKey): Promise<void> {
-  await appendWalletEntry(await getDb(), {
-    organizationId,
-    userId,
-    kind: "refund",
-    amountCents: AGENT_PRICE_CENTS[key],
-    label: `Refund · ${AGENT_PRICE_LABEL[key]}`,
-    reference: key,
-    idempotencyKey: `refund:agent:${requestId}`,
-  });
+  await refundWalletUsage(await getDb(), organizationId, `usage:agent:${requestId}`);
 }

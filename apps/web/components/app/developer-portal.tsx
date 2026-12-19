@@ -13,7 +13,7 @@ import styles from "./developer-portal.module.css";
 export interface KeyRow { id: string; label: string; mode: "test" | "live"; prefix: string; secret: string | null; lastUsedAt: string | null; createdAt: string; revoked: boolean; monthlyUsed: number | null; monthlyCap: number | null }
 export interface UsageRow { endpoint: string; count: number; errors: number; p95: number }
 export interface DailyUsagePoint { day: string; count: number; errors: number }
-export interface QuotaInfo { today: number; perDay: number; perMinute: number; tier: string; mode: "test" | "live" }
+export interface QuotaInfo { perMonth?: number | null; used?: number; today: number; perDay: number; perMinute: number; tier: string; mode: "test" | "live" }
 
 const ROLE_ERROR = "Only workspace owners and admins can manage API keys.";
 const why = (error: unknown, fallback: string) => (error === "insufficient_role" ? ROLE_ERROR : error === "key_unavailable" ? "That key was already replaced or revoked. Refresh the page." : fallback);
@@ -124,6 +124,7 @@ export function DeveloperPortal({ keys, quota, baseUrl, canManage = false }: {
               <div><dt>Last request</dt><dd>{stamp(primary.lastUsedAt)}</dd></div>
               <div><dt>Created</dt><dd>{stamp(primary.createdAt)}</dd></div>
               {quota ? <div><dt>Speed</dt><dd>{number(quota.perMinute)} a minute · {quota.tier}</dd></div> : null}
+              {quota?.perMonth && <div><dt>Requests this month</dt><dd>{number(quota.used ?? 0)} / {number(quota.perMonth)}</dd></div>}
               {quota ? <div className={styles.factUsage}>
                 <dt>Requests today</dt>
                 <dd>{number(quota.today)}<span> / {number(quota.perDay)}</span></dd>

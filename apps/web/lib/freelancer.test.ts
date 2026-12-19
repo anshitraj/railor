@@ -77,3 +77,12 @@ describe("workspace invoices and receipt allocation", () => {
     expect(service.csvCell("Client, Inc")).toBe('"Client, Inc"');
   });
 });
+
+it("isolates monthly settlement reports by workspace and received month", async () => {
+  const invoice = await service.saveInvoice(orgA, user, { ...draft, invoiceNumber: "MONTHLY-01" });
+  await service.recordInvoiceReceipt(orgA, user, invoice.id, receipt("MONTHLY-CREDIT"));
+  expect(await service.monthlySettlementCsv(orgA, "2026-10")).toContain("MONTHLY-CREDIT");
+  expect(await service.monthlySettlementCsv(orgB, "2026-10")).not.toContain("MONTHLY-CREDIT");
+  expect(await service.monthlySettlementCsv(orgA, "2026-09")).not.toContain("MONTHLY-CREDIT");
+  await expect(service.monthlySettlementCsv(orgA, "2026-13")).rejects.toMatchObject({ status: 400 });
+});

@@ -57,7 +57,7 @@ describe("Business email, domain & OTP verification", () => {
   });
 
   it("provides separate Personal and Business plans, both with Continue on Free", () => {
-    expect(PERSONAL_ONBOARDING_PLANS.map((p) => p.id)).toEqual(["free", "plus"]);
+    expect(PERSONAL_ONBOARDING_PLANS.map((p) => p.id)).toEqual(["free", "plus", "freelancer"]);
     expect(BUSINESS_ONBOARDING_PLANS.map((p) => p.id)).toEqual(["free", "business"]);
     expect(PERSONAL_ONBOARDING_PLANS[0]?.cta).toBe("Continue on Free");
     expect(BUSINESS_ONBOARDING_PLANS[0]?.cta).toBe("Continue on Free");

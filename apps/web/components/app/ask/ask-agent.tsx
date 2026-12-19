@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -32,6 +32,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  X,
   Zap,
 } from "lucide-react";
 import type {
@@ -60,7 +61,7 @@ import {
 } from "../../../lib/agent/brand";
 import { providerFacts } from "../../../lib/provider-facts";
 import { historyAnswerText } from "../../../lib/agent/sunday-memory";
-import { agentPrice } from "../../../lib/agent-pricing";
+import { AGENT_PRICE_CENTS, agentPriceKey, agentPrice } from "../../../lib/agent-pricing";
 import { WALLET_CHANGED } from "../../../lib/wallet-options";
 import { RailorMark } from "../../brand";
 import { ProviderLogo } from "../provider-logo";
@@ -144,6 +145,11 @@ export interface ModelOptionSpec {
 
 export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
   {
+    id: "basic", name: "Metabolic Basic", effort: "Free", etaRange: "Quick", badge: "Free",
+    subtitle: "Conversions, transfer comparisons and provider profiles · Free",
+    powerHint: "Free · 0 credits", emailsReport: false, group: "metabolic",
+  },
+  {
     id: "standard",
     name: "Metabolic Fast",
     effort: "Low",
@@ -190,6 +196,7 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
 ];
 
 const MODE_ETA_TARGETS: Record<SelectableAgentMode, { totalSec: number; fastTotalSec: number; writeSec: number; range: string }> = {
+  basic: { totalSec: 5, fastTotalSec: 5, writeSec: 1, range: "Quick" },
   standard: { totalSec: 20, fastTotalSec: 12, writeSec: 6, range: "~10–20s" },
   deep: { totalSec: 45, fastTotalSec: 45, writeSec: 12, range: "~35–55s" },
   ultron_plus: { totalSec: 95, fastTotalSec: 95, writeSec: 20, range: "~1–2 min" },
@@ -409,14 +416,14 @@ interface ChatThread {
 
 /** True on phones and small tablets, where the chat shows its app-style layout. False while rendering on the server. */
 const COMPACT_QUERY = "(max-width: 767px)";
-function useCompactViewport(): boolean {
+function useViewportQuery(media: string): boolean {
   return useSyncExternalStore(
     (notify) => {
-      const query = window.matchMedia(COMPACT_QUERY);
+      const query = window.matchMedia(media);
       query.addEventListener("change", notify);
       return () => query.removeEventListener("change", notify);
     },
-    () => window.matchMedia(COMPACT_QUERY).matches,
+    () => window.matchMedia(media).matches,
     () => false,
   );
 }
@@ -485,7 +492,7 @@ export function splitReadableParagraphs(text: string): string[] {
 
 /** Formats bare unformatted amounts like `93565.61 INR` -> `93,565.61 INR` without altering numbers. */
 export function formatReceivesDisplay(raw: string | null | undefined): string {
-  if (!raw) return "—";
+  if (!raw || /^(?:[-–—]+|n\/?a|unknown|not (?:available|provided)|null)?$/i.test(raw.trim())) return "—";
   const trimmed = raw.trim();
   const bareMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s+([A-Z]{3})$/);
   if (!bareMatch) return trimmed;
@@ -765,9 +772,9 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
 }
 
 const desktopPrompts = [
-  { title: "Get paid from abroad", hint: "Receive USD in India", question: "How can I receive a $1,700 payment from a US client in India with an e-FIRA?" },
+  { title: "Get paid from abroad", hint: "Receive USD in India", question: "Compare providers to receive 1,700 USD to INR as a freelancer" },
   { title: "Compare providers", hint: "Wise vs. Payoneer", question: "Compare Wise and Payoneer for a $5,000 USD to INR payment, including fees, exchange rates and delivery time." },
-  { title: "Cash out USDC", hint: "USDC to an INR account", question: "How can I convert USDC to INR and withdraw to an Indian bank account? What fees and documents should I check?" },
+  { title: "Convert currency", hint: "GBP to EUR", question: "Convert 500 GBP to EUR" },
 ];
 
 export function AskAgent({
@@ -788,7 +795,8 @@ export function AskAgent({
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [input, setInput] = useState("");
-  const compactComposer = useCompactViewport();
+  const compactComposer = useViewportQuery(COMPACT_QUERY);
+  const narrowStudio = useViewportQuery("(max-width: 1080px)");
   const composerInput = useRef<HTMLTextAreaElement>(null);
   // Phones start with a short box that grows with what is typed, so the answer keeps the screen.
   useEffect(() => {
@@ -797,7 +805,7 @@ export function AskAgent({
     box.style.height = "";
     if (compactComposer && input) box.style.height = `${box.scrollHeight}px`;
   }, [input, compactComposer]);
-  const [mode, setMode] = useState<SelectableAgentMode>("standard");
+  const [mode, setMode] = useState<SelectableAgentMode>(product === "sunday" ? "standard" : "basic");
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
@@ -845,12 +853,36 @@ export function AskAgent({
   );
   const turns = activeThread?.turns ?? [];
   const desktopHome = product === "metabolic" && !compactComposer && turns.length === 0;
+  const historyOverlaysChat = desktopHome || narrowStudio;
+  const historyOpen = historyOverlaysChat ? mobileHistoryOpen : sidebarOpen;
+  const setHistoryOpen = historyOverlaysChat ? setMobileHistoryOpen : setSidebarOpen;
+  const historyId = useId();
+  const historyPanel = useRef<HTMLElement>(null);
+  const historyToggle = useRef<HTMLButtonElement>(null);
   const historySearch = useRef<HTMLInputElement>(null);
   const busy = turns.some((t) => t.status === "running");
   const isUltron = isUltronMode(mode);
   const activeModel = getModelOptionFor(mode, product);
   const theme = agentThemeFor(product, mode);
   useAgentTheme(theme);
+
+  function closeHistory() {
+    setHistoryOpen(false);
+    setConfirmClearAll(false);
+    historyToggle.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (!historyOverlaysChat || !historyOpen) return;
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (historyPanel.current?.contains(target) || historyToggle.current?.contains(target)) return;
+      setMobileHistoryOpen(false);
+      setConfirmClearAll(false);
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [historyOverlaysChat, historyOpen]);
 
   useEffect(() => {
     if (!modelMenuOpen) return;
@@ -966,16 +998,17 @@ export function AskAgent({
   async function ask(raw?: string, modeOverride?: AgentMode, replaceTurnId?: string) {
     const question = (raw ?? input).trim();
     if (question.length < 2 || busy) return;
-    if (desktopHome) setMobileHistoryOpen(false);
-    if (!replaceTurnId) setInput("");
-    setModelMenuOpen(false);
-
     const runMode = normalizeAgentMode(modeOverride ?? mode);
-    if (modeOverride) setMode(runMode);
     const runUltron = isUltronMode(runMode);
     const runUltronEffort: UltronEffort | undefined =
       runMode === "ultron_pro" ? "pro" : runMode === "ultron_plus" ? "plus" : undefined;
     const runDeep = runMode === "deep" || runUltron;
+    const approvedCredits = runMode === "basic" ? 0 : AGENT_PRICE_CENTS[agentPriceKey({ product, deep: runDeep, ultronEffort: runUltronEffort })];
+    if (approvedCredits && !window.confirm(`Spend ${approvedCredits} wallet credits on ${getModelOptionFor(runMode, product).name}?`)) return;
+    if (desktopHome) setMobileHistoryOpen(false);
+    if (!replaceTurnId) setInput("");
+    setModelMenuOpen(false);
+    if (modeOverride) setMode(runMode);
 
     const priorTurns = replaceTurnId
       ? turns.slice(0, Math.max(0, turns.findIndex((t) => t.id === replaceTurnId)))
@@ -1062,6 +1095,7 @@ export function AskAgent({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           question,
+          approvedCredits,
           deep: runDeep,
           ultron: runUltron,
           ultronEffort: runUltronEffort,
@@ -1272,8 +1306,13 @@ export function AskAgent({
       data-desktop-home={desktopHome || undefined}
       data-mobile-research={(compactComposer && product === "metabolic" && busy) || undefined}
       data-mode={isUltron ? "ultron" : mode}
-      data-sidebar={sidebarOpen ? "open" : "closed"}
-      data-mobile-history={mobileHistoryOpen ? "open" : "closed"}
+      data-sidebar={historyOpen ? "open" : "closed"}
+      data-mobile-history={historyOverlaysChat && historyOpen ? "open" : "closed"}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !historyOpen || renamingId || moreOpen || modelMenuOpen || event.defaultPrevented) return;
+        event.preventDefault();
+        closeHistory();
+      }}
     >
       {/* Main Translucent Studio Stage */}
       <section className={styles.main} aria-label={`${AGENT_NAME} AI Research Studio`}>
@@ -1282,12 +1321,15 @@ export function AskAgent({
             <button
               type="button"
               className={`${styles.iconBtn} ${styles.historyBtn}`}
+              ref={historyToggle}
               onClick={() => {
-                if (!desktopHome) setSidebarOpen((v) => !v);
-                setMobileHistoryOpen((v) => !v);
+                if (historyOpen) return closeHistory();
+                setHistoryOpen(true);
+                requestAnimationFrame(() => historySearch.current?.focus({ preventScroll: true }));
               }}
               aria-label="Toggle chat history"
-              aria-expanded={mobileHistoryOpen}
+              aria-controls={historyId}
+              aria-expanded={historyOpen}
               title="Toggle history"
             >
               {desktopHome ? <><History size={15} />All chats</> : <PanelRight size={15} />}
@@ -1453,7 +1495,7 @@ export function AskAgent({
                 {desktopHome ? (
                   <div className={styles.recentToolbar}>
                     <h2>Recent chats</h2>
-                    <button type="button" aria-label="Search recent chats" onClick={() => {
+                    <button type="button" aria-label="Search recent chats" aria-controls={historyId} aria-expanded={historyOpen} onClick={() => {
                       setMobileHistoryOpen(true);
                       requestAnimationFrame(() => historySearch.current?.focus());
                     }}><Search size={16} /></button>
@@ -1517,7 +1559,7 @@ export function AskAgent({
       </section>
 
       {/* Right Chat History Sidebar (Screenshot 3 style + Pin / Rename / Clear) */}
-      <aside className={styles.sidebar} aria-label="Chat history">
+      <aside id={historyId} ref={historyPanel} className={styles.sidebar} aria-label="Chat history">
         <div className={styles.searchWrap}>
           <Search size={14} className={styles.searchIcon} aria-hidden />
           <input
@@ -1529,6 +1571,15 @@ export function AskAgent({
             onChange={(e) => setHistoryQuery(e.target.value)}
             aria-label="Search chat history"
           />
+          <button
+            type="button"
+            className={`${styles.iconBtn} ${styles.closeHistory}`}
+            aria-label="Close chat history"
+            title="Close chat history (Esc)"
+            onClick={closeHistory}
+          >
+            <X size={18} aria-hidden />
+          </button>
         </div>
 
         <div className={styles.historyScroll}>
@@ -1853,7 +1904,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
   const AGENT_NAME = spec.name;
   const [expanded, setExpanded] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
-  const compact = useCompactViewport();
+  const compact = useViewportQuery(COMPACT_QUERY);
   const [nowMs, setNowMs] = useState<number>(() => turn.startedAt ?? Date.now());
   const mountStartRef = useRef<number>(turn.startedAt ?? Date.now());
   const finalizingStartRef = useRef<number | null>(null);

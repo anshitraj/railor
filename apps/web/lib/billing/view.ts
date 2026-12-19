@@ -9,6 +9,8 @@ export interface CheckoutView {
   plan: BillingPlan | null;
   method: "card" | "usdc";
   amountCents: number;
+  trial?: boolean;
+  currency?: "USD" | "INR";
   testMode: boolean;
   failureReason: string | null;
   /** The USDC checkout page, while it can still be paid. */
@@ -31,6 +33,8 @@ export async function checkoutView(checkout: BillingCheckout, db: RailorDb, now 
     plan: checkout.plan,
     method: checkout.provider === "arcpay" ? "usdc" : "card",
     amountCents: checkout.amountCents,
+    trial: checkout.trial && entitlement?.trial,
+    currency: checkout.currency,
     testMode: checkout.testMode,
     failureReason: checkout.status === "failed" ? checkout.failureReason : null,
     checkoutUrl: !paid && checkout.provider === "arcpay" ? checkout.checkoutUrl : null,

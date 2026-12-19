@@ -39,6 +39,8 @@ export async function POST(request: Request) {
     const { redirect } = await startCheckout(session, {
       purpose,
       method,
+      trial: form?.has("trial"),
+      displayedCurrency: purpose === "plan" ? String(form?.get("currency") ?? "USD") : undefined,
       plan: purpose === "plan" ? String(form?.get("plan") ?? "") : null,
       amountCents: purpose === "top_up" ? Number(form?.get("amount")) : null,
       discountCode: discountCode || null,

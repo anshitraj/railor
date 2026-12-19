@@ -138,29 +138,22 @@ describe("agent answers", () => {
   it("takes the price of each mode before the run, and only once per question", async () => {
     const { org, user } = await workspace("Agent");
     await wallet.ensureWallet(org, user);
-    const start = database.SIGNUP_CREDIT_CENTS;
-    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "sunday")).toMatchObject({ ok: true, balanceCents: start - 59 });
-    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "sunday")).toMatchObject({ ok: true, created: false, balanceCents: start - 59 });
-    // Spend down with Metabolic Fast answers (10 cents) until a Sunday answer (59 cents) no longer fits.
-    let balance = start - 59;
-    for (let n = 2; balance >= 59; n++) {
-      balance -= 10;
-      expect(await wallet.chargeAgentAnswer(org, user, `q-${n}`, "metabolic")).toMatchObject({ ok: true, balanceCents: balance });
-    }
-    expect(await wallet.chargeAgentAnswer(org, user, "q-last", "sunday")).toEqual({ ok: false, reason: "insufficient_balance", balanceCents: balance });
+    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "metabolic")).toMatchObject({ ok: true, balanceCents: 0 });
+    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "metabolic")).toMatchObject({ ok: true, created: false, balanceCents: 0 });
+    expect(await wallet.chargeAgentAnswer(org, user, "q-last", "sunday")).toEqual({ ok: false, reason: "insufficient_balance", balanceCents: 0 });
     const [latest] = await wallet.listWalletEntries(org, "all");
-    expect(latest).toMatchObject({ kind: "usage", label: "Metabolic Fast", amountCents: -10 });
+    expect(latest).toMatchObject({ kind: "usage", label: "Metabolic Fast", amountCents: -29 });
   });
 
   it("gives the price back once when no answer was delivered", async () => {
     const { org, user } = await workspace("Refund");
     await wallet.ensureWallet(org, user);
-    await wallet.chargeAgentAnswer(org, user, "q-9", "sunday");
-    await wallet.refundAgentAnswer(org, user, "q-9", "sunday");
-    await wallet.refundAgentAnswer(org, user, "q-9", "sunday");
+    await wallet.chargeAgentAnswer(org, user, "q-9", "metabolic");
+    await wallet.refundAgentAnswer(org, user, "q-9", "metabolic");
+    await wallet.refundAgentAnswer(org, user, "q-9", "metabolic");
     expect(await wallet.ensureWallet(org, user)).toMatchObject({ balanceCents: database.SIGNUP_CREDIT_CENTS, usedCents: 0, creditsCents: database.SIGNUP_CREDIT_CENTS });
     const [latest] = await wallet.listWalletEntries(org, "all");
-    expect(latest).toMatchObject({ kind: "refund", label: "Refund · Sunday Brief", amountCents: 59 });
+    expect(latest).toMatchObject({ kind: "refund", label: "Refund · Metabolic Fast", amountCents: 29 });
   });
 
   it("prices by product and mode, always above what an answer was measured to cost", () => {
@@ -171,7 +164,7 @@ describe("agent answers", () => {
     for (const [key, measuredCents] of [["metabolic", 5], ["metabolic_deep", 44], ["sunday", 30]] as const) {
       expect(pricing.AGENT_PRICE_CENTS[key]).toBeGreaterThanOrEqual(measuredCents * 1.9);
     }
-    expect(pricing.agentPrice("sunday")).toBe("$0.59");
+    expect(pricing.agentPrice("sunday")).toBe("129 credits");
   });
 });
 

@@ -1,3 +1,4 @@
+import { reservePlanUse } from "../../../../lib/entitlements";
 import { NextResponse } from "next/server";
 import { extractPayslipDocument, MAX_INVOICE_BYTES, validateInvoiceFile } from "@railor/core";
 import { getSession } from "../../../../lib/auth";
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
     try { validateInvoiceFile(bytes, file.type); } catch (error) { throw new InvoiceError((error as Error).message); }
     if (!geminiConfigured()) throw new InvoiceError("Payslip reading isn’t set up. Add each net pay to a sheet instead.", 503);
     if (!(await consumeLimit("payslip-ai", session.organization.id, 30, 3_600_000))) throw new InvoiceError("This workspace has read 30 payslips this hour. Add the rest to a sheet, or try again later.", 429);
+    if (!await reservePlanUse(session.organization.id, "scans")) throw new InvoiceError("No document scans available. Freelancer includes 10 per month and Business includes 50. You can still enter details manually.", 429);
     try {
       const proposal = await extractPayslipDocument(bytes, file.type);
       return NextResponse.json({ proposal, extraction: "gemini", requiresReview: true }, { headers });

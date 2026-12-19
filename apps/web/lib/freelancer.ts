@@ -188,7 +188,10 @@ export type SettledReceipt = Awaited<ReturnType<typeof settledReceipts>>[number]
 
 /** Each receipt with the quote it was expected under and how the credit compares. */
 export async function settledReceipts(org: string, id: string) {
-  const receipts = await invoiceReceipts(org, id);
+  return settleRecordedReceipts(org, await invoiceReceipts(org, id));
+}
+
+async function settleRecordedReceipts(org: string, receipts: (typeof freelancerReceipts.$inferSelect)[]) {
   const ids = [...new Set(receipts.flatMap((receipt) => receipt.routeCheckId ?? []))];
   const db = await getDb();
   const checks = ids.length ? await db.select().from(freelancerRouteChecks).where(and(eq(freelancerRouteChecks.organizationId, org), inArray(freelancerRouteChecks.id, ids))) : [];
@@ -318,4 +321,24 @@ export async function addReceiptDeduction(org: string, id: string, receiptId: st
     await tx.update(freelancerReceipts).set({ deductions: [...receipt.deductions, item] }).where(eq(freelancerReceipts.id, receipt.id));
   });
   return invoiceSettlement(org, id);
+}
+
+/** One row per recorded bank credit, including split payments received in different months. */
+export async function monthlySettlementCsv(org: string, month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new InvoiceError("Choose a calendar month.");
+  const db = await getDb();
+  const payments = await db.select({ receipt: freelancerReceipts, invoice: freelancerInvoices.invoiceNumber })
+    .from(freelancerReceipts).innerJoin(freelancerInvoices, eq(freelancerReceipts.invoiceId, freelancerInvoices.id))
+    .where(and(eq(freelancerReceipts.organizationId, org), eq(freelancerInvoices.organizationId, org),
+      sql`${freelancerReceipts.receivedDate} like ${month + "-%"}`))
+    .orderBy(freelancerReceipts.receivedDate, freelancerReceipts.id);
+  const credits = await settleRecordedReceipts(org, payments.map(row => row.receipt));
+  const rows: unknown[][] = [["Received date", "Invoice", "Receipt reference", "Provider", "Allocated amount",
+    "Allocated currency", "Bank credit", "Bank currency", "Expected credit", "Named charges", "Unexplained difference"]];
+  credits.forEach((credit, i) => {
+    rows.push([credit.receivedDate, payments[i]!.invoice, credit.reference, credit.providerName, credit.sourceAmount,
+      credit.sourceCurrency, credit.settlementAmount, credit.settlementCurrency, credit.settlement?.expected,
+      credit.settlement?.deductionsTotal, credit.settlement?.unexplained]);
+  });
+  return rows.map(row => row.map(csvCell).join(",")).join("\r\n");
 }

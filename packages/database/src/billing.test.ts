@@ -5,6 +5,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -25,7 +26,7 @@ import {
   settleBillingCheckout,
   syncBillingSubscription,
 } from "./billing.js";
-import { walletBalanceCents, walletHistory } from "./wallet.js";
+import { appendWalletEntry, debitWalletUsage, refundWalletUsage, walletTotals, walletBalanceCents, walletHistory } from "./wallet.js";
 
 const migrationsFolder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "drizzle");
 const client = new PGlite();
@@ -192,4 +193,63 @@ describe("card subscriptions", () => {
     assert.equal(await findBillingSubscription(db, "sub_dodo_1", "creem"), null);
     assert.equal((await currentBillingSubscription(db, o, NOW))?.provider, "dodo");
   });
+});
+
+describe("monthly credits", () => {
+  it("spends expiring funds first, preserves top-ups, and restores each part of a mixed refund", async () => {
+    const organizationId = await org("Allowance");
+    const end = new Date(Date.now() + DAY);
+    await appendWalletEntry(db, { organizationId, kind: "top_up", amountCents: 500, label: "Refill", idempotencyKey: "refill" });
+    const snapshot = { organizationId, provider: "dodo", plan: "plus", currency: "INR", status: "active",
+      providerSubscriptionId: "sub_allowance", providerCustomerId: null, currentPeriodEnd: end, cancelAtPeriodEnd: false, testMode: true } as const;
+    await syncBillingSubscription(db, snapshot);
+    await syncBillingSubscription(db, snapshot);
+    const debit = (amountCents: number, key: string) => debitWalletUsage(db, { organizationId, amountCents, label: "Answer", reference: key, idempotencyKey: `usage:${key}` });
+    assert.equal(await walletBalanceCents(db, organizationId), 590);
+    await debit(29, "first");
+    assert.equal((await walletTotals(db, organizationId, end)).balanceCents, 500);
+    await debit(100, "mixed");
+    assert.equal(await walletBalanceCents(db, organizationId), 461);
+    await refundWalletUsage(db, organizationId, "usage:mixed");
+    await refundWalletUsage(db, organizationId, "usage:mixed");
+    assert.equal(await walletBalanceCents(db, organizationId), 561);
+    assert.equal((await walletTotals(db, organizationId, end)).balanceCents, 500);
+    await syncBillingSubscription(db, { ...snapshot, currentPeriodEnd: new Date(end.getTime() + DAY * 30) }, end);
+    assert.equal((await walletTotals(db, organizationId, end)).balanceCents, 590);
+  });
+});
+
+it("preserves existing USD records and can recover a populated pre-0055 backup", async () => {
+  const before = new PGlite();
+  const sql = (tag: string) => readFileSync(path.join(migrationsFolder, `${tag}.sql`), "utf8");
+  const journal = JSON.parse(readFileSync(path.join(migrationsFolder, "meta", "_journal.json"), "utf8"));
+  const counts = async (pg: PGlite) => (await pg.query(`select
+    (select count(*)::int from billing_checkouts) as checkouts,
+    (select count(*)::int from billing_subscriptions) as subscriptions,
+    (select count(*)::int from organization_entitlements) as entitlements,
+    (select sum(amount_cents)::int from wallet_entries) as credit`)).rows;
+  let backup: Blob;
+  try {
+    for (const { tag, idx } of journal.entries) if (idx < 55) await before.exec(sql(tag));
+    await before.exec(`insert into organizations(name,slug) values ('Synthetic workspace','migration-check');
+      insert into billing_checkouts(organization_id,provider,purpose,plan,amount_cents,status)
+        select id,'dodo','plan','plus',299,'paid' from organizations;
+      insert into billing_subscriptions(organization_id,provider,provider_subscription_id,plan,status)
+        select id,'dodo','synthetic-sub','plus','active' from organizations;
+      insert into organization_entitlements(organization_id,plan) select id,'plus' from organizations;
+      insert into wallet_entries(organization_id,kind,amount_cents,label,idempotency_key)
+        select id,'top_up',500,'Example top-up','synthetic-credit' from organizations;`);
+    const original = await counts(before);
+    assert.deepEqual(original, [{ checkouts: 1, subscriptions: 1, entitlements: 1, credit: 500 }]);
+    backup = await before.dumpDataDir();
+    await before.exec(sql("0055_regional_plans"));
+    assert.deepEqual(await counts(before), original);
+    assert.deepEqual((await before.query("select currency,trial from billing_checkouts")).rows, [{ currency: "USD", trial: false }]);
+  } finally { await before.close(); }
+  const restored = new PGlite({ loadDataDir: backup });
+  try {
+    assert.deepEqual(await counts(restored), [{ checkouts: 1, subscriptions: 1, entitlements: 1, credit: 500 }]);
+    await restored.exec(sql("0055_regional_plans"));
+    assert.deepEqual((await restored.query("select currency,trial_ends_at from billing_subscriptions")).rows, [{ currency: "USD", trial_ends_at: null }]);
+  } finally { await restored.close(); }
 });

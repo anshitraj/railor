@@ -5,7 +5,7 @@
  */
 export const COMING_SOON = {
   /** "Ask Metabolic" research agent (/app/ask). */
-  ask: true,
+  ask: false,
   /** Company rules: limits, providers and approval thresholds. */
   rules: true,
   /** Needs review: the queue of payments waiting on a teammate. */

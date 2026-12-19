@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
+const geo = vi.hoisted(() => ({ country: "US" }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "cf-ipcountry": geo.country }) }));
 const directory = mkdtempSync(join(tmpdir(), "railor-billing-"));
 process.env.PGLITE_DATA_DIR = directory;
 process.env.DATABASE_URL = "";
@@ -190,6 +192,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   calls = []; dodoCheckouts = {}; dodoPayments = {}; dodoSubscriptions = {}; dodoRefunds = {}; creemCheckouts = {}; creemSubscriptions = {}; arcPayments = {};
+  geo.country = "US";
+  vi.stubEnv("BILLING_COUNTRY_HEADER", "cf-ipcountry");
   vi.stubGlobal("fetch", fakeProviders());
   vi.stubEnv("APP_ORIGIN", "https://railor.test");
   vi.stubEnv("VERCEL_ENV", "");
@@ -454,6 +458,9 @@ describe("Dodo Payments card and UPI billing", () => {
     vi.stubEnv("DODO_PAYMENTS_WEBHOOK_KEY", "whsec_dGVzdA==");
     vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "test_mode");
     vi.stubEnv("DODO_PRODUCT_PLUS", "pdt_plus");
+    vi.stubEnv("DODO_PRODUCT_PLUS_IN", "pdt_plus_in");
+    vi.stubEnv("DODO_PRODUCT_FREELANCER_IN", "pdt_freelancer_in");
+    vi.stubEnv("DODO_PRODUCT_FREELANCER", "pdt_freelancer");
     vi.stubEnv("DODO_PRODUCT_BUSINESS", "pdt_business");
     vi.stubEnv("DODO_PRODUCT_TOP_UP", "pdt_topup");
   });
@@ -620,5 +627,91 @@ describe("Dodo Payments card and UPI billing", () => {
     expect(await database.currentBillingSubscription(db, orgRow.id)).toMatchObject({ provider: "dodo", status: "active", cancelAtPeriodEnd: true });
     await setRenewal(session(), false);
     expect(await database.currentBillingSubscription(db, orgRow.id)).toMatchObject({ provider: "dodo", cancelAtPeriodEnd: false });
+  });
+
+  it.each([
+    ["IN", "plus", "INR", 9900, 90, "pdt_plus_in"],
+    ["IN", "freelancer", "INR", 29900, 300, "pdt_freelancer_in"],
+    ["GB", "plus", "USD", 299, 200, "pdt_plus"],
+    ["", "freelancer", "USD", 699, 500, "pdt_freelancer"],
+    ["IN", "business", "USD", 4900, 900, "pdt_business"],
+  ] as const)("quotes %s %s and grants the correct allowance once", async (country, tier, currency, price, credits, product) => {
+    geo.country = country;
+    const request = { purpose: "plan", plan: tier, method: "card", displayedCurrency: currency } as const;
+    const checkout = await checkoutBySession(checkoutIdFrom((await startCheckout(session(), request)).redirect));
+    expect(checkout).toMatchObject({ amountCents: price, currency, trial: false });
+    expect(calls[0]!.body).not.toHaveProperty("subscription_data");
+    expect(calls[0]!.body).not.toHaveProperty("allowed_payment_method_types");
+    expect(await plan()).toBeNull();
+    expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(0);
+    expect(calls[0]!.body).toMatchObject({ billing_currency: currency, product_cart: [{ product_id: product }] });
+    const sub = `sub_${checkout.id}`;
+    dodoCheckouts[checkout.providerSessionId!] = { payment_id: "pay_plan", payment_status: "succeeded" };
+    dodoPayments.pay_plan = { payment_id: "pay_plan", status: "succeeded", currency, total_amount: price, checkout_session_id: checkout.providerSessionId, subscription_id: sub };
+    const end = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    dodoSubscriptions[sub] = { subscription_id: sub, product_id: product, status: "active", next_billing_date: end };
+    await refreshCheckout(checkout, { force: true });
+    geo.country = country === "IN" ? "GB" : "IN";
+    await handleDodoEvent({ type: "subscription.renewed", data: { subscription_id: sub } });
+    expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(credits);
+    expect(await plan()).toMatchObject({ plan: tier });
+  });
+
+  it.each(["plus", "freelancer", "business"])("rejects an obsolete %s trial form without creating a paid checkout", async (plan) => {
+    await expect(startCheckout(session(), { purpose: "plan", plan, method: "card", trial: true }))
+      .rejects.toMatchObject({ code: "trial_unavailable" });
+    expect(calls).toHaveLength(0);
+    expect(await database.recentBillingCheckouts(await getDb(), orgRow.id)).toEqual([]);
+  });
+
+  it("does not silently fall back to USD for Indian plans", async () => {
+    geo.country = "IN";
+    const request = { purpose: "plan", plan: "plus", method: "card" } as const;
+    await expect(startCheckout(session(), { ...request, displayedCurrency: "USD" })).rejects.toMatchObject({ code: "price_changed" });
+    vi.stubEnv("DODO_PRODUCT_PLUS_IN", "");
+    await expect(startCheckout(session(), request)).rejects.toMatchObject({ code: "method_unavailable" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("honors an existing trial, including cancellation, without opening a new checkout", async () => {
+    const db = await getDb();
+    const [checkout] = await db.insert(billingCheckouts).values({
+      organizationId: orgRow.id, userId, provider: "dodo", purpose: "plan", plan: "freelancer",
+      currency: "INR", amountCents: 29900, trial: true, testMode: true, providerSessionId: "cks_legacy_trial",
+    }).returning();
+    if (!checkout) throw new Error("Missing legacy checkout fixture");
+    expect(await plan()).toBeNull();
+    const sub = `sub_${checkout.id}`;
+    const end = new Date(Date.now() + 86_400_000);
+    const event = { type: "subscription.active", data: { subscription_id: sub } };
+    dodoSubscriptions[sub] = {
+      subscription_id: sub, product_id: "pdt_freelancer_in", status: "active", currency: "INR",
+      recurring_pre_tax_amount: 29900, has_payment_method: false, trial_period_days: 1, next_billing_date: end.toISOString(),
+      metadata: { railor_checkout: checkout.id, railor_org: orgRow.id },
+    };
+    await handleDodoEvent(event);
+    expect(await plan()).toBeNull();
+    dodoSubscriptions[sub]!.has_payment_method = true;
+    await handleDodoEvent(event);
+    await handleDodoEvent(event);
+    expect(await plan()).toMatchObject({ plan: "freelancer", activationReference: "trial", validUntil: end });
+    await setRenewal(session(), true);
+    expect((await database.currentBillingSubscription(db, orgRow.id))?.cancelAtPeriodEnd).toBe(true);
+    expect(await walletBalanceCents(db, orgRow.id)).toBe(0);
+    await setRenewal(session(), false);
+    dodoSubscriptions[sub]!.status = "on_hold";
+    await handleDodoEvent(event);
+    expect(await walletBalanceCents(db, orgRow.id)).toBe(0);
+    dodoSubscriptions[sub]!.status = "active";
+    dodoSubscriptions[sub]!.next_billing_date = new Date(end.getTime() + 30 * 86_400_000).toISOString();
+    await handleDodoEvent({ ...event, type: "subscription.renewed" });
+    expect(await walletBalanceCents(db, orgRow.id)).toBe(0);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(end.getTime() + 1000);
+      await handleDodoEvent({ ...event, type: "subscription.renewed" });
+      await handleDodoEvent({ ...event, type: "subscription.renewed" });
+      expect(await walletBalanceCents(db, orgRow.id)).toBe(300);
+    } finally { vi.useRealTimers(); }
   });
 });

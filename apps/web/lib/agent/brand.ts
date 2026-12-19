@@ -3,11 +3,12 @@ export const AGENT_NAME = "Metabolic";
 export const AGENT_TAGLINE = "Live corridor pricing, official docs, and real user reports — researched in parallel.";
 
 export type UltronEffort = "plus" | "pro";
-export type SelectableAgentMode = "standard" | "deep" | "ultron_plus" | "ultron_pro";
+export type SelectableAgentMode = "basic" | "standard" | "deep" | "ultron_plus" | "ultron_pro";
 /** Includes legacy `"ultron"` saved in older localStorage threads (normalized to `"ultron_plus"`). */
 export type AgentMode = SelectableAgentMode | "ultron";
 
 export function normalizeAgentMode(mode?: string | null): SelectableAgentMode {
+  if (mode === "basic") return "basic";
   if (mode === "ultron_pro") return "ultron_pro";
   if (mode === "ultron_plus" || mode === "ultron") return "ultron_plus";
   if (mode === "deep") return "deep";
@@ -54,11 +55,11 @@ export const AGENT_PRODUCTS: Record<AgentProduct, AgentProductSpec> = {
     name: AGENT_NAME,
     tagline: AGENT_TAGLINE,
     path: "/app/ask",
-    modes: ["standard", "deep", "ultron_plus", "ultron_pro"],
+    modes: ["basic", "standard", "deep", "ultron_plus", "ultron_pro"],
     examples: [
-      "I'm a freelancer in India. Cheapest way for my US client to pay me $1,700 with e-FIRA?",
-      "Compare Wise, Skydo, Payoneer, and Xflow for $5,000 USD to INR — fees, FX margin & Reddit issues.",
-      "Best FEMA-compliant way to cash out $10,000 USDC to an Indian bank account right now?",
+      "Compare providers for 1,000 USD to INR",
+      "Convert 500 GBP to EUR",
+      "What is Wise?",
     ],
     labels: {
       recommendation: "Best pick",

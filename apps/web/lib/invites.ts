@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { auditLogs, getDb, invites, organizationMembers, organizations, users } from "@railor/database";
+import { getEntitlement } from "./entitlements";
 import { appOrigin } from "./security";
 import { workspaceDisplayName } from "./workspace-name";
 import { lockWorkspaceSlots } from "./workspace-slots";
@@ -143,8 +144,13 @@ export async function acceptInvite(token: string, user: { id: string; email: str
       throw new TeamError("You already belong to a Business workspace.");
     }
     const [company] = await tx.select({ status: organizations.businessStatus }).from(organizations)
-      .where(eq(organizations.id, invite.organizationId));
+      .where(eq(organizations.id, invite.organizationId)).for("update");
     if (company?.status !== "approved") throw new TeamError("This Business workspace is not verified.");
+    if ((await getEntitlement(invite.organizationId, tx)).plan === "business") {
+      const members = await tx.select({ id: organizationMembers.userId }).from(organizationMembers)
+        .where(eq(organizationMembers.organizationId, invite.organizationId));
+      if (members.length >= 5 && !members.some(m => m.id === user.id)) throw new TeamError("Business includes five seats. Contact us to add more.");
+    }
     const [claimed] = await tx.update(invites).set({ acceptedAt: new Date() })
       .where(and(eq(invites.token, token), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())))
       .returning();

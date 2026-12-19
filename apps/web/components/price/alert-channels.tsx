@@ -30,7 +30,7 @@ export function AlertChannels({ onNavigate }: { onNavigate?: () => void }) {
     return (
       <p className={styles.locked}>
         <Lock size={13} aria-hidden />
-        <span>Also on {names} with {PLAN_PRICES.plus.name} (${PLAN_PRICES.plus.monthlyUsd}/mo)</span>
+        <span>Also on {names} with {PLAN_PRICES.plus.name}</span>
         <Link href="/app/upgrade" onClick={onNavigate}>Upgrade</Link>
       </p>
     );

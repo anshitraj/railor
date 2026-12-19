@@ -16,7 +16,7 @@ const products = [
   {
     id: "metabolic", label: "Metabolic AI", title: "Ask a cross-border question.",
     body: "Metabolic checks prices, provider documents and customer reports in parallel. Follow the sources behind its answer.",
-    action: "Explore Metabolic", href: "/business#metabolic", status: "Coming soon",
+    action: "Try Metabolic", href: "/app/ask", status: "Basic is free",
   },
   {
     id: "pay", label: "Railor Pay", title: "Get paid in stablecoins.",
@@ -25,7 +25,7 @@ const products = [
   },
   {
     id: "invoice", label: "Transfer check", title: "Check your transfer.",
-    body: "Compare a quote with other payouts after fees. Sign in to upload an invoice or screenshot.",
+    body: "Upload an invoice or a screenshot of a transfer quote to compare payouts after fees.",
     action: "Upload invoice or screenshot", href: "/app/freelancer",
   },
 ] as const;

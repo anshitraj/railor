@@ -1,3 +1,5 @@
+import { billingRegion } from "../../../lib/billing/region";
+import { offerFor } from "@railor/database/catalog";
 import Link from "next/link";
 import { PageHeader } from "../../../components/marketing/page-header";
 import { PlanCards } from "../../../components/plans/plan-cards";
@@ -19,20 +21,21 @@ export const metadata = pageMetadata({
 export const dynamic = "force-dynamic";
 
 export default async function PricingPage() {
+  const region = await billingRegion();
   const session = await getSession().catch(() => null);
   const current = session?.organization ? (await getEntitlement(session.organization.id).catch(() => null))?.plan : undefined;
-  const forSale = PAID_PLANS.filter((tier) => { const methods = availableMethods("plan", tier); return methods.card || methods.usdc; });
+  const forSale = PAID_PLANS.filter((tier) => { const methods = availableMethods("plan", tier, offerFor(tier, region).currency); return methods.card || methods.usdc; });
   return (
     <div className="flex flex-col gap-10">
-      <PageHeader eyebrow="Pricing" title="Checking prices is free. Watching them costs less than a coffee.">
+      <PageHeader eyebrow="Pricing" title="Choose your Railor plan">
         <p>Compare what actually arrives through every provider without paying or signing in. {forSale.length ? "Paid plans add higher alert limits, saved routes and API volume." : "Paid plans adding higher alert limits, saved routes and API volume are coming soon."}</p>
       </PageHeader>
-      <PlanCards current={current} forSale={forSale} action={(tier) => {
+      <PlanCards region={region} current={current} forSale={forSale} action={(tier) => {
         if (tier === "free") return <Link href={session ? "/app/prices" : "/login?intent=start"}>{session ? "Compare prices" : "Start free"}</Link>;
         if (tier === "developer") return <Link href={session ? "/app/developers" : "/login?intent=start"}>Get a free API key</Link>;
         if (tier === "enterprise") return <Link href="/contact?topic=enterprise">Contact sales ↗</Link>;
         if (!forSale.includes(tier as PaidPlan)) return <button type="button" disabled>Coming soon</button>;
-        return <Link href={session ? "/app/upgrade" : "/login?intent=start"}>Get {PLAN_PRICES[tier as PaidPlan].name}</Link>;
+        return <Link href={session ? "/app/upgrade" : "/login?intent=start&next=%2Fapp%2Fupgrade"}>Get {PLAN_PRICES[tier as PaidPlan].name}</Link>;
       }} />
       <section className="mx-auto w-full max-w-3xl pb-8">
         <JsonLd data={faqJsonLd(PRICING_ANSWERS)} />

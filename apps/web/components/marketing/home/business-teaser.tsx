@@ -27,7 +27,7 @@ export function BusinessTeaser() {
             </div>
             <div className={business.column} data-tone="metabolic">
               <span className={business.mark}><MetabolicLogo size={40} /></span>
-              <strong>Metabolic<br /><em>Coming soon</em></strong>
+              <strong>Metabolic<br /><em>Basic is free</em></strong>
               <i data-anim="rise" style={{ animationDelay: ".25s" }} />
             </div>
           </LoopOnView>

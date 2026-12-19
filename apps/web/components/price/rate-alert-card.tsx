@@ -163,7 +163,7 @@ export function RateAlertCard({ transfer, email, plan = "free", saved, onSaved }
             );
           })}
         </div>
-        {lockedHint ? <p className={styles.hint}>{FREQUENCY_LABEL[lockedHint]} updates are on {PLAN_PRICES[FREQUENCY_PLAN[lockedHint]!].name} (${PLAN_PRICES[FREQUENCY_PLAN[lockedHint]!].monthlyUsd} a month) and above. <Link href={signedIn ? "/app/upgrade" : "/pricing"}>See plans</Link></p> : null}
+        {lockedHint ? <p className={styles.hint}>{FREQUENCY_LABEL[lockedHint]} updates are on {PLAN_PRICES[FREQUENCY_PLAN[lockedHint]!].name} and above. <Link href={signedIn ? "/app/upgrade" : "/pricing"}>See plans</Link></p> : null}
       </div>
 
       <div className={styles.actions}>

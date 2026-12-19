@@ -48,6 +48,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.studio[data-sidebar="closed"] .sidebar {
+  display: none;
+}
+
 /* Ultron Overdrive Theme — crisp warm light rose with crimson edge accent */
 .studio[data-mode="ultron"] {
   --m-bg: #fff8f7;
@@ -2303,6 +2307,20 @@
   position: relative;
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.searchWrap .closeHistory {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--m-ink);
+}
+
+.closeHistory:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 .searchIcon {
@@ -2313,7 +2331,8 @@
 }
 
 .searchInput {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 34px;
   padding: 0 10px 0 32px;
   border-radius: 10px;

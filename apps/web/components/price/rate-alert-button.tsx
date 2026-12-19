@@ -172,7 +172,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, onPendingChange, t
                     <small className={styles.optionHint}>Each daily email uses $0.01 of your Railor credit.</small>
                   ) : (
                     <small className={styles.optionHint}>
-                      Premium feature on {PLAN_PRICES.plus.name} (${PLAN_PRICES.plus.monthlyUsd}/mo) and above.
+                      Premium feature on {PLAN_PRICES.plus.name} and above.
                       <Link href="/app/upgrade" className={styles.upgradeLink} onClick={() => setOpen(false)}>Upgrade</Link>
                     </small>
                   )}

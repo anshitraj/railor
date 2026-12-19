@@ -168,7 +168,7 @@ export const requirementKindEnum = pgEnum("requirement_kind", ["kyc", "kyb", "te
 
 export const apiKeyModeEnum = pgEnum("api_key_mode", ["test", "live"]);
 
-export const entitlementPlanEnum = pgEnum("entitlement_plan", ["free", "founding", "plus", "pro", "business", "scale"]);
+export const entitlementPlanEnum = pgEnum("entitlement_plan", ["free", "founding", "plus", "freelancer", "pro", "business", "scale"]);
 export const entitlementStatusEnum = pgEnum("entitlement_status", ["active", "expired", "revoked"]);
 export const providerResearchStatusEnum = pgEnum("provider_research_status", [
   "pending",
@@ -2664,7 +2664,7 @@ export const BILLING_PROVIDERS = ["creem", "dodo", "arcpay"] as const;
 export type BillingProvider = (typeof BILLING_PROVIDERS)[number];
 export const BILLING_PURPOSES = ["plan", "top_up"] as const;
 export type BillingPurpose = (typeof BILLING_PURPOSES)[number];
-export type BillingPlan = "plus" | "pro" | "business" | "scale";
+export type BillingPlan = "plus" | "freelancer" | "pro" | "business" | "scale";
 export type BillingCheckoutStatus = "pending" | "paid" | "failed";
 
 /**
@@ -2681,7 +2681,9 @@ export const billingCheckouts = pgTable(
     provider: text("provider").$type<BillingProvider>().notNull(),
     purpose: text("purpose").$type<BillingPurpose>().notNull(),
     plan: text("plan").$type<BillingPlan>(),
-    /** What Railor priced, in US cents: the plan price or the top-up credited. */
+    currency: text("currency").$type<"USD" | "INR">().default("USD").notNull(),
+    trial: boolean("trial").default(false).notNull(),
+    /** Plan amount in minor units of the currency, or wallet top-up in USD cents. */
     amountCents: integer("amount_cents").notNull(),
     status: text("status").$type<BillingCheckoutStatus>().default("pending").notNull(),
     testMode: boolean("test_mode").default(false).notNull(),
@@ -2700,11 +2702,15 @@ export const billingCheckouts = pgTable(
     updatedAt: updated(),
   },
   (t) => ({
+    trialUserIdx: uniqueIndex("billing_trial_user").on(t.userId).where(sql`trial and status <> 'failed'`),
+    trialOrgIdx: uniqueIndex("billing_trial_org").on(t.organizationId).where(sql`trial and status <> 'failed'`),
     sessionIdx: uniqueIndex("billing_checkouts_session_idx").on(t.provider, t.providerSessionId).where(sql`provider_session_id is not null`),
     orgIdx: index("billing_checkouts_org_idx").on(t.organizationId, t.createdAt),
+    trialCheck: check("billing_trial_check", sql`not trial or (provider = 'dodo' and purpose = 'plan' and plan in ('plus','freelancer'))`),
+    currencyCheck: check("billing_checkouts_currency_check", sql`currency = 'USD' or (currency = 'INR' and provider = 'dodo' and purpose = 'plan' and plan in ('plus','freelancer'))`),
     providerCheck: check("billing_checkouts_provider_check", sql`provider in ('creem','dodo','arcpay')`),
     purposeCheck: check("billing_checkouts_purpose_check", sql`purpose in ('plan','top_up')`),
-    planCheck: check("billing_checkouts_plan_check", sql`(purpose = 'plan') = (plan is not null) and (plan is null or plan in ('plus','pro','business','scale'))`),
+    planCheck: check("billing_checkouts_plan_check", sql`(purpose = 'plan') = (plan is not null) and (plan is null or plan in ('plus','freelancer','pro','business','scale'))`),
     statusCheck: check("billing_checkouts_status_check", sql`status in ('pending','paid','failed')`),
     amountCheck: check("billing_checkouts_amount_check", sql`amount_cents > 0`),
   }),
@@ -2720,6 +2726,8 @@ export const billingSubscriptions = pgTable(
     providerSubscriptionId: text("provider_subscription_id").notNull(),
     providerCustomerId: text("provider_customer_id"),
     plan: text("plan").$type<BillingPlan>().notNull(),
+    currency: text("currency").$type<"USD" | "INR">().default("USD").notNull(),
+    trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
     /** The provider's word: active, on_hold, cancelled, expired, failed… */
     status: text("status").notNull(),
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
@@ -2731,8 +2739,9 @@ export const billingSubscriptions = pgTable(
   (t) => ({
     providerIdx: uniqueIndex("billing_subscriptions_provider_idx").on(t.provider, t.providerSubscriptionId),
     orgIdx: index("billing_subscriptions_org_idx").on(t.organizationId, t.updatedAt),
+    currencyCheck: check("billing_subscriptions_currency_check", sql`currency = 'USD' or (currency = 'INR' and provider = 'dodo' and plan in ('plus','freelancer'))`),
     providerCheck: check("billing_subscriptions_provider_check", sql`provider in ('creem','dodo')`),
-    planCheck: check("billing_subscriptions_plan_check", sql`plan in ('plus','pro','business','scale')`),
+    planCheck: check("billing_subscriptions_plan_check", sql`plan in ('plus','freelancer','pro','business','scale')`),
   }),
 );
 

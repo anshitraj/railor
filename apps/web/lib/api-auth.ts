@@ -1,4 +1,5 @@
 import "server-only";
+import { monthlyLimits } from "./plans";
 import { and, eq, isNull } from "drizzle-orm";
 import { apiKeys, apiUsage, ensureMigrated, getDb } from "@railor/database";
 import { countApiRequest, getEntitlement } from "./entitlements";
@@ -155,10 +156,11 @@ export async function authenticate(request: Request, options: AuthOptions = {}):
 
   if (!key) throw new ApiError(401, oauthToken ? "invalid_token" : "invalid_api_key", oauthToken ? "That access token has expired or was revoked. Reconnect the app." : "That API key is not valid.");
 
-  const tier = apiTierFor((await getEntitlement(key.organizationId, db)).plan);
+  const { plan } = await getEntitlement(key.organizationId, db);
+  const tier = apiTierFor(plan);
   const allowance = await takeSpeed(tier, `org:${key.organizationId}`);
-  if (!await countApiRequest(key.organizationId, key.id, key.monthlyRequestCap)) {
-    throw new ApiError(429, "quota_exceeded", "This API key has used the monthly cap its owner set. Raise the cap under Developers, or wait for the next calendar month.", rateLimitHeaders(allowance));
+  if (!await countApiRequest(key.organizationId, key.id, key.monthlyRequestCap, monthlyLimits(plan).api)) {
+    throw new ApiError(429, "quota_exceeded", "The workspace or key has reached its monthly request limit. Review usage in Developers.", rateLimitHeaders(allowance));
   }
 
   await db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, key.id));
