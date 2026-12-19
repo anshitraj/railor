@@ -13,7 +13,7 @@ export const windowQuery=z.object({
 // Scope grants to the customer, source, product and collection period in private configuration.
 const grant=z.object({
   organization:z.string().min(1), provider:z.string().min(1), host:z.string().min(1),
-  from:z.string().length(3),to:z.string().length(3),profile:z.enum(["business","personal"]),
+  from:z.string().regex(/^[A-Z]{3}$/),to:z.string().regex(/^[A-Z]{3}$/),profile:z.enum(["business","personal"]),
   startsAt:z.string().datetime(),expiresAt:z.string().datetime(),
   product:z.string(), referenceSource:z.string().min(1).optional(),
   amount:z.number().positive().optional(),

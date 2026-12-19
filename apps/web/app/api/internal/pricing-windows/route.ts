@@ -21,9 +21,9 @@ export async function POST(request:Request) {
     const db=await getDb();
     const done=await existing(db,slot);
     const tasks=scheduled.filter(t=>!done.has(ticketId(t)));
-    let recorded=0, empty=0, matched=0, failed=0, skipped=0, signals=0;
+    let conflicted=0, recorded=0, empty=0, matched=0, failed=0, skipped=0, signals=0;
     for(let i=0;i<tasks.length;i+=3) {
-      if(Date.now()-start>240_000) { skipped=tasks.length-i; break; }
+      if(Date.now()-start>240_000) { skipped+=tasks.length-i; break; }
       await Promise.all(tasks.slice(i,i+3).map(async ticket=>{
         const {from,to,amount,profile}=ticket;
         try {
@@ -36,7 +36,7 @@ export async function POST(request:Request) {
           const observation=capture(ticket,result,Date.now());
           if(hourSlot(Date.now()).getTime()!==slot.getTime()) { skipped++; return; }
           const saved=await storeWindow(db,slot,observation);
-          if(!saved) return;
+          if(!saved) { conflicted++; return; }
           recorded++;
           signals+=saved.signals;
           if(!observation.rows.length) empty++;
@@ -46,10 +46,10 @@ export async function POST(request:Request) {
     }
     const health=await checkHealth(db,slot);
     const ok=!failed && !skipped && health.observed>0;
-    const summary={ok,scheduled:scheduled.length,alreadySaved:scheduled.length-tasks.length,recorded,empty,matched,failed,skipped,signals,health};
+    const summary={ok,scheduled:scheduled.length,alreadySaved:scheduled.length-tasks.length,recorded,conflicted,empty,matched,failed,skipped,signals,health};
     if(!ok || !health.comparable) console.warn(JSON.stringify({event:"intraday_coverage_issue",...summary}));
     return Response.json(summary,{status:ok?200:503});
-  } catch { return Response.json({ok:false,reason:"capture_unavailable"},{status:503}); }
+  } catch { console.warn("intraday_capture_unavailable"); return Response.json({ok:false,reason:"capture_unavailable"},{status:503}); }
 }
 
 export const GET=POST;

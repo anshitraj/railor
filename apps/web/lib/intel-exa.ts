@@ -65,6 +65,7 @@ export async function fetchSources(urls: string[]): Promise<IntelSource[]> {
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) {
+      console.warn("pricing_source_reader_status", response.status);
       await response.body?.cancel();
       return [];
     }

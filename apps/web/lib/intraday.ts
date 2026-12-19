@@ -80,7 +80,7 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
     const payout=row.recipientAmount;
     const ratio=reference ? payout/(reference.rate*ticket.amount) : null;
     if (ratio!==null && (ratio>1.15 || ratio<0.35)) return null;
-    const payIn=rail(row.observedMethods?.payIn ?? row.fundingLabel);
+    const payIn=rail(row.observedMethods?.payIn);
     const payOut=rail(row.observedMethods?.payOut);
     const promo=row.publicOffer;
     const discounted=row.feeItems?.some(f=>f.amount<0);

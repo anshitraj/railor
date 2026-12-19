@@ -97,7 +97,7 @@ describe("intraday delivery on disposable Postgres",()=>{
       const scope=login(author,"owner");
       expect((await updateReview(scope,{...submission,inputs:{...submission.inputs,floor:"5"}})).ok).toBe(false);
       expect((await updateReview(scope,submission)).ok).toBe(true);
-      expect((await updateReview(scope,submission)).ok).toBe(false);
+      expect(await updateReview(scope,submission)).toMatchObject({ok:false,duplicate:true});
       expect((await updateReview(scope,responseToProposal)).ok).toBe(false);
       expect((await updateReview(login(second,"member"),responseToProposal)).ok).toBe(false);
       expect(await loadReviews(scope,false,0)).toBeNull();
@@ -105,7 +105,9 @@ describe("intraday delivery on disposable Postgres",()=>{
       expect((await loadReviews(elsewhere,false,0))?.items).toEqual([]);
       expect((await updateReview(elsewhere,responseToProposal)).ok).toBe(false);
       const reviewer=login(second,"admin");
-      expect((await loadReviews(reviewer,false,0))?.items[0]?.summary.target).toBe(988);
+      expect((await loadReviews(reviewer,false,0))?.items[0]?.summary).toMatchObject({
+        target:988,evidence:{id:records[0]!.id,fee:5,feeCurrency:"USD",rate:1,reference:{source:"synthetic",rate:1}},
+      });
       const simultaneous=await Promise.all([updateReview(reviewer,responseToProposal),updateReview(reviewer,responseToProposal)]);
       expect(simultaneous.filter(r=>r.ok)).toHaveLength(1);
       expect((await loadReviews(reviewer,true,0))?.items[0]).toMatchObject({outcome:"Approved",reviewer:second,author});

@@ -10,7 +10,7 @@ import s from "./fx.module.css";
 import m from "./market.module.css";
 
 type Watch = Route & { basis: Source; profile: Segment };
-type Item = { route: Watch; date?: string; name?: string; delta?: number; message?: string };
+type Item = { route: Watch; date?: string; name?: string; delta?: number; message?: string; failed?: boolean };
 const key = (r: Watch)=>[r.from,r.to,r.amount,r.profile,r.basis].join("-");
 const limit = 8;
 const label = (r:Watch)=>fmt(r.amount)+" "+r.from+" → "+r.to;
@@ -29,7 +29,7 @@ async function readMove(route:Watch, signal:AbortSignal):Promise<Item> {
     return top ? {route,date,name:top.name,delta:top.move!.changeBps} :
       {route,date,message:"No matched daily change"};
   } catch {
-    return {route,message:"Couldn’t check this route"};
+    return {route,failed:true,message:"Couldn’t check this route"};
   }
 }
 
@@ -47,11 +47,17 @@ export function MarketWatchlist({ scope, current, onSelect, ready }: {
   const pinned=saved.some(r=>key(r)===key(current));
 
   useEffect(()=>{
+    function read() {
     try {
       const raw:unknown=JSON.parse(localStorage.getItem(storageKey)??"[]");
       if (Array.isArray(raw)) setSaved(raw.filter(r=>r && validRoute(r) && typeof r.amount==="number" &&
         ["personal","business","freelancer"].includes(r.profile) && ["live_public","published"].includes(r.basis)).slice(0,limit));
     } catch { setLocalOnly(true); }
+    }
+    read();
+    const sync=(event:StorageEvent)=>{if(event.key===storageKey || event.key===null)read();};
+    window.addEventListener("storage",sync);
+    return ()=>window.removeEventListener("storage",sync);
   },[storageKey]);
 
   useEffect(()=>{
@@ -71,6 +77,7 @@ export function MarketWatchlist({ scope, current, onSelect, ready }: {
     setSaved(next);
     try { localStorage.setItem(storageKey,JSON.stringify(next)); } catch { setLocalOnly(true); }
   }
+  const failures=moves?.filter(item=>item.failed).length??0;
   const alerts=moves?.filter(row=>row.delta!=null && Math.abs(row.delta)>=threshold).length;
   return <>
     <button className={s.chip} onClick={()=>{setOpen(true);dialog.current?.showModal();}}>
@@ -87,7 +94,7 @@ export function MarketWatchlist({ scope, current, onSelect, ready }: {
       </div>
       {saved.length ? <>
         <div className={s.between}>
-          <b role="status">{alerts===undefined?"Checking daily moves…":alerts+" to review"}</b>
+          <b role="status">{alerts===undefined?"Checking daily moves…":failures && failures===moves?.length?"Couldn’t check routes":alerts+" to review"+(failures?" · "+failures+" failed":"")}</b>
           <div className={s.row}>
             <select className={s.control} aria-label="Daily cost change threshold" value={threshold} onChange={e=>setThreshold(Number(e.target.value))}>
               {[5,10,25,50].map(n=><option key={n} value={n}>±{n} bp or more</option>)}

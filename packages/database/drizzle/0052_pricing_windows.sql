@@ -10,3 +10,5 @@ CREATE TABLE pricing_windows (
 );
 --> statement-breakpoint
 CREATE INDEX pricing_windows_clock ON pricing_windows(slot);
+--> statement-breakpoint
+CREATE INDEX pricing_windows_captured ON pricing_windows(captured_at);

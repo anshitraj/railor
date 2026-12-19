@@ -358,7 +358,6 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     product: { id: isUs ? "airwallex:us-public-fx" : `airwallex:${senderCountry.toLowerCase()}-public-fx`, label: isUs ? "US business · FX reference" : "Business · FX reference" },
     basis: "live_public",
     fundingLabel: "Bank transfer",
-    observedMethods: { payIn: "Bank transfer", payOut: schedule.localFeePublished ? "Bank deposit" : "" },
     recipientAmount,
     feeCurrency: fees.feeCurrency,
     feeAmount: fees.feeAmount,

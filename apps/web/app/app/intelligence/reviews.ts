@@ -18,7 +18,13 @@ const mutation=z.discriminatedUnion("kind",[
     inputs:z.object({payout:field,funding:field,contribution:field,floor:field,volume:field}).strict()}).strict(),
   z.object({kind:z.literal("review"),id:z.string().uuid(),outcome:z.enum(["Approved","Declined"]),comment:note}).strict(),
 ]);
-type Summary={context:string;check:string;result:string;from:string;to:string;target:number;name:string;url:string};
+type Summary={
+  evidence?:{
+    id:string; capturedAt:string; observedAt:string; expiresAt:string|null;
+    product:string; fee:number|null; feeCurrency:string|null; rate:number|null;
+    reference:Pick<NonNullable<Capture["reference"]>,"source"|"rate"|"observedAt">|null;
+  };
+  context:string;check:string;result:string;from:string;to:string;target:number;name:string;url:string};
 export type ReviewItem={
   provider:string;authorName:string|null;reviewerName:string|null;
   id:string; submitted:string; author:string; mine:boolean; action:string; rationale:string;
@@ -55,7 +61,7 @@ export async function loadReviews(scope:string,closed:boolean,page:number):Promi
   } catch {return null;}
 }
 
-export async function updateReview(scope:string,request:z.infer<typeof mutation>):Promise<{ok:boolean;message:string}> {
+export async function updateReview(scope:string,request:z.infer<typeof mutation>):Promise<{ok:boolean;message:string;duplicate?:boolean}> {
   const fail=(message:string)=>({ok:false,message});
   try {
     const user=await access(scope);
@@ -82,8 +88,12 @@ export async function updateReview(scope:string,request:z.infer<typeof mutation>
     const inserted=await db.insert(reviews).values({
       id:data.id,organizationId:user.org,authorId:user.user,captureId:row.id,provider:target.slug,
       action:data.action,rationale:data.reason,assumptions:data.inputs,
-      summary:{context,check,result,from:payload.ticket.from,to:payload.ticket.to,target:target.payout,name:target.name,url:target.url},
+      summary:{context,check,result,evidence:{
+        id:row.id,capturedAt:payload.capturedAt,observedAt:target.observedAt,expiresAt:target.expiresAt,
+        product:target.product,fee:target.fee,feeCurrency:target.feeCurrency,rate:target.rate,
+        reference:payload.reference?{source:payload.reference.source,observedAt:payload.reference.observedAt,rate:payload.reference.rate}:null,
+      },from:payload.ticket.from,to:payload.ticket.to,target:target.payout,name:target.name,url:target.url},
     }).onConflictDoNothing().returning({id:reviews.id});
-    return inserted.length?{ok:true,message:"Submitted to Reviews."}:fail("Check Reviews for a previous submission.");
+    return inserted.length?{ok:true,message:"Submitted to Reviews."}:{...fail("Check Reviews for a previous submission."),duplicate:true};
   } catch {return fail("Couldn’t confirm the update. Check Reviews before retrying.");}
 }

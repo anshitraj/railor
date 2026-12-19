@@ -6,7 +6,7 @@ Migration 0052 adds an independent pricing_windows table. Migration 0053 adds
 pricing_source_runs and pricing_source_reads for separate public fee page reviews.
 Migration 0054 adds pricing_reviews for proposals explicitly shared with teammates.
 The existing daily snapshots,
-evidence and archive stay in place. Read the [archive runbook](../vps/pricing-archive/README.md)
+evidence and archive stay in place. Read the private archive runbook at `deploy/vps/pricing-archive/README.md`
 before changing persistence. The existing archive covers the existing views only.
 The intraday table has no retirement policy. Keep it in database backups and budget
 storage separately. Never send these rows to the daily archive cleanup function.

@@ -48,13 +48,16 @@ describe("scheduled collection",()=>{
     const c=capture(route,result(quote("a",990),quote("b",993),quote("c",991,{publicOffer:offer}),
       quote("d",986,{observedMethods:{payIn:"Debit card",payOut:"Bank deposit"}}),
       quote("e",983,{feeItems:[{label:"Discount",amount:-1}]}),quote("f",975,{feeAmount:null}),
-      quote("g",967,{observedMethods:undefined,paymentMethods:["local_bank"]})),now);
+      quote("g",967,{observedMethods:undefined,fundingLabel:"Bank account",paymentMethods:["local_bank"]}),
+      quote("h",970,{costComplete:false,partial:true})),now);
     expect(rail("Bank or card")).toBe("Unknown");
     expect(matchedGroups(c.rows).map(g=>g.map(q=>q.slug))).toEqual([["b","a"]]);
     expect(c.rows[2]).toMatchObject({standardFee:5,standardRate:1,offer:"intro",expiresAt:offer.displayUntil});
     expect(c.rows[4]!.offer).toBe("discount");
     expect(c.rows[5]!.reason).toBe("Fee unknown");
     expect(c.rows[6]!.reason).toBe("Method unknown");
+    expect(c.rows[6]!.payIn).toBe("Unknown");
+    expect(c.rows[7]!.reason).toBe("Incomplete price");
     expect(matchedGroups([...today.rows,today.rows[0]!])).toEqual([]);
   });
   it("isolates cost changes from reference movement, skips gaps, method switches and stale repeats",()=>{
@@ -86,6 +89,7 @@ describe("scheduled collection",()=>{
       product:"",startsAt:iso(now-HOUR),expiresAt:iso(now+HOUR)};
     const windows=[{id:"sample",slot:iso(),payload:today,signals:[]}];
     for(const g of [{...grant,product:"other"},{...grant,host:"wrong.test"},{...grant,expiresAt:iso()},{...grant,organization:"another"},
+      {...grant,profile:"business"},{...grant,from:"GBP"},{...grant,to:"JPY"},
       {...grant,origin:"GB"},{...grant,destination:"FR"},{...grant,amount:500},{...grant,offer:"intro"},{...grant,payIn:"Cash"},
       {...grant,payOut:"Wallet"},{...grant,typo:"reject unknown scope"}])
       expect(permittedWindows(windows,"team",now,JSON.stringify([g]))).toEqual([]);

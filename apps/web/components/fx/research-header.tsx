@@ -35,7 +35,7 @@ export function ResearchHeader({mode="Daily",select,pending=0,refresh,busy,canEd
         const Icon=views[v][0];
         return <button key={v} aria-pressed={v===mode} onClick={()=>select(v)}>
           <Icon size={16} aria-hidden="true"/>{v}
-          {v==="Alerts" && pending>0 && <b aria-label={pending+" unread alerts"}>{pending>99?"99+":pending}</b>}
+          {v==="Alerts" && pending>0 && <b role="img" aria-label={pending+" unread alerts"}>{pending>99?"99+":pending}</b>}
         </button>;
       })}</div>
       {refresh && <button className={r.refresh} aria-label="Refresh" title="Refresh" disabled={busy} onClick={refresh}>

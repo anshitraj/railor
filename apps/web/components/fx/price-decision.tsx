@@ -11,7 +11,7 @@ import s from "./fx.module.css";
 import m from "./price-decision.module.css";
 import { updateReview } from "../../app/app/intelligence/reviews";
 
-type Props={cohort:Observation[]; record:WindowRecord; scope:string;canEdit:boolean};
+type Props={cohort:Observation[]; record:WindowRecord; scope:string;canEdit:boolean;onOpen:()=>void};
 const empty:Inputs={payout:"",funding:"",contribution:"",floor:"",volume:""};
 
 function download(item:Decision) {
@@ -28,7 +28,7 @@ export function PriceDecision(props:Props) {
   return <DecisionPanel key={JSON.stringify([props.scope,props.record.id,groupKey(props.cohort[0]!)])} {...props}/>;
 }
 
-function DecisionPanel({cohort,record,scope,canEdit}:Props) {
+function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
   const [sharing,share]=useState(false);
   const [pending,setPending]=useState(false);
   const [submission,setSubmission]=useState<string>();
@@ -68,6 +68,7 @@ function DecisionPanel({cohort,record,scope,canEdit}:Props) {
         const response=await updateReview(scope,{kind:"submit",id,capture:record.id,group:groupKey(target),slug,
           inputs,action,reason});
         setFeedback(response.message);
+        if(response.duplicate)setSubmission(undefined);
         if(response.ok){setReason("");share(false);setAction("Investigate");setSubmission(undefined);}
       } catch {setFeedback("Couldn’t confirm submission. Check Reviews before retrying.");}
       finally {setPending(false);}
@@ -94,9 +95,10 @@ function DecisionPanel({cohort,record,scope,canEdit}:Props) {
       setFeedback("Decision removed.");
     } catch { setFeedback("Couldn’t remove this decision. Check browser storage and try again."); }
   }
-  return <details className={m.panel}>
+  return <details className={m.panel} onToggle={event=>{if(event.currentTarget.open)onOpen();}}>
     <summary><Calculator size={17}/>Model a price change<ChevronDown size={17}/></summary>
     <fieldset className={m.body} disabled={pending}>
+      <small>Scenario based on the saved quote from {new Date(target.observedAt).toLocaleString("en-GB",{timeZone:"UTC"})} UTC. Confirm the current price before acting.</small>
       <div className={m.fields}>
         <label>Competitor to match
           <select className={s.control} value={slug} onChange={e=>{

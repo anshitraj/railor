@@ -5,7 +5,7 @@ import { marketBenchmarks } from "./market-benchmark";
 import { summarize, type BasisFilter, type Route, type Segment, type WindowDays } from "./fx-insights";
 import { loadProviderHistory } from "./provider-history";
 
-export const historyMethodology = "Daily UTC snapshots. Benchmarks separate public quotes and published fees at the exact amount. Cost changes compare the same providers on consecutive days against each day’s reference, in basis points. Positive means more expensive. Promotions, timing, payment methods and eligibility may differ. No settlement data.";
+export const historyMethodology = "Daily UTC snapshots. Gaps are relative to mid-market. Benchmarks separate public quotes and published fees at the exact amount. Cost changes compare the same providers on consecutive days against each day’s reference, in basis points. Positive means more expensive. Promotions, timing, payment methods and eligibility may differ. No settlement data.";
 
 export function requirePricingIntelligence(context: Pick<PublicApiContext, "tier">) {
   if (context.tier !== "business" && context.tier !== "enterprise") {

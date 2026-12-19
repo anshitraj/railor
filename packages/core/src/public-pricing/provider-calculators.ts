@@ -225,7 +225,6 @@ export function calculatorQuoteRow(provider: CalculatorProvider, spec: Calculato
     observedAt: context.now.toISOString(),
     expiresAt,
     source: { label: `${provider.name} public calculator`, url: provider.entry(spec) },
-    observedMethods: { payIn: q.funding_method ? funding : "", payOut: q.payout_method ? payout : "" },
     ...(offer ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: funding, payoutMethod: payout, displayUntil: expiresAt } } : {}),
     notes: [
       `Read from ${provider.name}'s own calculator for ${spec.amount} ${spec.sourceCurrency}: “${shown.slice(0, 160)}”`,

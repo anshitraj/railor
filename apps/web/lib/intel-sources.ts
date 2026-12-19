@@ -92,7 +92,7 @@ export async function scanSources(now=new Date()) {
 export async function sourceReport(now=Date.now()):Promise<SourceReport>{
   const db=await getDb();
   const [history,latest]=await Promise.all([
-    db.select().from(reads).where(gte(reads.checkedAt,new Date(now-90*24*HOUR))).orderBy(desc(reads.checkedAt)).limit(900),
+    db.select().from(reads).where(gte(reads.checkedAt,new Date(now-90*24*HOUR))).orderBy(desc(reads.checkedAt)).limit(910),
     db.select().from(runs).orderBy(desc(runs.day)).limit(1),
   ]);
   const byUrl=new Map<string,Read[]>();

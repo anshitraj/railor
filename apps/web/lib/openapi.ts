@@ -122,7 +122,7 @@ export function openApiDocument() {
           parameters: [
             { ...query("from", "Source currency", currency("Sent")), required: true },
             { ...query("to", "Destination currency", currency("Received")), required: true },
-            { ...query("amount", "Scheduled send amount", {type:"number"}), required: true },
+            { ...query("amount", "Scheduled send amount", {type:"number",exclusiveMinimum:0}), required: true },
             { ...query("profile", "Customer", choice(["personal","business"])), required: true },
             query("hours","Lookback in UTC hours, default 24",choice(["24","72","168"])),
             query("day","Completed UTC date for a daily JSON file. Omit hours.",{type:"string",format:"date"}),

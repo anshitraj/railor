@@ -670,7 +670,10 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     expiresAt,
     providerSlug: "ria",
     providerName: "Ria Money Transfer",
-    observedMethods: { payIn: "Bank account", payOut: "Bank deposit" },
+    observedMethods: {
+      payIn: selections.paymentMethod === "BankAccount" ? "Bank account" : "",
+      payOut: selections.deliveryMethod === "BankDeposit" ? "Bank deposit" : "",
+    },
     senderCountry: origin,
     product: { id: `ria:${origin.toLowerCase()}-bank`, label: isPromo ? "Ria · bank-funded welcome offer" : "Ria · bank transfer to bank deposit" },
     recipientAmount,

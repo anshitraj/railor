@@ -2747,6 +2747,7 @@ export const pricingWindows = pgTable("pricing_windows", {
 }, t=>({
   slotKey: uniqueIndex("pricing_windows_route_slot").on(t.routeKey,t.slot),
   clock: index("pricing_windows_clock").on(t.slot),
+  captured: index("pricing_windows_captured").on(t.capturedAt),
 }));
 
 /** Explicit workspace submissions only. A completed review cannot be re-opened by the app. */

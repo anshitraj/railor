@@ -42,6 +42,18 @@ function ReviewRow({item,scope,canReview,done}:{item:ReviewItem;scope:string;can
         <div>Current contribution<b>{inputs.contribution} {q.from}</b></div>
       </div>
       <p>{q.result}</p>
+      {q.evidence && <details>
+        <summary>Quote evidence · {stamp(q.evidence.observedAt)}</summary>
+        <p>Saved scenario. Confirm pricing before acting.</p>
+        <div className={m.terms}>
+          <div>Transfer fee<b>{q.evidence.fee!==null && q.evidence.feeCurrency ? money(q.evidence.fee,q.evidence.feeCurrency,6) : "Unknown"}</b></div>
+          <div>Quoted rate<b>{q.evidence.rate??"Unknown"}</b></div>
+          {q.evidence.reference && <div>Reference rate<b>{q.evidence.reference.rate}</b>
+            <small>{q.evidence.reference.source} · {stamp(q.evidence.reference.observedAt)}</small></div>}
+        </div>
+        <small>{q.evidence.expiresAt?"Quote deadline · "+stamp(q.evidence.expiresAt):"No expiry supplied"}</small>
+        <small>Capture ID · {q.evidence.id}</small>
+      </details>}
       <small>Submitted by {item.mine?"you":item.authorName??"member "+item.author.slice(0,8)} · Quote from {stamp(q.check.split(" · ")[0]!)}</small>
       <div className={s.row}>
         <button className={s.chip} onClick={()=>exportReview(item)}><FileDown size={15}/>Download record</button>
