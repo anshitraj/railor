@@ -2709,71 +2709,71 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   }),
   oyster: entry("Oyster HR · Global Payroll & EOR Pricing", "https://www.oysterhr.com/pricing", {
     fees: ["Employer of Record starts from 599 USD/employee/month (billed annually) and Global Contractors at 29 USD/contractor/month; local-currency payout FX spread applies on cross-currency disbursements."],
-    limits: ["Supports recurring employee payroll and contractor payouts across 180+ countries under corporate KYB underwriting."],
+    limits: ["No contractor withdrawal minimum (automated push payouts matching approved payroll and invoice amounts); employer funding limits follow corporate KYB underwriting and institutional bank rails across 180+ countries."],
   }),
   multiplier: entry("Multiplier · Global EOR & Payroll Pricing", "https://www.usemultiplier.com/pricing", {
     fees: ["Employer of Record starts from 459–499 USD/employee/month, Global Payroll from 20 USD/employee/month, and Contractor Management from 40 USD/contractor/month; cross-currency FX conversion spread applies separately."],
-    limits: ["Covers recurring international payroll and contractor disbursements across 150+ countries."],
+    limits: ["No contractor withdrawal minimum (automated push disbursements matching approved invoices); per-transfer caps follow local ACH, SEPA, or SWIFT banking rails and corporate KYB underwriting across 150+ countries."],
   }),
   gusto: entry("Gusto · Pricing & International Contractors", "https://gusto.com/product/pricing", {
     fees: ["Contractor Only plan starts at 35 USD/month base plus 6 USD/contractor/month; international contractor payouts convert USD into local currency with Gusto's FX spread."],
-    limits: ["US-registered employers can pay international contractors in 120+ countries subject to employer KYB and funding-account limits."],
+    limits: ["Up to 100,000 USD pending-payment maximum for international contractor disbursements across 120+ countries (subject to employer KYB and funding-account limits; minimum payout thresholds vary by local banking rail)."],
   }),
   ontop: entry("Ontop · Global Contractor & EOR Pricing", "https://www.getontop.com/pricing", {
     fees: ["Contractor Pro starts from 49 USD/contractor/month and Employer of Record from 499 USD/employee/month; worker withdrawal rail fees and FX conversion spreads apply separately."],
-    limits: ["Supports multi-currency contractor and EOR payouts across 150+ countries with worker USD wallet and local-bank withdrawals."],
+    limits: ["Minimum withdrawal varies by payout method; standard bank and digital/crypto wallet withdrawals cap at 10,000 USD per transfer and 30,000 USD per day (subject to identity verification tier)."],
   }),
   rippling: entry("Rippling · Global Payroll & EOR", "https://www.rippling.com/pricing", {
     fees: ["Modular per-seat pricing quoted per company for Global Payroll, Employer of Record, and Global Contractors across 185+ countries; cross-currency payout FX spreads apply separately."],
-    limits: ["Enterprise and mid-market payroll disbursement limits scale with corporate KYB underwriting across 185+ countries."],
+    limits: ["Minimums and maximums vary by contractor payout rail (local clearing, partner network, or SWIFT) and corporate KYB/MSA underwriting across 185+ countries."],
   }),
   "stc-pay": entry("stc pay · Saudi International Remittances", "https://stcpay.com.sa/", {
     fees: ["Saudi Arabia personal wallet (transitioned to STC Bank) offering Western Union international remittances from SAR 15–25 + 15% Saudi VAT (SAR 0 fee promo to Pakistan at SAR 375+) plus live SAR FX spread."],
-    limits: ["Tiered monthly remittance caps follow SAMA regulations and Nafath identity verification levels."],
+    limits: ["Standard wallet cap 20,000 SAR/month under SAMA EMI rules; international remittance ceilings follow SAMA regulations and Nafath identity verification tiers."],
   }),
   sadapay: entry("SadaPay · Pakistan Freelancer & Wallet Receiving", "https://sadapay.pk/", {
     fees: ["0 PKR SadaPay personal IBAN/Raast incoming credit fee; SadaBiz international card payment links carry a published percentage processing fee and Payoneer/sender FX spreads apply separately."],
-    limits: ["SBP Electronic Money Institution (EMI) monthly receiving and wallet balance limits scale after CNIC and biometric verification; SadaBiz supports higher freelancer inflows."],
+    limits: ["Biometrically verified personal SBP EMI limit: 400,000 PKR per transaction, per day, and per month incoming (combined local and international); SadaBiz business accounts up to 2,000,000 PKR/month."],
   }),
   nayapay: entry("NayaPay · Pakistan Digital Wallet & Remittances", "https://www.nayapay.com/", {
     fees: ["0 PKR NayaPay incoming IBAN/home-remittance credit fee; direct Payoneer withdrawals and originating remittance partners apply their own transfer fee and PKR conversion rate."],
-    limits: ["SBP EMI wallet caps scale after NADRA biometric verification; business accounts (NayaPay Arc) support commercial settlement limits."],
+    limits: ["Upgraded personal SBP EMI limits: 400,000 PKR/month local incoming and up to 1,500,000 PKR/month for international foreign remittances (initial tier 50,000 PKR/month); NayaPay Business default 2,000,000 PKR/month."],
   }),
   polar: entry("Polar · Merchant of Record Pricing", "https://polar.sh", {
     fees: ["Published Merchant of Record fee of 4% + 0.40 USD per transaction, covering global sales tax / VAT remittance; additional fees apply for international cards, subscriptions, and Stripe Express payouts."],
-    limits: ["Designed for SaaS, digital products, and developer subscriptions worldwide with automated global tax handling."],
+    limits: ["Minimum payout threshold 10 USD (13 EUR, 15 USD eq. GBP/CHF via Stripe Express; minimum checkout 1 USD); no fixed maximum order or balance payout cap published."],
   }),
   mollie: entry("Mollie · European Payment Gateway Pricing", "https://www.mollie.com", {
     fees: ["Pay-per-successful-transaction pricing with no monthly minimum: published rates vary by payment method (EEA consumer cards, iDEAL, Bancontact, SEPA, Klarna, Apple Pay) and currency conversion."],
-    limits: ["Available to registered businesses across the EEA, UK, and Switzerland subject to Mollie KYB underwriting."],
+    limits: ["Minimum bank payout threshold 5 EUR (balances below 5 EUR roll over to the next cycle); no fixed maximum bank payout cap (per-method transaction caps depend on payment rail and KYB risk tier)."],
   }),
   square: entry("Square · Payment Processing & POS", "https://squareup.com", {
     fees: ["Published flat-rate card processing fees vary by country and channel (in-person tap/chip vs online checkout/invoices), with no monthly subscription on standard plans."],
-    limits: ["Supports sole proprietors and registered businesses in the US, Canada, UK, Australia, Japan, Ireland, France, and Spain."],
+    limits: ["Minimum transfer 1 USD for standard and same-day payouts (25 USD for instant transfers); same-day transfers cap at 10,000 USD per transfer, instant transfers 500–5,000 USD/day, and standard next-business-day payouts have no strict upper cap."],
   }),
   hitpay: entry("HitPay · SME Payment Gateway", "https://www.hitpayapp.com", {
     fees: ["Pay-per-transaction pricing across PayNow, DuitNow, QRPh, GrabPay, and Visa/Mastercard with no mandatory monthly fee on standard plans; FX/cross-border card fees apply separately."],
-    limits: ["Onboards SMEs across Singapore, Malaysia, Philippines, Australia, New Zealand, Hong Kong, UK, US, Canada, EU, and UAE."],
+    limits: ["Payout limits by market rail: Singapore FAST/PayNow 1–200,000 SGD per transfer, Indonesia BI-FAST 10,000–250,000,000 IDR, Philippines InstaPay up to 50,000 PHP per transfer (larger balances auto-split across payouts)."],
   }),
   "mercado-pago": entry("Mercado Pago · Latin America Payment Gateway", "https://www.mercadopago.com", {
     fees: ["Country- and rail-specific merchant processing fees across Pix, SPEI, PSE, debit/credit cards, and local installments, with lower fees for longer settlement windows."],
-    limits: ["Onboards individuals and businesses across Brazil, Mexico, Argentina, Chile, Colombia, Peru, and Uruguay."],
+    limits: ["Minimums vary by country and payment method (typically ~1 BRL in Brazil, 5–10 MXN in Mexico); batch payouts support up to 1,000 transfers per request and maximum amounts scale by KYC tier and Pix/SPEI bank caps."],
   }),
   paymongo: entry("PayMongo · Philippines Online Payment Gateway", "https://www.paymongo.com", {
     fees: ["Published per-transaction fees across GCash, Maya, QR Ph, online banking (BPI/UBP), and Visa/Mastercard with zero setup or monthly minimum fee."],
-    limits: ["Onboards BSP-verified Philippine sole proprietors, partnerships, and corporations settling in PHP."],
+    limits: ["Minimum transaction 100 PHP (cards and e-wallets); InstaPay payouts up to 50,000 PHP/tx and PESONet up to 10,000,000 PHP/tx; business wallet daily outward limit 1,000,000 PHP (up to 3,000,000 PHP/day verified corporate)."],
   }),
   xendit: entry("Xendit · Southeast Asia Payment Infrastructure", "https://www.xendit.co", {
     fees: ["Published per-transaction pricing by local rail across Virtual Accounts, QRIS, e-wallets (OVO, DANA, GCash, GrabPay), DuitNow, PromptPay, and cards, with no monthly minimum on standard tiers."],
-    limits: ["Supports registered businesses operating in Indonesia, the Philippines, Malaysia, Thailand, Vietnam, and Singapore."],
+    limits: ["Minimums and maximums vary by bank and e-wallet channel across Indonesia, Philippines, Malaysia, Thailand, Vietnam, and Singapore (e.g., 100 PHP cards / 1–100 PHP PH e-wallets; secondary ID channels up to 100,000,000 IDR, Tier-1 banks higher)."],
   }),
   "tap-payments": entry("Tap Payments · MENA & GCC Payment Gateway", "https://www.tap.company", {
     fees: ["Published local-scheme and international card processing rates across mada, KNET, Benefit, Apple Pay, Visa, and Mastercard in GCC and MENA markets."],
-    limits: ["Onboards licensed businesses across UAE, Saudi Arabia, Kuwait, Bahrain, Qatar, Oman, Egypt, Jordan, and Lebanon."],
+    limits: ["Minimum and maximum transaction and payout limits are configured dynamically per merchant during KYB onboarding based on acquiring bank and GCC/MENA central-bank rules."],
   }),
   ziina: entry("Ziina · UAE Payment Gateway & Business Checkout", "https://ziina.com", {
     fees: ["Published per-transaction UAE card and Apple Pay / Google Pay processing fees (domestic vs international cards) with no monthly minimum on standard plans."],
-    limits: ["Onboards Central Bank of the UAE (CBUAE) verified UAE businesses, freelancers, and licensed entities settling in AED."],
+    limits: ["Minimum transfer/payment 2 AED (10 AED minimum bank withdrawal); personal/professional max 50,000 AED per transaction and per month; verified UAE business accounts up to 90,000 AED per transaction and 2,000,000 AED per month."],
   }),
 };
 
@@ -2953,6 +2953,15 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   xendit: { label: "1–2 business days (local rails)", detail: "Xendit settles Southeast Asian Virtual Account, QRIS, e-wallet, and card collections to merchant balances and local banks in 1–2 business days.", sources: [src("Xendit", "https://www.xendit.co")] },
   "tap-payments": { label: "1–3 business days (GCC)", detail: "Tap Payments settles mada, KNET, Benefit, Apple Pay, and card collections to GCC/MENA merchant bank accounts in 1–3 business days.", sources: [src("Tap Payments", "https://www.tap.company")] },
   ziina: { label: "1–2 business days (UAE AED)", detail: "Ziina settles card, Apple Pay, and payment-link collections into UAE bank accounts in AED within 1–2 business days.", sources: [src("Ziina", "https://ziina.com")] },
+  giottus: { label: "Within 24 hours on working days", detail: "Giottus credits INR bank withdrawals to linked Indian bank accounts within 24 hours on working days.", sources: [src("Giottus", "https://www.giottus.com")] },
+  flitpay: { label: "Up to 3 working days", detail: "Flitpay settles INR bank withdrawals to verified Indian bank accounts within up to 3 working days.", sources: [src("Flitpay", "https://www.flitpay.com")] },
+  zebpay: { label: "Up to 3 working days", detail: "ZebPay processes INR bank withdrawals to verified Indian bank accounts within up to 3 working days.", sources: [src("ZebPay", "https://zebpay.com")] },
+  suncrypto: { label: "24–48 hours", detail: "SunCrypto processes INR bank withdrawals to linked Indian accounts within 24–48 hours.", sources: [src("SunCrypto", "https://suncrypto.in")] },
+  mudrex: { label: "A few hours", detail: "Mudrex settles verified INR withdrawals to linked Indian bank accounts within a few hours.", sources: [src("Mudrex", "https://mudrex.com")] },
+  koinbx: { label: "Instant (IMPS) to 1 business day", detail: "KoinBX processes verified INR bank withdrawals via IMPS/NEFT within minutes to 1 business day.", sources: [src("KoinBX", "https://www.koinbx.com")] },
+  coinswitch: { label: "Hours to few business days", detail: "CoinSwitch PRO settles INR bank withdrawals within a few hours to a few business days depending on bank rails.", sources: [src("CoinSwitch", "https://coinswitch.co")] },
+  "bank-of-baroda": { label: "1–3 business days (SWIFT)", detail: "Bank of Baroda inward and outward international SWIFT telegraphic transfers typically credit within 1–3 business days.", sources: [src("Bank of Baroda", "https://www.bankofbaroda.bank.in")] },
+  "indian-overseas-bank": { label: "1–3 business days (SWIFT)", detail: "Indian Overseas Bank inward and outward SWIFT telegraphic transfers typically credit within 1–3 business days.", sources: [src("Indian Overseas Bank", "https://www.iob.bank.in")] },
 };
 
 const FACT_ALIASES: Record<string, string> = {

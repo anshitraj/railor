@@ -20,6 +20,7 @@ import { camelQuery } from "./api-auth";
 import { runPriceCheck } from "./pricing";
 import { priceStatus } from "./price-display";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
+import { extractTransferLimits } from "./format-provider-facts";
 import { providerFacts } from "./provider-facts";
 import { camelTop } from "./v1";
 import { indiaExchangeQuotes } from "./india-exchange-quotes";
@@ -326,6 +327,13 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           from: result.input.sourceCurrency,
           to: result.input.destinationCurrency,
         });
+        const extractedLimits = facts?.limits?.lines.length
+          ? extractTransferLimits(facts.limits.lines, {
+              from: result.input.sourceCurrency,
+              to: result.input.destinationCurrency,
+              amount: result.input.amount,
+            })
+          : null;
         const status = priceStatus(r);
         const costComplete = isActionableCompleteQuote(r);
         // Never emit synthetic 0 bps / 0% cost on partial published schedules illustrated at mid-market!
@@ -386,7 +394,16 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           tax_detail: facts?.tax?.lines?.[0] ?? null,
           receipt: r.receipt ?? null,
           paperwork: facts?.paperwork?.lines?.[0] ?? null,
-          limits: facts?.limits?.lines?.[0] ?? null,
+          limits: facts?.limits?.lines?.length ? facts.limits.lines.join(" ") : null,
+          transfer_limits: extractedLimits && (extractedLimits.min || extractedLimits.max)
+            ? {
+                min: extractedLimits.min?.formatted ?? null,
+                max: extractedLimits.max
+                  ? `${extractedLimits.max.formatted}${extractedLimits.max.qualifier ? ` ${extractedLimits.max.qualifier}` : ""}`
+                  : null,
+                status: extractedLimits.status,
+              }
+            : null,
           eligibility: r.profileAssessment?.status ?? null,
           eligibility_note: r.profileAssessment?.reasons?.[0] ?? null,
           kyc: r.profileAssessment?.kyc
@@ -643,8 +660,19 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
       ) => {
         const withCompliance = quotes.map((q) => {
           const compliance = complianceFor(q.slug, { to: "INR", destinationCountry: "IN" }, alerts);
+          const facts = providerFacts(q.slug, { from: asset, to: "INR" });
+          const lim = facts?.limits?.lines.length
+            ? extractTransferLimits(facts.limits.lines, { from: asset, to: "INR", amount })
+            : null;
           return {
             ...q,
+            transfer_limits: lim && (lim.min || lim.max)
+              ? {
+                  min: lim.min?.formatted ?? null,
+                  max: lim.max ? `${lim.max.formatted}${lim.max.qualifier ? ` ${lim.max.qualifier}` : ""}` : null,
+                  status: lim.status,
+                }
+              : null,
             compliance: compliance
               ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
               : null,
@@ -681,8 +709,23 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
             { to: dest, ...(destCountry ? { destinationCountry: destCountry } : {}) },
             alerts,
           );
+          const facts = providerFacts(v.slug, { from: asset, to: dest });
+          const limLines = [
+            ...(v.minimum ? [`Minimum order ${v.minimum}.`] : []),
+            ...(facts?.limits?.lines ?? []),
+          ];
+          const lim = limLines.length
+            ? extractTransferLimits(limLines, { from: asset, to: dest, amount })
+            : null;
           return {
             ...v,
+            transfer_limits: lim && (lim.min || lim.max)
+              ? {
+                  min: lim.min?.formatted ?? null,
+                  max: lim.max ? `${lim.max.formatted}${lim.max.qualifier ? ` ${lim.max.qualifier}` : ""}` : null,
+                  status: lim.status,
+                }
+              : null,
             compliance: compliance
               ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
               : null,
@@ -896,29 +939,42 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         ...(notFound.length
           ? { not_found: notFound, note: "Railor has no capability profile for these slugs. Use search_providers for valid slugs; compare_prices may still price them." }
           : {}),
-        providers: rows.filter(Boolean).map((row) => ({
-          slug: row!.provider.slug,
-          name: row!.provider.name,
-          products: row!.products.map((p) => p.product),
-          entity_countries_supported: [
-            ...new Set(
-              row!.facets
-                .filter((f) => f.capability.entityCountry && f.capability.availability === "supported")
-                .map((f) => f.capability.entityCountry),
-            ),
-          ],
-          destinations: [
-            ...new Set(
-              row!.facets
-                .filter((f) => f.capability.destinationCountry)
-                .map((f) => `${f.capability.destinationCountry}:${f.capability.destinationCurrency}`),
-            ),
-          ],
-          requirements: row!.requirements.map((r) => r.key),
-          has_api: row!.provider.hasApi,
-          has_sandbox: row!.provider.hasSandbox,
-          verified_at: row!.provider.lastVerifiedAt?.toISOString() ?? null,
-        })),
+        providers: rows.filter(Boolean).map((row) => {
+          const facts = providerFacts(row!.provider.slug, { from: "USD", to: "INR" });
+          const lim = facts?.limits?.lines.length
+            ? extractTransferLimits(facts.limits.lines, { from: "USD", to: "INR" })
+            : null;
+          return {
+            slug: row!.provider.slug,
+            name: row!.provider.name,
+            products: row!.products.map((p) => p.product),
+            entity_countries_supported: [
+              ...new Set(
+                row!.facets
+                  .filter((f) => f.capability.entityCountry && f.capability.availability === "supported")
+                  .map((f) => f.capability.entityCountry),
+              ),
+            ],
+            destinations: [
+              ...new Set(
+                row!.facets
+                  .filter((f) => f.capability.destinationCountry)
+                  .map((f) => `${f.capability.destinationCountry}:${f.capability.destinationCurrency}`),
+              ),
+            ],
+            requirements: row!.requirements.map((r) => r.key),
+            delivery: facts?.delivery?.label ?? null,
+            transfer_limits: lim && (lim.min || lim.max)
+              ? {
+                  min: lim.min?.formatted ?? null,
+                  max: lim.max ? `${lim.max.formatted}${lim.max.qualifier ? ` ${lim.max.qualifier}` : ""}` : null,
+                }
+              : null,
+            has_api: row!.provider.hasApi,
+            has_sandbox: row!.provider.hasSandbox,
+            verified_at: row!.provider.lastVerifiedAt?.toISOString() ?? null,
+          };
+        }),
       };
     }
 

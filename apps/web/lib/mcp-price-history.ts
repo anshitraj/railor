@@ -2,6 +2,8 @@ import { z } from "zod";
 import { ApiError, snake, type PublicApiContext } from "./api-auth";
 import { validRoute, type Insights } from "./fx-insights";
 import { historyMethodology, readPricingIntelligence, requirePricingIntelligence } from "./pricing-intelligence";
+import { extractTransferLimits } from "./format-provider-facts";
+import { providerFacts } from "./provider-facts";
 import { ToolError } from "./railor-tools";
 
 const query = z.strictObject({
@@ -24,11 +26,23 @@ export const priceHistoryTool = {
   inputSchema: z.toJSONSchema(query, { target: "draft-7", io: "input" }),
 } as const;
 
-function summary(p: Insights["stats"][number]) {
+function summary(p: Insights["stats"][number], route: { from: string; to: string; amount: number }) {
   const first = p.observations[0]!;
+  const facts = providerFacts(p.latest.slug, { from: route.from, to: route.to });
+  const lim = facts?.limits?.lines.length
+    ? extractTransferLimits(facts.limits.lines, route)
+    : null;
   return {
     slug: p.latest.slug, name: p.latest.name, daysSeen: p.observations.length,
     daysHighest: p.leads, daysCompared: p.contested, meanGapBps: p.mean,
+    delivery: facts?.delivery?.label ?? null,
+    transferLimits: lim && (lim.min || lim.max)
+      ? {
+          min: lim.min?.formatted ?? null,
+          max: lim.max ? `${lim.max.formatted}${lim.max.qualifier ? ` ${lim.max.qualifier}` : ""}` : null,
+          status: lim.status,
+        }
+      : null,
     firstDate: first.date, firstPayout: first.payout, firstUrl: first.url,
     latestDate: p.latest.date, latestPayout: p.latest.payout, latestUrl: p.latest.url,
     latestBasis: p.latest.basis,
@@ -56,7 +70,7 @@ export async function getPriceHistory(args: unknown, context: PublicApiContext) 
     };
     if (!provider) {
       const page = report.stats.slice(offset, offset + 10);
-      return snake({ ...common, providers: page.map(summary),
+      return snake({ ...common, providers: page.map((item) => summary(item, { from, to, amount })),
         nextOffset: offset + page.length < report.stats.length ? offset + page.length : null });
     }
 
@@ -65,7 +79,7 @@ export async function getPriceHistory(args: unknown, context: PublicApiContext) 
     if (!selected) throw new ToolError("No observations for this provider and filters. Omit provider to list recorded providers.");
     const page = selected.observations.slice(offset, offset + 30);
     const references = new Map(report.days.map(day => [day.date, day.reference]));
-    return snake({ ...common, provider: summary(selected),
+    return snake({ ...common, provider: summary(selected, { from, to, amount }),
       observations: page.map(({ date, payout, fee, feeCurrency, rate, basis, bps, url }) => ({
         date, payout, fee, feeCurrency, rate, basis, referencePayout: references.get(date), gapBps: bps, url,
       })),

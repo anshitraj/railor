@@ -478,7 +478,7 @@ export const GATEWAYS: Gateway[] = [
     abroad: { rate: { pct: 4.1, fixed: 1 }, conversion: { kind: "unpublished", by: "Ziina's settlement partner" } },
     note: "Standard UAE business rate 2.6% + AED 1.00 (+1.5% for international cards or non-AED payments), plus 5% UAE VAT on the fee.",
     limits: [
-      "Minimums and maximums depend on merchant CBUAE business verification tier and card-scheme limits (no universal fixed public cap).",
+      "Minimum payment/transfer 2 AED (10 AED minimum bank withdrawal); personal/professional max 50,000 AED per transaction and per month; verified UAE business accounts up to 90,000 AED per transaction and 2,000,000 AED per month.",
     ],
     sources: ["https://ziina.com/pricing", "https://ziina.com/business"],
   },
@@ -697,7 +697,7 @@ export const GATEWAYS: Gateway[] = [
       note: "The payout fee is 1% or $7 a payout, whichever is higher.",
     },
     limits: [
-      "No fixed maximum order cap published (subject to card-network and anti-fraud risk limits); non-SEPA bank payouts carry a 7 USD minimum payout fee.",
+      "Minimum merchant payout threshold 50 USD / 50 EUR; no fixed maximum order cap published (subject to card-network and anti-fraud risk limits; non-SEPA bank payouts carry a 7 USD or 1% payout fee).",
     ],
     sources: ["https://www.creem.io/pricing", creemPayouts],
   },

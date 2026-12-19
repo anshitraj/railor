@@ -365,6 +365,31 @@ describe("extractTransferLimits across key real provider schedules", () => {
     const bpd = extractTransferLimits(providerFacts("banco-popular-do", { from: "USD", to: "DOP" })?.limits?.lines ?? [], { from: "USD", to: "DOP", amount: 500 });
     expect(bpd.min).toMatchObject({ amount: 8, currency: "USD", formatted: "$8" });
     expect(bpd.max).toMatchObject({ amount: "dynamic", formatted: "Tiered by KYC" });
+
+    // Newly added EOR & global gateway providers (73ef81f) + fee-floor safeguard
+    const polar = extractTransferLimits(providerFacts("polar", { from: "USD", to: "EUR" })?.limits?.lines ?? [], { from: "USD", to: "EUR", amount: 100 });
+    expect(polar.min).toMatchObject({ amount: 10, currency: "USD", formatted: "$10" });
+    expect(polar.max).toMatchObject({ amount: "none", formatted: "No fixed cap" });
+
+    const mollie = extractTransferLimits(providerFacts("mollie", { from: "EUR", to: "USD" })?.limits?.lines ?? [], { from: "EUR", to: "USD", amount: 100 });
+    expect(mollie.min).toMatchObject({ amount: 5, currency: "EUR", formatted: "€5" });
+    expect(mollie.max).toMatchObject({ amount: "none", formatted: "No fixed cap" });
+
+    const ziina = extractTransferLimits(providerFacts("ziina", { from: "AED", to: "USD" })?.limits?.lines ?? [], { from: "AED", to: "USD", amount: 500 });
+    expect(ziina.min).toMatchObject({ amount: 2, currency: "AED", formatted: "AED 2" });
+    expect(ziina.max).toMatchObject({ amount: 2000000, currency: "AED", formatted: "AED 2,000,000", qualifier: "/ month" });
+
+    const ontop = extractTransferLimits(providerFacts("ontop", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(ontop.min).toMatchObject({ amount: "dynamic", formatted: "Varies by rail" });
+    expect(ontop.max).toMatchObject({ amount: 30000, currency: "USD", formatted: "$30,000", qualifier: "/ day" });
+
+    const oyster = extractTransferLimits(providerFacts("oyster", { from: "USD", to: "INR" })?.limits?.lines ?? [], { from: "USD", to: "INR", amount: 1000 });
+    expect(oyster.min).toMatchObject({ amount: "none", formatted: "No minimum" });
+    expect(oyster.max).toMatchObject({ amount: "dynamic", formatted: "Tiered by KYC" });
+
+    const tap = extractTransferLimits(providerFacts("tap-payments", { from: "AED", to: "USD" })?.limits?.lines ?? [], { from: "AED", to: "USD", amount: 1000 });
+    expect(tap.min).toMatchObject({ amount: "dynamic", formatted: "Varies by rail" });
+    expect(tap.max).toMatchObject({ amount: "dynamic", formatted: "Tiered by KYC" });
   });
 });
 

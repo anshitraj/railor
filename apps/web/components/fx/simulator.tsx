@@ -6,6 +6,8 @@ import { ArrowRight, Download, Info, LockKeyhole } from "lucide-react";
 import type { ProviderHistory } from "../../lib/provider-history";
 import { fmt, type Insights } from "../../lib/fx-insights";
 import { backtest, median, positionLimits, scenario, type Snapshot } from "../../lib/market-benchmark";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import { amountLabel, dateLabel } from "./plot";
 import { saveSheet, snapshotRows } from "./market-export";
 import s from "./fx.module.css";
@@ -84,6 +86,14 @@ export function Simulator({ history, market, report, focus, canExport, sheet }: 
   const hold = limits?.hold;
   function model(value:number) { setCustom(value.toFixed(2)); setTarget("custom"); }
   const blocked = result?.after!=null && result.after<(minimum??0)-1e-9;
+  const targetPeer = target === "first" ? peers[0] : target === "third" ? peers[2] : undefined;
+  const peerFacts = targetPeer ? providerFacts(targetPeer.slug, { from, to }) : null;
+  const peerLimits = peerFacts?.limits?.lines.length
+    ? extractTransferLimits(peerFacts.limits.lines, { from, to, amount: history.amount })
+    : null;
+  const peerLimitParts: string[] = [];
+  if (peerLimits?.min) peerLimitParts.push("Min " + peerLimits.min.formatted);
+  if (peerLimits?.max) peerLimitParts.push("Max " + peerLimits.max.formatted + (peerLimits.max.qualifier ? " " + peerLimits.max.qualifier : ""));
   const countLabel = count ? fmt(count)+" transfers" : "Enter monthly transfers";
   const money = (n:number|null)=>n===null ? "—" : amountLabel(n)+" "+from;
 
@@ -146,6 +156,14 @@ export function Simulator({ history, market, report, focus, canExport, sheet }: 
           <span>Proposed · #{result.afterRank} · {to}<b>{amountLabel(proposed)}</b></span>
         </div>
         <p>{result.increment===0?"Payout is unchanged." : amountLabel(Math.abs(result.increment))+" "+to+(result.increment>0?" more":" less")+" to the recipient per transfer."}</p>
+        {targetPeer && (peerLimitParts.length > 0 || peerFacts?.delivery?.label) && (
+          <small>
+            Target ({targetPeer.name}):{" "}
+            {peerLimitParts.length > 0 ? <><b>{peerLimitParts.join(" · ")}</b>{peerLimits?.status === "below_min" ? " (ticket below min)" : peerLimits?.status === "above_max" ? " (ticket above max)" : ""}</> : null}
+            {peerLimitParts.length > 0 && peerFacts?.delivery?.label ? " · " : null}
+            {peerFacts?.delivery?.label ? <>Delivery: <b>{peerFacts.delivery.label}</b></> : null}
+          </small>
+        )}
         <dl>
           <div><dt>{result.increment<0?"Lower cost":"Extra cost"} per transfer</dt><dd>{money(result.cost===null?null:Math.abs(result.cost))}</dd></div>
           <div><dt>{result.increment<0?"Lower monthly cost":"Extra monthly cost"}<small>{countLabel}</small></dt><dd>{money(result.monthlyCost===null?null:Math.abs(result.monthlyCost))}</dd></div>

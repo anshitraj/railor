@@ -7,6 +7,8 @@ import {
   decisionKey, decisionLog, decisionSummary, decimals, modelPrice, money, recordDecision,
   type Action, type Decision, type Inputs,
 } from "../../lib/price-decision";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import s from "./fx.module.css";
 import m from "./price-decision.module.css";
 import { updateReview } from "../../app/app/intelligence/reviews";
@@ -32,7 +34,7 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
   const [sharing,share]=useState(false);
   const [pending,setPending]=useState(false);
   const [submission,setSubmission]=useState<string>();
-  const {from,to}=record.payload.ticket;
+  const {from,to,amount}=record.payload.ticket;
   const [slug,setSlug]=useState(cohort[0]!.slug);
   const [inputs,setInputs]=useState(empty);
   const [reason,setReason]=useState("");
@@ -41,6 +43,13 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
   const [log,setLog]=useState<Decision[]>([]);
   const key=decisionKey(scope);
   const target=cohort.find(q=>q.slug===slug)!;
+  const targetFacts = providerFacts(target.slug, { from, to });
+  const targetLimits = targetFacts?.limits?.lines.length
+    ? extractTransferLimits(targetFacts.limits.lines, { from, to, amount })
+    : null;
+  const targetLimitParts: string[] = [];
+  if (targetLimits?.min) targetLimitParts.push("Min " + targetLimits.min.formatted);
+  if (targetLimits?.max) targetLimitParts.push("Max " + targetLimits.max.formatted + (targetLimits.max.qualifier ? " " + targetLimits.max.qualifier : ""));
   const model=modelPrice(inputs,target,to);
   const ready=Object.values(inputs).every(Boolean);
   const fields:[keyof Inputs,string,string][]=[
@@ -99,6 +108,14 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
     <summary><Calculator size={17}/>Model a price change<ChevronDown size={17}/></summary>
     <fieldset className={m.body} disabled={pending}>
       <small>Scenario based on the saved quote from {new Date(target.observedAt).toLocaleString("en-GB",{timeZone:"UTC"})} UTC. Confirm the current price before acting.</small>
+      {(targetLimitParts.length > 0 || targetFacts?.delivery?.label) && (
+        <small>
+          {target.name} published terms:{" "}
+          {targetLimitParts.length > 0 ? <><b>{targetLimitParts.join(" · ")}</b>{targetLimits?.status === "below_min" ? " (ticket below min)" : targetLimits?.status === "above_max" ? " (ticket above max)" : ""}</> : null}
+          {targetLimitParts.length > 0 && targetFacts?.delivery?.label ? " · " : null}
+          {targetFacts?.delivery?.label ? <>Delivery: <b>{targetFacts.delivery.label}</b></> : null}
+        </small>
+      )}
       <div className={m.fields}>
         <label>Competitor to match
           <select className={s.control} value={slug} onChange={e=>{

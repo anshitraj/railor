@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Download, Expand, X, ChevronDown, Search, ArrowUpRight, Info } from "lucide-react";
 import type { ProviderHistory } from "../../lib/provider-history";
 import { fmt, summarize, observationsCsv, type BasisFilter, type Insights } from "../../lib/fx-insights";
+import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { providerFacts } from "../../lib/provider-facts";
 import { ProviderLogo } from "../app/provider-logo";
 import { PayoutPlot, dateLabel, amountLabel, type Compare } from "./plot";
 import s from "./fx.module.css";
@@ -129,17 +131,27 @@ export function Report({history,status,canExport,onAmount,days,onDays,side,sourc
         </div>
       </div>
       {!!rows.length && <div className={s.table} tabIndex={0} role="region" aria-label="Provider comparisons">
-        <table><thead><tr><th>Provider</th><th>Payout · {history.to}</th><th>Avg. cost</th><th>Days highest</th><th>Last quote</th></tr></thead>
-          <tbody>{rows.map(({latest:q,mean,leads,contested})=>
-            <tr key={q.slug} data-active={selected?.latest.slug===q.slug}>
+        <table><thead><tr><th>Provider</th><th>Payout · {history.to}</th><th>Avg. cost</th><th>Transfer limits</th><th>Days highest</th><th>Last quote</th></tr></thead>
+          <tbody>{rows.map(({latest:q,mean,leads,contested})=>{
+            const limLines = providerFacts(q.slug, { from: history.from, to: history.to })?.limits?.lines;
+            const lim = limLines?.length
+              ? extractTransferLimits(limLines, { from: history.from, to: history.to, amount: history.amount })
+              : null;
+            const limText = [
+              lim?.min ? "Min " + lim.min.formatted : null,
+              lim?.max ? "Max " + lim.max.formatted + (lim.max.qualifier ? " " + lim.max.qualifier : "") : null,
+            ].filter(Boolean).join(" · ");
+            return <tr key={q.slug} data-active={selected?.latest.slug===q.slug}>
               <td><button aria-pressed={selected?.latest.slug===q.slug} onClick={()=>{
                 setSlug(q.slug); if ((chart.current?.getBoundingClientRect().top ?? 0)<0) chart.current?.scrollIntoView({block:"start"});
               }}><ProviderLogo slug={q.slug} name={q.name} size={30}/><span>{q.name}<small>{q.basis==="published"?"Published fees":"Public quote"}</small></span></button></td>
               <td><b>{amountLabel(q.payout)}</b><span className={s.mobileLabel} aria-hidden="true">{history.to}</span></td>
               <td><span className={s.mobileLabel} aria-hidden="true">Avg. cost</span>{mean===null?"—":(mean/100).toFixed(2)+"%"}</td>
+              <td><span className={s.mobileLabel} aria-hidden="true">Transfer limits</span>{limText || "—"}</td>
               <td><span className={s.mobileLabel} aria-hidden="true">Days highest</span>{contested ? <span className={s.wins}><span><i style={{width:(100*leads/contested)+"%"}}/></span>{leads} / {contested}</span> : "—"}</td>
               <td><span className={s.mobileLabel} aria-hidden="true">Last quote</span>{dateLabel(q.date)} {q.url && /^https?:\/\//i.test(q.url) && <a href={q.url} target="_blank" rel="noopener noreferrer" aria-label={"Source for "+q.name}><ArrowUpRight size={14}/></a>}</td>
-            </tr>)}</tbody>
+            </tr>;
+          })}</tbody>
         </table>
       </div>}
       {matches.length>6 && <button className={s.showMore} aria-expanded={showAll} onClick={()=>setShowAll(!showAll)}>
