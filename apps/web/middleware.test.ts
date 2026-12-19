@@ -17,6 +17,15 @@ it("permits only the standalone comparison widget to be framed", () => {
   }
 });
 
+it("only forwards known public tool destinations to the workspace layout", () => {
+  const tool = (path: string) => middleware(new NextRequest("https://www.railor.xyz" + path, {
+    headers: { "x-railor-public-tool": "/prices" },
+  })).headers.get("x-middleware-request-x-railor-public-tool");
+  expect(tool("/app/wallet")).toBeNull();
+  expect(tool("/app/developers/widget?layout=calculator")).toBe("/tools/fx-widget?layout=calculator");
+  expect(tool("/app/saved?id=sample")).toBeNull();
+});
+
 describe("production canonical origin", () => {
   it("redirects pages and OAuth starts to the configured origin, preserving path and query", () => {
     vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("APP_ORIGIN", "https://www.railor.xyz");

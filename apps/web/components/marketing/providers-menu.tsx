@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, Banknote, BellRing, ChartNoAxesCombined, Briefcase, Building2, FileSearch, FileText, Globe2, Layers, List, Map as MapIcon, ReceiptText, Smartphone, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, Banknote, BellRing, ChartNoAxesCombined, Briefcase, Building2, FileSearch, ChartColumn, Globe2, Layers, List, Map as MapIcon, ReceiptText, Smartphone, Users, type LucideIcon } from "lucide-react";
 import { ProviderLogo } from "../app/provider-logo";
+import { toolHref } from "../../lib/public-tools";
 import styles from "./nav.module.css";
 
 /**
@@ -42,18 +43,19 @@ const BUSINESS_RAILS: Rail[] = [
     companies: [c("nium", "Nium"), c("circle", "Circle"), c("dlocal", "dLocal"), c("rapyd", "Rapyd"), c("thunes", "Thunes"), c("stripe", "Stripe")] },
 ];
 
-type Tool = { label: string; hint: string; href: string; icon: LucideIcon };
+type Tool = { label: string; hint: string; previewHint?: string; href: string; icon: LucideIcon };
 
 const BUSINESS_TOOLS: Tool[] = [
-  { label: "Invoice routing", hint: "Best way to get paid", href: "/app/freelancer", icon: FileText },
-  { label: "Payroll pricing", hint: "Price a whole file", href: "/app/payroll", icon: Users },
+  { label: "FX monitor", hint: "Watch payouts and set alerts", previewHint: "Explore daily exchange rates", href: "/app/fx", icon: ChartNoAxesCombined },
+  { label: "Pricing intelligence", hint: "Track competitor pricing", previewHint: "Compare payout differences", href: "/app/intelligence", icon: ChartColumn },
+  { label: "Payroll pricing", hint: "Price a whole file", previewHint: "Estimate team payouts", href: "/app/payroll", icon: Users },
   { label: "Payment audit", hint: "Check what arrived", href: "/app/audit", icon: FileSearch },
-  { label: "Rate alerts", hint: "Email when a rate moves", href: "/app/saved", icon: BellRing },
-  { label: "Provider directory", hint: "For approved businesses", href: "/app/directory", icon: List },
-  { label: "FX monitor", hint: "Track business payouts", href: "/app/fx", icon: ChartNoAxesCombined },
+  { label: "Rate alerts", hint: "Email when a rate moves", previewHint: "Try a target rate", href: "/app/saved", icon: BellRing },
+  { label: "Provider directory", hint: "For approved businesses", previewHint: "Browse popular providers", href: "/app/directory", icon: List },
 ];
 
-function MegaMenu({ feature, rails, extra, tools, onPick }: {
+function MegaMenu({ feature, rails, extra, tools, signedIn, onPick }: {
+  signedIn: boolean;
   feature: { icon: LucideIcon; title: string; text: string; cta: string; href: string };
   rails: Rail[];
   extra: Array<{ label: string; href: string; icon: LucideIcon }>;
@@ -65,7 +67,7 @@ function MegaMenu({ feature, rails, extra, tools, onPick }: {
   const FeatureIcon = feature.icon;
   return (
     <div className={styles.megaGrid}>
-      <Link href={feature.href} className={styles.feature} onClick={onPick}>
+      <Link href={toolHref(feature.href, signedIn)} className={styles.feature} onClick={onPick}>
         <span className={styles.featureIcon}><FeatureIcon size={16} aria-hidden /></span>
         <strong>{feature.title}</strong>
         <small>{feature.text}</small>
@@ -82,7 +84,7 @@ function MegaMenu({ feature, rails, extra, tools, onPick }: {
         ))}
         {extra.map((item) => (
           <li key={item.href}>
-            <Link href={item.href} className={styles.megaRailLink} onClick={onPick}><item.icon size={17} aria-hidden />{item.label}</Link>
+            <Link href={toolHref(item.href, signedIn)} className={styles.megaRailLink} onClick={onPick}><item.icon size={17} aria-hidden />{item.label}</Link>
           </li>
         ))}
       </ul>
@@ -91,7 +93,7 @@ function MegaMenu({ feature, rails, extra, tools, onPick }: {
         <ul className={styles.megaCompanies}>
           {rail.companies.map((company) => (
             <li key={`${rail.id}-${company.slug}`}>
-              <Link href={rail.href(company.slug)} onClick={onPick}>
+              <Link href={toolHref(rail.href(company.slug), signedIn)} onClick={onPick}>
                 <ProviderLogo slug={company.slug} name={company.name} size={24} />{company.name}
               </Link>
             </li>
@@ -101,39 +103,45 @@ function MegaMenu({ feature, rails, extra, tools, onPick }: {
         <ul className={styles.megaTools}>
           {tools.map((tool) => (
             <li key={tool.href}>
-              <Link href={tool.href} className={styles.menuLink} onClick={onPick}>
+              <Link href={toolHref(tool.href, signedIn)} className={styles.menuLink} onClick={onPick}>
                 <span className={styles.menuIcon}><tool.icon size={17} aria-hidden /></span>
                 <span>
                   <strong>{tool.label}</strong>
-                  <small>{tool.hint}</small>
+                  <small>{signedIn ? tool.hint : tool.previewHint ?? tool.hint}</small>
                 </span>
               </Link>
             </li>
           ))}
         </ul>
-        <Link href={rail.more.href} className={styles.megaMore} onClick={onPick}>{rail.more.label} <ArrowRight size={14} aria-hidden /></Link>
+        <Link href={toolHref(rail.more.href, signedIn)} className={styles.megaMore} onClick={onPick}>{rail.more.label} <ArrowRight size={14} aria-hidden /></Link>
       </div>
     </div>
   );
 }
 
 /** One menu for every kind of provider: business ones first, then the transfer services. */
-export function BusinessMenu({ onPick }: { onPick: () => void }) {
+export function BusinessMenu({ signedIn, onPick }: { signedIn: boolean; onPick: () => void }) {
   return (
     <MegaMenu
+      signedIn={signedIn}
       onPick={onPick}
       feature={{ icon: Briefcase, title: "Business", text: "Pay suppliers and get paid by clients abroad. Compare business accounts, export payments and every transfer company.", cta: "Compare business prices", href: "/app/prices?profile=business&direction=receive&country=IN&purpose=services" }}
       rails={[...BUSINESS_RAILS, ...COMPANY_RAILS]}
       tools={BUSINESS_TOOLS}
-      extra={[{ label: "Business workspace", href: "/app/business", icon: Briefcase }, { label: "How businesses grow", href: "/business", icon: Building2 }, { label: "Coverage map", href: "/coverage", icon: MapIcon }]}
+      extra={[signedIn ? { label: "Business workspace", href: "/app/business", icon: Briefcase } : { label: "Gateway fees", href: "/prices?mode=gateways", icon: Briefcase }, { label: "How businesses grow", href: "/business", icon: Building2 }, { label: "Coverage map", href: "/coverage", icon: MapIcon }]}
     />
   );
 }
 
 /** The phone menu's version: each kind with its first few companies. */
-export function ProvidersMobileGroups({ onPick }: { onPick: () => void }) {
+export function ProvidersMobileGroups({ signedIn, onPick }: { signedIn: boolean; onPick: () => void }) {
   const groups: Array<{ title: string; rails: Rail[]; links: Array<{ label: string; href: string }> }> = [
-    { title: "Business", rails: [...BUSINESS_RAILS.slice(0, 2), ...COMPANY_RAILS], links: [{ label: "Business workspace", href: "/app/business" }, { label: "How businesses grow", href: "/business" }, { label: "Provider directory", href: "/app/directory" }, { label: "FX monitor", href: "/app/fx" }, { label: "Coverage map", href: "/coverage" }] },
+    { title: "Business", rails: [...BUSINESS_RAILS.slice(0, 2), ...COMPANY_RAILS], links: [
+      signedIn ? { label: "Business workspace", href: "/app/business" } : { label: "Gateway fees", href: "/prices?mode=gateways" },
+      ...BUSINESS_TOOLS,
+      { label: "How businesses grow", href: "/business" },
+      { label: "Coverage map", href: "/coverage" },
+    ] },
   ];
   return (
     <>
@@ -142,9 +150,9 @@ export function ProvidersMobileGroups({ onPick }: { onPick: () => void }) {
           <p>{group.title}</p>
           <ul>
             {group.rails.flatMap((rail) => rail.companies.slice(0, 2).map((company) => (
-              <li key={`${rail.id}-${company.slug}`}><Link href={rail.href(company.slug)} onClick={onPick}><ProviderLogo slug={company.slug} name={company.name} size={16} />{company.name}</Link></li>
+              <li key={`${rail.id}-${company.slug}`}><Link href={toolHref(rail.href(company.slug), signedIn)} onClick={onPick}><ProviderLogo slug={company.slug} name={company.name} size={16} />{company.name}</Link></li>
             )))}
-            {group.links.map((link) => <li key={link.href}><Link href={link.href} onClick={onPick}><ArrowRight size={16} aria-hidden />{link.label}</Link></li>)}
+            {group.links.map((link) => <li key={link.href}><Link href={toolHref(link.href, signedIn)} onClick={onPick}><ArrowRight size={16} aria-hidden />{link.label}</Link></li>)}
           </ul>
         </div>
       ))}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentProps } from "react";
+import Link from "next/link";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, RefreshCw, ShieldCheck, ChevronDown, Clock3, Share2 } from "lucide-react";
 import { Flag, currencyFlagCode } from "@railor/ui";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
@@ -99,12 +100,16 @@ function usePrices(input: QuoteInput, paused: boolean) {
   };
 }
 
-export function ProviderWorkspace({ routes: supported, ...props }: BoardProps & { routes: ComparisonRoute[] }) {
+export function ProviderWorkspace({ routes: supported, guest = false, startingPair = defaultRoute, ...props }: BoardProps & {
+  routes: ComparisonRoute[];
+  guest?: boolean;
+  startingPair?: ComparisonRoute;
+}) {
   const [advanced, setAdvanced] = useState<BoardProps | null>(
-    props.initialProviders.some(Boolean) || props.initialRoute ? props : null);
-  const [input, setInput] = useState(() => comparisonInput(defaultRoute));
+    !guest && (props.initialProviders.some(Boolean) || props.initialRoute) ? props : null);
+  const [input, setInput] = useState(() => comparisonInput(startingPair));
   const [unavailable, setUnavailable] = useState<string[]>([]);
-  const [selection, setSelection] = useState<Pair>(["", ""]);
+  const [selection, setSelection] = useState<Pair>(guest ? props.initialProviders : ["", ""]);
   const [expanded, setExpanded] = useState(false);
   const [share, setShare] = useState<{ rows: PriceRow[]; checkedAt: string } | null>(null);
   const [all, setAll] = useState(false);
@@ -165,13 +170,14 @@ export function ProviderWorkspace({ routes: supported, ...props }: BoardProps & 
       <RouteComparisonBoard {...advanced} />
     </> : <>
       <header className={s.title}><h1>Compare providers</h1>{shareButton}</header>
-      <CompareTypeTabs type="providers" />
+      <CompareTypeTabs type="providers" base={guest ? "/tools/compare" : "/app/compare"} />
       <FxTicker className="mb-3 sm:mb-4 aria-hidden:hidden" />
       {comparing && <p role="status">Checking more providers…</p>}
       <QuoteControls routes={available} input={input} update={update} busy={busy} refresh={refresh} />
       <div className={s.status}>
         {data?.generatedAt && <span><Clock3 size={14} /> Checked {new Date(data.generatedAt).toLocaleTimeString("en-US", {hour:"numeric",minute:"2-digit"})}</span>}
-        <button className={s.link} onClick={() => compareDetails(false)}>All providers <ArrowRight size={14} /></button>
+        {guest ? <Link className={s.link} href={"/prices?" + priceQuery(input)}>All transfer prices <ArrowRight size={14} /></Link>
+          : <button className={s.link} onClick={() => compareDetails(false)}>All providers <ArrowRight size={14} /></button>}
       </div>
       {busy || error || rows.length < 2 ? <div className={s.notice} role="status">
         {busy || comparing ? "Checking provider prices…" : error || "Fewer than two providers have a current price for this route."}
@@ -219,7 +225,7 @@ export function ProviderWorkspace({ routes: supported, ...props }: BoardProps & 
           {expanded && <>
             <Metric label="Documents" rows={rows} render={row => row.profileAssessment?.documents.join(" ")} />
             <Metric label="Transfer limits" rows={rows} render={row => row.profileAssessment?.limits} />
-            {canShare && named.every(slug => props.providers.some(p => p.value === slug)) &&
+            {!guest && canShare && named.every(slug => props.providers.some(p => p.value === slug)) &&
               <button className={s.link} onClick={() => compareDetails(true)}>View full provider comparison <ArrowRight size={14} /></button>}
           </>}
         </div>

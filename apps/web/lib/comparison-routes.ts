@@ -1,5 +1,5 @@
 import { PRESET_COMPARISONS } from "./compare-presets";
-import { CURRENCY_HOME_COUNTRY } from "./price-destination";
+import { countryCurrency, CURRENCY_HOME_COUNTRY } from "./price-destination";
 import type { QuoteInput } from "./provider-quote";
 
 export type ComparisonRoute = Pick<QuoteInput, "from" | "to" | "profile">;
@@ -27,6 +27,17 @@ export function comparisonRoutes(history: { from: string; to: string; profile: s
   }
   routes.set("USDINR", defaultRoute);
   return [...routes.values()];
+}
+
+/** Workspace links use country codes. Public comparisons use the corresponding currency pair. */
+export function publicComparisonRoute(routes: ComparisonRoute[], params: Record<string, string | string[] | undefined>) {
+  function currency(value: string | string[] | undefined) {
+    if (typeof value !== "string") return null;
+    return value.length === 2 ? countryCurrency(value) : value.toUpperCase();
+  }
+  const from = currency(params.from);
+  const to = currency(params.to);
+  return routes.find(route => route.from === from && route.to === to) ?? defaultRoute;
 }
 
 export function routeForSource(routes: ComparisonRoute[], from: string, preferred: string) {

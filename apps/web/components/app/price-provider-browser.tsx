@@ -70,6 +70,7 @@ function tabKeys(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault(); tabs[next]?.focus(); tabs[next]?.click();
 }
 type Props = {
+  guest?: boolean;
   offerPreview?: { repeat: boolean; price: PriceRow | null; toggle: () => void };
   wires: ReturnType<typeof useBankWires>;
   comparing?: boolean;
@@ -366,7 +367,7 @@ function Browser(props: Props) {
       onFee={value => wires.changeFee(wire.bank.slug, value)}
       onReport={() => setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }))}
       identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Bank estimate" basis="published" bookmark={props.bookmark} />} />
-    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider guest={props.guest} offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
@@ -540,7 +541,7 @@ function proofExplanation(label: string, detail: string) {
   return detail;
 }
 
-function SelectedProvider({ tab, setTab, profile, row, offerPreview, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, rateAlerts, bookmark, receiving = false, plan = "free", onReport }: { offerPreview?: Props["offerPreview"]; tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: ReactNode; webEvidence: ReactNode; connection: ReactNode; rateAlerts: ReactNode; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
+function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offer, bestPayout, reference, from, to, amount, loading, checked, webEvidence, connection, rateAlerts, bookmark, receiving = false, plan = "free", onReport }: { guest?: boolean; offerPreview?: Props["offerPreview"]; tab: DetailTab; setTab: (tab: DetailTab) => void; profile?: string; row: PriceRow | null; offer?: Offer; bestPayout: boolean; reference: { rate: number; source: string; observedAt: string } | null; from: string; to: string; amount: number; loading?: boolean; checked: ReactNode; webEvidence: ReactNode; connection: ReactNode; rateAlerts: ReactNode; bookmark?: ReactNode; receiving?: boolean; plan?: Plan; onReport: (row: PriceRow) => void }) {
   // On mobile the cost diagram and methodology sit below the provider list.
   // Keep the price, fees, eligibility notices and actions in the initial view.
   const content = useRef<HTMLDivElement>(null);
@@ -691,7 +692,7 @@ function SelectedProvider({ tab, setTab, profile, row, offerPreview, offer, best
       >
         {activeTab === "Overview" && preview && (
           <Suspense fallback={<RowsSkeleton label="Loading cost breakdown" />}>
-            {overviewVisible ? <ProviderOverview
+            {overviewVisible ? <ProviderOverview guest={guest}
               row={preview} from={from} to={to} amount={amount} method={fundingMethod(row)} receiving={receiving}
               reference={reference} complete={cost?.kind === "cost"} isPartialRef={isPartialRef}
               offer={repeating ? undefined : offer} profile={profile} isPremium={plan !== "free"} sourceLabel={sourceLabel}

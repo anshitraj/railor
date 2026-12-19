@@ -18,7 +18,8 @@ export function reverseHistory(data: RateHistory): RateHistory {
   };
 }
 
-export function RateHistoryChart({ amount, caption = "Daily market rate before fees and taxes", inverse, ...request }: HistoryRequest & {
+export function RateHistoryChart({ amount, caption = "Daily market rate before fees and taxes", inverse, compact = false, ...request }: HistoryRequest & {
+  compact?: boolean;
   amount: number;
   caption?: string;
   inverse?: boolean;
@@ -50,9 +51,9 @@ export function RateHistoryChart({ amount, caption = "Daily market rate before f
   const error = response?.key === key ? response.error : undefined;
   const hasRates = data?.points.some(point => point.rate !== null);
 
-  return <section className={styles.chart} aria-label={from + " to " + to + " rate history"} aria-busy={!data && !error}>
+  return <section className={styles.chart} data-compact={compact || undefined} aria-label={from + " to " + to + " rate history"} aria-busy={!data && !error}>
     <header className={styles.header}>
-      <div><h2>{from} <span>/</span> {to}</h2><p>{caption}</p></div>
+      <div><h2>{from} <span>/</span> {to}</h2><p>{compact ? "Daily rates before fees" : caption}</p></div>
       <div className={styles.periods} role="group" aria-label="History range">
         {ranges.map(value => <button key={value} type="button" aria-pressed={days === value} aria-label={"Last " + value + " days"} onClick={() => { if (days !== value) { setResponse(null); setRange(value); } }}>{rangeLabels[value]}</button>)}
       </div>
@@ -62,12 +63,12 @@ export function RateHistoryChart({ amount, caption = "Daily market rate before f
     ) : error || !hasRates ? <div className={styles.state} role="status">
       <strong>{error ? "History unavailable" : "No observations for this period"}</strong><p>{error ?? "The source has yet to publish rates for these dates."}</p>
       <button type="button" onClick={() => { setResponse(null); setRetry(value => value + 1); }}><RefreshCw size={14} />Try again</button>
-    </div> : data ? <HistoryPlot key={key} data={data} amount={amount} id={id} /> : null}
+    </div> : data ? <HistoryPlot key={key} data={data} amount={amount} id={id} compact={compact} /> : null}
     {data && <footer><a href={data.sourceUrl} target="_blank" rel="noreferrer noopener">{data.source}<ArrowUpRight size={12} aria-hidden /></a><p>{data.note}</p></footer>}
   </section>;
 }
 
-function HistoryPlot({ data, amount, id }: { data: RateHistory; amount: number; id: string }) {
+function HistoryPlot({ data, amount, id, compact }: { compact: boolean; data: RateHistory; amount: number; id: string }) {
   const [pinned, setPinned] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const { points, from, to } = data;
@@ -111,10 +112,10 @@ function HistoryPlot({ data, amount, id }: { data: RateHistory; amount: number; 
     <div className={styles.metric}>
       <div className={styles.readout}>
         <span>{dateLabel(selected.date, true)} · UTC</span>
-        <strong>{selected.rate === null ? "No observation" : <>{rateLabel(selected.rate)} <small>{to}</small></>}</strong>
+        <strong>{selected.rate === null ? "No observation" : <>{compact && `1 ${from} = `}{rateLabel(selected.rate)} <small>{to}</small></>}</strong>
       </div>
       {change !== null && <div className={styles.performance}><span data-change={change < 0 ? "down" : "up"}>{change > 0 ? "+" : ""}{change.toFixed(2)}%</span><small>Period change</small></div>}
-      <p>{selected.rate !== null && amount > 0 ? <>1 {from} = {rateLabel(selected.rate)} {to} · {format(amount, 2)} {from} ≈ {format(amount * selected.rate, 2)} {to}</> : selected.rate === null ? "No published rate for this date." : <>Rate per 1 {from}</>}</p>
+      <p>{selected.rate !== null && amount > 0 ? <>{!compact && `1 ${from} = ${rateLabel(selected.rate)} ${to} · `}{format(amount, 2)} {from} ≈ {format(amount * selected.rate, 2)} {to}</> : selected.rate === null ? "No published rate for this date." : <>Rate per 1 {from}</>}</p>
     </div>
     <div className={styles.chartGrid}>
       <div className={styles.plot}

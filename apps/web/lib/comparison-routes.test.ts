@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { currencyFlagCode } from "@railor/ui";
-import { comparisonInput, comparisonRoutes, defaultRoute, routeForSource } from "./comparison-routes";
+import { comparisonInput, comparisonRoutes, defaultRoute, publicComparisonRoute, routeForSource } from "./comparison-routes";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { priceQuery } from "./provider-quote";
 
 describe("workspace comparison routes", () => {
+  it("opens supported public links using currency or country codes", () => {
+    const gbp = { from: "GBP", to: "PKR", profile: "personal" } as const;
+    const routes = comparisonRoutes([gbp]);
+    expect(publicComparisonRoute(routes, { from: "gb", to: "PK" })).toEqual(gbp);
+    expect(publicComparisonRoute(routes, { from: "GBP", to: "pkr" })).toEqual(gbp);
+    expect(publicComparisonRoute(routes, { from: "PK", to: "GB" })).toEqual(defaultRoute);
+    expect(publicComparisonRoute(routes, { from: ["GB", "US"] })).toEqual(defaultRoute);
+  });
+
   it("keeps evidence directional and rejects unsupported combinations", () => {
     const routes = comparisonRoutes([
       { from: "GBP", to: "PKR", profile: "personal" },

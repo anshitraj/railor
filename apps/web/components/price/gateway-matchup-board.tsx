@@ -15,7 +15,7 @@ import styles from "./gateway-matchup-board.module.css";
 const GatewayShare = dynamic(() => import("../app/comparison-share").then(m => m.GatewayShare));
 
 /** Pick any two gateways, see how they differ, send it to someone. */
-export function GatewayMatchupBoard({ initial }: { initial: [string, string] }) {
+export function GatewayMatchupBoard({ initial, base = "/app/compare" }: { initial: [string, string]; base?: string }) {
   const [pair, setPair] = useState<[string, string]>(initial);
   const [sharing, setSharing] = useState(false);
   const top = useRef<HTMLElement>(null);
@@ -25,7 +25,7 @@ export function GatewayMatchupBoard({ initial }: { initial: [string, string] }) 
   function choose(next: [string, string]) {
     setPair(next);
     setSharing(false);
-    window.history.replaceState(null, "", `/app/compare?type=gateways&a=${next[0]}&b=${next[1]}`);
+    window.history.replaceState(null, "", `${base}?type=gateways&a=${next[0]}&b=${next[1]}`);
   }
 
   const matchup = useMemo(() => a && b && a !== b ? gatewayMatchup(a, b, 1000) : null, [a, b]);
@@ -36,7 +36,7 @@ export function GatewayMatchupBoard({ initial }: { initial: [string, string] }) 
   return (
     <section ref={top} className={s.page} aria-label="Compare payment gateways">
       <header className={s.title}><h1>Compare providers</h1>{share}</header>
-      <CompareTypeTabs type="gateways" />
+      <CompareTypeTabs type="gateways" base={base} />
       <div className={s.status}>
         <span><Clock3 size={14} /> Checked {matchupDate(matchup.checkedOn)}</span>
         <button type="button" className={s.link} onClick={() => choose([b.slug, a.slug])}><ArrowLeftRight size={15} /> Swap gateways</button>

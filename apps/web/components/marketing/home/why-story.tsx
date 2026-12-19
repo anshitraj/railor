@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Pause, Play } from "lucide-react";
 import { CompareVisual, ProductMark } from "./why-visuals";
+import { toolHref } from "../../../lib/public-tools";
 import s from "./why-story.module.css";
 
 const products = [
@@ -23,9 +24,9 @@ const products = [
     action: "Visit Railor Pay", href: "https://pay.railor.xyz",
   },
   {
-    id: "invoice", label: "Invoice Checking", title: "Check your invoice route.",
-    body: "Upload your invoice, review the details and compare receiving routes by payout, fees and delivery time.",
-    action: "Check an invoice", href: "/app/freelancer",
+    id: "invoice", label: "Transfer check", title: "Check your transfer.",
+    body: "Compare a quote with other payouts after fees. Sign in to upload an invoice or screenshot.",
+    action: "Upload invoice or screenshot", href: "/app/freelancer",
   },
 ] as const;
 const count = products.length;
@@ -82,8 +83,7 @@ export function WhyStory({ signedIn }: { signedIn: boolean }) {
     setFailed(false);
     setIndex(i);
   }
-  const href = !signedIn && product.href.startsWith("/app/")
-    ? "/login?intent=start&next=" + encodeURIComponent(product.href) : product.href;
+  const href = toolHref(product.href, signedIn);
   return (
     <div ref={section} className={s.story} data-playing={playing} data-paused={paused} data-product={product.id}>
       <div className={s.menu}>
@@ -138,7 +138,7 @@ export function WhyStory({ signedIn }: { signedIn: boolean }) {
         <div className={s.copy}>
           <h3>{product.title}</h3>
           <p>{product.body}</p>
-          <div><Link href={href} prefetch={false}>{product.action} <ArrowRight size={17} aria-hidden /></Link>
+          <div><Link href={href} prefetch={false}>{!signedIn && product.id === "invoice" ? "Check a transfer" : product.action} <ArrowRight size={17} aria-hidden /></Link>
             {"status" in product && <small>{product.status}</small>}
           </div>
         </div>

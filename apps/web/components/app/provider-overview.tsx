@@ -16,9 +16,9 @@ import styles from "./price-check.module.css";
 type Offer = PricePromotions["offers"][number];
 const offerEnds = (offer: Offer) => offer.endsAt ? `Ends ${new Date(offer.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : null;
 
-export function ProviderOverview({ row, from, to, method, receiving, amount, reference, complete, isPartialRef,
+export function ProviderOverview({ guest, row, from, to, method, receiving, amount, reference, complete, isPartialRef,
   offer, profile, isPremium, sourceLabel, sourceTime, checked, webEvidence, onViewFees }: {
-  row: PriceRow; from: string; to: string; method: string | null; receiving: boolean; amount: number;
+  guest?: boolean; row: PriceRow; from: string; to: string; method: string | null; receiving: boolean; amount: number;
   reference: { rate: number; source: string; observedAt: string } | null; complete: boolean; isPartialRef: boolean;
   offer?: Offer; profile?: string; isPremium: boolean; sourceLabel: string; sourceTime: string;
   checked: ReactNode; webEvidence: ReactNode; onViewFees: () => void;
@@ -81,7 +81,7 @@ export function ProviderOverview({ row, from, to, method, receiving, amount, ref
           <a href={offer.sourceUrl} target="_blank" rel="noreferrer noopener">Offer terms on the provider’s site<ArrowUpRight size={12} aria-hidden /></a>
         </div>
       ) : null}
-      <Link href={"/app/developers/widget?" + new URLSearchParams({
+      <Link href={(guest ? "/tools/fx-widget?" : "/app/developers/widget?") + new URLSearchParams({
         layout: "calculator", from, to, amount: String(amount), profile: profile === "personal" || !profile ? "personal" : "business",
       })} prefetch={false} className={styles.widgetLink}>
         <span>

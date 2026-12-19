@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Monitor, Smartphone, Sun, Moon, UserRound, Building2, Trash2, CodeXml, ListOrdered, Calculator, Columns2, Receipt, Repeat2, GalleryHorizontal, ChartNoAxesColumn, Activity, Paintbrush, Upload, X, Check } from "lucide-react";
+import { ChartLine, Monitor, Smartphone, Sun, Moon, UserRound, Building2, Trash2, CodeXml, ListOrdered, Calculator, Columns2, Receipt, Repeat2, GalleryHorizontal, ChartNoAxesColumn, Activity, Paintbrush, Upload, X, Check } from "lucide-react";
 import { publishWidget, unpublishWidget } from "../../app/app/developers/widget/actions";
 import { uploadWidgetLogo } from "../../app/app/developers/widget/upload";
 import { validRoute } from "../../lib/fx-insights";
@@ -14,7 +14,7 @@ import c from "./widget-library.module.css";
 import s from "./fx.module.css";
 import w from "./widget.module.css";
 
-const layoutIcons = { list: ListOrdered, calculator: Calculator, tape: Activity, gaps: ChartNoAxesColumn,
+const layoutIcons = { chart: ChartLine, list: ListOrdered, calculator: Calculator, tape: Activity, gaps: ChartNoAxesColumn,
   compare: Columns2, cost: Receipt, recurring: Repeat2, ticker: GalleryHorizontal };
 
 async function logoData(file: File) {

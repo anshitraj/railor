@@ -36,14 +36,14 @@ export const metadata = pageMetadata({ markdown: true, title: `${SITE_NAME} | ${
 const PROFILES = new Set(["personal", "freelancer", "business"]);
 
 /** The calculator streams in on its own, so the page never waits on a provider's quote. */
-async function HeroQuote({ params }: { params: Record<string, string | undefined> }) {
+async function HeroQuote({ params, signedIn }: { params: Record<string, string | undefined>; signedIn: boolean }) {
   const profile = PROFILES.has(params.profile ?? "") ? (params.profile as "personal" | "freelancer" | "business") : "personal";
   const detectedCountry = await detectRequestCountry();
   const page = await startPricePage({ from: params.from, to: params.to, amount: params.amount ?? "1000" }, null, detectedCountry, profile, { compact: true });
   return (
     <QuickQuote
       variant="hero"
-      compareBase="/app/prices"
+      compareBase={signedIn ? "/app/prices" : "/prices"}
       currencies={page.currencies}
       initial={{ from: page.initial.from, to: page.initial.to, amount: page.initial.amount, context: page.initial.context }}
       initialQuote={page.quote} initialPrices={page.firstPrices}
@@ -67,7 +67,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           providerCount={trackedProviders}
           calculator={
             <Suspense fallback={<QuickQuoteSkeleton />}>
-              <HeroQuote params={params} />
+              <HeroQuote params={params} signedIn={Boolean(session)} />
             </Suspense>
           }
         />

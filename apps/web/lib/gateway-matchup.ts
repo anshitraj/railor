@@ -25,6 +25,13 @@ export const GATEWAY_COMPANIES: GatewayCompany[] = [...new Set(GATEWAYS.map((gat
 
 export const gatewayCompany = (slug: string) => GATEWAY_COMPANIES.find((company) => company.slug === slug) ?? null;
 
+export function initialGatewayPair(params: Record<string, string | string[] | undefined>): [string, string] {
+  const known = (value: string | string[] | undefined) => typeof value === "string" && gatewayCompany(value) ? value : null;
+  const first = known(params.a) ?? POPULAR_MATCHUPS[0]![0];
+  const second = known(params.b);
+  return [first, second && second !== first ? second : POPULAR_MATCHUPS.find(([a]) => a === first)?.[1] ?? (first === "razorpay" ? "cashfree" : "razorpay")];
+}
+
 export const matchupPath = (a: string, b: string) => `/vs/${a}-vs-${b}`;
 
 /** "cashfree-vs-paystrax" → the two companies, or null. */

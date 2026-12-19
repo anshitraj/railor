@@ -871,7 +871,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       </section>
       {!cardComingSoon && <>
       {comparing && <p className="px-3 py-1 text-sm text-[var(--color-muted)]" role="status">Checking more providers…</p>}
-      <PriceProviderBrowser offerPreview={offerPreview} comparing={comparing} wires={wires}
+      <PriceProviderBrowser guest={guest} offerPreview={offerPreview} comparing={comparing} wires={wires}
         opening={showOpening ? { initial, complete: initialQuote, banks: initialBanks } : undefined}
         profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}

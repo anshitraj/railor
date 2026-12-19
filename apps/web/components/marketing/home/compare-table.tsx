@@ -67,7 +67,7 @@ export function HowRailorCompares() {
           <div>
             <h2 id="compare-table-title" className={styles.title}>Railor vs competitors.</h2>
           </div>
-          <Link href="/app/prices" className={home.textLink}>
+          <Link href="/prices" className={home.textLink}>
             Get started <ArrowRight size={16} aria-hidden />
           </Link>
         </div>

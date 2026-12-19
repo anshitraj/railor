@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen, CreditCard, Globe, Landmark, Star, TrendingUp, ty
 import { Flag } from "@railor/ui";
 import { GUIDES, GUIDE_TOPICS, guideHref, guidesInTopic, type GuideTopic } from "../../../lib/guides/catalog";
 import { convertHref, type Destination } from "../../../lib/guides/destinations";
+import { toolHref } from "../../../lib/public-tools";
 import styles from "../nav.module.css";
 
 type PaneId = "countries" | GuideTopic;
@@ -38,7 +39,7 @@ function GuideList({ guides, onPick }: { guides: ReadonlyArray<(typeof GUIDES)[n
 /**
  * The Personal menu: guide topics, a list on the left and what is in it on the right.
  * "Popular countries" lists where people send money; every country opens
- * Convert currencies with that country already chosen.
+ * Compare transfers with that country already chosen.
  */
 export function GuidesMenu({ countries, signedIn, onPick }: { countries: readonly Destination[]; signedIn: boolean; onPick: () => void }) {
   const [pane, setPane] = useState<PaneId>(countries.length ? "countries" : "start");
@@ -71,8 +72,8 @@ export function GuidesMenu({ countries, signedIn, onPick }: { countries: readonl
             </button>
           </li>
         ))}
-        <li><Link href="/app/prices?profile=personal" className={styles.megaRailLink} onClick={onPick}><Landmark size={16} aria-hidden />Compare transfers</Link></li>
-        <li><Link href="/app/compare" className={styles.megaRailLink} onClick={onPick}><CreditCard size={16} aria-hidden />Compare providers</Link></li>
+        <li><Link href={toolHref("/app/prices?profile=personal", signedIn)} className={styles.megaRailLink} onClick={onPick}><Landmark size={16} aria-hidden />Compare transfers</Link></li>
+        <li><Link href={toolHref("/app/compare", signedIn)} className={styles.megaRailLink} onClick={onPick}><CreditCard size={16} aria-hidden />Compare providers</Link></li>
       </ul>
 
       <div className={styles.megaPane}>
@@ -123,8 +124,8 @@ export function GuidesMobileGroups({ countries, signedIn, onPick }: { countries:
       <div className={styles.sheetGroup}>
         <p>Personal</p>
         <ul className={styles.sheetList}>
-          <li><Link href="/app/prices?profile=personal" onClick={onPick}>Compare transfers</Link></li>
-          <li><Link href="/app/compare" onClick={onPick}>Compare providers</Link></li>
+          <li><Link href={toolHref("/app/prices?profile=personal", signedIn)} onClick={onPick}>Compare transfers</Link></li>
+          <li><Link href={toolHref("/app/compare", signedIn)} onClick={onPick}>Compare providers</Link></li>
         </ul>
       </div>
       {countries.length ? (

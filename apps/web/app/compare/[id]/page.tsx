@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { getDb, sharedComparisons } from "@railor/database";
 import { buildComparison } from "../../../lib/compare";
 import { CompareBoard } from "../../../components/app/compare-table";
-import { RailorLogo } from "../../../components/brand";
+import { PublicHeader } from "../../../components/marketing/public-header";
 import { buildRouteComparison } from "../../../lib/route-comparison";
 import { RouteComparisonRequest } from "../../../lib/route-comparison-model";
 import { addRouteComparisonResearch } from "../../../lib/route-comparison-research";
@@ -45,34 +45,34 @@ export default async function SharedComparison({
   if (!comparison && !table) notFound();
 
   return (
-    <main id="main" className="mx-auto flex w-[min(1180px,calc(100%-2rem))] flex-col gap-6 py-10">
-      <header className="flex items-center gap-3">
-        <Link href="/" className="flex items-center" aria-label="Railor home">
-          <RailorLogo height={34} />
-        </Link>
-        <span className="text-[13px] text-[var(--color-muted)]">Shared comparison</span>
-        <span className="flex-1" />
-        <Link
-          href="/login?intent=start"
-          className="rounded-full bg-[var(--color-purple)] px-4 py-2 text-[13px] font-medium text-white"
-        >
-          Run your own corridor
-        </Link>
-      </header>
+    <>
+      <PublicHeader />
+      <main id="main" className="mx-auto flex w-[min(1180px,calc(100%-2rem))] flex-col gap-6 py-10">
+        <header className="flex items-center gap-3">
+          <span className="text-[13px] text-[var(--color-muted)]">Shared comparison</span>
+          <span className="flex-1" />
+          <Link
+            href="/tools/compare"
+            className="rounded-full bg-[var(--color-purple)] px-4 py-2 text-[13px] font-medium text-white"
+          >
+            Compare other providers
+          </Link>
+        </header>
 
-      {comparison ? <RouteComparisonResults comparison={comparison} /> : null}
-      {table ? <CompareBoard table={table} selected={shared.providerSlugs} available={[]} readOnly /> : null}
-      <SharePanel path={`/compare/${shared.id}`} title={comparison ? comparison.candidates.map((candidate) => candidate.name).join(" vs ") : table!.providers.map((provider) => provider.name).join(" vs ")} />
+        {comparison ? <RouteComparisonResults comparison={comparison} /> : null}
+        {table ? <CompareBoard table={table} selected={shared.providerSlugs} available={[]} readOnly /> : null}
+        <SharePanel path={`/compare/${shared.id}`} title={comparison ? comparison.candidates.map((candidate) => candidate.name).join(" vs ") : table!.providers.map((provider) => provider.name).join(" vs ")} />
 
-      <p className="text-[12px] text-[var(--color-faint)]">
-        Shared on{" "}
-        {shared.createdAt.toLocaleDateString(undefined, {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        })}
-        . Open the source links in the comparison to check the published terms.
-      </p>
-    </main>
+        <p className="text-[12px] text-[var(--color-faint)]">
+          Shared on{" "}
+          {shared.createdAt.toLocaleDateString(undefined, {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })}
+          . Open the source links in the comparison to check the published terms.
+        </p>
+      </main>
+    </>
   );
 }

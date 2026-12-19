@@ -1,13 +1,13 @@
+import { redirect } from "next/navigation";
 import { getSession } from "../../../lib/auth";
-import { getEntitlement } from "../../../lib/entitlements";
-import { listSavedPairsWithAlerts } from "../../../lib/rate-alerts";
+import { workspacePricesPath } from "../../../lib/workspace-prices-path";
 import { detectRequestCountry } from "../../../lib/ip-country";
 import { startPricePage } from "../../../lib/pricing";
 import { PriceCheckHeader, PriceHelpLinks } from "../../../components/app/price-panels";
-import { GatewayLocked } from "../../../components/price/gateway-locked";
-import { PriceWorkspace } from "../../../components/price/price-workspace";
 import { GatewayCompare, StablecoinQuote } from "../../../components/price/price-modes";
 import { stablecoinInitial } from "../../../lib/stablecoin-routes";
+import { savedProviderSlug } from "../../../lib/saved-transfer";
+import { PriceWorkspace } from "../../../components/price/price-workspace";
 import { SwapQuote } from "../../../components/app/swap-quote";
 import { JsonLd } from "../../../components/seo/json-ld";
 import { pageMetadata } from "../../../lib/seo";
@@ -23,14 +23,15 @@ export const metadata = pageMetadata({ markdown: true,
 });
 
 export default async function PublicPricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const [session, params, detectedCountry] = await Promise.all([getSession(), searchParams, detectRequestCountry()]);
-  const effectiveCountry = session?.organization?.entityCountry ?? detectedCountry;
+  const [session, params] = await Promise.all([getSession(), searchParams]);
+  if (session) redirect(workspacePricesPath(params));
+
   if (params.mode === "gateways") {
     return (
       <div className={styles.page}>
-        <PriceCheckHeader mode="public" guest={!session} />
-        {session ? <GatewayCompare country={effectiveCountry} /> : <GatewayLocked />}
-        <PriceHelpLinks mode="public" guest={!session} />
+        <PriceCheckHeader mode="public" guest />
+        <GatewayCompare country={await detectRequestCountry()} />
+        <PriceHelpLinks mode="public" guest />
       </div>
     );
   }
@@ -38,17 +39,14 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
   if (params.mode === "stablecoin") {
     return (
       <div className={styles.page}>
-        <PriceCheckHeader mode="public" guest={!session} />
-        <StablecoinQuote initial={stablecoinInitial(params)} locked={!session} />
-        <PriceHelpLinks mode="public" guest={!session} />
+        <PriceCheckHeader mode="public" guest />
+        <StablecoinQuote initial={stablecoinInitial(params)} locked />
+        <PriceHelpLinks mode="public" guest />
       </div>
     );
   }
-  const [page, entitlement, savedPairs] = await Promise.all([
-    startPricePage(params, null, effectiveCountry, session ? "business" : "personal", { converter: true }),
-    session?.organization ? getEntitlement(session.organization.id).catch(() => null) : null,
-    session?.organization ? listSavedPairsWithAlerts(session.organization.id, session.user.id).catch(() => undefined) : undefined,
-  ]);
+  const detectedCountry = await detectRequestCountry();
+  const page = await startPricePage(params, null, detectedCountry, "personal", { converter: true });
 
   return (
     <div className={styles.page}>
@@ -60,26 +58,25 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
         }),
         breadcrumbJsonLd([{ name: "Railor", path: "/" }, { name: "Prices", path: "/prices" }]),
       ]} />
-      <PriceCheckHeader mode="public" guest={!session} />
-      <PriceWorkspace base="/prices" country={effectiveCountry} stablecoin={stablecoinInitial({})} lockedGateway={!session ? <GatewayLocked /> : undefined}>
+      <PriceCheckHeader mode="public" guest />
+      <PriceWorkspace base="/prices" country={detectedCountry} stablecoin={stablecoinInitial({})} lockedStablecoin>
         <SwapQuote
-          key={JSON.stringify(page.initial)}
+          key={JSON.stringify([page.initial, params.provider])}
+          initialProvider={savedProviderSlug(params.provider)}
           mode="public"
-          guest={!session}
+          guest
           basePath="/prices"
           currencies={page.currencies}
           initial={page.initial}
           initialQuote={page.quote} initialPrices={page.firstPrices} initialBanks={page.initialBanks}
           executable={page.executable}
           connected={[]}
-          savedPairs={savedPairs}
-          entityCountry={effectiveCountry}
+          entityCountry={detectedCountry}
           detectedCountry={detectedCountry}
-          accountEmail={session?.user.email ?? null}
-          alertPlan={entitlement?.plan}
+          accountEmail={null}
         />
       </PriceWorkspace>
-      <PriceHelpLinks mode="public" guest={!session} />
+      <PriceHelpLinks mode="public" guest />
     </div>
   );
 }

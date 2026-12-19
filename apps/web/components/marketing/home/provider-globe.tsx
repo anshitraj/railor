@@ -158,7 +158,7 @@ export function ProviderGlobe() {
   }) : [];
   const from = countryCurrency(origin.country);
   const to = destination && countryCurrency(destination.country);
-  const compare = destination && from && to && from !== to ? "/app/prices?" + new URLSearchParams({
+  const compare = destination && from && to && from !== to ? "/prices?" + new URLSearchParams({
     from, to, amount: "1000", country: origin.country, direction: "send", destinationCountry: destination.country,
   }) : null;
 
@@ -222,7 +222,7 @@ export function ProviderGlobe() {
         {status === "loading" ? <p className={styles.note} role="status">Loading the globe…</p> : null}
         {status === "error" ? (
           <p className={styles.note}>
-            The globe needs WebGL, which this browser couldn’t start. <Link href="/providers">See every provider</Link>
+            The globe needs WebGL, which this browser couldn’t start. <Link href="/providers">Browse providers</Link>
           </p>
         ) : null}
 

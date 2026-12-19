@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { kycFor, loadProviderBySlug } from "@railor/core";
 import { CHANGE_KIND_LABEL } from "@railor/types";
 import { Card, EvidencePopover, Freshness, SectionLabel, VerdictPill } from "@railor/ui";
@@ -8,7 +8,8 @@ import { directoryCoverageFor } from "../../../../lib/provider-directory-coverag
 import { providerFacts } from "../../../../lib/provider-facts";
 
 import { hideDemoProvider } from "../../../../lib/demo-providers";
-import { requireSignedIn } from "../../../../lib/sign-in-gate";
+import { getSession } from "../../../../lib/auth";
+import { savedProviderSlug } from "../../../../lib/saved-transfer";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,12 @@ export default async function PublicProviderProfile({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  await requireSignedIn(`/providers/${encodeURIComponent(slug)}`);
+  if (!await getSession()) {
+    // The underlying directory record is private. Visitors can still check a provider's public prices.
+    const provider = savedProviderSlug(slug);
+    if (!provider) notFound();
+    redirect("/prices?provider=" + encodeURIComponent(provider));
+  }
   const data = await loadProviderBySlug(slug);
   if (!data || hideDemoProvider(data.provider.isDemo)) notFound();
   const { provider, products, facets, requirements, fees, limits, changes } = data;
