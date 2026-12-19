@@ -2059,10 +2059,35 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["RBZ mobile money wallet and cash-out daily/monthly limits apply."],
     delivery: { label: "Instant", detail: "International partner remittances arrive instantly into Zimbabwe EcoCash USD wallets." },
   }),
-  "dashen-bank": entry("Dashen Bank · Ethiopia Remittance", "https://dashenbanksc.com", {
-    fees: ["0 ETB recipient credit fee via Dashen/Amole partners; sender MTO fee and bank FX rate apply."],
-    limits: ["National Bank of Ethiopia inward remittance rules apply."],
-    delivery: { label: "Minutes to 1 business day", detail: "Partner MTO payouts credit to Dashen accounts or Amole wallets within minutes." },
+  "dashen-bank": entry("Dashen Bank · Ethiopia Remittance & SWIFT", "https://dashenbanksc.com", {
+    fees: ["0 ETB inward credit fee via Dashen/Amole partners; published SWIFT/cable tariff + VAT for NBE-approved outward transfers (FX rate applies)."],
+    limits: ["National Bank of Ethiopia inward remittance and approved outward forex allocation rules apply."],
+    delivery: { label: "Minutes (inward) to 2–5 days (SWIFT)", detail: "Partner MTO payouts credit to Dashen accounts or Amole wallets within minutes; outward SWIFT wires take 2–5 business days." },
+  }),
+  "biat-tunisia": entry("BIAT Tunisia · International SWIFT Wires", "https://www.biat.com.tn", {
+    fees: ["Published 0.15% (1.5‰, indicative min TND 50 / max TND 300) outward SWIFT commission + cable fee; ~TND 3.750 incoming credit fee (often 0 for TRE accounts)."],
+    limits: ["Outward transfers require Banque Centrale de Tunisie (BCT) exchange-control authorization and supporting documentation."],
+    delivery: { label: "2–4 business days (SWIFT)", detail: "International SWIFT wires via BIATTNTT typically settle within 2–4 business days after BCT clearance." },
+  }),
+  "nbm-malawi": entry("National Bank of Malawi · Outward & Inward SWIFT", "https://www.natbank.co.mw", {
+    fees: ["Published ~1.0%–1.5% outward foreign transfer commission plus SWIFT messaging fee, 17.5% VAT and 0.05% MRA levy; NBM TT selling/buying rate separate."],
+    limits: ["Reserve Bank of Malawi exchange-control documentation (invoices, tuition, medical) required for outward SWIFT transfers."],
+    delivery: { label: "2–4 business days (SWIFT)", detail: "International telegraphic transfers settle within 2–4 business days subject to FX clearance." },
+  }),
+  "millennium-bim": entry("Millennium bim · Mozambique SWIFT Transfers", "https://www.millenniumbim.co.mz", {
+    fees: ["Published 0.25% outward SWIFT commission (min MZN 1,000, max MZN 22,400) under SHA/OUR/BEN rules plus IVA and MZN conversion spread."],
+    limits: ["Outward transfers are subject to Banco de Moçambique foreign-exchange regulations and supporting documentation."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "SWIFT wires via BIMOMZMXXXX typically settle within 1–3 business days." },
+  }),
+  rawbank: entry("Rawbank · DR Congo International SWIFT", "https://rawbank.com", {
+    fees: ["Published ~1.0% outward SWIFT transfer commission (min USD 50 eq.) plus SWIFT MT103 message and ~0.2% RSC fees; FX spread separate."],
+    limits: ["Subject to Banque Centrale du Congo (BCC) cross-border limits and supporting commercial/personal documentation."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Rawbank Online and branch SWIFT transfers via RAWBCDKI typically settle within 1–3 business days." },
+  }),
+  "afriland-first-bank": entry("Afriland First Bank · Cameroon SWIFT Transfers", "https://www.afrilandfirstbank.com", {
+    fees: ["Indicative 0.5%–1.0% outward SWIFT commission plus fixed SWIFT cable fee and FX conversion (SHA/OUR/BEN rules apply)."],
+    limits: ["Outward transfers outside CEMAC require BEAC exchange-control justification documents (invoices, tuition, medical or family support)."],
+    delivery: { label: "3–5 business days (SWIFT)", detail: "Outward SWIFT transfers via CCEICMCX typically settle within 3–5 business days following BEAC compliance clearance." },
   }),
   "chapa-et": entry("Chapa · Ethiopia Diaspora Payout", "https://chapa.co", {
     fees: ["Indicative 2.5%–3.5% international card/checkout tariff plus ETB FX settlement rate."],
@@ -2088,6 +2113,26 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     fees: ["From ~USD 25–35 outward SWIFT wire fee + ITBMS plus FX conversion if non-USD/PAB."],
     limits: ["Online token transfer limits configurable per Banesco Panamá customer segment."],
     delivery: { label: "1–3 business days (SWIFT)", detail: "Domestic ACH settles same/next business day; SWIFT wires settle in 1–3 business days." },
+  }),
+  "banco-popular-do": entry("Banco Popular Dominicano · International SWIFT", "https://popularenlinea.com", {
+    fees: ["Published USD 60 digital outward SWIFT fee (USD 100 branch; USD 5 Central America regional); USD 12 / EUR 12 incoming SWIFT fee."],
+    limits: ["Online Token Popular daily limits apply for retail and Empresarial accounts."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "International SWIFT wires via BPDODOSXXXX typically settle within 1–3 business days." },
+  }),
+  "ncb-jamaica": entry("NCB Jamaica · International Wire Transfers", "https://www.jncb.com", {
+    fees: ["Published JMD 3,000 online outward wire fee (incl. GCT); USD 25 inward international wire fee; NCB FX spread and intermediary charges separate."],
+    limits: ["Online NCB personal and corporate daily wire limits scale with account verification and RSA token tier."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "Outward and inward SWIFT wires settle within 1–3 business days depending on correspondent routing." },
+  }),
+  "banco-bisa": entry("Banco BISA · Bolivia International SWIFT", "https://www.bisa.com", {
+    fees: ["Published e-BISA outward and inward SWIFT wire commissions plus correspondent bank charges; BOB/USD FX spread and ASFI/BCB rules apply."],
+    limits: ["Outward foreign-currency wires are subject to Banco Central de Bolivia (BCB) and ASFI FX availability rules."],
+    delivery: { label: "2–4 business days (SWIFT)", detail: "SWIFT wires via BANIBOLX settle within 2–4 business days with correspondent tracking via Rastreo Bisa." },
+  }),
+  "itau-paraguay": entry("Banco Itaú Paraguay · International SWIFT", "https://www.itau.com.py", {
+    fees: ["Indicative USD 33 outward commission + USD 22 SWIFT fee; ~USD 38.50 incoming SWIFT fee per Tasas y Tarifas (PYG FX spread separate)."],
+    limits: ["Transfer ceilings depend on Banco Itaú Paraguay retail/corporate KYC profile and SEPRELAD documentation."],
+    delivery: { label: "1–3 business days (SWIFT)", detail: "International SWIFT wires via UBBRPYPXXXX typically settle within 1–3 business days." },
   }),
   "interactive-brokers": entry("Interactive Brokers · Spot FX Commissions", "https://www.interactivebrokers.com/en/pricing/commissions-spot-currencies.php", {
     fees: ["0.002% (0.2 bps) manual spot FX commission, minimum USD 2 eq. at institutional interbank spreads; 0.03% automated conversion; 1 free monthly withdrawal."],

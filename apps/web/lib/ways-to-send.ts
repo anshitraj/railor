@@ -121,6 +121,8 @@ const PROVIDER_METHODS: Record<string, SendMethod[]> = {
   "omt-lebanon": ["cash", "app"], "arab-bank": ["bank"], "sg-algerie": ["bank"], "mcb-mauritius": ["bank"],
   "hello-paisa": ["cash", "app"], ecocash: ["app"], "dashen-bank": ["bank"], "chapa-et": ["get_paid", "app"],
   "airtel-money": ["app"], "jn-money": ["cash", "app"], "bac-credomatic": ["bank"], "banesco-panama": ["bank"],
+  "biat-tunisia": ["bank"], "nbm-malawi": ["bank"], "millennium-bim": ["bank"], rawbank: ["bank"],
+  "banco-popular-do": ["bank"], "ncb-jamaica": ["bank"], "banco-bisa": ["bank"], "itau-paraguay": ["bank"], "afriland-first-bank": ["bank"],
   "interactive-brokers": ["broker"], "hsbc-global-money": ["bank", "multi"], "dbs-remit": ["bank"], ocbc: ["bank"],
   uob: ["bank"], "cibc-global-money": ["bank"], "td-global-transfer": ["bank"], commbank: ["bank"], anz: ["bank"],
   maybank: ["bank"], "standard-chartered": ["bank"], intermex: ["cash", "app"], viamericas: ["cash", "app"],

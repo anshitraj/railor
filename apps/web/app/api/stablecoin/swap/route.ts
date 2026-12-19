@@ -20,5 +20,5 @@ export async function GET(request: Request) {
   if (!allowed) return NextResponse.json({ error: "Too many quote checks. Try again in a minute." }, { status: 429 });
 
   const quote = await liveEurcSwapQuote(asset, network as Network, amount);
-  return NextResponse.json({ quote });
+  return NextResponse.json({ quote }, { headers: { "Cache-Control": "private, no-store" } });
 }

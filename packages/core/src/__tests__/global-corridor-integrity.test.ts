@@ -9,6 +9,7 @@ import {
 } from "../pricing";
 import { airwallexPublicReference, hasAirwallexPublicReference } from "../public-pricing/airwallex";
 import { flutterwaveSendPublicPrice, koronaPayPublicPrice } from "../public-pricing/retail-calculators";
+import { COUNTRY_TERMS } from "../vocab";
 
 const NOW = new Date("2026-12-08T12:00:00Z");
 
@@ -333,5 +334,37 @@ describe("global corridor & schedule integrity", () => {
     expect(row).not.toBeNull();
     expect(row?.feeAmount).toBeNull();
     expect(row?.recipientAmount).toBe(155_000);
+  });
+
+  it("provides both personal and business outbound pricing schedules for all 109 indexed countries", () => {
+    const missingOutbound: string[] = [];
+    for (const country of COUNTRY_TERMS) {
+      const destCcy = country.defaultCurrency === "USD" ? "GBP" : "USD";
+      const destCode = country.defaultCurrency === "USD" ? "GB" : "US";
+      const hasPersonal = PUBLISHED_PRICING.some(
+        (s) =>
+          s.appliesTo({
+            amount: 1000,
+            sourceCurrency: country.defaultCurrency,
+            destinationCurrency: destCcy,
+            destinationCountry: destCode,
+            context: { profile: "personal", purpose: "personal", direction: "send", country: country.code },
+          }) === null,
+      );
+      const hasBusiness = PUBLISHED_PRICING.some(
+        (s) =>
+          s.appliesTo({
+            amount: 1000,
+            sourceCurrency: country.defaultCurrency,
+            destinationCurrency: destCcy,
+            destinationCountry: destCode,
+            context: { profile: "business", purpose: "services", direction: "send", country: country.code },
+          }) === null,
+      );
+      if (!hasPersonal || !hasBusiness) {
+        missingOutbound.push(`${country.code}(P=${hasPersonal},B=${hasBusiness})`);
+      }
+    }
+    expect(missingOutbound).toEqual([]);
   });
 });

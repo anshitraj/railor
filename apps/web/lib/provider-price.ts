@@ -20,8 +20,17 @@ export const PriceBody = z.object({
  * ranking and no other provider, and never starts paid work (web checks,
  * calculator runs).
  */
-export async function providerPrice(organizationId: string | null, provider: string, input: PriceCheckInput) {
-  const result = await runPriceCheck(organizationId, { ...input, includeMarket: true }, { paidWork: false });
+export async function providerPrice(
+  organizationId: string | null,
+  provider: string,
+  input: PriceCheckInput,
+  options: { fresh?: boolean } = {},
+) {
+  const result = await runPriceCheck(
+    organizationId,
+    { ...input, includeMarket: true },
+    options.fresh ? { paidWork: false, fresh: true } : { paidWork: false },
+  );
   const slug = providerIdentity(provider);
   const mine = (row: { providerSlug: string }) => providerIdentity(row.providerSlug) === slug;
   const { quotes, excluded } = priceView(result, Date.now());

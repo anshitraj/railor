@@ -18,6 +18,8 @@ const sendwaveTargets: Record<string, [currency: string, page: string]> = {
   CM: ["XAF", "cameroon"], DO: ["DOP", "dominican-republic"], GT: ["GTQ", "guatemala"],
   HN: ["HNL", "honduras"], JM: ["JMD", "jamaica"], MW: ["MWK", "malawi"], ZM: ["ZMW", "zambia"],
   TN: ["TND", "tunisia"],
+  // Expanded Eurasian destinations verified live HTTP 200 on sendwave.com/api/pricing/public (2026-12-19)
+  AM: ["AMD", "armenia"], UZ: ["UZS", "uzbekistan"],
 };
 const lemfiTargets: ReadonlyArray<{ country: string; from: string; origin: string; to: string; path: string }> = [
   { country: "KE", from: "USD", origin: "US", to: "KES", path: "/en-us/international-money-transfer/kenya" },
@@ -691,6 +693,10 @@ const wuOrigins: Record<string, string> = {
   AE: "AED", SA: "SAR", QA: "QAR", KW: "KWD", BH: "BHD", OM: "OMR", CH: "CHF", MX: "MXN",
   DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR",
   SE: "SEK", NO: "NOK", DK: "DKK", PL: "PLN",
+  // Expanded origins verified live HTTP 200 on westernunion.com/wuconnect/prices/catalog (2026-12-19)
+  AR: "ARS", BR: "BRL", CL: "CLP", PE: "PEN", PA: "USD", ID: "IDR", PH: "PHP",
+  IS: "ISK", CZ: "CZK", HU: "HUF", RO: "RON",
+  CY: "EUR", EE: "EUR", HR: "EUR", LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", SI: "EUR", SK: "EUR",
 };
 const wuDestinations: Record<string, string> = {
   IN: "INR", MX: "MXN", PH: "PHP", CO: "COP", NG: "NGN", PK: "PKR", BD: "BDT", NP: "NPR", LK: "LKR",
@@ -701,6 +707,13 @@ const wuDestinations: Record<string, string> = {
   GB: "GBP", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", IE: "EUR", PT: "EUR",
   PL: "PLN", RO: "RON", CZ: "CZK", HU: "HUF", UA: "UAH", GE: "GEL",
   AU: "AUD", CA: "CAD", US: "USD", SG: "SGD", JP: "JPY", KR: "KRW", AE: "AED", SA: "SAR",
+  // Expanded destinations verified live HTTP 200 on westernunion.com/wuconnect/prices/catalog (2026-12-19)
+  AL: "ALL", AZ: "AZN", BH: "BHD", BO: "BOB", BW: "BWP", CR: "CRC", IL: "ILS", IS: "ISK",
+  KW: "KWD", MU: "MUR", MZ: "MZN", OM: "OMR", PY: "PYG", QA: "QAR",
+  EC: "USD", PA: "USD", SV: "USD", ZW: "USD",
+  AT: "EUR", BE: "EUR", CY: "EUR", EE: "EUR", FI: "EUR", GR: "EUR", HR: "EUR",
+  LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", SI: "EUR", SK: "EUR",
+  CH: "CHF", DK: "DKK", NO: "NOK", SE: "SEK",
 };
 const WU_BANK_FUND_IN = new Set(["AC", "EB", "PB", "IR", "BB", "IB", "BT", "GP", "PA", "PF", "FP"]);
 const wuPayGroup = z.object({
@@ -739,14 +752,20 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
       ? origins[0]
       : representativeEuOrigin
         ? origins.find(([code]) => code === "DE") ?? origins[0]
-        : undefined;
+        : input.sourceCurrency === "USD"
+          ? origins.find(([code]) => code === "US")
+          : undefined;
   if (!originEntry) return null;
   const [origin] = originEntry;
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
   const destMatches = Object.entries(wuDestinations).filter(([, ccy]) => ccy === input.destinationCurrency);
   const destEntry = wantedDest
     ? destMatches.find(([code]) => code === wantedDest)
-    : destMatches.length === 1 ? destMatches[0] : undefined;
+    : destMatches.length === 1
+      ? destMatches[0]
+      : input.destinationCurrency === "USD"
+        ? destMatches.find(([code]) => code === "US")
+        : undefined;
   if (!destEntry || destEntry[0] === origin) return null;
   const [destCountry] = destEntry;
 
@@ -851,7 +870,7 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
 const tgOrigins: Record<string, string> = {
   GB: "GBP", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR",
   PT: "EUR", AT: "EUR", FI: "EUR", GR: "EUR", CY: "EUR", LU: "EUR", MT: "EUR", SK: "EUR", SI: "EUR", LT: "EUR", LV: "EUR", EE: "EUR",
-  PL: "PLN", NO: "NOK", SE: "SEK", DK: "DKK", CH: "CHF", RO: "RON", HU: "HUF", CZ: "CZK", BG: "BGN", HR: "EUR", TR: "TRY",
+  PL: "PLN", NO: "NOK", SE: "SEK", DK: "DKK", CH: "CHF", RO: "RON", HU: "HUF", CZ: "CZK", BG: "BGN", HR: "EUR", TR: "TRY", IS: "ISK",
 };
 const tgDestinations: Record<string, string> = {
   DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", IE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR", GR: "EUR", CY: "EUR", SK: "EUR", SI: "EUR", LT: "EUR", LV: "EUR", EE: "EUR", HR: "EUR",
@@ -912,7 +931,11 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
   const destMatches = Object.entries(tgDestinations).filter(([, ccy]) => ccy === input.destinationCurrency);
   const destEntry = wantedDest
     ? destMatches.find(([code]) => code === wantedDest)
-    : destMatches.length === 1 ? destMatches[0] : undefined;
+    : destMatches.length === 1
+      ? destMatches[0]
+      : input.destinationCurrency === "USD"
+        ? destMatches.find(([code]) => code === "US")
+        : undefined;
   if (!destEntry || destEntry[0] === origin) return null;
   const [destCountry] = destEntry;
 
@@ -1443,8 +1466,10 @@ const FLW_ORIGINS: Record<string, string> = {
   PT: "EUR", SI: "EUR", SK: "EUR",
 };
 const FLW_TARGETS: Record<string, string> = {
-  NG: "NGN", KE: "KES", ZA: "ZAR", EG: "EGP", RW: "RWF", CM: "XAF", CI: "XOF", SN: "XOF", MW: "MWK",
-  GB: "GBP", US: "USD", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", IE: "EUR",
+  NG: "NGN", KE: "KES", GH: "GHS", ZA: "ZAR", EG: "EGP", RW: "RWF", CM: "XAF", CI: "XOF", SN: "XOF", MW: "MWK",
+  GB: "GBP", US: "USD",
+  DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", IE: "EUR",
+  AT: "EUR", BE: "EUR", CY: "EUR", EE: "EUR", FI: "EUR", GR: "EUR", LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", PT: "EUR", SI: "EUR", SK: "EUR",
 };
 const flwPairShape = z.object({
   data: z.array(z.object({
@@ -1666,8 +1691,8 @@ const PANDAREMIT_ORIGINS: Record<string, string> = {
 const PANDAREMIT_TARGETS = new Set([
   "CNY", "INR", "PKR", "PHP", "BDT", "NPR", "LKR", "VND", "IDR", "THB", "MYR", "KRW",
   "GHS", "MXN", "BRL", "USD", "GBP", "EUR", "AUD", "CAD", "SGD", "HKD", "JPY",
-  // Verified live HTTP 200 on prod.pandaremit.com/pricing/rate (2026-12-06)
-  "AED", "NZD", "TRY", "EGP", "COP", "PEN", "TWD",
+  // Verified live HTTP 200 on prod.pandaremit.com/pricing/rate (2026-12-06 & 2026-12-19)
+  "AED", "NZD", "TRY", "EGP", "COP", "PEN", "TWD", "DOP", "GTQ", "MAD", "UYU",
 ]);
 const pandaRateShape = z.object({
   code: z.number(),
@@ -1972,6 +1997,11 @@ const PAYSEND_TARGETS: Record<string, string> = {
   IN: "INR", PK: "PKR", BD: "BDT", NP: "NPR", LK: "LKR", PH: "PHP", VN: "VND", ID: "IDR", TH: "THB", MY: "MYR", CN: "CNY", TW: "TWD",
   MX: "MXN", BR: "BRL", CO: "COP", PE: "PEN", CL: "CLP", AR: "ARS", DO: "DOP", GT: "GTQ",
   NG: "NGN", KE: "KES", GH: "GHS", ZA: "ZAR", EG: "EGP", MA: "MAD",
+  // Expanded weak/emerging destinations verified live HTTP 200 + strict math check on paysend.com/api/calculator (2026-12-19)
+  DZ: "DZD", BW: "BWP", CD: "CDF", MW: "MWK", MZ: "MZN", ET: "ETB", ZM: "ZMW", TN: "TND",
+  CI: "XOF", SN: "XOF", CM: "XAF", TZ: "TZS", UG: "UGX", RW: "RWF",
+  AL: "ALL", RS: "RSD", KH: "KHR", JM: "JMD", BO: "BOB", PY: "PYG", UY: "UYU", CR: "CRC", HN: "HNL", PA: "PAB",
+  LU: "EUR",
 };
 const paysendTariffRule = z.object({
   percent: z.number().finite().nonnegative().nullish(),
@@ -2126,6 +2156,8 @@ const MONEYMATCH_TARGETS = new Set([
   "USD", "AED", "JPY", "SGD", "GBP", "EUR", "AUD", "NZD", "CAD", "CHF", "HKD",
   "INR", "PHP", "IDR", "THB", "VND", "CNY", "KRW", "PKR", "BDT", "NPR", "LKR",
   "SAR", "QAR", "KWD", "BHD", "OMR", "ZAR", "TRY", "PLN", "SEK", "NOK", "DKK", "TWD",
+  // Expanded destinations verified live HTTP 200 on transfer.moneymatch.co/utility/rate & /fees (2026-12-19)
+  "BGN", "CZK", "GHS", "HUF", "KES", "KHR", "UGX", "UZS",
 ]);
 
 /**
@@ -2897,6 +2929,9 @@ const PROFEE_TARGETS = new Set([
   "ALL", "AMD", "AZN", "BDT", "BRL", "CHF", "CLP", "COP", "CRC", "CZK", "DKK", "EGP", "GBP", "GEL", "GHS",
   "GTQ", "HUF", "IDR", "ILS", "INR", "ISK", "JOD", "KES", "KZT", "LKR", "MAD", "MXN", "MYR", "NGN", "NOK",
   "NPR", "PEN", "PHP", "PKR", "PLN", "RON", "RSD", "SEK", "THB", "TND", "TRY", "UAH", "USD", "UYU", "UZS", "VND",
+  // Expanded destinations verified live HTTP 200 on profee.com/api/currency-rates (2026-12-19)
+  "AED", "ARS", "AUD", "BHD", "BWP", "CAD", "CNY", "HKD", "KHR", "KRW", "KWD", "MUR",
+  "NZD", "OMR", "QAR", "RWF", "SAR", "SGD", "TZS", "UGX", "XAF", "XOF", "ZAR", "ZMW",
 ]);
 
 const profeeRateShape = z.object({

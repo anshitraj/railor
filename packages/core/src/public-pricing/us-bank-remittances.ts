@@ -615,9 +615,14 @@ export async function worldRemitPublicPrice(input: PriceCheckInput, fetcher: typ
   if (!context || context.profile !== "personal" || context.purpose !== "personal") return null;
   if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
   const originEntries = Object.entries(WR_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && originEntries.length > 1;
   const origin = context.direction === "send"
     ? originEntries.find(([code]) => code === context.country)?.[0]
-    : originEntries.length === 1 ? originEntries[0]?.[0] : undefined;
+    : originEntries.length === 1
+      ? originEntries[0]?.[0]
+      : representativeEuOrigin
+        ? (originEntries.find(([code]) => code === "DE") ?? originEntries[0])?.[0]
+        : undefined;
   if (!origin) return null;
   const targetMatches = Object.entries(WR_TARGETS).filter(([, ccy]) => ccy === input.destinationCurrency);
   const destCountry = input.destinationCountry
@@ -674,7 +679,10 @@ export async function worldRemitPublicPrice(input: PriceCheckInput, fetcher: typ
     observedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + 5 * 60_000).toISOString(),
     missing: ["Final price for the payer’s funding method."],
-    notes: ["WorldRemit’s public calculator prices bank deposit before the payer chooses how to fund the transfer. Confirm the funding method and final fee at checkout."],
+    notes: [
+      "WorldRemit’s public calculator prices bank deposit before the payer chooses how to fund the transfer. Confirm the funding method and final fee at checkout.",
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
+    ],
     source: { label: "WorldRemit public calculator", url: "https://www.worldremit.com/" },
   };
 }
@@ -768,6 +776,44 @@ const REMITLY_TARGETS: Record<string, { iso3: string; currency: string; slug: st
   DK: { iso3: "DNK", currency: "DKK", slug: "denmark" },
   CZ: { iso3: "CZE", currency: "CZK", slug: "czech-republic" },
   HU: { iso3: "HUN", currency: "HUF", slug: "hungary" },
+  // Expanded global & emerging destinations verified live HTTP 200 on api.remitly.com/v3/calculator/estimate (2026-12-19)
+  DZ: { iso3: "DZA", currency: "DZD", slug: "algeria" },
+  BW: { iso3: "BWA", currency: "BWP", slug: "botswana" },
+  ET: { iso3: "ETH", currency: "ETB", slug: "ethiopia" },
+  MW: { iso3: "MWI", currency: "MWK", slug: "malawi" },
+  ZM: { iso3: "ZMB", currency: "ZMW", slug: "zambia" },
+  MU: { iso3: "MUS", currency: "MUR", slug: "mauritius" },
+  TN: { iso3: "TUN", currency: "TND", slug: "tunisia" },
+  BO: { iso3: "BOL", currency: "BOB", slug: "bolivia" },
+  PY: { iso3: "PRY", currency: "PYG", slug: "paraguay" },
+  UY: { iso3: "URY", currency: "UYU", slug: "uruguay" },
+  CR: { iso3: "CRI", currency: "CRC", slug: "costa-rica" },
+  AL: { iso3: "ALB", currency: "ALL", slug: "albania" },
+  RS: { iso3: "SRB", currency: "RSD", slug: "serbia" },
+  GE: { iso3: "GEO", currency: "GEL", slug: "georgia" },
+  UA: { iso3: "UKR", currency: "UAH", slug: "ukraine" },
+  UZ: { iso3: "UZB", currency: "UZS", slug: "uzbekistan" },
+  KW: { iso3: "KWT", currency: "KWD", slug: "kuwait" },
+  OM: { iso3: "OMN", currency: "OMR", slug: "oman" },
+  KH: { iso3: "KHM", currency: "KHR", slug: "cambodia" },
+  HK: { iso3: "HKG", currency: "HKD", slug: "hong-kong" },
+  NO: { iso3: "NOR", currency: "NOK", slug: "norway" },
+  AT: { iso3: "AUT", currency: "EUR", slug: "austria" },
+  CY: { iso3: "CYP", currency: "EUR", slug: "cyprus" },
+  EE: { iso3: "EST", currency: "EUR", slug: "estonia" },
+  FI: { iso3: "FIN", currency: "EUR", slug: "finland" },
+  GR: { iso3: "GRC", currency: "EUR", slug: "greece" },
+  HR: { iso3: "HRV", currency: "EUR", slug: "croatia" },
+  LT: { iso3: "LTU", currency: "EUR", slug: "lithuania" },
+  LU: { iso3: "LUX", currency: "EUR", slug: "luxembourg" },
+  LV: { iso3: "LVA", currency: "EUR", slug: "latvia" },
+  MT: { iso3: "MLT", currency: "EUR", slug: "malta" },
+  SI: { iso3: "SVN", currency: "EUR", slug: "slovenia" },
+  SK: { iso3: "SVK", currency: "EUR", slug: "slovakia" },
+  EC: { iso3: "ECU", currency: "USD", slug: "ecuador" },
+  SV: { iso3: "SLV", currency: "USD", slug: "el-salvador" },
+  PA: { iso3: "PAN", currency: "USD", slug: "panama" },
+  ZW: { iso3: "ZWE", currency: "USD", slug: "zimbabwe" },
 };
 const remitlyMultiQuote = z.object({
   estimate: z.object({
@@ -806,9 +852,14 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
   if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
   if (Date.now() < remitlyBlockedUntil) return null;
   const originMatches = Object.entries(REMITLY_ORIGINS).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && originMatches.length > 1;
   const originEntry = context.direction === "send"
     ? originMatches.find(([code]) => code === context.country)
-    : originMatches.length === 1 ? originMatches[0] : undefined;
+    : originMatches.length === 1
+      ? originMatches[0]
+      : representativeEuOrigin
+        ? originMatches.find(([code]) => code === "DE") ?? originMatches[0]
+        : undefined;
   if (!originEntry) return null;
   const [originCode, originCfg] = originEntry;
 
@@ -816,7 +867,11 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
   const targetEntry = wantedDest
     ? targetMatches.find(([code]) => code === wantedDest)
-    : targetMatches.length === 1 ? targetMatches[0] : undefined;
+    : targetMatches.length === 1
+      ? targetMatches[0]
+      : input.destinationCurrency === "USD"
+        ? targetMatches.find(([code]) => code === "US")
+        : undefined;
   if (!targetEntry || targetEntry[0] === originCode) return null;
   const [, targetCfg] = targetEntry;
 
@@ -900,6 +955,7 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
     } : {}),
     notes: [
       `Read from Remitly’s public calculator for ${originCode} (${originCfg.currency}) → ${targetCfg.currency} (pay-in: ${quote.pay_in_method}, payout: ${payout}).`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${originCode === "DE" ? "Germany (DE)" : originCode}.`] : []),
       ...(promoAmount ? ["Includes Remitly’s new-customer welcome rate."] : []),
       ...(sendDiscount > 0 ? [`Includes a first-transfer ${originCfg.currency} ${sendDiscount.toFixed(2)} send discount (total charged ${originCfg.currency} ${quote.total_charge_amount.toFixed(2)}).`] : []),
       ...(promoAmount && remaining > 0 ? [`Welcome rate applied to the first ${originCfg.currency} ${cap}; standard rate applied to the remainder.`] : []),
@@ -985,6 +1041,47 @@ const XOOM_TARGETS: Record<string, { currency: string; path: string; inc: number
   TR: { currency: "TRY", path: "turkey", inc: 0.01 },
   QA: { currency: "QAR", path: "qatar", inc: 0.01 },
   IL: { currency: "ILS", path: "israel", inc: 0.01 },
+  // Expanded global & emerging destinations verified live HTTP 200 + CSRF on xoom.com (2026-12-19)
+  DZ: { currency: "DZD", path: "algeria", inc: 0.01 },
+  ET: { currency: "ETB", path: "ethiopia", inc: 1 },
+  MW: { currency: "MWK", path: "malawi", inc: 1 },
+  MZ: { currency: "MZN", path: "mozambique", inc: 0.01 },
+  MU: { currency: "MUR", path: "mauritius", inc: 0.01 },
+  SN: { currency: "XOF", path: "senegal", inc: 1 },
+  TN: { currency: "TND", path: "tunisia", inc: 0.01 },
+  ZM: { currency: "ZMW", path: "zambia", inc: 0.01 },
+  AR: { currency: "ARS", path: "argentina", inc: 1 },
+  BO: { currency: "BOB", path: "bolivia", inc: 0.01 },
+  CR: { currency: "CRC", path: "costa-rica", inc: 1 },
+  EC: { currency: "USD", path: "ecuador", inc: 0.01 },
+  PY: { currency: "PYG", path: "paraguay", inc: 1 },
+  SV: { currency: "USD", path: "el-salvador", inc: 0.01 },
+  UY: { currency: "UYU", path: "uruguay", inc: 0.01 },
+  AM: { currency: "AMD", path: "armenia", inc: 1 },
+  AZ: { currency: "AZN", path: "azerbaijan", inc: 0.01 },
+  GE: { currency: "GEL", path: "georgia", inc: 0.01 },
+  IS: { currency: "ISK", path: "iceland", inc: 1 },
+  KZ: { currency: "KZT", path: "kazakhstan", inc: 1 },
+  UA: { currency: "UAH", path: "ukraine", inc: 0.01 },
+  UZ: { currency: "UZS", path: "uzbekistan", inc: 1 },
+  BH: { currency: "BHD", path: "bahrain", inc: 0.01 },
+  JO: { currency: "JOD", path: "jordan", inc: 0.01 },
+  OM: { currency: "OMR", path: "oman", inc: 0.01 },
+  KH: { currency: "KHR", path: "cambodia", inc: 1 },
+  AT: { currency: "EUR", path: "austria", inc: 0.01 },
+  BE: { currency: "EUR", path: "belgium", inc: 0.01 },
+  CY: { currency: "EUR", path: "cyprus", inc: 0.01 },
+  EE: { currency: "EUR", path: "estonia", inc: 0.01 },
+  FI: { currency: "EUR", path: "finland", inc: 0.01 },
+  GR: { currency: "EUR", path: "greece", inc: 0.01 },
+  HR: { currency: "EUR", path: "croatia", inc: 0.01 },
+  LT: { currency: "EUR", path: "lithuania", inc: 0.01 },
+  LU: { currency: "EUR", path: "luxembourg", inc: 0.01 },
+  LV: { currency: "EUR", path: "latvia", inc: 0.01 },
+  MT: { currency: "EUR", path: "malta", inc: 0.01 },
+  PT: { currency: "EUR", path: "portugal", inc: 0.01 },
+  SI: { currency: "EUR", path: "slovenia", inc: 0.01 },
+  SK: { currency: "EUR", path: "slovakia", inc: 0.01 },
 };
 const xoomMultiResponse = z.object({
   sourceCurrency: z.string().regex(/^[A-Z]{3}$/),
@@ -1024,9 +1121,14 @@ export async function xoomPublicPrice(input: PriceCheckInput, fetcher: typeof fe
   if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
 
   const originMatches = Object.entries(XOOM_ORIGINS).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
+  const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && originMatches.length > 1;
   const originEntry = context.direction === "send"
     ? originMatches.find(([code]) => code === context.country)
-    : originMatches.length === 1 ? originMatches[0] : undefined;
+    : originMatches.length === 1
+      ? originMatches[0]
+      : representativeEuOrigin
+        ? originMatches.find(([code]) => code === "DE") ?? originMatches[0]
+        : undefined;
   if (!originEntry) return null;
   const [originCode, originCfg] = originEntry;
 
@@ -1109,6 +1211,7 @@ export async function xoomPublicPrice(input: PriceCheckInput, fetcher: typeof fe
     ...(firstTransfer ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: payInLabel, payoutMethod: payOutLabel, displayUntil: expiresAt } } : {}),
     notes: [
       `${payInLabel} funding to ${payOutLabel.toLowerCase()} (${originCode} → ${destCountry}). The transfer fee is charged separately from the amount sent.`,
+      ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${originCode === "DE" ? "Germany (DE)" : originCode}.`] : []),
       firstTransfer ? "The FX rate is for an eligible first transfer." : "Confirm the applicable rate, payout option and any offer at checkout.",
     ],
   };

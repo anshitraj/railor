@@ -18,6 +18,7 @@ export type LockedExchange = Pick<ExchangeQuote, "slug" | "name" | "support" | "
 export type ExchangeResponse = { locked: true; exchanges: LockedExchange[] } | { locked: false; exchanges: ExchangeQuote[]; reference?: { rate: number; source: string; observedAt: string } | null; settle?: SettleInrReference };
 
 const REFRESH_MS = 60_000;
+const VISIBILITY_STALE_MS = 30_000;
 
 export const inr = (value: number) => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -43,10 +44,12 @@ export function useRouteReferences(asset: Stablecoin, network: Network, amount: 
       return;
     }
     setResponse({ key, data: null, loading: true });
+    let lastLoadedAt = 0;
     const load = async () => {
       controller.current?.abort();
       const ctl = new AbortController();
       controller.current = ctl;
+      lastLoadedAt = Date.now();
       try {
         const query = new URLSearchParams({ asset, network, amount: String(amount) });
         const res = await fetch(`/api/stablecoin/references?${query}`, { signal: ctl.signal, cache: "no-store" });
@@ -65,9 +68,16 @@ export function useRouteReferences(asset: Stablecoin, network: Network, amount: 
     };
     const start = window.setTimeout(() => void load(), 250);
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastLoadedAt >= VISIBILITY_STALE_MS) {
+        void load();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearTimeout(start);
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
       controller.current?.abort();
     };
   }, [asset, network, amount, active, key]);
@@ -90,14 +100,17 @@ function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asse
     }
     setResponse({ key, data: null, error: "", loading: true });
     let timer: number | undefined;
-    const load = async () => {
+    let lastLoadedAt = 0;
+    const load = async (forceFresh = false) => {
       controller.current?.abort();
       const ctl = new AbortController();
       controller.current = ctl;
+      lastLoadedAt = Date.now();
       setResponse((prev) => (prev?.key === key && prev.data ? prev : { key, data: null, error: "", loading: true }));
       try {
         const query = new URLSearchParams({ asset, network, amount: String(amount), dest: destination });
         if (side === "buy") query.set("side", "buy");
+        if (forceFresh) query.set("fresh", "1");
         const res = await fetch(`/api/stablecoin?${query}`, { signal: ctl.signal, cache: "no-store" });
         const body = (await res.json().catch(() => ({}))) as (ExchangeResponse | CashOutResponse) & { error?: string };
         if (ctl.signal.aborted) return;
@@ -111,11 +124,19 @@ function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asse
         }
       }
     };
-    const start = window.setTimeout(() => void load(), 300);
-    timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, REFRESH_MS);
+    const isRetry = attempt > 0;
+    const start = window.setTimeout(() => void load(isRetry), isRetry ? 0 : 300);
+    timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(false); }, REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastLoadedAt >= VISIBILITY_STALE_MS) {
+        void load(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearTimeout(start);
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
       controller.current?.abort();
     };
   }, [asset, network, amount, active, key, destination, side, attempt]);

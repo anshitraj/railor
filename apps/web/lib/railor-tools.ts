@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import {
+  COUNTRY_TERMS,
   CustomerContext,
   complianceFor,
   isActionableCompleteQuote as isActionableCompleteQuoteCore,
@@ -73,6 +74,7 @@ export const RAILOR_TOOLS = [
         amount: { type: "number", description: "Amount in the source currency" },
         destination_country: { type: "string", description: "ISO 3166-1 alpha-2, when the currency is used in several countries" },
         include_market: { type: "boolean", description: "Also include dated consumer price observations" },
+        fresh: { type: "boolean", description: "Bypass short-lived TTL caches and fetch live quotes directly from providers" },
         context: CONTEXT_SCHEMA,
       },
     },
@@ -109,6 +111,7 @@ export const RAILOR_TOOLS = [
         destination_currency: { type: "string", description: "ISO 4217, e.g. INR" },
         amount: { type: "number", description: "Amount in the source currency" },
         destination_country: { type: "string", description: "ISO 3166-1 alpha-2, when the currency is used in several countries" },
+        fresh: { type: "boolean", description: "Bypass short-lived TTL caches and fetch live quotes directly from providers" },
         context: CONTEXT_SCHEMA,
       },
     },
@@ -219,7 +222,7 @@ export const RAILOR_TOOLS = [
     name: "get_supported_countries",
     title: "List supported countries",
     annotations: { title: "List supported countries", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    description: "Countries indexed by Railor, with the providers that reach them.",
+    description: "Countries indexed by Railor, with their default currency, verified domestic payment rails (named_rails), and the providers that reach them.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -240,6 +243,7 @@ const PriceArgs = z.object({
   destinationCountry: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(),
   amount: z.coerce.number().positive("amount must be above zero").max(10_000_000),
   includeMarket: z.boolean().optional(),
+  fresh: z.boolean().optional(),
   context: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -292,13 +296,17 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
       const provider = String(args.provider ?? "").trim().toLowerCase();
       if (!provider) throw new ToolError("provider is required, e.g. wise.");
       const { rest, context } = priceArgs(args);
-      return providerPrice(ctx.organizationId, provider, { ...rest, ...(context?.success ? { context: context.data } : {}) });
+      const { fresh, ...priceInput } = rest;
+      const input = { ...priceInput, ...(context?.success ? { context: context.data } : {}) };
+      return fresh ? providerPrice(ctx.organizationId, provider, input, { fresh: true }) : providerPrice(ctx.organizationId, provider, input);
     }
 
     case "compare_prices": {
       const { rest, context } = priceArgs(args);
+      const { fresh, ...priceInput } = rest;
+      const opts = fresh ? { paidWork: ctx.paidWork ?? true, fresh: true } : { paidWork: ctx.paidWork ?? true };
       const [result, liveAlerts] = await Promise.all([
-        runPriceCheck(ctx.organizationId, { ...rest, ...(context?.success ? { context: context.data } : {}) }, { paidWork: ctx.paidWork ?? true }),
+        runPriceCheck(ctx.organizationId, { ...priceInput, ...(context?.success ? { context: context.data } : {}) }, opts),
         safeLoadLiveAlerts(),
       ]);
       const midMarketValue = result.reference ? round2(result.input.amount * result.reference.rate) : null;
@@ -911,7 +919,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "get_supported_countries": {
-      const [{ countries }, inputs] = await Promise.all([loadReferenceData(), loadProviderInputs()]);
+      const [{ countries, namedRails }, inputs] = await Promise.all([loadReferenceData(), loadProviderInputs()]);
       const reach = new Map<string, Set<string>>();
       for (const provider of inputs) {
         if (provider.isDemo) continue;
@@ -921,10 +929,30 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           reach.get(facet.destinationCountry)!.add(provider.slug);
         }
       }
+      const hasRails = Array.isArray(namedRails) && namedRails.length > 0;
+      const railsByCountry = new Map<string, Array<{ code: string; name: string; category: string }>>();
+      for (const rail of namedRails ?? []) {
+        const list = railsByCountry.get(rail.countryCode) ?? [];
+        list.push({ code: rail.code, name: rail.name, category: rail.category });
+        railsByCountry.set(rail.countryCode, list);
+      }
+      const defaultCcyByCode = new Map(COUNTRY_TERMS.map((term) => [term.code, term.defaultCurrency]));
       return {
         countries: countries.map((c) => {
           const providers = [...(reach.get(c.code) ?? [])].sort();
-          return { code: c.code, name: c.name, region: c.region, provider_count: providers.length, providers };
+          return {
+            code: c.code,
+            name: c.name,
+            region: c.region,
+            provider_count: providers.length,
+            providers,
+            ...(hasRails
+              ? {
+                  default_currency: defaultCcyByCode.get(c.code) ?? null,
+                  named_rails: railsByCountry.get(c.code) ?? [],
+                }
+              : {}),
+          };
         }),
       };
     }

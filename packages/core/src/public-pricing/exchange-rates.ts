@@ -466,6 +466,8 @@ export interface ExchangeRateDeps {
   now?: Date;
   /** Mid-market USD/INR to measure against. Omitted: Wise's public rate. */
   reference?: { rate: number; observedAt?: string } | null;
+  /** Bypass the 15s shared cache (still coalesced within 3s) for an explicit user refresh. */
+  fresh?: boolean;
 }
 
 /**
@@ -493,7 +495,7 @@ export async function inrExchangeRates(asset: ExchangeAsset, deps: ExchangeRateD
           const outcome = await fetchOutcome(feed, asset, fetcher, true);
           if (outcome.ok) lastGoodOutcomes.set(key, outcome);
           return outcome;
-        });
+        }, Boolean(deps.fresh));
       }),
     ),
   ]);

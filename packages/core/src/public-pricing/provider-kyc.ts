@@ -4030,7 +4030,22 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
     { for: "account_holder", profiles: PERSON, countries: ["ZW"], scope: "EcoCash Zimbabwe mobile wallet & diaspora payout.", documents: ["Zimbabwean National ID or passport linked to a registered Econet / EcoCash SIM."], documentsUrl: "https://www.ecocash.co.zw", approvalTime: null },
   ],
   "dashen-bank": [
-    { for: "account_holder", profiles: PERSON, countries: ["ET"], scope: "Dashen Bank Ethiopia inward remittance payouts.", documents: ["Ethiopian National ID / Kebele ID or Ethiopian Origin ID / passport + Dashen account or Amole wallet."], documentsUrl: "https://dashenbanksc.com", approvalTime: null },
+    { for: "account_holder", profiles: ANYONE, countries: ["ET"], scope: "Dashen Bank Ethiopia inward remittances & NBE-approved outward SWIFT transfers.", documents: ["Ethiopian National ID / Kebele ID or Ethiopian Origin ID / passport + Dashen account or Amole wallet (plus TIN and NBE supporting invoices/education/medical proof for outward SWIFT)."], documentsUrl: "https://dashenbanksc.com", approvalTime: null },
+  ],
+  "biat-tunisia": [
+    { for: "sender", profiles: ANYONE, countries: ["TN"], scope: "BIAT Tunisia international SWIFT transfers.", documents: ["Tunisian CIN (National ID) or passport, BIAT account credentials, and BCT exchange-control justification documents (or company RNE/tax registration for business wires)."], documentsUrl: "https://www.biat.com.tn", approvalTime: null },
+  ],
+  "nbm-malawi": [
+    { for: "sender", profiles: ANYONE, countries: ["MW"], scope: "National Bank of Malawi international SWIFT transfers.", documents: ["Malawian National ID or passport, proof of address, active NBM account, and Reserve Bank of Malawi exchange-control supporting invoices/purpose documents."], documentsUrl: "https://www.natbank.co.mw", approvalTime: null },
+  ],
+  "millennium-bim": [
+    { for: "sender", profiles: ANYONE, countries: ["MZ"], scope: "Millennium bim Mozambique international SWIFT transfers.", documents: ["Mozambican Bilhete de Identidade (BI) or DIRE/passport, NUIT tax number, and Banco de Moçambique FX justification documents for outward transfers."], documentsUrl: "https://www.millenniumbim.co.mz", approvalTime: null },
+  ],
+  rawbank: [
+    { for: "sender", profiles: ANYONE, countries: ["CD"], scope: "Rawbank DR Congo international SWIFT transfers.", documents: ["Congolese Carte d'Électeur / National ID or passport, active Rawbank account, and BCC supporting trade/purpose documentation (RCCM & Id. Nat. for corporate wires)."], documentsUrl: "https://rawbank.com", approvalTime: null },
+  ],
+  "afriland-first-bank": [
+    { for: "sender", profiles: ANYONE, countries: ["CM"], scope: "Afriland First Bank Cameroon international SWIFT transfers.", documents: ["Cameroonian CNI (National ID) or passport, NIU tax identifier, active Afriland account, and BEAC/CEMAC supporting invoice or tuition/family justification for outward wires."], documentsUrl: "https://www.afrilandfirstbank.com", approvalTime: null },
   ],
   "chapa-et": [
     { for: "account_holder", profiles: BUSINESS, countries: ["ET"], scope: "Chapa Ethiopia payment & diaspora checkout.", documents: ["Ethiopian Business Licence, TIN certificate and National Bank / KYC representative ID."], documentsUrl: "https://chapa.co", approvalTime: null },
@@ -4049,6 +4064,18 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   "banesco-panama": [
     { for: "sender", profiles: ANYONE, countries: ["PA"], scope: "Banesco Panamá international transfers.", documents: ["Panamanian Cédula or passport, proof of income/funds and Banesco Panamá token verification."], documentsUrl: "https://www.banesco.com.pa", approvalTime: null },
+  ],
+  "banco-popular-do": [
+    { for: "sender", profiles: ANYONE, countries: ["DO"], scope: "Banco Popular Dominicano international SWIFT transfers.", documents: ["Dominican Cédula de Identidad or passport, active Banco Popular account with Token Popular (RNC and corporate signatories for business wires)."], documentsUrl: "https://popularenlinea.com", approvalTime: null },
+  ],
+  "ncb-jamaica": [
+    { for: "sender", profiles: ANYONE, countries: ["JM"], scope: "NCB Jamaica international wire transfers.", documents: ["Jamaican TRN, government-issued photo ID (passport, driver's licence or voter ID), proof of address, and active NCB Online / RSA token."], documentsUrl: "https://www.jncb.com", approvalTime: null },
+  ],
+  "banco-bisa": [
+    { for: "sender", profiles: ANYONE, countries: ["BO"], scope: "Banco BISA Bolivia international SWIFT transfers.", documents: ["Bolivian Cédula de Identidad or passport, active e-BISA credentials, and ASFI/UIF source-of-funds & purpose declaration (NIT for corporate accounts)."], documentsUrl: "https://www.bisa.com", approvalTime: null },
+  ],
+  "itau-paraguay": [
+    { for: "sender", profiles: ANYONE, countries: ["PY"], scope: "Banco Itaú Paraguay international SWIFT transfers.", documents: ["Paraguayan Cédula de Identidad or passport, RUC/tax registration for businesses, and SEPRELAD supporting invoice or purpose documentation."], documentsUrl: "https://www.itau.com.py", approvalTime: null },
   ],
   "interactive-brokers": [
     { for: "account_holder", profiles: ANYONE, countries: [], scope: "Interactive Brokers (IBKR) brokerage & spot FX conversion account.", documents: ["Government photo ID (passport, national ID or driver’s licence), tax ID (SSN/TIN/PAN) and proof of residential address (for business: incorporation docs & beneficial owners)."], documentsUrl: "https://www.interactivebrokers.com/en/pricing/commissions-spot-currencies.php", approvalTime: { label: "1–3 business days", detail: "Interactive Brokers individual and business account approvals typically finish in 1–3 business days after document review.", url: "https://www.interactivebrokers.com/en/pricing/commissions-spot-currencies.php" } },

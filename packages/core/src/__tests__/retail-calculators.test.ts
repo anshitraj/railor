@@ -602,4 +602,111 @@ describe("retail publisher calculators", () => {
       clearSharedCache();
     }
   });
+
+  it("supports expanded Western Union origins/destinations, USD disambiguation, Paysend DZ, MoneyMatch KHR, Sendwave UZ, TransferGo IS, and Profee BWP", async () => {
+    // 1. Western Union: BR -> IN (new BRL origin) + USD receive -> IN (still resolves origin US despite PA:USD) + GBP -> USD unscoped (still resolves US)
+    const wuFetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      const { cty_iso2_ext: orig, curr_iso3: fromCcy, send_amount: amt } = body.sender;
+      const { cty_iso2: dest, curr_iso3: toCcy } = body.receiver;
+      if (orig === "BR" && dest === "IN" && fromCcy === "BRL" && toCcy === "INR") {
+        return Response.json({ services_groups: [{ service: "500", service_name: "Direct to Bank", pay_groups: [{ fund_in: "BT", fx_rate: 16.1, send_amount: amt, receive_amount: amt * 16.1, gross_fee: 15 }] }] });
+      }
+      if (orig === "US" && dest === "AL" && fromCcy === "USD" && toCcy === "ALL") {
+        return Response.json({ services_groups: [{ service: "500", service_name: "Direct to Bank", pay_groups: [{ fund_in: "AC", fx_rate: 80.4, send_amount: amt, receive_amount: amt * 80.4, gross_fee: 0.99 }] }] });
+      }
+      if (orig === "US" && dest === "IN" && fromCcy === "USD" && toCcy === "INR") {
+        return Response.json({ services_groups: [{ service: "500", service_name: "Direct to Bank", pay_groups: [{ fund_in: "AC", fx_rate: 86.2, send_amount: amt, receive_amount: amt * 86.2, gross_fee: 1.99 }] }] });
+      }
+      if (orig === "GB" && dest === "US" && fromCcy === "GBP" && toCcy === "USD") {
+        return Response.json({ services_groups: [{ service: "500", service_name: "Direct to Bank", pay_groups: [{ fund_in: "BT", fx_rate: 1.26, send_amount: amt, receive_amount: amt * 1.26, gross_fee: 1.9 }] }] });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const wuBrIn = await westernUnionPublicPrice({
+      sourceCurrency: "BRL", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "BR" },
+    }, wuFetcher, now);
+    expect(wuBrIn).toMatchObject({ providerSlug: "western-union", senderCountry: "BR", feeAmount: 15, feeCurrency: "BRL" });
+    expect(isCompleteLivePublicQuote(wuBrIn!)).toBe(true);
+
+    const wuUsAl = await westernUnionPublicPrice({
+      sourceCurrency: "USD", destinationCurrency: "ALL", destinationCountry: "AL", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "US" },
+    }, wuFetcher, now);
+    expect(wuUsAl).toMatchObject({ providerSlug: "western-union", senderCountry: "US", feeAmount: 0.99 });
+    expect(isCompleteLivePublicQuote(wuUsAl!)).toBe(true);
+
+    const wuUsdReceiveIn = await westernUnionPublicPrice({
+      sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "receive", country: "IN" },
+    }, wuFetcher, now);
+    expect(wuUsdReceiveIn).toMatchObject({ providerSlug: "western-union", senderCountry: "US" });
+
+    const wuGbUsdUnscoped = await westernUnionPublicPrice({
+      sourceCurrency: "GBP", destinationCurrency: "USD", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "GB" },
+    }, wuFetcher, now);
+    expect(wuGbUsdUnscoped).toMatchObject({ providerSlug: "western-union", senderCountry: "GB" });
+
+    // 2. Paysend GB -> DZ (DZD)
+    const psFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      _extra: { calculator: { transaction: {
+        amountToBeDebited: "1000.00", amountToBeCredited: "177292.30",
+        currencyToBeDebited: "GBP", currencyToBeCredited: "DZD",
+        conversionRate: "177.2923", commissionAmount: "1.00", commissionCurrency: "GBP",
+      } } },
+    }));
+    const psRow = await paysendPublicPrice({
+      sourceCurrency: "GBP", destinationCurrency: "DZD", destinationCountry: "DZ", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "GB" },
+    }, psFetcher, now);
+    expect(psRow).toMatchObject({ providerSlug: "paysend", senderCountry: "GB", feeAmount: 1 });
+    expect(isCompleteLivePublicQuote(psRow!)).toBe(true);
+
+    // 3. MoneyMatch MY -> KHR (business)
+    const mmFetcher = vi.fn<typeof fetch>(async (url) =>
+      String(url).includes("/utility/rate/") ? new Response("951.39") : new Response("8"));
+    const mmRow = await moneyMatchPublicPrice({
+      sourceCurrency: "MYR", destinationCurrency: "KHR", destinationCountry: "KH", amount: 1000,
+      context: { profile: "business", purpose: "services", direction: "send", country: "MY" },
+    }, mmFetcher, now);
+    expect(mmRow).toMatchObject({ providerSlug: "moneymatch", feeAmount: 8, feeCurrency: "MYR" });
+    expect(isCompleteLivePublicQuote(mmRow!)).toBe(true);
+
+    // 4. Sendwave US -> UZ (UZS)
+    const swFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      effectiveExchangeRate: "11945.39", effectiveSendAmount: "1000.00", effectiveFeeAmount: "0.00",
+      payAmount: "1000.00", receiveAmount: "11945390.00", campaignsApplied: [], sendBonusAmount: "0",
+    }));
+    const swRow = await sendwavePublicPrice({
+      sourceCurrency: "USD", destinationCurrency: "UZS", destinationCountry: "UZ", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "US" },
+    }, swFetcher, now);
+    expect(swRow).toMatchObject({ providerSlug: "sendwave", feeAmount: 0, rate: 11945.39 });
+    expect(isCompleteLivePublicQuote(swRow!)).toBe(true);
+
+    // 5. TransferGo IS -> IN (ISK origin)
+    const tgFetcher = vi.fn<typeof fetch>(async () => Response.json({
+      options: [{
+        code: "bank-standard", isDefault: true, availability: { isAvailable: true },
+        rate: { value: "0.71393" }, fee: { value: "0" }, sendingAmount: { value: "50000" }, receivingAmount: { value: "35696.5" },
+      }],
+    }));
+    const tgRow = await transferGoPublicPrice({
+      sourceCurrency: "ISK", destinationCurrency: "INR", destinationCountry: "IN", amount: 50000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "IS" },
+    }, tgFetcher, now);
+    expect(tgRow).toMatchObject({ providerSlug: "transfergo", senderCountry: "IS", recipientAmount: 35696.5 });
+    expect(isCompleteLivePublicQuote(tgRow!)).toBe(true);
+
+    // 6. Profee DE -> BWP (new African currency)
+    const pfFetcher = vi.fn<typeof fetch>(async () => Response.json({ status: { code: "OK" }, body: { rate: 15.41, from: "EUR", to: "BWP" } }));
+    const pfRow = await profeePublicPrice({
+      sourceCurrency: "EUR", destinationCurrency: "BWP", destinationCountry: "BW", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "DE" },
+    }, pfFetcher, now);
+    expect(pfRow).toMatchObject({ providerSlug: "profee", feeAmount: null, recipientAmount: 15410 });
+  });
 });

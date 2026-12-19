@@ -396,4 +396,86 @@ describe("US bank-funded remittances", () => {
       providerSlug: "ofx", senderCountry: "JP", feeAmount: 1500, feeCurrency: "JPY", recipientAmount: 186.03,
     });
   });
+
+  it("supports expanded emerging Remitly/Xoom corridors, representative EUR receive origins, and unscoped USD fallback", async () => {
+    // 1. Remitly EUR receive -> BO (BOB) resolves via representative Eurozone origin DE
+    const remEurBoFetcher = vi.fn<typeof fetch>(async (url) => {
+      expect(String(url)).toContain("conduit=DEU%3AEUR-BOL%3ABOB");
+      return Response.json({
+        estimate: {
+          conduit: { source_country: "DEU", target_country: "BOL", source_currency: { alpha3: "EUR" }, target_currency: { alpha3: "BOB" } },
+          pay_in_method: "BANK", pay_out_method: "BANK_DEPOSIT",
+          send_amount: "1000.00", receive_amount: "12100.00", total_charge_amount: "1001.99",
+          exchange_rate: { base_rate: "12.10" },
+          fee: { total_fee_amount: "1.99" },
+        },
+      });
+    });
+    const remEurBo = await remitlyPublicPrice({
+      sourceCurrency: "EUR", destinationCurrency: "BOB", destinationCountry: "BO", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "receive", country: "BO" },
+    }, remEurBoFetcher, now);
+    expect(remEurBo).toMatchObject({ providerSlug: "remitly", senderCountry: "DE", feeAmount: 1.99, feeCurrency: "EUR" });
+    expect(remEurBo?.notes.some((n) => n.includes("Germany (DE)"))).toBe(true);
+
+    // 2. Remitly unscoped GBP -> USD still resolves cleanly to US despite EC/SV/PA/ZW USD targets
+    const remGbUsdFetcher = vi.fn<typeof fetch>(async (url) => {
+      expect(String(url)).toContain("conduit=GBR%3AGBP-USA%3AUSD");
+      return Response.json({
+        estimate: {
+          conduit: { source_country: "GBR", target_country: "USA", source_currency: { alpha3: "GBP" }, target_currency: { alpha3: "USD" } },
+          pay_in_method: "BANK", pay_out_method: "BANK_DEPOSIT",
+          send_amount: "1000.00", receive_amount: "1260.00", total_charge_amount: "1002.99",
+          exchange_rate: { base_rate: "1.26" },
+          fee: { total_fee_amount: "2.99" },
+        },
+      });
+    });
+    expect(await remitlyPublicPrice({
+      sourceCurrency: "GBP", destinationCurrency: "USD", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "send", country: "GB" },
+    }, remGbUsdFetcher, now)).toMatchObject({ providerSlug: "remitly", senderCountry: "GB", feeAmount: 2.99 });
+
+    // 3. Xoom EUR receive -> BO (BOB) resolves via representative Eurozone origin DE
+    const xoomFetcher = vi.fn<typeof fetch>(async (url, options) => {
+      if (String(url).startsWith("https://www.xoom.com/bolivia/send-money?locale=en-de")) {
+        return new Response(null, { headers: { "set-cookie": "CSRF=de-session; Secure; Path=/" } });
+      }
+      if (String(url).endsWith("/wapi/guest-app/remittance")) {
+        const body = JSON.parse(String(options?.body));
+        expect(body.variables).toMatchObject({ sourceCurrency: "EUR", destinationCountry: "BO", destinationCurrency: "BOB" });
+        return Response.json({
+          sourceCurrency: "EUR", destinationCurrency: "BOB", destinationCountry: "BO",
+          quote: { pricing: [{
+            paymentType: { type: "DEBIT_CARD" }, disbursementType: "PICKUP",
+            sendAmount: money("1000.00", "EUR"), receiveAmount: money("12200.00", "BOB"),
+            feeAmount: money("2.99", "EUR"), fxRate: { rate: "12.20" }, tags: [],
+          }] },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const xoomRow = await xoomPublicPrice({
+      sourceCurrency: "EUR", destinationCurrency: "BOB", destinationCountry: "BO", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "receive", country: "BO" },
+    }, xoomFetcher, now);
+    expect(xoomRow).toMatchObject({ providerSlug: "xoom", senderCountry: "DE", feeAmount: 2.99, feeCurrency: "EUR" });
+    expect(xoomRow?.notes.some((n) => n.includes("Germany (DE)"))).toBe(true);
+
+    // 4. WorldRemit EUR receive -> ET (ETB) resolves via representative Eurozone origin DE
+    const wrFetcher = vi.fn<typeof fetch>(async (_url, options) => {
+      const body = JSON.parse(String(options?.body));
+      expect(body.variables).toMatchObject({ sendCountry: "DE", sendCurrency: "EUR", receiveCountry: "ET", receiveCurrency: "ETB" });
+      return Response.json({ data: { createCalculation: { errors: [], calculation: {
+        send: { currency: "EUR", amount: 1000 }, receive: { currency: "ETB", amount: 185000 },
+        rounding: { receiveRoundingSeed: 1 }, exchangeRate: { value: 185 },
+        informativeSummary: { fee: { value: { amount: 2.99, currency: "EUR" } }, totalToPay: { amount: 1002.99 } },
+      } } } });
+    });
+    const wrRow = await worldRemitPublicPrice({
+      sourceCurrency: "EUR", destinationCurrency: "ETB", destinationCountry: "ET", amount: 1000,
+      context: { profile: "personal", purpose: "personal", direction: "receive", country: "ET" },
+    }, wrFetcher, now);
+    expect(wrRow).toMatchObject({ providerSlug: "world-remit", senderCountry: "DE", feeAmount: 2.99 });
+  });
 });

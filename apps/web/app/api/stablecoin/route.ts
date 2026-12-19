@@ -23,6 +23,7 @@ export async function GET(request: Request) {
   const amount = Number(params.get("amount"));
   const destination = params.get("dest")?.toUpperCase() ?? "INR";
   const side: CashOutSide = params.get("side")?.toLowerCase() === "buy" ? "buy" : "sell";
+  const fresh = params.get("fresh") === "1" || params.get("fresh") === "true";
   if (destination !== "INR" && !isExchangeCashOutCurrency(destination)) {
     return NextResponse.json({ error: "Pick a supported bank currency." }, { status: 400 });
   }
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
   if (!allowed) return NextResponse.json({ error: "Too many price checks. Try again in a minute." }, { status: 429 });
 
   if (isExchangeCashOutCurrency(destination)) {
-    if (!session) return NextResponse.json({ locked: true });
+    if (!session) return NextResponse.json({ locked: true }, { headers: { "Cache-Control": "private, no-store" } });
     const result = await stablecoinCashOutQuote(asset, network as Network, destination, amount, side);
     if (side === "sell" && result.venues?.some((v) => v.quote !== null)) {
       const snaps = result.venues.filter((v) => v.quote !== null).map((v) => ({
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
   }
 
   const [{ quotes, reference }, settle] = await Promise.all([
-    indiaExchangeQuotes(asset, network as Network, amount),
+    fresh ? indiaExchangeQuotes(asset, network as Network, amount, { fresh: true }) : indiaExchangeQuotes(asset, network as Network, amount),
     session && asset === "USDT" && hasSettleInrRoute(asset, network as Network) ? settleInrReference() : null,
   ]);
   if (!session) {

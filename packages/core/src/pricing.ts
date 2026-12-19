@@ -3261,15 +3261,94 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["EcoCash is Zimbabwe’s largest mobile money wallet receiving international USD remittances instantly from global partners. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "dashen-bank", product: "Dashen Bank · Ethiopia inward/SWIFT transfer", payMethods: ["local_bank", "wire", "transfer_service"], side: "recipient", taxIncluded: null, receipt: null,
-    name: "Dashen Bank", sourceUrl: "https://dashenbanksc.com", observedAt: "2026-11-30",
-    appliesTo: input => input.destinationCurrency === "ETB"
-      && ["USD", "EUR", "GBP", "AED", "SAR", "ZAR", "CAD"].includes(input.sourceCurrency)
-      ? null : "Dashen Bank covers inbound international remittances paid in Ethiopia (ETB).",
-    fee: input => ({ amount: 0, currency: input.sourceCurrency, parts: ["0 ETB recipient credit fee via Dashen / Amole remittance partners (sender fee & NBE bank FX rate apply)"] }),
+    slug: "dashen-bank", product: "Dashen Bank · Ethiopia inward & SWIFT transfer", payMethods: ["local_bank", "wire", "transfer_service"], side: input => (input.sourceCurrency === "ETB" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "Dashen Bank", sourceUrl: "https://dashenbanksc.com", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "ETB" && input.destinationCurrency !== "ETB" && senderCorridor(input, { countries: ["ET"] });
+      const inbound = input.destinationCurrency === "ETB" && ["USD", "EUR", "GBP", "AED", "SAR", "ZAR", "CAD"].includes(input.sourceCurrency);
+      return outbound || inbound ? null : "Dashen Bank covers inbound remittances and NBE-approved outward SWIFT transfers in Ethiopia (ETB).";
+    },
+    fee: input => input.sourceCurrency === "ETB"
+      ? { amount: 2_500, currency: "ETB", parts: ["Published Dashen Bank outward SWIFT/cable tariff + VAT (subject to NBE foreign-exchange approval)"] }
+      : { amount: 0, currency: input.sourceCurrency, parts: ["0 ETB recipient credit fee via Dashen / Amole remittance partners (sender fee & NBE bank FX rate apply)"] },
     partial: true,
-    missing: ["Dashen Bank's live ETB buying rate and partner transfer charge."],
-    notes: ["Dashen Bank partners with global MTOs (Western Union, MoneyGram, Ria, WorldRemit, Dahabshiil) for instant ETB deposits and Amole wallet credits. Illustrated at Railor's reference rate."],
+    missing: ["Dashen Bank's live ETB FX rate, NBE foreign-exchange allocation approval for outward transfers, and correspondent SWIFT fees."],
+    notes: ["Dashen Bank (SWIFT DASHETAA) handles instant ETB inward remittances via global MTOs/Amole and NBE-approved outward SWIFT transfers for education, medical, subscription and trade payments. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "biat-tunisia", product: "BIAT · Tunisia SWIFT international transfer", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "TND" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "BIAT Tunisia", sourceUrl: "https://www.biat.com.tn", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "TND" && input.destinationCurrency !== "TND" && senderCorridor(input, { countries: ["TN"] });
+      const inbound = input.destinationCurrency === "TND" && ["EUR", "USD", "GBP", "CAD", "CHF", "AED", "SAR"].includes(input.sourceCurrency) && (input.context?.country === "TN" || input.destinationCountry === "TN" || !input.destinationCountry);
+      return outbound || inbound ? null : "BIAT covers international SWIFT bank transfers involving Tunisia (TND).";
+    },
+    fee: input => input.sourceCurrency === "TND"
+      ? { amount: Math.min(300, Math.max(50, round(input.amount * 0.0015))), currency: "TND", parts: ["Published 0.15% (1.5‰, indicative min TND 50 / max TND 300) outward SWIFT transfer commission (+ SWIFT cable fee & BCT FX rules)"] }
+      : { amount: 1.25, currency: "EUR", parts: ["Indicative TND 3.750 incoming SWIFT credit fee (often 0 TND for TRE diaspora accounts; sender SWIFT & FX spread separate)"] },
+    partial: true,
+    missing: ["BIAT's live TND exchange rate, fixed SWIFT cable fee, BCT exchange-control authorization for outward transfers, and correspondent bank charges."],
+    notes: ["Banque Internationale Arabe de Tunisie (BIAT, SWIFT BIATTNTT) is Tunisia's largest private commercial bank supporting SWIFT international transfers under Banque Centrale de Tunisie rules. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "nbm-malawi", product: "National Bank of Malawi · MWK SWIFT wire", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "MWK" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "National Bank of Malawi", sourceUrl: "https://www.natbank.co.mw", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "MWK" && input.destinationCurrency !== "MWK" && senderCorridor(input, { countries: ["MW"] });
+      const inbound = input.destinationCurrency === "MWK" && ["USD", "GBP", "EUR", "ZAR", "CAD", "AUD"].includes(input.sourceCurrency) && (input.context?.country === "MW" || input.destinationCountry === "MW" || !input.destinationCountry);
+      return outbound || inbound ? null : "National Bank of Malawi covers international SWIFT transfers involving Malawi (MWK).";
+    },
+    fee: input => input.sourceCurrency === "MWK"
+      ? { amount: round(input.amount * 0.0125 + 25_000), currency: "MWK", parts: ["Published ~1.0%–1.5% outward foreign transfer commission + SWIFT messaging fee (+ 17.5% VAT & 0.05% MRA levy)"] }
+      : { amount: 15, currency: "USD", parts: ["Published inward SWIFT processing tariff + 17.5% VAT (NBM TT buying rate & correspondent fees separate)"] },
+    partial: true,
+    missing: ["National Bank of Malawi's live TT selling/buying rate, 17.5% VAT + 0.05% MRA levy, RBM exchange-control approval, and correspondent bank charges."],
+    notes: ["National Bank of Malawi (NBM) processes personal and corporate outward/inward telegraphic transfers via SWIFT under Reserve Bank of Malawi exchange-control guidelines. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "millennium-bim", product: "Millennium bim · Mozambique MZN SWIFT wire", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "MZN" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "Millennium bim", sourceUrl: "https://www.millenniumbim.co.mz", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "MZN" && input.destinationCurrency !== "MZN" && senderCorridor(input, { countries: ["MZ"] });
+      const inbound = input.destinationCurrency === "MZN" && ["USD", "EUR", "ZAR", "GBP", "BRL"].includes(input.sourceCurrency) && (input.context?.country === "MZ" || input.destinationCountry === "MZ" || !input.destinationCountry);
+      return outbound || inbound ? null : "Millennium bim covers international SWIFT transfers involving Mozambique (MZN).";
+    },
+    fee: input => input.sourceCurrency === "MZN"
+      ? { amount: Math.min(22_400, Math.max(1_000, round(input.amount * 0.0025))), currency: "MZN", parts: ["Published 0.25% outward SWIFT commission (min MZN 1,000, max MZN 22,400; SHA/OUR rules & IVA apply)"] }
+      : { amount: 12, currency: "USD", parts: ["Published inward SWIFT handling tariff (Millennium bim FX rate & correspondent fees separate)"] },
+    partial: true,
+    missing: ["Millennium bim's live MZN FX conversion rate, IVA on bank commissions, Banco de Moçambique FX clearance, and correspondent SHA/OUR charges."],
+    notes: ["Millennium bim (Banco Internacional de Moçambique, SWIFT BIMOMZMXXXX) offers retail and corporate international SWIFT transfers from and into Mozambique. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "rawbank", product: "Rawbank · DR Congo CDF & USD SWIFT wire", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "CDF" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "Rawbank", sourceUrl: "https://rawbank.com", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "CDF" && input.destinationCurrency !== "CDF" && senderCorridor(input, { countries: ["CD"] });
+      const inbound = input.destinationCurrency === "CDF" && ["USD", "EUR", "GBP", "ZAR", "CAD"].includes(input.sourceCurrency) && (input.context?.country === "CD" || input.destinationCountry === "CD" || !input.destinationCountry);
+      return outbound || inbound ? null : "Rawbank covers international SWIFT transfers involving DR Congo (CDF/USD).";
+    },
+    fee: input => input.sourceCurrency === "CDF"
+      ? { amount: Math.max(140_000, round(input.amount * 0.01)), currency: "CDF", parts: ["Published ~1.0% outward SWIFT transfer commission (min USD 50 eq.; + SWIFT message & 0.2% RSC fee)"] }
+      : { amount: 25, currency: "USD", parts: ["Published inward SWIFT processing tariff (Rawbank CDF/USD rate & correspondent bank charges separate)"] },
+    partial: true,
+    missing: ["Rawbank's live CDF/USD exchange rate, fixed SWIFT MT103 fee, 0.2% RSC charge, and intermediary correspondent fees."],
+    notes: ["Rawbank (SWIFT RAWBCDKI) is DR Congo's leading commercial bank offering personal and corporate SWIFT international transfers via Rawbank Online and branches. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "afriland-first-bank", product: "Afriland First Bank · Cameroon XAF SWIFT wire", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "XAF" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "Afriland First Bank", sourceUrl: "https://www.afrilandfirstbank.com", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "XAF" && input.destinationCurrency !== "XAF" && senderCorridor(input, { countries: ["CM"] });
+      const inbound = input.destinationCurrency === "XAF" && ["EUR", "USD", "GBP", "CAD", "CHF"].includes(input.sourceCurrency) && (input.context?.country === "CM" || input.destinationCountry === "CM" || !input.destinationCountry);
+      return outbound || inbound ? null : "Afriland First Bank covers international SWIFT transfers involving Cameroon (XAF).";
+    },
+    fee: input => input.sourceCurrency === "XAF"
+      ? { amount: Math.max(15_000, round(input.amount * 0.0075)), currency: "XAF", parts: ["Indicative 0.5%–1.0% outward SWIFT commission + SWIFT cable fee (subject to BEAC/CEMAC FX rules)"] }
+      : { amount: 15, currency: "EUR", parts: ["Published inward SWIFT handling tariff (EUR/XAF pegged at 655.957; non-EUR FX spread & correspondent fees separate)"] },
+    partial: true,
+    missing: ["Afriland First Bank's exact branch SWIFT cable tariff, BEAC foreign-exchange clearance for outward transfers, and correspondent SHA/OUR charges."],
+    notes: ["Afriland First Bank (SWIFT CCEICMCX) is Cameroon's largest domestic commercial bank, processing retail and corporate SWIFT transfers under BEAC/CEMAC rules. Illustrated at Railor's reference rate."],
   },
   {
     slug: "chapa-et", product: "Chapa · Ethiopia payment & diaspora rail", payMethods: ["transfer_service", "local_bank"], side: "recipient", taxIncluded: null, receipt: null,
@@ -3362,6 +3441,66 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     partial: true,
     missing: ["Correspondent SWIFT wire fees and live FX rate on non-USD pairs."],
     notes: ["Banesco Panamá handles domestic ACH/PAB (1:1 pegged to USD) and international SWIFT transfers in Panama. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "banco-popular-do", product: "Banco Popular Dominicano · DOP & USD SWIFT wire", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "DOP" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "Banco Popular Dominicano", sourceUrl: "https://popularenlinea.com", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "DOP" && input.destinationCurrency !== "DOP" && senderCorridor(input, { countries: ["DO"] });
+      const inbound = input.destinationCurrency === "DOP" && ["USD", "EUR", "GBP", "CAD"].includes(input.sourceCurrency) && (input.context?.country === "DO" || input.destinationCountry === "DO" || !input.destinationCountry);
+      return outbound || inbound ? null : "Banco Popular Dominicano covers international SWIFT transfers involving the Dominican Republic (DOP).";
+    },
+    fee: input => input.sourceCurrency === "DOP"
+      ? { amount: 60, currency: "USD", parts: ["Published USD 60 digital outward SWIFT fee (USD 100 branch; USD 5 Central America regional; DOP FX rate separate)"] }
+      : { amount: 12, currency: "USD", parts: ["Published USD 12 / EUR 12 incoming international SWIFT credit fee (DOP FX rate & correspondent fees separate)"] },
+    partial: true,
+    missing: ["Banco Popular Dominicano's live DOP FX conversion spread and overseas correspondent SWIFT charges."],
+    notes: ["Banco Popular Dominicano (SWIFT BPDODOSXXXX) is the Dominican Republic's largest private bank, publishing USD 60 online outward SWIFT and USD 12 inward SWIFT tariffs. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "ncb-jamaica", product: "NCB Jamaica · JMD & USD international wire", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "JMD" ? "payer" : "recipient"), taxIncluded: true, receipt: null,
+    name: "NCB Jamaica", sourceUrl: "https://www.jncb.com", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "JMD" && input.destinationCurrency !== "JMD" && senderCorridor(input, { countries: ["JM"] });
+      const inbound = input.destinationCurrency === "JMD" && ["USD", "GBP", "CAD", "EUR"].includes(input.sourceCurrency) && (input.context?.country === "JM" || input.destinationCountry === "JM" || !input.destinationCountry);
+      return outbound || inbound ? null : "NCB Jamaica covers international SWIFT wire transfers involving Jamaica (JMD).";
+    },
+    fee: input => input.sourceCurrency === "JMD"
+      ? { amount: 3_000, currency: "JMD", parts: ["Published JMD 3,000 online outward wire fee incl. GCT (NCB FX selling rate & intermediary bank fees separate)"] }
+      : { amount: 25, currency: "USD", parts: ["Published USD 25 inward international wire fee (NCB FX buying rate & intermediary fees separate)"] },
+    partial: true,
+    missing: ["NCB Jamaica's live JMD FX selling/buying spread and overseas correspondent bank wire charges."],
+    notes: ["National Commercial Bank (NCB) Jamaica publishes JMD 3,000 online outward international wire fees (GCT included) and USD 25 inward wire fees for personal and business accounts. Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "banco-bisa", product: "Banco BISA · Bolivia BOB & USD SWIFT wire", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "BOB" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "Banco BISA", sourceUrl: "https://www.bisa.com", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "BOB" && input.destinationCurrency !== "BOB" && senderCorridor(input, { countries: ["BO"] });
+      const inbound = input.destinationCurrency === "BOB" && ["USD", "EUR", "GBP", "CLP", "PEN", "BRL", "ARS"].includes(input.sourceCurrency) && (input.context?.country === "BO" || input.destinationCountry === "BO" || !input.destinationCountry);
+      return outbound || inbound ? null : "Banco BISA covers international SWIFT wire transfers involving Bolivia (BOB).";
+    },
+    fee: input => input.sourceCurrency === "BOB"
+      ? { amount: 35, currency: "USD", parts: ["Published Banco BISA outward SWIFT commission & cable tariff via e-BISA (ASFI/BCB FX liquidity & spread separate)"] }
+      : { amount: 25, currency: "USD", parts: ["Published Banco BISA inward SWIFT commission (correspondent charges & BOB FX spread separate)"] },
+    partial: true,
+    missing: ["Banco BISA's live BOB/USD FX rate, ASFI/BCB foreign-currency availability rules, and correspondent bank wire charges."],
+    notes: ["Banco BISA S.A. (SWIFT BANIBOLX) supports personal and corporate SWIFT international transfers via e-BISA with online correspondent fee tracking (Rastreo Bisa). Illustrated at Railor's reference rate."],
+  },
+  {
+    slug: "itau-paraguay", product: "Banco Itaú Paraguay · PYG & USD SWIFT wire", payMethods: ["local_bank", "wire"], side: input => (input.sourceCurrency === "PYG" ? "payer" : "recipient"), taxIncluded: null, receipt: null,
+    name: "Banco Itaú Paraguay", sourceUrl: "https://www.itau.com.py", observedAt: "2026-12-19",
+    appliesTo: input => {
+      const outbound = input.sourceCurrency === "PYG" && input.destinationCurrency !== "PYG" && senderCorridor(input, { countries: ["PY"] });
+      const inbound = input.destinationCurrency === "PYG" && ["USD", "EUR", "BRL", "ARS", "UYU"].includes(input.sourceCurrency) && (input.context?.country === "PY" || input.destinationCountry === "PY" || !input.destinationCountry);
+      return outbound || inbound ? null : "Banco Itaú Paraguay covers international SWIFT wire transfers involving Paraguay (PYG).";
+    },
+    fee: input => input.sourceCurrency === "PYG"
+      ? { amount: 55, currency: "USD", parts: ["Indicative USD 33 outward commission + USD 22 SWIFT fee per Itaú Paraguay Tasas y Tarifas (PYG FX spread separate)"] }
+      : { amount: 38.5, currency: "USD", parts: ["Indicative USD 38.50 incoming SWIFT transfer fee (PYG FX spread & intermediary charges separate)"] },
+    partial: true,
+    missing: ["Banco Itaú Paraguay's live PYG/USD FX spread, IVA, and overseas intermediary bank fees."],
+    notes: ["Banco Itaú Paraguay (SWIFT UBBRPYPXXXX) handles retail and corporate SWIFT transfers from and into Paraguay with published Tasas y Tarifas schedules. Illustrated at Railor's reference rate."],
   },
   // --- Global Lowest-Cost Spot FX, Major Global/Regional Banks, Remittance Leaders & Mobile Wallets ---
   {
