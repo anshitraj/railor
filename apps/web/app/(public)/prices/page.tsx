@@ -47,7 +47,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
   const [page, entitlement, savedPairs] = await Promise.all([
     startPricePage(params, null, effectiveCountry, session ? "business" : "personal", { converter: true }),
     session?.organization ? getEntitlement(session.organization.id).catch(() => null) : null,
-    session?.organization ? listSavedPairsWithAlerts(session.organization.id, session.user.id).catch(() => []) : undefined,
+    session?.organization ? listSavedPairsWithAlerts(session.organization.id, session.user.id).catch(() => undefined) : undefined,
   ]);
 
   return (

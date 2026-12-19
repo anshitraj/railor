@@ -870,15 +870,15 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}
         from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing && !comparing} checked={comparing ? "just now" : <CheckedAgo fetchedAt={fetchedAt} />} flashes={flashes}
         reference={result?.reference ?? null}
-        rateAlerts={valid && (!guest && savedPairs ? (
-          <PairActions key={from + ":" + to} transfer={{ ...transfer, profile: context.profile }} saved={saved}
-            onSaved={setSaved} plan={alertPlan} email={accountEmail}
-            bestRate={!comparing && best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} />
-        ) : (
+        rateAlerts={valid && (guest ? (
           <Link prefetch={false} className={styles.providerAction} title="Sign in to set rate alerts"
             href={`/login?next=${encodeURIComponent(savedTransferHref(bookmark ?? { ...transfer, context }))}`}>
             <BellPlus size={15} aria-hidden />Get rate alerts
           </Link>
+        ) : savedPairs && (
+          <PairActions key={from + ":" + to} transfer={{ ...transfer, profile: context.profile }} saved={saved}
+            onSaved={setSaved} plan={alertPlan} email={accountEmail}
+            bestRate={!comparing && best?.recipientAmount && amount > 0 ? best.recipientAmount / amount : null} />
         ))}
         connection={selected && selected.side !== "payer" ? <ConnectionLink slug={selected.providerSlug} name={selected.providerName} mode={mode} connected={connected.includes(connectionProviderSlug(selected.providerSlug))} light /> : null}
         market={estimates.length ? <div className="price-surface p-3">{estimates.length ? (
