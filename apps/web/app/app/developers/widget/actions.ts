@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireSession } from "../../../../lib/auth";
 import { getEntitlement } from "../../../../lib/entitlements";
 import { apiTierFor } from "../../../../lib/plans";
-import { designs, widgetConfig } from "../../../../lib/comparison-widget";
+import { designs, widgetConfig, widgetSummary } from "../../../../lib/comparison-widget";
 import { sendContactMessage, type ContactState } from "../../../(public)/contact/actions";
 import { isWidget } from "../../../../lib/published-widgets";
 
@@ -24,7 +24,7 @@ export async function requestWhiteLabel(input: unknown, form: FormData): Promise
     return { sent: false, error: "Check your company name, widget settings and comments." };
   }
   const { company, domain, comments } = fields.data;
-  const { layout, profile, amount, from, to, theme } = widget.data;
+  const { layout, theme } = widget.data;
   form.set("topic", "white-label-widget");
   form.set("message", [
     "I'd like a white-label Railor comparison widget for my app.",
@@ -32,7 +32,7 @@ export async function requestWhiteLabel(input: unknown, form: FormData): Promise
     "Company · " + company,
     domain && "App or website · " + domain,
     "Design · " + designs[layout].name + " · " + theme + " theme",
-    "Transfer · " + profile + " · " + amount + " " + from + " → " + to,
+    "Settings · " + widgetSummary(widget.data),
     comments && "\nComments\n" + comments,
   ].filter(Boolean).join("\n"));
   return sendContactMessage({ sent: false }, form);

@@ -10,7 +10,7 @@ import { CURRENCY_HOME_COUNTRY } from "../../lib/price-destination";
 import { ProviderLogo } from "../app/provider-logo";
 import s from "./fx.module.css";
 
-export function useQuotes(route: Route, profile: "personal" | "business", widget: boolean) {
+export function useQuotes(route: Route, profile: "personal" | "business", widget: boolean, limit = 3) {
   const [cycle, setCycle] = useState(0);
   const [responseFor, setResponseFor] = useState<{ params: string; data?: PriceCheckResult; error?: string }>();
   const [now, setNow] = useState(0);
@@ -44,7 +44,7 @@ export function useQuotes(route: Route, profile: "personal" | "business", widget
 
   const rows = displayQuotes(widget && result
     ? { ...result, rows: result.rows.filter(row => row.basis !== "exact") }
-    : result, now);
+    : result, now, limit);
   return { params, rows, result, error, refresh: () => setCycle(c => c + 1) };
 }
 

@@ -6,7 +6,7 @@ import { appOrigin } from "../../../../lib/security";
 import { widgetStartingConfig } from "../../../../lib/comparison-widget";
 import { WidgetBuilder } from "../../../../components/fx/widget-builder";
 
-export const metadata = { title: "Comparison widget" };
+export const metadata = { title: "Widget library" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { organization, role, user } = await requirePageSession();

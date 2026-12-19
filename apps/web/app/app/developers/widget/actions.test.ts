@@ -33,7 +33,7 @@ describe("white-label widget contact", () => {
     const message = mocks.send.mock.calls[0]![0];
     expect(message).toMatchObject({ to: "anshitraj@railor.xyz", replyTo: "reply@example.com",
       subject: "Railor contact · White-label widget · Alex" });
-    for (const detail of ["Orbit", "example.com", "Calculator", "dark", "business", "750 GBP → EUR",
+    for (const detail of ["Orbit", "example.com", "Currency converter", "dark", "business", "750 GBP → EUR",
       "Use our logo in the payroll view.", "alex@example.com"]) expect(message.text).toContain(detail);
   });
   it("allows a request without optional comments or a domain", async () => {

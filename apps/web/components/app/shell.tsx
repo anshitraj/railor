@@ -54,7 +54,7 @@ const DEVELOPER_LINKS: NavItem[] = [
   { href: "/app/developers", label: "API keys", glyph: "developers", exact: true },
   { href: "/docs/sdks", label: "SDKs", glyph: "developers", hidden: true },
   { href: "/app/developers/ai", label: "MCP & AI tools", glyph: "ask" },
-  { href: "/app/developers/widget", label: "Comparison widget", glyph: "developers" },
+  { href: "/app/developers/widget", label: "Widget library", glyph: "developers" },
   { href: "/app/intelligence", label: "Pricing intelligence", glyph: "compare" },
   { href: "/app/developers/usage", label: "Usage", glyph: "compare" },
   { href: "/app/connectors", label: "Connectors", glyph: "connectors" },
