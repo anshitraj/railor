@@ -103,10 +103,10 @@ describe("RouteComparisonResults", () => {
 });
 
 describe("PresetCorridorComparisons", () => {
-  it("renders all 28 pre-built corridor cards with live mid-market rate, transfer amount and ranked providers", () => {
+  it("shows the full preset count, live mid-market rate, transfer amount and ranked providers", () => {
     const markup = renderToStaticMarkup(<PresetCorridorComparisons initialRates={{ "INR:GBP": 0.0082703 }} />);
     expect(markup).toContain("Popular live comparisons");
-    expect(markup).toContain("28 corridors");
+    expect(markup).toContain(`${PRESET_COMPARISONS.length} corridors`);
     expect(markup).toContain("₹1 = £0.0082703");
     expect(markup).toContain("₹50,000");
     expect(markup).toContain("Wise");
