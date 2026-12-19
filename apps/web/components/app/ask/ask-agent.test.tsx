@@ -15,7 +15,7 @@ import {
 } from "./ask-agent";
 import { MetabolicLogo, MetabolicOrbPlayer, MetabolicParallelWavePlayer, ModelTierMark } from "./metabolic-visuals";
 import { SiriOrb } from "./siri-orb";
-import { MobileResearch } from "./mobile-research";
+import { ResearchProgress } from "./research-progress";
 import {
   SourceLogoStack,
   collectSourceVisuals,
@@ -34,7 +34,7 @@ const plainText = (html: string) =>
     .trim();
 
 describe("Metabolic agent UI", () => {
-  it("groups mobile research by topic without exposing raw labels or queries", () => {
+  it("groups research by topic without exposing raw labels or queries", () => {
     const evidence = { id: "E1", kind: "web" as const, title: "Internal example", url: null, observedAt: null, snippet: "" };
     const agents: Turn["agents"] = (["railor", "web", "web", "community"] as const).map((agent, i) => ({
       task: { id: String(i), agent, goal: "Internal example" },
@@ -44,7 +44,7 @@ describe("Metabolic agent UI", () => {
       sources: agent === "web" ? 1 : 0,
     }));
     const html = renderToStaticMarkup(
-      <MobileResearch stage="research" sources={1} agents={agents} model="Metabolic Fast" eta="Est. ~15s left" />,
+      <ResearchProgress stage="research" sources={1} agents={agents} model="Metabolic Fast" eta="Est. ~15s left" />,
     );
     expect(html).toContain("Railor Pricing Intelligence");
     expect(html).toContain("Customer experiences");
@@ -58,12 +58,12 @@ describe("Metabolic agent UI", () => {
 
   it("does not invent checks while planning or show a failed check as complete", () => {
     const props = { sources: 0, model: "Metabolic Fast", eta: "Wrapping up…" };
-    const planning = renderToStaticMarkup(<MobileResearch {...props} stage="plan" agents={[]} />);
+    const planning = renderToStaticMarkup(<ResearchProgress {...props} stage="plan" agents={[]} />);
     expect(planning).not.toMatch(/Customer experiences|sources read/);
-    const failed = renderToStaticMarkup(<MobileResearch {...props} stage="write" agents={[{
+    const failed = renderToStaticMarkup(<ResearchProgress {...props} stage="write" agents={[{
       task: { id: "1", agent: "web", goal: "" }, state: "failed", tools: [], evidenceItems: [], sources: 0,
     }]} />);
-    expect(failed).toContain("Writing your answer");
+    expect(failed).toContain("Finalizing your answer");
     expect(failed).toContain("Incomplete");
     expect(failed).not.toContain("Customer experiences");
   });
@@ -546,7 +546,7 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("Try in Deep");
   });
 
-  it("does not prematurely render response cards while turn is still running and deduplicates source counts", () => {
+  it("shows only evidence-backed previews without a final recommendation or raw research logs", () => {
     const sharedEvidence = {
       id: "E1",
       kind: "railor" as const,
@@ -579,10 +579,26 @@ describe("Metabolic live source & provider logo resolution", () => {
       <TurnView turn={runningTurn} onFollowUp={() => {}} onRetry={() => {}} onRerunUltron={() => {}} />,
     );
     const text = plainText(html);
-    expect(text).toContain("Finalizing answer...");
+    expect(text).toContain("Finalizing your answer");
     expect(text).toContain("1 source read");
     expect(text).not.toContain("Live verified rates");
-    expect(text).not.toContain("927,000 INR");
+    expect(text).toContain("Payout preview");
+    expect(text).toContain("927,000 INR");
+    expect(text).not.toMatch(/lands the most|Forum check|Community search|Railor price check|parallel agent/);
+    expect(html).not.toContain("<details open");
+    const quote = runningTurn.preview!.options[0]!;
+    const renderPreview = (options: typeof quote[]) => plainText(renderToStaticMarkup(
+      <ResearchProgress stage="write" model="Metabolic Fast" eta="Almost ready…" sources={1}
+        agents={runningTurn.agents} preview={{ ...runningTurn.preview!, options }} />,
+    ));
+    expect(renderPreview([{ ...quote, status: "unverified" }, { ...quote, evidence: ["missing"] }])).not.toContain("Payout preview");
+    const preview = renderPreview(["One", "Two", "Three", "Four"].map(name => ({
+      ...quote, name, fee: "5 USD (0.10%)", note: "First-transfer promo offer",
+    })));
+    expect(preview).toContain("Three");
+    expect(preview).not.toContain("Four");
+    expect(preview).toContain("First transfer only");
+    expect(preview).toContain("5 USD");
   });
 
   it("never drops text around decimal prices in splitReadableParagraphs, formats bare payouts, and resolves verified speed fallbacks", () => {
@@ -606,7 +622,7 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(resolveOptionSpeed({ name: "Wise", slug: "wise", speed: "4 hours" })).toBe("4 hours");
   });
 
-  it("estimates delivery wait times for all 4 models and displays the live ETA pill beside Thinking and Finalizing answer", () => {
+  it("shows a single stage and delivery estimate in the compact loader for all models", () => {
     expect(estimateDeliveryWait({ mode: "standard", phase: "thinking", elapsedSec: 0 }).label).toBe("Est. ~20s left");
     expect(estimateDeliveryWait({ mode: "standard", phase: "thinking", elapsedSec: 0, isFastRouter: true }).label).toBe("Est. ~15s left");
     expect(estimateDeliveryWait({ mode: "standard", phase: "writing", finalizingElapsedSec: 0 }).label).toBe("Est. ~10s left");
@@ -636,16 +652,13 @@ describe("Metabolic live source & provider logo resolution", () => {
       <TurnView turn={finalizingTurn} onFollowUp={() => {}} onRerunUltron={() => {}} />,
     );
     const text = plainText(html);
-    expect(text).toContain("Finalizing answer...");
-    expect(text).toContain("Est. ~15s left");
-    expect(text).toContain("Completed 1 research agent");
-    expect(text).not.toContain("1 agents");
+    expect(text).toContain("Finalizing your answer");
+    expect(text).toContain("About 15s left");
+    expect(text).toContain("Railor Pricing Intelligence");
+    expect(text).not.toMatch(/agent|Parallel research|verified answer|Payout preview/);
     expect(html).toContain('data-ultron="false"');
     expect(html).toContain('data-loading="true"');
-    const stages = html.split('aria-label="Research stages"')[1]?.split('4. Write response')[0];
-    expect(stages?.match(/data-state="active"/g)).toHaveLength(1);
-    expect(text).toContain("1. Plan");
-    expect(text).toContain("4. Write response");
+    expect(html).toContain('role="status"');
 
     const ultronRunningHtml = renderToStaticMarkup(
       <TurnView

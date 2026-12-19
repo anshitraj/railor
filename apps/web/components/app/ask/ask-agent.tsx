@@ -83,7 +83,7 @@ import {
   splitOptionFees,
 } from "./source-visuals";
 import { SiriOrb } from "./siri-orb";
-import { MetabolicRibbon, MobileResearch } from "./mobile-research";
+import { MetabolicRibbon, ResearchProgress } from "./research-progress";
 import { SundayWatchPanel, WatchFromBrief } from "./sunday-watch-panel";
 import styles from "./ask-agent.module.css";
 import briefStyles from "./competitive-brief.module.css";
@@ -1908,7 +1908,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
 
   const showLivePanel = turn.status === "running" || expanded;
 
-  const timelineContent = (
+  const timelineContent = spec.id === "metabolic" && turn.status === "running" ? null : (
     <div className={styles.timeline}>
       <div className={styles.timelineStep} data-state={turn.agents.length > 0 ? "done" : "active"}>
         <span className={styles.timelineMarker} aria-hidden>
@@ -2081,19 +2081,22 @@ function MetabolicWork({ turn }: { turn: Turn }) {
       write: writing ? "active" : "waiting",
     } as const;
 
+    const stage: StageKey = writing ? "write" : allAgentsDone ? "verify" : turn.agents.length ? "research" : "plan";
+    if (metabolic) {
+      return (
+        <ResearchProgress
+          agents={turn.agents}
+          preview={turn.preview}
+          model={activeModel.name}
+          eta={eta.label}
+          stage={stage}
+          sources={totalSources}
+          ultron={turn.ultron}
+        />
+      );
+    }
+
     if (compact) {
-      const stage: StageKey = stageStates.write === "active" ? "write" : allAgentsDone ? "verify" : turn.agents.length > 0 ? "research" : "plan";
-      if (metabolic) {
-        return (
-          <MobileResearch
-            agents={turn.agents}
-            model={activeModel.name}
-            eta={eta.label}
-            stage={stage}
-            sources={totalSources}
-          />
-        );
-      }
       const stageIndex = STAGE_ORDER.indexOf(stage);
       return (
         <section
@@ -2135,15 +2138,13 @@ function MetabolicWork({ turn }: { turn: Turn }) {
 
     return (
       <section className={styles.workCard} data-ultron={turn.ultron ? "true" : "false"} aria-label={`${AGENT_NAME} thinking`}>
-        {!metabolic && <MetabolicLiveBackdrop ultron={turn.ultron} phase={orbPhase} className={styles.workBackdrop} />}
+        <MetabolicLiveBackdrop ultron={turn.ultron} phase={orbPhase} className={styles.workBackdrop} />
         <div className={styles.thinkingHeader}>
           <div className={styles.thinkingLeft}>
-            {metabolic ? <MetabolicRibbon loading small /> : (
-              <span className={styles.thinkingAvatar}>
-                <MetabolicOrbPlayer size={44} ultron={turn.ultron} phase={orbPhase} />
-                <AgentLogo product={spec.id} size={20} ultron={turn.ultron} live className={styles.thinkingAvatarMark} />
-              </span>
-            )}
+            <span className={styles.thinkingAvatar}>
+              <MetabolicOrbPlayer size={44} ultron={turn.ultron} phase={orbPhase} />
+              <AgentLogo product={spec.id} size={20} ultron={turn.ultron} live className={styles.thinkingAvatarMark} />
+            </span>
             <div className={styles.thinkingTitleWrap}>
               <div className={styles.thinkingTitleRow}>
                 <span className={styles.thinkingShimmer}>
@@ -2165,7 +2166,7 @@ function MetabolicWork({ turn }: { turn: Turn }) {
           </div>
 
           <div className={styles.thinkingRight}>
-            {!metabolic && turn.agents.length > 0 && !allAgentsDone && (
+            {turn.agents.length > 0 && !allAgentsDone && (
               <MetabolicParallelWavePlayer ultron={turn.ultron} activeCount={Math.max(1, runningAgents)} />
             )}
             <span
