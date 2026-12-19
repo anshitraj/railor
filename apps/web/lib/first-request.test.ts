@@ -112,7 +112,8 @@ describe("sign-in to the first authenticated API request", () => {
     // Every request is free and counts once, toward the month and toward today's free-tier limit.
     expect(await getWorkspaceApiUsage(org.id)).toMatchObject({ used: 1, today: 1, tier: "free" });
     expect(response.headers.get("RateLimit-Limit")).toBe("20");
-    expect(response.headers.get("X-RateLimit-Remaining-Day")).toBe("999");
+    expect(response.headers.get("X-RateLimit-Limit-Day")).toBe("500");
+    expect(response.headers.get("X-RateLimit-Remaining-Day")).toBe("499");
 
     // An owner's own cap on one key still holds.
     await state.db.update(db.apiKeys).set({ monthlyRequestCap: 2 }).where(eq(db.apiKeys.id, key.id));
