@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowUpRight, ArrowDownUp, ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCw } from "lucide-react";
+import { ArrowUpRight, ArrowDownUp, ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, CheckCircle2, CircleMinus, Pause, Play, ReceiptText, RotateCw } from "lucide-react";
 import type { PriceRow } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
 import { AmountInput, QuoteAmount } from "../price/animated-amount";
@@ -12,6 +12,7 @@ import { CurrencySelect, RoutePicker, type RouteControls } from "./route-picker"
 import { useQuotes } from "./quotes";
 import { validRoute, type Route } from "../../lib/fx-insights";
 import { benchmarkCost } from "../../lib/price-cost";
+import { payoutCurrency, payoutMedian, payoutSpread, type SpreadUnit } from "../../lib/widget-payouts";
 import { brandLink, designs, widgetSize, type WidgetConfig } from "../../lib/comparison-widget";
 import s from "./fx.module.css";
 import w from "./widget.module.css";
@@ -225,14 +226,14 @@ export function Payouts({ config, rows, mid }: { config: WidgetConfig; rows: Pri
   </div>;
 }
 
-export function PayoutTape({ rows, to }: { rows: PriceRow[]; to: string }) {
+export function PayoutTape({ rows, to, unit = "bps" }: { rows: PriceRow[]; to: string; unit?: SpreadUnit }) {
   const strip = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
   const [paused, setPaused] = useState(true);
   const [manual, setManual] = useState(false);
-  const values = rows.map(cents).sort((a,b) => a-b);
-  const mid = Math.floor(values.length / 2);
-  const median = values.length < 2 ? 0 : (values[mid]! + values[values.length - 1 - mid]!) / 2;
+  const currency = payoutCurrency(to);
+  const values = rows.map(row => currency.units(row.recipientAmount!));
+  const median = payoutMedian(values);
 
   useEffect(() => {
     const list = strip.current!;
@@ -277,16 +278,20 @@ export function PayoutTape({ rows, to }: { rows: PriceRow[]; to: string }) {
     setPaused(true);
     setManual(true);
   }
-  const items = rows.map(row => {
-    const change = median ? (cents(row) - median) * 100 / median : 0;
-    const pct = Math.abs(change);
+  const items = rows.map((row, index) => {
+    const payout = values[index]!;
+    const spread = median === null ? null : payoutSpread(payout, median, unit);
+    const direction = spread?.direction ?? 0;
+    const sign = spread?.value.startsWith("<") ? "" : direction > 0 ? "+" : "−";
+    const comparison = direction > 0 ? "above the median" : direction < 0 ? "below the median" : "at the median";
     return <div key={row.providerSlug} role="listitem" className={w.tick} title={source(row)}>
       <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={22}/>
       <span>{row.providerName.split(" · ")[0]}</span>
-      <strong>{amount(row.recipientAmount!)} <span>{to}</span></strong>
-      {median > 0 && <b data-sign={Math.sign(change)}>
-        {change > 0 ? "▲ +" : change < 0 ? "▼ −" : ""}{pct > 0 && pct < .01 ? "<0.01" : pct.toFixed(2)}%
+      {spread && <b data-sign={direction} title={comparison}>
+        <span aria-hidden>{direction > 0 ? "▲ " : direction < 0 ? "▼ " : ""}{direction !== 0 && sign}{spread.value}</span>
+        <span className="sr-only">{spread.value} {comparison}</span>
       </b>}
+      <strong>{currency.amount(payout)} <span>{to}</span></strong>
     </div>;
   });
   return <div className={w.tapeRow}>
@@ -300,9 +305,16 @@ export function PayoutTape({ rows, to }: { rows: PriceRow[]; to: string }) {
   </div>;
 }
 
-function ProviderTicker({ rows, to, from }: { rows: PriceRow[]; to: string; from: string }) {
+function ProviderTicker({ rows, to, from, bill, setBill }: {
+  rows: PriceRow[]; to: string; from: string; bill: string; setBill: (value: string) => void;
+}) {
+  const summary = useId();
+  const currency = payoutCurrency(to);
+  const due = currency.parseBill(bill);
+  const balances = rows.map(row => currency.units(row.recipientAmount!) - (due ?? 0));
+  const covered = balances.filter(balance => balance >= 0).length;
   const strip = useRef<HTMLDivElement>(null);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(Boolean(bill));
   const [overflow, setOverflow] = useState(false);
 
   useEffect(() => {
@@ -310,7 +322,7 @@ function ProviderTicker({ rows, to, from }: { rows: PriceRow[]; to: string; from
     const observer = new ResizeObserver(() => setOverflow(list.scrollWidth > list.clientWidth + 1));
     observer.observe(list);
     for (const item of list.children) observer.observe(item);
-    setPaused(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPaused(true);
     return () => observer.disconnect();
   }, [rows.length]);
 
@@ -331,22 +343,46 @@ function ProviderTicker({ rows, to, from }: { rows: PriceRow[]; to: string; from
     return () => clearInterval(timer);
   }, [paused, overflow]);
 
-  return <div className={w.ticker}>
-    <div ref={strip} className={w.track} role="list" aria-label="Estimated provider payouts" onPointerDown={() => setPaused(true)}>
-      {rows.map(row => <div key={row.providerSlug} role="listitem">
-        {provider(row)}
-        <strong>{amount(row.recipientAmount!)} <span>{to}</span></strong>
-        <small>Fee {formatProviderFee(row, from) ?? "unconfirmed"}</small>
-      </div>)}
+  return <>
+    <div className={w.bill}>
+      <label>
+        <ReceiptText size={16} aria-hidden /> Amount due
+        <span><input inputMode="decimal" autoComplete="off" placeholder="Optional"
+          aria-label={"Amount due in " + to} aria-invalid={due === null} aria-describedby={summary}
+          value={bill} onFocus={() => setPaused(true)} onChange={event => setBill(event.target.value)} />
+          {to}</span>
+      </label>
+      <span id={summary} role="status">
+        {due === null ? (currency.digits ? `Enter a positive amount with up to ${currency.digits} decimal places.` : "Enter a positive whole amount.")
+          : due === undefined ? "Check a tuition payment, medical bill or invoice."
+          : rows.length === 1 ? (covered ? "The estimated payout covers the bill." : "The estimated payout falls short.")
+          : `${covered} of ${rows.length} estimated payouts cover the bill.`}
+      </span>
     </div>
-    {overflow && <div className={w.tickerNav}>
-      <button type="button" aria-label="Previous provider" onClick={() => { setPaused(true); move(-1); }}><ChevronLeft size={16}/></button>
-      <button type="button" aria-label={paused ? "Play ticker" : "Pause ticker"} onClick={() => setPaused(!paused)}>
-        {paused ? <Play size={14}/> : <Pause size={14}/>}
-      </button>
-      <button type="button" aria-label="Next provider" onClick={() => { setPaused(true); move(1); }}><ChevronRight size={16}/></button>
-    </div>}
-  </div>;
+    <div className={w.ticker}>
+      <div ref={strip} className={w.track} role="list" aria-label="Estimated provider payouts" onPointerDown={() => setPaused(true)}>
+        {rows.map((row, index) => {
+          const balance = balances[index]!;
+          return <div key={row.providerSlug} role="listitem">
+            {provider(row)}
+            <strong>{currency.display(row.recipientAmount!)} <span>{to}</span></strong>
+            <small>Fee {formatProviderFee(row, from) ?? "unconfirmed"}</small>
+            {due != null && <span className={w.balance} data-covered={balance >= 0}>
+              {balance >= 0 ? <CheckCircle2 size={14} aria-hidden /> : <CircleMinus size={14} aria-hidden />}
+              {balance === 0 ? "Exact amount" : currency.amount(Math.abs(balance)) + " " + to + (balance > 0 ? " over" : " short")}
+            </span>}
+          </div>;
+        })}
+      </div>
+      {overflow && <div className={w.tickerNav}>
+        <button type="button" aria-label="Previous provider" onClick={() => { setPaused(true); move(-1); }}><ChevronLeft size={16}/></button>
+        <button type="button" aria-label={paused ? "Play ticker" : "Pause ticker"} onClick={() => setPaused(!paused)}>
+          {paused ? <Play size={14}/> : <Pause size={14}/>}
+        </button>
+        <button type="button" aria-label="Next provider" onClick={() => { setPaused(true); move(1); }}><ChevronRight size={16}/></button>
+      </div>}
+    </div>
+  </>;
 }
 
 export function ComparisonWidget({ config, onChange }: { config: WidgetConfig; onChange?: (route: Route) => void }) {
@@ -364,6 +400,9 @@ export function WidgetView({ config, onChange, prices }: {
   const { from, to, amount, layout } = config;
   const route = { from, to, amount };
   const controls = { value: route, onChange };
+  const [spreadUnit, setSpreadUnit] = useState<SpreadUnit>("bps");
+  // Keep the local bill through a price refresh, separate from the transfer query.
+  const [bill, setBill] = useState({ currency: to, value: "" });
   const tape = layout === "tape";
   const ticker = layout === "ticker" || tape;
   const { error, result, params, refresh } = prices;
@@ -386,13 +425,19 @@ export function WidgetView({ config, onChange, prices }: {
           <><i style={{background:brand.accent}}>{brand.name.trim().charAt(0).toUpperCase() || "Y"}</i><b>{brand.name.trim() || "Your brand"}</b></>}
       </span> : !ticker && <strong>{layout === "list" ? "Compare payouts" : designs[layout].name}</strong>}
       {ticker && <b className={w.routeLabel}>{amount.toLocaleString("en-US")} {from} → {to}</b>}
-      {tape && <span className={w.benchmark}>Est. payout{rows.length > 1 && " · % vs median"}</span>}
+      {tape && <span className={w.benchmark}>{rows.length > 1 ? "Est. payout vs median" : "Estimated payout"}</span>}
+      {tape && rows.length > 1 && <div className={w.units} role="group" aria-label="Payout difference unit">
+        {(["bps", "%"] as const).map(unit => <button key={unit} type="button" aria-pressed={unit === spreadUnit}
+          title={unit === "bps" ? "Basis points · 100 bps = 1%" : "Percent"}
+          onClick={() => setSpreadUnit(unit)}>{unit}</button>)}
+      </div>}
       {tape && valid && action}
       {ticker ? <button className={s.icon} type="button" aria-label="Refresh prices" onClick={refresh}><RotateCw size={15}/></button> : <span className={w.tag}>{config.profile === "business" ? "Business payments" : "Personal transfers"}</span>}
     </div>
     {ticker ? (message ? <div role="status" className={w.empty}>{message}</div>
-      : tape ? <PayoutTape key={params} rows={rows} to={to}/>
-      : <ProviderTicker key={params} rows={rows} from={from} to={to}/>)
+      : tape ? <PayoutTape key={params} rows={rows} to={to} unit={spreadUnit}/>
+      : <ProviderTicker key={to} rows={rows} from={from} to={to}
+          bill={bill.currency === to ? bill.value : ""} setBill={value => setBill({ currency: to, value })}/>)
       : layout === "chart" ? <>
         <RoutePicker {...controls}/>
         {valid ? <div className={w.history}>

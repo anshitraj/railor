@@ -202,6 +202,27 @@
   .receipt dl > div,.net span { font-size:12px; }
 }
 
+.bill, .bill label, .bill label > span, .balance, .units { display:flex; align-items:center; }
+.bill { flex-wrap:wrap; gap:6px 18px; background:var(--wash); border-radius:12px; padding:8px 12px; }
+.bill label { min-width:0; gap:8px; font-weight:620; font-size:13px; white-space:nowrap; }
+.bill label > span { min-width:0; border:1px solid var(--rule); background:var(--paper); border-radius:8px; padding-right:10px; font-size:12px; color:var(--muted); }
+.bill input { width:120px; min-width:0; padding:6px 8px; font:610 16px/1.5 var(--display); color:var(--ink); font-variant-numeric:tabular-nums; background:transparent; border-radius:8px; }
+.bill > span { font-size:12px; color:var(--muted); line-height:1.4; }
+.bill svg { color:var(--hot); flex:none; }
+.balance { width:fit-content; max-width:100%; margin-top:7px; gap:5px; padding:4px 8px; border-radius:6px; font-size:12px; font-weight:650; line-height:1.35; overflow-wrap:anywhere; }
+.balance svg { flex:none; }
+.balance[data-covered=true], .tick b[data-sign="1"] { color:#086244; background:#dcf6eb; }
+.balance[data-covered=false], .tick b[data-sign="-1"] { color:#a42c19; background:#ffe8e3; }
+.card[data-theme=dark] :is(.balance[data-covered=true],.tick b[data-sign="1"]) { color:#73e3b8; background:#163e32; }
+.card[data-theme=dark] :is(.balance[data-covered=false],.tick b[data-sign="-1"]) { color:#ffad9d; background:#59251f; }
+@container widget (max-width:540px) {
+  .bill { padding:8px; }
+  .bill label { width:100%; }
+  .bill label > span { margin-left:auto; }
+  .bill input { width:100%; max-width:122px; }
+  .tickerNav { flex-direction:column; }
+  .tickerNav button { width:38px; height:38px; }
+}
 .card[data-tape=true] { padding:0; gap:0; border-radius:15px; }
 .card[data-tape=true] .top { display:flex; gap:6px 14px; padding:8px 14px; justify-content:flex-start; flex-wrap:wrap; }
 .card[data-tape=true] .empty { min-height:56px; padding:8px; }
@@ -209,25 +230,32 @@
 .card[data-tape=true] .wordmark { max-width:110px; font-size:14px; }
 .card[data-tape=true] .wordmark img { max-height:26px; }
 .benchmark { font-size:12px; color:var(--muted); }
+.units { gap:2px; padding:3px; background:var(--wash); border-radius:8px; }
+.units button { font-size:12px; min-width:36px; padding:4px 7px; font-weight:650; border-radius:6px; color:var(--muted); }
+.units button[aria-pressed=true] { background:var(--ink); color:var(--paper); }
 .tapeRow,.tapeWindow,.tapeWindow > div,.tick { display:flex; align-items:center; }
 .tapeRow { border-top:1px solid var(--rule); min-width:0; border-radius:0 0 15px 15px; background:var(--wash); }
 .tapeWindow { min-width:0; flex:1; overflow-x:auto; scrollbar-width:none; mask-image:linear-gradient(to right,transparent,#000 12px,#000 calc(100% - 12px),transparent); }
 .tapeWindow > div { flex:none; padding:14px 0; }
-.tick { padding:0 18px; border-right:1px solid var(--rule); gap:8px; font-size:14px; white-space:nowrap; font-weight:570; }
-.tick strong { letter-spacing:-.025em; font-size:15px; }
-.tick strong span { font-size:11px; color:var(--muted); }
-.tick b { font-size:12px; padding:3px 7px; border-radius:6px; background:var(--paper); }
-.tick b[data-sign="1"] { background:#dcf6eb; color:#096344; }
-.tick b[data-sign="-1"] { background:#ffe8e3; color:#a42c19; }
-.card[data-theme=dark] .tick b[data-sign="1"] { color:#73e3b8; background:#163e32; }
-.card[data-theme=dark] .tick b[data-sign="-1"] { color:#ffad9d; background:#59251f; }
-.tapeRow button { flex:none; width:44px; height:38px; display:grid; place-items:center; border-left:1px solid var(--rule); }
-@container widget (max-width:590px) {
+.tick { position:relative; padding:0 14px; border-right:1px solid var(--rule); gap:8px; font-size:14px; white-space:nowrap; font-weight:650; }
+.tick strong { font-size:13px; font-weight:520; color:var(--muted); }
+.tick strong span { font-size:11px; }
+.tick b { font:650 13px/1.5 var(--mono); padding:4px 7px; border-radius:6px; color:var(--muted); background:var(--paper); }
+.tapeRow button { flex:none; width:44px; height:44px; display:grid; place-items:center; border-left:1px solid var(--rule); }
+@container widget (max-width:640px) {
   .card[data-tape=true] .top { gap:4px 7px; padding:6px 9px; }
-  .card[data-tape=true] .benchmark { order:3; font-size:10.5px; }
+  .card[data-tape=true] .benchmark { order:3; font-size:11px; }
   .card[data-tape=true] .top::after { content:""; order:2; flex-basis:100%; height:0; margin:-2px; }
-  .card[data-tape=true] .tickerAction { order:4; font-size:11px; padding:6px 7px; }
-  .card[data-tape=true] .top button { margin-left:auto; height:28px; width:28px; }
-  .tick { gap:6px; padding:0 12px; font-size:13px; }
-  .tick strong { font-size:13px; }
+  .card[data-tape=true] .tickerAction { order:4; font-size:11px; padding:6px 0; }
+  .card[data-tape=true] .top > button { margin-left:auto; height:32px; width:32px; }
+  .tick { display:grid; grid-template-columns:auto 1fr auto; column-gap:7px; row-gap:1px; padding:0 14px; font-size:13px; }
+  .tick > :first-child { grid-row:1 / 3; }
+  .tick strong { grid-column:2; font-size:12px; }
+  .tick b { grid-area:1 / 3 / 3 / 4; }
+  .tapeWindow > div { padding-block:9px; }
+}
+@container widget (max-width:320px) {
+  .card[data-tape=true] .top { column-gap:4px; }
+  .card[data-tape=true] .tickerAction, .card[data-tape=true] .benchmark { font-size:10.5px; }
+  .tickerFooter { gap:5px 10px; }
 }

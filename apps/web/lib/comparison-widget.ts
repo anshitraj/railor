@@ -17,9 +17,9 @@ export const designs = {
   },
   tape: {
     name: "Payout ticker", width: 1200, height: 156,
-    hint: "Scroll through up to six providers in one line. Green and red show how far each estimate sits above or below the median payout shown.",
-    placement: "News sites and dashboards",
-    instruction: "Place the ticker across the page. Keep the route, pause control and comparison with the median visible. The percentages compare providers for one transfer, not changes over time.",
+    hint: "Compare up to six estimated payouts after fees. Green means above the median shown and red means below. Switch between basis points and percent. 100 bps equals 1%.",
+    placement: "News sites, FX dashboards and finance apps",
+    instruction: "Show the route, unit switch and pause control. Explain that the arrows compare payouts with the current median for this transfer. They do not measure movement over time.",
   },
   calculator: {
     name: "Currency converter", width: 480, height: 560, hint: "Let visitors change the amount, switch providers and see the effective rate after fees alongside the amount that arrives.",
@@ -50,9 +50,10 @@ export const designs = {
     instruction: "Keep the transfer count selector and constant-price assumption visible. Explain that future rates and fees may change.",
   },
   ticker: {
-    name: "Provider carousel", width: 1120, height: 248, hint: "Show up to six provider offers in a scrolling strip for a fixed transfer. Visitors can pause it or step through at their own pace.",
-    placement: "Page headers and footers",
-    instruction: "Place the provider ticker in a full-width section. Keep the transfer amount, provider controls and estimated payouts visible.",
+    name: "Provider carousel", width: 1120, height: 366,
+    hint: "Enter a tuition fee, hospital bill or invoice in the receiving currency. Compare what each provider could deliver and see any shortfall or surplus.",
+    placement: "College portals, hospital payments and supplier invoices",
+    instruction: "Keep the optional amount due, estimated payouts, fees and carousel controls visible. Enter only an amount. The widget checks the bill locally and never requests a student or patient identifier.",
   },
 } as const;
 

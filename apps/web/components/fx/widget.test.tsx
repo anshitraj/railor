@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { PriceRow } from "@railor/core";
+import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { widgetStartingConfig, type WidgetConfig } from "../../lib/comparison-widget";
-import { ComparisonWidget, Payouts, PayoutTape } from "./widget";
+import { ComparisonWidget, Payouts, PayoutTape, WidgetView } from "./widget";
 
 const config: WidgetConfig = {
   from: "USD", to: "EUR", amount: 1000, profile: "personal", theme: "light", layout: "compare",
@@ -18,13 +18,40 @@ function compare(...rows: PriceRow[]) {
 }
 
 describe("comparison widget", () => {
+  it("shows basis points above and below the median by default, with a neutral tie", () => {
+    const rows = [1003, 1002, 1000, 999, 998].map((n, i) => offer("Test" + i, n));
+    const html = renderToStaticMarkup(<PayoutTape to="EUR" rows={rows}/>);
+    expect(html).toContain("▲ +30 bps");
+    expect(html).toContain("▲ +20 bps");
+    expect(html).toContain("0 bps at the median");
+    expect(html).toContain("▼ −10 bps");
+    expect(html).toContain("10 bps below the median");
+    expect(renderToStaticMarkup(<PayoutTape to="EUR" rows={rows.slice(0, 1)}/>)).not.toContain("data-sign=");
+  });
   it("compares ticker payouts with the displayed median and omits percentages for one offer", () => {
-    const tape = (...values: number[]) => renderToStaticMarkup(<PayoutTape to="EUR" rows={values.map((n,i) => offer("Test" + i, n))}/>);
+    const tape = (...values: number[]) => renderToStaticMarkup(<PayoutTape unit="%" to="EUR" rows={values.map((n,i) => offer("Test" + i, n))}/>);
     expect(tape(90, 110)).toContain("▲ +10.00%");
     expect(tape(90, 110)).toContain("▼ −10.00%");
     expect(tape(200, 100, 95)).toContain("▲ +100.00%");
     expect(tape(95, 95)).not.toMatch(/▲|▼/);
     expect(tape(101)).not.toContain("data-sign=");
+  });
+  it("limits the bill field to the carousel and the unit selector to comparable ticker offers", () => {
+    const render = (layout: WidgetConfig["layout"], rows = [offer("East", 905), offer("West", 900)]) =>
+      renderToStaticMarkup(<WidgetView config={{ ...config, layout }} onChange={() => {}}
+        prices={{ params: "from=USD&to=EUR", rows, result: { rows } as PriceCheckResult, error: "", refresh: () => {} }}/>);
+
+    const carousel = render("ticker");
+    expect(carousel).toContain('aria-label="Amount due in EUR"');
+    expect(carousel).toContain('placeholder="Optional"');
+    expect(carousel).not.toContain("data-covered=");
+    expect(carousel).not.toContain("Payout difference unit");
+    const ticker = render("tape");
+    expect(ticker).toContain("Payout difference unit");
+    expect(ticker).toContain("vs median");
+    expect(ticker).not.toContain("Amount due");
+    expect(render("tape", [offer("East", 905)])).not.toMatch(/vs median|Payout difference unit/);
+    expect(render("calculator")).not.toMatch(/Amount due|Payout difference unit/);
   });
   it("orders payout gaps by the rounded amount shown and preserves ties", () => {
     const html = renderToStaticMarkup(<Payouts config={{ ...config, layout:"gaps" }}
