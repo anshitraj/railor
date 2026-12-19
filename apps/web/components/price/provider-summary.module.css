@@ -155,7 +155,7 @@
 .dialog section { padding: 16px; display: grid; gap: 12px; }
 .dialog img { max-width: 100%; width: 100%; height: auto; max-height: 40dvh; object-fit: contain; }
 .ledger, .calculation { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
-.showDetails, .shortTitle { display: none; }
+.ledger > .showDetails, .shortTitle { display: none; }
 @container (max-width: 480px) {
   .ledger { gap: 0; }
   .breakdownHeading { gap: 2px 8px; }
