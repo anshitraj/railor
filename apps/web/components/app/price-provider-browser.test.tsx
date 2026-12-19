@@ -60,7 +60,7 @@ describe("server-rendered provider ranking", () => {
     const panel = html.split('id="price-selected-provider"').at(-1)!.replace(/<!--.*?-->/g, "");
     expect(panel).toContain("Total fees");
     expect(panel).toContain("₹84.00 (0.10%)");
-    expect(panel).toContain("Same day – 3 business days");
+    expect(panel).toContain("Up to 3 business days");
     expect(panel).not.toContain("Go to Synthetic");
   });
 

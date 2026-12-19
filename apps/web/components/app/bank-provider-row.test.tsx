@@ -99,7 +99,7 @@ describe("bank provider comparison", () => {
     expect(render(best, gap(best))).toContain("Best payout");
     const html = render(second, gap(second));
     expect(html).toContain("€3.50 fee");
-    expect(html).toContain("· Today");
+    expect(html).toContain("· Same day");
     expect(html).toContain("₹861.47");
     expect(html).toContain("You get less by");
     expect(html).toContain("₹138.53");

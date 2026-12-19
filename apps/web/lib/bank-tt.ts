@@ -57,13 +57,13 @@ export function wireQuotes(banks: TTBank[], amount: number, fees: Record<string,
 }
 
 /** Interleave fresh credits by amount without putting incomplete wires in the provider benchmark. */
-export function mergeWirePrices(providers: PriceRow[], wires: WireQuote[], byPayout: boolean): PriceRow[] {
+export function mergeWirePrices(providers: PriceRow[], wires: WireQuote[], byPayout: boolean, comparable?: (row: PriceRow) => boolean): PriceRow[] {
   if (!byPayout || !wires.length) return [...providers, ...wires];
   const current = wires.filter(row => !row.older && row.bank.ranked);
   const merged: PriceRow[] = [];
   let i = 0;
   for (const provider of providers) {
-    while (i < current.length && current[i]!.recipientAmount > (provider.recipientAmount ?? 0)) {
+    while (i < current.length && (comparable?.(provider) === false || current[i]!.recipientAmount > (provider.recipientAmount ?? 0))) {
       merged.push(current[i++]!);
     }
     merged.push(provider);

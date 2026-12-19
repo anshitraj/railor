@@ -1,51 +1,14 @@
 import type { PriceRow } from "@railor/core";
 import { demoteCashFirst, providerIdentity } from "./price-display";
+import { deliveryWindow } from "./delivery-window";
+import { isWireQuote, mergeWirePrices, type WireQuote } from "./bank-tt";
+import { recommendedPriceRows } from "./price-recommendations";
+import { isUnquotedFxSpread } from "./fee-level";
 
 export type PriceSortMode = "cheapest" | "fastest" | "lowest_fee" | "recommended" | "name";
 
-/**
- * Parses human-readable delivery labels ("Instant", "in 24 minutes",
- * "1–2 business days", "Minutes - 24 hours", "Same day") into approximate
- * minimum arrival minutes so providers can be sorted fairly by speed.
- */
-function parseDeliveryText(text: string): number {
-  if (/\b(instant|immediate(?:ly)?|real[- ]?time|seconds?)\b/.test(text)) return 1;
-  if (/\b(?:under|within)\s*(?:an?|1)\s*min(?:ute)?\b/.test(text)) return 1;
-  if (/\bminutes?\s*(?:[-–—]|\bto\b)\s*\d+/.test(text)) return 10;
-
-  // Explicit numeric minutes (take the lower bound of ranges like "15–30 minutes")
-  const minMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:(?:[-–—]|\bto\b)\s*\d+(?:\.\d+)?)?\s*(?:min|mins|minute|minutes)\b/);
-  if (minMatch) return Math.max(1, Number(minMatch[1]));
-
-  if (/\bminutes?\b/.test(text)) return 10;
-
-  // Explicit numeric hours ("1–2 hours", "within 4 hours", "12–48 working hours", "24–48h")
-  const hourMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:(?:[-–—]|\bto\b)\s*\d+(?:\.\d+)?)?\s*(?:business\s+|working\s+|banking\s+)?(?:h|hr|hrs|hour|hours)\b/);
-  if (hourMatch) return Math.max(1, Number(hourMatch[1]) * 60);
-  if (/\bunder\s*(?:an|1)\s*hour\b/.test(text)) return 45;
-  if (/\bsame(?:[- ]?(?:business|working|banking))?[- ]?day\b|\bsame\s+(?:or|to)\s+next\b/.test(text)) return 360;
-  if (/\bhours?\b/.test(text)) return 180;
-
-  // Explicit numeric days ("1 business day", "1–2 days", "2-5 working days", "3+ days")
-  const dayMatch = text.match(/(\d+(?:\.\d+)?)\s*\+?(?:\s*(?:[-–—]|\bto\b)\s*\d+(?:\.\d+)?\+?)?\s*(?:business\s+|working\s+|banking\s+)?days?\b/);
-  if (dayMatch) return Math.max(60, Number(dayMatch[1]) * 1440);
-  const offsetMatch = text.match(/\b[dt]\+(\d+)\b/);
-  if (offsetMatch) {
-    const days = Number(offsetMatch[1]);
-    return days === 0 ? 360 : Math.max(60, days * 1440);
-  }
-  if (/\bnext[- ]?(?:(?:business|working|banking)[- ]?)?day\b/.test(text)) return 1440;
-
-  return Number.POSITIVE_INFINITY;
-}
-
 export function deliveryMinutes(label: string | null | undefined): number {
-  if (!label) return Number.POSITIVE_INFINITY;
-  const text = label.trim().toLowerCase();
-  if (!text || /varies|depends|unknown|check provider|not published/.test(text)) return Number.POSITIVE_INFINITY;
-  const primary = text.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
-  const parsed = primary ? parseDeliveryText(primary) : Number.POSITIVE_INFINITY;
-  return Number.isFinite(parsed) ? parsed : parseDeliveryText(text);
+  return deliveryWindow(label)?.minutes ?? Infinity;
 }
 
 /**
@@ -95,69 +58,98 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
     sort: PriceSortMode;
     amount: number;
     from?: string;
+    to?: string;
     referenceRate?: number | null;
+    comparable?: (row: PriceRow) => boolean;
     deliveryFor?: (entry: T) => string | null;
     activePromotions?: ReadonlySet<string>;
   },
 ): T[] {
   const { sort, deliveryFor, activePromotions } = options;
-  const list = [...entries];
-  const upperFrom = options.from?.trim().toUpperCase();
+  const from = options.from?.toUpperCase();
+  const to = options.to?.toUpperCase();
+  const reference = options.referenceRate;
+  const keyed = entries.map(entry => {
+    const row = entry.quote;
+    const wire = row && isWireQuote(row) ? row : null;
+    const hasPayout = row?.recipientAmount != null && Number.isFinite(row.recipientAmount);
+    const currency = row?.feeCurrency?.trim().toUpperCase() || from;
+    const stated = row?.feeAmount;
+    // Compare amounts in the same unit. A blank fee or unquoted spread is not a free transfer.
+    const knownFee = stated != null && Number.isFinite(stated) &&
+      (wire ? wire.bank.net != null : !isUnquotedFxSpread(row));
+    const convert = currency === to && reference && Number.isFinite(reference) && reference > 0;
+    const foreign = from && currency !== from && stated !== 0;
+    const sourceFee = knownFee && foreign && convert ? stated / reference : stated;
+    const referenceTier = sort === "cheapest" && row && options.comparable
+      ? Number(!options.comparable(row))
+      : isPartialPublishedReference(row) ? 2 : Number(isFxOnlyReference(row) || hasMissingFee(row));
+    const delivery = deliveryFor ? deliveryFor(entry) : row?.delivery;
+    return {
+      entry,
+      unpriced: Number(!hasPayout),
+      payout: hasPayout ? row.recipientAmount! : -Infinity,
+      feeGroup: !knownFee ? 2 : foreign && !convert ? 1 : 0,
+      currency,
+      fee: knownFee ? sourceFee ?? Infinity : Infinity,
+      speed: deliveryMinutes(delivery),
+      // References can describe an actual fee or time, but cannot win on a gross payout.
+      reference: referenceTier,
+      promoted: Number(hasPayout && activePromotions?.has(providerIdentity(entry.providerSlug)) === true),
+    };
+  });
+  keyed.sort((a, b) => {
+    const name = a.entry.providerName.localeCompare(b.entry.providerName);
+    if (sort === "name") return name;
+    if (a.unpriced !== b.unpriced) return a.unpriced - b.unpriced;
+    if (sort === "recommended") return a.reference - b.reference || b.promoted - a.promoted;
+    const payout = b.payout - a.payout;
+    const fee = a.feeGroup - b.feeGroup || (a.feeGroup === 1 && a.currency !== b.currency
+      ? (a.currency ?? "").localeCompare(b.currency ?? "") : a.fee - b.fee);
+    const speed = a.speed - b.speed;
+    if (sort === "fastest") return speed || a.reference - b.reference || payout || fee || name;
+    if (sort === "lowest_fee") return fee || a.reference - b.reference || payout || speed || name;
+    return a.reference - b.reference || payout || fee || speed || name;
+  });
+  const ordered = keyed.map(item => item.entry);
+  return (sort === "cheapest" && !options.comparable) || sort === "recommended"
+    ? demoteCashFirst(ordered, entry => entry.quote?.recipientAmount != null)
+    : ordered;
+}
 
-  const hasPayout = (e: T) => (e.quote?.recipientAmount != null ? 0 : 1);
-  const isPartialReference = (e: T) => (isPartialPublishedReference(e.quote) ? 1 : 0);
-  const isFxOnly = (e: T) => (isFxOnlyReference(e.quote) ? 1 : 0);
-  const missingFee = (e: T) => (hasMissingFee(e.quote) ? 1 : 0);
-  const hasFee = (e: T) => (e.quote?.feeAmount != null && Number.isFinite(e.quote.feeAmount) ? 0 : 1);
-  const foreignFee = (e: T) => {
-    if (!upperFrom || e.quote?.feeAmount == null || !Number.isFinite(e.quote.feeAmount)) return 0;
-    const fc = e.quote.feeCurrency?.trim().toUpperCase();
-    return fc && fc !== upperFrom ? 1 : 0;
-  };
-  const payout = (e: T) => e.quote?.recipientAmount ?? Number.NEGATIVE_INFINITY;
-  const fee = (e: T) => (e.quote?.feeAmount != null && Number.isFinite(e.quote.feeAmount) ? e.quote.feeAmount : Number.POSITIVE_INFINITY);
-  const speed = (e: T) => deliveryMinutes(deliveryFor ? deliveryFor(e) : e.quote?.delivery);
-  const promoted = (e: T) => Number(e.quote?.recipientAmount != null && Boolean(activePromotions?.has(providerIdentity(e.providerSlug))));
-
-  if (sort === "cheapest") {
-    list.sort((a, b) =>
-      hasPayout(a) - hasPayout(b)
-      || isPartialReference(a) - isPartialReference(b)
-      || isFxOnly(a) - isFxOnly(b)
-      || missingFee(a) - missingFee(b)
-      || payout(b) - payout(a)
-      || fee(a) - fee(b)
-      || speed(a) - speed(b)
-      || a.providerName.localeCompare(b.providerName));
-  } else if (sort === "fastest") {
-    list.sort((a, b) =>
-      hasPayout(a) - hasPayout(b)
-      || isPartialReference(a) - isPartialReference(b)
-      || isFxOnly(a) - isFxOnly(b)
-      || speed(a) - speed(b)
-      || payout(b) - payout(a)
-      || fee(a) - fee(b)
-      || a.providerName.localeCompare(b.providerName));
-  } else if (sort === "lowest_fee") {
-    list.sort((a, b) =>
-      hasPayout(a) - hasPayout(b)
-      || isPartialReference(a) - isPartialReference(b)
-      || isFxOnly(a) - isFxOnly(b)
-      || hasFee(a) - hasFee(b)
-      || foreignFee(a) - foreignFee(b)
-      || fee(a) - fee(b)
-      || payout(b) - payout(a)
-      || speed(a) - speed(b)
-      || a.providerName.localeCompare(b.providerName));
-  } else if (sort === "name") {
-    list.sort((a, b) => a.providerName.localeCompare(b.providerName));
-  } else if (sort === "recommended") {
-    list.sort((a, b) =>
-      hasPayout(a) - hasPayout(b)
-      || isPartialReference(a) - isPartialReference(b)
-      || isFxOnly(a) - isFxOnly(b)
-      || promoted(b) - promoted(a));
-  }
-  // Providers that need cash paid by hand are never first, whatever they would earn on price alone.
-  return sort === "name" ? list : demoteCashFirst(list, (e) => e.quote?.recipientAmount != null);
+export function filterProviderPrices(
+  rows: PriceRow[],
+  wires: WireQuote[],
+  options: {
+    query: string;
+    basis: string;
+    sort: PriceSortMode;
+    best: PriceRow | null;
+    from: string;
+    to: string;
+    amount: number;
+    referenceRate?: number | null;
+    activePromotions?: ReadonlySet<string>;
+    deliveryFor: (quote: PriceRow) => string | null;
+    comparable: (quote: PriceRow) => boolean;
+  },
+) {
+  const { query, basis, sort, best, deliveryFor, comparable } = options;
+  const normalize = (value: string) => value.toLowerCase().replace(/[\s._·/-]+/g, "");
+  const term = normalize(query);
+  const matches = (row: PriceRow) => !term || [row.providerName, row.providerSlug, row.fundingLabel, row.product?.label]
+    .some(value => value && normalize(value).includes(term));
+  const priced = rows.filter(row => Number.isFinite(row.recipientAmount) && matches(row) &&
+    (basis === "all" || basis === "providers" || (basis === "live" ? ["exact", "live_public"].includes(row.basis) : row.basis === basis)));
+  const ordered = sort === "recommended" ? recommendedPriceRows(priced, best && priced.includes(best) ? best : null) : priced;
+  const banks = basis === "all" || basis === "banks" ? wires.filter(matches) : [];
+  // Only the payout merge assumes descending credits. Other metrics need one sort across both products.
+  const byMetric = sort === "lowest_fee" || sort === "fastest";
+  const candidates = byMetric ? [...ordered, ...banks] : ordered;
+  const entries = candidates.map(quote => ({ providerSlug: quote.providerSlug, providerName: quote.providerName, quote }));
+  const sorted = sortPriceEntries(entries, {
+    ...options,
+    deliveryFor: entry => isWireQuote(entry.quote) ? null : deliveryFor(entry.quote),
+  }).map(entry => entry.quote);
+  return byMetric ? sorted : mergeWirePrices(sorted, banks, sort === "cheapest", comparable);
 }

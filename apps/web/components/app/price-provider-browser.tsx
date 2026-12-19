@@ -11,11 +11,11 @@ import { priceView } from "../../lib/price-view";
 import { priceResponseMatches } from "../../lib/price-response";
 import type { InitialQuote } from "../price/use-quote-state";
 import type { InitialBanks } from "../price/use-bank-wires";
-import { isWireQuote, mergeWirePrices, wireKey, wireQuotes } from "../../lib/bank-tt";
+import { isWireQuote, wireKey, wireQuotes } from "../../lib/bank-tt";
 import { lazy, Suspense, use, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Info, Coins, X } from "lucide-react";
-import { BankProviderRow, payoutComparison } from "./bank-provider-row";
+import { BankProviderRow, isComparablePayout, payoutComparison } from "./bank-provider-row";
 import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
@@ -33,10 +33,10 @@ import { publishedDelivery } from "../../lib/converter-result";
 import type { ProviderFacts } from "../../lib/provider-facts";
 import { RouteLoader, RowsSkeleton } from "../loaders";
 import { priceSourceTime } from "../../lib/connection-navigation";
-import { recommendedPriceRows } from "../../lib/price-recommendations";
-import { sortPriceEntries, type PriceSortMode } from "../../lib/price-sort";
+import { deliverySummary, providerDelivery } from "../../lib/delivery-window";
+import { filterProviderPrices, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
-import { marketReferenceAge, overviewDeliveryRange, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
+import { marketReferenceAge, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
 import { benchmarkCost, benchmarkPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 import { goHref } from "../../lib/provider-go";
@@ -57,6 +57,10 @@ const FeesAndLimits = dynamic(() => import("./provider-detail-panels").then(m =>
 const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").then(m => m.DiscrepancyDialog));
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function rankedPayout(row: PriceRow) {
+  return isWireQuote(row) ? !row.older && row.bank.ranked : isComparablePayout(row);
+}
+
 const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
 const PREVIEW_COUNT = 5;
 const ProviderOverview = lazy(() => import("./provider-overview").then(m => ({ default: m.ProviderOverview })));
@@ -189,31 +193,15 @@ function Browser(props: Props) {
     : []), [pair, promotions]);
   const listRef = useRef<HTMLOListElement>(null);
   useEffect(() => { if (listRef.current) listRef.current.scrollTop = 0; }, [query, sort, basis, from, to, expanded]);
-  const deliveryLabelFor = (quote: PriceRow) => quote?.delivery ?? publishedDelivery(quote)?.label ?? null;
-  const filtered = useMemo(() => {
-    const pricedRows = rows.filter(row => Number.isFinite(row.recipientAmount) &&
-      (basis === "all" || basis === "providers" || (basis === "live" ? ["exact", "live_public"].includes(row.basis) : row.basis === basis)));
-    const ordered = sort === "recommended" ? recommendedPriceRows(pricedRows, best) : pricedRows;
-    const entries = ordered.map((quote) => ({ providerSlug: quote.providerSlug, providerName: quote.providerName, quote }));
-    const term = query.trim().toLowerCase();
-    const matches = (row: PriceRow) => !term || [row.providerName, row.providerSlug, row.fundingLabel].join(" ").toLowerCase().includes(term);
-    const matched = entries.filter(entry => matches(entry.quote));
-    const sorted = sortPriceEntries(matched, {
-      sort,
-      from,
-      amount,
-      referenceRate: props.reference?.rate ?? null,
-      deliveryFor: (entry) => deliveryLabelFor(entry.quote),
-      activePromotions,
-    });
-    const banks = basis === "all" || basis === "banks" ? wires.rows.filter(matches) : [];
-    return mergeWirePrices(sorted.map(entry => entry.quote), banks, sort === "cheapest")
-      .map(quote => ({ providerSlug: quote.providerSlug, quote }));
-  }, [rows, wires.rows, best, query, sort, basis, activePromotions, amount, props.reference?.rate, from, to]);
+  const deliveryLabelFor = (quote: PriceRow) => providerDelivery(quote, publishedDelivery(quote)?.label);
+  const filtered = useMemo(() => filterProviderPrices(rows, wires.rows, {
+    query, basis, sort, best, from, to, amount, activePromotions, referenceRate: props.reference?.rate,
+    deliveryFor: deliveryLabelFor, comparable: isComparablePayout,
+  }), [rows, wires.rows, best, query, sort, basis, activePromotions, amount, props.reference?.rate, from, to]);
   // Keep the same benchmark when searching, filtering or sorting by speed.
   const gapFor = useMemo(() => payoutComparison(rows, to), [rows, to]);
   const visible = expanded ? filtered : filtered.slice(0, PREVIEW_COUNT);
-  const filtersActive = Boolean(query || basis !== "all" || sort === "recommended");
+  const filtersActive = Boolean(query.trim() || basis !== "all" || sort === "recommended");
   function choose(slug: string, rowKey?: string) {
     onSelect(slug, rowKey);
     requestAnimationFrame(() => {
@@ -236,7 +224,7 @@ function Browser(props: Props) {
           <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`}
             aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>
             {index === 0 ? "Prices" : label}
-            {index === 0 && <span>{rows.filter(row => row.recipientAmount != null).length + wires.rows.length}</span>}
+            {index === 0 && <span aria-live="polite">{filtered.length}</span>}
           </button>
         ))}
       </div>
@@ -265,19 +253,22 @@ function Browser(props: Props) {
               onClick={() => setSort(sort === "recommended" ? "cheapest" : "recommended")}>Standard order</button>
           </div>
         </div>
-        {filtersActive && !filtersOpen && (
-          <button type="button" className={bank.reset} onClick={() => {
+        {filtersActive && (
+          <button type="button" aria-label="Clear filters" className={bank.reset} onClick={() => {
             setQuery(""); setBasis("all"); if (sort === "recommended") setSort("cheapest");
           }}>
-            {[query, basis === "live" && "Live only", basis === "published" && "Published schedules", basis === "banks" && "Direct banks", basis === "providers" && "Providers only", sort === "recommended" && "Standard order"].filter(Boolean).join(" · ")}
-            <X size={14} aria-label="Clear filters" />
+            {filtersOpen ? "Clear filters" : [query.trim(), basis === "live" && "Live only", basis === "published" && "Published schedules", basis === "banks" && "Direct banks", basis === "providers" && "Providers only", sort === "recommended" && "Standard order"].filter(Boolean).join(" · ")}
+            <X size={14} aria-hidden />
           </button>
         )}
         <ol id="price-provider-list" ref={listRef} data-expanded={expanded || undefined} className={bank.list} tabIndex={visible.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
-          {visible.map(({ providerSlug, quote }) => {
+          {visible.map((quote, index) => {
+            const { providerSlug } = quote;
             const key = priceRowKey(quote);
             const direct = isWireQuote(quote);
+            const startsReferences = sort === "cheapest" && !rankedPayout(quote) && (index === 0 || rankedPayout(visible[index - 1]!));
             return <li key={key}>
+              {startsReferences && <div className={bank.referenceHeading}>Reference prices · conditions may apply</div>}
               <BankProviderRow row={quote} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(quote)}
                 gap={props.comparing ? null : gapFor(quote)} selected={quote === selected} flash={flashes[key]}
                 promoted={!direct && activePromotions.has(providerIdentity(providerSlug))}
@@ -589,7 +580,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
   const payment = assessment?.payment;
   const delivery = publishedDelivery(row);
   const compliance = complianceFor(row.providerSlug, { from, to }, liveAlerts);
-  const deliveryLabel = row.delivery ?? payment?.delivery?.label ?? delivery?.label;
+  const deliveryLabel = providerDelivery(row, delivery?.label);
   const visibleTabs = DETAIL_TABS.filter((label) => {
     if (label === "KYC") return hasKycContent(assessment);
     return true;
@@ -631,7 +622,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
             <Clock3 size={17} aria-hidden />
             <dt>Delivery time</dt>
             <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={payment?.delivery?.detail ?? delivery?.detail ?? deliveryLabel ?? undefined}>
-              {deliveryLabel ? overviewDeliveryRange(deliveryLabel) : "Ask provider"}
+              {deliverySummary(deliveryLabel)}
             </span></dd>
           </div>
         </dl>
@@ -651,7 +642,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
             {/^FEMA compliant$/i.test(compliance.label) ? "FEMA" : compliance.label}<Info size={12} aria-hidden />
           </button>
         )}
-        <button type="button" className={styles.report} aria-haspopup="dialog" onClick={() => onReport({ ...row, delivery: deliveryLabel ?? null })}><ReportFlag size={14} aria-hidden />Report discrepancy</button>
+        <button type="button" className={styles.report} aria-haspopup="dialog" onClick={() => onReport({ ...row, delivery: row.delivery ?? deliveryLabel })}><ReportFlag size={14} aria-hidden />Report discrepancy</button>
       </div>
       {compliance && <div id={complianceId} hidden={compliance.status === "compliant" && !showCompliance}>
         <ComplianceNotice badge={compliance} />

@@ -16,7 +16,7 @@ import {
   type PresetRegion,
 } from "../../lib/compare-presets";
 import { currencySymbol, formatCurrencyMoney } from "../../lib/format-provider-facts";
-import { approxDelivery, shortApproxDelivery } from "../../lib/price-display";
+import { deliverySummary } from "../../lib/delivery-window";
 import { goHref } from "../../lib/provider-go";
 import { ProviderLogo } from "./provider-logo";
 import { ProviderWordmark } from "./provider-wordmark";
@@ -52,12 +52,6 @@ function formatFxRate(rate: number | null): string {
     minimumFractionDigits: rate < 1 ? 7 : 4,
     maximumFractionDigits: rate < 1 ? 7 : 4,
   });
-}
-
-function formatDeliveryCell(raw: string | null): string {
-  if (!raw) return "Check at provider";
-  const short = shortApproxDelivery(raw).replace(/\s*\(approx\)/gi, "").trim();
-  return short || approxDelivery(raw);
 }
 
 export function PresetCorridorComparisons({
@@ -325,8 +319,8 @@ export function PresetCorridorComparisons({
                               <tr>
                                 <th scope="row">Delivery time</th>
                                 {liveTop.map((row) => (
-                                  <td key={row.providerSlug} className={styles.factCell} title={row.delivery ?? undefined}>
-                                    <strong>{formatDeliveryCell(row.delivery)}</strong>
+                                  <td key={row.providerSlug} className={styles.factCell} title={deliverySummary(row.delivery)}>
+                                    <strong>{deliverySummary(row.delivery)}</strong>
                                   </td>
                                 ))}
                               </tr>

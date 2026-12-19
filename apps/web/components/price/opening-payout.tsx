@@ -7,6 +7,7 @@ import { priceView } from "../../lib/price-view";
 import { isCashFirstProvider } from "../../lib/price-display";
 import { QuoteAmount } from "./animated-amount";
 import type { InitialQuote } from "./use-quote-state";
+import { providerDelivery } from "../../lib/delivery-window";
 import { deliveryMinutes, hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
 import { publishedDelivery } from "../../lib/converter-result";
 
@@ -23,7 +24,7 @@ export function leadingPayout(quotes: PriceRow[], estimates: PriceRow[]) {
   for (const row of payoutPool) {
     if (row.recipientAmount == null) continue;
     const fee = row.feeAmount != null && Number.isFinite(row.feeAmount) ? row.feeAmount : Number.POSITIVE_INFINITY;
-    const mins = deliveryMinutes(row.delivery ?? publishedDelivery(row)?.label ?? null);
+    const mins = deliveryMinutes(providerDelivery(row, publishedDelivery(row)?.label));
     const wins = !winnerRow
       || row.recipientAmount > (winnerRow.recipientAmount ?? -Infinity)
       || (row.recipientAmount === winnerRow.recipientAmount && (

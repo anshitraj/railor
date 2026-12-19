@@ -10,7 +10,8 @@ import { CURRENCY_HOME_COUNTRY } from "../../lib/price-destination";
 import { comparisonGap, completePrice, priceLabel, priceQuery, type QuoteInput } from "../../lib/provider-quote";
 import { extractTransferLimits, formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
 import { providerFacts } from "../../lib/provider-facts";
-import { providerIdentity, shortApproxDelivery } from "../../lib/price-display";
+import { deliveryWindow, providerDelivery } from "../../lib/delivery-window";
+import { providerIdentity } from "../../lib/price-display";
 import { fetchPrices } from "../../lib/price-stream";
 import { priceView } from "../../lib/price-view";
 import { deliveryMinutes, effectiveCostPct } from "../../lib/price-sort";
@@ -218,7 +219,10 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
             const cost = effectiveCostPct(row, Number(amount), data?.reference?.rate);
             return completePrice(row) && Number.isFinite(cost) ? cost.toFixed(2) + "%" : "Unconfirmed";
           }} />
-          <Metric score={row => deliveryMinutes(row.delivery)} label="Delivery" rows={rows} render={row => row.delivery ? <span title={row.delivery}>{shortApproxDelivery(row.delivery)}</span> : row.profileAssessment?.payment?.delivery?.label} />
+          <Metric score={row => deliveryMinutes(providerDelivery(row))} label="Delivery" rows={rows} render={row => {
+            const timing = providerDelivery(row);
+            return <span title={timing ?? undefined}>{deliveryWindow(timing)?.label ?? "Check timing"}</span>;
+          }} />
           <Metric label="Payment method" rows={rows} render={row => row.fundingLabel || row.paymentMethods?.length ? paymentMethodLabel(row) : "Confirm with provider"} />
           {to === "INR" && <Metric label="Remittance proof" rows={rows} render={row => row.profileAssessment?.payment?.receipt?.label ?? row.receipt} />}
           <Metric label="Price source" rows={rows} render={row => row.source.url ? <a href={row.source.url} target="_blank" rel="noreferrer">{priceLabel(row)}{"\u00a0↗"}</a> : priceLabel(row)} />

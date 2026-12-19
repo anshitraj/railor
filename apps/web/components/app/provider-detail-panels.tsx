@@ -18,7 +18,7 @@ import {
 import { isUnquotedFxSpread } from "../../lib/fee-level";
 import { benchmarkPayoutDifference } from "../../lib/price-cost";
 import { localReceiveRail } from "../../lib/how-to-receive";
-import { shortApproxDelivery } from "../../lib/price-display";
+import { deliverySummary, providerDelivery } from "../../lib/delivery-window";
 import { isPartialPublishedReference } from "../../lib/price-sort";
 import { isPlaceholder, providerFacts } from "../../lib/provider-facts";
 import { VerificationGuide } from "./verification-guide";
@@ -282,8 +282,8 @@ export function DeliveryAndPaperwork({
   const upperFrom = from?.trim().toUpperCase() || "";
   const upperTo = to?.trim().toUpperCase() || "";
 
-  const deliveryHeadline = row.delivery ?? payment?.delivery?.label ?? facts?.delivery?.label ?? null;
-  const deliveryDetail = cleanLines([delivery ?? facts?.delivery?.detail])[0] ?? null;
+  const deliveryHeadline = providerDelivery(row, payment?.delivery?.label ?? facts?.delivery?.label);
+  const deliveryDetail = cleanLines([delivery ?? facts?.delivery?.detail ?? payment?.delivery?.detail])[0] ?? null;
   const settlementLines = cleanLines(assessment?.settlement ?? []);
   const corridors = cleanLines([assessment?.corridors])[0] ?? null;
   const purpose = cleanLines([assessment?.purpose])[0] ?? null;
@@ -296,14 +296,14 @@ export function DeliveryAndPaperwork({
   }
 
   const timingLabel = deliveryHeadline ?? deliveryDetail ?? null;
-  const shortSpeed = deliveryHeadline ?? (deliveryDetail ? (shortApproxDelivery(deliveryDetail) || "Varies by rail") : null);
+  const shortSpeed = timingLabel ? deliverySummary(timingLabel) : null;
   const proofLabel = payment?.receipt?.label ?? (receiptText ? "Remittance proof" : null);
   const origin = currencyFlagCode(upperFrom);
   const destination = currencyFlagCode(upperTo);
   const codes = extractCurrencyCodes(corridors);
   const receiving = row.side === "recipient";
   const rows = [
-    { icon: Clock3, label: "Delivery speed", value: shortSpeed, details: deliveryDetail && deliveryDetail !== shortSpeed ? [deliveryDetail] : [] },
+    { icon: Clock3, label: "Delivery speed", value: shortSpeed, details: deliveryDetail && !/^by\b/i.test(deliveryDetail) && deliveryDetail !== shortSpeed ? [deliveryDetail] : [] },
     { icon: Landmark, label: "Payout rail", value: upperTo && (settlementLines.length || timingLabel) ? localReceiveRail(upperTo) : null,
       details: [...new Set([...(upperTo && (settlementLines.length || timingLabel) ? [upperTo + " bank"] : []), ...settlementLines])] },
     { icon: FileBadge, label: "Settlement proof", value: proofLabel, details: receiptText ? [receiptText] : [] },

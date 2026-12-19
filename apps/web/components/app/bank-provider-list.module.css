@@ -92,6 +92,7 @@ section.directory {
 }
 .notice { padding: 8px 15px 12px; font-size: 13px; color: var(--color-muted); }
 .notice button { color: var(--color-orange-deep); font-weight: 600; }
+.referenceHeading { padding: 8px var(--inset); background: #faf8f5; color: var(--color-ink-soft); font-size: 12px; font-weight: 550; }
 .list li + li::before {
   content: "";
   display: block;

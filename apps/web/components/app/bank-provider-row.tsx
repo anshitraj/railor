@@ -2,7 +2,8 @@ import { ArrowLeftRight, Banknote, Check, ChevronRight, CreditCard, Landmark, Sm
 import type { PaymentMethod, PriceRow } from "@railor/core";
 import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
-import { isCashFirstProvider, priceCollectedLabel, pricingSourceLabel, shortApproxDelivery } from "../../lib/price-display";
+import { isCashFirstProvider, priceCollectedLabel, pricingSourceLabel } from "../../lib/price-display";
+import { deliveryWindow } from "../../lib/delivery-window";
 import { hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
 import { taptapIndiaPayout } from "../../lib/taptap-india-payout";
 import { isWireQuote } from "../../lib/bank-tt";
@@ -71,7 +72,7 @@ function appPayoutTag(row: PriceRow, to: string): keyof typeof fundingTags | nul
   return null;
 }
 
-function comparable(row: PriceRow): row is PriceRow & { recipientAmount: number } {
+export function isComparablePayout(row: PriceRow): row is PriceRow & { recipientAmount: number } {
   if (row.recipientAmount == null || !Number.isFinite(row.recipientAmount)) return false;
   if (hasMissingFee(row) || isFxOnlyReference(row) || isCashFirstProvider(row.providerSlug)) return false;
   if (row.basis === "market_estimate" || row.profileAssessment?.status === "not_supported") return false;
@@ -89,10 +90,10 @@ export function payoutComparison(rows: PriceRow[], currency: string) {
   const minor = (amount: number) => Math.round(amount * scale);
   let best: number | null = null;
   for (const row of rows) {
-    if (comparable(row)) best = Math.max(best ?? -Infinity, minor(row.recipientAmount));
+    if (isComparablePayout(row)) best = Math.max(best ?? -Infinity, minor(row.recipientAmount));
   }
   return (row: PriceRow) => {
-    if (best == null || !comparable(row)) return null;
+    if (best == null || !isComparablePayout(row)) return null;
     return (best - minor(row.recipientAmount)) / scale;
   };
 }
@@ -121,7 +122,7 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
   const fee = wire ? (wire.bank.fee === null ? "Confirm inward fee" : `${feeMoney(wire.bank.fee, "INR")} inward fee`)
     : missingFee ? "Confirm fee" : isUnquotedFxSpread(row)
     ? "FX spread extra" : `${formatProviderFee(row, from)} fee`;
-  const eta = delivery && shortApproxDelivery(delivery).replace(/ \(approx\)$/i, "");
+  const eta = wire ? null : deliveryWindow(delivery)?.label ?? "Check timing";
   const payout = feeMoney(row.recipientAmount, to);
   const conditions = [
     wire?.older && "Older rate",
