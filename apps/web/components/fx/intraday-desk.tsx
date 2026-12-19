@@ -267,6 +267,7 @@ function Tape({ticket,initial,signal,reload,scope,pair,canEdit}:{ticket:Ticket; 
         <div className={w.band}><strong>{amountLabel(first.payout-cohort.at(-1)!.payout)} {ticket.to}</strong>
           <span>between the highest and lowest comparable payouts</span></div>
         <PriceDecision onOpen={()=>setId(active.id)} cohort={cohort} record={active} scope={scope} canEdit={canEdit}/>
+        {cohort.some(q=>q.eligibility!=="documented") && <small>Public calculator quotes · Customer eligibility unconfirmed for some providers.</small>}
         <Evidence rows={cohort} ticket={ticket}/>
       </> : <p>No two providers have equivalent methods, offer status and complete pricing in this check.</p>}
       <details className={w.more} key={active.id} open={notice && !comparison ? true : undefined}><summary>All observations · {active.payload.rows.length} including unmatched</summary>
@@ -358,6 +359,7 @@ function Evidence({rows,ticket}:{rows:Observation[];ticket:Ticket}) {
       {q.expiresAt && <> · Validity limit {time(q.expiresAt)} UTC</>}
       {q.offer!=="unmarked" && <p>Regular rate {q.standardRate??"unknown"} · Regular fee {q.standardFee===null?"unknown":fmt(q.standardFee)+" "+(q.feeCurrency??"")}
         {q.checkoutCredit!==null && <> · Checkout credit {fmt(q.checkoutCredit)} {ticket.from}</>}</p>}
+      <p>{q.eligibility==="documented"?"Documented customer profile":"Customer eligibility unconfirmed"}</p>
       <a href={q.url} target="_blank" rel="noreferrer">Provider source ↗</a>
     </div>
   </details>)}</div>;
