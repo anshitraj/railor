@@ -16,7 +16,7 @@
  *            a provider that already exists by slug (the e2e fixtures) is
  *            updated in place and its id reused, so nothing is duplicated.
  *
- *   DATABASE_URL=<neon> npx tsx packages/database/src/seed/preview-universe.ts export
+ *   DATABASE_URL=<read-only-source> npx tsx packages/database/src/seed/preview-universe.ts export
  *   DATABASE_URL= PGLITE_DATA_DIR=<tmp>/railor-browser-test-x/db npx tsx packages/database/src/seed/preview-universe.ts import
  */
 import "../dev-env.js";

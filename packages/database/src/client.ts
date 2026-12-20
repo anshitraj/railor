@@ -1,8 +1,9 @@
+import { checkCloudSql, usesSocket } from "./cloud-sql.js";
 /**
  * Database client.
  *
  * Two drivers, one API:
- *   - DATABASE_URL set   → real Postgres (docker compose, Neon, Supabase, RDS)
+ *   - DATABASE_URL set   → real Postgres (docker compose, Cloud SQL)
  *   - DATABASE_URL unset → embedded Postgres (PGlite) under .railor/pglite
  *
  * The embedded default exists so `pnpm dev` works on a fresh clone with no
@@ -64,7 +65,7 @@ export function embeddedDataDir(): string {
 }
 
 /**
- * Neon closes idle connections. pg then emits "error" on the pool for the idle client, and an
+ * Postgres can close idle connections. pg then emits "error" on the pool for the idle client, and an
  * EventEmitter "error" with no listener is thrown as an uncaughtException, which took down the
  * server ("Connection terminated unexpectedly" in production). The pool already drops that
  * client and opens a new one on the next query, so logging it is all that is needed.
@@ -77,6 +78,9 @@ export function keepPoolAlive(pool: { on(event: "error", listener: (error: Error
 
 async function createHandle(): Promise<DbHandle> {
   const url = process.env.DATABASE_URL?.trim();
+  if (process.env.K_SERVICE || process.env.RAILOR_SQL_CONNECTION) {
+    checkCloudSql(url, process.env.RAILOR_SQL_CONNECTION);
+  }
   // A production deployment must never fall back to an in-process database.
   // RAILOR_ALLOW_EMBEDDED_DB=true is the explicit opt-in for benchmarking or
   // testing a production build locally against a throwaway PGlite directory.
@@ -138,11 +142,11 @@ let migrated: Promise<void> | undefined;
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "postgres", "db", "host.docker.internal"]);
 
-/** True for a database on this machine / docker compose — never a hosted (Neon, RDS, Supabase…) one. */
+/** True for a database on this machine / docker compose — never a hosted (Cloud SQL) one. */
 export function isLocalDatabaseUrl(url: string | undefined): boolean {
   if (!url?.trim()) return true;
   try {
-    return LOCAL_HOSTS.has(new URL(url).hostname.toLowerCase());
+    return !usesSocket(url) && LOCAL_HOSTS.has(new URL(url).hostname.toLowerCase());
   } catch {
     return false;
   }
@@ -153,6 +157,7 @@ export function databaseTargetLabel(url: string | undefined = process.env.DATABA
   if (!url?.trim()) return `embedded PGlite (${embeddedDataDir()})`;
   try {
     const parsed = new URL(url);
+    if (usesSocket(url)) return "hosted PostgreSQL socket";
     return `${parsed.hostname}${parsed.pathname}`;
   } catch {
     return "unparseable DATABASE_URL";
@@ -192,7 +197,7 @@ export async function pendingMigrations(handle?: DbHandle): Promise<string[]> {
 /**
  * Applies migrations automatically only where that is safe: the embedded
  * PGlite database and a Postgres on this machine. A hosted database (the
- * Neon/production one) is never migrated as a side effect of starting the
+ * Cloud SQL production one) is never migrated as a side effect of starting the
  * app — it is checked, and a pending migration fails loudly with the exact
  * command to run deliberately. RAILOR_AUTO_MIGRATE=true|false overrides.
  */
@@ -201,7 +206,8 @@ export async function ensureMigrated(): Promise<void> {
     const handle = await getDbHandle();
     const override = process.env.RAILOR_AUTO_MIGRATE?.trim().toLowerCase();
     const autoMigrate =
-      override === "true" ? true
+      usesSocket(process.env.DATABASE_URL) ? false
+      : override === "true" ? true
       : override === "false" ? false
       : handle.driver === "pglite" || (process.env.NODE_ENV !== "production" && isLocalDatabaseUrl(process.env.DATABASE_URL));
     if (autoMigrate) {
@@ -212,7 +218,7 @@ export async function ensureMigrated(): Promise<void> {
     if (pending.length) {
       throw new Error(
         `Database ${databaseTargetLabel()} has ${pending.length} unapplied migration(s): ${pending.join(", ")}. ` +
-          "Railor never migrates a hosted database implicitly. Back it up, then run `pnpm db:migrate -- --confirm-remote`.",
+          "Use the controlled production migration workflow after checking the backup.",
       );
     }
   })();

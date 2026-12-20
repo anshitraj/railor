@@ -4,7 +4,8 @@
 import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { keepPoolAlive, pendingMigrations, type DbHandle } from "./client.js";
+import { checkCloudSql } from "./cloud-sql.js";
+import { isLocalDatabaseUrl, keepPoolAlive, pendingMigrations, type DbHandle } from "./client.js";
 
 describe("keepPoolAlive", () => {
   it("turns an idle-connection error into a warning instead of an uncaught exception", async () => {
@@ -37,5 +38,27 @@ describe("reading migration history", () => {
 
   it("recognizes a fresh database without a migration table", async () => {
     assert.ok((await pendingMigrations(failedRead("42P01"))).length > 0);
+  });
+});
+
+describe("Cloud SQL deployment guard", () => {
+  const instance = "example:us-east5:railor-primary-pg18";
+  const url = "postgresql://railor_app:example@localhost/railor?host=" +
+    encodeURIComponent("/cloudsql/" + instance) + "&sslmode=disable";
+
+  it("treats a localhost socket override as hosted", () => {
+    assert.equal(isLocalDatabaseUrl(url), false);
+    assert.equal(isLocalDatabaseUrl("postgres://localhost/db?host=elsewhere"), false);
+    assert.equal(isLocalDatabaseUrl("postgres://localhost:5433/db"), true);
+    assert.doesNotThrow(() => checkCloudSql(url, instance));
+  });
+
+  it("rejects malformed URLs, wrong targets, roles and duplicate host parameters", () => {
+    for (const bad of [undefined, "invalid", "postgres://user@example.org/db",
+      url.replace("railor_app", "railor_worker"), url.replace("us-east5", "us-east1"),
+      url.replace("/railor?", "/trial?"), url + "&host=localhost"]) {
+      assert.throws(() => checkCloudSql(bad, instance), /Cloud SQL/);
+    }
+    assert.throws(() => checkCloudSql(url, undefined), /Cloud SQL/);
   });
 });

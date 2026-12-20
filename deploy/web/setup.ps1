@@ -4,7 +4,7 @@
     powershell -ExecutionPolicy Bypass -File deploy\web\setup.ps1 -EnvFile .env.production.local
 
   -EnvFile holds the PRODUCTION values, not your local ones. Your local .env may differ:
-  CREDENTIALS_ENCRYPTION_KEY and DATABASE_URL must be the production ones.
+  Use the production CREDENTIALS_ENCRYPTION_KEY. Cloud SQL credentials come from Secret Manager.
 
   Safe to run again. It creates a public service on its own run.app address and does NOT move
   railor.xyz (that is go-live.ps1). Secret values are never printed.
@@ -45,7 +45,7 @@ foreach ($line in Get-Content -LiteralPath $EnvFile -Encoding UTF8) {
 }
 
 $secretNames = @(
-  "DATABASE_URL", "CRON_SECRET", "CREDENTIALS_ENCRYPTION_KEY", "RESEND_API_KEY", "SMTP_URL",
+  "CRON_SECRET", "CREDENTIALS_ENCRYPTION_KEY", "RESEND_API_KEY", "SMTP_URL",
   "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
   "DEEL_CLIENT_ID", "DEEL_CLIENT_SECRET", "REMOTE_CLIENT_ID", "REMOTE_CLIENT_SECRET",
   "GEMINI_API_KEY", "TAVILY_API_KEY", "FIRECRAWL_API_KEY", "EXA_API_KEY", "PARALLEL_API_KEY", "TINYFISH_API_KEY",
@@ -76,9 +76,10 @@ $plainNames = @(
   "INDEXNOW_KEY", "POSTHOG_REGION"
 )
 
-$missing = @("DATABASE_URL", "CRON_SECRET", "CREDENTIALS_ENCRYPTION_KEY") | Where-Object { -not $values.ContainsKey($_) }
+$missing = @("CRON_SECRET", "CREDENTIALS_ENCRYPTION_KEY") | Where-Object { -not $values.ContainsKey($_) }
 if ($missing) { throw "These are required and empty in ${EnvFile}: $($missing -join ', ')" }
-if ($values["DATABASE_URL"] -match "localhost|127\.0\.0\.1") { throw "DATABASE_URL points at this computer. Use the production database." }
+$instance = "${Project}:${Region}:railor-primary-pg18"
+$values.Remove("DATABASE_URL")
 if ($values["REMOTE_SANDBOX"] -eq "true") { throw "Production setup requires Remote production credentials. Use a separate environment for sandbox testing." }
 if (-not ($values.ContainsKey("RESEND_API_KEY") -or $values.ContainsKey("SMTP_URL"))) { throw "Sign-in email needs RESEND_API_KEY or SMTP_URL." }
 Write-Host "Found $(($secretNames | Where-Object { $values.ContainsKey($_) }).Count) secrets and $(($plainNames | Where-Object { $values.ContainsKey($_) }).Count) settings."
@@ -86,7 +87,7 @@ Write-Host "Not in the file (skipped): $(($secretNames | Where-Object { -not $va
 
 # --- Google Cloud -------------------------------------------------------------
 Write-Host "`n== APIs"
-Invoke-Gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com secretmanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com "--project=$Project"
+Invoke-Gcloud services enable sqladmin.googleapis.com run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com secretmanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com "--project=$Project"
 $number = (& gcloud projects describe $Project "--format=value(projectNumber)")
 if (-not $number) { throw "Could not read the project number." }
 
@@ -105,7 +106,9 @@ foreach ($account in @("railor-web", "railor-web-deploy")) {
 }
 
 Write-Host "`n== Secrets"
-$secretRefs = @()
+$state = (& gcloud secrets versions describe latest --secret=railor-gcp-app "--project=$Project" "--format=value(state)")
+if ($LASTEXITCODE -ne 0 -or $state -ne "ENABLED") { throw "Cloud SQL application secret unavailable" }
+$secretRefs = @("DATABASE_URL=railor-gcp-app:latest")
 foreach ($name in $secretNames) {
   if (-not $values.ContainsKey($name)) { continue }
   $secret = "railor-web-$name"
@@ -143,6 +146,7 @@ foreach ($name in $plainNames) { if ($values.ContainsKey($name)) { $plain[$name]
 $plain["APP_ORIGIN"] = $AppOrigin
 $plain["NEXT_PUBLIC_APP_URL"] = $AppOrigin
 $plain["AUTH_EMAIL_TRANSPORT"] = "smtp"
+$plain["RAILOR_SQL_CONNECTION"] = $instance
 $plain["RAILOR_AUTO_MIGRATE"] = "false"
 $plain["RAILOR_SHOW_SANDBOX_QUOTES"] = "false"
 $plain["REMOTE_SANDBOX"] = "false"
@@ -152,7 +156,7 @@ $envYaml = [System.IO.Path]::GetTempFileName()
 try {
   $yaml = ($plain.Keys | ForEach-Object { "${_}: '$($plain[$_] -replace "'", "''")'" }) -join "`n"
   [System.IO.File]::WriteAllText($envYaml, $yaml)
-  Invoke-Gcloud run deploy $Service "--project=$Project" "--region=$Region" "--image=$Image" "--service-account=$runtime" "--env-vars-file=$envYaml" "--set-secrets=$($secretRefs -join ',')" --cpu=1 --memory=1Gi --concurrency=40 --min-instances=0 --max-instances=4 --no-cpu-throttling --cpu-boost --timeout=300 --allow-unauthenticated
+  Invoke-Gcloud run deploy $Service "--project=$Project" "--region=$Region" "--image=$Image" "--service-account=$runtime" "--env-vars-file=$envYaml" "--set-cloudsql-instances=$instance" "--set-secrets=$($secretRefs -join ',')" --cpu=1 --memory=1Gi --concurrency=40 --min-instances=0 --max-instances=4 --no-cpu-throttling --cpu-boost --timeout=300 --allow-unauthenticated
 } finally { Remove-Item -LiteralPath $envYaml -Force }
 
 # --- let GitHub deploy, without a key file -------------------------------------

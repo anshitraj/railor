@@ -37,6 +37,8 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v2
+      - name: Verify current Cloud SQL binding
+        run: python scripts/cloudsql_release.py "$SERVICE" "$PROJECT" "$REGION"
       - name: Build and push the image
         run: |
           IMAGE="$REGION-docker.pkg.dev/$PROJECT/railor/web:$SHA"
@@ -54,7 +56,9 @@ jobs:
           previous=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
             --format='value(status.traffic[0].revisionName)')
           echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
-          gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --image "$IMAGE" --quiet
+          gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --image "$IMAGE" --quiet --no-traffic \
+            --update-env-vars="RAILOR_SQL_CONNECTION=$PROJECT:$REGION:railor-primary-pg18,RAILOR_AUTO_MIGRATE=false"
+          python scripts/cloudsql_release.py "$SERVICE" "$PROJECT" "$REGION"
           # A rollback pins traffic to one revision, so point it at the new one again.
           gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" --to-latest --quiet
       - name: Check the live site, and go back if it fails

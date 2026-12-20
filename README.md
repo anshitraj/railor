@@ -32,7 +32,7 @@ No Docker, no database server and no accounts are required for that path — the
 
 > **PGlite is single-process.** Don't run `db:migrate` / `db:seed` / `db:reset` while `pnpm dev` is also running against the embedded database — two processes opening the same `.railor/pglite` directory at once will abort the WASM runtime in both. Stop the dev server first, or set `DATABASE_URL` (below) so both talk to a real Postgres that can actually arbitrate concurrent access. The test suite (`pnpm --filter @railor/core test`) is unaffected — it seeds its own throwaway PGlite directory per run and never touches `.railor/pglite`.
 
-> **Hosted databases are never migrated implicitly.** With the embedded database (or a local Postgres in development) `pnpm dev` applies pending migrations on start. Against any other `DATABASE_URL` — Neon, production — the app checks instead and refuses to serve until you migrate deliberately: back up, `pnpm db:migrate -- --dry-run` to see what is pending, then `pnpm db:migrate -- --confirm-remote`. `RAILOR_AUTO_MIGRATE=true|false` overrides the rule.
+> **Production runs on Google Cloud SQL.** Use the [controlled migration workflow](deploy/gcp/cloud-sql.md) for schema changes. The app checks the schema at startup. Local development uses PGlite or local PostgreSQL.
 
 Set `DATABASE_URL` to use a real server instead:
 

@@ -1,3 +1,4 @@
+import { usesSocket } from "../cloud-sql.js";
 /**
  * Drops every Railor table and re-applies migrations. Destructive by design —
  * used in development when the schema changes shape.
@@ -22,6 +23,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 /** Exported for the test suite — pure, no I/O, no process.exit. */
 export function assertResetIsSafe(databaseUrl: string | undefined, confirmation: string | undefined): void {
   if (!databaseUrl) return; // unset -> embedded PGlite, never real customer data.
+  if (usesSocket(databaseUrl) || process.env.RAILOR_SQL_CONNECTION) throw new Error("RAILOR_RESET_REFUSED: hosted socket or invalid database URL.");
   let host: string;
   try {
     host = new URL(databaseUrl).hostname;

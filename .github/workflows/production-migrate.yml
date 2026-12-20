@@ -1,30 +1,53 @@
 name: Controlled production migration
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Review pending changes or apply after verifying a backup
+        required: true
+        default: dry-run
+        options: [dry-run, apply]
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: production-database
   cancel-in-progress: false
 jobs:
   migrate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 10
+    timeout-minutes: 25
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+      PROJECT: ${{ vars.GCP_PROJECT }}
+      REGION: ${{ vars.GCP_REGION }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: google-github-actions/auth@v2
         with:
-          version: 9.12.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Require explicit migration credentials
-        run: test -n "$DATABASE_URL"
-      # Hosted databases are never migrated implicitly: list what is pending, then apply it deliberately.
-      - run: pnpm db:migrate -- --dry-run
-      - run: pnpm db:migrate -- --confirm-remote
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Validate Cloud SQL bindings
+        run: |
+          python scripts/cloudsql_release.py railor-web "$PROJECT" "$REGION"
+          python scripts/cloudsql_release.py railor-schema "$PROJECT" "$REGION"
+      - name: Build the migration image from main
+        run: |
+          repository="$REGION-docker.pkg.dev/$PROJECT/railor/schema"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -f deploy/gcp/migrate.Dockerfile -t "$repository:$GITHUB_SHA" .
+          docker push "$repository:$GITHUB_SHA"
+          image=$(docker inspect --format='{{index .RepoDigests 0}}' "$repository:$GITHUB_SHA")
+          [[ "$image" == "$repository@sha256:"* ]]
+          gcloud run jobs update railor-schema --image="$image" --project="$PROJECT" --region="$REGION" --quiet
+          python scripts/cloudsql_release.py railor-schema "$PROJECT" "$REGION"
+      - name: Check pending migrations
+        run: gcloud run jobs execute railor-schema --project="$PROJECT" --region="$REGION" --wait --quiet
+      - name: Apply once and verify
+        if: inputs.mode == 'apply'
+        run: |
+          gcloud run jobs execute railor-schema --project="$PROJECT" --region="$REGION" --args=--confirm-remote --wait --quiet
+          gcloud run jobs execute railor-schema --project="$PROJECT" --region="$REGION" --wait --quiet

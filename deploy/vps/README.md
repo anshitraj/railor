@@ -12,13 +12,8 @@ on the web app (Cloud Run).
 
 ## Before the first run
 
-1. Apply migration `0040_provider_alerts` to the production database (back up
-   first), from the repository root:
-
-   ```sh
-   pnpm db:migrate -- --dry-run
-   pnpm db:migrate -- --confirm-remote
-   ```
+1. Verify migration `0040_provider_alerts` in the [Cloud SQL workflow](../gcp/cloud-sql.md).
+   Apply any pending migrations there after checking the backup.
 
 2. On the Cloud Run web service, set `TAVILY_API_KEY` (or `FIRECRAWL_API_KEY`),
    `GEMINI_API_KEY`, `CRON_SECRET`, and SMTP (`RESEND_API_KEY` or `SMTP_URL`, plus

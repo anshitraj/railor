@@ -124,5 +124,7 @@ How a fact gets in — and why none can be invented:
 bank's) contains a whole sentence naming it and saying what it is; that sentence and its URL
 are stored on the rail (`named_rails.source_url`, `source_quote`, `verified_at`).
 
-The worker reads the repo-root `.env`. **Its `DATABASE_URL` is whatever that file says** — point
+The local worker reads the repo-root `.env`. **Its `DATABASE_URL` is whatever that file says** — point
 it at the database you mean to write to, and use `--dry-run` to see results without writing.
+
+Cloud Run ingestion uses the restricted Cloud SQL worker credential in Secret Manager. See the [deployment runbook](../../deploy/gcp/cloud-sql.md).

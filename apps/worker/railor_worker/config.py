@@ -9,6 +9,7 @@ starts one on 5433.
 from __future__ import annotations
 
 import os
+from urllib.parse import parse_qs, urlsplit
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,6 +48,17 @@ class Settings:
                 "  pnpm db:up   # starts postgres on 5433 via docker compose\n"
                 "  export DATABASE_URL=postgresql://railor:railor@localhost:5433/railor"
             )
+        instance = os.getenv("RAILOR_SQL_CONNECTION")
+        if instance or os.getenv("CLOUD_RUN_JOB"):
+            target = urlsplit(url)
+            if not (instance and instance.endswith(":railor-primary-pg18")
+                    and target.scheme in {"postgres", "postgresql"}
+                    and target.username == "railor_worker" and target.password
+                    and target.hostname == "localhost" and target.port in {None, 5432}
+                    and target.path == "/railor" and not target.fragment
+                    and parse_qs(target.query, keep_blank_values=True) == {
+                        "host": [f"/cloudsql/{instance}"], "sslmode": ["disable"]}):
+                raise SystemExit("Expected the Railor worker Cloud SQL connection")
         return cls(
             database_url=url,
             snapshot_dir=Path(os.getenv("SNAPSHOT_DIR", "./storage/snapshots")),
