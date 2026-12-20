@@ -94,3 +94,12 @@
   .intro h2 { font-size: 25px; line-height: 1.12; }
   .card h3 { font-size: 22px; }
 }
+
+@media (max-width: 767px) {
+  .dots { gap: 0; }
+  .dots button, .dots button[aria-selected="true"] {
+    display: grid; place-items: center; width: 44px; height: 44px; background: transparent;
+  }
+  .dots button::after { content: ""; width: 8px; height: 8px; border-radius: 999px; background: rgb(21 19 16 / .24); }
+  .dots button[aria-selected="true"]::after { width: 26px; background: var(--color-ink); }
+}

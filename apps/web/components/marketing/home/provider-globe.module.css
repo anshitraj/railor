@@ -82,3 +82,8 @@
   .footer>span svg { display:none }
 }
 @media(prefers-reduced-motion:reduce) { .card,.route { animation:none } }
+
+@media (max-width: 767px) {
+  .search input { height: 44px; }
+  .pin button { width: 36px; height: 36px; }
+}

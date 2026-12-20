@@ -388,3 +388,8 @@
 
 /* A heading that stays on one line, shrinking with the screen. */
 .title.oneLine { max-width: none; font-size: clamp(18px, 5vw, 48px); white-space: nowrap; }
+
+@media (max-width: 767px) {
+  .textLink, .mapLink { min-height: 44px; }
+  .faqAnswer a { display: inline-flex; align-items: center; min-height: 36px; }
+}

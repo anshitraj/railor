@@ -113,3 +113,9 @@
   .source { margin-top: 8px; font-size: 10.5px; }
   .coinA { display: none; }
 }
+
+@media (max-width: 767px) {
+  .keepLink { min-height: 44px; }
+  .source { font-size: 12px; }
+  .source a { display: inline-block; max-width: 100%; padding-block: 9px; }
+}
