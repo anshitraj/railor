@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 import { Flag, currencyFlagCode } from "@railor/ui";
+import { ensureMigrated } from "@railor/database";
 import { onQuota } from "../../../../lib/public-availability";
 import { getSession } from "../../../../lib/auth";
 import { GUIDES, GUIDE_TOPICS, guideBySlug, guideHref } from "../../../../lib/guides/catalog";
@@ -41,7 +42,8 @@ export default async function GuidePage({ params, searchParams }: Props) {
   const content = GUIDE_CONTENT[slug];
   if (!guide || !content) notFound();
 
-  const [session, query] = await Promise.all([getSession().catch(onQuota(null)), searchParams]);
+  const available = await ensureMigrated().then(() => true, onQuota(false));
+  const [session, query] = await Promise.all([available ? getSession() : null, searchParams]);
   const signedIn = Boolean(session);
   const topic = GUIDE_TOPICS.find((item) => item.id === guide.topic);
   const amount = rankAmount(query.amount);
@@ -80,7 +82,7 @@ export default async function GuidePage({ params, searchParams }: Props) {
           <ArticleSections
             content={content}
             signedIn={signedIn}
-            beforeSections={<>
+            beforeSections={!available ? <p role="status">Live comparisons are temporarily unavailable.</p> : <>
               <GuideSearch route={guide.route} signedIn={signedIn} />
               {guide.live ? (
                 <Suspense key={amount} fallback={<RankingSkeleton />}>
@@ -89,7 +91,7 @@ export default async function GuidePage({ params, searchParams }: Props) {
               ) : null}
             </>}
           />
-          {guide.live ? null : guide.glance ? (
+          {!available || guide.live ? null : guide.glance ? (
             <Suspense key={`${query.route ?? ""}-${query.amount ?? ""}`} fallback={<GlanceSkeleton />}>
               <ProviderGlance routeParam={query.route} amountParam={query.amount} signedIn={signedIn} />
             </Suspense>
@@ -98,9 +100,9 @@ export default async function GuidePage({ params, searchParams }: Props) {
               <RouteComparison routes={guide.compare ?? [guide.route]} signedIn={signedIn} amountParam={query.amount} />
             </Suspense>
           )}
-          <Suspense fallback={<WaysToSendSkeleton />}>
+          {available && <Suspense fallback={<WaysToSendSkeleton />}>
             <WaysToSendSection route={guide.route} signedIn={signedIn} />
-          </Suspense>
+          </Suspense>}
           <ArticleFaq faq={content.faq} signedIn={signedIn} />
           <ArticleSources sources={content.sources} />
           <section className={styles.related} aria-labelledby="related-title">
@@ -110,7 +112,7 @@ export default async function GuidePage({ params, searchParams }: Props) {
         </div>
 
         <aside className={styles.aside} aria-label="Compare this route">
-          <div className={styles.cta}>
+          {available && <div className={styles.cta}>
             <span className={styles.ctaFlags} aria-hidden>
               {fromFlag ? <Flag code={fromFlag} size={22} round /> : null}
               <ArrowRight size={16} />
@@ -119,7 +121,7 @@ export default async function GuidePage({ params, searchParams }: Props) {
             <strong>See what arrives for {guide.route.label}</strong>
             <p>Every provider that can serve you, ranked by what the recipient receives, with the source of each price.</p>
             <Link href={compare} className={`${styles.ctaButton} press`}>Compare {guide.route.label}<ArrowRight size={16} aria-hidden /></Link>
-          </div>
+          </div>}
           <nav className={styles.toc} aria-label="In this guide">
             <p>Chapters in this guide</p>
             {content.sections.map((section, index) => (
@@ -128,16 +130,16 @@ export default async function GuidePage({ params, searchParams }: Props) {
                 <span>{section.heading}</span>
               </a>
             ))}
-            {guide.live ? null : (
+            {!available || guide.live ? null : (
               <a href={guide.glance ? "#at-a-glance" : "#compare-providers"} className={styles.tocItem}>
                 <span className={styles.tocNum}>→</span>
                 <span>{guide.glance ? "Providers at a glance" : "Live provider comparison"}</span>
               </a>
             )}
-            <a href="#ways-to-send" className={styles.tocItem}>
+            {available && <a href="#ways-to-send" className={styles.tocItem}>
               <span className={styles.tocNum}>→</span>
               <span>Ways to send {guide.route.label}</span>
-            </a>
+            </a>}
             <a href="#faq-title" className={styles.tocItem}>
               <span className={styles.tocNum}>?</span>
               <span>Common questions</span>

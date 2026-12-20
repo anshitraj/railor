@@ -78,7 +78,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
         <CollageSection />
         <HowItWorks />
-        <OnePlaceSection />
+        {available && <OnePlaceSection />}
         <HowRailorCompares />
         <MetabolicVsAiSection signedIn={Boolean(session)} />
         <WhyRailor signedIn={Boolean(session)} />
