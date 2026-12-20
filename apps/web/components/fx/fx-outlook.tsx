@@ -38,7 +38,7 @@ export function FxOutlook(props:Props) {
     const controller = new AbortController();
     const timer = window.setTimeout(()=>controller.abort("timeout"), 22000);
     setSeries(undefined);
-    const query = new URLSearchParams({mode:"bank",from,to,days:"90"});
+    const query = new URLSearchParams({mode:"bank",from,to,days:"90",resolution:"weekday"});
     fetch("/api/prices/history?"+query,{signal:controller.signal}).then(async res=>{
       if(!res.ok) throw new Error();
       const data:RateHistory=await res.json();

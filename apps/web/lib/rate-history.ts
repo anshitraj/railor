@@ -1,6 +1,6 @@
 export const HISTORY_RANGES = { bank: [7, 30, 90, 365], stablecoin: [7, 30, 90] } as const;
 export type HistoryDays = (typeof HISTORY_RANGES.bank)[number];
-export type HistoryRequest = { mode: "bank" | "stablecoin"; from: string; to: string; provider?: string; network?: string; days?: HistoryDays };
+export type HistoryRequest = { mode: "bank" | "stablecoin"; from: string; to: string; provider?: string; network?: string; days?: HistoryDays; forecast?: boolean };
 export type HistoryPoint = { date: string; rate: number | null };
 export type RateHistory = { from: string; to: string; start: string; end: string; source: string; sourceUrl: string; note: string; points: HistoryPoint[] };
 
@@ -54,7 +54,10 @@ export async function loadRateHistory(request: HistoryRequest, fetcher: typeof f
       const fromCode = request.from.toLowerCase();
       const toCode = request.to.toLowerCase();
       const stride = days > 90 ? 7 : days > 30 ? 3 : 1;
-      const sampleDates = slots.filter((_, idx) => idx % stride === 0 || idx === slots.length - 1);
+      // Forecasts need consecutive weekday observations. Keep the lighter chart sampling elsewhere.
+      const sampleDates = request.forecast && days === 90
+        ? slots.filter(date => new Date(date).getUTCDay() % 6 !== 0)
+        : slots.filter((_, idx) => idx % stride === 0 || idx === slots.length - 1);
       const fallback = new Map<string, number>();
       for (let i = 0; i < sampleDates.length; i += 6) {
         const batch = sampleDates.slice(i, i + 6);

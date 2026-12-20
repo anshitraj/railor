@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadRateHistory } from "./rate-history";
+import { forecastFx } from "./fx-forecast";
 
 const now = new Date("2026-11-18T12:00:00Z");
 const reply = (data: unknown) => new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
@@ -87,6 +88,28 @@ describe("daily rate history", () => {
     expect(result.points[0]).toEqual({ date: "2026-11-12", rate: 0.02301 });
     expect(result.points[1]).toEqual({ date: "2026-11-13", rate: null });
     expect(result.points[6]).toEqual({ date: "2026-11-18", rate: 0.02286 });
+  });
+
+  it("supplies consecutive fallback weekdays for forecasts without changing chart sampling", async () => {
+    const fetcher = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).includes("frankfurter.dev")) return new Response("", { status: 422 });
+      const date = String(url).match(/@(\d{4}-\d{2}-\d{2})\//)![1]!;
+      if (date === "2026-11-10") return new Response("", { status: 404 });
+      return reply({ date, jpy: { aed: 0.02 + Math.sin(Date.parse(date) / 86_400_000) * 0.0001 } });
+    });
+    const input = { mode: "bank", from: "JPY", to: "AED", days: 90 } as const;
+    const history = await loadRateHistory({ ...input, forecast: true }, fetcher, now);
+    expect(history.points.find(p => p.date === "2026-11-10")?.rate).toBeNull();
+    expect(history.points.filter(p => p.rate !== null)).toHaveLength(63);
+    const result = forecastFx({
+      days: history.points.map(({ date, rate }) => ({ date, midMarketRate: rate })),
+      amount: 1000, asOf: history.end, horizon: 30
+    });
+    expect(result.ok).toBe(true);
+    expect(result.sample).toBe(61);
+    fetcher.mockClear();
+    await loadRateHistory(input, fetcher, now);
+    expect(fetcher).toHaveBeenCalledTimes(32);
   });
 
   it("rejects failed responses and never turns malformed rates into prices", async () => {
