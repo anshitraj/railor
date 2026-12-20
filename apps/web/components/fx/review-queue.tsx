@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ClipboardCheck, FileDown, ArrowUpRight } from "lucide-react";
+import { ClipboardCheck, FileDown, ArrowUpRight, ChevronDown } from "lucide-react";
 import { loadReviews, updateReview, type ReviewItem } from "../../app/app/intelligence/reviews";
 import { money } from "../../lib/price-decision";
 import { ProviderLogo } from "../app/provider-logo";
@@ -22,6 +22,8 @@ function ReviewRow({item,scope,canReview,done}:{item:ReviewItem;scope:string;can
   const [pending,setPending]=useState(false);
   const {summary:q,inputs}=item;
   async function review(outcome:"Approved"|"Declined") {
+    if(pending || !comment.trim()) return;
+    setError("");
     setPending(true);
     try {
       const res=await updateReview(scope,{kind:"review",id:item.id,comment,outcome});
@@ -30,18 +32,23 @@ function ReviewRow({item,scope,canReview,done}:{item:ReviewItem;scope:string;can
     finally {setPending(false);}
   }
   return <details className={m.item}>
-    <summary><ProviderLogo localOnly size={34} slug={item.provider} name={q.name}/>
+    <summary><ProviderLogo localOnly size={34} loading="eager" slug={item.provider} name={q.name}/>
       <span><b>{item.action==="Propose match"?"Match "+q.name+"’s payout":item.action+" · "+q.name}</b><small>{q.context}</small></span>
-      <span>{item.outcome??(item.mine?"Awaiting another reviewer":"Pending")}<small>{stamp(item.submitted)}</small></span></summary>
+      <span className={m.status}>
+        <span data-state={item.outcome??"Pending"}>{item.outcome??(item.mine?"Needs another reviewer":"Pending")}</span>
+        <small>{stamp(item.submitted)}</small>
+      </span>
+      <ChevronDown size={16} aria-hidden/>
+    </summary>
     <div className={m.content}>
-      <p>{item.rationale}</p>
+      <div><b>Reason</b><p>{item.rationale}</p></div>
       <div className={m.terms}>
         <div>Current payout<b>{money(Number(inputs.payout),q.to)}</b></div>
         <div>Quoted payout<b>{money(q.target,q.to)}</b></div>
-        <div>Funding rate<b>{inputs.funding} {q.to}/{q.from}</b></div>
-        <div>Current contribution<b>{inputs.contribution} {q.from}</b></div>
+        <div>Funding rate<b>1 {q.from} = {inputs.funding} {q.to}</b></div>
+        <div>Current margin<b>{inputs.contribution} {q.from}</b></div>
       </div>
-      <p>{q.result}</p>
+      <p className={m.impact}>{q.result}</p>
       {q.evidence && <details>
         <summary>Quote evidence · {stamp(q.evidence.observedAt)}</summary>
         <p>Saved scenario. Confirm pricing before acting.</p>
@@ -84,7 +91,7 @@ export function ReviewQueue({scope,reload,open}:{scope:string;reload:number;open
     loadReviews(scope,closed,page).then(data=>{if(active)setResult(data);}).catch(()=>{if(active)setResult(null);});
     return ()=>{active=false;};
   },[scope,reload,closed,page,revision]);
-  return <section className={s.panel}>
+  return <section className={s.panel+" "+m.queue}>
     <div className={s.between}><h2>Team decisions</h2>
       <div className={s.range}>{["Pending","Completed"].map((v,i)=>
         <button key={v} aria-pressed={closed===!!i} onClick={()=>{setClosed(!!i);setPage(0);}}>{v}</button>)}</div>
@@ -93,7 +100,7 @@ export function ReviewQueue({scope,reload,open}:{scope:string;reload:number;open
       {!result.items.length && <div className={m.empty}>
         <ClipboardCheck size={32} aria-hidden="true"/>
         <h3>{closed?"No completed reviews":revision?"All caught up":"No pending proposals"}</h3>
-        <p>{closed?"Approvals and declines appear here.":"Model a price change on an intraday quote and submit it for a second review."}</p>
+        <p>{closed?"Approved and declined decisions appear here.":"Open an intraday quote to model a price change and request a review."}</p>
         {!closed && <button className={s.primary} onClick={open}>Explore intraday quotes</button>}
       </div>}
       {result.items.map(item=><ReviewRow key={item.id} item={item} scope={scope} canReview={result.canReview}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Calculator, ChevronDown, Download } from "lucide-react";
+import { ProviderLogo } from "../app/provider-logo";
 import { groupKey, type Observation, type WindowRecord } from "../../lib/intraday";
 import {
   decisionKey, decisionLog, decisionSummary, decimals, modelPrice, money, recordDecision,
@@ -35,6 +36,7 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
   const [pending,setPending]=useState(false);
   const [submission,setSubmission]=useState<string>();
   const {from,to,amount}=record.payload.ticket;
+  const ref=record.payload.reference?.rate;
   const [slug,setSlug]=useState(cohort[0]!.slug);
   const [inputs,setInputs]=useState(empty);
   const [reason,setReason]=useState("");
@@ -52,12 +54,17 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
   if (targetLimits?.max) targetLimitParts.push("Max " + targetLimits.max.formatted + (targetLimits.max.qualifier ? " " + targetLimits.max.qualifier : ""));
   const model=modelPrice(inputs,target,to);
   const ready=Object.values(inputs).every(Boolean);
+  function edit(field:keyof Inputs,value:string) {
+    setInputs(prev=>({...prev,[field]:value}));
+    setAction("Investigate");
+    setFeedback("");
+  }
   const fields:[keyof Inputs,string,string][]=[
-    ["payout","Your payout · "+to,"Current payout"],
-    ["funding","Funding rate · "+to+" per "+from,"Your buy rate"],
-    ["contribution","Contribution · "+from,"Net per transfer"],
-    ["floor","Minimum contribution · "+from,"Floor per transfer"],
-    ["volume","Transfers per month","At this amount"],
+    ["payout","You pay out · "+to,"Current payout"],
+    ["funding","1 "+from+" buys · "+to,"Your funding rate"],
+    ["contribution","Margin per transfer · "+from,"After variable costs"],
+    ["floor","Minimum margin · "+from,"Enter 0 to break even"],
+    ["volume","Transfers per month","At "+money(amount,from)],
   ];
   useEffect(()=>{
     function read() {
@@ -107,15 +114,17 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
   return <details className={m.panel} onToggle={event=>{if(event.currentTarget.open)onOpen();}}>
     <summary><Calculator size={17}/>Model a price change<ChevronDown size={17}/></summary>
     <fieldset className={m.body} disabled={pending}>
-      <small>Scenario based on the saved quote from {new Date(target.observedAt).toLocaleString("en-GB",{timeZone:"UTC"})} UTC. Confirm the current price before acting.</small>
-      {(targetLimitParts.length > 0 || targetFacts?.delivery?.label) && (
-        <small>
-          {target.name} published terms:{" "}
-          {targetLimitParts.length > 0 ? <><b>{targetLimitParts.join(" · ")}</b>{targetLimits?.status === "below_min" ? " (ticket below min)" : targetLimits?.status === "above_max" ? " (ticket above max)" : ""}</> : null}
-          {targetLimitParts.length > 0 && targetFacts?.delivery?.label ? " · " : null}
-          {targetFacts?.delivery?.label ? <>Delivery: <b>{targetFacts.delivery.label}</b></> : null}
-        </small>
-      )}
+      <div className={m.target}>
+        <ProviderLogo slug={target.slug} name={target.name} size={36} localOnly/>
+        <div>
+          <b>Match {target.name} at {money(target.payout,to)}</b>
+          <small>Quote from {new Date(target.observedAt).toLocaleString("en-GB",{timeZone:"UTC"})} UTC · Verify before acting</small>
+          {(targetLimitParts.length>0 || targetFacts?.delivery?.label) &&
+            <small>{[...targetLimitParts,targetFacts?.delivery?.label].filter(Boolean).join(" · ")}</small>}
+          {targetLimits?.status==="below_min" && <small role="alert">Below the published minimum.</small>}
+          {targetLimits?.status==="above_max" && <small role="alert">Above the published maximum.</small>}
+        </div>
+      </div>
       <div className={m.fields}>
         <label>Competitor to match
           <select className={s.control} value={slug} onChange={e=>{
@@ -127,23 +136,27 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
         {fields.map(([field,label,placeholder])=><label key={field}>{label}
           <input className={s.control} inputMode={field==="volume"?"numeric":"decimal"} autoComplete="off"
             maxLength={24} placeholder={placeholder} value={inputs[field]} onChange={e=>{
-              setInputs({...inputs,[field]:e.target.value}); setAction("Investigate"); setFeedback("");
+              edit(field,e.target.value);
             }}/>
         </label>)}
       </div>
-      {ready && !model && <p role="alert">Use positive payout and rate, nonnegative contributions, and a whole monthly count up to 999,999,999.
-        {" "}{to} payouts allow {decimals(to)} decimal places. Use up to 10 for rates and 6 for contributions.</p>}
+      {ref!=null && ref>0 && <button type="button" className={s.textLink+" "+m.reference}
+        onClick={()=>edit("funding",ref.toFixed(10).replace(/0+$/,"").replace(/\.$/,""))}>
+        Use the reference rate · 1 {from} = {Number(ref.toPrecision(8))} {to}
+      </button>}
+      {ready && !model && <p role="alert">Use a positive payout and rate, nonnegative margins, and a whole monthly count up to 999,999,999.
+        {" "}{to} payouts allow {decimals(to)} decimal places. Use up to 10 for rates and 6 for margins.</p>}
       {model && <>
         <div className={m.result} data-warning={!model.canPropose && model.status!=="Already competitive"} aria-live="polite">
-          <strong>{model.status}</strong>
+          <strong>{model.status==="Below floor"?"Below your minimum margin":model.status==="Meets floor"?"Meets your minimum margin":model.status}</strong>
           <div className={m.stats}>
             <div>Extra cost per month<b>{money(model.monthly,from)}</b></div>
-            <div>Contribution per transfer<b>{money(model.remaining,from,6)}</b></div>
-            <div>Max payout at floor<b>{model.limit>0?money(model.limit,to):"None"}</b></div>
+            <div>New margin per transfer<b>{money(model.remaining,from,6)}</b></div>
+            <div>Most you can pay out<b>{model.limit>0?money(model.limit,to):"None"}</b></div>
           </div>
           {model.extraPayout>0 ? <p>Matching adds {money(model.extraPayout,to)} per transfer.{" "}
-            {model.extraTransfers===null ? "No break-even at this contribution." :
-              "Break-even requires "+model.extraTransfers+" more transfers per month."}</p> :
+            {model.extraTransfers===null ? "Extra volume can’t recover your margin at this price." :
+              "To keep your monthly margin, you’d need "+model.extraTransfers+" more transfers."}</p> :
             <p>Your payout already meets or exceeds this quote. The model keeps your price.</p>}
           {target.offer!=="unmarked" && <p>Promotional quote. Confirm eligibility and limits before proposing a change.</p>}
         </div>
@@ -154,18 +167,18 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
               <option disabled={!model.canPropose}>Propose match</option>
             </select>
           </label>
-          <label>Rationale<input className={s.control} type="text" value={reason} autoComplete="off" maxLength={300}
+          <label>Reason<input className={s.control} type="text" value={reason} autoComplete="off" maxLength={300}
             onChange={e=>{setReason(e.target.value);setFeedback("");}} placeholder="Why this decision?"/></label>
           <button type="button" className={s.primary} disabled={!reason.trim() || (action==="Propose match"&&!model.canPropose)}
             onClick={save}>{pending?"Submitting…":sharing?"Submit for review":"Save decision"}</button>
         </div>
         {canEdit && <label className={m.share}>
           <input type="checkbox" checked={sharing} onChange={e=>{share(e.target.checked);setFeedback("");}}/>
-          Share this quote, margin inputs and rationale with workspace editors for review
+          Share the quote, margin inputs and reason with workspace editors
         </label>}
       </>}
       <small>{sharing?"A different owner or admin can approve or decline.":"The last 30 private decisions stay in this browser."} No prices change.</small>
-      {feedback && <span role="status">{feedback}</span>}
+      <span role="status" className={m.feedback}>{feedback}</span>
       {log.length>0 && <details className={m.log}>
         <summary>Saved decisions · {log.length}</summary>
         {log.map(item=><article key={item.id}>

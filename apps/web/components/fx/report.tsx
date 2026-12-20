@@ -2,14 +2,15 @@
 
 import { useState, useRef, type ReactNode } from "react";
 import Link from "next/link";
-import { Download, Expand, X, ChevronDown, Search, ArrowUpRight, Info } from "lucide-react";
+import { Download, Expand, X, ChevronDown, Search, ArrowUpRight, Info, Table2, ChartLine, ArrowRight } from "lucide-react";
 import type { ProviderHistory } from "../../lib/provider-history";
 import { fmt, summarize, observationsCsv, type BasisFilter, type Insights } from "../../lib/fx-insights";
 import { extractTransferLimits } from "../../lib/format-provider-facts";
 import { providerFacts } from "../../lib/provider-facts";
 import { ProviderLogo } from "../app/provider-logo";
-import { PayoutPlot, dateLabel, amountLabel, type Compare } from "./plot";
+import { PayoutPlot, PayoutValues, dateLabel, amountLabel, type Compare } from "./plot";
 import s from "./fx.module.css";
+import h from "./history.module.css";
 
 function download(history: ProviderHistory, report: Insights) {
   const url = URL.createObjectURL(new Blob([observationsCsv(history,report)], { type: "text/csv;charset=utf-8" }));
@@ -21,6 +22,22 @@ function download(history: ProviderHistory, report: Insights) {
 }
 
 
+function TransferLimits({slug, history}: {slug:string; history:ProviderHistory}) {
+  const lines = providerFacts(slug.replace(/^market:/i, ""), history)?.limits?.lines;
+  if (!lines?.length) return <>—</>;
+  const {min,max} = extractTransferLimits(lines, history);
+  if (!min && !max) return <>—</>;
+  const title = typeof min?.amount==="number" && typeof max?.amount==="number" && min.currency===max.currency
+    ? min.formatted+" – "+max.formatted
+    : max ? (typeof max.amount==="number" ? "Up to " : "")+max.formatted
+    : (typeof min?.amount==="number" ? "From " : "")+min?.formatted;
+  return <details>
+    <summary>{title}{max?.qualifier?.startsWith("/") ? " "+max.qualifier : ""} <ChevronDown size={13}/></summary>
+    {min && <div>Minimum · {min.formatted}{min.qualifier && " · "+min.qualifier}</div>}
+    {max && <div>Maximum · {max.formatted}{max.qualifier && " · "+max.qualifier}</div>}
+  </details>;
+}
+
 function ChartCard({ history, report, provider, onPick, days, onDays, externalRange }: {
   externalRange?: boolean;
   history: ProviderHistory; report: Insights; provider: Insights["stats"][number]; onPick: (slug:string)=>void;
@@ -28,56 +45,68 @@ function ChartCard({ history, report, provider, onPick, days, onDays, externalRa
 }) {
   const { latest, observations } = provider;
   const [compare,setCompare] = useState<Compare>("mid");
+  const [table,setTable] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [expanded,setExpanded] = useState(false);
   const delta = observations.length > 1 ? latest.payout-observations[0]!.payout : null;
   const peak = report.days.find(d=>d.date===latest.date)!.rows;
-  const gap = peak[0]!.payout-latest.payout;
-  const plot = <PayoutPlot key={latest.slug+compare+days+report.covered} report={report} slug={latest.slug} name={latest.name} currency={history.to} compare={compare}/>;
-  const legend = <div className={s.legend}>
-    <label className={s.trace}>
-      <ProviderLogo slug={latest.slug} name={latest.name} size={21}/>
+  const leader = peak[0]!;
+  const gap = leader.payout-latest.payout;
+  const Plot = table ? PayoutValues : PayoutPlot;
+  const plot = <Plot key={[latest.slug,compare,days,latest.date,latest.basis,history.amount].join("/")}
+    report={report} slug={latest.slug} name={latest.name} currency={history.to} compare={compare}/>;
+  const legend = <div className={h.legend}>
+    <label className={h.picker}>
+      <span aria-hidden="true" className={h.brand}><ProviderLogo localOnly slug={latest.slug} name={latest.name} size={28} loading="eager"/></span>
+      <strong aria-hidden="true">{latest.name}</strong><ChevronDown size={15} aria-hidden="true"/>
       <select aria-label="Trace a provider" value={latest.slug} onChange={e=>onPick(e.target.value)}>
         {report.stats.map(p=><option key={p.latest.slug} value={p.latest.slug}>{p.latest.name}</option>)}
-      </select><ChevronDown size={14}/>
+      </select>
     </label>
-    <label className={s.reference}>
-      <span aria-hidden="true"/>
+    <label className={h.picker} data-reference={compare}>
+      <span aria-hidden="true">{compare==="mid"?"Mid-market":compare==="best"?"Highest payout":"No comparison"}</span>
+      <ChevronDown size={14} aria-hidden="true"/>
       <select aria-label="Compare against" value={compare} onChange={e=>setCompare(e.target.value as Compare)}>
         <option value="mid">Mid-market</option><option value="best">Highest payout</option><option value="none">No comparison</option>
-      </select><ChevronDown size={14}/>
+      </select>
     </label>
   </div>;
-  return <section className={s.chart}>
-    <div className={s.between}>
-      <h2>Payout history</h2>
-      <div className={s.row}>
-        {!externalRange && <div className={s.range}>{([7,30,90] as const).map(d=>
-          <button key={d} type="button" aria-label={d+" days"} aria-pressed={days===d} onClick={()=>onDays(d)}>{d}D</button>)}</div>}
-        <button className={s.icon} aria-label="Expand chart" title="Expand chart" onClick={()=>{setExpanded(true);dialog.current?.showModal();}}><Expand size={16}/></button>
+  const tools = (inDialog:boolean) => <div className={h.tools}>
+    {!externalRange && !inDialog && <div className={s.range}>{([7,30,90] as const).map(d=>
+      <button key={d} type="button" aria-label={d+" days"} aria-pressed={days===d} onClick={()=>onDays(d)}>{d}D</button>)}</div>}
+    <div className={h.views} role="group" aria-label="Payout history view">
+      <button type="button" aria-pressed={!table} title="Payout chart" aria-label="Payout chart" onClick={()=>setTable(false)}><ChartLine size={16}/></button>
+      <button type="button" aria-pressed={table} title="Daily values" aria-label="Daily values" onClick={()=>setTable(true)}><Table2 size={16}/></button>
+    </div>
+    {inDialog
+      ? <button className={s.icon} aria-label="Close chart" onClick={()=>dialog.current?.close()}><X size={19}/></button>
+      : <button className={s.icon} aria-label="Expand chart" title="Expand chart" onClick={()=>{setExpanded(true);dialog.current?.showModal();}}><Expand size={16}/></button>}
+  </div>;
+  const content = (inDialog:boolean) => <>
+    <div className={h.toolbar} data-range={!externalRange && !inDialog}>{legend}{tools(inDialog)}</div>
+    <div className={h.summary} aria-live="polite" aria-atomic="true">
+      <div className={h.value} key={latest.slug}>
+        <strong>{amountLabel(latest.payout)}</strong> <b>{history.to}</b>
+        {delta !== null && <span className={s.delta} data-down={delta<0}>{delta>0?"+":""}{amountLabel(delta)} ({(delta/observations[0]!.payout*100).toFixed(2)}%)</span>}
       </div>
+      <small>{fmt(history.amount)} {history.from} sent · {delta !== null && dateLabel(observations[0]!.date)+" – "}{dateLabel(latest.date)} · {latest.basis==="published"?"Published fees":"Public quote"}</small>
     </div>
-    <div className={s.headline}>
-      <strong>{amountLabel(latest.payout)}</strong><b>{history.to}</b>
-      {delta !== null && <span className={s.delta} data-down={delta<0}>{delta>0?"+":""}{amountLabel(delta)} ({(delta/observations[0]!.payout*100).toFixed(2)}%)</span>}
+    {plot}
+    <div className={h.outcome}>
+      <div>
+        <span aria-hidden="true" className={h.brand}><ProviderLogo localOnly slug={gap>0?leader.slug:latest.slug} name={gap>0?leader.name:latest.name} size={22}/></span>
+        <span>{peak.length===1 ? <>Only {latest.name} quoted on {dateLabel(latest.date)}</> :
+          gap>0 ? <><b>{leader.name}</b> offered <b>{amountLabel(gap)} {history.to} more</b> on {dateLabel(latest.date)}</> :
+          <><b>{latest.name}</b> {peak[1]?.payout===latest.payout ? "tied for first" : "ranked first"} of {peak.length} on {dateLabel(latest.date)}</>}</span>
+      </div>
+      {gap>0 && <button className={s.textLink} onClick={()=>onPick(leader.slug)}>View {leader.name} <ArrowRight size={14}/></button>}
     </div>
-    <small>{fmt(history.amount)} {history.from} transfer · {delta === null ? "One quote on " : "Change from "+dateLabel(observations[0]!.date)+" to "}{dateLabel(latest.date)} · {latest.basis==="published"?"Published fees":"Public quote"}</small>
-    {!expanded && <>{legend}{plot}</>}
-    <dialog className={s.expanded} ref={dialog} onClose={()=>setExpanded(false)} aria-label="Expanded payout chart">
-      {expanded && <>
-        <div className={s.between}><h2>{fmt(history.amount)} {history.from} → {history.to} · {days} days</h2>
-        <button className={s.icon} aria-label="Close chart" onClick={()=>dialog.current?.close()}><X size={19}/></button></div>
-        {legend}{plot}
-        <p className={s.note}>Select a date to pin it. Arrow keys move between days. Gaps mean no recorded quote.</p>
-      </>}
+  </>;
+  return <section className={s.chart+" "+h.chart} aria-label="Payout history">
+    {content(false)}
+    <dialog className={s.expanded+" "+h.dialog} ref={dialog} onClose={()=>setExpanded(false)} aria-label="Expanded payout chart">
+      {expanded && content(true)}
     </dialog>
-    <div className={s.verdict}>
-      <ProviderLogo slug={peak[0]!.slug} name={peak[0]!.name} size={26}/>
-      <span>{peak.length===1 ? <>Only {latest.name} had a quote on {dateLabel(latest.date)}.</> :
-       gap > 0 ? <><b>{peak[0]!.name} quoted {amountLabel(gap)} {history.to} more</b> than {latest.name} on {dateLabel(latest.date)}.</> :
-       <><b>{latest.name} {peak[1]?.payout===latest.payout ? "tied for" : "had"} the highest payout</b> among {peak.length} providers on {dateLabel(latest.date)}.</>}</span>
-      {gap>0 && <button className={s.textLink} onClick={()=>onPick(peak[0]!.slug)}>View {peak[0]!.name}</button>}
-    </div>
   </section>;
 }
 
@@ -96,7 +125,7 @@ export function Report({history,status,canExport,onAmount,days,onDays,side,sourc
       <section className={s.loading} role="status">{status}</section>{side}
     </div>
   </>;
-  const report = summarize(history,filter);
+  const report = summarize(history,source ?? filter);
   const latest = report.stats[0]?.latest.date;
   // Prefer a well-observed provider with a price on the latest day.
   const selected = report.stats.find(p=>p.latest.slug===slug) ?? report.stats.filter(p=>p.latest.date===latest)
@@ -115,11 +144,11 @@ export function Report({history,status,canExport,onAmount,days,onDays,side,sourc
         </section>}
       {side}
     </div>
-    <section className={s.providers}>
+    <section className={s.providers+" "+h.providers}>
       <div className={s.between}>
-        <div><h2>Provider comparison</h2><small>{report.stats.length} providers · {report.covered} of {days} days recorded</small></div>
+        <div><h2>Provider history</h2><small>{report.stats.length} {report.stats.length===1?"provider":"providers"} · {report.covered} of {days} days recorded</small></div>
         <div className={s.row}>
-          {report.stats.length>5 && <label className={s.search}><Search size={15}/><input aria-label="Find a provider" placeholder="Find provider" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
+          {(report.stats.length>5 || search) && <label className={s.search}><Search size={15}/><input type="search" aria-label="Find a provider" placeholder="Find provider" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
           {!source && <select className={s.control} aria-label="Quote sources" value={filter} onChange={e=>{setSearch("");setFilter(e.target.value as BasisFilter);}}>
             <option value="both">All sources</option><option value="live_public">Public quotes</option><option value="published">Published fees</option>
           </select>}
@@ -132,26 +161,17 @@ export function Report({history,status,canExport,onAmount,days,onDays,side,sourc
       </div>
       {!!rows.length && <div className={s.table} tabIndex={0} role="region" aria-label="Provider comparisons">
         <table><thead><tr><th>Provider</th><th>Payout · {history.to}</th><th>Avg. cost</th><th>Transfer limits</th><th>Days highest</th><th>Last quote</th></tr></thead>
-          <tbody>{rows.map(({latest:q,mean,leads,contested})=>{
-            const limLines = providerFacts(q.slug, { from: history.from, to: history.to })?.limits?.lines;
-            const lim = limLines?.length
-              ? extractTransferLimits(limLines, { from: history.from, to: history.to, amount: history.amount })
-              : null;
-            const limText = [
-              lim?.min ? "Min " + lim.min.formatted : null,
-              lim?.max ? "Max " + lim.max.formatted + (lim.max.qualifier ? " " + lim.max.qualifier : "") : null,
-            ].filter(Boolean).join(" · ");
-            return <tr key={q.slug} data-active={selected?.latest.slug===q.slug}>
+          <tbody>{rows.map(({latest:q,mean,leads,contested})=>
+            <tr key={q.slug} data-active={selected?.latest.slug===q.slug}>
               <td><button aria-pressed={selected?.latest.slug===q.slug} onClick={()=>{
                 setSlug(q.slug); if ((chart.current?.getBoundingClientRect().top ?? 0)<0) chart.current?.scrollIntoView({block:"start"});
-              }}><ProviderLogo slug={q.slug} name={q.name} size={30}/><span>{q.name}<small>{q.basis==="published"?"Published fees":"Public quote"}</small></span></button></td>
+              }}><span className={h.brand} aria-hidden="true"><ProviderLogo localOnly slug={q.slug} name={q.name} size={28}/></span><span>{q.name}{!source && <small>{q.basis==="published"?"Published fees":"Public quote"}</small>}</span></button></td>
               <td><b>{amountLabel(q.payout)}</b><span className={s.mobileLabel} aria-hidden="true">{history.to}</span></td>
               <td><span className={s.mobileLabel} aria-hidden="true">Avg. cost</span>{mean===null?"—":(mean/100).toFixed(2)+"%"}</td>
-              <td><span className={s.mobileLabel} aria-hidden="true">Transfer limits</span>{limText || "—"}</td>
+              <td className={h.limits}><span className={s.mobileLabel} aria-hidden="true">Transfer limits</span><TransferLimits slug={q.slug} history={history}/></td>
               <td><span className={s.mobileLabel} aria-hidden="true">Days highest</span>{contested ? <span className={s.wins}><span><i style={{width:(100*leads/contested)+"%"}}/></span>{leads} / {contested}</span> : "—"}</td>
               <td><span className={s.mobileLabel} aria-hidden="true">Last quote</span>{dateLabel(q.date)} {q.url && /^https?:\/\//i.test(q.url) && <a href={q.url} target="_blank" rel="noopener noreferrer" aria-label={"Source for "+q.name}><ArrowUpRight size={14}/></a>}</td>
-            </tr>;
-          })}</tbody>
+            </tr>)}</tbody>
         </table>
       </div>}
       {matches.length>6 && <button className={s.showMore} aria-expanded={showAll} onClick={()=>setShowAll(!showAll)}>
@@ -159,7 +179,7 @@ export function Report({history,status,canExport,onAmount,days,onDays,side,sourc
       </button>}
       {rows.length===0 && search && <p className={s.note}>No provider matches this name.</p>}
       <details className={s.details}><summary><Info size={14}/> How to read these prices</summary>
-        <p>Choose a provider to chart its latest recorded payout. Tap a day to pin it or use the arrow keys. Change compares the first and last quotes available for that provider. Missing days stay blank.</p>
+        <p>Change compares the first and last quotes. Gaps are missing days. Tap a day to pin it, use the arrow keys or switch to Daily values.</p>
         <p>Average cost is the percentage below the mid-market payout on days with a reference. A negative cost means a higher quoted payout. Days highest counts ties and only days with competing prices.</p>
         <p>Quotes are daily UTC snapshots. Offers, timing and eligibility can differ. Historical figures exclude market estimates and private receipts.</p>
       </details>

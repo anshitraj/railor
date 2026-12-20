@@ -13,10 +13,12 @@ import { RoutePicker } from "./route-picker";
 import { dateLabel } from "./plot";
 import { MarketWatchlist } from "./market-watchlist";
 import { IntradayDesk } from "./intraday-desk";
-import { Market } from "./market";
+import { Market, type PricingView } from "./market";
+import { ForecastOnly } from "./fx-outlook";
 import { ResearchHeader } from "./research-header";
 import s from "./fx.module.css";
 import m from "./market.module.css";
+import d from "./intelligence-controls.module.css";
 
 type Coverage = Route & { days: number; providers: number; last: string };
 type Filters = { profile: Segment; basis: Source; days: WindowDays };
@@ -52,7 +54,7 @@ function Directory({ query, filters, onSelect }: { query: string; filters: Filte
   const rows = result?.data?.filter(r => (r.from+r.to).includes(term.toUpperCase().replace(/[^A-Z]/g,"")));
   return <>
     <button className={s.chip} onClick={() => { setOpen(true); setTerm(""); dialog.current?.showModal(); }}>
-      <Globe2 size={16}/>Browse routes</button>
+      <Globe2 size={16}/>Routes</button>
     <dialog ref={dialog} aria-label="Route coverage" className={m.dialog} onClose={()=>setOpen(false)}>
       <div className={s.between}><h2>Route coverage</h2>
         <button className={s.icon} aria-label="Close" onClick={()=>dialog.current?.close()}><X size={17}/></button></div>
@@ -62,6 +64,7 @@ function Directory({ query, filters, onSelect }: { query: string; filters: Filte
         {result?.error ? <button className={s.chip} onClick={()=>setReload(n=>n+1)}>Retry</button> :
           !rows ? <p role="status">Checking coverage…</p> : !rows.length ? <p>No matching routes in this window.</p> :
           rows.map(r=><button key={r.from+r.to} onClick={()=>{ onSelect({ from:r.from, to:r.to, amount:r.amount }); dialog.current?.close(); }}>
+            <span className={d.flags} aria-hidden>{[r.from,r.to].map(code=><i key={code} style={{backgroundImage:"url(/flags/"+(code==="EUR"?"EU":CURRENCY_HOME_COUNTRY[code])+".svg)"}}/>)}</span>
             <span>{fmt(r.amount)} {r.from} → {r.to}<small>{r.providers} providers on {dateLabel(r.last)}</small></span>
             <span className={m.bar}><i style={{width: 100*r.days/filters.days + "%"}}/></span>
             <b>{r.days} / {filters.days} days</b><ChevronRight size={15}/>
@@ -78,6 +81,7 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
     return validRoute(input) ? input : defaultRoute;
   });
   const [draft,setDraft] = useState(route);
+  const [view,setView] = useState<PricingView>("Market");
   const [editing,setEditing]=useState(false);
   const editButton=useRef<HTMLButtonElement>(null);
   const [profile,setProfile] = useState<Segment>(() => params.get("profile")==="business" ? "business" :
@@ -98,14 +102,18 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
     setReload(n=>n+1);
   }
   const amounts = history?.amounts.filter(amount=>validRoute({...route,amount})) ?? [];
-  const tools = <div className={s.row+' '+m.shortcuts}>
+  const tools = <><div className={s.row+' '+m.shortcuts}>
         {watchScope && <MarketWatchlist key={watchScope} scope={watchScope} current={{ ...route,profile,basis }}
-          ready={!dirty && history?.amount===route.amount && history.days.some(d=>d.quotes.some(q=>q.basis===basis))}
+          ready={!dirty && !!history && history.from===route.from && history.to===route.to && history?.amount===route.amount && history.days.some(d=>d.quotes.some(q=>q.basis===basis))}
           onSelect={({profile,basis,...r})=>{setProfile(profile);setBasis(basis);select(r);}}/>}
         <Directory query={filter} filters={{ profile, basis, days }} onSelect={select}/>
         {business && <Link className={s.chip} href={"/app/fx?" + pair}>FX monitor <ArrowRight size={14}/></Link>}
-      </div>;
+      </div>
+      <details className={m.api}><summary><Code2 size={16}/> API</summary>
+        <div><b>Business & Enterprise</b><code>GET /v1/prices/intelligence?{scope}&amp;basis={basis}</code>
+        <Link className={s.textLink} href="/docs/api">API docs →</Link></div></details></>;
   const daily = <>
+    <div className={d.mobile}>
     <button ref={editButton} className={m.quickRoute} aria-expanded={editing} aria-controls="daily-filters"
       onClick={()=>{if(editing)setDraft(route);setEditing(!editing);}}>
       <span className={m.marks} aria-hidden="true">{[route.from,route.to].map(code=>
@@ -113,52 +121,48 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
       <span>{fmt(route.amount)} {route.from} → {route.to}<small>{profileLabel(profile)} · {label(basis)}</small></span>
       <SlidersHorizontal size={16}/>{editing?"Close":"Edit"}
     </button>
-    <form id="daily-filters" data-open={editing} className={s.toolbar+" "+m.toolbar} onSubmit={e=>{
+    {!editing && view!=="Forecast" && <WindowControl days={days} setDays={setDays}/>}
+    </div>
+    <form id="daily-filters" data-open={editing} className={s.toolbar+" "+m.toolbar+" "+d.filters} onSubmit={e=>{
       e.preventDefault();
       if(validRoute(draft)) {
         select(draft);setEditing(false);
         if(editButton.current?.offsetWidth)editButton.current.focus();
       }
     }}>
-      <RoutePicker value={draft} onChange={setDraft}/>
+      <RoutePicker value={draft} onChange={setDraft} amounts={amounts} onAmount={amount=>select({...draft,amount})}/>
       <label>Customer<select value={profile} onChange={e=>setProfile(e.target.value as Segment)}>
         <option value="personal">Consumer</option><option value="business">Business</option><option value="freelancer">Freelancer</option>
       </select></label>
       <label>Source<select value={basis} onChange={e=>setBasis(e.target.value as Source)}>
         <option value="live_public">Public quotes</option><option value="published">Published fees</option>
       </select></label>
-      <button className={s.primary} aria-label={dirty?"Apply":"Refresh"} disabled={!validRoute(draft)}>
-        <span>{dirty?"Apply":"Refresh"}</span>{dirty?<ArrowRight size={15}/>:<RefreshCw size={15}/>}
+      <button className={s.primary} data-dirty={dirty} aria-label={dirty?"Apply":"Refresh"} title={dirty?"Apply":"Refresh"} disabled={!validRoute(draft)}>
+        {dirty?<><span>Apply</span><ArrowRight size={15}/></>:<RefreshCw size={15}/>}
       </button>
+      {view!=="Forecast" && <WindowControl days={days} setDays={setDays}/>}
     </form>
     {dirty && <p className={s.note} role="status">{validRoute(draft) ? "Select Apply to update." : "Use 1 to 10,000,000 with up to two decimals."} Showing {fmt(route.amount)} {route.from} → {route.to}.</p>}
-    <div className={s.between+" "+m.options}>
-      <div className={s.row}>
-        <div className={s.range} aria-label="Observation window">{([7,30,90] as const).map(d=>
-          <button key={d} aria-pressed={days===d} onClick={()=>setDays(d)}>{d}D</button>)}</div>
-        {amounts.length>1 && <select className={s.control} aria-label="Recorded amounts" value={route.amount}
-          onChange={e=>select({...route,amount:Number(e.target.value)})}>
-          {[...new Set([route.amount,...amounts])].map(a=><option key={a} value={a}>{fmt(a)} {route.from}</option>)}
-        </select>}
-      </div>
-      <div className={s.row}>{tools}<details className={m.api}><summary><Code2 size={16}/> API</summary>
-        <div><b>Business & Enterprise</b><code>GET /v1/prices/intelligence?{scope}&amp;basis={basis}</code>
-        <Link className={s.textLink} href="/docs/api">API docs →</Link></div></details></div>
-    </div>
     {!history ? <section className={s.loading} role="status">{result?.error ?
       <>{result.error}<button className={s.chip} onClick={()=>select(route)}>Retry</button></> : "Loading market data…"}</section> :
-      history.amount !== route.amount ? <section className={s.panel}>
+      history.amount !== route.amount ? <><section className={s.panel}>
         <h2>No recorded prices for {fmt(route.amount)} {route.from}</h2>
         <div className={s.row}>{[...new Set([history.amount,...amounts])].filter(amount=>validRoute({...route,amount})).map(amount =>
           <button key={amount} className={s.chip} onClick={()=>select({...route,amount})}>Use {fmt(amount)} {route.from}</button>)}</div>
-      </section> :
-      <Market key={scope+basis} history={history} days={days} onDays={setDays} onAmount={amount=>select({...route,amount})}
+      </section><ForecastOnly {...route} canExport={PLAN_LIMITS[plan].comparisonExports}/></> :
+      <Market key={scope+basis} view={view} setView={setView} history={history} days={days} onDays={setDays} onAmount={amount=>select({...route,amount})}
         basis={basis} onBasis={setBasis} canExport={PLAN_LIMITS[plan].comparisonExports}/>}
   </>;
   return <div className={s.page}>
-    {business && watchScope ? <IntradayDesk key={watchScope} scope={watchScope} canEdit={canEdit} current={{...route,profile}}
-      onDaily={({profile,...r})=>{setProfile(profile);setBasis("live_public");select(r);}}>
+    {business && watchScope ? <IntradayDesk key={watchScope} scope={watchScope} canEdit={canEdit} current={{...route,profile}} dailyTools={tools}
+      onDaily={({profile,...r})=>{setView("Market");setProfile(profile);setBasis("live_public");select(r);}}>
       {daily}
-    </IntradayDesk> : <><ResearchHeader/>{daily}</>}
+    </IntradayDesk> : <><ResearchHeader tools={tools}/>{daily}</>}
+  </div>;
+}
+
+function WindowControl({days,setDays}:{days:WindowDays;setDays:(days:WindowDays)=>void}) {
+  return <div className={s.range+" "+d.window} role="group" aria-label="Observation window">
+    {([7,30,90] as const).map(n=><button key={n} type="button" aria-pressed={days===n} onClick={()=>setDays(n)}>{n}D</button>)}
   </div>;
 }

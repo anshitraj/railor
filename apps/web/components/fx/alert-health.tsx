@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, AlertTriangle, ArrowRight } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, ChevronDown } from "lucide-react";
 import type { AlertCoverage } from "../../lib/alert-coverage";
 import s from "./fx.module.css";
 import m from "./alert-health.module.css";
@@ -10,18 +10,25 @@ const format=(slot:string)=>new Date(slot).toLocaleString("en-GB",{
 
 export function AlertHealth({data,open}:{data:AlertCoverage;open:()=>void}) {
   const [selected,setSelected]=useState<string>();
-  const latest=data.hours.at(-1)!;
+  const latest=data.hours.at(-1);
+  if(!latest) return <p role="status">Waiting for the first scheduled check.</p>;
   const hour=data.hours.find(h=>h.slot===selected)??latest;
   const gap=latest.observed<latest.planned;
   const Icon=gap?AlertTriangle:Activity;
-  const title=!data.observed?"Waiting for quotes":!latest.observed?"No quotes in the latest check":
-    latest.saved<latest.planned?"Some checks are missing":gap?"Some checks returned no quotes":"Latest collection complete";
-  return <section aria-label="Quote collection" className={m.health} data-warning={gap}>
-    <div className={s.between}>
-      <strong role="status"><Icon size={17} aria-hidden="true"/>{title}</strong>
-      <button className={s.textLink} onClick={open}>View coverage <ArrowRight size={14}/></button>
-    </div>
-    <small>Last 24 scheduled hours · {data.observed} of {data.planned} checks returned quotes · {data.matched} with comparable providers</small>
+  const title=!data.observed?"Waiting for quotes":!latest.observed?"Latest check returned no quotes":
+    latest.saved<latest.planned?"Some checks are missing":gap?"Some quotes are missing":"Latest checks complete";
+  return <details className={m.health} data-warning={gap}>
+    <summary>
+      <Icon size={16} aria-hidden="true"/>
+      <strong>{title}</strong>
+      <span>{data.observed} of {data.planned} checks returned quotes in 24h</span>
+      <ChevronDown size={15} aria-hidden="true"/>
+    </summary>
+    <div className={m.body}>
+      <div className={s.between}>
+        <small>{data.matched} checks with comparable providers · UTC</small>
+        <button className={s.textLink} onClick={open}>View coverage <ArrowRight size={14}/></button>
+      </div>
     <div className={m.timeline} role="group" aria-label="Checks returning quotes per hour, UTC">
       {data.hours.map(h=><button key={h.slot} type="button"
         aria-label={format(h.slot)+" UTC, "+h.observed+" of "+h.planned+" checks with quotes"}
@@ -36,5 +43,6 @@ export function AlertHealth({data,open}:{data:AlertCoverage;open:()=>void}) {
       {hour!==latest && <button className={s.textLink} onClick={()=>setSelected(undefined)}>Latest</button>}
     </div>
     {gap && !latest.observed && <small>{data.lastObserved?"Last quotes in the "+format(data.lastObserved)+" UTC hour. ":""}Gaps can hide price changes.</small>}
-  </section>;
+    </div>
+  </details>;
 }

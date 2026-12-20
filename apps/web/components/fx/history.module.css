@@ -1,0 +1,163 @@
+/* Keep the same chart legible in a full-width report or beside the watchlist. */
+.chart, .dialog { container: payout / inline-size; }
+.chart.chart { padding-block: 18px 12px; }
+.dialog.dialog { max-height: 92dvh; }
+.toolbar, .tools, .legend, .views, .picker, .value, .outcome, .outcome > div, .outcome button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.toolbar, .outcome { justify-content: space-between; flex-wrap: wrap; }
+.legend { gap: 14px; max-width: 100%; }
+.picker {
+  position: relative;
+  min-height: 36px;
+  padding: 3px 6px;
+  border-radius: 9px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.picker:first-child { margin-left: -6px; }
+.picker:hover, .picker:focus-within { background: var(--wash); color: var(--hot); }
+.picker:focus-within { outline: 2px solid var(--hot); outline-offset: 2px; }
+.picker strong {
+  font: 660 19px/1.25 var(--display);
+  letter-spacing: -.035em;
+  max-width: 18ch;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.brand { display: inline-flex; flex-shrink: 0; }
+.picker svg { flex-shrink: 0; color: var(--muted); }
+.picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.picker[data-reference] { font-size: 13px; color: var(--muted); font-weight: 550; flex-shrink: 0; }
+.picker[data-reference]:not([data-reference=none])::before {
+  content: "";
+  width: 20px;
+  border-top: 2px dashed var(--benchmark);
+}
+.views { gap: 2px; padding: 2px; border-radius: 10px; background: var(--wash); }
+.views button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.views button:hover { color: var(--hot); }
+.views button[aria-pressed=true] {
+  background: var(--paper);
+  box-shadow: 0 1px 3px color-mix(in srgb,var(--ink) 13%,transparent);
+  color: var(--ink);
+}
+.summary { margin: 14px 0 18px; }
+.value { flex-wrap: wrap; margin-bottom: 5px; }
+.value strong {
+  font: 680 clamp(28px,5cqi,38px)/1.1 var(--display);
+  letter-spacing: -.05em;
+  overflow-wrap: anywhere;
+}
+.value b { color: var(--muted); font-size: 14px; font-weight: 550; }
+.summary small { font-size: 12px; }
+.plot, .daily { height: clamp(220px, 32cqi, 288px); }
+.plot.plot { border-radius: 5px; }
+.plot .tip { background: var(--ink); }
+.tip small { color: var(--grid); }
+.tip b { white-space: nowrap; }
+.daily { overflow: auto; overscroll-behavior: contain; }
+.daily:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+.daily table {
+  width: 100%;
+  font-size: 13px;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.daily :is(td,th) { padding: 9px 12px; border-bottom: 1px solid var(--grid); }
+.daily th { font-weight: 500; }
+.daily th:first-child { text-align: left; }
+.daily thead th {
+  position: sticky;
+  top: 0;
+  color: var(--muted);
+  background: var(--wash);
+  font-size: 12px;
+}
+.daily td:first-of-type { font-weight: 650; }
+.daily tbody tr:hover { background: var(--wash); }
+.dialog :is(.plot,.daily) { height: clamp(220px,54dvh,640px); }
+.outcome {
+  border-top: 1px solid var(--grid);
+  margin-top: 16px;
+  padding-top: 11px;
+  min-height: 42px;
+  gap: 4px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.outcome button { min-height: 32px; }
+.outcome button svg { flex-shrink: 0; }
+.providers tr[data-active=false]:hover { background: var(--wash); }
+.providers tbody td { padding-block: 10px; }
+.providers tbody button { min-height: 32px; }
+.providers tbody a { padding: 5px; margin: -5px -5px -5px 0; }
+.providers .limits { max-width: 220px; white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
+.limits summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; min-height: 26px; }
+.limits summary::-webkit-details-marker { display: none; }
+.limits summary:hover { color: var(--hot); }
+.limits summary svg { flex-shrink: 0; }
+.limits details[open] svg { transform: rotate(180deg); }
+.limits details div { color: var(--muted); margin-block: 5px; }
+.providers input[type=search] { appearance: auto; }
+@container (min-width: 761px) {
+  .providers table :is(td,th) { padding-inline: clamp(10px,1.65cqi,20px); }
+}
+@container (max-width: 760px) {
+  .providers tbody td { padding-block: 0; }
+  .providers tbody td:nth-child(5) { text-align: center; }
+  .providers tbody .limits {
+    order: 1;
+    grid-column: 1/-1;
+    max-width: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    text-align: right;
+  }
+  .providers tbody .limits span { white-space: nowrap; }
+}
+@container payout (max-width: 485px) {
+  .toolbar[data-range=false] { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  .legend { width: 100%; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+  .toolbar[data-range=false] .legend { display: contents; }
+  .picker:first-child { grid-column: 1/-1; justify-self: start; }
+  .picker strong { font-size: 17px; }
+  .picker[data-reference] { padding-inline: 0; font-size: 12px; gap: 5px; }
+  .picker[data-reference]:not([data-reference=none])::before { width: 14px; }
+  .toolbar { gap: 4px; }
+  .tools { width: 100%; gap: 5px; }
+  .views { margin-left: auto; }
+  .summary { margin: 10px 0 12px; }
+  .value { gap: 6px; }
+  .outcome { font-size: 12px; }
+  .outcome button { margin-left: 30px; }
+  .daily :is(td,th) { padding-inline: 8px; }
+}
+@container payout (max-width: 266px) {
+  .tools { flex-wrap: wrap; }
+  .views { margin-left: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lines { animation: reveal .42s cubic-bezier(.2,.6,.15,1); }
+  .value, .dialog[open], .daily { animation: enter .18s ease-out; }
+  .picker, .views button, .providers tbody tr { transition: color .15s, background-color .15s; }
+  .outcome button svg { transition: transform .15s; }
+  .outcome button:hover svg { transform: translateX(3px); }
+}
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes enter { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }

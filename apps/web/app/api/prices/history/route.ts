@@ -23,10 +23,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Choose a supported currency pair." }, { status: 400 });
   }
   if (!await consumeLimit("rate-history", requestIdentity(request), 60, 60_000)) return NextResponse.json({ error: "Too many history requests. Try again in a minute." }, { status: 429 });
-  const input: HistoryRequest = { mode: mode as HistoryRequest["mode"], from, to, provider, network, days: range };
+  const forecast = mode === "bank" && range === 90 && p.get("resolution") === "weekday";
+  const input: HistoryRequest = { mode: mode as HistoryRequest["mode"], from, to, provider, network, days: range, forecast };
   try {
     const day = new Date().toISOString().slice(0, 10);
-    const data = await cached(`rate-history:${day}:${mode}:${from}:${to}:${provider ?? "market"}:${network ?? "fiat"}:${range}`, 15 * 60_000, () => loadRateHistory(input));
+    const key = forecast ? `rate-history:forecast:${day}:${from}:${to}`
+      : `rate-history:${day}:${mode}:${from}:${to}:${provider ?? "market"}:${network ?? "fiat"}:${range}`;
+    const data = await cached(key, 15 * 60_000, () => loadRateHistory(input));
     return NextResponse.json(data, { headers: { "Cache-Control": "private, max-age=60" } });
   } catch {
     return NextResponse.json({ error: "Historical rates are temporarily unavailable. Try again shortly." }, { status: 503 });
