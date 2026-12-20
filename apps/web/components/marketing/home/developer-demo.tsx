@@ -98,7 +98,7 @@ export function DeveloperDemo() {
   useEffect(() => {
     const element = preview.current;
     if (!element || !("IntersectionObserver" in window)) return;
-    const preference = matchMedia("(min-width: 768px) and (prefers-reduced-motion: no-preference)");
+    const preference = matchMedia("(prefers-reduced-motion: no-preference)");
     const sync = () => setMotion(preference.matches);
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting || entry.intersectionRatio < .25) return;

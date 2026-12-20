@@ -18,7 +18,7 @@ import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { comparisonView } from "../../lib/price-view";
 import { benchmarkCost } from "../../lib/price-cost";
 import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
-import { priceCollectedLabel, priceRowKey } from "../../lib/price-display";
+import { priceRowKey } from "../../lib/price-display";
 import { AmountInput, QuoteAmount, RollingPrice } from "./animated-amount";
 import { defaultPriceCountry } from "../../lib/price-destination";
 import { CurrencyPicker } from "./currency-picker";
@@ -322,7 +322,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
         </div>
 
         <Link href={compareHref} prefetch={false} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
-          {!comparing && quotes.length > 1 ? `Compare ${quotes.length} transfer prices` : "See the full comparison"}
+          {!comparing && quotes.length > 1 ? `Compare ${quotes.length} prices` : "See the full comparison"}
           <ArrowRight size={17} aria-hidden />
         </Link>
 
@@ -345,7 +345,6 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
                     {!comparing && <em className={styles.heroBestTag}>Best payout</em>}
                   </span>
                   <small>{formatProviderFee(top, from)} fee{top.delivery && ` · ${top.delivery}`}</small>
-                  <small>{top.source?.label} · {priceCollectedLabel(top)}</small>
                 </span>
                 <span className={styles.heroBestAmount}><strong>{top.recipientAmount !== null ? <RollingPrice value={top.recipientAmount} /> : "—"}</strong><small>{to}</small></span>
                 <ChevronRight size={18} aria-hidden className={styles.heroBestChevron} />
@@ -353,7 +352,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
             ) : pending ? (
               <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>
             ) : (
-              <p className={styles.empty}>No complete payout for {from} → {to} yet. Check the comparison for references and provider details.</p>
+              <p className={styles.empty}>No confirmed payout yet.</p>
             )}
             <div className={styles.heroTrust}>
               <span className={styles.heroTrustCost}>

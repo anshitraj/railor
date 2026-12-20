@@ -30,7 +30,7 @@ export function HomeHero({
     <section className={styles.hero} aria-labelledby="home-title" data-home-hero>
       <div className={styles.stage}>
         <div className={styles.film} data-settle>
-          <HeroVideo stillOnPhones />
+          <HeroVideo />
           <div className={styles.content}>
             <div className={styles.copy} data-settle>
               <Link href="/providers" className={`${styles.badge} press`}>
@@ -41,7 +41,7 @@ export function HomeHero({
                 </span>
                 <span>
                   <strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")} providers worldwide` : "Global catalog"}</strong>
-                  {" · "}free
+                  <span className={styles.badgeExtra}> · free</span>
                 </span>
                 <ArrowRight size={13} aria-hidden />
               </Link>

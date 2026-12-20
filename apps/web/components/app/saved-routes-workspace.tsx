@@ -262,6 +262,13 @@ export function SavedRoutesWorkspace({
                     className={styles.filterTab}
                     onClick={() => setFilter(value)}
                   >
+                    {active ? (
+                      <motion.span
+                        layoutId="saved-filter-tab"
+                        className={styles.filterTabActive}
+                        transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 38 }}
+                      />
+                    ) : null}
                     <span>{label}</span>
                   </button>
                 );

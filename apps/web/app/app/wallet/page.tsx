@@ -112,8 +112,8 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
               <div><dt>Metabolic Basic</dt><dd>Free</dd></div>
               <div><dt>Metabolic Fast</dt><dd>{agentPrice("metabolic")}</dd></div>
               <div><dt>Metabolic Deep</dt><dd>{agentPrice("metabolic_deep")}</dd></div>
-              <div><dt>Research Plus</dt><dd>{agentPrice("ultron_plus")}</dd></div>
-              <div><dt>Research Pro</dt><dd>{agentPrice("ultron_pro")}</dd></div>
+              <div><dt>Ultron Plus</dt><dd>{agentPrice("ultron_plus")}</dd></div>
+              <div><dt>Ultron Pro</dt><dd>{agentPrice("ultron_pro")}</dd></div>
             </dl>
           </section>
         </div>

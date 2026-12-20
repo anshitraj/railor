@@ -415,8 +415,8 @@
   .quote:is([data-variant="hero"], [data-variant="app"]) .fieldRow { gap: 8px; }
   .quote:is([data-variant="hero"], [data-variant="app"]) .amount { font-size: clamp(23px, 6.4vw, 29px); }
   .quote:is([data-variant="hero"], [data-variant="app"]) .pickerTrigger { height: 38px; gap: 6px; padding: 0 10px 0 6px; font-size: 14px; }
-  .quote:is([data-variant="hero"], [data-variant="app"]) .presets { flex-wrap: wrap; overflow-x: visible; gap: 5px; }
-  .quote:is([data-variant="hero"], [data-variant="app"]) .presets button { min-height: 36px; padding: 0 9px; font-size: 12px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .presets { flex-wrap: wrap; overflow-x: visible; gap: 4px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .presets button { min-height: 36px; padding: 0 clamp(3px, 10vw - 30px, 9px); font-size: 12px; }
   .heroBest { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px 10px; padding: 11px; }
   .heroBestName > span { flex-wrap: wrap; gap: 4px 6px; }
   .heroBestName strong { font-size: 14px; }

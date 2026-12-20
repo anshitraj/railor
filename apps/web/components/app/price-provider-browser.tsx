@@ -35,7 +35,7 @@ import { priceSourceTime } from "../../lib/connection-navigation";
 import { deliverySummary, providerDelivery } from "../../lib/delivery-window";
 import { filterProviderPrices, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
-import { marketReferenceAge, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
+import { marketReferenceAge, priceCollectedLabel, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
 import { benchmarkCost, benchmarkPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 import { goHref } from "../../lib/provider-go";
@@ -195,7 +195,6 @@ function Browser(props: Props) {
   }), [rows, wires.rows, best, query, sort, basis, activePromotions, amount, props.reference?.rate, from, to]);
   // Keep the same benchmark when searching, filtering or sorting by speed.
   const gapFor = useMemo(() => payoutComparison(rows, to), [rows, to]);
-  const bankCount = filtered.filter(isWireQuote).length;
   const visible = expanded ? filtered : filtered.slice(0, PREVIEW_COUNT);
   const filtersActive = Boolean(query.trim() || basis !== "all" || sort === "recommended");
   function choose(slug: string, rowKey?: string) {
@@ -256,12 +255,6 @@ function Browser(props: Props) {
             {filtersOpen ? "Clear filters" : [query.trim(), basis === "live" && "Live only", basis === "published" && "Published schedules", basis === "banks" && "Direct banks", basis === "providers" && "Providers only", sort === "recommended" && "Standard order"].filter(Boolean).join(" · ")}
             <X size={14} aria-hidden />
           </button>
-        )}
-        {filtered.length > 0 && (
-          <p className={bank.notice}>
-            {filtered.length - bankCount} transfer prices{bankCount ? ` · ${bankCount} bank wire estimates` : ""}
-            {filtered.some(row => !isComparablePayout(row)) && ". References can exclude fees. Best payout compares complete, regular prices only."}
-          </p>
         )}
         <ol id="price-provider-list" ref={listRef} data-expanded={expanded || undefined} className={bank.list} tabIndex={visible.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
           {visible.map((quote) => {
@@ -627,6 +620,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
           </div>
         </dl>
         {rateAlerts}
+        <p className={bank.source}>{row.source?.label || sourceLabel} · {priceCollectedLabel(row)}</p>
       </div>
       <div className={`${styles.selectedMeta} ${styles.providerTags}`}>
         {payment?.receipt && <QuoteTag tone="green" label={receiptTag(payment.receipt.label)}

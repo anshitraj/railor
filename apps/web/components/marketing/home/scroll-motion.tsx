@@ -302,7 +302,7 @@ export function HomeScrollMotion() {
     const home = document.getElementById("main");
     if (!home || !("IntersectionObserver" in window)) return;
 
-    const motion = matchMedia("(min-width: 768px) and (prefers-reduced-motion: no-preference)");
+    const motion = matchMedia("(prefers-reduced-motion: no-preference)");
     const mobile = matchMedia("(max-width: 719px)");
     const wide = matchMedia("(min-width: 960px)");
     let detach: (() => void) | undefined;

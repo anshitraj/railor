@@ -825,7 +825,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(from, c)} />
                 <CurrencyPicker compact label="Receive currency" value={to} options={currencies} onChange={(c) => (c === from ? swap() : setPair(from, c))} />
               </div>
-              {!loading && !selected && !picked && quotes.length > 0 && <p className="mt-2 text-xs text-[var(--color-muted)]">No complete regular price yet. Select a reference below to see its conditions.</p>}
+              {!loading && !selected && !picked && quotes.length > 0 && <p className="mt-2 text-xs text-[var(--color-muted)]">Select a reference price below.</p>}
               <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:gap-2 sm:text-[12px]">
                 <span>
                   {selectedWire ? (

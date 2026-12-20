@@ -145,7 +145,6 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
           {eta && <span title={delivery ?? undefined}>· {eta}</span>}
         </span>
         {conditions && <span className={styles.conditions}>{conditions}</span>}
-        <span className={styles.source}>{row.source?.label || source} · {wire?.bank.latest.date ?? priceCollectedLabel(row)}</span>
       </span>
       <span className={styles.result}>
         <span className="sr-only">{source}, payout </span>

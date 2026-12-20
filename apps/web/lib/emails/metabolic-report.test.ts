@@ -45,10 +45,10 @@ describe("createMetabolicReportEmail", () => {
     });
 
     expect(mail.to).toBe("founder@example.com");
-    expect(mail.subject).toContain("Metabolic (Research Pro): Skydo lands");
+    expect(mail.subject).toContain("Metabolic (Ultron Pro): Skydo lands");
     expect(mail.text).toContain("Hi Anshit,");
     expect(mail.text).toContain("BEST PICK: Skydo");
-    expect(mail.html).toContain("RESEARCH PRO · HIGH REASONING");
+    expect(mail.html).toContain("ULTRON PRO · HIGH REASONING");
     expect(mail.html).toContain("₹9,26,818");
     expect(mail.html).not.toContain("<script>alert(1)</script>");
     expect(mail.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");

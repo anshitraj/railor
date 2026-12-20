@@ -74,13 +74,13 @@
 .logoViewport { margin-top: 9px; }
 .logoRow { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px 30px; padding-block: 6px; }
 .logoRow li { display: inline-flex; flex: none; align-items: center; gap: 9px; color: var(--color-ink-soft); font-size: 15px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; }
-@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
   .logoViewport { --logo-gap: clamp(25px, 4vw, 48px); overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
   .logoTrack { display: flex; width: max-content; min-width: 200%; animation: logoMarquee 46s linear infinite; }
   .logoTrack[data-paused] { animation-play-state: paused; }
   .logoRow { flex: 1 0 auto; flex-wrap: nowrap; justify-content: space-around; gap: var(--logo-gap); padding-inline: calc(var(--logo-gap) / 2); }
 }
-@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) {
   .logoControl, .logoRow[aria-hidden] { display: none; }
 }
 @keyframes logoMarquee { from { transform: translateX(-50%); } to { transform: translateX(0); } }
@@ -291,7 +291,7 @@
   .motionPage :global([data-scroll-scene]):focus-within { transform: none !important; opacity: 1 !important; }
 }
 @media (max-width: 719px) and (prefers-reduced-motion: no-preference) {
-  .final::before { animation: none; }
+  .final::before { animation: finalSweep 10s linear infinite; }
 }
 @keyframes finalSweep { to { transform: rotate(1turn); } }
 @keyframes phoneRise {

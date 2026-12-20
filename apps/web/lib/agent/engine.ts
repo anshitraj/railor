@@ -1043,7 +1043,7 @@ async function write(request: AgentRequest, planned: Plan, workerReports: Worker
       return await attempt("worker", "low", Math.min(45_000, Math.max(20_000, remaining() - 15_000)));
     }
     const isPro = Boolean(request.ultron && request.ultronEffort === "pro");
-    // Research Pro runs High Reasoning on the deep chain; Research Plus runs Medium; non-Ultron Deep uses Low thinking with a tighter ceiling so rich briefs (e.g. Sunday Deep) never stall at 75s before fallback.
+    // Ultron Pro runs High Reasoning on the deep chain; Ultron Plus runs Medium; non-Ultron Deep uses Low thinking with a tighter ceiling so rich briefs (e.g. Sunday Deep) never stall at 75s before fallback.
     const deepThinking: ThinkingLevel = isPro ? "high" : request.ultron ? "medium" : "low";
     const deepTimeoutMs = isPro
       ? Math.min(115_000, Math.max(40_000, remaining() - 35_000))
@@ -1442,7 +1442,7 @@ function ensureSundayCoverage(planned: Plan & { model: string }, request: AgentR
 }
 
 /**
- * Targeted gap-closing pass for Deep, Research Plus, and Research Pro:
+ * Targeted gap-closing pass for Deep, Ultron Plus, and Ultron Pro:
  * if Round 1 left explicit gaps (e.g. missing returning-user fees, missing FX spreads, or
  * promo-only quotes), dispatches a surgical web verification sweep so nothing avoidable is
  * left in "Still to confirm".
@@ -1556,8 +1556,8 @@ export async function runAgent(input: AgentRequest, emit: Emit): Promise<AgentAn
         ? `Sunday — planning ${SUNDAY_PLANNING[sundayKind(request)]}`
         : request.ultron
         ? request.ultronEffort === "pro"
-          ? "Research Pro — running High Reasoning & planning deep parallel verification"
-          : "Research Plus — planning deep parallel cross-verification"
+          ? "Ultron Pro — running High Reasoning & planning deep parallel verification"
+          : "Ultron Plus — planning deep parallel cross-verification"
         : "Thinking and planning parallel research",
     });
     const rawPlanned: Plan & { model: string } = await plan(request, meter).catch((error: unknown) => {

@@ -241,7 +241,16 @@
   .filterTabs { border-radius: 22px; }
   .filterTab { flex: 1 0 auto; }
 }
-.filterTab[aria-selected="true"] { background: var(--color-ink, #151310); color: #fff; }
+.filterTab > span { position: relative; z-index: 1; }
+.filterTab[aria-selected="true"] { color: #fff; }
+.filterTab > .filterTabActive {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--color-ink, #151310);
+  pointer-events: none;
+}
 .searchBox {
   display: flex;
   align-items: center;

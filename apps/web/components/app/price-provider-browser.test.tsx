@@ -41,6 +41,21 @@ describe("server-rendered provider ranking", () => {
     expect(html).toContain("Get rate alerts");
     expect(html).not.toContain("99,000.00");
   });
+  it("keeps the list compact and shows source and time for the selected price", async () => {
+    const html = await render({ ...result, rows: [
+      { ...row, basis: "published", source: { label: "Leading source" } },
+      { ...row, basis: "published", providerSlug: "second", providerName: "Second",
+        recipientAmount: 83000, source: { label: "Other source" } },
+    ] });
+    const list = html.split('id="price-provider-list"').at(-1)!.split("</ol>")[0]!;
+    const text = list.replace(/<[^>]+>/g, "");
+    expect(text).not.toContain("Leading source · ");
+    const details = html.split('id="price-selected-provider"').at(-1)!.replace(/<[^>]+>/g, "");
+    expect(details).toContain("Leading source · Fee schedule from");
+    expect(text).not.toContain("Other source · ");
+    expect(html).not.toContain("References can exclude fees");
+  });
+
   it("preserves exact quote fields and the published delivery fallback without mutating the check", async () => {
     const original = { ...row, providerSlug: "wise", delivery: null };
     const priced = withConverterDelivery({ ...result, rows: [original] });

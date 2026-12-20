@@ -53,7 +53,7 @@ export function MetabolicVsAiSection({ signedIn: _signedIn = false }: { signedIn
 
   useEffect(() => {
     setMounted(true);
-    const mqMotion = window.matchMedia("(max-width: 767px), (prefers-reduced-motion: reduce)");
+    const mqMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const mqMobile = window.matchMedia("(max-width: 767px)");
     const sync = () => {
       setReducedMotion(mqMotion.matches);
