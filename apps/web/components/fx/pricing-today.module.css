@@ -1,0 +1,43 @@
+.brief,.strip { background:var(--paper); border:1px solid var(--rule); border-radius:17px; overflow:hidden; }
+.brief>header,.strip,.line { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.brief>header { padding:12px 20px; border-bottom:1px solid var(--rule); }
+.strip { padding:10px 15px; font-size:13px; }
+.strip b { font-weight:550; }
+.brief button:focus-visible,.strip button:focus-visible { outline-offset:-2px; }
+.spread { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.07fr); }
+.spread>div { padding:20px clamp(16px,2.3cqi,27px) 12px; min-width:0; }
+.spread h2 { font-size:20px; margin:0; }
+.spread>div>small { margin:5px 0 12px; }
+.moves { border-left:1px solid var(--rule); }
+.change,.route { width:100%; border-top:1px solid var(--grid); display:flex; align-items:center; gap:10px; text-align:left; font-size:13px; }
+.change { padding:12px 0; align-items:flex-start; }
+.change>span:last-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.change strong { color:var(--hot); font-weight:640; }
+.line { font-size:15px; margin:2px 0; line-height:1.2; }
+.route { min-height:42px; padding:6px 0; }
+.route b { font-weight:600; }
+.route>span:nth-child(3) { margin-left:auto; display:flex; align-items:center; gap:4px; text-align:right; color:var(--muted); font-size:12px; }
+.route[data-ready=true]>span:nth-child(3) { color:var(--green); font-weight:620; }
+.flags { display:flex; flex-shrink:0; }
+.flags i { width:21px; height:21px; background:var(--wash) center/cover no-repeat; border-radius:50%; box-shadow:0 0 0 2px var(--paper); }
+.flags i+i { margin-left:-5px; }
+.route:hover,.change:hover { background:var(--wash); }
+.strip button,.spread>div>div>button { display:inline-flex; gap:5px; align-items:center; }
+@container(max-width:820px) {
+  .spread { grid-template-columns:minmax(0,1fr); }
+  .moves { border-left:0; border-top:1px solid var(--rule); }
+  .route { min-height:44px; }
+}
+@container(max-width:410px) {
+  .route { font-size:12px; gap:6px; }
+  .route>span:nth-child(3) { max-width:95px; line-height:1.22; }
+  .route .flags i { width:17px; height:17px; }
+  .brief>header { padding:10px 14px; }
+  .line { font-size:14px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .spread { animation:appear .22s ease-out; }
+  .route:hover svg:last-child { transform:translateX(2px); }
+  .route svg { transition:transform .16s; }
+}
+@keyframes appear { from { opacity:0; transform:translateY(4px); } }

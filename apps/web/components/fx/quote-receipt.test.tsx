@@ -6,6 +6,7 @@ import { marketSnapshot } from "../../lib/market-benchmark";
 import type { ProviderHistory } from "../../lib/provider-history";
 import { DailyReceipt,OpenChecks } from "./quote-receipt";
 import { CompetitorBriefing,highlights,type Notice } from "./competitor-briefing";
+import { PriorityBoard, DailyEvidence, statusLabel } from "./pricing-today";
 import { Evidence } from "./intraday-desk";
 
 vi.mock("./price-decision",()=>({PriceDecision:()=>null}));
@@ -55,6 +56,21 @@ it("shows an archived intraday receipt with separate timing and eligibility warn
   expect(html).toContain("Unconfirmed");
   expect(html).toContain("capture-test");
   expect(html).toContain("Test reference");
+});
+it("distinguishes expiring matches, incomplete evidence and missing checks on Today",()=>{
+  const row={ticket,ready:true,checked:stamp,until:1000,reason:"",repeats:3,seen:5,peers:2,checks:4};
+  expect(statusLabel(row,1000)).toBe("Recheck due");
+  const waiting={...row,checked:"2026-01-02T04:05:00Z",ready:false,peers:0,until:null,reason:"Waiting for the latest scheduled check"};
+  expect(statusLabel(waiting,Date.parse("2026-01-02T05:07:00Z"))).toBe("Awaiting check");
+  expect(statusLabel(waiting,Date.parse("2026-01-02T05:15:00Z"))).toBe("Check overdue");
+  const board=renderToStaticMarkup(<PriorityBoard profile="personal" setProfile={vi.fn()} data={{routes:[row],asOf:1}} clock={999} open={vi.fn()} alerts={vi.fn()}
+    coverage={vi.fn()} notices={[notice("first",{eligibility:"unconfirmed"})]} loading={false} failed={false} threshold={10}/>);
+  expect(board).toContain("2 verified");
+  expect(board).toContain("Profile unconfirmed");
+  const note=renderToStaticMarkup(<DailyEvidence row={{...row,ready:false,peers:1,reason:"Payment method missing"}} published={false}
+    scheduled open={vi.fn()} clock={0}/>);
+  expect(note).toContain("Payment method missing");
+  expect(note).not.toContain("verified bank quotes");
 });
 function notice(id:string,patch:Partial<Signal>):Notice {
   return {id,captureId:id,ticket,captured:stamp,signal:{

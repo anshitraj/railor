@@ -187,6 +187,51 @@ describe("scheduled quote quality", () => {
     expect(named).not.toHaveProperty("pairs");
   });
 
+  it("measures documented depth in one method and benchmark even when the pair filter is relaxed", async () => {
+    const [a,b,c,d] = ["a","b","c","d"].map(slug=>quote(slug,{eligibility:"documented"})) as [Observation,Observation,Observation,Observation];
+    const slot = (hours:number,rows:Observation[],source="synthetic",age=0)=>{
+      const observedAt = new Date(after - hours*HOUR + 60000 - age).toISOString();
+      return windowAt(hours, rows, {reference:{source,rate:1,observedAt}});
+    };
+    await db.insert(pricingWindows).values([
+      slot(1,[a,b,c,d]), slot(2,[a,b,d]),                                  // two slots on the same terms
+      slot(3,[a,b,c],"other"), slot(4,[a,b,c].map(q=>({...q,payIn:"Card"}))),
+      slot(5,[a,b,c,c]), slot(6,[a,b,{...c,eligibility:"unconfirmed"}]), // duplicate or unknown profile
+      slot(7,[a,b,c].map(q=>({...q,offer:"intro"}))), slot(8,[a,b,{...c,checkoutCredit:2}]),
+      slot(9,[a,b,{...c,payout:998}]), slot(10,[a,b,{...c,payOut:"Cash"}]),
+      slot(11,[a,b,c],"synthetic",16*60000), slot(12,[a,b,{...c,expiresAt:"2026-01-01T00:00:00Z"}]),
+      slot(13,[a,{...b,eligibility:"unconfirmed"}]), slot(14,[]),
+    ]);
+    const route=async (eligibility:"all"|"documented")=>
+      (await readQuality(qualityPeriod(30,after),{left:"a",right:"b"},eligibility)).routes.find(r=>r.key===key)!;
+    const approved=await route("documented");
+    expect(approved).toMatchObject({comparable:13,documented:12,readiness:"partial",activeExpected:14,
+      depth:{slots:2,days:1,payIn:"Bank",payOut:"Bank",benchmark:"synthetic"}});
+    const relaxed=await route("all");
+    expect(relaxed.depth).toEqual(approved.depth);
+    expect(relaxed.matched).toBe(13);
+    expect(relaxed.documented).toBe(12);
+  });
+
+  it("requires the full 30-day schedule and at least 95% depth, counting missed checks",async()=>{
+    // Six-hour ticket with 120 scheduled slots. The fastest possible pass is 114.
+    const small={...ticket,amount:200};
+    const entries=Array.from({length:114},(_,i)=>{
+      const hours=(120-i)*6;
+      const observedAt=new Date(after-hours*HOUR+60000).toISOString();
+      const rows=["a","b","c"].map(slug=>quote(slug,{eligibility:"documented",payout:199,costBps:50}));
+      return {...windowAt(hours,rows,{ticket:small,reference:{source:"synthetic",rate:1,observedAt}}),routeKey:ticketId(small)};
+    });
+    const monthly=qualityPeriod(30,after);
+    const read=async (p=monthly)=>(await readQuality(p)).routes.find(r=>r.key===ticketId(small))!;
+    expect((await read()).readiness).toBe("no_history");
+    await db.insert(pricingWindows).values(entries.slice(0,113));
+    expect(await read()).toMatchObject({expected:120,activeExpected:120,readiness:"below_target",depth:{slots:113},gaps:{missed:7}});
+    await db.insert(pricingWindows).values(entries[113]!);
+    expect(await read()).toMatchObject({readiness:"ready",depth:{slots:114},gaps:{missed:6}});
+    expect((await read(period)).readiness).toBe("short_period");
+  });
+
   it("requires approval, limits access, validates periods and never forwards database errors", async () => {
     const request = (days = "7") => GET(new Request("https://example.invalid/?days=" + days));
     mocks.db.mockClear();

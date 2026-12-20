@@ -54,13 +54,15 @@ function assess(t:Terms, win:WindowRecord, at:number) {
 }
 
 const product = (q:Observation) => JSON.stringify([q.slug,q.product]);
+type Previous={at:string; costs:{slug:string;costBps:number|null;fee:number|null;feeCurrency:string|null}[]};
 export function evaluateEvidence(t:Terms, windows:WindowRecord[], now:number) {
   const list = windows.filter(w=>matches(t,w)).sort((a,b)=>Date.parse(b.slot)-Date.parse(a.slot));
   const latest = list[0];
   const interval=cadence(t)*HOUR;
   const receipt = latest && {id:latest.id,at:latest.payload.capturedAt,ref:latest.payload.reference};
+  let prior:Previous|null=null;
   const result = (reason:string, excluded:string[]=[], peers:Observation[]=[], repeats=0) =>
-    ({receipt:receipt??null, reason, excluded, peers, repeats,
+    ({receipt:receipt??null, reason, excluded, peers, repeats,prior:prior as Previous|null,
       checkBy:latest && peers.length?Math.min(Date.parse(latest.slot)+interval,
         ...peers.map(p=>p.expiresAt?Date.parse(p.expiresAt):Infinity)):null});
   if(!latest)return result("No recent checks for this route");
@@ -80,9 +82,13 @@ export function evaluateEvidence(t:Terms, windows:WindowRecord[], now:number) {
     const earlier=assess(t,w,Date.parse(w.payload.capturedAt)).peers;
     if(peers.every(p=>earlier.some(q=>product(q)===product(p)))) {
       seen.add(stamp);
-      if(stamp===slot-interval)previous=true;
+      if(stamp===slot-interval) {
+        previous=true;
+        prior={at:w.payload.capturedAt,costs:earlier.filter(q=>peers.some(p=>product(q)===product(p)))
+          .map(({slug,costBps,fee,feeCurrency})=>({slug,costBps,fee,feeCurrency}))};
+      }
     }
   }
   return result(previous && seen.size>=3 ? "" : "Need three matched checks in 24h, including the last two",excluded,peers,seen.size);
 }
-export type Evidence = ReturnType<typeof evaluateEvidence>;
+export type Evidence = Omit<ReturnType<typeof evaluateEvidence>,"prior"> & {prior?:Previous|null};

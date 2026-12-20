@@ -3,6 +3,8 @@ import { getDb, pricingWindows } from "@railor/database";
 import { sql } from "drizzle-orm";
 import { HOUR, legacyPlan, schedule, ticketId, type Ticket } from "./collection-plan";
 import { cached } from "./cache";
+import { CURRENCY_HOME_COUNTRY } from "./price-destination";
+import { currencyUnit } from "./quote-evidence";
 import type { Observation, Rail } from "./intraday";
 
 /** Each scheduled check has a single outcome, even when several providers failed. */
@@ -19,6 +21,10 @@ export type RouteQuality = {
   observed: number;
   matched: number;
   lastObserved: string | null;
+  comparable: number;
+  documented: number;
+  depth: { payIn: Rail; payOut: Rail; benchmark: string; slots: number; days: number } | null;
+  readiness: "no_history" | "partial" | "below_target" | "ready" | "short_period";
   providers: { slug: string; name: string; observed: number; matched: number }[];
   pair: {
     left: string; right: string; payIn: Rail; payOut: Rail;
@@ -28,14 +34,16 @@ export type RouteQuality = {
   } | null;
 };
 export type QualityReport = { days: 7 | 28 | 30; start: string; end: string; eligibility: "documented" | "all"; routes: RouteQuality[] };
-type Totals = Omit<RouteQuality,"expected" | "activeExpected" | "trackingSince" | "ticket" | "pair"> & {
+type Totals = Omit<RouteQuality,"expected" | "activeExpected" | "trackingSince" | "ticket" | "pair" | "readiness"> & {
   pairs: NonNullable<RouteQuality["pair"]>[];
   launch: string | null;
   upgrade: string | null;
 };
 const plan = schedule.map(({ ticket, every, offset }) => {
   const old = legacyPlan(ticket);
-  return { key: ticketId(ticket), ticket, every, offset, previous: old?.every ?? null, phase: old?.offset ?? null };
+  return { key: ticketId(ticket), ticket, every, offset, previous: old?.every ?? null, phase: old?.offset ?? null,
+    origin: CURRENCY_HOME_COUNTRY[ticket.from], destination: CURRENCY_HOME_COUNTRY[ticket.to],
+    send_unit: currencyUnit(ticket.from), receive_unit: currencyUnit(ticket.to) };
 });
 
 export function qualityPeriod(days: QualityReport["days"], now = Date.now()) {
@@ -60,9 +68,11 @@ async function qualityTotals(period: ReturnType<typeof qualityPeriod>, eligibili
   const result = await db.execute(sql`
     with plan as (
       select * from jsonb_to_recordset(${JSON.stringify(plan)}::jsonb)
-        as t(key text, ticket jsonb, every int, "offset" int, previous int, phase int)
+        as t(key text, ticket jsonb, every int, "offset" int, previous int, phase int,
+          origin text, destination text, send_unit numeric, receive_unit numeric)
     ), valid as not materialized (
-      select w.route_key, w.slot, w.payload, (w.payload ? 'schedule') as tagged
+      select w.route_key, w.slot, w.captured_at, w.payload, (w.payload ? 'schedule') as tagged,
+        t.origin as home, t.destination as target, t.send_unit, t.receive_unit
       from ${pricingWindows} w
       join plan t on w.route_key = t.key and w.payload->'ticket' = t.ticket
       where w.slot < ${period.end}::timestamptz
@@ -76,16 +86,47 @@ async function qualityTotals(period: ReturnType<typeof qualityPeriod>, eligibili
       select (select slot from valid order by slot limit 1) as launch,
         (select slot from valid where tagged order by slot limit 1) as upgrade
     ), scheduled as (
-      select route_key, slot, payload from valid where slot >= ${period.start}::timestamptz
+      select * from valid where slot >= ${period.start}::timestamptz
     ), seen as (
       select route_key, slot, payload->>'origin' as origin, payload->>'destination' as destination,
         payload#>>'{reference,source}' as benchmark, q.slug, q.name, q.product,
         q."payIn" as funding, q."payOut" as payout, q.offer, q."observedAt" as stamp,
         q.eligibility = 'documented' as documented,
+        -- A coverage test at capture time, separate from current proposal eligibility.
+        -- Match netCheck rounding on the payout and a source-currency fee.
+        q.offer = 'unmarked' and coalesce(q."checkoutCredit",0) = 0
+          and payload->>'origin' = home and payload->>'destination' = target
+          and nullif(trim(payload#>>'{reference,source}'),'') is not null
+          and captured_at >= slot and captured_at < slot + interval '1 hour'
+          and (payload#>>'{reference,observedAt}')::timestamptz between captured_at - interval '15 minutes' and captured_at + interval '1 minute'
+          and nullif(q."observedAt",'')::timestamptz between captured_at - interval '15 minutes' and captured_at + interval '1 minute'
+          and (q."expiresAt" is null or q."expiresAt" > captured_at)
+          and (payload#>>'{reference,rate}')::numeric > 0
+          and q.payout <= (payload#>>'{ticket,amount}')::numeric * (payload#>>'{reference,rate}')::numeric
+          and q."costBps" between 0 and 1499
+          and abs(q."costBps" - 10000*(1-q.payout /
+            nullif((payload#>>'{ticket,amount}')::numeric * (payload#>>'{reference,rate}')::numeric,0))) <= 0.5000001
+          and q.fee >= 0 and q.rate > 0 and q.payout > 0
+          and q.slug <> '' and q.name <> '' and q.url like 'https://%'
+          and case when q."payoutRounding" is not null then
+            -- Whole-unit evidence is validated by netCheck at capture. A conflict sets reason.
+            q."payoutRounding"->>'kind' = 'whole_up' and q.slug='western-union'
+              and q."payIn"='Bank' and q."payOut"='Bank'
+              and q."feeCurrency" = payload#>>'{ticket,from}'
+              and (q."payoutRounding"->>'gross')::numeric = (payload#>>'{ticket,amount}')::numeric + q.fee
+              and (q."payoutRounding"->>'received')::numeric = ceil((payload#>>'{ticket,amount}')::numeric*q.rate)
+              and q.payout = round((q."payoutRounding"->>'received')::numeric - q.fee*q.rate,2)
+          else abs((payload#>>'{ticket,amount}')::numeric * q.rate - q.payout -
+              case q."feeCurrency" when payload#>>'{ticket,from}' then q.fee*q.rate
+                when payload#>>'{ticket,to}' then q.fee end)
+              <= receive_unit + case when q."feeCurrency" = payload#>>'{ticket,from}' then q.rate*send_unit/2 else 0 end
+          end
+          as standard_price,
         coalesce(q.reason is null and q.slug is not null and q."payIn" <> 'Unknown' and q."payOut" <> 'Unknown'
           and q.offer in ('unmarked','intro','discount') and payload#>>'{reference,source}' is not null, false) as eligible
       from scheduled left join lateral jsonb_to_recordset(payload->'rows')
-        as q(slug text, name text, product text, "payIn" text, "payOut" text, offer text, reason text, "observedAt" text, eligibility text)
+        as q(slug text, name text, product text, "payIn" text, "payOut" text, offer text, reason text, "observedAt" text, eligibility text,
+          "expiresAt" timestamptz, url text, "payoutRounding" jsonb, "checkoutCredit" numeric, "costBps" numeric, fee numeric, rate numeric, payout numeric, "feeCurrency" text)
         on true
     ), unambiguous as (
       select *, eligible and count(*) filter (where eligible)
@@ -93,9 +134,22 @@ async function qualityTotals(period: ReturnType<typeof qualityPeriod>, eligibili
       from seen
     ), checks as (
       select *, single and count(*) filter(where single) over cohort >= 2 as comparable,
+        single and documented and count(*) filter(where single and documented) over cohort >= 2 as confirmed,
         ${qualifies} and count(*) filter(where ${qualifies}) over cohort >= 2 as matched
       from unambiguous
       window cohort as (partition by route_key, slot, funding, payout, offer)
+    ), depth_slots as (
+      -- Only one row per qualifying slot and method. Provider membership may rotate.
+      select route_key, slot, funding, payout, benchmark
+      from checks where single and documented and standard_price
+      group by route_key, slot, funding, payout, benchmark
+      having count(distinct slug) >= 3
+    ), depth as (
+      select distinct on (route_key) route_key, jsonb_build_object(
+        'payIn',funding, 'payOut',payout, 'benchmark',benchmark, 'slots',count(*),
+        'days',count(distinct (slot at time zone 'UTC')::date)) as depth
+      from depth_slots group by route_key, funding, payout, benchmark
+      order by route_key, count(*) desc, count(distinct (slot at time zone 'UTC')::date) desc, funding, payout, benchmark
     ), providers as (
       select route_key, slug, max(name) as name, count(distinct slot)::int as observed,
         count(distinct slot) filter (where matched)::int as matched
@@ -117,7 +171,7 @@ async function qualityTotals(period: ReturnType<typeof qualityPeriod>, eligibili
       select route_key, jsonb_agg(pair order by pair_count desc, (offer = 'unmarked') desc, left_slug, right_slug) as pairs
       from strongest_series group by route_key
     ), outcomes as (
-      select route_key, slot, max(stamp) as latest,
+      select route_key, slot, max(stamp) as latest, bool_or(comparable) as comparable, bool_or(confirmed) as confirmed,
         case
           when bool_or(matched) then 'matched'
           when bool_or(comparable) then 'unconfirmed'
@@ -131,9 +185,12 @@ async function qualityTotals(period: ReturnType<typeof qualityPeriod>, eligibili
         end as outcome
       from checks group by route_key, slot
     ), breakdown as (
-      select route_key, outcome, count(*) as n, max(latest) as latest from outcomes group by route_key, outcome
+      select route_key, outcome, count(*) as n, max(latest) as latest,
+        count(*) filter(where comparable) as comparable, count(*) filter(where confirmed) as confirmed
+      from outcomes group by route_key, outcome
     ), totals as (
       select route_key, sum(n)::int as captured, max(latest) as "lastObserved",
+        sum(comparable)::int as comparable, sum(confirmed)::int as documented,
         (sum(n) filter(where outcome <> 'empty'))::int as observed,
         (sum(n) filter(where outcome = 'matched'))::int as matched,
         jsonb_object_agg(outcome,n) filter(where outcome <> 'matched') as gaps
@@ -144,11 +201,12 @@ async function qualityTotals(period: ReturnType<typeof qualityPeriod>, eligibili
       from providers group by route_key
     )
     select route_key as key, launch, upgrade, coalesce(captured,0) as captured, "lastObserved",
+      coalesce(comparable,0) as comparable, coalesce(documented,0) as documented, depth.depth,
       coalesce(matched,0) as matched, coalesce(observed,0) as observed, coalesce(gaps,'{}'::jsonb) as gaps,
       coalesce(providers,'[]'::jsonb) as providers,
       coalesce(pairs,'[]'::jsonb) as pairs
     from (select key as route_key from plan) routes cross join epochs
-      left join totals using (route_key) left join lists using (route_key) left join pair_lists using (route_key)
+      left join depth using (route_key) left join totals using (route_key) left join lists using (route_key) left join pair_lists using (route_key)
   `);
   return new Map((result.rows as Totals[]).map(row => [row.key, row]));
 }
@@ -177,7 +235,7 @@ function scheduleCounts(period: ReturnType<typeof qualityPeriod>, entry: typeof 
 /** Match either slug order in memory. A named pair never expands the cache key space. */
 export async function readQuality(period: ReturnType<typeof qualityPeriod>, named?: { left:string; right:string },
   eligibility:QualityReport["eligibility"]="documented"): Promise<QualityReport> {
-  const cacheKey = ["intraday-quality:v4", period.days, period.end,eligibility].join(":");
+  const cacheKey = ["intraday-quality:v5", period.days, period.end,eligibility].join(":");
   const totals = await cached(cacheKey, 3_600_000, () => qualityTotals(period,eligibility));
   const routes = plan.map(entry => {
     const { pairs, launch, upgrade, ...counts } = totals.get(entry.key)!;
@@ -191,7 +249,11 @@ export async function readQuality(period: ReturnType<typeof qualityPeriod>, name
     if (missed > 0) gaps.missed = missed;
     const other = counts.matched - (pair?.matched ?? 0);
     if (other > 0) gaps.otherPair = other;
-    return { ticket:entry.ticket, ...timing, ...counts, gaps, pair: pair ?? null };
+    const readiness:RouteQuality["readiness"] = !timing.activeExpected ? "no_history" :
+      period.days !== 30 ? "short_period" :
+      timing.activeExpected < timing.expected ? "partial" :
+      (counts.depth?.slots ?? 0)*100 >= 95*timing.expected ? "ready" : "below_target";
+    return { ticket:entry.ticket, ...timing, ...counts, gaps, readiness, pair: pair ?? null };
   });
   return { ...period, eligibility, routes };
 }

@@ -5,7 +5,7 @@ import { Activity, Bell, BriefcaseBusiness, ChartNoAxesCombined, ClipboardCheck,
 import { motion, useReducedMotion } from "motion/react";
 import r from "./research-header.module.css";
 
-const views={Daily:ChartNoAxesCombined, Portfolio:BriefcaseBusiness, Intraday:Activity, Alerts:Bell, Coverage:Globe2, Sources:Database, Reviews:ClipboardCheck} as const;
+const views={Today:BriefcaseBusiness, Daily:ChartNoAxesCombined, Intraday:Activity, Alerts:Bell, Coverage:Globe2, Sources:Database, Reviews:ClipboardCheck} as const;
 export type Mode=keyof typeof views;
 
 export function ResearchHeader({mode="Daily",select,pending=0,refresh,busy,canEdit,tools}:{
@@ -23,7 +23,7 @@ export function ResearchHeader({mode="Daily",select,pending=0,refresh,busy,canEd
     </div>
     {select && <nav aria-label="Pricing intelligence views" className={r.nav}>
       {(Object.keys(views) as Mode[]).map(v=>{
-        if((v==="Reviews" || v==="Portfolio")&&!canEdit)return null;
+        if((v==="Reviews" || v==="Today")&&!canEdit)return null;
         const Icon=views[v];
         return <button key={v} aria-pressed={v===mode} onClick={e=>{
           select(v);e.currentTarget.scrollIntoView({inline:"nearest",block:"nearest",behavior:reduce?"instant":"smooth"});

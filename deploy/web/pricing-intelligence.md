@@ -210,6 +210,27 @@ in place. Rehearse restoring a backup separately and compare per-workspace
 counts and linked capture IDs before resuming writes. Never discard collected
 measurements to roll back the interface.
 
+## Reading Today and Coverage
+
+Today checks hourly bank transfers. Each row represents one amount, route
+and customer type. A recommendation needs the same qualifying products in
+three checks within 24 hours, including both most recent slots. Allow the
+scheduled job through minute 15 of the hour before flagging a missing check.
+Expired evidence stops supporting decisions immediately. The checkout
+comparison runs in the browser and never upgrades source evidence.
+
+Coverage measures historical depth separately. The 30-day target requires
+a full schedule across 30 completed UTC days. At least 95% of scheduled
+checks must contain three distinct qualifying providers on a consistent
+payment method pair and benchmark. Providers can rotate between checks.
+Review named pairs separately before committing to coverage for a customer.
+Only export or redistribute evidence within the applicable source permissions.
+
+If collection fails, verify the scheduler response and database availability
+with a read-only health check. Resolve any hosting quota block before retrying.
+Confirm new scheduled slots arrive and inspect the reported gaps. Leave
+missed slots empty. Never reconstruct historical quotes from current prices.
+
 ## Signal definitions
 
 - A matched check needs two distinct providers in the same slot with the same

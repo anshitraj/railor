@@ -126,7 +126,13 @@ export function recommend(p:Policy, evidence:Evidence, asOf:number, now:number) 
   const change=(units(current)-units(proposed))*10000n;
   const reference=BigInt(p.amount)*units(ref);
   const costBps=Math.sign(Number(change))*Number(((change<0n?-change:change)+reference/2n)/reference);
-  const scenario={...effect,proposed,rank:rank(proposed),provider:target.slug,name:target.name,
+  const prior=evidence.prior?.costs.find(peer=>peer.slug===target.slug);
+  const competitorChange=prior?.costBps!=null && target.costBps!=null && evidence.prior?{
+    at:evidence.prior.at,bps:target.costBps-prior.costBps,
+    fee:prior.feeCurrency===target.feeCurrency&&prior.fee!=null&&target.fee!=null?
+      {from:prior.fee,to:target.fee,currency:target.feeCurrency}:null,
+  }:null;
+  const scenario={...effect,proposed,rank:rank(proposed),provider:target.slug,name:target.name,competitorChange,
     rate:proposed/(p.amount-p.fee), costBps};
   const decide=(action:"Protect margin"|"On target"|"Raise payout"|"Recover margin",reason:string)=>
     ({...base,scenario,action,reason});
@@ -140,12 +146,19 @@ export type Recommendation=ReturnType<typeof recommend>;
 
 export function byPriority(a:Recommendation,b:Recommendation) {
   const order={"Protect margin":0,"Raise payout":1,"Recover margin":1,"Review data":2,"On target":3};
-  return order[a.action]-order[b.action] || b.p.volume-a.p.volume ||
-    a.p.from.localeCompare(b.p.from) || Math.abs(b.scenario?.delta??0)-Math.abs(a.scenario?.delta??0);
+  // Compare margin changes by amount only within the same sending currency.
+  return order[a.action]-order[b.action] || a.p.from.localeCompare(b.p.from) ||
+    Math.abs(b.scenario?.delta??0)-Math.abs(a.scenario?.delta??0) || b.p.volume-a.p.volume ||
+    policyKey(a.p).localeCompare(policyKey(b.p));
 }
 export function actuals(p:Policy, proposed:number, m:Measurement) {
   const e=economics(p,proposed);
+  // Bridge actual contribution back to the prior unit margin without attributing
+  // demand, FX or settlement changes to the price move itself.
+  const volumeEffect=(m.volume-p.volume)*e.margin;
+  const unitEffect=m.contribution-m.volume*e.margin;
   return {volume:m.volume-p.volume, contribution:m.contribution-e.base, variance:m.contribution-e.projected,
+    volumeEffect,unitEffect,
     retention:m.retention!==null && m.priorRetention!==null?m.retention-m.priorRetention:null,
     revenue:m.revenue!==null && m.priorRevenue!==null?m.revenue-m.priorRevenue:null};
 }

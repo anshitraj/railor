@@ -10,15 +10,15 @@ const complete:RouteQuality={
   ticket:{from:"USD",to:"INR",amount:1000,profile:"personal"},
   key:"example",expected:168,activeExpected:168,captured:168,observed:168,matched:168,
   trackingSince:"2026-01-01T00:00:00.000Z",lastObserved:"2026-01-31T23:01:00.000Z",
-  gaps:{},providers:[],
+  gaps:{},providers:[],comparable:168,documented:160,depth:null,readiness:"short_period",
   pair:{left:"Maple",right:"Oak",leftSlug:"maple",rightSlug:"oak",origin:"US",destination:"IN",
     payIn:"Bank",payOut:"Bank",leftProduct:"basic",rightProduct:"basic",offer:"unmarked",
     benchmark:"Example",matched:168,documented:160},
 };
-function render(route:RouteQuality,eligibility:"documented"|"all"="documented") {
-  return renderToStaticMarkup(<QualityDesk result={{data:{days:7,eligibility,routes:[route],
+function render(route:RouteQuality,eligibility:"documented"|"all"="documented",days:7|30=7) {
+  return renderToStaticMarkup(<QualityDesk result={{data:{days,eligibility,routes:[route],
     start:"2026-01-25T00:00:00.000Z",end:"2026-02-01T00:00:00.000Z"}}}
-    query="days=7" open={vi.fn()} change={vi.fn()}/>);
+    query={"days="+days} open={vi.fn()} change={vi.fn()}/>);
 }
 describe("Coverage",()=>{
   it("displays documented eligibility separately from price matching",()=>{
@@ -28,6 +28,21 @@ describe("Coverage",()=>{
     expect(html).toContain("30D");
     expect(html).toContain('data-strong="true"');
     expect(html).toContain("168 / 168 matched");
+  });
+  it("separates 30-day market depth from pair targets and unknown profiles",()=>{
+    const route={...complete,depth:{slots:160,days:30,payIn:"Bank" as const,payOut:"Bank" as const,benchmark:"Synthetic"}};
+    const html=render({...route,readiness:"ready"},"all",30);
+    expect(html).toContain("1 of 1");
+    expect(html).toContain("View qualifying");
+    expect(html).toContain("30-day target met");
+    expect(html).toContain("3+ documented providers in 95% of scheduled checks");
+    expect(html).toContain("2+ comparable providers");
+    expect(html).toContain("2+ documented providers");
+    const partial=render({...route,readiness:"partial",expected:720},"all",30);
+    expect(partial).toContain("0 of 1");
+    expect(partial).toContain("Waiting for 30 complete days");
+    expect(partial).not.toContain("View qualifying");
+    expect(render(route)).not.toContain("meet the 30-day depth target");
   });
   it("marks a perfect launch sample as partial",()=>{
     const html=render({...complete,trackingSince:"2026-01-31T23:00:00.000Z",

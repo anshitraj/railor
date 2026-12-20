@@ -6,6 +6,7 @@ import { wiseSenderProof } from "./wise-sender-proof";
 
 const ticket: Ticket = { from: "USD", to: "INR", profile: "personal", amount: 1000 };
 const wise: PriceRow = {
+  optionScope: ticket,
   providerSlug: "wise", providerName: "Wise", basis: "live_public", product: { id: "wise:send", label: "Test" },
   observedMethods: { payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER" },
   source: { url: "https://wise.com/", label: "Test" }, delivery: null,
@@ -22,7 +23,7 @@ describe("first-party evidence for bank transfers", () => {
   it.each([["USD","US"],["CAD","CA"],["EUR","DE"],["GBP","GB"]] as const)("matches the exact %s sender to India", (from, country) => {
     const t = { ...ticket, from };
     const code = country.toLowerCase();
-    expect(wiseSenderProof(t, { ...wise, feeCurrency: from })).toBe(`https://wise.com/${code}/send-money/send-money-to-india`);
+    expect(wiseSenderProof(t, { ...wise, optionScope: t, feeCurrency: from })).toBe(`https://wise.com/${code}/send-money/send-money-to-india`);
     const deposit = country === "US" ? xoom : {
       ...xoom, feeCurrency: from, senderCountry: country, product: { id: `xoom:${code}-inr-deposit`, label: "Test" },
       source: { url: `https://www.xoom.com/india/send-money?locale=en-${code}`, label: "Test" },
@@ -35,7 +36,7 @@ describe("first-party evidence for bank transfers", () => {
   it("keeps US products distinct for Germany and Mexico", () => {
     const euro = { ...ticket, to: "EUR" };
     const mexican = { ...ticket, to: "MXN" };
-    const eurWise = { ...wise, product: { id: "wise:usd-eur-bank", label: "Test" },
+    const eurWise = { ...wise, optionScope: euro, product: { id: "wise:usd-eur-bank", label: "Test" },
       source: { url: "https://wise.com/us/send-money/send-money-to-europe", label: "Test" } };
     const eurXoom = { ...xoom, product: { id: "xoom:us-eur-deposit", label: "Test" },
       source: { url: "https://www.xoom.com/germany/send-money?locale=en-us", label: "Test" },
@@ -44,7 +45,7 @@ describe("first-party evidence for bank transfers", () => {
       source: { url: "https://www.xoom.com/mexico/send-money?locale=en-us", label: "Test" } };
     expect(wiseSenderProof(euro, eurWise)).toContain("send-money-to-germany");
     expect(wiseSenderProof(euro, eurXoom)).toBe("https://www.xoom.com/germany/send-money");
-    expect(wiseSenderProof(mexican, wise)).toContain("send-money-to-mexico");
+    expect(wiseSenderProof(mexican, { ...wise, optionScope: mexican })).toContain("send-money-to-mexico");
     expect(wiseSenderProof(mexican, mxXoom)).toBe("https://www.xoom.com/mexico/send-money");
     expect(wiseSenderProof(euro, wise)).toBeNull();
     expect(wiseSenderProof(mexican, eurXoom)).toBeNull();
@@ -67,7 +68,7 @@ describe("first-party evidence for bank transfers", () => {
 
   it("only accepts a dedicated Wise business request for INR within the published limit", () => {
     const business = { ...ticket, profile: "business" as const };
-    const row = { ...wise, requestedProfile: "business" as const };
+    const row = { ...wise, optionScope: business, requestedProfile: "business" as const };
     expect(wiseSenderProof(business, wise)).toBeNull();
     expect(wiseSenderProof(ticket, row)).toBeNull();
     expect(wiseSenderProof(business, { ...row, recipientAmount: 1_500_001 })).toBeNull();
@@ -75,13 +76,36 @@ describe("first-party evidence for bank transfers", () => {
     expect(wiseSenderProof(business, row)).toContain("guide-to-inr-transfers");
   });
 
-  it.each([0, 1])("retains explicit business scope and discounts through the entire quote pipeline (discount %i)", async discount => {
+  it.each([
+    ["USD","EUR"], ["USD","MXN"], ["USD","CAD"], ["USD","GBP"],
+    ["GBP","USD"], ["GBP","EUR"], ["EUR","GBP"], ["CAD","EUR"],
+  ])("binds %s→%s business coverage to the selected amount and profile", (from, to) => {
+    const t = { ...ticket, from: from!, to: to!, profile: "business" as const };
+    const row:PriceRow = { ...wise, feeCurrency:t.from, requestedProfile:"business", optionScope:t,
+      ...(from === "USD" && to === "EUR" ? { product:{id:"wise:usd-eur-bank",label:"Test"},
+        source:{url:"https://wise.com/us/send-money/send-money-to-europe",label:"Test"} } : {}) };
+    expect(wiseSenderProof(t,row)).toContain(`guide-to-${t.to.toLowerCase()}-transfers`);
+    expect(wiseSenderProof(t,{...row,optionScope:undefined})).toBeNull();
+    expect(wiseSenderProof(t,{...row,optionScope:{...t,amount:900}})).toBeNull();
+    expect(wiseSenderProof(t,{...row,optionScope:{...t,profile:"personal"}})).toBeNull();
+    expect(wiseSenderProof(t,{...row,optionScope:{...t,to:"AUD"}})).toBeNull();
+  });
+
+  it.each([
+    { discount: 0, terms: {}, documented: true },
+    { discount: 1, terms: {}, documented: false },
+    { discount: 0, terms: { allowedProfileTypes: ["PERSONAL"] }, documented: false },
+    { discount: 0, terms: { allowedProfileTypes: undefined }, documented: false },
+    { discount: 0, terms: { targetCurrency: "MXN" }, documented: false },
+    { discount: 0, terms: { sourceAmount: 1001 }, documented: false },
+  ])("checks the selected business option and discounts through capture %#", async ({discount, terms, documented}) => {
     const fetcher = vi.fn<typeof fetch>(async url => {
       if (String(url) !== "https://api.wise.com/v3/quotes") return new Response(null, { status: 404 });
       return Response.json({
         sourceCurrency: "USD", targetCurrency: "INR", rate: 80, sourceAmount: 1000,
         paymentOptions: [{ payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", disabled: false, sourceAmount: 1000,
-          targetAmount: 79840, fee: { total: 2, discount } }],
+          sourceCurrency: "USD", targetCurrency: "INR", allowedProfileTypes: ["PERSONAL", "BUSINESS"],
+          targetAmount: 79840, fee: { total: 2, discount }, ...terms }],
       });
     });
     const result = await comparePrices({
@@ -95,8 +119,9 @@ describe("first-party evidence for bank transfers", () => {
     expect(!!row?.reportedDiscount).toBe(!!discount);
     const observed = capture({ ...ticket, profile: "business" }, result, Date.now());
     expect(observed.rows.find(r => r.slug === "wise")).toMatchObject({
-      offer: discount ? "discount" : "unmarked", eligibility: discount ? "unconfirmed" : "documented",
+      offer: discount ? "discount" : "unmarked", eligibility: documented ? "documented" : "unconfirmed",
     });
-    if (!discount) expect(observed.profileSources?.[0]?.url).toContain("guide-to-inr-transfers");
+    if (documented) expect(observed.profileSources?.[0]?.url).toContain("guide-to-inr-transfers");
+    else expect(observed.profileSources).toBeUndefined();
   });
 });

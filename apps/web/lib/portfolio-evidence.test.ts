@@ -1,4 +1,6 @@
 import { it, expect } from "vitest";
+import { compareCheckout } from "./quote-crosscheck";
+import { summarizeTicket } from "./pricing-brief";
 import { HOUR } from "./collection-plan";
 import { evaluateEvidence, type Terms } from "./portfolio-evidence";
 import type { Observation, WindowRecord } from "./intraday";
@@ -21,6 +23,33 @@ const make=(i:number, patch:Partial<Observation>={}):WindowRecord=>{
   }};
 };
 const history=[make(1),make(2)];
+it("cross-checks all price components only for simultaneous like-for-like observations",()=>{
+  const record=make(0);
+  const q=record.payload.rows[0]!;
+  const example={terms:true,when:q.observedAt.slice(0,19),rate:"90",payout:"89100",fee:"10"};
+  expect(compareCheckout(record,q,example)).toMatchObject({matched:true});
+  expect(compareCheckout(record,q,{...example,payout:"89,100.00"})).toMatchObject({matched:true});
+  expect(compareCheckout(record,q,{...example,payout:"891,00"})).toHaveProperty("error");
+  expect(compareCheckout(record,q,{...example,payout:"89099"})).toMatchObject({matched:false,payoutGap:-1});
+  expect(compareCheckout(record,q,{...example,fee:"0"})).toMatchObject({matched:false,feeGap:-10});
+  expect(compareCheckout(record,q,{...example,rate:"89.9"})).toMatchObject({matched:false});
+  for(const invalid of [{terms:false},{when:"2026-03-10T15:11"},{rate:"Infinity"},{payout:"0"}])
+    expect(compareCheckout(record,q,{...example,...invalid})).toHaveProperty("error");
+  expect(compareCheckout(record,{...q,offer:"intro"},example)).toHaveProperty("error");
+});
+it("summarizes bank evidence without disclosing individual quotes or accepting stale slots",()=>{
+  const data=[make(0),...history];
+  const result=summarizeTicket(ticket,data,now);
+  expect(result).toMatchObject({ready:true,peers:2,seen:2,repeats:3});
+  expect(JSON.stringify(result)).not.toContain("alpha");
+  expect(evaluateEvidence(terms,data,now).prior?.costs.map(p=>p.slug)).toEqual(["alpha","beta"]);
+  expect(summarizeTicket(ticket,[make(0,{payOut:"Unknown"}),...history],now))
+    .toMatchObject({ready:false,peers:1,reason:"Payment method missing"});
+  expect(summarizeTicket(ticket,[make(0,{offer:"intro"}),...history],now))
+    .toMatchObject({ready:false,peers:1,reason:"Promotional terms"});
+  expect(summarizeTicket(ticket,data,now+HOUR)).toMatchObject({ready:false,peers:0});
+  expect(summarizeTicket({...ticket,profile:"business"},data,now)).toMatchObject({ready:false,seen:0});
+});
 it("requires three distinct checks under the new cadence when a route becomes hourly",()=>{
   const euro={...terms,from:"EUR"};
   const windowAt=(i:number,schedule?:{every:number;offset:number})=>{

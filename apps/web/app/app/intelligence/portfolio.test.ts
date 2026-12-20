@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { pricingWindows, schema } from "@railor/database";
 import { HOUR,ticketId } from "../../../lib/collection-plan";
 import { policyKey, type Policy } from "../../../lib/portfolio";
+import { readBrief } from "../../../lib/pricing-windows";
 import { findComparableRoutes, loadPortfolio, previewCoverage, updatePortfolio } from "./portfolio";
 
 const mocks=vi.hoisted(()=>({session:vi.fn(),db:vi.fn()}));
@@ -59,6 +60,16 @@ beforeEach(async()=>{
   await pg.exec("truncate pricing_trials, pricing_portfolios");
 });
 
+it("refreshes priority checks from immutable ids and never promotes stale or future quotes",async()=>{
+  const now=Date.now();
+  const result=await readBrief(now);
+  const ready=result.routes.filter(r=>r.ready);
+  expect(ready).toHaveLength(1);
+  expect(ready[0]).toMatchObject({ticket:{profile:"personal",from:"USD",to:"EUR"},peers:2,repeats:3});
+  expect(JSON.stringify(result)).not.toContain("alpha");
+  expect(await readBrief(now)).toEqual(result);
+  expect((await readBrief(now+HOUR)).routes.filter(r=>r.ready)).toHaveLength(0);
+});
 it("restricts private costs to the current approved workspace and prevents stale or malformed imports",async()=>{
   mocks.session.mockResolvedValue({user:{id:actor,email:"shared@example.invalid"},organization:{id:org,businessStatus:"approved"},role:"owner"});
   expect(await loadPortfolio(scope)).toMatchObject({demo:true,manager:false,items:[],trials:[]});

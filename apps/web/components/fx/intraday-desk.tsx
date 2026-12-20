@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, ChevronDown, Search, X } from "lucide-react";
 import { ResearchHeader,type Mode } from "./research-header";
 import { ReviewQueue } from "./review-queue";
+import { DailyEvidence, documented, PriorityBoard } from "./pricing-today";
+import type { Brief } from "../../lib/pricing-brief";
 import { PortfolioDesk } from "./portfolio-desk";
 import { AlertHealth } from "./alert-health";
 import type { AlertCoverage } from "../../lib/alert-coverage";
@@ -23,7 +25,8 @@ import type { SourceReport } from "../../lib/intel-sources";
 import { extractTransferLimits } from "../../lib/format-provider-facts";
 import { providerFacts } from "../../lib/provider-facts";
 import { OpenChecks } from "./quote-receipt";
-import { priceFlag, quoteChecks, sourcePage, stampUtc } from "../../lib/quote-evidence";
+import { QuoteCrosscheck } from "./quote-crosscheck";
+import { priceFlag, quoteBlocker, quoteChecks, sourcePage, stampUtc } from "../../lib/quote-evidence";
 import { badge, CompetitorBriefing, driver, movement, ticketLabel, time, type Notice } from "./competitor-briefing";
 
 type PeerPair=NonNullable<RouteQuality["pair"]>;
@@ -32,12 +35,13 @@ const displayedFee=(q:Pick<Observation,"fee"|"feeCurrency">)=>q.fee===null?"Unkn
 const options=[...schedule].sort((a,b)=>a.every-b.every || ticketLabel(a.ticket).localeCompare(ticketLabel(b.ticket)));
 
 function useMonitor<T>(url:string,reload:number) {
-  const [state,set]=useState<{url:string; data?:T; error?:boolean}>();
+  const [state,set]=useState<{url:string; data?:T; error?:boolean; requestedAt?:number}>();
   useEffect(()=>{
     if(!url) return;
     let controller:AbortController|undefined;
     async function load() {
       controller?.abort();
+      const requestedAt=Date.now();
       const current=new AbortController();
       controller=current;
       const timer=window.setTimeout(()=>current.abort("timeout"),20_000);
@@ -45,7 +49,7 @@ function useMonitor<T>(url:string,reload:number) {
         const res=await fetch(url,{cache:"no-store",signal:current.signal});
         if(!res.ok) throw Error();
         const data=await res.json() as T;
-        if(!current.signal.aborted) set({url,data});
+        if(!current.signal.aborted) set({url,data,requestedAt});
       } catch {
         if(!current.signal.aborted || current.signal.reason==="timeout") set({url,error:true});
       } finally {window.clearTimeout(timer);}
@@ -57,12 +61,17 @@ function useMonitor<T>(url:string,reload:number) {
   return state?.url===url ? state : undefined;
 }
 
-export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools}:{
+export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools,startDaily,basis,showEvidence,requestDaily}:{
+  requestDaily:(visible:boolean)=>void;
+  startDaily:boolean;basis:string;showEvidence:boolean;
   dailyTools?:ReactNode;
   canEdit:boolean;
   current:Route & {profile:Segment}; scope:string; children:React.ReactNode; onDaily:(t:Ticket)=>void;
 }) {
-  const [mode,setMode]=useState<Mode>("Daily");
+  const [mode,setMode]=useState<Mode>(canEdit&&!startDaily?"Today":"Daily");
+  useEffect(()=>{if(mode==="Daily")requestDaily(true);},[mode,requestDaily]);
+  const [briefProfile,setBriefProfile]=useState<Ticket["profile"]>(current.profile==="business"?"business":"personal");
+  const [alertsScope,setAlertsScope]=useState("all");
   const [last,setLast]=useState<Selection>();
   const [reload,setReload]=useState(0);
   const [threshold,setThreshold]=useState(10);
@@ -86,25 +95,56 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools}
   }
   const feed=useMonitor<Notice[]>("/api/prices/intraday?view=alerts",reload);
   const health=useMonitor<AlertCoverage>(mode==="Alerts"?"/api/prices/intraday?view=health":"",reload);
-  const [qualityQuery,setQualityQuery]=useState("days=7");
+  const [qualityQuery,setQualityQuery]=useState("days=30");
   const quality=useMonitor<QualityReport>(mode==="Coverage"?"/api/prices/intraday/quality?"+qualityQuery:"",reload);
   const sources=useMonitor<SourceReport>(mode==="Sources"?"/api/prices/intraday?view=sources":"",reload);
   const relevant=feed?.data?.filter(n=>n.signal.kind!=="cost" || Math.abs(n.signal.changeBps!)>=threshold)??[];
   const words=filter.toLowerCase().replace(/,/g,"").split(/[^a-z0-9]+/).filter(Boolean);
   const shown=relevant.filter(n=>{
+    if(alertsScope==="documented"&&!documented(n.signal))return false;
+    if(alertsScope==="offers"&&n.signal.kind==="cost")return false;
+    if(alertsScope==="standard"&&(n.signal.kind!=="cost"||n.signal.offer!=="unmarked"))return false;
     const tags=[n.signal.name,ticketLabel(n.ticket),n.ticket.from+n.ticket.to,n.signal.payIn,n.signal.payOut,
       movement(n.signal),badge(n.signal),n.signal.product].join(" ").replace(/,/g,"").toLowerCase();
     return (!unreadOnly || !reviewed.includes(n.id)) && words.every(word=>tags.includes(word));
   });
   const transfers=estimating && /^[1-9]\d{0,8}$/.test(monthly)?Number(monthly):0;
   const pending=relevant.filter(n=>!reviewed.includes(n.id));
-  const chosen=last?.ticket ?? (current.profile!=="freelancer" ? planned(current as Ticket)?.ticket : undefined);
+  const scheduled=current.profile!=="freelancer"?planned(current as Ticket)?.ticket:undefined;
+  const chosen=last?.ticket??scheduled;
+  const dailyQuery=scheduled&&showEvidence?"/api/prices/intraday?view=summary&"+new URLSearchParams({
+    from:scheduled.from,to:scheduled.to,profile:scheduled.profile,amount:String(scheduled.amount)
+  }):"";
+  const summary=useMonitor<Brief & {servedAt:number}>(mode==="Today"?"/api/prices/intraday?view=brief":
+    mode==="Daily"?dailyQuery:"",reload);
+  const [pulse,tick]=useState(0);
+  useEffect(()=>{
+    if(!summary?.data)return;
+    const clock=summary.data.servedAt+Date.now()-(summary.requestedAt??Date.now());
+    const until=Math.min(...summary.data.routes.map(r=>r.until&&r.until>clock?r.until:Infinity));
+    const refresh=()=>tick(n=>n+1);
+    const timer=Number.isFinite(until)?window.setTimeout(refresh,until-clock+50):undefined;
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",refresh);};
+  },[summary,mode,scope,pulse]);
+  const clock=summary?.data&&summary.requestedAt?summary.data.servedAt+Date.now()-summary.requestedAt:Infinity;
+  const initialTicket=summary?.data?.routes.find(r=>r.ticket.profile===briefProfile&&r.ready&&r.until&&r.until>clock)?.ticket
+    ??(chosen?.profile===briefProfile?chosen:schedule.find(r=>r.every===1&&r.ticket.profile===briefProfile)?.ticket);
   const open=(t:Ticket,id?:string,signal?:Signal)=>{setLast({ticket:t,id,signal});setMode("Intraday");};
   return <>
-    <ResearchHeader mode={mode} select={setMode} canEdit={canEdit} pending={pending.length} tools={mode==="Daily"?dailyTools:undefined}
+    <ResearchHeader mode={mode} select={v=>{if(v==="Daily"||mode==="Daily")setLast(undefined);
+        if(v==="Today"&&mode==="Daily"&&current.profile!=="freelancer")setBriefProfile(current.profile);
+        setMode(v);}} canEdit={canEdit} pending={pending.length} tools={mode==="Daily"?dailyTools:undefined}
       refresh={mode==="Daily"?undefined:()=>setReload(n=>n+1)}/>
-    {mode==="Portfolio" && canEdit && <PortfolioDesk key={scope} scope={scope} reload={reload} open={open} initial={chosen}
+    {mode==="Today" && canEdit && <PortfolioDesk key={scope} scope={scope} reload={reload} open={open}
+      initial={initialTicket}
+      briefing={<PriorityBoard profile={briefProfile} setProfile={setBriefProfile} {...summary} clock={clock} open={open} coverage={()=>setMode("Coverage")}
+        alerts={()=>{setFilter(briefProfile==="personal"?"Consumer":"Business");setUnreadOnly(false);setAlertsScope("all");setMode("Alerts");}}
+        threshold={threshold} notices={relevant} loading={!feed} failed={!!feed?.error}/>}
       coverage={()=>setMode("Coverage")}/>}
+    {mode==="Daily"&&showEvidence&&<DailyEvidence scheduled={!!scheduled} published={basis==="published"}
+      row={summary?.data?.routes[0]} error={summary?.error} clock={clock}
+      open={()=>scheduled?open(scheduled):setMode("Coverage")}/>}
     {mode==="Reviews" && canEdit && <ReviewQueue scope={scope} reload={reload} open={()=>setMode("Intraday")}/>}
     <div className={w.daily} hidden={mode!=="Daily"}><OpenChecks.Provider value={open}>{children}</OpenChecks.Provider></div>
     {mode==="Sources" && <SourcesDesk result={sources} route={current}/>}
@@ -122,6 +162,12 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools}
         <label className={w.search}><Search size={15} aria-hidden/>
           <input type="search" className={s.control} aria-label="Find an alert" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Provider or route"/>
         </label>
+        <select className={s.control} aria-label="Alert type" value={alertsScope} onChange={e=>setAlertsScope(e.target.value)}>
+          <option value="all">All changes</option>
+          <option value="documented">Documented profiles</option>
+          <option value="standard">No promo shown</option>
+          <option value="offers">Offer changes</option>
+        </select>
         <select className={s.control} aria-label="Cost alert threshold" value={threshold} onChange={e=>save(reviewed,Number(e.target.value))}>
           {[5,10,25,50].map(n=><option value={n} key={n}>±{n} basis points &amp; promotions</option>)}
         </select>
@@ -147,7 +193,7 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools}
         </details>
       </div>}
       {feed?.error ? <p role="alert">Couldn’t load alerts. Try Refresh.</p> : !feed?.data ? <p role="status">Checking for changes…</p> :
-        !shown.length ? <p className={w.empty}>{filter.trim()?"No alerts match this search.":unreadOnly && relevant.length?"All alerts reviewed.":health?.data?.hours.filter(h=>h.observed>0).length===1?
+        !shown.length ? <p className={w.empty}>{filter.trim()||alertsScope!=="all"?"No alerts match these filters.":unreadOnly && relevant.length?"All alerts reviewed.":health?.data?.hours.filter(h=>h.observed>0).length===1?
           "Waiting for consecutive quotes on the same terms.":feed.data.length?
           "No moves above this threshold. Lower it to see smaller changes.":health?.data && health.data.observed<health.data.planned?
           "No changes detected in available checks. Gaps may hide price moves.":"No alerts recorded at this threshold."}</p> :
@@ -172,6 +218,7 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools}
             </div>
             <div className={w.when}>{time(q.observedAt)}<small>{q.payIn} → {q.payOut}</small>
               {q.kind==="cost" && <small>{badge(q)}</small>}
+              {!documented(q)&&<small>Profile unconfirmed</small>}
             </div>
             <div className={s.row}>
               <button className={s.textLink} onClick={()=>open(n.ticket,n.captureId,n.signal)}>Open check <ArrowUpRight size={13}/></button>
@@ -273,7 +320,7 @@ function Tape({ticket,initial,signal,reload,scope,pair,canEdit}:{ticket:Ticket; 
         <>
           <div className={s.between}>
             <div className={w.stats}>
-              <b>{list.filter(c=>matchedGroups(c.payload.rows).length>0).length} matched · {list.length} checks saved</b>
+              <b>{list.filter(c=>matchedGroups(c.payload.rows).length>0).length} method matches · {list.length} checks saved</b>
               <small>Now {every===1?"hourly":"every 6 hours"}{list[0]?" · Last checked "+time(list[0].payload.capturedAt)+" UTC":""}</small>
             </div>
             {list.length>0 && <label className={w.timestamp}>Viewing
@@ -290,6 +337,12 @@ function Tape({ticket,initial,signal,reload,scope,pair,canEdit}:{ticket:Ticket; 
               disabled={!win} onClick={()=>setId(win?.id)} data-grade={win?(matchedGroups(win.payload.rows).length?"match":"observed"):"missing"}/>;
           })}</div>
           <small><span className={w.legend}><i/>Matched <i/>No match <i/>No saved check</span></small>
+          {list.length>0&&<details className={w.more}>
+            <summary>API access · {result.data?.delivery.length??0} of {list.length} checks have delivery permissions</summary>
+            <small>{result.data?.delivery.reduce((sum,row)=>sum+row.quotes,0)} quote records in scope · {result.data?.delivery.reduce((sum,row)=>sum+row.references,0)} with reference rights.
+              {" "}This covers saved checks in the selected period. A Business or Enterprise key and separate delivery permission are required.</small>
+            <Link className={s.textLink} href="/docs/api#intraday">Review delivery requirements →</Link>
+          </details>}
           {pair && <small>{pair.left} vs {pair.right} · {pairGroup?"Both products matched":"No matching pair here. Choose another time to inspect available quotes."}</small>}
           {!active && !pair && <p>{list.length?"That check is outside this window. Choose another time.":"No captures yet for this period. Daily prices are kept separately."}</p>}
         </>}
@@ -451,7 +504,9 @@ export function Evidence({rows,record,now=Date.now()}:{rows:Observation[];record
         <div><dt>Reference</dt><dd>{reference?reference.rate+" · "+reference.source:"Unavailable"}</dd></div>
         <div><dt>Reference time</dt><dd>{stampUtc(reference?.observedAt)}</dd></div>
       </dl>
-      {check?.reconciles && <p>Fee and FX reconcile to the recorded payout.</p>}
+      {check?.reconciles && (q.payoutRounding
+        ? <p>The provider quoted a whole-unit deposit of {amountLabel(q.payoutRounding.received)} {ticket.to} for a total debit of {amountLabel(q.payoutRounding.gross)} {ticket.from}. Railor includes the fee in your budget.</p>
+        : <p>Fee and FX reconcile to the recorded payout.</p>)}
       {terms && scope && <p><a href={terms.href} target="_blank" rel="noreferrer">Product eligibility ↗</a>
         {" · Reviewed "+scope.reviewedOn+". Individual account checks still apply."}</p>}
       {q.offer==="unmarked" && <p>No promotion marked. Repeat-customer terms are unconfirmed.</p>}
@@ -460,6 +515,8 @@ export function Evidence({rows,record,now=Date.now()}:{rows:Observation[];record
       {limParts.length > 0 && <p>Transfer limits · <b>{limParts.join(" · ")}</b>
         {lim?.status === "below_min" ? " · Ticket below published min" : lim?.status === "above_max" ? " · Ticket above published max" : ""}</p>}
       {facts?.fees?.lines[0] && <p>Published fees · {facts.fees.lines[0]}</p>}
+      {!quoteBlocker(record,q,Date.parse(record.payload.capturedAt))&&
+        <QuoteCrosscheck key={record.id} q={q} record={record}/>}
       <small>Capture {record.id} · {q.slug}{q.product?" · "+q.product:""} · {badge(q)}</small>
     </div>
   </details>;

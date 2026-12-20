@@ -35,6 +35,15 @@ function record(hoursAgo:number) {
   return {id:"sample"+hoursAgo,slot:at(stamp-300_000),payload:capture(ticket,sample,stamp),signals:[]};
 }
 describe("published sender profile evidence",()=>{
+  it("only documents Ria US bank deposits with both selected methods",()=>{
+    const ria:PriceRow={...row,providerSlug:"ria",providerName:"Ria",
+      source:{url:"https://www.riamoneytransfer.com/en-us/",label:"Calculator"},
+      product:{id:"ria:us-bank",label:"Bank deposit"},observedMethods:{payIn:"Bank account",payOut:"Bank deposit"}};
+    expect(capture(ticket,result(ria),now).profileSources?.[0]?.url).toBe("https://www.riamoneytransfer.com/en-us/send-money-to-india/");
+    for(const edit of [{observedMethods:undefined},{senderCountry:"GB"},{reportedDiscount:true},
+      {observedMethods:{payIn:"Bank account",payOut:"Cash pickup"}}])
+      expect(capture(ticket,result({...ria,...edit}),now).profileSources).toBeUndefined();
+  });
   it("unlocks proposals on documented product pairs and automated scenarios only after repeated checks",()=>{
     const latest=record(0);
     expect(latest.payload.profileSources?.map(x=>x.url)).toEqual([
@@ -71,8 +80,9 @@ describe("published sender profile evidence",()=>{
     business.input.context={...business.input.context!,profile:"business",purpose:"services"};
     expect(capture({...ticket,profile:"business"},business,now).profileSources).toBeUndefined();
   });
-  it("uses an explicitly requested business quote for Wise India only",()=>{
+  it("requires an explicitly requested and allowed business option for Wise India",()=>{
     const wise:PriceRow={...row,providerSlug:"wise",providerName:"Wise",requestedProfile:"business",
+      optionScope:{...ticket,profile:"business"},
       product:{id:"wise:send",label:"Wise"},source:{url:"https://wise.com/",label:"Wise"},
       observedMethods:{payIn:"BANK_TRANSFER",payOut:"BANK_TRANSFER"},costComplete:true};
     const sample=result(wise,{...wise,requestedProfile:undefined});

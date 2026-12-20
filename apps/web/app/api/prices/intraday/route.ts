@@ -1,7 +1,8 @@
 import { getSession } from "../../../../lib/auth";
 import { hasApprovedBusinessAccess } from "../../../../lib/workspace-profile";
 import { cached } from "../../../../lib/cache";
-import { observedCoverage, readWindows, recentAlerts, readAlertCoverage } from "../../../../lib/pricing-windows";
+import { summarizeTicket } from "../../../../lib/pricing-brief";
+import { readBrief, observedCoverage, readWindows, recentAlerts, readAlertCoverage } from "../../../../lib/pricing-windows";
 import { lastDueHour } from "../../../../lib/alert-coverage";
 import { permittedWindows, windowQuery } from "../../../../lib/window-access";
 import { ticketId } from "../../../../lib/collection-plan";
@@ -19,6 +20,11 @@ export async function GET(request:Request) {
     if(!await consumeLimit("intraday",requestIdentity(request),60,60_000)) return Response.json({error:"slow_down"},{status:429});
     const params=new URL(request.url).searchParams;
     const init={headers:{"Cache-Control":"private, no-store"}};
+    if(params.get("view")==="brief") {
+      const now=Date.now();
+      const result=await cached("pricing-brief:v1:"+Math.floor(now/30000),30_000,()=>readBrief(now));
+      return Response.json({...result,servedAt:Date.now()},init);
+    }
     if(params.get("view")==="health") {
       const now=Date.now();
       return Response.json(await cached("price-window-health:v1:"+lastDueHour(now),60_000,()=>readAlertCoverage(now)),init);
@@ -34,6 +40,10 @@ export async function GET(request:Request) {
     const {hours,...ticket}=parsed.data;
     const key=["price-windows:v1",ticketId(ticket),hours].join(":");
     const captures=await cached(key,30_000,()=>readWindows(ticket,Number(hours)));
+    if(params.get("view")==="summary") {
+      const asOf=Date.now();
+      return Response.json({asOf,servedAt:asOf,routes:[summarizeTicket(ticket,captures,asOf)]},init);
+    }
     // Never share cached permissions between buyers. Only send a per-check summary.
     const delivery=permittedWindows(captures,session.organization.id,Date.now(),process.env.RAILOR_INTRADAY_API_GRANTS)
       .map(c=>({id:c.id,quotes:c.quotes.length,references:c.quotes.filter(q=>q.reference).length}));

@@ -14,9 +14,31 @@ const routes = new Map([
   ["USD:MXN", { origin: "US", destination: "MX", country: "mexico" }],
 ]);
 
+// Additional Wise bank routes reviewed against the country guides. These are
+// not Xoom corridors. Amounts remain limited to the scheduled transactions.
+const wiseRoutes = new Map([
+  ...routes,
+  ["USD:CAD", { origin: "US", destination: "CA", country: "canada" }],
+  ["USD:GBP", { origin: "US", destination: "GB", country: "uk" }],
+  ["GBP:USD", { origin: "GB", destination: "US", country: "usa" }],
+  ["GBP:EUR", { origin: "GB", destination: "DE", country: "germany" }],
+  ["EUR:GBP", { origin: "DE", destination: "GB", country: "uk" }],
+  ["CAD:EUR", { origin: "CA", destination: "DE", country: "germany" }],
+]);
+
+const guides: Record<string, string> = {
+  INR: "https://wise.com/help/articles/2932151/guide-to-inr-transfers",
+  EUR: "https://wise.com/help/articles/2932149/guide-to-eur-transfers",
+  MXN: "https://wise.com/help/articles/2932354/guide-to-mxn-transfers",
+  GBP: "https://wise.com/help/articles/2932148/guide-to-gbp-transfers",
+  USD: "https://wise.com/help/articles/2932150/guide-to-usd-transfers",
+  CAD: "https://wise.com/help/articles/2932153/guide-to-cad-transfers",
+};
+
 /** Product scope only. Individual customer approval and remaining daily limits are unknown. */
 export function wiseSenderProof(ticket: Ticket, row: PriceRow): string | null {
-  const route = routes.get(`${ticket.from}:${ticket.to}`);
+  const key = `${ticket.from}:${ticket.to}`;
+  const route = (row.providerSlug === "wise" ? wiseRoutes : routes).get(key);
   if (!route || !planned(ticket) || route.origin !== CURRENCY_HOME_COUNTRY[ticket.from] ||
     route.destination !== CURRENCY_HOME_COUNTRY[ticket.to] || !isCompleteLivePublicQuote(row) ||
     row.side === "recipient" || row.feeCurrency !== ticket.from ||
@@ -27,17 +49,21 @@ export function wiseSenderProof(ticket: Ticket, row: PriceRow): string | null {
   const origin = route.origin.toLowerCase();
   const methods = row.observedMethods;
   if (row.providerSlug === "wise") {
-    const euro = ticket.to === "EUR";
+    const scope = row.optionScope;
+    if (!scope || scope.from !== ticket.from || scope.to !== ticket.to || scope.amount !== ticket.amount ||
+      scope.profile !== ticket.profile) return null;
+    const euro = key === "USD:EUR";
     if (row.product?.id !== (euro ? "wise:usd-eur-bank" : "wise:send") ||
       row.source.url !== (euro ? "https://wise.com/us/send-money/send-money-to-europe" : "https://wise.com/") ||
       methods?.payIn !== "BANK_TRANSFER" || methods.payOut !== "BANK_TRANSFER" ||
       row.costComplete !== true) return null;
     if (ticket.profile === "business") {
       // The guide limits transfers involving a business to 1.5m INR per working day.
-      if (row.requestedProfile !== "business" || ticket.to !== "INR" ||
-        row.recipientAmount === null || row.recipientAmount > 1_500_000) return null;
-      return "https://wise.com/help/articles/2932151/guide-to-inr-transfers";
+      if (row.requestedProfile !== "business" || row.recipientAmount === null ||
+        (ticket.to === "INR" && row.recipientAmount > 1_500_000)) return null;
+      return guides[ticket.to] ?? null;
     }
+    if (!routes.has(key)) return guides[ticket.to] ?? null;
     return `https://wise.com/${origin}/send-money/send-money-to-${route.country}`;
   }
 

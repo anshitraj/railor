@@ -96,8 +96,12 @@ export interface PriceRow {
   observedMethods?: { payIn: string; payOut: string };
   /** Explicit profile sent to the public calculator. Omitted for unscoped requests. */
   requestedProfile?: "personal" | "business";
+  /** Profile permitted on the specific enabled bank quote, with echoed terms. */
+  optionScope?: { from: string; to: string; amount: number; profile: "personal" | "business" };
   /** The calculator disclosed a discount, which may already be included in the net fee. */
   reportedDiscount?: boolean;
+  /** Direct-bank catalog amounts before normalising to the same total sender spend. */
+  payoutRounding?: { kind: "whole_up"; received: number; gross: number };
   /** Exact inputs the source leaves out; shown next to the amount. */
   missing?: string[];
   /** Whether the provider's fee includes tax: true, false, or null when the source doesn't say. */
@@ -4970,6 +4974,7 @@ function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnTy
       });
       if (wisePublic.fundingLabel) wiseRow.fundingLabel = wisePublic.fundingLabel;
       if (wisePublic.requestedProfile) wiseRow.requestedProfile = wisePublic.requestedProfile;
+      if (wisePublic.optionScope) wiseRow.optionScope = { ...wisePublic.optionScope };
       if (wisePublic.reportedDiscount) wiseRow.reportedDiscount = true;
       if (wisePublic.payInMethod && wisePublic.payOutMethod) {
         wiseRow.observedMethods = { payIn: wisePublic.payInMethod, payOut: wisePublic.payOutMethod };
