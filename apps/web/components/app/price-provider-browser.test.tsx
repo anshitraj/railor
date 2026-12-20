@@ -26,12 +26,21 @@ async function render(final: PriceCheckResult, wires: ReturnType<typeof wireQuot
     rows={[]} best={null} selected={null} loading refreshing={false} flashes={{}}
     onSelect={() => {}} checked={null} rateAlerts={<button>Get rate alerts</button>}
     webEvidence={null} connection={null}
-    wires={{ enabled: !!wires.length, loading: false, unavailable: false, rows: wires, fees: {}, retry: () => {}, changeFee: () => {} }}
+    wires={{ enabled: !!wires.length, loading: false, unavailable: false, rows: wires, retry: () => {} }}
   /></div>);
   return new Response(stream).text();
 }
 
 describe("server-rendered provider ranking", () => {
+  it("offers the three mobile sorts and a labeled filter", async () => {
+    const html = await render(result);
+    const sort = html.match(/<label[^>]*>Sort[\s\S]*?<\/label>/)?.[0];
+    expect(sort?.match(/<option[^>]*>[^<]+/g)?.map(option => option.split(">")[1]))
+      .toEqual(["Highest payout", "Fastest", "Lowest fee"]);
+    expect(html).toContain(">Filter</span>");
+    expect(html).toContain('aria-label="Filter price source"');
+  });
+
   it("shows the completed comparison before hydration, excluding expired providers", async () => {
     const html = await render({ ...result, rows: [
       { ...row, providerName: "Expired", providerSlug: "expired", recipientAmount: 99000, expiresAt: new Date(0).toISOString() }, row,
@@ -39,6 +48,9 @@ describe("server-rendered provider ranking", () => {
     expect(html).toContain('data-ranking-ready="true"');
     expect(html).toContain("84,000.00");
     expect(html).toContain("Get rate alerts");
+    expect(html).toContain("When will you receive?");
+    expect(html.match(/Report error/g)).toHaveLength(1);
+    expect(html).not.toContain("Report discrepancy");
     expect(html).not.toContain("99,000.00");
   });
   it("keeps the list compact and shows source and time for the selected price", async () => {
@@ -96,6 +108,18 @@ describe("server-rendered provider ranking", () => {
       expect(html).toContain(banks.length ? "Incoming SWIFT wire" : "Select a provider");
       expect(html.match(/Get rate alerts/g)).toHaveLength(1);
     }
+  });
+
+  it("shows only a bank rate when fees and history are missing", async () => {
+    const latest = { date: "2026-01-01", rate: 81.75, time: null };
+    const wires = wireQuotes([{ slug: "test-bank", name: "Test Bank", latest, history: [], fee: null,
+      feeSource: null, checked: null }], 1000, {}, latest.date);
+    const html = await render({ ...result, rows: [] }, wires);
+    expect(html).toContain("Exchange rate only");
+    expect(html).not.toContain("81,750");
+    expect(html).not.toContain("Enter fee");
+    expect(html).not.toContain("Estimated bank credit");
+    expect(html).not.toContain("Transfer limits");
   });
 
   it("does not publish a different amount", async () => {

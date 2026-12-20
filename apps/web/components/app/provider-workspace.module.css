@@ -202,3 +202,17 @@
   .cards strong { font-size:5.6cqi }
   .fact { font-size:12px }
 }
+
+@media (max-width: 767px) {
+  .headline { padding-block: 14px; }
+  .headline h2 { font-size: clamp(18px, 5.5vw, 22px); }
+  .cards > div { padding-block: 8px; }
+  .cards small { margin-top: 5px; }
+  .fact { padding-block: 9px; }
+  .name button[aria-haspopup] { width: 100%; }
+}
+@media (max-width: 350px) {
+  .headline { padding-right: 0; }
+  .headline svg { display: none; }
+  .fact { grid-template-columns: minmax(0, 1fr) 36% minmax(0, 1fr); }
+}

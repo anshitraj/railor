@@ -65,7 +65,7 @@ export function PlanCards({ current, action, forSale = [], region = "USD" }: {
                   <p className={styles.discount}><s>{offer.reference}</s> <strong>{offer.discount}% off</strong></p>}
                 <p className={styles.price}>{price}{offer && <small>/ month</small>}</p>
                 {offer && id !== "free" && offerFor(id, "INR").currency === "INR" && (
-                  <p className="mt-1 text-sm text-[var(--color-muted)]">{region === "INR"
+                  <p className="mt-1 text-sm text-[var(--color-muted)] md:hidden">{region === "INR"
                     ? `Outside India · US$${offerFor(id, "USD").amount / 100}/month`
                     : `India · ₹${offerFor(id, "INR").amount / 100}/month`}</p>
                 )}

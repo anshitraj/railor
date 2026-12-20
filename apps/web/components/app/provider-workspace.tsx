@@ -199,7 +199,7 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
               return {
                 label: "Recipient gets", value: formatCurrencyMoney(row.recipientAmount!, to), winner: gap?.winner === index,
                 name: <RouteOptionPicker key={index} label={index ? "Second provider" : "First provider"}
-                  hint={index === 0 ? "Select your own provider" : undefined}
+                  hint={index === 0 ? <><span className="md:hidden">Select provider</span><span className="hidden md:inline">Select your own provider</span></> : undefined}
                   value={row.providerSlug} showCode={false} menuWidth={290}
                   options={options.map(r => ({ value: r.providerSlug, label: r.providerName }))}
                   renderMark={slug => {

@@ -3337,7 +3337,7 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    min-height: calc(var(--workspace-viewport-height, 100dvh) - 72px);
+    min-height: calc(var(--workspace-viewport-height, 100dvh) - 58px);
   }
 
   .brandPill { font-size: 15px; }

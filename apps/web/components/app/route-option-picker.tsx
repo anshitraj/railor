@@ -7,10 +7,10 @@ import type { PickerOption } from "@railor/ui";
 import styles from "./route-option-picker.module.css";
 
 /** Image-capable picker: native option menus cannot render country or currency marks. */
-export function RouteOptionPicker({ label, options, value, onChange, placeholder, renderMark, menuWidth, showCode = true, hint }: {
+export function RouteOptionPicker({ label, options, value, onChange, placeholder, renderMark, menuWidth, showCode = true, hint, compact }: {
   label: string; options: PickerOption[]; value: string; onChange: (value: string) => void;
-  placeholder?: string; hint?: string; renderMark: (value: string) => ReactNode;
-  menuWidth?: number; showCode?: boolean;
+  placeholder?: string; hint?: ReactNode; renderMark: (value: string) => ReactNode;
+  menuWidth?: number; showCode?: boolean; compact?: boolean;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -57,7 +57,7 @@ export function RouteOptionPicker({ label, options, value, onChange, placeholder
     else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
   }, [cursor, position, id]);
   return <>
-    <button ref={trigger} id={`${id}-trigger`} type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={Boolean(position)} aria-controls={position ? `${id}-list` : undefined} className={styles.trigger} onClick={() => position ? close() : open()} onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); open(); } }}>
+    <button ref={trigger} id={`${id}-trigger`} type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={Boolean(position)} aria-controls={position ? `${id}-list` : undefined} className={styles.trigger} data-compact={compact || undefined} onClick={() => position ? close() : open()} onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); open(); } }}>
       {value && <span className={styles.mark}>{renderMark(value)}</span>}<span className={styles.label}>{selected?.label ?? (value || placeholder)}</span><ChevronDown size={15} aria-hidden />{hint && <span className={styles.hint}>{hint}</span>}
     </button>
     {position && createPortal(<div ref={panel} className={styles.panel} style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.height }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) close(); }}>

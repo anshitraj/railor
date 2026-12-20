@@ -89,8 +89,11 @@ describe("the KYC tab", () => {
     expect(coinbaseShown).toContain("Au10tix");
   });
 
-  it("shows the provider as verifier plus a sender note when the check belongs to the sender, and hides unavailable approval times", () => {
-    const shown = text(renderToStaticMarkup(<KycGuide assessment={{ ...base, kyc: kyc({ appliesTo: "sender", approvalTime: null }) }} provider="Remitly" />));
+  it("shows the provider as verifier plus a sender note when the check belongs to the sender, and keeps the verification card when timing is unknown", () => {
+    const markup = renderToStaticMarkup(<KycGuide assessment={{ ...base, kyc: kyc({ appliesTo: "sender", approvalTime: null }) }} provider="Remitly" />);
+    expect(markup).toContain("/images/provider-details/verification.webp");
+    const shown = text(markup);
+    expect(shown).toContain("Check with Remitly");
     expect(shown).toContain("Verified by Remitly");
     expect(shown).toContain("Your sender verifies");
     expect(shown).not.toContain("Verified by Your sender");
@@ -471,7 +474,7 @@ describe("the fees and delivery tabs", () => {
     ));
     expect(dashx).toContain("Delivery speed");
     expect(dashx).not.toContain("Under 24h");
-    expect(dashx).toContain("Within 24h after partner receipt");
+    expect(dashx).toContain("Within 24 hours after partner receipt");
     expect(dashx).toContain("INR bank");
     expect(dashx).toContain("IMPS, NEFT, or RTGS");
     expect(dashx).toContain("Free eFIRA");

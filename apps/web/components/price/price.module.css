@@ -432,3 +432,21 @@
 /* Hero: a hand-written nudge under the button, GetOn's "go on, it's a real demo". */
 .scribble { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 9px; color: rgb(255 248 240 / .78); font-family: "Caveat", "Segoe Print", "Bradley Hand", "Marker Felt", cursive; font-size: 18px; line-height: 1; transform: rotate(-2deg); }
 .scribble svg { color: rgb(255 248 240 / .85); }
+
+@media (max-width: 767px) {
+  .quote:is([data-variant="hero"], [data-variant="app"]) .card {
+    display: flex;
+    flex-direction: column;
+    padding: 11px;
+    border-radius: 21px;
+  }
+  .quote .card .cardHead { margin-bottom: 8px; }
+  .quote .card .fields > .field:first-child { padding: 8px 11px 15px; }
+  .quote .card .fields > .field[data-output] { padding: 15px 11px 8px; }
+  .quote .card .presets { margin-top: 6px; }
+  .quote .card .compare { height: 46px; margin-top: 10px; }
+  /* Keep the primary action above the preview on phones. */
+  .card > :is(.heroPick, .error, .hint) { order: 1; }
+  .card > .scribble { order: 2; }
+  .heroBest { padding: 9px; }
+}

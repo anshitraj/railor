@@ -205,11 +205,11 @@ describe("provider list controls", () => {
     }).map(row => row.providerSlug);
   }
 
-  it("ranks the selected metric across sources including references by displayed amount", () => {
-    expect(list("cheapest")).toEqual(["grey", "red", "sea-star", "gold", "green", "mint"]);
-    expect(list("lowest_fee")).toEqual(["mint", "green", "gold", "sea-star", "red", "grey"]);
+  it("keeps bank rates separate from ranked transfer prices for every sort", () => {
+    expect(list("cheapest")).toEqual(["grey", "red", "sea-star", "green", "gold", "mint"]);
+    expect(list("lowest_fee")).toEqual(["green", "sea-star", "red", "grey", "gold", "mint"]);
     expect(list("fastest").slice(0, 3)).toEqual(["sea-star", "green", "red"]);
-    expect(list("lowest_fee", "banks")).toEqual(["mint", "gold"]);
+    expect(list("lowest_fee", "banks")).toEqual(["gold", "mint"]);
     expect(list("cheapest", "banks")).toEqual(["gold", "mint"]);
   });
 

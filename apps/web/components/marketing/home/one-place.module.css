@@ -103,3 +103,9 @@
   .dots button::after { content: ""; width: 8px; height: 8px; border-radius: 999px; background: rgb(21 19 16 / .24); }
   .dots button[aria-selected="true"]::after { width: 26px; background: var(--color-ink); }
 }
+
+@media (max-width: 719px) {
+  .card { height: clamp(424px, 121vw, 500px); padding: 18px 16px 0; }
+  .lead { margin-top: 7px; font-size: 14px; line-height: 1.45; }
+  .phone { width: clamp(186px, 54vw, 222px); }
+}

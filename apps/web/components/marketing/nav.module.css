@@ -171,3 +171,12 @@
 @media (max-width: 767px) {
   .bar .brand { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+@media (max-width: 479px) {
+  .sheetGroup ul { column-gap: 6px; }
+  .sheetGroup a, .mobileTools .sheetGroup a { gap: 5px; font-size: 13.5px; text-wrap: balance; }
+  .sheetGroup a svg { flex: none; }
+}
+@media (max-width: 350px) {
+  .sheetGroup ul { grid-template-columns: minmax(0, 1fr); }
+}

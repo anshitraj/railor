@@ -21,7 +21,7 @@ import { savedProviderSlug, savedTransferHref } from "../../lib/saved-transfer";
 import { goHref } from "../../lib/provider-go";
 import type { SavedPair } from "../../lib/saved-pairs";
 import { Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, BellPlus, ChevronDown, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, BellPlus, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
 import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { Flag, cn, type PickerOption } from "@railor/ui";
@@ -39,9 +39,10 @@ import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/pr
 import { OpeningPayout } from "../price/opening-payout";
 import { repeatTransfer } from "../../lib/transfer-breakdown";
 import { comparisonView, isComparablePayout, nextPriceExpiry } from "../../lib/price-view";
-import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
+import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { PriceModeTabs } from "./price-panels";
 import { useBankWires, type InitialBanks } from "../price/use-bank-wires";
+import { RouteOptionPicker } from "./route-option-picker";
 import { wireKey } from "../../lib/bank-tt";
 import styles from "./price-check.module.css";
 import priceStyles from "../price/price.module.css";
@@ -202,14 +203,12 @@ function SenderCountry({ country, currency, onChange }: { country: string; curre
       {choices.length < 2 ? (
         <span className="inline-flex min-w-0 items-center gap-1 font-semibold text-[var(--color-ink)]">{place}</span>
       ) : (
-        <label className="relative inline-flex min-h-9 min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] py-0.5 pl-1.5 pr-1 font-semibold text-[var(--color-ink)] transition focus-within:border-[var(--color-ink)] hover:border-[var(--color-line-strong)]">
-          {place}
-          <ChevronDown size={12} aria-hidden className="shrink-0 text-[var(--color-muted)]" />
-          {/* The native list covers the pill, so one tap opens the phone's own picker. */}
-          <select aria-label="Country you send from" value={country} onChange={(event) => onChange(event.target.value)} className="absolute inset-0 w-full cursor-pointer appearance-none opacity-0">
-            {choices.sort((a, b) => a.name.localeCompare(b.name, "en")).map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
-          </select>
-        </label>
+        <RouteOptionPicker
+          compact label="Country you send from" value={country} onChange={onChange} menuWidth={260} showCode={false}
+          options={choices.map(({ code, name }) => ({ value: code, label: name }))
+            .sort((a, b) => a.label.localeCompare(b.label, "en"))}
+          renderMark={code => <Flag code={code} size={14} round />}
+        />
       )}
     </span>
   );
@@ -396,7 +395,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     setSelection(next);
     const row = wires.rows.find(r => wireKey(r) === slug) ?? visibleRows.find(r => priceRowKey(r) === rowKey)
       ?? visibleRows.find(r => r.providerSlug === slug);
-    if (final && result && row) {
+    if (final && result && row && !slug.startsWith("swift-")) {
       analytics.interact(from, to, result);
       const q = new URLSearchParams({ from, to, amount: String(amount), market: market ? "1" : "0", ...contextParams(context) });
       if (destinationCountry) q.set("destinationCountry", destinationCountry);
@@ -745,16 +744,16 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
 
           {cardComingSoon ? <CardPricingComingSoon personal={context.profile === "personal"} onCompare={() => setContext(c => ({ ...c, paymentMethod: c.profile === "personal" ? "transfer_service" : "local_bank" }))} /> : <>
           <div className="grid grid-cols-1 grid-rows-[auto_0_auto] gap-0.5 sm:gap-[3px]">
-            <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-2.5 pb-4 transition focus-within:border-[var(--color-ink)] sm:pt-2 sm:pb-3">
+            <div className="rounded-2xl border border-transparent bg-[var(--color-canvas)] px-3 pt-1.5 pb-3 transition focus-within:border-[var(--color-ink)] sm:pt-2 sm:pb-3">
               {/* On a phone a long country name pushes the presets to their own line instead of being cut short. */}
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <div className="flex min-w-0 items-center gap-1">
                   <label htmlFor="swap-amount" className="shrink-0 text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">
-                    {selectedWire ? "Amount reaching the bank" : context.direction === "receive" ? (context.profile === "personal" ? "Your sender sends" : "Your client sends") : "You send"}
+                    {context.direction === "receive" ? (context.profile === "personal" ? "Your sender sends" : "Your client sends") : "You send"}
                   </label>
                   {context.direction === "send" ? <SenderCountry country={context.country} currency={from} onChange={sendFrom} /> : null}
                 </div>
-                <div className="ml-auto flex shrink-0 gap-1">
+                <div className="ml-auto flex shrink-0 gap-1 max-[351px]:gap-0">
                   {presets.map((p) => (
                     <button
                       key={p.value}
@@ -763,7 +762,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                         customAmountRef.current = false;
                         editAmount(String(p.value));
                       }}
-                      className={cn("min-h-9 min-w-9 rounded-md px-1.5 py-0.5 text-[11.5px] font-bold transition sm:text-[12.5px]", amount === p.value ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
+                      className={cn("max-md:min-h-9 max-md:min-w-9 max-[351px]:min-w-8 max-[351px]:px-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-bold transition sm:text-[12.5px]", amount === p.value ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
                     >
                       {p.label}
                     </button>
@@ -795,9 +794,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
               <span className="grid motion-safe:transition-transform" style={{ rotate: (from > to) === (initial.from > initial.to) ? "0deg" : "180deg" }}><ArrowDownUp size={14} className="sm:size-[15px]" /></span>
             </button>
 
-            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-4 pb-2.5 sm:pt-3 sm:pb-2">
+            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-3 pb-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{context.direction === "receive" ? "You receive" : "They receive"}{repeating ? " · repeat transfer" : selected && !isComparablePayout(selected) ? " · reference amount" : ""}</span>
+                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{selectedWire ? "Bank buying rate" : context.direction === "receive" ? "You receive" : "They receive"}{selectedWire ? "" : repeating ? " · repeat transfer" : selected && !isComparablePayout(selected) ? " · reference amount" : ""}</span>
                 {selected || selectedCandidate ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                     {selected?.side === "payer" ? "sent with" : "via"} <ProviderWordmark slug={selected?.providerSlug ?? selectedCandidate!.providerSlug} name={selected?.providerName ?? selectedCandidate!.providerName} src={selected?.logoUrl} size="compact" />
@@ -814,7 +813,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                     loading && !result && "animate-pulse text-[var(--color-faint)]",
                   )}
                 >
-                  {showOpening && initialPrices ? (
+                  {selectedWire ? (
+                    <>₹{selectedWire.bank.latest.rate.toFixed(4)} / {from}</>
+                  ) : showOpening && initialPrices ? (
                     <Suspense fallback="…">
                       <OpeningPayout first={initialPrices} complete={initialQuote} initial={initial} />
                     </Suspense>
@@ -829,7 +830,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
               <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:gap-2 sm:text-[12px]">
                 <span>
                   {selectedWire ? (
-                    selectedWire.bank.net === null ? "Before fees · Wire charges extra" : "Wire charges extra"
+                    "Rate only · Final payout unknown"
                   ) : isUnquotedFxSpread(selected) ? (
                     "Reference rate · FX spread extra"
                   ) : repeating ? (displayed ? "Repeat transfer estimate" : "Regular price unavailable") : selected?.partial && !isCompleteLivePublicQuote(selected) ? (
@@ -844,13 +845,12 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                     " "
                   )}
                 </span>
-                {selectedWire && <span>Inward fee: <strong>{selectedWire.bank.fee === null ? "Unknown" : feeMoney(selectedWire.bank.fee, "INR")}</strong></span>}
               </div>
             </div>
           </div>
 
-          {rate !== null ? (
-            <button style={{ minHeight: 36 }} type="button" onClick={() => setInverted((v) => !v)} className="inline-flex w-fit items-center gap-1.5 px-1 text-[11.5px] text-[var(--color-muted)] transition hover:text-[var(--color-ink)] sm:text-[12px]" title="Flip the rate">
+          {rate !== null && !selectedWire ? (
+            <button type="button" onClick={() => setInverted((v) => !v)} className="inline-flex max-md:min-h-9 w-fit items-center gap-1.5 px-1 text-[11.5px] text-[var(--color-muted)] transition hover:text-[var(--color-ink)] sm:text-[12px]" title="Flip the rate">
               <Info size={12.5} />
               {!displayed?.rate && "Mid-market · "}{inverted ? <>1 {to} ≈ <RollingRate value={1 / rate} /> {from}</> : <>1 {from} ≈ <RollingRate value={rate} /> {to}</>}
               <ArrowLeftRight size={11.5} />

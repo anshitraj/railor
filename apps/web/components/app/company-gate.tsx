@@ -3,7 +3,7 @@ import { Building2, ArrowRight } from "lucide-react";
 import styles from "./company-gate.module.css";
 
 export function WorkspaceExample({ payroll }: { payroll: boolean }) {
-  return <details className="my-5 rounded-xl border border-white/25 p-4 text-left text-sm" open>
+  return <details className="md:hidden my-5 rounded-xl border border-white/25 p-4 text-left text-sm" open>
     <summary className="min-h-11 cursor-pointer font-semibold">Example {payroll ? "payout comparison" : "payment audit"} · fictional data</summary>
     {payroll ? <>
       <p>Two payments of US$500 at an example rate of ₹80 per dollar.</p>

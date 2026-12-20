@@ -79,7 +79,9 @@ describe("bank provider comparison", () => {
     const html = render(wire, gap(wire), "local_bank");
     expect(html).toContain('data-method="swift"');
     expect(html).toContain("₹0.00 inward fee");
-    expect(html).toContain("Wire charges extra");
+    expect(html).toContain("Rate only");
+    expect(html).toContain("₹92.0000 / USD");
+    expect(html).not.toContain("92,000");
     expect(html).not.toContain("Best payout");
   });
 

@@ -39,9 +39,42 @@ export function deliveryWindow(label: string | null | undefined): Timing | null 
 export function deliverySummary(label?: string | null): string {
   const window = deliveryWindow(label);
   if (!window) return "Check timing";
-  if (label && /^within\s+\d/i.test(label) && !/\bto\s+\d|\d\s*[-–—]\s*\d/i.test(label)) return label;
+  const range = label?.trim().match(/^(?:within\s+)?(\d+)\s*[-–—]\s*(\d+)\s*((?:(?:business|working|banking) )?(?:days?|hours?|hrs?|h|minutes?|mins?))\b(.*)$/i);
+  if (range) {
+    const unit = range[3]!.replace(/^(?:h|hrs?)$/i, "hours");
+    return `Within ${range[1]}–${range[2]} ${unit}${range[4]!.replace(/ to settle$/i, "")}`;
+  }
+  if (label && /^within\s+\d/i.test(label)) return label.replace(/(\d+)\s*(?:h|hrs?)\b/i, (_, n) => n + (n === "1" ? " hour" : " hours"));
   const condition = label?.match(/\s(?:after|following|once|upon|if|when|on)\s.+$/i);
   return window.label + (condition?.[0] ?? "");
+}
+
+/** Project the published upper bound from now in the viewer's local calendar.
+ * This is an estimate assuming processing starts now. Holidays and cutoffs can vary. */
+export function estimatedArrival(label: string | null | undefined, now: Date, detail = ""): string | null {
+  const timing = deliveryWindow(label);
+  if (!timing || !Number.isFinite(timing.minutes) || timing.minutes > 366 * 1440) return null;
+  const business = /\b(?:business|working|banking) days?\b/i.test(label ?? "") ||
+    /\bon (?:business|working|banking) days\b/i.test(detail);
+  const date = new Date(now);
+  const days = timing.minutes / 1440;
+  const same = /^(same |[TD]\+0$)/i.test(timing.label);
+  if (business && !Number.isInteger(days)) return null;
+  if (!same && business) {
+    for (let left = days; left > 0;) {
+      date.setDate(date.getDate() + 1);
+      if (date.getDay() !== 0 && date.getDay() !== 6) left--;
+    }
+  } else if (!same && /days?$/i.test(timing.label) && Number.isInteger(days)) {
+    date.setDate(date.getDate() + days);
+  } else if (!same) {
+    date.setTime(date.getTime() + timing.minutes * 60_000);
+  } else if (business && (date.getDay() === 0 || date.getDay() === 6)) {
+    return null;
+  }
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric", month: "short", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
 }
 
 export function providerDelivery(row: PriceRow, published?: string | null) {

@@ -294,3 +294,11 @@
   .detail { padding-block: 12px; }
   .banner .nameForm button { padding-inline: 10px; }
 }
+
+@media (max-width: 767px) {
+  .photo { grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; padding: 12px; }
+  .photoButton { grid-row: span 2; align-self: center; }
+  .photoCopy { min-width: 0; }
+  .photoCopy span { text-wrap: balance; }
+  .photoActions .button { padding-inline: 10px; }
+}

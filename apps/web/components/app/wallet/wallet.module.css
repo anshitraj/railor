@@ -443,3 +443,12 @@
 @media (max-width: 719px) {
   .header h1 + p { display: none; }
 }
+
+@media (max-width: 767px) {
+  .balanceSurface { padding: 16px; }
+  .balance { margin-block: 5px 0; font-size: 34px; }
+  .heroActions, .balanceNote { margin-top: 10px; }
+  .balanceNote { max-width: 80%; line-height: 1.4; }
+  .stats { padding-block: 12px; }
+  .rates { padding-block: 14px; }
+}

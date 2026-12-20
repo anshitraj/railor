@@ -321,11 +321,6 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
           </div>
         </div>
 
-        <Link href={compareHref} prefetch={false} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
-          {!comparing && quotes.length > 1 ? `Compare ${quotes.length} prices` : "See the full comparison"}
-          <ArrowRight size={17} aria-hidden />
-        </Link>
-
         {error ? (
           <div role="alert" className={styles.error}>
             <CircleAlert size={16} aria-hidden />
@@ -374,6 +369,10 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
           </div>
         )}
 
+        <Link href={compareHref} prefetch={false} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
+          {!comparing && quotes.length > 1 ? `Compare ${quotes.length} prices` : "See the full comparison"}
+          <ArrowRight size={17} aria-hidden />
+        </Link>
 
         {hero ? (
           <p className={styles.scribble} aria-hidden>
@@ -412,12 +411,11 @@ export function QuickQuoteSkeleton({ variant = "hero" }: { variant?: "hero" | "a
           <div className={styles.field}><span className={styles.fieldLabel}>You send</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>1,000</span></div><div className={styles.presets} style={{ height: 28 }} /></div>
           <div className={styles.field} data-output><span className={styles.fieldLabel}>Recipient gets</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>…</span></div></div>
         </div>
-        <span className={styles.compare} aria-disabled>See the full comparison<ArrowRight size={17} aria-hidden /></span>
         <div className={styles.heroPick}>
           <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>
           <div className={styles.heroTrust}><span className={styles.heroTrustCost}><CircleCheck size={15} aria-hidden />Source and time on every price</span><span className={styles.live} role="status"><PriceLoadingMark size={14} />Checking</span></div>
         </div>
-
+        <span className={styles.compare} aria-disabled>See the full comparison<ArrowRight size={17} aria-hidden /></span>
       </div>
     </div>
   );

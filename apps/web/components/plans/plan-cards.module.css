@@ -60,3 +60,11 @@
 .api p,.discount { font-size:14px; color:var(--color-muted); }
 .api a { text-decoration:underline; text-underline-offset:4px; }
 .discount strong { color:var(--color-orange-deep); margin-inline-start:6px; }
+
+@media (max-width: 767px) {
+  .card, .enterprise, .api { padding: 14px; }
+  .card h2 { margin: 8px 0 4px; }
+  .who { min-height: 0; }
+  .action { margin: 12px 0; }
+  .features { gap: 7px; padding-top: 12px; }
+}

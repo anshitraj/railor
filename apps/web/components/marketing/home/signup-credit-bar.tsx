@@ -8,7 +8,7 @@ export function SignupCreditBar({ signedIn }: { signedIn: boolean }) {
   return (
     <p className={styles.bar}>
       {/* Phones get the short line, so the link stays beside the text instead of dropping to a second row. */}
-      <span className={styles.long}>Join Railor and get {amount} in your wallet. 100 credits = US$1.</span>
+      <span className={styles.long}>Join Railor and get {amount} in your wallet. Basic Metabolic queries are free.</span>
       <span className={styles.short}>Get {amount} · 100 credits = US$1</span>
       <Link href={signedIn ? "/app/wallet" : "/login?intent=start"}>{signedIn ? "Open wallet" : "Sign up"}</Link>
     </p>

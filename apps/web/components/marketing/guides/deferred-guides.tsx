@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { memo, useEffect, useRef, useState } from "react";
 
-const Guides = dynamic(() => import("./related-guides").then(m => m.RelatedGuides));
+// Keep first-load suspension local so scrolling to a provider never hides the workspace.
+const Guides = dynamic(() => import("./related-guides").then(m => m.RelatedGuides), { loading: () => null });
 
 export const DeferredGuides = memo(function DeferredGuides({ from, to }: { from: string; to: string }) {
   const marker = useRef<HTMLDivElement>(null);

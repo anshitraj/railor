@@ -39,7 +39,11 @@ export function VerificationGuide({ provider, kyc, documents, useProviderWording
         <SummaryBanner title="Typical approval" value={approvalDigits} art="verification">
           {/full PDFs/i.test(time.detail) ? `After ${provider} receives complete PDFs` : sender ? "For the sender" : "After document submission"}
         </SummaryBanner>
-      ) : <p>{time?.label || "Ask " + provider + " for the current approval time."}</p>}
+      ) : (
+        <SummaryBanner title="Approval time" value={`Check with ${provider}`} art="verification">
+          {time?.label || (sender ? "For the sender" : "After document submission")}
+        </SummaryBanner>
+      )}
       {verifier && <div className={ui.verified}>
         <ShieldCheck size={20} />Verified by {verifier.primary}
         {!!verifier.partners.length && <Explanation label="Verification partners">{verifier.partners.join(", ")}</Explanation>}

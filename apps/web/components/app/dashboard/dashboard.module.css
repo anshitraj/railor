@@ -206,3 +206,14 @@ a.row:hover .go svg { transform: translateX(2px); }
   .shortcuts a { flex-direction: row; }
   .shortcuts strong { text-align: left; }
 }
+
+@media (max-width: 767px) {
+  .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .shortcuts a { flex-direction: row; justify-content: center; gap: 5px; padding: 8px 4px; min-height: 48px; border-radius: 14px; }
+  .shortcuts i { width: 27px; }
+  .shortcuts strong { font-size: 12px; letter-spacing: -.025em; }
+  .shortcuts svg { display: none; }
+}
+@media (max-width: 365px) {
+  .shortcuts i { display: none; }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceRow } from "@railor/core";
-import { deliverySummary, deliveryWindow, providerDelivery } from "./delivery-window";
+import { deliverySummary, deliveryWindow, estimatedArrival, providerDelivery } from "./delivery-window";
 
 describe("delivery windows", () => {
   it.each([
@@ -21,8 +21,21 @@ describe("delivery windows", () => {
   );
 
   it("keeps settlement conditions on the expanded provider quote", () => {
-    expect(deliverySummary("Within 24h after partner-bank receipt")).toBe("Within 24h after partner-bank receipt");
+    expect(deliverySummary("Within 24h after partner-bank receipt")).toBe("Within 24 hours after partner-bank receipt");
     expect(deliverySummary("by Monday")).toBe("Check timing");
+  });
+
+  it("keeps the range and estimates the last day from the local start", () => {
+    const friday = new Date(2026, 11, 18, 10);
+    expect(deliverySummary("24-48h")).toBe("Within 24–48 hours");
+    expect(estimatedArrival("24-48h", friday)).toBe("20 Dec");
+    expect(estimatedArrival("1–2 business days to settle", friday)).toBe("22 Dec");
+    expect(estimatedArrival("Within 24h after partner-bank receipt", friday, "Settles on business days")).toBe("21 Dec");
+    expect(estimatedArrival("Same day", friday)).toBe("18 Dec");
+    expect(estimatedArrival("2 hours", new Date(2026, 11, 31, 23))).toBe("1 Jan 2027");
+    expect(estimatedArrival("Minutes", friday)).toBeNull();
+    expect(estimatedArrival("3+ days", friday)).toBeNull();
+    expect(estimatedArrival(null, friday)).toBeNull();
   });
 
   it("prefers provider windows to calendar estimates and preserves open-ended warnings", () => {

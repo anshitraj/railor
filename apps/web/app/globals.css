@@ -883,3 +883,13 @@ html[data-agent-theme] .workspace-sidebar [class*="stageBadge"] > span { border-
 @media (max-width: 719px) {
   .product-header p, .workspace-frame .product-header p { display: none; }
 }
+
+@media (max-width: 767px) {
+  .workspace-topbar { min-height: 58px; padding-block: 6px; gap: 6px; }
+  .workspace-topbar button[aria-haspopup="dialog"] { gap: 6px; padding-inline: 9px; }
+  main :is(h1, h2, h3, button, a) { text-wrap-style: balance; }
+  main p { text-wrap-style: pretty; }
+}
+@media (max-width: 350px) {
+  .workspace-topbar { gap: 4px; padding-inline: 8px; }
+}

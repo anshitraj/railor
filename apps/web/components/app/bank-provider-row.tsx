@@ -103,32 +103,32 @@ type RowProps = {
 };
 
 export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, selected, promoted, flash, onSelect }: RowProps) {
-  if (row.recipientAmount == null) return null;
+  if (row.recipientAmount == null && !isWireQuote(row)) return null;
   const funding = fundingTag(row, paymentMethod);
   const payoutTag = funding === "transfer_service" ? appPayoutTag(row, to) : null;
   const method = payoutTag ?? funding;
   const Icon = method && fundingTags[method].icon;
   const missingFee = hasMissingFee(row);
   const wire = isWireQuote(row) ? row : null;
-  const fee = wire ? (wire.bank.fee === null ? "Confirm inward fee" : `${feeMoney(wire.bank.fee, "INR")} inward fee`)
+  const fee = wire ? (wire.bank.fee === null ? "Fees unknown" : `${feeMoney(wire.bank.fee, "INR")} inward fee`)
     : missingFee ? "Confirm fee" : isUnquotedFxSpread(row)
     ? "FX spread extra" : `${formatProviderFee(row, from)} fee`;
   const eta = wire ? null : deliveryWindow(delivery)?.label ?? "Check timing";
-  const payout = feeMoney(row.recipientAmount, to);
+  const payout = wire ? `₹${wire.bank.latest.rate.toFixed(4)} / ${from}` : row.recipientAmount != null ? feeMoney(row.recipientAmount, to) : null;
   const conditions = [
     wire?.older && "Older rate",
     promoted && "Promoted",
     row.publicOffer && gap != null && "First transfer only",
     /\bcash\b/i.test(row.publicOffer?.payoutMethod ?? row.fundingLabel?.split(/→|->/)[1] ?? "") && "Cash pickup",
   ].filter(Boolean).join(" · ");
-  const reference = row.publicOffer ? "First transfer only" : wire ? (wire.bank.net === null ? "Before fees" : "Wire charges extra")
+  const reference = row.publicOffer ? "First transfer only" : wire ? "Rate only"
     : missingFee ? "Before fees" : row.basis === "published" && row.partial && !isUnquotedFxSpread(row)
     ? "FX spread extra" : "Reference only";
-  const source = wire ? "Direct bank estimate" : pricingSourceLabel(row);
+  const source = wire ? "Bank buying rate" : pricingSourceLabel(row);
   const difference = gap != null && gap > 0 ? feeMoney(gap, to) : null;
   return (
     <button type="button" className={styles.row} aria-pressed={selected} onClick={onSelect}
-      title={[row.providerName, source, wire?.bank.latest.date ?? priceCollectedLabel(row), row.feeBreakdown, delivery].filter(Boolean).join(" · ")}>
+      aria-description={[row.source?.label || source, wire?.bank.latest.date ?? priceCollectedLabel(row), row.feeBreakdown, delivery].filter(Boolean).join(" · ")}>
       <span className={styles.logo} aria-hidden>
         <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={48} />
       </span>
@@ -147,7 +147,7 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
         {conditions && <span className={styles.conditions}>{conditions}</span>}
       </span>
       <span className={styles.result}>
-        <span className="sr-only">{source}, payout </span>
+        <span className="sr-only">{source}{wire ? " " : ", payout "}</span>
         <span className={styles.amount} data-move={flash}>{payout}</span>
         {difference ? (
           <span className={styles.gap}>

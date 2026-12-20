@@ -40,8 +40,8 @@ export function HomeHero({
                   ))}
                 </span>
                 <span>
-                  <strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")} providers worldwide` : "Global catalog"}</strong>
-                  <span className={styles.badgeExtra}> · free</span>
+                  <strong className="md:hidden">{providerCount > 0 ? `${providerCount.toLocaleString("en-US")} providers worldwide` : "Global catalog"}</strong>
+                  <span className={styles.badgeExtra}><strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")}+ providers` : "Every provider"}</strong> · free to compare</span>
                 </span>
                 <ArrowRight size={13} aria-hidden />
               </Link>
@@ -65,7 +65,7 @@ export function HomeHero({
                 </Link>
               </div>
 
-              {providerCount > 0 ? <p className={styles.metaLine}>{providerCount.toLocaleString("en-US")} providers in the global catalog</p> : null}
+              {providerCount > 0 ? <p className={styles.metaLine}>Compare {providerCount.toLocaleString("en-US")}+ providers</p> : null}
             </div>
 
             <div id="calculator" className={styles.calcStage} data-settle>

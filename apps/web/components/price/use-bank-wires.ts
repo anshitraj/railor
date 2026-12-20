@@ -11,7 +11,6 @@ export function useBankWires(from: string, to: string, amount: number, initialBa
   const [sheets, setSheets] = useState<Sheets>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [fees, setFees] = useState<Record<string, string>>({});
   const enabled = Boolean(currency);
   const initialCurrency = useRef(currency);
   useLayoutEffect(() => {
@@ -41,11 +40,10 @@ export function useBankWires(from: string, to: string, amount: number, initialBa
     return () => { controller.abort(); clearInterval(timer); };
   }, [currency, attempt, initialBanks]);
   const rows = useMemo(() => currency && sheets
-    ? wireQuotes(sheets.data[currency] ?? [], amount, fees, sheets.today) : [], [currency, sheets, amount, fees]);
+    ? wireQuotes(sheets.data[currency] ?? [], amount, {}, sheets.today) : [], [currency, sheets, amount]);
   return {
-    rows, fees, enabled, loading: Boolean(currency && !sheets?.data[currency] && !failed),
+    rows, enabled, loading: Boolean(currency && !sheets?.data[currency] && !failed),
     unavailable: Boolean(currency && (failed || (sheets?.data[currency]?.length === 0))),
     retry: () => setAttempt(n => n + 1),
-    changeFee: (slug: string, value: string) => setFees(previous => ({ ...previous, [slug]: value })),
   };
 }

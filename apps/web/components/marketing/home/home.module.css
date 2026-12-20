@@ -393,3 +393,21 @@
   .textLink, .mapLink { min-height: 44px; }
   .faqAnswer a { display: inline-flex; align-items: center; min-height: 36px; }
 }
+
+@media (max-width: 719px) {
+  .section, .mapSection { padding-block: 24px; }
+  .head { margin-bottom: 16px; }
+  .compareBarLink { gap: 8px; padding: 5px 6px; }
+  .compareBarMark { width: 36px; height: 36px; }
+  .compareBarGo { padding-inline: 12px; }
+  .compareBarText small { font-size: 12px; }
+}
+@media (max-width: 374px) {
+  .compareBarMark { display: none; }
+}
+
+@media (max-width: 400px) {
+  .logos { margin-top: 4px; padding-top: 8px; }
+  .logosIntro { grid-template-columns: 1fr auto; }
+  .logosIntro p { grid-column: 1; font-size: 13px; }
+}

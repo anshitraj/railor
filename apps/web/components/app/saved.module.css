@@ -227,7 +227,7 @@
 }
 .filterTab {
   position: relative;
-  min-height: 44px;
+  height: 30px;
   padding: 0 12px;
   border-radius: 999px;
   color: var(--color-muted);
@@ -544,4 +544,20 @@
 @media (max-width: 600px) {
   .kpiValue { font-size: 20px; }
   .kpiValue small { font-size: 12px; }
+}
+
+@media (max-width: 767px) {
+  .workspace, .workspaceHead { gap: 12px; }
+  .kpiGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpiCard { padding: 12px 10px; gap: 5px; border-radius: 15px; }
+  .kpiFoot { line-height: 1.3; text-wrap: balance; }
+  .headActions { gap: 6px; }
+  .primaryBtn, .secondaryBtn { padding-inline: 11px; font-size: 13px; }
+  .filterTab { height: auto; min-height: 44px; }
+  .emptyHero, .quickAddCard { padding: 14px; gap: 12px; border-radius: 16px; }
+  .emptyHeroMain { gap: 10px; }
+  .quickItem { padding: 10px; gap: 7px; }
+  .quickBottom { gap: 5px; flex-wrap: wrap; }
+  .quickRate { white-space: nowrap; }
+  .quickSaveBtn { min-height: 36px; }
 }

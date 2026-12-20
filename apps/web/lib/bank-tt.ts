@@ -32,7 +32,7 @@ export function ttComparison(banks: TTBank[], amount: number, overrides: Record<
 export type WireQuote = PriceRow & {
   bank: ReturnType<typeof ttComparison>[number];
   older: boolean;
-  recipientAmount: number;
+  recipientAmount: null;
 };
 
 export function isWireQuote(row: PriceRow): row is WireQuote {
@@ -49,24 +49,10 @@ export function wireQuotes(banks: TTBank[], amount: number, fees: Record<string,
     bank, older: bank.latest.date !== latest || Date.parse(today) - Date.parse(bank.latest.date) > 3 * 86400000,
     providerSlug: bank.slug, providerName: bank.name, product: { id: "swift-inward", label: "Incoming SWIFT wire" },
     fundingLabel: "SWIFT", paymentMethods: ["wire"], basis: "published", partial: true, costComplete: false,
-    recipientAmount: bank.net ?? bank.gross, feeAmount: bank.fee, feeCurrency: "INR", rate: bank.latest.rate,
+    // A TT buying rate alone never establishes a delivered amount.
+    recipientAmount: null, feeAmount: bank.fee, feeCurrency: "INR", rate: bank.latest.rate,
     totalCostPct: null, delivery: null, observedAt: bank.latest.date, notes: [],
-    missing: ["Sender and intermediary charges"],
+    missing: bank.fee === null ? ["Sender, intermediary and inward charges"] : ["Sender and intermediary charges"],
     source: { label: "TTBuy Rates", url: "https://ttbuyrates.rakshithnettar.com/about" },
   }));
-}
-
-/** Interleave fresh credits by amount without putting incomplete wires in the provider benchmark. */
-export function mergeWirePrices(providers: PriceRow[], wires: WireQuote[], byPayout: boolean, comparable?: (row: PriceRow) => boolean): PriceRow[] {
-  if (!byPayout || !wires.length) return [...providers, ...wires];
-  const current = wires.filter(row => !row.older && row.bank.ranked);
-  const merged: PriceRow[] = [];
-  let i = 0;
-  for (const provider of providers) {
-    while (i < current.length && (comparable?.(provider) === false || current[i]!.recipientAmount > (provider.recipientAmount ?? 0))) {
-      merged.push(current[i++]!);
-    }
-    merged.push(provider);
-  }
-  return [...merged, ...current.slice(i), ...wires.filter(row => row.older || !row.bank.ranked)];
 }

@@ -32,7 +32,7 @@ import { publishedDelivery } from "../../lib/converter-result";
 import type { ProviderFacts } from "../../lib/provider-facts";
 import { RouteLoader, RowsSkeleton } from "../loaders";
 import { priceSourceTime } from "../../lib/connection-navigation";
-import { deliverySummary, providerDelivery } from "../../lib/delivery-window";
+import { deliverySummary, estimatedArrival, providerDelivery } from "../../lib/delivery-window";
 import { filterProviderPrices, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
 import { marketReferenceAge, priceCollectedLabel, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
@@ -53,7 +53,7 @@ const KycGuide = dynamic(() => import("./provider-detail-panels").then(m => m.Ky
 const FeesAndLimits = dynamic(() => import("./provider-detail-panels").then(m => m.FeesAndLimits), {
   loading: () => <RowsSkeleton label="Loading fees and limits" />,
 });
-const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").then(m => m.DiscrepancyDialog));
+const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").then(m => m.DiscrepancyDialog), { loading: () => null });
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
@@ -128,7 +128,7 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
   const sheet = opening.banks && use(opening.banks);
   const { from, to, amount } = props;
   const wires = sheet?.currency === from && to === "INR" && sheet.banks.length
-    ? { ...props.wires, loading: false, rows: wireQuotes(sheet.banks, amount, props.wires.fees, sheet.today) }
+    ? { ...props.wires, loading: false, rows: wireQuotes(sheet.banks, amount, {}, sheet.today) }
     : props.wires;
   const { quotes, estimates, best, excluded } = comparisonView(result, Date.now());
   const selected = best ?? (!quotes.length && !estimates.length ? wires.rows[0] ?? null : null);
@@ -141,7 +141,8 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
 function Browser(props: Props) {
   const { rows, selected, best, from, to, amount, flashes, onSelect, wires } = props;
   const wire = selected && isWireQuote(selected) ? selected : null;
-  const rateAlerts = <>{props.continuation}{props.rateAlerts && <div className={styles.selectedActions}>{props.rateAlerts}</div>}</>;
+  const reportBank = () => wire && setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }));
+  const rateAlerts = <>{props.continuation && <div className={styles.mobileContinuation}>{props.continuation}</div>}{props.rateAlerts && <div className={styles.selectedActions}>{props.rateAlerts}</div>}</>;
   const [report, setReport] = useState<DiscrepancyQuote>();
   const offers = props.promotions?.offers ?? [];
   // Exact slug only: "wise-business" is a different product from "wise" and has its own offers.
@@ -195,18 +196,29 @@ function Browser(props: Props) {
   }), [rows, wires.rows, best, query, sort, basis, activePromotions, amount, props.reference?.rate, from, to]);
   // Keep the same benchmark when searching, filtering or sorting by speed.
   const gapFor = useMemo(() => payoutComparison(rows, to), [rows, to]);
+  const firstBank = filtered.findIndex(isWireQuote);
   const visible = expanded ? filtered : filtered.slice(0, PREVIEW_COUNT);
   const filtersActive = Boolean(query.trim() || basis !== "all" || sort === "recommended");
+  // Wait for the selected provider's panel to mount before moving focus.
+  const [selectionRequest, setSelectionRequest] = useState(0);
   function choose(slug: string, rowKey?: string) {
     onSelect(slug, rowKey);
-    requestAnimationFrame(() => {
+    setSelectionRequest(request => request + 1);
+  }
+  useEffect(() => {
+    if (!selectionRequest) return;
+    const frame = requestAnimationFrame(() => {
       const panel = document.getElementById("price-selected-provider");
-      if (panel && getComputedStyle(panel).position === "static") {
-        panel.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      if (!panel) return;
+      panel.scrollTop = 0;
+      if (getComputedStyle(panel).position === "static" || panel.getBoundingClientRect().top < 0) {
         panel.focus({ preventScroll: true });
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        panel.scrollIntoView({ block: "start", behavior: reduce ? "instant" : "smooth" });
       }
     });
-  }
+    return () => cancelAnimationFrame(frame);
+  }, [selectionRequest]);
   return <>
     <section className={`${styles.providers} ${styles.compactProviders} ${bank.directory}`} aria-label="Provider comparison"
       data-ranking-ready={!props.loading && !wires.loading && !props.comparing && !!props.generatedAt && rows.length > 0 || undefined}
@@ -218,20 +230,29 @@ function Browser(props: Props) {
         {["Providers", "How to receive"].map((label, index) => (
           <button type="button" role="tab" tabIndex={tab === label ? 0 : -1} id={`price-tab-${index}`}
             aria-controls={`price-panel-${index}`} aria-selected={tab === label} key={label} onClick={() => setTab(label)}>
-            {index === 0 ? "Prices" : label}
-            {index === 0 && <span aria-live="polite">{filtered.length}</span>}
+            {index === 0 ? (firstBank === 0 ? "Bank rates" : "Prices") : label}
+            {index === 0 && <span aria-live="polite">{firstBank < 0 ? filtered.length : firstBank || filtered.length}</span>}
           </button>
         ))}
       </div>
       <div id="price-panel-0" role="tabpanel" aria-labelledby="price-tab-0" hidden={tab !== "Providers"}>
         <div className={bank.sort} role="group" aria-label="Sort providers">
-          {SORTS.map(([value, label]) => (
+          {firstBank !== 0 && (
+            <label className={bank.mobileSort}>
+              Sort
+              <select value={sort} onChange={event => setSort(event.target.value as PriceSortMode)}>
+                {sort === "recommended" && <option value="recommended" hidden>Standard order</option>}
+                {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          )}
+          {firstBank === 0 ? <span>TT buying rates</span> : SORTS.map(([value, label]) => (
             <button key={value} type="button" aria-pressed={sort === value} onClick={() => setSort(value)}>{label}</button>
           ))}
           <button type="button" className={bank.toggle} aria-label="Search and filter providers"
             aria-controls={filterId} aria-expanded={filtersOpen} data-active={filtersActive || undefined}
             onClick={() => setFiltersOpen(open => !open)}>
-            <SlidersHorizontal size={18} aria-hidden />
+            <SlidersHorizontal size={18} aria-hidden /><span className={bank.filterLabel}>Filter</span>
           </button>
         </div>
         <div id={filterId} hidden={!filtersOpen}>
@@ -241,7 +262,7 @@ function Browser(props: Props) {
               <option value="all">All prices</option>
               <option value="live">Live prices</option>
               <option value="published">Published schedules</option>
-              {wires.enabled && <option value="banks">Direct banks</option>}
+              {wires.enabled && <option value="banks">Bank rates</option>}
               {wires.enabled && <option value="providers">Providers only</option>}
             </select>
             <button type="button" aria-pressed={sort === "recommended"}
@@ -252,16 +273,17 @@ function Browser(props: Props) {
           <button type="button" aria-label="Clear filters" className={bank.reset} onClick={() => {
             setQuery(""); setBasis("all"); if (sort === "recommended") setSort("cheapest");
           }}>
-            {filtersOpen ? "Clear filters" : [query.trim(), basis === "live" && "Live only", basis === "published" && "Published schedules", basis === "banks" && "Direct banks", basis === "providers" && "Providers only", sort === "recommended" && "Standard order"].filter(Boolean).join(" · ")}
+            {filtersOpen ? "Clear filters" : [query.trim(), basis === "live" && "Live only", basis === "published" && "Published schedules", basis === "banks" && "Bank rates", basis === "providers" && "Providers only", sort === "recommended" && "Standard order"].filter(Boolean).join(" · ")}
             <X size={14} aria-hidden />
           </button>
         )}
         <ol id="price-provider-list" ref={listRef} data-expanded={expanded || undefined} className={bank.list} tabIndex={visible.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
-          {visible.map((quote) => {
+          {visible.map((quote, index) => {
             const { providerSlug } = quote;
             const key = priceRowKey(quote);
             const direct = isWireQuote(quote);
-            return <li key={key}>
+            return <li key={direct ? wireKey(quote) : key}>
+              {index === firstBank && <div className={bank.referenceHeading}>Bank exchange rates · fees excluded</div>}
               <BankProviderRow row={quote} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(quote)}
                 gap={props.comparing ? null : gapFor(quote)} selected={quote === selected} flash={flashes[key]}
                 promoted={!direct && activePromotions.has(providerIdentity(providerSlug))}
@@ -350,10 +372,8 @@ function Browser(props: Props) {
         ) : null}
       </div>
     </section>
-    {wire ? <WireDetails key={wire.bank.slug} rateAlerts={rateAlerts} row={wire} from={from} amount={amount} fee={wires.fees[wire.bank.slug] ?? ""}
-      onFee={value => wires.changeFee(wire.bank.slug, value)}
-      onReport={() => setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }))}
-      identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Bank estimate" basis="published" bookmark={props.bookmark} />} />
+    {wire ? <WireDetails key={wire.bank.slug} rateAlerts={rateAlerts} row={wire} from={from}
+      identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Exchange rate only" basis="published" onReport={reportBank} bookmark={props.bookmark} />} />
     : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} amount={amount} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider guest={props.guest} offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
@@ -461,7 +481,7 @@ function signedPercent(bps: number) {
   return `${sign}${(Math.abs(bps) / 100).toFixed(2)}%`;
 }
 
-function MarketReferenceAge({ observedAt }: { observedAt: string }) {
+function useLocalMinute() {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const update = () => { if (!document.hidden) setNow(Date.now()); };
@@ -472,12 +492,27 @@ function MarketReferenceAge({ observedAt }: { observedAt: string }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [observedAt]);
+  }, []);
+  return now;
+}
+
+function ArrivalWindow({ label, detail }: { label: string | null; detail?: string }) {
+  const now = useLocalMinute();
+  const date = now === null ? null : estimatedArrival(label, new Date(now), detail);
+  return <dd title={detail ?? label ?? undefined}>
+    {deliverySummary(label)}
+    {date && <span className={styles.arrivalDate}>Est. by {date} if processing starts now</span>}
+  </dd>;
+}
+
+function MarketReferenceAge({ observedAt }: { observedAt: string }) {
+  const now = useLocalMinute();
   const age = now === null ? null : marketReferenceAge(observedAt, now);
   return age ? <time dateTime={observedAt} title={priceSourceTime(observedAt, "reference")}> · {age}</time> : null;
 }
 
-function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basis, offer, bookmark }: {
+function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basis, offer, bookmark, onReport }: {
+  onReport?: () => void;
   slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; observedAt?: string; basis?: PriceRow["basis"]; offer?: boolean; bookmark?: ReactNode;
 }) {
   return (
@@ -487,9 +522,14 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basi
         <h2>{name}</h2>
         <p>{subtitle}</p>
       </div>
-      <span className={styles.quoteStatus} data-basis={basis} data-offer={offer || undefined}>
-        <span>{status}{status === "Market reference" && observedAt && <MarketReferenceAge observedAt={observedAt} />}</span>
-      </span>
+      <div className={styles.statusLine}>
+        {onReport && <button type="button" className={styles.report} aria-haspopup="dialog" onClick={onReport}>
+          <ReportFlag size={14} aria-hidden />Report error
+        </button>}
+        <span className={styles.quoteStatus} data-basis={basis} data-offer={offer || undefined}>
+          <span>{status}{status === "Market reference" && observedAt && <MarketReferenceAge observedAt={observedAt} />}</span>
+        </span>
+      </div>
       {bookmark}
     </header>
   );
@@ -589,6 +629,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
   const completeLive = isCompleteLivePublicQuote(row);
   const receiveLabel = repeating ? "Repeat transfer estimate" : (row.partial && !completeLive) || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
   const sourceLabel = repeating ? "Repeat transfer" : pricingSourceLabel(row);
+  const reportPrice = () => onReport({ ...row, delivery: row.delivery ?? deliveryLabel });
   const sourceTime = priceSourceTime(row.observedAt, row.basis);
   const providerName = row.providerName.split(" · ")[0]!;
   return (
@@ -596,7 +637,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
       <div className={styles.quoteHero} data-priced>
         <ProviderIdentity slug={row.providerSlug} name={row.providerName} logo={row.logoUrl}
           subtitle={repeating ? "Without the first-transfer offer" : row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
-          status={sourceLabel} observedAt={row.observedAt} basis={row.basis} offer={!repeating && Boolean(row.publicOffer)} bookmark={bookmark} />
+          onReport={reportPrice} status={sourceLabel} observedAt={row.observedAt} basis={row.basis} offer={!repeating && Boolean(row.publicOffer)} bookmark={bookmark} />
         <dl className={styles.selectedMetrics}>
           <div>
             <PayoutWave />
@@ -613,10 +654,8 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
           </div>
           <div>
             <Clock3 size={17} aria-hidden />
-            <dt>Delivery time</dt>
-            <dd><span className={styles.deliverySticker} data-known={Boolean(deliveryLabel) || undefined} title={payment?.delivery?.detail ?? delivery?.detail ?? deliveryLabel ?? undefined}>
-              {deliverySummary(deliveryLabel)}
-            </span></dd>
+            <dt>When will you receive?</dt>
+            <ArrivalWindow label={deliveryLabel} detail={payment?.delivery?.detail ?? delivery?.detail} />
           </div>
         </dl>
         {rateAlerts}
@@ -636,7 +675,6 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
             {/^FEMA compliant$/i.test(compliance.label) ? "FEMA" : compliance.label}<Info size={12} aria-hidden />
           </button>
         )}
-        <button type="button" className={styles.report} aria-haspopup="dialog" onClick={() => onReport({ ...row, delivery: row.delivery ?? deliveryLabel })}><ReportFlag size={14} aria-hidden />Report discrepancy</button>
       </div>
       {compliance && <div id={complianceId} hidden={compliance.status === "compliant" && !showCompliance}>
         <ComplianceNotice badge={compliance} />

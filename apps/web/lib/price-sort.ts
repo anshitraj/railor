@@ -148,12 +148,13 @@ export function filterProviderPrices(
     (basis === "all" || basis === "providers" || (basis === "live" ? ["exact", "live_public"].includes(row.basis) : row.basis === basis)));
   const ordered = sort === "recommended" ? recommendedPriceRows(priced, best && priced.includes(best) ? best : null) : priced;
   const banks = basis === "all" || basis === "banks" ? wires.filter(matches) : [];
-  const byMetric = sort === "lowest_fee" || sort === "fastest" || sort === "cheapest";
-  const candidates = byMetric ? [...ordered, ...banks] : ordered;
-  const entries = candidates.map(quote => ({ providerSlug: quote.providerSlug, providerName: quote.providerName, quote }));
+  const entries = ordered.map(quote => ({ providerSlug: quote.providerSlug, providerName: quote.providerName, quote }));
   const sorted = sortPriceEntries(entries, {
     ...options,
     deliveryFor: entry => isWireQuote(entry.quote) ? null : deliveryFor(entry.quote),
   }).map(entry => entry.quote);
-  return byMetric ? sorted : [...sorted, ...banks];
+  // SWIFT buying rates never compete with end-to-end transfer prices.
+  banks.sort((a, b) => Number(a.older) - Number(b.older)
+    || b.bank.latest.rate - a.bank.latest.rate || a.providerName.localeCompare(b.providerName));
+  return [...sorted, ...banks];
 }

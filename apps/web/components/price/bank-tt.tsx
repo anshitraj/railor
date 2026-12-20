@@ -1,16 +1,10 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { ArrowUpRight, Coins, Flag, Landmark } from "lucide-react";
+import { ArrowUpRight, Coins } from "lucide-react";
 import type { TTBank, WireQuote } from "../../lib/bank-tt";
-import { PayoutWave } from "../app/payout-wave";
-import { RollingPrice } from "./animated-amount";
 import styles from "../app/price-check.module.css";
 import s from "./bank-tt.module.css";
-import { BreakdownDetails, TransferLimits } from "./provider-summary";
-import { extractTransferLimits } from "../../lib/format-provider-facts";
-import { providerFacts } from "../../lib/provider-facts";
-import ui from "./provider-summary.module.css";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const inr = (n: number) => rupees.format(n);
@@ -21,6 +15,7 @@ function History({ bank, currency }: { bank: TTBank; currency: string }) {
   const [cursor, setCursor] = useState<number | null>(null);
   const id = useId();
   const series = bank.history.slice(-range);
+  if (series.length < 2) return null;
   const rates = series.map(p => p.rate);
   const min = Math.min(...rates), max = Math.max(...rates);
   const x = (i: number) => 6 + 488 * i / Math.max(1, rates.length - 1);
@@ -58,64 +53,28 @@ function History({ bank, currency }: { bank: TTBank; currency: string }) {
   </section>;
 }
 
-export function WireDetails({ row, from, amount, fee, onFee, onReport, identity, rateAlerts }: {
-  row: WireQuote; from: string; amount: number; fee: string;
-  onFee: (value: string) => void; onReport: () => void; identity: ReactNode; rateAlerts: ReactNode;
+export function WireDetails({ row, from, identity, rateAlerts }: {
+  row: WireQuote; from: string; identity: ReactNode; rateAlerts: ReactNode;
 }) {
-  const id = useId();
   const { bank } = row;
   const { latest } = bank;
-  return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected bank">
+  return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} data-detail="Bank" aria-label="Selected bank">
     <div className={styles.quoteHero} data-priced>
       {identity}
-      <dl className={styles.selectedMetrics}>
-        <div>
-          <PayoutWave />
-          <dt>{bank.net === null ? "Credit before fees" : "Estimated bank credit"}</dt>
-          <dd><RollingPrice value={row.recipientAmount} /> <small>INR</small></dd>
-        </div>
-        <div><Landmark size={17} aria-hidden /><dt>TT buying rate</dt><dd>1 {from} = ₹{latest.rate.toFixed(4)}</dd></div>
-        <div><Coins size={17} aria-hidden /><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Unknown" : inr(bank.fee)}</dd></div>
+      <dl className={`${styles.selectedMetrics} ${s.metrics}`}>
+        <div><dt>TT buying rate</dt><dd>1 {from} = ₹{latest.rate.toFixed(4)}</dd></div>
+        <div><Coins size={17} aria-hidden /><dt>Inward fee</dt><dd>{bank.fee === null ? "Unknown" : inr(bank.fee)}</dd></div>
       </dl>
+      <p className={s.explanation}>
+        This rate applies to funds reaching {bank.name}. We can’t confirm the final payout because
+        {bank.fee === null ? " sender, intermediary and receiving bank fees are unknown." : " sender and intermediary fees are unknown."}
+      </p>
       {rateAlerts}
     </div>
     <div className={s.root}>
       <div className={s.flex}>
         <span data-stale={row.older}>{row.older ? "Older rate · " : ""}{day(latest.date)} {latest.date.slice(0, 4)} {latest.time && "· " + latest.time + " IST"}</span>
-        <button type="button" aria-haspopup="dialog" onClick={onReport}><Flag size={14} aria-hidden /> Report discrepancy</button>
       </div>
-      <section className={ui.wrap}>
-        <h2>Transfer breakdown</h2>
-        <BreakdownDetails bank>
-          <dl className={ui.breakdown}>
-            <div><dt>Amount reaching {bank.name}</dt><dd>{amount.toLocaleString("en-US")} {from}</dd></div>
-            <div className={ui.supporting}><dt>Sender and intermediary fees</dt><dd>Excluded</dd></div>
-            <div><dt>TT buying rate</dt><dd className={ui.multiply}>₹{latest.rate.toFixed(4)} per {from}</dd></div>
-            <div className={ui.subtotal}><dt>Credit before fees</dt><dd>{inr(bank.gross)}</dd></div>
-            <div><dt>{fee ? "Your inward fee" : "Inward fee"}</dt><dd>{bank.fee === null ? "Check with bank" : bank.fee > 0 ? "−" + inr(bank.fee) : inr(0)}</dd></div>
-            <div className={ui.supporting}><dt>Taxes on bank fees</dt><dd>Check with bank</dd></div>
-            <div className={ui.payout} aria-live="polite"><dt>Estimated bank credit</dt><dd data-unavailable={bank.net == null || undefined}>{bank.net !== null ? inr(bank.net) : "Unavailable"}</dd></div>
-          </dl>
-        </BreakdownDetails>
-      </section>
-      <div className={s.fees}>
-        <label htmlFor={id}>Inward fee (INR)</label>
-        <input id={id} inputMode="decimal" value={fee} onChange={e => onFee(e.target.value)}
-          placeholder={bank.fee === null ? "Enter fee" : String(bank.fee)} aria-invalid={!!fee && bank.fee === null} />
-        {fee && <button type="button" onClick={() => onFee("")}>Reset fee</button>}
-        <p aria-live="polite">{fee && bank.fee === null ? "Enter a valid fee." :
-          bank.net === null ? (bank.fee === null ? "Confirm the inward fee with your bank." : "The fee exceeds the credit.") :
-          fee ? "Updated bank credit " + inr(bank.net) : "Default fees are for personal accounts. Business terms may differ."}</p>
-      </div>
-      {(() => {
-        const lines = providerFacts(bank.slug, { from, to: "INR" })?.limits?.lines;
-        if (!lines?.length) return null;
-        return (
-          <div className={ui.wrap}>
-            <TransferLimits limits={extractTransferLimits(lines, { from, to: "INR", amount })} />
-          </div>
-        );
-      })()}
       <History bank={bank} currency={from} />
       <p>Rates from <a href={row.source.url} target="_blank" rel="noreferrer">TTBuy Rates <ArrowUpRight size={12} aria-hidden /></a>
         {bank.checked && <> · Fee schedule checked {bank.checked}</>}</p>
