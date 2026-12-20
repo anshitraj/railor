@@ -152,7 +152,8 @@ describe("Pricing recommendations",()=>{
     const guard=decide({floor:23,volume:1});
     const high=decide({volume:900}),low=decide({volume:100,rate:0.99});
     const waiting=decide({target:4,volume:5000}),aligned=decide({target:3});
-    expect([waiting,low,aligned,guard,high].sort(byPriority)).toEqual([guard,high,low,waiting,aligned]);
+    const cad={...low,p:{...low.p,from:"CAD"}};
+    expect([waiting,low,aligned,guard,high,cad].sort(byPriority)).toEqual([guard,cad,high,low,waiting,aligned]);
   });
 });
 

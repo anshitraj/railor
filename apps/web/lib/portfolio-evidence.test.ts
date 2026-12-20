@@ -28,6 +28,8 @@ it("cross-checks all price components only for simultaneous like-for-like observ
   const q=record.payload.rows[0]!;
   const example={terms:true,when:q.observedAt.slice(0,19),rate:"90",payout:"89100",fee:"10"};
   expect(compareCheckout(record,q,example)).toMatchObject({matched:true});
+  expect(compareCheckout(record,q,{...example,payout:"89,100.00"})).toMatchObject({matched:true});
+  expect(compareCheckout(record,q,{...example,payout:"891,00"})).toHaveProperty("error");
   expect(compareCheckout(record,q,{...example,payout:"89099"})).toMatchObject({matched:false,payoutGap:-1});
   expect(compareCheckout(record,q,{...example,fee:"0"})).toMatchObject({matched:false,feeGap:-10});
   expect(compareCheckout(record,q,{...example,rate:"89.9"})).toMatchObject({matched:false});

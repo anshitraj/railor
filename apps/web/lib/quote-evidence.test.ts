@@ -31,7 +31,8 @@ describe("price evidence",()=>{
     expect(netCheck(ticket,{...q,payoutRounding:undefined})?.reconciles).toBe(false);
     for(const patch of [
       {source:{...source,url:"https://example.invalid"}},{providerSlug:"other"},
-      {recipientAmount:79841.05},{payoutRounding:{...rounding,gross:1003}},
+      {product:{id:"western-union:gb-500",label:"Direct"}},{feeCurrency:"INR"},
+      {observedMethods:{payIn:"Bank",payOut:"Cash"}},{recipientAmount:79841.05},{payoutRounding:{...rounding,gross:1003}},
       {payoutRounding:{...rounding,received:80002}},{observedMethods:{payIn:"Card",payOut:"Bank"}},
     ])expect(record(now,{...fields,...patch}).payload.rows[0]?.reason).toBe("Inconsistent rate and payout");
   });

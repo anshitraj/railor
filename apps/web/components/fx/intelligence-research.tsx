@@ -241,7 +241,7 @@ export function QualityDesk({result,open,query,change}:{
       <button className={s.chip} disabled={!visible.length} onClick={()=>download("railor-coverage-"+report.end.slice(0,10)+".json",{
         start:report.start,exclusiveEnd:report.end,peerSelection:fixed?[params.get("left"),params.get("right")]:"most frequent pair per transaction",
         targetPercent:target,eligibility:report.eligibility,gapLabels,
-        marketDepth:{days:30,providers:3,targetPercent:95,methodology:depthMethod},
+        ...(report.days===30?{marketDepth:{days:30,providers:3,targetPercent:95,methodology:depthMethod}}:{}),
         methodology:"Complete UTC days. Divide identical pair matches by activeExpected. This includes misses from the first saved collector slot for the plan. Only full periods qualify for the target. Documented counts when profile eligibility is known for both providers. Each gap has one primary cause.",
         routes:visible,
       })}><Download size={14}/>Export report</button>

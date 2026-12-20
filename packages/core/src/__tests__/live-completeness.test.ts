@@ -137,7 +137,7 @@ describe("new live public calculators and adapter fixes", () => {
     };
     const freeRow = await remitbeePublicPrice(caIn1000, fetcher, now, false);
     expect(freeRow).toMatchObject({
-      basis: "published", rateSource: { url: "https://www.remitbee.com/send-money/india", observedAt: now.toISOString() },
+      basis: "published", observedAt: now.toISOString(), rateSource: { url: "https://www.remitbee.com/send-money/india", observedAt: now.toISOString() },
       providerSlug: "remitbee", feeAmount: 0, feeCurrency: "CAD", rate: 65.5, recipientAmount: 65_500, partial: false,
     });
     expect(freeRow?.notes.join(" ")).toContain("66.1");

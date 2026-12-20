@@ -146,7 +146,7 @@ export type Recommendation=ReturnType<typeof recommend>;
 
 export function byPriority(a:Recommendation,b:Recommendation) {
   const order={"Protect margin":0,"Raise payout":1,"Recover margin":1,"Review data":2,"On target":3};
-  // Never rank unlike currencies by their face value. Group currency first to keep sorting transitive.
+  // Compare margin changes by amount only within the same sending currency.
   return order[a.action]-order[b.action] || a.p.from.localeCompare(b.p.from) ||
     Math.abs(b.scenario?.delta??0)-Math.abs(a.scenario?.delta??0) || b.p.volume-a.p.volume ||
     policyKey(a.p).localeCompare(policyKey(b.p));

@@ -44,7 +44,7 @@ export function TrialResults({trial,now,pending,manager,save}:Props){
         <span>Volume effect<b>{amount(result.volumeEffect)}</b></span>
         <span>Other margin changes<b>{amount(result.unitEffect)}</b></span>
       </div>
-      <small>Volume uses the prior margin per transfer. Other changes include pricing, FX, costs and mix. Results are self-reported.</small>
+      <small>Volume uses the prior margin per transfer. Other changes include pricing, FX, costs and mix. Demand can also change volume. These self-reported results cannot isolate the effect of pricing.</small>
       {response && <small>Competitor observed {stampUtc(response.at)} · {response.capture}</small>}</>
       :!ready?<small>Results open {stampUtc(new Date(due).toISOString())}. Track the same transfer amount and customer group.</small>
       :!manager?<small>Ask an owner or admin to enter results.</small>

@@ -196,7 +196,7 @@ describe("retail publisher calculators", () => {
       return Response.json({
         model: {
           transferDetails: {
-            selections: { countryTo: "IN", currencyFrom: "GBP", currencyTo: "INR", amountFrom: 10000 },
+            selections: { countryTo: "IN", currencyFrom: "GBP", currencyTo: "INR", amountFrom: 10000, paymentMethod:"BankAccount", deliveryMethod:"BankDeposit" },
             calculations: { amountFrom: 10000, amountTo: 1100000, exchangeRate: 110, exchangeRatePromo: null, transferFee: 2.99, totalFeesAndTaxes: 2.99, sendAmountLimit: { minimumSendFromAmount: 1, maximumSendFromAmount: 8000 } },
           },
         },
@@ -207,10 +207,10 @@ describe("retail publisher calculators", () => {
 
   it("distinguishes Ria's selected rate, conflicting selections and non-reconciling receipts", async () => {
     const args: PriceCheckInput = { ...input, destinationCurrency: "INR", destinationCountry: "IN" };
-    const quote = (amountTo: number, paymentMethod = "BankAccount") => riaPublicPrice(args, async url => {
+    const quote = (amountTo: number, paymentMethod = "BankAccount", deliveryMethod = "BankDeposit") => riaPublicPrice(args, async url => {
       if (String(url).includes("/Authorization/session")) return Response.json({ authToken: { jwtToken: "synthetic-test-quote-only" } });
       return Response.json({ model: { transferDetails: {
-        selections: { countryTo:"IN", currencyFrom:"USD", currencyTo:"INR", amountFrom:1000, paymentMethod, deliveryMethod:"BankDeposit" },
+        selections: { countryTo:"IN", currencyFrom:"USD", currencyTo:"INR", amountFrom:1000, paymentMethod:paymentMethod || undefined, deliveryMethod:deliveryMethod || undefined },
         calculations: { amountFrom:1000, amountTo, exchangeRate:80, exchangeRatePromo:80.01, transferFee:2, totalFeesAndTaxes:2 },
       } } });
     }, now, false);
@@ -218,6 +218,8 @@ describe("retail publisher calculators", () => {
     expect(await quote(80010)).toMatchObject({ rate:80.01, publicOffer:{ standardRate:80 } });
     expect(await quote(80001)).toBeNull();
     expect(await quote(80000,"Card")).toBeNull();
+    expect(await quote(80000,"")).toBeNull();
+    expect(await quote(80000,"BankAccount","")).toBeNull();
   });
 
   it("requires direct-bank Western Union receipt and total debit for whole-unit rounding evidence", async () => {

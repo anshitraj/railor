@@ -648,8 +648,8 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   const { selections, calculations: calc } = parsed.data.model.transferDetails;
   if (selections.countryTo !== destCountry || selections.currencyFrom !== input.sourceCurrency
     || selections.currencyTo !== input.destinationCurrency || selections.amountFrom !== input.amount
-    || calc.amountFrom !== input.amount || (selections.paymentMethod && selections.paymentMethod !== "BankAccount")
-    || (selections.deliveryMethod && selections.deliveryMethod !== "BankDeposit")) return null;
+    || calc.amountFrom !== input.amount || selections.paymentMethod !== "BankAccount"
+    || selections.deliveryMethod !== "BankDeposit") return null;
   const minAmt = calc.sendAmountLimit?.minimumSendFromAmount;
   const maxAmt = calc.sendAmountLimit?.maximumSendFromAmount;
   if ((minAmt != null && input.amount < minAmt) || (maxAmt != null && input.amount > maxAmt)) return null;
@@ -676,8 +676,8 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     providerSlug: "ria",
     providerName: "Ria Money Transfer",
     observedMethods: {
-      payIn: selections.paymentMethod === "BankAccount" ? "Bank account" : "",
-      payOut: selections.deliveryMethod === "BankDeposit" ? "Bank deposit" : "",
+      payIn: "Bank account",
+      payOut: "Bank deposit",
     },
     senderCountry: origin,
     product: { id: `ria:${origin.toLowerCase()}-bank`, label: isPromo ? "Ria · bank-funded welcome offer" : "Ria · bank transfer to bank deposit" },
@@ -2443,7 +2443,7 @@ export async function remitbeePublicPrice(input: PriceCheckInput, fetcher: typeo
   return {
     basis: "published",
     totalCostPct: null,
-    observedAt: "2026-12-20",
+    observedAt: new Date(ts).toISOString(),
     rateSource: { label: isBusiness ? "RemitBee Business standard rate" : "RemitBee standard rate",
       url: page, observedAt: new Date(ts).toISOString() },
     partial: false,
