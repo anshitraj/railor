@@ -21,6 +21,21 @@ const make=(i:number, patch:Partial<Observation>={}):WindowRecord=>{
   }};
 };
 const history=[make(1),make(2)];
+it("requires three distinct checks under the new cadence when a route becomes hourly",()=>{
+  const euro={...terms,from:"EUR"};
+  const windowAt=(i:number,schedule?:{every:number;offset:number})=>{
+    const row=make(i);
+    row.payload={...row.payload,ticket:{...ticket,from:"EUR"},origin:"DE",schedule,
+      rows:row.payload.rows.map(q=>({...q,feeCurrency:"EUR"}))};
+    return row;
+  };
+  const hourly={every:1,offset:0};
+  const latest=[windowAt(0,hourly),windowAt(1,hourly)];
+  for(const other of [windowAt(7),windowAt(7,{every:6,offset:2}),windowAt(1,hourly)]){
+    expect(evaluateEvidence(euro,[...latest,other],now)).toMatchObject({repeats:2,reason:expect.stringContaining("three")});
+  }
+  expect(evaluateEvidence(euro,[...latest,windowAt(2,hourly)],now)).toMatchObject({repeats:3,reason:""});
+});
 it("uses the first quote deadline or scheduled refresh, whichever comes first",()=>{
   const expiresAt=new Date(now+5_000).toISOString();
   const records=[make(0,{expiresAt}),...history];

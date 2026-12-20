@@ -16,6 +16,7 @@ export type Observation = {
   reason:string|null;
 };
 export type Capture = {
+  schedule?:{every:number;offset:number};
   version:1; ticket:Ticket; origin:string; destination:string; direction:"send"; capturedAt:string;
   reference:PriceCheckResult["reference"]; rows:Observation[]; rejected:number;
   /** Published profile scope at capture. Separate from licensed quote exports. */

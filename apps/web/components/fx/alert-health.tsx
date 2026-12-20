@@ -43,8 +43,9 @@ export function AlertHealth({data,open}:{data:AlertCoverage;open:()=>void}) {
       <small aria-live="polite">{format(hour.slot)} UTC · {hour.observed} with quotes · {hour.saved-hour.observed} empty · {hour.planned-hour.saved} missing</small>
       {hour!==latest && <button className={s.textLink} onClick={()=>setSelected(undefined)}>Latest</button>}
     </div>
-    {gap && <small>{data.firstSaved && data.firstSaved!==data.hours[0]?.slot?
+    {data.observed<data.planned && <small>{data.firstSaved && data.firstSaved!==data.hours[0]?.slot?
       "First saved check in this window at "+format(data.firstSaved)+" UTC. ":""}
+      {!latest.observed && data.lastObserved && "Last quotes at "+format(data.lastObserved)+" UTC. "}
       Gaps can hide price changes. Alerts need consecutive observations of the same product.</small>}
     </div>
   </details>;

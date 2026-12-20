@@ -1,4 +1,4 @@
-import { cadence, HOUR, planned, ticketId, type Ticket } from "./collection-plan";
+import { cadence, HOUR, legacyPlan, planned, ticketId, type Ticket } from "./collection-plan";
 import type { Observation, Rail, WindowRecord } from "./intraday";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { quoteBlocker } from "./quote-evidence";
@@ -19,7 +19,10 @@ function matches(t:Terms, record:WindowRecord) {
   const stamp = Date.parse(p.capturedAt);
   const slot = Date.parse(record.slot);
   const plan = planned(t);
-  return !!plan && (slot/HOUR)%plan.every===plan.offset &&
+  // A quote from an earlier cadence cannot establish repeatability under the new one.
+  const recorded = p.schedule===undefined ? legacyPlan(t) : p.schedule;
+  return !!plan && recorded?.every===plan.every && recorded.offset===plan.offset &&
+    (slot/HOUR)%plan.every===plan.offset &&
     p.version === 1 && p.direction === "send" && ticketId(t) === ticketId(p.ticket) &&
     p.origin === CURRENCY_HOME_COUNTRY[t.from] && p.destination === CURRENCY_HOME_COUNTRY[t.to] &&
     stamp >= slot && stamp < slot + HOUR;
