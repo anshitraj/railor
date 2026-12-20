@@ -12,8 +12,9 @@ describe("StablecoinQuote provider cards", () => {
     );
     const panel = text(markup.split('id="stablecoin-selected-provider"')[1]!.split("</aside>")[0]!);
     expect(panel).toContain("Xflow");
-    expect(panel).toContain("Provider fee Partner quote Delivery time T+2 business days");
+    expect(panel).toContain("Provider fee Partner quote When will you receive? T+2 business days");
     expect(panel).toContain("Open Xflow");
+    expect(markup).toContain("/images/provider-details/stablecoin.webp");
     expect(panel).toContain("Overview KYC Fees &amp; limits History");
     expect(text(markup)).not.toContain("Sources checked");
     expect(text(markup).match(/\bHistory\b/g)).toHaveLength(1);

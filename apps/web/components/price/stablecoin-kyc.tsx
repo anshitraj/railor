@@ -11,6 +11,7 @@ import {
   type Destination,
   type StablecoinProfile,
 } from "../../lib/stablecoin-routes";
+import { SummaryBanner } from "./provider-summary";
 import { VerificationGuide } from "../app/verification-guide";
 import layout from "../app/price-check.module.css";
 
@@ -69,7 +70,7 @@ export function StablecoinKyc({
 
   const kyc = state.key === cacheKey ? state.kyc : cached;
   if (kyc === undefined) return <p className={layout.contextEmpty} role="status">Checking document requirements…</p>;
-  const unavailable = <p className={layout.contextEmpty}>Ask {provider} which documents you need for this account and destination.</p>;
+  const unavailable = <SummaryBanner title="Verification" value={`Check with ${provider}`} art="verification">Ask which documents you need for this account and destination.</SummaryBanner>;
   if (!kyc) return unavailable;
 
   if (!kyc.documents.length && !kyc.approvalTime) return unavailable;

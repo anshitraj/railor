@@ -64,7 +64,7 @@ function stepIcon(icon: OverviewStepIcon) {
   }
 }
 
-export interface CostBreakdownProps {
+export type CostBreakdownProps = {
   amount: number;
   from: string;
   to: string;
@@ -74,10 +74,8 @@ export interface CostBreakdownProps {
   complete: boolean;
   unquotedFxSpread?: boolean;
   partialReference?: boolean;
-  journey: OverviewJourney;
   onViewFees?: () => void;
-  gateway?: boolean;
-}
+} & ({ gateway: true; journey?: OverviewJourney } | { gateway?: false; journey: OverviewJourney });
 
 export function CostBreakdown({
   amount, from, to, recipient, rate, midRate, complete, unquotedFxSpread, partialReference,
@@ -102,16 +100,17 @@ export function CostBreakdown({
   const displayedRate = afterFees ? payoutRate : rate ?? payoutRate;
   const rateLabel = afterFees ? "Effective rate after fees" : showUnquotedFx || partialReference ? "Reference rate" : rate === null ? "Effective rate" : "Exchange rate";
   const showGauge = !showUnquotedFx && comparison.kind === "cost";
+  if (gatewayFee || !journey) return showGauge ? (
+    <CostGauge bps={bps} label={levelLabel} minimum={!complete && !better} onViewFees={onViewFees} />
+  ) : null;
   const collection = journey.kind === "collection";
   const heading = collection ? "How you get paid" : journey.heading;
   return (
     <div className={styles.wrap}>
-      {!gatewayFee && (
-        <SummaryBanner title="Payout destination" value={journey.whereBadge} art={to === "INR" ? "bank" : null}>
-          {journey.requirementLabel}
-        </SummaryBanner>
-      )}
-      {displayedRate !== null && !gatewayFee && (
+      <SummaryBanner title="Payout destination" value={journey.whereBadge} art={journey.kind === "crypto" ? "stablecoin" : to === "INR" ? "bank" : null}>
+        {journey.requirementLabel}
+      </SummaryBanner>
+      {displayedRate !== null && (
         <div className={styles.rate}>
           <h3><ArrowRightLeft />{rateLabel}</h3>
           <strong>{currencySymbol(from)}1 = {currencySymbol(to)}{fmtRate(displayedRate)}</strong>
@@ -125,7 +124,7 @@ export function CostBreakdown({
       ) : null}
       <section className={showGauge ? `${styles.timeline} ${styles.withGauge}` : styles.timeline}>
         <h2>{heading}</h2>
-        {showGauge && <CostGauge bps={bps} label={levelLabel} minimum={gatewayFee && !complete && !better} onViewFees={onViewFees}/>}
+        {showGauge && <CostGauge bps={bps} label={levelLabel} minimum={false} onViewFees={onViewFees}/>}
         <ol>
           {journey.steps.map((step, index) => {
             const Icon = collection && !index ? FileText : step.highlightProvider ? ArrowRightLeft : stepIcon(step.icon);
@@ -140,7 +139,7 @@ export function CostBreakdown({
           })}
         </ol>
       </section>
-      {comparison.kind === "cost" && !showUnquotedFx && !gatewayFee && !complete && (
+      {comparison.kind === "cost" && !showUnquotedFx && !complete && (
         <p className={styles.note}>
           {partialReference ? "This reflects only the stated upfront fee. The FX spread may add to the cost."
             : "Some fees are unknown. This compares the visible payout only."}

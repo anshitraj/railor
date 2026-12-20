@@ -351,3 +351,32 @@
 .rowDetails summary { cursor: pointer; width: fit-content; padding-block: 4px; font-weight: 550; }
 .rowDetails summary:hover { color: var(--color-orange-deep); }
 .rowDetails > div { display: grid; justify-items: start; gap: 6px; padding: 10px 0; overflow-wrap: anywhere; }
+
+.pricesHeading { display:flex; padding:0 16px; border-bottom:1px solid var(--rule); }
+.pricesHeading h2 { display:flex; align-items:center; gap:8px; height:48px; border-bottom:2px solid var(--accent); font-size:16px; font-weight:720; letter-spacing:-.025em; }
+.pricesHeading span { font-size:13px; padding:2px 6px; color:#595959; background:#f4f4f3; border-radius:5px; }
+.directory .selectionSummary { line-height:1.45; padding:10px 15px; border-bottom:1px solid var(--rule); }
+.directory .providerRow { padding-bottom:5px; min-height:76px; }
+.providerRow .providerTerms { row-gap:1px; }
+.providerTerms > span + span::before { content:"· "; }
+.directory .providerRow .method { white-space:normal; overflow-wrap:normal; }
+.directory .providerResult { font-size:12px; line-height:1.35; text-wrap:pretty; }
+.directory .providerResult strong[data-status] { font-size:14px; letter-spacing:-.01em; }
+.directory .rowDetails { margin:0; padding:0 var(--inset) 8px calc(var(--inset) + var(--logo) + var(--gap)); }
+.directory .providerRow[aria-pressed=true] + .rowDetails { background:var(--highlight); box-shadow:inset 3px 0 var(--accent); }
+.directory .rowDetails summary { color:#9f3b16; font-weight:600; }
+.directory .taxBar { margin:10px 12px; background:#f8f6f1; }
+.selectedDetails :is(.route,.card) { gap:10px; border-radius:13px; padding:14px; box-shadow:none; overflow-wrap:anywhere; }
+.selectedDetails .inBank { border-radius:10px; padding:10px 12px; }
+.selectedDetails .inBank strong { font-size:clamp(18px,5.6cqi,23px); }
+.selectedDetails .breakdown > div { border-bottom-style:solid; }
+.selectedDetails .taxNoteLine { text-align:left; font-size:13px; padding:9px 12px; background:#f8f6f1; border-radius:9px; }
+.terms summary { color:var(--color-ink); font-size:13px; font-weight:650; cursor:pointer; padding-block:7px; }
+@container providers (max-width:460px) {
+  .directory .providerRow { grid-template-columns:var(--logo) minmax(0,1fr) fit-content(42%) 12px; }
+  .directory .providerResult strong[data-status] { font-size:13px; }
+  .directory .rowDetails summary { min-height:36px; padding-block:9px; }
+  .directory .rowDetails { padding-bottom:2px; }
+  .providerTerms > span + span::before { content:none; }
+  .providerRow .providerTerms { flex-direction:column; }
+}

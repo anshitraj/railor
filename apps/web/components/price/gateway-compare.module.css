@@ -238,3 +238,22 @@
 .rates { padding: 0 14px; border: 1px solid var(--color-line); border-radius: 14px; }
 .rates summary { padding-block: 12px; cursor: pointer; font-size: 14px; font-weight: 650; }
 .rates[open] { padding-bottom: 12px; }
+
+.support li, .billing span { display:inline-flex; align-items:center; gap:6px; }
+.support li :is(img,svg), .billing svg { flex:none; color:#17623b; width:16px; height:16px; object-fit:contain; }
+.taxCard, .tradeoffs section { border:1px solid var(--line); border-radius:13px; padding:14px; }
+.taxCard { display:flex; gap:12px; align-items:center; justify-content:space-between; }
+.taxCard > div + div { flex:0 0 29%; max-width:145px; }
+.tradeoffs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.tradeoffs li, .taxCard p { color:var(--muted); font-size:13px; line-height:1.45; margin-top:7px; }
+.tradeoffs li { display:flex; gap:6px; }
+.tradeoffs svg { flex:none; stroke-width:2.6; margin-top:1px; color:#10753d; }
+.tradeoffs section + section svg { color:#bc322a; }
+.fees .netLine { font-weight:700; color:#12592d; }
+@container (max-width:440px) {
+  .tradeoffs { grid-template-columns:1fr; }
+  .taxCard, .tradeoffs section { padding:11px; }
+  .taxCard > div + div { flex-basis:36%; }
+}
+
+.gatewayAction a { margin-top: 0; border-radius: 999px; }

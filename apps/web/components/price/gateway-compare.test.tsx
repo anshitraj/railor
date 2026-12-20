@@ -27,6 +27,13 @@ describe("Gateway comparison", () => {
     expect(overview).toContain("Provider site");
     expect(overview).toContain("Cards");
     expect(overview).toContain("Recurring payments");
+    expect(overview).toContain("upi-mark.svg");
+    expect(html).not.toContain("How you get paid");
+    expect(html).toContain("Sales tax");
+    for (const heading of ["Benefits", "Risks"]) {
+      const card = html.split(`<h3>${heading}</h3>`)[1]!.split("</section>")[0]!;
+      expect(card.match(/<li>/g)).toHaveLength(2);
+    }
     expect(html.match(/Go to /g)).toHaveLength(1);
     expect(html).not.toContain("Check final rate");
   });

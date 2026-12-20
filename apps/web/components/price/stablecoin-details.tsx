@@ -9,7 +9,7 @@ import { RateHistoryChart } from "./rate-history-chart";
 import { ComparisonTabs } from "./comparison-tabs";
 import { SummaryBanner, TransferLimits } from "./provider-summary";
 import { extractTransferLimits } from "../../lib/format-provider-facts";
-import { providerFacts } from "../../lib/provider-facts";
+import { ArrivalWindow } from "./arrival-window";
 import ui from "./provider-summary.module.css";
 import { CostBreakdown } from "./cost-breakdown";
 import { StablecoinKyc } from "./stablecoin-kyc";
@@ -53,6 +53,9 @@ export function StablecoinDetails({
   const target = tokenOutput ? `${to} on ${chain}` : `${to} · ${pickup ? "Cash pickup" : wire ? "Bank wire" : "Bank account"}`;
   const source = buying ? `${from} · Bank account` : `${from} on ${chain}`;
 
+  // Bank-transfer limits for the same brand need not apply to its token routes.
+  const bounds = limits?.length ? extractTransferLimits(limits, { from, to, amount }) : null;
+
   return <>
     <div className={layout.quoteHero} data-priced>
       <header className={layout.selectedIdentity}>
@@ -70,10 +73,10 @@ export function StablecoinDetails({
             })} <small>{to}</small></>}
           </dd>
         </div>
-        <div><Coins size={21} aria-hidden /><dt>Provider fee</dt><dd>{fee}</dd></div>
-        <div><Clock3 size={21} aria-hidden /><dt>Delivery time</dt><dd>{timing}</dd></div>
+        <div><Coins size={17} aria-hidden /><dt>Provider fee</dt><dd>{fee}</dd></div>
+        <div><Clock3 size={17} aria-hidden /><dt>When will you receive?</dt><ArrivalWindow label={timing} fallback={timing} /></div>
       </dl>
-      <div className={layout.selectedActions}>{action}</div>
+      <div className={layout.mobileContinuation}>{action}</div>
     </div>
     <div className={layout.selectedMeta}>
       <span className={styles.routeMeta}><Wallet size={15} aria-hidden />{source} → {target}</span>
@@ -83,7 +86,7 @@ export function StablecoinDetails({
       {tab === "Overview" ? (
         <CostBreakdown
           amount={amount} from={from} to={to} recipient={lastTrade ? null : payout}
-          rate={null} midRate={null} complete={false}
+          rate={null} midRate={null} complete={false} partialReference
           journey={{
             kind: "crypto",
             heading: dex ? "How the swap works" : buying ? "How you buy" : "How you get paid",
@@ -100,23 +103,23 @@ export function StablecoinDetails({
       ) : tab === "KYC" ? (
         <StablecoinKyc slug={slug} provider={name} profile={profile} destination={destination} />
       ) : tab === "History" ? (
-        dex && destination !== "EURC" ? (
-          <p className={layout.contextEmpty}>Market history is unavailable for this swap.</p>
-        ) : (
-          <RateHistoryChart mode="stablecoin" from={asset} to={wire ? "USD" : destination}
-            provider={slug} network={network} amount={amount} inverse={buying} />
-        )
+        <div className={ui.wrap}>
+          <SummaryBanner title="Market history" value={`${from} → ${to}`} art="stablecoin-history">
+            Daily reference rates before fees and tax
+          </SummaryBanner>
+          {dex && destination !== "EURC" ? (
+            <p className={ui.note}>Market history is unavailable for this swap.</p>
+          ) : (
+            <RateHistoryChart mode="stablecoin" from={asset} to={wire ? "USD" : destination}
+              provider={slug} network={network} amount={amount} inverse={buying}
+              caption="Market prices can differ from the provider’s payout." />
+          )}
+        </div>
       ) : dex ? children : (
         <div className={ui.wrap}>
-          <SummaryBanner title="Provider fee" value={fee} art="fees">{name} · {source} → {target}</SummaryBanner>
-          {(() => {
-            const factLines = providerFacts(slug, { from, to })?.limits?.lines ?? [];
-            const rawLines = Array.from(new Set([...(limits ?? []), ...factLines]));
-            if (!rawLines.length) return null;
-            const summary = extractTransferLimits(rawLines, { from, to, amount });
-            return <TransferLimits limits={summary} />;
-          })()}
+          <SummaryBanner title="Provider fee" value={fee} art="stablecoin-fees">{name} · {source} → {target}</SummaryBanner>
           {children}
+          <TransferLimits limits={bounds} fallbackProvider={name} />
         </div>
       )}
     </ComparisonTabs>

@@ -32,7 +32,8 @@ import { publishedDelivery } from "../../lib/converter-result";
 import type { ProviderFacts } from "../../lib/provider-facts";
 import { RouteLoader, RowsSkeleton } from "../loaders";
 import { priceSourceTime } from "../../lib/connection-navigation";
-import { deliverySummary, estimatedArrival, providerDelivery } from "../../lib/delivery-window";
+import { ArrivalWindow, useLocalMinute } from "../price/arrival-window";
+import { providerDelivery } from "../../lib/delivery-window";
 import { filterProviderPrices, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
 import { marketReferenceAge, priceCollectedLabel, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
@@ -479,30 +480,6 @@ function fundingMethod(quote: PriceRow) {
 function signedPercent(bps: number) {
   const sign = bps < 0 ? "−" : bps > 0 ? "+" : "";
   return `${sign}${(Math.abs(bps) / 100).toFixed(2)}%`;
-}
-
-function useLocalMinute() {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    const update = () => { if (!document.hidden) setNow(Date.now()); };
-    update();
-    const timer = window.setInterval(update, 60_000);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
-  return now;
-}
-
-function ArrivalWindow({ label, detail }: { label: string | null; detail?: string }) {
-  const now = useLocalMinute();
-  const date = now === null ? null : estimatedArrival(label, new Date(now), detail);
-  return <dd title={detail ?? label ?? undefined}>
-    {deliverySummary(label)}
-    {date && <span className={styles.arrivalDate}>Est. by {date} if processing starts now</span>}
-  </dd>;
 }
 
 function MarketReferenceAge({ observedAt }: { observedAt: string }) {

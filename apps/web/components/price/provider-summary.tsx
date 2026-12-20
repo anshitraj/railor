@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowRightLeft, CheckCircle2, ChevronDown, Info, Timer, TriangleAlert } from "lucide-react";
+import { CalendarDays, Store, Wallet, Receipt, ArrowDownToLine, ArrowRightLeft, CheckCircle2, ChevronDown, Info, Timer, TriangleAlert } from "lucide-react";
 import { RichFactText, type ExtractedLimitsSummary } from "../../lib/format-provider-facts";
 import s from "./provider-summary.module.css";
 
@@ -41,9 +41,11 @@ export function Explanation({ label, children }: { label: string; children: Reac
 }
 
 export function SummaryBanner({ title, value, art, children }: {
-  title: string; value: string; art: "verification" | "fees" | "bank" | null; children: ReactNode;
+  title: string; value: string; art: "verification" | "fees" | "bank" | "stablecoin" | "stablecoin-history" | "stablecoin-fees" | "gateway" | null; children: ReactNode;
 }) {
-  const Icon = art === "verification" ? Timer : ArrowDownToLine;
+  const Icon = art === "verification" ? Timer : art === "stablecoin" ? Wallet
+    : art === "stablecoin-history" ? CalendarDays : art === "stablecoin-fees" ? Receipt
+    : art === "gateway" ? Store : ArrowDownToLine;
   return (
     <div className={s.banner} data-art={art}>
       <div>

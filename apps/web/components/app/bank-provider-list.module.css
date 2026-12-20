@@ -1,4 +1,4 @@
-/* Only the bank comparison has this wrapper. Other lists reuse the row primitives. */
+/* Shared selection treatment for bank and stablecoin comparisons. */
 section.directory {
   --rule: #e1e1df;
   --accent: #ff5c00;
