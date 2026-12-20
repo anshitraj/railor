@@ -1,203 +1,250 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
-import { ArrowRight, Download, Info, LockKeyhole } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { ArrowDown, ArrowRight, Calculator, ChevronDown, RotateCcw } from "lucide-react";
 import type { ProviderHistory } from "../../lib/provider-history";
 import { fmt, type Insights } from "../../lib/fx-insights";
-import { backtest, median, positionLimits, scenario, type Snapshot } from "../../lib/market-benchmark";
-import { extractTransferLimits } from "../../lib/format-provider-facts";
-import { providerFacts } from "../../lib/provider-facts";
+import type { Snapshot } from "../../lib/market-benchmark";
+import { comparableFee, comparableRate, simulatePricing, type PriceTarget, type PricingInput } from "../../lib/pricing-scenario";
 import { amountLabel, dateLabel } from "./plot";
-import { saveSheet, snapshotRows } from "./market-export";
-import s from "./fx.module.css";
-import m from "./market.module.css";
+import { FxOutlook } from "./fx-outlook";
+import { ProviderLogo } from "../app/provider-logo";
+import { QuotePicker } from "./quote-picker";
+import { ScenarioResult } from "./scenario-result";
+import c from "./simulator.module.css";
 
 type Props = {
-  history: ProviderHistory; market: Snapshot; report: Insights; focus: string; canExport: boolean; sheet: string;
+  mode?:Mode; onMode?:(mode:Mode)=>void; active?:boolean; history: ProviderHistory; market: Snapshot; report: Insights; focus: string; canExport: boolean; sheet: string;
 };
+type Mode = "price"|"stress"|"forecast";
+type Choice = PriceTarget["kind"] | "same";
+type Response = "fixed" | "follow" | "first" | "third" | "affordable";
+const blankCosts = {volume:"",margin:"",minimum:"",funding:""};
+const blankShock = {fx:"",forecastPct:undefined as number|undefined, rival:"all", change:"", metric:"payout" as "payout"|"fee", demand:"", response:"fixed" as Response};
+const precision=(n:number)=>String(Number(n.toPrecision(6)));
 
-function RankHistory({ audit, dates }: {
-  audit: NonNullable<ReturnType<typeof backtest>>["audit"]; dates: string[];
+function read(text:string,decimals=2,signed=false) {
+  if (!text.trim()) return undefined;
+  const n=Number(text);
+  return /^-?(?:\d+\.?\d*|\.\d+)$/.test(text) && (text.split(".")[1]?.length??0)<=decimals &&
+    (signed||n>=0) && Math.abs(n)<=1e12 ? n : NaN;
+}
+
+function Entry({label,value,set,placeholder,signed=false,unit}:{
+  label:string;value:string;set:(value:string)=>void;placeholder?:string;signed?:boolean;unit?:string;
 }) {
-  const [active,setActive] = useState<string>();
-  const values=new Map(audit.map(d=>[d.date,d]));
-  const date=active && dates.includes(active) ? active : audit.at(-1)!.date;
-  const entry=values.get(date);
-  return <div className={m.rankHistory}>
-    <div className={s.between}><h3>How often would you lead?</h3><small>{audit.length} matched days</small></div>
-    <div className={m.heatmap}>
-      {dates.map(d=>{
-        const day=values.get(d);
-        const label=day ? "Current rank "+day.before+", proposed rank "+day.after : "No matched quotes";
-        return <div key={d} className={m.heatDay} data-active={date===d}
-          onPointerEnter={()=>setActive(d)} onPointerDown={()=>setActive(d)} title={d+" · "+label}>
-          {(["before","after"] as const).map(k=><i key={k}
-            data-rank={!day?"missing":day[k]===1?"first":day[k]<=3?"top":"other"}/>)}
-        </div>;
-      })}
-    </div>
-    <div className={s.between}><small>{dateLabel(dates[0]!)}</small><small>{dateLabel(dates.at(-1)!)}</small></div>
-    <label className={m.scrub}>{dateLabel(date)}
-      <input type="range" min={0} max={dates.length-1} value={dates.indexOf(date)} aria-label="Review replay date"
-        aria-valuetext={date+(entry?" · Current rank "+entry.before+" · Proposed rank "+entry.after:" · No match")}
-        onChange={e=>setActive(dates[Number(e.target.value)])}/>
-      <b>{entry ? "Current #"+entry.before+" → Proposed #"+entry.after : "No match"}</b>
-    </label>
-    <small>Current above, proposed below. Green marks first place, blue marks second or third. Stripes show missing data.</small>
-  </div>;
+  return <label className={c.field}>{label}
+    <span><input inputMode={signed?"text":"decimal"} autoComplete="off" placeholder={placeholder} value={value} onChange={e=>set(e.target.value.trim())}/>
+    {unit && <em>{unit}</em>}</span>
+  </label>;
 }
 
-function number(value: string, decimals: number, allowZero = false) {
-  if (!/^\d+(?:\.\d*)?$/.test(value) || (value.split(".")[1]?.length ?? 0) > decimals) return undefined;
-  const n = Number(value);
-  return n <= 1e12 && (allowZero ? n>=0 : n>0) ? n : undefined;
+export function Simulator(props:Props) {
+  const [version,reset]=useState(0);
+  return <Workbench key={version} {...props} reset={()=>reset(n=>n+1)}/>;
 }
 
-export function Simulator({ history, market, report, focus, canExport, sheet }: Props) {
-  const { from, to } = history;
-  const [provider,setProvider] = useState(market.rows.length>2 ? focus : "");
-  const [own,setOwn] = useState("");
-  const [target,setTarget] = useState("first");
-  const [custom,setCustom] = useState("");
-  const [volume,setVolume] = useState("");
-  const [margin,setMargin] = useState("");
-  const [rate,setRate] = useState("");
-  const [floor,setFloor] = useState("");
-  if (market.rows.length<2) return <section className={s.panel}><h2>Two peers required</h2><p>Browse routes with competing prices to model a change.</p></section>;
-  const reference = market.reference && market.reference > 0 ? market.reference/history.amount : null;
-  const peers = market.rows.filter(q=>q.slug!==provider);
-  const selected = market.rows.find(q=>q.slug===provider);
-  const current = selected?.payout ?? number(own,2);
-  const middle = median(peers.map(p=>p.payout))!;
-  const proposed = target==="first" ? peers[0]!.payout : target==="third" ? peers[2]?.payout
-    : target==="median" ? Math.ceil(middle*100-1e-7)/100 : number(custom,2);
-  const fundingRate = rate ? number(rate,10) : reference ?? undefined;
-  const contribution = number(margin,4,true);
-  const count = number(volume,0);
-  const minimum = number(floor,4,true);
-  const invalid = (rate && !fundingRate) || (margin && contribution===undefined) || (volume && !count) ||
-    (floor && minimum===undefined) || (!provider && own && !current) || (target==="custom" && custom && !proposed);
-  const result = current && proposed && !invalid ? scenario(current,proposed,peers,{ fundingRate,contribution,volume:count }) : null;
-  const replay = result && current && proposed ? backtest(report,market,peers,current,proposed) : null;
-  const limits = current && !invalid ? positionLimits(current,peers,{fundingRate,contribution},minimum) : null;
-  const cap = limits?.cap ?? null;
-  const affordable = limits?.affordable;
-  const hold = limits?.hold;
-  function model(value:number) { setCustom(value.toFixed(2)); setTarget("custom"); }
-  const blocked = result?.after!=null && result.after<(minimum??0)-1e-9;
-  const targetPeer = target === "first" ? peers[0] : target === "third" ? peers[2] : undefined;
-  const peerFacts = targetPeer ? providerFacts(targetPeer.slug, { from, to }) : null;
-  const peerLimits = peerFacts?.limits?.lines.length
-    ? extractTransferLimits(peerFacts.limits.lines, { from, to, amount: history.amount })
-    : null;
-  const peerLimitParts: string[] = [];
-  if (peerLimits?.min) peerLimitParts.push("Min " + peerLimits.min.formatted);
-  if (peerLimits?.max) peerLimitParts.push("Max " + peerLimits.max.formatted + (peerLimits.max.qualifier ? " " + peerLimits.max.qualifier : ""));
-  const countLabel = count ? fmt(count)+" transfers" : "Enter monthly transfers";
-  const money = (n:number|null)=>n===null ? "—" : amountLabel(n)+" "+from;
+function Workbench({history,market,focus,report,sheet,canExport,reset,mode:controlled,onMode,active=true}:Props & {reset:()=>void}) {
+  const {amount,from,to}=history;
+  const mode=controlled??"price";
+  const initial=market.rows.length>1?market.rows.find(q=>q.slug===focus)??market.rows[0]:undefined;
+  const [provider,setProvider]=useState(initial?.slug??"");
+  const [choice,setChoice]=useState<Choice>(initial?.rank===1?"same":"first");
+  const [own,setOwn]=useState("");
+  const [newValue,setNewValue]=useState("");
+  const [ownFee,setOwnFee]=useState("");
+  const [costs,setCosts]=useState(blankCosts);
+  const [shock,setShock]=useState(blankShock);
+  const margin=useRef<HTMLDetailsElement>(null);
+  const volumeInput=useRef<HTMLDivElement>(null);
+  const top=useRef<HTMLElement>(null);
+  const resultsId=useId();
+  const formId=useId();
 
-  function exportDecision() {
-    if (!result || !current || !proposed) return;
-    const evidence=snapshotRows(history,market);
-    saveSheet([
-      ["Railor price scenario",market.date,from,to,history.amount,history.profile,market.rows[0]!.basis],
-      ["Baseline",selected?.name??"Own quote","Current payout",current,"Proposed payout",proposed],
-      ["Rank now",result.beforeRank,"Rank after",result.afterRank,"Peer count",peers.length],
-      ["Funding rate",fundingRate??null,rate?"Entered":"Daily reference","Current contribution",contribution??null,"Minimum",minimum??null],
-      ["Transfers per month",count??null,"Extra funding per transfer",result.cost,"Extra funding per month",result.monthlyCost],
-      ["Contribution after",result.after,"Additional transfers to break even",result.extraTransfers,"Maximum payout at floor",cap],
-      ["Best affordable rank",affordable?.rank??null,"Payout at that rank",affordable?.payout??null,"Hold current rank including ties",hold??null],
-      ["Earlier matched days",replay?.days??null,"Days first before",replay?.ledBefore??null,"Days first after",replay?.ledAfter??null],
-      ["Excluded earlier dates",replay?.excluded??null,"Payout for 80% of matched dates",replay?.leadPayout??null],
-      ["Assumes fixed non-FX costs and ticket size. Replay holds payout ratios constant. Includes ties. No demand prediction."],
-      ["Evidence includes the selected provider when used as a baseline. Its quote is excluded from peers."],
-      ...evidence,
-      ["Replay UTC date","Reference payout","Leading peer payout","Baseline rank","Proposed rank"],
-      ...(replay?.audit.map(d=>[d.date,d.reference,d.leader,d.before,d.after])??[]),
-    ],sheet+"-scenario");
+  const stress=mode==="stress";
+  const selected=market.rows.find(q=>q.slug===provider);
+  const peers=market.rows.filter(q=>q.slug!==provider);
+  const match=choice==="first"?peers[0]:choice==="third"?peers[2]:undefined;
+  const label=selected?.name??"Your business";
+  const current=selected?.payout??read(own);
+  const sourceRate=history.days.find(d=>d.date===market.date)?.midMarketRate??undefined;
+  const fee=selected?comparableFee(selected,amount,from)??undefined:undefined;
+  const rate=selected?comparableRate(selected,amount,from)??undefined:undefined;
+  const customerFee=fee??(choice==="fee"?read(ownFee):undefined);
+  const custom=read(newValue,choice==="rate"?10:2);
+  const target:PriceTarget = choice==="same"?{kind:"payout",value:current??0}:
+    choice==="payout" || choice==="rate" || choice==="fee"?{kind:choice,value:custom??NaN}:{kind:choice};
+  const start:PricingInput={
+    amount,from,to,current:current??0,peers,target,ownFee:customerFee,ownRate:rate,
+    fundingRate:read(costs.funding,10)??sourceRate,volume:read(costs.volume,0),
+    contribution:read(costs.margin,4), minimum:read(costs.minimum,4)
+  };
+  const tested=simulatePricing(start);
+  const trial=tested.ok?tested.proposed:undefined;
+  const shift=read(shock.change,4,true);
+  const response:PriceTarget=shock.response==="fixed"||shock.response==="follow"
+    ?{kind:"payout",value:trial??0}:{kind:shock.response};
+  const input:PricingInput=stress?{
+    ...start,target:response,fxPct:shock.forecastPct??read(shock.fx,4,true),demandPct:read(shock.demand,2,true),
+    trackFx:shock.response!=="fixed",
+    competitor:shift===undefined||shift===0?undefined:{slug:shock.rival,kind:shock.metric,pct:shift}
+  }:start;
+  const result=stress && tested.ok ? simulatePricing(input):tested;
+  const feeSupported=peers.filter(q=>shock.rival==="all"||shock.rival===q.slug).every(q=>(comparableFee(q,amount,from)??0)>0);
+  const needsCosts=choice==="affordable" || (stress && shock.response==="affordable");
+  const problem=!current || current<0 ? "Enter the amount your recipient gets now." :
+    (choice==="payout"||choice==="fee"||choice==="rate") && (custom===undefined || !Number.isFinite(custom)) ?
+      "Enter a valid new "+choice+" to see the result." :
+    costs.minimum && !costs.margin ? "Enter the current margin as well as the minimum." :
+    !result.ok ? result.error : null;
+  function showCosts() {
+    if(margin.current) margin.current.open=true;
+    requestAnimationFrame(()=>volumeInput.current?.querySelector("input")?.focus());
   }
-
-  return <section className={m.lab}>
-    <div className={m.form}>
-      <h2>Test a price</h2>
-      <label>Starting point<select value={provider} onChange={e=>{setProvider(e.target.value);setTarget("first"); setMargin(""); setCustom("");}}>
-        <option value="">Enter my own payout</option>
-        {market.rows.length>=3 && market.rows.map(q=><option value={q.slug} key={q.slug}>{q.name} · {fmt(q.payout)} {to}</option>)}
-      </select></label>
-      {!provider && <label>Current payout · {to}<input inputMode="decimal" value={own} onChange={e=>setOwn(e.target.value)} placeholder="Recipient gets" autoComplete="off"/></label>}
-      <label>Target<select aria-label="Target" value={target} onChange={e=>setTarget(e.target.value)}>
-        <option value="first">Match first · {peers[0]!.name}</option>
-        {peers.length>=3 && <option value="third">Match third · {peers[2]!.name}</option>}
-        <option value="median">Match median</option>
-        <option value="custom">Enter a new payout</option>
-      </select></label>
-      {target==="custom" && <label>New payout · {to}<input inputMode="decimal" value={custom} onChange={e=>setCustom(e.target.value)} autoComplete="off"/></label>}
-      <div className={m.fields}>
-        <label>Monthly transfers<input inputMode="numeric" placeholder="Count at this amount" value={volume} onChange={e=>setVolume(e.target.value)}/></label>
-        <label>Funding rate · {to}/{from}<input inputMode="decimal" placeholder={reference ? String(Number(reference.toPrecision(7))) : "Enter rate"} value={rate} onChange={e=>setRate(e.target.value)}/></label>
-        <label>Margin per transfer · {from}<input inputMode="decimal" placeholder="Per transfer" value={margin} onChange={e=>setMargin(e.target.value)}/></label>
-        <label>Minimum margin · {from}<input inputMode="decimal" placeholder="Optional floor" value={floor} onChange={e=>setFloor(e.target.value)}/></label>
-      </div>
-      {invalid && <p role="alert">Use positive values, whole transfers and up to two decimals for payouts. Margins can be zero.</p>}
-      <details className={m.method}>
-        <summary><Info size={14}/> How to estimate your margin</summary>
-        <p>Use the amount left from one {fmt(history.amount)} {from} transfer after buying the payout currency and paying variable costs. Enter your actual {to} per {from} to replace the daily reference rate.</p>
-      </details>
-      {replay && replay.days>1 && <RankHistory audit={replay.audit} dates={report.days.filter(d=>d.date<market.date).map(d=>d.date)}/>}
-      <small><LockKeyhole size={13}/> Calculated in this tab. Inputs are included in your scenario export.</small>
-    </div>
-    <div className={m.outcome} aria-live="polite">
-      <div className={s.between}><h2>Price impact</h2><small>{peers.length} peers · {market.date}</small></div>
-      {!result || !current || !proposed ? <p>{invalid?"Check your inputs to see the impact.":"Enter your payout to see where you rank and what the target costs."}</p> :
-       <>
-        <div className={m.reprice}>
-          <span>Current · #{result.beforeRank} · {to}<b>{amountLabel(current)}</b></span><ArrowRight size={20}/>
-          <span>Proposed · #{result.afterRank} · {to}<b>{amountLabel(proposed)}</b></span>
+  function setTest(kind:Choice) {
+    setChoice(kind);setNewValue("");
+    if(kind==="affordable") showCosts();
+  }
+  function show(next:Mode) {
+    onMode?.(next);
+    requestAnimationFrame(()=>{
+      if(top.current && top.current.getBoundingClientRect().top<0) top.current.scrollIntoView({block:"start"});
+    });
+  }
+  function preset(kind:"fx"|"fee"|"demand"|"crash") {
+    if(kind==="demand") {setShock({...shock,demand:"-20"});showCosts();return;}
+    if(kind==="fee") {
+      const rival=peers.find(p=>(comparableFee(p,amount,from)??0)>0);
+      setShock(rival?{...shock,rival:rival.slug,metric:"fee",change:"-20"}:{...shock,rival:peers[0]!.slug,metric:"payout",change:"1"});
+      return;
+    }
+    setShock({...shock,forecastPct:undefined,fx:kind==="fx"?"-3":"-15"});
+  }
+  const customCosts=(key:keyof typeof costs)=>(value:string)=>setCosts({...costs,[key]:value});
+  const feePreset=peers.some(p=>(comparableFee(p,amount,from)??0)>0);
+  return <section className={c.shell} aria-label="Price simulator" ref={top}>
+    {mode==="forecast" && active ? <FxOutlook from={from} to={to} amount={amount} canExport={canExport}
+      proposal={!problem && trial && sourceRate?{date:market.date,rate:sourceRate,payout:trial,label,slug:provider}:undefined}
+      onTest={pct=>{
+        // Display a short percentage but retain the exact forecast until the FX field is edited.
+        setShock({...blankShock,fx:String(Number(pct.toFixed(4))),forecastPct:pct,response:"follow"});
+        show("stress");
+      }}/> :
+    <div className={c.body} key={mode}>
+      <div className={c.form} id={formId} tabIndex={-1}>
+        <div className={c.row}>
+          <h2>{stress?"Market scenarios":"Test a price"}</h2>
+          <button className={c.reset} onClick={reset} aria-label="Reset simulator"><RotateCcw size={14}/>Reset</button>
         </div>
-        <p>{result.increment===0?"Payout is unchanged." : amountLabel(Math.abs(result.increment))+" "+to+(result.increment>0?" more":" less")+" to the recipient per transfer."}</p>
-        {targetPeer && (peerLimitParts.length > 0 || peerFacts?.delivery?.label) && (
-          <small>
-            Target ({targetPeer.name}):{" "}
-            {peerLimitParts.length > 0 ? <><b>{peerLimitParts.join(" · ")}</b>{peerLimits?.status === "below_min" ? " (ticket below min)" : peerLimits?.status === "above_max" ? " (ticket above max)" : ""}</> : null}
-            {peerLimitParts.length > 0 && peerFacts?.delivery?.label ? " · " : null}
-            {peerFacts?.delivery?.label ? <>Delivery: <b>{peerFacts.delivery.label}</b></> : null}
-          </small>
-        )}
-        <dl>
-          <div><dt>{result.increment<0?"Lower cost":"Extra cost"} per transfer</dt><dd>{money(result.cost===null?null:Math.abs(result.cost))}</dd></div>
-          <div><dt>{result.increment<0?"Lower monthly cost":"Extra monthly cost"}<small>{countLabel}</small></dt><dd>{money(result.monthlyCost===null?null:Math.abs(result.monthlyCost))}</dd></div>
-          <div><dt>New margin per transfer</dt><dd data-tone={blocked?"up":""}>{money(result.after)}</dd></div>
-          {cap!==null && <div><dt>Max payout at minimum margin</dt><dd>{cap>0?amountLabel(cap)+" "+to:"No positive payout"}</dd></div>}
-          <div><dt>Extra transfers to break even</dt><dd>{result.cost===null || result.after===null ? "—" :
-            result.after<=0 && result.cost>0 ? "No break-even" :
-            result.lift===null ? "No extra volume" : "+"+fmt(result.lift*100)+"%"+(result.extraTransfers!==null?" · "+fmt(result.extraTransfers)+" extra":"")}</dd></div>
-        </dl>
-        {blocked && <p role="alert">This price would leave less than your minimum margin.</p>}
-        {affordable && <div className={m.strategy}>
-          <b>Best rank within your margin limit · #{affordable.rank}</b>
-          <span>{affordable.payout===current ? "Your current payout already reaches this rank." :
-            amountLabel(affordable.payout)+" "+to+" per transfer, including ties."}</span>
-          {affordable.payout!==proposed && <button className={s.textLink} onClick={()=>model(affordable.payout)}>Test this payout <ArrowRight size={14}/></button>}
-        </div>}
-        {hold!=null && hold<current && hold!==proposed && (cap===null || hold<=cap) && <button className={s.textLink} onClick={()=>model(hold)}>
-          Test a tie at #{result.beforeRank} for {amountLabel(hold)} {to} <ArrowRight size={14}/>
-        </button>}
-        {replay && replay.days>0 ? <div className={m.replay}>
-          <b>Historical replay · {replay.days} earlier {replay.days===1?"day":"days"}</b>
-          <span>First place including ties <strong>{replay.ledBefore} → {replay.ledAfter} of {replay.days}</strong></span>
-          {peers.length>=3 && <span>Top three <strong>{replay.topThreeBefore} → {replay.topThreeAfter} of {replay.days}</strong></span>}
-          {replay.leadPayout!==null && <>
-            <div className={m.testPrice}>To lead on at least 80% of matched days, the equivalent payout was <b>{amountLabel(replay.leadPayout)} {to}</b>.</div>
-            {cap!==null && replay.leadPayout>cap ? <b>Above your margin limit</b> :
-              replay.leadPayout!==proposed && <button className={s.textLink} onClick={()=>model(replay.leadPayout!)}>Test this historical target <ArrowRight size={14}/></button>}
+        {!problem && result.ok && <a className={c.jump} href={"#"+resultsId}>
+          <strong>#{result.afterRank} · {amountLabel(result.proposed)} {to}</strong>See result <ArrowDown size={13}/>
+        </a>}
+        {!stress ? <>
+          {market.rows.length>1 && <QuotePicker label="Starting provider" currency={to} rows={market.rows} selected={provider}
+            onSelect={slug=>{
+              const row=market.rows.find(q=>q.slug===slug);
+              setProvider(slug);setTest(row?.rank===1?"same":"first");setCosts(blankCosts);setOwnFee("");setShock(blankShock);
+            }}/>}
+
+          {!provider && <Entry label="Current payout" value={own} set={setOwn} unit={to} placeholder="What the recipient gets"/>}
+          <label className={c.field}>What do you want to test?
+            <select value={choice} onChange={e=>setTest(e.target.value as Choice)}>
+              <option value="first">Match the best competitor</option>
+              <option value="same">Keep the current payout</option>
+              <option value="payout">Enter a new payout</option>
+              <option value="fee">Change my transfer fee</option>
+              <option value="rate">Change my exchange rate</option>
+              <option value="affordable">Best price within my margin</option>
+              {peers.length>=3 && <option value="third">Match the third competitor</option>}
+              {peers.length>1 && <option value="median">Match the middle payout</option>}
+              {current && peers.some(p=>p.payout<=current)?<option value="hold">Keep my rank at the lowest payout</option>:null}
+            </select>
+          </label>
+          {match && <div className={c.match}>
+            <ProviderLogo slug={match.slug} name={match.name} size={23}/>
+            <b>{match.name}</b><span>#{match.rank} · {amountLabel(match.payout)} {to}</span>
+          </div>}
+          {choice==="same" && selected?.rank===1 && peers[0] && (
+            peers[0].payout < selected.payout ?
+              <button className={c.tie} onClick={()=>setTest("first")}>
+                <ProviderLogo slug={peers[0].slug} name={peers[0].name} size={24}/> Test a tie with {peers[0].name} <ArrowRight size={15}/>
+              </button> : <p>{label} shares first place with {peers[0].name}.</p>
+          )}
+          {choice==="fee" && <>
+            {fee===undefined?<Entry label="Current fee deducted" unit={from} value={ownFee} set={setOwnFee} placeholder="Enter the fee you know"/>:
+              <p>Current fee · {amountLabel(fee)} {from}. The exchange rate stays fixed.</p>}
+            <Entry label="New fee" unit={from} value={newValue} set={setNewValue} placeholder="0 for a free transfer"/>
           </>}
-          <small>Fixed payout ratios against each day’s reference. {replay.excluded} earlier dates excluded for missing peers or rates.</small>
-        </div> : <small>No earlier dates with a reference rate and every selected peer for replay.</small>}
-        <small>{rate?"Your funding rate":reference?"Using the daily mid-market rate as a funding estimate":"Enter a funding rate for source-currency costs"}. Other costs stay fixed. Break-even assumes the same transfer size and mix. Ranks include ties.</small>
-        {canExport ? <button className={s.chip} onClick={exportDecision}><Download size={15}/>Export scenario</button> :
-          <Link className={s.textLink} href="/app/upgrade">Upgrade to export scenario →</Link>}
-       </>}
-    </div>
+          {choice==="rate" && <>
+            <Entry label={"New rate for 1 "+from} unit={to} value={newValue} set={setNewValue}
+              placeholder={current?"Current "+precision(rate??current/amount):undefined}/>
+            <p>{fee===undefined?"Use the rate after all fees, applied to the full transfer.":"The "+amountLabel(fee)+" "+from+" fee stays fixed."}</p>
+          </>}
+          {choice==="payout" && <Entry label="New recipient payout" unit={to} value={newValue} set={setNewValue}/>}
+        </> : <>
+          <button className={c.edit} onClick={()=>show("price")}>{selected && <ProviderLogo slug={provider} name={label} size={24}/>} {label} · {trial?amountLabel(trial)+" "+to:"Finish your price"} <span>Edit</span></button>
+          <div className={c.presets} role="group" aria-label="Example scenarios">
+            <button aria-pressed={shock.fx==="-3"} onClick={()=>preset("fx")}>FX −3%</button>
+            <button aria-pressed={shock.change===(feePreset?"-20":"1")} onClick={()=>preset("fee")}>{feePreset?"Rival fee −20%":"Rival pays +1%"}</button>
+            <button aria-pressed={shock.demand==="-20"} onClick={()=>preset("demand")}>Volume −20%</button>
+            <button aria-pressed={shock.fx==="-15"} onClick={()=>preset("crash")}>FX −15%</button>
+          </div>
+          <div className={c.fields}>
+            <Entry label={shock.forecastPct===undefined?"FX change":"FX change (approx.)"} unit="%" signed value={shock.fx} set={fx=>setShock({...shock,fx,forecastPct:undefined})} placeholder="0"/>
+            <Entry label="Volume change" unit="%" signed value={shock.demand} set={demand=>{setShock({...shock,demand});if(demand && margin.current) margin.current.open=true;}} placeholder="0"/>
+          </div>
+          <QuotePicker label="Competitor" currency={to} rows={peers} selected={shock.rival} all
+            onSelect={rival=>setShock({...shock,rival,metric:"payout",change:""})}/>
+          <div className={c.fields}>
+            <label className={c.field}>What changes?
+              <select value={shock.metric} onChange={e=>setShock({...shock,metric:e.target.value as "fee"|"payout",change:""})}>
+                <option value="payout">Payout</option>
+                <option value="fee" disabled={!feeSupported}>Transfer fee</option>
+              </select>
+            </label>
+            <Entry label="Change by" unit="%" signed placeholder="0" value={shock.change} set={change=>setShock({...shock,change})}/>
+          </div>
+          {!feeSupported && <small>Only payout changes are available for these quotes.</small>}
+          <label className={c.field}>How would you respond?
+            <select value={shock.response} onChange={e=>{
+              const response=e.target.value as Response;
+              setShock({...shock,response});if(response==="affordable") showCosts();
+            }}>
+              <option value="fixed">Keep my test payout fixed</option>
+              <option value="follow">Move my payout with FX</option>
+              <option value="first">Match the new leader</option>
+              {peers.length>=3 && <option value="third">Match the new third place</option>}
+              <option value="affordable">Best rank within my margin</option>
+            </select>
+          </label>
+          <details className={c.hint}><summary>How scenarios work</summary>
+            <p>Negative FX means 1 {from} buys fewer {to}. Competitors move with FX. Volume is your demand assumption. We compare your response to {label} on {dateLabel(market.date)}.</p>
+          </details>
+        </>}
+        <details className={c.disclosure} ref={margin} open={needsCosts||!!costs.volume||!!costs.margin||!!costs.funding||!!costs.minimum||!!(stress&&shock.demand)}>
+          <summary><Calculator size={16}/> Costs & volume <ChevronDown size={16}/></summary>
+          <div ref={volumeInput}>
+            <div className={c.fields}>
+              <Entry label="Transfers per month" placeholder="Count" value={costs.volume} set={customCosts("volume")}/>
+              <Entry label="Margin per transfer" unit={from} value={costs.margin} set={customCosts("margin")}/>
+              <Entry label="Minimum margin" unit={from} value={costs.minimum} set={customCosts("minimum")} placeholder="0"/>
+              <Entry label={"1 "+from+" buys"} unit={to} value={costs.funding} set={customCosts("funding")} placeholder={sourceRate?precision(sourceRate):"Rate"}/>
+            </div>
+            <details className={c.hint}><summary>How to estimate margin</summary><p>Use what you keep after currency and other variable costs for a {fmt(amount)} {from} transfer. Count transfers of this size only. Leave the rate blank to use the daily reference.</p></details>
+          </div>
+        </details>
+        {!stress && <button className={c.next} onClick={()=>show("stress")}>Try a market change <ArrowRight size={15}/></button>}
+      </div>
+      {problem || !result.ok ? <div className={c.empty} role="status"><h3>Complete your test</h3><p>{problem}</p>
+        {stress && !tested.ok && <button className={c.action} onClick={()=>show("price")}>Edit your price <ArrowRight size={14}/></button>}
+        {stress && !!shock.demand && !costs.volume && <button className={c.action} onClick={showCosts}>Enter monthly volume <ArrowRight size={14}/></button>}
+      </div> : <ScenarioResult history={history} market={market} report={report} input={input} value={result} label={label}
+        id={resultsId} formId={formId} provider={provider}
+        isStress={stress} canExport={canExport} sheet={sheet} customFunding={!!costs.funding} onMargin={showCosts}
+        onApply={n=>{
+          if(stress) setShock({...shock,response:"affordable"});
+          else {setChoice("payout");setNewValue(n.toFixed(2));}
+        }}/>}
+    </div>}
   </section>;
 }

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, Search, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUpRight, Check, ChevronDown, Search, X } from "lucide-react";
 import { ResearchHeader,type Mode } from "./research-header";
 import { ReviewQueue } from "./review-queue";
 import { AlertHealth } from "./alert-health";
@@ -58,7 +58,8 @@ function useMonitor<T>(url:string,reload:number) {
   return state?.url===url ? state : undefined;
 }
 
-export function IntradayDesk({current,scope,children,onDaily,canEdit}:{
+export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools}:{
+  dailyTools?:ReactNode;
   canEdit:boolean;
   current:Route & {profile:Segment}; scope:string; children:React.ReactNode; onDaily:(t:Ticket)=>void;
 }) {
@@ -67,7 +68,9 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit}:{
   const [reload,setReload]=useState(0);
   const [threshold,setThreshold]=useState(10);
   const [monthly,setMonthly]=useState("");
+  const [estimating,setEstimating]=useState(false);
   const [filter,setFilter]=useState("");
+  const [unreadOnly,setUnreadOnly]=useState(false);
   const [reviewed,setReviewed]=useState<string[]>([]);
   const cacheKey="railor:pricing-reviews:"+scope;
   useEffect(()=>{
@@ -88,59 +91,78 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit}:{
   const quality=useMonitor<QualityReport>(mode==="Coverage"?"/api/prices/intraday/quality?"+qualityQuery:"",reload);
   const sources=useMonitor<SourceReport>(mode==="Sources"?"/api/prices/intraday?view=sources":"",reload);
   const relevant=feed?.data?.filter(n=>n.signal.kind!=="cost" || Math.abs(n.signal.changeBps!)>=threshold)??[];
-  const shown=relevant.filter(n=>(n.signal.name+" "+ticketLabel(n.ticket)).toLowerCase().includes(filter.toLowerCase().trim()));
-  const transfers=/^[1-9]\d{0,8}$/.test(monthly)?Number(monthly):0;
+  const words=filter.toLowerCase().replace(/,/g,"").split(/[^a-z0-9]+/).filter(Boolean);
+  const shown=relevant.filter(n=>{
+    const tags=[n.signal.name,ticketLabel(n.ticket),n.ticket.from+n.ticket.to,n.signal.payIn,n.signal.payOut].join(" ").replace(/,/g,"").toLowerCase();
+    return (!unreadOnly || !reviewed.includes(n.id)) && words.every(word=>tags.includes(word));
+  });
+  const transfers=estimating && /^[1-9]\d{0,8}$/.test(monthly)?Number(monthly):0;
   const pending=relevant.filter(n=>!reviewed.includes(n.id));
   const chosen=last?.ticket ?? (current.profile!=="freelancer" ? planned(current as Ticket)?.ticket : undefined);
   const open=(t:Ticket,id?:string,signal?:Signal)=>{setLast({ticket:t,id,signal});setMode("Intraday");};
   return <>
-    <ResearchHeader mode={mode} select={setMode} canEdit={canEdit} pending={pending.length}
+    <ResearchHeader mode={mode} select={setMode} canEdit={canEdit} pending={pending.length} tools={mode==="Daily"?dailyTools:undefined}
       refresh={mode==="Daily"?undefined:()=>setReload(n=>n+1)}/>
     {mode==="Reviews" && canEdit && <ReviewQueue scope={scope} reload={reload} open={()=>setMode("Intraday")}/>}
     <div className={w.daily} hidden={mode!=="Daily"}>{children}</div>
-    {mode==="Sources" && <SourcesDesk result={sources}/>}
+    {mode==="Sources" && <SourcesDesk result={sources} route={current}/>}
     {mode==="Coverage" && <QualityDesk result={quality} query={qualityQuery} change={setQualityQuery}
       open={(ticket,pair)=>{setLast({ticket,pair:pair??undefined});setMode("Intraday");}}/>}
     {mode==="Alerts" && <section className={s.panel+" "+w.alerts}>
-      <div className={s.between}><h2>Competitor alerts</h2>
-        <select className={s.control} aria-label="Cost alert threshold" value={threshold} onChange={e=>save(reviewed,Number(e.target.value))}>
-          {[5,10,25,50].map(n=><option value={n} key={n}>±{n} bp and promotions</option>)}
-        </select>
+      <div className={s.between}>
+        <h2>Competitor alerts <span className={w.period}>Past 24 hours · UTC</span></h2>
+        <div className={s.range} role="group" aria-label="Alert status">
+          <button aria-pressed={!unreadOnly} onClick={()=>setUnreadOnly(false)}>All {relevant.length}</button>
+          <button aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(true)}>Unreviewed {pending.length}</button>
+        </div>
       </div>
-      {health?.data?<AlertHealth data={health.data} open={()=>setMode("Coverage")}/>:
-        health?.error?<p role="alert">Collection status unavailable. Gaps can hide price changes.</p>:
-          <small role="status">Checking collection status…</small>}
       <div className={w.filters}>
-        <label>Find an alert<input className={s.control} value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Provider or currency"/></label>
-        <label>Transfers per month<input className={s.control} inputMode="numeric" autoComplete="off" value={monthly} onChange={e=>setMonthly(e.target.value)} placeholder="Estimate matching cost"/></label>
-        <small>Last 24 hours · UTC<br/>10 bp = 0.10 percentage points</small>
+        <label className={w.search}><Search size={15} aria-hidden/>
+          <input type="search" className={s.control} aria-label="Find an alert" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Provider or route"/>
+        </label>
+        <select className={s.control} aria-label="Cost alert threshold" value={threshold} onChange={e=>save(reviewed,Number(e.target.value))}>
+          {[5,10,25,50].map(n=><option value={n} key={n}>±{n} basis points &amp; promotions</option>)}
+        </select>
+        <button className={s.chip} aria-expanded={estimating} onClick={()=>setEstimating(!estimating)}>
+          {estimating?"Hide estimate":"Estimate monthly cost"}
+        </button>
       </div>
-      {monthly && !transfers && <p role="alert">Enter a whole number from 1 to 999,999,999.</p>}
-      {!!transfers && <small>Estimated cost of matching each move at {fmt(transfers)} transfers of that size. Uses mid-market as the funding estimate. Each row is a separate scenario.</small>}
+      {estimating && <div className={w.calculator}>
+        <label>Transfers per month<input className={s.control} type="text" inputMode="numeric" autoComplete="off" value={monthly} onChange={e=>setMonthly(e.target.value)} placeholder="Count at this amount"/></label>
+        {!monthly || transfers?<small>Each estimate matches one price change at the mid-market rate. 10 bp means 0.10 percentage points.</small>:
+          <small role="alert">Enter a whole number from 1 to 999,999,999.</small>}
+      </div>}
+      {health?.data?<AlertHealth data={health.data} open={()=>setMode("Coverage")}/>:
+        health?.error?<p role="alert">Check status unavailable. Gaps can hide price changes.</p>:
+          <small role="status">Checking quote coverage…</small>}
       {feed?.error ? <p role="alert">Couldn’t load alerts. Try Refresh.</p> : !feed?.data ? <p role="status">Checking for changes…</p> :
-        !shown.length ? <p>{filter.trim()?"No alerts match this search.":health?.data?.hours.filter(h=>h.observed>0).length===1?
+        !shown.length ? <p className={w.empty}>{filter.trim()?"No alerts match this search.":unreadOnly && relevant.length?"All alerts reviewed.":health?.data?.hours.filter(h=>h.observed>0).length===1?
           "Waiting for consecutive quotes on the same terms.":"No alerts recorded at this threshold."}</p> :
         shown.sort((a,b)=>Number(reviewed.includes(a.id))-Number(reviewed.includes(b.id)) ||
           (transfers ? a.ticket.from.localeCompare(b.ticket.from) ||
             Math.abs(b.signal.changeBps??0)*b.ticket.amount-Math.abs(a.signal.changeBps??0)*a.ticket.amount:0)).map(n=>{
           const q=n.signal, read=reviewed.includes(n.id);
-          return <div key={n.id} className={w.notice} data-read={read}>
-            <div className={w.identity}><ProviderLogo slug={q.slug} name={q.name} size={32} localOnly/>
-              <div><b>{q.name}</b><small>{ticketLabel(n.ticket)}</small><small>{q.payIn} → {q.payOut}</small></div></div>
-            <div><b data-direction={(q.changeBps??0)>0?"up":(q.changeBps??0)<0?"down":""}>{movement(q)}</b>
+          return <article key={n.id} className={w.notice} data-read={read}>
+            <div className={w.identity}>
+              <ProviderLogo slug={q.slug} name={q.name} size={34} localOnly/>
+              <div><b>{q.name}</b><small>{ticketLabel(n.ticket)}</small></div>
+            </div>
+            <div>
+              <b data-direction={(q.changeBps??0)>0?"up":(q.changeBps??0)<0?"down":""}>{movement(q)}</b>
               <small>{amountLabel(q.previousPayout)} → {amountLabel(q.payout)} {n.ticket.to}</small>
               {q.previousFee!==null && q.fee!==null && q.previousFee!==q.fee &&
                 <small>Fee {fmt(q.previousFee)} → {displayedFee(q)}</small>}
               {!!transfers && q.changeBps!=null && <strong className={w.impact}>
                 ≈ {amountLabel(Math.abs(q.changeBps)*transfers*n.ticket.amount/10000)} {n.ticket.from} {q.changeBps<0?"extra":"less"}/mo
               </strong>}
-              <small>{time(q.previousAt)} → {time(q.observedAt)}</small></div>
+            </div>
+            <div className={w.when}>{time(q.observedAt)}<small>{q.payIn} → {q.payOut}</small></div>
             <div className={s.row}>
               <button className={s.textLink} onClick={()=>open(n.ticket,n.captureId,n.signal)}>Open check <ArrowUpRight size={13}/></button>
               <button className={s.chip} aria-pressed={read} onClick={()=>save(read?reviewed.filter(id=>id!==n.id):[n.id,...reviewed].slice(0,1000),threshold)}>
                 <Check size={14}/>{read?"Reviewed":"Mark reviewed"}</button>
             </div>
-          </div>;
+          </article>;
         })}
     </section>}
     {mode==="Intraday" && <>
@@ -230,32 +252,37 @@ function Tape({ticket,initial,signal,reload,scope,pair,canEdit}:{ticket:Ticket; 
       </div>
       {result?.error ? <p role="alert">Couldn’t load quote checks. Try Refresh.</p> : !result ? <p role="status">Loading checks…</p> :
         <>
-          <div className={w.stats}>
-            <div>Schedule<b>{every===1?"Hourly":"Every 6h"}</b></div>
-            <div>Checks saved<b>{list.length} / {slots.length}</b></div>
-            <div>Checks with matches<b>{list.filter(c=>matchedGroups(c.payload.rows).length>0).length}</b></div>
-            <div>Last check · UTC<b>{list[0]?time(list[0].payload.capturedAt):"—"}</b></div>
+          <div className={s.between}>
+            <div className={w.stats}>
+              <b>{list.filter(c=>matchedGroups(c.payload.rows).length>0).length} of {slots.length} checks matched</b>
+              <small>{list.length} saved · {every===1?"Hourly":"Every 6 hours"}{list[0]?" · Last checked "+time(list[0].payload.capturedAt)+" UTC":""}</small>
+            </div>
+            {list.length>0 && <label className={w.timestamp}>Viewing
+              <select className={s.control} aria-label="Observation time" value={active?.id??""} onChange={e=>setId(e.target.value)}>
+                {!active && <option value="" disabled>Select check</option>}
+                {list.map(c=><option key={c.id} value={c.id}>{time(c.payload.capturedAt)} UTC</option>)}
+              </select>
+            </label>}
           </div>
-          <div className={w.strip}>{slots.map(slot=>{
+          <div className={w.strip} role="group" aria-label="Scheduled quote checks">{slots.map(slot=>{
             const win=bySlot.get(slot);
             const title=time(new Date(slot*HOUR).toISOString())+" UTC · "+(!win?"No check":(matchedGroups(win.payload.rows).length?"Matched":"No match")+" · "+win.payload.rows.length+" observations");
             return <button key={slot} title={title} aria-label={title} aria-pressed={!!win && win.id===active?.id}
               disabled={!win} onClick={()=>setId(win?.id)} data-grade={win?(matchedGroups(win.payload.rows).length?"match":"observed"):"missing"}/>;
           })}</div>
-          <div className={s.between}><small><span className={w.legend}><i/>Matched <i/>No match <i/>No check</span></small>
-            {list.length>0 && <select className={s.control} aria-label="Observation time" value={active?.id??""} onChange={e=>setId(e.target.value)}>
-              {!active && <option value="" disabled>Select check</option>}
-              {list.map(c=><option key={c.id} value={c.id}>{time(c.payload.capturedAt)} UTC</option>)}</select>}</div>
+          <small><span className={w.legend}><i/>Matched <i/>No match <i/>No check</span></small>
           {pair && <small>{pair.left} vs {pair.right} · {pairGroup?"Both products matched":"No matching pair here. Choose another time to inspect available quotes."}</small>}
           {!active && !pair && <p>{list.length?"That check is outside this window. Choose another time.":"No captures yet for this period. Daily prices are kept separately."}</p>}
         </>}
     </section>
     {active && <section className={s.panel+" "+w.pulse}>
-      <div className={s.between}><h2>{active.payload.origin} → {active.payload.destination} · {ticketLabel(ticket)}</h2>
-        <small>{time(active.payload.capturedAt)} UTC · Outbound</small></div>
-      {ref && <small>Reference · 1 {ticket.from} = {Number(ref.rate.toPrecision(8))} {ticket.to} · {ref.source} · {time(ref.observedAt)} UTC</small>}
+      <div className={s.between}>
+        <h2>{ticketLabel(ticket)}</h2>
+        <small>{active.payload.origin} → {active.payload.destination} · {time(active.payload.capturedAt)} UTC</small>
+      </div>
       {notice && <div className={s.notice}>
         <b>{notice.name} · {movement(notice)}</b>
+        <span>{time(notice.previousAt)} → {time(notice.observedAt)} UTC</span>
         <span>{amountLabel(notice.previousPayout)} → {amountLabel(notice.payout)} {ticket.to}</span>
         {notice.previousFee!==null && notice.fee!==null && notice.previousFee!==notice.fee &&
           <span>Fee {fmt(notice.previousFee)} → {displayedFee(notice)}</span>}
@@ -266,13 +293,21 @@ function Tape({ticket,initial,signal,reload,scope,pair,canEdit}:{ticket:Ticket; 
           {g[0]!.payIn} → {g[0]!.payOut} · {badge(g[0]!)} ({g.length})</button>)}</div>
         <MatchedTrend key={groupKey(first)} cohort={cohort} slots={slots} bySlot={bySlot} active={active} choose={setId}
           focus={comparison===cohort?notice?.slug:pairGroup===cohort?pair?.leftSlug:undefined} peer={pairGroup===cohort?pair?.rightSlug:undefined}/>
-        <div className={w.band}><strong>{amountLabel(first.payout-cohort.at(-1)!.payout)} {ticket.to}</strong>
-          <span>between the highest and lowest comparable payouts</span></div>
-        <PriceDecision onOpen={()=>setId(active.id)} cohort={cohort} record={active} scope={scope} canEdit={canEdit}/>
-        {cohort.some(q=>q.eligibility!=="documented") && <small>Public calculator quotes · Customer eligibility unconfirmed for some providers.</small>}
+        <div className={s.between}>
+          <div className={w.band}>
+            <ProviderLogo slug={first.slug} name={first.name} size={30} localOnly/>
+            <div><strong>{first.name} · {amountLabel(first.payout)} {ticket.to}</strong>
+              <small>{first.payout===cohort.at(-1)!.payout?"All payouts tied":
+                (cohort[1]?.payout===first.payout?"Tied for highest":"Highest")+" · "+amountLabel(first.payout-cohort.at(-1)!.payout)+" "+ticket.to+" above the lowest"}</small>
+            </div>
+          </div>
+          {cohort.some(q=>q.eligibility!=="documented") && <small>Eligibility unconfirmed for some quotes.</small>}
+        </div>
         <Evidence rows={cohort} ticket={ticket}/>
+        <PriceDecision onOpen={()=>setId(active.id)} cohort={cohort} record={active} scope={scope} canEdit={canEdit}/>
       </> : <p>No two providers have equivalent methods, offer status and complete pricing in this check.</p>}
-      <details className={w.more} key={active.id} open={notice && !comparison ? true : undefined}><summary>All observations · {active.payload.rows.length} including unmatched</summary>
+      <details className={w.more} key={active.id} open={notice && !comparison ? true : undefined}><summary>All quotes ({active.payload.rows.length}){ref && " & reference rate"}</summary>
+        {ref && <small>1 {ticket.from} = {Number(ref.rate.toPrecision(8))} {ticket.to} · {ref.source} · {time(ref.observedAt)} UTC</small>}
         <Evidence rows={active.payload.rows} ticket={ticket}/>
         <small>{active.payload.rejected} rejected observations. Missing methods and incomplete quotes stay out of comparisons. Unmarked quotes can still have conditions.</small>
       </details>
@@ -306,7 +341,7 @@ function MatchedTrend({cohort,slots,bySlot,active,choose,focus,peer}:{
   const x=(i:number)=>10+i*780/(slots.length-1);
   const y=(n:number)=>high===low?60:109-98*(n-low)/(high-low);
   return <div className={w.chart}>
-    <div className={s.between}><h3>Cost vs mid-market</h3><small>{valid.length} of {slots.length} checks matched this pair</small></div>
+    <div className={s.between}><h3>Cost vs mid-market</h3><small>{valid.length} matched checks · Lower cost is better</small></div>
     <div className={w.pair}>
       {([current,competitor] as const).map((provider,i)=><label key={i}>
         <ProviderLogo slug={provider.slug} name={provider.name} size={24} localOnly/>
@@ -323,7 +358,7 @@ function MatchedTrend({cohort,slots,bySlot,active,choose,focus,peer}:{
       </label>)}
     </div>
     {valid.length<2 ? <small>Cost history needs two checks with the same methods and providers.</small> : <>
-      <small>Higher payout · {current.name} {wins} · {competitor.name} {losses} · {ties} tied</small>
+      <small>Higher payout · {current.name} {wins} · {competitor.name} {losses}{ties?" · "+ties+" tied":""}</small>
       <div className={w.plot}>
       <svg viewBox="0 0 800 120" preserveAspectRatio="none" role="img" aria-label={"Cost against mid-market for "+current.name+" and "+competitor.name+" in basis points"}>
         {[11,60,109].map(h=><path key={h} d={"M10 "+h+"H790"} stroke="var(--rule)" strokeDasharray="3 3"/>)}
@@ -331,8 +366,8 @@ function MatchedTrend({cohort,slots,bySlot,active,choose,focus,peer}:{
           if(!p) return null;
           const previous=points[i-1];
           return <g key={p.id}>
-            {p.id===active.id && <line x1={x(i)} y1={0} x2={x(i)} y2={120} stroke="#958477" strokeDasharray="3 3"/>}
-            {(["right","left"] as const).map(k=><g key={k} color={k==="left"?"#c84216":"#167772"}>
+            {p.id===active.id && <line x1={x(i)} y1={0} x2={x(i)} y2={120} stroke="var(--muted)" strokeDasharray="3 3"/>}
+            {(["right","left"] as const).map(k=><g key={k} color={k==="left"?"var(--hot)":"var(--peer)"}>
               {previous && <line x1={x(i-1)} y1={y(previous[k])} x2={x(i)} y2={y(p[k])} stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/>}
               <circle cx={x(i)} cy={y(p[k])} r={active.id===p.id?4:2} fill="currentColor"/>
             </g>)}
@@ -360,8 +395,8 @@ function Evidence({rows,ticket}:{rows:Observation[];ticket:Ticket}) {
     if (lim?.min) limParts.push("Min " + lim.min.formatted);
     if (lim?.max) limParts.push("Max " + lim.max.formatted + (lim.max.qualifier ? " " + lim.max.qualifier : ""));
     return <details key={q.slug+q.product+i} className={w.quote}>
-    <summary><span className={w.identity}><ProviderLogo slug={q.slug} name={q.name} size={32} localOnly/>
-      <span><b>{q.name}</b><small>{q.payIn} → {q.payOut}{limParts.length ? " · " + limParts.join(" · ") : ""}</small></span></span>
+    <summary><span className={w.identity}><ChevronDown size={15} aria-hidden/><ProviderLogo slug={q.slug} name={q.name} size={32} localOnly/>
+      <span><b>{q.name}</b><small>{q.payIn} → {q.payOut}{lim?.status==="below_min"||lim?.status==="above_max"?" · Outside limits":""}</small></span></span>
       <span>{displayedFee(q)}<small>Fee</small></span>
       <span>{q.costBps===null?"—":(q.costBps/100).toFixed(2)+"%"}<small>Cost vs mid</small></span>
       <span><b>{amountLabel(q.payout)} {ticket.to}</b><small>{badge(q)}</small></span></summary>
@@ -369,9 +404,9 @@ function Evidence({rows,ticket}:{rows:Observation[];ticket:Ticket}) {
       {q.expiresAt && <> · Validity limit {time(q.expiresAt)} UTC</>}
       {q.offer!=="unmarked" && <p>Regular rate {q.standardRate??"unknown"} · Regular fee {q.standardFee===null?"unknown":fmt(q.standardFee)+" "+(q.feeCurrency??"")}
         {q.checkoutCredit!==null && <> · Checkout credit {fmt(q.checkoutCredit)} {ticket.from}</>}</p>}
-      {limParts.length > 0 && <p>Transfer limits: <b>{limParts.join(" · ")}</b>
+      {limParts.length > 0 && <p>Transfer limits · <b>{limParts.join(" · ")}</b>
         {lim?.status === "below_min" ? " · Ticket below published min" : lim?.status === "above_max" ? " · Ticket above published max" : ""}</p>}
-      {facts?.fees?.lines[0] && <p>Published fees: {facts.fees.lines[0]}</p>}
+      {facts?.fees?.lines[0] && <p>Published fees · {facts.fees.lines[0]}</p>}
       <p>{q.eligibility==="documented"?"Documented customer profile":"Customer eligibility unconfirmed"}</p>
       <a href={q.url} target="_blank" rel="noreferrer">Provider source ↗</a>
     </div>

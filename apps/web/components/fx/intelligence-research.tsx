@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
-import { ArrowUpRight, ChevronDown, Download, X } from "lucide-react";
+import { useActionState, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, ChevronDown, Download, Search, Users, X } from "lucide-react";
 import { sendContactMessage, type ContactState } from "../../app/(public)/contact/actions";
 import modal from "./market.module.css";
 import type { Ticket } from "../../lib/collection-plan";
@@ -74,6 +74,7 @@ export function QualityDesk({result,open,query,change}:{
 }) {
   const [term,setTerm]=useState("");
   const [filter,setFilter]=useState("all");
+  const [choosing,setChoosing]=useState(false);
   const params=new URLSearchParams(query);
   const [left,chooseLeft]=useState(params.get("left")??"");
   const [right,chooseRight]=useState(params.get("right")??"");
@@ -81,12 +82,18 @@ export function QualityDesk({result,open,query,change}:{
   if(!report)return <Loading error={result?.error}/>;
   const peers=[...new Map(report.routes.flatMap(r=>r.providers.map(p=>[p.slug,p.name] as const)))].sort((a,b)=>a[1].localeCompare(b[1]));
   const fixed=params.has("left");
-  const rank=(r:QualityReport["routes"][number])=>(r.pair?.matched??0)/r.expected;
+  const rank=(r:QualityReport["routes"][number])=>r.expected?(r.pair?.matched??0)/r.expected:0;
   const routes=report.routes.filter(r=>matches([display(r.ticket),r.ticket.from+r.ticket.to,...r.providers.map(p=>p.name)],term));
   const visible=routes.filter(r=>filter==="all" || (filter==="matched"?!!r.pair:filter==="strong"?rank(r)>=.8:rank(r)<.8))
     .sort((a,b)=>rank(b)-rank(a)||b.matched/b.expected-a.matched/a.expected);
+  const counts: [string,string,number][]=[
+    ["all","All routes",routes.length],
+    ["matched","With matches",routes.filter(r=>r.pair).length],
+    ["strong","80% or better",routes.filter(r=>rank(r)>=.8).length],
+    ["weak","Under 80%",routes.filter(r=>rank(r)<.8).length],
+  ];
   const options=peers.map(([slug,name])=><option key={slug} value={slug}>{name}</option>);
-  return <section className={s.panel}>
+  return <section className={s.panel+" "+m.report}>
     <div className={s.between}>
       <h2>Competitor coverage</h2>
       <div className={s.row}>
@@ -95,93 +102,113 @@ export function QualityDesk({result,open,query,change}:{
       </div>
     </div>
     <div className={m.tools}>
-      <input className={s.control} placeholder="Route or provider" aria-label="Search coverage" value={term} onChange={e=>setTerm(e.target.value)}/>
-      <select className={s.control} aria-label="Coverage view" value={filter} onChange={e=>setFilter(e.target.value)}>
-        <option value="all">All transactions</option><option value="matched">Any pair match</option>
-        <option value="strong">80% or better</option><option value="weak">Under 80%</option>
-      </select>
+      <label className={m.search}><Search size={15} aria-hidden/>
+        <input type="search" className={s.control} placeholder="Route or provider" aria-label="Search coverage" value={term} onChange={e=>setTerm(e.target.value)}/>
+      </label>
+      <button className={s.chip} aria-expanded={choosing} onClick={()=>setChoosing(v=>!v)}>
+        <Users size={15}/>{fixed?"Change pair":"Compare a pair"}<ChevronDown size={14}/>
+      </button>
       <button className={s.chip} disabled={!visible.length} onClick={()=>download("railor-coverage-"+report.end.slice(0,10)+".json",{
         start:report.start,exclusiveEnd:report.end,peerSelection:fixed?[params.get("left"),params.get("right")]:"most frequent pair per transaction",
         methodology:"Complete UTC days. Matches for two fixed products and methods divided by scheduled checks. Includes missed checks.",
         routes:visible,
-      })}><Download size={14}/>Coverage report</button>
+      })}><Download size={14}/>Export report</button>
     </div>
-    <div className={m.tools}>
+    {choosing && <div className={m.tools+" "+m.pick}>
       <select className={s.control} aria-label="First competitor" value={left} onChange={e=>chooseLeft(e.target.value)}><option value="">First competitor</option>{options}</select>
       <select className={s.control} aria-label="Second competitor" value={right} onChange={e=>chooseRight(e.target.value)}><option value="">Second competitor</option>{options}</select>
-      <button className={s.primary} disabled={!left||!right||left===right} onClick={()=>change(new URLSearchParams({days:String(report.days),left,right}).toString())}>Check pair</button>
-      {fixed && <button className={s.textLink} onClick={()=>{chooseLeft("");chooseRight("");change("days="+report.days);}}>Reset pair</button>}
+      <button className={s.primary} disabled={!left||!right||left===right} onClick={()=>{change(new URLSearchParams({days:String(report.days),left,right}).toString());setChoosing(false);}}>Check pair</button>
+      {left && left===right && <small role="alert">Choose two different providers.</small>}
+    </div>}
+    <div className={m.filters} role="group" aria-label="Filter by coverage">
+      {counts.map(([value,label,n])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}<b>{n}</b></button>)}
     </div>
-    <div className={m.summary}>
-      <div>Transactions<b>{routes.length}</b></div><div>With matching quotes<b>{routes.filter(r=>r.pair).length}</b></div>
-      <div>Matched at least 80%<b>{routes.filter(r=>rank(r)>=.8).length}</b></div>
+    <div className={s.between}>
+      <small>{fixed?["left","right"].map(k=>peers.find(p=>p[0]===params.get(k))?.[1]??params.get(k)).join(" vs "):"Most frequent pair per transfer"} · {report.days} complete days through {new Date(Date.parse(report.end)-1).toISOString().slice(0,10)} UTC</small>
+      {fixed && <button className={s.textLink} onClick={()=>{chooseLeft("");chooseRight("");change("days="+report.days);setChoosing(false);}}>Reset pair</button>}
     </div>
-    <small>{fixed?["left","right"].map(k=>peers.find(p=>p[0]===params.get(k))?.[1]??params.get(k)).join(" vs "):"Most frequent pair per transaction"} · {report.days} complete UTC days through {new Date(Date.parse(report.end)-1).toISOString().slice(0,10)} · Missed checks count against coverage.</small>
-    {visible.length===0 && <p>No matching transactions.</p>}
+    {visible.length===0 && <p className={m.empty}>No matching routes.</p>}
     <div className={m.list}>{visible.map(r=><details key={r.key}>
       <summary>
-        <div><b>{display(r.ticket)}</b><small>{r.pair?r.pair.left+" vs "+r.pair.right:r.captured?"No comparable pair":"No checks saved"}</small></div>
-        <div><progress value={rank(r)} max={1} aria-label="Pair coverage"/><small>{r.pair?.matched??0} / {r.expected} scheduled</small></div>
-        <strong>{Math.floor(rank(r)*1000)/10}%</strong><ChevronDown size={16}/>
+        <div className={m.provider}>
+          <span className={m.marks} aria-hidden>
+            {r.pair?<><ProviderLogo localOnly size={28} slug={r.pair.leftSlug} name={r.pair.left}/>
+              <ProviderLogo localOnly size={28} slug={r.pair.rightSlug} name={r.pair.right}/></>:<Users size={18}/>}
+          </span>
+          <span><b>{display(r.ticket)}</b><small>{r.pair?r.pair.left+" vs "+r.pair.right:r.captured?"No comparable pair":"No checks saved"}</small></span>
+        </div>
+        <div><progress value={rank(r)} max={1} aria-label="Share of scheduled checks with a match"/><small>{r.pair?.matched??0} / {r.expected} scheduled</small></div>
+        <strong data-strong={rank(r)>=.8}>{Math.floor(rank(r)*1000)/10}%</strong><ChevronDown size={16}/>
       </summary>
       <div className={m.detail}>
         <div className={s.between}><span>{r.captured} saved · {r.matched} with any match</span><button className={s.textLink} onClick={()=>open(r.ticket,r.pair)}>{r.pair?"View pair":"Recent checks"} ↗</button></div>
         {r.pair && <div>{r.pair.origin} → {r.pair.destination} · {r.pair.payIn} → {r.pair.payOut} · {r.pair.offer==="unmarked"?"No promo shown":r.pair.offer==="intro"?"First transfer":"Discount"} · {r.pair.benchmark}
           <small>{r.pair.leftProduct||r.pair.left} / {r.pair.rightProduct||r.pair.right}</small></div>}
-        {r.providers.map(p=><div className={s.between} key={p.slug}><b>{p.name}</b><span>{p.observed} observed · {p.matched} with peers</span></div>)}
+        {r.providers.map(p=><div className={s.between} key={p.slug}><span className={m.provider}><ProviderLogo localOnly size={23} slug={p.slug} name={p.name}/><b>{p.name}</b></span><span>{p.observed} observed · {p.matched} with peers</span></div>)}
         {r.lastObserved && <small>Last quote {date(r.lastObserved)}</small>}
       </div>
     </details>)}</div>
+    <small>Coverage counts matches against all scheduled checks, including misses.</small>
   </section>;
 }
 
-const labels:Record<SourceItem["status"],string>={pending:"Awaiting check",changed:"Review change",missing:"Read failed",unpriced:"No fee figures",baseline:"First reading",stable:"Same figures"};
-function limitBrief(slug: string) {
-  const facts = providerFacts(slug, { from: "USD", to: "INR" });
+const labels:Record<SourceItem["status"],string>={pending:"Pending",changed:"Changed",missing:"Read failed",unpriced:"No fee figures",baseline:"First reading",stable:"Unchanged"};
+type SourceRoute = Pick<Ticket,"from"|"to">;
+function limitBrief(slug: string, route:SourceRoute) {
+  const facts = providerFacts(slug, route);
   const lines = facts?.limits?.lines ?? [];
-  const summary = lines.length ? extractTransferLimits(lines, { from: "USD", to: "INR" }) : null;
+  const summary = lines.length ? extractTransferLimits(lines, route) : null;
   const parts: string[] = [];
   if (summary?.min) parts.push("Min " + summary.min.formatted);
   if (summary?.max) parts.push("Max " + summary.max.formatted + (summary.max.qualifier ? " " + summary.max.qualifier : ""));
   return { facts, summary, text: parts.join(" · ") };
 }
-export function SourcesDesk({result}:{result:Result<SourceReport>}) {
+export function SourcesDesk({result,route}:{result:Result<SourceReport>;route:SourceRoute}) {
   const [term,setTerm]=useState("");
   const [status,setStatus]=useState("all");
   const data=result?.data;
+  const {from,to}=route;
+  const facts=useMemo(()=>new Map([...new Set(data?.items.map(p=>p.slug))].map(slug=>[slug,limitBrief(slug,{from,to})])),[data,from,to]);
   if(!data)return <Loading error={result?.error}/>;
-  const enriched = data.items.map(p => ({ item: p, meta: limitBrief(p.slug) }));
-  const uniqueSlugs = new Set(data.items.map(p => p.slug));
-  const withLimitsCount = [...uniqueSlugs].filter(slug => {
-    const { summary } = limitBrief(slug);
-    return Boolean(summary?.min || summary?.max);
-  }).length;
+  const enriched = data.items.map(p => ({ item:p, meta:facts.get(p.slug)! }));
+  const withLimitsCount = [...facts.values()].filter(meta=>meta.text).length;
+  const changes=data.items.filter(p=>p.status==="changed").length;
   const items = enriched.filter(({ item: p, meta }) =>
     (status==="all"||p.status===status) &&
     matches([p.name, p.url, meta.text, meta.facts?.delivery?.label ?? "", ...p.routes], term),
   );
-  return <section className={s.panel}>
-    <div className={s.between}><h2>Provider sources</h2><small>{data.enabled?"Exa · Daily rotation":"Scheduled checks off"}{data.latestRun?" · Last run "+date(data.latestRun):""}</small></div>
+  return <section className={s.panel+" "+m.report}>
+    <div className={s.between}>
+      <h2>Provider sources</h2>
+      <button className={s.chip} aria-pressed={status==="changed"} onClick={()=>setStatus(status==="changed"?"all":"changed")}>
+        Changes to review · {changes}
+      </button>
+    </div>
     <div className={m.summary}>
-      <div>Providers in catalog<b>{uniqueSlugs.size}</b></div>
-      <div>With published limits<b>{withLimitsCount} / {uniqueSlugs.size}</b></div>
-      <div>Pages with figures<b>{data.items.filter(p=>p.last?.state==="priced").length} / {data.items.length}</b></div>
-      <div>Changes to review<b>{data.items.filter(p=>p.status==="changed").length}</b></div>
+      <span><b>{facts.size}</b> providers</span>
+      <span><b>{withLimitsCount}</b> with published limits</span>
+      <span><b>{data.items.filter(p=>p.last?.state==="priced").length} / {data.items.length}</b> pages with figures</span>
     </div>
     {data.pendingRun && <p role="status">Waiting for the latest source check.</p>}
     <div className={m.tools}>
-      <input className={s.control} aria-label="Find provider sources" value={term} placeholder="Provider, website, limit or currency" onChange={e=>setTerm(e.target.value)}/>
+      <label className={m.search}><Search size={15} aria-hidden/>
+        <input type="search" className={s.control} aria-label="Find provider sources" value={term} placeholder="Provider, website, limit or currency" onChange={e=>setTerm(e.target.value)}/>
+      </label>
       <select className={s.control} aria-label="Source status" value={status} onChange={e=>setStatus(e.target.value)}>
         <option value="all">All pages</option>{Object.entries(labels).map(([k,v])=><option value={k} key={k}>{v}</option>)}
       </select>
     </div>
-    <small>{items.length} pages · Last 90 days · Published transfer limits, fees and delivery schedules from first-party pages.</small>
-    {!items.length && <p>No matching sources.</p>}
+    <div className={s.between}>
+      <small>{items.length} pages · Past 90 days · Limits shown for {from} → {to}</small>
+      <small>{data.enabled?"Daily checks via Exa":"Scheduled checks off"}{data.latestRun?" · Last run "+date(data.latestRun):""}</small>
+    </div>
+    {!items.length && <p className={m.empty}>{status==="changed"&&!term?"No changes to review.":"No matching sources."}</p>}
     <div className={m.list}>{items.map(({ item: p, meta })=><details key={p.url}>
-      <summary><div className={m.provider}><ProviderLogo localOnly size={32} slug={p.slug} name={p.name}/><span><b>{p.name}</b><small>{new URL(p.url).hostname}{meta.text ? " · " + meta.text : ""}</small></span></div>
-        <div>{p.last?date(p.last.checkedAt):"—"}<small>{p.last?.topics.join(" · ") || meta.facts?.delivery?.label || ""}</small></div>
+      <summary><div className={m.provider}><ProviderLogo localOnly size={32} slug={p.slug} name={p.name}/><span><b>{p.name}</b><small>{new URL(p.url).hostname}</small></span></div>
+        <div className={m.sourceTime}>{p.last?date(p.last.checkedAt):"Not checked"}<small>{meta.text || meta.facts?.delivery?.label}</small></div>
         <strong data-status={p.status}>{labels[p.status]}</strong><ChevronDown size={16}/></summary>
       <div className={m.detail}>
+        {p.last && <small>Last checked {date(p.last.checkedAt)}{p.last.topics.length?" · "+p.last.topics.join(" · "):""}</small>}
         {p.status==="changed" && <div>{!!p.added.length && <div>Now shown · {p.added.join(", ")}</div>}
           {!!p.removed.length && <div>No longer found · {p.removed.join(", ")}</div>}</div>}
         {p.last?.state==="priced" && <div>Page figures · {p.last.figures.join(", ")}</div>}
