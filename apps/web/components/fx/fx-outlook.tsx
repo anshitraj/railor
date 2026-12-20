@@ -97,6 +97,7 @@ export function ForecastReport({series, from,to,amount,proposal,canExport,onTest
           <div key={end.date} className={c.band} aria-live="polite">{rateLabel(end.low)} – {rateLabel(end.high)} <span>{to}</span></div>
           <p>Middle 80% of simulations for 1 {from}. Actual rates may vary.</p>
           <FanChart key={horizon} forecast={value} series={series}/>
+          <small>{value.coverage?`Historical check · ${value.coverage.matched} of ${value.coverage.total} outcomes fell inside the range. Periods may overlap.`:"Too little history to check this range against past outcomes."}</small>
         </div>
         <div className={c.summary}>
           <span className={c.pair}>{anchor?.slug && <ProviderLogo slug={anchor.slug} name={anchor.label} size={26}/>}
@@ -125,7 +126,7 @@ export function ForecastReport({series, from,to,amount,proposal,canExport,onTest
       <summary>How is this estimated?<ChevronDown size={16}/></summary>
       <div><p>We use {value.sample} weekday changes from up to 90 days of {series.source}. The market table’s time filter does not change this forecast. Each simulation draws from past weekday percentage moves on a log scale, with the average trend removed. Weekend levels stay flat.</p>
       <p>The lower, middle and upper values are the 10th, 50th and 90th percentiles. A shock outside recent history could move the rate much further. This model cannot predict a provider’s next fee or future demand.</p>
-      {value.coverage && <p>In a check using only earlier observations, {value.coverage.matched} of {value.coverage.total} past outcomes fell inside their projected bands. These windows may overlap and the sample is small.</p>}
+      <p>Historical checks only use data available before each forecast. Small or overlapping samples can overstate reliability.</p>
       {/^https?:\/\//i.test(series.sourceUrl) && <a className={c.action} href={series.sourceUrl} target="_blank" rel="noreferrer">Reference source ↗</a>}</div>
     </details>
   </section>;

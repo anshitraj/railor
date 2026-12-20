@@ -137,9 +137,16 @@ describe("new live public calculators and adapter fixes", () => {
     };
     const freeRow = await remitbeePublicPrice(caIn1000, fetcher, now, false);
     expect(freeRow).toMatchObject({
+      basis: "published", rateSource: { url: "https://www.remitbee.com/send-money/india", observedAt: now.toISOString() },
       providerSlug: "remitbee", feeAmount: 0, feeCurrency: "CAD", rate: 65.5, recipientAmount: 65_500, partial: false,
     });
     expect(freeRow?.notes.join(" ")).toContain("66.1");
+    const business = await remitbeePublicPrice({ ...caIn1000,
+      context: { ...caIn1000.context!, profile: "business", purpose: "services" } }, fetcher, now, false);
+    expect(fetcher.mock.calls[1]?.[0]).toBe("https://www.remitbee.com/business-money-transfers");
+    expect(business?.basis).toBe("published");
+    expect(business?.observedMethods).toBeUndefined();
+    expect(await remitbeePublicPrice(caIn1000, fetcher, new Date(now.getTime() + 86_400_000), false)).toBeNull();
 
     const paidRow = await remitbeePublicPrice({ ...caIn1000, amount: 200 }, fetcher, now, false);
     expect(paidRow).toMatchObject({

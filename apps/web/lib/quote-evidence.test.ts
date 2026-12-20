@@ -20,6 +20,21 @@ function record(at=now,patch:Partial<PriceRow>={},ref=90):WindowRecord {
   return {id:"example",signals:[],slot:iso(at),payload:capture(ticket,result,at)};
 }
 describe("price evidence",()=>{
+  it("validates the original debit, payout and source before applying catalog rounding",()=>{
+    const source={label:"Public catalog",url:"https://www.westernunion.com/us/en/web/send-money/start"};
+    const rounding={kind:"whole_up",received:80001,gross:1002} as const;
+    const fields:Partial<PriceRow>={providerSlug:"western-union",source,product:{id:"western-union:us-500",label:"Direct"},
+      feeAmount:2,rate:80.0002,recipientAmount:79841,payoutRounding:rounding};
+    const win=record(now,fields);
+    const q=win.payload.rows[0]!;
+    expect(quoteChecks(win,q,now).check?.reconciles).toBe(true);
+    expect(netCheck(ticket,{...q,payoutRounding:undefined})?.reconciles).toBe(false);
+    for(const patch of [
+      {source:{...source,url:"https://example.invalid"}},{providerSlug:"other"},
+      {recipientAmount:79841.05},{payoutRounding:{...rounding,gross:1003}},
+      {payoutRounding:{...rounding,received:80002}},{observedMethods:{payIn:"Card",payOut:"Bank"}},
+    ])expect(record(now,{...fields,...patch}).payload.rows[0]?.reason).toBe("Inconsistent rate and payout");
+  });
   it("keeps selected UPI and debit-card payouts separate from bank deposits",()=>{
     expect(rail("UPI deposit")).toBe("UPI");
     expect(rail("UPI or bank deposit")).toBe("Unknown");

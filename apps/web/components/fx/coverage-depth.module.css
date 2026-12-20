@@ -1,0 +1,30 @@
+.overview {
+  border: 1px solid var(--rule);
+  background: var(--wash);
+  border-radius: 12px;
+  padding: 13px 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.headline, .breakdown, .line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.headline { justify-content: space-between; font-weight: 550; }
+.headline strong { font: 680 20px/1.25 var(--display); letter-spacing: -.04em; margin-right: 3px; }
+.breakdown { color: var(--muted); font-weight: 500; }
+.funnel { margin-top: 7px; }
+.funnel summary { color: var(--hot); cursor: pointer; width: fit-content; font-weight: 550; }
+.funnel p { margin-top: 6px; max-width: 86ch; }
+.steps { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(175px,100%),1fr)); gap: 8px 14px; padding: 12px 0 6px; color: var(--muted); }
+.steps span { display: grid; border-top: 1px solid var(--rule); padding-top: 6px; }
+.steps b { font-size: 17px; font-weight: 600; color: var(--ink); }
+.line { border-block: 1px solid var(--rule); padding-block: 8px; }
+.line span { color: var(--muted); }
+.pass { color: var(--good); }
+@media (prefers-reduced-motion: no-preference) {
+  .funnel[open] .steps { animation: reveal .18s ease-out; }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(-3px); } }

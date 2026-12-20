@@ -1,9 +1,45 @@
 import "server-only";
-import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { getDb, pricingWindows as windows, type RailorDb } from "@railor/database";
-import { cadence, HOUR, legacyPlan, planned, ticketId, type Ticket } from "./collection-plan";
+import { summarizeTicket, type Brief } from "./pricing-brief";
+import { cadence, HOUR, legacyPlan, planned, schedule as planRows, ticketId, type Ticket } from "./collection-plan";
 import { detectSignals, matchedGroups, type Capture, type Signal, type WindowRecord } from "./intraday";
 import { alertCoverage, lastDueHour } from "./alert-coverage";
+
+// Immutable public captures only. Refresh the ID list to notice gaps, late checks
+// and deleted rows. Never cache a workspace's prices, permissions or decisions.
+const priorityChecks = new Map<string,WindowRecord>();
+const priorityTickets=planRows.filter(r=>r.every===1).map(r=>r.ticket);
+const priorityCapacity=24*priorityTickets.length;
+
+export async function readBrief(now=Date.now()):Promise<Brief> {
+  const db=await getDb();
+  const tickets=priorityTickets;
+  const data=await db.select({key:windows.routeKey,id:windows.id})
+    .from(windows).where(and(inArray(windows.routeKey,tickets.map(ticketId)),
+      gte(windows.slot,hourSlot(now-23*HOUR)),lt(windows.capturedAt,new Date(now+1))));
+  const local=new Map(priorityChecks);
+  const missing=data.filter(w=>!local.has(w.id));
+  if(missing.length) {
+    const rows=await db.select({id:windows.id,slot:windows.slot,payload:windows.payload})
+      .from(windows).where(inArray(windows.id,missing.map(w=>w.id))).orderBy(windows.slot);
+    for(const row of rows) {
+      const capture={id:row.id,slot:row.slot.toISOString(),payload:row.payload as Capture,signals:[]};
+      local.set(row.id,capture);
+      priorityChecks.set(row.id,capture);
+      if(priorityChecks.size>priorityCapacity)priorityChecks.delete(priorityChecks.keys().next().value!);
+    }
+  }
+  const groups=new Map<string,WindowRecord[]>();
+  for(const w of data) {
+    const stored=local.get(w.id);
+    if(!stored)continue;
+    const items=groups.get(w.key)??[];
+    items.push(stored);
+    groups.set(w.key,items);
+  }
+  return {asOf:now,routes:tickets.map(t=>summarizeTicket(t,groups.get(ticketId(t))??[],now))};
+}
 
 export async function readAlertCoverage(now=Date.now()) {
   const db=await getDb();

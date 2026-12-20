@@ -14,7 +14,7 @@ import { TrialResults } from "./portfolio-results";
 import s from "./fx.module.css";
 import c from "./portfolio.module.css";
 
-type Props={scope:string;reload:number;initial?:Ticket;open:(t:Ticket,id?:string)=>void;coverage:()=>void};
+type Props={briefing:React.ReactNode;scope:string;reload:number;initial?:Ticket;open:(t:Ticket,id?:string)=>void;coverage:()=>void};
 type Command=Parameters<typeof updatePortfolio>[1];
 
 function label(p:Policy) {
@@ -95,6 +95,11 @@ function Opportunity({item,manager,edit,open,coverage,track,remove,pending}:{
       {q && q.proposed!==current && <p>The recipient would get <b>{fmt(Math.abs(q.proposed-current))} {q.proposed>current?"more":"less"}</b>.
         {" "}With the same {money(p.fee,p.from)} fee, a rate of <b>{Number(q.rate.toFixed(10))} {p.to}/{p.from}</b> would leave
         {" "}<b>{show(q.next)}</b> per transfer. Customer cost {q.costBps>0?"+":""}{q.costBps} bp.</p>}
+      {q?.competitorChange && <p><b>{q.name}</b> · {q.competitorChange.bps===0?"Cost held steady":
+        "Cost "+(q.competitorChange.bps>0?"rose ":"fell ")+Math.abs(q.competitorChange.bps)+" bp"} vs mid-market
+        {" since "+stampUtc(q.competitorChange.at)}.
+        {q.competitorChange.fee?.currency&&q.competitorChange.fee.from!==q.competitorChange.fee.to&&
+          <> Fee {money(q.competitorChange.fee.from,q.competitorChange.fee.currency)} → {money(q.competitorChange.fee.to,q.competitorChange.fee.currency)}.</>}</p>}
       {executable && <div className={c.sensitivity}>
         <label>What if volume changes? <b>{demand>0?"+":""}{demand}%</b>
           <input type="range" aria-label="Change in transfer volume" min="-50" max="50" step="1" value={demand} onChange={ev=>setDemand(Number(ev.target.value))}/>
@@ -135,7 +140,7 @@ function Opportunity({item,manager,edit,open,coverage,track,remove,pending}:{
   </details>;
 }
 
-export function PortfolioDesk({scope,reload,open,coverage,initial}:Props){
+export function PortfolioDesk({scope,reload,open,coverage,initial,briefing}:Props){
   const [data,setData]=useState<Portfolio & {requestedAt:number}>();
   const [failed,setFailed]=useState(false);
   const [pending,setPending]=useState(false);
@@ -146,6 +151,7 @@ export function PortfolioDesk({scope,reload,open,coverage,initial}:Props){
   const [search,setSearch]=useState("");
   const [results,setResults]=useState(false);
   const [filter,setFilter]=useState("All");
+  const [expanded,setExpanded]=useState(false);
   useEffect(()=>{
     let active=true;
     async function read(){
@@ -189,18 +195,20 @@ export function PortfolioDesk({scope,reload,open,coverage,initial}:Props){
     }catch{setMessage({ok:false,message:"Couldn’t confirm the change. Refresh and check before retrying."});}
     finally{setPending(false);}
   }
-  if(failed || !data)return <section className={s.panel} role="status">{failed?
+  if(failed || !data)return <><section className={s.panel} role="status">{failed?
     <><p>Couldn’t load this workspace. Check your access and retry.</p><button className={s.chip} onClick={()=>refresh(n=>n+1)}>Retry</button></>:
-    "Checking your portfolio…"}</section>;
-  if(data.demo)return <section className={s.panel}>
+    "Checking your portfolio…"}</section>{failed&&briefing}</>;
+  if(data.demo)return <>{briefing}<section className={s.panel}>
     <h2>Keep your costs private</h2>
     <p>Use an approved Business workspace to compare your own prices. This demo is shared.</p>
     <button className={s.chip} onClick={coverage}>Explore coverage <ArrowRight size={15}/></button>
-  </section>;
+  </section></>;
   const {items,manager}=data;
   const query=search.trim().toLowerCase();
   const shown=items.filter(r=>(filter==="All" || filter===r.action) &&
     (!query || [routeName(r.p),r.p.from+r.p.to,label(r.p),...r.evidence.peers.map(q=>q.name)].join(" ").toLowerCase().includes(query)));
+  const canExpand=shown.length>3 && !query && filter==="All";
+  const visible=canExpand && !expanded?shown.slice(0,3):shown;
   const count=(action:string)=>items.filter(r=>r.action===action).length;
   const adjustments=count("Raise payout")+count("Recover margin");
   const add=(value:Policy|"add")=>{setEdit(value);setMessage(undefined);};
@@ -210,9 +218,10 @@ export function PortfolioDesk({scope,reload,open,coverage,initial}:Props){
         <button aria-pressed={!results} onClick={()=>{setResults(false);setEdit(undefined);}}>Recommendations</button>
         <button aria-pressed={results} onClick={()=>{setResults(true);setEdit(undefined);}}>Outcomes</button>
       </div>
-      {manager && !results && !edit && <button className={s.primary} onClick={()=>add("add")}><Plus size={16}/>Add prices</button>}
+      {manager && !!items.length && !results && !edit && <button className={s.primary} onClick={()=>add("add")}><Plus size={16}/>Add prices</button>}
     </div>
     {message && <p className={c.message} role={message.ok?"status":"alert"}>{message.ok?<Check size={16}/>:<CircleAlert size={16}/>}{message.message}</p>}
+    {!results&&!edit&&!items.length&&briefing}
     {results?<section className={s.panel}>
       <h2>30-day outcomes</h2>
       {!data.trials.length && <p>After applying a recommendation in your own system, select Track outcome to start measuring its impact.</p>}
@@ -224,8 +233,8 @@ export function PortfolioDesk({scope,reload,open,coverage,initial}:Props){
       edit={edit==="add"?undefined:edit} pending={pending} cancel={()=>setEdit(undefined)}
       save={rows=>run({kind:"save",revision:data.revision,rows})}/>:!items.length?
       <section className={c.empty}>
-        <div><h2>Where can you change your price?</h2>
-          <p>Compare your payout with competitors at the same amount. See what a change could earn or cost before you make it.</p>
+        <div><h2>Price your portfolio</h2>
+          <p>Add your costs to see the 30-day margin impact of matching a competitor.</p>
           {manager?<button className={s.chip} onClick={()=>add("add")}>Enter prices or import CSV <ArrowRight size={15}/></button>:
             <small>An owner or admin can add your company’s prices.</small>}
         </div>
@@ -242,14 +251,17 @@ export function PortfolioDesk({scope,reload,open,coverage,initial}:Props){
             </select>
           </div>
         </header>
-        {shown.map(r=><Opportunity key={policyKey(r.p)+data.revision+(r.evidence.receipt?.id??"")} item={r} manager={manager} pending={pending}
+        {visible.map(r=><Opportunity key={policyKey(r.p)+data.revision+(r.evidence.receipt?.id??"")} item={r} manager={manager} pending={pending}
           edit={()=>add(r.p)} open={open} coverage={coverage} remove={()=>run({kind:"remove",key:policyKey(r.p),revision:data.revision})}
           track={(capture,payout)=>run({kind:"track",capture,payout,key:policyKey(r.p),revision:data.revision})}/>)}
+        {canExpand && <div className={c.intro}><button className={s.chip} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>
+          {expanded?"Show first 3":"Show all "+shown.length+" prices"}</button></div>}
         {!shown.length && <p className={c.intro}>No matching prices.</p>}
         <details className={c.method}><summary>How recommendations work</summary>
           <p>Ranks include ties among eligible providers with matching methods, customer type and no promotion shown. Each needs three matching checks over 24 hours including the last two. Confirm company inputs daily.</p>
-          <p>We match the payout at your target rank and hold the fee fixed. The margin estimate keeps volume constant, deducts the payout at your funding rate and subtracts settlement cost. Margin risks appear first, then higher volume. Railor never changes a live price.</p>
+          <p>We match the payout at your target rank and hold the fee fixed. The margin estimate keeps volume constant, deducts the payout at your funding rate and subtracts settlement cost. Margin risks appear first. Changes are grouped by send currency and ranked by absolute 30-day margin impact. Railor never changes a live price.</p>
         </details>
       </section>}
+    {!results&&!edit&&items.length>0&&briefing}
   </div>;
 }

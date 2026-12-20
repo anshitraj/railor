@@ -647,17 +647,22 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   if (!parsed.success) return null;
   const { selections, calculations: calc } = parsed.data.model.transferDetails;
   if (selections.countryTo !== destCountry || selections.currencyFrom !== input.sourceCurrency
-    || selections.currencyTo !== input.destinationCurrency || Math.abs(calc.amountFrom - input.amount) > 0.011) return null;
+    || selections.currencyTo !== input.destinationCurrency || selections.amountFrom !== input.amount
+    || calc.amountFrom !== input.amount || (selections.paymentMethod && selections.paymentMethod !== "BankAccount")
+    || (selections.deliveryMethod && selections.deliveryMethod !== "BankDeposit")) return null;
   const minAmt = calc.sendAmountLimit?.minimumSendFromAmount;
   const maxAmt = calc.sendAmountLimit?.maximumSendFromAmount;
   if ((minAmt != null && input.amount < minAmt) || (maxAmt != null && input.amount > maxAmt)) return null;
 
-  const promoRate = calc.exchangeRatePromo && calc.exchangeRatePromo > calc.exchangeRate * 1.0005 ? calc.exchangeRatePromo : null;
-  const effectiveRate = calc.amountTo / input.amount;
-  const isPromo = Boolean(promoRate && Math.abs(effectiveRate - promoRate) / promoRate < 0.005);
-  const expectedStandard = input.amount * calc.exchangeRate;
-  const tol = Math.max(calc.amountTo * 0.01, 1);
-  if (!isPromo && Math.abs(calc.amountTo - expectedStandard) > tol) return null;
+  // Use the quoted rate itself. Dividing the payout by the send amount would
+  // make a conflicting payout look reconciled and hide small promotions.
+  const promoRate = calc.exchangeRatePromo && calc.exchangeRatePromo !== calc.exchangeRate ? calc.exchangeRatePromo : null;
+  const digits = new Intl.NumberFormat("en", { style: "currency", currency: input.destinationCurrency })
+    .resolvedOptions().maximumFractionDigits ?? 2;
+  const matches = (rate: number) => Math.abs(input.amount * rate - calc.amountTo) <= 0.5 * 10 ** -digits + 1e-8;
+  const isPromo = promoRate != null && matches(promoRate);
+  if (!isPromo && !matches(calc.exchangeRate)) return null;
+  const effectiveRate = isPromo ? promoRate : calc.exchangeRate;
 
   const feeAmount = Math.round(calc.totalFeesAndTaxes * 100) / 100;
   const recipientAmount = normalizeFeeOnTopPayout(calc.amountTo, input.amount, feeAmount, effectiveRate);
@@ -679,10 +684,11 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     recipientAmount,
     feeAmount,
     feeCurrency: input.sourceCurrency,
-    rate: Math.round(effectiveRate * 1_000_000) / 1_000_000,
+    rate: effectiveRate,
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: null,
     source: { label: "Ria public calculator", url: `https://www.riamoneytransfer.com/${localePath}/` },
+    ...(calc.transferFee > calc.totalFeesAndTaxes ? { reportedDiscount: true } : {}),
     ...(isPromo ? { publicOffer: {
       kind: "first_transfer" as const, fundingMethod: "Bank account", payoutMethod: "Bank deposit", displayUntil: expiresAt,
       standardRate: calc.exchangeRate, standardFee: feeAmount,
@@ -729,13 +735,15 @@ const wuDestinations: Record<string, string> = {
   LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", SI: "EUR", SK: "EUR",
   CH: "CHF", DK: "DKK", NO: "NOK", SE: "SEK",
 };
-const WU_BANK_FUND_IN = new Set(["AC", "EB", "PB", "IR", "BB", "IB", "BT", "GP", "PA", "PF", "FP"]);
+// PA finishes at an agent and GP is Google Pay. Neither proves bank funding.
+const WU_BANK_FUND_IN = new Set(["AC", "EB", "PB", "IR", "BB", "IB", "BT", "PF", "FP"]);
 const wuPayGroup = z.object({
   fund_in: z.string(),
   fx_rate: z.number().finite().positive(),
   send_amount: z.number().finite().positive(),
   receive_amount: z.number().finite().positive(),
   gross_fee: z.number().finite().nonnegative(),
+  gross_amount: z.number().finite().positive().nullish(),
   base_fee: z.number().finite().nonnegative().optional(),
   min_amount: z.number().finite().nonnegative().optional(),
   max_amount: z.number().finite().positive().optional(),
@@ -800,6 +808,10 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
   const parsed = wuCatalogShape.safeParse(await response.json());
   if (!parsed.success || !parsed.data.services_groups.length) return null;
 
+  // Market-specific bank rails on the local WU calculator. Never infer them
+  // from a destination that accepts deposits or a generic payment preference.
+  const bankFunded = (code: string) => WU_BANK_FUND_IN.has(code)
+    || (origin === "GB" && code === "TR") || (origin === "DE" && code === "SF");
   const rankedGroups = [...parsed.data.services_groups]
     .filter((g) => (g.pay_groups?.length ?? 0) > 0)
     .sort((a, b) => {
@@ -822,7 +834,7 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
     const bankFirst = filtered.sort((a, b) => {
       const rank = context.paymentMethod === "card"
         ? (p: typeof a) => (p.fund_in === "DC" ? 0 : 1)
-        : (p: typeof a) => (WU_BANK_FUND_IN.has(p.fund_in) ? 0 : p.fund_in === "DC" ? 1 : 2);
+        : (p: typeof a) => (bankFunded(p.fund_in) ? 0 : p.fund_in === "DC" ? 1 : 2);
       return rank(a) - rank(b) || a.gross_fee - b.gross_fee || b.receive_amount - a.receive_amount;
     });
     const best = bankFirst[0]!;
@@ -831,7 +843,7 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
     if (!recipientAmount) continue;
     const isBankPayout = group.service === "500" || group.fund_out === "500";
     const payoutName = group.service_name || (isBankPayout ? "Direct to Bank" : "Money transfer");
-    const wuFundingLabel = WU_BANK_FUND_IN.has(best.fund_in)
+    const wuFundingLabel = bankFunded(best.fund_in)
       ? "Bank transfer"
       : best.fund_in === "DC"
         ? "Debit card"
@@ -847,6 +859,15 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
           : String(group.speed_days))
         : null;
     const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+    // Preserve the quoted whole-unit receipt, never round an arbitrary payout
+    // up ourselves. Require the catalog to independently confirm the debit.
+    const principal = best.send_amount * best.fx_rate;
+    const rounded = group.service === "500" && bankFunded(best.fund_in)
+      && ((destCountry === "IN" && ["US", "GB", "DE", "CA"].includes(origin))
+        || (destCountry === "MX" && origin === "US"))
+      && best.send_amount === input.amount && best.gross_fee === feeAmount
+      && best.gross_amount != null && Math.abs(best.gross_amount - input.amount - feeAmount) < 1e-8
+      && best.receive_amount === Math.ceil(principal) && best.receive_amount > principal;
     return {
       ...publicPrice(now),
       expiresAt,
@@ -860,7 +881,11 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
       rate: best.fx_rate,
       ...(wuFundingLabel ? { fundingLabel: wuFundingLabel } : {}),
       observedMethods: { payIn: wuFundingLabel ?? "", payOut: isBankPayout ? "Bank deposit" : group.service === "000" ? "Cash pickup" : "" },
-      paymentMethods: WU_BANK_FUND_IN.has(best.fund_in)
+      ...(rounded && best.gross_amount != null ? { payoutRounding: {
+        kind: "whole_up" as const, received: best.receive_amount, gross: best.gross_amount,
+      } } : {}),
+      ...(best.base_fee != null && best.base_fee > best.gross_fee ? { reportedDiscount: true } : {}),
+      paymentMethods: bankFunded(best.fund_in)
         ? ["local_bank", "transfer_service"]
         : best.fund_in === "DC" || best.fund_in === "CC"
           ? ["card", "transfer_service"]
@@ -871,6 +896,7 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
       notes: [
         `Read directly from Western Union’s public price catalog for ${origin} → ${destCountry} (${payoutName}, pay-in code ${best.fund_in}).`,
         ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
+        ...(rounded ? ["The quoted bank deposit includes rounding up to a whole destination currency unit."] : []),
         "Transfer fee is added on top of the amount sent. Promotional first-transfer waivers may differ in your Western Union account.",
       ],
     };
@@ -2342,11 +2368,11 @@ const remitbeeCountryShape = z.object({
   special_rate_transfer_amount_limit: tgNumber.nullish(),
 });
 
-async function loadRemitbeeCountries(fetcher: typeof fetch): Promise<{
+async function loadRemitbeeCountries(fetcher: typeof fetch, page: string): Promise<{
   countries: Array<z.infer<typeof remitbeeCountryShape>>;
   serverTime: string | null;
 } | null> {
-  const res = await fetcher("https://www.remitbee.com/send-money/india", {
+  const res = await fetcher(page, {
     redirect: "error",
     signal: AbortSignal.timeout(7_000),
     cache: "no-store",
@@ -2386,7 +2412,10 @@ export async function remitbeePublicPrice(input: PriceCheckInput, fetcher: typeo
   if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
   if (input.amount < 10) return null;
 
-  const feed = await (cache ? shared("remitbee:countries", 30_000, () => loadRemitbeeCountries(fetcher)) : loadRemitbeeCountries(fetcher)).catch(() => null);
+  const isBusiness = context.profile !== "personal" || context.purpose !== "personal";
+  const page = isBusiness ? "https://www.remitbee.com/business-money-transfers" : "https://www.remitbee.com/send-money/india";
+  const load = () => loadRemitbeeCountries(fetcher, page);
+  const feed = await (cache ? shared(`remitbee:${page}`, 30_000, load) : load()).catch(() => null);
   if (!feed) return null;
 
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
@@ -2408,17 +2437,20 @@ export async function remitbeePublicPrice(input: PriceCheckInput, fetcher: typeo
   if (!recipientAmount) return null;
 
   const ts = feed.serverTime ? Date.parse(feed.serverTime) : NaN;
-  const observed = Number.isFinite(ts) && Math.abs(now.getTime() - ts) < 900_000 ? new Date(ts) : now;
-  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
-  const isBusiness = context.profile !== "personal" || context.purpose !== "personal";
+  // This feed prices a currency, not an amount-specific choice of payment
+  // methods. Keep its published fee and live rate separate from direct quotes.
+  if (!Number.isFinite(ts) || ts > now.getTime() + 60_000 || ts + quoteLifetime <= now.getTime()) return null;
   return {
-    ...publicPrice(observed),
+    basis: "published",
+    totalCostPct: null,
+    observedAt: "2026-12-20",
+    rateSource: { label: isBusiness ? "RemitBee Business standard rate" : "RemitBee standard rate",
+      url: page, observedAt: new Date(ts).toISOString() },
     partial: false,
-    expiresAt,
+    expiresAt: new Date(ts + quoteLifetime).toISOString(),
     providerSlug: "remitbee",
     providerName: isBusiness ? "RemitBee Business" : "RemitBee",
     senderCountry: "CA",
-    fundingLabel: "Interac e-Transfer / EFT / Bill Payment",
     product: { id: `remitbee:ca-${entry.iso2.toLowerCase()}`, label: isBusiness ? "RemitBee Business · CAD bank transfer" : "RemitBee · CAD bank / Interac transfer" },
     recipientAmount,
     feeAmount,
@@ -2427,7 +2459,7 @@ export async function remitbeePublicPrice(input: PriceCheckInput, fetcher: typeo
     rate: entry.rate,
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: "Minutes to 1–2 business days",
-    source: { label: "RemitBee live rate & fee schedule", url: "https://www.remitbee.com/our-fees" },
+    source: { label: "RemitBee published bank funding fees", url: "https://www.remitbee.com/our-fees" },
     notes: [
       `Read directly from RemitBee’s live Canada exchange-rate feed for CAD → ${entry.currency_code} (${entry.iso2}) paired with RemitBee’s published CAD ${feeAmount.toFixed(2)} Interac/EFT/Bill Payment fee.`,
       ...(entry.special_rate && entry.special_rate > entry.rate

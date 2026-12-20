@@ -205,6 +205,37 @@ describe("retail publisher calculators", () => {
     expect(await riaPublicPrice({ ...gbIn, amount: 10000 }, overLimitFetcher, now, false)).toBeNull();
   });
 
+  it("distinguishes Ria's selected rate, conflicting selections and non-reconciling receipts", async () => {
+    const args: PriceCheckInput = { ...input, destinationCurrency: "INR", destinationCountry: "IN" };
+    const quote = (amountTo: number, paymentMethod = "BankAccount") => riaPublicPrice(args, async url => {
+      if (String(url).includes("/Authorization/session")) return Response.json({ authToken: { jwtToken: "synthetic-test-quote-only" } });
+      return Response.json({ model: { transferDetails: {
+        selections: { countryTo:"IN", currencyFrom:"USD", currencyTo:"INR", amountFrom:1000, paymentMethod, deliveryMethod:"BankDeposit" },
+        calculations: { amountFrom:1000, amountTo, exchangeRate:80, exchangeRatePromo:80.01, transferFee:2, totalFeesAndTaxes:2 },
+      } } });
+    }, now, false);
+    expect((await quote(80000))?.publicOffer).toBeUndefined();
+    expect(await quote(80010)).toMatchObject({ rate:80.01, publicOffer:{ standardRate:80 } });
+    expect(await quote(80001)).toBeNull();
+    expect(await quote(80000,"Card")).toBeNull();
+  });
+
+  it("requires direct-bank Western Union receipt and total debit for whole-unit rounding evidence", async () => {
+    const args:PriceCheckInput={...input,sourceCurrency:"GBP",destinationCurrency:"INR",destinationCountry:"IN",
+      context:{...input.context!,country:"GB",paymentMethod:"local_bank"}};
+    const catalog = (gross:number, received:number, code="TR", base=2) => westernUnionPublicPrice(args, async () =>
+      Response.json({services_groups:[{ service:"500",pay_groups:[
+        {fund_in:"PA",send_amount:1000,fx_rate:80,receive_amount:80000,gross_fee:0},
+        {fund_in:code,send_amount:1000,fx_rate:80.0002,receive_amount:received,gross_fee:2,gross_amount:gross,base_fee:base},
+      ]}]}),now);
+    expect(await catalog(1002,80001)).toMatchObject({ rate:80.0002, recipientAmount:79841,
+      payoutRounding:{kind:"whole_up",received:80001,gross:1002},observedMethods:{payIn:"Bank transfer",payOut:"Bank deposit"} });
+    expect((await catalog(1003,80001))?.payoutRounding).toBeUndefined();
+    expect((await catalog(1002,80002))?.payoutRounding).toBeUndefined();
+    expect((await catalog(1002,80001,"GP"))?.observedMethods?.payIn).toBe("");
+    expect((await catalog(1002,80001,"TR",3))?.reportedDiscount).toBe(true);
+  });
+
   it("reads Western Union's price catalog and prefers Direct to Bank with bank-account funding", async () => {
     const wuFetcher = vi.fn<typeof fetch>(async () => Response.json({
       services_groups: [

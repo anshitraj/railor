@@ -138,7 +138,17 @@ describe("Pricing recommendations",()=>{
     expect(decide({rate:1,fee:10},market).scenario).toBeTruthy(); // 990 / 900
     expect(decide({rate:1,fee:9.99},market).scenario).toBeNull();
   });
-  it("orders floor risk first and then ranks opportunities by company volume",()=>{
+  it("uses the chosen provider's prior cost on the same terms",()=>{
+    const prior={at:stamp,costs:[{slug:"cedar",costBps:245,fee:24.5,feeCurrency:"USD"}]};
+    expect(decide({},{prior}).scenario?.competitorChange).toMatchObject({bps:-45,fee:{from:24.5,to:20}});
+    expect(decide({target:1},{prior}).scenario?.competitorChange).toBeNull();
+  });
+  it("uses absolute margin change before volume in the same currency",()=>{
+    const minor=decide({volume:1000,rate:0.985});
+    const major=decide({volume:200,rate:0.96});
+    expect([minor,major].sort(byPriority)).toEqual([major,minor]);
+  });
+  it("orders floor risk first and groups opportunities by currency",()=>{
     const guard=decide({floor:23,volume:1});
     const high=decide({volume:900}),low=decide({volume:100,rate:0.99});
     const waiting=decide({target:4,volume:5000}),aligned=decide({target:3});
@@ -154,6 +164,9 @@ describe("Observed outcomes",()=>{
     expect(result).toMatchObject({volume:10,revenue:-120,retention:2.5});
     expect(result.contribution).toBeCloseTo(-350,8);
     expect(result.variance).toBeCloseTo(140,8);
+    expect(result.volumeEffect).toBeCloseTo(230,8);
+    expect(result.unitEffect).toBeCloseTo(-580,8);
+    expect(result.volumeEffect+result.unitEffect).toBeCloseTo(result.contribution,8);
     const missing=measurements.parse({volume:0,contribution:-50,revenue:null,priorRevenue:null,
       retention:null,priorRetention:null});
     expect(actuals(base,980,missing)).toMatchObject({volume:-100,revenue:null,retention:null});

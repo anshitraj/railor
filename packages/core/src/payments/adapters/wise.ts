@@ -66,6 +66,9 @@ function assertFiat(currency: string) {
 interface WiseOption {
   payIn: string;
   payOut: string;
+  allowedProfileTypes?: string[];
+  sourceCurrency?: string;
+  targetCurrency?: string;
   disabled: boolean;
   sourceAmount: number;
   targetAmount: number;
@@ -79,6 +82,8 @@ interface WiseQuoteBody {
   id?: string;
   rate?: number;
   sourceCurrency?: string;
+  targetCurrency?: string;
+  sourceAmount?: number;
   expirationTime?: string;
   paymentOptions?: WiseOption[];
 }
@@ -142,6 +147,7 @@ const PUBLIC_FUNDING_LABELS: Record<string, string> = {
 export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fetch = fetch, preferBankTransfer = false, allowIndiaBankReference = false, profileType?: "PERSONAL" | "BUSINESS"): Promise<UnifiedQuote & {
   payInLabel: string; payInMethod?: string; payOutMethod?: string; fundingLabel?: string; deliveryLabel?: string;
   requestedProfile?: "personal" | "business"; reportedDiscount?: boolean;
+  optionScope?: { from: string; to: string; amount: number; profile: "personal" | "business" };
 }> {
   const sourceCurrency = assertFiat(request.sourceAsset);
   const response = await fetcher(`${PUBLIC_BASE}/v3/quotes`, {
@@ -162,12 +168,23 @@ export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fet
   const option = bank ?? indianBank ?? pickOption(body.paymentOptions, true);
   const fundingLabel = option ? PUBLIC_FUNDING_LABELS[option.payIn] : undefined;
   const selectedBank = bank ?? (indianBank ? { ...indianBank, disabled: false } : undefined);
+  // A requested profile alone says nothing about the selected payment option.
+  // Only a matching, enabled option can document sender scope for this amount.
+  const allowed = bank?.allowedProfileTypes;
+  const target = request.destinationCurrency.toUpperCase();
+  const scoped = bank?.disabled === false && Array.isArray(allowed)
+    && allowed.includes(profileType ?? "PERSONAL")
+    && body.sourceCurrency === sourceCurrency && bank.sourceCurrency === sourceCurrency
+    && body.targetCurrency === target && bank.targetCurrency === target
+    && body.sourceAmount === request.amount && bank.sourceAmount === request.amount;
   return {
     ...wiseQuoteToUnified(selectedBank ? { ...body, paymentOptions: [selectedBank] } : body, request, "public_published"),
     ...(indianBank ? { costPartial: true, costNote: "Public Indian bank-transfer calculator. Verify your transfer purpose, account eligibility and any applicable tax with Wise." } : {}),
     ...(option && ["DEBIT", "CREDIT", "CARD"].includes(option.payIn) ? { costPartial: true, costNote: "Public card-funded reference. Confirm card and sender eligibility, including any card issuer fees." } : {}),
     payInMethod: option?.payIn,
     payOutMethod: option?.payOut,
+    ...(scoped ? { optionScope: { from: sourceCurrency, to: target, amount: request.amount,
+      profile: profileType === "BUSINESS" ? "business" as const : "personal" as const } } : {}),
     ...(profileType ? { requestedProfile: profileType === "BUSINESS" ? "business" as const : "personal" as const } : {}),
     ...(option?.fee?.discount ? { reportedDiscount: true } : {}),
     fundingLabel,

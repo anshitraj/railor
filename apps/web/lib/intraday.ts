@@ -11,6 +11,7 @@ export type Observation = {
   slug:string; name:string; product:string; url:string; observedAt:string; expiresAt:string|null;
   payIn:Rail; payOut:Rail; delivery:string|null; offer:"intro"|"discount"|"unmarked";
   payout:number; fee:number|null; feeCurrency:string|null; rate:number|null; costBps:number|null;
+  payoutRounding?:PriceRow["payoutRounding"];
   standardRate:number|null; standardFee:number|null; checkoutCredit:number|null;
   eligibility?:"documented"|"unconfirmed";
   reason:string|null;
@@ -94,7 +95,8 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
     const feeCurrency=row.feeCurrency;
     const conflicts=(method:string, observed:Rail)=>rail(method)!=="Unknown" && rail(method)!==observed;
     const termsConflict=promo && (conflicts(promo.fundingMethod,payIn) || conflicts(promo.payoutMethod,payOut));
-    const arithmetic=netCheck(ticket,{fee,rate,payout,feeCurrency});
+    const arithmetic=netCheck(ticket,{fee,rate,payout,feeCurrency,url,payIn,payOut,
+      slug:row.providerSlug,product:row.product?.id??"",payoutRounding:row.payoutRounding});
     const reason=payIn==="Unknown" || payOut==="Unknown" ? "Method unknown" :
       termsConflict ? "Offer methods differ" :
       fee===null || !feeCurrency ? "Fee unknown" : !rate ? "Rate unknown" :
@@ -109,6 +111,7 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
       name:row.providerName,slug:row.providerSlug.toLowerCase().replace(/^market:/,""),product:row.product?.id??"",
       url,observedAt:row.observedAt,expiresAt:deadlines.sort((a,b)=>Date.parse(a)-Date.parse(b))[0]??null,payIn,payOut,delivery:row.delivery,
       offer:promo?"intro":discounted?"discount":"unmarked",payout,fee,feeCurrency:row.feeCurrency,rate,
+      ...(row.payoutRounding ? {payoutRounding:row.payoutRounding} : {}),
       costBps:ratio===null?null:Math.round((1-ratio)*10_000),
       standardRate:positive(promo?.standardRate),standardFee:finite(promo?.standardFee),checkoutCredit:finite(promo?.checkoutCredit),
       eligibility:scope || (row.profileAssessment?.status==="documented" && row.profileAssessment.priceApplicable)?"documented":"unconfirmed",

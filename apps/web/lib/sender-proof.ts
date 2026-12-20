@@ -38,6 +38,12 @@ export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,b
   if(!route) return null;
   const [,origin,to,,country]=route;
   const code=origin.toLowerCase(),product=row.product?.id,calculator=row.source.url;
+  // Ria's online payment guide documents US ACH. Require the calculator
+  // to echo both selections, including the deposit (not cash pickup).
+  if(row.providerSlug==="ria" && origin==="US" && (to==="INR" || to==="MXN") &&
+    product==="ria:us-bank" && calculator==="https://www.riamoneytransfer.com/en-us/" &&
+    row.observedMethods?.payIn==="Bank account" && row.observedMethods.payOut==="Bank deposit")
+    return "https://www.riamoneytransfer.com/en-us/send-money-to-"+country+"/";
   if(row.providerSlug==="western-union" && product==="western-union:"+code+"-500" &&
     calculator==="https://www.westernunion.com/"+code+"/en/web/send-money/start") {
     if(to==="MXN" && ticket.amount>2750) return null;

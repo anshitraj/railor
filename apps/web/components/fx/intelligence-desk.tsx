@@ -93,7 +93,9 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
   const query = new URLSearchParams({ profile, days:String(days) }).toString();
   const scope = pair + "&" + query;
   const filter = query + "&basis=" + basis;
-  const result = useData<ProviderHistory>("/api/prices/provider-history?" + scope,reload);
+  const startDaily=!business||!watchScope||!canEdit||["from","to","profile","amount","days","basis"].some(k=>params.has(k));
+  const [dailyRequested,requestDaily]=useState(startDaily);
+  const result = useData<ProviderHistory>(dailyRequested?"/api/prices/provider-history?"+scope:"",reload);
   const history = result?.data;
   const dirty = draft.from !== route.from || draft.to !== route.to || draft.amount !== route.amount;
   function select(r: Route) {
@@ -154,7 +156,7 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
         basis={basis} onBasis={setBasis} canExport={PLAN_LIMITS[plan].comparisonExports}/>}
   </>;
   return <div className={s.page}>
-    {business && watchScope ? <IntradayDesk key={watchScope} scope={watchScope} canEdit={canEdit} current={{...route,profile}} dailyTools={tools}
+    {business && watchScope ? <IntradayDesk key={watchScope} scope={watchScope} canEdit={canEdit} startDaily={startDaily} requestDaily={requestDaily} basis={basis} showEvidence={view==="Market"} current={{...route,profile}} dailyTools={tools}
       onDaily={({profile,...r})=>{setView("Market");setProfile(profile);setBasis("live_public");select(r);}}>
       {daily}
     </IntradayDesk> : <><ResearchHeader tools={tools}/>{daily}</>}

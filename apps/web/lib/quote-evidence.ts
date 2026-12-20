@@ -12,9 +12,11 @@ export function sourcePage(value:string|null|undefined) {
   } catch { return null; }
 }
 
-type Priced=Pick<Observation,"fee"|"feeCurrency"|"rate"|"payout">;
+type Priced=Pick<Observation,"fee"|"feeCurrency"|"rate"|"payout"> &
+  Partial<Pick<Observation,"payoutRounding"|"slug"|"product"|"payIn"|"payOut">> & {url?:string|null};
 type Amount=Pick<Ticket,"amount"|"from"|"to">;
 const currencyUnits=new Map<string,number>();
+export { unit as currencyUnit };
 function unit(currency:string) {
   if (!/^[A-Z]{3}$/.test(currency)) return 0;
   let value=currencyUnits.get(currency);
@@ -38,6 +40,21 @@ export function netCheck(ticket:Amount, q:Priced) {
   const deduction=q.feeCurrency===ticket.from ? q.fee*q.rate : q.feeCurrency===ticket.to ? q.fee : null;
   if (deduction===null || !(gross>0)) return null;
   const error=Math.abs(gross-deduction-q.payout);
+  // Catalog evidence is required for the whole-unit calculation. A discrepancy
+  // of less than one rupee or peso on its own is never proof of rounding.
+  const catalog=q.payoutRounding;
+  if(catalog) {
+    const origin=({USD:"us",GBP:"gb",EUR:"de",CAD:"ca"} as Record<string,string>)[ticket.from];
+    const reconciles=catalog.kind==="whole_up" && !!origin && q.slug==="western-union" &&
+      q.product==="western-union:"+origin+"-500" &&
+      q.url==="https://www.westernunion.com/"+origin+"/en/web/send-money/start" &&
+      q.payIn==="Bank" && q.payOut==="Bank" && q.feeCurrency===ticket.from &&
+      (ticket.to==="INR" || (ticket.to==="MXN" && ticket.from==="USD")) &&
+      Math.abs(catalog.gross-ticket.amount-q.fee)<1e-8 &&
+      catalog.received===Math.ceil(gross) && catalog.received>gross &&
+      q.payout===Math.round((catalog.received-deduction)*100)/100;
+    return {reconciles,deduction,inconsistent:!reconciles};
+  }
   // Allow rounding on the fee and on the payout. This is a consistency check only.
   const tolerance=unit(ticket.to)+(q.feeCurrency===ticket.from ? Math.abs(q.rate)*unit(ticket.from)*0.5 : 0);
   return {reconciles:error<=tolerance, deduction,

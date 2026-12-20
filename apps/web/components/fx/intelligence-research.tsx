@@ -12,6 +12,7 @@ import { providerFacts } from "../../lib/provider-facts";
 import { ProviderLogo } from "../app/provider-logo";
 import s from "./fx.module.css";
 import m from "./intelligence-research.module.css";
+import depth from "./coverage-depth.module.css";
 
 type Result<T>={data?:T;error?:boolean}|undefined;
 const date=(v:string)=>new Date(v).toLocaleString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+" UTC";
@@ -87,6 +88,40 @@ const matchRate=(route:RouteQuality)=>route.activeExpected?pairCount(route)/rout
 const grade=(route:RouteQuality,target:number)=>!route.activeExpected?"waiting":
   !fullPeriod(route)?"partial":pairCount(route)*100>=target*route.activeExpected?"strong":"weak";
 
+const depthMethod="Market depth requires at least three distinct providers with documented customer eligibility, no detected promotion and consistent fee and payout amounts. Payment methods and the benchmark stay fixed. Providers can change. The target is 95% of scheduled checks over 30 complete UTC days.";
+
+function MarketDepth({routes,filter,select}:{routes:RouteQuality[];filter:string;select:(value:string)=>void}){
+  const n=(status:RouteQuality["readiness"])=>routes.filter(r=>r.readiness===status).length;
+  const qualifying=n("ready"), partial=n("partial"), waiting=n("no_history"), below=n("below_target");
+  const total=(field:"comparable"|"documented"|"captured"|"activeExpected")=>
+    routes.reduce((sum,r)=>sum+r[field],0).toLocaleString("en-US");
+  return <section className={depth.overview} aria-label="30-day market depth">
+    <div className={depth.headline}>
+      <div><strong>{qualifying} of {routes.length}</strong> meet the 30-day depth target
+        <small>3+ documented providers in 95% of scheduled checks</small>
+      </div>
+      <div className={depth.breakdown}>
+        {partial>0 && <span>{partial} partial</span>}
+        {waiting>0 && <span>{waiting} not started</span>}
+        {below>0 && <span>{below} below target</span>}
+        {(qualifying>0 || filter==="ready") && <button className={s.chip} aria-pressed={filter==="ready"}
+          onClick={()=>select(filter==="ready"?"all":"ready")}>{filter==="ready"?"Show all":"View qualifying"}</button>}
+      </div>
+    </div>
+    <details className={depth.funnel}>
+      <summary>How many checks had comparable quotes?</summary>
+      <div className={depth.steps}>
+        <span>Scheduled checks <b>{total("activeExpected")}</b></span>
+        <span>Checks saved <b>{total("captured")}</b></span>
+        <span>2+ comparable providers <b>{total("comparable")}</b></span>
+        <span>2+ documented providers <b>{total("documented")}</b></span>
+      </div>
+      <p>Intraday counts comparable providers even if customer eligibility is unknown. The pair report below lets you include those checks.</p>
+      <p>{depthMethod} This measures historical coverage. Pricing proposals also require current quotes.</p>
+    </details>
+  </section>;
+}
+
 function QualityRow({route:r,fixed,target,open}:{
   route:RouteQuality;fixed:boolean;target:number;open:(t:Ticket,pair:RouteQuality["pair"])=>void;
 }){
@@ -121,11 +156,20 @@ function QualityRow({route:r,fixed,target,open}:{
         <div className={s.between}>
           <div className={m.summary}>
             <span><b>{r.activeExpected}</b> scheduled</span><span><b>{r.captured}</b> saved</span>
-            <span><b>{r.observed}</b> with quotes</span><span><b>{r.matched}</b> with any match</span>
+            <span><b>{r.observed}</b> with quotes</span>
+            <span><b>{r.comparable}</b> comparable</span><span><b>{r.documented}</b> documented</span>
           </div>
           <button className={s.textLink} onClick={()=>open(r.ticket,r.pair)}>{r.pair?"View pair":"Recent checks"} ↗</button>
         </div>
         {status==="partial" && r.trackingSince && <small>Tracking from {date(r.trackingSince)} · {r.expected-r.activeExpected} earlier slots excluded</small>}
+        <div className={depth.line}>
+          <b>3+ documented providers</b>
+          <span>{r.depth?.slots??0} / {r.activeExpected} checks</span>
+          {r.depth && <span>{r.depth.payIn} → {r.depth.payOut} · {r.depth.benchmark} · {r.depth.days} {r.depth.days===1?"day":"days"}</span>}
+          {r.readiness==="ready" && <b className={depth.pass}>30-day target met</b>}
+          {r.readiness==="partial" && <span>Waiting for 30 complete days</span>}
+          {r.readiness==="below_target" && <span>Below the 95% depth target</span>}
+        </div>
         {r.pair && <div>{r.pair.origin} → {r.pair.destination} · {r.pair.payIn} → {r.pair.payOut} · {r.pair.offer==="unmarked"?"No promo shown":r.pair.offer==="intro"?"First transfer":"Discount"} · {r.pair.benchmark}
           <small>{r.pair.leftProduct||r.pair.left} / {r.pair.rightProduct||r.pair.right}</small>
           <small>Profile eligibility documented for both providers in {r.pair.documented} of {r.pair.matched} matches</small>
@@ -159,13 +203,13 @@ export function QualityDesk({result,open,query,change}:{
   const search=term.toUpperCase().replace(/\b([A-Z]{3})(?:\s+TO\s+|\s*[-→/]+>?\s*|\s+)([A-Z]{3})\b/g,
     (text,a,b)=>codes.has(a)&&codes.has(b)?a+b:text);
   const routes=report.routes.filter(r=>matches([display(r.ticket),r.ticket.from+r.ticket.to,...r.providers.map(p=>p.name)],search));
-  const visible=routes.filter(r=>filter==="all" || (filter==="matched"?!!r.pair:grade(r,target)===filter))
+  const visible=routes.filter(r=>filter==="all" || (filter==="ready"?r.readiness==="ready":filter==="matched"?!!r.pair:grade(r,target)===filter))
     .sort((a,b)=>Number(fullPeriod(b))-Number(fullPeriod(a)) || matchRate(b)-matchRate(a) || pairCount(b)-pairCount(a) || b.captured-a.captured);
   const counts: [string,string,number][]=[
     ["all","All comparisons",routes.length],
     ["matched","With matches",routes.filter(r=>r.pair).length],
-    ["strong","At target",routes.filter(r=>grade(r,target)==="strong").length],
-    ["weak","Below target",routes.filter(r=>grade(r,target)==="weak").length],
+    ["strong","At pair target",routes.filter(r=>grade(r,target)==="strong").length],
+    ["weak","Below pair target",routes.filter(r=>grade(r,target)==="weak").length],
     ["partial","Partial",routes.filter(r=>grade(r,target)==="partial").length],
     ["waiting","No history",routes.filter(r=>grade(r,target)==="waiting").length],
   ];
@@ -175,9 +219,10 @@ export function QualityDesk({result,open,query,change}:{
       <h2>Competitor coverage</h2>
       <div className={s.row}>
         <PilotRequest suggestion={[term.trim(),...["left","right"].map(k=>peers.find(p=>p[0]===params.get(k))?.[1])].filter(Boolean).join(" · ")}/>
-        <div className={s.range} role="group" aria-label="Completed days">{[7,28,30].map(d=><button key={d} aria-pressed={d===report.days} onClick={()=>{params.set("days",String(d));change(params.toString());}}>{d}D</button>)}</div>
+        <div className={s.range} role="group" aria-label="Completed days">{[7,28,30].map(d=><button key={d} aria-pressed={d===report.days} onClick={()=>{if(filter==="ready")setFilter("all");params.set("days",String(d));change(params.toString());}}>{d}D</button>)}</div>
       </div>
     </div>
+    {report.days===30 && routes.length>0 && <MarketDepth routes={routes} filter={filter} select={setFilter}/>}
     <div className={m.tools}>
       <label className={m.search}><Search size={15} aria-hidden/>
         <input type="search" className={s.control} placeholder="Route or provider" aria-label="Search coverage" value={term} onChange={e=>setTerm(e.target.value)}/>
@@ -188,7 +233,7 @@ export function QualityDesk({result,open,query,change}:{
         <option value="all">Include unconfirmed</option>
       </select>
       <select className={s.control+" "+m.target} aria-label="Pair coverage target" value={target} onChange={e=>setTarget(Number(e.target.value))}>
-        {[95,90,80].map(n=><option key={n} value={n}>{n}% target</option>)}
+        {[95,90,80].map(n=><option key={n} value={n}>{n}% pair target</option>)}
       </select>
       <button className={s.chip} aria-expanded={choosing} onClick={()=>setChoosing(v=>!v)}>
         <Users size={15}/>{fixed?"Change pair":"Compare a pair"}<ChevronDown size={14}/>
@@ -196,6 +241,7 @@ export function QualityDesk({result,open,query,change}:{
       <button className={s.chip} disabled={!visible.length} onClick={()=>download("railor-coverage-"+report.end.slice(0,10)+".json",{
         start:report.start,exclusiveEnd:report.end,peerSelection:fixed?[params.get("left"),params.get("right")]:"most frequent pair per transaction",
         targetPercent:target,eligibility:report.eligibility,gapLabels,
+        marketDepth:{days:30,providers:3,targetPercent:95,methodology:depthMethod},
         methodology:"Complete UTC days. Divide identical pair matches by activeExpected. This includes misses from the first saved collector slot for the plan. Only full periods qualify for the target. Documented counts when profile eligibility is known for both providers. Each gap has one primary cause.",
         routes:visible,
       })}><Download size={14}/>Export report</button>
@@ -213,6 +259,7 @@ export function QualityDesk({result,open,query,change}:{
       <small>{fixed?["left","right"].map(k=>peers.find(p=>p[0]===params.get(k))?.[1]??params.get(k)).join(" vs "):"Most frequent pair per transfer"} · {report.days} days through {new Date(Date.parse(report.end)-1).toISOString().slice(0,10)} UTC</small>
       {fixed && <button className={s.textLink} onClick={()=>{chooseLeft("");chooseRight("");params.delete("left");params.delete("right");change(params.toString());setChoosing(false);}}>Reset pair</button>}
       <details className={m.method}><summary>How we count matches</summary>
+        <p>Daily shows individual quotes. Intraday checks for equivalent payment methods, offer type and pricing terms in one check. Coverage counts completed UTC days and uses documented customer profiles by default.</p>
         <p>Each row tracks one amount and customer profile. We count the same pair of products, methods, offer type and reference source across checks. Documented matches also have evidence of profile eligibility for both providers.</p>
         <p>Tracking begins at the first saved check across the collection plan, even if it returned no quotes. Missed checks count. Partial periods are excluded from target ratings.</p>
       </details>
