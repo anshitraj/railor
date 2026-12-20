@@ -23,7 +23,7 @@ export function fmt(value: number) {
 
 export type BasisFilter = "both" | "live_public" | "published";
 type Obs = { date: string; slug: string; name: string; payout: number; basis: string; bps: number | null;
-  fee: number | null; feeCurrency: string | null; rate: number | null; url: string | null };
+  fee: number | null; feeCurrency: string | null; rate: number | null; url: string | null; savedAt?: string };
 export function summarize(history: ProviderHistory, filter: BasisFilter) {
   const providers = new Map<string, { latest: Obs; observations: Obs[]; leads: number; contested: number }>();
   // Keep one stable identity when a collected slug loses its historical market: prefix.
@@ -43,7 +43,7 @@ export function summarize(history: ProviderHistory, filter: BasisFilter) {
       seen.add(key);
       const ref = day.midMarket;
       rows.push({ name: q.providerName, slug: canonical.get(key)!, date: day.date, payout: q.recipientAmount,
-        fee: q.fee, feeCurrency: q.feeCurrency, rate: q.rate, url: q.sourceUrl, basis: q.basis,
+        fee: q.fee, feeCurrency: q.feeCurrency, rate: q.rate, url: q.sourceUrl, basis: q.basis, savedAt: q.savedAt,
         bps: ref && Number.isFinite(ref) && ref > 0 ? Math.round((1 - q.recipientAmount / ref) * 10000) : null });
     }
     for (const row of rows) {

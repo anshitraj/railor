@@ -393,6 +393,13 @@
       "when": 1798156800000,
       "tag": "0055_regional_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798243200000,
+      "tag": "0056_pricing_portfolio",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { describe,expect,it,vi } from "vitest";
 import type { PriceCheckResult,PriceRow } from "@railor/core";
-import { dueTickets,HOUR,schedule,ticketId, type Ticket } from "./collection-plan";
+import { dueTickets,HOUR,legacyPlan,planned,schedule,ticketId, type Ticket } from "./collection-plan";
 import { capture,detectSignals,matchedGroups,pairHistory,rail,type Capture } from "./intraday";
 import { permittedWindows,windowQuery } from "./window-access";
 vi.mock("server-only",()=>({}));
@@ -24,8 +24,20 @@ const yesterday={...today,capturedAt:iso(now-HOUR),rows:today.rows.map(q=>({...q
 describe("scheduled collection",()=>{
   it("covers each scheduled transaction at the correct cadence without duplication",()=>{
     const all=Array.from({length:24},(_,i)=>dueTickets(i)).flat().map(ticketId);
-    expect(schedule).toHaveLength(134);
-    expect(all).toHaveLength(696);
+    expect(schedule).toHaveLength(140);
+    expect(all).toHaveLength(840);
+    for (const from of ["USD","GBP","EUR","AED","CAD"]) {
+      for (const profile of ["personal","business"] as const) {
+        const key = {from,to:"INR",profile,amount:from==="AED"?5000:1000};
+        const secondary = {...key,amount:profile==="personal"?200:10000};
+        expect(planned(key)).toMatchObject({every:1,offset:0});
+        expect(planned(secondary)).toMatchObject({every:6});
+        if (["EUR","AED","CAD"].includes(from)) {
+          expect(legacyPlan(key)).toMatchObject({every:6});
+          expect(legacyPlan(secondary)).toBeNull();
+        }
+      }
+    }
     expect(new Set(schedule.map(s=>ticketId(s.ticket))).size).toBe(schedule.length);
     for(const s of schedule) expect(all.filter(k=>k===ticketId(s.ticket))).toHaveLength(24/s.every);
     expect(dueTickets(22)).toContainEqual(route);

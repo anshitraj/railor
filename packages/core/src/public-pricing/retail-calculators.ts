@@ -904,6 +904,9 @@ const tgNumber = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]).transf
 const tgQuoteShape = z.object({
   options: z.array(z.object({
     code: z.string(),
+    corridor: z.object({ fromCountry: z.string(), toCountry: z.string() }).nullish(),
+    payIn: z.object({ code: z.string() }).nullish(),
+    payOut: z.object({ code: z.string() }).nullish(),
     isDefault: z.boolean().optional(),
     availability: z.object({
       isAvailable: z.boolean(),
@@ -911,8 +914,8 @@ const tgQuoteShape = z.object({
     }),
     promotion: z.object({ isApplied: z.boolean().optional() }).nullish(),
     visibility: z.object({ estimateLabel: z.string().nullish() }).nullish(),
-    rate: z.object({ value: tgNumber }),
-    fee: z.object({ value: tgNumber }),
+    rate: z.object({ value: tgNumber, fromCurrency: z.string().nullish(), toCurrency: z.string().nullish() }),
+    fee: z.object({ value: tgNumber, currency: z.string().nullish(), valueBeforeDiscount: tgNumber.nullish() }),
     sendingAmount: z.object({ value: tgNumber }),
     receivingAmount: z.object({ value: tgNumber }),
   })),
@@ -970,6 +973,12 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
 
   const available = parsed.data.options.filter((o) => {
     if (!o.availability.isAvailable) return false;
+    if ((o.corridor && (o.corridor.fromCountry !== origin || o.corridor.toCountry !== destCountry)) ||
+        (o.rate.fromCurrency && o.rate.fromCurrency !== input.sourceCurrency) ||
+        (o.rate.toCurrency && o.rate.toCurrency !== input.destinationCurrency) ||
+        (o.fee.currency && o.fee.currency !== input.sourceCurrency)) return false;
+    if (o.payIn && !o.code.startsWith(`${o.payIn.code}-`)) return false;
+    if (o.payOut && !o.code.endsWith(`-${o.payOut.code}`)) return false;
     if (o.availability.maxAmount && input.amount > o.availability.maxAmount.value) return false;
     if (Math.abs(o.sendingAmount.value - input.amount) > 0.011 || !(o.rate.value > 0) || !(o.receivingAmount.value > 0)) return false;
     const feeInside = (input.amount - o.fee.value) * o.rate.value;
@@ -978,7 +987,11 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
     return Math.abs(o.receivingAmount.value - feeInside) <= tol || Math.abs(o.receivingAmount.value - feeOnTop) <= tol;
   });
   if (!available.length) return null;
-  const option = available.find((o) => o.code.startsWith("bank-") || o.code.startsWith("tink-"))
+  // Use the provider's exact selection. Generic accountIdentifier can include
+  // different payout products, so it must never establish bank delivery.
+  const bankPayout = (code: string | undefined) => code === "iban" || code === "bankAccount" || code === "localBankAccount";
+  const option = available.find(o => (o.payIn?.code === "bank" || o.payIn?.code === "tink") && bankPayout(o.payOut?.code))
+    ?? available.find((o) => o.code.startsWith("bank-") || o.code.startsWith("tink-"))
     ?? available.find((o) => o.isDefault)
     ?? available[0]!;
   const feeAmount = Math.round(option.fee.value * 100) / 100;
@@ -988,6 +1001,9 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
   const estimateKey = option.visibility?.estimateLabel ?? "";
   const isCardPayIn = /^(card|debit|credit|apple|google)/i.test(option.code);
   const tgFundingLabel = isCardPayIn ? "Card" : "Bank transfer";
+  const observedPayout = bankPayout(option.payOut?.code) ? "Bank deposit" : "";
+  const standardFee = option.fee.valueBeforeDiscount ?? feeAmount;
+  const discount = Math.round((standardFee - feeAmount) * 100) / 100;
   const tgPaymentMethods: PriceRow["paymentMethods"] = isCardPayIn ? ["card", "transfer_service"] : ["local_bank", "transfer_service"];
   return {
     ...publicPrice(now),
@@ -1001,10 +1017,11 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
     feeCurrency: input.sourceCurrency,
     rate: option.rate.value,
     paymentMethods: tgPaymentMethods,
-    observedMethods: { payIn: isCardPayIn || /^(bank|tink)-/.test(option.code) ? tgFundingLabel : "", payOut: "" },
+    observedMethods: { payIn: isCardPayIn || /^(bank|tink)-/.test(option.code) ? tgFundingLabel : "", payOut: observedPayout },
+    ...(discount > 0 ? { feeItems: [{ label: "Transfer fee", amount: standardFee }, { label: "Discount", amount: -discount }] } : {}),
     delivery: TG_DELIVERY_LABELS[estimateKey] ?? null,
     source: { label: "TransferGo public calculator", url: "https://www.transfergo.com/en/pricing" },
-    ...(option.promotion?.isApplied ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: tgFundingLabel, payoutMethod: "Bank deposit", displayUntil: expiresAt } } : {}),
+    ...(option.promotion?.isApplied ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: tgFundingLabel, payoutMethod: observedPayout || "Confirm delivery method", displayUntil: expiresAt } } : {}),
     missing: ["Confirm your chosen delivery speed and account eligibility in TransferGo."],
     notes: [
       `Read directly from TransferGo’s public quote engine for ${origin} → ${destCountry} (${option.code}).`,
@@ -1908,6 +1925,7 @@ export async function koronaPayPublicPrice(input: PriceCheckInput, fetcher: type
       expiresAt,
       providerSlug: "koronapay",
       providerName: "KoronaPay",
+      observedMethods: { payIn: "Debit card", payOut: method === "card" ? "Card" : "Cash pickup" },
       senderCountry: origin,
       fundingLabel: "Debit card",
       product: { id: `koronapay:${origin.toLowerCase()}-${destCountry.toLowerCase()}-${method}`, label: `KoronaPay · ${payoutLabel}` },
@@ -2915,6 +2933,7 @@ export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typ
     expiresAt,
     providerSlug: "orbitremit",
     providerName: "OrbitRemit",
+    observedMethods: { payIn: "", payOut: "Bank deposit" },
     senderCountry: origin,
     fundingLabel: "Bank transfer",
     product: { id: `orbitremit:${origin.toLowerCase()}-${input.destinationCurrency.toLowerCase()}-bank`, label: "OrbitRemit · bank deposit" },

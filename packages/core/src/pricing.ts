@@ -94,6 +94,10 @@ export interface PriceRow {
   fundingLabel?: string;
   /** Selected calculator rails only, never a list of supported methods. */
   observedMethods?: { payIn: string; payOut: string };
+  /** Explicit profile sent to the public calculator. Omitted for unscoped requests. */
+  requestedProfile?: "personal" | "business";
+  /** The calculator disclosed a discount, which may already be included in the net fee. */
+  reportedDiscount?: boolean;
   /** Exact inputs the source leaves out; shown next to the amount. */
   missing?: string[];
   /** Whether the provider's fee includes tax: true, false, or null when the source doesn't say. */
@@ -202,6 +206,8 @@ export interface PlatformQuoteCheck {
 type ConnectableProvider = { slug: string; name: string; connected: boolean };
 
 export interface PriceCheckDeps {
+  /** Scheduled public checks can retry transient transport failures while still coalescing identical requests. */
+  publicTransport?: typeof fetch;
   /** Interactive requests can keep a slow public calculator alive after responding. */
   deferPublicQuote?: (pending: Promise<void>) => void;
   /** Optional, unranked public prices from the same requests as the completed comparison. */
@@ -4665,7 +4671,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   if (!Number.isFinite(input.amount) || !(input.amount > 0) || input.amount > 1_000_000_000 || !/^[A-Z]{3}$/.test(input.sourceCurrency) || !/^[A-Z]{3}$/.test(input.destinationCurrency)) {
     throw new Error("Pick two currencies and an amount above zero.");
   }
-  const fetcher = deps.fetcher ?? fetch;
+  const fetcher = deps.fetcher ?? deps.publicTransport ?? fetch;
   if (input.context) input.context = CustomerContext.parse(input.context);
   const now = deps.now ?? new Date();
   const rows: PriceRow[] = [];
@@ -4855,7 +4861,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   let reference = addWisePublicPrice(input, wisePublic, connectedSlugs, rows, unavailable, indiaBankReference);
   // Wise has no public quote for some pairs (USD to SAR). Without a benchmark, nothing can be measured against the fair rate,
   // so read an independent mid-market rate instead. It is labelled as such and never stands in for any provider's price.
-  const fallbackFetcher = deps.fallbackFetcher ?? (deps.fetcher ? undefined : fetch);
+  const fallbackFetcher = deps.fallbackFetcher ?? (deps.fetcher ? undefined : fetcher);
   if (!reference && fallbackFetcher) {
     const fallback = await cache(`mid-market:${input.sourceCurrency}:${input.destinationCurrency}`, 45_000, () => publicMidMarketRate(input.sourceCurrency, input.destinationCurrency, fallbackFetcher, now)).catch(() => null);
     if (fallback) reference = fallback;
@@ -4963,6 +4969,8 @@ function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnTy
         notes: [`Paying ${wisePublic.payInLabel}. Your own account's price can be lower — connect Wise to see it.`, ...(input.sourceCurrency === "AED" ? ["Wise's AED funding guide limits sending AED to money already held in a Wise balance. This public reference does not confirm a UAE bank-funded transfer or its complete cost. https://wise.com/help/articles/2932360/guide-to-aed-transfers"] : [])],
       });
       if (wisePublic.fundingLabel) wiseRow.fundingLabel = wisePublic.fundingLabel;
+      if (wisePublic.requestedProfile) wiseRow.requestedProfile = wisePublic.requestedProfile;
+      if (wisePublic.reportedDiscount) wiseRow.reportedDiscount = true;
       if (wisePublic.payInMethod && wisePublic.payOutMethod) {
         wiseRow.observedMethods = { payIn: wisePublic.payInMethod, payOut: wisePublic.payOutMethod };
       }

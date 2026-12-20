@@ -18,6 +18,11 @@
 .pilot textarea { border-radius:10px; border:1px solid var(--rule); resize:vertical; padding:10px; }
 .pilot :is(input,textarea,select) { font-size:14px; width:100%; min-width:0; font-weight:450; }
 .tools :is(input,select) { flex:1 1 170px; min-width:0; max-width:100%; font-size:13px; }
+.tools select.target { flex:0 0 auto; }
+.method { font-size:13px; }
+.method[open] { flex-basis:100%; }
+.method summary { cursor:pointer; color:var(--hot); font-weight:550; }
+.method p { margin-top:6px; max-width:82ch; }
 .summary { display:flex; flex-wrap:wrap; gap:8px 24px; color:var(--muted); font-size:13px; }
 .summary b { color:var(--ink); font-weight:650; }
 .list { max-height:65vh; overflow:auto; scrollbar-width:thin; }
@@ -30,6 +35,14 @@
 .list summary b { font-weight:620; }
 .list summary .sourceTime { color:var(--muted); font-size:13px; }
 .list summary strong[data-strong=true] { color:var(--good); }
+.list progress[data-grade="partial"] { --track:var(--benchmark); }
+.list progress[data-grade="weak"] { --track:#af6d2a; }
+.list strong small.partial { color:#42636c; font-weight:550; }
+.gaps { background:var(--paper); padding:10px 12px; border-radius:9px; }
+.gaps dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:4px 24px; margin-top:6px; }
+.gaps dl div { display:flex; justify-content:space-between; align-items:baseline; gap:12px; border-top:1px solid var(--grid); padding-top:4px; }
+.gaps dt { color:var(--muted); }
+.gaps dd { font-weight:600; }
 
 .list summary:hover { background:var(--wash); }
 .list summary strong { text-align:right; font-weight:600; font-size:13px; }
@@ -49,6 +62,7 @@
  .tools :is(input,select) { font-size:16px; }
  .tools .search { flex-basis:100%; }
  .tools > :is(button,select) { flex:1 0 auto; }
+ .tools select.target { flex-grow:1; }
  .filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 12px; }
  .filters button { display:flex; justify-content:space-between; align-items:center; text-align:left; padding-block:6px; }
  .summary { gap:4px 12px; }

@@ -62,11 +62,14 @@ describe("intraday delivery on disposable Postgres",()=>{
     const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
     try {
       mocks.prices.mockRejectedValueOnce(Error("synthetic outage")).mockImplementation(async(org,input,options)=>{
-        if(org!==null || options.paidWork!==false || !options.intraday) throw Error("invalid collection mode");
+        if(org!==null || options.paidWork!==false || !options.intraday || input.includeMarket!==false ||
+           typeof options.publicTransport!=="function") throw Error("invalid collection mode");
         const stamp=new Date(Date.now()).toISOString();
         return {input,reference:{rate:1,source:"synthetic",observedAt:stamp},
           rows:["one","two"].map(name=>({providerSlug:name,providerName:name,basis:"live_public",observedAt:stamp,
-            source:{url:"https://example.invalid/price"},rate:1,feeAmount:5,feeCurrency:input.sourceCurrency,
+            source:{url:"https://example.invalid/price"},rate:1,
+            feeAmount:input.amount*(Date.now()===date ? .01 : .012),feeCurrency:input.sourceCurrency,
+            profileAssessment:{status:"documented",priceApplicable:true},
             costComplete:true,partial:false,recipientAmount:input.amount*(Date.now()===date ? .99 : .988),
             observedMethods:{payIn:"BANK",payOut:"Bank deposit"}}))};
       });
@@ -79,6 +82,7 @@ describe("intraday delivery on disposable Postgres",()=>{
       expect((await POST(request())).status).toBe(200);
       const records=await readWindows(ticket,24);
       expect(records).toHaveLength(2);
+      expect(records[0]!.payload).toMatchObject({schedule:{every:1,offset:0}});
       expect((await observedCoverage()).find(w=>w.key==="USD:EUR:personal:1000")).toMatchObject({checks:1,matched:1});
       expect(records[0]!.signals).toHaveLength(2);
       expect(records[0]!.signals[0]).toMatchObject({kind:"cost",changeBps:20});
@@ -96,6 +100,7 @@ describe("intraday delivery on disposable Postgres",()=>{
       expect((await updateReview(login(author,"owner",org!.id,"pending"),submission)).ok).toBe(false);
       const scope=login(author,"owner");
       expect((await updateReview(scope,{...submission,inputs:{...submission.inputs,floor:"5"}})).ok).toBe(false);
+      expect((await updateReview(scope,{...submission,capture:records[1]!.id})).message).toMatch(/latest/);
       expect((await updateReview(scope,submission)).ok).toBe(true);
       expect(await updateReview(scope,submission)).toMatchObject({ok:false,duplicate:true});
       expect((await updateReview(scope,responseToProposal)).ok).toBe(false);
@@ -106,8 +111,12 @@ describe("intraday delivery on disposable Postgres",()=>{
       expect((await updateReview(elsewhere,responseToProposal)).ok).toBe(false);
       const reviewer=login(second,"admin");
       expect((await loadReviews(reviewer,false,0))?.items[0]?.summary).toMatchObject({
-        target:988,evidence:{id:records[0]!.id,fee:5,feeCurrency:"USD",rate:1,reference:{source:"synthetic",rate:1}},
+        target:988,evidence:{id:records[0]!.id,fee:12,feeCurrency:"USD",rate:1,reference:{source:"synthetic",rate:1},
+          reviewBefore:"2026-01-12T16:00:00.000Z"},
       });
+      clock.mockReturnValue(date+2*HOUR);
+      expect((await updateReview(reviewer,responseToProposal)).ok).toBe(false);
+      clock.mockReturnValue(date+HOUR);
       const simultaneous=await Promise.all([updateReview(reviewer,responseToProposal),updateReview(reviewer,responseToProposal)]);
       expect(simultaneous.filter(r=>r.ok)).toHaveLength(1);
       expect((await loadReviews(reviewer,true,0))?.items[0]).toMatchObject({outcome:"Approved",reviewer:second,author});
@@ -125,8 +134,8 @@ describe("intraday delivery on disposable Postgres",()=>{
       const status=await web(new Request("https://example.invalid/?view=health"));
       expect(status.headers.get("Cache-Control")).toContain("private");
       const health=await status.json();
-      expect(health).toMatchObject({planned:696,observed:dueTickets(14).length,matched:dueTickets(14).length});
-      expect(health.hours).toHaveLength(24);
+      expect(health).toMatchObject({planned:dueTickets(14).length,observed:dueTickets(14).length,matched:dueTickets(14).length});
+      expect(health.hours).toHaveLength(1);
       expect(health.hours.at(-1).slot).toBe(hourSlot(date).toISOString());
       mocks.auth.mockResolvedValue({tier:"free"});
       const ctx={params:Promise.resolve({})};

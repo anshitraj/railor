@@ -176,7 +176,7 @@ export async function recordQuoteSnapshots(db: RailorDb, rows: QuoteSnapshotInpu
 
 export interface SnapshotDay {
   date: string;
-  quotes: Array<{ providerSlug: string; providerName: string; category: string | null; basis: string; rate: number | null; fee: number | null; feeCurrency: string | null; recipientAmount: number; midMarketRate: number | null; sourceUrl: string | null }>;
+  quotes: Array<{ providerSlug: string; providerName: string; category: string | null; basis: string; rate: number | null; fee: number | null; feeCurrency: string | null; recipientAmount: number; midMarketRate: number | null; sourceUrl: string | null; savedAt?: string }>;
 }
 
 /** Amounts Railor has recorded for this corridor since `since`, most recorded first. */
@@ -203,6 +203,8 @@ export async function snapshotHistory(db: RailorDb, input: { from: string; to: s
     const day = days.get(date) ?? { date, quotes: [] };
     day.quotes.push({
       providerSlug: row.providerSlug, providerName: row.providerName, category: row.category, basis: row.basis,
+      // Time of the snapshot write. The provider may have calculated its price earlier.
+      savedAt: row.observedAt.toISOString(),
       rate: row.rate === null ? null : Number(row.rate), fee: row.fee === null ? null : Number(row.fee), feeCurrency: row.feeCurrency,
       recipientAmount: Number(row.recipientAmount), midMarketRate: row.midMarketRate === null ? null : Number(row.midMarketRate), sourceUrl: row.sourceUrl,
     });

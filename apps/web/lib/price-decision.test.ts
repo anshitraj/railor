@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Observation, WindowRecord } from "./intraday";
-import { decisionKey, decisionLog, decisionSummary, modelPrice, recordDecision } from "./price-decision";
+import { decisionKey, decisionLog, decisionSummary, modelPrice, proposalGate, recordDecision } from "./price-decision";
 
 const time="2026-01-08T12:05:00Z";
 const target:Observation={
@@ -14,6 +14,15 @@ const record:WindowRecord={
     ticket:{from:"USD",to:"EUR",profile:"personal",amount:1000},reference:null,rows:[target],rejected:0},
 };
 const inputs={payout:"900",funding:"0.8",contribution:"10",floor:"3.75",volume:"100"};
+const at=Date.parse(time);
+function checked(patch:Partial<Observation>={},peerPatch:Partial<Observation>={}){
+  const valid:Observation={...target,rate:905/997,eligibility:"documented",costBps:55};
+  const current={...valid,...patch};
+  const peer={...valid,slug:"competitor",name:"Competitor",...peerPatch};
+  const capture:WindowRecord={...record,slot:"2026-01-08T12:00:00Z",payload:{...record.payload,
+    reference:{rate:0.91,observedAt:time,source:"Synthetic"},rows:[current,peer]}};
+  return {capture,current};
+}
 
 describe("Price decisions",()=>{
   it("allows exact equality and rounds break-even volume up",()=>{
@@ -57,7 +66,8 @@ describe("Price decisions",()=>{
   });
   it("saves decisions with a rationale and scoped history without exporting raw observations",()=>{
     expect(recordDecision(record,target,inputs,"Hold price","  ")).toBeNull();
-    const d=recordDecision(record,target,inputs,"Propose match"," Pilot review ")!;
+    const {capture,current}=checked();
+    const d=recordDecision(capture,current,inputs,"Propose match"," Pilot review ",at)!;
     expect(d.reason).toBe("Pilot review");
     const summary=decisionSummary(d);
     expect(summary).toContain(record.id);
@@ -69,5 +79,26 @@ describe("Price decisions",()=>{
     expect(decisionLog("invalid")).toEqual([]);
     expect(decisionLog(JSON.stringify([{...d,saved:"n/a"},null,d]))).toEqual([d]);
     expect(decisionLog(JSON.stringify(Array(33).fill(d)))).toHaveLength(30);
+  });
+  it("requires a reconciled, eligible pair with current observations for manual proposals",()=>{
+    for(const patch of [{eligibility:"unconfirmed"},{fee:4},{payIn:"Card"},{offer:"intro"},
+      {payout:911,rate:911/997,costBps:-11},{observedAt:"2026-01-08T11:00:00Z"},
+      {expiresAt:time},{expiresAt:"invalid"},{slug:"competitor"}] satisfies Partial<Observation>[]) {
+      const {capture,current}=checked(patch);
+      expect(recordDecision(capture,current,inputs,"Propose match","Sample",at)).toBeNull();
+      expect(recordDecision(capture,current,inputs,"Investigate","Sample",at)).toBeTruthy();
+      expect(recordDecision(capture,current,inputs,"Hold price","Sample",at)).toBeTruthy();
+    }
+    const {capture,current}=checked({}, {eligibility:"unconfirmed"});
+    expect(proposalGate(capture,current,at).issue).toMatch(/eligible/);
+  });
+  it("caps the review deadline at the next check and either side’s expiry",()=>{
+    const {capture,current}=checked();
+    expect(proposalGate(capture,current,at).reviewBefore).toBe("2026-01-08T13:00:00.000Z");
+    expect(proposalGate(capture,current,at+3_600_000).issue).toMatch(/latest/);
+    capture.payload.rows[1]!.expiresAt="2026-01-08T12:40:00Z";
+    expect(proposalGate(capture,current,at).reviewBefore).toBe("2026-01-08T12:40:00.000Z");
+    current.expiresAt="2026-01-08T12:10:00Z";
+    expect(proposalGate(capture,current,at).reviewBefore).toBe("2026-01-08T12:10:00.000Z");
   });
 });

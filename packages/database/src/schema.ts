@@ -23,6 +23,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -2757,6 +2758,38 @@ export const pricingWindows = pgTable("pricing_windows", {
   slotKey: uniqueIndex("pricing_windows_route_slot").on(t.routeKey,t.slot),
   clock: index("pricing_windows_clock").on(t.slot),
   captured: index("pricing_windows_captured").on(t.capturedAt),
+}));
+
+/** Company costs and volume are scoped to approved workspaces. */
+export const pricingPortfolios = pgTable("pricing_portfolios", {
+  organizationId: uuid("organization_id").primaryKey().references(()=>organizations.id,{onDelete:"cascade"}),
+  revision: integer("revision").notNull(),
+  editorId: uuid("editor_id").notNull(),
+  confirmedAt: timestamp("confirmed_at",{withTimezone:true}).defaultNow().notNull(),
+  policies: jsonb("policies").notNull(),
+},t=>({
+  revisionCheck:check("pricing_portfolios_revision_check",sql`${t.revision} > 0`),
+  policiesCheck:check("pricing_portfolios_policies_check",sql`jsonb_typeof(${t.policies}) = 'array' AND jsonb_array_length(${t.policies}) <= 150`),
+}));
+
+export const pricingTrials = pgTable("pricing_trials", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),
+  authorId: uuid("author_id").notNull(),
+  captureId: uuid("capture_id").notNull().references(()=>pricingWindows.id),
+  policyKey: text("policy_key").notNull(),
+  startedAt: timestamp("started_at",{withTimezone:true}).defaultNow().notNull(),
+  baseline: jsonb("baseline").notNull(),
+  measurement: jsonb("measurement"),
+  measuredAt: timestamp("measured_at",{withTimezone:true}),
+  measuredBy: uuid("measured_by"),
+},t=>({
+  history:index("pricing_trials_history").on(t.organizationId,t.startedAt,t.id),
+  single:unique("pricing_trials_capture_policy").on(t.organizationId,t.captureId,t.policyKey),
+  measured:check("pricing_trials_measured",sql`
+    (${t.measurement} IS NULL AND ${t.measuredAt} IS NULL AND ${t.measuredBy} IS NULL)
+    OR (${t.measurement} IS NOT NULL AND ${t.measuredAt} IS NOT NULL AND ${t.measuredBy} IS NOT NULL
+      AND ${t.measuredAt} >= ${t.startedAt} + interval '720 hours')`),
 }));
 
 /** Explicit workspace submissions only. A completed review cannot be re-opened by the app. */

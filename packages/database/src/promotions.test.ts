@@ -121,6 +121,7 @@ describe("quote snapshots", () => {
     const days = await snapshotHistory(db, { from: "USD", to: "INR", amount: 1000, profile: "personal", since: "2026-11-01" });
     assert.deepEqual(days.map((day) => day.date), ["2026-11-20", "2026-11-22"]);
     assert.equal(days[0]!.quotes.find((quote) => quote.providerSlug === "wise")?.recipientAmount, 92_300);
+    assert.equal(days[0]!.quotes.find((quote) => quote.providerSlug === "wise")?.savedAt, "2026-11-20T18:00:00.000Z");
     assert.equal(days[0]!.quotes.find((quote) => quote.providerSlug === "sbi")?.category, "bank");
     assert.deepEqual(await snapshotAmounts(db, { from: "USD", to: "INR", profile: "personal", since: "2026-11-01" }), [{ amount: 1000, days: 2 }]);
     // A business check is its own history: it doesn't replace the personal price for that day.

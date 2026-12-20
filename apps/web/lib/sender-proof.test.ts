@@ -1,0 +1,84 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { HOUR, type Ticket } from "./collection-plan";
+import { capture } from "./intraday";
+import { proposalGate } from "./price-decision";
+import { evaluateEvidence } from "./portfolio-evidence";
+import { permittedWindows } from "./window-access";
+
+vi.mock("server-only",()=>({}));
+const ticket:Ticket={from:"USD",to:"INR",profile:"personal",amount:1000};
+const now=Date.parse("2026-12-21T10:05:00Z");
+const at=(stamp:number)=>new Date(stamp).toISOString();
+const unknown={status:"unconfirmed",priceApplicable:false} as NonNullable<PriceRow["profileAssessment"]>;
+const row:PriceRow={
+  providerName:"Western Union",providerSlug:"western-union",basis:"live_public",senderCountry:"US",
+  source:{url:"https://www.westernunion.com/us/en/web/send-money/start",label:"Public calculator"},
+  product:{id:"western-union:us-500",label:"Direct to bank"},paymentMethods:["local_bank","transfer_service"],
+  observedMethods:{payIn:"Bank transfer",payOut:"Bank deposit"},profileAssessment:unknown,
+  observedAt:at(now),expiresAt:at(now+900_000),feeCurrency:"USD",feeAmount:5,recipientAmount:79600,
+  rate:80,notes:[],delivery:null,totalCostPct:null,partial:true,
+};
+const remitly:PriceRow={...row,providerName:"Remitly",providerSlug:"remitly",
+  product:{id:"remitly:usd-inr-bank",label:"Bank"},side:"payer",
+  source:{url:"https://www.remitly.com/us/en/currency-converter/usd-to-inr-rate",label:"Public calculator"},
+  observedMethods:{payIn:"BANK",payOut:"BANK_DEPOSIT"},feeAmount:6,recipientAmount:79520};
+function result(...rows:PriceRow[]):PriceCheckResult {
+  return {rows,unavailable:[],generatedAt:at(now),reference:{rate:80,source:"Sample",observedAt:at(now)},
+    input:{sourceCurrency:"USD",destinationCurrency:"INR",destinationCountry:"IN",amount:1000,
+      context:{country:"US",profile:"personal",paymentMethod:"local_bank",direction:"send",purpose:"personal"}}};
+}
+function record(hoursAgo:number) {
+  const stamp=now-hoursAgo*HOUR;
+  const sample=result(...[row,remitly].map(q=>({...q,observedAt:at(stamp),expiresAt:at(stamp+900_000)})));
+  sample.reference!.observedAt=at(stamp);
+  return {id:"sample"+hoursAgo,slot:at(stamp-300_000),payload:capture(ticket,sample,stamp),signals:[]};
+}
+describe("published sender profile evidence",()=>{
+  it("unlocks proposals on documented product pairs and automated scenarios only after repeated checks",()=>{
+    const latest=record(0);
+    expect(latest.payload.profileSources?.map(x=>x.url)).toEqual([
+      "https://www.westernunion.com/us/en/send-money-to-india.html",
+      "https://www.remitly.com/us/en/india/pricing",
+    ]);
+    expect(proposalGate(latest,latest.payload.rows[0]!,now).issue).toBeFalsy();
+    const terms={...ticket,payIn:"Bank",payOut:"Bank",exclude:""} as const;
+    expect(evaluateEvidence(terms,[latest],now).reason).toContain("three matched checks");
+    expect(evaluateEvidence(terms,[latest,record(1),record(2)],now)).toMatchObject({reason:"",repeats:3});
+    const grant={organization:"sample",provider:row.providerSlug,product:row.product!.id,host:"www.westernunion.com",
+      ...ticket,startsAt:at(now-HOUR),expiresAt:at(now+HOUR)};
+    const exported=permittedWindows([latest],"sample",now,JSON.stringify([grant]));
+    expect(exported[0]?.quotes).toHaveLength(1);
+    expect(JSON.stringify(exported)).not.toMatch(/remitly|send-money-to-india|profileSources/);
+  });
+  it("refuses to infer checkout eligibility, methods, country coverage or promotions",()=>{
+    const edits:Partial<PriceRow>[]=[
+      {product:{id:"western-union:us-000",label:"Unknown"}}, {senderCountry:undefined},
+      {observedMethods:{payIn:"Debit card",payOut:"Bank deposit"}},
+      {source:{url:"https://example.invalid/us/en/web/send-money/start",label:"No scope"}},
+      {reportedDiscount:true},{profileAssessment:undefined},{requestedProfile:"business"},
+      {publicOffer:{kind:"first_transfer",fundingMethod:"Bank",payoutMethod:"Bank deposit",displayUntil:at(now+60_000)}},
+    ];
+    for(const edit of edits) {
+      const observation=capture(ticket,result({...row,...edit}),now);
+      expect(observation.rows[0]?.eligibility).toBe("unconfirmed");
+      expect(observation.profileSources).toBeUndefined();
+    }
+    expect(capture(ticket,result({...row,reportedDiscount:true}),now).rows[0]?.offer).toBe("discount");
+    const unsupported=capture(ticket,result({...row,profileAssessment:{...unknown,status:"not_supported"}}),now);
+    expect(unsupported.rows).toHaveLength(0);
+    const business=result(row,remitly);
+    business.input.context={...business.input.context!,profile:"business",purpose:"services"};
+    expect(capture({...ticket,profile:"business"},business,now).profileSources).toBeUndefined();
+  });
+  it("uses an explicitly requested business quote for Wise India only",()=>{
+    const wise:PriceRow={...row,providerSlug:"wise",providerName:"Wise",requestedProfile:"business",
+      product:{id:"wise:send",label:"Wise"},source:{url:"https://wise.com/",label:"Wise"},
+      observedMethods:{payIn:"BANK_TRANSFER",payOut:"BANK_TRANSFER"},costComplete:true};
+    const sample=result(wise,{...wise,requestedProfile:undefined});
+    sample.input.context={...sample.input.context!,profile:"business",purpose:"services"};
+    const proof=capture({...ticket,profile:"business"},sample,now);
+    expect(proof.rows.map(q=>q.eligibility)).toEqual(["documented","unconfirmed"]);
+    expect(proof.profileSources?.[0]?.url).toContain("guide-to-inr-transfers");
+  });
+});

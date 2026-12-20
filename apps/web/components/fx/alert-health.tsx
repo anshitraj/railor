@@ -13,20 +13,21 @@ export function AlertHealth({data,open}:{data:AlertCoverage;open:()=>void}) {
   const latest=data.hours.at(-1);
   if(!latest) return <p role="status">Waiting for the first scheduled check.</p>;
   const hour=data.hours.find(h=>h.slot===selected)??latest;
-  const gap=latest.observed<latest.planned;
+  const gap=data.observed<data.planned || data.matched===0;
   const Icon=gap?AlertTriangle:Activity;
   const title=!data.observed?"Waiting for quotes":!latest.observed?"Latest check returned no quotes":
-    latest.saved<latest.planned?"Some checks are missing":gap?"Some quotes are missing":"Latest checks complete";
+    latest.saved<latest.planned?"Latest checks incomplete":!data.matched?"No matching pairs":
+    gap?"Partial coverage":"Quotes in every check";
   return <details className={m.health} data-warning={gap}>
     <summary>
       <Icon size={16} aria-hidden="true"/>
       <strong>{title}</strong>
-      <span>{data.observed} of {data.planned} checks returned quotes in 24h</span>
+      <span>{data.observed} of {data.planned} checks returned quotes in {data.hours.length}h</span>
       <ChevronDown size={15} aria-hidden="true"/>
     </summary>
     <div className={m.body}>
       <div className={s.between}>
-        <small>{data.matched} checks with comparable providers · UTC</small>
+        <small>{data.matched} matching checks including unconfirmed profiles · UTC</small>
         <button className={s.textLink} onClick={open}>View coverage <ArrowRight size={14}/></button>
       </div>
     <div className={m.timeline} role="group" aria-label="Checks returning quotes per hour, UTC">
@@ -42,7 +43,10 @@ export function AlertHealth({data,open}:{data:AlertCoverage;open:()=>void}) {
       <small aria-live="polite">{format(hour.slot)} UTC · {hour.observed} with quotes · {hour.saved-hour.observed} empty · {hour.planned-hour.saved} missing</small>
       {hour!==latest && <button className={s.textLink} onClick={()=>setSelected(undefined)}>Latest</button>}
     </div>
-    {gap && !latest.observed && <small>{data.lastObserved?"Last quotes in the "+format(data.lastObserved)+" UTC hour. ":""}Gaps can hide price changes.</small>}
+    {data.observed<data.planned && <small>{data.firstSaved && data.firstSaved!==data.hours[0]?.slot?
+      "First saved check in this window at "+format(data.firstSaved)+" UTC. ":""}
+      {!latest.observed && data.lastObserved && "Last quotes at "+format(data.lastObserved)+" UTC. "}
+      Gaps can hide price changes. Alerts need consecutive observations of the same product.</small>}
     </div>
   </details>;
 }

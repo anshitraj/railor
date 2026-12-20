@@ -138,6 +138,7 @@ describe("US bank-funded remittances", () => {
     }
     expect(await complete).toEqual([expect.objectContaining({
       providerSlug: "world-remit", recipientAmount: 92_064.77, feeAmount: 0.99, partial: true, costComplete: false,
+      observedMethods: { payIn: "", payOut: "Bank deposit" },
     })]);
   });
 

@@ -5,7 +5,7 @@ import { ArrowUpRight, ChevronDown, Download, Search, Users, X } from "lucide-re
 import { sendContactMessage, type ContactState } from "../../app/(public)/contact/actions";
 import modal from "./market.module.css";
 import type { Ticket } from "../../lib/collection-plan";
-import type { QualityReport, RouteQuality } from "../../lib/intraday-quality";
+import type { GapCause, QualityReport, RouteQuality } from "../../lib/intraday-quality";
 import type { SourceItem, SourceReport } from "../../lib/intel-sources";
 import { extractTransferLimits } from "../../lib/format-provider-facts";
 import { providerFacts } from "../../lib/provider-facts";
@@ -69,11 +69,84 @@ function download(name:string,body:unknown) {
   const el=document.createElement("a");
   el.href=url;el.download=name;el.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+const gapLabels:Record<GapCause,string>={
+  missed:"No check saved",
+  empty:"No usable quotes",
+  missingReference:"Missing reference rate",
+  unknownMethod:"Payment method unknown",
+  incomplete:"Incomplete or conflicting quote",
+  ambiguous:"Multiple products from one provider",
+  noPeer:"Only one provider",
+  unconfirmed:"Profile eligibility unconfirmed",
+  differentTerms:"Different methods or offers",
+  otherPair:"Other pairs or terms only",
+};
+const pairCount=(route:RouteQuality)=>route.pair?.matched??0;
+const fullPeriod=(route:RouteQuality)=>route.expected>0 && route.activeExpected===route.expected;
+const matchRate=(route:RouteQuality)=>route.activeExpected?pairCount(route)/route.activeExpected:0;
+const grade=(route:RouteQuality,target:number)=>!route.activeExpected?"waiting":
+  !fullPeriod(route)?"partial":pairCount(route)*100>=target*route.activeExpected?"strong":"weak";
+
+function QualityRow({route:r,fixed,target,open}:{
+  route:RouteQuality;fixed:boolean;target:number;open:(t:Ticket,pair:RouteQuality["pair"])=>void;
+}){
+  const status=grade(r,target);
+  const gaps=(Object.entries(r.gaps) as [GapCause,number][]).sort((a,b)=>b[1]-a[1]);
+  const description=r.pair?r.pair.left+" vs "+r.pair.right:
+    status==="waiting"?"No checks due in this period":!r.captured?"No checks saved":
+    fixed?"No match for this pair":gaps[0]?gapLabels[gaps[0][0]]:"No comparable pair";
+  return <details>
+    <summary>
+      <div className={m.provider}>
+        <span className={m.marks} aria-hidden>
+          {r.pair?<><ProviderLogo localOnly size={28} slug={r.pair.leftSlug} name={r.pair.left}/>
+            <ProviderLogo localOnly size={28} slug={r.pair.rightSlug} name={r.pair.right}/></>:<Users size={18}/>}
+        </span>
+        <span><b>{display(r.ticket)}</b><small>{description}</small></span>
+      </div>
+      <div>{r.activeExpected>0 && <>
+        <progress value={pairCount(r)} max={r.activeExpected} data-grade={status} aria-label="Checks with this pair on the same terms"/>
+        <small>{pairCount(r)} / {r.activeExpected} matched{r.pair && r.pair.documented<r.pair.matched && <> · {r.pair.documented} documented</>}</small>
+      </>}</div>
+      <strong data-strong={status==="strong"}>
+        {r.activeExpected?Math.floor(pairCount(r)*1000/r.activeExpected)/10+"%":"—"}
+        {status==="partial" && <small className={m.partial}>Partial</small>}
+      </strong><ChevronDown size={16}/>
+    </summary>
+    <div className={m.detail}>
+      {status==="waiting"?<div className={s.between}>
+        <small>No coverage score until the first scheduled check in a completed UTC day.</small>
+        <button className={s.textLink} onClick={()=>open(r.ticket,null)}>Recent checks ↗</button>
+      </div>:<>
+        <div className={s.between}>
+          <div className={m.summary}>
+            <span><b>{r.activeExpected}</b> scheduled</span><span><b>{r.captured}</b> saved</span>
+            <span><b>{r.observed}</b> with quotes</span><span><b>{r.matched}</b> with any match</span>
+          </div>
+          <button className={s.textLink} onClick={()=>open(r.ticket,r.pair)}>{r.pair?"View pair":"Recent checks"} ↗</button>
+        </div>
+        {status==="partial" && r.trackingSince && <small>Tracking from {date(r.trackingSince)} · {r.expected-r.activeExpected} earlier slots excluded</small>}
+        {r.pair && <div>{r.pair.origin} → {r.pair.destination} · {r.pair.payIn} → {r.pair.payOut} · {r.pair.offer==="unmarked"?"No promo shown":r.pair.offer==="intro"?"First transfer":"Discount"} · {r.pair.benchmark}
+          <small>{r.pair.leftProduct||r.pair.left} / {r.pair.rightProduct||r.pair.right}</small>
+          <small>Profile eligibility documented for both providers in {r.pair.documented} of {r.pair.matched} matches</small>
+        </div>}
+        {gaps.length>0 && <div className={m.gaps}>
+          <b>Why {r.activeExpected-pairCount(r)} {r.activeExpected-pairCount(r)===1?"check":"checks"} didn’t match</b>
+          <dl>{gaps.map(([cause,n])=><div key={cause}><dt>{gapLabels[cause]}</dt><dd>{n}</dd></div>)}</dl>
+        </div>}
+        {r.providers.map(p=><div className={s.between} key={p.slug}><span className={m.provider}><ProviderLogo localOnly size={23} slug={p.slug} name={p.name}/><b>{p.name}</b></span><span>{p.observed} observed · {p.matched} with peers</span></div>)}
+        {r.lastObserved && <small>Last quote {date(r.lastObserved)}</small>}
+      </>}
+    </div>
+  </details>;
+}
+
 export function QualityDesk({result,open,query,change}:{
   result:Result<QualityReport>;open:(t:Ticket,pair:RouteQuality["pair"])=>void;query:string;change:(q:string)=>void;
 }) {
   const [term,setTerm]=useState("");
   const [filter,setFilter]=useState("all");
+  const [target,setTarget]=useState(95);
   const [choosing,setChoosing]=useState(false);
   const params=new URLSearchParams(query);
   const [left,chooseLeft]=useState(params.get("left")??"");
@@ -82,15 +155,19 @@ export function QualityDesk({result,open,query,change}:{
   if(!report)return <Loading error={result?.error}/>;
   const peers=[...new Map(report.routes.flatMap(r=>r.providers.map(p=>[p.slug,p.name] as const)))].sort((a,b)=>a[1].localeCompare(b[1]));
   const fixed=params.has("left");
-  const rank=(r:QualityReport["routes"][number])=>r.expected?(r.pair?.matched??0)/r.expected:0;
-  const routes=report.routes.filter(r=>matches([display(r.ticket),r.ticket.from+r.ticket.to,...r.providers.map(p=>p.name)],term));
-  const visible=routes.filter(r=>filter==="all" || (filter==="matched"?!!r.pair:filter==="strong"?rank(r)>=.8:rank(r)<.8))
-    .sort((a,b)=>rank(b)-rank(a)||b.matched/b.expected-a.matched/a.expected);
+  const codes=new Set(report.routes.flatMap(r=>[r.ticket.from,r.ticket.to]));
+  const search=term.toUpperCase().replace(/\b([A-Z]{3})(?:\s+TO\s+|\s*[-→/]+>?\s*|\s+)([A-Z]{3})\b/g,
+    (text,a,b)=>codes.has(a)&&codes.has(b)?a+b:text);
+  const routes=report.routes.filter(r=>matches([display(r.ticket),r.ticket.from+r.ticket.to,...r.providers.map(p=>p.name)],search));
+  const visible=routes.filter(r=>filter==="all" || (filter==="matched"?!!r.pair:grade(r,target)===filter))
+    .sort((a,b)=>Number(fullPeriod(b))-Number(fullPeriod(a)) || matchRate(b)-matchRate(a) || pairCount(b)-pairCount(a) || b.captured-a.captured);
   const counts: [string,string,number][]=[
-    ["all","All routes",routes.length],
+    ["all","All comparisons",routes.length],
     ["matched","With matches",routes.filter(r=>r.pair).length],
-    ["strong","80% or better",routes.filter(r=>rank(r)>=.8).length],
-    ["weak","Under 80%",routes.filter(r=>rank(r)<.8).length],
+    ["strong","At target",routes.filter(r=>grade(r,target)==="strong").length],
+    ["weak","Below target",routes.filter(r=>grade(r,target)==="weak").length],
+    ["partial","Partial",routes.filter(r=>grade(r,target)==="partial").length],
+    ["waiting","No history",routes.filter(r=>grade(r,target)==="waiting").length],
   ];
   const options=peers.map(([slug,name])=><option key={slug} value={slug}>{name}</option>);
   return <section className={s.panel+" "+m.report}>
@@ -98,57 +175,51 @@ export function QualityDesk({result,open,query,change}:{
       <h2>Competitor coverage</h2>
       <div className={s.row}>
         <PilotRequest suggestion={[term.trim(),...["left","right"].map(k=>peers.find(p=>p[0]===params.get(k))?.[1])].filter(Boolean).join(" · ")}/>
-        <div className={s.range}>{[7,28].map(d=><button key={d} aria-pressed={d===report.days} onClick={()=>{params.set("days",String(d));change(params.toString());}}>{d}D</button>)}</div>
+        <div className={s.range} role="group" aria-label="Completed days">{[7,28,30].map(d=><button key={d} aria-pressed={d===report.days} onClick={()=>{params.set("days",String(d));change(params.toString());}}>{d}D</button>)}</div>
       </div>
     </div>
     <div className={m.tools}>
       <label className={m.search}><Search size={15} aria-hidden/>
         <input type="search" className={s.control} placeholder="Route or provider" aria-label="Search coverage" value={term} onChange={e=>setTerm(e.target.value)}/>
       </label>
+      <select className={s.control+" "+m.target} aria-label="Customer eligibility evidence" value={report.eligibility}
+        onChange={e=>{params.set("eligibility",e.target.value);change(params.toString());}}>
+        <option value="documented">Documented profiles</option>
+        <option value="all">Include unconfirmed</option>
+      </select>
+      <select className={s.control+" "+m.target} aria-label="Pair coverage target" value={target} onChange={e=>setTarget(Number(e.target.value))}>
+        {[95,90,80].map(n=><option key={n} value={n}>{n}% target</option>)}
+      </select>
       <button className={s.chip} aria-expanded={choosing} onClick={()=>setChoosing(v=>!v)}>
         <Users size={15}/>{fixed?"Change pair":"Compare a pair"}<ChevronDown size={14}/>
       </button>
       <button className={s.chip} disabled={!visible.length} onClick={()=>download("railor-coverage-"+report.end.slice(0,10)+".json",{
         start:report.start,exclusiveEnd:report.end,peerSelection:fixed?[params.get("left"),params.get("right")]:"most frequent pair per transaction",
-        methodology:"Complete UTC days. Matches for two fixed products and methods divided by scheduled checks. Includes missed checks.",
+        targetPercent:target,eligibility:report.eligibility,gapLabels,
+        methodology:"Complete UTC days. Divide identical pair matches by activeExpected. This includes misses from the first saved collector slot for the plan. Only full periods qualify for the target. Documented counts when profile eligibility is known for both providers. Each gap has one primary cause.",
         routes:visible,
       })}><Download size={14}/>Export report</button>
     </div>
     {choosing && <div className={m.tools+" "+m.pick}>
       <select className={s.control} aria-label="First competitor" value={left} onChange={e=>chooseLeft(e.target.value)}><option value="">First competitor</option>{options}</select>
       <select className={s.control} aria-label="Second competitor" value={right} onChange={e=>chooseRight(e.target.value)}><option value="">Second competitor</option>{options}</select>
-      <button className={s.primary} disabled={!left||!right||left===right} onClick={()=>{change(new URLSearchParams({days:String(report.days),left,right}).toString());setChoosing(false);}}>Check pair</button>
+      <button className={s.primary} disabled={!left||!right||left===right} onClick={()=>{params.set("left",left);params.set("right",right);change(params.toString());setChoosing(false);}}>Check pair</button>
       {left && left===right && <small role="alert">Choose two different providers.</small>}
     </div>}
     <div className={m.filters} role="group" aria-label="Filter by coverage">
       {counts.map(([value,label,n])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}<b>{n}</b></button>)}
     </div>
     <div className={s.between}>
-      <small>{fixed?["left","right"].map(k=>peers.find(p=>p[0]===params.get(k))?.[1]??params.get(k)).join(" vs "):"Most frequent pair per transfer"} · {report.days} complete days through {new Date(Date.parse(report.end)-1).toISOString().slice(0,10)} UTC</small>
-      {fixed && <button className={s.textLink} onClick={()=>{chooseLeft("");chooseRight("");change("days="+report.days);setChoosing(false);}}>Reset pair</button>}
+      <small>{fixed?["left","right"].map(k=>peers.find(p=>p[0]===params.get(k))?.[1]??params.get(k)).join(" vs "):"Most frequent pair per transfer"} · {report.days} days through {new Date(Date.parse(report.end)-1).toISOString().slice(0,10)} UTC</small>
+      {fixed && <button className={s.textLink} onClick={()=>{chooseLeft("");chooseRight("");params.delete("left");params.delete("right");change(params.toString());setChoosing(false);}}>Reset pair</button>}
+      <details className={m.method}><summary>How we count matches</summary>
+        <p>Each row tracks one amount and customer profile. We count the same pair of products, methods, offer type and reference source across checks. Documented matches also have evidence of profile eligibility for both providers.</p>
+        <p>Tracking begins at the first saved check across the collection plan, even if it returned no quotes. Missed checks count. Partial periods are excluded from target ratings.</p>
+      </details>
     </div>
+    {report.eligibility==="all" && <small role="status">Includes quotes where customer eligibility is unknown. Check eligibility before using these prices.</small>}
     {visible.length===0 && <p className={m.empty}>No matching routes.</p>}
-    <div className={m.list}>{visible.map(r=><details key={r.key}>
-      <summary>
-        <div className={m.provider}>
-          <span className={m.marks} aria-hidden>
-            {r.pair?<><ProviderLogo localOnly size={28} slug={r.pair.leftSlug} name={r.pair.left}/>
-              <ProviderLogo localOnly size={28} slug={r.pair.rightSlug} name={r.pair.right}/></>:<Users size={18}/>}
-          </span>
-          <span><b>{display(r.ticket)}</b><small>{r.pair?r.pair.left+" vs "+r.pair.right:r.captured?"No comparable pair":"No checks saved"}</small></span>
-        </div>
-        <div><progress value={rank(r)} max={1} aria-label="Share of scheduled checks with a match"/><small>{r.pair?.matched??0} / {r.expected} scheduled</small></div>
-        <strong data-strong={rank(r)>=.8}>{Math.floor(rank(r)*1000)/10}%</strong><ChevronDown size={16}/>
-      </summary>
-      <div className={m.detail}>
-        <div className={s.between}><span>{r.captured} saved · {r.matched} with any match</span><button className={s.textLink} onClick={()=>open(r.ticket,r.pair)}>{r.pair?"View pair":"Recent checks"} ↗</button></div>
-        {r.pair && <div>{r.pair.origin} → {r.pair.destination} · {r.pair.payIn} → {r.pair.payOut} · {r.pair.offer==="unmarked"?"No promo shown":r.pair.offer==="intro"?"First transfer":"Discount"} · {r.pair.benchmark}
-          <small>{r.pair.leftProduct||r.pair.left} / {r.pair.rightProduct||r.pair.right}</small></div>}
-        {r.providers.map(p=><div className={s.between} key={p.slug}><span className={m.provider}><ProviderLogo localOnly size={23} slug={p.slug} name={p.name}/><b>{p.name}</b></span><span>{p.observed} observed · {p.matched} with peers</span></div>)}
-        {r.lastObserved && <small>Last quote {date(r.lastObserved)}</small>}
-      </div>
-    </details>)}</div>
-    <small>Coverage counts matches against all scheduled checks, including misses.</small>
+    <div className={m.list}>{visible.map(r=><QualityRow key={r.key} route={r} fixed={fixed} target={target} open={open}/>)}</div>
   </section>;
 }
 

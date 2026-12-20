@@ -8,7 +8,7 @@ import { getSession } from "../../../lib/auth";
 import { consumeLimit, requestIdentityFromHeaders } from "../../../lib/rate-limit";
 import { canEditFxMonitor } from "../../../lib/workspace-profile";
 import { groupKey, matchedGroups, type Capture } from "../../../lib/intraday";
-import { recordDecision, type Inputs } from "../../../lib/price-decision";
+import { proposalGate, recordDecision, type Inputs } from "../../../lib/price-decision";
 
 const field=z.string().max(24);
 const note=z.string().trim().min(1).max(300);
@@ -20,7 +20,7 @@ const mutation=z.discriminatedUnion("kind",[
 ]);
 type Summary={
   evidence?:{
-    id:string; capturedAt:string; observedAt:string; expiresAt:string|null;
+    id:string; capturedAt:string; observedAt:string; expiresAt:string|null; reviewBefore?:string|null;
     product:string; fee:number|null; feeCurrency:string|null; rate:number|null;
     reference:Pick<NonNullable<Capture["reference"]>,"source"|"rate"|"observedAt">|null;
   };
@@ -72,24 +72,34 @@ export async function updateReview(scope:string,request:z.infer<typeof mutation>
     const db=await getDb();
     if(data.kind==="review") {
       if(!user.canReview)return fail("An owner or admin must review this proposal.");
+      // The server sets the deadline on submission from the immutable capture,
+      // including both providers' expiry and the next scheduled check. Reject
+      // approvals of legacy match proposals without this proof. Declines and
+      // investigations stay available.
+      const stillValid=data.outcome==="Approved"?sql`(${reviews.action} <> 'Propose match'
+        or (${reviews.summary} #>> '{evidence,reviewBefore}')::timestamptz > ${new Date(Date.now()).toISOString()}::timestamptz)`:undefined;
       const updated=await db.update(reviews).set({reviewerId:user.user,comment:data.comment,
         outcome:data.outcome,reviewedAt:sql`now()`}).where(and(eq(reviews.id,data.id),
-        eq(reviews.organizationId,user.org),isNull(reviews.outcome),ne(reviews.authorId,user.user))).returning({id:reviews.id});
-      return updated.length?{ok:true,message:"Review recorded."}:fail("This proposal is unavailable or requires another reviewer.");
+        eq(reviews.organizationId,user.org),isNull(reviews.outcome),ne(reviews.authorId,user.user),stillValid)).returning({id:reviews.id});
+      return updated.length?{ok:true,message:"Review recorded."}:fail("This proposal is unavailable, expired or requires another reviewer.");
     }
     const [row]=await db.select().from(pricingWindows).where(eq(pricingWindows.id,data.capture));
     if(!row)return fail("This check is unavailable.");
     const payload=row.payload as Capture;
     const target=matchedGroups(payload.rows).find(g=>groupKey(g[0]!)===data.group)?.find(q=>q.slug===data.slug);
     if(!target)return fail("Choose a provider with a comparable quote.");
-    const decision=recordDecision({id:row.id,payload,slot:row.slot.toISOString(),signals:[]},target,data.inputs,data.action,data.reason);
+    const record={id:row.id,payload,slot:row.slot.toISOString(),signals:[]};
+    const now=Date.now();
+    const gate=data.action==="Propose match"?proposalGate(record,target,now):null;
+    if(gate?.issue)return fail(gate.issue+". Choose another quote or investigate.");
+    const decision=recordDecision(record,target,data.inputs,data.action,data.reason,now);
     if(!decision)return fail("Check your margin floor, offer and pricing inputs.");
     const {context,check,result}=decision;
     const inserted=await db.insert(reviews).values({
       id:data.id,organizationId:user.org,authorId:user.user,captureId:row.id,provider:target.slug,
       action:data.action,rationale:data.reason,assumptions:data.inputs,
       summary:{context,check,result,evidence:{
-        id:row.id,capturedAt:payload.capturedAt,observedAt:target.observedAt,expiresAt:target.expiresAt,
+        id:row.id,capturedAt:payload.capturedAt,observedAt:target.observedAt,expiresAt:target.expiresAt,reviewBefore:gate?.reviewBefore,
         product:target.product,fee:target.fee,feeCurrency:target.feeCurrency,rate:target.rate,
         reference:payload.reference?{source:payload.reference.source,observedAt:payload.reference.observedAt,rate:payload.reference.rate}:null,
       },from:payload.ticket.from,to:payload.ticket.to,target:target.payout,name:target.name,url:target.url},
