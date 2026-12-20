@@ -3,8 +3,10 @@ import { isActionableCompleteQuote } from "@railor/core/live-completeness";
 import { cadence, HOUR, ticketId, type Ticket } from "./collection-plan";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { staleQuote, validPayout, knownFee } from "./quote-quality";
+import { netCheck, sourcePage } from "./quote-evidence";
+import { senderProof, senderScopeReviewedOn } from "./sender-proof";
 
-export type Rail = "Bank" | "Debit card" | "Credit card" | "Card" | "Wallet" | "Cash" | "Balance" | "Unknown";
+export type Rail = "Bank" | "UPI" | "Debit card" | "Credit card" | "Card" | "Wallet" | "Cash" | "Balance" | "Unknown";
 export type Observation = {
   slug:string; name:string; product:string; url:string; observedAt:string; expiresAt:string|null;
   payIn:Rail; payOut:Rail; delivery:string|null; offer:"intro"|"discount"|"unmarked";
@@ -16,12 +18,18 @@ export type Observation = {
 export type Capture = {
   version:1; ticket:Ticket; origin:string; destination:string; direction:"send"; capturedAt:string;
   reference:PriceCheckResult["reference"]; rows:Observation[]; rejected:number;
+  /** Published profile scope at capture. Separate from licensed quote exports. */
+  profileSources?:Array<{index:number;url:string;reviewedOn:string}>;
 };
 export type Signal = {
   slug:string; name:string; payIn:Rail; payOut:Rail; kind:"promotion_seen"|"promotion_absent"|"cost";
   product:string; offer:Observation["offer"];
   changeBps:number|null; previousPayout:number; payout:number; previousAt:string; observedAt:string;
   previousFee:number|null; fee:number|null; feeCurrency:string|null; url:string;
+  previousOffer?:Observation["offer"]; previousRate?:number|null; rate?:number|null;
+  eligibility?:Observation["eligibility"]; previousEligibility?:Observation["eligibility"];
+  /** Same benchmark on both observations, expressed as basis points of the send amount. */
+  components?:{feeBps:number;fxBps:number};
 };
 export type WindowRecord = { id:string; slot:string; payload:Capture; signals:Signal[] };
 
@@ -30,24 +38,15 @@ export function rail(raw:string|undefined):Rail {
   switch (key) {
     case "bank": case "ach": case "bank transfer": case "bank account": case "bank deposit":
     case "direct to bank": case "us bank account": case "us bank account (ach)": return "Bank";
-    case "debit": case "debit card": return "Debit card";
+    case "upi": case "upi deposit": return "UPI";
+    case "debit": case "debit card": case "debit card deposit": return "Debit card";
     case "credit": case "credit card": return "Credit card";
     case "card": return "Card";
     case "mobile money": case "mobile wallet": return "Wallet";
     case "cash pickup": case "cash": return "Cash";
-    case "balance": return "Balance";
+    case "balance": case "paypal balance": return "Balance";
     default: return "Unknown";
   }
-}
-
-function evidenceUrl(value:string|undefined) {
-  if (!value) return null;
-  try {
-    const url=new URL(value);
-    if (url.protocol!=="https:" || url.username || url.password) return null;
-    url.search=""; url.hash="";
-    return url.href;
-  } catch {return null;}
 }
 
 const finite = (n:number|null|undefined)=>n!=null && Number.isFinite(n) && n>=0 ? n : null;
@@ -64,14 +63,15 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
     input.sourceCurrency!==ticket.from || input.destinationCurrency!==ticket.to) throw Error("Wrong capture scope");
   const ref=result.reference;
   const fresh=(stamp:string)=>Date.parse(stamp)<=now+60_000 && Date.parse(stamp)>=now-15*60_000;
-  const reference=ref && positive(ref.rate) && fresh(ref.observedAt)
+  const reference=ref && ref.source?.trim() && positive(ref.rate) && fresh(ref.observedAt)
     ? {rate:ref.rate,source:ref.source,observedAt:ref.observedAt} : null;
   const rows:Observation[]=[];
+  const profileSources:NonNullable<Capture["profileSources"]>=[];
   let rejected=0;
   function observe(row:PriceRow):Observation|null {
-    const url=evidenceUrl(row.source.url);
+    const url=sourcePage(row.source.url)?.href;
     const comparison=row.publicComparison;
-    if (!url || !validPayout(row.recipientAmount) || !fresh(row.observedAt) || staleQuote(row,now) ||
+    if (!url || !row.providerSlug.trim() || !row.providerName.trim() || !validPayout(row.recipientAmount) || !fresh(row.observedAt) || staleQuote(row,now) ||
       (row.rateSource && !fresh(row.rateSource.observedAt)) ||
       // A public calculator can price the transaction before customer eligibility is known.
       // Documented exclusions and unsupported products still fail closed.
@@ -87,20 +87,30 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
     const payIn=rail(row.observedMethods?.payIn);
     const payOut=rail(row.observedMethods?.payOut);
     const promo=row.publicOffer;
-    const discounted=row.feeItems?.some(f=>f.amount<0);
+    const discounted=row.reportedDiscount || row.feeItems?.some(f=>f.amount<0);
     const fee=knownFee(row)?row.feeAmount:null;
     const rate=positive(row.rate);
+    const feeCurrency=row.feeCurrency;
+    const conflicts=(method:string, observed:Rail)=>rail(method)!=="Unknown" && rail(method)!==observed;
+    const termsConflict=promo && (conflicts(promo.fundingMethod,payIn) || conflicts(promo.payoutMethod,payOut));
+    const arithmetic=netCheck(ticket,{fee,rate,payout,feeCurrency});
     const reason=payIn==="Unknown" || payOut==="Unknown" ? "Method unknown" :
-      fee===null || !row.feeCurrency ? "Fee unknown" : !rate ? "Rate unknown" :
-      !isActionableCompleteQuote(row) ? "Incomplete price" : !reference ? "Reference missing" : null;
+      termsConflict ? "Offer methods differ" :
+      fee===null || !feeCurrency ? "Fee unknown" : !rate ? "Rate unknown" :
+      feeCurrency!==ticket.from && feeCurrency!==ticket.to ? "Fee in another currency" :
+      !isActionableCompleteQuote(row) ? "Incomplete price" :
+      arithmetic?.inconsistent && !promo?.checkoutCredit ? "Inconsistent rate and payout" :
+      !reference ? "Reference missing" : null;
     const deadlines=[row.expiresAt,promo?.displayUntil,comparison?.freshUntil].filter((d):d is string=>!!d);
+    const scope=!reason && senderProof(ticket,row,context!,payIn==="Bank" && payOut==="Bank");
+    if(scope) profileSources.push({index:rows.length,url:scope,reviewedOn:senderScopeReviewedOn});
     return {
       name:row.providerName,slug:row.providerSlug.toLowerCase().replace(/^market:/,""),product:row.product?.id??"",
       url,observedAt:row.observedAt,expiresAt:deadlines.sort((a,b)=>Date.parse(a)-Date.parse(b))[0]??null,payIn,payOut,delivery:row.delivery,
       offer:promo?"intro":discounted?"discount":"unmarked",payout,fee,feeCurrency:row.feeCurrency,rate,
       costBps:ratio===null?null:Math.round((1-ratio)*10_000),
       standardRate:positive(promo?.standardRate),standardFee:finite(promo?.standardFee),checkoutCredit:finite(promo?.checkoutCredit),
-      eligibility:row.profileAssessment?.status==="documented" && row.profileAssessment.priceApplicable?"documented":"unconfirmed",
+      eligibility:scope || (row.profileAssessment?.status==="documented" && row.profileAssessment.priceApplicable)?"documented":"unconfirmed",
       reason,
     };
   }
@@ -109,7 +119,8 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
     const observed=observe(row);
     if(observed) rows.push(observed); else rejected++;
   }
-  return {version:1,ticket,origin,destination,direction:"send",capturedAt:new Date(now).toISOString(),reference,rows,rejected};
+  return {version:1,ticket,origin,destination,direction:"send",capturedAt:new Date(now).toISOString(),reference,rows,rejected,
+    ...(profileSources.length?{profileSources}:{})};
 }
 
 /** Include one observation per provider in each funding, delivery and offer cohort. */
@@ -137,18 +148,32 @@ export function detectSignals(previous:Capture|undefined,current:Capture):Signal
     const same=(item:Observation)=>productKey(item)===productKey(row);
     const matches=previous.rows.filter(same);
     const old=matches[0];
-    if(matches.length!==1 || !old || current.rows.filter(same).length!==1 || Date.parse(old.observedAt)>=Date.parse(row.observedAt)) continue;
+    if(matches.length!==1 || !old || current.rows.filter(same).length!==1 ||
+      sourcePage(old.url)?.host!==sourcePage(row.url)?.host ||
+      !(Date.parse(old.observedAt)<Date.parse(row.observedAt)) || old.reason || row.reason) continue;
     let kind:Signal["kind"]="cost";
     let changeBps:number|null=null;
+    let components:Signal["components"];
     if(row.offer!==old.offer) {
       kind=row.offer==="unmarked"?"promotion_absent":"promotion_seen";
     } else {
-      if(row.reason || old.reason || !previous.reference || !current.reference ||
+      if(!previous.reference || !current.reference ||
         previous.reference.source!==current.reference.source || old.feeCurrency!==row.feeCurrency) continue;
       changeBps=Math.round((old.payout/previous.reference.rate-row.payout/current.reference.rate)*10_000/current.ticket.amount);
-      if(Math.abs(changeBps)<5) continue;
+      if(!Number.isFinite(changeBps) || Math.abs(changeBps)<5) continue;
+      const prior=netCheck(previous.ticket,old), next=netCheck(current.ticket,row);
+      if(prior?.reconciles && next?.reconciles && old.fee!=null && row.fee!=null && row.rate &&
+        !old.checkoutCredit && !row.checkoutCredit) {
+        // Reprice the old fee at today's FX and benchmark so an unchanged fee
+        // always contributes zero. The balance captures FX and minor rounding.
+        const feeToDestination=row.feeCurrency===current.ticket.from ? row.rate : 1;
+        const feeBps=Math.round((row.fee-old.fee)*feeToDestination/current.reference.rate*10_000/current.ticket.amount);
+        components={feeBps,fxBps:changeBps-feeBps};
+      }
     }
     signals.push({kind,slug:row.slug,name:row.name,product:row.product,offer:row.offer,payIn:row.payIn,payOut:row.payOut,changeBps,
+      previousOffer:old.offer,previousRate:old.rate,rate:row.rate,components,
+      eligibility:row.eligibility,previousEligibility:old.eligibility,
       previousAt:old.observedAt,observedAt:row.observedAt,previousPayout:old.payout,payout:row.payout,
       previousFee:old.feeCurrency===row.feeCurrency?old.fee:null,fee:row.fee,feeCurrency:row.feeCurrency,url:row.url});
   }

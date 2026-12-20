@@ -5,6 +5,9 @@
 Migration 0052 adds an independent pricing_windows table. Migration 0053 adds
 pricing_source_runs and pricing_source_reads for separate public fee page reviews.
 Migration 0054 adds pricing_reviews for proposals explicitly shared with teammates.
+Migration 0056 adds pricing_portfolios and pricing_trials. Include both in
+encrypted backups and restoration tests. The new tables are workspace-private
+and separate from market observations, supplier licences and public exports.
 The existing daily snapshots,
 evidence and archive stay in place. Read the private archive runbook at `deploy/vps/pricing-archive/README.md`
 before changing persistence. The existing archive covers the existing views only.
@@ -12,22 +15,30 @@ The intraday table has no retirement policy. Keep it in database backups and bud
 storage separately. Never send these rows to the daily archive cleanup function.
 
 The hourly job at five minutes past the UTC hour runs the exact outbound requests in
-apps/web/lib/collection-plan.ts. It starts with eight hourly transactions across
-USD → INR, GBP → INR, USD → EUR and USD → MXN. Both consumer and business use
-1,000 units of the sending currency. The other 126 transactions rotate across
-six hourly batches. They include 200 consumer and 10,000 business tickets on
-the four priority pairs. The plan totals 696 transaction checks per UTC day.
+apps/web/lib/collection-plan.ts. It starts with fourteen hourly transactions across
+USD, GBP, EUR, AED and CAD → INR, plus USD → EUR and USD → MXN. Both consumer and
+business use 1,000 units of the sending currency, except AED which uses 5,000.
+The other 126 transactions rotate across six hourly batches. They include 200
+consumer and 10,000 business tickets on the seven priority pairs. The plan
+totals 840 transaction checks per UTC day across 140 distinct configurations.
+Each new window includes its cadence and phase. Earlier records remain unchanged.
 Each check can contact several calculators. Check upstream permissions, quotas,
 request time and database headroom before enabling the job. This is a schedule,
 never a guarantee of quotes. Jobs request local bank funding. The reported
 pay-in and payout reflect the actual evidence returned.
+
+The three workers share a four-minute launch budget. They skip third-party
+market estimates, await direct quotes and retry transient public GET failures
+and anonymous Wise quote previews at most once under the initial timeout.
+The aggregate transport counters indicate retries and successful HTTP responses.
+Only a subsequent validated capture contributes to quote or match coverage.
 
 ## Release and recovery
 
 1. Before migrating, take a recoverable database backup and verify a restore in
    isolation. Record counts for quote_snapshots, source_snapshots and evidence.
    Pause writers during a count comparison or use a fixed historical cutoff.
-   Check the applied journal. Apply missing migrations in order through 0054. Follow the
+   Check the applied journal. Apply missing migrations in order through 0056. Follow the
    standard database migration process, then verify the original counts,
    schema, new unique key, entry count and application health.
 2. Deploy the web release before enabling the new Scheduler entry in crons.json.
@@ -95,6 +106,9 @@ For a completed UTC date request day=YYYY-MM-DD instead of hours. The JSON
 download includes counts and a checksum over JSON.stringify(captures) in UTF-8.
 Reconcile by capture ID and verify the checksum before ingesting. Downloads are
 filtered by current grants, including on a repeat request.
+The completed-day file uses that day's schedule. If cadence changed during
+the day, schedule_changed_at marks the transition and cadence_hours is the
+final cadence. Reconcile against scheduled_checks even on transition days.
 
 ## Exa page monitoring
 
@@ -117,10 +131,15 @@ No raw page body, account information or credential belongs in these records.
 
 The Sources tab distinguishes page changes from calculator quotes. Review
 figures against the original page before applying any commercial conclusion.
-The Coverage tab counts complete UTC days including all missed scheduled slots.
+The Coverage tab counts complete UTC days. The first saved collector check
+starts the monitored interval even when the result was empty. Missing and
+empty checks after activation count against coverage. The first window with
+schedule metadata marks the cadence change and activates new tickets.
+Partial monitoring periods show their counts separately from graded results.
 Its strongest pair is selected by repeat matches of the same two products,
 countries, methods, benchmark and offer. Select two providers to test a
-customer's specific requirement. The 80% filter is a trial target only.
+customer's specific requirement. The 95% default and selectable 90% and 80%
+targets are trial thresholds. They are not contractual guarantees.
 
 Pricing proposals use the entered funding rate and contribution floor at fixed
 volume. Private decisions stay in that browser for the signed-in user
@@ -138,7 +157,7 @@ may record one final outcome and a review note. These decisions describe scenari
 at a saved capture time. The floor and funding assumptions come from the submitter.
 They are not enforced company policy or a guarantee of a current provider price.
 
-Before release, check that 0054 is present, the pricing tables retain their prior
+Before release, check that 0056 is present, the pricing tables retain their prior
 row counts at a fixed cutoff, and quote collection, login and dashboards respond.
 Test two reviewers on a disposable workspace with synthetic data. Verify a viewer,
 the author and another organization cannot complete the review. A retry must leave
@@ -147,6 +166,49 @@ reviewer, time and comment. Restrict downloaded files to authorized colleagues.
 Roll back the application version without dropping the table or deleting reviews.
 The foreign key deliberately preserves the linked pricing window. Organization
 deletion cascades to its reviews. Agree on retention before onboarding a buyer.
+
+## Portfolio acceptance
+
+1. Use an approved synthetic business. Owners and admins can confirm prices
+   or record results. Members can inspect the shared portfolio. Viewers and
+   other workspaces have no access. Verify a stale tab cannot overwrite a
+   newer import. Keep upload bodies and server action arguments out of logs.
+2. Preview a scheduled amount and its payment methods. The CSV template uses
+   destination units per source unit for both rates. The sending amount
+   includes the fee. Enter settlement cost and minimum contribution per
+   transfer in the sending currency. Volume covers the prior 30 days.
+   Import upserts by transfer, profile and method pair, with at most 150
+   rows in the resulting portfolio. Confirmed inputs expire after 24 hours.
+3. The first stage checks the public calculator and the documented customer
+   profile for that product and route. Individual customer approval remains
+   unknown. Keep offer, payment methods and amount separate. An unmarked price
+   has no observed promotion. Manual proposals require a current qualified pair.
+   Automated suggestions additionally require the same products in three
+   matching slots over 24 hours including the latest two. The stricter checks
+   apply to new captures. No historical customer profile should be inferred.
+4. Verify missing or expired peers suppress the ranking. During entry, the
+   route finder only lists hourly bank transfers with enough evidence at the
+   time of the search. The selected terms are checked again before ranking.
+   Keep the shared demo read-only for company costs. Confirm a single
+   competitor remains visible for context. A quote outside the reference
+   checks or an inconsistent fee and FX calculation cannot support a proposal.
+   Review currency direction if funding is more than 5% from the reference or
+   the current payout is more than 10% from the target.
+5. Simulate a volume change. The default 30-day model keeps volume and costs
+   constant. Changes in customer behaviour remain unknown. Only start tracking
+   once the company confirms that it changed its own price externally. Railor
+   never publishes a price. The snapshot retains the original assumptions and
+   quote link. Confirm the new inputs before comparing that route again.
+6. After 720 hours, record aggregate volume and contribution. Optional revenue
+   and retention use paired before/after observations. The competitor cost
+   change uses the same product and benchmark at the end of the 30-day window.
+   Results describe association only. Saving results locks the observation.
+   Removing an input preserves its measurement history.
+
+On rollback, restore the previous web revision and leave both new tables
+in place. Rehearse restoring a backup separately and compare per-workspace
+counts and linked capture IDs before resuming writes. Never discard collected
+measurements to roll back the interface.
 
 ## Signal definitions
 

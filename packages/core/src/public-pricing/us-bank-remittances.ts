@@ -446,6 +446,7 @@ async function worldRemitIndiaPublicCalculator(amount: number, fetcher: typeof f
   if (!recipientAmount) return null;
   return {
     ...baseRow(), providerSlug: "world-remit", providerName: "WorldRemit",
+    observedMethods: { payIn: "", payOut: "Bank deposit" },
     product: { id: "world-remit:us-india-deposit", label: "WorldRemit · deposit to an Indian bank" },
     rate: exchangeRate.value, recipientAmount, feeAmount: fee.value.amount,
     feeBreakdown: "Published preview fee added to the transfer principal",
@@ -677,6 +678,7 @@ export async function worldRemitPublicPrice(input: PriceCheckInput, fetcher: typ
     feeCurrency: fee.currency,
     providerSlug: "world-remit",
     providerName: "WorldRemit",
+    observedMethods: { payIn: "", payOut: "Bank deposit" },
     product: { id: `world-remit:${origin.toLowerCase()}-${destCountry.toLowerCase()}-deposit`, label: "WorldRemit · bank deposit" },
     rate: exchangeRate.value,
     recipientAmount,

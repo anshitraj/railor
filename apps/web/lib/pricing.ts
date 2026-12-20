@@ -39,8 +39,8 @@ const PUBLIC_CALCULATORS = new Set(["wise", "remitly", "xoom", "aspora", "ofx", 
  * `paidWork: false` (the free API check) starts no web check or calculator run.
  */
 export async function runPriceCheck(organizationId: string | null, input: PriceCheckInput, {
-  paidWork = true, compact = false, fresh = false, onFirstPrices, intraday = false,
-}: { paidWork?: boolean; compact?: boolean; fresh?: boolean; intraday?: boolean; onFirstPrices?: (prices: PriceCheckResult) => void } = {}) {
+  paidWork = true, compact = false, fresh = false, onFirstPrices, intraday = false, publicTransport,
+}: { paidWork?: boolean; compact?: boolean; fresh?: boolean; intraday?: boolean; publicTransport?: typeof fetch; onFirstPrices?: (prices: PriceCheckResult) => void } = {}) {
   if (intraday && (organizationId || paidWork || !compact)) throw new Error("Intraday captures require a public, unpaid comparison");
   // Guests have no connected account IDs to resolve. The fallback names below
   // already cover every public provider in the connection list.
@@ -86,8 +86,11 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   };
   const comparison = comparePrices(input, {
     fresh: fresh || intraday,
+    publicTransport:intraday ? publicTransport : undefined,
     firstPrices: onFirstPrices ? { deliver: onFirstPrices, webChecks: savedWebChecks } : undefined,
-    deferPublicQuote: pending => {
+    // Every scheduled observation is immutable, so wait for OFX's bounded
+    // calculator request instead of using the interactive 180 ms cutoff.
+    deferPublicQuote: intraday ? undefined : pending => {
       try { after(() => pending); } catch { /* Outside a Next request the fetch is already running. */ }
     },
     // The daily fee watch's re-reads move a published fee's date forward while its page is unchanged.

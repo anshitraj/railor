@@ -1,4 +1,7 @@
-import type { Observation, WindowRecord } from "./intraday";
+import { matchedGroups, type Observation, type WindowRecord } from "./intraday";
+import { HOUR, planned } from "./collection-plan";
+import { CURRENCY_HOME_COUNTRY } from "./price-destination";
+import { quoteBlocker } from "./quote-evidence";
 
 export type Inputs = Record<"payout" | "funding" | "contribution" | "floor" | "volume", string>;
 export type Action = "Propose match" | "Hold price" | "Investigate";
@@ -75,15 +78,38 @@ export function money(value:number, currency:string, precision=decimals(currency
   return value.toLocaleString("en-US",{ minimumFractionDigits:decimals(currency), maximumFractionDigits:precision })+" "+currency;
 }
 
-export function recordDecision(record:WindowRecord, target:Observation, inputs:Inputs, action:Action, reason:string):Decision|null {
+/** One current, complete comparison for a manual proposal. The automated
+ * portfolio recommendations separately require repeated observations. */
+export function proposalGate(record:WindowRecord,target:Observation,now=Date.now()) {
+  const {ticket,rows,origin,destination,capturedAt,version,direction}=record.payload;
+  const block=(issue:string)=>({issue,reviewBefore:null});
+  const plan=planned(ticket);
+  const slot=Date.parse(record.slot), captured=Date.parse(capturedAt);
+  if(!plan || version!==1 || direction!=="send" || origin!==CURRENCY_HOME_COUNTRY[ticket.from] ||
+    destination!==CURRENCY_HOME_COUNTRY[ticket.to] || !(captured>=slot && captured<slot+HOUR) ||
+    (slot/HOUR)%plan.every!==plan.offset) return block("Check scope or schedule mismatch");
+  const next=slot+plan.every*HOUR;
+  if(next<=now) return block("Select the latest scheduled check");
+  const issue=quoteBlocker(record,target,now);
+  if(issue)return block(issue);
+  const group=matchedGroups(rows).find(g=>g.includes(target));
+  const peers=group?.filter(q=>q.slug!==target.slug && !quoteBlocker(record,q,now));
+  if(!peers?.length)return block("Need another eligible quote on the same terms");
+  const end=(q:Observation)=>q.expiresAt?Date.parse(q.expiresAt):next;
+  const limit=Math.min(next,end(target),Math.max(...peers.map(end)));
+  return {issue:null,reviewBefore:new Date(limit).toISOString()};
+}
+
+export function recordDecision(record:WindowRecord, target:Observation, inputs:Inputs, action:Action, reason:string, now=Date.now()):Decision|null {
   const {ticket,origin,destination,capturedAt}=record.payload;
   const model=modelPrice(inputs,target,ticket.to);
   const note=reason.trim();
-  if (!model || !note || note.length>300 || (action==="Propose match"&&!model.canPropose)) return null;
+  if (!model || !note || note.length>300 ||
+    (action==="Propose match" && (!model.canPropose || proposalGate(record,target,now).issue))) return null;
   const offer=target.offer==="intro"?"First transfer":target.offer==="discount"?"Discount":"No promo shown";
   const scenario=model.extraPayout>0 ? "Matching scenario" : "Current price";
   return {
-    id:crypto.randomUUID(),saved:new Date().toISOString(),action,reason:note,
+    id:crypto.randomUUID(),saved:new Date(now).toISOString(),action,reason:note,
     context:[target.name,origin+" → "+destination,ticket.amount+" "+ticket.from+" → "+ticket.to,
       ticket.profile==="business"?"Business":"Consumer",target.payIn+" → "+target.payOut,offer].join(" · "),
     check:capturedAt+" · "+record.id,

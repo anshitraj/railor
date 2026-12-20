@@ -131,12 +131,16 @@ export function ScenarioResult({history, market, report, input, value, label, ca
           <button className={c.action} onClick={()=>onApply(affordable.payout)}>Try {payout(affordable.payout)} for #{affordable.rank} within budget <ArrowRight size={14}/></button>}
       </div>}
     </section>}
+    {replay && replay.leadPayout!==null && <div className={c.suggestion}>
+      <button className={c.action} onClick={()=>onApply(replay.leadPayout!)}>
+        Test {payout(replay.leadPayout)} · led or tied on ≥80% of {replay.days} matched days <ArrowRight size={14}/>
+      </button>
+    </div>}
     {replay && replay.days>0 && <details className={c.disclosure}>
       <summary><span>Past results</span><small>First or tied · {replay.ledAfter}/{replay.days} days</small><ChevronDown size={16}/></summary>
       <div>
         <p>First place went from {replay.ledBefore} to {replay.ledAfter} days. Top three went from {replay.topThreeBefore} to {replay.topThreeAfter}. {replay.excluded} days lacked matching prices or rates.</p>
         <p>We apply both payouts at the same share of each day’s reference rate. This describes the past only.</p>
-        {replay.leadPayout!==null && <button className={c.action} onClick={()=>onApply(replay.leadPayout!)}>Test {payout(replay.leadPayout)} · led on at least 80% of these days <ArrowRight size={14}/></button>}
         <div className={c.audit} tabIndex={0} aria-label="Past rankings"><table>
           <thead><tr><th>Day</th><th>Best payout</th><th>Original</th><th>Test</th></tr></thead>
           <tbody>{[...replay.audit].reverse().map(d=><tr key={d.date}><td>{dateLabel(d.date)}</td><td>{amountLabel(d.leader)}</td><td>#{d.before}</td><td>#{d.after}</td></tr>)}</tbody>

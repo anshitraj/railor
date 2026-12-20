@@ -16,6 +16,8 @@ import { Report } from "./report";
 import { Simulator } from "./simulator";
 import { ForecastOnly } from "./fx-outlook";
 import { saveSheet, snapshotRows } from "./market-export";
+import { priceFlag, sourcePage } from "../../lib/quote-evidence";
+import { DailyReceipt } from "./quote-receipt";
 import s from "./fx.module.css";
 import m from "./market.module.css";
 
@@ -28,7 +30,6 @@ type Props = {
 const signed = (n: number) => Math.abs(n)<0.005 ? "0" : (n>0 ? "+" : "") + fmt(n);
 const cost = (n: number | null) => n === null ? "—" : (n/100).toFixed(2) + "%";
 const tone = (n: number) => Math.abs(n)<0.005 ? "flat" : n>0 ? "up" : "down";
-const safe = (url: string | null) => url && /^https?:\/\//i.test(url) ? url : null;
 
 function providerLimitsFor(slug: string, from: string, to: string, amount: number) {
   const facts = providerFacts(slug.replace(/^market:/i,""), { from, to });
@@ -129,12 +130,13 @@ function CostTrend({ report, row }: { report: Insights; row: Row }) {
 type Limits = ReturnType<typeof providerLimitsFor>;
 const fee = (q: Pick<Row,"fee"|"feeCurrency">) =>
   q.fee == null ? "—" : amountLabel(q.fee) + (q.feeCurrency ? " " + q.feeCurrency : "");
-const rate = (value: number | null) => value == null ? "—" : Number(value.toPrecision(7));
 const warning = (info: Limits) => info.status === "below_min" ? "Below minimum" : info.status === "above_max" ? "Above maximum" : null;
 
-function PriceDetails({ row, info, currency }: { row: Row; info: Limits; currency: string }) {
-  const { previous, move } = row;
+function PriceDetails({ row, info, history }: { row: Row; info: Limits; history:ProviderHistory }) {
+  const { move } = row;
+  const currency=history.to;
   return <div className={m.detailBody}>
+    <DailyReceipt row={row} history={history}/>
     <dl className={m.limits}>
       <div><dt>Transfer limits</dt><dd>{info.text ?? "—"}</dd></div>
       <div><dt>Delivery</dt><dd>{info.delivery ?? "—"}</dd></div>
@@ -145,14 +147,6 @@ function PriceDetails({ row, info, currency }: { row: Row; info: Limits; currenc
       <div><dt>Payout change · {currency}</dt><dd data-direction={tone(move.delta)}>{signed(move.delta)}</dd></div>
       <div><dt>Cost change · 1D</dt><dd data-tone={tone(move.changeBps)}>{signed(move.changeBps)} bp</dd></div>
     </dl> : <p>Daily changes need two consecutive dates with rates and matching providers.</p>}
-    <ul className={m.receipts} aria-label="Quote evidence">
-      {(previous ? [row,previous] : [row]).map(q=><li key={q.date}>
-        <b>{dateLabel(q.date)}</b><span>{amountLabel(q.payout)} {currency}</span>
-        <span>Fee {fee(q)}</span><span>Quote rate {rate(q.rate)}</span>
-        {safe(q.url) ? <a href={q.url!} target="_blank" rel="noreferrer"
-          aria-label={"View "+row.name+" source for "+q.date}>Source <ArrowUpRight size={13}/></a> : <span>No link</span>}
-      </li>)}
-    </ul>
   </div>;
 }
 
@@ -162,6 +156,7 @@ function Spotlight({ market, report, row, history, onTest }: {
   const {from, to, amount} = history;
   const info = providerLimitsFor(row.slug, from, to, amount);
   const delta = row.move?.delta;
+  const page=sourcePage(row.url);
   const [open,setOpen] = useState(false);
   const id = useId();
   return <section className={m.spotlight} aria-label="Selected provider">
@@ -171,7 +166,7 @@ function Spotlight({ market, report, row, history, onTest }: {
         <div>
           <div className={m.providerTitle}>
             <h2>{row.name}</h2>
-            {safe(row.url) && <a href={row.url!} target="_blank" rel="noreferrer" aria-label={"Source for "+row.name}><ArrowUpRight size={16}/></a>}
+            {page && <a href={page.href} target="_blank" rel="noreferrer" aria-label={row.name+(page.homepage?" homepage":" source page")}><ArrowUpRight size={16}/></a>}
           </div>
           <div className={m.position}>
             {row.rank ? <>#{row.rank} of {market.rows.length}</> : "Only provider"}
@@ -180,6 +175,7 @@ function Spotlight({ market, report, row, history, onTest }: {
                 {row.rankChange>0?"↑":"↓"} {Math.abs(row.rankChange)} {Math.abs(row.rankChange)===1?"place":"places"}
               </span>}
             {warning(info) && <b className={m.warning}>{warning(info)}</b>}
+            {priceFlag(row.bps) && <b className={m.warning}>{priceFlag(row.bps)}</b>}
           </div>
         </div>
       </div>
@@ -205,7 +201,7 @@ function Spotlight({ market, report, row, history, onTest }: {
       <CostTrend report={report} row={row}/>
     </div>
     <div className={m.insight} id={id} hidden={!open}>
-      {open && <PriceDetails row={row} info={info} currency={to}/>}
+      {open && <PriceDetails row={row} info={info} history={history}/>}
     </div>
   </section>;
 }
@@ -224,13 +220,14 @@ function ProviderRow({ q, history, selected, onSelect, remoteLogo }: {
           <span aria-hidden><ProviderLogo localOnly={!remoteLogo} slug={q.slug} name={q.name} size={34}/></span>
           <span>{q.name}
             {warning(info) && <b className={m.warning}>{warning(info)}</b>}
+            {priceFlag(q.bps) && <b className={m.warning}>{priceFlag(q.bps)}</b>}
             <span className={m.mobileCost}>{q.bps===null?"Cost unavailable":cost(q.bps)+" cost"}</span>
           </span>
         </button>
       </th>
       <td className={m.quoteValue}>
         <b>{amountLabel(q.payout)}</b>
-        {q.gap!==null && (q.gap===0 ? <span className={m.winner}>Best payout</span> : <span>{amountLabel(q.gap)} less</span>)}
+        {q.gap!==null && (q.gap===0 ? <span className={priceFlag(q.bps)||warning(info)?m.warning:m.winner}>Highest payout</span> : <span>{amountLabel(q.gap)} less</span>)}
       </td>
       <td className={m.costCell}>{cost(q.bps)}</td>
       <td className={m.moveCell}>{q.move ? <span data-tone={tone(q.move.changeBps)}>{signed(q.move.changeBps)} bp</span> : "—"}</td>
@@ -242,7 +239,7 @@ function ProviderRow({ q, history, selected, onSelect, remoteLogo }: {
       </td>
     </tr>
     <tr id={id} className={m.detailRow} hidden={!open}>
-      <td colSpan={7}>{open && <PriceDetails row={q} info={info} currency={history.to}/>}</td>
+      <td colSpan={7}>{open && <PriceDetails row={q} info={info} history={history}/>}</td>
     </tr>
   </>;
 }
@@ -289,6 +286,7 @@ export function Market({ view, setView, history, basis, onBasis, canExport, days
   const visible = (sort==="rank" ? peers : movers).slice(0,expanded?undefined:8);
   const sheet = ["Railor",history.from,history.to,history.amount,history.profile,basis,market.date].join("-");
   const simulator = view==="Price simulator" || view==="Scenarios" || view==="Forecast";
+  const referencePage=sourcePage(history.reference.sourceUrl);
   return <>
     <div className={m.tabs}>
       <div ref={nav} className={m.tabList} role="group" aria-label="Pricing views">
@@ -357,7 +355,7 @@ export function Market({ view, setView, history, basis, onBasis, canExport, days
       <p>{market.comparableDays} of {days} days had at least two providers.{peers.length>1 && " All selected providers appeared on "+market.fullPeerDays+" days."}</p>
       <p>Ranks share ties. Promotions, funding method, direction, eligibility and collection times can differ. Payouts are indicative.</p>
       <p>Cost is the shortfall from the daily reference payout. One basis point (bp) is 0.01 percentage point. Movement uses the same providers on consecutive dates. The FX effect holds the earlier payout-to-reference ratio constant. Other factors can include timing or offer differences.</p>
-      <p>Reference series · {safe(history.reference.sourceUrl) ? <a href={history.reference.sourceUrl} target="_blank" rel="noreferrer">{history.reference.source}</a> : history.reference.source}. Missing rates use the reference captured with a quote when available. Other gaps stay blank.</p>
+      <p>Reference series · {referencePage ? <a href={referencePage.href} target="_blank" rel="noreferrer">{history.reference.source}</a> : history.reference.source}. Missing rates use the reference captured with a quote when available. Other gaps stay blank.</p>
     </details>
   </>;
 }

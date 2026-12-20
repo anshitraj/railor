@@ -21,6 +21,14 @@ function ReviewRow({item,scope,canReview,done}:{item:ReviewItem;scope:string;can
   const [error,setError]=useState("");
   const [pending,setPending]=useState(false);
   const {summary:q,inputs}=item;
+  const before=q.evidence?.reviewBefore;
+  const [,tick]=useState(0);
+  const expired=item.action==="Propose match" && (!before || !(Date.parse(before)>Date.now()));
+  useEffect(()=>{
+    if(expired || !before || item.outcome)return;
+    const timer=window.setTimeout(()=>tick(n=>n+1),Math.max(0,Date.parse(before)-Date.now())+20);
+    return ()=>window.clearTimeout(timer);
+  },[before,expired,item.outcome]);
   async function review(outcome:"Approved"|"Declined") {
     if(pending || !comment.trim()) return;
     setError("");
@@ -35,7 +43,7 @@ function ReviewRow({item,scope,canReview,done}:{item:ReviewItem;scope:string;can
     <summary><ProviderLogo localOnly size={34} loading="eager" slug={item.provider} name={q.name}/>
       <span><b>{item.action==="Propose match"?"Match "+q.name+"’s payout":item.action+" · "+q.name}</b><small>{q.context}</small></span>
       <span className={m.status}>
-        <span data-state={item.outcome??"Pending"}>{item.outcome??(item.mine?"Needs another reviewer":"Pending")}</span>
+        <span data-state={item.outcome??"Pending"}>{item.outcome??(expired?"Needs fresh quote":item.mine?"Needs another reviewer":"Pending")}</span>
         <small>{stamp(item.submitted)}</small>
       </span>
       <ChevronDown size={16} aria-hidden/>
@@ -49,6 +57,8 @@ function ReviewRow({item,scope,canReview,done}:{item:ReviewItem;scope:string;can
         <div>Current margin<b>{inputs.contribution} {q.from}</b></div>
       </div>
       <p className={m.impact}>{q.result}</p>
+      {!item.outcome && expired && <p>Approval needs fresh evidence. Decline this proposal and use a new check.</p>}
+      {!item.outcome && !expired && before && <small>Review before {stamp(before)}</small>}
       {q.evidence && <details>
         <summary>Quote evidence · {stamp(q.evidence.observedAt)}</summary>
         <p>Saved scenario. Confirm pricing before acting.</p>
@@ -71,7 +81,7 @@ function ReviewRow({item,scope,canReview,done}:{item:ReviewItem;scope:string;can
         !canReview || item.mine?<p>A different workspace owner or admin must review this decision.</p>:<>
           <label>Review note<textarea rows={2} required maxLength={300} value={comment} disabled={pending} onChange={e=>setComment(e.target.value)}/></label>
           <div className={s.row}>{(["Approved","Declined"] as const).map(action=>
-            <button key={action} disabled={pending||!comment.trim()} className={action==="Approved"?s.primary:s.chip}
+            <button key={action} disabled={pending||!comment.trim()||(expired&&action==="Approved")} className={action==="Approved"?s.primary:s.chip}
               onClick={()=>void review(action)}>{action==="Approved"?"Approve decision":"Decline"}</button>)}</div>
           <small>Decisions are final. Approval records your review and leaves prices unchanged.</small>
         </>}

@@ -252,7 +252,24 @@ describe("retail publisher calculators", () => {
     };
     expect(await transferGoPublicPrice(gbIn, tgFetcher, now)).toMatchObject({
       providerSlug: "transfergo", recipientAmount: 120479.22, feeAmount: 3.99, feeCurrency: "GBP", rate: 120.96187, delivery: "1 business day",
+      observedMethods:{payIn:"Bank transfer",payOut:""},
     });
+  });
+
+  it("uses explicit TransferGo bank rails and excludes conflicting countries, methods and currencies",async()=>{
+    const gbPl:PriceCheckInput={sourceCurrency:"GBP",destinationCurrency:"PLN",destinationCountry:"PL",amount:1000,
+      context:{profile:"business",purpose:"services",direction:"send",country:"GB",paymentMethod:"local_bank"}};
+    const quote={code:"tink-iban",payIn:{code:"tink"},payOut:{code:"iban"},corridor:{fromCountry:"GB",toCountry:"PL"},
+      availability:{isAvailable:true},rate:{value:"5",fromCurrency:"GBP",toCurrency:"PLN"},
+      fee:{value:"2",currency:"GBP",valueBeforeDiscount:"5"},sendingAmount:{value:"1000"},receivingAmount:{value:"4990"}};
+    const read=(overrides:object)=>transferGoPublicPrice(gbPl,async()=>Response.json({options:[{...quote,...overrides}]}),now);
+    expect(await read({})).toMatchObject({observedMethods:{payIn:"Bank transfer",payOut:"Bank deposit"},
+      feeItems:[{amount:5},{amount:-3}]});
+    expect(await read({payOut:{code:"accountIdentifier"},code:"tink-accountIdentifier"})).toMatchObject({observedMethods:{payOut:""}});
+    expect(await read({code:"card-iban"})).toBeNull();
+    expect(await read({corridor:{fromCountry:"DE",toCountry:"PL"}})).toBeNull();
+    expect(await read({fee:{value:"2",currency:"EUR"}})).toBeNull();
+    expect(await read({rate:{value:"5",toCurrency:"EUR"}})).toBeNull();
   });
 
   it("reads NALA's first-party live FX feed, BookMyForex outward INR TT card, and Rextie Peru USD/PEN quotes", async () => {
@@ -419,6 +436,7 @@ describe("retail publisher calculators", () => {
     };
     expect(await koronaPayPublicPrice(gbTr, kpFetcher, now)).toMatchObject({
       providerSlug: "koronapay", basis: "live_public", recipientAmount: 60150.21, feeAmount: 0.95, feeCurrency: "GBP", partial: true,
+      observedMethods: { payIn: "Debit card", payOut: "Card" },
     });
 
     const kambistaFetcher = vi.fn<typeof fetch>(async () => Response.json({
@@ -537,6 +555,7 @@ describe("retail publisher calculators", () => {
     const row = await orbitRemitPublicPrice(auNp, orbitFetcher, now);
     expect(row).toMatchObject({
       providerSlug: "orbitremit",
+      observedMethods: { payIn: "", payOut: "Bank deposit" },
       basis: "live_public",
       rate: 94,
       feeAmount: 4,

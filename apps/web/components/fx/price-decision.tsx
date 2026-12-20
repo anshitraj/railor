@@ -5,7 +5,7 @@ import { Calculator, ChevronDown, Download } from "lucide-react";
 import { ProviderLogo } from "../app/provider-logo";
 import { groupKey, type Observation, type WindowRecord } from "../../lib/intraday";
 import {
-  decisionKey, decisionLog, decisionSummary, decimals, modelPrice, money, recordDecision,
+  decisionKey, decisionLog, decisionSummary, decimals, modelPrice, money, proposalGate, recordDecision,
   type Action, type Decision, type Inputs,
 } from "../../lib/price-decision";
 import { extractTransferLimits } from "../../lib/format-provider-facts";
@@ -53,6 +53,14 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
   if (targetLimits?.min) targetLimitParts.push("Min " + targetLimits.min.formatted);
   if (targetLimits?.max) targetLimitParts.push("Max " + targetLimits.max.formatted + (targetLimits.max.qualifier ? " " + targetLimits.max.qualifier : ""));
   const model=modelPrice(inputs,target,to);
+  const gate=proposalGate(record,target);
+  const canPropose=model?.canPropose && !gate.issue;
+  const [,refreshGate]=useState(0);
+  useEffect(()=>{
+    if(!gate.reviewBefore)return;
+    const timer=window.setTimeout(()=>refreshGate(n=>n+1),Math.max(0,Date.parse(gate.reviewBefore)-Date.now())+20);
+    return ()=>window.clearTimeout(timer);
+  },[gate.reviewBefore]);
   const ready=Object.values(inputs).every(Boolean);
   function edit(field:keyof Inputs,value:string) {
     setInputs(prev=>({...prev,[field]:value}));
@@ -77,6 +85,10 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
   },[key]);
   async function save() {
     if(pending)return;
+    if(action==="Propose match"){
+      const issue=proposalGate(record,target).issue;
+      if(issue){setFeedback(issue);return;}
+    }
     if(canEdit && sharing){
       const id=submission??crypto.randomUUID();
       setPending(true);setSubmission(id);
@@ -147,7 +159,7 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
       {ready && !model && <p role="alert">Use a positive payout and rate, nonnegative margins, and a whole monthly count up to 999,999,999.
         {" "}{to} payouts allow {decimals(to)} decimal places. Use up to 10 for rates and 6 for margins.</p>}
       {model && <>
-        <div className={m.result} data-warning={!model.canPropose && model.status!=="Already competitive"} aria-live="polite">
+        <div className={m.result} data-warning={!canPropose && model.status!=="Already competitive"} aria-live="polite">
           <strong>{model.status==="Below floor"?"Below your minimum margin":model.status==="Meets floor"?"Meets your minimum margin":model.status}</strong>
           <div className={m.stats}>
             <div>Extra cost per month<b>{money(model.monthly,from)}</b></div>
@@ -158,18 +170,19 @@ function DecisionPanel({cohort,record,scope,canEdit,onOpen}:Props) {
             {model.extraTransfers===null ? "Extra volume can’t recover your margin at this price." :
               "To keep your monthly margin, you’d need "+model.extraTransfers+" more transfers."}</p> :
             <p>Your payout already meets or exceeds this quote. The model keeps your price.</p>}
-          {target.offer!=="unmarked" && <p>Promotional quote. Confirm eligibility and limits before proposing a change.</p>}
+          {gate.issue && <p>Match unavailable · {gate.issue}. You can still investigate or hold.</p>}
+          {canPropose && gate.reviewBefore && <p>Review before {new Date(gate.reviewBefore).toLocaleString("en-GB",{timeZone:"UTC"})} UTC.</p>}
         </div>
         <div className={m.record}>
           <label>Decision
             <select className={s.control} value={action} onChange={e=>{setAction(e.target.value as Action);setFeedback("");}}>
               <option>Investigate</option><option>Hold price</option>
-              <option disabled={!model.canPropose}>Propose match</option>
+              <option disabled={!canPropose}>Propose match</option>
             </select>
           </label>
           <label>Reason<input className={s.control} type="text" value={reason} autoComplete="off" maxLength={300}
             onChange={e=>{setReason(e.target.value);setFeedback("");}} placeholder="Why this decision?"/></label>
-          <button type="button" className={s.primary} disabled={!reason.trim() || (action==="Propose match"&&!model.canPropose)}
+          <button type="button" className={s.primary} disabled={!reason.trim() || (action==="Propose match"&&!canPropose)}
             onClick={save}>{pending?"Submitting…":sharing?"Submit for review":"Save decision"}</button>
         </div>
         {canEdit && <label className={m.share}>
