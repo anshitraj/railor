@@ -1,5 +1,8 @@
 "use client";
 
+import { LoginCode } from "../auth/login-code";
+import { MAGIC_LINK_MINUTES } from "../../lib/auth-constants";
+
 import { useState } from "react";
 import { TechnologyLogo } from "@railor/ui";
 import { AlertTriangle, ArrowRight, CheckCircle2, KeyRound, Lock, LogOut, ShieldCheck } from "lucide-react";
@@ -20,7 +23,7 @@ const ERROR_COPY: Record<string, string> = {
   expired: "That sign-in link expired or has already been used. Request a fresh operator link below.",
   oauth_denied: "Sign-in was cancelled before completing verification.",
   oauth_state: "Your sign-in session could not be verified. Please try again.",
-  oauth_failed: "Could not complete SSO sign-in. Try again or use an operator magic link below.",
+  oauth_failed: "Could not complete SSO sign-in. Try again or use your operator email below.",
   email_unavailable: "Email delivery is currently unavailable on this server. Use Google sign-in or check SMTP configuration.",
   sign_in_unavailable: "Sign-in is temporarily unavailable. Check database migrations or server health and try again.",
   rate_limited: "Too many sign-in attempts. Please wait a few minutes before retrying.",
@@ -36,6 +39,7 @@ export function AdminLoginForm({
 }: AdminLoginFormProps) {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">(initialError ? "error" : "idle");
+  const [challenge, setChallenge] = useState("");
   const [devLink, setDevLink] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(
     initialError ? (ERROR_COPY[initialError] ?? "Operator authentication failed. Please try again.") : null,
@@ -52,8 +56,9 @@ export function AdminLoginForm({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, returnTo, adminOnly: true }),
       });
-      const data = (await res.json().catch(() => ({}))) as { sent?: boolean; devLink?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { sent?: boolean; challenge?: string; devLink?: string; error?: string };
       if (res.ok && data.sent) {
+        setChallenge(data.challenge ?? "");
         setState("sent");
         setDevLink(data.devLink ?? null);
       } else {
@@ -121,7 +126,7 @@ export function AdminLoginForm({
         </div>
       ) : null}
 
-      {oauth.google && !signedInEmail ? (
+      {state !== "sent" && oauth.google && !signedInEmail ? (
         <>
           <div className="mt-6 flex flex-col gap-2.5">
             <a
@@ -142,15 +147,16 @@ export function AdminLoginForm({
 
       {!signedInEmail ? (
         state === "sent" ? (
-          <div role="status" className="mt-5 flex flex-col gap-3 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-4">
+          <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-4">
             <div className="flex items-center gap-2 text-emerald-300">
               <CheckCircle2 size={18} aria-hidden />
-              <span className="text-[14px] font-semibold text-white">Operator link issued</span>
+              <span className="text-[14px] font-semibold text-white">Check your inbox</span>
             </div>
             <p className="text-[13px] leading-relaxed text-slate-300">
-              A single-use verification link was sent to <span className="font-mono text-white">{email}</span>. Valid for 20 minutes.
+              Use the link sent to <strong className="break-all text-white">{email}</strong>{challenge && " or enter the code below"}. Valid for {MAGIC_LINK_MINUTES} minutes.
             </p>
-            {devLink ? (
+            {challenge && <LoginCode challenge={challenge} dark />}
+          {devLink ? (
               <div className="rounded-xl border border-[#ff7a3d]/30 bg-[#ff7a3d]/10 p-3">
                 <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#ff9f72]">
                   Development direct link
@@ -168,7 +174,7 @@ export function AdminLoginForm({
               }}
               className="w-fit text-[12px] font-semibold text-slate-300 underline underline-offset-4 hover:text-white"
             >
-              Use another operator email
+              Request a new email
             </button>
           </div>
         ) : (
@@ -193,7 +199,7 @@ export function AdminLoginForm({
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#ff7a3d] px-4 text-[14px] font-bold text-[#180c05] transition hover:bg-[#ff9461] disabled:opacity-60"
             >
               <KeyRound size={15} aria-hidden />
-              {state === "sending" ? "Verifying allowlist…" : "Send operator sign-in link"}
+              {state === "sending" ? "Verifying allowlist…" : "Send verification email"}
               <ArrowRight size={15} aria-hidden />
             </button>
 

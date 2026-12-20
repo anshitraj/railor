@@ -4936,6 +4936,841 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
       approvalTime: null,
     },
   ],
+  paddle: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["AE", "AL", "AM", "AR", "AT", "AU", "AZ", "BD", "BE", "BG", "BH", "BO", "BR", "BW", "CA", "CH", "CI", "CL", "CM", "CN", "CO", "CR", "CY", "CZ", "DE", "DK", "DO", "DZ", "EC", "EE", "EG", "ES", "ET", "FI", "FR", "GB", "GE", "GH", "GR", "GT", "HK", "HN", "HR", "HU", "ID", "IE", "IL", "IN", "IS", "IT", "JM", "JO", "JP", "KE", "KH", "KR", "KW", "KZ", "LB", "LK", "LT", "LU", "LV", "MA", "MT", "MU", "MW", "MX", "MY", "MZ", "NG", "NL", "NO", "NP", "NZ", "OM", "PA", "PE", "PH", "PK", "PL", "PT", "PY", "QA", "RO", "RS", "RW", "SA", "SE", "SG", "SI", "SK", "SN", "SV", "TH", "TN", "TR", "TW", "TZ", "UA", "UG", "US", "UY", "UZ", "VN", "ZA", "ZM"],
+      scope: "Paddle Merchant of Record global software seller verification.",
+      documents: [
+        "Business registration details, operating domain/product review, and tax registration identifiers.",
+        "Government-issued photo ID for directors/beneficial owners and verified payout bank or Payoneer account details.",
+      ],
+      documentsUrl: "https://www.paddle.com/help/start/account-verification/why-do-i-have-to-verify-my-identity",
+      approvalTime: { label: "1–3 business days", detail: "Paddle states seller account and domain verification typically completes within 1 to 3 business days.", url: "https://www.paddle.com/help/start/account-verification/why-do-i-have-to-verify-my-identity" },
+    },
+  ],
+  innbucks: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["ZW"],
+      scope: "InnBucks (ZW) account onboarding and identity verification.",
+      documents: [
+        "Registered Zimbabwean mobile phone number in the user's name",
+        "Valid Zimbabwean National ID Card or Passport (minimum age 16 for e-Wallet; 18+ and full KYC for Access Plus and Nano Loans)",
+      ],
+      documentsUrl: "https://innbucks.co.zw/index.php/home/retail_banking",
+      approvalTime: null,
+    },
+  ],
+  "cbz-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["ZW"],
+      scope: "CBZ Bank (ZW) account onboarding and identity verification.",
+      documents: [
+        "Original and certified copy of National ID, Passport, or Driver's Licence",
+        "Proof of residence (original and certified copy of current utility or phone bill)",
+        "Proof of earnings (current payslip or 3 months' bank statements from previous bankers) and opening deposit",
+        "RBZ Exchange Control supporting documentation (invoices, tuition/medical bills, or approvals) for international Telegraphic Transfers",
+      ],
+      documentsUrl: "https://www.cbz.co.zw/banking/current-account/",
+      approvalTime: null,
+    },
+  ],
+  "banco-agricola": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["SV"],
+      scope: "Banco Agrícola (SV) account onboarding and identity verification.",
+      documents: [
+        "Valid Salvadoran DUI (age 18+)",
+        "Active Banco Agrícola deposit account (savings, checking, or simplified account)",
+        "Income verification (salary certificate or pay slips from USD 2,000 for certain corporate/international profiles) and source/purpose of funds declaration",
+      ],
+      documentsUrl: "https://www.bancoagricola.com/preguntas-frecuentes",
+      approvalTime: null,
+    },
+  ],
+  "banco-cuscatlan": [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["SV"],
+      scope: "Banco Cuscatlán (SV) account onboarding and identity verification.",
+      documents: [
+        "Legally incorporated business registration and signed NetBanking/international service agreements (for corporate wires)",
+        "Active Banco Cuscatlán checking or savings account and electronic foreign-exchange outflow form",
+        "Valid Salvadoran DUI (age 18+) for digital Cuenta YA individual onboarding",
+      ],
+      documentsUrl: "https://www.bancocuscatlan.com/productos-digitales/cuenta-ya",
+      approvalTime: null,
+    },
+  ],
+  "banco-pichincha": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CO", "EC", "ES", "PE"],
+      scope: "Banco Pichincha (CO/EC/ES/PE) account onboarding and identity verification.",
+      documents: [
+        "Valid Ecuadorian cédula de ciudadanía and facial recognition selfie for digital savings account opening",
+        "Active Banco Pichincha savings or checking account and debit card/Banca Móvil credentials",
+        "Recipient bank/SWIFT/IBAN details, transfer purpose declaration, and source-of-funds support for higher amounts",
+      ],
+      documentsUrl: "https://www.pichincha.com/detalle-producto/cuenta-ecuatorianos-exterior",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Approximately 10 minutes for 100% online digital savings account opening via Banca Móvil with cédula and facial recognition.", url: "https://www.pichincha.com/detalle-producto/cuenta-ecuatorianos-exterior" },
+    },
+  ],
+  produbanco: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["EC"],
+      scope: "Produbanco (EC) account onboarding and identity verification.",
+      documents: [
+        "Valid Ecuadorian cédula de ciudadanía (for digital savings account; USD 10 suggested deposit for traditional savings, USD 500 for checking)",
+        "Foreigners: valid passport, current visa, recent utility bill, and proof of economic activity/employment in Ecuador",
+        "Checking accounts: original/color copy of cédula and utility bill from the last 3 months",
+      ],
+      documentsUrl: "https://www.produbanco.com.ec/banca-personas/cuentas/cuenta-digital/",
+      approvalTime: { label: "Minutes to 2 business days", detail: "Approximately 7 minutes for 100% digital Cuenta Digital opening; beneficiary registration for international wires takes under 5 minutes (up to 24 business hours).", url: "https://www.produbanco.com.ec/banca-personas/cuentas/cuenta-digital/" },
+    },
+  ],
+  kushki: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["CL", "CO", "EC", "MX", "PE"],
+      scope: "Kushki (CL/CO/EC/MX/PE) account onboarding and identity verification.",
+      documents: [
+        "Corporate incorporation documents and local tax identifiers for each operating country entity",
+        "Legal representative ID documents and business activity/MCC declarations",
+        "Enhanced due diligence / operating licenses for regulated or high-risk verticals plus end-user KYC obligations for PayOuts",
+      ],
+      documentsUrl: "https://soporte.kushkipagos.com/hc/en-us/articles/17580615055635-Sub-merchant-affiliation-for-PSP-customers",
+      approvalTime: null,
+    },
+  ],
+  "banco-general": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["PA"],
+      scope: "Banco General / Yappy (PA) account onboarding and identity verification.",
+      documents: [
+        "Valid Panamanian cédula (for 100% digital savings account opening) and active mobile banking token",
+        "Recipient full details, SWIFT/ABA, and intermediary bank info for international wires (plus source/purpose support if requested)",
+        "For Yappy Comercial: Banco General personal savings account + Aviso de Operación (if foreigner) + business social channels, or commercial bank account",
+      ],
+      documentsUrl: "https://www.bgeneral.com/cuentas/primera-cuenta/",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "3 to 5 minutes for 100% digital personal savings account opening in the app with Panamanian cédula; commercial/enhanced checks take longer.", url: "https://www.bgeneral.com/cuentas/primera-cuenta/" },
+    },
+  ],
+  banistmo: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["PA"],
+      scope: "Banistmo (PA) account onboarding and identity verification.",
+      documents: [
+        "Valid Panamanian cédula emitted by Tribunal Electoral (age 18+) for Cuenta Express digital account (USD 10 min opening deposit)",
+        "Active Banistmo checking/savings account and enrolled free Soft Token digital 2FA for online international wires",
+        "Foreigners / traditional branch accounts: valid passport and KYC supporting documentation plus source-of-funds if requested",
+      ],
+      documentsUrl: "https://www.banistmo.com/personas/depositos/cuenta-de-ahorros/cuenta-express",
+      approvalTime: null,
+    },
+  ],
+  banreservas: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["DO"],
+      scope: "Banreservas (DO) account onboarding and identity verification.",
+      documents: [
+        "Valid Dominican Cédula de Identidad y Electoral or Passport",
+        "Active Banreservas savings or checking account in DOP, USD, or EUR",
+        "Income certificate (traditional accounts), corporate charter/signatory resolution (business accounts), FATCA/CRS declarations, and invoices/contracts for large international wires",
+      ],
+      documentsUrl: "https://www.banreservas.com/personal/cuentas/cuenta-de-pago-electronico-mio-banreservas/",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Under 10 minutes for 100% digital Cuenta Digital and MIO Banreservas onboarding in the mobile app.", url: "https://www.banreservas.com/personal/cuentas/cuenta-de-pago-electronico-mio-banreservas/" },
+    },
+  ],
+  "banco-bhd": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["DO"],
+      scope: "Banco BHD (DO) account onboarding and identity verification.",
+      documents: [
+        "Valid Dominican Cédula (no dual nationality for Cuenta Móvil BHD) or Passport (for foreigners in branch)",
+        "Active BHD savings or checking account with minimum 6 months tenure for outgoing international wires (unless supervisor exception approved)",
+        "Signed International Transfer Form plus invoices, contracts, or income proof if requested for AML due diligence",
+      ],
+      documentsUrl: "https://bhd.com.do/homepage-personal/cuentas-e-inversion-personal/cuentas-de-ahorro-personal/cuenta-movil",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Minutes for 100% digital Cuenta Móvil BHD opening in App BHD (virtual debit card active immediately); international wire eligibility normally requires 6 months account tenure.", url: "https://bhd.com.do/homepage-personal/cuentas-e-inversion-personal/cuentas-de-ahorro-personal/cuenta-movil" },
+    },
+  ],
+  "tigo-money": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["BO", "GT", "HN", "PY", "SV"],
+      scope: "Tigo Money (BO/GT/HN/PY/SV) account onboarding and identity verification.",
+      documents: [
+        "Active mobile line (Tigo network in BO/PY/HN/GT; all networks in SV) and age 18+",
+        "Valid national ID (DUI in SV, DNI in HN, DPI in GT, Cédula de Identidad in BO/PY) or Passport",
+        "For Level 2/3 (BO) or business accounts: in-app/in-store ID verification plus tax/registration docs (e.g. RUC/Cumplimiento Tributario in PY)",
+      ],
+      documentsUrl: "https://ayuda.tigo.com.bo/hc/es/articles/11440778309267-Requisitos-para-realizar-transacciones-con-la-cuenta-Tigo-Money",
+      approvalTime: null,
+    },
+  ],
+  tilopay: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["CR", "DO", "GT", "HN", "JM", "PA", "SV"],
+      scope: "Tilopay (CR/DO/GT/HN/JM/PA/SV) account onboarding and identity verification.",
+      documents: [
+        "Individuals: valid government ID (Cédula/DIMEX/Passport), tax registration (Hacienda/Aviso de Operaciones), and local bank account certificate",
+        "Businesses: legal representative ID, corporate incorporation/public registry certificate, business license/Aviso de Operaciones, notarized shareholding structure down to UBO, and corporate local bank account",
+      ],
+      documentsUrl: "https://tilopay.com/start/affiliation-pty",
+      approvalTime: { label: "1–3 business days", detail: "Up to 48 business hours after submitting digital affiliation and KYC documents.", url: "https://tilopay.com/start/affiliation-pty" },
+    },
+  ],
+  "bank-audi": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["LB"],
+      scope: "Bank Audi (LB) account onboarding and identity verification.",
+      documents: [
+        "Valid national ID card or passport",
+        "Signed account-opening application and compliance/KYC forms (in-branch for standard deposit/sight accounts)",
+        "Supporting transfer justification documents (e.g., invoice or source of funds) when requested for outbound international wires",
+      ],
+      documentsUrl: "https://www.bankaudi.com.lb/lebanon/faqs/deposit--how-do-i-",
+      approvalTime: null,
+    },
+  ],
+  "bob-finance": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["LB"],
+      scope: "BOB Finance (LB) account onboarding and identity verification.",
+      documents: [
+        "Valid passport or Lebanese national ID card",
+        "Civil registration extract",
+        "Residency permit",
+        "Military ID or UN refugee card (BOB App accounts restricted to legal residents in Lebanon aged 18+)",
+      ],
+      documentsUrl: "https://www.bob-finance.com/BoBFinanceApp",
+      approvalTime: null,
+    },
+  ],
+  purpl: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["LB"],
+      scope: "Purpl (LB) account onboarding and identity verification.",
+      documents: [
+        "Valid passport, Lebanese national ID card, biometric Lebanese driver's license, or Lebanese residency permit",
+        "Live selfie for biometric verification",
+        "Active Lebanese mobile phone number (aged 18+)",
+      ],
+      documentsUrl: "https://purplme.com/blog/your-ultimate-guide-to-fast-and-affordable-money-transfers-with-purpl/",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "A few minutes (automated in-app e-KYC)", url: "https://purplme.com/blog/your-ultimate-guide-to-fast-and-affordable-money-transfers-with-purpl/" },
+    },
+  ],
+  "banca-intesa-rs": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["RS"],
+      scope: "Banca Intesa Beograd (RS) account onboarding and identity verification.",
+      documents: [
+        "Valid Serbian ID card or passport (resident/non-resident ID as applicable)",
+        "Completed KYC client questionnaire",
+        "Underlying legal-basis documentation (invoice, contract, or proof of purpose) for cross-border FX transfers",
+      ],
+      documentsUrl: "https://www.bancaintesa.rs/en/privreda/upitnik-za-klijente.html",
+      approvalTime: null,
+    },
+  ],
+  "raiffeisen-rs": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["RS"],
+      scope: "Raiffeisen Banka Serbia (RS) account onboarding and identity verification.",
+      documents: [
+        "Valid Serbian national ID card or passport",
+        "Document showing residential address if ID lacks readable address (e.g., address printout, vehicle registration, tax decision, or utility bill)",
+        "Serbian mobile phone number and short video identification call with a bank agent for iRačun",
+      ],
+      documentsUrl: "https://www.raiffeisenbank.rs/sr/stanovnistvo/racuni/devizni-online-racun.html",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Around 15 minutes via online iRačun video identification", url: "https://www.raiffeisenbank.rs/sr/stanovnistvo/racuni/devizni-online-racun.html" },
+    },
+  ],
+  "yettel-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["RS"],
+      scope: "Yettel Bank (RS) account onboarding and identity verification.",
+      documents: [
+        "Valid Serbian national ID card or passport",
+        "In-app document scan and facial biometric verification (no video call required)",
+        "Supporting payment justification document (image or PDF up to 8 MB) for outgoing international transfers",
+      ],
+      documentsUrl: "https://www.yettelbank.rs/stanovnistvo/ponuda/tekuci-racuni/otvori-besplatan-tekuci-racun-u-aplikaciji/",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "A few minutes in the Yettel Bank mobile app (automated document & facial scan)", url: "https://www.yettelbank.rs/stanovnistvo/ponuda/tekuci-racuni/otvori-besplatan-tekuci-racun-u-aplikaciji/" },
+    },
+  ],
+  "bna-algerie": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["DZ"],
+      scope: "Banque Nationale d'Algérie (BNA) (DZ) account onboarding and identity verification.",
+      documents: [
+        "Valid national ID card or passport",
+        "Recent proof of residence (certificat de résidence)",
+        "Birth certificate (for online pre-opening)",
+        "Proof of professional activity and income/source of funds",
+      ],
+      documentsUrl: "https://www.bna.dz/fr/kyc/",
+      approvalTime: null,
+    },
+  ],
+  "raiffeisen-al": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AL"],
+      scope: "Raiffeisen Bank Albania (AL) account onboarding and identity verification.",
+      documents: [
+        "Valid Albanian national ID card or passport",
+        "Personal ID / social security details",
+        "Remote selfie/video verification for online onboarding and source-of-funds documents when requested for large international wires",
+      ],
+      documentsUrl: "https://www.raiffeisen.al/en/individuals/your-life-your-money/life-moments/open-a-current-account.html",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "A few minutes for online onboarding via Raiffeisen ON or Raiffeisen Youth app (with SMS OTP within 2 minutes)", url: "https://www.raiffeisen.al/en/individuals/your-life-your-money/life-moments/open-a-current-account.html" },
+    },
+  ],
+  "credins-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AL"],
+      scope: "Credins Bank (AL) account onboarding and identity verification.",
+      documents: [
+        "Valid Albanian ID card or passport (first individual account opening requires an in-branch visit)",
+        "For businesses: company registration certificate, NIPT tax ID, company statute/incorporation act, and authorized representatives' ID/passport",
+      ],
+      documentsUrl: "https://www.bankacredins.com/personal/everyday-banking/switch-to-credins",
+      approvalTime: null,
+    },
+  ],
+  "easypay-al": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AL"],
+      scope: "EasyPay Albania (AL) account onboarding and identity verification.",
+      documents: [
+        "Valid Albanian ID card or passport",
+        "Biometric facial verification (selfie) in-app",
+        "Verified Albanian mobile phone number and email address",
+      ],
+      documentsUrl: "https://easypay.al/en/bashkohu-ne-easypay/",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Under 3 minutes for account registration and digital e-KYC; new accounts remain at Level 1 for at least 7 days before Level 2 upgrade", url: "https://easypay.al/en/bashkohu-ne-easypay/" },
+    },
+  ],
+  islandsbanki: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["IS"],
+      scope: "Íslandsbanki (IS) account onboarding and identity verification.",
+      documents: [
+        "Icelandic national ID number (kennitala)",
+        "Electronic ID (rafræn skilríki) or Auðkenni app (physical ID/passport at a branch required if obtaining Electronic ID first)",
+        "Central Bank purpose classification and supporting invoice/due-diligence documents for high-risk destination countries",
+      ],
+      documentsUrl: "https://www.islandsbanki.is/en/product/savings/welcome",
+      approvalTime: { label: "1–3 business days", detail: "Immediate online account opening when authenticating with Icelandic Electronic ID (branch visit required if obtaining Electronic ID first)", url: "https://www.islandsbanki.is/en/product/savings/welcome" },
+    },
+  ],
+  teya: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["CZ", "ES", "GB", "HR", "HU", "IS", "IT", "PT", "SK"],
+      scope: "Teya (CZ/ES/GB/HR/HU/IS/IT/PT/SK) account onboarding and identity verification.",
+      documents: [
+        "Valid government-issued ID card or passport plus live selfie",
+        "Proof of home address (utility bill or bank statement dated within the last 3 months)",
+        "Proof of business activity (website/ad link, business utility bill, previous processor statement, or supplier/customer invoice) and corporate registration details",
+      ],
+      documentsUrl: "https://help.teya.com/hc/en-gb/articles/42751429352977-Verify-my-Account",
+      approvalTime: { label: "1–2 business days", detail: "24–48 hours for KYC document review", url: "https://help.teya.com/hc/en-gb/articles/42751429352977-Verify-my-Account" },
+    },
+  ],
+  ecobank: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AT", "BE", "CD", "CI", "CM", "DE", "DK", "ES", "FI", "FR", "GB", "GH", "GR", "IE", "IT", "KE", "LU", "MW", "NG", "NL", "NO", "PT", "RW", "SE", "SN", "TZ", "UG", "ZM", "ZW"],
+      scope: "Ecobank (Rapidtransfer) (AT/BE/CD/CI/CM/DE/DK/ES/FI/FR/GB/GH/GR/IE/IT/KE/LU/MW/NG/NL/NO/PT/RW/SE/SN/TZ/UG/ZM/ZW) account onboarding and identity verification.",
+      documents: [
+        "Valid unexpired government-issued photo ID (International Passport, National ID Card, Driver's License, or Voter's ID)",
+        "Biometric photograph / selfie via the Rapidtransfer app or physical verification in-branch",
+        "Full name, date of birth, nationality, phone number, residential address, and funding card or bank account details",
+      ],
+      documentsUrl: "https://ecobank.com/privacy-centre/rapidtransfer",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Instant/in-app automated onboarding verification or on-the-spot teller ID verification for in-branch cash pickup (no fixed manual review SLA published).", url: "https://ecobank.com/privacy-centre/rapidtransfer" },
+    },
+  ],
+  "standard-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["BW", "CD", "CI", "GH", "KE", "MU", "MW", "MZ", "NG", "TZ", "UG", "ZA", "ZM", "ZW"],
+      scope: "Standard Bank / Stanbic Bank (BW/CD/CI/GH/KE/MU/MW/MZ/NG/TZ/UG/ZA/ZM/ZW) account onboarding and identity verification.",
+      documents: [
+        "Valid South African ID document / smart ID card or unexpired passport (with permit/visa for non-residents)",
+        "Proof of residential address (utility bill or lease agreement not older than 3 months)",
+        "Tax number / SARS documentation and source-of-funds or BoP supporting documents for cross-border transfers",
+        "For business accounts: Certificate of Incorporation, proof of business address, and ID/address for directors and beneficial owners",
+      ],
+      documentsUrl: "https://www.standardbank.co.za/south-africa/personal/support/fica-and-kyc-requirements",
+      approvalTime: { label: "1–3 business days", detail: "Automated bank account verification (AVS) runs in under 60 seconds; standard FICA document compliance reviews vary by branch/back-office queue (no fixed global SLA published).", url: "https://www.standardbank.co.za/south-africa/personal/support/fica-and-kyc-requirements" },
+    },
+  ],
+  absa: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["BW", "GH", "KE", "MU", "MZ", "TZ", "UG", "ZA", "ZM"],
+      scope: "Absa Group (BW/GH/KE/MU/MZ/TZ/UG/ZA/ZM) account onboarding and identity verification.",
+      documents: [
+        "Valid National ID card or Passport (with valid visa/work permit for non-citizens)",
+        "Proof of residential address (utility bill, lease agreement, or bank statement not older than 3 months)",
+        "Tax identification details (e.g. SARS / KRA PIN) and proof of income or financial statements where applicable",
+      ],
+      documentsUrl: "https://www.absa.co.za/ambitions/get-smart/fica/",
+      approvalTime: { label: "1–2 business days", detail: "Up to 48 hours for FICA status updates after uploading digital documents via the Absa Banking App or Absa Online.", url: "https://www.absa.co.za/ambitions/get-smart/fica/" },
+    },
+  ],
+  "mtn-momo": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CI", "CM", "GH", "NG", "RW", "UG", "ZA", "ZM"],
+      scope: "MTN MoMo (CI/CM/GH/NG/RW/UG/ZA/ZM) account onboarding and identity verification.",
+      documents: [
+        "Active registered MTN SIM / phone number",
+        "Valid government-issued National ID (e.g. Ghana Card, Uganda NIN, Rwanda National ID), Passport, or Driver's License",
+        "For Nigeria MoMo PSB Tier 2/3 & remittances: BVN and/or NIN linkage",
+        "For enhanced KYC tiers: proof of address (utility bill, tenancy agreement), tax certificate, or employer reference letter",
+      ],
+      documentsUrl: "https://momo.mtn.com/terms-and-conditions/",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Basic app/USSD registration completes in minutes; tier upgrades requiring physical documents are processed upon inspection at an MTN service center (no uniform global SLA published).", url: "https://momo.mtn.com/terms-and-conditions/" },
+    },
+  ],
+  cinetpay: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["CD", "CI", "CM", "SN"],
+      scope: "CinetPay (CD/CI/CM/SN) account onboarding and identity verification.",
+      documents: [
+        "Commercial Register extract (Registre de Commerce / RCCM) for corporate merchants",
+        "Official identity document (National ID card, Passport, or Residence Permit) of legal representatives / company directors",
+        "Proof of business address and tax identification documents",
+      ],
+      documentsUrl: "https://cinetpay.com/cgu-des-services",
+      approvalTime: { label: "1–3 business days", detail: "No fixed KYC approval SLA published in CinetPay's public CGU; payouts and full production access remain blocked until KYC verification is completed.", url: "https://cinetpay.com/cgu-des-services" },
+    },
+  ],
+  pesapal: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["KE", "MW", "RW", "TZ", "UG", "ZM", "ZW"],
+      scope: "Pesapal (KE/MW/RW/TZ/UG/ZM/ZW) account onboarding and identity verification.",
+      documents: [
+        "Sole Proprietor: National ID or Passport, Business Registration Certificate/Permit, Tax PIN (e.g. KRA PIN), and cancelled cheque/bank confirmation letter or statement",
+        "Limited Company: Certified Certificate of Incorporation, latest Annual Return/CR12, Company and Directors' Tax PINs, Directors' IDs/Passports, Board Resolution, and bank confirmation letter",
+        "Partnership: Certificate of Registration, Partnership Deed, Partnership and Partners' Tax PINs/IDs, Resolution, and bank confirmation letter",
+      ],
+      documentsUrl: "https://www.pesapal.com/blog/what-documents-are-required-for-setting-up-a-pesapal-account",
+      approvalTime: { label: "1–3 business days", detail: "Same-day setup advertised for POS upon complete document submission; full online account activation requires contract signature and compliance review (no fixed SLA published).", url: "https://www.pesapal.com/blog/what-documents-are-required-for-setting-up-a-pesapal-account" },
+    },
+  ],
+  "equity-bcdc": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CD"],
+      scope: "EquityBCDC (CD) account onboarding and identity verification.",
+      documents: [
+        "Valid identification document or Passport (photo and signature page) and recent colored passport-size photo",
+        "Proof of residence / visa / residence permit and proof of address not older than 3 months",
+        "Completed and signed account-opening KYC/subscription forms (plus FATCA W-9 for US clients)",
+        "For business accounts: Certificate of incorporation, articles of association, tax PIN, UBO declaration, and director/signatory IDs",
+      ],
+      documentsUrl: "https://equitygroupholdings.com/cd/en/open-an-account/equity-current-account",
+      approvalTime: { label: "1–3 business days", detail: "Branch/digital inquiry responses within 24 working hours; no fixed account KYC approval SLA published.", url: "https://equitygroupholdings.com/cd/en/open-an-account/equity-current-account" },
+    },
+  ],
+  "tmb-drc": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CD"],
+      scope: "Trust Merchant Bank (TMB / Pepele Mobile) (CD) account onboarding and identity verification.",
+      documents: [
+        "Valid photo identification document (National ID, Passport, or Driver's License) and completed account opening form",
+        "For business accounts: company incorporation documents and proof of business legitimacy",
+      ],
+      documentsUrl: "https://www.tmb.cd/en/faqs/",
+      approvalTime: { label: "1–2 business days", detail: "Immediate account opening for personal accounts upon presentation of valid photo ID; up to 48 hours for business account analysis and activation.", url: "https://www.tmb.cd/en/faqs/" },
+    },
+  ],
+  "mpesa-mz": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["MZ"],
+      scope: "Vodacom M-Pesa Mozambique (MZ) account onboarding and identity verification.",
+      documents: [
+        "Valid Mozambican identification document (Bilhete de Identidade / BI, Passport, DIRE, or Voter Card)",
+        "NUIT (Tax Identification Number) required for advanced financial features (loans, overdrafts, insurance) and Level 2 compliance updates via *150# or Vodacom store",
+      ],
+      documentsUrl: "https://www.vm.co.mz/ajuda/artigo/abre-uma-conta-m-pesa-e-facil",
+      approvalTime: { label: "1–3 business days", detail: "Immediate registration via *150# or in-person at Vodacom shops with valid ID (no separate review delay published).", url: "https://www.vm.co.mz/ajuda/artigo/abre-uma-conta-m-pesa-e-facil" },
+    },
+  ],
+  emola: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["MZ"],
+      scope: "Movitel e-Mola (MZ) account onboarding and identity verification.",
+      documents: [
+        "Registered Movitel SIM card and valid Mozambican identification document number (BI Número / official ID)",
+        "Full in-person ID verification (BI, Passport, DIRE, or Voter Card) at a Movitel branch required to upgrade from Level 1 to Level 2 limits",
+      ],
+      documentsUrl: "https://www.movitel.co.mz/digital-services/1503630144128",
+      approvalTime: { label: "1–3 business days", detail: "Immediate activation (efeito imediato) upon setting PIN via *898# or the e-Mola app with a registered Movitel SIM.", url: "https://www.movitel.co.mz/digital-services/1503630144128" },
+    },
+  ],
+  "bci-mz": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["MZ"],
+      scope: "BCI Mozambique (MZ) account onboarding and identity verification.",
+      documents: [
+        "Valid Identification Document (BI, Passport, or DIRE) and NUIT (Tax Identification Number)",
+        "Standard personal accounts: Proof of residence and employment/income declaration letter (waived for Basic/Simplified accounts)",
+        "Corporate accounts: Commercial registration certificates (Certidão de Registo Comercial / Escritura), company NUIT, and board/shareholder IDs",
+      ],
+      documentsUrl: "https://www.bci.co.mz/abrir-uma-conta/",
+      approvalTime: { label: "1–3 business days", detail: "No fixed KYC verification turnaround time published on bci.co.mz; accounts open via branch or simplified onboarding upon document submission.", url: "https://www.bci.co.mz/abrir-uma-conta/" },
+    },
+  ],
+  djamo: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CI", "SN"],
+      scope: "Djamo (CI/SN) account onboarding and identity verification.",
+      documents: [
+        "Valid official ID: National ID card (CNI), Passport, Consular Card, or Residence Permit",
+        "Biometric facial verification selfie (or manual selfie holding ID under chin if automated check fails)",
+        "For Djamo Business Level 2 validation: corporate registration and KYB documentation",
+      ],
+      documentsUrl: "https://www.djamo.com/fr-ci/conditions-generales",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "App onboarding takes a couple of minutes with automated selfie verification; manual review fallback available if automated verification fails (no fixed manual SLA published).", url: "https://www.djamo.com/fr-ci/conditions-generales" },
+    },
+  ],
+  "bk-rwanda": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["RW"],
+      scope: "Bank of Kigali (RW) account onboarding and identity verification.",
+      documents: [
+        "Citizens: Valid National ID and passport-sized photo",
+        "Foreigners: International Passport with valid work permit and passport-sized photo",
+        "Institutional/Business: Signed application letter, notarized board resolution, RDB/RGB/MINAFFET registration certificates, and IDs/photos of shareholders and signatories",
+      ],
+      documentsUrl: "https://bk.rw/stories/no-lines-no-fees-open-a-bk-account-by-yourself-anytime-anywhere",
+      approvalTime: { label: "1–3 business days", detail: "Self-service personal account opening via the BK Mobile App completes digitally anytime; no fixed manual KYC review SLA published for corporate accounts.", url: "https://bk.rw/stories/no-lines-no-fees-open-a-bk-account-by-yourself-anytime-anywhere" },
+    },
+  ],
+  "crdb-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CD", "TZ"],
+      scope: "CRDB Bank (CD/TZ) account onboarding and identity verification.",
+      documents: [
+        "Valid government-issued ID: National ID (NIDA), Biometric Voter's ID, Driving Licence, or Passport",
+        "For SME/Corporate: Business registration / RCCM (in DRC) and tax identification documents",
+        "Digital SimBanking onboarding supports biometric fingerprint and ID verification",
+      ],
+      documentsUrl: "https://crdbbank.co.tz/personal/payment-solutions/remittance-service",
+      approvalTime: { label: "1–3 business days", detail: "Full KYC-compliant personal accounts can be opened digitally via the SimBanking App; no fixed manual KYC review SLA published.", url: "https://crdbbank.co.tz/personal/payment-solutions/remittance-service" },
+    },
+  ],
+  benefitpay: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["BH"],
+      scope: "BENEFIT / BenefitPay (BH) account onboarding and identity verification.",
+      documents: [
+        "Valid Bahrain National ID (CPR) or GCC ID (front and back)",
+        "Live in-app selfie for biometric Identity Document Verification (IDV)",
+        "Active Bahrain retail bank account (IBAN) and registered mobile number",
+      ],
+      documentsUrl: "https://benefit.bh/MediaManager/Media/Documents/Benefit-IDV-FAQ-EN.pdf",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Instant to a few minutes via automated in-app IDV/eKYC", url: "https://benefit.bh/MediaManager/Media/Documents/Benefit-IDV-FAQ-EN.pdf" },
+    },
+  ],
+  nbk: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AE", "BH", "CN", "EG", "FR", "GB", "JO", "KW", "LB", "SA", "SG", "US"],
+      scope: "National Bank of Kuwait (NBK) (AE/BH/CN/EG/FR/GB/JO/KW/LB/SA/SG/US) account onboarding and identity verification.",
+      documents: [
+        "Valid Kuwait Civil ID (verified via PACI Kuwait Mobile ID) or local national ID/passport",
+        "Mandatory beneficiary full name, city/town, country, and explicit purpose of payment for wire transfers",
+        "Customer profile / KYC questionnaire and source-of-funds details when requested",
+      ],
+      documentsUrl: "https://nbk.com/kuwait/news-and-insights/media-relations/news.html?news=nbk-allows-complete-digital-account-opening-for-non-nbk-customers-on-mobile-banking-app",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "A few minutes digitally via NBK Mobile Banking App using Kuwait Mobile ID (PACI)", url: "https://nbk.com/kuwait/news-and-insights/media-relations/news.html?news=nbk-allows-complete-digital-account-opening-for-non-nbk-customers-on-mobile-banking-app" },
+    },
+  ],
+  kfh: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["BH", "DE", "EG", "GB", "KW", "MY", "TR"],
+      scope: "Kuwait Finance House (KFH) (BH/DE/EG/GB/KW/MY/TR) account onboarding and identity verification.",
+      documents: [
+        "Valid Civil ID (or CPR in Bahrain) verified via PACI / Kuwait Mobile ID",
+        "Passport and residency documentation for non-citizens or cross-border accounts",
+        "Corporate trade license, authorized signatory Civil ID, and FATCA/CRS self-certification for business accounts",
+      ],
+      documentsUrl: "https://www.kfh.com/en/home/Investor-Relations/KFH-Reports/Financial-Institutions/KYC-AML-Documents.html",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Within minutes digitally via KFHOnline app for eligible retail accounts", url: "https://www.kfh.com/en/home/Investor-Relations/KFH-Reports/Financial-Institutions/KYC-AML-Documents.html" },
+    },
+  ],
+  "bank-muscat": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["OM"],
+      scope: "Bank Muscat (OM) account onboarding and identity verification.",
+      documents: [
+        "Omani Citizens: National ID / Civil ID (NFC-enabled)",
+        "Oman Residents: Valid Resident Card and Passport",
+        "Non-Residents: Valid Passport and Proof of Address (tenancy agreement, utility bill, or bank statement)",
+      ],
+      documentsUrl: "https://www.bankmuscat.om/en/Pages/KYC.aspx",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Instant via automated straight-through processing (STP) in Mobile/Internet Banking with OTP verification", url: "https://www.bankmuscat.om/en/Pages/KYC.aspx" },
+    },
+  ],
+  nbo: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AE", "OM"],
+      scope: "National Bank of Oman (NBO) (AE/OM) account onboarding and identity verification.",
+      documents: [
+        "Valid National ID / Resident Card for Oman residents, or Passport for non-residents",
+        "Employment proof if salary is not deposited with NBO",
+        "Relationship proof documents (e.g. marriage or birth certificate) when ID is linked to a relative",
+      ],
+      documentsUrl: "https://www.nbo.om/en/Pages/KYC.aspx",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Instant/promptly via NBO Mobile Banking App e-KYC; branch updates processed upon submission of complete documents", url: "https://www.nbo.om/en/Pages/KYC.aspx" },
+    },
+  ],
+  myfatoorah: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["AE", "BH", "EG", "JO", "KW", "OM", "QA", "SA"],
+      scope: "MyFatoorah (AE/BH/EG/JO/KW/OM/QA/SA) account onboarding and identity verification.",
+      documents: [
+        "Commercial registration / trade license",
+        "Identification documents for authorized signatories and business owners",
+        "Verified corporate bank account details (IBAN) for settlement",
+      ],
+      documentsUrl: "https://docs.myfatoorah.com/docs/live-account",
+      approvalTime: { label: "Within 24 hours", detail: "Typically within 24 hours after submitting complete KYC/business documents (required within 14 days of registration)", url: "https://docs.myfatoorah.com/docs/live-account" },
+    },
+  ],
+  paytabs: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["AE", "BH", "EG", "JO", "KW", "LB", "OM", "QA", "SA", "TR"],
+      scope: "PayTabs (AE/BH/EG/JO/KW/LB/OM/QA/SA/TR) account onboarding and identity verification.",
+      documents: [
+        "Commercial Registration (CR) / Trade License matching website Line of Business",
+        "National / Civil ID, passport, and visa copies for owners/shareholders (>=15% ownership in KSA)",
+        "Articles of Association (MOA) for multi-ownership firms and POA if signed by a third party",
+        "Corporate bank certificate/statement with account title and IBAN, plus proof of address / tax registration",
+      ],
+      documentsUrl: "https://support.paytabs.com/en/support/solutions/articles/60000716510-what-kyc-documents-are-required-to-activate-my-paytabs-account-",
+      approvalTime: null,
+    },
+  ],
+  hyperpay: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["AE", "BH", "EG", "JO", "LB", "OM", "QA", "SA"],
+      scope: "HyperPay (AE/BH/EG/JO/LB/OM/QA/SA) account onboarding and identity verification.",
+      documents: [
+        "Country-specific Commercial Registration (CR) / Trade License dictated by the local acquiring bank",
+        "Corporate bank account details for local settlement",
+        "Government IDs / passports for authorized signatories and owners",
+        "Compliant live website/app terms and privacy policy",
+      ],
+      documentsUrl: "https://www.hyperpay.com/frequently-asked-questions/",
+      approvalTime: null,
+    },
+  ],
+  iyzico: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["TR"],
+      scope: "iyzico (TR) account onboarding and identity verification.",
+      documents: [
+        "Turkish tax certificate (Vergi Levhası)",
+        "Trade Registry Gazette (Ticaret Sicil Gazetesi) and Signature Circular (İmza Sirküleri) for companies",
+        "National ID verification of authorized representatives and corporate IBAN verification",
+      ],
+      documentsUrl: "https://www.iyzico.com/isim-icin/hesap-olustur",
+      approvalTime: { label: "Within 24 hours", detail: "Within 24 hours after completing all onboarding steps and document submissions", url: "https://www.iyzico.com/isim-icin/hesap-olustur" },
+    },
+  ],
+  paytr: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["TR"],
+      scope: "PayTR (TR) account onboarding and identity verification.",
+      documents: [
+        "Companies (Ltd./A.Ş.): Tax certificate, Trade Registry Gazette, Signature Circular, partners' ID copies, IBAN confirmation",
+        "Sole proprietors: Tax certificate, Signature Declaration, ID copy, IBAN confirmation",
+        "Tax-exempt individuals: National ID copy, proof of residence (İkametgah), and IBAN confirmation",
+      ],
+      documentsUrl: "https://www.paytr.com/destek-merkezi/basvuru",
+      approvalTime: { label: "1–3 business days", detail: "Reviewed and finalized within a maximum of 2 hours during business hours (weekdays 09:00–18:00)", url: "https://www.paytr.com/destek-merkezi/basvuru" },
+    },
+  ],
+  uala: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AR", "CO", "MX"],
+      scope: "Ualá (AR/CO/MX) account onboarding and identity verification.",
+      documents: [
+        "Argentina: Valid Argentine DNI (front and back) and live biometric selfie",
+        "Mexico: Valid INE or Mexican residence card and biometric verification",
+        "Colombia: Valid Cédula de Ciudadanía or Cédula de Extranjería",
+      ],
+      documentsUrl: "https://www.uala.com.ar/preguntas-frecuentes",
+      approvalTime: { label: "Minutes to 2 business days", detail: "A few minutes digitally in Argentina and Mexico; from a few minutes up to 48 hours in Colombia", url: "https://www.uala.com.ar/preguntas-frecuentes" },
+    },
+  ],
+  ripio: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["AR", "BR", "CL", "CO", "ES", "MX", "UY"],
+      scope: "Ripio (AR/BR/CL/CO/ES/MX/UY) account onboarding and identity verification.",
+      documents: [
+        "Valid government-issued National ID (DNI, RG/CNH, Cédula, INE, or Passport) front and back",
+        "Biometric selfie / liveness verification in-app",
+        "Proof of income / source of funds (pay stubs, tax filings) to increase account limits",
+      ],
+      documentsUrl: "https://help-ar.ripio.com/space/HC/1524302603/%C2%BFC%C3%B3mo+aumento+el+l%C3%ADmite+de+mi+cuenta+Ripio%3F",
+      approvalTime: null,
+    },
+  ],
+  "wechat-pay": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["CN", "HK"],
+      scope: "WeChat Pay / TenPay Global (CN/HK) account onboarding and identity verification.",
+      documents: [
+        "Mainland China ID or valid Passport / Mainland Travel Permit for HK, Macao, or Taiwan residents",
+        "Bound mobile phone number and linked bank card / HK eKYC bank-transfer or face verification",
+      ],
+      documentsUrl: "https://cs.help.wechat.com/hc/en-us/articles/11975718899087-How-to-Remove-WeChat-Pay-Restrictions-and-Complete-Real-Name-Authentication",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Seconds to minutes via automated in-app passport/ID and facial verification", url: "https://cs.help.wechat.com/hc/en-us/articles/11975718899087-How-to-Remove-WeChat-Pay-Restrictions-and-Complete-Real-Name-Authentication" },
+    },
+  ],
+  "sbm-mauritius": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["MU"],
+      scope: "SBM Bank (Mauritius) (MU) account onboarding and identity verification.",
+      documents: [
+        "Mauritian National Identity Card (NIC)",
+        "Recent utility bill (CEB, CWA, or Telecom) less than 3 months old as proof of address (with supporting relationship document if not in applicant's name)",
+        "Employment and monthly income details (for online MUR account opening, ages 18+)",
+      ],
+      documentsUrl: "https://www.sbmgroup.mu/individual/accounts/online-bank-account-opening",
+      approvalTime: { label: "Within 24 hours", detail: "Online account applications are followed up by an SBM representative by the next working day to schedule a branch appointment to finalize opening; corporate SBMNet activation takes 1 working day after signed acknowledgement receipt.", url: "https://www.sbmgroup.mu/individual/accounts/online-bank-account-opening" },
+    },
+  ],
+  "sagicor-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["JM"],
+      scope: "Sagicor Bank Jamaica (JM) account onboarding and identity verification.",
+      documents: [
+        "One valid government-issued photo ID (Passport, Driver's Licence, National ID/Voter's ID, or Employee ID with employer letter)",
+        "Jamaican Tax Registration Number (TRN) card or Driver's Licence displaying TRN",
+        "Proof of address not older than 3 months (utility bill, financial statement, lease, Voter's Card, or JP declaration)",
+        "Proof of source of funds / income (job letter, payslip, or business registration/financial statements)",
+        "Two character references from acceptable referees",
+      ],
+      documentsUrl: "https://www.sagicor.com/-/media/jamaica-pdfs/sbj-account-opening-requirements.pdf?la=en-jm&hash=50199FE3FB45F44FEBF1BCBD7FA6FDF220BDAAAC",
+      approvalTime: { label: "1–3 business days", detail: "No fixed public approval turnaround published; subject to verification of ID, TRN, address, source of funds, and two character references.", url: "https://www.sagicor.com/-/media/jamaica-pdfs/sbj-account-opening-requirements.pdf?la=en-jm&hash=50199FE3FB45F44FEBF1BCBD7FA6FDF220BDAAAC" },
+    },
+  ],
+  wipay: [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["JM"],
+      scope: "WiPay (JM) account onboarding and identity verification.",
+      documents: [
+        "Valid government-issued photo ID (Passport or Driver's Licence)",
+        "Proof of address (recent utility bill or bank statement)",
+        "Live selfie / photo for identity validation",
+        "Business registration documents, tax documents (TRN/TCC), and local bank account details (for merchant accounts)",
+      ],
+      documentsUrl: "https://wipaycaribbean.com/help/kyc",
+      approvalTime: { label: "1–2 business days", detail: "24 to 72 hours (1–2 business days) after all required documents are uploaded.", url: "https://wipaycaribbean.com/help/kyc" },
+    },
+  ],
+  esewa: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["NP"],
+      scope: "eSewa (NP) account onboarding and identity verification.",
+      documents: [
+        "Passport-size photograph",
+        "Both sides of Nepalese Citizenship Certificate, Driving License, Passport, or Voter ID",
+        "Personal, family (father's/grandfather's name), occupation, and permanent/current address details",
+      ],
+      documentsUrl: "https://blog.esewa.com.np/all-you-need-to-know-about-getting-your-kyc-done",
+      approvalTime: { label: "1–3 business days", detail: "24 to 72 hours after KYC submission.", url: "https://blog.esewa.com.np/all-you-need-to-know-about-getting-your-kyc-done" },
+    },
+  ],
+  khalti: [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["NP"],
+      scope: "Khalti (NP) account onboarding and identity verification.",
+      documents: [
+        "Recent passport-size photograph showing face",
+        "Both front and back of Citizenship Certificate, Driving Licence, or Passport",
+        "Personal, permanent address, and family details (father, mother, grandfather, and spouse if married)",
+      ],
+      documentsUrl: "https://khalti.com/info/support/kyc/",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "5 minutes to 1 day (support FAQ notes 1 to 2 days for full review).", url: "https://khalti.com/info/support/kyc/" },
+    },
+  ],
+  "combank-lk": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["LK"],
+      scope: "Commercial Bank of Ceylon (LK) account onboarding and identity verification.",
+      documents: [
+        "Duly filled and signed KYC Form",
+        "National Identity Card (NIC), valid Driving License, or valid Passport (plus scheduled Video KYC call for 24/7 self-onboarding)",
+        "For expatriates/non-residents: passport data and visa pages certified by Sri Lankan Embassy/Consulate or overseas banker, work contract, and proof of address",
+      ],
+      documentsUrl: "https://www.combank.lk/services/self-onboarding",
+      approvalTime: { label: "1–3 business days", detail: "Remote self-onboarding is available 24/7 with a scheduled live Video KYC call; physical Flash debit cards issue within ~1 week.", url: "https://www.combank.lk/services/self-onboarding" },
+    },
+  ],
+  "click-uz": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["UZ"],
+      scope: "Click Uzbekistan (UZ) account onboarding and identity verification.",
+      documents: [
+        "Must be a citizen of Uzbekistan aged 16+",
+        "Passport or ID card series/number and PINFL (Personal Identification Number) + date of birth",
+        "Live front-camera selfie for biometric matching against the state database",
+      ],
+      documentsUrl: "https://click.uz/en/identification",
+      approvalTime: { label: "1–3 business days", detail: "Immediate / automatic upgrade to Premium Click-Wallet upon successful in-app biometric identification.", url: "https://click.uz/en/identification" },
+    },
+  ],
+  "pasha-bank-az": [
+    {
+      for: "account_holder", profiles: BUSINESS, countries: ["AZ"],
+      scope: "PASHA Bank Azerbaijan (AZ) account onboarding and identity verification.",
+      documents: [
+        "Full name, mobile number, and Tax Identification Number (TIN) for business onboarding",
+        "National ID / passport and corporate registration/beneficial ownership details",
+        "SİMA İmza biometric digital signature / remote video verification",
+      ],
+      documentsUrl: "https://kampaniya.pashabank.az/en",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Online business account opening via SİMA İmza video verification completes in approximately 3 minutes.", url: "https://kampaniya.pashabank.az/en" },
+    },
+  ],
+  "halyk-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["KZ"],
+      scope: "Halyk Bank (KZ) account onboarding and identity verification.",
+      documents: [
+        "Kazakhstan Individual Identification Number (IIN) and valid national ID / passport",
+        "Mobile number SMS OTP verification",
+        "Biometric Face ID / Touch ID or video verification (and FEA contract documents for commercial FX SWIFT)",
+      ],
+      documentsUrl: "https://openaccount.halykbank.kz/en-US/open-ie",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Online business/sole-proprietor account opening takes ~10 minutes; retail digital onboarding via Halyk SuperApp is completed remotely in minutes.", url: "https://openaccount.halykbank.kz/en-US/open-ie" },
+    },
+  ],
+  "acleda-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["KH"],
+      scope: "ACLEDA Bank (KH) account onboarding and identity verification.",
+      documents: [
+        "Original valid National ID card or Passport (with at least 3 months validity)",
+        "In-app facial/ID scan and signature/fingerprint capture (for ACLEDA Mobile request)",
+        "Purpose of transfer / supporting invoices for outbound international SWIFT wires",
+      ],
+      documentsUrl: "https://www.acledabank.com.kh/kh/eng/md_ln20210817",
+      approvalTime: { label: "1–3 business days", detail: "In-app account request is immediate, followed by an in-person branch visit with original valid identification documents to activate the account.", url: "https://www.acledabank.com.kh/kh/eng/md_ln20210817" },
+    },
+  ],
+  "ueno-bank": [
+    {
+      for: "account_holder", profiles: ANYONE, countries: ["PY"],
+      scope: "ueno bank (PY) account onboarding and identity verification.",
+      documents: [
+        "Paraguayan Cédula de Identidad (front and back photos)",
+        "Mobile phone SMS OTP verification and live video-selfie identity check",
+        "Income proof (salary receipts, IPS certificate, or VAT filings) to raise simplified account limits",
+      ],
+      documentsUrl: "https://www.ueno.com.py/personas/caja-de-ahorro/",
+      approvalTime: { label: "Minutes (automated KYC)", detail: "Minutes — savings account and virtual Mastercard debit card are activated instantly in the app upon completing video-selfie and Cédula verification.", url: "https://www.ueno.com.py/personas/caja-de-ahorro/" },
+    },
+  ],
 };
 
 const ALIASES: Record<string, string> = {

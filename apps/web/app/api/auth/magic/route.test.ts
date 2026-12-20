@@ -12,16 +12,17 @@ describe("email sign-in through SMTP", () => {
     vi.clearAllMocks();
     vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("AUTH_EMAIL_TRANSPORT", "smtp");
     mocks.configured.mockReturnValue(true); mocks.limit.mockResolvedValue(true);
-    mocks.create.mockResolvedValue({ token: "private", url: "https://www.railor.xyz/auth/verify?token=private" });
+    mocks.create.mockResolvedValue({ challenge: "request-id", code: "012345", token: "private", url: "https://www.railor.xyz/auth/verify?token=private" });
     mocks.send.mockResolvedValue({ sent: true });
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("emails a magic link and never returns its token to the production browser", async () => {
     const response = await POST(request());
-    expect(await response.json()).toEqual({ sent: true, transport: "smtp" });
+    expect(await response.json()).toEqual({ sent: true, challenge: "request-id", transport: "smtp" });
+    expect(mocks.send.mock.calls[0]![0].html).toContain(">012345<");
     expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({
-      to: "person@example.com", subject: "Verify your email to sign in to Railor",
+      to: "person@example.com", subject: "Your Railor login verification code",
       text: expect.stringContaining("https://www.railor.xyz/auth/verify?token=private"),
       html: expect.stringContaining('href="https://www.railor.xyz/auth/verify?token=private"'),
       attachments: expect.arrayContaining([expect.objectContaining({ cid: "railor-logo@mail.railor.xyz" })]),

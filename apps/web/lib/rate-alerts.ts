@@ -121,7 +121,7 @@ async function sendSubscribedEmail(options: {
     const message = await composeSubscribedEmail({
       to: user.email, from: options.input.sourceCurrency, toCurrency: options.input.destinationCurrency, amount: options.input.amount,
       frequency: options.frequency, targetRate: options.targetRate,
-      best: options.best ? { amount: options.best.amount, providerName: options.best.providerName, product: options.best.product ?? null } : null,
+      best: options.best ? { amount: options.best.amount, providerSlug: options.best.providerSlug, providerName: options.best.providerName, product: options.best.product ?? null } : null,
       reference: options.reference, plan: options.plan,
       compareUrl: `${origin}${savedTransferHref(options.pair)}`, manageUrl: `${origin}/app/saved`,
       unsubscribeUrl: `${origin}/api/alerts/unsubscribe?token=${encodeURIComponent(options.unsubscribeToken)}`,

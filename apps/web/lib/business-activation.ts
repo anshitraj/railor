@@ -8,6 +8,7 @@ import {
 import { validateWorkEmail } from "./business-rules";
 import { createWorkEmailOtp, verifyWorkEmailOtp } from "./business-otp";
 import { checkPublicWebsite } from "./business-verification";
+import { workEmail } from "./emails/notifications";
 import { sendMail } from "./mail";
 import { consumeLimit } from "./rate-limit";
 import { listUserWorkspaces } from "./invites";
@@ -54,12 +55,7 @@ export async function sendWorkCode(userId: string, address: string) {
     attempts: 0, emailVerifiedAt: null, domainVerifiedAt: null };
   await db.insert(checks).values({ userId, ...fields })
     .onConflictDoUpdate({ target: checks.userId, set: fields });
-  const mail = await sendMail({
-    to: email,
-    subject: "Verify your Railor work email",
-    text: [code, "Enter this code in Railor to verify your work email. It expires in 10 minutes.",
-      "If you didn’t request this code, ignore this email. Never share the code."].join("\n\n"),
-  });
+  const mail = await sendMail(workEmail(email, code, codeLifetime / 60_000));
   if (!mail.sent) {
     await db.delete(checks).where(and(eq(checks.userId, userId), eq(checks.challenge, challenge)));
     return error("We couldn’t send the email. Try again in a minute.", 503);

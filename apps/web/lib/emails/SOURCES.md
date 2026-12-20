@@ -11,12 +11,6 @@ or network requests during sign-in. Keep these assets unchanged.
 
 Resend's official brand kit: https://resend.com/brand.
 
-## Sign-in email art (`sign-in-assets.json`)
+## Transactional emails
 
-The animated hero (`hero`, a looping GIF) and the four icon tiles (`compare`,
-`bell`, `api`, `lock`, PNG) are drawn from plain shapes by
-`generate-assets.py`; nothing is copied from another site or brand. Regenerate
-with `python apps/web/lib/emails/generate-assets.py` (needs Pillow). They are
-embedded as base64 for the same reason as the logos: they travel inside the
-email, so opening it fetches nothing. Frame 0 of the GIF is a complete picture,
-because Outlook for Windows shows only the first frame.
+`wordmark.json` contains a static 224px PNG of `public/brand/railor-logo.png` resized with Sharp for light backgrounds. Sign-in uses just this mark. Subscription emails still use the inline PNG icons in `sign-in-assets.json`, generated with `generate-assets.py` (Pillow).

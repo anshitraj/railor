@@ -15,7 +15,7 @@ vi.mock("./pricing", () => ({
 }));
 vi.mock("./mail", () => ({
   smtpConfigured: () => true,
-  sendMail: vi.fn(async (message: { subject: string }) => { if (message.subject.startsWith("You’re subscribed")) { state.confirmations.push(message); return { sent: true }; } state.sent.push(message); return state.mailOk ? { sent: true } : { sent: false, error: "send_failed" }; }),
+  sendMail: vi.fn(async (message: { subject: string }) => { if (message.subject.endsWith("Your rate alert is active")) { state.confirmations.push(message); return { sent: true }; } state.sent.push(message); return state.mailOk ? { sent: true } : { sent: false, error: "send_failed" }; }),
 }));
 vi.mock("./security", () => ({ appOrigin: () => "https://www.railor.xyz" }));
 // The real limiter opens its own database; a counter is enough to check that a limit is enforced.
@@ -105,8 +105,9 @@ describe("turning updates on", () => {
     state.rows = [row("infinity", 93_800)];
     expect(await alerts.setRateAlert(workspace, savedId, "weekly")).toMatchObject({ ok: true });
     expect(state.confirmations).toHaveLength(1);
-    expect(state.confirmations[0]).toMatchObject({ subject: expect.stringContaining("weekly USD → INR rate updates") });
+    expect(state.confirmations[0]).toMatchObject({ subject: expect.stringContaining("USD → INR · Your rate alert is active") });
     expect(state.confirmations[0].html).toContain("93,800.00");
+    expect(state.confirmations[0].html).toContain("once a week");
     expect(state.confirmations[0].text).toContain("Unsubscribe: https://www.railor.xyz/api/alerts/unsubscribe?token=");
     expect(state.sent).toHaveLength(0);
   });
@@ -157,7 +158,7 @@ describe("sending the updates", () => {
     expect(await alerts.checkRateAlerts({ now: at(2) })).toMatchObject({ updates: 0 });
     state.rows = [row("infinity", 93_650)];
     expect(await alerts.checkRateAlerts({ now: at(3) })).toMatchObject({ updates: 1 });
-    expect(state.sent[0].subject).toContain("best price up 0.70%");
+    expect(state.sent[0].subject).toContain("Payout up 0.70%");
     // The move is the new baseline: the same price a day later sends nothing.
     expect(await alerts.checkRateAlerts({ now: at(4) })).toMatchObject({ updates: 0 });
   });
@@ -325,7 +326,8 @@ describe("sending updates to confirmed addresses", () => {
     expect(await subs.checkEmailSubscriptions({ now: () => new Date() })).toMatchObject({ subscriptions: 1, updates: 1 });
     expect(state.sent).toHaveLength(1);
     expect(state.sent[0]).toMatchObject({ to: "reader@example.com", subject: expect.stringContaining("INR 93,000.00") });
-    expect(state.sent[0].html).toContain("Create a free account");
+    expect(state.sent[0].html).toContain("View transfer details");
+    expect(state.sent[0].html).not.toContain("Compare all");
     expect(state.sent[0].text).toContain("/api/alerts/unsubscribe?token=");
 
     state.sent = [];
@@ -381,7 +383,8 @@ describe("rate target alerts", () => {
     expect(await alerts.checkRateAlerts({ now: at(1) })).toMatchObject({ updates: 0 });
     state.rows = [row("infinity", 94_200)];
     expect(await alerts.checkRateAlerts({ now: at(2) })).toMatchObject({ updates: 1 });
-    expect(state.sent[0]).toMatchObject({ to: email, subject: expect.stringContaining("your rate of 1 USD = 94 INR is here") });
+    expect(state.sent[0]).toMatchObject({ to: email, subject: expect.stringContaining("Target reached") });
+    expect(state.sent[0].html).toContain("1 USD = 94 INR");
     // Still above the target: no second email.
     expect(await alerts.checkRateAlerts({ now: at(3) })).toMatchObject({ updates: 0 });
     // Fell back below, then rose again: armed again.

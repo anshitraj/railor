@@ -20,7 +20,7 @@ describe("AdminLoginForm", () => {
     expect(html).toContain("Sign in to Railor Admin");
     expect(html).toContain("Continue with Google");
     expect(html).not.toContain("Continue with GitHub");
-    expect(html).toContain("Send operator sign-in link");
+    expect(html).toContain("Send verification email");
   });
 
   it("renders a switch-account guard when a non-operator is already signed in", () => {

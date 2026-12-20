@@ -1,16 +1,12 @@
+import { details, transaction } from "./transaction";
 import type { MailMessage } from "../mail";
 import { FREQUENCY_LABEL, type AlertFrequency, type Plan } from "../plans";
 import { PRICE_CHANGE_PCT, formatMoney, type BestPrice, type DigestReason } from "../rate-alert-rules";
-import { INK, LINE, MUTED, ORANGE, WEBSITE, changePill, emailDocument, escapeHtml, logoAttachments, unsubscribeHeaders } from "./layout";
+import { escapeHtml as esc, unsubscribeHeaders } from "./layout";
+import { providerMark } from "./provider-marks";
+import { deliverySummary } from "../delivery-window";
 
 export const CHART_CID = "rate-chart@mail.railor.xyz";
-
-const BASIS: Record<BestPrice["basis"], string> = {
-  exact: "your account's quote",
-  live_public: "live public quote",
-  published: "published fees",
-  market_estimate: "market estimate",
-};
 
 /** One provider's line in the update: what arrives, how fast, and where to go. */
 export interface OfferLine extends BestPrice {
@@ -45,112 +41,78 @@ export interface RateUpdateEmailInput {
   plansUrl: string;
 }
 
-const FREQUENCY_NOTE: Record<AlertFrequency, string> = {
-  daily: "You get this update every day.",
-  weekly: "You get this update once a week.",
-  smart: `You get this update when the best price moves by ${PRICE_CHANGE_PCT}% or more.`,
-};
+const sources = { exact: "Account quote", live_public: "Live quote", published: "Published fees", market_estimate: "Estimate" };
 
-function offerCard(offer: OfferLine, index: number, toCurrency: string): string {
-  const price = formatMoney(offer.amount, toCurrency);
-  const via = offer.product ?? offer.providerName;
-  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 12px;border:1px solid ${LINE};border-radius:14px;">
-    <tr>
-      <td width="40" valign="top" style="padding:16px 0 16px 16px;"><span style="display:inline-block;width:28px;height:28px;border-radius:50%;background:#f4f2ed;color:${INK};font-size:13px;font-weight:800;line-height:28px;text-align:center;">${index + 1}</span></td>
-      <td valign="top" style="padding:14px 8px;font-size:15px;line-height:21px;color:${INK};"><strong>${escapeHtml(via)}</strong><br><span style="font-size:12.5px;color:${MUTED};">${escapeHtml(offer.delivery ? `${offer.delivery} · ` : "")}${escapeHtml(BASIS[offer.basis])}</span></td>
-      <td align="right" valign="top" style="padding:14px 16px 14px 8px;white-space:nowrap;"><span style="font-size:11px;font-weight:700;letter-spacing:1px;color:${MUTED};">RECIPIENT GETS</span><br><span style="font-size:18px;font-weight:800;color:${INK};">${escapeHtml(price)}</span></td>
-    </tr>
-    ${offer.href ? `<tr><td colspan="3" style="padding:0 16px 14px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" bgcolor="${ORANGE}" style="border-radius:10px;"><a href="${escapeHtml(offer.href)}" style="display:block;padding:12px 16px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">Go to ${escapeHtml(offer.providerName)}</a></td></tr></table></td></tr>` : ""}
-  </table>`;
+export function rateText(from: string, to: string, value: number) {
+  return `1 ${from} = ${value.toLocaleString("en-US", { maximumSignificantDigits: 8 })} ${to}`;
 }
 
-/** The plan line under the button: what the plan sends and what unlocks more. */
-export function planLine(plan: Plan | null, frequency: AlertFrequency): { text: string; html: string } {
-  const base = FREQUENCY_NOTE[frequency];
-  const upgrade = plan === null ? " Create a free account to choose daily or smart updates on a paid plan." : plan === "free" ? " Personal adds smart and daily updates." : "";
-  const text = `${FREQUENCY_LABEL[frequency]} update. ${base}${upgrade}`;
-  return { text, html: `<strong style="color:${INK};">${escapeHtml(FREQUENCY_LABEL[frequency])} update</strong> · ${escapeHtml(`${base}${upgrade}`)}` };
-}
-
-/**
- * The update itself, laid out like the best of these emails: today's best
- * figure up top, the cheapest provider and its button, the mid-market rate with
- * a 30-day chart, and the three cheapest providers with a button each.
- */
-export function createRateUpdateEmail(input: RateUpdateEmailInput): MailMessage {
-  const { from, toCurrency } = input;
-  const pair = `${from} → ${toCurrency}`;
-  const sent = formatMoney(input.amount, from);
+export async function createRateUpdateEmail(input: RateUpdateEmailInput): Promise<MailMessage> {
+  const { from, toCurrency: to, chart, reference, previousAmount } = input;
   const offers = input.offers.slice(0, 3);
   const best = offers[0]!;
-  const receives = formatMoney(best.amount, toCurrency);
-  const via = best.product ?? best.providerName;
-  const delta = input.previousAmount === null ? null : best.amount - input.previousAmount;
-  const pct = delta === null || !input.previousAmount ? null : delta / input.previousAmount * 100;
-  const move = delta === null || pct === null ? null : `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${formatMoney(Math.abs(delta), toCurrency)} (${delta > 0 ? "+" : delta < 0 ? "−" : ""}${Math.abs(pct).toFixed(2)}%) since your last update`;
-  const note = planLine(input.plan, input.frequency);
-  const targetText = input.targetRate === undefined ? null : `1 ${from} = ${input.targetRate.toLocaleString("en-US", { maximumFractionDigits: input.targetRate >= 10 ? 2 : 4 })} ${toCurrency}`;
-  const subject = input.reason === "target" && targetText
-    ? `${pair}: your rate of ${targetText} is here · ${receives} for ${sent}`
-    : input.reason === "change" && pct !== null
-    ? `${pair}: best price ${pct > 0 ? "up" : "down"} ${Math.abs(pct).toFixed(2)}% · ${receives} for ${sent}`
-    : `Get ${receives} for a ${sent} ${pair} transfer today`;
-
-  const rate = input.reference
-    ? `<p style="margin:0 0 4px;font-size:13px;color:${MUTED};text-align:center;">Today’s exchange rate (mid-market)</p>
-       <p style="margin:0 0 14px;font-size:24px;font-weight:800;color:${INK};text-align:center;">1 ${escapeHtml(from)} = ${escapeHtml(input.reference.toLocaleString("en-US", { maximumSignificantDigits: 6 }))} ${escapeHtml(toCurrency)}</p>`
-    : "";
-  const chart = input.chart
-    ? `${rate}<img src="cid:${CHART_CID}" width="496" alt="${escapeHtml(input.chart.caption)}" style="display:block;width:100%;max-width:496px;height:auto;margin:0 auto 6px;border-radius:10px;"><p style="margin:0 0 24px;font-size:12px;color:${MUTED};text-align:center;">${escapeHtml(input.chart.caption)}</p>`
-    : rate;
-
-  const body = `${chart}
-    <p style="margin:6px 0 12px;font-size:11px;font-weight:700;letter-spacing:1.4px;color:${MUTED};text-align:center;">TOP ${offers.length} CHEAPEST PROVIDERS TODAY</p>
-    <p style="margin:0 0 14px;font-size:12.5px;color:${MUTED};text-align:center;">${escapeHtml(sent)} to ${escapeHtml(toCurrency)} · prices checked just now</p>
-    ${offers.map((offer, index) => offerCard(offer, index, toCurrency)).join("\n    ")}
-    <div style="height:10px;font-size:0;line-height:0;">&nbsp;</div>`;
-
+  const sent = formatMoney(input.amount, from);
+  const payout = formatMoney(best.amount, to);
+  const pair = from + " → " + to;
+  const target = input.reason === "target" && input.targetRate ? rateText(from, to, input.targetRate) : null;
+  const change = previousAmount == null ? null : best.amount - previousAmount;
+  const difference = change == null ? "" : formatMoney(Math.abs(change), to) === formatMoney(0, to)
+    ? "No change since your last update"
+    : formatMoney(Math.abs(change), to) + (change > 0 ? " more" : " less") + " than your last update";
+  const movement = change && previousAmount ? "Payout " + (change > 0 ? "up " : "down ") + (100 * Math.abs(change) / previousAmount).toFixed(2) + "%" : "Payout update";
+  const label = target ? "Target reached" : input.reason === "change" ? movement : FREQUENCY_LABEL[input.frequency] + " update";
+  const title = target ? "You hit your rate target" : pair;
+  const intro = target ? "Your target was " + target + "." : "Here’s what the recipient could get for " + sent + ".";
+  const caption = target ? "Estimated payout for " + sent : "Estimated payout";
+  const market = reference ? rateText(from, to, reference) : "";
+  const note = "Prices can change. Check the final amount with the provider before you send.";
+  const subject = `${pair} · ${label} · ${payout} with ${best.providerName}`;
+  const attachments: NonNullable<MailMessage["attachments"]> = [];
+  const rows = await Promise.all(offers.map(async (offer, index) => {
+    const mark = await providerMark(attachments, offer.providerSlug, offer.providerName, index);
+    const name = offer.product && !offer.product.toLowerCase().includes(offer.providerName.toLowerCase())
+      ? offer.providerName + " · " + offer.product : offer.product || offer.providerName;
+    const amount = formatMoney(offer.amount, to);
+    const info = [sources[offer.basis], offer.delivery && deliverySummary(offer.delivery)].filter(Boolean).join(" · ");
+    const linked = offer.href ? `<a href="${esc(offer.href)}" style="text-decoration:none;color:#211c18">${esc(name)} <span style="color:#b43d1a">↗</span></a>` : esc(name);
+    return {
+      text: [name + " · " + amount, info, offer.href].filter(Boolean).join("\n"),
+      html: index === 0 ? `<div style="background:#f0f8f3;padding:17px 16px;margin:20px 0;border-radius:12px">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;table-layout:fixed">
+          <tr><td width="38">${mark}</td><td style="font-size:17px;line-height:22px;font-weight:bold">${linked}</td></tr>
+        </table>
+        <div style="margin-top:14px;font-size:14px;color:#38604b;line-height:20px">${esc(caption)}</div>
+        <div style="margin-top:4px;color:#08583b;font-size:30px;font-weight:bold;line-height:36px;letter-spacing:-1px">${esc(amount)}</div>
+        ${difference ? `<div style="margin-top:5px;color:${(change ?? 0) < 0 ? "#a53620" : "#38604b"};font-size:14px;line-height:20px">${esc(difference)}</div>` : ""}
+        <div style="margin-top:9px;color:#495d53;font-size:13px;line-height:19px">${esc(info)}</div>
+      </div>` : `<tr><td style="padding:14px 0;border-top:1px solid #eee9e4">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;table-layout:fixed">
+          <tr><td width="38" valign="middle">${mark}</td>
+          <td style="font-size:16px;line-height:21px;font-weight:bold;padding-right:4px">${linked}</td>
+          <td width="46%" align="right" style="font-size:16px;line-height:21px;font-weight:bold;color:#211c18">${esc(amount)}</td></tr>
+        </table>
+        <div style="margin:4px 0 0 38px;color:#655f59;font-size:13px;line-height:19px">${esc(info)}</div>
+      </td></tr>`,
+    };
+  }));
+  if (chart) attachments.push({ filename: "rate-chart.png", content: chart.png, cid: CHART_CID, contentType: "image/png", contentDisposition: "inline" });
+  const alternatives = rows.slice(1).map(r => r.html).join("");
+  const bodyHtml = `${rows[0]!.html}
+    ${alternatives ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;table-layout:fixed">${alternatives}</table>` : ""}
+    ${market || chart ? `<div style="border-top:1px solid #eee9e4;padding-top:18px">
+      <div style="font-size:13px;line-height:19px;color:#655f59">Mid-market rate${chart ? " · Last 30 days" : ""}</div>
+      ${market ? `<div style="font-size:18px;margin-top:5px;font-weight:bold">${esc(market)}</div>` : ""}
+      ${chart ? `<img src="cid:${CHART_CID}" width="490" alt="${esc(chart.caption)}" style="width:100%;height:auto;display:block;margin-top:10px">` : ""}
+    </div>` : ""}`;
+  const action = { label: "View transfer details", url: input.compareUrl };
+  const shell = transaction({ section: target ? pair : label, title, intro, bodyHtml, action, note,
+    manageUrl: input.manageUrl === input.compareUrl ? undefined : input.manageUrl, unsubscribeUrl: input.unsubscribeUrl });
   return {
-    to: input.to,
-    subject,
-    headers: unsubscribeHeaders(input.unsubscribeUrl),
-    text: [
-      input.reason === "target" ? `RATE ALERT · ${pair}` : `${FREQUENCY_LABEL[input.frequency].toUpperCase()} RATE UPDATE · ${pair}`,
-      "",
-      ...(targetText && input.reason === "target" ? [`The rate you asked for is here: ${targetText}.`, ""] : []),
-      `Get ${receives} for a ${sent} transfer today. ${via} is the cheapest provider of the ${input.compared} compared (${BASIS[best.basis]}).`,
-      ...(move ? [move] : []),
-      ...(input.reference ? ["", `Today's mid-market rate: 1 ${from} = ${input.reference.toLocaleString("en-US", { maximumSignificantDigits: 6 })} ${toCurrency}`] : []),
-      "",
-      `Top ${offers.length} cheapest providers today:`,
-      ...offers.map((offer, index) => `${index + 1}. ${offer.product ?? offer.providerName}: ${formatMoney(offer.amount, toCurrency)}${offer.delivery ? ` (${offer.delivery})` : ""}${offer.href ? ` - ${offer.href}` : ""}`),
-      "",
-      `Compare all ${input.compared} providers: ${input.compareUrl}`,
-      "Prices move. Check the provider's own quote before you send.",
-      "",
-      note.text,
-      `Plans: ${input.plansUrl}`,
-      `Change how often you get updates: ${input.manageUrl}`,
-      `Unsubscribe: ${input.unsubscribeUrl}`,
-      "",
-      `Railor — ${WEBSITE}`,
-    ].join("\n"),
-    attachments: [
-      ...logoAttachments,
-      ...(input.chart ? [{ filename: "rate-chart.png", content: input.chart.png, cid: CHART_CID, contentType: "image/png" as const, contentDisposition: "inline" as const }] : []),
-    ],
-    html: emailDocument({
-      preheader: `${via} is the cheapest of ${input.compared} providers for ${pair}. ${move ?? ""}`.trim(),
-      badge: input.reason === "target" ? "Rate reached" : input.reason === "change" ? "Price moved" : `${FREQUENCY_LABEL[input.frequency]} update`,
-      eyebrow: pair,
-      hero: escapeHtml(receives),
-      lead: `for a <strong style="color:${INK};">${escapeHtml(sent)}</strong> transfer today. <strong style="color:${INK};">${escapeHtml(via)}</strong> is the cheapest provider Railor found (${escapeHtml(BASIS[best.basis])}).`,
-      extra: delta !== null && move ? changePill(delta, move) : undefined,
-      body,
-      cta: { label: `Compare all ${input.compared} providers`, url: input.compareUrl },
-      note: `${note.html} <a href="${escapeHtml(input.manageUrl)}" style="color:${ORANGE};font-weight:700;">Change how often</a> · <a href="${escapeHtml(input.plansUrl)}" style="color:${ORANGE};font-weight:700;">See plans</a>`,
-      footer: { manageUrl: input.manageUrl, unsubscribeUrl: input.unsubscribeUrl, reason: "You get this because you asked Railor for rate updates." },
-    }),
+    to: input.to, subject, headers: unsubscribeHeaders(input.unsubscribeUrl),
+    html: shell.html, attachments: [...shell.attachments!, ...attachments],
+    text: [title, intro, caption, rows[0]!.text, difference, ...rows.slice(1).map(r => r.text),
+      market && "Mid-market rate · " + market, action.url, note, "Manage alerts: " + input.manageUrl,
+      "Unsubscribe: " + input.unsubscribeUrl].filter(Boolean).join("\n\n"),
   };
 }
 
@@ -168,31 +130,22 @@ export interface ConfirmEmailInput {
 export function createConfirmEmail(input: ConfirmEmailInput): MailMessage {
   const pair = `${input.from} → ${input.toCurrency}`;
   const sent = formatMoney(input.amount, input.from);
+  const title = "Confirm your rate alert";
+  const intro = input.frequency === "smart"
+    ? `Get an email when the best price changes by ${PRICE_CHANGE_PCT}% or more.`
+    : `Get a payout estimate and exchange rate for this transfer ${input.frequency === "daily" ? "every day" : "once a week"}.`;
+  const note = "If you didn’t request this alert, ignore this email. Nothing is sent until you confirm.";
   return {
     to: input.to,
     subject: `Confirm your ${FREQUENCY_LABEL[input.frequency].toLowerCase()} ${pair} rate updates`,
     headers: unsubscribeHeaders(input.unsubscribeUrl),
-    text: [
-      `CONFIRM YOUR RATE UPDATES`,
-      "",
-      `Someone asked Railor to send ${FREQUENCY_LABEL[input.frequency].toLowerCase()} updates for ${sent} ${pair} to this address. ${FREQUENCY_NOTE[input.frequency]}`,
-      `Confirm it was you: ${input.confirmUrl}`,
-      "",
-      "If it wasn't you, ignore this email. Nothing is sent until you confirm.",
-      `Unsubscribe: ${input.unsubscribeUrl}`,
-      "",
-      `Railor — ${WEBSITE}`,
-    ].join("\n"),
-    attachments: logoAttachments,
-    html: emailDocument({
-      preheader: `Confirm to start your ${FREQUENCY_LABEL[input.frequency].toLowerCase()} ${pair} updates.`,
-      badge: "Confirm",
-      eyebrow: `${pair} · ${FREQUENCY_LABEL[input.frequency]} updates`,
-      hero: "One tap to confirm",
-      lead: `Confirm that you want ${escapeHtml(FREQUENCY_LABEL[input.frequency].toLowerCase())} updates for <strong style="color:${INK};">${escapeHtml(sent)} ${escapeHtml(pair)}</strong>. ${escapeHtml(FREQUENCY_NOTE[input.frequency])}`,
-      cta: { label: "Yes, send me updates", url: input.confirmUrl },
-      note: "If it wasn’t you, ignore this email. Nothing is sent until you confirm.",
-      footer: { manageUrl: `${WEBSITE}/prices`, unsubscribeUrl: input.unsubscribeUrl, reason: "Someone entered this address on Railor." },
+    text: [title, pair, "Transfer amount: " + sent, intro, "Confirm alert: " + input.confirmUrl,
+      note, "Unsubscribe: " + input.unsubscribeUrl].join("\n\n"),
+    ...transaction({
+      section: "Rate alerts", title, intro,
+      bodyHtml: details([["Currencies", pair], ["Amount", sent]]),
+      action: { label: "Confirm rate alert", url: input.confirmUrl },
+      note, unsubscribeUrl: input.unsubscribeUrl,
     }),
   };
 }

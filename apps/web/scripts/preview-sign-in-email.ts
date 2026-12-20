@@ -8,7 +8,7 @@ import { createSignInEmail } from "../lib/emails/sign-in";
 // Uses a synthetic URL and stream transport; no email is sent.
 async function main() {
   const directory = new URL("../../../.railor/email-preview/", import.meta.url);
-  const message = createSignInEmail("you@example.com", "https://www.railor.xyz/auth/verify?token=preview-only-not-a-real-token");
+  const message = createSignInEmail("you@example.com", "https://www.railor.xyz/auth/verify?token=preview-only-not-a-real-token", "048261");
   let html = message.html!;
   for (const image of message.attachments!) {
     html = html.replaceAll(`cid:${image.cid}`, `data:${image.contentType};base64,${image.content.toString("base64")}`);

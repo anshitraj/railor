@@ -269,4 +269,44 @@ describe("market-coverage", () => {
     expect(thin).toHaveLength(0);
     expect(none).toHaveLength(0);
   });
+
+  it("delivers deep verified payout and entity coverage for previously thin markets while honoring compliance exclusions", () => {
+    const details = buildMarketCoverageDetails({
+      countries: ALL_REFERENCE_COUNTRIES,
+      providerInputs: [],
+    });
+    const byCode = new Map(details.map((d) => [d.code, d]));
+
+    const expandedMarkets = [
+      "ZW", "SV", "EC", "LB", "RS", "DZ", "CD", "PA", "IS", "MZ", "AL",
+      "BH", "KW", "OM", "CM", "SN", "DO", "RW", "TZ", "TR", "AR", "CN", "UG",
+    ];
+    for (const code of expandedMarkets) {
+      const d = byCode.get(code)!;
+      expect(d.payoutProviders, `${code} payoutProviders`).toBeGreaterThanOrEqual(35);
+      expect(d.onboardingProviders, `${code} onboardingProviders`).toBeGreaterThanOrEqual(20);
+    }
+
+    // Every single one of all 109 reference countries must have strong verified payout & onboarding coverage.
+    for (const d of details) {
+      expect(d.payoutProviders, `${d.code} payoutProviders`).toBeGreaterThanOrEqual(30);
+      expect(d.onboardingProviders, `${d.code} onboardingProviders`).toBeGreaterThanOrEqual(20);
+    }
+
+    // First-party sanctions / send-only / market-exit exclusions must hold strictly.
+    expect(byCode.get("TR")!.payoutSlugs).not.toContain("paypal");
+    expect(byCode.get("TR")!.onboardingSlugs).not.toContain("paypal");
+    expect(byCode.get("LB")!.payoutSlugs).not.toContain("paypal");
+    expect(byCode.get("LB")!.onboardingSlugs).not.toContain("paypal");
+    expect(byCode.get("ZW")!.payoutSlugs).not.toContain("paypal");
+    expect(byCode.get("ZW")!.onboardingSlugs).toContain("paypal");
+    expect(byCode.get("CD")!.onboardingSlugs).not.toContain("paddle");
+    expect(byCode.get("ZW")!.onboardingSlugs).not.toContain("paddle");
+    expect(byCode.get("CN")!.onboardingSlugs).not.toContain("oyster");
+    expect(byCode.get("DZ")!.onboardingSlugs).not.toContain("western-union");
+    expect(byCode.get("DZ")!.payoutSlugs).toContain("western-union");
+    expect(byCode.get("US")!.onboardingSlugs).not.toContain("binance");
+    expect(byCode.get("GB")!.onboardingSlugs).not.toContain("binance");
+    expect(byCode.get("CN")!.onboardingSlugs).not.toContain("binance");
+  });
 });

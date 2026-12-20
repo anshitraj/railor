@@ -36,6 +36,38 @@ describe("magic-link sessions against an isolated database", () => {
     expect(await auth.consumeMagicLink(link.token)).toBeNull();
   });
 
+  it("allows just one redemption across the code and link, retaining the destination", async () => {
+    const login = await auth.createMagicLink("login@example.invalid", "/invite/abc");
+    expect(login.code).toMatch(/^\d{6}$/);
+    const wrong = login.code === "000000" ? "000001" : "000000";
+    expect(await auth.consumeLoginCode(login.challenge, wrong)).toBeNull();
+    expect(await auth.consumeLoginCode("0".repeat(32), login.code)).toBeNull();
+    expect(state.cookies.has("railor_session")).toBe(false);
+    expect(await auth.consumeLoginCode(login.challenge, login.code)).toMatchObject({
+      user: { email: "login@example.invalid" }, returnTo: "/invite/abc",
+    });
+    expect(state.cookies.has("railor_session")).toBe(true);
+    expect(await auth.consumeMagicLink(login.token)).toBeNull();
+    expect(await auth.consumeLoginCode(login.challenge, login.code)).toBeNull();
+    const second = await auth.createMagicLink("login@example.invalid");
+    expect(await auth.consumeMagicLink(second.token)).toBeTruthy();
+    expect(await auth.consumeLoginCode(second.challenge, second.code)).toBeNull();
+  });
+
+  it("rejects expired codes and handles a simultaneous link click", async () => {
+    const login = await auth.createMagicLink("race@example.invalid");
+    const results = await Promise.all([auth.consumeLoginCode(login.challenge, login.code), auth.consumeMagicLink(login.token)]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const expired = await auth.createMagicLink("expired@example.invalid");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 21 * 60_000);
+      expect(await auth.consumeLoginCode(expired.challenge, expired.code)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refuses expired links without issuing a session", async () => {
     await state.db.insert(database.magicLinks).values({ token: "expired-fixture", email: "expired@test.invalid", expiresAt: new Date(Date.now() - 1000), returnTo: "/app" });
     expect(await auth.consumeMagicLink("expired-fixture")).toBeNull();

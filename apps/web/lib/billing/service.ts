@@ -29,6 +29,7 @@ import {
   type SubscriptionSnapshot,
 } from "@railor/database";
 import type { SessionContext } from "../auth";
+import { settleAndNotify } from "./confirm-plan";
 import { getEntitlement } from "../entitlements";
 import { billingRegion } from "./region";
 import { offerFor, type PlanCurrency } from "@railor/database/catalog";
@@ -259,7 +260,7 @@ async function confirmTrial(config: DodoConfig, checkout: BillingCheckout, sub: 
     await noteCheckoutChecked(db, checkout.id, { now });
     return;
   }
-  await settleBillingCheckout(db, {
+  await settleAndNotify(db, {
     checkoutId: checkout.id, providerPaymentId: `trial:${sub.subscription_id}`, now,
     effect: { kind: "subscription", subscription: {
       ...dodoSnapshotFrom(sub, checkout.plan, config.testMode, checkout.currency),
@@ -325,7 +326,7 @@ async function refreshDodo(config: DodoConfig, checkout: BillingCheckout, now: D
     await noteCheckoutChecked(db, checkout.id, { failed: "The payment didn’t match the plan chosen. Contact us and we’ll sort it out.", now });
     return;
   }
-  await settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: payment.payment_id, effect: { kind: "subscription", subscription: dodoSnapshotFrom(subscription, plan, config.testMode, checkout.currency) }, now });
+  await settleAndNotify(db, { checkoutId: checkout.id, providerPaymentId: payment.payment_id, effect: { kind: "subscription", subscription: dodoSnapshotFrom(subscription, plan, config.testMode, checkout.currency) }, now });
 }
 
 async function refreshCreem(config: CreemConfig, checkout: BillingCheckout, now: Date): Promise<void> {
@@ -365,7 +366,7 @@ async function refreshCreem(config: CreemConfig, checkout: BillingCheckout, now:
     await noteCheckoutChecked(db, checkout.id, { failed: "The payment didn’t match the plan chosen. Contact us and we’ll sort it out.", now });
     return;
   }
-  await settleBillingCheckout(db, { checkoutId: checkout.id, providerPaymentId: paymentId, effect: { kind: "subscription", subscription: snapshotFrom(subscription, plan!, config.testMode) }, now });
+  await settleAndNotify(db, { checkoutId: checkout.id, providerPaymentId: paymentId, effect: { kind: "subscription", subscription: snapshotFrom(subscription, plan!, config.testMode) }, now }, subscription.status === "trialing");
 }
 
 async function refreshArc(checkout: BillingCheckout, now: Date): Promise<void> {
@@ -391,7 +392,7 @@ async function refreshArc(checkout: BillingCheckout, now: Date): Promise<void> {
     await noteCheckoutChecked(db, checkout.id, { failed: "The USDC payment didn’t match the amount due. Contact us and we’ll sort it out.", now });
     return;
   }
-  await settleBillingCheckout(db, {
+  await settleAndNotify(db, {
     checkoutId: checkout.id,
     providerPaymentId: payment.id,
     effect: checkout.purpose === "top_up" ? { kind: "top_up", label: topUpLabel(checkout) } : { kind: "plan_month" },

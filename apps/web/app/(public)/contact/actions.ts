@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getSession } from "../../../lib/auth";
 import { DEFAULT_ADMIN_CONTACT_EMAIL } from "../../../lib/business-rules";
 import { asContactTopic, contactTopicLabel } from "../../../lib/contact";
+import { contactEmailMessage } from "../../../lib/emails/notifications";
 import { sendMail } from "../../../lib/mail";
 import { consumeLimit, requestIdentityFromHeaders } from "../../../lib/rate-limit";
 import { contactEmail } from "../../../lib/security";
@@ -41,17 +42,8 @@ export async function sendContactMessage(_previous: ContactState, form: FormData
   }
   // Anyone can type any address, so say which account was signed in when there was one.
   const session = await getSession().catch(() => null);
-  const result = await sendMail({
-    to: inbox,
-    replyTo: email,
-    subject: `Railor contact · ${topic} · ${name || email}`,
-    text: [
-      message,
-      "",
-      `From: ${name ? `${name} <${email}>` : email}`,
-      `About: ${topic}`,
-      session ? `Signed in as: ${session.user.email}${session.organization ? ` (${session.organization.name})` : ""}` : "Not signed in",
-    ].join("\n"),
-  });
+  const result = await sendMail(contactEmailMessage({
+    inbox, name, email, topic, message, account: session?.user.email, organization: session?.organization?.name,
+  }));
   return result.sent ? { sent: true } : { sent: false, error: "We couldn’t send that.", fallback: inbox };
 }

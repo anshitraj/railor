@@ -28,7 +28,8 @@ describe("business rate alert email", () => {
   it("ranks distinct providers, preserves the quote link and sends inline PNGs with a text alternative", async () => {
     const mail = (await composeRateUpdate(input))!;
     expect(mail.html).toContain("Business · Weekly rate update");
-    expect(mail.html).toContain("Compare all 4 providers");
+    expect(mail.html).toContain("View transfer details");
+    expect(mail.html).not.toMatch(/(?:Compare all|Show more) .*providers/i);
     expect(mail.html).toContain("INR 900.00 more");
     expect(mail.html).toContain("Test &amp; &lt;Example&gt;");
     expect(mail.html).not.toMatch(/by Monday|excluded|fourth|90,150/);
@@ -67,9 +68,11 @@ describe("business rate alert email", () => {
     expect(mail.html).not.toMatch(/cid:provider-|Go to /);
   });
 
-  it.each(["personal", "freelancer"] as const)("preserves %s email even on a business plan", async profile => {
+  it.each(["personal", "freelancer"] as const)("uses compact %s price rows even on a business plan", async profile => {
     const mail = await composeRateUpdate({ ...input, priceInput: { ...input.priceInput, context: { ...input.priceInput.context!, profile } } });
-    expect(mail?.html).toContain("CHEAPEST PROVIDERS TODAY");
+    expect(mail?.html).toContain("View transfer details");
+    expect(mail?.html).toContain("cid:provider-0@");
+    expect(mail?.html).not.toContain("90,150");
     expect(mail?.html).not.toContain("railor-flight");
   });
 

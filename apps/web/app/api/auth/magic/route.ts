@@ -20,11 +20,7 @@ const Body = z.object({
   adminOnly: z.boolean().optional(),
 });
 
-/**
- * Issues a magic link. With AUTH_EMAIL_TRANSPORT=console (the development
- * default) the link is returned in the response and logged, so a fresh clone
- * can sign in without an SMTP account. It is clearly labelled as such.
- */
+// The development-only console transport returns a link without logging credentials.
 export async function POST(request: Request) {
   const transport = process.env.AUTH_EMAIL_TRANSPORT ?? "console";
   if (!["console", "smtp"].includes(transport) ||
@@ -67,22 +63,21 @@ async function issueLink(request: Request, transport: string) {
   }
 
   if (!await consumeLimit("magic-email", email, 3, 900_000)) {
-    return NextResponse.json({ sent: true });
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
   const returnTo = parsed.data.returnTo ?? (onAdminHost ? "/admin" : undefined);
-  const { url } = onAdminHost
+  const { url, code, challenge } = onAdminHost
     ? await createMagicLink(email, returnTo, requestOrigin(request))
     : await createMagicLink(email, returnTo);
 
   if (transport === "console") {
-    console.log(`\n▸ Railor sign-in link for ${parsed.data.email}:\n  ${url}\n`);
-    return NextResponse.json({ sent: true, devLink: url, transport });
+    return NextResponse.json({ sent: true, devLink: url, challenge, transport });
   }
 
-  const result = await sendMail(createSignInEmail(parsed.data.email, url));
+  const result = await sendMail(createSignInEmail(email, url, code));
 
   if (!result.sent) {
     return NextResponse.json({ sent: false, error: "email_unavailable" }, { status: 503 });
   }
-  return NextResponse.json({ sent: true, transport });
+  return NextResponse.json({ sent: true, transport, challenge });
 }

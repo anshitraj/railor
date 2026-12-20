@@ -257,7 +257,7 @@ function parseMonetaryHit(rawSymOrCode: string, numStr: string, mag?: string, tr
   };
 }
 
-const ISO_CODES_PART = "AED|SAR|CHF|USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|CNY|RMB|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|QAR|BHD|KWD|OMR|ILS|TWD|LKR|TRY|TZS|KES|VND|EGP|MAD|NPR|NOK|SEK|DKK|CZK|HUF|RON|COP|CLP|ARS|UYU|DOP|JMD|JOD|LBP|TND|DZD|MUR|ETB|MWK|ZMW|UGX|RWF|XOF|XAF|UAH|GEL|AMD|AZN|KZT|KGS|UZS|KHR|BGN|ALL|RSD|ISK|USDT|USDC|EURC|BTC";
+const ISO_CODES_PART = "AED|SAR|CHF|USD|EUR|GBP|INR|CAD|AUD|NZD|SGD|HKD|JPY|CNY|RMB|MXN|BRL|PHP|THB|MYR|KRW|NGN|GHS|ZAR|PLN|IDR|BDT|PKR|PEN|QAR|BHD|KWD|OMR|ILS|TWD|LKR|TRY|TZS|KES|VND|EGP|MAD|NPR|NOK|SEK|DKK|CZK|HUF|RON|COP|CLP|ARS|UYU|DOP|JMD|JOD|LBP|TND|DZD|MUR|ETB|MWK|ZMW|UGX|RWF|XOF|XAF|UAH|GEL|AMD|AZN|KZT|KGS|UZS|KHR|BGN|ALL|RSD|ISK|BOB|PYG|MZN|CDF|BWP|GTQ|HNL|CRC|PAB|ZWG|USDT|USDC|EURC|BTC";
 
 const AMOUNT_TOKEN_RE = new RegExp(
   `(?:(?:\\b(${ISO_CODES_PART})\\s+|(?<![A-Za-z])(RM|Rp|Rs|R(?=\\d))\\s*|(C\\$|A\\$|NZ\\$|S\\$|HK\\$|MX\\$|R\\$|US\\$|NT\\$|GH₵|S\\/|[$€£₹¥₱฿₩₦zł৳₪₫])\\s*)(\\d[\\d,]*(?:\\.\\d+)?)(\\s*(?:[Ll]akhs?|[Cc]rores?|[Mm]illion|[Bb]illion)\\b|(?<=\\d)[kKmM]\\b)?|(\\d[\\d,]*(?:\\.\\d+)?)(\\s*(?:[Ll]akhs?|[Cc]rores?|[Mm]illion|[Bb]illion)\\b|(?<=\\d)[kKmM])?(?:\\s*\\/\\s*(?:tx|day|week|mo(?:nth)?|yr|year|quarter|\\d+d))?\\s*(${ISO_CODES_PART})\\b)`,

@@ -1,5 +1,8 @@
 "use client";
 
+import { LoginCode } from "./login-code";
+import { MAGIC_LINK_MINUTES } from "../../lib/auth-constants";
+
 import { useState } from "react";
 import Link from "next/link";
 import { Button, TechnologyLogo } from "@railor/ui";
@@ -40,6 +43,7 @@ export function LoginForm({ returnTo, intent, oauth, savedQuery, initialError, i
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">(
     initialError ? "error" : "idle",
   );
+  const [challenge, setChallenge] = useState("");
   const [devLink, setDevLink] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(
     initialError ? (ERROR_MESSAGE[initialError] ?? "Something went wrong signing you in.") : null,
@@ -59,6 +63,7 @@ export function LoginForm({ returnTo, intent, oauth, savedQuery, initialError, i
       });
       const json = await response.json();
       if (response.ok && json.sent) {
+        setChallenge(json.challenge ?? "");
         setState("sent");
         setDevLink(json.devLink ?? null);
       } else {
@@ -76,37 +81,38 @@ export function LoginForm({ returnTo, intent, oauth, savedQuery, initialError, i
 
   return (
     <div className="railor-rise flex w-full max-w-[400px] flex-col gap-3 sm:gap-6">
-      <div className="flex flex-col gap-1 sm:gap-2">
+      {state !== "sent" && <div className="flex flex-col gap-1 sm:gap-2">
         <h1 className="text-[clamp(24px,6vw,38px)] font-[650] leading-[1.08] tracking-[-0.03em]">{savedQuery ? "Sign in to see your results" : intent === "start" ? "Create your free account" : "Welcome back"}</h1>
         <p className="text-[14px] leading-snug text-[var(--color-muted)] sm:text-[15px] sm:leading-relaxed">
           {savedQuery
             ? <>Your search carries over: <span className="font-semibold text-[var(--color-ink)]">“{savedQuery}”</span></>
             : intent === "start"
-              ? "Enter your email and we’ll send you a link. No password, no card."
-              : "Enter your email and we’ll send you a secure sign-in link."}
+              ? "Start with your email. No password or card required."
+              : "Sign in with your email address."}
         </p>
-      </div>
+      </div>}
 
-      {oauth.google && <div className="flex flex-col gap-2">
+      {state !== "sent" && oauth.google && <div className="flex flex-col gap-2">
         <a href={`/api/auth/oauth/google?returnTo=${encodeURIComponent(returnTo)}`} className="press inline-flex min-h-12 items-center justify-center gap-3 rounded-full border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-4 text-[15px] font-semibold hover:border-[var(--color-ink)]">
           <TechnologyLogo name="google" size={20} />
           Continue with Google
         </a>
       </div>}
 
-      {oauth.google && <div className="flex items-center gap-3">
+      {state !== "sent" && oauth.google && <div className="flex items-center gap-3">
         <span className="h-px flex-1 bg-[var(--color-line)]" />
         <span className="text-[12.5px] uppercase tracking-wide text-[var(--color-faint)]">or</span>
         <span className="h-px flex-1 bg-[var(--color-line)]" />
       </div>}
 
       {state === "sent" ? (
-        <div role="status" className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--color-ok)]/25 bg-[var(--color-ok-bg)] p-5">
+        <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5">
           <CheckCircle2 size={24} aria-hidden className="text-[var(--color-ok)]" />
-          <p className="text-[14px] font-medium">Check your inbox</p>
+          <h1 className="text-xl font-semibold">Check your inbox</h1>
           <p className="text-[13px] text-[var(--color-muted)]">
-            We sent a sign-in link to {email}. It expires in 20 minutes.
+            Open the link sent to <strong className="break-all">{email}</strong>{challenge && " or enter the code below"}. Valid for {MAGIC_LINK_MINUTES} minutes.
           </p>
+          {challenge && <LoginCode challenge={challenge} />}
           {devLink ? (
             <div className="flex flex-col gap-1 rounded-xl bg-[var(--color-lavender)] p-3">
               <span className="text-[12.5px] uppercase tracking-wide text-[var(--color-purple)]">
@@ -117,7 +123,7 @@ export function LoginForm({ returnTo, intent, oauth, savedQuery, initialError, i
               </a>
             </div>
           ) : null}
-          <button type="button" onClick={() => { setState("idle"); setDevLink(null); }} className="w-fit text-[12px] font-semibold underline underline-offset-4">Use a different email</button>
+          <button type="button" onClick={() => { setState("idle"); setDevLink(null); }} className="w-fit text-[12px] font-semibold underline underline-offset-4">Request a new email</button>
         </div>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-2.5 sm:gap-3" aria-busy={state === "sending"}>
@@ -139,13 +145,13 @@ export function LoginForm({ returnTo, intent, oauth, savedQuery, initialError, i
           />
           <p id="sign-in-email-hint" className="text-[12px] text-[var(--color-muted)] sm:text-[12.5px]">Work or personal email both work.</p>
           <Button type="submit" disabled={state === "sending"} className="min-h-11 justify-center rounded-full bg-[var(--color-ink)] text-[15px] hover:bg-[#2a2722] sm:min-h-12">
-            {state === "sending" ? "Sending your link…" : "Continue with email"}
+            {state === "sending" ? "Sending…" : "Continue with email"}
             <ArrowRight size={16} aria-hidden />
           </Button>
           {state === "error" && message ? (
             <p role="alert" className="rounded-xl bg-[var(--color-bad-bg)] px-3 py-2 text-[12.5px] text-[var(--color-bad)]">{message}</p>
           ) : null}
-          <p className="flex items-center justify-center gap-1.5 text-[12px] text-[var(--color-muted)]"><ShieldCheck size={14} aria-hidden /> A one-time link, valid for 20 minutes.</p>
+          <p className="flex items-center justify-center gap-1.5 text-[12px] text-[var(--color-muted)]"><ShieldCheck size={14} aria-hidden /> One email with a code and a sign-in link.</p>
         </form>
       )}
 
