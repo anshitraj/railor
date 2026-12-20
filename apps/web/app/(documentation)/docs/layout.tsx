@@ -1,5 +1,6 @@
 import type { Viewport } from "next";
 import { ensureMigrated } from "@railor/database";
+import { onQuota } from "../../../lib/public-availability";
 import { getSession } from "../../../lib/auth";
 import { getOrgTestKey } from "../../../lib/org";
 import { DocsShell } from "../../../components/docs/docs-sidebar";
@@ -13,8 +14,8 @@ export const dynamic = "force-dynamic";
 export const viewport: Viewport = { initialScale: 1, themeColor: "#ffffff" };
 
 export default async function DocsLayout({ children }: { children: React.ReactNode }) {
-  await ensureMigrated();
-  const session = await getSession();
+  const available = await ensureMigrated().then(() => true, onQuota(false));
+  const session = available ? await getSession() : null;
   const key = session?.organization ? await getOrgTestKey(session.organization.id, session.role) : null;
   return (
     <DocsShell signedIn={Boolean(session)} keyCard={key ? <DocsKeyCard apiKey={key} /> : null}>

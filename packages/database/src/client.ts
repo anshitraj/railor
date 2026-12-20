@@ -176,8 +176,15 @@ export async function pendingMigrations(handle?: DbHandle): Promise<string[]> {
       | Array<{ last: string | number | null }>;
     const rows = Array.isArray(result) ? result : (result.rows ?? []);
     last = Number(rows[0]?.last ?? 0);
-  } catch {
-    last = 0; // no migrations table yet: everything is pending
+  } catch (error) {
+    // Only an absent schema or table means there is no migration history.
+    // In particular, never suggest applying migrations when the host refuses a connection.
+    const code = (error as { code?: string; cause?: { code?: string } })?.cause?.code
+      ?? (error as { code?: string })?.code;
+    if (code !== "42P01" && code !== "3F000") {
+      throw Object.assign(new Error("Database migration history is unavailable."), { code });
+    }
+    last = 0;
   }
   return journal.entries.filter((e) => e.when > last).map((e) => e.tag);
 }

@@ -4,6 +4,7 @@ import { PageHeader } from "../../../components/marketing/page-header";
 import { CountryLinks } from "../../../components/marketing/guides/country-links";
 import { GuideCard } from "../../../components/marketing/guides/guide-card";
 import styles from "../../../components/marketing/guides/guides.module.css";
+import { onQuota } from "../../../lib/public-availability";
 import { getSession } from "../../../lib/auth";
 import { GUIDE_TOPICS, guidesInTopic } from "../../../lib/guides/catalog";
 import { loadGuideDestinations } from "../../../lib/guides/load";
@@ -19,7 +20,7 @@ export const metadata = pageMetadata({
 });
 
 export default async function GuidesPage() {
-  const [session, destinations] = await Promise.all([getSession(), loadGuideDestinations()]);
+  const [session, destinations] = await Promise.all([getSession().catch(onQuota(null)), loadGuideDestinations()]);
   const signedIn = Boolean(session);
 
   return (

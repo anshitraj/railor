@@ -1,3 +1,5 @@
+import { onQuota } from "../../lib/public-availability";
+import { ServiceNotice } from "../../components/service-notice";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { loadProviderNavigation } from "@railor/core";
@@ -16,7 +18,8 @@ import { getSundayAccess } from "../../lib/sunday-access";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
+  const session = await getSession().catch(onQuota(undefined));
+  if (session === undefined) return <main id="main" className="p-5"><ServiceNotice /></main>;
   if (!session) {
     const request = await headers();
     redirect(safeReturnPath(request.get("x-railor-public-tool"), loginPathFor(request.get("x-railor-path"))));

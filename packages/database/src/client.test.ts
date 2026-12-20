@@ -4,7 +4,7 @@
 import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { keepPoolAlive } from "./client.js";
+import { keepPoolAlive, pendingMigrations, type DbHandle } from "./client.js";
 
 describe("keepPoolAlive", () => {
   it("turns an idle-connection error into a warning instead of an uncaught exception", async () => {
@@ -22,5 +22,20 @@ describe("keepPoolAlive", () => {
       warn.mock.restore();
       await Promise.all([bare.end(), kept.end()]);
     }
+  });
+});
+
+describe("reading migration history", () => {
+  const failedRead = (code: string) => ({
+    db: { execute: async () => { throw new Error("read failed", { cause: { code } }); } },
+  }) as unknown as DbHandle;
+
+  it("reports a quota failure without claiming every migration is pending", async () => {
+    await assert.rejects(pendingMigrations(failedRead("53000")), { code: "53000" });
+    await assert.rejects(pendingMigrations(failedRead("08006")), { code: "08006" });
+  });
+
+  it("recognizes a fresh database without a migration table", async () => {
+    assert.ok((await pendingMigrations(failedRead("42P01"))).length > 0);
   });
 });

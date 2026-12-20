@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { remittanceCostBenchmarks, remittanceProviderCatalog } from "@railor/core";
 import { ensureMigrated } from "@railor/database";
+import { onQuota } from "../lib/public-availability";
+import { ServiceNotice } from "../components/service-notice";
 import { MarketingNav } from "../components/marketing/nav";
 import { MarketingFooter } from "../components/marketing/footer";
 import { HomeHero } from "../components/marketing/home/hero";
@@ -52,8 +54,8 @@ async function HeroQuote({ params, signedIn }: { params: Record<string, string |
 }
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await ensureMigrated();
-  const [params, session, destinations] = await Promise.all([searchParams, getSession(), loadGuideDestinations()]);
+  const available = await ensureMigrated().then(() => true, onQuota(false));
+  const [params, session, destinations] = await Promise.all([searchParams, available ? getSession() : null, available ? loadGuideDestinations() : { popular: [] }]);
   const trackedProviders = remittanceProviderCatalog().length;
 
   return (
@@ -67,7 +69,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           providerCount={trackedProviders}
           calculator={
             <Suspense fallback={<QuickQuoteSkeleton />}>
-              <HeroQuote params={params} signedIn={Boolean(session)} />
+              {available ? <HeroQuote params={params} signedIn={Boolean(session)} /> : <ServiceNotice prices />}
             </Suspense>
           }
         />
@@ -87,7 +89,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <FaqSection />
         <GuidesSection />
         <FinalCta />
-        <MobileCompareBar providerCount={trackedProviders} />
+        {available && <MobileCompareBar providerCount={trackedProviders} />}
       </main>
       <MarketingFooter />
     </>

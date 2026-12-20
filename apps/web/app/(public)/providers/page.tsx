@@ -5,6 +5,7 @@ import { loadProviderSummaries, remittanceProviderDirectory, remittanceSurvey } 
 import { ProviderDirectory } from "../../../components/app/provider-directory";
 import { SurveyProviderDirectory } from "../../../components/app/survey-provider-directory";
 import { FeaturedProviders } from "../../../components/marketing/featured-providers";
+import { onQuota } from "../../../lib/public-availability";
 import { getSession } from "../../../lib/auth";
 import { discoveredTransferDirectory } from "../../../lib/transfer-provider-discovery";
 import { enrichDirectoryProvider } from "../../../lib/provider-directory-coverage";
@@ -13,7 +14,7 @@ export const metadata = { title: "Providers" };
 export const dynamic = "force-dynamic";
 
 export default async function PublicProvidersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const [{ view }, session] = await Promise.all([searchParams, getSession()]);
+  const [{ view }, session] = await Promise.all([searchParams, getSession().catch(onQuota(null))]);
   if (!session || !hasDirectoryAccess(session)) {
     return (
       <div className="space-y-9">

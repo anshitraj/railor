@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { onQuota } from "../../../lib/public-availability";
 import { loadPricePage } from "../../../lib/pricing";
 import { convertHref } from "../../../lib/guides/destinations";
 import { providerWordmark } from "../../../lib/provider-wordmarks";
@@ -63,7 +64,8 @@ export async function LiveRanking({
   const page = await loadPricePage(
     { from, to, amount: String(amount), destinationCountry, direction: "send", country: originCountry, profile: "personal", purpose: "personal", market: "1" },
     null, null, "personal",
-  );
+  ).catch(onQuota(null));
+  if (!page) return <p role="status">Live prices are temporarily unavailable.</p>;
   const generatedAt = page.result?.generatedAt ?? new Date().toISOString();
   const ranked = rankProviders(page.result, Date.parse(generatedAt) || Date.now());
   const stamp = new Date(generatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });

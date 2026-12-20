@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { cn, type Stage } from "@railor/ui";
 import { NotifyMe, type NotifyFeature } from "../../../../components/notify-me";
 import { PageHeader } from "../../../../components/marketing/page-header";
+import { onQuota } from "../../../../lib/public-availability";
 import { getSession } from "../../../../lib/auth";
 import { pageMetadata } from "../../../../lib/seo";
 
@@ -117,7 +118,7 @@ function StatusChip({ stage }: { stage: Stage }) {
 }
 
 export default async function RoadmapPage() {
-  const session = await getSession();
+  const session = await getSession().catch(onQuota(null));
   const counts = ORDER.map((stage) => ({ stage, count: STAGES.filter((s) => s.stage === stage).length }));
 
   return (

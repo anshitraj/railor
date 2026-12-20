@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 import { Flag, currencyFlagCode } from "@railor/ui";
+import { onQuota } from "../../../../lib/public-availability";
 import { getSession } from "../../../../lib/auth";
 import { GUIDES, GUIDE_TOPICS, guideBySlug, guideHref } from "../../../../lib/guides/catalog";
 import { GUIDE_CONTENT } from "../../../../lib/guides/content";
@@ -40,7 +41,7 @@ export default async function GuidePage({ params, searchParams }: Props) {
   const content = GUIDE_CONTENT[slug];
   if (!guide || !content) notFound();
 
-  const [session, query] = await Promise.all([getSession(), searchParams]);
+  const [session, query] = await Promise.all([getSession().catch(onQuota(null)), searchParams]);
   const signedIn = Boolean(session);
   const topic = GUIDE_TOPICS.find((item) => item.id === guide.topic);
   const amount = rankAmount(query.amount);
