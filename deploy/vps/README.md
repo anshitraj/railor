@@ -1,5 +1,8 @@
 # Provider news scan on Railor's server
 
+For historical prices, Neon retention and off-site recovery, see the
+[pricing archive runbook](pricing-archive/README.md).
+
 Every 12 hours this server calls `POST /api/internal/provider-news` on the Railor
 site. The site searches the last day's news (Tavily, or Firecrawl as a fallback),
 has Gemini pick out raids, investigations, outages, shutdowns, licence and fee

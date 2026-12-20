@@ -1,0 +1,5 @@
+project-id
+*.sqlite*
+*.jsonl*
+.archive.lock
+db
