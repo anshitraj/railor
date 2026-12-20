@@ -381,3 +381,8 @@
     transition: none;
   }
 }
+
+@media (max-width: 767px) {
+  .mobileStrip { overflow-x: auto; }
+  .mobileTrack { animation: none; transform: none; }
+}

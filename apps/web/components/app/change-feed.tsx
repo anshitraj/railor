@@ -24,7 +24,6 @@ export interface FeedItem {
   id: string;
   kind: string;
   label: string;
-  field: string;
   previous: string | null;
   current: string | null;
   summary: string;
@@ -33,7 +32,6 @@ export interface FeedItem {
   status: string;
   providerName: string;
   providerSlug: string;
-  affects: Record<string, string>;
 }
 
 const KIND: Record<string, { icon: LucideIcon; tone: string; ring: string; dot: string }> = {
@@ -136,7 +134,7 @@ export function ChangeFeed({ items, providerBase, now, providersMonitored }: { i
           <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />
           <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500" />
         </span>
-        <span className="text-[13px] font-semibold">Monitoring {providersMonitored} providers</span>
+        <span className="text-[13px] font-semibold">{providersMonitored} providers in this feed</span>
         <span className="text-[12.5px] text-[var(--color-muted)]">
           <Radar size={13} className="mr-1 inline -translate-y-px" />
           {latest ? `last change detected ${ago(latest.detectedAt, nowMs)}` : "no changes detected yet"}
@@ -225,19 +223,9 @@ export function ChangeFeed({ items, providerBase, now, providersMonitored }: { i
                             </time>
                           </header>
                           <p className="text-[14.5px] leading-relaxed text-[var(--color-ink)]">{item.summary}</p>
-                          {item.field !== "content_hash" && <Diff previous={item.previous} current={item.current} />}
+                          <Diff previous={item.previous} current={item.current} />
                           <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-dashed border-[var(--color-line)] pt-3">
                             <Confidence value={item.confidence} />
-                            <span className="font-mono text-[12.5px] text-[var(--color-faint)]">{item.field}</span>
-                            {Object.values(item.affects).length ? (
-                              <span className="flex flex-wrap gap-1">
-                                {Object.values(item.affects).slice(0, 5).map((v) => (
-                                  <span key={v} className="rounded-md bg-[var(--color-canvas)] px-1.5 py-0.5 font-mono text-[12.5px] font-semibold text-[var(--color-ink-soft)]">
-                                    {v}
-                                  </span>
-                                ))}
-                              </span>
-                            ) : null}
                           </footer>
                         </article>
                       </motion.li>

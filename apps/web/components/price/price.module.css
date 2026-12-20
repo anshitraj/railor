@@ -384,7 +384,7 @@
 .heroBestName { min-width: 0; }
 .heroBestName > span { display: flex; min-width: 0; align-items: center; gap: 7px; }
 .heroBestName strong { overflow: hidden; color: #fff; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.heroBestName small { display: block; margin-top: 2px; overflow: hidden; color: rgb(255 246 238 / .76); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.heroBestName small { display: block; overflow-wrap: anywhere; margin-top: 2px; overflow: hidden; color: rgb(255 246 238 / .76); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .heroBestTag, .heroEstimateTag { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-style: normal; font-weight: 650; }
 .heroBestTag { border: 1px solid rgb(255 172 136 / .42); background: rgb(233 86 42 / .36); color: #fff1e8; }
 .heroEstimateTag { background: rgb(255 255 255 / .14); color: rgb(255 248 242 / .84); }
@@ -416,7 +416,7 @@
   .quote:is([data-variant="hero"], [data-variant="app"]) .amount { font-size: clamp(23px, 6.4vw, 29px); }
   .quote:is([data-variant="hero"], [data-variant="app"]) .pickerTrigger { height: 38px; gap: 6px; padding: 0 10px 0 6px; font-size: 14px; }
   .quote:is([data-variant="hero"], [data-variant="app"]) .presets { flex-wrap: wrap; overflow-x: visible; gap: 5px; }
-  .quote:is([data-variant="hero"], [data-variant="app"]) .presets button { height: 28px; padding: 0 9px; font-size: 11.5px; }
+  .quote:is([data-variant="hero"], [data-variant="app"]) .presets button { min-height: 36px; padding: 0 9px; font-size: 12px; }
   .heroBest { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px 10px; padding: 11px; }
   .heroBestName > span { flex-wrap: wrap; gap: 4px 6px; }
   .heroBestName strong { font-size: 14px; }

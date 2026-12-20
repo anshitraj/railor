@@ -34,9 +34,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   width: "device-width",
-  // Phones lay out about 12% wider and draw smaller, so more fits on a screen.
-  // Desktop browsers ignore this. Pinch zoom stays available.
-  initialScale: 0.88,
+  initialScale: 1,
   viewportFit: "cover",
   themeColor: "#f6f3ed",
   // Android: the on-screen keyboard shrinks the page instead of covering it,

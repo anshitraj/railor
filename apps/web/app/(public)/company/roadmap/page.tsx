@@ -191,16 +191,17 @@ export default async function RoadmapPage() {
           </h2>
 
           <nav aria-label="Jump to a stage">
-            <ol className="flex gap-1.5">
+            <ol className="grid grid-cols-4 gap-1 md:flex md:flex-wrap">
               {STAGES.map((stage, index) => (
                 <li key={stage.name} className="flex-1">
                   <a
                     href={`#stage-${index + 1}`}
                     title={`${index + 1} · ${stage.name} — ${STATUS[stage.stage].label.toLowerCase()}`}
-                    className="group flex flex-col items-center gap-1.5"
+                    aria-label={`Stage ${index + 1}, ${stage.name}`}
+                    className="group flex min-h-11 min-w-11 flex-col items-center justify-center gap-1.5"
                   >
                     <span className={cn("h-2 w-full rounded-full transition group-hover:opacity-70", STATUS[stage.stage].segment)} />
-                    <span className="font-mono text-[12px] text-[var(--color-muted)] transition group-hover:text-[var(--color-ink)]">
+                    <span className="text-[15px] font-semibold text-[var(--color-muted)] transition group-hover:text-[var(--color-ink)]">
                       {index + 1}
                     </span>
                   </a>

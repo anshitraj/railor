@@ -51,7 +51,7 @@ export function ProviderGlobe() {
   const [limits, setLimits] = useState({ atMin: false, atMax: false });
 
   useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const query = window.matchMedia("(max-width: 767px), (prefers-reduced-motion: reduce)");
     const update = () => {
       reducedRef.current = query.matches;
       setReduced(query.matches);

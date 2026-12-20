@@ -1,5 +1,5 @@
+import { FEATURED_PROVIDERS } from "../../../lib/featured-providers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { hasDirectoryAccess } from "../../../lib/directory-access";
 import { loadProviderSummaries, remittanceProviderDirectory, remittanceSurvey } from "@railor/core";
 import { ProviderDirectory } from "../../../components/app/provider-directory";
@@ -13,14 +13,13 @@ export const metadata = { title: "Providers" };
 export const dynamic = "force-dynamic";
 
 export default async function PublicProvidersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const { view } = await searchParams;
-  const session = await getSession();
-  if (!session) {
+  const [{ view }, session] = await Promise.all([searchParams, getSession()]);
+  if (!session || !hasDirectoryAccess(session)) {
     return (
       <div className="space-y-9">
         <header className="max-w-3xl">
           <h1 className="text-[clamp(32px,5vw,60px)] leading-tight">Find a payment provider</h1>
-          <p className="mt-3 text-[var(--color-muted)]">Filter popular services by who you pay, then check fees and payouts for your route.</p>
+          <p className="mt-3 text-[var(--color-muted)]">These {FEATURED_PROVIDERS.length} featured providers are a selection from our global catalog. Filter by who you pay, then check prices for your route.</p>
         </header>
         <FeaturedProviders key={view} initialFilter={view === "infrastructure" ? "Business" : "All"} />
         <section className="flex flex-wrap items-center justify-between gap-5 border-t border-[var(--color-line-strong)] py-6">
@@ -28,12 +27,11 @@ export default async function PublicProvidersPage({ searchParams }: { searchPara
             <h2 className="text-2xl">Business provider directory</h2>
             <p className="text-[var(--color-muted)]">Approved business workspaces can browse the full directory and check provider requirements.</p>
           </div>
-          <Link href="/login?next=%2Fapp%2Fdirectory" className="rounded-full bg-[var(--color-ink)] px-5 py-3 text-white">Sign in for directory access</Link>
+          <Link href={session ? "/app/business" : "/login?next=%2Fproviders"} className="rounded-full bg-[var(--color-ink)] px-5 py-3 text-white">{session ? "Business workspace options" : "Sign in for directory access"}</Link>
         </section>
       </div>
     );
   }
-  if (!hasDirectoryAccess(session)) redirect("/app/directory");
   const infrastructure = view === "infrastructure";
   const discovery = view === "directory";
   // Different sources: a dated consumer fee survey and Railor's verified

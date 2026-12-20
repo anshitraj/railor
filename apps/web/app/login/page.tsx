@@ -8,7 +8,9 @@ import { AuthVisual } from "../../components/auth/auth-visual";
 import { RailorBrand } from "../../components/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Sign in" };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return { title: (await searchParams).intent === "start" ? "Create your free account" : "Sign in" };
+}
 
 export default async function LoginPage({
   searchParams,
@@ -53,16 +55,19 @@ export default async function LoginPage({
           <Link href="/app/prices" className="rounded-full px-3 py-1.5 text-[13.5px] font-semibold text-[var(--color-ink-soft)] hover:bg-[var(--color-sand)] sm:py-2 sm:text-[14px]">Compare prices</Link>
         </div>
         <div className="flex flex-1 items-center justify-center py-2 sm:py-10">
-          <LoginForm
-            returnTo={returnTo}
-            intent={intent}
-            savedQuery={query}
-            initialEmail={prefillEmail}
-            initialError={error}
-            oauth={{
-              google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
-            }}
-          />
+          <div className="w-full max-w-md">
+            {params.signedOut === "1" && <p role="status" className="mb-3 text-center text-sm">You’ve signed out.</p>}
+            <LoginForm
+              returnTo={returnTo}
+              intent={intent}
+              savedQuery={query}
+              initialEmail={prefillEmail}
+              initialError={error}
+              oauth={{
+                google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+              }}
+            />
+          </div>
         </div>
       </section>
     </main>

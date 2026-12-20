@@ -607,6 +607,7 @@ export async function loadProviderBySlug(slug: string) {
 }
 
 export interface ChangeFeedFilter {
+  excludeDemo?: boolean;
   providerSlugs?: string[];
   countries?: string[];
   limit?: number;
@@ -638,11 +639,10 @@ export async function loadChangeFeed(filter: ChangeFeedFilter = {}) {
     })
     .from(changeEvents)
     .innerJoin(providers, eq(changeEvents.providerId, providers.id))
-    .where(
-      filter.providerSlugs?.length
-        ? inArray(providers.slug, filter.providerSlugs)
-        : sql`true`,
-    )
+    .where(and(
+      filter.excludeDemo ? eq(providers.isDemo, false) : undefined,
+      filter.providerSlugs?.length ? inArray(providers.slug, filter.providerSlugs) : undefined,
+    ))
     .orderBy(desc(changeEvents.detectedAt))
     .limit(filter.limit ?? 25);
 

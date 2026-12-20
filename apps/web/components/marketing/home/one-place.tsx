@@ -102,9 +102,9 @@ export async function OnePlaceSection() {
 
         <article className={styles.card} aria-labelledby="op-providers">
           <p className={styles.eyebrow}>Providers</p>
-          <h3 id="op-providers">{providerCount}+ providers.<br />All tracked.</h3>
+          <h3 id="op-providers">{providerCount} providers.<br />Global catalog.</h3>
           <div className={styles.stage}>
-            <CardVideo kind="providers" count={providerCount} label={`Logos of payment providers, ${providerCount}+ tracked by Railor`}>
+            <CardVideo kind="providers" count={providerCount} label={`Logos of payment providers, ${providerCount} in the global catalog`}>
               <span className={styles.still} aria-hidden>
                 {STILL_LOGOS.map((slug) => <ProviderLogo key={slug} slug={slug} name={slug} size={40} localOnly />)}
               </span>

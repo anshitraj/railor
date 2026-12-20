@@ -1,14 +1,18 @@
 import type { PriceRow } from "@railor/core";
 import { demoteCashFirst, providerIdentity } from "./price-display";
 import { deliveryWindow } from "./delivery-window";
-import { isWireQuote, mergeWirePrices, type WireQuote } from "./bank-tt";
+import { isWireQuote, type WireQuote } from "./bank-tt";
 import { recommendedPriceRows } from "./price-recommendations";
 import { isUnquotedFxSpread } from "./fee-level";
 
 export type PriceSortMode = "cheapest" | "fastest" | "lowest_fee" | "recommended" | "name";
 
 export function deliveryMinutes(label: string | null | undefined): number {
-  return deliveryWindow(label)?.minutes ?? Infinity;
+  const window = deliveryWindow(label);
+  // Sorting buckets only. Don't turn qualitative labels into delivery promises.
+  if (window?.label === "Minutes") return 59.99;
+  if (window?.label === "Hours") return 1439.99;
+  return window?.minutes ?? Infinity;
 }
 
 /**
@@ -109,6 +113,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
     const speed = a.speed - b.speed;
     if (sort === "fastest") return speed || a.reference - b.reference || payout || fee || name;
     if (sort === "lowest_fee") return fee || a.reference - b.reference || payout || speed || name;
+    if (options.comparable) return payout || a.reference - b.reference || fee || speed || name;
     return a.reference - b.reference || payout || fee || speed || name;
   });
   const ordered = keyed.map(item => item.entry);
@@ -134,7 +139,7 @@ export function filterProviderPrices(
     comparable: (quote: PriceRow) => boolean;
   },
 ) {
-  const { query, basis, sort, best, deliveryFor, comparable } = options;
+  const { query, basis, sort, best, deliveryFor } = options;
   const normalize = (value: string) => value.toLowerCase().replace(/[\s._·/-]+/g, "");
   const term = normalize(query);
   const matches = (row: PriceRow) => !term || [row.providerName, row.providerSlug, row.fundingLabel, row.product?.label]
@@ -143,13 +148,12 @@ export function filterProviderPrices(
     (basis === "all" || basis === "providers" || (basis === "live" ? ["exact", "live_public"].includes(row.basis) : row.basis === basis)));
   const ordered = sort === "recommended" ? recommendedPriceRows(priced, best && priced.includes(best) ? best : null) : priced;
   const banks = basis === "all" || basis === "banks" ? wires.filter(matches) : [];
-  // Only the payout merge assumes descending credits. Other metrics need one sort across both products.
-  const byMetric = sort === "lowest_fee" || sort === "fastest";
+  const byMetric = sort === "lowest_fee" || sort === "fastest" || sort === "cheapest";
   const candidates = byMetric ? [...ordered, ...banks] : ordered;
   const entries = candidates.map(quote => ({ providerSlug: quote.providerSlug, providerName: quote.providerName, quote }));
   const sorted = sortPriceEntries(entries, {
     ...options,
     deliveryFor: entry => isWireQuote(entry.quote) ? null : deliveryFor(entry.quote),
   }).map(entry => entry.quote);
-  return byMetric ? sorted : mergeWirePrices(sorted, banks, sort === "cheapest", comparable);
+  return byMetric ? sorted : [...sorted, ...banks];
 }

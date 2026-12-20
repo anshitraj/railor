@@ -76,7 +76,7 @@ describe("sortPriceEntries", () => {
     const quotes = ["by Monday", "Minutes to 3 business days", "1–2 hours", "Seconds to minutes"];
     const entries = quotes.map((delivery, i) => make(String(i), String(i), { delivery, recipientAmount: 900 }));
     const out = sortPriceEntries(entries, { sort: "fastest", amount: 1000 });
-    expect(out.map(e => e.providerSlug)).toEqual(["2", "1", "0", "3"]);
+    expect(out.map(e => e.providerSlug)).toEqual(["3", "2", "1", "0"]);
   });
 
   it("computes effectiveCostPct even for partial live_public quotes with null totalCostPct", () => {
@@ -205,8 +205,8 @@ describe("provider list controls", () => {
     }).map(row => row.providerSlug);
   }
 
-  it("ranks the selected metric across sources and keeps reference amounts out of the payout ranking", () => {
-    expect(list("cheapest")).toEqual(["red", "sea-star", "gold", "green", "mint", "grey"]);
+  it("ranks the selected metric across sources including references by displayed amount", () => {
+    expect(list("cheapest")).toEqual(["grey", "red", "sea-star", "gold", "green", "mint"]);
     expect(list("lowest_fee")).toEqual(["mint", "green", "gold", "sea-star", "red", "grey"]);
     expect(list("fastest").slice(0, 3)).toEqual(["sea-star", "green", "red"]);
     expect(list("lowest_fee", "banks")).toEqual(["mint", "gold"]);

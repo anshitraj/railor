@@ -14,6 +14,14 @@ const text = (markup: string) =>
     .trim();
 
 describe("DocumentUpload", () => {
+  it("offers manual entry without a disabled uploader when scanning is off", () => {
+    const html = renderToStaticMarkup(<DocumentUpload kind="invoice" aiEnabled={false}
+      disabled={false} sharedDemo={false} manual={<button>Enter manually</button>}
+      onProposal={() => {}} onBusyChange={() => {}} />);
+    expect(html).toContain("Enter manually");
+    expect(html).not.toMatch(/Choose file|type="file"|Upload invoice/);
+  });
+
   it("renders a clean direct dropzone with no Gemini consent checkbox or AI copy", () => {
     const markup = renderToStaticMarkup(
       <DocumentUpload

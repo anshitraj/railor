@@ -896,10 +896,8 @@ export function buildMarketCoverageDetails({
       let canPayout = false;
       let canOnboard = false;
       for (const facet of provider.facets) {
-        if (facet.destinationCountry?.toUpperCase() === code) {
-          if (facet.availability === "supported" || facet.availability === "partial") {
-            canPayout = true;
-          }
+        if (facet.destinationCountry?.toUpperCase() === code && facet.availability === "supported") {
+          canPayout = true;
           if (facet.destinationCurrency) {
             currencySet.add(facet.destinationCurrency.toUpperCase());
           }

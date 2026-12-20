@@ -55,7 +55,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { id: "action:prices", label: "Compare transfers", group: "Action", href: "/app/prices", keywords: "convert currencies price fee fx rate cheapest wise airwallex skydo payzoll compare cost" },
     { id: "action:gateways", label: "Compare payment gateway fees", group: "Action", href: "/app/prices?mode=gateways", keywords: "gateway upi card processing merchant fees settlement razorpay cashfree dodo paystack flutterwave accept payments" },
     { id: "action:gateway-compare", label: "Compare two payment gateways", group: "Action", href: "/app/compare?type=gateways", keywords: "versus vs cashfree razorpay paystack paystrax stripe share card" },
-    { id: "action:invoice", label: "Upload invoice or screenshot", group: "Action", href: "/app/freelancer", keywords: "freelancer invoice get paid receive reconciliation receipt client check my transfer quote screenshot" },
+    { id: "action:invoice", label: "Check an invoice or transfer quote", group: "Action", href: "/app/freelancer", keywords: "freelancer invoice get paid receive reconciliation receipt client check my transfer quote screenshot" },
     { id: "action:history", label: "View history", group: "Action", href: "/app/payments", keywords: "history payments transactions activity status sandbox live" },
     { id: "action:connect", label: "Connect a provider account", group: "Action", href: "/app/connectors", keywords: "credentials api key sandbox production circle bridge" },
     { id: "action:audit", label: "Audit payments against the bank statement", group: "Action", href: "/app/audit", keywords: "audit reconcile bank statement csv excel short paid missing duplicate" },

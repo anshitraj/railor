@@ -1,5 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, providers } from "@railor/database";
+import { comparisonView, isComparablePayout } from "../price-view";
+import { providerIdentity } from "../price-display";
 import { parsePriceQuery, runPriceCheck } from "../pricing";
 import { extractProviders, parseFastIntent } from "./fast-path";
 import type { AgentAnswer, WorkspaceProfile } from "./engine";
@@ -27,8 +29,11 @@ export async function basicAnswer(question: string, workspace: WorkspaceProfile)
       const answer = result(`${number(amount)} ${from} → ${to}`, reference
         ? `At the reference rate of ${number(reference.rate)}, that’s ${number(amount * reference.rate)} ${to} before fees. Source · ${reference.source}, ${reference.observedAt.slice(0, 10)}.`
         : "No reference rate is available for this pair.");
-      const rows = prices.rows.filter(row => !row.partial && row.recipientAmount !== null &&
-        (!intent.providers.length || intent.providers.includes(row.providerSlug))).slice(0, 6);
+      const { quotes } = comparisonView(prices, Date.now());
+      const matches = (slug: string) => !intent.providers.length || intent.providers.includes(providerIdentity(slug));
+
+      const rows = quotes.filter(row => matches(row.providerSlug) && isComparablePayout(row))
+        .sort((a, b) => b.recipientAmount! - a.recipientAmount!).slice(0, 6);
       for (const row of rows) {
         const id = `E${answer.options.length + 1}`;
         const receives = `${number(row.recipientAmount!)} ${to}`;
@@ -39,7 +44,24 @@ export async function basicAnswer(question: string, workspace: WorkspaceProfile)
           fxRate: row.rate == null ? null : number(row.rate), cost: null, speed: row.delivery,
           note: row.publicOffer ? "First-transfer offer" : row.notes[0] ?? null, evidence: [id], status: "verified" });
       }
-      answer.summary += rows.length ? " Confirm the final payout with the provider." : " No complete provider quotes matched.";
+      for (const slug of intent.providers) {
+        if (rows.some(row => providerIdentity(row.providerSlug) === slug)) continue;
+        const partial = prices.rows.find(row => providerIdentity(row.providerSlug) === slug && row.partial &&
+          row.basis === "published" && row.profileAssessment?.status !== "not_supported");
+        const name = partial?.providerName ?? prices.unavailable?.find(row => row.providerSlug === slug)?.providerName ?? slug;
+        const detail = partial?.missing?.[0] ?? "Check the fee and exchange rate for your account and payment method.";
+        answer.unknowns.push(`${name} · ${detail}`);
+        if (partial?.source?.url) answer.evidence.push({
+          id: `E${answer.evidence.length + 1}`, kind: "railor", title: partial.source.label,
+          url: partial.source.url, observedAt: partial.observedAt || null, snippet: detail,
+        });
+      }
+      answer.summary += rows.length ? " Confirm the final payout with the provider."
+        : " I can’t rank these payouts without complete quotes. Try another payment method or check the provider’s calculator.";
+      if (intent.providers.length && (!rows.length || answer.unknowns.length)) {
+        const purposeText = profile === "personal" ? "for a personal transfer" : `as a ${profile.replace("_", " ")}`;
+        answer.followUps.push(`Compare all providers to ${direction} ${amount} ${from} to ${to} ${purposeText}`);
+      }
       return answer;
     }
   }

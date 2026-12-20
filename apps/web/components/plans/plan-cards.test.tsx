@@ -24,12 +24,14 @@ it.each([["free", "20 / min, 500 / month"], ["plus", "20 / min, 500 / month"], [
 it.each([
   ["INR", "₹99", "₹299", 90, 300],
   ["USD", "$2.99", "$6.99", 200, 500],
-] as const)("renders only the detected %s offers alongside global Business", (region, personal, freelancer, first, second) => {
+] as const)("renders the detected %s offers and labeled regional alternatives alongside global Business", (region, personal, freelancer, first, second) => {
   const html = renderToStaticMarkup(<PlanCards region={region} action={() => null} />);
   for (const price of [personal, freelancer, "$49"]) expect(html).toContain(price);
   for (const count of [first, second, 900]) expect(html).toContain(`${count} credits per paid month`);
   expect(html).toContain("29 signup credits");
   expect(html).not.toMatch(/trial|try free for 1 day/i);
-  expect(html).not.toContain(region === "INR" ? "$2.99" : "₹99");
+  expect(html).toContain(region === "INR" ? "Outside India · US$2.99/month" : "India · ₹99/month");
+  expect(html).toContain("12 saved routes");
+  expect(html).toContain("3 saved corridor searches");
   expect(html).not.toContain("<select");
 });

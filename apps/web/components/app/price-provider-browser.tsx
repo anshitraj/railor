@@ -6,8 +6,7 @@ import { TransferLimits } from "../price/provider-summary";
 import { extractTransferLimits } from "../../lib/format-provider-facts";
 import summaryUi from "../price/provider-summary.module.css";
 import type { useBankWires } from "../price/use-bank-wires";
-import { leadingPayout } from "../price/opening-payout";
-import { priceView } from "../../lib/price-view";
+import { comparisonView, isComparablePayout } from "../../lib/price-view";
 import { priceResponseMatches } from "../../lib/price-response";
 import type { InitialQuote } from "../price/use-quote-state";
 import type { InitialBanks } from "../price/use-bank-wires";
@@ -15,7 +14,7 @@ import { isWireQuote, wireKey, wireQuotes } from "../../lib/bank-tt";
 import { lazy, Suspense, use, useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Info, Coins, X } from "lucide-react";
-import { BankProviderRow, isComparablePayout, payoutComparison } from "./bank-provider-row";
+import { BankProviderRow, payoutComparison } from "./bank-provider-row";
 import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
@@ -57,10 +56,6 @@ const FeesAndLimits = dynamic(() => import("./provider-detail-panels").then(m =>
 const DiscrepancyDialog = dynamic(() => import("../price/discrepancy-dialog").then(m => m.DiscrepancyDialog));
 
 function money(value: number | null) { return value === null || !Number.isFinite(value) ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-function rankedPayout(row: PriceRow) {
-  return isWireQuote(row) ? !row.older && row.bank.ranked : isComparablePayout(row);
-}
-
 const SORTS = [["cheapest", "Highest payout"], ["fastest", "Fastest"], ["lowest_fee", "Lowest fee"]] as const;
 const PREVIEW_COUNT = 5;
 const ProviderOverview = lazy(() => import("./provider-overview").then(m => ({ default: m.ProviderOverview })));
@@ -89,7 +84,7 @@ type Props = {
   /** The mid-market benchmark every cost is measured against. */
   reference?: { rate: number; source: string; observedAt: string } | null;
   flashes: Record<string, "up" | "down">; market?: ReactNode; coverage?: ReactNode;
-  webEvidence: ReactNode; connection: ReactNode; rateAlerts: ReactNode;
+  webEvidence: ReactNode; connection: ReactNode; rateAlerts: ReactNode; continuation?: ReactNode;
   /** Include comparison-feed estimates when grouping receiving options. */
   estimates?: PriceRow[];
   /** Whether "get paid from abroad" accounts apply: the person is receiving, or isn't a personal sender. */
@@ -135,8 +130,8 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
   const wires = sheet?.currency === from && to === "INR" && sheet.banks.length
     ? { ...props.wires, loading: false, rows: wireQuotes(sheet.banks, amount, props.wires.fees, sheet.today) }
     : props.wires;
-  const { quotes, estimates, best, excluded } = priceView(result, Date.now());
-  const selected = leadingPayout(quotes, estimates) ?? best ?? quotes[0] ?? estimates[0] ?? wires.rows[0] ?? null;
+  const { quotes, estimates, best, excluded } = comparisonView(result, Date.now());
+  const selected = best ?? (!quotes.length && !estimates.length ? wires.rows[0] ?? null : null);
   return <Browser {...props} wires={wires} loading={false} rows={quotes} estimates={estimates}
     best={best} selected={selected} excluded={excluded} unavailable={result.unavailable}
     generatedAt={result.generatedAt} reference={result.reference} promotions={result.promotions} />;
@@ -146,7 +141,7 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
 function Browser(props: Props) {
   const { rows, selected, best, from, to, amount, flashes, onSelect, wires } = props;
   const wire = selected && isWireQuote(selected) ? selected : null;
-  const rateAlerts = props.rateAlerts && <div className={styles.selectedActions}>{props.rateAlerts}</div>;
+  const rateAlerts = <>{props.continuation}{props.rateAlerts && <div className={styles.selectedActions}>{props.rateAlerts}</div>}</>;
   const [report, setReport] = useState<DiscrepancyQuote>();
   const offers = props.promotions?.offers ?? [];
   // Exact slug only: "wise-business" is a different product from "wise" and has its own offers.
@@ -200,6 +195,7 @@ function Browser(props: Props) {
   }), [rows, wires.rows, best, query, sort, basis, activePromotions, amount, props.reference?.rate, from, to]);
   // Keep the same benchmark when searching, filtering or sorting by speed.
   const gapFor = useMemo(() => payoutComparison(rows, to), [rows, to]);
+  const bankCount = filtered.filter(isWireQuote).length;
   const visible = expanded ? filtered : filtered.slice(0, PREVIEW_COUNT);
   const filtersActive = Boolean(query.trim() || basis !== "all" || sort === "recommended");
   function choose(slug: string, rowKey?: string) {
@@ -261,14 +257,18 @@ function Browser(props: Props) {
             <X size={14} aria-hidden />
           </button>
         )}
+        {filtered.length > 0 && (
+          <p className={bank.notice}>
+            {filtered.length - bankCount} transfer prices{bankCount ? ` · ${bankCount} bank wire estimates` : ""}
+            {filtered.some(row => !isComparablePayout(row)) && ". References can exclude fees. Best payout compares complete, regular prices only."}
+          </p>
+        )}
         <ol id="price-provider-list" ref={listRef} data-expanded={expanded || undefined} className={bank.list} tabIndex={visible.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
-          {visible.map((quote, index) => {
+          {visible.map((quote) => {
             const { providerSlug } = quote;
             const key = priceRowKey(quote);
             const direct = isWireQuote(quote);
-            const startsReferences = sort === "cheapest" && !rankedPayout(quote) && (index === 0 || rankedPayout(visible[index - 1]!));
             return <li key={key}>
-              {startsReferences && <div className={bank.referenceHeading}>Reference prices · conditions may apply</div>}
               <BankProviderRow row={quote} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(quote)}
                 gap={props.comparing ? null : gapFor(quote)} selected={quote === selected} flash={flashes[key]}
                 promoted={!direct && activePromotions.has(providerIdentity(providerSlug))}

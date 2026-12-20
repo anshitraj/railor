@@ -11,7 +11,7 @@ export function LoopOnView({ className, children, once = false }: { className?: 
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     const element = ref.current;
-    if (!element || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!element || !("IntersectionObserver" in window) || window.matchMedia("(max-width: 767px), (prefers-reduced-motion: reduce)").matches) return;
     if (once) element.dataset.sceneReady = "";
     const observer = new IntersectionObserver(([entry]) => {
       const inView = Boolean(entry && entry.intersectionRatio >= 0.35);

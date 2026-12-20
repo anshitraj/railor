@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { unlockSunday } from "../../app/app/sunday/actions";
 import { takeSundayInvite } from "../../lib/sunday-invite-link";
@@ -87,6 +88,7 @@ export function SundayInvite({ email }: { email: string }) {
               {state === "done" ? "Request sent" : state === "sending" ? "Sending…" : "Request access"}
             </button>
           </div>
+          <Link className="inline-flex min-h-11 items-center underline" href="/app/ask">Compare providers with Metabolic instead</Link>
           <p role="status">
             {state === "error" ? "That didn’t send. Try again." : state === "done" ? "If approved, you’ll receive an invite by email." : null}
           </p>

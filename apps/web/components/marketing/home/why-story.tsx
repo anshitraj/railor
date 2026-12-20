@@ -49,7 +49,7 @@ export function WhyStory({ signedIn }: { signedIn: boolean }) {
 
   useEffect(() => {
     setStill(Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData));
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const motion = matchMedia("(max-width: 767px), (prefers-reduced-motion: reduce)");
     let inView = false;
     const sync = () => {
       setVisible(inView && !document.hidden);

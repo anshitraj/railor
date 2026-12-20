@@ -147,6 +147,14 @@ export function DocumentUpload({
     }
   }
 
+  if (!aiEnabled && !sharedDemo && kind === "invoice") {
+    return <div className={styles.upload}>
+      <strong>Enter invoice details or a transfer quote</strong>
+      <p className="my-3 text-sm">Use the amount and currency from your document to check the payout.</p>
+      <div className="flex flex-wrap gap-3">{manual}</div>
+    </div>;
+  }
+
   if (sharedDemo) {
     return (
       <div className={styles.notice}>

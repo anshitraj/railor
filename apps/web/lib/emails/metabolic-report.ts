@@ -21,14 +21,14 @@ export interface MetabolicReportEmailInput {
 }
 
 /**
- * Formats a completed Ultron Plus or Ultron Pro research run as an inline-logo
+ * Formats a completed Research Plus or Research Pro research run as an inline-logo
  * HTML + plain-text report so the user receives the full verified memo in their
  * inbox even if they switched tabs while High Reasoning ran.
  */
 export function createMetabolicReportEmail(input: MetabolicReportEmailInput): MailMessage {
   const app = (input.appUrl ?? WEBSITE).replace(/\/$/, "");
   const askUrl = `${app}/app/ask`;
-  const tierLabel = input.effort === "pro" ? "Ultron Pro · High Reasoning" : "Ultron Plus · Deep Verified";
+  const tierLabel = input.effort === "pro" ? "Research Pro · High Reasoning" : "Research Plus · Deep Verified";
   const badgeColor = input.effort === "pro" ? "#b91c1c" : "#c84420";
   const first = input.userName?.trim().split(/\s+/)[0] ?? "";
   const greeting = first ? `Hi ${first},` : "Hi,";
@@ -136,7 +136,7 @@ export function createMetabolicReportEmail(input: MetabolicReportEmailInput): Ma
 
   return {
     to: input.to,
-    subject: `${AGENT_NAME} (${input.effort === "pro" ? "Ultron Pro" : "Ultron Plus"}): ${shortHeadline}`,
+    subject: `${AGENT_NAME} (${input.effort === "pro" ? "Research Pro" : "Research Plus"}): ${shortHeadline}`,
     text: textLines.join("\n"),
     attachments: [
       {

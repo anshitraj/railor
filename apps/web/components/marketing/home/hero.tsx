@@ -30,18 +30,18 @@ export function HomeHero({
     <section className={styles.hero} aria-labelledby="home-title" data-home-hero>
       <div className={styles.stage}>
         <div className={styles.film} data-settle>
-          <HeroVideo />
+          <HeroVideo stillOnPhones />
           <div className={styles.content}>
             <div className={styles.copy} data-settle>
-              <Link href="/coverage" className={`${styles.badge} press`}>
+              <Link href="/providers" className={`${styles.badge} press`}>
                 <span className={styles.logoStack} aria-hidden="true">
                   {BADGE_LOGOS.map(([slug, name]) => (
                     <ProviderLogo key={slug} slug={slug} name={name} size={20} loading="eager" />
                   ))}
                 </span>
                 <span>
-                  <strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")}+ providers` : "Every provider"}</strong>
-                  {" · "}free to compare
+                  <strong>{providerCount > 0 ? `${providerCount.toLocaleString("en-US")} providers worldwide` : "Global catalog"}</strong>
+                  {" · "}free
                 </span>
                 <ArrowRight size={13} aria-hidden />
               </Link>
@@ -65,7 +65,7 @@ export function HomeHero({
                 </Link>
               </div>
 
-              {providerCount > 0 ? <p className={styles.metaLine}>Compare {providerCount.toLocaleString("en-US")}+ providers</p> : null}
+              {providerCount > 0 ? <p className={styles.metaLine}>{providerCount.toLocaleString("en-US")} providers in the global catalog</p> : null}
             </div>
 
             <div id="calculator" className={styles.calcStage} data-settle>

@@ -64,6 +64,11 @@ export function PlanCards({ current, action, forSale = [], region = "USD" }: {
                 {offer && "reference" in offer && process.env.BILLING_REFERENCE_PRICES_VERIFIED === "enabled" &&
                   <p className={styles.discount}><s>{offer.reference}</s> <strong>{offer.discount}% off</strong></p>}
                 <p className={styles.price}>{price}{offer && <small>/ month</small>}</p>
+                {offer && id !== "free" && offerFor(id, "INR").currency === "INR" && (
+                  <p className="mt-1 text-sm text-[var(--color-muted)]">{region === "INR"
+                    ? `Outside India · US$${offerFor(id, "USD").amount / 100}/month`
+                    : `India · ₹${offerFor(id, "INR").amount / 100}/month`}</p>
+                )}
               </div>
               <p className={styles.who}>{audience}</p>
               <div className={styles.action}>{active ? <span>Your plan</span> : action(id)}</div>
@@ -73,8 +78,8 @@ export function PlanCards({ current, action, forSale = [], region = "USD" }: {
                 ...(id === "freelancer" ? ["10 document scans per month", "Invoice investigations and monthly settlement CSV"] : []),
                 ...(id === "business" ? ["5 seats and 50 document scans per month", "4 payroll batches of up to 50 payouts", "1 comparison widget and CSV reports"] : []),
                 limits.rateAlerts === 1 ? "1 rate alert" : `${limits.rateAlerts} rate alerts`,
-                `${limits.savedPairs} saved transfers`,
-                `${limits.savedCorridors} saved routes`,
+                `${limits.savedPairs} saved routes`,
+                `${limits.savedCorridors} saved corridor searches`,
                 limits.monitors === 1 ? "1 route monitor" : `${limits.monitors} route monitors`,
                 `API: ${n(API_TIERS[apiTierFor(id)].perMinute)} / min, ${n(monthlyLimits(id).api!)} / month`,
               ]} />

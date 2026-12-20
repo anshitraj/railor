@@ -36,9 +36,9 @@ import { CurrencyPicker } from "../price/currency-picker";
 import { CardPricingComingSoon } from "../price/pay-method-select";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/price-display";
-import { leadingPayout, OpeningPayout } from "../price/opening-payout";
+import { OpeningPayout } from "../price/opening-payout";
 import { repeatTransfer } from "../../lib/transfer-breakdown";
-import { priceView, nextPriceExpiry } from "../../lib/price-view";
+import { comparisonView, isComparablePayout, nextPriceExpiry } from "../../lib/price-view";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { PriceModeTabs } from "./price-panels";
 import { useBankWires, type InitialBanks } from "../price/use-bank-wires";
@@ -195,19 +195,19 @@ function senderCountryName(code: string): string {
 function SenderCountry({ country, currency, onChange }: { country: string; currency: string; onChange: (country: string) => void }) {
   const sameCurrency = SENDER_COUNTRIES.filter((item) => countryCurrency(item.code) === currency);
   const choices = sameCurrency.some((item) => item.code === country) ? sameCurrency : [{ code: country, name: senderCountryName(country) }, ...sameCurrency];
-  const place = <><Flag code={country} size={14} round /><span className="truncate">{senderCountryName(country)}</span></>;
+  const place = <><Flag code={country} size={14} round />{" "}<span className="truncate">{senderCountryName(country)}</span></>;
   return (
     <span className="inline-flex min-w-0 items-center gap-1 text-[11.5px] sm:text-[12.5px]">
-      <span className="shrink-0 font-medium text-[var(--color-muted)]">from</span>
+      <span className="shrink-0 font-medium text-[var(--color-muted)]">{" from "}</span>
       {choices.length < 2 ? (
         <span className="inline-flex min-w-0 items-center gap-1 font-semibold text-[var(--color-ink)]">{place}</span>
       ) : (
-        <label className="relative inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] py-0.5 pl-1.5 pr-1 font-semibold text-[var(--color-ink)] transition focus-within:border-[var(--color-ink)] hover:border-[var(--color-line-strong)]">
+        <label className="relative inline-flex min-h-9 min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] py-0.5 pl-1.5 pr-1 font-semibold text-[var(--color-ink)] transition focus-within:border-[var(--color-ink)] hover:border-[var(--color-line-strong)]">
           {place}
           <ChevronDown size={12} aria-hidden className="shrink-0 text-[var(--color-muted)]" />
           {/* The native list covers the pill, so one tap opens the phone's own picker. */}
           <select aria-label="Country you send from" value={country} onChange={(event) => onChange(event.target.value)} className="absolute inset-0 w-full cursor-pointer appearance-none opacity-0">
-            {choices.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
+            {choices.sort((a, b) => a.name.localeCompare(b.name, "en")).map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
           </select>
         </label>
       )}
@@ -568,7 +568,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     return null;
   }
 
-  const { quotes, estimates, excluded, best } = priceView(result, now);
+  const { quotes, estimates, excluded, best } = comparisonView(result, now);
   const wires = useBankWires(from, to, amount, initialBanks);
   const pickedWire = wires.rows.find(row => wireKey(row) === picked);
   function candidates() {
@@ -580,9 +580,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     ?? visibleRows.find(row => row.providerSlug === picked)
     ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked)) : null;
   const selectedCandidate = picked && !pickedPrice ? candidates().find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
-  const topPayout = leadingPayout(quotes, estimates);
   const selectedWire = pickedWire ?? (!picked && !loading && !quotes.length && !estimates.length ? wires.rows[0] : undefined);
-  const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : topPayout ?? best ?? quotes[0] ?? estimates[0] ?? null);
+  const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : best);
   const presets = presetsForCurrency(from);
   // Only the displayed calculation changes. History, provider ranking and evidence retain the actual quote.
   const [repeatKey, setRepeatKey] = useState<string | null>(null);
@@ -711,6 +710,20 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         ? { label: `See ${chosenName}’s pricing`, href: sourceUrl, external: true }
         : { label: loading ? "Fetching prices…" : chosenName ? `${chosenName} has no public site link yet` : "Select a provider", disabled: true };
 
+  const continuation = cta.href ? (
+    <Link
+      href={cta.href}
+      prefetch={false}
+      onClick={cta.onOpen}
+      target={cta.external ? "_blank" : undefined}
+      rel={cta.external ? "noreferrer noopener" : undefined}
+      className="mt-0.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] px-5 py-2.5 text-[14px] font-bold text-[#fff] shadow-sm transition hover:bg-[#d94c22] sm:py-2 sm:text-[13px] sm:min-h-10"
+    >
+      {cta.label}
+      {cta.external ? <ArrowUpRight size={16} /> : null}
+    </Link>
+  ) : null;
+
   return (
     <>
     <div className={styles.comparisonLayout}>
@@ -750,7 +763,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                         customAmountRef.current = false;
                         editAmount(String(p.value));
                       }}
-                      className={cn("rounded-md px-1.5 py-0.5 text-[11.5px] font-bold transition sm:text-[12.5px]", amount === p.value ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
+                      className={cn("min-h-9 min-w-9 rounded-md px-1.5 py-0.5 text-[11.5px] font-bold transition sm:text-[12.5px]", amount === p.value ? "bg-[var(--color-ink)] text-[#fff]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]")}
                     >
                       {p.label}
                     </button>
@@ -784,7 +797,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
 
             <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-4 pb-2.5 sm:pt-3 sm:pb-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{context.direction === "receive" ? "You receive" : "They receive"}{repeating ? " · repeat transfer" : selected?.partial && !isCompleteLivePublicQuote(selected) ? " · reference amount" : ""}</span>
+                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{context.direction === "receive" ? "You receive" : "They receive"}{repeating ? " · repeat transfer" : selected && !isComparablePayout(selected) ? " · reference amount" : ""}</span>
                 {selected || selectedCandidate ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                     {selected?.side === "payer" ? "sent with" : "via"} <ProviderWordmark slug={selected?.providerSlug ?? selectedCandidate!.providerSlug} name={selected?.providerName ?? selectedCandidate!.providerName} src={selected?.logoUrl} size="compact" />
@@ -812,6 +825,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(from, c)} />
                 <CurrencyPicker compact label="Receive currency" value={to} options={currencies} onChange={(c) => (c === from ? swap() : setPair(from, c))} />
               </div>
+              {!loading && !selected && !picked && quotes.length > 0 && <p className="mt-2 text-xs text-[var(--color-muted)]">No complete regular price yet. Select a reference below to see its conditions.</p>}
               <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:gap-2 sm:text-[12px]">
                 <span>
                   {selectedWire ? (
@@ -836,26 +850,14 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
           </div>
 
           {rate !== null ? (
-            <button type="button" onClick={() => setInverted((v) => !v)} className="inline-flex w-fit items-center gap-1.5 px-1 text-[11.5px] text-[var(--color-muted)] transition hover:text-[var(--color-ink)] sm:text-[12px]" title="Flip the rate">
+            <button style={{ minHeight: 36 }} type="button" onClick={() => setInverted((v) => !v)} className="inline-flex w-fit items-center gap-1.5 px-1 text-[11.5px] text-[var(--color-muted)] transition hover:text-[var(--color-ink)] sm:text-[12px]" title="Flip the rate">
               <Info size={12.5} />
-              {inverted ? <>1 {to} ≈ <RollingRate value={1 / rate} /> {from}</> : <>1 {from} ≈ <RollingRate value={rate} /> {to}</>}
+              {!displayed?.rate && "Mid-market · "}{inverted ? <>1 {to} ≈ <RollingRate value={1 / rate} /> {from}</> : <>1 {from} ≈ <RollingRate value={rate} /> {to}</>}
               <ArrowLeftRight size={11.5} />
             </button>
           ) : null}
 
-          {"href" in cta && cta.href ? (
-            <Link
-              href={cta.href}
-              prefetch={false}
-              onClick={cta.onOpen}
-              target={"external" in cta && cta.external ? "_blank" : undefined}
-              rel={"external" in cta && cta.external ? "noreferrer noopener" : undefined}
-              className="mt-0.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-orange)] px-5 py-2.5 text-[14px] font-bold text-[#fff] shadow-sm transition hover:bg-[#d94c22] sm:py-2 sm:text-[13px] sm:min-h-10"
-            >
-              {cta.label}
-              {"external" in cta && cta.external ? <ArrowUpRight size={16} /> : null}
-            </Link>
-          ) : (
+          {continuation ?? (
             <button type="button" disabled className="mt-0.5 w-full rounded-full bg-[var(--color-canvas)] px-5 py-2.5 text-[14px] font-semibold text-[var(--color-muted)] sm:py-2 sm:text-[13px] sm:min-h-10">
               <LockKeyhole size={14} className="mr-2 inline" />{cta.label}
             </button>
@@ -871,7 +873,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       </section>
       {!cardComingSoon && <>
       {comparing && <p className="px-3 py-1 text-sm text-[var(--color-muted)]" role="status">Checking more providers…</p>}
-      <PriceProviderBrowser guest={guest} offerPreview={offerPreview} comparing={comparing} wires={wires}
+      <PriceProviderBrowser continuation={continuation} guest={guest} offerPreview={offerPreview} comparing={comparing} wires={wires}
         opening={showOpening ? { initial, complete: initialQuote, banks: initialBanks } : undefined}
         profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
@@ -1000,7 +1002,7 @@ function QuoteRow({ row, best, selected, flash, onPick, mode, connected }: { row
             {row.totalCostPct !== null ? ` · ${row.totalCostPct.toFixed(2)}% all-in` : ""}
           </span>
           {row.profileAssessment ? <span className={cn("text-[12px]", row.profileAssessment.status === "documented" ? "text-[var(--color-ok)]" : "text-[var(--color-warn)]")}>{row.profileAssessment.status === "documented" ? "Documented profile match" : "Profile unconfirmed"}</span> : null}
-          <span className="truncate text-[12px] text-[var(--color-faint)]" title={priceSourceTime(row.observedAt, row.basis)}>{priceSourceTime(row.observedAt, row.basis)}</span>
+          <span className="break-words text-[12px] text-[var(--color-muted)]">{row.source.label} · {priceSourceTime(row.observedAt, row.basis)}</span>
         </span>
         <span className="flex shrink-0 flex-col items-end">
           <span className={cn("text-[14px] font-semibold tabular text-[var(--color-ink)]", flash === "up" && "railor-flash-up", flash === "down" && "railor-flash-down")}>{money(row.recipientAmount)}</span>

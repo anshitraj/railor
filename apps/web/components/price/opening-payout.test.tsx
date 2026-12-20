@@ -8,7 +8,7 @@ const initial = { from: "USD", to: "INR", amount: 1000, market: true, context: {
 } } as const;
 const result = {
   input: { sourceCurrency: "USD", destinationCurrency: "INR", amount: 1000, includeMarket: true, context: initial.context },
-  rows: [{ providerSlug: "sample", providerName: "Sample", basis: "live_public", recipientAmount: 85123.5, feeAmount: 5 }],
+  rows: [{ providerSlug: "wise", providerName: "Sample", basis: "live_public", recipientAmount: 85123.5, rate: 85.55, feeAmount: 5 }],
 } as PriceCheckResult;
 
 async function render(first: PriceCheckResult | null, complete: Promise<{ result: PriceCheckResult | null }>) {

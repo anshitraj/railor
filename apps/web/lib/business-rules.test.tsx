@@ -75,8 +75,8 @@ describe("Company access gate", () => {
   it("routes the gate to Business onboarding", () => {
     const html = renderToStaticMarkup(<CompanyGate feature="Payment audit" next="/app/audit" />);
     const text = plainText(html);
-    expect(text).toContain("Sorry, you can’t view payment audit");
-    expect(text).toContain("Open Business setup");
+    expect(text).toContain("Example payment audit · fictional data");
+    expect(text).toContain("Apply with a work email");
     expect(html).toContain("/welcome?setup=business&amp;next=%2Fapp%2Faudit");
     expect(text).not.toContain("24 hours");
   });

@@ -217,6 +217,7 @@
 }
 .filterTabs {
   display: inline-flex;
+  max-width: 100%;
   flex-wrap: wrap;
   gap: 4px;
   padding: 3px;
@@ -226,7 +227,7 @@
 }
 .filterTab {
   position: relative;
-  height: 30px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 999px;
   color: var(--color-muted);
@@ -236,15 +237,11 @@
   white-space: nowrap;
   transition: color .15s ease;
 }
-.filterTab > span { position: relative; z-index: 1; }
-.filterTab[aria-selected="true"] { color: #fff; }
-.filterTabActive {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  background: var(--color-ink);
+@media (max-width: 480px) {
+  .filterTabs { border-radius: 22px; }
+  .filterTab { flex: 1 0 auto; }
 }
+.filterTab[aria-selected="true"] { background: var(--color-ink, #151310); color: #fff; }
 .searchBox {
   display: flex;
   align-items: center;

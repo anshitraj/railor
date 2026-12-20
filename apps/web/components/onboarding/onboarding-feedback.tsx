@@ -237,7 +237,7 @@ export function OnboardingComplete({
       {creditCents > 0 ? (
         <p className={styles.creditPill} role="status">
           <Gift size={16} aria-hidden />
-          Yay! {formatChoice(creditCents)} credited
+          {creditCents} credits ({formatChoice(creditCents)}) added · 100 credits = US$1
         </p>
       ) : null}
       <div className={styles.successChips}>
@@ -263,7 +263,7 @@ export function OnboardingComplete({
             Set up your agent
           </>
         ) : destination === "/app/prices" ? (
-          "Convert currencies"
+          "Compare transfers"
         ) : (
           "Continue to Railor"
         )}

@@ -153,11 +153,13 @@ function NavLink({ soon = false, locked = false, href, className, children, titl
   soon?: boolean; locked?: boolean; href: string; className?: string; children: ReactNode; title?: string; onClick?: () => void; "aria-label"?: string; "aria-current"?: "page";
 }) {
   // Let Next warm the shared layout up to the loading boundary on intent.
+  const pathname = usePathname();
   const [warm, setWarm] = useState(false);
   const prepare = () => setWarm(true);
   // A visitor without an account: the item is shown, and asks them to sign in instead of opening.
   if (locked && !soon) return <button type="button" className={className} title={title} onClick={onClick} aria-haspopup="dialog" aria-label={rest["aria-label"]}>{children}</button>;
   if (soon) return <span className={className} aria-disabled="true" data-soon="true" title={title ?? "Coming soon"} style={{ cursor: "default", opacity: 0.55 }}>{children}</span>;
+  if (href.startsWith(pathname + "#")) return <a href={href} className={className} title={title} onClick={onClick} {...rest}>{children}</a>;
   return <Link href={href} prefetch={warm ? null : false} onMouseEnter={prepare} onFocus={prepare} onTouchStart={prepare} className={className} title={title} onClick={onClick} {...rest}>{children}<PendingLink /></Link>;
 }
 
@@ -220,6 +222,7 @@ export function AppShell({
     window.addEventListener(WALLET_CHANGED, refresh);
     return () => window.removeEventListener(WALLET_CHANGED, refresh);
   }, [router]);
+  const [signingOut, setSigningOut] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keyboard, setKeyboard] = useState({ open: false, height: 0 });
@@ -302,7 +305,7 @@ export function AppShell({
       keywords: item.href === "/app/fx" ? "fx monitor monitoring rates exchange rate alerts watchlist currency" : undefined,
     }));
     const navItems = NAV_GROUPS.flatMap((group) => group.items);
-    const items: CommandItem[] = [...pageItems, ...palette.filter(p => visibleWorkspaceLink(p.href, company, companyTools)), { id: "page:/app/settings", label: "Settings", group: "Go to", href: "/app/settings" }, { id: "page:/help", label: "Help centre", group: "Go to", href: "/help", keywords: "support contact faq articles question" }, { id: "page:/app/wallet", label: "Wallet & billing", group: "Go to", href: "/app/wallet", keywords: "credit balance top up add money promo code billing history auto reload" }].map((p) => {
+    const items: CommandItem[] = [...pageItems, ...palette.filter(p => visibleWorkspaceLink(p.href, company, companyTools) || (!guest && (p.href === "/app/payroll" || p.href === "/app/audit"))), { id: "page:/app/settings", label: "Settings", group: "Go to", href: "/app/settings" }, { id: "page:/help", label: "Help centre", group: "Go to", href: "/help", keywords: "support contact faq articles question" }, { id: "page:/app/wallet", label: "Wallet & billing", group: "Go to", href: "/app/wallet", keywords: "credit balance top up add money promo code billing history auto reload" }].map((p) => {
       const glyph: NavIconKey | undefined =
         p.id === "page:/app/wallet"
           ? "wallet"
@@ -322,7 +325,10 @@ export function AppShell({
         icon: p.group === "Provider"
           ? <ProviderLogo slug={p.id.replace(/^provider:/, "")} name={p.label} size={30} />
           : glyph ? <NavGlyph name={glyph} active size={17} tone="light" /> : undefined,
-        run: () => router.push(p.href),
+        run: () => {
+          if (p.href.startsWith(pathname + "#")) window.location.hash = p.href.slice(pathname.length);
+          else router.push(p.href);
+        },
       };
     });
     const providerItems = items.filter((i) => i.group === "Provider");
@@ -333,7 +339,7 @@ export function AppShell({
       ...[...featuredProviders, ...providerItems.filter((i) => !featuredProviders.includes(i))].slice(0, 3),
     ];
     return { items, recent };
-  }, [groups, palette, router, company, companyTools]);
+  }, [groups, palette, router, company, companyTools, guest, pathname]);
 
   const sidebarArea = area;
   const planActive = pathname === "/app/upgrade";
@@ -470,7 +476,7 @@ export function AppShell({
               <PendingLink />
               <span className={walletStyles.pillIcon}><Wallet size={15} aria-hidden /></span>
               {!compact && <>
-                <span className={walletStyles.pillLabel}>Wallet</span>
+                <span className={walletStyles.pillLabel}>Wallet{" "}</span>
                 <span className={walletStyles.pillAmount}>{formatCents(walletBalanceCents)}</span>
               </>}
             </Link>
@@ -505,10 +511,11 @@ export function AppShell({
               </Link>
             )
           )}
-          {!guest && <form action="/api/auth/signout" method="post" className="md:hidden">
-            <button type="submit" className={sidebarStyles.link}>
+          {!guest && <form action="/api/auth/signout" method="post" onSubmit={() => setSigningOut(true)} className="md:hidden">
+              <input type="hidden" name="next" value="/login?signedOut=1" />
+            <button type="submit" disabled={signingOut} className={sidebarStyles.link}>
               <span className={sidebarStyles.linkIcon}><NavGlyph name="sign-out" tone="dark" size={18} /></span>
-              <span className={sidebarStyles.linkLabel}>Sign out</span>
+              <span className={sidebarStyles.linkLabel}>{signingOut ? "Signing out…" : "Sign out"}</span>
             </button>
           </form>}
         </div>
@@ -540,7 +547,7 @@ export function AppShell({
               <span className="truncate font-semibold">{currentPage}</span>
             ) : (
               <>
-                <span className="text-[var(--color-muted)]">{area === currentPage ? "Workspace" : area}</span>
+                <span className="text-[var(--color-muted)]">{pathname === "/app/sunday" && !company ? "Personal" : area === currentPage ? "Workspace" : area}</span>
                 <span aria-hidden className="text-[var(--color-faint)]">/</span>
                 <span className="truncate font-semibold">{currentPage}</span>
               </>
@@ -566,12 +573,13 @@ export function AppShell({
               <span className="sm:hidden">Transfer</span>
               <span className="hidden sm:inline">New transfer</span>
             </Link>
-            <form action="/api/auth/signout" method="post" className="hidden md:block">
+            <form action="/api/auth/signout" method="post" onSubmit={() => setSigningOut(true)} className="hidden md:block">
+              <input type="hidden" name="next" value="/login?signedOut=1" />
               <button
-                type="submit"
+                type="submit" disabled={signingOut}
                 className="min-h-10 rounded-xl px-3 text-[12px] text-[var(--color-muted)] transition hover:bg-[var(--color-sand)] hover:text-[var(--color-ink)]"
               >
-                Sign out
+                {signingOut ? "Signing out…" : "Sign out"}
               </button>
             </form>
           </>)}

@@ -33,7 +33,7 @@ export interface MobileGlassNavProps {
 
 function resolveActiveIndex(pathname: string, area: WorkspaceArea, mobileOpen: boolean): number {
   if (mobileOpen) return 4;
-  if (pathname === "/app" || area === "Transfer") return 0;
+  if (pathname === "/app" || pathname === "/app/prices") return 0;
   if (area === "Routes") return 1;
   if (area === "Saved") return 2;
   if (area === "History") return 3;

@@ -13,6 +13,7 @@ export const policies: Record<"privacy" | "terms" | "refunds", Policy> = {
         id: "scope",
         title: "When this policy applies",
         paragraphs: [
+          "Railor operates this service and handles the personal information described here. Contact anshitraj@railor.xyz for privacy requests.",
           "This policy covers the Railor comparison website, workspaces, research tools and developer services. It applies whether you visit on your own, join a company workspace or connect another app to Railor.",
           "When you follow a provider link, that provider handles the information you give it under its own policy. Railor Pay has a separate privacy policy for merchants and people using its checkout. If your employer invited you, its own rules also apply to the information it puts in Railor.",
         ],
@@ -121,6 +122,7 @@ export const policies: Record<"privacy" | "terms" | "refunds", Policy> = {
         id: "agreement",
         title: "Using Railor",
         paragraphs: [
+          "Your agreement is with Railor, the operator of this service. Contact anshitraj@railor.xyz about these terms.",
           "These terms apply to the Railor comparison site, workspaces, research agents, API and connected tools. By using these services, you agree to these terms. If you use Railor for an organization, you must have permission to act for it and accept these terms on its behalf.",
           "Use Railor only if you can enter into this agreement under the laws that apply to you. The Privacy Policy explains how we handle information. The Refund Policy covers purchases of Railor credit and plans. Separate terms apply to Railor Pay checkout and to services you buy from other providers.",
         ],

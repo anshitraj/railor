@@ -211,7 +211,7 @@ export function TransfersSection({
                   </span>
                 ) : (
                   <span>
-                    <strong>{providerCount > 0 ? `${providerCount}+ providers` : "400+ providers"}</strong> tracked across live corridors
+                    <strong>{providerCount > 0 ? `${providerCount} providers` : "Providers"}</strong> in the global catalog
                   </span>
                 )}
               </div>

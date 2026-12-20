@@ -1,5 +1,36 @@
 import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { freshComparison, isCashFirstProvider, providerIdentity } from "./price-display";
+import { isUnquotedFxSpread } from "./fee-level";
+import { hasMissingFee, isFxOnlyReference } from "./price-sort";
+
+export function isComparablePayout(row: PriceRow): row is PriceRow & { recipientAmount: number } {
+  return row.recipientAmount != null && Number.isFinite(row.recipientAmount)
+    && row.recipientAmount > 0 && row.profileAssessment?.status !== "not_supported"
+    && (row.basis === "live_public" ? isCompleteLivePublicQuote(row)
+      : !row.partial && row.costComplete !== false && !row.missing?.length)
+    && !row.publicOffer && !row.feeItems?.some(item => item.amount < 0)
+    && !row.webChecks?.some(check => check.state === "contradicted")
+    && !hasMissingFee(row) && !isFxOnlyReference(row) && !isCashFirstProvider(row.providerSlug, row)
+    && row.basis !== "market_estimate" && row.profileAssessment?.priceApplicable !== false;
+}
+
+/** Keep the source records for research, but don't present a mid-market calculation as a quote. */
+export function comparisonView(result: PriceCheckResult | null, now: number) {
+  const view = priceView(result, now);
+  const reference = result?.reference?.rate;
+  const gross = reference && result ? reference * result.input.amount : null;
+  const quotes = view.quotes.filter(row => {
+    if (!Number.isFinite(row.recipientAmount) || isUnquotedFxSpread(row)) return false;
+    const incomplete = row.partial || row.costComplete === false || row.missing?.length || hasMissingFee(row);
+    const atReference = gross != null && Math.abs(row.recipientAmount! - gross) < 0.005;
+    return !(incomplete && (row.feeAmount === 0 || hasMissingFee(row)) &&
+      (atReference || (row.basis === "published" && (row.rate == null || row.rate === reference))));
+  });
+  const best = quotes.filter(isComparablePayout).sort((a, b) =>
+    b.recipientAmount - a.recipientAmount || a.providerName.localeCompare(b.providerName))[0] ?? null;
+  return { ...view, quotes, best };
+}
 
 /**
  * Which rows of a price check a person may see, and which one is best.

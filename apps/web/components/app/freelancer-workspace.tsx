@@ -193,7 +193,7 @@ export function FreelancerWorkspace({ reports, initialId, initialInvoices, count
     <header className={workflow.header}>
       <div>
         <h1>Check your transfer</h1>
-        <p>Upload an invoice or transfer screenshot to compare what arrives after fees.</p>
+        <p>{aiEnabled && !sharedDemo ? "Upload an invoice or transfer screenshot" : "Enter an invoice or quote"} to compare what arrives after fees.</p>
       </div>
       <button type="button" disabled={locked} className={workflow.action} data-primary onClick={newInvoice}>
         <Plus size={16} aria-hidden />New check

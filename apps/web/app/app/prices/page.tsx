@@ -18,17 +18,15 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Compare transfers" };
 
 export default async function PricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const session = await getSession();
-  if (!session) redirect(workspacePricesPath(await searchParams, "/prices"));
+  const [session, params] = await Promise.all([getSession(), searchParams]);
+  if (!session) redirect(workspacePricesPath(params, "/prices"));
   if (!session.organization) redirect("/welcome");
-  const [params, detectedCountry] = await Promise.all([searchParams, detectRequestCountry()]);
   const org = session.organization;
-  const effectiveCountry = org.entityCountry ?? detectedCountry;
   if (params.mode === "gateways") {
     return (
       <div className={styles.page}>
         <PriceCheckHeader mode="app" />
-        <GatewayCompare basePath="/app/prices" country={effectiveCountry} />
+        <GatewayCompare basePath="/app/prices" country={org.entityCountry ?? await detectRequestCountry()} />
         <PriceHelpLinks mode="app" />
       </div>
     );
@@ -42,6 +40,8 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
       </div>
     );
   }
+  const detectedCountry = await detectRequestCountry();
+  const effectiveCountry = org.entityCountry ?? detectedCountry;
   const [page, connected, savedPairs, entitlement] = await Promise.all([
     startPricePage(params, org.id, effectiveCountry, onboardingPriceProfile(org.building), { converter: true }),
     productionConnectedSlugs(org.id),

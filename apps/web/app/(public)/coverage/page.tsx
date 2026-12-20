@@ -90,8 +90,8 @@ function UnansweredDemand({ gaps }: { gaps: TopCoverageGap[] }) {
           out automatically the moment real evidence answers it.
         </p>
       </div>
-      <Card className="overflow-clip p-0">
-        <table className="w-full table-fixed border-separate border-spacing-0 text-[13px]">
+      <Card className="min-w-0 overflow-x-auto p-0">
+        <table className="w-full min-w-[390px] table-fixed border-separate border-spacing-0 text-[13px]">
           <thead>
             <tr>
               <th scope="col" className={cn(TH, "w-[68%] sm:w-[44%]")}>

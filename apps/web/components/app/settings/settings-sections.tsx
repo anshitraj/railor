@@ -36,7 +36,11 @@ export function settingsSection(hash: string) {
 
 function subscribe(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
+  window.addEventListener("popstate", onChange);
+  return () => {
+    window.removeEventListener("hashchange", onChange);
+    window.removeEventListener("popstate", onChange);
+  };
 }
 
 export function SettingsView({ panels }: { panels: Record<Section["id"], ReactNode> }) {

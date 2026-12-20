@@ -154,10 +154,10 @@ describe("market-coverage", () => {
     expect(withNew.payoutProviders).toBe(baseline.payoutProviders + 1);
     expect(withNew.onboardingProviders).toBe(baseline.onboardingProviders + 1);
     expect(withNew.currencies).toContain("INR");
-    expect(withNew.currencies).toContain("USD");
+    expect(withNew.currencies.includes("USD")).toBe(baseline.currencies.includes("USD"));
   });
 
-  it("never counts unsupported or unknown Postgres facets as coverage", () => {
+  it("never counts partial, unsupported or unknown Postgres facets as coverage", () => {
     const baseline = buildMarketCoverageDetails({
       countries: [{ code: "JP", name: "Japan", region: "APAC" }],
       providerInputs: [],
@@ -170,6 +170,7 @@ describe("market-coverage", () => {
           slug: "unconfirmed-rail",
           facets: [
             makeFacet({ destinationCountry: "JP", entityCountry: "JP", availability: "unknown" }),
+            makeFacet({ id: "f3", destinationCountry: "JP", entityCountry: "JP", availability: "partial" }),
             makeFacet({ id: "f2", destinationCountry: "JP", entityCountry: "JP", availability: "unsupported" }),
           ],
         }),

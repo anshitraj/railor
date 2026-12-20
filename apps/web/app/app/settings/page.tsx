@@ -143,7 +143,8 @@ export default async function SettingsPage() {
           <details className={styles.disclosure}>
             <summary>Plan limits<ChevronDown size={16} aria-hidden /></summary>
             <ul className={styles.limits}>
-              <li><strong>{entitlement.limits.savedCorridors}</strong><span>saved routes</span></li>
+              <li><strong>{entitlement.limits.savedPairs}</strong> <span>saved routes</span></li>
+              <li><strong>{entitlement.limits.savedCorridors}</strong> <span>saved corridor searches</span></li>
               <li><strong>{entitlement.limits.monitors}</strong><span>monitors</span></li>
               <li><strong>{entitlement.limits.rateAlerts}</strong><span>rate alerts</span></li>
               <li><strong>{API_TIERS[apiTierFor(entitlement.plan)].perDay.toLocaleString("en-US")}</strong><span>API requests a day</span></li>

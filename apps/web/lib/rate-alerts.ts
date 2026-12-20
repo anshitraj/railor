@@ -85,7 +85,7 @@ export function alertLimitMessage(plan: Plan, limit: number) {
   const next = nextPlanFor(plan, "rateAlerts");
   const own = `Your plan includes ${limit} rate ${limit === 1 ? "alert" : "alerts"}.`;
   return next
-    ? `${own} Remove one, or upgrade to ${PLAN_PRICES[next].name} for ${PLAN_LIMITS[next].rateAlerts}.`
+    ? `${own} Remove one, or upgrade to ${PLAN_PRICES[next].name} for ${PLAN_LIMITS[next].rateAlerts} rate alerts.`
     : `${own} Remove one to add another, or contact us for more.`;
 }
 

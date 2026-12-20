@@ -173,7 +173,7 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
   },
   {
     id: "ultron_plus",
-    name: "Ultron Plus",
+    name: "Research Plus",
     effort: "Medium-High",
     etaRange: "~1–2 min",
     badge: "Email",
@@ -184,7 +184,7 @@ export const MODEL_OPTIONS: readonly ModelOptionSpec[] = [
   },
   {
     id: "ultron_pro",
-    name: "Ultron Pro",
+    name: "Research Pro",
     effort: "High Reasoning",
     etaRange: "~2–4 min",
     badge: "Pro",
@@ -385,13 +385,13 @@ export function ModelSelector({
           {ultronOptions.length > 0 && (
             <>
               <div className={styles.modelPopoverDivider} />
-              <div className={styles.modelPopoverSectionLabel}>Ultron Effort · Emails full report</div>
+              <div className={styles.modelPopoverSectionLabel}>Research reports · Emails full report</div>
               <div className={styles.modelOptionGroup}>{ultronOptions.map(renderOption)}</div>
 
               <div className={styles.modelPopoverFooter}>
                 <Mail size={13} aria-hidden style={{ flexShrink: 0 }} />
                 <span>
-                  Ultron Plus &amp; Pro email finished reports to{" "}
+                  Research Plus and Research Pro email finished reports to{" "}
                   <strong style={{ color: "#f5f5f7", fontWeight: 550 }}>
                     {userEmail || "your account email"}
                   </strong>
@@ -773,7 +773,7 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
 
 const desktopPrompts = [
   { title: "Get paid from abroad", hint: "Receive USD in India", question: "Compare providers to receive 1,700 USD to INR as a freelancer" },
-  { title: "Compare providers", hint: "Wise vs. Payoneer", question: "Compare Wise and Payoneer for a $5,000 USD to INR payment, including fees, exchange rates and delivery time." },
+  { title: "Compare providers", hint: "Wise vs. Payoneer", question: "Compare Wise and Payoneer to receive 5,000 USD to INR as a freelancer in India. Include fees and delivery time." },
   { title: "Convert currency", hint: "GBP to EUR", question: "Convert 500 GBP to EUR" },
 ];
 
@@ -1032,9 +1032,9 @@ export function AskAgent({
       startedAt: Date.now(),
       statusText:
         runMode === "ultron_pro"
-          ? "Ultron Pro (High Reasoning) — deep parallel audit in progress"
+          ? "Research Pro (High Reasoning) — deep parallel audit in progress"
           : runMode === "ultron_plus"
-            ? "Ultron Plus — deep 3-agent cross-verification in progress"
+            ? "Research Plus — deep 3-agent cross-verification in progress"
             : "Thinking and planning parallel research",
       assumptions: [],
       agents: [],
@@ -1227,9 +1227,9 @@ export function AskAgent({
           turns.length
             ? spec.labels.followUpPlaceholder
             : mode === "ultron_pro"
-              ? `Ask ${AGENT_NAME} with Ultron Pro (High Reasoning)...`
+              ? `Ask ${AGENT_NAME} with Research Pro (High Reasoning)...`
               : isUltron
-                ? `Ask ${AGENT_NAME} with Ultron Plus...`
+                ? `Ask ${AGENT_NAME} with Research Plus...`
                 : desktopHome ? "Ask about a transfer, provider or currency pair…" : spec.labels.placeholder
         }
         rows={compactComposer ? (turns.length ? 1 : 2) : turns.length ? 2 : 3}
@@ -1241,12 +1241,12 @@ export function AskAgent({
           <span>
             {mode === "ultron_pro" ? (
               <>
-                <strong>Ultron Pro</strong> uses High Reasoning and takes <strong>~2–4 min</strong> to generate. Your completed response will also be emailed to{" "}
+                <strong>Research Pro</strong> uses High Reasoning and takes <strong>~2–4 min</strong> to generate. Your completed response will also be emailed to{" "}
                 <strong>{userEmail || "your account email"}</strong>.
               </>
             ) : (
               <>
-                <strong>Ultron Plus</strong> runs deep 3-agent verification and may take <strong>~1–2 min</strong> to generate. Your completed response will also be emailed to{" "}
+                <strong>Research Plus</strong> runs deep 3-agent verification and may take <strong>~1–2 min</strong> to generate. Your completed response will also be emailed to{" "}
                 <strong>{userEmail || "your account email"}</strong>.
               </>
             )}
@@ -1354,7 +1354,7 @@ export function AskAgent({
             {isUltron && (
               <span className={styles.ultronBannerPill}>
                 <span className={styles.ultronDot} aria-hidden />
-                {mode === "ultron_pro" ? "Ultron Pro · High Reasoning" : "Ultron Plus"}
+                {mode === "ultron_pro" ? "Research Pro · High Reasoning" : "Research Plus"}
               </span>
             )}
             {activeThread && activeThread.turns.some((t) => t.answer) && (
@@ -1444,9 +1444,9 @@ export function AskAgent({
               {company ? <p className={styles.heroCompany}>for <strong>{company}</strong></p> : null}
               <p className={styles.heroSub}>
                 {mode === "ultron_pro"
-                  ? `Ultron Pro (High Reasoning) engaged — takes ~2–4 min for an exhaustive multi-agent audit and emails the report to ${userEmail || "your inbox"}.`
+                  ? `Research Pro (High Reasoning) engaged — takes ~2–4 min for an exhaustive multi-agent audit and emails the report to ${userEmail || "your inbox"}.`
                   : isUltron
-                    ? `Ultron Plus engaged — takes ~1–2 min for deep 3-agent cross-verification and emails the report to ${userEmail || "your inbox"}.`
+                    ? `Research Plus engaged — takes ~1–2 min for deep 3-agent cross-verification and emails the report to ${userEmail || "your inbox"}.`
                     : desktopHome ? "Compare transfer costs, check providers and explore payment routes." : spec.tagline}
               </p>
             </div>
@@ -1517,7 +1517,7 @@ export function AskAgent({
                           ) : (
                             <MessageSquare size={15} aria-hidden />
                           )}
-                          {isUltronMode(thread.mode) && <span className={styles.ultronDot} title="Ultron mode" />}
+                          {isUltronMode(thread.mode) && <span className={styles.ultronDot} title="Research mode" />}
                         </span>
                         <span className={styles.recentCardTitle}>{thread.title}</span>
                         <span className={styles.recentCardTime}>
@@ -1644,9 +1644,9 @@ export function AskAgent({
                                 <span className={styles.historyTime}>
                                   {formatRelativeTime(thread.updatedAt)}
                                   {thread.mode === "ultron_pro"
-                                    ? " · Ultron Pro"
+                                    ? " · Research Pro"
                                     : isUltronMode(thread.mode)
-                                      ? " · Ultron Plus"
+                                      ? " · Research Plus"
                                       : thread.mode === "deep"
                                         ? " · Deep"
                                         : ""}
@@ -1748,7 +1748,7 @@ export function TurnView({
           {turn.ultron && (
             <div className={styles.questionModeTag}>
               <ModelTierMark mode={normMode} size={13} />
-              <span>{isPro ? "Ultron Pro · High Reasoning" : "Ultron Plus"}</span>
+              <span>{isPro ? "Research Pro · High Reasoning" : "Research Plus"}</span>
             </div>
           )}
           <div>{turn.question}</div>
@@ -1768,7 +1768,7 @@ export function TurnView({
               </>
             ) : (
               <>
-                <strong>Ultron Plus</strong> runs deep 3-agent verification and may take <strong>~1–2 min</strong> to generate. We&apos;ll email the complete report to{" "}
+                <strong>Research Plus</strong> runs deep 3-agent verification and may take <strong>~1–2 min</strong> to generate. We&apos;ll email the complete report to{" "}
                 <strong>{userEmail || "your account email"}</strong> as soon as it&apos;s ready.
               </>
             )}
@@ -1879,7 +1879,7 @@ const STAGE_LABEL: Record<StageKey, string> = { plan: "Plan", research: "Researc
 
 /** One short line that changes with the stage, shown beside the thinking orb on phones. */
 export function stageStatusCopy(stage: StageKey, agents: number, ultron: boolean): string {
-  const lead = ultron ? "Ultron · " : "";
+  const lead = ultron ? "Research · " : "";
   switch (stage) {
     case "plan":
       return `${lead}Planning your corridor…`;
@@ -2201,10 +2201,10 @@ function MetabolicWork({ turn }: { turn: Turn }) {
                 <span className={styles.thinkingShimmer}>
                   {allAgentsDone
                     ? turn.ultron
-                      ? "Ultron Finalizing..."
+                      ? "Finishing the report…"
                       : "Finalizing answer..."
                     : turn.ultron
-                      ? "Ultron Thinking..."
+                      ? "Researching…"
                       : "Thinking..."}
                 </span>
                 <span className={styles.modeLiveBadge}>
@@ -2729,7 +2729,7 @@ export function AnswerView({
           {turn.ultron && (
             <span className={styles.ultronBannerPill} style={{ padding: "2px 8px", fontSize: 10 }}>
               <ModelTierMark mode={normalizeAgentMode(turn.mode)} size={12} />
-              <span>{normalizeAgentMode(turn.mode) === "ultron_pro" ? "Ultron Pro" : "Ultron Plus"}</span>
+              <span>{normalizeAgentMode(turn.mode) === "ultron_pro" ? "Research Pro" : "Research Plus"}</span>
             </span>
           )}
           {turn.usage && <span className={styles.replyBrandMeta}>· {turn.usage.seconds}s</span>}
@@ -2751,8 +2751,8 @@ export function AnswerView({
             <ModelTierMark mode={normalizeAgentMode(turn.mode)} size={15} />
             <span>
               {normalizeAgentMode(turn.mode) === "ultron_pro"
-                ? "Ultron Pro · High-Reasoning Executive Audit"
-                : "Ultron Plus · Deep Multi-Agent Audit"}
+                ? "Research Pro · High-Reasoning Executive Audit"
+                : "Research Plus · Deep Multi-Agent Audit"}
             </span>
           </span>
           <span className={styles.ultronDossierMeta}>
@@ -3064,7 +3064,7 @@ export function AnswerView({
               onClick={() => onRerunUltron(turn.question)}
             >
               <Flame size={13} aria-hidden />
-              <span>Re-run in Ultron Pro</span>
+              <span>Run Research Pro · {agentPrice("ultron_pro")}</span>
             </button>
           )}
 
@@ -3076,9 +3076,9 @@ export function AnswerView({
             {turn.usage && (
               <span>
                 {normalizeAgentMode(turn.mode) === "ultron_pro"
-                  ? "Ultron Pro (High Reasoning)"
+                  ? "Research Pro (High Reasoning)"
                   : isUltronMode(turn.mode)
-                    ? "Ultron Plus"
+                    ? "Research Plus"
                     : turn.mode === "deep"
                       ? "Deep mode"
                       : "Standard mode"}

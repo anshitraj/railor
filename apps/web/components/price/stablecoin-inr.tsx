@@ -52,7 +52,7 @@ export function useRouteReferences(asset: Stablecoin, network: Network, amount: 
       lastLoadedAt = Date.now();
       try {
         const query = new URLSearchParams({ asset, network, amount: String(amount) });
-        const res = await fetch(`/api/stablecoin/references?${query}`, { signal: ctl.signal, cache: "no-store" });
+        const res = await fetch(`/api/stablecoin/references?${query}`, { signal: ctl.signal, cache: "no-store", credentials: "same-origin" });
         const body = (await res.json().catch(() => null)) as StablecoinInrRouteEstimates | null;
         if (ctl.signal.aborted) return;
         if (!res.ok || !body || typeof body.generatedAt !== "string") {
@@ -111,7 +111,7 @@ function useStablecoinRequest<T extends ExchangeResponse | CashOutResponse>(asse
         const query = new URLSearchParams({ asset, network, amount: String(amount), dest: destination });
         if (side === "buy") query.set("side", "buy");
         if (forceFresh) query.set("fresh", "1");
-        const res = await fetch(`/api/stablecoin?${query}`, { signal: ctl.signal, cache: "no-store" });
+        const res = await fetch(`/api/stablecoin?${query}`, { signal: ctl.signal, cache: "no-store", credentials: "same-origin" });
         const body = (await res.json().catch(() => ({}))) as (ExchangeResponse | CashOutResponse) & { error?: string };
         if (ctl.signal.aborted) return;
         if (!res.ok) throw new Error(body.error ?? "Exchange prices couldn’t load right now.");

@@ -13,8 +13,8 @@ export const AGENT_PRICE_CENTS: Record<AgentPriceKey, number> = {
 export const AGENT_PRICE_LABEL: Record<AgentPriceKey, string> = {
   metabolic: "Metabolic Fast",
   metabolic_deep: "Metabolic Deep",
-  ultron_plus: "Ultron Plus",
-  ultron_pro: "Ultron Pro",
+  ultron_plus: "Research Plus",
+  ultron_pro: "Research Pro",
   sunday: "Sunday Brief",
   sunday_deep: "Sunday Deep",
 };

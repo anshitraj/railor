@@ -37,7 +37,10 @@
 .wordmark { position: absolute; z-index: 1; left: 50%; bottom: 0; display: flex; color: transparent; font-size: clamp(104px, 29vw, 470px); font-weight: 750; letter-spacing: -.065em; line-height: .78; white-space: nowrap; transform: translate(-50%, 9%); pointer-events: none; user-select: none; }
 .wordmark span { display: inline-block; background: linear-gradient(180deg, #fbf3e6 0%, #f6dcc4 55%, rgb(246 220 196 / .5) 100%); background-clip: text; -webkit-background-clip: text; }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (max-width: 767px) {
+  .columns a, .bottom a { min-height: 44px; }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
   /* Routes draw on, then a light keeps travelling each one, staggered so something is always moving. */
   .comet { animation: cometRun 3.4s cubic-bezier(.45, 0, .55, 1) calc(1.6s + var(--route) * .55s) infinite; }
   .cityHalo { animation: cityPulse 2.8s ease-out calc(var(--node) * .35s) infinite; }

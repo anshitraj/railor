@@ -28,7 +28,7 @@ export function PriceModeTabs({ mode, base }: { mode: PriceMode; base: string })
         const warm = () => navigation?.warm(key);
         const contents = <><Icon size={14} aria-hidden />{title}</>;
         const current = mode === key ? "page" : undefined;
-        if (!navigation) return <Link key={key} href={href} className="press" aria-current={current}>{contents}<PendingLink /></Link>;
+        if (!navigation) return <Link prefetch={key === "stablecoin" ? false : undefined} key={key} href={href} className="press" aria-current={current}>{contents}<PendingLink /></Link>;
         return <a data-local-mode="" key={key} href={href} className="press" aria-current={current}
           onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
           onClick={event => {

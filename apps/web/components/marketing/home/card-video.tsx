@@ -29,6 +29,7 @@ export function CardVideo(props: Props) {
   const [reduced, setReduced] = useState(false);
 
   useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) return;
     setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const element = box.current;
     if (!element) return;

@@ -79,11 +79,11 @@ export function CollageSection() {
       <div className={styles.container}>
         <h2 id="collage-title" className={styles.title}>
           <span className={styles.top}>
-            Built for
+            Built for{" "}
             <span className={styles.badgePlane} aria-hidden="true">
               <Send size={28} strokeWidth={2.2} />
             </span>
-            lives
+            lives{" "}
           </span>
 
           {/* Desktop: borderless 9-photo overlapping scatter with opposing JS scroll parallax */}
@@ -123,7 +123,7 @@ export function CollageSection() {
           </div>
 
           <span className={styles.bottom}>
-            that cross
+            that cross{" "}
             <span className={styles.badgeCard} aria-hidden="true">
               <Globe2 size={24} strokeWidth={2.1} />
             </span>

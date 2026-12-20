@@ -1,10 +1,10 @@
 import { ArrowLeftRight, Banknote, Check, ChevronRight, CreditCard, Landmark, Smartphone, Wallet } from "lucide-react";
 import type { PaymentMethod, PriceRow } from "@railor/core";
-import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { isCashFirstProvider, priceCollectedLabel, pricingSourceLabel } from "../../lib/price-display";
 import { deliveryWindow } from "../../lib/delivery-window";
-import { hasMissingFee, isFxOnlyReference } from "../../lib/price-sort";
+import { isComparablePayout } from "../../lib/price-view";
+import { hasMissingFee } from "../../lib/price-sort";
 import { taptapIndiaPayout } from "../../lib/taptap-india-payout";
 import { isWireQuote } from "../../lib/bank-tt";
 import { ProviderLogo } from "./provider-logo";
@@ -72,15 +72,6 @@ function appPayoutTag(row: PriceRow, to: string): keyof typeof fundingTags | nul
   return null;
 }
 
-export function isComparablePayout(row: PriceRow): row is PriceRow & { recipientAmount: number } {
-  if (row.recipientAmount == null || !Number.isFinite(row.recipientAmount)) return false;
-  if (hasMissingFee(row) || isFxOnlyReference(row) || isCashFirstProvider(row.providerSlug, row)) return false;
-  if (row.basis === "market_estimate" || row.profileAssessment?.status === "not_supported") return false;
-  if (row.basis === "live_public" && isCompleteLivePublicQuote(row)) return !row.publicOffer;
-  return !row.partial && row.costComplete !== false && !row.missing?.length
-    && row.profileAssessment?.priceApplicable !== false;
-}
-
 /** Compare the displayed payouts, including in currencies without cents. */
 export function payoutComparison(rows: PriceRow[], currency: string) {
   const digits = /^[a-z]{3}$/i.test(currency)
@@ -127,11 +118,10 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
   const conditions = [
     wire?.older && "Older rate",
     promoted && "Promoted",
-    row.publicOffer && "First transfer only",
+    row.publicOffer && gap != null && "First transfer only",
     /\bcash\b/i.test(row.publicOffer?.payoutMethod ?? row.fundingLabel?.split(/→|->/)[1] ?? "") && "Cash pickup",
   ].filter(Boolean).join(" · ");
-  const reference = wire ? (wire.bank.net === null ? "Before fees" : "Wire charges extra")
-    : row.publicOffer ? "Intro offer"
+  const reference = row.publicOffer ? "First transfer only" : wire ? (wire.bank.net === null ? "Before fees" : "Wire charges extra")
     : missingFee ? "Before fees" : row.basis === "published" && row.partial && !isUnquotedFxSpread(row)
     ? "FX spread extra" : "Reference only";
   const source = wire ? "Direct bank estimate" : pricingSourceLabel(row);
@@ -155,6 +145,7 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
           {eta && <span title={delivery ?? undefined}>· {eta}</span>}
         </span>
         {conditions && <span className={styles.conditions}>{conditions}</span>}
+        <span className={styles.source}>{row.source?.label || source} · {wire?.bank.latest.date ?? priceCollectedLabel(row)}</span>
       </span>
       <span className={styles.result}>
         <span className="sr-only">{source}, payout </span>

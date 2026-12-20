@@ -186,6 +186,7 @@ summary.routeLine:hover { color:var(--color-orange-deep); }
 .selectedActions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
 .quoteHero .selectedActions :is(.providerAction, button) { width:100%; min-height:42px; margin:0; padding:8px 13px; border:0; border-radius:11px; font-weight:750; background:linear-gradient(#d64c25, var(--color-action)); color:var(--color-on-dark); white-space:normal; }
 .quoteHero .selectedActions :is(.providerAction, button):hover { background:var(--color-orange-deep); }
+.quoteHero > a + .selectedActions :is(.providerAction, button) { background: transparent; color: var(--color-orange-deep); border: 1px solid var(--color-line); }
 .quoteHero .selectedActions button:disabled { background:var(--color-sand); color:var(--color-muted); }
 .accountLink { display: inline-flex; align-items: center; margin-top: 11px; padding: 5px 8px; border: 1px solid var(--color-line); border-radius: 6px; color: var(--color-orange-deep); font-size: 12.5px; }
 .accountLink:hover { border-color: var(--color-line-strong); background: var(--color-paper); }

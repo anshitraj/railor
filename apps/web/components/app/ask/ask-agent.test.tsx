@@ -117,8 +117,8 @@ describe("Metabolic agent UI", () => {
     const popoverText = plainText(popoverHtml);
     expect(popoverText).toContain("Metabolic Fast");
     expect(popoverText).toContain("Metabolic Deep");
-    expect(popoverText).toContain("Ultron Plus");
-    expect(popoverText).toContain("Ultron Pro");
+    expect(popoverText).toContain("Research Plus");
+    expect(popoverText).toContain("Research Pro");
     expect(popoverText).toContain("Low");
     expect(popoverText).toContain("Medium-High");
     expect(popoverText).toContain("High Reasoning");
@@ -126,7 +126,7 @@ describe("Metabolic agent UI", () => {
     expect(popoverHtml).toContain('data-placement="up"');
   });
 
-  it("shows explicit timing and email delivery notices on running Ultron Plus & Pro turns and emailed badge on completion", () => {
+  it("shows explicit timing and email delivery notices on running Research Plus & Pro turns and emailed badge on completion", () => {
     const runningProTurn: Turn = {
       id: "turn-pro-run",
       question: "Full tax & compliance breakdown for $50k INR payout?",
@@ -135,7 +135,7 @@ describe("Metabolic agent UI", () => {
       ultron: true,
       ultronEffort: "pro",
       status: "running",
-      statusText: "Ultron Pro (High Reasoning) — deep parallel audit in progress",
+      statusText: "Research Pro (High Reasoning) — deep parallel audit in progress",
       assumptions: [],
       agents: [],
     };
@@ -150,7 +150,7 @@ describe("Metabolic agent UI", () => {
     const proText = plainText(proHtml);
     expect(proHtml).toContain('data-loading="true"');
     expect(proHtml).not.toMatch(/data-metabolic-(orb|wave|backdrop)=/);
-    expect(proText).toContain("Ultron Pro · High Reasoning");
+    expect(proText).toContain("Research Pro · High Reasoning");
     expect(proText).toContain("~2–4 min");
     expect(proText).toContain("founder@example.com");
 
@@ -159,7 +159,7 @@ describe("Metabolic agent UI", () => {
       id: "turn-plus-run",
       mode: "ultron_plus",
       ultronEffort: "plus",
-      statusText: "Ultron Plus — deep 3-agent cross-verification in progress",
+      statusText: "Research Plus — deep 3-agent cross-verification in progress",
     };
     const plusText = plainText(
       renderToStaticMarkup(
@@ -171,7 +171,7 @@ describe("Metabolic agent UI", () => {
         />,
       ),
     );
-    expect(plusText).toContain("Ultron Plus");
+    expect(plusText).toContain("Research Plus");
     expect(plusText).toContain("~1–2 min");
     expect(plusText).toContain("founder@example.com");
 
@@ -200,9 +200,9 @@ describe("Metabolic agent UI", () => {
       />,
     );
     const emailedText = plainText(emailedAnswerHtml);
-    expect(emailedText).toContain("Ultron Pro");
+    expect(emailedText).toContain("Research Pro");
     expect(emailedText).toContain("Sent to founder@example.com");
-    expect(emailedText).toContain("Ultron Pro (High Reasoning)");
+    expect(emailedText).toContain("Research Pro (High Reasoning)");
   });
 
   it("renders Grok-style MetabolicLogo and Remotion orb SSR fallbacks in normal and Ultron modes", () => {
@@ -237,7 +237,7 @@ describe("Metabolic agent UI", () => {
     expect(stageStatusCopy("research", 3, false)).toBe("Researching with 3 agents…");
     expect(stageStatusCopy("research", 1, false)).toBe("Researching live sources…");
     expect(stageStatusCopy("verify", 3, false)).toBe("Verifying every figure…");
-    expect(stageStatusCopy("write", 3, true)).toBe("Ultron · Writing your answer…");
+    expect(stageStatusCopy("write", 3, true)).toBe("Research · Writing your answer…");
   });
 });
 
@@ -397,7 +397,7 @@ describe("Metabolic live source & provider logo resolution", () => {
     expect(text).toContain("includes 18% GST");
     expect(text).toContain("Visit DashX");
     expect(text).toContain("Visit Zendt");
-    expect(text).toContain("Re-run in Ultron");
+    expect(text).toContain("Run Research Pro · 899 credits");
     expect(text).toContain("Try again");
     expect(text).toContain("2 sources");
     expect(html).toContain("/brand/providers/dashx.webp");
@@ -672,7 +672,7 @@ describe("Metabolic live source & provider logo resolution", () => {
     );
     expect(ultronRunningHtml).toContain('data-ultron="true"');
     expect(ultronRunningHtml).toContain('data-loading="true"');
-    expect(plainText(ultronRunningHtml)).toContain("Ultron Pro");
+    expect(plainText(ultronRunningHtml)).toContain("Research Pro");
 
     const ultronAnswerHtml = renderToStaticMarkup(
       <AnswerView
@@ -722,7 +722,7 @@ describe("Metabolic live source & provider logo resolution", () => {
       />,
     );
     const ultronAnswerText = plainText(ultronAnswerHtml);
-    expect(ultronAnswerText).toContain("Ultron Pro · High-Reasoning Executive Audit");
+    expect(ultronAnswerText).toContain("Research Pro · High-Reasoning Executive Audit");
     expect(ultronAnswerText).toContain("Funding");
     expect(ultronAnswerText).toContain("US bank ACH");
     expect(ultronAnswerText).toContain("KYC & Limits");

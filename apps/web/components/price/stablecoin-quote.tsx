@@ -336,7 +336,7 @@ export function resolveExchangeFeeDisplay(
   };
 }
 
-export function StablecoinQuote({ initial, locked = false, basePath = "/prices" }: { basePath?: string; initial: { asset: Stablecoin; network: Network | null; destination: Destination; amount: number; profile?: StablecoinProfile }; locked?: boolean }) {
+export function StablecoinQuote({ initial, locked: guest = false, basePath = "/prices" }: { basePath?: string; initial: { asset: Stablecoin; network: Network | null; destination: Destination; amount: number; profile?: StablecoinProfile }; locked?: boolean }) {
   const reduce = useReducedMotion();
   const liveAlerts = useProviderAlerts();
   const [profile, setProfile] = useState<StablecoinProfile>(initial.profile ?? "personal");
@@ -352,7 +352,12 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
   const activeSide: CashOutSide = cashCurrency ? side : "sell";
   const venueSpecs = useMemo(() => (cashCurrency && issued ? cashOutVenuesFor(cashCurrency, profile) : []), [cashCurrency, issued, profile]);
   const anyVenueUnrestricted = venueSpecs.some((spec) => !venueDepositRestriction(spec, asset, network, cashCurrency!));
-  const cash = useCashOutQuote(asset, network, amount, cashCurrency, issued && !locked && anyVenueUnrestricted, activeSide);
+  const cash = useCashOutQuote(asset, network, amount, cashCurrency, issued && anyVenueUnrestricted, activeSide);
+  const showInrExchanges = destination === "INR" && issued && profile !== "business";
+  const quotes = useExchangeQuotes(asset, network, amount, showInrExchanges);
+  // A prefetched public page can outlive sign-in. The no-store API response is authoritative.
+  const exchangeRequest = showInrExchanges ? quotes : cashCurrency && issued && anyVenueUnrestricted ? cash : null;
+  const locked = guest && exchangeRequest?.data?.locked !== false;
   const liveVenues: CashOutVenueQuote[] = useMemo(() => {
     if (!cashCurrency || !issued) return [];
     if (!locked && cash.data?.locked === false && cash.data.venues?.length) {
@@ -380,8 +385,6 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
   }, [cashCurrency, issued, locked, cash.data, cash.error, venueSpecs, asset, network, profile]);
   const bestCashVenue = !locked ? liveVenues.find((v) => v.quote !== null) : undefined;
   const pickupHint = cashPickup && !liveVenues.length && profile === "personal" && (asset !== "USDC" || network !== "solana") ? "Choose USDC on Solana to see the MoneyGram cash pickup route." : null;
-  const showInrExchanges = destination === "INR" && issued && profile !== "business";
-  const quotes = useExchangeQuotes(asset, network, amount, showInrExchanges);
   const routeRefs = useRouteReferences(asset, network, amount, destination === "INR" && issued);
   const [picked, setPicked] = useState<{ context: string; id: string } | null>(null);
   const [costText, setCostText] = useState("");
@@ -400,7 +403,8 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
   const hasPricedInrExchange = showInrExchanges && !locked && quotes.data?.locked === false
     && rankedExchanges.some((q) => "breakdown" in q && Boolean(q.breakdown));
   const context = `${profile}:${asset}:${network}:${destination}:${activeSide}`;
-  const showLocked = (showInrExchanges && (locked || quotes.data?.locked === true)) || (cashCurrency !== null && issued && anyVenueUnrestricted && (locked || cash.data?.locked === true));
+  const showLocked = Boolean(exchangeRequest && locked);
+  const accessError = !locked && exchangeRequest?.data?.locked === true;
   const pending = destination === "INR" ? ((showInrExchanges && quotes.loading) || (!showInrExchanges && routeRefs.loading)) : cash.loading;
   const routes = useMemo(() => (issued ? stablecoinRoutes(asset, network, destination, amount, profile) : []), [issued, asset, network, destination, amount, profile]);
   const swapTarget: SwapAsset | null = isSwapAsset(destination) && destination !== asset ? destination : null;
@@ -547,6 +551,15 @@ export function StablecoinQuote({ initial, locked = false, basePath = "/prices" 
       if (panel && getComputedStyle(panel).position === "static") { panel.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }); panel.focus({ preventScroll: true }); }
     });
   };
+
+  if (accessError) {
+    return <section className="price-surface space-y-4 p-4">
+      <PriceModeTabs mode="stablecoin" base={basePath} />
+      <p role="status">We couldn’t verify your workspace for exchange prices. Retry to check your session.</p>
+      <button type="button" className={PRICE_CTA} onClick={exchangeRequest?.retry}>Retry exchange prices</button>
+      <Link className="inline-flex min-h-11 items-center underline" href={basePath}>Compare bank transfers</Link>
+    </section>;
+  }
 
   return (
     <div className={styles.pageStack}>

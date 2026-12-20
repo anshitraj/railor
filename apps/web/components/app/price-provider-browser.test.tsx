@@ -11,7 +11,7 @@ const initial = { from: "USD", to: "INR", amount: 1000, market: true, context: {
   profile: "personal", country: "US", direction: "send", purpose: "personal",
 } } as const;
 const row: PriceRow = {
-  providerName: "Synthetic", providerSlug: "synthetic", basis: "live_public", partial: false, delivery: "Today",
+  providerName: "Synthetic", providerSlug: "wise", basis: "live_public", partial: false, delivery: "Today",
   feeAmount: 4, feeCurrency: "USD", recipientAmount: 84000, rate: 84, totalCostPct: null,
   observedAt: "2026-01-01T12:00:00Z", notes: [], source: { label: "Example" },
 };
@@ -67,7 +67,8 @@ describe("server-rendered provider ranking", () => {
   it("does not label an incomplete quote or a better-than-market payout as fees", async () => {
     for (const quote of [{ ...row, recipientAmount: 84010 }, { ...row, basis: "published" as const, partial: true, recipientAmount: 83916 }]) {
       const html = await render({ ...result, reference: { rate: 84, observedAt: row.observedAt, source: "Example" }, rows: [quote] });
-      expect(html).toContain("Payout vs mid-market");
+      expect(html).toContain(quote.partial ? "Select a provider" : "Payout vs mid-market");
+      if (quote.partial) expect(html).not.toContain(">Best payout</span>");
       expect(html).not.toContain("Total fees");
     }
   });

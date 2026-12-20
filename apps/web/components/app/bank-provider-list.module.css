@@ -55,7 +55,7 @@ section.directory {
   font-size: 14px;
   font-weight: 590;
 }
-.sort button { min-height: 36px; padding-inline: 9px; border-radius: 6px; white-space: nowrap; }
+.sort button { min-height: 44px; padding-inline: 9px; border-radius: 6px; white-space: nowrap; }
 .sort button[aria-pressed="true"] { background: #fff0e5; color: #be4100; font-weight: 650; }
 .toggle { display: grid; place-items: center; width: 40px; margin-left: auto; margin-right: -9px; }
 .toggle:is([aria-expanded="true"], [data-active]), .sort button:hover, .expand, .reset { color: var(--color-orange-deep); }
@@ -92,7 +92,7 @@ section.directory {
 }
 .notice { padding: 8px 15px 12px; font-size: 13px; color: var(--color-muted); }
 .notice button { color: var(--color-orange-deep); font-weight: 600; }
-.referenceHeading { padding: 8px var(--inset); background: #faf8f5; color: var(--color-ink-soft); font-size: 12px; font-weight: 550; }
+.source { display: block; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; color: var(--color-muted); }
 .list li + li::before {
   content: "";
   display: block;
@@ -221,7 +221,7 @@ section.directory {
 @container providers (max-width: 350px) {
   .list { --inset: 9px; --logo: 32px; --gap: 6px; }
   .directory .list { --inset: 9px; --logo: 32px; --gap: 6px; }
-  .sort { gap: 0; padding-inline: 5px 9px; font-size: 12px; }
+  .sort { flex-wrap: wrap; gap: 0; padding-inline: 5px 9px; font-size: 12px; }
   .sort button { padding-inline: 4px; }
   .toggle { width: 32px; margin-right: -5px; }
   .name, .amount { font-size: 15px; }

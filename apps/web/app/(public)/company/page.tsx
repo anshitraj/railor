@@ -23,7 +23,7 @@ const tools = [
 
 export default function CompanyPage() {
   const stats = [
-    [remittanceProviderCatalog().length.toLocaleString("en-US"), "Providers tracked"],
+    [remittanceProviderCatalog().length.toLocaleString("en-US"), "Providers in the global catalog"],
     [COUNTRY_PAGE_COUNT, "Countries covered"],
     [CURRENCY_COUNT, "Payout currencies"],
   ];
@@ -52,8 +52,8 @@ export default function CompanyPage() {
                 <span>£500 GBP</span><ArrowRight size={16} /><span>EUR</span>
                 <small>Example</small>
               </div>
-              <div className={styles.offer}><span>£0 fee · €1.15 per £1</span><strong>€575.00</strong></div>
-              <div className={styles.offer}><span>£3 fee · €1.16 per £1</span><strong>€576.52</strong></div>
+              <div className={styles.offer}><span>£0 fee · €1.15 per £1</span>{" "}<strong>€575.00</strong></div>
+              <div className={styles.offer}><span>£3 fee · €1.16 per £1</span>{" "}<strong>€576.52</strong></div>
               <div className={styles.saving}>The second option delivers <b>€1.52 more</b></div>
             </div>
           </figure>

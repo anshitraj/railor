@@ -27,15 +27,15 @@ function depthOf(payoutProviders: number): Depth {
 
 /** Depth is always written out, never carried by colour alone. */
 const DEPTH: Record<Depth, { label: string; chip: string; bar: string; count: string }> = {
-  deep: { label: "Well served", chip: "bg-[#e9f6ed] text-[#20713d]", bar: "bg-[var(--color-ok)]", count: "text-[#20713d]" },
-  thin: { label: "Thin", chip: "bg-[#fcf3dd] text-[#90611c]", bar: "bg-[var(--color-warn)]", count: "text-[#90611c]" },
+  deep: { label: "3+ providers", chip: "bg-[#e9f6ed] text-[#20713d]", bar: "bg-[var(--color-ok)]", count: "text-[#20713d]" },
+  thin: { label: "1–2 providers", chip: "bg-[#fcf3dd] text-[#90611c]", bar: "bg-[var(--color-warn)]", count: "text-[#90611c]" },
   none: { label: "None mapped", chip: "bg-[#f2eee7] text-[#625e58]", bar: "bg-transparent", count: "text-[var(--color-muted)]" },
 };
 
 const TILES: Array<{ key: DepthFilter; label: string; tone: string }> = [
   { key: "all", label: "All markets", tone: "text-[var(--color-ink)]" },
-  { key: "deep", label: "Well served", tone: "text-[#20713d]" },
-  { key: "thin", label: "Thin", tone: "text-[#90611c]" },
+  { key: "deep", label: "3+ providers", tone: "text-[#20713d]" },
+  { key: "thin", label: "1–2 providers", tone: "text-[#90611c]" },
   { key: "none", label: "None mapped", tone: "text-[var(--color-muted)]" },
 ];
 
@@ -166,7 +166,7 @@ export function CoverageExplorer({ rows }: { rows: CoverageRow[] }) {
         ) : null}
       </p>
 
-      <Card className="overflow-clip p-0">
+      <Card className="min-w-0 overflow-x-auto p-0">
         {visible.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
             <p className="text-[14px] font-semibold">No markets match these filters.</p>
@@ -179,7 +179,7 @@ export function CoverageExplorer({ rows }: { rows: CoverageRow[] }) {
             </button>
           </div>
         ) : (
-          <table className="w-full table-fixed border-separate border-spacing-0 text-[13px]">
+          <table className="w-full min-w-[420px] table-fixed border-separate border-spacing-0 text-[13px]">
             <thead>
               <tr>
                 <th scope="col" className={cn(TH, "w-[44%] md:w-[28%]")}>
@@ -235,7 +235,7 @@ export function CoverageExplorer({ rows }: { rows: CoverageRow[] }) {
                     <td className={cn(TD, "hidden text-[var(--color-muted)] md:table-cell")}>{row.region}</td>
                     <td className={TD}>
                       <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                        <span className={cn("tabular min-w-8 text-[15px] font-semibold sm:text-right", level.count)}>{row.payoutProviders}</span>
+                        <span className={cn("tabular w-4 text-[15px] font-semibold sm:text-right", level.count)}>{row.payoutProviders}</span>
                         <span aria-hidden className="relative hidden h-1.5 w-full max-w-20 overflow-hidden rounded-full bg-[var(--color-line)] lg:block">
                           {row.payoutProviders > 0 ? (
                             <span

@@ -7,20 +7,18 @@ import { createComparisonTracker } from "../../lib/comparison-tracking";
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, ArrowRight, ChevronRight, CircleAlert, CircleCheck, FileUp, RefreshCw } from "lucide-react";
-import type { CustomerContext, PriceCheckResult, PriceRow } from "@railor/core";
+import type { CustomerContext, PriceCheckResult } from "@railor/core";
 import { type PickerOption } from "@railor/ui";
 import { ProfileGlyph } from "../app/nav-icons";
 import { ProfileGlassSwitch } from "../ui/liquid-glass";
 import { ProviderLogo } from "../app/provider-logo";
-import { headlineRows } from "../../lib/headline-price";
 import { DashboardPreview, useRecordResult } from "../app/result-history";
 import { comparisonResult } from "../../lib/recent-views";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
-import { priceView } from "../../lib/price-view";
+import { comparisonView } from "../../lib/price-view";
 import { benchmarkCost } from "../../lib/price-cost";
 import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
-import { isPartialPublishedReference } from "../../lib/price-sort";
-import { isCashFirstProvider, priceRowKey, pricingSourceLabel } from "../../lib/price-display";
+import { priceCollectedLabel, priceRowKey } from "../../lib/price-display";
 import { AmountInput, QuoteAmount, RollingPrice } from "./animated-amount";
 import { defaultPriceCountry } from "../../lib/price-destination";
 import { CurrencyPicker } from "./currency-picker";
@@ -81,16 +79,6 @@ function contextFor(from: string, to: string, profile: Profile, entityCountry: s
   };
 }
 
-/** When a dated estimate was collected, in words. */
-function collected(observedAt: string, now: number) {
-  const at = Date.parse(observedAt);
-  if (!Number.isFinite(at)) return "Dated estimate";
-  const hours = Math.max(0, (now - at) / 3_600_000);
-  if (hours < 1) return `Collected ${Math.max(1, Math.round(hours * 60))} min ago`;
-  if (hours < 48) return `Collected ${Math.round(hours)}h ago`;
-  return `Collected ${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
-}
-
 function ago(ms: number) {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 3 ? "just now" : s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
@@ -119,22 +107,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
   const freshStream = streamed && (!final || Date.parse(streamed.generatedAt) > Date.parse(final.generatedAt)) ? streamed : null;
   const result = freshStream ?? final;
   const comparing = Boolean(freshStream);
-  const { quotes, estimates, excluded, best } = priceView(result, now);
-  // Live and published prices rank first; consumer estimates are listed after them and never called "best".
-  const priced = [...quotes, ...estimates].filter((row) => row.recipientAmount !== null);
-  const ranked = priced
-    .filter((row) => row.basis !== "market_estimate")
-    .sort((a, b) => Number(isPartialPublishedReference(a)) - Number(isPartialPublishedReference(b)) || (b.recipientAmount ?? -Infinity) - (a.recipientAmount ?? -Infinity));
-  const dated = priced.filter((row) => row.basis === "market_estimate").sort((a, b) => b.recipientAmount! - a.recipientAmount!);
-  const options: PriceRow[] = [...ranked, ...dated];
-  // Cash-paid providers never headline while an easier price exists, and sit fourth in the list below.
-  const easy = (row: PriceRow) => !isCashFirstProvider(row.providerSlug);
-  // A one-time offer never headlines while a regular price exists.
-  const headline = headlineRows(ranked, dated);
-  const headlineBest = best && headline.quotes.includes(best) ? best : null;
-  const top = headline.quotes.find(easy) ?? (headlineBest && easy(headlineBest) ? headlineBest : null) ?? headline.estimates.find(easy) ?? headline.quotes[0] ?? headlineBest ?? headline.estimates[0] ?? null;
-  const topIsEstimate = Boolean(top && top.basis === "market_estimate");
-  const estimateBeatsBest = Boolean(best?.recipientAmount != null && dated.some((row) => row.recipientAmount! > best.recipientAmount!));
+  const { quotes, excluded, best: top } = comparisonView(result, now);
   const midRate = result?.reference?.rate ?? null;
   const query = new URLSearchParams({ from, to, amount: String(amount || ""), market: "1", ...contextParams(context) }).toString();
   const compareHref = `${compareBase}?${query}`;
@@ -338,7 +311,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
           </button>
 
           <div className={styles.field} data-output>
-            <span className={styles.fieldLabel}>{topIsEstimate ? "Recipient gets (estimate)" : "Recipient gets"}</span>
+            <span className={styles.fieldLabel}>Recipient gets</span>
             <div className={styles.fieldRow}>
               <output aria-live="polite" className={styles.amount} data-pending={(pending && !top) || undefined}>
                 <QuoteAmount key={`${from}-${to}`} value={top?.recipientAmount ?? null} identity={top ? priceRowKey(top) : undefined} placeholder={pending ? "…" : "—"} />
@@ -347,6 +320,11 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
             </div>
           </div>
         </div>
+
+        <Link href={compareHref} prefetch={false} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
+          {!comparing && quotes.length > 1 ? `Compare ${quotes.length} transfer prices` : "See the full comparison"}
+          <ArrowRight size={17} aria-hidden />
+        </Link>
 
         {error ? (
           <div role="alert" className={styles.error}>
@@ -359,18 +337,15 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
         ) : (
           <div className={styles.heroPick} aria-busy={pending || undefined}>
             {top ? (
-              <Link href={compareHref} prefetch={false} onClick={recordComparison} className={`${styles.heroBest} press`} data-estimate={topIsEstimate || undefined} aria-label={`${top.providerName.split(" · ")[0]}: ${money(top.recipientAmount)} ${to} arrives. See every option`}>
+              <Link href={compareHref} prefetch={false} onClick={recordComparison} className={`${styles.heroBest} press`} aria-label={`${top.providerName.split(" · ")[0]}: ${money(top.recipientAmount)} ${to} arrives. See every option`}>
                 <ProviderLogo slug={top.providerSlug} name={top.providerName} src={top.logoUrl} size={38} />
                 <span className={styles.heroBestName}>
                   <span>
                     <strong>{top.providerName.split(" · ")[0]}</strong>
-                    {top.publicOffer
-                      ? <em className={styles.heroEstimateTag}>First-transfer offer</em>
-                      : top === best
-                        ? <em className={styles.heroBestTag} title={`Highest ${to} among comparable live prices`}>{estimateBeatsBest ? "Best live price" : "Best rate"}</em>
-                        : topIsEstimate ? <em className={styles.heroEstimateTag}>Estimate</em> : null}
+                    {!comparing && <em className={styles.heroBestTag}>Best payout</em>}
                   </span>
-                  <small>{[top.basis === "market_estimate" ? collected(top.observedAt, now) : top.delivery ? `Arrives ${top.delivery}` : pricingSourceLabel(top), (() => { const f = formatProviderFee(top, from); return f ? `Fee ${f}` : "Fee: confirm at provider"; })()].filter(Boolean).join(" · ")}</small>
+                  <small>{formatProviderFee(top, from)} fee{top.delivery && ` · ${top.delivery}`}</small>
+                  <small>{top.source?.label} · {priceCollectedLabel(top)}</small>
                 </span>
                 <span className={styles.heroBestAmount}><strong>{top.recipientAmount !== null ? <RollingPrice value={top.recipientAmount} /> : "—"}</strong><small>{to}</small></span>
                 <ChevronRight size={18} aria-hidden className={styles.heroBestChevron} />
@@ -378,7 +353,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
             ) : pending ? (
               <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>
             ) : (
-              <p className={styles.empty}>No provider we track has a price this {activeProfile} profile can use for {from} → {to} yet.</p>
+              <p className={styles.empty}>No complete payout for {from} → {to} yet. Check the comparison for references and provider details.</p>
             )}
             <div className={styles.heroTrust}>
               <span className={styles.heroTrustCost}>
@@ -400,10 +375,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
           </div>
         )}
 
-        <Link href={compareHref} prefetch={false} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
-          {!comparing && options.length > 1 ? `Compare all ${options.length} options` : "See the full comparison"}
-          <ArrowRight size={17} aria-hidden />
-        </Link>
+
         {hero ? (
           <p className={styles.scribble} aria-hidden>
             <svg viewBox="0 0 90 40" width="64" height="28"><path d="M86 28 C 62 34, 34 30, 10 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /><path d="M10 12 l 12 1 M10 12 l 3 11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
@@ -441,11 +413,12 @@ export function QuickQuoteSkeleton({ variant = "hero" }: { variant?: "hero" | "a
           <div className={styles.field}><span className={styles.fieldLabel}>You send</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>1,000</span></div><div className={styles.presets} style={{ height: 28 }} /></div>
           <div className={styles.field} data-output><span className={styles.fieldLabel}>Recipient gets</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>…</span></div></div>
         </div>
+        <span className={styles.compare} aria-disabled>See the full comparison<ArrowRight size={17} aria-hidden /></span>
         <div className={styles.heroPick}>
           <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>
           <div className={styles.heroTrust}><span className={styles.heroTrustCost}><CircleCheck size={15} aria-hidden />Source and time on every price</span><span className={styles.live} role="status"><PriceLoadingMark size={14} />Checking</span></div>
         </div>
-        <span className={styles.compare} aria-disabled>See the full comparison<ArrowRight size={17} aria-hidden /></span>
+
       </div>
     </div>
   );

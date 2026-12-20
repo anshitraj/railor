@@ -249,7 +249,7 @@ export function MarketingNav({
           ) : (
             <>
               <Link href={login} className={styles.signIn}>Sign in</Link>
-              <Link href={signup} className={`${styles.cta} press`}>
+              <Link prefetch={true} href={signup} className={`${styles.cta} press`}>
                 Get started
               </Link>
             </>
@@ -291,7 +291,7 @@ export function MarketingNav({
               <Link href={workspace ?? "/app/prices"} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Open Railor</Link>
             ) : (
               <>
-                <Link href={signup} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Get started</Link>
+                <Link prefetch={true} href={signup} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Get started</Link>
                 <Link href={login} className={styles.sheetSecondary} onClick={() => setMobileOpen(false)}>Sign in</Link>
               </>
             )}

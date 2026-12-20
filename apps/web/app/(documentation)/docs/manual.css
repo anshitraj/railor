@@ -368,3 +368,8 @@ html:has(.manual dialog[open]) { overflow: hidden; }
   .manual-shot > button span { padding: 7px 10px; }
   .manual-hero::before { mask-image: linear-gradient(to right,transparent 68%,black); }
 }
+
+@media (max-width: 639px) {
+  .manual .docs-prose :is(pre, code) { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .manual .docs-prose pre { min-width: 0; contain: inline-size; }
+}

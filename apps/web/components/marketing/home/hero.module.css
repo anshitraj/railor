@@ -345,7 +345,7 @@
     gap: 20px;
   }
   .copy {
-    padding-right: 42px;
+    padding-right: 0;
   }
   .badge {
     height: 32px;
@@ -372,8 +372,15 @@
   }
 }
 
+@media (max-width: 767px) {
+  .lead, .title > .titleSub { display: none; }
+  .content { gap: 12px; align-content: start; justify-content: start; }
+  .badge { min-height: 40px; }
+  .title { margin-top: 8px; font-size: clamp(26px, 7vw, 34px); }
+}
+
 /* First-paint entrance choreography */
-@media (prefers-reduced-motion: no-preference) {
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
   .badge,
   .title > span,
   .lead,
