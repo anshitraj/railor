@@ -33,16 +33,14 @@ async function call<T>(
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
-  } catch (error) {
-    throw new BillingProviderError(
-      `Dodo Payments did not answer: ${error instanceof Error ? error.message : "network error"}`,
-    );
+  } catch {
+    throw new BillingProviderError("Dodo Payments did not answer");
   }
   const text = await response.text();
   if (!response.ok) {
-    // Keep the provider's words out of logs beyond a short excerpt; they never reach the browser.
+    // Error bodies and resource identifiers can contain customer data.
     throw new BillingProviderError(
-      `Dodo Payments answered ${response.status} to ${method} ${path.replace(/\/[A-Za-z0-9_-]+$/, "/…")}: ${text.slice(0, 200)}`,
+      `Dodo Payments answered ${response.status} to ${method} /${path.split("/")[1]}`,
       response.status,
     );
   }

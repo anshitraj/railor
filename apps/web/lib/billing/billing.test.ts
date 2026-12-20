@@ -17,6 +17,20 @@ const { verifyDodoWebhook } = await import("./dodo");
 const { centsToDecimal, decimalToCents, verifyArcWebhook } = await import("./arcpay");
 const { activeCardProvider, availableMethods, creemConfig, dodoConfig } = await import("./config");
 const { BillingError, handleArcEvent, handleCreemEvent, handleDodoEvent, refreshCheckout, setRenewal, startCheckout } = await import("./service");
+const { POST: dodoWebhook } = await import("../../app/api/webhooks/dodo/route");
+
+// Same synthetic signing key as the Dodo test configuration below.
+function notifyDodo(type: string, data: Record<string, unknown>) {
+  const body = JSON.stringify({ type, data });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const id = "msg_synthetic";
+  const signature = createHmac("sha256", "test").update(`${id}.${timestamp}.${body}`).digest("base64");
+  return dodoWebhook(new Request("https://railor.test/api/webhooks/dodo", {
+    method: "POST", body, headers: {
+      "webhook-id": id, "webhook-timestamp": timestamp, "webhook-signature": `v1,${signature}`,
+    },
+  }));
+}
 
 describe("webhook signatures", () => {
   const body = JSON.stringify({ eventType: "checkout.completed", object: { id: "ch_1" } });
@@ -569,6 +583,36 @@ describe("Dodo Payments card and UPI billing", () => {
     };
     expect((await refreshCheckout(checkout, { force: true })).status).toBe("failed");
     expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(0);
+  });
+
+  it("retries early and unavailable Dodo payment reads, then activates once without a browser return", async () => {
+    geo.country = "US";
+    const { redirect } = await startCheckout(session(), { purpose: "plan", plan: "plus", method: "card" });
+    const checkout = await checkoutBySession(checkoutIdFrom(redirect));
+    const id = checkout.providerSessionId!;
+    const payment = { checkout_session_id: id, payment_id: "pay_async" };
+    dodoSubscriptions.sub_async = {
+      subscription_id: "sub_async", product_id: "pdt_plus", status: "active",
+      next_billing_date: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      metadata: { railor_checkout: checkout.id, railor_org: orgRow.id },
+    };
+    const deliver = () => notifyDodo("payment.succeeded", payment);
+    // The provider may publish the event before the checkout has its payment ID.
+    expect((await notifyDodo("subscription.active", { subscription_id: "sub_async" })).status).toBe(500);
+    expect((await deliver()).status).toBe(500);
+    dodoCheckouts[id] = { id, ...payment, payment_status: "succeeded" };
+    // Payment details aren't available from the provider yet.
+    expect((await deliver()).status).toBe(500);
+    expect(await plan()).toBeNull();
+    expect((await checkoutBySession(id)).status).toBe("pending");
+    dodoPayments.pay_async = { ...payment, status: "succeeded", total_amount: 299, currency: "USD", subscription_id: "sub_async" };
+    expect((await deliver()).status).toBe(200);
+    expect((await deliver()).status).toBe(200);
+    expect((await checkoutBySession(id)).status).toBe("paid");
+    expect(await plan()).toMatchObject({ plan: "plus", status: "active" });
+    expect(await walletBalanceCents(await getDb(), orgRow.id)).toBe(200);
+    await setRenewal(session(), true);
+    expect(await database.currentBillingSubscription(await getDb(), orgRow.id)).toMatchObject({ cancelAtPeriodEnd: true });
   });
 
   it("handles Dodo subscription activation, renewal, plan switch, cancel, resume, and discount codes", async () => {

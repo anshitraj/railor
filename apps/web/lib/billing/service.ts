@@ -288,7 +288,7 @@ async function refreshDodo(config: DodoConfig, checkout: BillingCheckout, now: D
   const tagged = typeof payment.metadata?.railor_checkout === "string" ? payment.metadata.railor_checkout : null;
   const belongs = tagged === checkout.id || (!tagged && payment.checkout_session_id === sessionId);
   if (!belongs) {
-    console.error("[billing] Dodo payment does not belong to the checkout it was found on", { checkout: checkout.id });
+    console.error("[billing] Dodo payment does not belong to this checkout");
     await noteCheckoutChecked(db, checkout.id, { now });
     return;
   }
@@ -307,7 +307,7 @@ async function refreshDodo(config: DodoConfig, checkout: BillingCheckout, now: D
     // half is the floor: enough to catch a product that ignored the amount and charged its own minimum.
     const settledUsd = usdAmount === null && String(payment.settlement_currency).toUpperCase() === "USD" ? payment.settlement_amount ?? null : null;
     if (!cartMatches || (usdAmount !== null && usdAmount < expected) || (settledUsd !== null && settledUsd < expected / 2)) {
-      console.error("[billing] Dodo payment differs from what Railor priced", { checkout: checkout.id, total: payment.total_amount, currency: payment.currency });
+      console.error("[billing] Dodo payment differs from what Railor priced");
       await noteCheckoutChecked(db, checkout.id, { failed: "The payment didn’t match the amount due. Contact us and we’ll sort it out.", now });
       return;
     }
@@ -322,7 +322,7 @@ async function refreshDodo(config: DodoConfig, checkout: BillingCheckout, now: D
   if (!plan || plan !== checkout.plan || dodoCurrency(config, subscription.product_id) !== checkout.currency ||
     payment.currency !== checkout.currency ||
     !Number.isSafeInteger(payment.total_amount) || payment.total_amount < (checkout.chargeCents ?? checkout.amountCents)) {
-    console.error("[billing] Dodo subscription is for a different plan than the checkout", { checkout: checkout.id });
+    console.error("[billing] Dodo subscription differs from the checkout");
     await noteCheckoutChecked(db, checkout.id, { failed: "The payment didn’t match the plan chosen. Contact us and we’ll sort it out.", now });
     return;
   }
@@ -419,8 +419,9 @@ export async function refreshCheckout(checkout: BillingCheckout, options: { forc
       await refreshArc(checkout, now);
     }
   } catch (error) {
-    // A provider hiccup leaves the checkout pending; the next poll or webhook tries again.
-    if (!(error instanceof BillingProviderError)) throw error;
+    // Polls can wait for the next refresh. A forced Dodo read must reach the
+    // webhook handler so it can request redelivery on a provider failure.
+    if (!(error instanceof BillingProviderError) || (options.force && checkout.provider === "dodo")) throw error;
     console.error("[billing]", error.message);
   }
   return (await getBillingCheckout(await getDb(), checkout.id)) ?? checkout;
@@ -433,7 +434,7 @@ export async function reconcileDodoSubscription(subscriptionId: string): Promise
   const db = await getDb();
   const subscription = await getDodoSubscription(config, subscriptionId);
   const plan = planForDodoProduct(config, subscription.product_id);
-  if (!plan) { console.error("[billing] Dodo subscription for a product Railor doesn't sell", { product: subscription.product_id }); return; }
+  if (!plan) { console.error("[billing] Dodo subscription for an unknown product"); return; }
   const existing = await findBillingSubscription(db, subscriptionId, "dodo");
   const organizationId = existing?.organizationId;
   if (!organizationId) {
@@ -441,7 +442,7 @@ export async function reconcileDodoSubscription(subscriptionId: string): Promise
     const checkout = checkoutId ? await getBillingCheckout(db, checkoutId) : null;
     if (!checkout || checkout.provider !== "dodo" || checkout.purpose !== "plan" || subscription.metadata?.railor_org !== checkout.organizationId) return;
     if (checkout.trial) return confirmTrial(config, checkout, subscription, new Date());
-    if (checkout.status !== "paid") await refreshCheckout(checkout, { force: true });
+    if (checkout.status !== "paid") await refreshDodoEventCheckout(checkout, subscription.status === "active");
     // Only a verified and settled checkout can establish subscription ownership.
     return;
   }
@@ -471,6 +472,16 @@ export async function reconcileCreemSubscription(subscriptionId: string): Promis
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
 const text = (value: unknown) => (typeof value === "string" && value.length <= 200 ? value : null);
 
+// Dodo can notify us before the checkout API exposes the payment. Ask for
+// another delivery until the provider confirms a final state, even if the
+// buyer has closed the checkout tab. Never grant access from the event alone.
+async function refreshDodoEventCheckout(checkout: BillingCheckout, expectsPayment: boolean) {
+  const latest = await refreshCheckout(checkout, { force: true });
+  if (expectsPayment && latest.status === "pending") {
+    throw new BillingProviderError("Dodo payment confirmation still pending");
+  }
+}
+
 /** A verified Dodo Payments webhook: find what it is about, then read it back from Dodo. */
 export async function handleDodoEvent(event: unknown): Promise<void> {
   const body = record(event);
@@ -483,7 +494,7 @@ export async function handleDodoEvent(event: unknown): Promise<void> {
     const sessionId = text(data.checkout_session_id);
     const byId = checkoutId && /^[0-9a-f-]{36}$/i.test(checkoutId) ? await getBillingCheckout(db, checkoutId) : null;
     const checkout = byId ?? (sessionId ? await findCheckoutBySession(db, "dodo", sessionId) : null);
-    if (checkout) await refreshCheckout(checkout, { force: true });
+    if (checkout?.provider === "dodo") await refreshDodoEventCheckout(checkout, type === "payment.succeeded");
   }
   // Renewals, plan changes and cancellations all arrive with the subscription's id.
   if (subscriptionId && (type.startsWith("subscription.") || type === "payment.succeeded")) {
@@ -496,7 +507,7 @@ export async function handleDodoEvent(event: unknown): Promise<void> {
   }
   // Disputes are not undone automatically: an operator decides what to revoke.
   if (type.startsWith("dispute.")) {
-    console.error("[billing] Dodo Payments needs an operator", { type, id: text(data.payment_id) ?? text(data.dispute_id) });
+    console.error("[billing] Dodo dispute needs an operator");
   }
 }
 
@@ -506,7 +517,7 @@ async function applyDodoRefund(config: DodoConfig, refundId: string): Promise<vo
   if (refund.status !== "succeeded") return;
   const db = await getDb();
   const checkout = await findCheckoutByPayment(db, "dodo", refund.payment_id);
-  const operator = () => console.error("[billing] Dodo refund needs an operator", { refund: refundId, payment: refund.payment_id });
+  const operator = () => console.error("[billing] Dodo refund needs an operator");
   if (checkout?.purpose !== "top_up") return operator();
   let amountCents = checkout.amountCents;
   if (refund.is_partial) {

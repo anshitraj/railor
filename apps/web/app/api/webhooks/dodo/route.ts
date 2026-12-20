@@ -33,8 +33,8 @@ export async function POST(request: Request) {
   }
   try {
     await handleDodoEvent(event);
-  } catch (error) {
-    console.error("[billing] Dodo webhook", error);
+  } catch {
+    console.error("[billing] Dodo webhook needs retry");
     return NextResponse.json({ error: "retry" }, { status: 500 });
   }
   return NextResponse.json({ received: true });
