@@ -210,6 +210,31 @@ in place. Rehearse restoring a backup separately and compare per-workspace
 counts and linked capture IDs before resuming writes. Never discard collected
 measurements to roll back the interface.
 
+## Buffering public quotes during a database outage
+
+Set RAILOR_INTRADAY_FALLBACK_BUCKET only for a private bucket with public
+access prevention, uniform access and no expiry. Grant the runtime identity
+storage.objectCreator only within intraday-buffer/v1/. Leave account data,
+the VPS archive and the off-site archive untouched. Disable by unsetting the
+variable. Never give the web service permission to overwrite or remove files.
+
+On a connection or quota failure the scheduled job can still read anonymous
+public calculators. It writes a gzip JSON document per completed check with
+the original UTC slot, schedule, capture time and source evidence. The
+filename is the SHA-256 digest of the uncompressed bytes. A failed upload
+counts as a failure. The scheduler still receives HTTP 503 while PostgreSQL
+is unavailable. Monitor buffered, failed and skipped counts separately.
+A buffered observation is not visible in the product until reconciled.
+
+After recovery, use a separate read-only storage identity and a disposable
+database to inspect the files. Verify every digest, timestamp, ticket, method
+and source against the original schedule. Group by slot and ticket. Resolve
+multiple observations for the same slot manually before importing. Preserve
+all versions. Never replace an existing price. Rehearse a restore from a
+fresh backup before any live write, reconcile chronologically against
+pricing_windows and validate adjacent signals and counts. Retain the source
+files. No automatic replay or cleanup runs from the collector.
+
 ## Reading Today and Coverage
 
 Today checks hourly bank transfers. Each row represents one amount, route
