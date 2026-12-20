@@ -19,7 +19,7 @@ export function isComparablePayout(row: PriceRow): row is PriceRow & { recipient
 export function comparisonView(result: PriceCheckResult | null, now: number) {
   const view = priceView(result, now);
   const reference = result?.reference?.rate;
-  const gross = reference && result ? reference * result.input.amount : null;
+  const gross = reference && result?.input?.amount ? reference * result.input.amount : null;
   const quotes = view.quotes.filter(row => {
     if (!Number.isFinite(row.recipientAmount) || isUnquotedFxSpread(row)) return false;
     const incomplete = row.partial || row.costComplete === false || row.missing?.length || hasMissingFee(row);

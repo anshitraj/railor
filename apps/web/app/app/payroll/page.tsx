@@ -3,7 +3,7 @@ import { getEntitlement } from "../../../lib/entitlements";
 import { monthlyLimits } from "../../../lib/plans";
 import { requirePageSession } from "../../../lib/auth";
 import { businessReviewContactEmail } from "../../../lib/business-verification";
-import { CompanyGate } from "../../../components/app/company-gate";
+import { CompanyGate, WorkspaceExample } from "../../../components/app/company-gate";
 import { PayrollPricing } from "../../../components/app/payroll-pricing";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { getReferenceOptions } from "../../../lib/reference";
@@ -24,6 +24,7 @@ export default async function PayrollPage() {
   if (monthlyLimits(plan).payroll === 0) {
     return <div className="product-page space-y-5">
       <ProductHeader eyebrow="Transfer" title="Payroll pricing" description="Business includes four payroll batches per month with up to 50 payouts each." />
+      <WorkspaceExample payroll />
       <Link className="underline" href="/app/upgrade">See Business plans</Link>
     </div>;
   }
