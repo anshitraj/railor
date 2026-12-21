@@ -1,0 +1,34 @@
+[Unit]
+Description=Railor pricing archive and verified off-site backup
+Wants=network-online.target
+After=network-online.target railor-cloud-sql.service
+Requires=railor-cloud-sql.service
+StartLimitIntervalSec=4h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=railor-archive
+Group=railor-archive
+UMask=0077
+StateDirectory=railor-archive
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/railor-archive
+LoadCredential=db:/etc/railor-archive/db-cloudsql
+ExecStart=/usr/bin/python3 -Bu /opt/railor-archive/archive.py --weekly-check
+TimeoutStartSec=100min
+Restart=on-failure
+RestartSec=30min
+MemoryMax=650M
+Nice=10
+CPUQuota=80%
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
