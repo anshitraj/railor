@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { toolHref, workspaceForTool } from "../../lib/public-tools";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   Activity,
@@ -123,6 +123,23 @@ function DevelopersMenu({ signedIn, onPick }: { signedIn: boolean; onPick: () =>
   );
 }
 
+type GuideCountries = readonly Destination[] | Promise<readonly Destination[]>;
+
+// Keep the animated container in the DOM and retain its contents after the
+// first open so that closing transitions and the selected pane are preserved.
+function MenuContents({ active, children }: { active: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(false);
+  useEffect(() => { if (active) setVisited(true); }, [active]);
+  return active || visited ? children : null;
+}
+
+function GuideLinks({ countries, mobile, ...props }: {
+  countries: GuideCountries; mobile?: boolean; signedIn: boolean; onPick: () => void;
+}) {
+  const Menu = mobile ? GuidesMobileGroups : GuidesMenu;
+  return <Menu {...props} countries={"then" in countries ? use(countries) : countries} />;
+}
+
 /** `guideCountries`: where the Personal menu offers to send money, already limited to currencies Railor can price. */
 export function MarketingNav({
   signedIn = false,
@@ -131,7 +148,7 @@ export function MarketingNav({
   belowBar = false,
 }: {
   signedIn?: boolean;
-  guideCountries?: readonly Destination[];
+  guideCountries?: GuideCountries;
   overHero?: boolean;
   /** A 40px strip sits above the page, so the floating bar starts under it. */
   belowBar?: boolean;
@@ -234,10 +251,16 @@ export function MarketingNav({
                 <ChevronDown size={14} aria-hidden className={styles.chevron} data-open={open === link.label || undefined} />
               </button>
               <div className={styles.mega} id={"nav-" + link.mega} data-open={open === link.label || undefined} inert={open !== link.label}>
-                {link.mega === "personal" ? <GuidesMenu countries={guideCountries} signedIn={signedIn} onPick={() => setOpen(null)} />
+                <MenuContents active={!overHero || open === link.label}>
+                  {link.mega === "personal" ? (
+                    <Suspense fallback={null}>
+                      <GuideLinks countries={guideCountries} signedIn={signedIn} onPick={() => setOpen(null)} />
+                    </Suspense>
+                  )
                   : link.mega === "business" ? <BusinessMenu signedIn={signedIn} onPick={() => setOpen(null)} />
                   : link.mega === "tools" ? <ToolsMenu onPick={() => setOpen(null)} />
                   : <DevelopersMenu signedIn={signedIn} onPick={() => setOpen(null)} />}
+                </MenuContents>
               </div>
             </li>
           ))}
@@ -268,35 +291,39 @@ export function MarketingNav({
       </nav>
 
       <div id="mobile-menu" className={styles.sheet} data-open={mobileOpen || undefined} inert={!mobileOpen}>
-        <div className={styles.sheetInner}>
-          {mobileOpen && <MobileTools onPick={() => setMobileOpen(false)} />}
-          <ul className={styles.sheetLinks}>
-            {LINKS.filter((link): link is { label: string; href: string } => "href" in link).map((link) => (
-              <li key={link.href}><Link href={link.href} onClick={() => setMobileOpen(false)}>{link.label}<ArrowRight size={18} aria-hidden /></Link></li>
-            ))}
-            <li><Link href="/guides" onClick={() => setMobileOpen(false)}>All guides<ArrowRight size={18} aria-hidden /></Link></li>
-          </ul>
-          <GuidesMobileGroups countries={guideCountries} signedIn={signedIn} onPick={() => setMobileOpen(false)} />
-          <ProvidersMobileGroups signedIn={signedIn} onPick={() => setMobileOpen(false)} />
-          <div className={styles.sheetGroup}>
-            <p>Developers</p>
-            <ul>
-              {DEVELOPER_GROUPS.flatMap((group) => group.links).map((item) => (
-                <li key={item.href}><Link href={developerHref(item.href, signedIn)} onClick={() => setMobileOpen(false)}><item.icon size={16} aria-hidden />{item.label}</Link></li>
+        <MenuContents active={!overHero || mobileOpen}>
+          <div className={styles.sheetInner}>
+            {mobileOpen && <MobileTools onPick={() => setMobileOpen(false)} />}
+            <ul className={styles.sheetLinks}>
+              {LINKS.filter((link): link is { label: string; href: string } => "href" in link).map((link) => (
+                <li key={link.href}><Link href={link.href} onClick={() => setMobileOpen(false)}>{link.label}<ArrowRight size={18} aria-hidden /></Link></li>
               ))}
+              <li><Link href="/guides" onClick={() => setMobileOpen(false)}>All guides<ArrowRight size={18} aria-hidden /></Link></li>
             </ul>
+            <Suspense fallback={null}>
+              <GuideLinks mobile countries={guideCountries} signedIn={signedIn} onPick={() => setMobileOpen(false)} />
+            </Suspense>
+            <ProvidersMobileGroups signedIn={signedIn} onPick={() => setMobileOpen(false)} />
+            <div className={styles.sheetGroup}>
+              <p>Developers</p>
+              <ul>
+                {DEVELOPER_GROUPS.flatMap((group) => group.links).map((item) => (
+                  <li key={item.href}><Link href={developerHref(item.href, signedIn)} onClick={() => setMobileOpen(false)}><item.icon size={16} aria-hidden />{item.label}</Link></li>
+                ))}
+              </ul>
+            </div>
+            <div className={styles.sheetActions}>
+              {signedIn ? (
+                <Link href={workspace ?? "/app/prices"} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Open Railor</Link>
+              ) : (
+                <>
+                  <Link prefetch={true} href={signup} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Get started</Link>
+                  <Link href={login} className={styles.sheetSecondary} onClick={() => setMobileOpen(false)}>Sign in</Link>
+                </>
+              )}
+            </div>
           </div>
-          <div className={styles.sheetActions}>
-            {signedIn ? (
-              <Link href={workspace ?? "/app/prices"} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Open Railor</Link>
-            ) : (
-              <>
-                <Link prefetch={true} href={signup} className={`${styles.cta} press`} onClick={() => setMobileOpen(false)}>Get started</Link>
-                <Link href={login} className={styles.sheetSecondary} onClick={() => setMobileOpen(false)}>Sign in</Link>
-              </>
-            )}
-          </div>
-        </div>
+        </MenuContents>
       </div>
 
     </header>

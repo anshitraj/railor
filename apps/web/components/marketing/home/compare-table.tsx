@@ -81,7 +81,7 @@ export function HowRailorCompares() {
                   <span className={styles.brand}>
                     <span className={styles.usLogo}>
                       {/* eslint-disable-next-line @next/next/no-img-element -- local Railor brand mark */}
-                      <img src="/brand/railor-r.png" alt="" />
+                      <img loading="lazy" decoding="async" src="/brand/railor-r.png" alt="" />
                     </span>
                     Railor
                   </span>
@@ -90,9 +90,9 @@ export function HowRailorCompares() {
                   <span className={styles.brand}>
                     <span className={styles.logos} aria-hidden>
                       {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
-                      <img src="/brand/technology/claude.svg" alt="" />
+                      <img loading="lazy" decoding="async" src="/brand/technology/claude.svg" alt="" />
                       {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
-                      <img src="/brand/technology/chatgpt.svg" alt="" />
+                      <img loading="lazy" decoding="async" src="/brand/technology/chatgpt.svg" alt="" />
                     </span>
                     <span className={styles.name}>AI chatbots</span>
                   </span>
@@ -101,7 +101,7 @@ export function HowRailorCompares() {
                   <span className={styles.brand}>
                     <span className={styles.logos} aria-hidden>
                       {/* eslint-disable-next-line @next/next/no-img-element -- local official technology mark */}
-                      <img src="/brand/technology/google.png" alt="" />
+                      <img loading="lazy" decoding="async" src="/brand/technology/google.png" alt="" />
                     </span>
                     <span className={styles.name}>Google</span>
                   </span>
@@ -118,7 +118,7 @@ export function HowRailorCompares() {
                   <span className={styles.brand}>
                     <span className={styles.logos} aria-hidden>
                       {/* eslint-disable-next-line @next/next/no-img-element -- local MoneyTransfers.com mark */}
-                      <img src="/brand/compare/moneytransfers.svg" alt="" />
+                      <img loading="lazy" decoding="async" src="/brand/compare/moneytransfers.svg" alt="" />
                     </span>
                     <span className={styles.name}>Money<wbr />Transfers</span>
                   </span>

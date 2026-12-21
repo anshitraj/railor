@@ -200,7 +200,7 @@ export function ProviderGlobe() {
         }}
         aria-label="Interactive payment provider map. Drag or use arrow keys to rotate. Pick a city to see its companies."
       >
-        {HUBS.map((hub) => (
+        {near && HUBS.map((hub) => (
           <div
             key={hub.city}
             ref={(element) => { if (element) pinRefs.current.set(hub.city, element); else pinRefs.current.delete(hub.city); }}

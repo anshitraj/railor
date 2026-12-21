@@ -38,7 +38,8 @@ export const metadata = pageMetadata({ markdown: true, title: `${SITE_NAME} | ${
 const PROFILES = new Set(["personal", "freelancer", "business"]);
 
 /** The calculator streams in on its own, so the page never waits on a provider's quote. */
-async function HeroQuote({ params, signedIn }: { params: Record<string, string | undefined>; signedIn: boolean }) {
+async function HeroQuote({ params, signedIn, availability }: { availability: Promise<boolean>; params: Record<string, string | undefined>; signedIn: boolean }) {
+  if (!await availability) return <ServiceNotice prices />;
   const profile = PROFILES.has(params.profile ?? "") ? (params.profile as "personal" | "freelancer" | "business") : "personal";
   const detectedCountry = await detectRequestCountry();
   const page = await startPricePage({ from: params.from, to: params.to, amount: params.amount ?? "1000" }, null, detectedCountry, profile, { compact: true });
@@ -54,44 +55,63 @@ async function HeroQuote({ params, signedIn }: { params: Record<string, string |
 }
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const available = await ensureMigrated().then(() => true, onQuota(false));
-  const [params, session, destinations] = await Promise.all([searchParams, available ? getSession() : null, available ? loadGuideDestinations() : { popular: [] }]);
+  // Only the account changes the visible navigation. The guide menu and calculator
+  // can share the readiness check without holding back the first frame.
+  const availability = ensureMigrated().then(() => true, onQuota(false));
+  const countries = availability.then(async ready => ready ? (await loadGuideDestinations()).popular : []);
+  const [params, session] = await Promise.all([searchParams, getSession().catch(onQuota(null))]);
   const trackedProviders = remittanceProviderCatalog().length;
 
   return (
     <>
+      <link rel="preload" href="/fonts/bricolage-grotesque-latin-wght.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      <link rel="preload" href="/video/hero-film-m.jpg" as="image" media="(max-width: 719px)" fetchPriority="high" />
+      <link rel="preload" href="/video/hero-film.jpg" as="image" media="(width > 719px)" fetchPriority="high" />
       <JsonLd data={[organizationJsonLd(), websiteJsonLd(), webApplicationJsonLd()]} />
       <SignupCreditBar signedIn={Boolean(session)} />
-      <MarketingNav overHero belowBar signedIn={Boolean(session)} guideCountries={destinations.popular} />
+      <MarketingNav overHero belowBar signedIn={Boolean(session)} guideCountries={countries} />
       <main id="main" className={homeStyles.motionPage} data-curtain>
-        <HomeScrollMotion />
         <HomeHero
           providerCount={trackedProviders}
           calculator={
             <Suspense fallback={<QuickQuoteSkeleton />}>
-              {available ? <HeroQuote params={params} signedIn={Boolean(session)} /> : <ServiceNotice prices />}
+              <HeroQuote params={params} signedIn={Boolean(session)} availability={availability} />
             </Suspense>
           }
         />
         <div className={homeStyles.container} style={{ paddingTop: 12 }}>
           <ProviderMarquee />
         </div>
-        <CollageSection />
-        <HowItWorks />
-        {available && <OnePlaceSection />}
-        <HowRailorCompares />
-        <MetabolicVsAiSection signedIn={Boolean(session)} />
-        <WhyRailor signedIn={Boolean(session)} />
-        <MathsSection benchmarks={remittanceCostBenchmarks()} />
-        <RouteMapSection />
-        <TestimonialsSection />
-        <DevelopersSection />
-        <FaqSection />
-        <GuidesSection />
-        <FinalCta />
-        {available && <MobileCompareBar providerCount={trackedProviders} />}
+        <Suspense fallback={null}>
+          <HomeSections availability={availability} signedIn={Boolean(session)} providerCount={trackedProviders} />
+        </Suspense>
       </main>
       <MarketingFooter />
     </>
   );
+}
+
+// Mount the scroll observers with their targets, including the database-backed
+// product rail. The film and provider marquee have independent playback.
+async function HomeSections({ availability, signedIn, providerCount }: {
+  availability: Promise<boolean>; signedIn: boolean; providerCount: number;
+}) {
+  const available = await availability;
+  return <>
+    <HomeScrollMotion />
+    <CollageSection />
+    <HowItWorks />
+    {available && <OnePlaceSection />}
+    <HowRailorCompares />
+    <MetabolicVsAiSection signedIn={signedIn} />
+    <WhyRailor signedIn={signedIn} />
+    <MathsSection benchmarks={remittanceCostBenchmarks()} />
+    <RouteMapSection />
+    <TestimonialsSection />
+    <DevelopersSection />
+    <FaqSection />
+    <GuidesSection />
+    <FinalCta />
+    {available && <MobileCompareBar providerCount={providerCount} />}
+  </>;
 }
