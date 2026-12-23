@@ -34,6 +34,8 @@ export interface Evidence {
 export type PublicEvidence = Omit<Evidence, "content"> & { snippet: string };
 
 export class EvidenceLedger {
+  // Request-local quote data. Never include it in snippets or public evidence.
+  readonly comparisons = new Map<string, import("./price-comparison").PriceComparison[]>();
   private readonly items = new Map<string, Evidence>();
   private next = 1;
 

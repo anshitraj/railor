@@ -1,6 +1,7 @@
 import "server-only";
 import { checkStatement, evidenceNumbers, EvidenceLedger, type CheckStatus, type Evidence, type PublicEvidence } from "./evidence";
 import type { MemoryItem } from "./memory";
+import { applyComparison, type ComparisonSummary } from "./price-comparison";
 import { buildFastRailorFindings, buildFastStablecoinFindings, buildPricePreview, parseFastIntent, type FastIntent } from "./fast-path";
 import { corridorSearchContext } from "./global-corridors";
 import { generate, modelChain, parseJson, type FunctionDeclaration, type GeminiContent, type ThinkingLevel, type Usage } from "./gemini";
@@ -74,6 +75,8 @@ export interface AgentTask { id: string; agent: WorkerKind; goal: string }
 
 export interface AnswerItem { text: string; evidence: string[]; status: CheckStatus }
 export interface AnswerOption {
+  /** The exact source tier of a matching first-party payout. */
+  quotedAmount?: number;
   name: string;
   slug?: string | null;
   receives: string | null;
@@ -129,6 +132,7 @@ export interface CompetitiveBrief {
 }
 
 export interface AgentAnswer {
+  comparison?: ComparisonSummary;
   headline: string;
   summary: string;
   summaryStatus: CheckStatus;
@@ -331,6 +335,7 @@ HUMAN-EXPERT WRITING STYLE (SHARP, DECISIVE, PRACTICAL, ZERO FLUFF):
 - recommendation: Single crisp verdict citing all supporting evidence ids. recommendation.name MUST be ONLY a concise 1–5 word provider or route name (e.g. "Atlantic Money", "Wise Business", "LemFi", "DashX") — NEVER a paragraph or multi-provider slash list (put trade-offs like speed vs cost in recommendation.text and options). Omit (null) if no single provider should be recommended (e.g. sanctioned/impossible request or pure regulatory explainer).
 - options: Best complete compliant live providers/routes first (up to 8). TABLE CELL HYGIENE (STRICT):
   * name: ONLY a crisp 1–4 word provider/route label (max 36 chars, e.g. "Wise", "Remitly", "Ria (promo)", "Wise ($4,000)", "Revolut UK Standard") — NEVER stuff explanations, payouts, or disclaimers into name!
+  * For a price comparison include each leading provider discussed in the summary as its own option at the same send amount. Use the exact quoted recipient_amount and destination currency for that provider. Keep first-transfer deals separate from recurring quotes.
   * receives: cleanly formatted net payout only (e.g. "€17,930.21" or "19,601.22 MXN"; null for rate-only/partial schedules where fee isn't live).
   * fee: concise fee only (max ~45 chars, e.g. "$12.07 (1.21%)", "$1.99 bank / $3.99 cash", "£3.00 flat") — put caveats and alternative funding tiers in note!
   * cost: concise bps/% only for complete quotes (e.g. "120.7 bps (1.21%)") — leave cost null on partial published schedules or rate-only references!
@@ -965,10 +970,13 @@ export function checkAnswer(rawDraft: Record<string, unknown>, ledger: EvidenceL
   const headline = text(draft.headline);
   const summary = text(draft.summary);
   const summaryCheck = checkStatement(`${headline} ${summary}`, everything, ledger, questionNums);
+  const comparison = product === "sunday" ? undefined : applyComparison(ledger.comparisons, options, question ?? "", headline);
+  if (comparison) for (const option of options) for (const id of option.evidence) cited.add(id);
   return {
     headline,
     summary,
     summaryStatus: everything.length ? summaryCheck.status : "uncited",
+    ...(comparison ? { comparison } : {}),
     recommendation:
       product === "sunday"
         ? null

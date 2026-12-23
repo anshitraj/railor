@@ -89,6 +89,9 @@ import { SundayWatchPanel, WatchFromBrief } from "./sunday-watch-panel";
 import styles from "./ask-agent.module.css";
 import briefStyles from "./competitive-brief.module.css";
 import { goHref } from "../../../lib/provider-go";
+import { transferGuide } from "./transfer-guide";
+import { TransferSteps } from "./transfer-steps";
+import { providerKey, providerSummary, savedHeadlinePayout } from "./payout-display";
 
 interface AgentState {
   task: AgentTask;
@@ -2656,7 +2659,7 @@ function AnswerFeedback({ turn, onFeedback }: { turn: Turn; onFeedback?: (turnId
 
 export function AnswerView({
   turn,
-  answer,
+  answer: originalAnswer,
   busy = false,
   reveal = false,
   onFollowUp,
@@ -2675,6 +2678,14 @@ export function AnswerView({
   onFeedback?: (turnId: string, patch: Partial<Turn>) => void;
 }) {
   const spec = useProduct();
+  const legacy = spec.id === "metabolic" ? savedHeadlinePayout(originalAnswer) : null;
+  const useLegacy = Boolean(legacy && formatReceivesDisplay(originalAnswer.options[0]?.receives) === "—");
+  const answer = useMemo(() => useLegacy
+    ? { ...originalAnswer, options: [{ ...originalAnswer.options[0]!, receives: legacy!.receives }] }
+    : originalAnswer, [originalAnswer, useLegacy, legacy?.receives]);
+  const sent = answer.comparison
+    ? `${answer.comparison.amount.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${answer.comparison.from}`
+    : useLegacy ? legacy?.sent : null;
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -2696,13 +2707,24 @@ export function AnswerView({
   // Match the recommendation against the top option so Best Pick shows exact payout + fee clearly.
   const recOption = useMemo(() => {
     if (!answer.recommendation) return null;
-    const recName = answer.recommendation.name.toLowerCase();
-    return answer.options.find((o) => o.name.toLowerCase() === recName) ?? null;
+    const key = providerKey(answer.recommendation);
+    return answer.options.find(o => providerKey(o) === key) ?? null;
   }, [answer.recommendation, answer.options]);
 
   const recResolved = answer.recommendation
     ? resolveProviderSlug(answer.recommendation.name, answer.recommendation.slug ?? recOption?.slug)
     : null;
+
+  const primary = answer.recommendation ?? answer.options[0];
+  const primaryProvider = primary && resolveProviderSlug(primary.name, primary.slug ?? recOption?.slug);
+  const guide = spec.id === "metabolic" && primaryProvider?.site && primary?.status === "verified"
+    && providerKey({name: primary.name}) === providerKey(primary)
+    ? transferGuide(primaryProvider.slug, turn.question, answer) : null;
+  const count = spec.id === "metabolic" ? providerSummary(answer) : spec.labels.optionsCount(answer.options.length);
+  const [top, ...others] = answer.options;
+  const highestPayout = top && others.length > 0 && top.status === "verified"
+    && (!answer.comparison || answer.comparison.providerCount === new Set(answer.options.map(providerKey)).size)
+    && others.every(option => option.status === "verified" && payoutGapLabel(top, option) !== null);
 
   async function copyAnswer() {
     try {
@@ -2757,7 +2779,7 @@ export function AnswerView({
           </span>
           <span className={styles.ultronDossierMeta}>
             <span>{answer.evidence.length} verified sources</span>
-            {answer.options.length > 0 && <span>· {answer.options.length} providers audited</span>}
+            {answer.options.length > 0 && <span>· {count}</span>}
             {turn.usage && <span>· {turn.usage.seconds}s</span>}
           </span>
         </div>
@@ -2808,13 +2830,13 @@ export function AnswerView({
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              {recOption?.receives && (
+              {recOption && formatReceivesDisplay(recOption.receives) !== "—" && (
                 <div className={styles.bestPickNumbers}>
                   <span className={styles.bestPickPayout}>{formatReceivesDisplay(recOption.receives)}</span>
-                  <span className={styles.bestPickFee}>{splitOptionFees(recOption).feeLabel}</span>
+                  {splitOptionFees(recOption).feeLabel !== "—" && <span className={styles.bestPickFee}>{splitOptionFees(recOption).feeLabel}</span>}
                 </div>
               )}
-              {recResolved?.site && (
+              {recResolved?.site && !guide && (
                 <a
                   href={goHref(recResolved.slug) ?? recResolved.site}
                   target="_blank"
@@ -2832,6 +2854,14 @@ export function AnswerView({
             {answer.recommendation.text}
             <Cites ids={answer.recommendation.evidence} evidence={answer.evidence} />
           </p>
+          {guide && primaryProvider && (
+            <>
+              <TransferSteps guide={guide} />
+              <a href={goHref(primaryProvider.slug, answer.comparison) ?? primaryProvider.site!} target="_blank" rel="noopener noreferrer" className={styles.providerVisit}>
+                Continue to {guide.provider} <ExternalLink size={12} aria-hidden />
+              </a>
+            </>
+          )}
         </div>
       )}
 
@@ -2841,7 +2871,7 @@ export function AnswerView({
           <div className={styles.sectionHeaderRow}>
             <h3 className={styles.sectionLabel}>{answer.partnerList ? (answer.listTitle ?? "Companies that can do this") : spec.labels.options}</h3>
             <span className={styles.replyBrandMeta}>
-              {answer.partnerList ? `${answer.options.length} ${answer.options.length === 1 ? "company" : "companies"}` : spec.labels.optionsCount(answer.options.length)}
+              {answer.partnerList ? `${answer.options.length} ${answer.options.length === 1 ? "company" : "companies"}` : count}
             </span>
           </div>
 
@@ -2851,6 +2881,7 @@ export function AnswerView({
               const parsed = splitOptionFees(opt);
               const speedLabel = resolveOptionSpeed(opt, inferredCorridor);
               const receivesLabel = formatReceivesDisplay(opt.receives);
+              const rowGuide = !answer.recommendation && idx === 0 ? guide : null;
               const gap = idx > 0 ? payoutGapLabel(answer.options[0]!, opt) : null;
               const isYou = sameProvider(opt.name, answer.brief?.company);
               const facts = [
@@ -2878,14 +2909,14 @@ export function AnswerView({
                     <div className={styles.providerId}>
                       <span className={styles.providerName}>{opt.name}</span>
                       <span className={styles.providerTags}>
-                        {idx === 0 && !answer.partnerList && <span className={styles.providerBest}>{spec.id === "sunday" ? "Leader" : "Most arrives"}</span>}
+                        {idx === 0 && !answer.partnerList && (spec.id === "sunday" || highestPayout) && <span className={styles.providerBest}>{spec.id === "sunday" ? "Leader" : "Most arrives"}</span>}
                         {isYou && <span className={briefStyles.providerYou}>You</span>}
                         <StatusBadge status={opt.status} />
                       </span>
                     </div>
-                    {!answer.partnerList && (
+                    {!answer.partnerList && receivesLabel !== "—" && (
                       <div className={styles.providerAmount}>
-                        <span className={styles.providerAmountLabel}>Recipient gets</span>
+                        <span className={styles.providerAmountLabel}>Recipient gets{sent && (useLegacy || opt.quotedAmount === answer.comparison?.amount) ? ` for ${sent}` : ""}</span>
                         <span className={styles.providerAmountValue}>{receivesLabel}</span>
                         {gap && <span className={styles.providerGap}>{gap}</span>}
                       </div>
@@ -2910,7 +2941,8 @@ export function AnswerView({
                     </p>
                   )}
 
-                  {(details.length > 0 || resolved?.site) && (
+                  {rowGuide && <TransferSteps guide={rowGuide} />}
+                  {(details.length > 0 || (resolved?.site && !(guide && opt === recOption))) && (
                     <div className={styles.providerFoot}>
                       {details.length > 0 ? (
                         <details className={styles.providerDetails}>
@@ -2930,9 +2962,9 @@ export function AnswerView({
                       ) : (
                         <span />
                       )}
-                      {resolved?.site && (
-                        <a href={goHref(resolved.slug) ?? resolved.site} target="_blank" rel="noopener noreferrer" className={styles.providerVisit}>
-                          <span>Visit {opt.name}</span>
+                      {resolved?.site && !(guide && opt === recOption) && (
+                        <a href={goHref(resolved.slug, rowGuide ? answer.comparison : undefined) ?? resolved.site} target="_blank" rel="noopener noreferrer" className={styles.providerVisit}>
+                          <span>{rowGuide ? `Continue to ${rowGuide.provider}` : `Visit ${opt.name}`}</span>
                           <ExternalLink size={12} aria-hidden />
                         </a>
                       )}

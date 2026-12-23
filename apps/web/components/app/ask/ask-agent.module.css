@@ -3555,3 +3555,22 @@
     .illustratedPrompts button:is(:hover,:focus-visible) .promptArt { transform: translateY(-3px) rotate(-3deg); }
   }
 }
+
+/* Keep the quoted amount and its send basis together at chat widths. */
+.replyFlow[data-product="metabolic"] .providerAmountLabel { color: #635d57; }
+.replyFlow[data-product="metabolic"] .providerVisit { min-height: 40px; justify-content: center; }
+@media (max-width: 560px) {
+  .replyFlow[data-product="metabolic"] .providerVisit { min-height: 44px; }
+  .replyFlow[data-product="metabolic"] .providerRow .providerAmount { background: transparent; }
+}
+@media (max-width: 385px) {
+  .replyFlow[data-product="metabolic"] .providerTop { grid-template-columns: auto auto minmax(0, 1fr); }
+  .replyFlow[data-product="metabolic"] .providerRow .providerAmount {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 3px 8px;
+  }
+  .replyFlow[data-product="metabolic"] .sectionHeaderRow { flex-wrap: wrap; gap: 4px; }
+}

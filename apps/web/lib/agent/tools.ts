@@ -14,6 +14,7 @@ import { RAILOR_TOOLS, ToolError, callRailorTool, isRailorTool } from "../railor
 import { loadRateHistory, HISTORY_RANGES, type HistoryDays } from "../rate-history";
 import { loadProviderHistory, PROVIDER_HISTORY_RANGES, type ProviderHistoryDays } from "../provider-history";
 import type { EvidenceKind, EvidenceLedger } from "./evidence";
+import { collectComparison } from "./price-comparison";
 import type { FunctionDeclaration } from "./gemini";
 import {
   calculateGlobalTransferCosts,
@@ -745,6 +746,10 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
       const json = JSON.stringify(shaped);
       const observed = (result as { generated_at?: string }).generated_at ?? new Date().toISOString();
       const evidence = ctx.ledger.add({ kind: "railor", title, url: railorLink(name, args), observedAt: observed, content: clip(json, EVIDENCE_LIMIT) });
+      if (name === "compare_prices") {
+        const comparison = collectComparison(result as Record<string, unknown>, args.context);
+        if (comparison) ctx.ledger.comparisons.set(evidence.id, [comparison]);
+      }
       return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, data: shaped, label: title, evidenceIds: [evidence.id] };
     }
 
@@ -979,6 +984,7 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
             return {
               amount,
               reference: raw.reference,
+              comparison: collectComparison(raw, args.context),
               benchmarks,
               top_complete: [...topComplete, ...extraFocusComplete].map(shapeTierRow),
               partial_references: [...topPartial, ...extraFocusPartial].map((p) => ({
@@ -1005,7 +1011,7 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
         const payload = {
           corridor: `${from} → ${to}`,
           winners_by_tier: winnersByTier,
-          tiers: tierResults.map(({ benchmarks: _b, ...rest }) => rest),
+          tiers: tierResults.map(({ benchmarks: _b, comparison: _c, ...rest }) => rest),
           generated_at: new Date().toISOString(),
         };
         const json = JSON.stringify(payload);
@@ -1016,6 +1022,8 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
           observedAt: payload.generated_at,
           content: clip(json, EVIDENCE_LIMIT),
         });
+        const comparisons = tierResults.flatMap(tier => tier.comparison ? [tier.comparison] : []);
+        if (comparisons.length) ctx.ledger.comparisons.set(evidence.id, comparisons);
         return { response: { evidence_id: evidence.id, result: clip(json, MODEL_LIMIT) }, label, evidenceIds: [evidence.id] };
       }
 
