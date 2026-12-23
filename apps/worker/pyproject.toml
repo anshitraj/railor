@@ -16,7 +16,7 @@ dependencies = [
 # Browser rendering is a last resort, not the default path.
 browser = ["playwright>=1.45"]
 # Scrapy is used for multi-page documentation crawls.
-crawl = ["scrapy>=2.11"]
+crawl = ["scrapy>=2.20.0"]
 gcs = ["google-cloud-storage>=2.18"]
 # Web discovery: Gemini with Google Search grounding (railor_worker/discovery).
 discovery = ["google-genai>=1.30"]

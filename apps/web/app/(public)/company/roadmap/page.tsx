@@ -38,9 +38,9 @@ const STAGES: RoadmapStage[] = [
   },
   {
     name: "Benchmarking",
-    body: "Which provider actually performs better? Observation and health tables exist today; Railor publishes numbers only once it has measured them.",
-    stage: "soon",
-    notify: "benchmarks",
+    body: "Compare each provider’s recorded payout with the mid-market value on the same day. Check the dates, sources and gaps behind each result.",
+    stage: "live",
+    link: { label: "View provider benchmarks", href: "/benchmarks" },
   },
   {
     name: "Developer API",
@@ -56,7 +56,7 @@ const STAGES: RoadmapStage[] = [
   },
   {
     name: "Unified interface",
-    body: "One set of objects over many providers. Live now: beneficiaries, route plans, payments and signed webhooks. Next: customers, cards and accounts.",
+    body: "Use the same API for beneficiaries, route plans, payments and signed webhooks. Customers, cards and accounts are planned.",
     stage: "beta",
     link: { label: "Payments docs", href: "/docs/payments" },
     notify: "unified-api",
@@ -125,12 +125,10 @@ export default async function RoadmapPage() {
     <div className="flex flex-col gap-10">
       <PageHeader
         eyebrow="Roadmap"
-        title="Railor maps financial infrastructure today and becomes the programmatic interface developers rely on tomorrow."
+        title="What’s available on Railor"
       >
         <p>
-          Stages marked “coming soon” are architected but not built. They appear here rather than as
-          a working-looking screen, because a fake capability is the one thing this product cannot
-          afford.
+          Explore live tools for comparing providers and tracking prices. Beta features may require an approved workspace or a connected provider.
         </p>
       </PageHeader>
 

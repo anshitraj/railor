@@ -5,8 +5,16 @@ import { HORIZON_ARCS, HORIZON_NODES, HORIZON_SIZE } from "./footer-horizon-data
 import { SOCIAL_LINKS } from "../../lib/social";
 import styles from "./footer.module.css";
 
+const payPrompt = encodeURIComponent("Using https://pay.railor.xyz/docs, explain how to accept stablecoin payments with Railor Pay, including processing fees and network requirements.");
+const assistants = [
+  ["Claude", "claude", "https://claude.ai/new?q="],
+  ["ChatGPT", "chatgpt", "https://chatgpt.com/?q="],
+  ["Gemini", "gemini-color", "https://gemini.google.com/app?q="],
+  ["Perplexity", "perplexity-color", "https://www.perplexity.ai/search?q="],
+] as const;
+
 const GROUPS: Array<{ title: string; links: Array<[string, string]> }> = [
-  { title: "Product", links: [["Currency converter", "/tools/currency-converter"], ["Compare prices", "/prices"], ["Compare providers", "/tools/compare"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
+  { title: "Product", links: [["Currency converter", "/tools/currency-converter"], ["Compare prices", "/prices"], ["Compare providers", "/tools/compare"], ["Provider benchmarks", "/benchmarks"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
   { title: "Developers", links: [["Widget library", "/tools/fx-widget"], ["Documentation", "/docs"], ["API reference", "/docs/api"], ["SDKs", "/docs/sdks"], ["MCP for AI tools", "/docs/mcp"], ["Changelog", "/docs/changelog"]] },
   { title: "Company", links: [["About", "/company"], ["Trust", "/company/trust"], ["How we earn", "/company/trust#money"], ["Help centre", "/help"], ["Contact us", "/contact"], ["Roadmap", "/company/roadmap"], ["Status", "/status"], ["Terms", "/legal/terms"], ["Privacy", "/legal/privacy"], ["Refunds", "/legal/refunds"]] },
   { title: "Compare", links: [["Compare providers", "/compare-payment-providers"], ["GBP to EUR", "/prices?from=GBP&to=EUR&country=GB&direction=send&destinationCountry=FR"], ["CAD to PHP", "/prices?from=CAD&to=PHP&country=CA&direction=send&destinationCountry=PH"], ["USD to MXN", "/prices?from=USD&to=MXN&country=US&direction=send&destinationCountry=MX"], ["USD to INR", "/usd-to-inr"], ["Send money abroad", "/send-money-abroad"], ["Send to family", "/send-money-to-family"], ["Zero-fee transfers", "/exchange-rate-markup"], ["First-transfer offers", "/first-transfer-offers"], ["Pay contractors", "/contractor-payments"], ["Comparison API", "/money-transfer-comparison-api"], ["Monito alternative", "/monito-alternative"]] },
@@ -41,6 +49,17 @@ export function MarketingFooter(_props: { counts?: unknown } = {}) {
             ))}
           </nav>
         </div>
+        <nav className={styles.assistants} aria-labelledby="pay-assistants">
+          <p id="pay-assistants">Ask an assistant about Railor Pay</p>
+          <div>
+            {assistants.map(([name, icon, url]) => (
+              <a key={name} href={url + payPrompt} target="_blank" rel="noopener noreferrer">
+                <img src={`/brand/technology/${icon}.svg`} width="18" height="18" loading="lazy" alt="" />
+                {name}<ArrowUpRight size={14} aria-hidden />
+              </a>
+            ))}
+          </div>
+        </nav>
         <div className={styles.bottom}>
           <p>© {new Date().getFullYear()} Railor. Prices are public quotes, published fees or dated estimates — confirm the final amount with the provider before you send.</p>
           <div className={styles.bottomLinks}>

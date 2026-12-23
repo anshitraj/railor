@@ -25,3 +25,5 @@ Unknown technologies intentionally render no brand artwork; never substitute a
 different company's logo. The adjacent text remains the accessible label.
 | chatgpt.svg | https://commons.wikimedia.org/wiki/File:ChatGPT-Logo.svg (downloaded 2026-11-26) |
 | claude.svg | https://cdn.simpleicons.org/claude/D97757 (official Anthropic Claude terracotta starburst mark, downloaded 2026-12-07) |
+| gemini-color.svg | https://pay.railor.xyz/brand/gemini-color.svg |
+| perplexity-color.svg | https://pay.railor.xyz/brand/perplexity-color.svg |

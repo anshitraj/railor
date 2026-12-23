@@ -135,13 +135,19 @@ export async function disconnectProvider(organizationId: string, providerId: str
 export async function getConnectionCredentials(
   organizationId: string,
   providerId: string,
+  environment?: ConnectionEnvironment,
 ): Promise<Record<string, string> | null> {
   if (!(await getEntitlement(organizationId)).limits.providerConnections) return null;
   const db = await getDb();
   const [row] = await db
     .select()
     .from(providerConnections)
-    .where(and(eq(providerConnections.organizationId, organizationId), eq(providerConnections.providerId, providerId), eq(providerConnections.status, "connected")))
+    .where(and(
+      eq(providerConnections.organizationId, organizationId),
+      eq(providerConnections.providerId, providerId),
+      eq(providerConnections.status, "connected"),
+      environment ? eq(providerConnections.environment, environment) : undefined,
+    ))
     .orderBy(desc(providerConnections.environment))
     .limit(1);
   if (!row?.encryptedCredentials) return null;

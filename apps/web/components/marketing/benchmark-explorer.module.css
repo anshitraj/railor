@@ -1,0 +1,58 @@
+.explorer { display: grid; gap: 20px; min-width: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.controls, .list, .empty { border-radius: 18px; border: 1px solid var(--color-line); background: var(--color-surface); }
+.controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; padding: 16px; }
+.controls label { display: grid; gap: 6px; font-size: 13px; color: var(--color-muted); font-weight: 550; min-width: 0; }
+.controls select, .controls input { width: 100%; min-width: 0; height: 44px; background: var(--color-canvas); color: var(--color-ink); border: 1px solid var(--color-line); border-radius: 10px; padding: 0 10px; font-size: 16px; }
+.primary, .toolbar a, .list a { display: inline-flex; gap: 6px; align-items: center; justify-content: center; font-weight: 650; min-height: 44px; }
+.primary { background: var(--color-orange-deep); border-radius: 12px; color: white; }
+.toolbar, .report { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+.toolbar div { display: flex; gap: 3px; }
+.toolbar button { padding: 0 12px; min-height: 44px; color: var(--color-muted); font-weight: 600; border-radius: 10px; }
+.toolbar button[aria-pressed="true"] { color: white; background: var(--color-ink); }
+.toolbar a, .list a, .retry { color: var(--color-orange-deep); }
+.report { margin-bottom: 12px; }
+.report h2 { font-size: clamp(1.25rem, 3vw, 1.6rem); font-weight: 650; line-height: 1.25; letter-spacing: -.03em; }
+.report p, .list small, .method p, .empty p { color: var(--color-muted); font-weight: 450; }
+.report p::first-letter { text-transform: uppercase; }
+.list { overflow: clip; }
+.list details + details, .list table { border-top: 1px solid var(--color-line); }
+.list summary { display: grid; align-items: center; grid-template-columns: minmax(0, 1.35fr) 1fr .85fr 1fr 18px; gap: 16px; padding: 18px; font-weight: 650; font-size: 16px; cursor: pointer; }
+.list summary::-webkit-details-marker { display: none; }
+.list summary > span { min-width: 0; overflow-wrap: anywhere; }
+.list summary > span:nth-child(n+3) { text-align: right; }
+.list details[open] summary > svg { transform: rotate(180deg); }
+.list small { display: block; font-size: 12px; margin-bottom: 3px; }
+.provider { display: flex; align-items: center; gap: 10px; }
+.trend > span { display: flex; gap: 1px; height: 13px; }
+.trend i { flex: 1; background: var(--color-line); border-radius: 2px; }
+.trend i[data-seen="true"] { background: #168258; }
+.list table { width: 100%; text-align: right; background: var(--color-canvas); font-size: 13px; }
+.list th, .list td { padding: 2px 16px; border-bottom: 1px solid var(--color-line); overflow-wrap: anywhere; }
+.list th:first-child { text-align: left; }
+.list thead th { font-weight: 600; padding-block: 10px; }
+.method summary { cursor: pointer; min-height: 44px; font-weight: 600; }
+.method p { margin-bottom: 8px; max-width: 80ch; line-height: 1.6; }
+.empty { padding: 24px; }
+.empty p { margin-top: 6px; }
+.retry { padding: 10px; text-decoration: underline; }
+.explorer :focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 2px; }
+.list summary:focus-visible { outline-offset: -3px; }
+@media (min-width: 600px) { .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 950px) { .controls { grid-template-columns: 1fr 1fr 1.3fr 1.25fr 1fr 1.1fr; } }
+@media (max-width: 760px) {
+  .list summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) 16px; gap: 9px 6px; padding: 14px; font-size: 15px; }
+  .provider { grid-column: 1/3; }
+  .list summary > svg { grid-area: 1/3; }
+  .list .trend { grid-column: 1/-1; display: flex; align-items: center; gap: 10px; }
+  .trend small { margin: 0; }
+  .trend span { flex: 1; height: 8px; }
+  .list summary > span:nth-child(3) { text-align: left; }
+  .list summary > span:nth-child(4) { grid-column: 2/-1; }
+  .list table { table-layout: fixed; font-size: 12px; }
+  .list th, .list td { padding-inline: 5px; }
+  .list th:first-child { width: 24%; padding-left: 9px; }
+  .list th:last-child { width: 19%; padding-right: 9px; }
+  .list td:last-child { padding-right: 9px; }
+  .list a { gap: 1px; }
+}
+@media (max-width: 460px) { .explorer { gap: 12px; } .toolbar button { padding-inline: 10px; } }

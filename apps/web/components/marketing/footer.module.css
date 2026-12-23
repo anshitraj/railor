@@ -15,6 +15,18 @@
 .columns ul { display: grid; gap: 4px; }
 .columns a { display: inline-flex; min-height: 32px; align-items: center; color: rgb(250 246 239 / .82); font-size: 14.5px; transition: color .15s ease; }
 .columns a:hover { color: #fff; }
+.assistants { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-block: 20px; color: #eff3f7; border-top: 1px solid rgb(255 255 255 / .16); }
+.assistants p { font-size: 16px; font-weight: 600; letter-spacing: -.025em; }
+.assistants > div { display: flex; gap: 8px; }
+.assistants a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding-inline: 14px; border: 1px solid rgb(255 255 255 / .24); border-radius: 3px; font-size: 14px; font-weight: 500; }
+.assistants img { width: 18px; height: 18px; }
+.assistants img[src$="/chatgpt.svg"] { filter: brightness(0) invert(1); }
+.assistants a:hover { border-color: #fff; background: rgb(255 255 255 / .07); }
+.assistants a:focus-visible { outline: 2px solid #ffad8c; outline-offset: 3px; }
+@media (max-width: 640px) {
+  .assistants > div { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assistants a { min-height: 44px; padding-inline: 4px; gap: 6px; }
+}
 .bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; padding: 22px 0 calc(28px + env(safe-area-inset-bottom)); border-top: 1px solid rgb(255 255 255 / .1); }
 .bottom > p { max-width: 70ch; color: rgb(250 246 239 / .55); font-size: 12.5px; line-height: 1.6; }
 .status { display: inline-flex; align-items: center; gap: 8px; color: rgb(250 246 239 / .75); font-size: 13px; }

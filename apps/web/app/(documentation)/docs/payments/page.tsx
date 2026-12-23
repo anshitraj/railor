@@ -90,6 +90,14 @@ export default function PaymentsDocs() {
       <section className="manual-step">
         <h2 id="routing">Routing</h2>
         <p>
+          Check <code>GET /v1/connections</code> first. Test keys check sandbox accounts and live keys check production accounts.
+          A status of <code>unavailable</code> means Railor could not complete a check. These checks count toward <code>not_connected</code> and can be retried.
+        </p>
+        <p>
+          Preview a route with <code>POST /v1/routes</code>. Each candidate lists <code>missing_dimensions</code> so you can see which factors lack evidence.
+          A zero score is a measured result. A missing score has no weight in the ranking.
+        </p>
+        <p>
           Eligibility and your policy are gates — a provider that doesn&apos;t pass is excluded with its reason. The rest are scored on health 25 · reliability 25 · cost 20 · speed 15 · limits 10 · preference 5 (or the Cheapest / Fastest / Most reliable presets). A dimension with no real data drops out and lowers the reported confidence rather than being guessed. On a definitive rejection Railor tries the next provider; on an ambiguous one it never does. <code>POST /v1/routes</code> shows the plan without creating anything.
         </p>
       </section>

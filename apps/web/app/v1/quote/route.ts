@@ -59,7 +59,7 @@ export async function POST(request: Request) {
         slug: provider.slug,
         name: provider.name,
         adapter,
-        credentials: connection ? await getConnectionCredentials(context!.organizationId, provider.id) : null,
+        credentials: connection ? await getConnectionCredentials(context!.organizationId, provider.id, context!.mode === "live" ? "production" : "sandbox") : null,
         healthOkRatio: healthBySlug.get(provider.slug) ?? null,
       })),
     );

@@ -1,4 +1,4 @@
-import { ChangeKind, CustomerType, PaymentMethod, ProductType, RankingPreset, ReceivingEndpointType } from "@railor/types";
+import { BeneficiaryType, ChangeKind, CustomerType, PaymentMethod, ProductType, RankingPreset, ReceivingEndpointType } from "@railor/types";
 import { GATEWAY_MARKETS } from "./gateways";
 import { API_TIERS } from "./plans";
 import { SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
@@ -10,8 +10,7 @@ import { SITE_NAME, absoluteUrl, siteOrigin } from "./seo";
  * Written from the handlers in app/v1, not from a wish list: a path belongs here
  * only when its route file exports that method (lib/agent-discovery.test.ts
  * checks this). Response fields are typed only where the handler fixes the type;
- * the rest are left open rather than guessed. Policy, decision and payment
- * endpoints are not described here.
+ * the rest are left open rather than guessed. Payment execution is excluded.
  */
 
 type Schema = Record<string, unknown>;
@@ -118,8 +117,41 @@ export function openApiDocument() {
       { name: "Prices", description: "What arrives through each provider." },
       { name: "Coverage", description: "Providers, capabilities and eligibility, with evidence." },
       { name: "Monitoring", description: "Detected changes and your monitors." },
+      { name: "Workspace", description: "Connection checks and route previews. Requires a workspace key." },
     ],
     paths: {
+      "/v1/connections": {
+        get: {
+          tags: ["Workspace"], operationId: "checkConnections", summary: "Check workspace connections in the API key’s environment",
+          description: "Test keys check sandbox connections. Live keys check production connections. Unavailable checks are included in the not_connected count.",
+          responses: { ...ERRORS, "200": json("Connection checks", object({
+            environment: choice(["sandbox", "production"]),
+            data: list(object({ provider_slug: str(), provider_name: str(), connected: { type: "boolean" },
+              status: choice(["connected", "not_connected", "unavailable"]), detail: str(), checked_at: str(undefined, { format: "date-time" }) })),
+            counts: object({ connected: { type: "integer" }, not_connected: { type: "integer" }, unavailable: { type: "integer" } }),
+          })) },
+        },
+      },
+      "/v1/routes": {
+        post: {
+          tags: ["Workspace"], operationId: "previewPaymentRoute", summary: "Preview routing and policy checks without creating a payment",
+          requestBody: jsonBody(object({
+            provider: str("Optional provider slug", { pattern: "^[a-z0-9-]{1,100}$" }),
+            source_entity_country: country("Sending entity"), source_entity_type: choice(CustomerType.options),
+            source_asset: str(), source_network: str(), source_currency: currency("Source"),
+            destination_country: country("Recipient"), destination_currency: currency("Destination"),
+            beneficiary_type: choice(BeneficiaryType.options), endpoint_type: choice(ReceivingEndpointType.options),
+            named_rail: str(), payment_method: choice(PaymentMethod.options), product: choice(ProductType.options),
+            amount: { type: "number", exclusiveMinimum: 0 }, amount_currency: currency("Amount"), preference: choice(RankingPreset.options),
+          }, ["source_entity_country", "destination_country", "amount"])),
+          responses: { ...ERRORS, ...NOT_FOUND, "403": { description: "Access denied" },
+            "200": json("Route preview", object({ policy_verdict: str(), outcome: str(), mode: choice(["test", "live"]),
+              candidates: list(object({ provider: str(), name: str(), score: { type: "number" }, confidence: { type: "number" },
+                missing_dimensions: list(str()), dimensions: open("Scores, weights and evidence for each routing factor.") })),
+              excluded: list(object({ provider: str(), name: str(), reason: str() })),
+            })) },
+        },
+      },
       "/v1/prices/intraday": {
         get: {
           tags: ["Prices"], operationId: "intradayPrices", summary: "Scheduled public quotes with customer-specific delivery rights",
