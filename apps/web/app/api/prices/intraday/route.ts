@@ -3,6 +3,11 @@ import { hasApprovedBusinessAccess } from "../../../../lib/workspace-profile";
 import { cached } from "../../../../lib/cache";
 import { summarizeTicket } from "../../../../lib/pricing-brief";
 import { readBrief, observedCoverage, readWindows, recentAlerts, readAlertCoverage } from "../../../../lib/pricing-windows";
+import { getDb, snapshotHistory } from "@railor/database";
+import { historyStart, pricingWeek, weekDates } from "../../../../lib/pricing-week";
+import { isSaneHistoricalQuote } from "../../../../lib/provider-history";
+import { dailyComparison } from "../../../../lib/comparison-feed";
+import { datedEvidence } from "../../../../lib/dated-evidence";
 import { lastDueHour } from "../../../../lib/alert-coverage";
 import { permittedWindows, windowQuery } from "../../../../lib/window-access";
 import { ticketId } from "../../../../lib/collection-plan";
@@ -40,6 +45,23 @@ export async function GET(request:Request) {
     const {hours,...ticket}=parsed.data;
     const key=["price-windows:v1",ticketId(ticket),hours].join(":");
     const captures=await cached(key,30_000,()=>readWindows(ticket,Number(hours)));
+    if (params.get("view")==="week") {
+      const now=Date.now();
+      const dates=weekDates(now);
+      const key=["price-week:v1",ticketId(ticket),dates[6]].join(":");
+      const week=await cached(key,120_000,async()=>{
+        const [windows,daily,comparison,evidence]=await Promise.all([
+          cached(["price-windows:v1",ticketId(ticket),168].join(":"),30_000,()=>readWindows(ticket,168,now)),
+          getDb().then(db=>snapshotHistory(db,{...ticket,since:historyStart(now)})).catch(()=>null),
+          dailyComparison(ticket,now),
+          datedEvidence(ticket,now),
+        ]);
+        const valid=(daily??[]).map(d=>({date:d.date,quotes:d.quotes.filter(q=>
+          isSaneHistoricalQuote(q,ticket.amount,ticket.from,q.midMarketRate))}));
+        return {...pricingWeek(ticket,windows,valid,now),dailyAvailable:daily!==null,comparison,evidence};
+      });
+      return Response.json(week,init);
+    }
     if(params.get("view")==="summary") {
       const asOf=Date.now();
       return Response.json({asOf,servedAt:asOf,routes:[summarizeTicket(ticket,captures,asOf)]},init);

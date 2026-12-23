@@ -1,4 +1,5 @@
 import "server-only";
+import { browserProviders } from "./guest-plan";
 import { createHash } from "node:crypto";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { getDb, providers, sourceDocuments, sourceSnapshots } from "@railor/database";
@@ -10,6 +11,7 @@ import { geminiConfigured } from "@railor/core";
 
 const PARSER = "public_calculator_quote";
 const VALID_FOR = 60 * 60_000;
+const MAX_GUEST_AGE = 2 * VALID_FOR;
 
 export function observationRequestKey(input: PriceCheckInput) {
   const { context } = input;
@@ -21,7 +23,7 @@ export async function loadPublicQuoteObservations(input: PriceCheckInput, now = 
   const db = await getDb();
   const snapshots = await db.select({ payload: sourceSnapshots.rawPayload })
     .from(sourceSnapshots)
-    .where(and(gt(sourceSnapshots.fetchedAt, new Date(now.getTime() - VALID_FOR)),
+    .where(and(gt(sourceSnapshots.fetchedAt, new Date(now.getTime() - MAX_GUEST_AGE)),
       sql`(${sourceSnapshots.rawPayload}->>'kind') = ${PARSER} and (${sourceSnapshots.rawPayload}->>'requestKey') = ${observationRequestKey(input)}`))
     .orderBy(desc(sourceSnapshots.fetchedAt)).limit(32);
   const rows = new Map<string, PriceRow>();
@@ -38,8 +40,13 @@ export async function savePublicQuoteObservation(input: PriceCheckInput, quote: 
   if (quote.basis !== "live_public" || !quote.source.url || quote.recipientAmount === null) return;
   const observedAt = Date.parse(quote.observedAt);
   if (!Number.isFinite(observedAt)) return;
-  const deadline = Math.min(observedAt + VALID_FOR, Date.parse(quote.expiresAt ?? quote.publicOffer?.displayUntil ?? "") || Infinity);
-  if (deadline <= Date.now()) return;
+  const lifetime = browserProviders.has(quote.providerSlug) ? MAX_GUEST_AGE : VALID_FOR;
+  const deadline = Math.min(
+    observedAt + lifetime,
+    quote.expiresAt ? Date.parse(quote.expiresAt) : Infinity,
+    quote.publicOffer ? Date.parse(quote.publicOffer.displayUntil) : Infinity,
+  );
+  if (!Number.isFinite(deadline) || deadline <= Date.now()) return;
 
   const db = await getDb();
   const key = observationRequestKey(input);

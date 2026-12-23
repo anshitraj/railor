@@ -1,4 +1,5 @@
-import { defaultAmountForCurrency } from "./price-destination";
+import { CURRENCY_HOME_COUNTRY, defaultAmountForCurrency } from "./price-destination";
+import { guestScope } from "./guest-plan";
 
 export const SNAPSHOT_CORRIDORS: Array<[string, string]> = [
   // India & South Asia
@@ -18,6 +19,9 @@ export const SNAPSHOT_CORRIDORS: Array<[string, string]> = [
 export type Ticket = { from:string; to:string; profile:"personal"|"business"; amount:number };
 export const ticketId = (t:Ticket)=>[t.from,t.to,t.profile,t.amount].join(":");
 export const HOUR = 3_600_000;
+// Some exact-budget calculators serve a country other than the currency's home market.
+export const originFor = (t:Ticket)=>guestScope(t)?.[4] ?? CURRENCY_HOME_COUNTRY[t.from]!;
+export const destinationFor = (t:Ticket)=>guestScope(t)?.[5] ?? CURRENCY_HOME_COUNTRY[t.to]!;
 const originalPriority = new Set(["USDINR","GBPINR","USDEUR","USDMXN"]);
 const priority = new Set([...originalPriority,"EURINR","AEDINR","CADINR"]);
 const additional: [string,string][] = [

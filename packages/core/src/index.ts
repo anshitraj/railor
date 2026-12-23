@@ -49,6 +49,7 @@ export * from "./public-pricing/provider-kyc.js";
 export * from "./public-pricing/provider-compliance.js";
 export * from "./provider-news/index.js";
 export * from "./public-pricing/remittances.js";
+export * from "./public-pricing/survey-estimates.js";
 export * from "./public-pricing/exchange-rates.js";
 export * from "./public-pricing/stablecoin-references.js";
 export * from "./public-pricing/mid-market.js";

@@ -2,6 +2,7 @@ import type { CustomerContext, PriceCheckInput } from "@railor/core";
 
 /** Primary sending market for each currency when no explicit sender country is supplied. */
 export const CURRENCY_HOME_COUNTRY: Record<string, string> = {
+  TOP: "TO", GNF: "GN", ERN: "ER", CUP: "CU", FJD: "FJ", GMD: "GM", WST: "WS",
   USD: "US", GBP: "GB", EUR: "DE", CAD: "CA", AUD: "AU", NZD: "NZ",
   AED: "AE", SAR: "SA", QAR: "QA", KWD: "KW", BHD: "BH", OMR: "OM",
   SGD: "SG", HKD: "HK", JPY: "JP", CHF: "CH", SEK: "SE", NOK: "NO",

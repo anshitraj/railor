@@ -5,7 +5,7 @@ import { converterResult } from "./converter-result";
 import { promotionsFor, recordPriceCheck } from "./quote-history";
 import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
-import { PAYOUT_ADAPTERS, calculatorSlugsFor, comparePrices, feePageChecks, getAdapter, priceWebChecks, savedWebChecks, waitForWebChecks, CustomerContext, type PriceCheckInput, type PriceCheckResult } from "@railor/core";
+import { PAYOUT_ADAPTERS, calculatorSlugsFor, comparePrices, feePageChecks, getAdapter, priceWebChecks, savedWebChecks, surveyProviderSlug, waitForWebChecks, CustomerContext, type PriceCheckInput, type PriceCheckResult } from "@railor/core";
 import { evidence, fees, getDb, providerConnections, providers } from "@railor/database";
 import { getConnectionCredentials } from "./connections";
 import { getIntentOptions } from "./reference";
@@ -15,6 +15,8 @@ import { attachMarketPricingEvidence } from "./market-pricing-evidence";
 import { observationRequestKey, loadPublicQuoteObservations, savePublicQuoteObservation, warmProviderCalculators } from "./public-quote-observations";
 import { countryMatchesCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency, defaultPriceCountry, priceDestination } from "./price-destination";
 import { providerIdentity } from "./price-display";
+import { browserProviders, guestTicket } from "./guest-plan";
+import { publicPages, scheduledCalculators } from "./scheduled-calculators";
 import { loadTTData } from "./bank-tt-data";
 import { ttCurrencies } from "./bank-tt";
 import { money2IndiaEvidence } from "./money2india-evidence";
@@ -26,6 +28,12 @@ const ACCOUNT_PRICED = [
   { slug: "xflow", name: "Xflow" },
   { slug: "dlocal", name: "dLocal" },
 ];
+const guestCurrencies = [
+  ["TOP", "Tongan paʻanga", "TO"], ["GNF", "Guinean franc", "GN"],
+  ["CUP", "Cuban peso", "CU"], ["FJD", "Fijian dollar", "FJ"],
+  ["ERN", "Eritrean nakfa", "ER"], ["GMD", "Gambian dalasi", "GM"], ["WST", "Samoan tala", "WS"],
+] as const;
+const guestCurrencyByCountry = Object.fromEntries(guestCurrencies.map(([value, , country]) => [country, value]));
 const DLOCAL_CURRENCIES = new Set([
   "BRL", "MXN", "ARS", "COP", "CLP", "PEN", "UYU", "PYG", "BOB", "CRC", "DOP", "GTQ", "HNL",
   "INR", "IDR", "MYR", "PHP", "THB", "VND", "ZAR", "NGN", "KES", "GHS", "EGP", "MAD", "TRY", "PKR", "BDT",
@@ -45,7 +53,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   // Guests have no connected account IDs to resolve. The fallback names below
   // already cover every public provider in the connection list.
   const [options, db] = await Promise.all([input.destinationCountry ? null : getIntentOptions(), getDb()]);
-  input = { ...input, destinationCountry: priceDestination(input, options?.currencyByCountry ?? {}) };
+  input = { ...input, destinationCountry: priceDestination(input, { ...options?.currencyByCountry, ...guestCurrencyByCountry }) };
   const bankEvidence = compact ? [] : money2IndiaEvidence(input).catch(() => []);
   // Resolve this workspace's accounts concurrently with public calculators.
   // Only account quotes and the final availability list need to wait for them.
@@ -87,6 +95,13 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   const comparison = comparePrices(input, {
     fresh: fresh || intraday,
     publicTransport:intraday ? publicTransport : undefined,
+    // Scheduled windows keep their existing sources unless a private browser is
+    // configured and the request matches a guest calculator's exact budget.
+    guestCalculators: !intraday ? publicPages
+      : process.env.RAILOR_PRICING_BROWSER_WS?.trim() && !organizationId && guestTicket({
+        from: input.sourceCurrency, to: input.destinationCurrency, amount: input.amount,
+        profile: input.context?.profile === "personal" ? "personal" : "business",
+      }) ? scheduledCalculators : undefined,
     firstPrices: onFirstPrices ? { deliver: onFirstPrices, webChecks: savedWebChecks } : undefined,
     // Every scheduled observation is immutable, so wait for OFX's bounded
     // calculator request instead of using the interactive 180 ms cutoff.
@@ -132,7 +147,19 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     },
   });
   // Keep scheduled captures independent from cached observations, daily writes and account offers.
-  if (intraday) return comparison;
+  if (intraday) {
+    const result = await comparison;
+    const browserFresh = result.rows.filter(row => browserProviders.has(row.providerSlug)
+      && row.basis === "live_public" && row.profileAssessment?.status !== "not_supported"
+      && !row.webChecks?.some(check => check.state === "contradicted")
+      && !(row.profileAssessment?.priceApplicable === false && row.profileAssessment.status !== "unconfirmed")
+      && row.recipientAmount !== null && row.recipientAmount > 0 && row.rate !== null && row.rate > 0
+      && (!result.reference || Math.abs(row.rate / result.reference.rate - 1) <= 0.15));
+    if (browserFresh.length) {
+      await Promise.allSettled(browserFresh.map(row => savePublicQuoteObservation(result.input, row)));
+    }
+    return result;
+  }
   // Start the exact-request fallback lookup alongside live sources. Live
   // responses always win. Recheck the key and expiry after slow providers.
   const [result, marketEvidence, promotions, snapshots, { connected, sandboxOnly }] = await Promise.all([
@@ -166,7 +193,12 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     await Promise.allSettled(observations.map(row => savePublicQuoteObservation(result.input, row)));
   });
   const found = new Set(result.rows.filter(row => row.profileAssessment?.status === "not_supported" || (row.basis !== "market_estimate" && row.recipientAmount !== null)).map(row => providerIdentity(row.providerSlug)));
-  result.rows.push(...cachedQuotes.filter(row => !found.has(providerIdentity(row.providerSlug))));
+  const reused = cachedQuotes.filter(row => !found.has(providerIdentity(row.providerSlug)));
+  result.rows.push(...reused);
+  if (result.surveyEstimates && reused.length) {
+    const seen = new Set(reused.map(r => surveyProviderSlug(r.providerSlug)));
+    result.surveyEstimates = result.surveyEstimates.filter(r => !seen.has(r.providerSlug));
+  }
   // Background calculator warming is opt-in (RAILOR_AUTO_WARM_CALCULATORS=true or RAILOR_AUTO_WARM_TINYFISH=true)
   // so page views, bots, 20s polling, and daily crons never silently burn credits. On-demand "Get quote" still works.
   const autoWarm = process.env.RAILOR_AUTO_WARM_CALCULATORS === "true" || process.env.RAILOR_AUTO_WARM_TINYFISH === "true";
@@ -177,6 +209,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
   }
   // The small calculators only show ranked rows. The full comparison keeps its evidence and survey.
   if (compact) {
+    delete result.surveyEstimates;
     delete result.historicalPricing;
     delete result.marketCoverage;
   } else {
@@ -243,6 +276,9 @@ export async function loadPricePage(...args: Parameters<typeof startPricePage>) 
 export async function resolvePriceInput(params: Record<string, string | undefined>, entityCountry?: string | null, profile: CustomerContext["profile"] = "business") {
   const options = await getIntentOptions();
   const currencies = options.currencies.filter((c) => /^[A-Z]{3}$/.test(c.value) && !STABLECOINS.has(c.value));
+  for (const [value, name, flag] of guestCurrencies) {
+    if (!currencies.some(c => c.value === value)) currencies.push({ value, label: value + " — " + name, flag });
+  }
   const known = new Set(currencies.map((c) => c.value));
   const pick = (v: string | undefined, fallback: string) => (v && known.has(v.toUpperCase()) ? v.toUpperCase() : fallback);
   const entity = (entityCountry ?? "").trim().toUpperCase();

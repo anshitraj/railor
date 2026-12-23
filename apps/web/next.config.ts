@@ -72,7 +72,7 @@ const config: NextConfig = {
       { source: "/legal", destination: "/legal/terms", permanent: false },
     ];
   },
-  serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  serverExternalPackages: ["@electric-sql/pglite", "pg", "playwright-core"],
   // ensureMigrated() reads packages/database/drizzle/*.sql off disk at
   // runtime (drizzle-orm's migrator does a plain fs.readdir, not an import),
   // so Next's output-file-tracing never discovers it on its own — every

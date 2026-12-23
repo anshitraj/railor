@@ -107,6 +107,18 @@
   .pair select { flex:1; }
   .stats b { font-size:14px; }
 }
+.week { max-width:100%; overflow:auto; margin-top:12px; max-height:420px; }
+.week table { border-collapse:separate; border-spacing:0; width:100%; font-size:13px; font-variant-numeric:tabular-nums; }
+.week th,.week td { padding:9px; border-bottom:1px solid var(--rule); text-align:right; vertical-align:top; white-space:nowrap; }
+.week th { background:var(--paper); font-weight:600; position:sticky; }
+.week thead th { top:0; z-index:1; }
+.week th:first-child { left:0; text-align:left; max-width:150px; white-space:normal; }
+.week thead th:first-child { z-index:2; }
+.week summary { cursor:pointer; }
+.week small,.week a { display:block; color:var(--muted); }
+.week a { color:var(--hot); text-decoration:underline; }
+.week td div { width:155px; white-space:normal; margin-top:5px; }
+
 @media(prefers-reduced-motion:no-preference){
   .pulse,.alerts { animation:panel .24s ease-out both; }
   .plot svg { animation:trace .56s cubic-bezier(.2,.67,.25,1) both; }

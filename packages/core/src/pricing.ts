@@ -4,6 +4,8 @@ import { airwallexPublicReference, computeAirwallexFees, hasAirwallexPublicRefer
 import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pricing/al-ansari.js";
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
+import { asiaExtraQuotes } from "./public-pricing/asia-extra.js";
+import { surveyEstimates, surveyProviderSlug, type SurveyEstimate } from "./public-pricing/survey-estimates.js";
 import { registerCacheReset, shared } from "./public-pricing/shared-cache.js";
 import { publicMidMarketRate } from "./public-pricing/mid-market.js";
 import { skydoPublicFx } from "./public-pricing/skydo.js";
@@ -166,6 +168,8 @@ export interface PriceCheckResult {
    */
   marketCoverage?: MarketCoverage;
   /** Surveyed fees at their original amounts and dates, never current quotes or ranked prices. */
+  /** Historical assumptions priced at the reference FX, never part of quote ranking. */
+  surveyEstimates?: SurveyEstimate[];
   historicalPricing?: RemittanceSurvey;
   /** Google-grounded checks of the rows; absent when no web-check dependency was given. */
   webCheck?: WebCheckSummary;
@@ -212,6 +216,8 @@ type ConnectableProvider = { slug: string; name: string; connected: boolean };
 export interface PriceCheckDeps {
   /** Scheduled public checks can retry transient transport failures while still coalescing identical requests. */
   publicTransport?: typeof fetch;
+  /** Additional public calculators. Interactive callers must supply request-only sources, never a browser. */
+  guestCalculators?: (input: PriceCheckInput, now: Date) => Promise<PriceRow[]>;
   /** Interactive requests can keep a slow public calculator alive after responding. */
   deferPublicQuote?: (pending: Promise<void>) => void;
   /** Optional, unranked public prices from the same requests as the completed comparison. */
@@ -4693,9 +4699,11 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const usBankCurrency = usBankRemittanceCorridor(liveInput);
   const asporaCurrency = asporaQuoteCurrency(liveInput);
   const indiaBankReference = input.context?.direction === "send" && input.context.country === "IN" && input.sourceCurrency === "INR";
-  const preferWiseBank = isUsdToEur(input) || input.context?.paymentMethod === "local_bank" || indiaBankReference;
-  const consumerPair = [pair, liveInput.context?.country, liveInput.context?.direction, liveInput.context?.paymentMethod].join(":");
   const personal = liveInput.context?.profile === "personal" && liveInput.context.purpose === "personal";
+  const preferWiseBank = isUsdToEur(input)
+    || input.context?.paymentMethod === "local_bank"
+    || indiaBankReference;
+  const consumerPair = [pair, liveInput.context?.country, liveInput.context?.direction, liveInput.context?.paymentMethod].join(":");
   const wiseProfileType = input.context?.direction === "send" && (input.context.profile === "business" || input.context.profile === "sole_proprietor")
     ? "BUSINESS" as const
     : undefined;
@@ -4750,6 +4758,10 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     bitsoPublicPrice(liveInput, fetcher, now, useInternalCache),
   ];
   const retailCalculators = Promise.allSettled(retailTasks);
+  const extra = personal ? Promise.all([
+    asiaExtraQuotes(liveInput, now, fetcher).catch(() => []),
+    deps.guestCalculators?.(liveInput, now).catch(() => []) ?? [],
+  ]).then(groups => groups.flat()) : Promise.resolve([]);
   const pageChecksReady = deps.feePageChecks?.().catch(() => new Map<string, FeePageCheck>());
   let bankPreview: ((row: PriceRow) => void) | undefined;
   const revolutRegion = input.context?.direction === "send" ? input.context.country : "GB";
@@ -4772,6 +4784,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     asporaCurrency && !usBankCurrency ? cache(`aspora:${pair}`, 30_000, () => asporaBankQuote(asporaCurrency, input.amount, fetcher, now)).catch(() => null) : Promise.resolve(null),
     retailCalculators,
     ofxWait,
+    extra,
   ] as const;
   const first = deps.firstPrices;
   let collecting = true;
@@ -4805,7 +4818,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       // schedule covers several amounts. Require a known fee and a close match
       // to the recent public benchmark. Never show a prior rate or comparison.
       if (liveBenchmarkReady || checkingFirst || !recent || recent.until <= Date.now()
-        || row.publicOffer || row.feeAmount == null || row.feeCurrency !== input.sourceCurrency
+        || row.publicOffer || row.reportedDiscount || row.feeAmount == null || row.feeCurrency !== input.sourceCurrency
         || !(row.rate && row.recipientAmount && row.feeAmount >= 0)
         || !(Math.abs(row.rate / recent.reference.rate - 1) <= 0.05)
         || !(Math.abs(row.recipientAmount / (input.amount * recent.reference.rate) - 1) <= 0.05)) return;
@@ -4830,7 +4843,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       await publish(early, reference, usd);
     }).catch(() => undefined); // Preview errors never interrupt the complete check.
   }
-  const [connected, wisePublic, market, usdRate, platformQuotes, revolutPublic, skydoFx, mulyaFx, airwallexPublic, alAnsariPublic, usBankRows, asporaPublic, retailReferences] = await Promise.all(sources);
+  const [connected, wisePublic, market, usdRate, platformQuotes, revolutPublic, skydoFx, mulyaFx, airwallexPublic, alAnsariPublic, usBankRows, asporaPublic, retailReferences,, extraRows] = await Promise.all(sources);
 
   // Include OFX even past the budget if it arrived while another source was pending.
   if (ofxRow === undefined && deps.deferPublicQuote) {
@@ -4846,8 +4859,19 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   }
   const connectedSlugs = new Set(connected.filter((c) => c.quote && (!c.quote.expiresAt || (Number.isFinite(Date.parse(c.quote.expiresAt)) && Date.parse(c.quote.expiresAt) > now.getTime()))).map((c) => c.providerSlug));
   const seenRetail = new Set<string>();
-  const liveRetail = [...usBankRows, ...(ofxRow ? [ofxRow] : []), ...(asporaPublic ? [asporaPublic] : []),
-    ...retailReferences.flatMap(reference => reference.status === "fulfilled" && reference.value ? [reference.value] : [])]
+  const retailRows = retailReferences.flatMap(reference => reference.status === "fulfilled" && reference.value ? [reference.value] : []);
+  const extraBySlug = new Map(extraRows.map(row => [row.providerSlug, row]));
+  const liveRetail = [
+    ...usBankRows,
+    ...(ofxRow ? [ofxRow] : []),
+    ...(asporaPublic ? [asporaPublic] : []),
+    // Prefer an all-in live retail API quote over a browser welcome promo (e.g. OrbitRemit standard API),
+    // while allowing a fee-priced guest calculator (e.g. Pangea USD 300 welcome) to replace a rate-only row.
+    ...retailRows.map(row => (row.feeAmount === null && extraBySlug.get(row.providerSlug)?.feeAmount != null)
+      ? extraBySlug.get(row.providerSlug)!
+      : row),
+    ...extraRows,
+  ]
     .filter((row) => {
       if (seenRetail.has(row.providerSlug)) return false;
       seenRetail.add(row.providerSlug);
@@ -4957,7 +4981,14 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
 
   const webCheck = await validateAndRank(input, rows, unavailable, reference, amountUsd, deps.webChecks);
   collecting = false;
-  return { input, reference, rows, unavailable, generatedAt: now.toISOString(), platformQuotes, historicalPricing: remittanceSurvey(input), ...(webCheck ? { webCheck } : {}) };
+  // Dated survey costs illustrate missing providers only. They never enter rows or ranking.
+  const priced = new Set(rows.filter(r => r.recipientAmount != null && r.recipientAmount > 0)
+    .map(r => surveyProviderSlug(r.providerSlug)));
+  const illustrations = input.includeMarket && reference && personal
+    ? surveyEstimates(input, reference.rate, now).filter(r => !priced.has(r.providerSlug))
+    : [];
+  return { input, reference, rows, unavailable, generatedAt: now.toISOString(), platformQuotes, historicalPricing: remittanceSurvey(input),
+    ...(illustrations.length ? { surveyEstimates: illustrations } : {}), ...(webCheck ? { webCheck } : {}) };
 }
 
 function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnType<typeof wisePublicQuote>> | Error,
@@ -5026,6 +5057,25 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   // with no amount.
   // Deterministic quote sanity guard: never let a mis-scaled or corrupt public/third-party quote
   // (e.g. minor-unit 100x bug, inverted FX rate, or stale broken feed) appear in rankings.
+  // These calculators can balance internally while disagreeing strongly
+  // with independent FX. A missing benchmark must never clear that conflict.
+  const reviewLimits = new Map([
+    ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
+    ["gmt-money", 0.10], ["cashminute", 0.10], ["fast-remit", 0.10],
+  ]);
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i]!;
+    const limit = reviewLimits.get(row.providerSlug);
+    if (row.basis !== "live_public" || limit === undefined) continue;
+    if (reference && Number.isFinite(reference.rate) && reference.rate > 0 && row.rate
+      && Math.abs(row.rate / reference.rate - 1) <= limit + Number.EPSILON) continue;
+    rows.splice(i, 1);
+    unavailable.push({
+      providerSlug: row.providerSlug,
+      providerName: row.providerName,
+      reason: "The calculator rate could not be confirmed against an independent FX reference.",
+    });
+  }
   const expected = reference ? input.amount * reference.rate : null;
   if (expected && expected > 0 && reference) {
     for (let i = rows.length - 1; i >= 0; i -= 1) {

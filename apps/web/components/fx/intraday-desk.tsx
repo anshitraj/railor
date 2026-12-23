@@ -11,6 +11,8 @@ import { PortfolioDesk } from "./portfolio-desk";
 import { AlertHealth } from "./alert-health";
 import type { AlertCoverage } from "../../lib/alert-coverage";
 import { ProviderLogo } from "../app/provider-logo";
+import { fxScenarios, type PricingWeek } from "../../lib/pricing-week";
+import type { RateHistory } from "../../lib/rate-history";
 import { HOUR, planned, schedule, ticketId, type Ticket } from "../../lib/collection-plan";
 import { fmt, type Route, type Segment } from "../../lib/fx-insights";
 import { groupKey, matchedGroups, pairHistory, type Signal, type Observation, type WindowRecord } from "../../lib/intraday";
@@ -146,7 +148,10 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools,
       row={summary?.data?.routes[0]} error={summary?.error} clock={clock}
       open={()=>scheduled?open(scheduled):setMode("Coverage")}/>}
     {mode==="Reviews" && canEdit && <ReviewQueue scope={scope} reload={reload} open={()=>setMode("Intraday")}/>}
-    <div className={w.daily} hidden={mode!=="Daily"}><OpenChecks.Provider value={open}>{children}</OpenChecks.Provider></div>
+    <div className={w.daily} hidden={mode!=="Daily"}>
+      {mode==="Daily" && scheduled && <Week ticket={scheduled} reload={reload}/>}
+      <OpenChecks.Provider value={open}>{children}</OpenChecks.Provider>
+    </div>
     {mode==="Sources" && <SourcesDesk result={sources} route={current}/>}
     {mode==="Coverage" && <QualityDesk result={quality} query={qualityQuery} change={setQualityQuery}
       open={(ticket,pair)=>{setLast({ticket,pair:pair??undefined});setMode("Intraday");}}/>}
@@ -275,6 +280,86 @@ function ScheduledPicker({chosen,open,reload}:{chosen?:Ticket;open:(t:Ticket)=>v
       </div>
     </dialog>
   </>;
+}
+
+function Week({ticket,reload}:{ticket:Ticket;reload:number}) {
+  const [model,setModel]=useState(false);
+  const history=useMonitor<RateHistory>(model?"/api/prices/history?mode=bank&days=7&from="+ticket.from+"&to="+ticket.to:"",reload);
+  const url="/api/prices/intraday?"+new URLSearchParams({...ticket,amount:String(ticket.amount),view:"week"});
+  const result=useMonitor<PricingWeek>(url,reload);
+  const week=result?.data;
+  if (!week) return result?.error ? <p role="status">Seven-day coverage is temporarily unavailable.</p> : null;
+  const full=week.series.filter(p=>Object.keys(p.days).length===7).length;
+  const scenarios=history?.data ? fxScenarios(ticket,week,history.data) : [];
+  return <section className={s.panel+" "+w.pulse}>
+    <details className={w.more}>
+      <summary>Seven days of provider prices · {ticketLabel(ticket)} · {full} of {week.series.length} providers seen every day</summary>
+      <p>Latest intraday payout per UTC day, with a daily snapshot where no intraday price was recorded. Amounts are in {ticket.to}. Daily snapshots match currency pair, profile and amount, but countries, methods and offers may differ. For gaps, expand earlier dates to see up to seven recorded days across the last 90 days.</p>
+      {!week.dailyAvailable && <p role="status">Daily snapshots are temporarily unavailable.</p>}
+      {week.series.length>0 && <div className={w.week} tabIndex={0} role="region" aria-label="Seven-day provider payouts">
+        <table><thead><tr><th scope="col">Provider</th>
+          {week.dates.map(date=><th key={date} scope="col">{date.slice(5)}</th>)}
+        </tr></thead><tbody>
+          {week.series.map(p=><tr key={p.slug}><th scope="row">{p.name}<small>{Object.keys(p.days).length}/7 days</small>
+            {p.earlier.length>0 && <details><summary>{p.earlier.length} earlier</summary>
+              {p.earlier.map(q=><div key={q.stamp}>{q.stamp.slice(0,10)} · {fmt(q.payout)} {ticket.to}
+                {q.url && <a href={q.url} target="_blank" rel="noreferrer">Source ↗</a>}</div>)}
+            </details>}
+          </th>
+            {week.dates.map(date=>{
+              const q=p.days[date];
+              return <td key={date}>{q?<details><summary>{fmt(q.payout)}<small>{q.source==="daily"?"Daily":q.stamp.slice(11,16)+" UTC"}</small></summary>
+                <div>{q.method}<br/>Fee {q.fee==null?"unknown":fmt(q.fee)+" "+(q.currency??"")}<br/>Rate {q.rate??"unknown"}
+                  {q.url && <a href={q.url} target="_blank" rel="noreferrer">Source ↗</a>}</div>
+              </details>:<span aria-label="No observation">—</span>}</td>;
+            })}
+          </tr>)}
+        </tbody></table>
+      </div>}
+      {week.evidence?.kind==="rates" && <details className={w.more}>
+        <summary>Seven completed days of exchange rates · {week.evidence.rates.length} providers</summary>
+        <p><a href="https://bdt-rates.com/api-docs" target="_blank" rel="noreferrer">BDT Rates</a> · BDT per {ticket.from}, last observation each UTC day. Fees, sender country and payout are unknown. Excluded from quote coverage.</p>
+        <div className={w.week} role="region" aria-label="Historical Bangladesh exchange rates" tabIndex={0}><table>
+          <thead><tr><th scope="col">Provider</th>{week.evidence.rates[0]?.observations.map(o=><th scope="col" key={o.date}>{o.date.slice(5)}</th>)}</tr></thead>
+          <tbody>{week.evidence.rates.map(r=><tr key={r.providerSlug}><th scope="row"><a href={r.sourceUrl} target="_blank" rel="noreferrer">{r.providerName}</a></th>
+            {r.observations.map(o=><td key={o.date} title={o.observedAt}>{o.rate}</td>)}</tr>)}</tbody>
+        </table></div>
+      </details>}
+      {week.evidence?.kind==="weekly" && <details className={w.more}>
+        <summary>Chicago to Mexico · weekly survey · {week.evidence.rows[0]?.observedOn}</summary>
+        <p><a href="https://qqed.profeco.gob.mx/Index.php" target="_blank" rel="noreferrer">Profeco</a> surveyed a USD {week.evidence.rows[0]?.principal} transfer plus fees. These dated examples have a separate budget and are excluded from live comparisons.</p>
+        <div className={w.week} role="region" aria-label="Weekly Profeco survey" tabIndex={0}><table>
+          <thead><tr><th scope="col">Service</th><th scope="col">USD fee</th><th scope="col">USD total</th><th scope="col">Rate</th><th scope="col">MXN payout</th></tr></thead>
+          <tbody>{week.evidence.rows.map((r,i)=><tr key={i}><th scope="row">{r.publishedName}<small>{r.service}{r.offer==="first_send"?" · First transfer":""}</small></th>
+            <td>{fmt(r.fee)}</td><td>{fmt(r.senderTotal)}</td><td>{r.exchangeRate}</td><td>{fmt(r.payout)}</td></tr>)}</tbody>
+        </table></div>
+      </details>}
+      {week.comparison && <details className={w.more}>
+        <summary>Daily comparison estimates · {week.comparison.rows.length} providers</summary>
+        <p>Data: <a href="https://sendmoneycompare.com/" target="_blank" rel="noreferrer">SendMoneyCompare</a> · collected {time(week.comparison.collectedAt)} UTC. Mixed sources may differ in country, method and eligibility. Excluded from direct quotes and coverage.</p>
+        <div className={w.week}><table>
+          <thead><tr><th scope="col">Provider</th><th scope="col">Fee ({ticket.from})</th><th scope="col">Rate</th><th scope="col">Estimated payout ({ticket.to})</th></tr></thead>
+          <tbody>{week.comparison.rows.map(q=><tr key={q.slug}><th scope="row">{q.name}</th><td>{fmt(q.fee)}</td><td>{q.rate}</td><td>{fmt(q.payout)}</td></tr>)}</tbody>
+        </table></div>
+      </details>}
+      {week.series.some(p=>Object.keys(p.days).length<7 && Object.values(p.days).some(q=>q.canModel)) &&
+        <details className={w.more} onToggle={event=>setModel(event.currentTarget.open)}>
+          <summary>Estimate missing days from daily exchange rates</summary>
+          <p>Hypothetical payouts in {ticket.to}. Each estimate scales the dated payout by the change in daily FX, assuming the same fee and margin. Only complete prices with no promotion shown qualify. Estimates never count toward coverage.</p>
+          {history?.error ? <p role="status">Daily rates unavailable.</p> : !history?.data ? <p>Loading rates…</p> :
+            <div className={w.week}>
+              <a href={history.data.sourceUrl} target="_blank" rel="noreferrer">{history.data.source} ↗</a>
+              <table><thead><tr><th scope="col">Scenario</th>
+                {week.dates.map(date=><th scope="col" key={date}>{date.slice(5)}<small>{history.data!.points.find(p=>p.date===date)?.rate??"—"}</small></th>)}
+              </tr></thead><tbody>
+                {scenarios.map(p=><tr key={p.slug}><th scope="row">{p.name}<small>Based on {p.anchor} · {fmt(p.base.payout)} {ticket.to}</small></th>
+                  {p.estimates.map((amount,i)=><td key={week.dates[i]}>{amount==null?"—":"≈ "+fmt(amount)}</td>)}</tr>)}
+              </tbody></table>
+              {!scenarios.length && <p>No missing days have both a suitable quote and matching exchange rates.</p>}
+            </div>}
+        </details>}
+    </details>
+  </section>;
 }
 
 function findPair(c:WindowRecord,p:PeerPair) {

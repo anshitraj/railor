@@ -909,6 +909,28 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         coverage={null}
         webEvidence={selected?.webChecks?.length ? <div className="price-surface mt-4 p-3"><WebCheckDetails checks={selected.webChecks} /></div> : null}
       />
+      {result?.surveyEstimates?.length && result.reference && !loading && !comparing &&
+        result.input.amount === amount && result.input.sourceCurrency === from && result.input.destinationCurrency === to ? (
+        <details className="price-surface mt-3 p-4 text-sm">
+          <summary className="cursor-pointer font-semibold">Historical fee scenarios · {result.surveyEstimates.length}</summary>
+          <p className="mt-3">{result.surveyEstimates[0]!.assumption}</p>
+          <p className="mt-1 text-xs text-[var(--color-muted)]">
+            Reference FX · 1 {from} = {rateText(result.reference.rate)} {to} · {result.reference.source} · {result.reference.observedAt}
+          </p>
+          <ul className="mt-3 divide-y divide-[var(--color-line)]">
+            {result.surveyEstimates.map(item => <li className="py-3" key={item.providerSlug}>
+              <div className="flex flex-wrap justify-between gap-2">
+                <strong>{item.providerName}</strong>
+                <span>Illustrative payout ≈ {money(item.estimatedPayout)} {item.destinationCurrency}</span>
+              </div>
+              <div className="text-xs text-[var(--color-muted)]">
+                {item.paymentMethod} → {item.pickupMethod} · {money(item.fee)} {item.sourceCurrency} fee · {item.fxMarginPct}% FX margin ·{" "}
+                <a className="underline" href={item.source.url} target="_blank" rel="noreferrer">{item.source.label} · {item.observedAt}</a>
+              </div>
+            </li>)}
+          </ul>
+        </details>
+      ) : null}
       </>}
     </div>
     <DeferredGuides from={from} to={to} />
