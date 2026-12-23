@@ -19,14 +19,29 @@ const history: ProviderHistory = { ...route, profile:"business", amounts:[1000],
 };
 
 describe("provider intelligence", () => {
-  it("counts each provider once per day, respects ties and excludes uncontested days", () => {
+  it("counts each provider once per day and excludes cross-source comparisons", () => {
     const report = summarize(history,"both");
     expect(report.covered).toBe(3);
     expect(report.days[1]?.rows).toEqual([]);
     expect(report.stats).toHaveLength(3);
-    expect(report.stats.find(x => x.latest.slug === "A")).toMatchObject({ mean:100, leads:2, contested:2 });
-    expect(report.stats.find(x => x.latest.slug === "B")).toMatchObject({ mean:200, leads:1, contested:2 });
+    expect(report.stats.find(x => x.latest.slug === "A")).toMatchObject({ mean:100, leads:1, contested:1 });
+    expect(report.stats.find(x => x.latest.slug === "B")).toMatchObject({ mean:200, leads:0, contested:1 });
     expect(report.stats[0]?.contested).toBe(0);
+  });
+  it("chooses direct quotes before higher aliases and tariffs, and scores ties per source", () => {
+    const savedAt = "2026-12-10T10:30:00.000Z";
+    const quotes = [quote("market:a",999),quote("a",1000,"published"),{...quote("a",970),savedAt},quote("b",970),
+      quote("c",995,"published"),quote("d",980,"published")];
+    const daily = (list: typeof quotes) => summarize({
+      ...history,days:[{...history.days[0]!,quotes:list}],
+    },"both");
+    const result = daily(quotes);
+    expect(result).toEqual(daily([...quotes].reverse()));
+    expect(result.days[0]!.rows.map(row=>row.payout)).toEqual([995,980,970,970]);
+    expect(result.days[0]!.rows.find(row=>row.slug==="a")?.savedAt).toBe(savedAt);
+    expect(result.stats.map(p=>[p.latest.slug,p.contested,p.leads])).toEqual([
+      ["c",1,1],["d",1,0],["a",1,1],["b",1,1],
+    ]);
   });
   it("preserves missing references and ignores unselected sources", () => {
     const report = summarize(history,"published");

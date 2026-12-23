@@ -8,7 +8,9 @@ const initial = { from: "USD", to: "INR", amount: 1000, market: true, context: {
 } } as const;
 const result = {
   input: { sourceCurrency: "USD", destinationCurrency: "INR", amount: 1000, includeMarket: true, context: initial.context },
-  rows: [{ providerSlug: "wise", providerName: "Sample", basis: "live_public", recipientAmount: 85123.5, rate: 85.55, feeAmount: 5 }],
+  rows: [{ providerSlug: "wise", providerName: "Sample", basis: "live_public", recipientAmount: 85123.5, rate: 85.55,
+    feeAmount: 5, costComplete: true, partial: false, observedAt: new Date().toISOString(),
+    profileAssessment: { status: "unconfirmed", priceApplicable: true } }],
 } as PriceCheckResult;
 
 async function render(first: PriceCheckResult | null, complete: Promise<{ result: PriceCheckResult | null }>) {
@@ -26,6 +28,8 @@ describe("opening payout", () => {
     finish({ result: { ...result, rows: [{ ...result.rows[0]!, recipientAmount: 85555 }] } });
     expect(html).toContain("85,123.50");
     expect(html).toContain("Sample");
+    expect(html).toContain("Public quote");
+    expect(html).toContain("Check account eligibility");
     let final = "";
     for (;;) {
       const chunk = await reader.read();

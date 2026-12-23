@@ -85,7 +85,7 @@ export function ScenarioResult({history, market, report, input, value, label, ca
       <p>From {amountLabel(input.current)} {to} · #{beforeRank} <span aria-hidden>→</span> #{afterRank}</p>
       <span className={c.sr}>{title}</span>
     </div>
-    <div className={c.ranking} aria-label="Selected payout rankings">
+    <div className={c.ranking} role="group" aria-label="Selected payout rankings">
       {shown.map((i,position)=>{
         const p=plan[i]!;
         const place=1+plan.findIndex(item=>Math.round(item.payout*100)===Math.round(p.payout*100));

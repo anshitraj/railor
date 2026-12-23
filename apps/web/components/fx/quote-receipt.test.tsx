@@ -7,6 +7,7 @@ import type { ProviderHistory } from "../../lib/provider-history";
 import { DailyReceipt,OpenChecks } from "./quote-receipt";
 import { CompetitorBriefing,highlights,type Notice } from "./competitor-briefing";
 import { PriorityBoard, DailyEvidence, statusLabel } from "./pricing-today";
+import type { TicketSummary } from "../../lib/pricing-brief";
 import { Evidence } from "./intraday-desk";
 
 vi.mock("./price-decision",()=>({PriceDecision:()=>null}));
@@ -79,6 +80,51 @@ function notice(id:string,patch:Partial<Signal>):Notice {
     previousFee:0,fee:2,feeCurrency:"USD",url:"https://example.invalid/",...patch,
   }};
 }
+function briefing(routes:TicketSummary[],notices:Notice[]=[]) {
+  return renderToStaticMarkup(<PriorityBoard profile="personal" setProfile={vi.fn()}
+    data={{routes,asOf:900}} clock={999} open={vi.fn()} alerts={vi.fn()} coverage={vi.fn()}
+    notices={notices} loading={false} failed={false} threshold={10}/>);
+}
+it("puts verified routes first and keeps incomplete and expired checks outside the collapsed group",()=>{
+  const live={ticket,ready:true,checked:stamp,until:1000,reason:"",repeats:4,seen:5,peers:2,checks:9};
+  const idle={...live,ticket:{...ticket,from:"GBP"},ready:false,checked:null,until:null,peers:0,repeats:0,seen:0,checks:0};
+  const html=briefing([idle,{...live,ticket:{...ticket,from:"CAD"},until:999},
+    {...idle,ticket:{...ticket,from:"AED"},checks:1,checked:stamp},live,
+    {...live,ticket:{...ticket,from:"SGD",profile:"business"}}]);
+  expect(html).not.toContain("1 route without checks");
+  expect(html.indexOf("2 verified")).toBeLessThan(html.indexOf("Recheck due"));
+  expect(html.indexOf("Recheck due")).toBeLessThan(html.indexOf("No checks"));
+  expect(html.indexOf("No quotes")).toBeLessThan(html.indexOf("No checks"));
+  expect(html).toContain("width:37.5%");
+  expect(html).not.toContain("SGD");
+  const empty=briefing([idle]);
+  expect(empty).toContain("No checks");
+  expect(empty).not.toContain("<details");
+  const grouped=briefing([idle,{...idle,ticket:{...ticket,from:"AED"}},live]);
+  expect(grouped).toContain("2 routes without checks");
+  expect(grouped.indexOf("No checks")).toBeGreaterThan(grouped.indexOf("<details"));
+  expect(briefing([idle,{...idle,ticket:{...ticket,from:"CAD"}}])).toContain("No bank checks saved");
+  expect(briefing([])).toContain("No hourly routes scheduled");
+});
+it("shows a signed split only for measured changes and keeps offer changes distinct",()=>{
+  const html=briefing([],[
+    notice("drop",{changeBps:-20,components:{feeBps:-30,fxBps:10}}),
+    notice("rise",{changeBps:15}),
+    notice("offer",{kind:"promotion_seen",changeBps:null,previousOffer:"unmarked",offer:"intro"}),
+  ]);
+  expect(html).toContain("−20 bp");
+  expect(html).toContain("−30 bp");
+  expect(html).toContain("+10 bp");
+  expect(html).toContain("+15 bp");
+  expect(html).toContain("Fee and FX split unavailable");
+  expect(html).toContain("No promo shown → First transfer");
+  expect(html).toContain("Promotion detected");
+  expect(html).toContain("1 drop");
+  expect(html).toContain("1 rise");
+  expect(html).toContain("1 offer");
+  expect(html).not.toContain("NaN bp");
+  expect(html).not.toContain(">0 bp");
+});
 it("highlights single changes and presents offer events separately from ordinary fee moves",()=>{
   const alerts=[notice("a",{components:{feeBps:20,fxBps:0}}),notice("b",{changeBps:10}),
     notice("c",{changeBps:-26}),notice("d",{changeBps:null,kind:"promotion_seen",previousOffer:"unmarked",offer:"intro"})];

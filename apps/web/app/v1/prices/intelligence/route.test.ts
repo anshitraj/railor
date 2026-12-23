@@ -24,6 +24,23 @@ describe("pricing intelligence API", () => {
     history.mockResolvedValue({amount:500,amounts:[500]});
     expect((await get()).status).toBe(404);
   });
+  it("reports reconciled fee moves without comparing a public observation with a tariff", async () => {
+    auth.mockResolvedValue({tier:"business"});
+    const quote=(slug:string,fee:number,basis="live_public")=>({
+      providerSlug:slug,providerName:slug,recipientAmount:1000-fee,rate:1,fee,feeCurrency:"USD",
+      sourceUrl:"https://example.invalid/"+slug,basis,
+    });
+    history.mockResolvedValue({from:"USD",to:"EUR",amount:1000,days:[
+      {date:"2026-12-11",midMarket:1000,quotes:[quote("a",10),quote("b",12)]},
+      {date:"2026-12-12",midMarket:1000,quotes:[quote("a",20),quote("b",12),quote("c",1,"published")]},
+    ]});
+    const body=await (await get()).json();
+    expect(body.benchmarks).toMatchObject([
+      {basis:"live_public",leaders:["b"],largest_cost_move:{slug:"a",change_bps:100,components:{fee_bps:100,fx_bps:0}}},
+      {basis:"published",leaders:[],largest_cost_move:null},
+    ]);
+    expect(body.providers.find((p:{slug:string})=>p.slug==="c")).toMatchObject({days_highest:0,days_compared:0});
+  });
   it("returns a scoped, snake-case historical report with provider transfer limits and delivery",async () => {
     auth.mockResolvedValue({tier:"business"});
     history.mockResolvedValue({amount:1000,days:[{date:"2026-12-12",midMarket:1000,quotes:[

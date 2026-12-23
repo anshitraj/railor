@@ -19,7 +19,7 @@ export const GET=v1Route("/v1/prices/intraday","GET",async(context,request)=>{
   if(start!==null && (params.has("hours") || params.getAll("day").length!==1 ||
     !Number.isFinite(start) || new Date(start).toISOString().slice(0,10)!==day || start+24*HOUR>now))
     throw new ApiError(400,"invalid_day","Use one completed UTC day in YYYY-MM-DD format without hours.");
-  const captures=permittedWindows(await readWindows(ticket,Number(hours),start===null?now:start+23*HOUR),
+  const captures=permittedWindows(await readWindows(ticket,Number(hours),start===null?now:start+24*HOUR-1),
     context.organizationId,Date.now(),process.env.RAILOR_INTRADAY_API_GRANTS);
   if(!captures.length) throw new ApiError(404,"no_deliverable_observations","No permitted observations for this request.");
   const body=snake({

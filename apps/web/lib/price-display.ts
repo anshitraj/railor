@@ -25,17 +25,62 @@ export function providerIdentity(slug: string): string { return slug.replace(/^m
 export function priceRowKey(row: PriceRow): string {
   return [row.providerSlug, row.product?.id ?? row.side ?? "", row.basis].join("/");
 }
-/**
- * Data status in plain words: an account quote (from the customer's own
- * connected account), a published estimate (the provider's published fees,
- * complete), a partial estimate (published, with a cost still unknown), or a
- * market reference (a public quote or a dated consumer price).
- */
-export function pricingSourceLabel(row: PriceRow): string {
+export function hasPromotion(row: PriceRow): boolean {
+  return Boolean(row.publicOffer || row.reportedDiscount || row.feeItems?.some(item => item.amount < 0));
+}
+
+export const QUOTE_AGE_LIMIT = 2 * 60 * 60_000;
+export const RATE_AGE_LIMIT = 24 * 60 * 60_000;
+
+/** Apply the same public price window to the label and to the payout comparison. */
+export function currentPrice(row: PriceRow, now: number): boolean {
+  if ((row.expiresAt != null && !(Date.parse(row.expiresAt) > now)) ||
+    (row.publicOffer && !(Date.parse(row.publicOffer.displayUntil) > now))) return false;
+  if (row.basis === "live_public" || row.basis === "exact") {
+    const age = now - Date.parse(row.observedAt);
+    if (!(age >= 0 && age < QUOTE_AGE_LIMIT)) return false;
+  }
+  // A published schedule can be months old. Its FX observation must still be current.
+  if (row.rateSource) {
+    const age = now - Date.parse(row.rateSource.observedAt);
+    if (!(age >= 0 && age < RATE_AGE_LIMIT)) return false;
+  }
+  return true;
+}
+
+export function needsEligibilityCheck(row: PriceRow): boolean {
+  return row.profileAssessment?.status === "unconfirmed" || row.profileAssessment?.priceApplicable === false;
+}
+
+export function highestPriceLabel(row: PriceRow): string {
+  return row.basis === "published" ? "Highest estimate" : "Highest quote";
+}
+
+export function payoutLabel(row: PriceRow): string {
+  if (row.feeAmount == null) return "Before fees";
+  if (row.publicOffer) return "First-transfer payout";
+  if (hasPromotion(row)) return "Discounted payout";
+  if (row.partial || row.costComplete === false || row.missing?.length || row.profileAssessment?.priceApplicable === false ||
+    (row.basis === "live_public" && !isCompleteLivePublicQuote(row))) return "Reference amount";
+  return row.basis === "exact" || row.basis === "live_public" ? "Quoted payout" : "Estimated payout";
+}
+
+/** A provider's quote describes the price for a transfer, not approval of the customer's account. */
+export function pricingSourceLabel(row: PriceRow, now = Date.now()): string {
+  if (row.profileAssessment?.status === "not_supported" || row.webChecks?.some(check => check.state === "contradicted")) return "Unavailable";
+  if (!currentPrice(row, now)) return "Refresh required";
   if (row.publicOffer) return "First-transfer offer";
-  if (row.basis === "exact") return "Account quote";
-  if (row.basis === "published") return row.partial ? "Partial estimate" : "Published estimate";
-  return "Market reference";
+  if (hasPromotion(row)) return "Discounted price";
+  if (row.basis === "market_estimate") return "Comparison estimate";
+  const incomplete = row.partial || row.costComplete === false || row.missing?.length ||
+    row.feeAmount == null || !Number.isFinite(row.feeAmount) || row.feeAmount < 0;
+  if (row.basis === "published") return incomplete ? "Partial estimate" : "Calculated estimate";
+  if (row.basis === "exact") return incomplete ? "Partial account quote" : "Account quote";
+  if (!row.recipientAmount || !Number.isFinite(row.recipientAmount) || row.recipientAmount < 0 ||
+    !row.rate || !Number.isFinite(row.rate) || row.rate < 0) return "Quote required";
+  if (row.feeAmount == null || row.providerSlug === "revolut") return "Rate only";
+  if (incomplete || !isCompleteLivePublicQuote(row) || row.profileAssessment?.priceApplicable === false) return "Public reference";
+  return "Public quote";
 }
 
 export type PriceStatusKind = "comparable" | "offer" | "confirm";
@@ -46,22 +91,24 @@ export type PriceStatusKind = "comparable" | "offer" | "confirm";
  * offer, or a figure the provider still has to confirm (and why).
  */
 export function priceStatus(row: PriceRow): { kind: PriceStatusKind; label: string; reason: string } {
-  if (row.publicOffer) return { kind: "offer", label: "First-transfer offer", reason: `Only for a first transfer paid by ${row.publicOffer.fundingMethod}. Later transfers cost more.` };
-  if (isCompleteLivePublicQuote(row)) {
-    return {
-      kind: "comparable",
-      label: "Comparable price",
-      reason: "A complete live public quote (exchange rate and transfer fee included) for this amount.",
-    };
-  }
-  const reason = row.missing?.[0]
-    ?? (row.basis === "market_estimate" ? "A comparison site's estimate, not the provider's own quote."
-      : row.profileAssessment?.priceApplicable === false ? row.profileAssessment.reasons[0] ?? "This price may not apply to your account."
-        : row.costComplete === false ? "Part of the cost isn't published."
-          : row.publicComparison ? "Observed for another sender country or funding method."
-            : row.partial ? row.profileAssessment?.reasons[0] ?? "The provider has to confirm your account and route."
-              : null);
-  return reason ? { kind: "confirm", label: "Confirm at provider", reason } : { kind: "comparable", label: "Comparable price", reason: "A complete price for this amount, comparable with the others." };
+  const confirm = (reason: string) => ({ kind: "confirm" as const, label: "Confirm at provider", reason });
+  if (row.profileAssessment?.status === "not_supported") return confirm("This provider does not support the selected profile.");
+  if (row.webChecks?.some(check => check.state === "contradicted")) return confirm("Sources disagree on this price.");
+  if (row.publicOffer) return { kind: "offer", label: "First-transfer offer", reason: `Only for a first transfer paid by ${row.publicOffer.fundingMethod}. Confirm the standard price for later transfers.` };
+  if (hasPromotion(row)) return { kind: "offer", label: "Discounted price", reason: "Confirm the discount terms and any payment method charges with the provider." };
+  if (row.basis === "market_estimate") return confirm("A comparison site's estimate. Check the current price with the provider.");
+  if (row.missing?.[0]) return confirm(row.missing[0]);
+  if (row.feeAmount == null || !Number.isFinite(row.feeAmount) || row.feeAmount < 0) return confirm("The transfer fee is unknown. The payout may be lower.");
+  if (row.costComplete === false) return confirm("Some costs are unknown. The payout may be lower.");
+  if (row.profileAssessment?.priceApplicable === false || row.partial) return confirm(row.profileAssessment?.reasons?.[0] ?? "Check that this price applies to your account and transfer.");
+  if (row.basis === "live_public" && !isCompleteLivePublicQuote(row)) return confirm("Check the rate and transfer fees with the provider.");
+  return {
+    kind: "comparable",
+    label: "Comparable price",
+    reason: needsEligibilityCheck(row)
+      ? "The price includes the rate and fee. Confirm account eligibility and the final payout with the provider."
+      : "The price includes the rate and fee for this amount.",
+  };
 }
 
 // The shell imports price helpers on every route. Construct each formatter
@@ -283,7 +330,7 @@ const PROMO_NOTE_RE = /promotional|promo|new-customer|first-transfer|welcome|dis
 
 /** Extracts structured details for providers offering a one-time, first-transfer, or corridor special offer. */
 export function specialOfferInfo(
-  quote: Pick<PriceRow, "publicOffer" | "notes"> | null | undefined,
+  quote: Pick<PriceRow, "publicOffer" | "reportedDiscount" | "notes"> | null | undefined,
   offer?: CorridorOfferSummary | null,
 ): SpecialOfferInfo | null {
   if (quote?.publicOffer) {
@@ -301,6 +348,11 @@ export function specialOfferInfo(
       footnote: "New customers / first transfer only · confirm eligibility at provider",
     };
   }
+  if (quote?.reportedDiscount) return {
+    badge:"Special offer",title:"Promotional price",
+    detail:quote.notes[0] ?? "The provider is showing a conditional discount.",
+    footnote:"Check eligibility and any extra payment charges before sending.",
+  };
   if (offer) {
     const ends = offer.endsAt && Number.isFinite(Date.parse(offer.endsAt))
       ? `Ends ${utcDate(new Date(offer.endsAt))}`

@@ -88,8 +88,21 @@ describe("comparison widget", () => {
   });
   it("shows calculator controls and waits for a quote before displaying a payout", () => {
     const html = renderToStaticMarkup(<ComparisonWidget config={{ ...config, layout: "calculator" }}/>);
-    for (const text of ["You send", "They receive", "Swap currencies", "Checking provider prices", "10K"]) {
+    for (const text of ["You send", "Recipient payout", "Swap currencies", "Checking provider prices", "10K"]) {
       expect(html).toContain(text);
     }
+  });
+  it("labels provider quotes, assumptions, exact source time and account eligibility separately", () => {
+    const row = { ...offer("Example", 900), providerSlug: "wise", basis: "live_public", rate: 0.91,
+      partial: false, costComplete: true, profileAssessment: { status: "unconfirmed", priceApplicable: true } } as PriceRow;
+    const render = (rows: PriceRow[]) => renderToStaticMarkup(
+      <WidgetView config={{ ...config, layout: "calculator" }} onChange={() => {}}
+        prices={{ params: "", rows, result: { rows: [row] } as PriceCheckResult, error: "", refresh: () => {} }}/>
+    );
+    const html = render([row]);
+    for (const text of ["US → DE", "Public quote", "Quoted payout", "Fee $3.00", "Provider rate 0.91",
+      "Collected 2 Jan, 10:00 UTC", "Account eligibility is unconfirmed"]) expect(html).toContain(text);
+    expect(html).not.toContain("Estimates only");
+    expect(render([])).toContain("Earlier prices have expired.");
   });
 });

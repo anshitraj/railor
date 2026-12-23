@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, ChevronDown, Download, Search, Users, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Download, Search, SlidersHorizontal, Users, X } from "lucide-react";
 import { sendContactMessage, type ContactState } from "../../app/(public)/contact/actions";
 import modal from "./market.module.css";
 import type { Ticket } from "../../lib/collection-plan";
@@ -41,7 +41,9 @@ function PilotRequest({suggestion}:{suggestion:string}) {
     catch {return {sent:false,error:"Couldn’t send your request. Please try again."};}
   },{sent:false});
   return <>
-    <button className={s.chip} onClick={()=>{setDraft(suggestion);dialog.current?.showModal();}}>Request a pilot quote</button>
+    <button className={s.chip+" "+m.quoteRequest} aria-label="Request a pilot quote" onClick={()=>{setDraft(suggestion);dialog.current?.showModal();}}>
+      <span>Request a pilot quote</span><span>Pilot quote</span>
+    </button>
     <dialog className={modal.dialog} ref={dialog} aria-label="Pricing pilot">
       <div className={s.between}><h2>Request a pilot quote</h2>
         <button type="button" aria-label="Close pilot" className={s.icon} onClick={()=>dialog.current?.close()}><X size={16}/></button>
@@ -192,6 +194,7 @@ export function QualityDesk({result,open,query,change}:{
   const [filter,setFilter]=useState("all");
   const [target,setTarget]=useState(95);
   const [choosing,setChoosing]=useState(false);
+  const [optionsOpen,setOptionsOpen]=useState(false);
   const params=new URLSearchParams(query);
   const [left,chooseLeft]=useState(params.get("left")??"");
   const [right,chooseRight]=useState(params.get("right")??"");
@@ -214,7 +217,7 @@ export function QualityDesk({result,open,query,change}:{
     ["waiting","No history",routes.filter(r=>grade(r,target)==="waiting").length],
   ];
   const options=peers.map(([slug,name])=><option key={slug} value={slug}>{name}</option>);
-  return <section className={s.panel+" "+m.report}>
+  return <section className={s.panel+" "+m.report+" "+m.coverage}>
     <div className={s.between}>
       <h2>Competitor coverage</h2>
       <div className={s.row}>
@@ -223,10 +226,14 @@ export function QualityDesk({result,open,query,change}:{
       </div>
     </div>
     {report.days===30 && routes.length>0 && <MarketDepth routes={routes} filter={filter} select={setFilter}/>}
-    <div className={m.tools}>
+    <div className={m.tools+" "+m.coverageTools} data-expanded={optionsOpen}>
       <label className={m.search}><Search size={15} aria-hidden/>
         <input type="search" className={s.control} placeholder="Route or provider" aria-label="Search coverage" value={term} onChange={e=>setTerm(e.target.value)}/>
       </label>
+      <button className={s.chip+" "+m.toggleOptions} aria-label="Coverage options" aria-expanded={optionsOpen}
+        onClick={()=>{if(optionsOpen)setChoosing(false);setOptionsOpen(!optionsOpen);}}>
+        <SlidersHorizontal size={15} aria-hidden="true"/>Options
+      </button>
       <select className={s.control+" "+m.target} aria-label="Customer eligibility evidence" value={report.eligibility}
         onChange={e=>{params.set("eligibility",e.target.value);change(params.toString());}}>
         <option value="documented">Documented profiles</option>
@@ -252,6 +259,13 @@ export function QualityDesk({result,open,query,change}:{
       <button className={s.primary} disabled={!left||!right||left===right} onClick={()=>{params.set("left",left);params.set("right",right);change(params.toString());setChoosing(false);}}>Check pair</button>
       {left && left===right && <small role="alert">Choose two different providers.</small>}
     </div>}
+    <div className={m.mobileFilter}>
+      <select className={s.control} aria-label="Filter by coverage" value={filter} onChange={e=>setFilter(e.target.value)}>
+        {filter==="ready" && <option value="ready">30-day target met ({visible.length})</option>}
+        {counts.map(([value,label,n])=><option key={value} value={value}>{label} ({n})</option>)}
+      </select>
+      <small>{target}% pair target · {report.eligibility==="all"?"All profiles":"Documented profiles"}</small>
+    </div>
     <div className={m.filters} role="group" aria-label="Filter by coverage">
       {counts.map(([value,label,n])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}<b>{n}</b></button>)}
     </div>
@@ -284,6 +298,9 @@ function limitBrief(slug: string, route:SourceRoute) {
 export function SourcesDesk({result,route}:{result:Result<SourceReport>;route:SourceRoute}) {
   const [term,setTerm]=useState("");
   const [status,setStatus]=useState("all");
+  const chunk=40;
+  const [limit,setLimit]=useState(chunk);
+  function filterStatus(next:string) { setStatus(next); setLimit(chunk); }
   const data=result?.data;
   const {from,to}=route;
   const facts=useMemo(()=>new Map([...new Set(data?.items.map(p=>p.slug))].map(slug=>[slug,limitBrief(slug,{from,to})])),[data,from,to]);
@@ -298,7 +315,7 @@ export function SourcesDesk({result,route}:{result:Result<SourceReport>;route:So
   return <section className={s.panel+" "+m.report}>
     <div className={s.between}>
       <h2>Provider sources</h2>
-      <button className={s.chip} aria-pressed={status==="changed"} onClick={()=>setStatus(status==="changed"?"all":"changed")}>
+      <button className={s.chip} aria-pressed={status==="changed"} onClick={()=>filterStatus(status==="changed"?"all":"changed")}>
         Changes to review · {changes}
       </button>
     </div>
@@ -310,18 +327,18 @@ export function SourcesDesk({result,route}:{result:Result<SourceReport>;route:So
     {data.pendingRun && <p role="status">Waiting for the latest source check.</p>}
     <div className={m.tools}>
       <label className={m.search}><Search size={15} aria-hidden/>
-        <input type="search" className={s.control} aria-label="Find provider sources" value={term} placeholder="Provider, website, limit or currency" onChange={e=>setTerm(e.target.value)}/>
+        <input type="search" className={s.control} aria-label="Find provider sources" value={term} placeholder="Provider, website, limit or currency" onChange={e=>{setTerm(e.target.value);setLimit(chunk);}}/>
       </label>
-      <select className={s.control} aria-label="Source status" value={status} onChange={e=>setStatus(e.target.value)}>
+      <select className={s.control} aria-label="Source status" value={status} onChange={e=>filterStatus(e.target.value)}>
         <option value="all">All pages</option>{Object.entries(labels).map(([k,v])=><option value={k} key={k}>{v}</option>)}
       </select>
     </div>
     <div className={s.between}>
-      <small>{items.length} pages · Past 90 days · Limits shown for {from} → {to}</small>
+      <small role="status">{items.length>limit?limit+" of ":""}{items.length} {items.length===1?"page":"pages"} · Past 90 days · Limits shown for {from} → {to}</small>
       <small>{data.enabled?"Daily checks via Exa":"Scheduled checks off"}{data.latestRun?" · Last run "+date(data.latestRun):""}</small>
     </div>
     {!items.length && <p className={m.empty}>{status==="changed"&&!term?"No changes to review.":"No matching sources."}</p>}
-    <div className={m.list}>{items.map(({ item: p, meta })=><details key={p.url}>
+    <div className={m.list}>{items.slice(0,limit).map(({ item: p, meta })=><details key={p.url}>
       <summary><div className={m.provider}><ProviderLogo localOnly size={32} slug={p.slug} name={p.name}/><span><b>{p.name}</b><small>{new URL(p.url).hostname}</small></span></div>
         <div className={m.sourceTime}>{p.last?date(p.last.checkedAt):"Not checked"}<small>{meta.text || meta.facts?.delivery?.label}</small></div>
         <strong data-status={p.status}>{labels[p.status]}</strong><ChevronDown size={16}/></summary>
@@ -339,6 +356,9 @@ export function SourcesDesk({result,route}:{result:Result<SourceReport>;route:So
         {p.routes.length>0 && <div>Documented routes for this provider<small>{p.routes.join(" • ")}</small></div>}
         <a className={s.textLink} href={p.url} target="_blank" rel="noreferrer">View original page <ArrowUpRight size={14}/></a>
       </div></details>)}</div>
+    {items.length>limit && <button type="button" className={s.showMore} onClick={()=>setLimit(n=>n+chunk)}>
+      Show {Math.min(chunk,items.length-limit)} more sources · {items.length-limit} remaining
+    </button>}
     <small>Documentation covers {data.documentedCountries} country pairs across Railor’s route directory. Check Coverage for actual price matches.</small>
   </section>;
 }

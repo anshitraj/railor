@@ -28,6 +28,8 @@ import { extractTransferLimits } from "../../lib/format-provider-facts";
 import { providerFacts } from "../../lib/provider-facts";
 import { OpenChecks } from "./quote-receipt";
 import { QuoteCrosscheck } from "./quote-crosscheck";
+import { RankChanges } from "./rank-changes";
+import { priceComposition } from "../../lib/price-composition";
 import { priceFlag, quoteBlocker, quoteChecks, sourcePage, stampUtc } from "../../lib/quote-evidence";
 import { badge, CompetitorBriefing, driver, movement, ticketLabel, time, type Notice } from "./competitor-briefing";
 
@@ -37,7 +39,7 @@ const displayedFee=(q:Pick<Observation,"fee"|"feeCurrency">)=>q.fee===null?"Unkn
 const options=[...schedule].sort((a,b)=>a.every-b.every || ticketLabel(a.ticket).localeCompare(ticketLabel(b.ticket)));
 
 function useMonitor<T>(url:string,reload:number) {
-  const [state,set]=useState<{url:string; data?:T; error?:boolean; requestedAt?:number}>();
+  const [state,set]=useState<{url:string; data?:T; error?:boolean; requestedAt?:number; reload:number}>();
   useEffect(()=>{
     if(!url) return;
     let controller:AbortController|undefined;
@@ -51,9 +53,9 @@ function useMonitor<T>(url:string,reload:number) {
         const res=await fetch(url,{cache:"no-store",signal:current.signal});
         if(!res.ok) throw Error();
         const data=await res.json() as T;
-        if(!current.signal.aborted) set({url,data,requestedAt});
+        if(!current.signal.aborted) set({url,data,requestedAt,reload});
       } catch {
-        if(!current.signal.aborted || current.signal.reason==="timeout") set({url,error:true});
+        if(!current.signal.aborted || current.signal.reason==="timeout") set({url,error:true,reload});
       } finally {window.clearTimeout(timer);}
     }
     void load();
@@ -63,7 +65,8 @@ function useMonitor<T>(url:string,reload:number) {
   return state?.url===url ? state : undefined;
 }
 
-export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools,startDaily,basis,showEvidence,requestDaily}:{
+export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools,controls,startDaily,basis,showEvidence,requestDaily}:{
+  controls:ReactNode;
   requestDaily:(visible:boolean)=>void;
   startDaily:boolean;basis:string;showEvidence:boolean;
   dailyTools?:ReactNode;
@@ -137,6 +140,9 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools,
     <ResearchHeader mode={mode} select={v=>{if(v==="Daily"||mode==="Daily")setLast(undefined);
         if(v==="Today"&&mode==="Daily"&&current.profile!=="freelancer")setBriefProfile(current.profile);
         setMode(v);}} canEdit={canEdit} pending={pending.length} tools={mode==="Daily"?dailyTools:undefined}
+      busy={feed?.reload!==reload || (mode==="Today" && summary?.reload!==reload) ||
+        (mode==="Coverage" && quality?.reload!==reload) || (mode==="Sources" && sources?.reload!==reload) ||
+        (mode==="Alerts" && health?.reload!==reload)}
       refresh={mode==="Daily"?undefined:()=>setReload(n=>n+1)}/>
     {mode==="Today" && canEdit && <PortfolioDesk key={scope} scope={scope} reload={reload} open={open}
       initial={initialTicket}
@@ -144,13 +150,14 @@ export function IntradayDesk({current,scope,children,onDaily,canEdit,dailyTools,
         alerts={()=>{setFilter(briefProfile==="personal"?"Consumer":"Business");setUnreadOnly(false);setAlertsScope("all");setMode("Alerts");}}
         threshold={threshold} notices={relevant} loading={!feed} failed={!!feed?.error}/>}
       coverage={()=>setMode("Coverage")}/>}
-    {mode==="Daily"&&showEvidence&&<DailyEvidence scheduled={!!scheduled} published={basis==="published"}
-      row={summary?.data?.routes[0]} error={summary?.error} clock={clock}
-      open={()=>scheduled?open(scheduled):setMode("Coverage")}/>}
     {mode==="Reviews" && canEdit && <ReviewQueue scope={scope} reload={reload} open={()=>setMode("Intraday")}/>}
-    <div className={w.daily} hidden={mode!=="Daily"}>
-      {mode==="Daily" && scheduled && <Week ticket={scheduled} reload={reload}/>}
+    <div className={w.daily+" "+s.intelligenceDaily} hidden={mode!=="Daily"}>
+      {controls}
+      {mode==="Daily"&&showEvidence&&<DailyEvidence scheduled={!!scheduled} published={basis==="published"}
+        row={summary?.data?.routes[0]} error={summary?.error} clock={clock}
+        open={()=>scheduled?open(scheduled):setMode("Coverage")}/>}
       <OpenChecks.Provider value={open}>{children}</OpenChecks.Provider>
+      {mode==="Daily" && scheduled && <Week ticket={scheduled} reload={reload}/>}
     </div>
     {mode==="Sources" && <SourcesDesk result={sources} route={current}/>}
     {mode==="Coverage" && <QualityDesk result={quality} query={qualityQuery} change={setQualityQuery}
@@ -382,6 +389,24 @@ function Tape({ticket,initial,signal,reload,scope,pair,canEdit}:{ticket:Ticket; 
   const end=Math.floor(Date.now()/HOUR);
   const slots=Array.from({length:hours},(_,i)=>end-hours+1+i).filter(i=>i%every===offset);
   const bySlot=new Map(list.map(c=>[Date.parse(c.slot)/HOUR,c]));
+  const strip=useRef<HTMLDivElement>(null);
+  const selectedCheck=active?.id??list[0]?.id;
+  // Keep the chosen hour in view when a longer date range wraps on a phone.
+  useEffect(()=>{
+    const grid=strip.current;
+    if(!grid||!selectedCheck)return;
+    const reveal=()=>{
+      const cell=grid.querySelector<HTMLButtonElement>('button[tabindex="0"]');
+      if(!cell)return;
+      const top=cell.offsetTop-4, bottom=cell.offsetTop+cell.offsetHeight+4;
+      if(top<grid.scrollTop)grid.scrollTop=top;
+      if(bottom>grid.scrollTop+grid.clientHeight)grid.scrollTop=bottom-grid.clientHeight;
+    };
+    reveal();
+    const resize=new ResizeObserver(reveal);
+    resize.observe(grid);
+    return ()=>resize.disconnect();
+  },[selectedCheck,hours]);
   const groups=active?matchedGroups(active.payload.rows):[];
   const notice=active && active.id===initial ? signal : undefined;
   const prior=notice && list.find(c=>c.payload.rows.some(q=>q.slug===notice.slug &&
@@ -415,11 +440,21 @@ function Tape({ticket,initial,signal,reload,scope,pair,canEdit}:{ticket:Ticket; 
               </select>
             </label>}
           </div>
-          <div className={w.strip} role="group" aria-label="Scheduled quote checks">{slots.map(slot=>{
+          <div ref={strip} className={w.strip} role="group" aria-label="Scheduled quote checks" data-count={slots.length}
+            onKeyDown={event=>{
+              if(!["Home","End","ArrowLeft","ArrowRight"].includes(event.key))return;
+              const available=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+              const index=available.indexOf(event.target as HTMLButtonElement);
+              if(index<0)return;
+              event.preventDefault();
+              const target=event.key==="Home"?0:event.key==="End"?available.length-1:index+(event.key==="ArrowLeft"?-1:1);
+              available[target]?.focus();
+            }}>{slots.map(slot=>{
             const win=bySlot.get(slot);
             const title=time(new Date(slot*HOUR).toISOString())+" UTC · "+(!win?"No saved check":(matchedGroups(win.payload.rows).length?"Matched":"No match")+" · "+win.payload.rows.length+" observations");
             return <button key={slot} title={title} aria-label={title} aria-pressed={!!win && win.id===active?.id}
-              disabled={!win} onClick={()=>setId(win?.id)} data-grade={win?(matchedGroups(win.payload.rows).length?"match":"observed"):"missing"}/>;
+              disabled={!win} tabIndex={win&&win.id===selectedCheck?0:-1} onClick={()=>setId(win?.id)}
+              data-grade={win?(matchedGroups(win.payload.rows).length?"match":"observed"):"missing"}/>;
           })}</div>
           <small><span className={w.legend}><i/>Matched <i/>No match <i/>No saved check</span></small>
           {list.length>0&&<details className={w.more}>
@@ -454,6 +489,7 @@ function Tape({ticket,initial,signal,reload,scope,pair,canEdit}:{ticket:Ticket; 
       {!!groups.length && <div className={s.row}>{groups.map(g=><button className={s.chip} aria-pressed={g===cohort} key={groupKey(g[0]!)} onClick={()=>setSelected(groupKey(g[0]!))}>
         {g[0]!.payIn} → {g[0]!.payOut} · {badge(g[0]!)} ({g.length})</button>)}</div>}
       {first && cohort ? <>
+        <RankChanges current={active} previous={bySlot.get(Date.parse(active.slot)/HOUR-every)} terms={first} select={setId}/>
         <MatchedTrend key={groupKey(first)} cohort={cohort} slots={slots} bySlot={bySlot} active={active} choose={setId}
           focus={comparison===cohort?notice?.slug:pairGroup===cohort?pair?.leftSlug:undefined} peer={pairGroup===cohort?pair?.rightSlug:undefined}/>
         <div className={s.between}>
@@ -556,6 +592,8 @@ export function Evidence({rows,record,now=Date.now()}:{rows:Observation[];record
   const {ticket,reference,capturedAt}=record.payload;
   return <div>{rows.map((q,i)=>{
     const {reasons,expired,source,check}=quoteChecks(record,q,now);
+    const parts=!q.reason && !q.checkoutCredit && reference
+      ? priceComposition(ticket, q, ticket.amount*reference.rate, q.costBps) : null;
     const scope=record.payload.profileSources?.find(item=>item.index===record.payload.rows.indexOf(q));
     const terms=sourcePage(scope?.url);
     const facts = providerFacts(q.slug, { from: ticket.from, to: ticket.to });
@@ -588,6 +626,11 @@ export function Evidence({rows,record,now=Date.now()}:{rows:Observation[];record
         <div><dt>Quoted rate</dt><dd>{q.rate??"Unknown"}</dd></div>
         <div><dt>Reference</dt><dd>{reference?reference.rate+" · "+reference.source:"Unavailable"}</dd></div>
         <div><dt>Reference time</dt><dd>{stampUtc(reference?.observedAt)}</dd></div>
+        {parts && <>
+          <div><dt>Fee cost</dt><dd>{parts.feeBps} bp</dd></div>
+          <div><dt>FX margin</dt><dd>{parts.fxBps} bp</dd></div>
+          <div><dt>Total vs mid-market</dt><dd>{q.costBps} bp</dd></div>
+        </>}
       </dl>
       {check?.reconciles && (q.payoutRounding
         ? <p>The provider quoted a whole-unit deposit of {amountLabel(q.payoutRounding.received)} {ticket.to} for a total debit of {amountLabel(q.payoutRounding.gross)} {ticket.from}. Railor includes the fee in your budget.</p>

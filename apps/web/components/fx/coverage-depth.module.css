@@ -1,7 +1,7 @@
 .overview {
   border: 1px solid var(--rule);
   background: var(--wash);
-  border-radius: 12px;
+  border-radius: var(--workspace-radius,12px);
   padding: 13px 16px;
   font-size: 13px;
   overflow-wrap: anywhere;

@@ -1,35 +1,65 @@
 import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
-import { freshComparison, isCashFirstProvider, providerIdentity } from "./price-display";
+import { currentPrice, freshComparison, hasPromotion, isCashFirstProvider, providerIdentity, QUOTE_AGE_LIMIT, RATE_AGE_LIMIT } from "./price-display";
 import { isUnquotedFxSpread } from "./fee-level";
 import { hasMissingFee, isFxOnlyReference } from "./price-sort";
 
 export function isComparablePayout(row: PriceRow): row is PriceRow & { recipientAmount: number } {
   return row.recipientAmount != null && Number.isFinite(row.recipientAmount)
     && row.recipientAmount > 0 && row.profileAssessment?.status !== "not_supported"
-    && (row.basis === "live_public" ? isCompleteLivePublicQuote(row)
-      : !row.partial && row.costComplete !== false && !row.missing?.length)
-    && !row.publicOffer && !row.feeItems?.some(item => item.amount < 0)
+    && (row.basis !== "live_public" || isCompleteLivePublicQuote(row))
+    && !hasPromotion(row)
     && !row.webChecks?.some(check => check.state === "contradicted")
+    && !row.partial && row.costComplete !== false && !row.missing?.length
     && !hasMissingFee(row) && !isFxOnlyReference(row) && !isCashFirstProvider(row.providerSlug, row)
     && row.basis !== "market_estimate" && row.profileAssessment?.priceApplicable !== false;
 }
 
 /** Keep the source records for research, but don't present a mid-market calculation as a quote. */
 export function comparisonView(result: PriceCheckResult | null, now: number) {
-  const view = priceView(result, now);
+  const stale: PriceRow[] = [];
+  const conflicted: PriceRow[] = [];
+  const mismatched: PriceRow[] = [];
+  // Dated and mismatched observations remain available to the evidence views.
+  // They must not be selectable as a price for this transfer, even by a saved link.
+  const current = result?.rows.filter(row => {
+    if (row.profileAssessment?.status === "not_supported") return true;
+    if (row.webChecks?.some(check => check.state === "contradicted")) {
+      conflicted.push(row);
+      return false;
+    }
+    const context = result.input?.context;
+    const scope = row.optionScope;
+    const senderProfile = context?.profile === "sole_proprietor" ? "business" : context?.profile;
+    // A receiver's profile says nothing about the sender's account. The echoed
+    // amount and currencies must match in either direction.
+    if ((scope && (scope.amount !== result.input?.amount || scope.from !== result.input.sourceCurrency ||
+        scope.to !== result.input.destinationCurrency)) ||
+      (context?.direction === "send" && ((row.senderCountry && row.senderCountry !== context.country) ||
+        (row.requestedProfile && row.requestedProfile !== senderProfile) || (scope && scope.profile !== senderProfile)))) {
+      mismatched.push(row);
+      return false;
+    }
+    if (row.basis === "market_estimate" && !freshComparison(row, result.input, now)) return false;
+    if (!currentPrice(row, now)) {
+      stale.push(row);
+      return false;
+    }
+    return true;
+  });
+  const view = priceView(result && current ? { ...result, rows: current } : null, now);
   const reference = result?.reference?.rate;
   const gross = reference && result?.input?.amount ? reference * result.input.amount : null;
   const quotes = view.quotes.filter(row => {
-    if (!Number.isFinite(row.recipientAmount) || isUnquotedFxSpread(row)) return false;
+    if (row.recipientAmount == null || !Number.isFinite(row.recipientAmount) || row.recipientAmount <= 0 || isUnquotedFxSpread(row)) return false;
     const incomplete = row.partial || row.costComplete === false || row.missing?.length || hasMissingFee(row);
     const atReference = gross != null && Math.abs(row.recipientAmount! - gross) < 0.005;
     return !(incomplete && (row.feeAmount === 0 || hasMissingFee(row)) &&
       (atReference || (row.basis === "published" && (row.rate == null || row.rate === reference))));
   });
-  const best = quotes.filter(isComparablePayout).sort((a, b) =>
-    b.recipientAmount - a.recipientAmount || a.providerName.localeCompare(b.providerName))[0] ?? null;
-  return { ...view, quotes, best };
+  const ranked = quotes.filter(isComparablePayout).sort((a, b) =>
+    b.recipientAmount - a.recipientAmount || a.providerName.localeCompare(b.providerName));
+  return { ...view, quotes, ranked, best: ranked[0] ?? null, stale, conflicted, mismatched };
 }
 
 /**
@@ -64,6 +94,14 @@ export function priceView(result: PriceCheckResult | null, now: number) {
 export function nextPriceExpiry(result: PriceCheckResult | null, now: number): number {
   let next = Infinity;
   for (const row of result?.rows ?? []) {
+    if (row.basis === "live_public" || row.basis === "exact") {
+      const expires = Date.parse(row.observedAt) + QUOTE_AGE_LIMIT;
+      if (expires > now && expires < next) next = expires;
+    }
+    if (row.rateSource) {
+      const expires = Date.parse(row.rateSource.observedAt) + RATE_AGE_LIMIT;
+      if (expires > now && expires < next) next = expires;
+    }
     for (const value of [row.expiresAt, row.publicOffer?.displayUntil, row.publicComparison?.freshUntil]) {
       if (!value) continue;
       const at = Date.parse(value);
@@ -76,7 +114,7 @@ export function nextPriceExpiry(result: PriceCheckResult | null, now: number): n
 /** Plain-language data status for a basis (rows with a known completeness use pricingSourceLabel). */
 export const BASIS_LABEL: Record<PriceRow["basis"], string> = {
   exact: "Account quote",
-  live_public: "Market reference",
+  live_public: "Public quote",
   published: "Published estimate",
-  market_estimate: "Market reference",
+  market_estimate: "Comparison estimate",
 };

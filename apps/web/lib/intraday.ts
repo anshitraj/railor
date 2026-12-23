@@ -3,10 +3,11 @@ import { isActionableCompleteQuote } from "@railor/core/live-completeness";
 import { cadence, HOUR, ticketId, type Ticket } from "./collection-plan";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { staleQuote, validPayout, knownFee } from "./quote-quality";
-import { netCheck, sourcePage } from "./quote-evidence";
+import { costComponents, netCheck, observedProvider, sourcePage } from "./quote-evidence";
 import { senderProof, senderScopeReviewedOn } from "./sender-proof";
 
-export type Rail = "Bank" | "UPI" | "Debit card" | "Credit card" | "Card" | "Wallet" | "Cash" | "Balance" | "Unknown";
+export const knownRails = ["Bank", "UPI", "Debit card", "Credit card", "Card", "Wallet", "Cash", "Balance"] as const;
+export type Rail = typeof knownRails[number] | "Unknown";
 export type Observation = {
   slug:string; name:string; product:string; url:string; observedAt:string; expiresAt:string|null;
   payIn:Rail; payOut:Rail; delivery:string|null; offer:"intro"|"discount"|"unmarked";
@@ -55,6 +56,20 @@ const finite = (n:number|null|undefined)=>n!=null && Number.isFinite(n) && n>=0 
 const positive = (n:number|null|undefined)=>n!=null && Number.isFinite(n) && n>0 ? n : null;
 const productKey=(q:Observation)=>JSON.stringify([q.slug,q.product,q.payIn,q.payOut]);
 export const groupKey=(q:Observation)=>JSON.stringify([q.payIn,q.payOut,q.offer]);
+const methods = new Set<string>(knownRails);
+
+/** Stored captures predate some collection checks. Missing values must never
+ * become comparable solely because a legacy row has no exclusion reason. */
+function eligible(q:Observation) {
+  return q.reason===null && !!observedProvider(q.slug) &&
+    typeof q.name==="string" && !!q.name.trim() &&
+    typeof q.product==="string" && !!q.product.trim() && methods.has(q.payIn) && methods.has(q.payOut) &&
+    ["intro","discount","unmarked"].includes(q.offer) && validPayout(q.payout) &&
+    finite(q.fee)!==null && !!q.feeCurrency && positive(q.rate)!==null &&
+    (q.checkoutCredit==null || finite(q.checkoutCredit)!==null) &&
+    // Same 35%–115% payout bounds enforced when the observation was made.
+    q.costBps!==null && Number.isInteger(q.costBps) && q.costBps>=-1500 && q.costBps<=6500;
+}
 
 /** Record only fresh public calculator results from the requested outbound transaction. */
 export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Capture {
@@ -106,7 +121,7 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
       !reference ? "Reference missing" : null;
     const deadlines=[row.expiresAt,promo?.displayUntil,comparison?.freshUntil].filter((d):d is string=>!!d);
     const scope=!reason && senderProof(ticket,row,context!,payIn==="Bank" && payOut==="Bank");
-    if(scope) profileSources.push({index:rows.length,url:scope,reviewedOn:senderScopeReviewedOn});
+    if(scope) profileSources.push({index:rows.length,url:scope,reviewedOn:senderScopeReviewedOn(scope)});
     return {
       name:row.providerName,slug:row.providerSlug.toLowerCase().replace(/^market:/,""),product:row.product?.id??"",
       url,observedAt:row.observedAt,expiresAt:deadlines.sort((a,b)=>Date.parse(a)-Date.parse(b))[0]??null,payIn,payOut,delivery:row.delivery,
@@ -119,7 +134,7 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
     };
   }
   for(const row of result.rows) {
-    if(row.basis!=="live_public" || row.providerSlug.startsWith("market:")) continue;
+    if(row.basis!=="live_public" || /^market:/i.test(row.providerSlug)) continue;
     const observed=observe(row);
     if(observed) rows.push(observed); else rejected++;
   }
@@ -131,13 +146,19 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
 export function matchedGroups(rows:Observation[]) {
   const groups=new Map<string,Observation[]>();
   for(const row of rows) {
-    if(row.reason) continue;
+    if(!eligible(row)) continue;
     const key=groupKey(row);
     const list=groups.get(key)??[];
     list.push(row);groups.set(key,list);
   }
-  return [...groups.values()].map(list=>list.filter(q=>list.filter(p=>p.slug===q.slug).length===1)
-    .sort((a,b)=>b.payout-a.payout)).filter(list=>list.length>=2).sort((a,b)=>b.length-a.length);
+  return [...groups.values()].map(list=>{
+    const counts=new Map<string,number>();
+    for(const q of list) {
+      const slug=observedProvider(q.slug);
+      counts.set(slug,(counts.get(slug)??0)+1);
+    }
+    return list.filter(q=>counts.get(observedProvider(q.slug))===1).sort((a,b)=>b.payout-a.payout);
+  }).filter(list=>list.length>=2).sort((a,b)=>b.length-a.length);
 }
 
 /** Compare the same product across adjacent slots. Never call a promo transition a price move. */
@@ -148,32 +169,27 @@ export function detectSignals(previous:Capture|undefined,current:Capture):Signal
   if(!Number.isFinite(elapsed) || Math.abs(elapsed-cadence(current.ticket)*HOUR)>15*60_000) return [];
   const signals:Signal[]=[];
   for(const row of current.rows) {
-    if(row.payIn==="Unknown" || row.payOut==="Unknown") continue;
+    if(!eligible(row)) continue;
     const same=(item:Observation)=>productKey(item)===productKey(row);
     const matches=previous.rows.filter(same);
     const old=matches[0];
-    if(matches.length!==1 || !old || current.rows.filter(same).length!==1 ||
-      sourcePage(old.url)?.host!==sourcePage(row.url)?.host ||
-      !(Date.parse(old.observedAt)<Date.parse(row.observedAt)) || old.reason || row.reason) continue;
+    const source=sourcePage(row.url);
+    if(matches.length!==1 || !old || !eligible(old) || current.rows.filter(same).length!==1 ||
+      !source || sourcePage(old.url)?.host!==source.host ||
+      !(Date.parse(old.observedAt)<Date.parse(row.observedAt))) continue;
     let kind:Signal["kind"]="cost";
     let changeBps:number|null=null;
     let components:Signal["components"];
     if(row.offer!==old.offer) {
       kind=row.offer==="unmarked"?"promotion_absent":"promotion_seen";
     } else {
-      if(!previous.reference || !current.reference ||
+      if(!previous.reference || !current.reference || !previous.reference.source?.trim() ||
+        !positive(previous.reference.rate) || !positive(current.reference.rate) ||
         previous.reference.source!==current.reference.source || old.feeCurrency!==row.feeCurrency) continue;
       changeBps=Math.round((old.payout/previous.reference.rate-row.payout/current.reference.rate)*10_000/current.ticket.amount);
       if(!Number.isFinite(changeBps) || Math.abs(changeBps)<5) continue;
-      const prior=netCheck(previous.ticket,old), next=netCheck(current.ticket,row);
-      if(prior?.reconciles && next?.reconciles && old.fee!=null && row.fee!=null && row.rate &&
-        !old.checkoutCredit && !row.checkoutCredit) {
-        // Reprice the old fee at today's FX and benchmark so an unchanged fee
-        // always contributes zero. The balance captures FX and minor rounding.
-        const feeToDestination=row.feeCurrency===current.ticket.from ? row.rate : 1;
-        const feeBps=Math.round((row.fee-old.fee)*feeToDestination/current.reference.rate*10_000/current.ticket.amount);
-        components={feeBps,fxBps:changeBps-feeBps};
-      }
+      if(!old.checkoutCredit && !row.checkoutCredit)
+        components=costComponents(current.ticket,old,row,current.reference.rate,changeBps)??undefined;
     }
     signals.push({kind,slug:row.slug,name:row.name,product:row.product,offer:row.offer,payIn:row.payIn,payOut:row.payOut,changeBps,
       previousOffer:old.offer,previousRate:old.rate,rate:row.rate,components,

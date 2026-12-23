@@ -328,8 +328,8 @@ describe("the fees and delivery tabs", () => {
   it("shows Estimated payout and Below mid-market (not Reference payout or Still to confirm) for complete live public quotes", () => {
     const shown = fees({
       row: row({
-        providerSlug: "airwallex", basis: "live_public", feeAmount: 6, feeCurrency: "USD",
-        rate: 1.29599, recipientAmount: 1294.7, partial: true, costComplete: false,
+        providerSlug: "airwallex", basis: "live_public", feeAmount: 1, feeCurrency: "USD",
+        rate: 1.296, recipientAmount: 1294.7, partial: false, costComplete: true,
         missing: ["Confirm your Airwallex plan tier (Grow/Accelerate waive the local fee; SWIFT transfers carry separate fees)"],
       }),
       from: "USD", to: "SGD", amount: 1000, reference: 1.30295, provider: "Airwallex",
@@ -339,6 +339,21 @@ describe("the fees and delivery tabs", () => {
     expect(shown).not.toContain("Reference payout");
     expect(shown).not.toContain("Reference gap");
     expect(shown).not.toContain("Still to confirm");
+  });
+
+  it("keeps a public payout marked incomplete as a reference even for a known calculator", () => {
+    const shown = fees({
+      row: row({
+        providerSlug: "airwallex", basis: "live_public", feeAmount: 6, feeCurrency: "USD",
+        rate: 1.29599, recipientAmount: 1294.7, partial: true, costComplete: false,
+        missing: ["Confirm your Airwallex plan tier (Grow/Accelerate waive the local fee; SWIFT transfers carry separate fees)"],
+      }),
+      from: "USD", to: "SGD", amount: 1000, reference: 1.30295, provider: "Airwallex",
+    });
+    expect(shown).toContain("Reference payout S$1,294.70");
+    expect(shown).toContain("Reference gap");
+    expect(shown).toContain("Still to confirm");
+    expect(shown).not.toContain("Estimated payout");
   });
 
   it("distinguishes missing GST data from a confirmed absence of extra GST", () => {

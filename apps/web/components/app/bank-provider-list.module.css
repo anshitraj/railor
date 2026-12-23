@@ -90,9 +90,15 @@ section.directory {
   [data-preview] .list li { display: flex; flex: 1 0 auto; flex-direction: column; }
   [data-preview] .row { flex: 1; }
 }
-.notice { padding: 8px 15px 12px; font-size: 13px; color: var(--color-muted); }
+.notice, .coverage { padding: 10px 16px; font-size: 13px; line-height: 1.45; color: var(--color-muted); }
+.notice strong, .coverage strong { color: var(--color-ink-soft); font-weight: 620; }
+.notice p, .coverage p { margin-top: 3px; }
+.coverage { border-top: 1px solid var(--rule); }
+.coverage summary { cursor: pointer; padding-block: 4px; font-weight: 560; color: var(--color-ink-soft); }
+.coverage summary:hover { color: var(--color-orange-deep); }
+.coverage strong { display: block; margin-top: 8px; }
 .notice button { color: var(--color-orange-deep); font-weight: 600; }
-.source { display: none; margin-top: 8px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; color: var(--color-muted); }
+.source { display: block; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; color: var(--color-muted); }
 .list li + li::before {
   content: "";
   display: block;
@@ -159,7 +165,6 @@ section.directory {
 .terms > :first-child, .conditions { color: var(--color-ink-soft); font-weight: 550; }
 .result { text-align: right; }
 .best, .gap strong { font-weight: 570; }
-.suffix { display: none; }
 
 /* Full-width selection and separators keep the payout column aligned. */
 .directory .list li + li::before { margin: 0; border-color: var(--rule); }
@@ -197,7 +202,6 @@ section.directory {
 }
 @container providers (max-width: 475px) {
   .prefix { display: none; }
-  .suffix { display: inline; }
 }
 @container providers (max-width: 460px) {
   .list { --inset: 12px; --logo: 38px; --gap: 8px; }
@@ -254,7 +258,6 @@ section.directory {
   .filters { padding: 8px 10px; }
   .filters select { flex-basis: 100%; min-height: 44px; }
   .mobileSort select:focus-visible { outline: 2px solid var(--color-orange-deep); outline-offset: 1px; }
-  .source { display: block; }
   .row { padding-block: 11px; }
   .identity, .result { gap: 3px; }
   .name { text-wrap: balance; }

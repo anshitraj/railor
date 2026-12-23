@@ -65,7 +65,7 @@ export async function getPriceHistory(args: unknown, context: PublicApiContext) 
       object: "price_history", sourceCurrency: from, destinationCurrency: to, amount, profile, days, basis,
       periodStart: history.days[0]?.date, periodEnd: history.days.at(-1)?.date,
       coveredDays: report.covered, providerCount: report.stats.length, reference: history.reference, benchmarks,
-      methodology: historyMethodology + " Only observed days are included. Days highest counts ties on days with multiple providers. A positive gap in basis points means a lower payout.",
+      methodology: historyMethodology + " Only observed days are included. A positive gap in basis points means a lower payout.",
       offset,
     };
     if (!provider) {
@@ -75,7 +75,7 @@ export async function getPriceHistory(args: unknown, context: PublicApiContext) 
     }
 
     // Select after ranking to keep comparisons against the entire market, including other pages.
-    const selected = report.stats.find(p => p.latest.slug === provider);
+    const selected = report.stats.find(p => p.latest.slug.toLowerCase() === provider);
     if (!selected) throw new ToolError("No observations for this provider and filters. Omit provider to list recorded providers.");
     const page = selected.observations.slice(offset, offset + 30);
     const references = new Map(report.days.map(day => [day.date, day.reference]));

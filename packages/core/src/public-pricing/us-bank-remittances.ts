@@ -150,7 +150,6 @@ export async function asporaBankQuote(currency: AsporaCurrency, amount: number, 
     rate: quote.rate,
     observedAt: now.toISOString(),
     source: { label: "Aspora public calculator", url: asporaSite },
-    missing: ["Confirm the sender’s account price"],
     notes: [
       "The public calculator supplies the fee and payout after that fee. Confirm which funding option and rate apply in the sender’s account.",
       "This estimate uses the public comparison calculator. Aspora may show a different fee, first-transfer offer or rate in the sender’s account.",

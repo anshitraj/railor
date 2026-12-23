@@ -12,7 +12,7 @@ const make=(i:number, patch:Partial<Observation>={}):WindowRecord=>{
   const slot=Math.floor(now/HOUR)*HOUR-i*HOUR;
   const observedAt=new Date(slot+5*60_000).toISOString();
   const rows=["alpha","beta"].map((slug,k):Observation=>({
-    slug,name:slug,product:"retail",url:"https://example.invalid/",payIn:"Bank",payOut:"Bank",
+    slug,name:slug,product:"retail",url:"https://"+slug+".example.invalid/quote",payIn:"Bank",payOut:"Bank",
     observedAt,eligibility:"documented",expiresAt:null,delivery:null,reason:null,
     offer:"unmarked",fee:10+k,feeCurrency:"USD",rate:90,payout:(990-k)*90,
     costBps:100+k*10,standardRate:null,standardFee:null,checkoutCredit:null,...(!k?patch:{}),
@@ -23,6 +23,50 @@ const make=(i:number, patch:Partial<Observation>={}):WindowRecord=>{
   }};
 };
 const history=[make(1),make(2)];
+it("counts only distinct scheduled checks of the exact ticket, including saved empty results",()=>{
+  const changed=(i:number,scope:Partial<WindowRecord["payload"]>)=>{
+    const record=make(i);
+    return {...record,id:"changed-"+i,payload:{...record.payload,...scope}};
+  };
+  const records=[
+    changed(0,{capturedAt:new Date(now+60_000).toISOString()}),make(-1),
+    make(0),make(1),make(1),make(2),changed(3,{rows:[]}),
+    changed(4,{origin:"CA"}),changed(5,{destination:"DE"}),changed(6,{schedule:{every:6,offset:3}}),
+    changed(7,{ticket:{...ticket,amount:"1000" as unknown as number}}),changed(8,{ticket:{...ticket,profile:"business"}}),
+    changed(9,{direction:"receive" as "send"}),changed(10,{version:2 as 1}),changed(11,{capturedAt:make(10).payload.capturedAt}),
+    make(24),
+  ];
+  expect(summarizeTicket(ticket,records,now)).toMatchObject({checks:4,seen:2,peers:2,repeats:3,ready:true,
+    checked:make(0).payload.capturedAt});
+  expect(summarizeTicket(ticket,[make(-1)],now)).toMatchObject({checks:0,seen:0,peers:0,checked:null,ready:false});
+});
+it("requires each provider's same host and product across repeats while allowing changes of path",()=>{
+  const other=make(1,{url:"https://other.example.invalid/quote"});
+  const same=make(1,{url:"https://alpha.example.invalid/quote-v2"});
+  expect(evaluateEvidence(terms,[make(0),same,make(2)],now)).toMatchObject({reason:"",repeats:3});
+  expect(evaluateEvidence(terms,[make(0),other,make(2),make(3)],now)).toMatchObject({
+    reason:expect.stringContaining("last two"),repeats:3,prior:null,
+  });
+  expect(summarizeTicket(ticket,[make(0),other,make(2)],now))
+    .toMatchObject({checks:3,seen:2,peers:2,repeats:2,ready:false});
+});
+it("rejects duplicate provider identities and market estimates and applies own-provider exclusions across aliases",()=>{
+  const direct=make(0);
+  const alias={...direct.payload.rows[0]!,slug:" ALPHA ",product:"another"};
+  direct.payload.rows.push(alias);
+  expect(evaluateEvidence(terms,[direct,...history],now)).toMatchObject({peers:[{slug:"beta"}],
+    excluded:expect.arrayContaining(["Multiple prices on the same terms"])});
+  expect(summarizeTicket(ticket,[direct,...history],now)).toMatchObject({seen:2,peers:1,ready:false});
+  const variants=[0,1,2].map(i=>make(i,{slug:"ALPHA"}));
+  expect(evaluateEvidence(terms,variants,now).reason).toBe("");
+  expect(evaluateEvidence({...terms,exclude:"alpha"},variants,now).peers.map(q=>q.slug)).toEqual(["beta"]);
+  const estimates=[0,1,2].map(i=>make(i,{slug:"Market:alpha"}));
+  expect(summarizeTicket(ticket,estimates,now)).toMatchObject({seen:1,peers:1,ready:false});
+  for(const product of ["","  \t"]) {
+    const unnamed=[0,1,2].map(i=>make(i,{product}));
+    expect(summarizeTicket(ticket,unnamed,now)).toMatchObject({seen:2,peers:1,ready:false,reason:"Missing product"});
+  }
+});
 it("cross-checks all price components only for simultaneous like-for-like observations",()=>{
   const record=make(0);
   const q=record.payload.rows[0]!;

@@ -6,7 +6,8 @@ import type { PriceRow } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
 import { AmountInput, QuoteAmount } from "../price/animated-amount";
 import { RateHistoryChart } from "../price/rate-history-chart";
-import { presetsForCurrency } from "../../lib/price-destination";
+import { CURRENCY_HOME_COUNTRY, presetsForCurrency } from "../../lib/price-destination";
+import { currentPrice, hasPromotion, needsEligibilityCheck, payoutLabel, priceCollectedLabel } from "../../lib/price-display";
 import { formatProviderFee } from "../../lib/fee-level";
 import { CurrencySelect, RoutePicker, type RouteControls } from "./route-picker";
 import { useQuotes } from "./quotes";
@@ -34,15 +35,27 @@ function provider(row: PriceRow) {
 }
 
 function source(row: PriceRow) {
-  return row.basis === "market_estimate" ? "Market estimate" : row.basis === "published" ? "Published fees" : "Public quote";
+  return row.basis === "market_estimate" ? "Comparison estimate" : row.basis === "published" ? "Calculated estimate" :
+    row.basis === "exact" ? "Account quote" : "Public quote";
+}
+
+function noQuoteMessage(rows: PriceRow[]) {
+  const supported = rows.filter(row => row.profileAssessment?.status !== "not_supported");
+  if (!supported.length && rows.length) return "No provider matched this profile and route.";
+  const now = Date.now();
+  if (supported.length && supported.every(row => !currentPrice(row, now))) return "Earlier prices have expired. Refresh for new quotes.";
+  if (supported.length && supported.every(hasPromotion)) return "Only promotional prices returned. Check offer terms in the full comparison.";
+  return supported.length ? "No complete regular price. See the full comparison for details."
+    : "No current quote for this route. Try another amount or refresh.";
 }
 
 function rate(n: number) {
   return n.toLocaleString("en-US", { maximumSignificantDigits: 6 });
 }
 
-function Calculator({ value, onChange, rows, horizontal, mid, message, refresh }: RouteControls & {
+function Calculator({ value, onChange, rows, horizontal, mid, message, refresh, choice, setChoice }: RouteControls & {
   rows: PriceRow[]; horizontal: boolean; mid?: number; message: string; refresh: () => void;
+  choice: string; setChoice: (slug: string) => void;
 }) {
   const id = useId();
   const [inverted, setInverted] = useState(false);
@@ -50,11 +63,11 @@ function Calculator({ value, onChange, rows, horizontal, mid, message, refresh }
   const { from, to, amount: sent } = value;
   const text = draft !== null && Number(draft) === sent ? draft : sent ? String(sent) : "";
   const presets = presetsForCurrency(from).filter(p => p.value <= 10_000_000);
-  const [choice, setChoice] = useState("");
   const row = rows.find(r => r.providerSlug === choice) ?? rows[0];
   const received = row?.recipientAmount;
   const fx = received != null && sent > 0 ? received / sent : null;
-  const payout = received != null ? amount(received) : "";
+  const money = payoutCurrency(to);
+  const payout = received != null ? money.display(received) : "";
   return <>
     <div className={w.calculator} data-horizontal={horizontal}>
       <div className={w.box}>
@@ -75,7 +88,7 @@ function Calculator({ value, onChange, rows, horizontal, mid, message, refresh }
           }}/>
           <CurrencySelect side="from" value={value} onChange={onChange}/>
         </div>
-        {mid != null && <small>≈ {amount(mid * sent)} {to} at the mid-market rate</small>}
+        {mid != null && <small>≈ {money.display(mid * sent)} {to} at the mid-market rate</small>}
       </div>
       <div className={w.junction}>
         <button type="button" aria-label="Swap currencies" onClick={() => onChange({ from: to, to: from, amount: sent })}>
@@ -84,24 +97,29 @@ function Calculator({ value, onChange, rows, horizontal, mid, message, refresh }
       </div>
       <div className={w.box}>
         <div className={w.line}>
-          <span>They receive</span>
+          <span>{row ? payoutLabel(row) : "Recipient payout"}</span>
           {row && <span className={w.via}>via <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={18}/>
             <b>{row.providerName.split(" · ")[0]}</b>
             {rows.length > 1 && <>
               <ChevronDown size={14} aria-hidden/>
               <select aria-label="Compare provider payouts" value={row.providerSlug} onChange={e => setChoice(e.target.value)}>
-                {rows.map(r => <option key={r.providerSlug} value={r.providerSlug}>{r.providerName} · {amount(r.recipientAmount!)} {to}</option>)}
+                {rows.map(r => <option key={r.providerSlug} value={r.providerSlug}>{r.providerName} · {money.display(r.recipientAmount!)} {to} · {source(r)}</option>)}
               </select>
             </>}
           </span>}
         </div>
         <div className={w.money} data-long={payout.length > 10}>
-          <output className={w.amount} aria-label="Estimated payout">
-            {payout.length > 9 ? payout : <QuoteAmount key={from+to} identity={row?.providerSlug} value={received ?? null} placeholder="—"/>}
+          <output className={w.amount} aria-label={row ? payoutLabel(row) : "Recipient payout"}>
+            {payout && (payout.length > 9 || money.digits !== 2) ? payout : <QuoteAmount key={from+to} identity={row?.providerSlug} value={received ?? null} placeholder="—"/>}
           </output>
           <CurrencySelect side="to" value={value} onChange={onChange}/>
         </div>
-        <small role="status">{row ? <>Fee {formatProviderFee(row, from) ?? "unconfirmed"} · {source(row)}</> : message}</small>
+        <small role="status">{row ? <>
+          <span className={w.quoteTerms}>Fee {formatProviderFee(row, from) ?? "unconfirmed"}
+            {row.rate != null && row.rate > 0 && <> · Provider rate {rate(row.rate)}</>}
+          </span>
+          {source(row)} · {priceCollectedLabel(row)}
+        </> : message}</small>
       </div>
     </div>
     <div className={w.caption}>
@@ -145,7 +163,7 @@ function CostBreakdown({ config, rows, mid }: { config: WidgetConfig; rows: Pric
           <dd>{amount(Math.abs(cost.costMinor) / 100)} {config.to} · {amount(Math.abs(cost.bps) / 100)}%</dd></div>
       </> : <div><dt>Mid-market comparison</dt><dd>Unavailable</dd></div>}
     </dl>
-    <div className={w.net}><span>Recipient gets</span><strong>{amount(row.recipientAmount!)} {config.to}</strong></div>
+    <div className={w.net}><span>{payoutLabel(row)}</span><strong>{amount(row.recipientAmount!)} {config.to}</strong></div>
     <small>The payout already includes the provider fee.</small>
   </div>;
 }
@@ -401,6 +419,7 @@ export function WidgetView({ config, onChange, prices }: {
   const route = { from, to, amount };
   const controls = { value: route, onChange };
   const [spreadUnit, setSpreadUnit] = useState<SpreadUnit>("bps");
+  const [selection, setSelection] = useState({ pair: "", slug: "" });
   // Keep the local bill through a price refresh, separate from the transfer query.
   const [bill, setBill] = useState({ currency: to, value: "" });
   const tape = layout === "tape";
@@ -410,10 +429,13 @@ export function WidgetView({ config, onChange, prices }: {
   const valid = validRoute(route);
   const message = !valid ? "Enter 1 to 10,000,000 with up to two decimals."
     : error ? "Prices unavailable. Try refreshing." : !result ? "Checking provider prices…"
-    : !rows.length ? "No comparable prices. Try a different amount or route." : "";
+    : !rows.length ? noQuoteMessage(result.rows) : "";
   const calculator = config.layout === "calculator";
   const brand = config.brand;
-  const href = brand ? (brandLink.safeParse(brand.link).success ? brand.link : undefined) : "/prices?" + params + "&market=1";
+  const pair = from + to + config.profile;
+  const choice = calculator && selection.pair === pair && rows.some(row => row.providerSlug === selection.slug) ? selection.slug : "";
+  const href = brand ? (brandLink.safeParse(brand.link).success ? brand.link : undefined)
+    : "/prices?" + params + "&market=1" + (choice ? "&provider=" + encodeURIComponent(choice) : "");
   const action = <a className={ticker ? w.tickerAction : w.cta} style={brand ? { background: brand.accent, color: "white" } : undefined}
     href={href} aria-disabled={!href || undefined} target="_blank" rel="noopener noreferrer">
     {brand?.label.trim() || "Compare transfers"} <ArrowUpRight size={15} aria-hidden/>
@@ -432,7 +454,9 @@ export function WidgetView({ config, onChange, prices }: {
           onClick={() => setSpreadUnit(unit)}>{unit}</button>)}
       </div>}
       {tape && valid && action}
-      {ticker ? <button className={s.icon} type="button" aria-label="Refresh prices" onClick={refresh}><RotateCw size={15}/></button> : <span className={w.tag}>{config.profile === "business" ? "Business payments" : "Personal transfers"}</span>}
+      {ticker ? <button className={s.icon} type="button" aria-label="Refresh prices" onClick={refresh}><RotateCw size={15}/></button> : <span className={w.tag}>{config.profile === "business" ? "Business payments" : "Personal transfers"}
+        {calculator && <> · {CURRENCY_HOME_COUNTRY[from]} → {CURRENCY_HOME_COUNTRY[to]}</>}
+      </span>}
     </div>
     {ticker ? (message ? <div role="status" className={w.empty}>{message}</div>
       : tape ? <PayoutTape key={params} rows={rows} to={to} unit={spreadUnit}/>
@@ -443,10 +467,12 @@ export function WidgetView({ config, onChange, prices }: {
         {valid ? <div className={w.history}>
           <RateHistoryChart mode="bank" from={from} to={to} amount={amount} days={30} compact />
         </div> : <div className={w.empty} role="status">{message}</div>}
-      </> : calculator ? <Calculator {...controls} horizontal={config.orientation === "horizontal"} rows={rows} mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
+      </> : calculator ? <Calculator {...controls} horizontal={config.orientation === "horizontal"} rows={rows}
+        choice={choice} setChoice={slug => setSelection({ pair, slug })}
+        mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
       <RoutePicker {...controls}/>
       <div className={w.caption}>
-        <span>{layout === "cost" ? "Provider quote" : layout === "recurring" ? "Total received" :
+        <span>{layout === "cost" ? "Price breakdown" : layout === "recurring" ? "Projected payout" :
           layout === "gaps" ? "Gap to highest · Payout" : "Estimated payout"}</span>
         {refreshButton(refresh)}
       </div>
@@ -459,7 +485,11 @@ export function WidgetView({ config, onChange, prices }: {
       {action}
     </div> : valid && <>
       {action}
-      <small className={w.disclaimer}>Estimates only. Confirm fees and eligibility with the provider.</small>
+      {layout === "chart" ? <small className={w.disclaimer}>Mid-market rates exclude transfer fees.</small>
+        : rows.length > 0 && <small className={w.disclaimer}>
+          {rows.some(needsEligibilityCheck) ? "Account eligibility is unconfirmed. Check the final payout with the provider."
+            : "Confirm eligibility and the final payout with the provider before sending."}
+        </small>}
     </>}
   </div>;
 }

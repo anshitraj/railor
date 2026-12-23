@@ -5,7 +5,7 @@ import type { CustomerContext } from "../customer-profiles.js";
 
 const personal: CustomerContext = { profile: "personal", country: "IN", direction: "receive", purpose: "personal" };
 const business: CustomerContext = { profile: "business", country: "IN", direction: "receive", purpose: "services" };
-const wiseBody = { id: "q", sourceAmount: 1000, sourceCurrency: "USD", targetCurrency: "INR", rate: 96, expirationTime: "2099-01-01T00:00:00Z", paymentOptions: [{ payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", disabled: false, sourceAmount: 1000, targetAmount: 95000, fee: { total: 11 } }] };
+const wiseBody = { id: "q", sourceAmount: 1000, sourceCurrency: "USD", targetCurrency: "INR", rate: 96, expirationTime: "2099-01-01T00:00:00Z", paymentOptions: [{ payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", disabled: false, sourceAmount: 1000, targetAmount: (1000 - 11) * 96, fee: { total: 11 } }] };
 const now = new Date("2026-10-08T09:00:00Z");
 const revolutBody = { sender: { amount: 100_000, currency: "USD" }, recipient: { amount: 9_660_000, currency: "INR" }, rate: { from: "USD", to: "INR", rate: 96.6, timestamp: now.getTime() }, plans: [{ id: "STANDARD", fees: { total: { amount: 0, currency: "USD" } } }] };
 const fetcher: typeof fetch = async (url) => {
@@ -46,8 +46,16 @@ describe("the screenshot case: personal money into India", () => {
   it("never lets a fee-excluded FX figure outrank a full price, with or without a profile", async () => {
     const result = await comparePrices({ sourceCurrency: "USD", destinationCurrency: "INR", amount: 1000 }, { fetcher, now });
     const order = result.rows.map((r) => r.providerSlug);
+    expect(result.rows.find((r) => r.providerSlug === "wise")).toMatchObject({ costComplete: true, recipientAmount: 94_944 });
     expect(result.rows.find((r) => r.providerSlug === "revolut")).toMatchObject({ costComplete: false });
     expect(order.indexOf("wise")).toBeLessThan(order.indexOf("revolut"));
+  });
+
+  it("does not treat a conflicting payout and fee as a full price without a profile", async () => {
+    const mismatched = { ...wiseBody, paymentOptions: [{ ...wiseBody.paymentOptions[0], targetAmount: 95_000 }] };
+    const result = await comparePrices({ sourceCurrency: "USD", destinationCurrency: "INR", amount: 1000 },
+      { fetcher: async () => Response.json(mismatched), now });
+    expect(result.rows.find((r) => r.providerSlug === "wise")).toMatchObject({ costComplete: false, partial: true, shortfall: null });
   });
 
   it("keeps business export collection for businesses and marks the recipient's own products", async () => {

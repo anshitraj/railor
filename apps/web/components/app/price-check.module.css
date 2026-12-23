@@ -112,7 +112,11 @@
 .selectedIdentity p { display:flex; align-items:center; gap:5px; color:var(--color-muted); font-size:12px; margin-top:3px; overflow-wrap:anywhere; }
 .quoteStatus { display:flex; gap:7px; align-items:center; color:var(--color-muted); font-size:12px; font-weight:550; }
 .quoteStatus::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:#c2760c; }
-.quoteStatus:is([data-basis="exact"],[data-basis="live_public"])::before { background:var(--color-ok); }
+.quoteStatus[data-comparable]:is([data-basis="exact"],[data-basis="live_public"])::before { background:var(--color-ok); }
+.priceEvidence { margin-bottom: 12px; font-size: 12px; line-height: 1.5; color: var(--color-muted); overflow-wrap: anywhere; }
+.priceEvidence a { color: var(--color-ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+.priceEvidence svg { display: inline; vertical-align: middle; }
+.priceEvidence p { margin-top: 5px; color: var(--color-ink-soft); font-size: 13px; }
 .selectedMetrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:14px 0; gap:12px; font-variant-numeric:tabular-nums; }
 .selectedMetrics > div:first-child { grid-column:1/-1; position:relative; isolation:isolate; }
 .payoutWave { position:absolute; width:60%; height:100%; right:0; top:0; z-index:-1; fill:none; stroke:var(--color-orange); stroke-width:.58; opacity:.47; mask-image:linear-gradient(to right, transparent,black 75%); }

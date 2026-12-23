@@ -197,7 +197,7 @@ export function PortfolioDesk({scope,reload,open,coverage,initial,briefing}:Prop
   }
   if(failed || !data)return <><section className={s.panel} role="status">{failed?
     <><p>Couldn’t load this workspace. Check your access and retry.</p><button className={s.chip} onClick={()=>refresh(n=>n+1)}>Retry</button></>:
-    "Checking your portfolio…"}</section>{failed&&briefing}</>;
+    "Checking your portfolio…"}</section>{briefing}</>;
   if(data.demo)return <>{briefing}<section className={s.panel}>
     <h2>Keep your costs private</h2>
     <p>Use an approved Business workspace to compare your own prices. This demo is shared.</p>
@@ -213,13 +213,13 @@ export function PortfolioDesk({scope,reload,open,coverage,initial,briefing}:Prop
   const adjustments=count("Raise payout")+count("Recover margin");
   const add=(value:Policy|"add")=>{setEdit(value);setMessage(undefined);};
   return <div className={c.book+" ph-no-capture"} data-sentry-block>
-    <div className={s.between+" "+c.tools}>
+    {(items.length>0 || data.trials.length>0 || results) && <div className={s.between+" "+c.tools}>
       <div className={s.range} role="group" aria-label="Portfolio tools">
         <button aria-pressed={!results} onClick={()=>{setResults(false);setEdit(undefined);}}>Recommendations</button>
         <button aria-pressed={results} onClick={()=>{setResults(true);setEdit(undefined);}}>Outcomes</button>
       </div>
       {manager && !!items.length && !results && !edit && <button className={s.primary} onClick={()=>add("add")}><Plus size={16}/>Add prices</button>}
-    </div>
+    </div>}
     {message && <p className={c.message} role={message.ok?"status":"alert"}>{message.ok?<Check size={16}/>:<CircleAlert size={16}/>}{message.message}</p>}
     {!results&&!edit&&!items.length&&briefing}
     {results?<section className={s.panel}>

@@ -65,7 +65,8 @@ export interface PriceRow {
   rateSource?: { label: string; url: string; observedAt: string };
   /** 1 − recipient ÷ (amount × reference rate): everything the route costs, fee and FX together. */
   totalCostPct: number | null;
-  /** Account eligibility or some costs still need confirmation before ranking. */
+  /** The quoted cost or the selected payment product still needs confirmation.
+   * Customer approval is tracked separately on profileAssessment. */
   partial: boolean;
   delivery: string | null;
   /** Source timestamp; empty when a comparison feed supplies no collection time. */
@@ -4700,13 +4701,14 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const asporaCurrency = asporaQuoteCurrency(liveInput);
   const indiaBankReference = input.context?.direction === "send" && input.context.country === "IN" && input.sourceCurrency === "INR";
   const personal = liveInput.context?.profile === "personal" && liveInput.context.purpose === "personal";
+  const personalSend = personal && input.context?.direction === "send";
   const preferWiseBank = isUsdToEur(input)
     || input.context?.paymentMethod === "local_bank"
-    || indiaBankReference;
+    || indiaBankReference || personalSend;
   const consumerPair = [pair, liveInput.context?.country, liveInput.context?.direction, liveInput.context?.paymentMethod].join(":");
   const wiseProfileType = input.context?.direction === "send" && (input.context.profile === "business" || input.context.profile === "sole_proprietor")
     ? "BUSINESS" as const
-    : undefined;
+    : personalSend ? "PERSONAL" as const : undefined;
   // Race only the wait, never the quote or its cache entry. A late response
   // remains available for the next identical check, with its original timestamp.
   const ofxStart = Date.now();
@@ -4720,7 +4722,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   let ofxRow: PriceRow | null | undefined;
   const ofxDone = ofx.then(row => { ofxRow = row; });
   const ofxWait = deps.deferPublicQuote ? waitForOfx(ofx) : ofxDone;
-  const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType)).catch((error: Error) => error);
+  const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType, deps.now)).catch((error: Error) => error);
   const retailTasks = [
     ...(personal ? [
       cache(`sendwave:${consumerPair}`, 30_000, () => sendwavePublicPrice(liveInput, fetcher, now)),
@@ -4797,7 +4799,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     let liveBenchmarkReady = false;
     let checkingFirst = false;
     const publish = async (early: PriceRow[], reference: Benchmark["reference"], usd: number, guard?: Benchmark) => {
-      const webCheck = await validateAndRank(input, early, [], reference, input.amount * usd, first.webChecks);
+      const webCheck = await validateAndRank(input, early, [], reference, input.amount * usd, first.webChecks, now);
       if (!collecting || (guard && (liveBenchmarkReady || guard.until <= Date.now()))) return;
       const visible = early.filter(row => row.recipientAmount != null && row.recipientAmount > 0
         && row.profileAssessment?.status !== "not_supported"
@@ -4818,7 +4820,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       // schedule covers several amounts. Require a known fee and a close match
       // to the recent public benchmark. Never show a prior rate or comparison.
       if (liveBenchmarkReady || checkingFirst || !recent || recent.until <= Date.now()
-        || row.publicOffer || row.reportedDiscount || row.feeAmount == null || row.feeCurrency !== input.sourceCurrency
+        || conditionalPrice(row) || row.feeAmount == null || row.feeCurrency !== input.sourceCurrency
         || !(row.rate && row.recipientAmount && row.feeAmount >= 0)
         || !(Math.abs(row.rate / recent.reference.rate - 1) <= 0.05)
         || !(Math.abs(row.recipientAmount / (input.amount * recent.reference.rate) - 1) <= 0.05)) return;
@@ -4851,13 +4853,23 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     unavailable.push({ providerSlug: "ofx", providerName: "OFX", reason: "The live OFX quote is still pending. Refresh to check again." });
   }
 
+  const connectedSlugs = new Set<string>();
   for (const c of connected) {
     if (c.quote?.expiresAt && (!Number.isFinite(Date.parse(c.quote.expiresAt)) || Date.parse(c.quote.expiresAt) <= now.getTime())) {
       unavailable.push({ providerSlug: c.providerSlug, providerName: c.providerName, reason: "The provider quote expired; refresh to request a new one." });
-    } else if (c.quote) rows.push(fromQuote(c.quote, c.providerName, "exact", { source: { label: "Your connected account" } }));
-    else unavailable.push({ providerSlug: c.providerSlug, providerName: c.providerName, reason: c.error ?? "The connected account returned no quote." });
+    } else if (c.quote) {
+      const quote = c.quote;
+      if (quote.accountContext !== "customer_connected" || quote.quoteType !== "live" || quote.providerSlug !== c.providerSlug
+        || quote.sourceAsset !== input.sourceCurrency || quote.destinationCurrency !== input.destinationCurrency
+        || quote.amount !== input.amount || (input.destinationCountry && quote.destinationCountry !== input.destinationCountry)) {
+        unavailable.push({ providerSlug: c.providerSlug, providerName: c.providerName,
+          reason: "The connected account did not return a matching live quote for this transfer." });
+        continue;
+      }
+      rows.push(fromQuote(quote, c.providerName, "exact", { source: { label: "Your connected account" } }));
+      connectedSlugs.add(c.providerSlug);
+    } else unavailable.push({ providerSlug: c.providerSlug, providerName: c.providerName, reason: c.error ?? "The connected account returned no quote." });
   }
-  const connectedSlugs = new Set(connected.filter((c) => c.quote && (!c.quote.expiresAt || (Number.isFinite(Date.parse(c.quote.expiresAt)) && Date.parse(c.quote.expiresAt) > now.getTime()))).map((c) => c.providerSlug));
   const seenRetail = new Set<string>();
   const retailRows = retailReferences.flatMap(reference => reference.status === "fulfilled" && reference.value ? [reference.value] : []);
   const extraBySlug = new Map(extraRows.map(row => [row.providerSlug, row]));
@@ -4979,7 +4991,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     unavailable.push({ providerSlug: provider.slug, providerName: provider.name, reason: "Pricing is account-specific — connect to check the quote and its fee coverage for this route.", connectable: true });
   }
 
-  const webCheck = await validateAndRank(input, rows, unavailable, reference, amountUsd, deps.webChecks);
+  const webCheck = await validateAndRank(input, rows, unavailable, reference, amountUsd, deps.webChecks, now);
   collecting = false;
   // Dated survey costs illustrate missing providers only. They never enter rows or ranking.
   const priced = new Set(rows.filter(r => r.recipientAmount != null && r.recipientAmount > 0)
@@ -5047,8 +5059,87 @@ function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnTy
   return reference;
 }
 
+function conditionalPrice(row: PriceRow): boolean {
+  return row.basis === "live_public" && !!(row.publicOffer || row.reportedDiscount || row.feeItems?.some(item => item.amount < 0));
+}
+
+// Several calculators start every row as partial until the sender's terms
+// have been checked. An explicit incomplete cost from an adapter is binding.
+function completeSendCost(input: PriceCheckInput, row: PriceRow): boolean {
+  if (!isCompleteLivePublicQuote(row) || row.feeCurrency !== input.sourceCurrency ||
+    row.feeAmount === null || row.feeAmount >= input.amount || !row.rate || !row.recipientAmount ||
+    row.costComplete === false || (row.providerSlug === "wise" && row.partial)) return false;
+  // Preserve a whole-unit receipt only when the provider returned both the
+  // actual gross charge and the rounded payout for this budget.
+  const rounding = row.payoutRounding;
+  if (rounding) return row.providerSlug === "western-union" && rounding.kind === "whole_up"
+    && Math.abs(rounding.gross - input.amount - row.feeAmount) < 1e-8
+    && rounding.received === Math.ceil(input.amount * row.rate)
+    && row.recipientAmount === round(rounding.received - row.feeAmount * row.rate);
+  // The adapters normalize fee-on-top quotes to the same total budget.
+  const net = (input.amount - row.feeAmount) * row.rate;
+  const tolerance = currencyUnit(input.destinationCurrency) + currencyUnit(input.sourceCurrency) * row.rate / 2;
+  return Number.isFinite(net) && Math.abs(row.recipientAmount - net) <= tolerance;
+}
+
+const currencyUnits = new Map<string, number>();
+function currencyUnit(currency: string) {
+  let unit = currencyUnits.get(currency);
+  if (unit === undefined) {
+    unit = 10 ** -(new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2);
+    currencyUnits.set(currency, unit);
+  }
+  return unit;
+}
+
+// Wise only receives the currency pair. Limit product matching to the
+// reviewed bank routes in the sender evidence checks.
+const WISE_BANK_MARKETS = new Map<string, [string, string]>([
+  ["USD:INR", ["US", "IN"]], ["GBP:INR", ["GB", "IN"]], ["EUR:INR", ["DE", "IN"]], ["CAD:INR", ["CA", "IN"]],
+  ["USD:EUR", ["US", "DE"]], ["USD:MXN", ["US", "MX"]], ["USD:CAD", ["US", "CA"]], ["USD:GBP", ["US", "GB"]],
+  ["GBP:USD", ["GB", "US"]], ["GBP:EUR", ["GB", "DE"]], ["EUR:GBP", ["DE", "GB"]], ["CAD:EUR", ["CA", "DE"]],
+]);
+
+function matchesFunding(row: PriceRow, method: PaymentMethod | undefined): boolean {
+  if (!method) return true;
+  if (!row.paymentMethods?.includes(method)) return false;
+  if (method === "transfer_service") return true;
+  // Supported payment methods alone cannot identify the option used.
+  const selected = row.observedMethods?.payIn.toLowerCase().trim().replace(/[_-]+/g, " ");
+  if (!selected) return false;
+  if (method === "card") return /^(card|debit|credit)( card)?$/.test(selected);
+  if (method === "wire") return /^(wire|swift)( transfer)?$/.test(selected);
+  return /^(ach|(us )?bank( transfer| account( \(ach\))?)?)$/.test(selected);
+}
+
+/** A matching public product is useful before the provider approves an account. */
+function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date): boolean {
+  const context = input.context;
+  if (context?.direction !== "send" || context.profile !== "personal" || context.purpose !== "personal"
+    || row.basis !== "live_public" || !row.costComplete || row.side === "recipient" || row.publicComparison
+    || row.profileAssessment?.status !== "unconfirmed" || conditionalPrice(row)
+    || !row.source.url?.startsWith("https://") || !row.product || row.providerSlug === "airwallex"
+    || (row.requestedProfile && row.requestedProfile !== "personal")
+    || !matchesFunding(row, context.paymentMethod)) return false;
+  const current = (stamp: string) => {
+    const age = now.getTime() - Date.parse(stamp);
+    return age >= -60_000 && age < 7_200_000;
+  };
+  if (!current(row.observedAt) || (row.rateSource && !current(row.rateSource.observedAt))
+    || (row.expiresAt && !(Date.parse(row.expiresAt) > now.getTime()))) return false;
+  if (row.providerSlug === "wise") {
+    const scope = row.optionScope;
+    const market = WISE_BANK_MARKETS.get(`${input.sourceCurrency}:${input.destinationCurrency}`);
+    return !!scope && scope.from === input.sourceCurrency && scope.to === input.destinationCurrency
+      && scope.amount === input.amount && scope.profile === "personal" && row.requestedProfile === "personal"
+      && row.observedMethods?.payIn === "BANK_TRANSFER" && row.observedMethods.payOut === "BANK_TRANSFER"
+      && !!market && market[0] === context.country && (!input.destinationCountry || market[1] === input.destinationCountry);
+  }
+  return row.senderCountry === context.country;
+}
+
 async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavailable: PriceUnavailable[],
-  reference: PriceCheckResult["reference"], amountUsd: number | null, checkWeb: PriceCheckDeps["webChecks"]) {
+  reference: PriceCheckResult["reference"], amountUsd: number | null, checkWeb: PriceCheckDeps["webChecks"], now: Date) {
   const receiving = input.context?.direction === "receive";
   // Rank: prices a business can act on before market estimates; within each,
   // complete rows by what arrives, then rows whose cost is complete but whose
@@ -5103,7 +5194,10 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
     }
   }
   for (const row of rows) {
-    row.costComplete = !row.partial && row.recipientAmount !== null;
+    row.costComplete = row.basis === "live_public" && !receiving
+      ? completeSendCost(input, row)
+      : row.costComplete !== false && !row.partial && row.recipientAmount !== null;
+    if (!row.costComplete || conditionalPrice(row)) row.partial = true;
     // Public quotes and market estimates carry no tax or receipt data of their own: fill what each provider's pages state.
     if (row.basis !== "published" && row.basis !== "exact" && row.taxIncluded === undefined && row.receipt === undefined && input.destinationCurrency === "INR" && (!input.destinationCountry || input.destinationCountry === "IN")) {
       const facts = payerFacts(row.providerSlug, input.context);
@@ -5126,7 +5220,8 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
     }
     if (receiving && row.side === "payer" && !row.paymentMethods) row.paymentMethods = ["transfer_service"];
     if (input.context) {
-      row.profileAssessment = row.providerSlug === "wise" && row.basis === "live_public" && isUsdToEur(input)
+      row.profileAssessment = senderCountryAssessment(row, input.context)
+        ?? (row.providerSlug === "wise" && row.basis === "live_public" && isUsdToEur(input)
         ? {
           ...unconfirmedAssessment(),
           reasons: ["This public estimate prices the sender’s Wise transfer. Confirm the sender’s account and the recipient’s EUR bank details."],
@@ -5142,8 +5237,17 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
           ],
           reviewedAt: "2026-11-18",
         }
-        : senderCountryAssessment(row, input.context)
-          ?? assessCustomerProfile(row.providerSlug, input.context, { ...input, amountUsd, referenceRate: reference?.rate ?? null, product: row.product?.id });
+        : assessCustomerProfile(row.providerSlug, input.context, { ...input, amountUsd, referenceRate: reference?.rate ?? null, product: row.product?.id }));
+      if (personalSendProduct(input, row, now)) {
+        row.partial = false;
+        row.profileAssessment = {
+          ...row.profileAssessment,
+          priceApplicable: true,
+          reasons: ["The provider priced this personal transfer. Confirm your account eligibility and limits before sending."],
+          fees: "The displayed payout includes the quoted provider fee. Check the final price for your account and payment method.",
+          verification: ["The provider must approve your account and verify your identity."],
+        };
+      }
       // Every row's requirements also carry what the provider publishes about its identity checks.
       row.profileAssessment = withKycFacts(row.profileAssessment, row.providerSlug, input.context);
       if (!row.profileAssessment.priceApplicable) row.partial = true;
@@ -5177,7 +5281,8 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   const group = (r: PriceRow) => (r.basis === "market_estimate" ? 1 : 0);
   rows.sort((a, b) => group(a) - group(b) || tier(a) - tier(b) || (b.recipientAmount ?? 0) - (a.recipientAmount ?? 0) || basisOrder(a.basis) - basisOrder(b.basis));
   // Dated consumer estimates are context, never "the best price".
-  const fits = (r: PriceRow) => !input.context || r.profileAssessment?.status === "documented";
+  const fits = (r: PriceRow) => !conditionalPrice(r) && (!input.context ||
+    (r.profileAssessment?.status === "documented" && r.profileAssessment.priceApplicable));
   const best = rows.find((r) => tier(r) === 0 && group(r) === 0 && fits(r));
   for (const row of rows) row.shortfall = best && tier(row) === 0 && fits(row) ? round(best.recipientAmount! - row.recipientAmount!) : null;
 

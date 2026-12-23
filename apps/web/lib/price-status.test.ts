@@ -73,19 +73,19 @@ describe("shortApproxDelivery", () => {
 });
 
 describe("priceStatus live public completeness", () => {
-  it("treats complete live public calculators as comparable outside India while keeping FX-only and rate-only feeds as Confirm at provider", () => {
+  it("keeps explicitly incomplete or inapplicable prices and FX-only feeds out of comparisons", () => {
     expect(priceStatus(row({
       providerSlug: "western-union", providerName: "Western Union", basis: "live_public",
       recipientAmount: 19_620, feeAmount: 0, rate: 19.62, partial: true, costComplete: false,
       missing: ["Confirm your chosen funding method, taxes and delivery speed at checkout."],
-    }))).toMatchObject({ kind: "comparable", label: "Comparable price" });
+    }))).toMatchObject({ kind: "confirm", label: "Confirm at provider" });
     expect(priceStatus(row({
       providerSlug: "wise", partial: true, costComplete: true, missing: [],
       profileAssessment: {
         status: "unconfirmed", reasons: ["No verified rules"], verification: [], fees: "", limits: "",
         corridors: "", settlement: [], documents: [], purpose: "", priceApplicable: false, sources: [], reviewedAt: null,
       },
-    }))).toMatchObject({ kind: "comparable", label: "Comparable price" });
+    }))).toMatchObject({ kind: "confirm", label: "Confirm at provider" });
     expect(priceStatus(row({
       providerSlug: "revolut", providerName: "Revolut", basis: "live_public",
       recipientAmount: 19_800, feeAmount: 0, rate: 19.8, partial: true, costComplete: false,

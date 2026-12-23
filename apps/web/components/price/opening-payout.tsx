@@ -4,6 +4,7 @@ import { Suspense, use } from "react";
 import type { PriceCheckResult } from "@railor/core";
 import { priceResponseMatches } from "../../lib/price-response";
 import { comparisonView } from "../../lib/price-view";
+import { needsEligibilityCheck, pricingSourceLabel } from "../../lib/price-display";
 import { QuoteAmount } from "./animated-amount";
 import type { InitialQuote } from "./use-quote-state";
 // Stream only the amount into the existing output. The editable fields and
@@ -29,9 +30,10 @@ function Payout({ result, initial }: { result: PriceCheckResult | null; initial:
   if (!result || !priceResponseMatches(result, initial)) return <>…</>;
   const { best: row } = comparisonView(result, Date.now());
   if (!row || row.recipientAmount == null || !Number.isFinite(row.recipientAmount)) return <>…</>;
-  const label = row.basis === "exact" ? "Account quote" : row.basis === "live_public" ? "Reference" : "Estimate";
   return <>
     <QuoteAmount value={row.recipientAmount} placeholder="…" />
-    <small className="ml-2 text-xs font-medium text-[var(--color-muted)]">{label} · {row.providerName}</small>
+    <small className="ml-2 text-xs font-medium text-[var(--color-muted)]">{pricingSourceLabel(row)} · {row.providerName}
+      {needsEligibilityCheck(row) && " · Check account eligibility"}
+    </small>
   </>;
 }

@@ -94,11 +94,12 @@ describe("first-party evidence for bank transfers", () => {
   it.each([
     { discount: 0, terms: {}, documented: true },
     { discount: 1, terms: {}, documented: false },
-    { discount: 0, terms: { allowedProfileTypes: ["PERSONAL"] }, documented: false },
+    { discount: 0, terms: { allowedProfileTypes: ["PERSONAL"] }, documented: false, rejected: true },
     { discount: 0, terms: { allowedProfileTypes: undefined }, documented: false },
-    { discount: 0, terms: { targetCurrency: "MXN" }, documented: false },
-    { discount: 0, terms: { sourceAmount: 1001 }, documented: false },
-  ])("checks the selected business option and discounts through capture %#", async ({discount, terms, documented}) => {
+    { discount: 0, terms: { targetCurrency: "MXN" }, documented: false, rejected: true },
+    { discount: 0, terms: { sourceCurrency: "CAD" }, documented: false, rejected: true },
+    { discount: 0, terms: { sourceAmount: 1001 }, documented: false, rejected: true },
+  ])("checks the selected business option and discounts through capture %#", async ({discount, terms, documented, rejected}) => {
     const fetcher = vi.fn<typeof fetch>(async url => {
       if (String(url) !== "https://api.wise.com/v3/quotes") return new Response(null, { status: 404 });
       return Response.json({
@@ -115,9 +116,16 @@ describe("first-party evidence for bank transfers", () => {
     const call = fetcher.mock.calls.find(([url]) => String(url) === "https://api.wise.com/v3/quotes");
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ profileType: "BUSINESS" });
     const row = result.rows.find(r => r.providerSlug === "wise");
+    const observed = capture({ ...ticket, profile: "business" }, result, Date.now());
+    if (rejected) {
+      expect(row).toBeUndefined();
+      expect(result.reference).toBeNull();
+      expect(observed.rows.some(r => r.slug === "wise")).toBe(false);
+      expect(observed.profileSources).toBeUndefined();
+      return;
+    }
     expect(row?.requestedProfile).toBe("business");
     expect(!!row?.reportedDiscount).toBe(!!discount);
-    const observed = capture({ ...ticket, profile: "business" }, result, Date.now());
     expect(observed.rows.find(r => r.slug === "wise")).toMatchObject({
       offer: discount ? "discount" : "unmarked", eligibility: documented ? "documented" : "unconfirmed",
     });

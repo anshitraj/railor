@@ -13,7 +13,7 @@ const initial = { from: "USD", to: "INR", amount: 1000, market: true, context: {
 const row: PriceRow = {
   providerName: "Synthetic", providerSlug: "wise", basis: "live_public", partial: false, delivery: "Today",
   feeAmount: 4, feeCurrency: "USD", recipientAmount: 84000, rate: 84, totalCostPct: null,
-  observedAt: "2026-01-01T12:00:00Z", notes: [], source: { label: "Example" },
+  observedAt: new Date().toISOString(), notes: [], source: { label: "Example" },
 };
 const result: PriceCheckResult = {
   input: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", includeMarket: true, context: initial.context },
@@ -53,6 +53,28 @@ describe("server-rendered provider ranking", () => {
     expect(html).not.toContain("Report discrepancy");
     expect(html).not.toContain("99,000.00");
   });
+  it("shows a public price and eligibility warning together, with offers and unavailable prices separate", async () => {
+    const complete = { ...row, costComplete: true, profileAssessment: {
+      status: "unconfirmed", priceApplicable: true, reasons: [], verification: [], settlement: [], documents: [],
+      sources: [], fees: "", limits: "", corridors: "", purpose: "", reviewedAt: null,
+    }} as PriceRow;
+    const html = await render({ ...result, rows: [
+      { ...row, providerSlug: "remitly", providerName: "Discount", recipientAmount: 86000, reportedDiscount: true },
+      { ...row, providerSlug: "xoom", providerName: "Expired", recipientAmount: 89000, expiresAt: new Date(0).toISOString() },
+      { ...row, providerSlug: "world-remit", providerName: "Second", recipientAmount: 82000 },
+      complete,
+    ] });
+    const list = html.split('id="price-provider-list"').at(-1)!.split("</ol>")[0]!;
+    expect(list.indexOf("Synthetic")).toBeLessThan(list.indexOf("Second"));
+    expect(list.indexOf("Second")).toBeLessThan(list.indexOf("Discount"));
+    expect(list).toContain("Highest quote");
+    expect(list).not.toContain("Expired");
+    expect(html).toContain("Price out of date");
+    expect(html).toContain("Confirm account eligibility and the final payout");
+    expect(html).toContain("Public quote");
+    expect(html).toContain("Quoted payout");
+    expect(html).not.toContain("Market reference");
+  });
   it("keeps the list compact and shows source and time for the selected price", async () => {
     const html = await render({ ...result, rows: [
       { ...row, basis: "published", source: { label: "Leading source" } },
@@ -85,7 +107,7 @@ describe("server-rendered provider ranking", () => {
     const html = await render({ ...result, reference: { rate: 84, observedAt: row.observedAt, source: "Example" },
       rows: [{ ...row, recipientAmount: 83916, delivery: "Same day to 1–3 business days" }] });
     const panel = html.split('id="price-selected-provider"').at(-1)!.replace(/<!--.*?-->/g, "");
-    expect(panel).toContain("Total fees");
+    expect(panel).toContain("Total cost");
     expect(panel).toContain("₹84.00 (0.10%)");
     expect(panel).toContain("Up to 3 business days");
     expect(panel).not.toContain("Go to Synthetic");
@@ -95,8 +117,8 @@ describe("server-rendered provider ranking", () => {
     for (const quote of [{ ...row, recipientAmount: 84010 }, { ...row, basis: "published" as const, partial: true, recipientAmount: 83916 }]) {
       const html = await render({ ...result, reference: { rate: 84, observedAt: row.observedAt, source: "Example" }, rows: [quote] });
       expect(html).toContain(quote.partial ? "Select a provider" : "Payout vs mid-market");
-      if (quote.partial) expect(html).not.toContain(">Best payout</span>");
-      expect(html).not.toContain("Total fees");
+      if (quote.partial) expect(html).not.toContain(">Highest quote</span>");
+      expect(html).not.toContain("Total cost");
     }
   });
 

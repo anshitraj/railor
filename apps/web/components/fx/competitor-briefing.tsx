@@ -34,6 +34,7 @@ export function highlights(notices:Notice[]) {
     {label:"Latest offer change",notice:offers.sort(latest)[0]},
   ];
   return {
+    counts:{drops:cuts.length,rises:rises.length,offers:offers.length},
     providers:new Set(notices.map(n=>n.signal.slug)).size,
     routes:new Set(notices.map(n=>n.ticket.from+n.ticket.to)).size,
     cards:cards.flatMap(({notice,label})=>notice?[{label,notice}]:[]),

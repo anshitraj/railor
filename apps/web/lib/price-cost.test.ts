@@ -11,7 +11,7 @@ describe("cost against a benchmark", () => {
       basis: "live_public", providerSlug: "airwallex", feeAmount: 6, rate: 1.29599,
       partial: true, costComplete: false, recipientAmount: 1294.7,
       missing: ["Confirm your Airwallex plan tier (Grow/Accelerate waive the local fee; SWIFT transfers carry separate fees)"],
-    }, 1000, 1.30295, "SGD")).toMatchObject({ kind: "cost", costMinor: 825, bps: 63 });
+    }, 1000, 1.30295, "SGD")).toMatchObject({ kind: "gap" });
   });
 
   it("matches the worked example: ₹100,000 baseline, ₹99,500 arrives → ₹500 and 50 bps", () => {

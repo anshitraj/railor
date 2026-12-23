@@ -1,0 +1,185 @@
+.hero {
+  --side: clamp(14px, 1.6cqi, 20px);
+  position: relative;
+  min-width: 0;
+  padding: var(--side);
+  border-radius: 24px;
+  color: white;
+  isolation: isolate;
+  background: #03132c;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg,#01122740,transparent 78%),
+    linear-gradient(0deg,#031329c9,transparent 54%),
+    url('/images/fx-monitor-alps.webp') 87% 45% / cover no-repeat;
+}
+.bar, .bar h1, .bar a, .actions, .save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar {
+  justify-content: space-between;
+  padding: 10px 14px 10px 20px;
+  background: #05070a;
+  border-radius: 14px;
+}
+.bar h1 {
+  font: 520 20px/1.2 var(--display);
+  letter-spacing: -.04em;
+  margin: 0;
+  gap: 11px;
+  color: white;
+}
+.bar a {
+  padding: 0 13px;
+  min-height: 36px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 520;
+  border-radius: 999px;
+  background: #222429;
+}
+.bar a:hover { background: #383c43; }
+.hero :is(a,button,input,select):focus-visible { outline: 2px solid #b9e4ff; outline-offset: 3px; }
+.overview { padding: clamp(26px, 3cqi, 42px) clamp(6px,1.8cqi,24px); }
+.rate { text-shadow: 0 2px 12px #00112744; overflow-wrap: anywhere; }
+.unit { font-size: clamp(14px,1.5cqi,17px); font-weight: 460; letter-spacing: -.02em; }
+.value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 15px;
+  flex-wrap: wrap;
+  font-size: clamp(23px,2.75cqi,34px);
+  font-weight: 400;
+  line-height: 1;
+  margin: 8px 0 13px;
+  letter-spacing: -.04em;
+}
+.value strong {
+  font-size: clamp(52px,7.35cqi,90px);
+  line-height: 1;
+  font-weight: 380;
+  letter-spacing: -.045em;
+  font-variant-numeric: proportional-nums;
+}
+.value strong[data-long=true] { font-size: clamp(40px,5.7cqi,70px); }
+.hero .rate p {
+  margin: 0; font-size: 13px; color: white; line-height: 1.5; max-width: 62ch;
+  position: relative; isolation: isolate; width: fit-content; text-wrap: pretty;
+}
+.hero .rate p::before {
+  content: ""; position: absolute; inset: -4px -9px; z-index: -1;
+  border-radius: 10px; background: #00142c66; filter: blur(6px);
+}
+.hero .rate time { display: inline-block; white-space: nowrap; }
+.hero .rate time::before { content: "· "; }
+.actions { margin-top: 20px; flex-wrap: wrap; gap: 10px; }
+.actions > div { flex: none; max-width: 100%; }
+.actions > div > button, .actions .save {
+  min-height: 43px;
+  border-radius: 999px;
+  padding: 9px 18px;
+  justify-content: center;
+  font-size: 13.5px;
+  font-weight: 570;
+  line-height: 1.4;
+  white-space: normal;
+  border: 1px solid transparent;
+}
+.actions > div > button { background: white; color: #080b14; }
+.actions > div > button:not(:disabled):hover { background: #dceeff; }
+.actions > div > button[data-on] { background: #ceffea; color: #0d463d; }
+.actions .save { border-color: #f8fcff80; color: white; background: #0b163f38; }
+.actions .save:not(:disabled):hover { background: #ffffff24; }
+.actions [role=status] { font-size: 13px; }
+.actions [role=status]:empty { display: none; }
+.hero .picker {
+  border: 1px solid #dfeeff40;
+  border-radius: 17px;
+  padding: 14px 18px 17px;
+  background: #d4e8ff1a;
+  backdrop-filter: blur(22px);
+  align-items: flex-end;
+  box-shadow: inset 0 1px #ffffff12;
+}
+.hero .picker label { color: #f1f5fc; letter-spacing: -.01em; font-weight: 480; font-size: 13px; }
+.hero .picker :is(input,select) {
+  background: #02091d7a;
+  color: white;
+  border: 1px solid #f9fbff4d;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 500;
+  height: 45px;
+}
+.hero .picker option { color: #111319; background: white; }
+.hero .picker option:disabled { color: #a1abbd; }
+.hero .picker :is(input,select):hover { border-color: #fff9; }
+.hero .picker button[type=button] { color: white; }
+.hero .picker button[type=button]:hover { background: #ffffff24; }
+.hero .picker>button {
+  min-height: 45px;
+  min-width: 150px;
+  background: #fff;
+  color: #040914;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 570;
+}
+.hero .picker>button:not(:disabled):hover { background: #ddecff; }
+.hero .picker p { flex-basis: 100%; font-size: 13px; color: #fff; margin: 0; }
+@container (max-width: 800px) {
+  .hero { --side: 12px; }
+  .hero::before { background-position: 84% 40%; }
+  .hero .picker { gap: 10px; padding: 12px; }
+  .hero .picker>button { min-width: 108px; }
+  .bar { padding: 9px 10px 9px 14px; }
+  .overview { padding: 26px 10px; }
+  .hero .rate p { max-width: 46ch; }
+  .hero .rate time { display: block; }
+  .hero .rate time::before { content: none; }
+}
+@container (max-width: 660px) {
+  .hero::before {
+    background:
+      linear-gradient(90deg,#031632de 0%,#03163288 49%,#061b3a0d 95%),
+      linear-gradient(0deg,#031329 0%,#031329ad 30%,transparent 77%),
+      url('/images/fx-monitor-alps.webp') 92% 0 / auto 81% no-repeat;
+  }
+  .hero .picker>button { width: 100%; }
+  .hero .rate p { max-width: 34ch; font-size: 12.5px; }
+  .value { margin: 9px 0 10px; gap: 6px 10px; }
+  .value strong { font-size: clamp(38px,10.9cqi,58px); }
+  .value strong[data-long=true] { font-size: clamp(30px,8cqi,46px); }
+  .actions { margin-top: 16px; gap: 8px; }
+  .actions > div > button, .actions .save { font-size: 13px; padding-inline: 15px; }
+}
+@container (max-width: 490px) {
+  .hero { --side: 9px; border-radius: 20px; }
+  .bar { gap: 5px; padding: 7px 8px 7px 12px; border-radius: 13px; }
+  .bar h1 { font-size: 16px; gap: 7px; white-space: nowrap; }
+  .bar h1 svg { width: 17px; }
+  .bar a { font-size: 11.5px; gap: 4px; padding-inline: 9px; min-height: 34px; }
+  .overview { padding: 23px 9px; }
+  .hero .picker { padding: 11px; border-radius: 14px; }
+  .hero .picker label { font-size: 12px; gap: 4px; }
+  .hero .picker :is(select,input) { height: 42px; }
+  .hero .picker>button { min-height: 42px; }
+  .hero .rate p { max-width: 30ch; font-size: 12px; }
+  .actions > div > button, .actions .save { font-size: 12.5px; padding: 8px 13px; gap: 6px; }
+}
+@container (max-width: 335px) {
+  .bar :is(h1,a) svg { display: none; }
+  .bar h1 { font-size: 15px; }
+  .bar a { font-size: 11px; }
+  .actions { gap: 5px; }
+  .actions > div > button, .actions .save { font-size: 12px; padding-inline: 9px; }
+  .unit { font-size: 12.5px; }
+}

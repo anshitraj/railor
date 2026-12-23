@@ -43,18 +43,24 @@ function ChartCard({ history, report, provider, onPick, days, onDays, externalRa
   history: ProviderHistory; report: Insights; provider: Insights["stats"][number]; onPick: (slug:string)=>void;
   days: number; onDays: (days:7|30|90)=>void;
 }) {
-  const { latest, observations } = provider;
+  const { latest } = provider;
+  // A change of price source is not a price move. Keep the selector global,
+  // but use one basis for the trace, its daily leader and both ends of the delta.
+  const observations = provider.observations.filter(q=>q.basis===latest.basis);
+  const series = {...report, days:report.days.map(d=>({
+    ...d, rows:d.rows.filter(q=>q.basis===latest.basis),
+  }))};
   const [compare,setCompare] = useState<Compare>("mid");
   const [table,setTable] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [expanded,setExpanded] = useState(false);
   const delta = observations.length > 1 ? latest.payout-observations[0]!.payout : null;
-  const peak = report.days.find(d=>d.date===latest.date)!.rows;
+  const peak = series.days.find(d=>d.date===latest.date)!.rows;
   const leader = peak[0]!;
   const gap = leader.payout-latest.payout;
   const Plot = table ? PayoutValues : PayoutPlot;
   const plot = <Plot key={[latest.slug,compare,days,latest.date,latest.basis,history.amount].join("/")}
-    report={report} slug={latest.slug} name={latest.name} currency={history.to} compare={compare}/>;
+    report={series} slug={latest.slug} name={latest.name} currency={history.to} compare={compare}/>;
   const legend = <div className={h.legend}>
     <label className={h.picker}>
       <span aria-hidden="true" className={h.brand}><ProviderLogo localOnly slug={latest.slug} name={latest.name} size={28} loading="eager"/></span>
@@ -83,6 +89,7 @@ function ChartCard({ history, report, provider, onPick, days, onDays, externalRa
       : <button className={s.icon} aria-label="Expand chart" title="Expand chart" onClick={()=>{setExpanded(true);dialog.current?.showModal();}}><Expand size={16}/></button>}
   </div>;
   const content = (inDialog:boolean) => <>
+    {!externalRange && <h2 className={h.historical}>Payout history</h2>}
     <div className={h.toolbar} data-range={!externalRange && !inDialog}>{legend}{tools(inDialog)}</div>
     <div className={h.summary} aria-live="polite" aria-atomic="true">
       <div className={h.value} key={latest.slug}>
@@ -95,7 +102,7 @@ function ChartCard({ history, report, provider, onPick, days, onDays, externalRa
     <div className={h.outcome}>
       <div>
         <span aria-hidden="true" className={h.brand}><ProviderLogo localOnly slug={gap>0?leader.slug:latest.slug} name={gap>0?leader.name:latest.name} size={22}/></span>
-        <span>{peak.length===1 ? <>Only {latest.name} quoted on {dateLabel(latest.date)}</> :
+        <span>{peak.length===1 ? <>No other {latest.basis==="published"?"fee estimates":"public quotes"} on {dateLabel(latest.date)}</> :
           gap>0 ? <><b>{leader.name}</b> offered <b>{amountLabel(gap)} {history.to} more</b> on {dateLabel(latest.date)}</> :
           <><b>{latest.name}</b> {peak[1]?.payout===latest.payout ? "tied for first" : "ranked first"} of {peak.length} on {dateLabel(latest.date)}</>}</span>
       </div>
@@ -179,8 +186,8 @@ export function Report({history,status,canExport,onAmount,days,onDays,side,sourc
       </button>}
       {rows.length===0 && search && <p className={s.note}>No provider matches this name.</p>}
       <details className={s.details}><summary><Info size={14}/> How to read these prices</summary>
-        <p>Change compares the first and last quotes. Gaps are missing days. Tap a day to pin it, use the arrow keys or switch to Daily values.</p>
-        <p>Average cost is the percentage below the mid-market payout on days with a reference. A negative cost means a higher quoted payout. Days highest counts ties and only days with competing prices.</p>
+        <p>The chart follows the source of the latest price. It compares the first and last observations from that source and leaves gaps on missing days. Use the arrow keys or switch to Daily values to inspect a date.</p>
+        <p>Average cost measures the percentage below the mid-market payout on days with a reference. Days highest includes ties and only counts days when another provider had the same type of price.</p>
         <p>Quotes are daily UTC snapshots. Offers, timing and eligibility can differ. Historical figures exclude market estimates and private receipts.</p>
       </details>
     </section>

@@ -92,6 +92,14 @@ function publicPrice(now: Date): Pick<PriceRow, "basis" | "partial" | "totalCost
   return { basis: "live_public", partial: true, totalCostPct: null, observedAt: now.toISOString(), expiresAt: new Date(now.getTime() + quoteLifetime).toISOString() };
 }
 
+// A missing timestamp can use the retrieval time. A supplied timestamp must
+// stay attached to the quote, including when a cached feed is read again.
+function observationTime(raw: string | null | undefined, now: Date, maxAge = quoteLifetime) {
+  const at = raw == null ? now.getTime() : Date.parse(raw);
+  if (!Number.isFinite(at) || at > now.getTime() + 60_000 || now.getTime() - at >= maxAge) return null;
+  return { observed: new Date(at), expiresAt: new Date(Math.min(at + maxAge, now.getTime() + quoteLifetime)).toISOString() };
+}
+
 const decimal = z.string().regex(/^\d+(?:\.\d+)?$/).transform(Number).pipe(z.number().finite());
 const sendwaveQuote = z.object({
   baseExchangeRate: decimal.optional(),
@@ -157,7 +165,6 @@ export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeo
       kind: "first_transfer" as const, fundingMethod: "Debit card / bank", payoutMethod: "Bank or mobile wallet", displayUntil: expiresAt,
       standardRate: amount.baseExchangeRate, standardFee: amount.baseFeeAmount,
     } } : {}),
-    missing: ["Confirm funding and delivery method in Sendwave."],
     notes: [
       "Sendwave’s website gives the amount, exchange rate and transfer fee for this route. Check the app for the funding and payout method at checkout.",
       ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
@@ -238,8 +245,8 @@ export async function lemfiPublicPrice(input: PriceCheckInput, fetcher: typeof f
     recipientAmount, feeAmount: appliedFee, feeCurrency: route.from, rate: rate.data,
     paymentMethods: ["transfer_service"], delivery: null,
     source: { label: "LemFi public calculator", url },
-    missing: ["Confirm the rate, payment method and transfer limit at checkout."],
     notes: [
+      "Confirm the rate, payment method and transfer limit at checkout.",
       minFee.data !== maxFee.data && maxFee.data === 0
         ? `LemFi waives its ${route.from} ${minFee.data} fee on transfers of ${route.from} ${minAmount.data} or more for this corridor. Signup bonuses are excluded.`
         : "The website gives a standard rate and fixed fee for this currency pair. Signup bonuses are excluded.",
@@ -367,8 +374,9 @@ export async function taptapSendPublicPrice(input: PriceCheckInput, fetcher: typ
     // Destination alone does not establish how the sender funds the transfer.
     paymentMethods: ["transfer_service"], delivery: null,
     source: { label: "Taptap Send published rates", url: "https://www.taptapsend.com/" },
-    missing: fee === null ? ["Taptap Send doesn’t publish a fee for this route. Check it in the app.", "Confirm the delivery method in Taptap Send."] : ["Confirm the delivery method in Taptap Send."],
+    ...(fee === null ? { missing: ["Taptap Send doesn’t publish a fee for this route. Check it in the app."] } : {}),
     notes: [
+      "Confirm the delivery method in Taptap Send.",
       fee !== null && fee > 0
         ? `Rate and fee as Taptap Send publishes them for sending from ${sender.isoCountryCode}. Net payout reflects the ${fee} ${input.sourceCurrency} fee deducted from a ${input.amount} ${input.sourceCurrency} budget (Taptap Send adds the fee on top at checkout).`
         : fee !== null
@@ -481,7 +489,8 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
   const parsed = instaremResponse.safeParse(await response.json());
   if (!parsed.success) return null;
   const d = parsed.data.data;
-  if (d.source_currency !== input.sourceCurrency || d.destination_currency !== input.destinationCurrency
+  if ((d.country_code && d.country_code.toUpperCase() !== origin)
+    || d.source_currency !== input.sourceCurrency || d.destination_currency !== input.destinationCurrency
     || Math.abs(d.gross_source_amount - input.amount) > 0.011) return null;
   const rate = d.instarem_fx_rate ?? d.fx_rate;
   const totalFee = Math.round(((d.transaction_fee_amount ?? 0) + (d.payment_method_fee_amount ?? 0) + (d.payout_method_fee_amount ?? 0) + (d.net_tax_amount ?? 0)) * 100) / 100;
@@ -494,9 +503,9 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
   const promo = Boolean(d.first_instarem_transaction)
     || (d.regular_transaction_fee_amount != null && d.regular_transaction_fee_amount > d.transaction_fee_amount)
     || (d.regular_instarem_fx_rate != null && d.regular_instarem_fx_rate > 0 && Math.abs(d.regular_instarem_fx_rate - rate) / rate > 0.002);
-  const updatedMs = d.fx_rate_last_updated ? Date.parse(d.fx_rate_last_updated) : NaN;
-  const observed = Number.isFinite(updatedMs) && updatedMs <= now.getTime() + 60_000 && now.getTime() - updatedMs < 3_600_000 ? new Date(updatedMs) : now;
-  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  const time = observationTime(d.fx_rate_last_updated, now, 3_600_000);
+  if (!time) return null;
+  const { observed, expiresAt } = time;
   return {
     ...publicPrice(observed),
     expiresAt,
@@ -693,8 +702,8 @@ export async function riaPublicPrice(input: PriceCheckInput, fetcher: typeof fet
       kind: "first_transfer" as const, fundingMethod: "Bank account", payoutMethod: "Bank deposit", displayUntil: expiresAt,
       standardRate: calc.exchangeRate, standardFee: feeAmount,
     } } : {}),
-    missing: ["Confirm the funding method, delivery time and final fee at checkout."],
     notes: [
+      "Confirm the funding method, delivery time and final fee at checkout.",
       `Read directly from Ria’s public calculator for ${origin} → ${destCountry} (bank account to bank deposit).`,
       ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ...(isPromo ? [`Includes Ria’s new-customer promotional rate (${promoRate!.toFixed(4)}); standard bank-deposit rate shown is ${calc.exchangeRate}.`] : []),
@@ -892,8 +901,10 @@ export async function westernUnionPublicPrice(input: PriceCheckInput, fetcher: t
           : ["transfer_service"],
       delivery,
       source: { label: "Western Union price catalog", url: `https://www.westernunion.com/${origin.toLowerCase()}/en/web/send-money/start` },
-      missing: ["Confirm your chosen funding method, taxes and delivery speed at checkout."],
+      ...(best.gross_amount == null || Math.abs(best.gross_amount - input.amount - feeAmount) > 0.005
+        ? { missing: ["Confirm total charges and taxes for this funding method."] } : {}),
       notes: [
+        "Confirm your chosen funding method, taxes and delivery speed at checkout.",
         `Read directly from Western Union’s public price catalog for ${origin} → ${destCountry} (${payoutName}, pay-in code ${best.fund_in}).`,
         ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
         ...(rounded ? ["The quoted bank deposit includes rounding up to a whole destination currency unit."] : []),
@@ -1048,8 +1059,8 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
     delivery: TG_DELIVERY_LABELS[estimateKey] ?? null,
     source: { label: "TransferGo public calculator", url: "https://www.transfergo.com/en/pricing" },
     ...(option.promotion?.isApplied ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: tgFundingLabel, payoutMethod: observedPayout || "Confirm delivery method", displayUntil: expiresAt } } : {}),
-    missing: ["Confirm your chosen delivery speed and account eligibility in TransferGo."],
     notes: [
+      "Confirm your chosen delivery speed and account eligibility in TransferGo.",
       `Read directly from TransferGo’s public quote engine for ${origin} → ${destCountry} (${option.code}).`,
       ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ...(option.promotion?.isApplied ? ["Includes a promotional discount applied by TransferGo’s public calculator."] : []),
@@ -1246,10 +1257,11 @@ export async function rextiePublicPrice(input: PriceCheckInput, fetcher: typeof 
   const expected = input.sourceCurrency === "USD" ? input.amount * q.fx_rate_buy : input.amount / q.fx_rate_sell;
   if (Math.abs(q.target_amount - expected) > Math.max(q.target_amount * 0.005, 0.5)) return null;
   const validMs = Date.parse(q.valid_until);
+  if (!(validMs > now.getTime())) return null;
 
   return {
     ...publicPrice(now),
-    expiresAt: Number.isFinite(validMs) ? new Date(validMs).toISOString() : new Date(now.getTime() + 5 * 60_000).toISOString(),
+    expiresAt: new Date(validMs).toISOString(),
     providerSlug: "rextie",
     providerName: "Rextie",
     senderCountry: "PE",
@@ -1479,22 +1491,22 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
   if (!response.ok) return null;
   const parsed = atlanticEstimateShape.safeParse(await response.json());
   if (!parsed.success) return null;
-  const standard = parsed.data.payload.results.find((r) => r.deliveryOption.type === "standard") ?? parsed.data.payload.results[0];
+  const standard = parsed.data.payload.results.find((r) => r.deliveryOption.type === "standard");
   if (!standard) return null;
   if (standard.sourceMoney.currency.code !== input.sourceCurrency || standard.destinationMoney.currency.code !== input.destinationCurrency
     || Math.abs(standard.sourceMoney.amount - input.amount) > 0.011 || !(standard.quote.rate > 0) || !(standard.destinationMoney.amount > 0)) return null;
-  // Reject abandoned/stale frozen rates older than 72 hours (handles weekend market close honestly).
-  const expMs = standard.quote.expiresAt ? Date.parse(standard.quote.expiresAt) : NaN;
-  if (Number.isFinite(expMs) && now.getTime() - expMs > 72 * 3_600_000) return null;
+  const expMs = standard.quote.expiresAt === undefined ? Infinity : Date.parse(standard.quote.expiresAt);
+  if (!(expMs > now.getTime()) || standard.totalFee.currency.code !== input.sourceCurrency) return null;
   const fee = standard.totalFee.amount;
   const expected = (input.amount - fee) * standard.quote.rate;
   if (Math.abs(standard.destinationMoney.amount - expected) > Math.max(0.5, standard.destinationMoney.amount * 0.005)) return null;
 
-  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  const expiresAt = new Date(Math.min(expMs, now.getTime() + quoteLifetime)).toISOString();
   return {
     ...publicPrice(now),
     expiresAt,
     providerSlug: "atlantic-money",
+    ...(standard.quote.type === "frozen" ? { costComplete: false } : {}),
     providerName: "Atlantic Money",
     senderCountry: origin,
     fundingLabel: "Bank transfer",
@@ -1506,8 +1518,8 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: standard.deliveryOption.isInstant ? "Instant" : "2 business days (standard)",
     source: { label: "Atlantic Money public estimate API", url: origin === "GB" ? "https://atlantic.money/gb/en/" : "https://atlantic.money/eu/en/" },
-    missing: ["Account verification eligibility and optional express delivery fee."],
     notes: [
+      "Account verification applies. Optional express delivery costs extra.",
       `Read directly from Atlantic Money’s live estimate API (${origin} → ${input.destinationCurrency}, flat ${standard.totalFee.currency.code} ${fee} standard fee, 0% FX markup).`,
       ...(standard.quote.type === "frozen" ? ["FX markets are currently closed; Atlantic Money displays its frozen interbank rate until markets reopen."] : []),
     ],
@@ -1618,9 +1630,9 @@ export async function flutterwaveSendPublicPrice(input: PriceCheckInput, fetcher
     : null;
   const recipientAmount = normalizeFeeOnTopPayout(d.toAmount, input.amount, feeAmount, d.rate);
   if (!recipientAmount) return null;
-  const ts = parsed.data.servertime ? Date.parse(parsed.data.servertime) : NaN;
-  const observed = Number.isFinite(ts) && Math.abs(now.getTime() - ts) < 600_000 ? new Date(ts) : now;
-  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  const time = observationTime(parsed.data.servertime, now, 600_000);
+  if (!time) return null;
+  const { observed, expiresAt } = time;
   return {
     ...publicPrice(observed),
     expiresAt,
@@ -2158,7 +2170,7 @@ export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof
 
   let recipientAmount: number | null = null;
   let finalFee = appliedFee;
-  const exactAmount = Math.abs(tx.amountToBeDebited - input.amount) <= Math.max(0.05, input.amount * 0.001);
+  const exactAmount = Math.abs(tx.amountToBeDebited - input.amount) < 0.005;
   if (exactAmount) {
     const expectedFeeInside = (tx.amountToBeDebited - appliedFee) * tx.conversionRate;
     const expectedFeeOnTop = tx.amountToBeDebited * tx.conversionRate;
@@ -2187,6 +2199,7 @@ export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof
     ...publicPrice(now),
     expiresAt,
     providerSlug: "paysend",
+    ...(!exactAmount ? { costComplete: false } : {}),
     providerName: "Paysend",
     senderCountry: origin,
     fundingLabel: "Card or bank transfer",
@@ -2202,9 +2215,11 @@ export async function paysendPublicPrice(input: PriceCheckInput, fetcher: typeof
       kind: "first_transfer" as const, fundingMethod: "Card or bank", payoutMethod: "Card or bank deposit", displayUntil: expiresAt,
       standardRate: tx.bonusSpecialRate ? null : tx.conversionRate, standardFee: exactAmount ? regularFee : null,
     } } : {}),
-    missing: ["Confirm card-vs-bank payout option and account limits in Paysend."],
+    ...(!exactAmount ? { missing: ["The calculator returned a different transfer amount."] } : {}),
     notes: [
+      "Confirm the payout method and account limits in Paysend.",
       `Read directly from Paysend’s live calculator API for ${origin} (${input.sourceCurrency}) → ${destCountry} (${input.destinationCurrency}).`,
+      ...(!exactAmount ? ["Estimated from the provider’s preview rate and tariff for a different transfer amount. Confirm this amount with Paysend."] : []),
       ...(representativeEuOrigin ? [`Quoted using representative Eurozone origin ${origin === "DE" ? "Germany (DE)" : origin}.`] : []),
       ...(hasFeePromo ? [`Includes Paysend’s promotional ${input.sourceCurrency} ${finalFee.toFixed(2)} transfer fee (regular fee shown is ${input.sourceCurrency} ${regularFee.toFixed(2)}).`] : []),
     ],
@@ -2251,7 +2266,9 @@ export async function moneyMatchPublicPrice(input: PriceCheckInput, fetcher: typ
   ]);
   if (!rateRes.ok || !feeRes.ok) return null;
   const rate = Number((await rateRes.text()).trim());
-  const fee = Number((await feeRes.text()).trim());
+  const feeText = (await feeRes.text()).trim();
+  if (!feeText) return null;
+  const fee = Number(feeText);
   if (!Number.isFinite(rate) || !(rate > 0) || !Number.isFinite(fee) || fee < 0 || fee >= input.amount) return null;
 
   const feeAmount = Math.round(fee * 100) / 100;
@@ -2534,10 +2551,9 @@ export async function internetowyKantorPublicPrice(input: PriceCheckInput, fetch
   if (!(recipientAmount > 0)) return null;
 
   const freeLocalOrSepa = input.destinationCurrency === "PLN" || input.destinationCurrency === "EUR";
-  const tsRaw = (direct ?? inverse)!.ts;
-  const tsMs = tsRaw ? Date.parse(tsRaw) : NaN;
-  const observed = Number.isFinite(tsMs) && Math.abs(now.getTime() - tsMs) < 900_000 ? new Date(tsMs) : now;
-  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  const time = observationTime((direct ?? inverse)!.ts, now);
+  if (!time) return null;
+  const { observed, expiresAt } = time;
 
   return {
     ...publicPrice(observed),
@@ -2957,9 +2973,11 @@ export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typ
   const recipientAmount = feeDeductedPayout(input.amount, feeAmount, rate);
   if (!recipientAmount) return null;
 
-  const createdTs = a.created_at ? Date.parse(a.created_at.replace(" ", "T") + "Z") : NaN;
-  const observed = Number.isFinite(createdTs) && Math.abs(now.getTime() - createdTs) < 600_000 ? new Date(createdTs) : now;
-  const expiresAt = new Date(now.getTime() + quoteLifetime).toISOString();
+  const created = a.created_at?.replace(" ", "T");
+  const utc = created && !/(?:Z|[+-]\d\d:?\d\d)$/i.test(created) ? created + "Z" : created;
+  const time = observationTime(utc, now, 600_000);
+  if (!time) return null;
+  const { observed, expiresAt } = time;
   return {
     ...publicPrice(observed),
     expiresAt,
@@ -2976,8 +2994,8 @@ export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typ
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: "Same day to 2 business days",
     source: { label: "OrbitRemit live calculator API", url: "https://www.orbitremit.com/" },
-    missing: ["Confirm recipient bank eligibility and account verification in OrbitRemit."],
     notes: [
+      "Confirm recipient bank eligibility and account verification in OrbitRemit.",
       `Read directly from OrbitRemit’s live rates and fees API for ${input.sourceCurrency} → ${input.destinationCurrency} (standard rate ${rate}, fee ${input.sourceCurrency} ${feeAmount.toFixed(2)}).`,
       ...(feeAmount > 0 ? [`Net payout reflects OrbitRemit’s ${input.sourceCurrency} ${feeAmount.toFixed(2)} fee deducted from a ${input.amount} ${input.sourceCurrency} budget (OrbitRemit adds the fee on top at checkout).`] : []),
       ...(a.promotion_rate && a.promotion_rate > rate ? [`OrbitRemit also shows a first-transfer promo rate of ${a.promotion_rate}; standard rate shown here.`] : []),

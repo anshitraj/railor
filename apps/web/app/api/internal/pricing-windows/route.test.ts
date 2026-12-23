@@ -67,7 +67,7 @@ describe("intraday delivery on disposable Postgres",()=>{
         const stamp=new Date(Date.now()).toISOString();
         return {input,reference:{rate:1,source:"synthetic",observedAt:stamp},
           rows:["one","two"].map(name=>({providerSlug:name,providerName:name,basis:"live_public",observedAt:stamp,
-            source:{url:"https://example.invalid/price"},rate:1,
+            source:{url:"https://example.invalid/price"},product:{id:"retail",label:"Synthetic transfer"},rate:1,
             feeAmount:input.amount*(Date.now()===date ? .01 : .012),feeCurrency:input.sourceCurrency,
             profileAssessment:{status:"documented",priceApplicable:true},
             costComplete:true,partial:false,recipientAmount:input.amount*(Date.now()===date ? .99 : .988),
@@ -144,7 +144,7 @@ describe("intraday delivery on disposable Postgres",()=>{
       vi.stubEnv("RAILOR_INTRADAY_API_GRANTS","");
       expect((await api(request(),ctx)).status).toBe(404);
       vi.stubEnv("RAILOR_INTRADAY_API_GRANTS",JSON.stringify([{organization:"team",provider:"one",host:"example.invalid",profile:"personal",
-        from:"USD",to:"EUR",product:"",startsAt:"2025-01-01T00:00:00Z",expiresAt:"2027-01-01T00:00:00Z"}]));
+        from:"USD",to:"EUR",product:"retail",startsAt:"2025-01-01T00:00:00Z",expiresAt:"2027-01-01T00:00:00Z"}]));
       const response=await api(request(),ctx);
       expect(response.status).toBe(200);
       mocks.session.mockResolvedValue({organization:{id:"team",businessStatus:"approved"}});

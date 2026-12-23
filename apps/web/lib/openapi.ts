@@ -181,9 +181,11 @@ export function openApiDocument() {
           responses: { ...ERRORS, ...NOT_FOUND, "403": { description: "Business or Enterprise API key required" },
             "200": json("Historical public quotes, excluding market estimates and private settlement data", object({
               reference: open("Daily reference series and source URL"),
-              benchmarks: list(open("One per observed basis, including observed_on, prior_date, comparable_days, full_peer_days, provider_count, matched_providers, median_payout, median_gap_bps, leaders, and largest_cost_move")),
+              benchmarks: list(open("One per observed basis, including observed_on, prior_date, comparable_days, full_peer_days, provider_count, matched_providers, median_payout, median_gap_bps, leaders, and largest_cost_move. The largest move includes change_bps and nullable components with fee_bps and fx_bps. Positive contributions increase cost relative to mid-market. FX includes rounding.")),
               covered_days: { type: "integer" }, providers: list(object({ slug: str(), mean_gap_bps: { type: ["number", "null"] },
-                days_seen: { type: "integer" }, days_highest: { type: "integer" }, days_compared: { type: "integer" },
+                days_seen: { type: "integer" },
+                days_highest: { type: "integer", description: "Days with the highest payout, including ties, among providers compared on the same basis." },
+                days_compared: { type: "integer", description: "Days with a peer on the same basis. Combined provider summaries prefer a public quote over a published fee on the same day." },
                 observations: list(open("UTC date, payout, fee, rate, basis, gap in bps and source URL")) })),
             })) },
         },

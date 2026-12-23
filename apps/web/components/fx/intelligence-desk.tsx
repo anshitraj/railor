@@ -84,6 +84,19 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
   const [view,setView] = useState<PricingView>("Market");
   const [editing,setEditing]=useState(false);
   const editButton=useRef<HTMLButtonElement>(null);
+  const api=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    const dismiss=(event:Event)=>{
+      const menu=api.current;
+      if(menu?.open&&event.target instanceof Node&&!menu.contains(event.target))menu.open=false;
+    };
+    document.addEventListener("pointerdown",dismiss);
+    document.addEventListener("focusin",dismiss);
+    return ()=>{
+      document.removeEventListener("pointerdown",dismiss);
+      document.removeEventListener("focusin",dismiss);
+    };
+  },[]);
   const [profile,setProfile] = useState<Segment>(() => params.get("profile")==="business" ? "business" :
     params.get("profile")==="freelancer" ? "freelancer" : "personal");
   const [basis,setBasis] = useState<Source>(params.get("basis")==="published" ? "published" : "live_public");
@@ -111,10 +124,15 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
         <Directory query={filter} filters={{ profile, basis, days }} onSelect={select}/>
         {business && <Link className={s.chip} href={"/app/fx?" + pair}>FX monitor <ArrowRight size={14}/></Link>}
       </div>
-      <details className={m.api}><summary><Code2 size={16}/> API</summary>
+      <details className={m.api} ref={api} onKeyDown={e=>{
+        if(e.key!=="Escape"||!e.currentTarget.open)return;
+        e.preventDefault();
+        e.currentTarget.open=false;
+        e.currentTarget.querySelector("summary")?.focus();
+      }}><summary><Code2 size={16}/> API</summary>
         <div><b>Business & Enterprise</b><code>GET /v1/prices/intelligence?{scope}&amp;basis={basis}</code>
         <Link className={s.textLink} href="/docs/api">API docs →</Link></div></details></>;
-  const daily = <>
+  const controls = <>
     <div className={d.mobile}>
     <button ref={editButton} className={m.quickRoute} aria-expanded={editing} aria-controls="daily-filters"
       onClick={()=>{if(editing)setDraft(route);setEditing(!editing);}}>
@@ -145,6 +163,8 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
       {view!=="Forecast" && <WindowControl days={days} setDays={setDays}/>}
     </form>
     {dirty && <p className={s.note} role="status">{validRoute(draft) ? "Select Apply to update." : "Use 1 to 10,000,000 with up to two decimals."} Showing {fmt(route.amount)} {route.from} → {route.to}.</p>}
+  </>;
+  const daily = <>
     {!history ? <section className={s.loading} role="status">{result?.error ?
       <>{result.error}<button className={s.chip} onClick={()=>select(route)}>Retry</button></> : "Loading market data…"}</section> :
       history.amount !== route.amount ? <><section className={s.panel}>
@@ -155,11 +175,11 @@ export function IntelligenceDesk({ plan, business, watchScope,canEdit }: { plan:
       <Market key={scope+basis} view={view} setView={setView} history={history} days={days} onDays={setDays} onAmount={amount=>select({...route,amount})}
         basis={basis} onBasis={setBasis} canExport={PLAN_LIMITS[plan].comparisonExports}/>}
   </>;
-  return <div className={s.page}>
-    {business && watchScope ? <IntradayDesk key={watchScope} scope={watchScope} canEdit={canEdit} startDaily={startDaily} requestDaily={requestDaily} basis={basis} showEvidence={view==="Market"} current={{...route,profile}} dailyTools={tools}
+  return <div className={s.page+" "+s.intelligence}>
+    {business && watchScope ? <IntradayDesk key={watchScope} scope={watchScope} canEdit={canEdit} startDaily={startDaily} requestDaily={requestDaily} basis={basis} showEvidence={view==="Market"} current={{...route,profile}} dailyTools={tools} controls={controls}
       onDaily={({profile,...r})=>{setView("Market");setProfile(profile);setBasis("live_public");select(r);}}>
       {daily}
-    </IntradayDesk> : <><ResearchHeader tools={tools}/>{daily}</>}
+    </IntradayDesk> : <><ResearchHeader tools={tools}/>{controls}{daily}</>}
   </div>;
 }
 

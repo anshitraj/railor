@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { comparePrices, type PriceCheckResult, type PriceRow } from "@railor/core";
 import { HOUR, type Ticket } from "./collection-plan";
-import { capture } from "./intraday";
+import { capture, matchedGroups } from "./intraday";
 import { proposalGate } from "./price-decision";
 import { evaluateEvidence } from "./portfolio-evidence";
 import { permittedWindows } from "./window-access";
@@ -43,6 +43,70 @@ describe("published sender profile evidence",()=>{
     for(const edit of [{observedMethods:undefined},{senderCountry:"GB"},{reportedDiscount:true},
       {observedMethods:{payIn:"Bank account",payOut:"Cash pickup"}}])
       expect(capture(ticket,result({...ria,...edit}),now).profileSources).toBeUndefined();
+  });
+  it("documents Ria US bank transfers to Germany only on the reviewed product and terms",()=>{
+    const stamp=Date.parse("2026-12-24T09:05:00Z");
+    const base:PriceRow={...row,observedAt:at(stamp),expiresAt:at(stamp+900_000),
+      rate:0.9,feeAmount:5,recipientAmount:895.5};
+    const ria:PriceRow={...base,providerSlug:"ria",providerName:"Ria",
+      source:{url:"https://www.riamoneytransfer.com/en-us/",label:"Calculator"},
+      product:{id:"ria:us-bank",label:"Bank deposit"},observedMethods:{payIn:"Bank account",payOut:"Bank deposit"}};
+    const route={...ticket,to:"EUR"};
+    function sample(...rows:PriceRow[]) {
+      const data=result(...rows);
+      data.input={...data.input,destinationCountry:"DE",destinationCurrency:"EUR"};
+      data.reference={source:"Synthetic",rate:0.9,observedAt:at(stamp)};
+      data.generatedAt=at(stamp);
+      return data;
+    }
+    const saved=capture(route,sample(base,ria),stamp);
+    expect(saved.profileSources).toEqual([
+      {index:0,url:"https://www.westernunion.com/us/en/send-money-to-germany.html",reviewedOn:"2026-12-20"},
+      {index:1,url:"https://www.riamoneytransfer.com/en-us/send-money-to-germany/",reviewedOn:"2026-12-23"},
+    ]);
+    expect(matchedGroups(saved.rows.filter(q=>q.eligibility==="documented"))).toHaveLength(1);
+    const edits:Partial<PriceRow>[]=[
+      {observedMethods:undefined},{observedMethods:{payIn:"Debit card",payOut:"Bank deposit"}},
+      {observedMethods:{payIn:"Bank account",payOut:"Cash pickup"}},{senderCountry:"GB"},
+      {source:{url:"https://www.riamoneytransfer.com/en-gb/",label:"Calculator"}},
+      {product:{id:"ria:gb-bank",label:"Bank deposit"}},{reportedDiscount:true},{costComplete:false},
+      {publicOffer:{kind:"first_transfer",fundingMethod:"Bank account",payoutMethod:"Bank deposit",displayUntil:at(stamp+60_000)}},
+    ];
+    for(const edit of edits) expect(capture(route,sample({...ria,...edit}),stamp).profileSources).toBeUndefined();
+    const business=sample(ria);
+    business.input.context={...business.input.context!,profile:"business",purpose:"services"};
+    expect(capture({...route,profile:"business"},business,stamp).profileSources).toBeUndefined();
+    const wrongCountry=sample(ria);
+    wrongCountry.input.destinationCountry="FR";
+    expect(()=>capture(route,wrongCountry,stamp)).toThrow("Wrong capture scope");
+  });
+  it.each(["BankDeposit","CashPickup"])("checks Ria’s echoed %s selection before assigning German scope",async deliveryMethod=>{
+    const stamp=new Date("2026-12-24T10:05:00Z");
+    const fetcher=vi.fn<typeof fetch>(async url=>{
+      if(String(url)==="https://public.riamoneytransfer.com/Authorization/session")
+        return Response.json({authToken:{jwtToken:"synthetic-calculator-session"}});
+      if(String(url)==="https://public.riamoneytransfer.com/MoneyTransferCalculator/Calculate")
+        return Response.json({model:{transferDetails:{
+          selections:{countryTo:"DE",currencyFrom:"USD",currencyTo:"EUR",amountFrom:200,
+            paymentMethod:"BankAccount",deliveryMethod},
+          calculations:{amountFrom:200,amountTo:180,exchangeRate:0.9,transferFee:2,totalFeesAndTaxes:2},
+        }}});
+      return new Response(null,{status:404});
+    });
+    const prices=await comparePrices({amount:200,sourceCurrency:"USD",destinationCurrency:"EUR",
+      destinationCountry:"DE",includeMarket:false,
+      context:{country:"US",direction:"send",profile:"personal",purpose:"personal",paymentMethod:"local_bank"}},
+      {fetcher,now:stamp});
+    prices.reference={source:"Synthetic",rate:0.9,observedAt:stamp.toISOString()};
+    const saved=capture({...ticket,to:"EUR",amount:200},prices,stamp.getTime());
+    const observed=saved.rows.find(q=>q.slug==="ria");
+    if(deliveryMethod==="CashPickup") {
+      expect(observed).toBeUndefined();
+      expect(saved.profileSources).toBeUndefined();
+    } else {
+      expect(observed).toMatchObject({payIn:"Bank",payOut:"Bank",eligibility:"documented",reason:null});
+      expect(saved.profileSources?.[0]?.url).toBe("https://www.riamoneytransfer.com/en-us/send-money-to-germany/");
+    }
   });
   it("unlocks proposals on documented product pairs and automated scenarios only after repeated checks",()=>{
     const latest=record(0);

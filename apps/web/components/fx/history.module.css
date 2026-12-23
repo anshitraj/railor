@@ -1,6 +1,7 @@
 /* Keep the same chart legible in a full-width report or beside the watchlist. */
 .chart, .dialog { container: payout / inline-size; }
 .chart.chart { padding-block: 18px 12px; }
+.chart h2.historical, .dialog h2.historical { font-size: 18px; margin: 1px 0 13px; font-weight: 580; }
 .dialog.dialog { max-height: 92dvh; }
 .toolbar, .tools, .legend, .views, .picker, .value, .outcome, .outcome > div, .outcome button {
   display: flex;
@@ -14,7 +15,7 @@
   position: relative;
   min-height: 36px;
   padding: 3px 6px;
-  border-radius: 9px;
+  border-radius: var(--workspace-radius,9px);
   cursor: pointer;
   color: var(--ink);
 }
@@ -38,13 +39,13 @@
   width: 20px;
   border-top: 2px dashed var(--benchmark);
 }
-.views { gap: 2px; padding: 2px; border-radius: 10px; background: var(--wash); }
+.views { gap: 2px; padding: 2px; border-radius: var(--workspace-radius,10px); background: var(--wash); }
 .views button {
   display: grid;
   place-items: center;
   width: 34px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--workspace-radius,8px);
   color: var(--muted);
 }
 .views button:hover { color: var(--hot); }

@@ -19,7 +19,7 @@ export function lastDueHour(now:number) {
 
 /** A saved empty result is not a quote. Count distinct scheduled transactions only.
  * Same-slot comparison coverage is separate from consecutive observations used for alerts. */
-export function alertCoverage(rows:Check[], now:number, launch=-Infinity):AlertCoverage {
+export function alertCoverage(rows:Check[], now:number, launch=-Infinity, upgrade?:number):AlertCoverage {
   const last=lastDueHour(now);
   const index=new Map<number,Map<string,Check>>();
   let firstScheduled=Infinity;
@@ -36,7 +36,11 @@ export function alertCoverage(rows:Check[], now:number, launch=-Infinity):AlertC
   for(let i=23;i>=0;i--){
     const slot=new Date(last-i*HOUR);
     if(slot.getTime()<launch) continue;
-    const legacy=slot.getTime()<firstScheduled && (slot.getTime()<=lastLegacy || Number.isFinite(firstScheduled));
+    // When the first part of this 24h slice is missing, the first saved
+    // tagged row in the slice is not necessarily the time the cadence changed.
+    const legacy=upgrade===undefined
+      ? slot.getTime()<firstScheduled && (slot.getTime()<=lastLegacy || Number.isFinite(firstScheduled))
+      : slot.getTime()<upgrade;
     const due=dueTickets(slot.getUTCHours()).filter(ticket=>{
       if(!legacy)return true;
       const plan=legacyPlan(ticket);

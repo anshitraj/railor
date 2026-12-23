@@ -1,10 +1,12 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { getDb, pricingWindows as windows, type RailorDb } from "@railor/database";
 import { summarizeTicket, type Brief } from "./pricing-brief";
 import { cadence, HOUR, legacyPlan, planned, schedule as planRows, ticketId, type Ticket } from "./collection-plan";
-import { detectSignals, matchedGroups, type Capture, type Signal, type WindowRecord } from "./intraday";
+import { detectSignals, knownRails, matchedGroups, type Capture, type Signal, type WindowRecord } from "./intraday";
 import { alertCoverage, lastDueHour } from "./alert-coverage";
+import { captureEpochs, checkedCaptures, checkTotals, supportedSignals, validCaptures } from "./intraday-query";
+import { sourcePage } from "./quote-evidence";
 
 // Immutable public captures only. Refresh the ID list to notice gaps, late checks
 // and deleted rows. Never cache a workspace's prices, permissions or decisions.
@@ -44,14 +46,17 @@ export async function readBrief(now=Date.now()):Promise<Brief> {
 export async function readAlertCoverage(now=Date.now()) {
   const db=await getDb();
   const last=lastDueHour(now);
-  const [launch]=await db.select({slot:windows.slot}).from(windows).orderBy(windows.slot).limit(1);
-  const rows=await db.select({
-    slot:windows.slot,key:windows.routeKey,
-    scheduled:sql<boolean>`${windows.payload}->'schedule' is not null`,
-    observed:sql<boolean>`jsonb_array_length(${windows.payload}->'rows')>0`,
-    matched:sql<boolean>`coalesce(${windows.payload}->>'comparable','false')='true'`,
-  }).from(windows).where(and(gte(windows.slot,new Date(last-23*HOUR)),lt(windows.slot,new Date(last+HOUR))));
-  return alertCoverage(rows,now,launch?.slot.getTime()??Infinity);
+  const start=new Date(last-23*HOUR).toISOString();
+  const end=new Date(last+HOUR).toISOString();
+  const result=await db.execute(sql`
+    with ${validCaptures(sql`w.slot < ${end}::timestamptz and w.captured_at <= ${new Date(now).toISOString()}::timestamptz`)},
+      ${captureEpochs}, ${checkedCaptures(start)}, ${checkTotals}
+    select launch, upgrade, key, slot, scheduled, observed, matched
+    from epochs left join by_slot on true`);
+  const rows=result.rows as {launch:string|null;upgrade:string|null;slot:string|null;key:string;scheduled:boolean;observed:boolean;matched:boolean}[];
+  const {launch,upgrade}=rows[0]!;
+  return alertCoverage(rows.flatMap(r=>r.slot?[{...r,slot:new Date(r.slot)}]:[]),now,
+    launch ? new Date(launch).getTime() : Infinity, upgrade ? new Date(upgrade).getTime() : Infinity);
 }
 
 export const hourSlot=(time:number)=>new Date(Math.floor(time/HOUR)*HOUR);
@@ -109,34 +114,75 @@ export async function storeWindow(db:RailorDb, slot:Date, payload:Capture) {
 
 export async function readWindows(ticket:Ticket,hours:number,now=Date.now()):Promise<WindowRecord[]> {
   const db=await getDb();
-  const start=hourSlot(now-(hours-1)*HOUR);
-  const end=hourSlot(now+HOUR);
-  const data=await db.select().from(windows).where(and(eq(windows.routeKey,ticketId(ticket)),
-    gte(windows.slot,start),lt(windows.slot,end))).orderBy(desc(windows.slot)).limit(hours);
-  return data.map(row=>({id:row.id,slot:row.slot.toISOString(),payload:row.payload as Capture,signals:row.signals as Signal[]}));
+  const start=hourSlot(now-(hours-1)*HOUR).toISOString();
+  const end=hourSlot(now+HOUR).toISOString();
+  const key=ticketId(ticket);
+  const result=await db.execute(sql`
+    with ${validCaptures(sql`w.route_key = ${key} and w.slot >= ${start}::timestamptz
+      and w.slot < ${end}::timestamptz and w.captured_at <= ${new Date(now).toISOString()}::timestamptz`,key)},
+      ${supportedSignals(start)}, alerts as (
+        select id, jsonb_agg(signal order by idx) as signals from supported group by id
+      )
+    select id, v.slot, v.payload, a.signals from valid v left join alerts a using (id)
+    order by slot desc limit ${hours}`);
+  return (result.rows as WindowRecord[]).map(row=>({...row,slot:new Date(row.slot).toISOString(),payload:checkedPayload(row.payload),
+    signals:Array.isArray(row.signals)?row.signals.filter(validSignal):[]}));
 }
 
-/** One day of server-generated alerts across scheduled routes, including while a browser was closed. */
+// matchedGroups checks the quote itself. Only the surrounding capture can
+// establish its fee currency and reference-relative cost. Keep rejected rows
+// available for inspection, with their original values and exclusion reasons.
+function checkedPayload(payload:Capture):Capture {
+  const {reference,ticket}=payload;
+  const rows=payload.rows.map(q=>{
+    if(q.reason!==null)return q;
+    const reason=!reference || typeof reference.source!=="string" || !reference.source.trim() ||
+      !Number.isFinite(reference.rate) || reference.rate<=0 ? "Reference missing" :
+      q.feeCurrency!==ticket.from && q.feeCurrency!==ticket.to ? "Fee in another currency" :
+      q.costBps!==Math.round(10_000*(1-q.payout/(ticket.amount*reference.rate))) ? "Cost mismatch" : null;
+    return reason ? {...q,reason} : q;
+  });
+  return {...payload,rows};
+}
+
+const methods=new Set<string>(knownRails);
+function validSignal(s:Signal) {
+  if(!s || !methods.has(s.payIn) || !methods.has(s.payOut) || !sourcePage(s.url) ||
+     !Number.isFinite(s.payout) || !(s.payout>0) || !Number.isFinite(s.previousPayout) || !(s.previousPayout>0) ||
+     !(Date.parse(s.previousAt)<Date.parse(s.observedAt)))return false;
+  if(s.kind==="cost")return s.changeBps!==null && Number.isSafeInteger(s.changeBps) && Math.abs(s.changeBps)>=5 &&
+    (!s.components || (Number.isSafeInteger(s.components.feeBps) && Number.isSafeInteger(s.components.fxBps) &&
+     s.components.feeBps+s.components.fxBps===s.changeBps));
+  return s.changeBps===null && (s.kind==="promotion_seen" && (s.offer==="intro" || s.offer==="discount") ||
+    s.kind==="promotion_absent" && s.offer==="unmarked");
+}
+
+/** Keep the original array index for stable links when a sibling is omitted. */
 export async function recentAlerts(now=Date.now()) {
   const db=await getDb();
-  const data=await db.select({id:windows.id,captured:windows.capturedAt,signals:windows.signals,
-    ticket:sql<Ticket>`${windows.payload}->'ticket'`}).from(windows)
-    .where(and(gte(windows.capturedAt,new Date(now-24*HOUR)),sql`jsonb_array_length(${windows.signals}) > 0`))
-    .orderBy(desc(windows.capturedAt),desc(windows.id));
-  return data.flatMap(row=>(row.signals as Signal[]).map((signal,index)=>({
-    id:row.id+"-"+index, captureId:row.id, captured:row.captured.toISOString(),ticket:row.ticket,signal,
-  })));
+  const start=now-24*HOUR;
+  const result=await db.execute(sql`
+    with ${validCaptures(sql`w.captured_at >= ${new Date(start).toISOString()}::timestamptz
+        and w.captured_at <= ${new Date(now).toISOString()}::timestamptz`)},
+      ${supportedSignals(hourSlot(start).toISOString())}
+    select * from supported order by captured desc, id desc, idx`);
+  const rows=result.rows as {id:string;captured:string;ticket:Ticket;signal:Signal;idx:number}[];
+  return rows.filter(row=>validSignal(row.signal)).map(row=>({
+    id:row.id+"-"+row.idx, captureId:row.id, captured:new Date(row.captured).toISOString(),ticket:row.ticket,signal:row.signal,
+  }));
 }
 
 /** Comparable checks per exact scheduled ticket, excluding the in-progress UTC hour. */
 export async function observedCoverage(now=Date.now()) {
-  const end=hourSlot(now);
+  const end=hourSlot(now).toISOString();
+  const start=hourSlot(now-24*HOUR).toISOString();
   const db=await getDb();
-  return db.select({
-    key:windows.routeKey,
-    checks:sql<number>`count(*)::int`,
-    matched:sql<number>`count(*) filter (where ${windows.payload}->>'comparable' = 'true')::int`,
-    last:sql<string|null>`max(${windows.payload}->>'capturedAt') filter (where ${windows.payload}->>'comparable' = 'true')`,
-  }).from(windows).where(and(gte(windows.slot,new Date(end.getTime()-24*HOUR)),lt(windows.slot,end)))
-    .groupBy(windows.routeKey);
+  const result=await db.execute(sql`
+    with ${validCaptures(sql`w.slot >= ${start}::timestamptz and w.slot < ${end}::timestamptz`)},
+      ${checkedCaptures(start)}, ${checkTotals}
+    select key, count(*)::int as checks, count(*) filter(where matched)::int as matched,
+      max(captured_at) filter(where matched) as last
+    from by_slot group by key`);
+  return (result.rows as {key:string;checks:number;matched:number;last:string|null}[])
+    .map(row=>({...row,last:row.last ? new Date(row.last).toISOString() : null}));
 }

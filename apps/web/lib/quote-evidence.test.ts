@@ -13,7 +13,7 @@ function record(at=now,patch:Partial<PriceRow>={},ref=90):WindowRecord {
       context:{country:"US",profile:"personal",purpose:"personal",direction:"send"}},
     reference:{rate:ref,observedAt:iso(at),source:"Synthetic"},generatedAt:iso(at),unavailable:[],
     rows:[{basis:"live_public",source:{url:"https://example.invalid",label:"Test calculator"},providerSlug:"test",
-      providerName:"Test",observedAt:iso(at),expiresAt:iso(at+60_000),feeCurrency:"USD",feeAmount:10,rate:90,
+      providerName:"Test",product:{id:"retail",label:"Synthetic transfer"},observedAt:iso(at),expiresAt:iso(at+60_000),feeCurrency:"USD",feeAmount:10,rate:90,
       recipientAmount:89100,partial:false,costComplete:true,delivery:null,totalCostPct:1,notes:[],
       observedMethods:{payIn:"Bank transfer",payOut:"Bank deposit"},...patch}]
   };

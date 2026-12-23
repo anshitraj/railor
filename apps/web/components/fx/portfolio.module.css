@@ -5,7 +5,7 @@
 .book h2 { font-size:clamp(21px,2.4cqi,27px); }
 .book h3 { font-size:19px; letter-spacing:-.025em; }
 .book summary { cursor:pointer; }
-.check { padding:10px 14px; border-radius:9px; color:var(--muted); background:var(--wash); font-size:13px; }
+.check { padding:10px 14px; border-radius:var(--workspace-radius,9px); color:var(--muted); background:var(--wash); font-size:13px; }
 .check[data-ready=true] { color:var(--green); background:#e5f4eb; }
 .check button { margin-left:8px; }
 .finder { font-size:13px; }
@@ -17,10 +17,11 @@
 .test .sensitivity { margin:12px 0 8px; }
 .test input[type=text] { width:100%; padding:5px 10px; }
 .book [role=alert] { color:#9e321c; }
-.table,.empty { background:var(--paper); border:1px solid var(--rule); border-radius:18px; overflow:hidden; }
+.table,.empty { background:var(--paper); border:1px solid var(--rule); border-radius:var(--workspace-radius,18px); overflow:hidden; }
 .empty,.intro { padding:clamp(18px,3cqi,34px); }
-.empty { display:grid; grid-template-columns:1.3fr 1fr; align-items:center; gap:36px; }
-.empty h2 { font-size:clamp(28px,3.55cqi,38px); max-width:20ch; text-wrap:balance; }
+.empty { display:grid; grid-template-columns:1.3fr 1fr; align-items:center; gap:36px; background:linear-gradient(105deg,#f1f5ff,#fff 65%); }
+.empty h2 { font:400 clamp(29px,3.4cqi,40px)/1.1 Georgia,serif; max-width:20ch; text-wrap:balance; }
+.empty button { background:#0c1c40; color:white; padding:9px 13px; }
 .empty p { max-width:48ch; margin:12px 0 22px; }
 .steps { padding:8px 22px; border-left:1px solid var(--rule); font-size:13px; }
 .steps span { display:block; margin-top:12px; color:var(--muted); }
@@ -43,7 +44,7 @@
 .mark i { display:block; width:26px; height:26px; background:var(--wash) center/cover; border:2px solid var(--paper); border-radius:50%; }
 .mark i+i { margin-left:-10px; }
 .delta { text-align:right; }
-.action { align-self:center; justify-self:start; padding:4px 8px; font-size:12px; font-weight:580; border-radius:7px; color:#625950; background:var(--wash); }
+.action { align-self:center; justify-self:start; padding:4px 8px; font-size:12px; font-weight:580; border-radius:var(--workspace-radius,7px); color:#625950; background:var(--wash); }
 .action[data-action="Recover margin"],.action[data-action="On target"] { color:var(--green); background:#e5f4eb; }
 .action[data-action="Protect margin"] { color:#a32d1d; background:var(--tint); }
 .action[data-action="Raise payout"] { color:#324e8a; background:#eef4ff; }
@@ -53,10 +54,10 @@
 .stats,.sensitivity,.fields { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .stats>span,.sensitivity>span { font-size:12px; color:var(--muted); min-width:0; }
 .stats b,.sensitivity span b { display:block; margin-top:4px; color:var(--ink); font-size:15px; }
-.sensitivity { background:var(--wash); border-radius:12px; padding:16px; grid-template-columns:1.5fr 1fr .8fr 1fr; align-items:center; }
+.sensitivity { background:var(--wash); border-radius:var(--workspace-radius,12px); padding:16px; grid-template-columns:1.5fr 1fr .8fr 1fr; align-items:center; }
 .sensitivity label b { float:right; }
 .sensitivity input { display:block; width:100%; accent-color:var(--hot); margin-top:8px; cursor:pointer; }
-.confirm { background:var(--tint); border-radius:10px; padding:12px 16px; flex-wrap:wrap; }
+.confirm { background:var(--tint); border-radius:var(--workspace-radius,10px); padding:12px 16px; flex-wrap:wrap; }
 .confirm span { flex:1 1 230px; }
 .evidence { display:grid; gap:8px; }
 .evidence button { display:flex; align-items:center; gap:5px; }
@@ -66,7 +67,7 @@
 .method p,.editor details p { margin-top:10px; max-width:78ch; }
 .fields { min-width:0; margin:0; padding:0; border:0; }
 .fields label { display:grid; min-width:0; align-content:end; gap:6px; color:var(--muted); font-size:12px; font-weight:550; }
-.fields input,.fields select { border:1px solid var(--rule); min-width:0; width:100%; background:var(--paper); border-radius:9px; font:inherit; font-size:14px; color:var(--ink); padding:10px; height:42px; }
+.fields input,.fields select { border:1px solid var(--rule); min-width:0; width:100%; background:var(--paper); border-radius:var(--workspace-radius,9px); font:inherit; font-size:14px; color:var(--ink); padding:10px; height:42px; }
 .fields input::placeholder { font-weight:400; color:var(--muted); }
 .wide { grid-column:span 2; }
 .preview { max-height:260px; overflow:auto; }

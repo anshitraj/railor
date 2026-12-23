@@ -1,7 +1,7 @@
 import { ArrowLeftRight, Banknote, Check, ChevronRight, CreditCard, Landmark, Smartphone, Wallet } from "lucide-react";
 import type { PaymentMethod, PriceRow } from "@railor/core";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
-import { isCashFirstProvider, priceCollectedLabel, pricingSourceLabel } from "../../lib/price-display";
+import { hasPromotion, highestPriceLabel, isCashFirstProvider, marketReferenceAge, priceCollectedLabel, pricingSourceLabel } from "../../lib/price-display";
 import { deliveryWindow } from "../../lib/delivery-window";
 import { isComparablePayout } from "../../lib/price-view";
 import { hasMissingFee } from "../../lib/price-sort";
@@ -78,7 +78,8 @@ export function payoutComparison(rows: PriceRow[], currency: string) {
     ? new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits
     : 2;
   const scale = 10 ** (digits ?? 2);
-  const minor = (amount: number) => Math.round(amount * scale);
+  const formatter = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
+  const minor = (amount: number) => Number(formatter.format(amount).replace(".", ""));
   let best: number | null = null;
   for (const row of rows) {
     if (isComparablePayout(row)) best = Math.max(best ?? -Infinity, minor(row.recipientAmount));
@@ -99,10 +100,11 @@ type RowProps = {
   selected: boolean;
   promoted: boolean;
   flash?: "up" | "down";
+  now?: number | null;
   onSelect: () => void;
 };
 
-export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, selected, promoted, flash, onSelect }: RowProps) {
+export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, selected, promoted, flash, now = Date.now(), onSelect }: RowProps) {
   if (row.recipientAmount == null && !isWireQuote(row)) return null;
   const funding = fundingTag(row, paymentMethod);
   const payoutTag = funding === "transfer_service" ? appPayoutTag(row, to) : null;
@@ -118,13 +120,20 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
   const conditions = [
     wire?.older && "Older rate",
     promoted && "Promoted",
-    row.publicOffer && gap != null && "First transfer only",
     /\bcash\b/i.test(row.publicOffer?.payoutMethod ?? row.fundingLabel?.split(/→|->/)[1] ?? "") && "Cash pickup",
   ].filter(Boolean).join(" · ");
-  const reference = row.publicOffer ? "First transfer only" : wire ? "Rate only"
-    : missingFee ? "Before fees" : row.basis === "published" && row.partial && !isUnquotedFxSpread(row)
-    ? "FX spread extra" : "Reference only";
-  const source = wire ? "Bank buying rate" : pricingSourceLabel(row);
+  // Stream the same UTC timestamp on the server and the initial client render.
+  // If a quote just arrived, the shared minute clock can lag its observation.
+  const clock = now == null || now < Date.parse(row.observedAt) ? null : now;
+  const source = wire ? "Bank buying rate" : pricingSourceLabel(row, clock ?? Date.now());
+  const time = wire?.bank.latest.date ?? (row.basis === "published" || clock == null
+    ? priceCollectedLabel(row) : marketReferenceAge(row.observedAt, clock));
+  const reference = row.publicOffer ? "First transfer only" : hasPromotion(row) ? "Check offer terms"
+    : wire ? "Rate only"
+    : missingFee ? "Before fees" : row.basis === "market_estimate" ? "Estimate only"
+    : row.profileAssessment?.priceApplicable === false ? "Check eligibility"
+    : row.costComplete === false ? "Costs incomplete" : "Reference only";
+  const comparable = isComparablePayout(row);
   const difference = gap != null && gap > 0 ? feeMoney(gap, to) : null;
   return (
     <button type="button" className={styles.row} aria-pressed={selected} onClick={onSelect}
@@ -145,17 +154,17 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
           {eta && <span title={delivery ?? undefined}>· {eta}</span>}
         </span>
         {conditions && <span className={styles.conditions}>{conditions}</span>}
+        <span className={styles.source}>{source}{time && <> · {time}</>}</span>
       </span>
       <span className={styles.result}>
-        <span className="sr-only">{source}{wire ? " " : ", payout "}</span>
+        {!wire && <span className="sr-only">Payout </span>}
         <span className={styles.amount} data-move={flash}>{payout}</span>
-        {difference ? (
+        {comparable && difference ? (
           <span className={styles.gap}>
-            <span className={styles.prefix}>You get less by </span>
-            <strong>{difference}</strong><span className={styles.suffix}> less</span>
+            <strong>{difference}</strong> less<span className={styles.prefix}> than highest</span>
           </span>
-        ) : gap === 0 ? <span className={styles.best}><Check size={16} strokeWidth={2.75} aria-hidden />Best payout</span>
-          : <span>{reference}</span>}
+        ) : comparable && gap === 0 ? <span className={styles.best}><Check size={16} strokeWidth={2.75} aria-hidden />{highestPriceLabel(row)}</span>
+          : !comparable && <span>{reference}</span>}
       </span>
       <ChevronRight size={17} aria-hidden />
     </button>

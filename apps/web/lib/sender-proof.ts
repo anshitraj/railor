@@ -15,7 +15,12 @@ const corridors = [
   ["USD","US","MXN","MX","mexico"],
 ] as const;
 
-export const senderScopeReviewedOn = "2026-12-20";
+const riaGermany = "https://www.riamoneytransfer.com/en-us/send-money-to-germany/";
+
+// A newly reviewed corridor must not advance the dates on earlier evidence.
+export function senderScopeReviewedOn(url:string) {
+  return url===riaGermany ? "2026-12-23" : "2026-12-20";
+}
 
 /** Called only for complete outbound quotes after capture validates the
  * transaction, timestamps and methods. Confirms product scope for this
@@ -38,12 +43,15 @@ export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,b
   if(!route) return null;
   const [,origin,to,,country]=route;
   const code=origin.toLowerCase(),product=row.product?.id,calculator=row.source.url;
-  // Ria's online payment guide documents US ACH. Require the calculator
-  // to echo both selections, including the deposit (not cash pickup).
-  if(row.providerSlug==="ria" && origin==="US" && (to==="INR" || to==="MXN") &&
+  // Ria's US ACH guide and country page describe the product. The calculator
+  // must separately echo BankAccount and BankDeposit on this exact ticket.
+  // https://help.riamoneytransfer.com/hc/en-us/articles/4406969898641-Using-a-bank-account-to-pay-for-transfers
+  if(row.providerSlug==="ria" && origin==="US" &&
     product==="ria:us-bank" && calculator==="https://www.riamoneytransfer.com/en-us/" &&
-    row.observedMethods?.payIn==="Bank account" && row.observedMethods.payOut==="Bank deposit")
-    return "https://www.riamoneytransfer.com/en-us/send-money-to-"+country+"/";
+    row.observedMethods?.payIn==="Bank account" && row.observedMethods.payOut==="Bank deposit") {
+    if(to==="EUR" && country==="germany") return riaGermany;
+    if(to==="INR" || to==="MXN") return "https://www.riamoneytransfer.com/en-us/send-money-to-"+country+"/";
+  }
   if(row.providerSlug==="western-union" && product==="western-union:"+code+"-500" &&
     calculator==="https://www.westernunion.com/"+code+"/en/web/send-money/start") {
     if(to==="MXN" && ticket.amount>2750) return null;

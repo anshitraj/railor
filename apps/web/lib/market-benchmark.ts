@@ -1,5 +1,6 @@
 import { summarize, type Insights } from "./fx-insights";
 import type { ProviderHistory } from "./provider-history";
+import { costComponents, sourcePage } from "./quote-evidence";
 
 export type Source = "live_public" | "published";
 export type Quote = Insights["days"][number]["rows"][number];
@@ -48,6 +49,10 @@ export function marketSnapshot(report: Insights, excluded: ReadonlySet<string> =
   const day = report.days[last];
   if (!day) return null;
   const rows = peersOn(day, excluded);
+  // A single median or rank cannot describe a mixture of tariffs and public
+  // quotes. Combined API requests build one market per source below.
+  const source = rows[0]?.basis;
+  if (rows.some(q => q.basis !== source)) return null;
   const previous = report.days[last - 1];
   const consecutive = previous && Date.parse(day.date) - Date.parse(previous.date) === 86_400_000;
   const prior = new Map((consecutive ? previous.rows : []).map(q => [q.slug, q]));
@@ -57,23 +62,29 @@ export function marketSnapshot(report: Insights, excluded: ReadonlySet<string> =
   const entries = rows.map(q => {
     const old = prior.get(q.slug);
     const compared = matched.length >= 2 && old && old.basis === q.basis;
+    const move = compared ? movement(q, old, day.reference, previous!.reference) : null;
+    const host = sourcePage(q.url)?.host;
+    const components = move && old && day.reference && host && sourcePage(old.url)?.host === host
+      ? costComponents(report.route, old, q, day.reference / report.route.amount, move.changeBps)
+      : null;
     return {
       ...q,
       rank: contested ? rank(q.payout, rows) : null,
       gap: contested ? rounded(rows[0]!.payout - q.payout) : null,
       rankChange: compared ? rank(old.payout, before) - rank(q.payout, matched) : null,
       previous: compared ? old : null,
-      move: compared ? movement(q, old, day.reference, previous!.reference) : null,
+      move, components,
     };
   });
   const typical = contested ? median(rows.map(q => q.payout)) : null;
   const slugs = new Set(rows.map(q=>q.slug));
-  const fullPeerDays = contested ? report.days.filter(d=>d.rows.filter(q=>slugs.has(q.slug)).length===rows.length).length : 0;
+  const fullPeerDays = contested ? report.days.filter(d =>
+    d.rows.filter(q => q.basis === source && slugs.has(q.slug)).length === rows.length).length : 0;
   return {
     date: day.date, reference: day.reference, rows: entries, fullPeerDays,
     priorDate: matched.length >= 2 ? previous!.date : null, matched: matched.length,
     missingDays: report.days.length - 1 - last,
-    comparableDays: report.days.filter(d => peersOn(d, excluded).length >= 2).length,
+    comparableDays: report.days.filter(d => peersOn(d, excluded).filter(q => q.basis === source).length >= 2).length,
     medianPayout: typical, medianGapBps: typical !== null && positive(day.reference)
       ? Math.round((1 - typical / day.reference) * 10_000) : null,
   };
@@ -94,7 +105,7 @@ export function marketBenchmarks(history: ProviderHistory, basis: Source | "both
       leaders: market.rows.filter(q => q.rank === 1).map(q => q.slug),
       largestCostMove: market.rows.filter(q => q.move?.changeBps)
         .sort((a,b) => Math.abs(b.move!.changeBps) - Math.abs(a.move!.changeBps))
-        .map(q => ({ slug: q.slug, changeBps: q.move!.changeBps }))[0] ?? null,
+        .map(q => ({ slug: q.slug, changeBps: q.move!.changeBps, components: q.components }))[0] ?? null,
     }];
   });
 }
@@ -140,13 +151,15 @@ export function scenario(current: number, proposed: number, peers: Quote[], inpu
 export function backtest(report: Insights, market: Snapshot, peers: Quote[], current: number, proposed: number) {
   const ref = market.reference;
   if (!positive(ref) || peers.length < 2 || !positive(current) || !positive(proposed)) return null;
+  const source = peers[0]!.basis;
   const slugs = new Set(peers.map(p => p.slug));
+  if (slugs.size !== peers.length || peers.some(p => p.basis !== source)) return null;
   const targets: number[] = [];
   const audit: { date:string; reference:number; leader:number; before:number; after:number }[] = [];
   let days = 0, ledBefore = 0, ledAfter = 0, topThreeBefore = 0, topThreeAfter = 0;
   for (const day of report.days) {
     if (day.date >= market.date || !positive(day.reference)) continue;
-    const set = day.rows.filter(q => slugs.has(q.slug));
+    const set = day.rows.filter(q => q.basis === source && slugs.has(q.slug));
     if (set.length !== slugs.size) continue;
     days++;
     const start = rank(current / ref * day.reference, set);

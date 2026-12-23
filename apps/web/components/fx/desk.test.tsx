@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("
 vi.mock("../../app/app/prices/actions", () => ({}));
 vi.mock("../../app/app/fx/outcomes", () => ({}));
 vi.mock("./intelligence-desk", () => ({ IntelligenceDesk: () => null }));
-vi.mock("./quotes", () => ({ Quotes: () => null }));
+vi.mock("./quotes", () => ({ Quotes: () => null, useQuotes: () => ({rows:[], result:null}) }));
 vi.mock("./route-picker", () => ({ RoutePicker: () => null }));
 vi.mock("./report", () => ({ Report: () => <section>History</section> }));
 vi.mock("../price/alert-channels", () => ({ AlertChannels: () => null }));

@@ -23,7 +23,6 @@ import type { SavedPair } from "../../lib/saved-pairs";
 import { Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, BellPlus, Info, LoaderCircle, LockKeyhole, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { CustomerContext, PriceBasis, PriceCheckResult, PriceRow, RowWebCheck } from "@railor/core";
-import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { Flag, cn, type PickerOption } from "@railor/ui";
 import { fallbackFill } from "../marketing/logo-fallback";
 import { ProviderLogo } from "./provider-logo";
@@ -35,7 +34,7 @@ import { AmountInput, QuoteAmount, RollingRate } from "../price/animated-amount"
 import { CurrencyPicker } from "../price/currency-picker";
 import { CardPricingComingSoon } from "../price/pay-method-select";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
-import { isCashFirstProvider, priceRowKey, providerIdentity } from "../../lib/price-display";
+import { hasPromotion, isCashFirstProvider, needsEligibilityCheck, payoutLabel, priceRowKey, pricingSourceLabel, providerIdentity } from "../../lib/price-display";
 import { OpeningPayout } from "../price/opening-payout";
 import { repeatTransfer } from "../../lib/transfer-breakdown";
 import { comparisonView, isComparablePayout, nextPriceExpiry } from "../../lib/price-view";
@@ -216,7 +215,7 @@ function SenderCountry({ country, currency, onChange }: { country: string; curre
 
 const BASIS: Record<PriceBasis, { label: string; cls: string; hint: string }> = {
   exact: { label: "Your account", cls: "bg-[var(--color-ok-bg)] text-[var(--color-ok)]", hint: "A live quote from your connected account; check whether fees and total debit are complete." },
-  live_public: { label: "Public reference", cls: "bg-[#e8f1ff] text-[#1b4a85]", hint: "A public API observation, not your business's executable quote. Your account's price can differ." },
+  live_public: { label: "Public quote", cls: "bg-[#e8f1ff] text-[#1b4a85]", hint: "Price published by the provider. Confirm eligibility and your final price before sending." },
   published: { label: "Published", cls: "bg-[var(--color-warn-bg)] text-[var(--color-warn)]", hint: "The provider's published fee schedule at the mid-market rate — not a quote." },
   market_estimate: { label: "Estimate", cls: "bg-[var(--color-canvas)] text-[var(--color-muted)]", hint: "Consumer pricing collected by Wise from the provider's site, dated." },
 };
@@ -427,6 +426,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         setEarly(prices);
       });
       if (controller.current !== ctl || ctl.signal.aborted) return;
+      if (!priceResponseMatches(body, { from, to, amount, market, context, destinationCountry })) {
+        throw new Error("The returned prices did not match this transfer. Please refresh.");
+      }
       // Flash rows whose price moved since the last poll of the same request.
       const moves: Record<string, "up" | "down"> = {};
       for (const row of body.rows) {
@@ -435,9 +437,6 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
         if (before !== undefined && row.recipientAmount !== null && row.recipientAmount !== before) moves[key] = row.recipientAmount > before ? "up" : "down";
       }
       setFlashes(moves);
-      if (body.input?.amount && Number.isFinite(body.input.amount) && body.input.amount !== amount) {
-        setAmountText(String(body.input.amount));
-      }
       setNow(Date.now());
       setResult(body);
       setError("");
@@ -445,7 +444,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       const pin = selectionRef.current;
       const savedSlug = pin.scope === scope ? savedProviderSlug(pin.slug) : undefined;
       if (mode === "app" && savedSlug) q.set("provider", savedSlug);
-      if (!options?.poll && priceResponseMatches(body, { from, to, amount, market, context, destinationCountry })) {
+      if (!options?.poll) {
         analytics.finish(check, body);
         completedCheck.current = body;
       }
@@ -561,23 +560,24 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
     if (!res.ok || !payload.quote) return { message: payload.error ?? payload.message ?? "The provider didn’t return a price for these inputs.", evidence: payload.evidence, researchPending: payload.researchPending };
     if (signal.aborted) return null;
     const quote = payload.quote;
+    setNow(Date.now());
     setResult(previous => previous && priceResponseMatches(previous, { from, to, amount, market, context, destinationCountry })
       ? { ...previous, rows: [...previous.rows.filter(row => row.providerSlug !== quote.providerSlug), quote] }
       : previous);
     return null;
   }
 
-  const { quotes, estimates, excluded, best } = comparisonView(result, now);
+  const { quotes, estimates, excluded, best, stale, conflicted, mismatched } = comparisonView(result, now);
   const wires = useBankWires(from, to, amount, initialBanks);
   const pickedWire = wires.rows.find(row => wireKey(row) === picked);
   function candidates() {
     const covered = new Set([...quotes, ...excluded].map(row => providerIdentity(row.providerSlug)));
-    return converterDirectory(result).filter(candidate => !covered.has(candidate.providerSlug));
+    return converterDirectory(result).filter(candidate => candidate.profileAssessment?.status !== "not_supported" && !covered.has(providerIdentity(candidate.providerSlug)));
   }
   const visibleRows = [...quotes, ...estimates];
-  const pickedPrice = picked ? visibleRows.find(row => priceRowKey(row) === selection.rowKey)
-    ?? visibleRows.find(row => row.providerSlug === picked)
-    ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked)) : null;
+  const pickedPrice = !picked ? null : selection.rowKey
+    ? visibleRows.find(row => priceRowKey(row) === selection.rowKey)
+    : visibleRows.find(row => row.providerSlug === picked) ?? visibleRows.find(row => providerIdentity(row.providerSlug) === providerIdentity(picked));
   const selectedCandidate = picked && !pickedPrice ? candidates().find(candidate => candidate.providerSlug === providerIdentity(picked)) ?? null : null;
   const selectedWire = pickedWire ?? (!picked && !loading && !quotes.length && !estimates.length ? wires.rows[0] : undefined);
   const selected = selectedWire ?? (picked && !picked.startsWith("swift-") ? pickedPrice ?? null : best);
@@ -590,7 +590,8 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const offerPreview = offerKey ? {
     repeat: repeating, price: displayed, toggle: () => setRepeatKey(repeating ? null : offerKey),
   } : undefined;
-  const rate = displayed?.rate ?? (repeating ? null : result?.reference?.rate ?? null);
+  const quotedRate = displayed?.rate && Number.isFinite(displayed.rate) && displayed.rate > 0 ? displayed.rate : null;
+  const rate = quotedRate ?? (repeating ? null : result?.reference?.rate ?? null);
   const sym = (code: string) => currencies.find((c) => c.value === code)?.emoji;
 
   // A new pair gets a fresh context: receiving and paying abroad follow different rules.
@@ -796,7 +797,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
 
             <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-canvas)] px-3 pt-3 pb-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{selectedWire ? "Bank buying rate" : context.direction === "receive" ? "You receive" : "They receive"}{selectedWire ? "" : repeating ? " · repeat transfer" : selected && !isComparablePayout(selected) ? " · reference amount" : ""}</span>
+                <span className="text-[11.5px] font-medium text-[var(--color-muted)] sm:text-[12.5px]">{selectedWire ? "Bank buying rate" : repeating ? "Repeat transfer estimate" : selected ? payoutLabel(selected) : "Recipient payout"}</span>
                 {selected || selectedCandidate ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)] sm:text-[12px]">
                     {selected?.side === "payer" ? "sent with" : "via"} <ProviderWordmark slug={selected?.providerSlug ?? selectedCandidate!.providerSlug} name={selected?.providerName ?? selectedCandidate!.providerName} src={selected?.logoUrl} size="compact" />
@@ -826,33 +827,41 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 <QuickPicks options={currencies} exclude={[from, to]} onPick={(c) => setPair(from, c)} />
                 <CurrencyPicker compact label="Receive currency" value={to} options={currencies} onChange={(c) => (c === from ? swap() : setPair(from, c))} />
               </div>
-              {!loading && !selected && !picked && quotes.length > 0 && <p className="mt-2 text-xs text-[var(--color-muted)]">Select a reference price below.</p>}
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:gap-2 sm:text-[12px]">
-                <span>
-                  {selectedWire ? (
-                    "Rate only · Final payout unknown"
-                  ) : isUnquotedFxSpread(selected) ? (
-                    "Reference rate · FX spread extra"
-                  ) : repeating ? (displayed ? "Repeat transfer estimate" : "Regular price unavailable") : selected?.partial && !isCompleteLivePublicQuote(selected) ? (
-                    selected.publicOffer
-                      ? (selected.publicOffer.fundingMethod ? `First transfer · ${selected.publicOffer.fundingMethod}` : "First transfer offer")
-                      : selected.missing?.[0]
-                        ? `Missing: ${selected.missing[0]}`
-                        : "Partial estimate · a cost is unknown"
-                  ) : selected && isCompleteLivePublicQuote(selected) && selected.feeAmount != null ? (
-                    `${formatProviderFee(selected, from)} fee`
-                  ) : (
-                    " "
-                  )}
-                </span>
-              </div>
+              {!loading && !selected && result && (
+                <p className="mt-2 text-xs text-[var(--color-muted)]" role="status">
+                  {picked ? "The selected price is unavailable. Choose another provider below."
+                    : quotes.length ? "No complete regular price yet. Select a result below to check its terms."
+                      : stale.length ? "Earlier prices have expired. Refresh to check for new quotes."
+                        : "No current quote for this transfer. Try a different amount."}
+                </p>
+              )}
+              {selected && !repeating && !selectedWire && isComparablePayout(selected) && (
+                <p className="mt-2 text-xs leading-relaxed text-[var(--color-muted)]">
+                  {pricingSourceLabel(selected, now)} · {formatProviderFee(selected, from)} fee
+                  {needsEligibilityCheck(selected) && " · Check account eligibility"}
+                </p>
+              )}
+              {(repeating || selectedWire || (selected && !isComparablePayout(selected))) && (
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--color-muted)] sm:gap-2 sm:text-[12px]">
+                  <span>
+                    {selectedWire ? (
+                      "Rate only · Final payout unknown"
+                    ) : isUnquotedFxSpread(selected) ? (
+                      "Reference rate · FX spread extra"
+                    ) : repeating ? (displayed ? "Repeat transfer estimate" : "Regular price unavailable") : selected?.publicOffer ? (
+                      selected.publicOffer.fundingMethod ? `First transfer · ${selected.publicOffer.fundingMethod}` : "First transfer offer"
+                    ) : selected && hasPromotion(selected) ? "Discounted price · check offer terms"
+                      : selected?.missing?.[0] ?? (selected ? pricingSourceLabel(selected, now) + " · Check final fees and eligibility" : null)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
           {rate !== null && !selectedWire ? (
             <button type="button" onClick={() => setInverted((v) => !v)} className="inline-flex max-md:min-h-9 w-fit items-center gap-1.5 px-1 text-[11.5px] text-[var(--color-muted)] transition hover:text-[var(--color-ink)] sm:text-[12px]" title="Flip the rate">
               <Info size={12.5} />
-              {!displayed?.rate && "Mid-market · "}{inverted ? <>1 {to} ≈ <RollingRate value={1 / rate} /> {from}</> : <>1 {from} ≈ <RollingRate value={rate} /> {to}</>}
+              {!quotedRate && "Mid-market · "}{inverted ? <>1 {to} ≈ <RollingRate value={1 / rate} /> {from}</> : <>1 {from} ≈ <RollingRate value={rate} /> {to}</>}
               <ArrowLeftRight size={11.5} />
             </button>
           ) : null}
@@ -876,7 +885,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       <PriceProviderBrowser continuation={continuation} guest={guest} offerPreview={offerPreview} comparing={comparing} wires={wires}
         opening={showOpening ? { initial, complete: initialQuote, banks: initialBanks } : undefined}
         profile={context.profile} generatedAt={result?.generatedAt}
-        rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
+        rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} stale={stale} conflicted={conflicted} mismatched={mismatched} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
         bookmark={bookmark && valid && (guest || savedPairs) ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} guest={guest} /> : null}
         onGetQuote={valid && !cardComingSoon ? getProviderQuote : undefined}
         from={from} to={to} amount={amount} loading={loading || (valid && !cardComingSoon && !result && !error)} refreshing={manualRefreshing && !comparing} checked={comparing ? "just now" : <CheckedAgo fetchedAt={fetchedAt} />} flashes={flashes}
@@ -1011,7 +1020,7 @@ function QuoteRow({ row, best, selected, flash, onPick, mode, connected }: { row
             <span title={tag.hint} className={cn("rounded-md px-1.5 py-px text-[12px] font-bold", tag.cls)}>
               {tag.label}
             </span>
-            {row.partial && !isCompleteLivePublicQuote(row) ? <span className="rounded-md bg-[var(--color-bad-bg)] px-1.5 py-px text-[12px] font-bold text-[var(--color-bad)]">partial reference</span> : null}
+            {row.partial || row.costComplete === false ? <span className="rounded-md bg-[var(--color-bad-bg)] px-1.5 py-px text-[12px] font-bold text-[var(--color-bad)]">partial reference</span> : null}
             {row.side === "payer" ? <span title="A service your sender pays. You only need your bank account." className="rounded-md bg-[#e8f1ff] px-1.5 py-px text-[12px] font-bold text-[#1b4a85]">sender’s service</span> : null}
             <WebCheckBadge checks={row.webChecks} />
           </span>

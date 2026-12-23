@@ -90,7 +90,12 @@ describe("published comparison integrity", () => {
     expect(result.rows.find((row) => row.providerSlug === "skydo")?.rate).toBe(90);
   });
   it("converts the INR-denominated MoneySaver minimum before deducting it from a USD invoice", async () => {
-    const result = await comparePrices({ ...input, amount: 1100 }, { fetcher, now });
+    const amount = 1100;
+    const network: typeof fetch = async (url, init) => !String(url).endsWith("/v3/quotes") ? fetcher(url, init) : Response.json({
+      ...publicQuote, sourceAmount: amount,
+      paymentOptions: publicQuote.paymentOptions.map(o => ({ ...o, sourceAmount: amount, targetAmount: (amount - o.fee.total) * publicQuote.rate })),
+    });
+    const result = await comparePrices({ ...input, amount }, { fetcher: network, now });
     expect(result.rows.find((row) => row.providerSlug === "razorpay")).toMatchObject({ feeAmount: 1180, feeCurrency: "INR", recipientAmount: 97820 });
     const schedule = PUBLISHED_PRICING.find((item) => item.slug === "razorpay")!;
     expect(schedule.fee({ ...input, amount: 2000 }, 2000, 90)?.amount).toBe(2124);

@@ -105,11 +105,11 @@ describe("MCP historical pricing", () => {
     expect(mocks.history).not.toHaveBeenCalled();
   });
 
-  it("compares only observed days and eligible quote bases", async () => {
+  it("keeps days with only a different quote basis out of peer rankings", async () => {
     expect(await read()).toMatchObject({ isError: false, data: { covered_days: 2, provider_count: 2, next_offset: null,
       providers: [
-        { slug: "alpha", first_payout: 900, latest_payout: 910, days_seen: 2, days_highest: 0, days_compared: 1, mean_gap_bps: 1000 },
-        { slug: "beta", days_highest: 1 },
+        { slug: "alpha", first_payout: 900, latest_payout: 910, days_seen: 2, days_highest: 0, days_compared: 0, mean_gap_bps: 1000 },
+        { slug: "beta", days_highest: 0, days_compared: 0 },
       ] } });
     expect(mocks.history).toHaveBeenCalledWith({ from: "USD", to: "EUR", amount: 1000, profile: "business", days: 30 });
     expect(await read({ basis: "published" })).toMatchObject({ data: { covered_days: 1, providers: [{ slug: "beta", days_compared: 0 }] } });
@@ -118,7 +118,7 @@ describe("MCP historical pricing", () => {
   it("returns evidence and preserves gaps and market comparisons for a single provider", async () => {
     mocks.authenticate.mockResolvedValue({ ...ctx, tier: "enterprise" });
     expect(await read({ provider: "Alpha", days: 7, profile: "personal" })).toMatchObject({ isError: false, data: {
-      provider: { slug: "alpha", days_compared: 1 }, observations: [
+      provider: { slug: "alpha", days_compared: 0 }, observations: [
         { date: "2026-01-01", payout: 900, rate: 0.92, fee: 2, fee_currency: "USD", basis: "live_public",
           gap_bps: 1000, reference_payout: 1000, url: "https://example.test/alpha" },
         { date: "2026-01-03", payout: 910, gap_bps: null, reference_payout: null },
@@ -295,13 +295,14 @@ describe("MCP tools", () => {
     expect((await toolBody(await call("compare_prices", { source_currency: "USD", destination_currency: "INR", amount: 10, context: { profile: "alien" } }))).isError).toBe(true);
   });
 
-  it("marks complete live public quotes as comparable without Confirm at provider outside India while flagging rate-only feeds", async () => {
+  it("compares complete public quotes outside India and flags partial or rate-only prices", async () => {
     mocks.priceCheck.mockResolvedValue({
       input: { sourceCurrency: "USD", destinationCurrency: "MXN", amount: 1000 },
       reference: { rate: 20, source: "Wise", observedAt: "2026-12-16T08:00:00Z" },
       rows: [
         { providerSlug: "wise", providerName: "Wise", basis: "live_public", recipientAmount: 19_880, feeAmount: 6, feeCurrency: "USD", rate: 20, totalCostPct: 0.6, partial: false, costComplete: true, delivery: "in seconds", observedAt: "2026-12-16T08:00:00Z", source: { label: "Wise", url: "https://wise.com/" }, notes: [] },
-        { providerSlug: "western-union", providerName: "Western Union", basis: "live_public", recipientAmount: 19_700, feeAmount: 0, feeCurrency: "USD", rate: 19.7, totalCostPct: null, partial: true, costComplete: false, delivery: "Minutes", observedAt: "2026-12-16T08:00:00Z", source: { label: "Western Union", url: "https://www.westernunion.com/" }, missing: ["Confirm your chosen funding method, taxes and delivery speed at checkout."], notes: [] },
+        { providerSlug: "western-union", providerName: "Western Union", basis: "live_public", recipientAmount: 19_700, feeAmount: 0, feeCurrency: "USD", rate: 19.7, totalCostPct: null, partial: false, costComplete: true, delivery: "Minutes", observedAt: "2026-12-16T08:00:00Z", source: { label: "Western Union", url: "https://www.westernunion.com/" }, notes: ["Confirm your chosen funding method and delivery speed at checkout."] },
+        { providerSlug: "remitly", providerName: "Sample partial quote", basis: "live_public", recipientAmount: 19_980, feeAmount: 0, feeCurrency: "USD", rate: 19.98, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: "2026-12-16T08:00:00Z", source: { label: "Example", url: "https://example.org/" }, missing: ["Confirm your chosen funding method, taxes and delivery speed at checkout."], notes: [] },
         { providerSlug: "revolut", providerName: "Revolut", basis: "live_public", recipientAmount: 19_950, feeAmount: 0, feeCurrency: "USD", rate: 19.95, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: "2026-12-16T08:00:00Z", source: { label: "Revolut", url: "https://www.revolut.com/" }, missing: ["Revolut outbound transfer fee, plan allowance and payout rail charges"], notes: [] },
         { providerSlug: "bitso", providerName: "Bitso", basis: "live_public", recipientAmount: 19_910, feeAmount: null, feeCurrency: "USD", rate: 19.91, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: "2026-12-16T08:00:00Z", source: { label: "Bitso", url: "https://bitso.com/" }, missing: ["Volume-tiered Bitso trading fee and any USD wire/rail deposit charge."], notes: [] },
       ],
@@ -314,6 +315,7 @@ describe("MCP tools", () => {
     const byProvider = Object.fromEntries(prices.map((p) => [p.provider, p]));
     expect(byProvider.wise).toMatchObject({ cost_complete: true, needs_confirmation: false, shortfall_vs_best: 0, price_status: { kind: "comparable" } });
     expect(byProvider["western-union"]).toMatchObject({ cost_complete: true, needs_confirmation: false, shortfall_vs_best: 180, price_status: { kind: "comparable" } });
+    expect(byProvider.remitly).toMatchObject({ cost_complete: false, needs_confirmation: true, shortfall_vs_best: null, price_status: { kind: "confirm" } });
     expect(byProvider.revolut).toMatchObject({ cost_complete: false, needs_confirmation: true, price_status: { kind: "confirm" } });
     expect(byProvider.bitso).toMatchObject({ cost_complete: false, needs_confirmation: true, price_status: { kind: "confirm" } });
 

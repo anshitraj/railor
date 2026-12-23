@@ -106,13 +106,25 @@ describe("bank provider comparison", () => {
     const best = quote();
     const second = quote({ recipientAmount: 861.47, feeCurrency: "EUR" });
     const gap = payoutComparison([second, best], "INR");
-    expect(render(best, gap(best))).toContain("Best payout");
+    expect(render(best, gap(best))).toContain("Highest estimate");
     const html = render(second, gap(second));
     expect(html).toContain("€3.50 fee");
     expect(html).toContain("· Same day");
     expect(html).toContain("₹861.47");
-    expect(html).toContain("You get less by");
+    expect(html).toContain("than highest");
     expect(html).toContain("₹138.53");
+  });
+
+  it("shows the public quote, collection time and discount terms without promising eligibility", () => {
+    const row = quote({ providerSlug: "wise", basis: "live_public", rate: 0.92, observedAt: new Date().toISOString(),
+      costComplete: true, profileAssessment: { status: "unconfirmed", priceApplicable: true } as PriceRow["profileAssessment"] });
+    const html = render(row, 0);
+    expect(html).toContain("Public quote");
+    expect(html).toContain("Updated just now");
+    expect(html).toContain("Highest quote");
+    const discount = render({ ...row, feeItems: [{ label: "Sample discount", amount: -0.5 }] }, 0);
+    expect(discount).toContain("Check offer terms");
+    expect(discount).not.toContain("Highest quote");
   });
 
   it("compares rounded payouts and treats displayed ties as ties", () => {
@@ -158,7 +170,7 @@ describe("bank provider comparison", () => {
     expect(html).toContain("$0.00 fee");
   });
 
-  it("compares complete live public quotes outside India (Airwallex vs Wise) instead of marking them Reference only", () => {
+  it("keeps unknown plan costs out of comparisons with complete public quotes", () => {
     const airwallex = quote({
       providerSlug: "airwallex", providerName: "Airwallex", basis: "live_public",
       recipientAmount: 1294.7, feeAmount: 6, feeCurrency: "USD", rate: 1.29599,
@@ -168,7 +180,7 @@ describe("bank provider comparison", () => {
     const wise = quote({
       providerSlug: "wise", providerName: "Wise", basis: "live_public",
       recipientAmount: 1289.19, feeAmount: 10.56, feeCurrency: "USD", rate: 1.30295,
-      partial: true, costComplete: true, missing: [],
+      partial: false, costComplete: true, missing: [],
     });
     const revolut = quote({
       providerSlug: "revolut", providerName: "Revolut · UK Standard", basis: "live_public",
@@ -183,13 +195,13 @@ describe("bank provider comparison", () => {
       missing: ["IFX Payments's bespoke dealer FX quote for your volume tier."],
     });
     const gap = payoutComparison([airwallex, wise, revolut, ifx], "SGD");
-    expect(gap(airwallex)).toBe(0);
-    expect(gap(wise)).toBe(5.51);
+    expect(gap(airwallex)).toBeNull();
+    expect(gap(wise)).toBe(0);
     expect(gap(revolut)).toBeNull();
     expect(gap(ifx)).toBeNull();
-    expect(render(airwallex, gap(airwallex))).toContain("Best payout");
+    expect(render(airwallex, gap(airwallex))).toContain("Costs incomplete");
     expect(render(wise, gap(wise))).not.toContain("Reference only");
-    expect(render(revolut, gap(revolut))).toContain("Reference only");
+    expect(render(revolut, gap(revolut))).toContain("Costs incomplete");
     expect(render(ifx, gap(ifx))).toContain("FX spread extra");
   });
 });

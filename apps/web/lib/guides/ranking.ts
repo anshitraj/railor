@@ -22,7 +22,7 @@ export interface RankedProvider {
   costPct: number | null;
 }
 
-const describe = (row: PriceRow, from?: string, to?: string): RankedProvider => {
+const describe = (row: PriceRow, now: number, from?: string, to?: string): RankedProvider => {
   const slug = providerIdentity(row.providerSlug);
   const delivery = row.delivery ?? (from && to ? providerFacts(slug, { from, to })?.delivery?.label ?? null : null);
   return {
@@ -30,7 +30,7 @@ const describe = (row: PriceRow, from?: string, to?: string): RankedProvider => 
     name: row.providerName.split(" · ")[0]!,
     ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
     amount: row.recipientAmount!,
-    label: row.basis === "market_estimate" ? "Dated estimate" : pricingSourceLabel(row),
+    label: row.basis === "market_estimate" ? "Dated estimate" : pricingSourceLabel(row, now),
     offer: Boolean(row.publicOffer),
     dated: row.basis === "market_estimate",
     delivery,
@@ -65,7 +65,7 @@ export function rankProviders(result: PriceCheckResult | null, now: number, limi
   const seen = new Set<string>();
   // Regular rows go first, so a provider with both is listed at the price it charges every time.
   const providers = [...ordered.filter((row) => !row.publicOffer), ...ordered.filter((row) => row.publicOffer)]
-    .map((row) => describe(row, from, to))
+    .map((row) => describe(row, now, from, to))
     .filter((provider) => {
       if (seen.has(provider.slug)) return false;
       seen.add(provider.slug);

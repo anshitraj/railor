@@ -18,7 +18,7 @@ import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { comparisonView } from "../../lib/price-view";
 import { benchmarkCost } from "../../lib/price-cost";
 import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
-import { priceRowKey } from "../../lib/price-display";
+import { highestPriceLabel, needsEligibilityCheck, payoutLabel, priceCollectedLabel, priceRowKey, pricingSourceLabel } from "../../lib/price-display";
 import { AmountInput, QuoteAmount, RollingPrice } from "./animated-amount";
 import { defaultPriceCountry } from "../../lib/price-destination";
 import { CurrencyPicker } from "./currency-picker";
@@ -107,7 +107,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
   const freshStream = streamed && (!final || Date.parse(streamed.generatedAt) > Date.parse(final.generatedAt)) ? streamed : null;
   const result = freshStream ?? final;
   const comparing = Boolean(freshStream);
-  const { quotes, excluded, best: top } = comparisonView(result, now);
+  const { quotes, ranked, excluded, stale, best: top } = comparisonView(result, now);
   const midRate = result?.reference?.rate ?? null;
   const query = new URLSearchParams({ from, to, amount: String(amount || ""), market: "1", ...contextParams(context) }).toString();
   const compareHref = `${compareBase}?${query}`;
@@ -311,7 +311,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
           </button>
 
           <div className={styles.field} data-output>
-            <span className={styles.fieldLabel}>Recipient gets</span>
+            <span className={styles.fieldLabel}>{top ? payoutLabel(top) : "Recipient payout"}</span>
             <div className={styles.fieldRow}>
               <output aria-live="polite" className={styles.amount} data-pending={(pending && !top) || undefined}>
                 <QuoteAmount key={`${from}-${to}`} value={top?.recipientAmount ?? null} identity={top ? priceRowKey(top) : undefined} placeholder={pending ? "…" : "—"} />
@@ -332,14 +332,16 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
         ) : (
           <div className={styles.heroPick} aria-busy={pending || undefined}>
             {top ? (
-              <Link href={compareHref} prefetch={false} onClick={recordComparison} className={`${styles.heroBest} press`} aria-label={`${top.providerName.split(" · ")[0]}: ${money(top.recipientAmount)} ${to} arrives. See every option`}>
+              <Link href={compareHref} prefetch={false} onClick={recordComparison} className={`${styles.heroBest} press`} aria-label={`${top.providerName.split(" · ")[0]}, ${pricingSourceLabel(top, now)}, ${money(top.recipientAmount)} ${to}. Confirm eligibility and final payout. See every option`}>
                 <ProviderLogo slug={top.providerSlug} name={top.providerName} src={top.logoUrl} size={38} />
                 <span className={styles.heroBestName}>
                   <span>
                     <strong>{top.providerName.split(" · ")[0]}</strong>
-                    {!comparing && <em className={styles.heroBestTag}>Best payout</em>}
+                    {!comparing && ranked.length > 1 && <em className={styles.heroBestTag}>{highestPriceLabel(top)}</em>}
                   </span>
                   <small>{formatProviderFee(top, from)} fee{top.delivery && ` · ${top.delivery}`}</small>
+                  <small title={top.source?.label}>{pricingSourceLabel(top, now)} · {priceCollectedLabel(top)}</small>
+                  {needsEligibilityCheck(top) && <small>Confirm account eligibility and final payout.</small>}
                 </span>
                 <span className={styles.heroBestAmount}><strong>{top.recipientAmount !== null ? <RollingPrice value={top.recipientAmount} /> : "—"}</strong><small>{to}</small></span>
                 <ChevronRight size={18} aria-hidden className={styles.heroBestChevron} />
@@ -347,7 +349,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
             ) : pending ? (
               <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>
             ) : (
-              <p className={styles.empty}>No confirmed payout yet.</p>
+              <p className={styles.empty}>{stale.length ? "Earlier quotes have expired." : `No complete regular price for ${from} → ${to} yet.`} Check the comparison for available options.</p>
             )}
             <div className={styles.heroTrust}>
               <span className={styles.heroTrustCost}>
@@ -409,7 +411,7 @@ export function QuickQuoteSkeleton({ variant = "hero" }: { variant?: "hero" | "a
         </div>
         <div className={styles.fields}>
           <div className={styles.field}><span className={styles.fieldLabel}>You send</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>1,000</span></div><div className={styles.presets} style={{ height: 28 }} /></div>
-          <div className={styles.field} data-output><span className={styles.fieldLabel}>Recipient gets</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>…</span></div></div>
+          <div className={styles.field} data-output><span className={styles.fieldLabel}>Recipient payout</span><div className={styles.fieldRow}><span className={styles.amount} data-pending>…</span></div></div>
         </div>
         <div className={styles.heroPick}>
           <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>

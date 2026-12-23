@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
+import { useModalFocus } from "@railor/ui";
 import { createPortal } from "react-dom";
 import { BellPlus, BellRing, Loader2, Lock, Mail, X } from "lucide-react";
 import { removePriceAlert, setPriceAlert } from "../../app/app/prices/actions";
@@ -55,7 +56,7 @@ export function RateAlertButton({ pair, ensurePair, onChange, onPendingChange, t
     onPendingChange(true);
     return () => onPendingChange(false);
   }, [pending, onPendingChange]);
-  const first = useRef<HTMLButtonElement>(null);
+  const panel = useModalFocus<HTMLDivElement>(open, () => setOpen(false));
   const titleId = useId();
   const alert = pair?.alert;
   const from = pair?.from ?? route?.from ?? "";
@@ -77,10 +78,6 @@ export function RateAlertButton({ pair, ensurePair, onChange, onPendingChange, t
     setTarget(Boolean(alert?.targetRate));
     setRateText(alert?.targetRate ? String(alert.targetRate) : "");
     setError("");
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("keydown", close);
-    const frame = requestAnimationFrame(() => first.current?.focus());
-    return () => { document.removeEventListener("keydown", close); cancelAnimationFrame(frame); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset on open only, not on every alert refresh
   }, [open]);
 
@@ -145,8 +142,8 @@ export function RateAlertButton({ pair, ensurePair, onChange, onPendingChange, t
       {open ? createPortal(
         <div className={styles.layer}>
           <button type="button" className={styles.backdrop} aria-label="Close" tabIndex={-1} onClick={() => setOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={styles.dialog}>
-            <button type="button" className={styles.close} aria-label="Close" ref={first} onClick={() => setOpen(false)}><X size={16} aria-hidden /></button>
+          <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={styles.dialog} ref={panel}>
+            <button type="button" className={styles.close} aria-label="Close" onClick={() => setOpen(false)}><X size={16} aria-hidden /></button>
             <div className={styles.brand}><RailorBrand size={30} /></div>
             <p id={titleId} className={styles.title}>{alert ? "Your rate updates" : "Get rate updates"}</p>
 

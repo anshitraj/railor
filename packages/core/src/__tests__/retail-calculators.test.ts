@@ -14,7 +14,7 @@ const careem = { destinationCountry: "IN", destinationCurrency: "INR", rate: 25.
   maxAmount: 150000, estimatedTime: "Money should arrive within 1 hour" };
 
 describe("retail publisher calculators", () => {
-  it("checks the Sendwave amount and fee and exposes a partial price through comparePrices", async () => {
+  it("shows the checked Sendwave price separately from account approval", async () => {
     const fetcher = vi.fn<typeof fetch>(async url => {
       if (new URL(String(url)).host !== "www.sendwave.com") return new Response(null, { status: 404 });
       expect(new URL(String(url)).searchParams).toEqual(new URLSearchParams(
@@ -22,7 +22,10 @@ describe("retail publisher calculators", () => {
       return Response.json(sendwave);
     });
     const result = await comparePrices(input, { fetcher, now });
-    expect(result.rows.find(row => row.providerSlug === "sendwave")).toMatchObject({ recipientAmount: 11770, feeAmount: 0, partial: true, shortfall: null });
+    expect(result.rows.find(row => row.providerSlug === "sendwave")).toMatchObject({
+      recipientAmount: 11770, feeAmount: 0, costComplete: true, partial: false, shortfall: null,
+      profileAssessment: { status: "unconfirmed", priceApplicable: true },
+    });
     expect(await sendwavePublicPrice(input, async () => Response.json({ ...sendwave, payAmount: "1001.00" }), now)).toBeNull();
     expect(await sendwavePublicPrice({ ...input, context: { ...input.context!, paymentMethod: "local_bank" } }, fetcher, now)).toBeNull();
   });
@@ -70,11 +73,47 @@ describe("retail publisher calculators", () => {
     };
     expect(await instaremPublicPrice(route, fetcher, now)).toMatchObject({
       providerSlug: "instarem",
+      observedAt: "2026-11-19T12:55:00.000Z",
       rate: 64.5,
       recipientAmount: 64250,
       feeAmount: 3.88,
       partial: true,
     });
+  });
+
+  it("never replaces an old, invalid or future Instarem observation with the request time", async () => {
+    const request = { ...input, destinationCurrency: "INR", destinationCountry: "IN" };
+    const sample = (stamp: string, origin = "US") => instaremPublicPrice(request, async () => Response.json({
+      success: true, data: {
+        country_code: origin, source_currency: "USD", destination_currency: "INR", gross_source_amount: 1000,
+        destination_amount: 89100, transaction_fee_amount: 10, fx_rate: 90, fx_rate_last_updated: stamp,
+      },
+    }), now);
+    expect(await sample("2026-11-19T12:05:00Z")).toMatchObject({
+      observedAt: "2026-11-19T12:05:00.000Z", expiresAt: "2026-11-19T13:05:00.000Z",
+    });
+    for (const stamp of ["bad date", "2026-11-19T09:30:00Z", "2026-11-19T13:30:00Z"]) {
+      expect(await sample(stamp)).toBeNull();
+    }
+    expect(await sample(now.toISOString(), "GB")).toBeNull();
+  });
+
+  it("respects the Atlantic Money deadline, fee currency and selected delivery service", async () => {
+    const request = { ...input, sourceCurrency: "GBP", destinationCurrency: "EUR", destinationCountry: "DE",
+      context: { ...input.context!, country: "GB" } };
+    const sample = (expiresAt: string, currency = "GBP", service = "standard", type = "live") =>
+      atlanticMoneyPublicPrice(request, async () => Response.json({ payload: { results: [{
+        deliveryOption: { type: service }, sourceMoney: { amount: "1000", currency: { code: "GBP" } },
+        destinationMoney: { amount: "1196.40", currency: { code: "EUR" } },
+        totalFee: { amount: "3", currency: { code: currency } }, quote: { rate: "1.2", expiresAt, type },
+      }] } }), now);
+    const deadline = "2026-11-19T13:01:00.000Z";
+    expect(await sample(deadline)).toMatchObject({ expiresAt: deadline });
+    expect(await sample(now.toISOString())).toBeNull();
+    expect(await sample("invalid")).toBeNull();
+    expect(await sample(deadline, "EUR")).toBeNull();
+    expect(await sample(deadline, "GBP", "express")).toBeNull();
+    expect(await sample(deadline, "GBP", "standard", "frozen")).toMatchObject({ costComplete: false });
   });
 
   it("supports expanded Sendwave and LemFi corridors such as US to India and UK to Nigeria", async () => {
@@ -529,6 +568,10 @@ describe("retail publisher calculators", () => {
     expect(await moneyMatchPublicPrice(myAeBiz, mmFetcher, now)).toMatchObject({
       providerSlug: "moneymatch", providerName: "MoneyMatch Business", basis: "live_public", recipientAmount: 838.19, feeAmount: 10, feeCurrency: "MYR", partial: true,
     });
+    const charge = (fee: string) => moneyMatchPublicPrice(myAeBiz, async url =>
+      String(url).includes("/fees?") ? new Response(fee) : new Response("0.8"), now);
+    expect(await charge("   ")).toBeNull();
+    expect(await charge("0")).toMatchObject({ feeAmount: 0, recipientAmount: 800 });
 
     // Smiles Japan JPY -> USD rate table
     const smilesFetcher = vi.fn<typeof fetch>(async () => new Response(

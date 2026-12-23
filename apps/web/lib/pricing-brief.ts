@@ -1,7 +1,7 @@
-import { cadence, HOUR, ticketId, type Ticket } from "./collection-plan";
+import { cadence, HOUR, type Ticket } from "./collection-plan";
 import type { WindowRecord } from "./intraday";
-import { evaluateEvidence } from "./portfolio-evidence";
-import { quoteBlocker } from "./quote-evidence";
+import { evaluateEvidence, matchesTicket } from "./portfolio-evidence";
+import { observedProvider, quoteBlocker } from "./quote-evidence";
 
 // Summarize the exact bank ticket with the same gates the pricing engine uses.
 // Numbers here are counts, never a second feed of quotes or company prices.
@@ -23,11 +23,11 @@ export function summarizeTicket(ticket:Ticket, records:WindowRecord[], now:numbe
     reason=rows.length ? top?.[0]??evidence.excluded[0]??reason : "No public quotes returned";
   }
   return {
-    ticket,seen:new Set(rows.map(q=>q.slug)).size,peers:evidence.peers.length,
+    ticket,seen:new Set(rows.map(q=>observedProvider(q.slug)).filter(Boolean)).size,peers:evidence.peers.length,
     checked:evidence.receipt?.at??null, until:evidence.checkBy,
     ready:!evidence.reason, reason, repeats:evidence.repeats,
-    checks:records.filter(r=>Date.parse(r.slot)>now-24*HOUR && Date.parse(r.slot)<=now &&
-      ticketId(r.payload.ticket)===ticketId(ticket)).length,
+    checks:new Set(records.filter(r=>Date.parse(r.slot)>now-24*HOUR && matchesTicket(ticket,r,now))
+      .map(r=>Date.parse(r.slot))).size,
   };
 }
 export type TicketSummary=ReturnType<typeof summarizeTicket>;

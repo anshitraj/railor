@@ -18,6 +18,7 @@ import { ForecastOnly } from "./fx-outlook";
 import { saveSheet, snapshotRows } from "./market-export";
 import { priceFlag, sourcePage } from "../../lib/quote-evidence";
 import { DailyReceipt } from "./quote-receipt";
+import { CostBreakdown } from "./cost-breakdown";
 import s from "./fx.module.css";
 import m from "./market.module.css";
 
@@ -136,16 +137,17 @@ function PriceDetails({ row, info, history }: { row: Row; info: Limits; history:
   const { move } = row;
   const currency=history.to;
   return <div className={m.detailBody}>
+    <CostBreakdown row={row} history={history}/>
     <DailyReceipt row={row} history={history}/>
     <dl className={m.limits}>
       <div><dt>Transfer limits</dt><dd>{info.text ?? "—"}</dd></div>
       <div><dt>Delivery</dt><dd>{info.delivery ?? "—"}</dd></div>
     </dl>
     {move ? <dl className={m.facts}>
-      <div><dt>FX effect · {currency}</dt><dd>{signed(move.fx)}</dd></div>
-      <div><dt>Other factors · {currency}</dt><dd>{signed(move.relative)}</dd></div>
+      <div><dt>Mid-market effect · {currency}</dt><dd>{signed(move.fx)}</dd></div>
+      <div><dt>Remaining change · {currency}</dt><dd>{signed(move.relative)}</dd></div>
       <div><dt>Payout change · {currency}</dt><dd data-direction={tone(move.delta)}>{signed(move.delta)}</dd></div>
-      <div><dt>Cost change · 1D</dt><dd data-tone={tone(move.changeBps)}>{signed(move.changeBps)} bp</dd></div>
+      <div><dt>Previous payout · {currency}</dt><dd>{row.previous ? amountLabel(row.previous.payout) : "—"}</dd></div>
     </dl> : <p>Daily changes need two consecutive dates with rates and matching providers.</p>}
   </div>;
 }
@@ -354,7 +356,8 @@ export function Market({ view, setView, history, basis, onBasis, canExport, days
         {" "}Median payout {amountLabel(market.medianPayout!)} {history.to} ({cost(market.medianGapBps)} cost vs mid-market).</p>}
       <p>{market.comparableDays} of {days} days had at least two providers.{peers.length>1 && " All selected providers appeared on "+market.fullPeerDays+" days."}</p>
       <p>Ranks share ties. Promotions, funding method, direction, eligibility and collection times can differ. Payouts are indicative.</p>
-      <p>Cost is the shortfall from the daily reference payout. One basis point (bp) is 0.01 percentage point. Movement uses the same providers on consecutive dates. The FX effect holds the earlier payout-to-reference ratio constant. Other factors can include timing or offer differences.</p>
+      <p>Cost is the shortfall from the daily mid-market payout. The fee is converted at the provider’s rate. FX margin includes rounding. For a daily change we revalue the fee difference at the latest rate and attribute the balance to the FX margin. We show this split only if both dates reconcile and the source host matches.</p>
+      <p>One basis point (bp) is 0.01 percentage points. The mid-market effect is the payout change if the previous payout had moved in step with the reference rate. Timing, methods or offers can also affect payouts.</p>
       <p>Reference series · {referencePage ? <a href={referencePage.href} target="_blank" rel="noreferrer">{history.reference.source}</a> : history.reference.source}. Missing rates use the reference captured with a quote when available. Other gaps stay blank.</p>
     </details>
   </>;

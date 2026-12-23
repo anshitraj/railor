@@ -103,9 +103,18 @@ function pickOption(options: WiseOption[] = [], publicQuote = false): WiseOption
     ?? enabled.find((o) => ["DEBIT", "CREDIT", "CARD"].includes(o.payIn));
 }
 
+function matchesWiseRequest(echo: Pick<WiseQuoteBody, "sourceCurrency" | "targetCurrency" | "sourceAmount">, request: QuoteRequest) {
+  return (echo.sourceCurrency === undefined || echo.sourceCurrency === request.sourceAsset.toUpperCase())
+    && (echo.targetCurrency === undefined || echo.targetCurrency === request.destinationCurrency.toUpperCase())
+    && (echo.sourceAmount === undefined || echo.sourceAmount === request.amount);
+}
+
 export function wiseQuoteToUnified(body: WiseQuoteBody, request: QuoteRequest, accountContext: UnifiedQuote["accountContext"], now = new Date()): UnifiedQuote {
   const option = pickOption(body.paymentOptions, accountContext === "public_published");
   if (!option) throw new Error("Wise returned no bank-transfer option for this route.");
+  if (!matchesWiseRequest(body, request) || !matchesWiseRequest(option, request)) {
+    throw new Error("Wise returned a quote for a different transfer.");
+  }
   const eta = option.estimatedDelivery ? Math.max(0, Math.round((Date.parse(option.estimatedDelivery) - now.getTime()) / 60_000)) : undefined;
   const feeCurrency = option.price?.total?.value?.currency ?? body.sourceCurrency ?? request.sourceAsset;
   // price.total includes taxes/discounts that the legacy fee summary can omit.
@@ -144,20 +153,26 @@ const PUBLIC_FUNDING_LABELS: Record<string, string> = {
 };
 
 /** Wise's public price for anyone — not the customer's own pricing, and it cannot be used to send. */
-export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fetch = fetch, preferBankTransfer = false, allowIndiaBankReference = false, profileType?: "PERSONAL" | "BUSINESS"): Promise<UnifiedQuote & {
+export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fetch = fetch, preferBankTransfer = false, allowIndiaBankReference = false, profileType?: "PERSONAL" | "BUSINESS", now?: Date): Promise<UnifiedQuote & {
   payInLabel: string; payInMethod?: string; payOutMethod?: string; fundingLabel?: string; deliveryLabel?: string;
   requestedProfile?: "personal" | "business"; reportedDiscount?: boolean;
   optionScope?: { from: string; to: string; amount: number; profile: "personal" | "business" };
 }> {
   const sourceCurrency = assertFiat(request.sourceAsset);
+  const targetCurrency = assertFiat(request.destinationCurrency);
   const response = await fetcher(`${PUBLIC_BASE}/v3/quotes`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sourceCurrency, targetCurrency: assertFiat(request.destinationCurrency), sourceAmount: request.amount, ...(profileType ? { profileType } : {}) }),
+    body: JSON.stringify({ sourceCurrency, targetCurrency, sourceAmount: request.amount, ...(profileType ? { profileType } : {}) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`Wise public quote failed (HTTP ${response.status}).`);
   const body = (await response.json()) as WiseQuoteBody;
+  // Select only options offered for this request and account type.
+  body.paymentOptions = body.paymentOptions?.filter(o => matchesWiseRequest(o, request) && (
+    !profileType || o.allowedProfileTypes === undefined ||
+    (Array.isArray(o.allowedProfileTypes) && o.allowedProfileTypes.includes(profileType))
+  ));
   const bank = preferBankTransfer ? body.paymentOptions?.find(o => !o.disabled && o.payIn === "BANK_TRANSFER" && o.payOut === "BANK_TRANSFER") : undefined;
   // The Indian domestic funding option can be disabled for a calculator request
   // with no Indian account. Keep the published figure as a reference only.
@@ -171,19 +186,19 @@ export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fet
   // A requested profile alone says nothing about the selected payment option.
   // Only a matching, enabled option can document sender scope for this amount.
   const allowed = bank?.allowedProfileTypes;
-  const target = request.destinationCurrency.toUpperCase();
   const scoped = bank?.disabled === false && Array.isArray(allowed)
     && allowed.includes(profileType ?? "PERSONAL")
     && body.sourceCurrency === sourceCurrency && bank.sourceCurrency === sourceCurrency
-    && body.targetCurrency === target && bank.targetCurrency === target
+    && body.targetCurrency === targetCurrency && bank.targetCurrency === targetCurrency
     && body.sourceAmount === request.amount && bank.sourceAmount === request.amount;
   return {
-    ...wiseQuoteToUnified(selectedBank ? { ...body, paymentOptions: [selectedBank] } : body, request, "public_published"),
+    ...wiseQuoteToUnified(selectedBank ? { ...body, paymentOptions: [selectedBank] } : body, request, "public_published", now),
     ...(indianBank ? { costPartial: true, costNote: "Public Indian bank-transfer calculator. Verify your transfer purpose, account eligibility and any applicable tax with Wise." } : {}),
+    ...(option?.disabled && !indianBank ? { costPartial: true, costNote: "Wise has disabled this funding option in the public calculator." } : {}),
     ...(option && ["DEBIT", "CREDIT", "CARD"].includes(option.payIn) ? { costPartial: true, costNote: "Public card-funded reference. Confirm card and sender eligibility, including any card issuer fees." } : {}),
     payInMethod: option?.payIn,
     payOutMethod: option?.payOut,
-    ...(scoped ? { optionScope: { from: sourceCurrency, to: target, amount: request.amount,
+    ...(scoped ? { optionScope: { from: sourceCurrency, to: targetCurrency, amount: request.amount,
       profile: profileType === "BUSINESS" ? "business" as const : "personal" as const } } : {}),
     ...(profileType ? { requestedProfile: profileType === "BUSINESS" ? "business" as const : "personal" as const } : {}),
     ...(option?.fee?.discount ? { reportedDiscount: true } : {}),

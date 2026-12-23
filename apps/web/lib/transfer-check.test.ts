@@ -4,7 +4,7 @@ import {checkTransfer} from "./transfer-check";
 
 const now=Date.parse("2026-12-17T00:00Z");
 const price=(name:string,amount:number,patch:Partial<PriceRow>={})=>({
-  providerName:name,providerSlug:name.toLowerCase(),recipientAmount:amount,costComplete:true,partial:false,
+  providerName:name,providerSlug:name.toLowerCase(),recipientAmount:amount,feeAmount:0,rate:amount/5000,costComplete:true,partial:false,
   observedAt:new Date(now).toISOString(),basis:"live_public",...patch
 } as PriceRow);
 const result=(rows:PriceRow[],currency="EUR")=>({
@@ -28,7 +28,7 @@ describe("Transfer check",()=>{
     expect(checkTransfer(data,now,"",4521).gain).toBe(0);
   });
   it("uses currency precision and rounds before annualising",()=>{
-    expect(checkTransfer(result([price("A",5001)],"JPY"),now,"",5000).annual).toBe(12);
-    expect(checkTransfer(result([price("A",1.12)]),now,"",1.11).annual).toBe(12);
+    expect(checkTransfer(result([price("Wise",5001)],"JPY"),now,"",5000).annual).toBe(12);
+    expect(checkTransfer(result([price("Wise",1.12)]),now,"",1.11).annual).toBe(12);
   });
 });

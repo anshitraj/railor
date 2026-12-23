@@ -40,11 +40,41 @@ describe("competitive pricing",()=>{
     expect(latest).toMatchObject({matched:2,comparableDays:2,medianPayout:1094.5,medianGapBps:50});
   });
   it("keeps fee schedules out of quote benchmarks, including on the combined API",()=>{
+    expect(marketSnapshot(summarize(base,"both"))).toBeNull();
     expect(marketBenchmarks(base,"both")).toMatchObject([
       {basis:"live_public", leaders:["new"],providerCount:3,largestCostMove:{slug:"b",changeBps:-100}},
       {basis:"published",leaders:[],providerCount:1,medianPayout:null},
     ]);
     expect(marketBenchmarks(base,"published")).toHaveLength(1);
+  });
+  it("skips days with a changed source when replaying a fixed peer set",()=>{
+    const mixed=history(day(1,1000,quote("a",980,"published"),quote("b",985,"published")),
+      day(2,1000,quote("a",980),quote("b",985)));
+    const series=summarize(mixed,"both");
+    const book=marketSnapshot(series)!;
+    expect(book).toMatchObject({fullPeerDays:1,comparableDays:1,priorDate:null,matched:0});
+    expect(backtest(series,book,book.rows,980,985)).toMatchObject({days:0,excluded:1});
+  });
+  it("uses the alert formula for fees and relative FX when both daily payouts reconcile",()=>{
+    const sample=history(day(1,1000,{...quote("a",990),fee:10},quote("b",990)),
+      day(2,1100,{...quote("a",1067.22),fee:20,rate:1.089},quote("b",1089)));
+    const book=marketSnapshot(summarize(sample,"live_public"))!;
+    expect(book.rows.find(q=>q.slug==="b")?.components).toBeNull();
+    const a=book.rows.find(q=>q.slug==="a")!;
+    expect(a.move?.changeBps).toBe(198);
+    expect(a.components).toEqual({feeBps:99,fxBps:99});
+    expect(marketBenchmarks(sample,"both")[0]?.largestCostMove).toEqual({
+      slug:"a",changeBps:198,components:a.components,
+    });
+  });
+  it("withholds the fee split when a host, fee currency or reconciliation changes",()=>{
+    const before=day(1,1000,{...quote("a",990),fee:10},quote("b",990));
+    for(const patch of [{sourceUrl:"https://another.invalid/a"},{feeCurrency:"USD"},{fee:0},{rate:0.5}]){
+      const now=day(2,1000,{...quote("a",980),fee:20,...patch},quote("b",990));
+      const a=marketSnapshot(summarize(history(before,now),"live_public"))!.rows.find(q=>q.slug==="a")!;
+      expect(a.move?.changeBps).toBe(100);
+      expect(a.components).toBeNull();
+    }
   });
   it("does not bridge date gaps or claim a lone price leads",()=>{
     const book=marketSnapshot(summarize(history(base.days[0]!,day(2,null),day(3,1000,quote("a",980)),day(4,null)),"live_public"))!;

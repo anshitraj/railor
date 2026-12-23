@@ -1,6 +1,13 @@
 import type { Ticket } from "./collection-plan";
 import type { Observation, WindowRecord } from "./intraday";
 
+// Only collapse case and outer whitespace. Market estimates are not direct
+// calculator observations. Never equate different providers by name or host.
+export function observedProvider(slug:string) {
+  const key=typeof slug==="string" ? slug.trim().toLowerCase() : "";
+  return key.startsWith("market:") ? "" : key;
+}
+
 /** Only link to a public source, never replay query parameters or credentials. */
 export function sourcePage(value:string|null|undefined) {
   if (!value) return null;
@@ -61,6 +68,19 @@ export function netCheck(ticket:Amount, q:Priced) {
     inconsistent:Math.min(error,Math.abs(gross-q.payout))>Math.max(tolerance,gross*0.02)};
 }
 
+/** Reprice the fee difference at the current quote and reference rates.
+ * Unchanged fees contribute zero. FX includes the remaining payout rounding.
+ * Both observations must support the same fee currency and reconcile. */
+export function costComponents(ticket:Amount,before:Priced,current:Priced,referenceRate:number,changeBps:number) {
+  if (!Number.isFinite(referenceRate) || referenceRate<=0 || !Number.isFinite(ticket.amount) || ticket.amount<=0 ||
+    !Number.isSafeInteger(changeBps) || before.feeCurrency!==current.feeCurrency ||
+    before.fee==null || current.fee==null || !current.rate ||
+    !netCheck(ticket,before)?.reconciles || !netCheck(ticket,current)?.reconciles) return null;
+  const feeToDestination=current.feeCurrency===ticket.from ? current.rate : 1;
+  const feeBps=Math.round((current.fee-before.fee)*feeToDestination/referenceRate*10_000/ticket.amount);
+  return Number.isSafeInteger(feeBps) ? {feeBps,fxBps:changeBps-feeBps} : null;
+}
+
 /** A daily snapshot never establishes the checkout terms of an intraday quote. */
 export function priceFlag(bps:number|null) {
   if (bps===null) return "No reference";
@@ -80,7 +100,8 @@ export function quoteChecks(record:WindowRecord,q:Observation,now:number) {
   if(q.reason) reasons.push(q.reason);
   if(staleAtCapture) reasons.push("Check observation time");
   if(expiry!==null && !(expiry>captured)) reasons.push("Invalid deadline at capture");
-  const ambiguous=rows.filter(other=>!other.reason && other.slug===q.slug &&
+  const provider=observedProvider(q.slug);
+  const ambiguous=rows.filter(other=>!other.reason && observedProvider(other.slug)===provider &&
     other.offer===q.offer && other.payIn===q.payIn && other.payOut===q.payOut).length>1;
   if(ambiguous) reasons.push("Multiple prices on the same terms");
   if(!reference && q.reason!=="Reference missing") reasons.push("No reference");
@@ -107,7 +128,8 @@ export function stampUtc(stamp:string|undefined) {
 
 /** Shared per-observation gate for pricing proposals. Historical analysis is less restrictive. */
 export function quoteBlocker(record:WindowRecord,q:Observation,now:number):string|null {
-  if(!q.slug || !q.name || q.payIn==="Unknown" || q.payOut==="Unknown") return "Missing provider or payment method";
+  if(!observedProvider(q.slug) || !q.name || q.payIn==="Unknown" || q.payOut==="Unknown") return "Missing provider or payment method";
+  if(typeof q.product!=="string" || !q.product.trim()) return "Missing product";
   if(q.offer!=="unmarked" || q.checkoutCredit) return "Promotional terms";
   if(q.eligibility!=="documented") return "Customer eligibility unconfirmed";
   const {ticket,reference,capturedAt}=record.payload;

@@ -206,7 +206,7 @@ describe("provider list controls", () => {
   }
 
   it("keeps bank rates separate from ranked transfer prices for every sort", () => {
-    expect(list("cheapest")).toEqual(["grey", "red", "sea-star", "green", "gold", "mint"]);
+    expect(list("cheapest")).toEqual(["red", "sea-star", "green", "grey", "gold", "mint"]);
     expect(list("lowest_fee")).toEqual(["green", "sea-star", "red", "grey", "gold", "mint"]);
     expect(list("fastest").slice(0, 3)).toEqual(["sea-star", "green", "red"]);
     expect(list("lowest_fee", "banks")).toEqual(["gold", "mint"]);
@@ -217,6 +217,8 @@ describe("provider list controls", () => {
     expect(list("recommended", "published")).toEqual(["sea-star", "grey"]);
     expect(list("recommended", "banks")).toEqual(["gold", "mint"]);
     expect(list("fastest", "live")).toEqual(["green", "red"]);
+    expect(list("cheapest", "references")).toEqual(["grey"]);
+    expect(list("cheapest", "offers")).toEqual([]);
     expect(list("lowest_fee", "providers", " SEA star ")).toEqual(["sea-star"]);
     expect(list("cheapest", "published", "green")).toEqual([]);
     expect(list("recommended", "all", "mint")).toEqual(["mint"]);

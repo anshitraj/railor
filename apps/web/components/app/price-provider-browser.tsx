@@ -19,7 +19,6 @@ import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
 import { complianceFor } from "@railor/core/compliance";
-import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { useProviderAlerts } from "../../lib/provider-alerts-client";
 import { ComplianceNotice } from "./compliance-badge";
 import { useChipTooltip } from "./use-chip-tooltip";
@@ -36,7 +35,7 @@ import { ArrivalWindow, useLocalMinute } from "../price/arrival-window";
 import { providerDelivery } from "../../lib/delivery-window";
 import { filterProviderPrices, type PriceSortMode } from "../../lib/price-sort";
 import { RollingCost, RollingPayoutDifference, RollingPrice, RollingRate } from "../price/animated-amount";
-import { marketReferenceAge, priceCollectedLabel, priceRowKey, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
+import { hasPromotion, highestPriceLabel, marketReferenceAge, needsEligibilityCheck, payoutLabel, priceCollectedLabel, priceRowKey, priceStatus, pricingSourceLabel, providerIdentity, specialOfferInfo } from "../../lib/price-display";
 import { benchmarkCost, benchmarkPayoutDifference } from "../../lib/price-cost";
 import styles from "./price-check.module.css";
 import { goHref } from "../../lib/provider-go";
@@ -98,6 +97,9 @@ type Props = {
   onChangePaymentMethod?: (method: PaymentMethod) => void;
   /** Rows excluded for eligibility rules (e.g. Revolut into India) or returned as unavailable. */
   excluded?: PriceRow[];
+  stale?: PriceRow[];
+  mismatched?: PriceRow[];
+  conflicted?: PriceRow[];
   unavailable?: PriceUnavailable[];
   /** Signed-in workspace plan; paid plans unlock the revamped Pricing methodology & sources audit card. */
   plan?: Plan;
@@ -106,6 +108,32 @@ type Props = {
 };
 
 type Offer = PricePromotions["offers"][number];
+
+function PriceCoverage({ rows, stale, conflicted, mismatched, excluded, unavailable }: Pick<Props, "rows" | "stale" | "mismatched" | "conflicted" | "excluded" | "unavailable">) {
+  const seen = new Set(rows.map(row => providerIdentity(row.providerSlug)));
+  const groups = [
+    ["Outside this profile or route", excluded],
+    ["For another transfer", mismatched],
+    ["Sources disagree", conflicted],
+    ["Price out of date", stale],
+    ["No current price returned", unavailable],
+  ] as const;
+  const missing = groups.map(([reason, entries]) => {
+    const names: string[] = [];
+    for (const row of entries ?? []) {
+      const id = providerIdentity(row.providerSlug);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      names.push(row.providerName.split(" · ")[0]!);
+    }
+    return { reason, names };
+  }).filter(group => group.names.length);
+  const count = missing.reduce((sum, group) => sum + group.names.length, 0);
+  return count ? <details className={bank.coverage}>
+    <summary>{count} {count === 1 ? "provider" : "providers"} without a current price</summary>
+    {missing.map(({ reason, names }) => <p key={reason}><strong>{reason}</strong> {names.join(", ")}</p>)}
+  </details> : null;
+}
 
 type Opening = {
   complete: InitialQuote;
@@ -131,16 +159,17 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
   const wires = sheet?.currency === from && to === "INR" && sheet.banks.length
     ? { ...props.wires, loading: false, rows: wireQuotes(sheet.banks, amount, {}, sheet.today) }
     : props.wires;
-  const { quotes, estimates, best, excluded } = comparisonView(result, Date.now());
+  const { quotes, estimates, best, excluded, stale, conflicted, mismatched } = comparisonView(result, Date.now());
   const selected = best ?? (!quotes.length && !estimates.length ? wires.rows[0] ?? null : null);
   return <Browser {...props} wires={wires} loading={false} rows={quotes} estimates={estimates}
-    best={best} selected={selected} excluded={excluded} unavailable={result.unavailable}
+    best={best} selected={selected} excluded={excluded} stale={stale} conflicted={conflicted} mismatched={mismatched} unavailable={result.unavailable}
     generatedAt={result.generatedAt} reference={result.reference} promotions={result.promotions} />;
 }
 
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
 function Browser(props: Props) {
   const { rows, selected, best, from, to, amount, flashes, onSelect, wires } = props;
+  const minute = useLocalMinute();
   const wire = selected && isWireQuote(selected) ? selected : null;
   const reportBank = () => wire && setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }));
   const rateAlerts = <>{props.continuation && <div className={styles.mobileContinuation}>{props.continuation}</div>}{props.rateAlerts && <div className={styles.selectedActions}>{props.rateAlerts}</div>}</>;
@@ -198,6 +227,10 @@ function Browser(props: Props) {
   // Keep the same benchmark when searching, filtering or sorting by speed.
   const gapFor = useMemo(() => payoutComparison(rows, to), [rows, to]);
   const firstBank = filtered.findIndex(isWireQuote);
+  const comparableCount = rows.filter(isComparablePayout).length;
+  const ranked = filtered.filter(isComparablePayout).length;
+  const promoCount = filtered.filter(hasPromotion).length;
+  const references = (firstBank < 0 ? filtered.length : firstBank) - ranked - promoCount;
   const visible = expanded ? filtered : filtered.slice(0, PREVIEW_COUNT);
   const filtersActive = Boolean(query.trim() || basis !== "all" || sort === "recommended");
   // Wait for the selected provider's panel to mount before moving focus.
@@ -261,8 +294,10 @@ function Browser(props: Props) {
             <ProviderSearch query={query} onChange={setQuery} />
             <select aria-label="Filter price source" value={basis} onChange={e => setBasis(e.target.value)}>
               <option value="all">All prices</option>
-              <option value="live">Live prices</option>
+              <option value="live">Regular quotes</option>
+              <option value="offers">Offers & discounts</option>
               <option value="published">Published schedules</option>
+              <option value="references">References only</option>
               {wires.enabled && <option value="banks">Bank rates</option>}
               {wires.enabled && <option value="providers">Providers only</option>}
             </select>
@@ -274,9 +309,22 @@ function Browser(props: Props) {
           <button type="button" aria-label="Clear filters" className={bank.reset} onClick={() => {
             setQuery(""); setBasis("all"); if (sort === "recommended") setSort("cheapest");
           }}>
-            {filtersOpen ? "Clear filters" : [query.trim(), basis === "live" && "Live only", basis === "published" && "Published schedules", basis === "banks" && "Bank rates", basis === "providers" && "Providers only", sort === "recommended" && "Standard order"].filter(Boolean).join(" · ")}
+            {filtersOpen ? "Clear filters" : [query.trim(), basis === "live" && "Regular quotes", basis === "offers" && "Offers & discounts", basis === "references" && "References only", basis === "published" && "Published schedules", basis === "banks" && "Bank rates", basis === "providers" && "Providers only", sort === "recommended" && "Standard order"].filter(Boolean).join(" · ")}
             <X size={14} aria-hidden />
           </button>
+        )}
+        {filtered.length > 0 && firstBank !== 0 && (
+          <div className={bank.notice}>
+            <strong>{[
+              ranked && `${ranked} regular ${ranked === 1 ? "price" : "prices"}`,
+              promoCount && `${promoCount} ${promoCount === 1 ? "offer" : "offers"}`,
+              references && `${references} ${references === 1 ? "reference" : "references"}`,
+            ].filter(Boolean).join(" · ")}</strong>
+            {sort === "cheapest" && (promoCount || references) > 0 &&
+              <p>{ranked ? "Only regular prices with known fees count toward the highest payout." : "Offers and references are outside the regular price comparison."}</p>}
+            {sort === "lowest_fee" && <p>The lowest fee can still mean a lower payout if the exchange rate is worse.</p>}
+            {sort === "fastest" && <p>Delivery times are estimates. For ranges, we sort by the longest time shown.</p>}
+          </div>
         )}
         <ol id="price-provider-list" ref={listRef} data-expanded={expanded || undefined} className={bank.list} tabIndex={visible.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
           {visible.map((quote, index) => {
@@ -285,8 +333,8 @@ function Browser(props: Props) {
             const direct = isWireQuote(quote);
             return <li key={direct ? wireKey(quote) : key}>
               {index === firstBank && <div className={bank.referenceHeading}>Bank exchange rates · fees excluded</div>}
-              <BankProviderRow row={quote} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(quote)}
-                gap={props.comparing ? null : gapFor(quote)} selected={quote === selected} flash={flashes[key]}
+              <BankProviderRow row={quote} now={minute} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(quote)}
+                gap={props.comparing || comparableCount < 2 ? null : gapFor(quote)} selected={quote === selected} flash={flashes[key]}
                 promoted={!direct && activePromotions.has(providerIdentity(providerSlug))}
                 onSelect={() => choose(direct ? wireKey(quote) : providerSlug, key)} />
             </li>;
@@ -315,11 +363,6 @@ function Browser(props: Props) {
               </div>
             );
           }
-          const skipped = [...new Set([
-            ...(props.excluded ?? []).map((row) => row.providerName.split(" · ")[0]!),
-            ...(props.unavailable ?? []).filter((item) => /not\.supported|not supported|No public quote/i.test(item.reason)).map((item) => item.providerName.split(" · ")[0]!),
-          ])].filter(Boolean).slice(0, 3);
-          const skippedText = skipped.length ? ` (${skipped.join(", ")} don’t publish an eligible payout quote here.)` : "";
           const isReceiveTransferApp = props.direction === "receive" && props.paymentMethod === "transfer_service";
           const isReceiveWire = props.direction === "receive" && props.paymentMethod === "wire";
           return (
@@ -327,17 +370,18 @@ function Browser(props: Props) {
               <FileSearch size={22} />
               <strong>
                 {isReceiveTransferApp
-                  ? `No transfer app publishes a live or verified rate for ${from} → ${to} yet`
+                  ? `No current transfer app price for ${from} → ${to}`
                   : isReceiveWire
-                    ? `No international wire tariff published for ${from} → ${to} yet`
-                    : "No provider price for this setup yet"}
+                    ? `No current wire price for ${from} → ${to}`
+                    : "No current price for this transfer"}
               </strong>
               <p>
                 {isReceiveTransferApp
-                  ? `Instant transfer apps don’t publish a live or verified rate on ${from} → ${to} yet.${skippedText} Try International wire for SWIFT bank fees.`
+                  ? "Try International wire to check SWIFT bank fees."
                   : isReceiveWire
-                    ? `No outward SWIFT bank fee schedule is published for ${from} → ${to} yet.${skippedText} Switch back to Transfer app.`
-                    : "Try another currency pair or check How to receive for payout options."}
+                    ? "Try Transfer app for other payout options."
+                    : props.stale?.length ? "Earlier prices have expired. Refresh to check for new quotes."
+                      : "Try another amount or check How to receive for payout options."}
               </p>
               <div className={styles.emptyActions}>
                 {isReceiveTransferApp && props.onChangePaymentMethod ? (
@@ -357,6 +401,7 @@ function Browser(props: Props) {
             </div>
           );
         })()}
+        {!props.loading && !filtersActive && <PriceCoverage {...props} />}
         {props.reference && <div className={styles.phoneRate}>Mid-market rate <strong>1 {from} = <RollingRate value={props.reference.rate} /> {to}</strong></div>}
         {wires.unavailable && <p className={bank.notice}>Couldn’t refresh bank rates. <button type="button" onClick={wires.retry}>Retry</button></p>}
       </div>
@@ -375,7 +420,7 @@ function Browser(props: Props) {
     </section>
     {wire ? <WireDetails key={wire.bank.slug} rateAlerts={rateAlerts} row={wire} from={from}
       identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Exchange rate only" basis="published" onReport={reportBank} bookmark={props.bookmark} />} />
-    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} amount={amount} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider guest={props.guest} offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} amount={amount} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider guest={props.guest} offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && comparableCount > 1 && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
@@ -488,9 +533,9 @@ function MarketReferenceAge({ observedAt }: { observedAt: string }) {
   return age ? <time dateTime={observedAt} title={priceSourceTime(observedAt, "reference")}> · {age}</time> : null;
 }
 
-function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basis, offer, bookmark, onReport }: {
+function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basis, comparable, bookmark, onReport }: {
   onReport?: () => void;
-  slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; observedAt?: string; basis?: PriceRow["basis"]; offer?: boolean; bookmark?: ReactNode;
+  slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; observedAt?: string; basis?: PriceRow["basis"]; comparable?: boolean; bookmark?: ReactNode;
 }) {
   return (
     <header className={styles.selectedIdentity} data-provider={providerIdentity(slug)}>
@@ -503,8 +548,8 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basi
         {onReport && <button type="button" className={styles.report} aria-haspopup="dialog" onClick={onReport}>
           <ReportFlag size={14} aria-hidden />Report error
         </button>}
-        <span className={styles.quoteStatus} data-basis={basis} data-offer={offer || undefined}>
-          <span>{status}{status === "Market reference" && observedAt && <MarketReferenceAge observedAt={observedAt} />}</span>
+        <span className={styles.quoteStatus} data-basis={basis} data-comparable={comparable || undefined}>
+          <span>{status}{basis !== "published" && observedAt && <MarketReferenceAge observedAt={observedAt} />}</span>
         </span>
       </div>
       {bookmark}
@@ -603,8 +648,8 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
   const fees = cost?.kind === "cost" && cost.costMinor >= 0 ? cost : null;
   const isPartialRef = row.basis === "published" && Boolean(row.partial);
   const referenceOnly = isPartialRef && difference.kind === "cost" && difference.costMinor === 0;
-  const completeLive = isCompleteLivePublicQuote(row);
-  const receiveLabel = repeating ? "Repeat transfer estimate" : (row.partial && !completeLive) || row.basis === "market_estimate" ? "Reference amount" : row.basis === "exact" ? "Recipient gets" : "Estimated payout";
+  const receiveLabel = repeating ? "Repeat transfer estimate" : payoutLabel(row);
+  const status = priceStatus(row);
   const sourceLabel = repeating ? "Repeat transfer" : pricingSourceLabel(row);
   const reportPrice = () => onReport({ ...row, delivery: row.delivery ?? deliveryLabel });
   const sourceTime = priceSourceTime(row.observedAt, row.basis);
@@ -614,7 +659,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
       <div className={styles.quoteHero} data-priced>
         <ProviderIdentity slug={row.providerSlug} name={row.providerName} logo={row.logoUrl}
           subtitle={repeating ? "Without the first-transfer offer" : row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
-          onReport={reportPrice} status={sourceLabel} observedAt={row.observedAt} basis={row.basis} offer={!repeating && Boolean(row.publicOffer)} bookmark={bookmark} />
+          onReport={reportPrice} status={sourceLabel} observedAt={row.observedAt} basis={row.basis} comparable={!repeating && isComparablePayout(row)} bookmark={bookmark} />
         <dl className={styles.selectedMetrics}>
           <div>
             <PayoutWave />
@@ -624,7 +669,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
           <div>
             <Coins size={17} aria-hidden />
             <dt>{referenceOnly ? "Rate vs mid-market" : fees ? (
-              <QuoteTag label="Total fees" description="Includes transfer fees and the exchange-rate difference. The percentage compares this amount with the payout at the mid-market rate." />
+              <QuoteTag label="Total cost" description="Includes transfer fees and the exchange-rate difference. The percentage compares this amount with the payout at the mid-market rate." />
             ) : "Payout vs mid-market"}</dt>
             <dd>{referenceOnly ? "Reference rate · FX spread extra" : fees ? <RollingCost cost={fees} parentheses />
               : difference.kind === "cost" ? <RollingPayoutDifference difference={difference} /> : "Unavailable"}</dd>
@@ -635,8 +680,13 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
             <ArrivalWindow label={deliveryLabel} detail={payment?.delivery?.detail ?? delivery?.detail} />
           </div>
         </dl>
+        {!repeating && <div className={styles.priceEvidence}>
+          <span>{row.source?.url?.startsWith("https://") ? <a href={row.source.url} target="_blank" rel="noopener noreferrer">
+            {row.source.label} <ArrowUpRight size={12} aria-hidden />
+          </a> : row.source?.label || sourceLabel} · {priceCollectedLabel(row)}</span>
+          {status.kind === "comparable" && needsEligibilityCheck(row) && <p>{status.reason}</p>}
+        </div>}
         {rateAlerts}
-        <p className={bank.source}>{row.source?.label || sourceLabel} · {priceCollectedLabel(row)}</p>
       </div>
       <div className={`${styles.selectedMeta} ${styles.providerTags}`}>
         {payment?.receipt && <QuoteTag tone="green" label={receiptTag(payment.receipt.label)}
@@ -646,7 +696,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
           : <QuoteTag label="Check eligibility" description="Check that the provider accepts your country, account type and payment purpose before sending money." />}
         {hasKycContent(assessment) && <QuoteTag label="KYC" description="Know Your Customer (KYC) is the provider’s identity check. Open the KYC tab to review the requirements for this route." />}
         {row.taxIncluded === true && <QuoteTag label="Tax included" description="The published provider fee includes tax. Other taxes may still apply to your transaction." />}
-        {!repeating && bestPayout && <QuoteTag tone="accent" label="Best payout" description="This route has the highest payout among comparable results for the amount you entered." />}
+        {!repeating && bestPayout && <QuoteTag tone="accent" label={highestPriceLabel(row)} description="Highest payout among regular prices with known fees for this amount. The provider confirms the final rate and eligibility." />}
         {compliance?.status === "compliant" && (
           <button type="button" aria-expanded={showCompliance} aria-controls={complianceId} onClick={() => setShowCompliance(value => !value)}>
             {/^FEMA compliant$/i.test(compliance.label) ? "FEMA" : compliance.label}<Info size={12} aria-hidden />
@@ -660,10 +710,8 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
         {preview ? "Repeat transfer estimate using the provider’s base rate and known fees." : "Regular pricing is unavailable."}
         {activeTab !== "Fees & limits" && <button type="button" className="underline" onClick={() => setTab("Fees & limits")}>View offer</button>}
       </p>}
-      {!repeating && (row.publicOffer || (row.partial && !completeLive)) && <p className={styles.warning}><Info size={14} aria-hidden />{
-        row.publicOffer ? `${specialOfferInfo(row, offer)?.detail ?? `First-transfer offer for ${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}.`} (${row.publicOffer.fundingMethod} → ${row.publicOffer.payoutMethod}). ${sourceTime}.`
-          : row.costComplete && !row.missing?.length ? assessment?.reasons[0] ?? "Confirm account eligibility and the final price with the provider."
-            : "Some costs or account requirements are unconfirmed."
+      {!repeating && status.kind !== "comparable" && <p className={styles.warning}><Info size={14} aria-hidden />{
+        row.publicOffer ? specialOfferInfo(row, offer)?.detail ?? status.reason : status.reason
       }</p>}
       {row.publicComparison && <p className={styles.detailIntro}>Public price observed for {row.publicComparison.sourceCountry ?? "an unspecified sender country"} → {row.publicComparison.destinationCountry ?? to}. Funding method and first-transfer offers may change your price.</p>}
       {connection}

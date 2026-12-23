@@ -4,13 +4,13 @@
   --bar: #22816c;
   --empty: #bd670f;
   --track: #e5e2dc;
-  background:var(--wash); border-radius:10px;
+  background:var(--wash); border-radius:var(--workspace-radius,10px);
 }
 .health[data-warning=true] { background:var(--tint); }
 .health summary, .health button { display:flex; align-items:center; gap:7px; }
 .health summary { padding:10px 13px; list-style:none; cursor:pointer; color:var(--ok); font-size:13px; }
 .health summary::-webkit-details-marker { display:none; }
-.health summary:focus-visible { outline:2px solid var(--hot); outline-offset:2px; border-radius:10px; }
+.health summary:focus-visible { outline:2px solid var(--hot); outline-offset:2px; border-radius:var(--workspace-radius,10px); }
 .health summary strong { font-weight:620; }
 .health summary span { margin-left:auto; color:var(--muted); font-size:12px; }
 .health summary svg:last-child { color:var(--muted); }

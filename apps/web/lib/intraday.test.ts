@@ -9,7 +9,8 @@ const route:Ticket={from:"USD",to:"EUR",profile:"personal",amount:1000};
 const iso=(ms=now)=>new Date(ms).toISOString();
 const quote=(name:string,payout:number,overrides:Partial<PriceRow>={}):PriceRow=>({
   providerSlug:name,providerName:name,basis:"live_public",recipientAmount:payout,rate:1,
-  feeAmount:4,feeCurrency:"USD",delivery:null,source:{url:"https://example.invalid/calculator?test=1",label:"sample"},
+  product:{id:"retail",label:"Synthetic transfer"},
+  feeAmount:Math.max(0,1000-payout),feeCurrency:"USD",delivery:null,source:{url:"https://example.invalid/calculator?test=1",label:"sample"},
   notes:[],observedAt:iso(),totalCostPct:null,costComplete:true,partial:false,
   observedMethods:{payIn:"Bank account",payOut:"BANK_DEPOSIT"},...overrides,
 });
@@ -19,7 +20,8 @@ const result=(...rows:PriceRow[]):PriceCheckResult=>({
   rows,reference:{rate:1,source:"sample reference",observedAt:iso()},unavailable:[],generatedAt:iso(),
 });
 const today=capture(route,result(quote("a",990),quote("b",982)),now);
-const yesterday={...today,capturedAt:iso(now-HOUR),rows:today.rows.map(q=>({...q,payout:q.payout+2,observedAt:iso(now-HOUR)}))};
+const yesterday={...today,capturedAt:iso(now-HOUR),reference:{...today.reference!,observedAt:iso(now-HOUR)},
+  rows:today.rows.map(q=>({...q,payout:q.payout+2,fee:q.fee!-2,costBps:q.costBps!-20,observedAt:iso(now-HOUR)}))};
 
 describe("scheduled collection",()=>{
   it("covers each scheduled transaction at the correct cadence without duplication",()=>{
@@ -93,9 +95,21 @@ describe("scheduled collection",()=>{
     expect(detectSignals(yesterday,scaled)).toEqual([]);
     expect(detectSignals(yesterday,{...today,reference:null})).toEqual([]);
   });
+  it("does not infer matches or moves from missing or malformed historical fields",()=>{
+    for(const patch of [
+      {fee:null},{fee:-1},{feeCurrency:null},{rate:0},{payout:0},{checkoutCredit:-1},
+      {product:""},{product:" \t "},{slug:" MARKET:copy "},
+      {costBps:null},{costBps:5.2},{costBps:7000},{payIn:"Bank or card" as const},
+    ]) {
+      const previous={...yesterday,rows:yesterday.rows.map(row=>({...row,...patch}))} as Capture;
+      const current={...today,rows:today.rows.map(row=>({...row,...patch}))} as Capture;
+      expect(matchedGroups(current.rows)).toEqual([]);
+      expect(detectSignals(previous,current)).toEqual([]);
+    }
+  });
   it("identifies newly detected promotions separately from ordinary moves",()=>{
     const changed=detectSignals(yesterday,{...today,rows:[{...today.rows[0]!,offer:"intro"}]});
-    expect(changed).toMatchObject([{kind:"promotion_seen",changeBps:null,offer:"intro",product:""}]);
+    expect(changed).toMatchObject([{kind:"promotion_seen",changeBps:null,offer:"intro",product:"retail"}]);
   });
   it("holds a named pair fixed through rank changes, leaves gaps and separates ties from wins",()=>{
     const [a,b]=today.rows;
@@ -111,15 +125,20 @@ describe("scheduled collection",()=>{
   it("permits only contracted customer, time, product and host, omitting unlicensed benchmarks",()=>{
     const grant={organization:"team",provider:"a",host:"example.invalid",profile:"personal",from:"USD",to:"EUR",
       product:"",startsAt:iso(now-HOUR),expiresAt:iso(now+HOUR)};
-    const windows=[{id:"sample",slot:iso(),payload:today,signals:[]}];
+    // A captured calculator result without an identified product remains
+    // available to an exact grant, but cannot support a ranked comparison.
+    const unnamed=capture(route,result(quote("a",990,{product:undefined}),quote("b",982)),now);
+    expect(unnamed.rows[0]?.product).toBe("");
+    expect(matchedGroups(unnamed.rows)).toEqual([]);
+    const windows=[{id:"sample",slot:iso(),payload:unnamed,signals:[]}];
     for(const g of [{...grant,product:"other"},{...grant,host:"wrong.test"},{...grant,expiresAt:iso()},{...grant,organization:"another"},
       {...grant,profile:"business"},{...grant,from:"GBP"},{...grant,to:"JPY"},
       {...grant,origin:"GB"},{...grant,destination:"FR"},{...grant,amount:500},{...grant,offer:"intro"},{...grant,payIn:"Cash"},
       {...grant,payOut:"Wallet"},{...grant,typo:"reject unknown scope"}])
       expect(permittedWindows(windows,"team",now,JSON.stringify([g]))).toEqual([]);
     expect(permittedWindows(windows,"team",now,undefined)).toEqual([]);
-    expect(permittedWindows([{...windows[0]!,payload:{...today,capturedAt:iso(now-2*HOUR)}}],"team",now,JSON.stringify([grant]))).toEqual([]);
-    expect(permittedWindows([{...windows[0]!,payload:{...today,rows:today.rows.map(q=>({...q,observedAt:iso(now+HOUR)}))}}],
+    expect(permittedWindows([{...windows[0]!,payload:{...unnamed,capturedAt:iso(now-2*HOUR)}}],"team",now,JSON.stringify([grant]))).toEqual([]);
+    expect(permittedWindows([{...windows[0]!,payload:{...unnamed,rows:unnamed.rows.map(q=>({...q,observedAt:iso(now+HOUR)}))}}],
       "team",now,JSON.stringify([grant]))).toEqual([]);
     const delivered=permittedWindows(windows,"team",now,JSON.stringify([grant]));
     expect(delivered[0]!.quotes).toMatchObject([{slug:"a",costBps:null,reference:null}]);

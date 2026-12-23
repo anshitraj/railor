@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckInput, PriceRow } from "@railor/core";
-import { cashNeededInfo, demoteCashFirst, freshComparison, isCashFirstProvider, marketReferenceAge, needsCashPayment, overviewDeliveryRange, priceCollectedLabel, priceFreshness, providerIdentity, shortApproxDelivery, specialOfferInfo } from "./price-display";
+import { pricingSourceLabel, cashNeededInfo, demoteCashFirst, freshComparison, isCashFirstProvider, marketReferenceAge, needsCashPayment, overviewDeliveryRange, priceCollectedLabel, priceFreshness, providerIdentity, shortApproxDelivery, specialOfferInfo } from "./price-display";
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000, context: { profile: "personal", direction: "receive", country: "IN", purpose: "personal" } };
 const now = Date.parse("2026-10-30T00:00:00Z");
 const row = { providerSlug: "market:remitly", basis: "market_estimate", partial: false, costComplete: true, observedAt: "2026-10-29T21:00:00Z", publicComparison: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", sourceCountry: "US", destinationCountry: "IN", freshUntil: "2026-10-30T21:00:00Z" } } as PriceRow;
 describe("fresh public comparison display", () => {
+  it("reserves live labels for fresh complete direct prices and flags estimates and discounts",()=>{
+    const direct:PriceRow={...row,providerSlug:"wise",basis:"live_public",publicComparison:undefined,
+      feeAmount:1,rate:2,recipientAmount:198,observedAt:new Date(now).toISOString()};
+    expect(pricingSourceLabel(direct,now)).toBe("Public quote");
+    expect(pricingSourceLabel(direct,now+3600000)).toBe("Public quote");
+    expect(pricingSourceLabel(direct,now+7200000)).toBe("Refresh required");
+    expect(pricingSourceLabel({...direct,partial:true},now)).toBe("Public reference");
+    expect(pricingSourceLabel({...direct,feeAmount:null},now)).toBe("Rate only");
+    expect(pricingSourceLabel({...direct,rate:null},now)).toBe("Quote required");
+    expect(pricingSourceLabel({...direct,observedAt:""},now)).toBe("Refresh required");
+    expect(pricingSourceLabel({...direct,expiresAt:"invalid"},now)).toBe("Refresh required");
+    expect(pricingSourceLabel({...direct,reportedDiscount:true,feeAmount:0},now)).toBe("Discounted price");
+    expect(specialOfferInfo({reportedDiscount:true,notes:["Example waiver"]})).toMatchObject({title:"Promotional price",detail:"Example waiver"});
+    expect(pricingSourceLabel({...direct,feeItems:[{label:"Sample",amount:-1}]},now)).toBe("Discounted price");
+    expect(pricingSourceLabel({...direct,basis:"published"},now)).toBe("Calculated estimate");
+    expect(pricingSourceLabel(row,now)).toBe("Comparison estimate");
+  });
   it("includes a recent personal reference and keeps one provider identity", () => {
     expect(freshComparison(row, input, now)).toBe(true);
     expect(providerIdentity("market:remitly")).toBe(providerIdentity("remitly"));

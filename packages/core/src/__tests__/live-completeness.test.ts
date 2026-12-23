@@ -23,7 +23,6 @@ const baseLiveRow = (over: Partial<PriceRow>): PriceRow => ({
   rate: 19.62,
   totalCostPct: null,
   partial: true,
-  costComplete: false,
   delivery: "Minutes to 1 business day",
   observedAt: now.toISOString(),
   source: { label: "Western Union", url: "https://www.westernunion.com/" },
@@ -114,6 +113,18 @@ describe("live quote completeness", () => {
     }))).toBe(false);
     expect(isCompleteLivePublicQuote(baseLiveRow({ basis: "published", partial: true }))).toBe(false);
     expect(isCompleteLivePublicQuote(baseLiveRow({ basis: "market_estimate", partial: false }))).toBe(false);
+  });
+
+  it("respects explicit cost gaps and invalid values even when other flags look complete", () => {
+    for (const change of [
+      { costComplete: false }, { recipientAmount: Infinity }, { rate: Infinity }, { feeAmount: NaN },
+      { missing: ["Transfer fee"] }, { providerSlug: "revolut" },
+    ]) {
+      const row = baseLiveRow({ costComplete: true, partial: false, ...change });
+      expect(isCompleteLivePublicQuote(row)).toBe(false);
+      expect(isActionableCompleteQuote(row)).toBe(false);
+    }
+    expect(isActionableCompleteQuote(baseLiveRow({ basis: "exact", partial: true }))).toBe(false);
   });
 });
 
@@ -252,7 +263,7 @@ describe("new live public calculators and adapter fixes", () => {
       context: { profile: "personal", purpose: "personal", direction: "send", country: "US" },
     };
     expect(await paysendPublicPrice(usMx, fetcher, now)).toMatchObject({
-      providerSlug: "paysend", feeAmount: 0.99, rate: 19.8, recipientAmount: 19_780.4, partial: true,
+      providerSlug: "paysend", feeAmount: 0.99, rate: 19.8, recipientAmount: 19_780.4, partial: true, costComplete: false,
     });
   });
 

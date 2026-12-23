@@ -1,5 +1,5 @@
 import type { PriceRow } from "@railor/core";
-import { demoteCashFirst, providerIdentity } from "./price-display";
+import { demoteCashFirst, hasPromotion, providerIdentity } from "./price-display";
 import { deliveryWindow } from "./delivery-window";
 import { isWireQuote, type WireQuote } from "./bank-tt";
 import { recommendedPriceRows } from "./price-recommendations";
@@ -53,7 +53,7 @@ export function isFxOnlyReference(
 export function hasMissingFee(
   row: { feeAmount?: number | null; recipientAmount?: number | null } | null | undefined,
 ): boolean {
-  return Boolean(row && row.recipientAmount != null && (row.feeAmount == null || !Number.isFinite(row.feeAmount)));
+  return Boolean(row && row.recipientAmount != null && (row.feeAmount == null || !Number.isFinite(row.feeAmount) || row.feeAmount < 0));
 }
 
 export function sortPriceEntries<T extends SortablePriceEntry>(
@@ -80,12 +80,12 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
     const currency = row?.feeCurrency?.trim().toUpperCase() || from;
     const stated = row?.feeAmount;
     // Compare amounts in the same unit. A blank fee or unquoted spread is not a free transfer.
-    const knownFee = stated != null && Number.isFinite(stated) &&
-      (wire ? wire.bank.net != null : !isUnquotedFxSpread(row));
+    const knownFee = stated != null && Number.isFinite(stated) && stated >= 0 &&
+      (wire ? wire.bank.net != null : !isUnquotedFxSpread(row) && !isFxOnlyReference(row));
     const convert = currency === to && reference && Number.isFinite(reference) && reference > 0;
     const foreign = from && currency !== from && stated !== 0;
     const sourceFee = knownFee && foreign && convert ? stated / reference : stated;
-    const referenceTier = sort === "cheapest" && row && options.comparable
+    const referenceTier = (sort === "cheapest" || sort === "recommended") && row && options.comparable
       ? Number(!options.comparable(row))
       : isPartialPublishedReference(row) ? 2 : Number(isFxOnlyReference(row) || hasMissingFee(row));
     const delivery = deliveryFor ? deliveryFor(entry) : row?.delivery;
@@ -113,7 +113,7 @@ export function sortPriceEntries<T extends SortablePriceEntry>(
     const speed = a.speed - b.speed;
     if (sort === "fastest") return speed || a.reference - b.reference || payout || fee || name;
     if (sort === "lowest_fee") return fee || a.reference - b.reference || payout || speed || name;
-    if (options.comparable) return payout || a.reference - b.reference || fee || speed || name;
+    // A promotional or before-fee amount cannot displace a regular payout.
     return a.reference - b.reference || payout || fee || speed || name;
   });
   const ordered = keyed.map(item => item.entry);
@@ -144,8 +144,13 @@ export function filterProviderPrices(
   const term = normalize(query);
   const matches = (row: PriceRow) => !term || [row.providerName, row.providerSlug, row.fundingLabel, row.product?.label]
     .some(value => value && normalize(value).includes(term));
-  const priced = rows.filter(row => Number.isFinite(row.recipientAmount) && matches(row) &&
-    (basis === "all" || basis === "providers" || (basis === "live" ? ["exact", "live_public"].includes(row.basis) : row.basis === basis)));
+  const priced = rows.filter(row => {
+    if (!Number.isFinite(row.recipientAmount) || !matches(row)) return false;
+    if (basis === "live") return (row.basis === "exact" || row.basis === "live_public") && options.comparable(row);
+    if (basis === "offers") return hasPromotion(row);
+    if (basis === "references") return !hasPromotion(row) && !options.comparable(row);
+    return basis === "all" || basis === "providers" || row.basis === basis;
+  });
   const ordered = sort === "recommended" ? recommendedPriceRows(priced, best && priced.includes(best) ? best : null) : priced;
   const banks = basis === "all" || basis === "banks" ? wires.filter(matches) : [];
   const entries = ordered.map(quote => ({ providerSlug: quote.providerSlug, providerName: quote.providerName, quote }));

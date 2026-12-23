@@ -25,6 +25,7 @@
 .card .cta { background:var(--ink); color:var(--paper); border-radius:11px; min-height:42px; font-weight:610; font-size:14px; justify-content:center; gap:8px; text-decoration:none; }
 .card .cta:hover { background:#b63711; color:white; }
 .card .disclaimer { text-align:center; font-size:11px; }
+.quoteTerms { display:block; color:var(--ink); font-size:13px; font-weight:560; margin-bottom:2px; }
 .empty { display:grid; place-items:center; text-align:center; padding:26px 15px; min-height:132px; font-size:13px; color:var(--muted); border-radius:13px; background:var(--wash); }
 .provider { gap:9px; min-width:0; font-size:14px; font-weight:640; }
 .provider > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

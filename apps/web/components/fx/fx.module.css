@@ -33,6 +33,93 @@
 .between { justify-content: space-between; gap: 12px; }
 
 .page { container-type: inline-size; }
+.page.monitor {
+  --paper: #fff;
+  --ink: #090e16;
+  --muted: #505b69;
+  --wash: #eff3f7;
+  --rule: #dce0e7;
+  --grid: #e7ecf2;
+  --plot: #135eca;
+  --benchmark: #16856f;
+  --hot: #134f9e;
+  --tint: #e9f3ff;
+  --display: var(--font-sans);
+  max-width: 1230px;
+  gap: 18px;
+  padding-bottom: 106px;
+}
+.monitor :is(.panel,.providers,.chart,.loading,.receipts) { border-radius: 21px; box-shadow: none; }
+.monitor :is(.quotes .primary,.chip,.watchlist button,.range,.range button) { border-radius: 999px; }
+.monitor .watchlist { padding: 3px 0; }
+.monitor .watchlist button[aria-pressed=true], .monitor .range button[aria-pressed=true] {
+  background: var(--ink); color: white; border-color: var(--ink); box-shadow: none;
+}
+.monitor .watchlist button { min-height: 39px; font-weight: 520; }
+.monitor .quotes .primary { min-height: 45px; font-size: 14px; }
+.monitor .quotes .primary:hover { background: #163049; }
+.monitor .quotes .between strong { font-size: 18px; font-weight: 590; }
+.monitor .quote { gap: 9px; }
+.monitor .quote > span:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
+.monitor .quote b { text-align: right; font-size: 16px; font-weight: 550; overflow-wrap: anywhere; }
+.monitor .quote small { font-size: 11px; }
+.monitor .receipts { background: linear-gradient(145deg,#f6faff,#fff); }
+.monitor .receiptArt { display:none; }
+.monitor :is(h2,h3) { font-weight: 570; }
+.monitor .stack .receipts { justify-content: flex-end; }
+.monitor .route { gap: 12px; }
+.monitor :is(.range button,.icon) { min-height: 34px; }
+.monitor .quotes .between .icon { border-radius: 50%; background: var(--wash); }
+@container (max-width: 530px) {
+  .monitor .route { gap: 7px; }
+  .monitor :is(.panel,.providers,.chart,.loading,.receipts) { border-radius: 16px; }
+}
+
+/* Signed-in research workspace. Embedded tools keep their own theme. */
+.page.intelligence {
+  --paper: #fff;
+  --ink: #0b1935;
+  --muted: #4e6079;
+  --wash: #f3f6fb;
+  --rule: #d2dbea;
+  --grid: #e4eaf2;
+  --plot: #ed571b;
+  --benchmark: #1e5aca;
+  --accent: #163e94;
+  --hot: #ad3a0b;
+  --tint: #fff2eb;
+  --display: var(--font-sans);
+  --workspace-radius: 2px;
+  max-width: 1250px;
+  gap: 12px;
+  background: #f7f9fd;
+  border: 1px solid var(--rule);
+  padding: 0 0 16px;
+  margin-bottom: 86px;
+}
+.intelligence > :not(header, [hidden]) { margin-inline: 12px; }
+.intelligence .intelligenceDaily:not([hidden]) { margin: 0; }
+.intelligence .intelligenceDaily:not([hidden]) > :not([hidden]) { margin-inline: 12px; }
+.intelligence :is(h2,h3) { font-weight: 620; letter-spacing: -.035em; }
+.intelligence :is(.panel,.chart,.providers,.toolbar,.loading,.notice,.range,.range button,.search,.control,.chip,.primary,.swap,.icon,.watchlist button),
+.intelligence :is(.route,.toolbar) :is(input,select), .intelligence :is(dialog,summary) {
+  border-radius: var(--workspace-radius);
+  box-shadow: none;
+}
+.intelligence .range { gap: 0; padding: 0; background: transparent; border: 1px solid var(--rule); }
+.intelligence .range button { min-height: 34px; border-radius: 0; color: var(--muted); }
+.intelligence .range button:hover { color: var(--ink); background: var(--wash); }
+.intelligence .range button[aria-pressed=true] { background: var(--ink); color: var(--paper); box-shadow: none; }
+.intelligence .primary { background: #102960; }
+.intelligence .primary:hover { background: #1549b2; }
+.intelligence :is(.chip,.textLink):hover { color: #153eae; }
+.intelligence .textLink { color: #1449a6; }
+.intelligence .toolbar { border: 1px solid var(--rule); }
+.intelligence .notice { border-left: 3px solid var(--plot); }
+@container (max-width: 700px) {
+  .intelligence > :not(header, [hidden], .intelligenceDaily),
+  .intelligence .intelligenceDaily:not([hidden]) > :not([hidden]) { margin-inline: 7px; }
+}
 .split, .builder { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr) minmax(330px,33%); align-items: start; }
 .full, .split, .builder, .stack { min-width: 0; scroll-margin-top: 84px; }
 .stack { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); }

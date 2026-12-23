@@ -7,15 +7,15 @@
 .item > summary > svg { color:var(--muted); }
 .item[open] > summary > svg { transform:rotate(180deg); }
 .item summary:focus-visible { outline:2px solid var(--hot); outline-offset:2px; }
-.item > summary:hover,.item[open] > summary { background:var(--wash); border-radius:10px; }
+.item > summary:hover,.item[open] > summary { background:var(--wash); border-radius:var(--workspace-radius,10px); }
 .status { text-align:right; }
-.status [data-state] { display:inline-block; padding:3px 8px; background:var(--pending-bg); color:var(--pending); border-radius:7px; font-size:12px; font-weight:600; }
+.status [data-state] { display:inline-block; padding:3px 8px; background:var(--pending-bg); color:var(--pending); border-radius:var(--workspace-radius,7px); font-size:12px; font-weight:600; }
 .status [data-state=Declined] { color:var(--hot); background:var(--tint); }
 .status [data-state=Approved] { color:var(--approved); background:var(--approved-bg); }
 .status small { margin-top:4px; }
 .content a { display:inline-flex; align-items:center; gap:5px; }
 .content,.empty { display:grid; gap:15px; padding:16px 12px; }
-.content textarea { display:block; width:100%; background:var(--paper); border:1px solid var(--rule); border-radius:10px; margin-top:6px; padding:10px; }
+.content textarea { display:block; width:100%; background:var(--paper); border:1px solid var(--rule); border-radius:var(--workspace-radius,10px); margin-top:6px; padding:10px; }
 .content .impact { color:var(--ink); font-size:13px; }
 .content details { font-size:13px; }
 .content summary { color:var(--hot); font-weight:600; margin-bottom:8px; }
@@ -23,7 +23,7 @@
 .empty p { max-width:42ch; }
 .empty > svg { color:var(--hot); }
 .empty button { margin-top:8px; }
-.terms { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); padding:14px; border-radius:12px; background:var(--wash); gap:14px; }
+.terms { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); padding:14px; border-radius:var(--workspace-radius,12px); background:var(--wash); gap:14px; }
 .terms div { color:var(--muted); font-size:13px; }
 .terms b { display:block; color:var(--ink); font-size:16px; }
 @container(max-width:650px) {

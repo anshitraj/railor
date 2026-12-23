@@ -4,10 +4,10 @@ import { drizzle } from "drizzle-orm/pglite";
 import { pricingWindows } from "@railor/database";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "../app/api/prices/intraday/quality/route";
-import { HOUR, schedule, ticketId } from "./collection-plan";
+import { destinationFor, HOUR, originFor, schedule, ticketId } from "./collection-plan";
 import { qualityPeriod, readQuality } from "./intraday-quality";
-import { dailySchedule } from "./pricing-windows";
-import { matchedGroups, type Observation } from "./intraday";
+import { dailySchedule, observedCoverage, readAlertCoverage, readWindows, recentAlerts } from "./pricing-windows";
+import { matchedGroups, type Observation, type Signal } from "./intraday";
 
 const mocks = vi.hoisted(() => ({ db: vi.fn(), session: vi.fn(), limit: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -36,7 +36,7 @@ function windowAt(hoursAgo: number, quotes: Observation[], scope = {}) {
   const rows = quotes.map(q => ({ ...q, observedAt: capturedAt.toISOString() }));
   return { slot, capturedAt, routeKey: key, signals: [], payload: {
     version: 1, direction: "send", origin: "US", destination: "IN", ticket, rows,
-    reference: { source: "synthetic" }, capturedAt: capturedAt.toISOString(), ...scope,
+    reference: { source: "synthetic", rate: 1, observedAt: capturedAt.toISOString() }, capturedAt: capturedAt.toISOString(), ...scope,
   } };
 }
 beforeAll(async () => {
@@ -47,6 +47,94 @@ beforeEach(async () => { await pg.exec("truncate pricing_windows"); });
 afterAll(async () => { await pg.close(); });
 
 describe("scheduled quote quality", () => {
+  it("keeps depth available when a reference time, observation or expiry is malformed",async()=>{
+    const rows=["a","b","c"].map(slug=>quote(slug,{eligibility:"documented"}));
+    const valid=windowAt(1,rows);
+    const offset=windowAt(2,rows);
+    offset.payload.rows[0]!.observedAt="2026-02-01T03:31:00+05:30";
+    const observation=windowAt(3,rows);
+    observation.payload.rows[0]!.observedAt="bad timestamp";
+    const expiry=windowAt(4,rows);
+    expiry.payload.rows[1]!.expiresAt="2026-02-30T00:01:00Z";
+    const ref=windowAt(5,rows);
+    ref.payload.reference.observedAt="invalid reference";
+    const unbounded=windowAt(6,rows);
+    unbounded.payload.rows[2]!.expiresAt="infinity";
+    await db.insert(pricingWindows).values([valid,offset,observation,expiry,ref,unbounded]);
+    const route=(await readQuality(period)).routes.find(r=>r.key===key)!;
+    expect(route).toMatchObject({captured:6,observed:6,depth:{slots:2,days:1}});
+    expect(route.lastObserved).toBe(valid.capturedAt.toISOString());
+  });
+
+  it("rejects blank products and ambiguous provider aliases in both live and historical cohorts",async()=>{
+    const [a,b,c]=["a","b","c"].map(slug=>quote(slug,{eligibility:"documented"})) as [Observation,Observation,Observation];
+    const rows=[
+      [a,b,c], [a,{...a,slug:" A ",product:"second"},b],
+      [a,{...a,slug:"A"}], [a,{...b,product:""}], [a,{...b,product:"  \t"}],
+      [a,{...b,slug:" MARKET:b "}], [a,{...a,slug:"\tA\n"},b,c],
+    ];
+    await db.insert(pricingWindows).values(rows.map((quotes,i)=>windowAt(i+1,quotes)));
+    const route=(await readQuality(period)).routes.find(r=>r.key===key)!;
+    expect(route).toMatchObject({captured:7,matched:2,documented:2,depth:{slots:1},pair:{leftSlug:"b",rightSlug:"c",matched:2}});
+    expect((await observedCoverage(after))[0]).toMatchObject({checks:7,matched:2});
+    expect((await readAlertCoverage(after)).matched).toBe(2);
+    expect(rows.map(r=>matchedGroups(r).flat().map(q=>q.slug))).toEqual([["a","b","c"],[],[],[],[],[],["b","c"]]);
+  });
+
+  it("uses the same valid slots and cohorts for 24h health, coverage and history even when saved flags disagree", async () => {
+    const a=quote("a"), b=quote("b");
+    const scope={comparable:true,schedule:{every:1,offset:0}};
+    const latest=windowAt(2,[a,b],{...scope,comparable:false});
+    await db.insert(pricingWindows).values([
+      windowAt(16,[a,b],{...scope,rows:[null]}),windowAt(15,[a,b],{...scope,capturedAt:"invalid"}),
+      windowAt(14,[a,b],{...scope,direction:"receive"}),windowAt(13,[a,b],{...scope,version:"1"}),
+      windowAt(12,[a,b],{...scope,origin:"AU"}),windowAt(11,[a,b],{...scope,schedule:{every:6,offset:0}}),
+      windowAt(10,[a,b],{...scope,ticket:{...ticket,amount:200}}),
+      windowAt(9,[a,b],{...scope,comparable:false}),windowAt(8,[],scope),
+      windowAt(7,[a,{...a,product:"second"},b],scope),windowAt(6,[a,{...b,payIn:"Unknown"}],scope),
+      windowAt(5,[a,{...b,fee:-1}],scope),windowAt(4,[a,{...b,payOut:"Cash"}],scope),
+      windowAt(3,[a,{...b,costBps:11}],scope),latest,windowAt(1,[a,b],{...scope,destination:"DE"}),
+    ]);
+    expect(await observedCoverage(after)).toEqual([{key,checks:8,matched:2,last:latest.capturedAt.toISOString()}]);
+    const health=await readAlertCoverage(after);
+    expect(health.hours).toHaveLength(9);
+    expect(health).toMatchObject({saved:8,observed:7,matched:2,lastObserved:latest.slot.toISOString()});
+    const windows=await readWindows(ticket,24,after);
+    expect(windows.map(r=>r.slot)).toEqual(
+      Array.from({length:8},(_,i)=>new Date(after-(i+2)*HOUR).toISOString()));
+    expect(windows.filter(r=>matchedGroups(r.payload.rows).length)).toHaveLength(2);
+    expect(windows[1]?.payload.rows[1]).toMatchObject({costBps:11,reason:"Cost mismatch"});
+    expect((await readQuality(period,undefined,"all")).routes.find(r=>r.key===key))
+      .toMatchObject({captured:8,observed:7,matched:2});
+  });
+
+  it("retains the full current schedule through a missed day even when the only valid launch was earlier",async()=>{
+    await db.insert(pricingWindows).values(windowAt(33,[],{schedule:{every:1,offset:0}}));
+    expect(await readAlertCoverage(after)).toMatchObject({planned:840,saved:0,observed:0,matched:0});
+    expect(await observedCoverage(after)).toEqual([]);
+  });
+
+  it("requires an exact eligible product for a stored signal, retaining original signal indexes",async()=>{
+    const a=quote("a");
+    const record=(hours:number,rows=[a],scope={})=>{
+      const capture=windowAt(hours,rows,scope);
+      const signal:Signal={slug:a.slug,name:a.name,payIn:a.payIn,payOut:a.payOut,offer:a.offer,product:a.product,
+        url:a.url,previousAt:new Date(capture.capturedAt.getTime()-HOUR).toISOString(),observedAt:capture.capturedAt.toISOString(),
+        kind:"cost",changeBps:10,previousPayout:1000,payout:a.payout,previousFee:0,fee:a.fee,feeCurrency:a.feeCurrency};
+      return {...capture,signals:[{...signal,payout:998},{...signal,components:{feeBps:20,fxBps:30}},signal]};
+    };
+    const latest=record(1);
+    await db.insert(pricingWindows).values([record(0),latest,record(2,[a,a]),record(3,[{...a,costBps:99}]),
+      record(4,[{...a,reason:"Method unknown"}]),record(5,[a],{destination:"AU"}),record(6,[{...a,product:"another"}])]);
+    const alerts=await recentAlerts(after);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({id:alerts[0]!.captureId+"-2",ticket,signal:latest.signals[2],captured:latest.capturedAt.toISOString()});
+    const windows=await readWindows(ticket,24,after);
+    expect(windows[0]?.id).toBe(alerts[0]?.captureId);
+    expect(windows.flatMap(row=>row.signals)).toEqual([latest.signals[2]]);
+    expect((await readWindows(ticket,24,after-1))[0]?.id).toBe(alerts[0]?.captureId);
+  });
+
   it("includes untouched routes and only complete UTC days", async () => {
     expect(period).toEqual({ days: 7, start: "2026-01-25T00:00:00.000Z", end: "2026-02-01T00:00:00.000Z" });
     const report = await readQuality(qualityPeriod(28, after));
@@ -109,7 +197,7 @@ describe("scheduled quote quality", () => {
     const small = {...eur,amount:200};
     const quotes = [quote("a"),quote("b")];
     const record = (t:typeof eur | typeof small,hoursAgo:number,every?:number,offset=0) => ({
-      ...windowAt(hoursAgo,quotes,{ticket:t,...(every ? {schedule:{every,offset}} : {})}),
+      ...windowAt(hoursAgo,quotes,{ticket:t,origin:originFor(t),...(every ? {schedule:{every,offset}} : {})}),
       routeKey:ticketId(t),
     });
     await db.insert(pricingWindows).values([
@@ -134,32 +222,58 @@ describe("scheduled quote quality", () => {
       windowAt(168, [a,b]), windowAt(10, [b,a]),
       windowAt(9, [a,b,{ ...a, ...promo },{ ...b, ...promo }]),
       windowAt(8, [a,{ ...b, product: "other" }]),
-      windowAt(7, [a,b], { reference: { source: "different" } }),
-      windowAt(6, [a,b], { origin: "AU" }),
+      windowAt(7, [a,b], { reference: { source: "different", rate: 1 } }),
       windowAt(5, [{ ...a, payOut: "Wallet" },{ ...b, payOut: "Wallet" }]),
       windowAt(4, [a,{ ...b, ...promo }]), windowAt(3, [a,a,b]),
       windowAt(2, [a,{ ...b, reason: "Fee unknown" }]), windowAt(1, []),
     ];
     await db.insert(pricingWindows).values([
       ...matched, windowAt(0,[a,b]), windowAt(169,[a,b]), windowAt(11.5,[a,b]),
+      windowAt(6, [a,b], { origin: "AU" }), windowAt(11, [a,b], { destination: "DE" }),
       windowAt(12,[a,b], { ticket:{...ticket, amount:200} }),
     ]);
     const report = await readQuality(period,undefined,"all");
     const route = report.routes.find(r => r.key === key);
     expect(route).toMatchObject({
-      expected:168, activeExpected:168, captured:11, observed:10, matched:matched.filter(w => matchedGroups(w.payload.rows).length).length,
+      expected:168, activeExpected:168, captured:10, observed:9, matched:matched.filter(w => matchedGroups(w.payload.rows).length).length,
       lastObserved:"2026-01-31T22:01:00.000Z",
-      providers:[{slug:"a", observed:10, matched:7},{slug:"b", observed:10, matched:7}],
+      providers:[{slug:"a", observed:9, matched:6},{slug:"b", observed:9, matched:6}],
       pair:{left:"A",right:"B",payIn:"Bank",payOut:"Bank",offer:"unmarked",matched:3,documented:0},
-      gaps:{missed:157,empty:1,differentTerms:1,ambiguous:1,incomplete:1,otherPair:4},
+      gaps:{missed:158,empty:1,differentTerms:1,ambiguous:1,incomplete:1,otherPair:3},
     });
     expect(JSON.stringify(report)).not.toMatch(/example.invalid|feeCurrency|costBps/);
     const slow = schedule.find(s => s.every===6 && s.offset===0 && s.ticket.from==="USD")!;
+    const { amount } = slow.ticket;
+    const priced = [a,b].map(q => ({...q,payout:amount-1,costBps:Math.round(10_000/amount)}));
     await db.insert(pricingWindows).values([6,7].map(hour => ({
-      ...windowAt(hour,[a,b], {ticket:slow.ticket}), routeKey:ticketId(slow.ticket),
+      ...windowAt(hour,priced, {ticket:slow.ticket,destination:destinationFor(slow.ticket)}), routeKey:ticketId(slow.ticket),
     })));
     expect((await readQuality(period,undefined,"all")).routes.find(r => r.key===ticketId(slow.ticket)))
       .toMatchObject({expected:28, captured:1, matched:1});
+  });
+
+  it("discards malformed historical prices without losing valid checks or counting false matches",async()=>{
+    const a=quote("a",{eligibility:"documented"}), b=quote("b",{eligibility:"documented"});
+    const invalid:Partial<Observation>[]=[
+      {rate:null},{rate:0},{payout:0},{fee:null},{fee:-1},{feeCurrency:"GBP"},{costBps:null},
+      {costBps:11},{costBps:10.1},{costBps:"invalid" as unknown as number},{slug:"market:copy"},
+      {checkoutCredit:"bad" as unknown as number},
+    ];
+    const total=invalid.length;
+    const unknown={payIn:"Bank or card" as Observation["payIn"]};
+    await db.insert(pricingWindows).values([
+      ...invalid.map((patch,i)=>windowAt(i+1,[a,{...b,...patch}])),
+      windowAt(total+1,[{...a,...unknown},{...b,...unknown}]),
+      windowAt(total+2,[a,b],{reference:{source:"synthetic",rate:"bad"}}),
+      windowAt(total+3,[a,b],{reference:{source:" ",rate:1}}),
+      windowAt(total+4,[a,b]),windowAt(total+5,[a,b],{origin:"AU"}),
+    ]);
+    for(const access of ["all","documented"] as const) {
+      const result=(await readQuality(period,undefined,access)).routes.find(r=>r.key===key)!;
+      expect(result).toMatchObject({activeExpected:total+4,captured:total+4,observed:total+4,matched:1,documented:1,
+        pair:{matched:1},gaps:{missingReference:2,unknownMethod:1,incomplete:invalid.length}});
+      expect(Object.values(result.gaps).reduce((n,v)=>n+v,0)+result.pair!.matched).toBe(result.activeExpected);
+    }
   });
 
   it("selects a named pair in either order without changing availability counts or merging terms", async () => {

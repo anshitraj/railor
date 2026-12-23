@@ -47,8 +47,22 @@ export const COMPLETE_LIVE_PUBLIC_PROVIDERS = new Set([
 
 export type QuoteCompletenessInput = Pick<
   PriceRow,
-  "providerSlug" | "basis" | "recipientAmount" | "feeAmount" | "rate" | "partial" | "costComplete" | "missing" | "profileAssessment"
+  "providerSlug" | "basis" | "recipientAmount" | "feeAmount" | "rate" | "partial" | "costComplete" | "missing" | "profileAssessment" | "webChecks"
 >;
+
+function validPayout(row: QuoteCompletenessInput): boolean {
+  return row.recipientAmount !== null && Number.isFinite(row.recipientAmount) && row.recipientAmount > 0
+    && row.profileAssessment?.status !== "not_supported"
+    && !(row.profileAssessment?.status === "documented" && !row.profileAssessment.priceApplicable)
+    && !row.webChecks?.some(check => check.state === "contradicted");
+}
+
+function validLiveCosts(row: QuoteCompletenessInput): boolean {
+  return row.feeAmount !== null && Number.isFinite(row.feeAmount) && row.feeAmount >= 0
+    && row.rate !== null && Number.isFinite(row.rate) && row.rate > 0
+    && row.providerSlug !== "revolut"
+    && !row.missing?.some(m => CORE_COST_MISSING_RE.test(m));
+}
 
 /**
  * True when a `live_public` row carries an all-in first-party quote (live
@@ -57,18 +71,12 @@ export type QuoteCompletenessInput = Pick<
  * requested customer profile.
  */
 export function isCompleteLivePublicQuote(row: QuoteCompletenessInput): boolean {
-  if (row.basis !== "live_public") return false;
-  if (row.recipientAmount === null || !(row.recipientAmount > 0)) return false;
-  if (row.feeAmount === null || !Number.isFinite(row.feeAmount) || row.feeAmount < 0) return false;
-  if (row.rate === null || !Number.isFinite(row.rate) || !(row.rate > 0)) return false;
-  if (row.providerSlug === "revolut") return false;
-  if (!COMPLETE_LIVE_PUBLIC_PROVIDERS.has(row.providerSlug)) return false;
-  if (row.profileAssessment?.status === "not_supported") return false;
-  if (row.profileAssessment?.status === "documented" && row.profileAssessment.priceApplicable === false) return false;
-  if ((row.missing ?? []).some((m) => CORE_COST_MISSING_RE.test(m))) return false;
-  // Wise marks disabled bank quotes and AED balance-only references with `costComplete: false`.
-  if (row.providerSlug === "wise" && row.costComplete === false) return false;
-  return true;
+  // Older Xoom snapshots used partial for account eligibility, and their
+  // product evidence remains readable. They still cannot be ranked as prices.
+  const legacyXoom = row.providerSlug === "xoom" && row.partial;
+  return row.basis === "live_public" && (row.costComplete !== false || legacyXoom)
+    && COMPLETE_LIVE_PUBLIC_PROVIDERS.has(row.providerSlug)
+    && validPayout(row) && validLiveCosts(row);
 }
 
 /**
@@ -77,15 +85,11 @@ export function isCompleteLivePublicQuote(row: QuoteCompletenessInput): boolean 
  * be ranked fairly without fabricating missing fees or spreads.
  */
 export function isActionableCompleteQuote(row: QuoteCompletenessInput): boolean {
-  if (row.recipientAmount === null || !(row.recipientAmount > 0)) return false;
-  if (row.profileAssessment?.status === "not_supported") return false;
-  if (row.profileAssessment?.status === "documented" && row.profileAssessment.priceApplicable === false) return false;
-  if (row.basis === "exact") return true;
-  if (row.basis === "published" || row.basis === "market_estimate") return !row.partial;
+  if (row.costComplete === false || !validPayout(row)) return false;
+  if (row.basis === "exact" || row.basis === "published" || row.basis === "market_estimate") return !row.partial;
   if (row.basis === "live_public") {
-    return row.costComplete === true && !row.partial
-      ? true
-      : isCompleteLivePublicQuote(row);
+    return validLiveCosts(row) && ((row.costComplete === true && !row.partial)
+      || COMPLETE_LIVE_PUBLIC_PROVIDERS.has(row.providerSlug));
   }
   return false;
 }

@@ -24,6 +24,14 @@ export function fmt(value: number) {
 export type BasisFilter = "both" | "live_public" | "published";
 type Obs = { date: string; slug: string; name: string; payout: number; basis: string; bps: number | null;
   fee: number | null; feeCurrency: string | null; rate: number | null; url: string | null; savedAt?: string };
+type DailyQuote = ProviderHistory["days"][number]["quotes"][number];
+
+// Source quality decides which observation represents a provider and day.
+// A high tariff estimate must never displace an observed public quote.
+function priority(q: DailyQuote) {
+  return (q.basis === "live_public" ? 0 : 2) + Number(/^market:/i.test(q.providerSlug));
+}
+
 export function summarize(history: ProviderHistory, filter: BasisFilter) {
   const providers = new Map<string, { latest: Obs; observations: Obs[]; leads: number; contested: number }>();
   // Keep one stable identity when a collected slug loses its historical market: prefix.
@@ -34,25 +42,36 @@ export function summarize(history: ProviderHistory, filter: BasisFilter) {
   }
   const days = history.days.map(day => {
     const rows: Obs[] = [];
-    const seen = new Set<string>();
-    for (const q of [...day.quotes].sort((a,b) => b.recipientAmount - a.recipientAmount)) {
+    const selected = new Map<string, DailyQuote>();
+    for (const q of day.quotes) {
       if (q.basis !== "live_public" && q.basis !== "published") continue;
       if (filter !== "both" && q.basis !== filter) continue;
       const key = q.providerSlug.toLowerCase().replace(/^market:/, "");
-      if (!Number.isFinite(q.recipientAmount) || q.recipientAmount <= 0 || seen.has(key)) continue;
-      seen.add(key);
+      if (!key || !Number.isFinite(q.recipientAmount) || q.recipientAmount <= 0) continue;
+      const prior = selected.get(key);
+      if (!prior || priority(q) < priority(prior) ||
+        (priority(q) === priority(prior) && (q.savedAt ?? "") > (prior.savedAt ?? ""))) selected.set(key, q);
+    }
+    for (const [key,q] of selected) {
       const ref = day.midMarket;
       rows.push({ name: q.providerName, slug: canonical.get(key)!, date: day.date, payout: q.recipientAmount,
         fee: q.fee, feeCurrency: q.feeCurrency, rate: q.rate, url: q.sourceUrl, basis: q.basis, savedAt: q.savedAt,
         bps: ref && Number.isFinite(ref) && ref > 0 ? Math.round((1 - q.recipientAmount / ref) * 10000) : null });
     }
+    rows.sort((a,b) => b.payout - a.payout || a.slug.localeCompare(b.slug));
+    const leaders = new Map<string, number>();
+    const contested = new Set<string>();
+    for (const row of rows) {
+      if (leaders.has(row.basis)) contested.add(row.basis);
+      else leaders.set(row.basis, row.payout);
+    }
     for (const row of rows) {
       const value = providers.get(row.slug) ?? { latest: row, observations: [], leads: 0, contested: 0 };
       value.latest = row;
       value.observations.push(row);
-      if (rows.length > 1) {
+      if (contested.has(row.basis)) {
         value.contested++;
-        if (row.payout === rows[0]!.payout) value.leads++;
+        if (row.payout === leaders.get(row.basis)) value.leads++;
       }
       providers.set(row.slug, value);
     }
@@ -62,7 +81,8 @@ export function summarize(history: ProviderHistory, filter: BasisFilter) {
     const costs = item.observations.flatMap(o => o.bps === null ? [] : [o.bps]);
     return { ...item, mean: costs.length ? Math.round(costs.reduce((a,b) => a+b, 0) / costs.length) : null };
   }).sort((a,b) => b.latest.date.localeCompare(a.latest.date) || b.latest.payout - a.latest.payout);
-  return { days, stats, covered: days.filter(d => d.rows.length).length };
+  const route = { from: history.from, to: history.to, amount: history.amount };
+  return { days, stats, route, covered: days.filter(d => d.rows.length).length };
 }
 export type Insights = ReturnType<typeof summarize>;
 
