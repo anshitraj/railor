@@ -17,6 +17,7 @@ import { CurrencyLogo } from "../marketing/currency-logo";
 import { ProviderLogo } from "../app/provider-logo";
 import { feeLevel, feePercent, type FeeLevelName } from "../../lib/fee-level";
 import { formatCurrencyMoney } from "../../lib/format-provider-facts";
+import { providerActionHref } from "../../lib/provider-go";
 import { approxDelivery, priceFreshness, shortApproxDelivery } from "../../lib/price-display";
 import { toast } from "../toast";
 import { ALL_NETWORKS, NETWORKS, SETTLE_MODELED_FEE, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, isSwapAsset, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile, type SwapAsset } from "../../lib/stablecoin-routes";
@@ -503,7 +504,8 @@ export function StablecoinQuote({ initial, locked: guest = false, basePath = "/p
     const exchangeReady = selectedExchange && (pricedSelection || selectedTrade || selectedGross !== undefined || selectedExchange.noLivePrice);
     const href = exchangeReady ? selectedExchange.tradeUrl(asset)
       : selectedVenue && issued && !selectedVenue.reason ? selectedVenue.tradeUrl
-      : selected?.route?.sourceUrl ?? (swap && swap.kind !== "none" ? swap.url : null);
+      : selected?.route ? providerActionHref(selected.route.slug, selected.route.sourceUrl)
+      : swap && swap.kind !== "none" ? swap.url : null;
     if (href && selected) {
       return <a className={className} href={href} target="_blank" rel="noreferrer noopener">
         {exchangeReady ? "Go to" : "Open"} {selected.name}<ArrowUpRight size={16} aria-hidden />

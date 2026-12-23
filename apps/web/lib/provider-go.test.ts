@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { goDestination, goHref } from "./provider-go";
+import { goDestination, goHref, providerActionHref } from "./provider-go";
 
 describe("the redirect page", () => {
+  it("routes DashX actions through the same redirect while preserving other product links", () => {
+    const url = "https://example.org/product";
+    expect(providerActionHref("market:DashX", url)).toBe("/go/dashx");
+    expect(goHref("dashx", { from: "USD", to: "INR", amount: 500 })).toBe("/go/dashx?from=USD&to=INR&amount=500");
+    expect(providerActionHref("xflow", url)).toBe(url);
+  });
+
   it("links to /go with the transfer, and only for a provider Railor has a site for", () => {
     expect(goHref("wise", { from: "usd", to: "eur", amount: 1000 })).toBe("/go/wise?from=USD&to=EUR&amount=1000");
     expect(goHref("market:Xe", { from: "GBP", to: "INR", amount: 2500.456 })).toBe("/go/xe?from=GBP&to=INR&amount=2500.46");

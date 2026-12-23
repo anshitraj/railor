@@ -35,26 +35,36 @@ export function partnerHref(link: string, destination: string): string {
   return link.replace(DEEP_LINK, encodeURIComponent(destination));
 }
 
-function readLinks(value: unknown): PartnerLinks {
-  if (!value || typeof value !== "object") return {};
+/** A saved link or an explicit removal in Operations takes precedence over the deployment default. */
+export function resolvePartnerLinks(stored: Record<string, unknown>, dashxCode?: string): PartnerLinks {
+  const code = dashxCode?.trim();
+  const defaults = code && /^[A-Za-z0-9_-]{1,128}$/.test(code)
+    ? { dashx: `https://gateway.dashx.xyz/signup?ref=${code}` }
+    : {};
   return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).flatMap(([slug, link]) => {
+    Object.entries({ ...defaults, ...stored }).flatMap(([slug, link]) => {
       const safe = typeof link === "string" ? checkPartnerLink(link) : null;
       return safe ? [[slug, safe]] : [];
     }),
   );
 }
 
-export async function getPartnerLinks(): Promise<PartnerLinks> {
+async function storedPartnerLinks(): Promise<Record<string, unknown>> {
   const db = await getDb();
   const [row] = await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, SETTING));
-  return readLinks(row?.value);
+  const value = row?.value;
+  return value && typeof value === "object" && !Array.isArray(value) ? { ...value } : {};
+}
+
+export async function getPartnerLinks(): Promise<PartnerLinks> {
+  return resolvePartnerLinks(await storedPartnerLinks(), process.env.DASHX_REFERRAL_CODE);
 }
 
 /** Saves one provider's link, or removes it when `link` is null. */
 export async function setPartnerLink(slug: string, link: string | null, operatorId: string): Promise<void> {
-  const links: Record<string, string> = { ...(await getPartnerLinks()) };
-  if (link) links[slug] = link;
+  // Never copy deployment defaults into an unrelated operator edit. A null disables the default.
+  const links = await storedPartnerLinks();
+  if (link || slug === "dashx") links[slug] = link;
   else delete links[slug];
   const db = await getDb();
   const set = { value: links, updatedBy: operatorId, updatedAt: new Date() };

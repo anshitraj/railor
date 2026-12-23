@@ -44,6 +44,7 @@ import { TransferLimits } from "../../price/provider-summary";
 import summaryUi from "../../price/provider-summary.module.css";
 import { extractTransferLimits } from "../../../lib/format-provider-facts";
 import { providerFacts } from "../../../lib/provider-facts";
+import { providerActionHref } from "../../../lib/provider-go";
 import styles from "./directory-detail.module.css";
 
 const KNOWN_NETWORK_SLUGS = new Set([
@@ -696,7 +697,7 @@ export function DirectoryDetailView({
             </Link>
             {websiteUrl ? (
               <a
-                href={websiteUrl}
+                href={providerActionHref(record.slug, websiteUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={styles.ghostBtn}

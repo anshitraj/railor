@@ -24,6 +24,11 @@ export function goHref(slug: string, transfer?: { from: string; to: string; amou
   return `/go/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
 }
 
+/** Use the same DashX signup path on surfaces that otherwise open a product-specific URL. */
+export function providerActionHref(slug: string, productUrl: string): string {
+  return slugKey(slug) === "dashx" ? goHref(slug) ?? productUrl : productUrl;
+}
+
 /** Where the redirect page sends the visitor: the provider's own page for this transfer, or its homepage. */
 export function goDestination(slug: string, query: { from?: string; to?: string; amount?: string }): ProviderLink | null {
   const key = slugKey(slug);

@@ -6,6 +6,13 @@ import { StablecoinQuote, resolveExchangeFeeDisplay } from "./stablecoin-quote";
 const text = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 describe("StablecoinQuote provider cards", () => {
+  it("sends both supported DashX actions through Railor's provider redirect", () => {
+    const markup = renderToStaticMarkup(
+      <StablecoinQuote initial={{ asset: "USDC", network: "polygon", destination: "INR", amount: 500, profile: "business" }} />,
+    );
+    expect(markup.match(/href="\/go\/dashx"[^>]*>Open DashX/g)).toHaveLength(2);
+  });
+
   it("summarizes the selected business route and keeps its price details in tabs", () => {
     const markup = renderToStaticMarkup(
       <StablecoinQuote initial={{ asset: "USDT", network: "ethereum", destination: "INR", amount: 1000, profile: "business" }} />,
@@ -14,6 +21,7 @@ describe("StablecoinQuote provider cards", () => {
     expect(panel).toContain("Xflow");
     expect(panel).toContain("Provider fee Partner quote When will you receive? T+2 business days");
     expect(panel).toContain("Open Xflow");
+    expect(markup).not.toContain('href="/go/dashx"');
     expect(markup).toContain("/images/provider-details/stablecoin.webp");
     expect(panel).toContain("Overview KYC Fees &amp; limits History");
     expect(text(markup)).not.toContain("Sources checked");

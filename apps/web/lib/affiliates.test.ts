@@ -2,9 +2,24 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { checkPartnerLink, partnerHref } from "./affiliates";
+import { checkPartnerLink, partnerHref, resolvePartnerLinks } from "./affiliates";
 
 describe("partner links", () => {
+  it("uses the configured DashX signup code without adding transfer details", () => {
+    const links = resolvePartnerLinks({}, "TestRef123");
+    expect(links).toEqual({ dashx: "https://gateway.dashx.xyz/signup?ref=TestRef123" });
+    expect(partnerHref(links.dashx!, "https://example.org/?amount=500")).toBe(links.dashx);
+    expect(resolvePartnerLinks({})).toEqual({});
+    expect(resolvePartnerLinks({}, "bad&extra=1")).toEqual({});
+  });
+
+  it("honors an operator replacement or removal and leaves other partners alone", () => {
+    const other = { example: "https://example.org/signup" };
+    const saved = { ...other, dashx: "https://example.org/override" };
+    expect(resolvePartnerLinks(saved, "TestRef123")).toEqual(saved);
+    expect(resolvePartnerLinks({ ...other, dashx: null }, "TestRef123")).toEqual(other);
+  });
+
   it("keeps only https links to a real host", () => {
     expect(checkPartnerLink("  https://wise.prf.hn/click/camref:abc123  ")).toBe("https://wise.prf.hn/click/camref:abc123");
     expect(checkPartnerLink("https://prf.hn/click/camref:abc/destination:{url}")).toBeTruthy();
