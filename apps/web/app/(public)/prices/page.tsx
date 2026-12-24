@@ -47,6 +47,9 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
   }
   const detectedCountry = await detectRequestCountry();
   const page = await startPricePage(params, null, detectedCountry, "personal", { converter: true });
+  // Resolve a public comparison once, including a provider selected by URL.
+  // React's streamed Suspense replacements require JS to become visible.
+  const snapshot = { ...await page.quote, renderedAt: Date.now() };
 
   return (
     <div className={styles.page}>
@@ -68,7 +71,7 @@ export default async function PublicPricesPage({ searchParams }: { searchParams:
           basePath="/prices"
           currencies={page.currencies}
           initial={page.initial}
-          initialQuote={page.quote} initialPrices={page.firstPrices} initialBanks={page.initialBanks}
+          initialQuote={snapshot} initialBanks={page.initialBanks}
           executable={page.executable}
           connected={[]}
           entityCountry={detectedCountry}

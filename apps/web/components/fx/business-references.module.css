@@ -1,0 +1,26 @@
+.references {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.references strong { font-weight: 600; }
+.references small { display: block; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.provider { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.reference:hover .provider, .reference:focus-visible .provider { color: var(--hot); text-decoration: underline; }
+.reference b { font-size: 16px; letter-spacing: -.02em; font-weight: 600; }
+.reference small { flex-basis: 100%; }

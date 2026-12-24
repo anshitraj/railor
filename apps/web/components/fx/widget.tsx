@@ -10,7 +10,7 @@ import { CURRENCY_HOME_COUNTRY, presetsForCurrency } from "../../lib/price-desti
 import { currentPrice, hasPromotion, needsEligibilityCheck, payoutLabel, priceCollectedLabel } from "../../lib/price-display";
 import { formatProviderFee } from "../../lib/fee-level";
 import { CurrencySelect, RoutePicker, type RouteControls } from "./route-picker";
-import { useQuotes } from "./quotes";
+import { BusinessReferences, useQuotes, type InitialPublicQuote } from "./quotes";
 import { validRoute, type Route } from "../../lib/fx-insights";
 import { benchmarkCost } from "../../lib/price-cost";
 import { payoutCurrency, payoutMedian, payoutSpread, type SpreadUnit } from "../../lib/widget-payouts";
@@ -403,17 +403,21 @@ function ProviderTicker({ rows, to, from, bill, setBill }: {
   </>;
 }
 
-export function ComparisonWidget({ config, onChange }: { config: WidgetConfig; onChange?: (route: Route) => void }) {
+export function ComparisonWidget({ config, onChange, businessPreview = false, initialPublicQuote }: {
+  config: WidgetConfig; onChange?: (route: Route) => void; businessPreview?: boolean;
+  initialPublicQuote?: InitialPublicQuote;
+}) {
   const [local, setLocal] = useState<Route>(config);
   const { from, to, amount } = onChange ? config : local;
   const route = { from, to, amount };
-  const prices = useQuotes(route, config.profile, true, 6, config.layout === "chart");
-  return <WidgetView config={{ ...config, ...route }} onChange={onChange ?? setLocal} prices={prices}/>;
+  const prices = useQuotes(route, config.profile, true, 6, config.layout === "chart" && !businessPreview,
+    businessPreview ? initialPublicQuote : undefined);
+  return <WidgetView config={{ ...config, ...route }} onChange={onChange ?? setLocal} prices={prices} businessPreview={businessPreview}/>;
 }
 
 // The catalog renders all layouts from a single price check. Hosted frames fetch their own.
-export function WidgetView({ config, onChange, prices }: {
-  config: WidgetConfig; onChange: (route: Route) => void; prices: ReturnType<typeof useQuotes>;
+export function WidgetView({ config, onChange, prices, businessPreview = false }: {
+  config: WidgetConfig; onChange: (route: Route) => void; prices: ReturnType<typeof useQuotes>; businessPreview?: boolean;
 }) {
   const { from, to, amount, layout } = config;
   const route = { from, to, amount };
@@ -427,9 +431,11 @@ export function WidgetView({ config, onChange, prices }: {
   const { error, result, params, refresh } = prices;
   const rows = prices.rows.slice(0, ticker ? 6 : layout === "gaps" ? 5 : 3);
   const valid = validRoute(route);
+  const references = businessPreview && config.profile === "business" && valid && result && !error
+    ? prices.references ?? [] : [];
   const message = !valid ? "Enter 1 to 10,000,000 with up to two decimals."
     : error ? "Prices unavailable. Try refreshing." : !result ? "Checking provider prices…"
-    : !rows.length ? noQuoteMessage(result.rows) : "";
+    : !rows.length && !references.length ? noQuoteMessage(result.rows) : "";
   const calculator = config.layout === "calculator";
   const brand = config.brand;
   const pair = from + to + config.profile;
@@ -462,7 +468,7 @@ export function WidgetView({ config, onChange, prices }: {
       : tape ? <PayoutTape key={params} rows={rows} to={to} unit={spreadUnit}/>
       : <ProviderTicker key={to} rows={rows} from={from} to={to}
           bill={bill.currency === to ? bill.value : ""} setBill={value => setBill({ currency: to, value })}/>)
-      : layout === "chart" ? <>
+      : layout === "chart" && !businessPreview ? <>
         <RoutePicker {...controls}/>
         {valid ? <div className={w.history}>
           <RateHistoryChart mode="bank" from={from} to={to} amount={amount} days={30} compact />
@@ -471,13 +477,19 @@ export function WidgetView({ config, onChange, prices }: {
         choice={choice} setChoice={slug => setSelection({ pair, slug })}
         mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
       <RoutePicker {...controls}/>
+      {layout === "chart" && valid && <div className={w.history}>
+        <RateHistoryChart mode="bank" from={from} to={to} amount={amount} days={30} compact />
+      </div>}
       <div className={w.caption}>
         <span>{layout === "cost" ? "Price breakdown" : layout === "recurring" ? "Projected payout" :
-          layout === "gaps" ? "Gap to highest · Payout" : "Estimated payout"}</span>
+          layout === "gaps" && (rows.length || !businessPreview) ? "Gap to highest · Payout" : "Estimated payout"}</span>
         {refreshButton(refresh)}
       </div>
       <div aria-live="polite">
-        {message ? <div className={w.empty}>{message}</div> : <Payouts config={config} rows={rows} mid={result?.reference?.rate}/>}
+        {message ? <div className={w.empty}>{message}</div> : <>
+          {rows.length > 0 && <Payouts config={config} rows={rows} mid={result?.reference?.rate}/>}
+          {references.length > 0 && <BusinessReferences references={references} route={route} params={params}/>}
+        </>}
       </div>
     </>}
     {tape ? null : valid && ticker ? <div className={w.tickerFooter}>

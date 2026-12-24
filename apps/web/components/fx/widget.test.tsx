@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { widgetStartingConfig, type WidgetConfig } from "../../lib/comparison-widget";
 import { ComparisonWidget, Payouts, PayoutTape, WidgetView } from "./widget";
+import { Quotes } from "./quotes";
 
 const config: WidgetConfig = {
   from: "USD", to: "EUR", amount: 1000, profile: "personal", theme: "light", layout: "compare",
@@ -18,6 +19,26 @@ function compare(...rows: PriceRow[]) {
 }
 
 describe("comparison widget", () => {
+  it("keeps business bank references visible outside the ranked list on both public previews and FX Monitor", () => {
+    const reference = { ...offer("Wise", 910), basis: "live_public", partial: true,
+      profileAssessment: { status: "unconfirmed", priceApplicable: false } } as PriceRow;
+    const prices = { references: [reference], rows: [], result: { rows: [reference] } as PriceCheckResult,
+      params: "from=USD&to=EUR&profile=business", error: "", refresh: () => {} };
+    const preview = (layout: "gaps" | "chart", businessPreview = true) => renderToStaticMarkup(
+      <WidgetView config={{ ...config, profile: "business", layout }} prices={prices}
+        onChange={() => {}} businessPreview={businessPreview}/>
+    );
+    const monitor = renderToStaticMarkup(<Quotes route={config} prices={prices}/>);
+    for (const html of [monitor,preview("gaps"),preview("chart")]) {
+      for (const text of ["Public reference", "Bank transfer", "Wise", "910.00 EUR", "Fee $3.00 included",
+        "Collected 2 Jan, 10:00 UTC", "Business eligibility is unconfirmed", "provider=wise"]) expect(html).toContain(text);
+      expect(html).not.toMatch(/No current payout|No complete regular price|Gap to highest|Only offer|data-behind|data-best/);
+    }
+    expect(monitor).toContain('href="/app/prices?');
+    expect(preview("chart")).toContain('aria-label="USD to EUR rate history"');
+    expect(preview("gaps",false)).not.toContain("910.00 EUR");
+  });
+
   it("shows basis points above and below the median by default, with a neutral tie", () => {
     const rows = [1003, 1002, 1000, 999, 998].map((n, i) => offer("Test" + i, n));
     const html = renderToStaticMarkup(<PayoutTape to="EUR" rows={rows}/>);

@@ -185,12 +185,15 @@ export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fet
   const selectedBank = bank ?? (indianBank ? { ...indianBank, disabled: false } : undefined);
   // A requested profile alone says nothing about the selected payment option.
   // Only a matching, enabled option can document sender scope for this amount.
-  const allowed = bank?.allowedProfileTypes;
-  const scoped = bank?.disabled === false && Array.isArray(allowed)
+  // A bank option may also have been selected by pickOption when the
+  // request had no funding preference. Validate the actual selection.
+  const allowed = option?.allowedProfileTypes;
+  const scoped = option?.payIn === "BANK_TRANSFER" && option.payOut === "BANK_TRANSFER"
+    && option.disabled === false && Array.isArray(allowed)
     && allowed.includes(profileType ?? "PERSONAL")
-    && body.sourceCurrency === sourceCurrency && bank.sourceCurrency === sourceCurrency
-    && body.targetCurrency === targetCurrency && bank.targetCurrency === targetCurrency
-    && body.sourceAmount === request.amount && bank.sourceAmount === request.amount;
+    && body.sourceCurrency === sourceCurrency && option.sourceCurrency === sourceCurrency
+    && body.targetCurrency === targetCurrency && option.targetCurrency === targetCurrency
+    && body.sourceAmount === request.amount && option.sourceAmount === request.amount;
   return {
     ...wiseQuoteToUnified(selectedBank ? { ...body, paymentOptions: [selectedBank] } : body, request, "public_published", now),
     ...(indianBank ? { costPartial: true, costNote: "Public Indian bank-transfer calculator. Verify your transfer purpose, account eligibility and any applicable tax with Wise." } : {}),

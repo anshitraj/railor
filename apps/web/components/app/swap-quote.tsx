@@ -3,7 +3,7 @@
 import { ModeNavigation } from "../price/price-mode-tabs";
 import { converterDirectory } from "../../lib/converter-result";
 import { amountEditDelay, fetchPrices } from "../../lib/price-stream";
-import { useQuoteState, type InitialQuote } from "../price/use-quote-state";
+import { useQuoteState, type InitialQuote, type QuoteSnapshot } from "../price/use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
 import { comparisonResult, providerResult, recentComparisons } from "../../lib/recent-views";
@@ -310,7 +310,7 @@ export interface SwapQuoteProps {
   currencies: PickerOption[];
   initial: { from: string; to: string; amount: number; market: boolean; context: CustomerContext; destinationCountry?: string };
   initialPrices?: Promise<PriceCheckResult | null>;
-  initialQuote: InitialQuote;
+  initialQuote: InitialQuote | QuoteSnapshot;
   initialBanks?: InitialBanks;
   /** Providers Railor can execute payouts through. */
   executable: string[];
@@ -344,7 +344,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
   const market = initial.market;
   const [context, setContext] = useState(initial.context);
   const [chosenDirection, setChosenDirection] = useState<"send" | "receive" | null>(null);
-  const { early, setEarly, response, setResponse: setResult, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote, initialPrices);
+  const stream = "renderedAt" in initialQuote ? undefined : initialQuote;
+  const { early, setEarly, response, setResponse: setResult, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } =
+    useQuoteState(stream, initialPrices, "renderedAt" in initialQuote ? initialQuote : undefined);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [destinationCountry, setDestinationCountry] = useState<string | undefined>(initial.destinationCountry);
   const customAmountRef = useRef(false);
@@ -816,9 +818,9 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                 >
                   {selectedWire ? (
                     <>₹{selectedWire.bank.latest.rate.toFixed(4)} / {from}</>
-                  ) : showOpening && initialPrices ? (
+                  ) : showOpening && initialPrices && stream ? (
                     <Suspense fallback="…">
-                      <OpeningPayout first={initialPrices} complete={initialQuote} initial={initial} />
+                      <OpeningPayout first={initialPrices} complete={stream} initial={initial} />
                     </Suspense>
                   ) : (
                     <QuoteAmount key={`${from}-${to}`} value={displayed?.recipientAmount ?? null} identity={selected ? priceRowKey(selected) : undefined} placeholder={loading ? "…" : "—"} />
@@ -883,7 +885,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
       {!cardComingSoon && <>
       {comparing && <p className="px-3 py-1 text-sm text-[var(--color-muted)]" role="status">Checking more providers…</p>}
       <PriceProviderBrowser continuation={continuation} guest={guest} offerPreview={offerPreview} comparing={comparing} wires={wires}
-        opening={showOpening ? { initial, complete: initialQuote, banks: initialBanks } : undefined}
+        opening={showOpening && stream ? { initial, complete: stream, banks: initialBanks } : undefined}
         profile={context.profile} generatedAt={result?.generatedAt}
         rows={quotes} estimates={estimates} receiving={context.direction === "receive" || context.profile !== "personal"} direction={context.direction} paymentMethod={context.paymentMethod} onChangePaymentMethod={(method) => setContext((current) => ({ ...current, paymentMethod: method }))} excluded={excluded} stale={stale} conflicted={conflicted} mismatched={mismatched} unavailable={result?.unavailable ?? []} plan={alertPlan} selected={selected} best={best} onSelect={setPicked} candidates={candidates} selectedCandidate={selectedCandidate}
         bookmark={bookmark && valid && (guest || savedPairs) ? <TransferBookmarkButton transfer={bookmark} saved={saved} onSaved={setSaved} guest={guest} /> : null}

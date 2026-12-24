@@ -64,6 +64,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         >
           Skip to content
         </a>
+        {/* Keep loading boundaries on private routes. A global loading.tsx hides
+            the public HTML until the browser executes React's reveal script. */}
         {children}
         <MobileViewportManager />
         <Suspense fallback={null}><PageMotion /></Suspense>

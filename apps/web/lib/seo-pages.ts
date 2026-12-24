@@ -1,5 +1,6 @@
 import { ANSWER_PAGES } from "./answer-pages";
 import { BUYER_GUIDES } from "./buyer-guides";
+import { wiseBusinessGermany, wiseBusinessIndia } from "./public-price-examples";
 import type { Faq } from "./seo-schema";
 import { COUNTRY_PAGE_COUNT, CURRENCY_COUNT } from "./coverage-counts";
 
@@ -203,6 +204,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
       { q: "Are the prices guaranteed?", a: "No. Only an account quote is close to firm, and even that expires. Always confirm the final amount with the provider before you send." },
     ],
     related: [
+      wiseBusinessGermany,
       { href: "/monito-alternative", label: "Railor vs Monito", note: "Choose a tool for your transfer." },
       { href: "/business#payroll", label: "International payroll pricing", note: "Compare what each employee receives." },
       { href: "/docs/pricing", label: "Pricing, sources & provider coverage", note: "How every price is collected and labelled." },
@@ -314,6 +316,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
       { q: "Is the cheapest option always the best for a business?", a: "Not always. Limits, verification, reliability and records matter at volume. Cost is one input among several." },
     ],
     related: [
+      wiseBusinessIndia,
       { href: "/docs/api", label: "API reference", note: "Compare routes from your own code." },
       { href: "/pricing", label: "Plans and pricing", note: "What each plan includes." },
       { href: "/compare-payment-providers", label: "How to compare providers", note: "The checklist, in full." },

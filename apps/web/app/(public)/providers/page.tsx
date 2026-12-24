@@ -1,4 +1,6 @@
 import { FEATURED_PROVIDERS } from "../../../lib/featured-providers";
+import { wiseBusinessGermany } from "../../../lib/public-price-examples";
+import { pageMetadata } from "../../../lib/seo";
 import Link from "next/link";
 import { hasDirectoryAccess } from "../../../lib/directory-access";
 import { loadProviderSummaries, remittanceProviderDirectory, remittanceSurvey } from "@railor/core";
@@ -10,7 +12,11 @@ import { getSession } from "../../../lib/auth";
 import { discoveredTransferDirectory } from "../../../lib/transfer-provider-discovery";
 import { enrichDirectoryProvider } from "../../../lib/provider-directory-coverage";
 
-export const metadata = { title: "Providers" };
+export const metadata = pageMetadata({
+  path: "/providers",
+  title: "Compare international payment providers",
+  description: "Find providers for personal transfers, freelance income and business payments. Check the payout, fees and availability for your route.",
+});
 export const dynamic = "force-dynamic";
 
 export default async function PublicProvidersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
@@ -21,6 +27,9 @@ export default async function PublicProvidersPage({ searchParams }: { searchPara
         <header className="max-w-3xl">
           <h1 className="text-[clamp(32px,5vw,60px)] leading-tight">Find a payment provider</h1>
           <p className="mt-3 text-[var(--color-muted)]">These {FEATURED_PROVIDERS.length} featured providers are a selection from our global catalog. Filter by who you pay, then check prices for your route.</p>
+          <Link href={wiseBusinessGermany.href} prefetch={false} className="mt-3 inline-block underline underline-offset-4">
+            Try an example · {wiseBusinessGermany.label}
+          </Link>
         </header>
         <FeaturedProviders key={view} initialFilter={view === "infrastructure" ? "Business" : "All"} />
         <section className="flex flex-wrap items-center justify-between gap-5 border-t border-[var(--color-line-strong)] py-6">

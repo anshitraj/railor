@@ -13,12 +13,16 @@ import {
   loadReferenceData,
   searchCorridors,
   type ComplianceRoute,
+  type PriceCheckResult,
+  type PriceRow,
   type QuoteCompletenessInput,
 } from "@railor/core";
 import { CorridorQuery } from "@railor/types";
 import { camelQuery } from "./api-auth";
 import { runPriceCheck } from "./pricing";
-import { priceStatus } from "./price-display";
+import { priceStatus, providerIdentity } from "./price-display";
+import { comparisonView } from "./price-view";
+import { isBusinessReference } from "./fx-quotes";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { extractTransferLimits } from "./format-provider-facts";
 import { providerFacts } from "./provider-facts";
@@ -294,6 +298,66 @@ export function returnedPrice(result: unknown): boolean {
   );
 }
 
+/** Keep current provider quotes distinct from unranked public observations.
+ * Reuse the UI's amount, freshness, promotion and profile checks. */
+function compactPrices(result: PriceCheckResult, route: ComplianceRoute, alerts: Awaited<ReturnType<typeof safeLoadLiveAlerts>>) {
+  const { input } = result;
+  const now = Date.now();
+  const { ranked, quotes } = comparisonView(result, now);
+  const seen = new Set<string>();
+  function take(rows: PriceRow[], reference: boolean) {
+    return rows.flatMap(row => {
+      const id = providerIdentity(row.providerSlug);
+      if (seen.has(id) || (row.basis !== "live_public" && row.basis !== "exact")) return [];
+      if (!row.source?.label || !row.feeCurrency || row.rate == null || !Number.isFinite(row.rate) || row.rate <= 0) return [];
+      const compliance = complianceFor(row.providerSlug, route, alerts);
+      if (compliance?.status === "alert") return [];
+      seen.add(id);
+      const status = priceStatus(row);
+      return [{
+        provider: row.providerSlug,
+        provider_name: row.providerName,
+        product: row.product?.label,
+        basis: row.basis,
+        recipient_amount: row.recipientAmount,
+        fee_amount: row.feeAmount,
+        fee_currency: row.feeCurrency,
+        rate: row.rate,
+        pay_in: row.observedMethods?.payIn ?? row.fundingLabel ?? null,
+        pay_out: row.observedMethods?.payOut ?? null,
+        eligibility: row.profileAssessment?.status ?? null,
+        needs_confirmation: reference || row.profileAssessment?.status !== "documented",
+        price_status: reference ? {
+          kind: "confirm", label: "Public reference",
+          reason: input.context ? status.reason : "No customer profile supplied. Confirm eligibility and the final payout.",
+        } : status,
+        caution: compliance?.status === "caution" ? compliance.title : undefined,
+        source: row.source,
+        observed_at: row.observedAt,
+        expires_at: row.expiresAt ?? null,
+      }];
+    });
+  }
+  const prices = take(input.context ? ranked.filter(row => row.profileAssessment?.priceApplicable) : [], false);
+  const references = take((input.context
+    ? quotes.filter(row => isBusinessReference(row, input, now))
+    : ranked.filter(row => row.basis === "live_public")
+  ).sort((a, b) => a.providerName.localeCompare(b.providerName)), true);
+  return {
+    view: "compact",
+    source_currency: input.sourceCurrency,
+    destination_currency: input.destinationCurrency,
+    destination_country: input.destinationCountry ?? null,
+    amount: input.amount,
+    scope: input.context ? "profile_specific" : "unscoped_reference",
+    prices: prices.slice(0, 8),
+    references: references.slice(0, 8),
+    total_prices: prices.length,
+    total_references: references.length,
+    generated_at: result.generatedAt,
+  };
+}
+
 export async function callRailorTool(name: RailorToolName, args: Record<string, unknown>, ctx: { organizationId: string | null; paidWork?: boolean }) {
   switch (name) {
     case "check_provider_price": {
@@ -306,9 +370,12 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "compare_prices": {
+      if (args.view !== undefined && args.view !== "full" && args.view !== "compact") {
+        throw new ToolError("view must be compact or full.");
+      }
       const { rest, context } = priceArgs(args);
       const { fresh, ...priceInput } = rest;
-      const opts = fresh ? { paidWork: ctx.paidWork ?? true, fresh: true } : { paidWork: ctx.paidWork ?? true };
+      const opts = { paidWork: ctx.paidWork ?? true, ...(fresh && { fresh }), ...(args.view === "compact" && { compact: true }) };
       const [result, liveAlerts] = await Promise.all([
         runPriceCheck(ctx.organizationId, { ...priceInput, ...(context?.success ? { context: context.data } : {}) }, opts),
         safeLoadLiveAlerts(),
@@ -320,6 +387,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         ...(context?.success && context.data.direction === "send" ? { sourceCountry: context.data.country } : {}),
         ...(result.input.destinationCountry ? { destinationCountry: result.input.destinationCountry } : {}),
       };
+      if (args.view === "compact") return compactPrices(result, complianceRoute, liveAlerts);
 
       const rawPrices = result.rows.map((r) => {
         const compliance = complianceFor(r.providerSlug, complianceRoute, liveAlerts);
@@ -425,21 +493,23 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         };
       });
 
+      // A calculator can disclose every fee without confirming that its
+      // business product applies. Preserve the evidence but exclude its rank.
       const isCompleteCompliant = (p: (typeof rawPrices)[number]) =>
         p.cost_complete === true &&
+        (p.basis === "market_estimate" || !p.needs_confirmation) &&
         p.eligibility !== "not_supported" &&
         p.recipient_amount !== null &&
         p.compliance?.status !== "alert";
       const nonPromoComplete = rawPrices
-        .filter((p) => isCompleteCompliant(p) && !p.is_first_transfer_offer)
+        .filter((p) => isCompleteCompliant(p) && p.price_status.kind !== "offer")
         .sort((a, b) => (b.recipient_amount ?? 0) - (a.recipient_amount ?? 0));
       const directNonPromoComplete = nonPromoComplete.filter((p) => p.basis !== "market_estimate");
       const bestNonPromo = nonPromoComplete[0] ?? null;
       const runnerUpNonPromo = nonPromoComplete[1] ?? null;
       const bestDirect = directNonPromoComplete[0] ?? null;
       const runnerUpDirect = directNonPromoComplete[1] ?? null;
-      const nonPromoRankByKey = new Map<string, number>();
-      nonPromoComplete.forEach((p, idx) => nonPromoRankByKey.set(`${p.provider}:${p.recipient_amount}`, idx + 1));
+      const nonPromoRanks = new Map(nonPromoComplete.map((p, idx) => [p, idx + 1]));
 
       // Optional subject provider (auto-passed for Sunday competitive intelligence) so EVERY competitor's
       // exact pairwise gap vs the user's own company is pre-computed deterministically (zero LLM mental math).
@@ -458,7 +528,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
 
       const prices = rawPrices
         .map((p) => {
-          const rankNonPromo = nonPromoRankByKey.get(`${p.provider}:${p.recipient_amount}`) ?? null;
+          const rankNonPromo = nonPromoRanks.get(p) ?? null;
           const shortfallNonPromo =
             bestNonPromo && p.recipient_amount !== null && bestNonPromo.recipient_amount !== null
               ? round2(Math.max(0, bestNonPromo.recipient_amount - p.recipient_amount))
@@ -478,15 +548,13 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           const aheadOfRunnerUp =
             bestDirect &&
             runnerUpDirect &&
-            p.provider === bestDirect.provider &&
-            p.recipient_amount === bestDirect.recipient_amount &&
+            p === bestDirect &&
             bestDirect.recipient_amount !== null &&
             runnerUpDirect.recipient_amount !== null
               ? round2(bestDirect.recipient_amount - runnerUpDirect.recipient_amount)
               : bestNonPromo &&
                   runnerUpNonPromo &&
-                  p.provider === bestNonPromo.provider &&
-                  p.recipient_amount === bestNonPromo.recipient_amount &&
+                  p === bestNonPromo &&
                   bestNonPromo.recipient_amount !== null &&
                   runnerUpNonPromo.recipient_amount !== null
                 ? round2(bestNonPromo.recipient_amount - runnerUpNonPromo.recipient_amount)
@@ -501,11 +569,9 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
               : null;
           return {
             ...p,
-            shortfall_vs_best:
-              p.shortfall_vs_best ??
-              (p.cost_complete && !p.is_first_transfer_offer && p.basis !== "market_estimate"
-                ? shortfallDirect
-                : null),
+            shortfall_vs_best: rankNonPromo !== null && p.basis !== "market_estimate"
+              ? p.shortfall_vs_best ?? shortfallDirect
+              : null,
             rank_non_promo: rankNonPromo,
             shortfall_vs_best_non_promo: shortfallNonPromo,
             bps_vs_best_non_promo: bpsVsNonPromo,
@@ -531,7 +597,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           const rankTier = (x: typeof rawPrices[number]) => {
             if (x.recipient_amount === null || x.eligibility === "not_supported") return 5;
             if (x.compliance?.status === "alert") return 4;
-            if (x.cost_complete && x.basis !== "market_estimate") return x.is_first_transfer_offer ? 1 : 0;
+            if (x.cost_complete && !x.needs_confirmation && x.basis !== "market_estimate") return x.price_status.kind === "offer" ? 1 : 0;
             if (x.cost_complete && x.basis === "market_estimate") return 2;
             if (x.basis === "live_public") return 3;
             return 4;
@@ -584,7 +650,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
                 subject_standing: {
                   provider: subjectRow.provider,
                   provider_name: subjectRow.provider_name,
-                  rank_non_promo: nonPromoRankByKey.get(`${subjectRow.provider}:${subjectRow.recipient_amount}`) ?? null,
+                  rank_non_promo: nonPromoRanks.get(subjectRow) ?? null,
                   recipient_amount: subjectRow.recipient_amount,
                   bps: subjectRow.bps,
                   gap_to_best_direct_amount:

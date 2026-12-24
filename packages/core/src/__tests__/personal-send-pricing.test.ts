@@ -118,6 +118,31 @@ describe("personal send price evidence", () => {
   });
 });
 
+describe("business send calculator evidence", () => {
+  const check = (option = {}, quote = {}) => comparePrices({
+    ...input, context: { country: "US", profile: "business", purpose: "services", direction: "send" },
+  }, { fetcher: calculator("INR", { allowedProfileTypes: ["BUSINESS"], ...option }, quote), now })
+    .then(result => result.rows.find(row => row.providerSlug === "wise" && row.basis === "live_public"));
+
+  it("retains the chosen bank option's scope without promoting a business payout", async () => {
+    expect(await check()).toMatchObject({
+      requestedProfile: "business", observedMethods: { payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER" },
+      optionScope: { from: "USD", to: "INR", amount: 1000, profile: "business" },
+      partial: true, costComplete: true, shortfall: null, profileAssessment: { status: "unconfirmed", priceApplicable: false },
+    });
+  });
+
+  it.each([
+    { allowedProfileTypes: undefined }, { disabled: true }, { payIn: "BALANCE" },
+    { payIn: "DEBIT" }, { sourceAmount: undefined }, { allowedProfileTypes: ["PERSONAL"] },
+  ])("requires an enabled, explicitly matched bank option %j", async option => {
+    expect((await check(option))?.optionScope).toBeUndefined();
+  });
+  it("requires matching terms on both the option and parent quote", async () => {
+    expect((await check({}, { targetCurrency: undefined }))?.optionScope).toBeUndefined();
+  });
+});
+
 describe("connected quote request matching", () => {
   const account: UnifiedQuote = {
     providerSlug: "wise", sourceAsset: "USD", destinationCurrency: "INR", destinationCountry: "IN",

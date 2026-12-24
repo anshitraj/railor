@@ -56,6 +56,16 @@ export default function McpDocs() {
       <blockquote className="manual-note">Which providers support a business in India sending USDC on Base to an AED account in the UAE? Show each source, verification date and any outstanding checks.</blockquote>
       <p>Check that the answer distinguishes confirmed routes from those that need more information. Ask for the underlying evidence when a source is missing.</p>
     </Step>
+    <Step title="Current transfer prices" id="current-prices">
+      <p>Use <code>compare_prices</code> with <code>view</code> set to <code>compact</code> for a short response. Include the sender or recipient profile to check which prices apply.</p>
+      <Snippet variants={[{ language: "json", label: "Tool arguments", code: JSON.stringify({
+        source_currency: "USD", destination_currency: "EUR", destination_country: "DE", amount: 1000,
+        context: { profile: "business", country: "US", direction: "send", purpose: "services" },
+        view: "compact",
+      }, null, 2) }]} />
+      <p><code>prices</code> lists up to eight comparable payouts, highest first. <code>references</code> lists up to eight public estimates in alphabetical order. Keep them out of rankings and confirm eligibility with the provider. Without a profile you get references only.</p>
+      <p>Check each source, observation time and payment method. Set <code>fresh</code> to <code>true</code> to request a new check. For published fees, promotional terms and full provider details, set <code>view</code> to <code>full</code> or omit it.</p>
+    </Step>
     <Step title="Cursor" id="cursor">
       <p><a href={cursorInstallUrl(base)}>Install Railor in Cursor</a> and review the server URL. To install manually, merge the Cursor configuration above into <code>~/.cursor/mcp.json</code> or your project’s <code>.cursor/mcp.json</code>.</p>
       <p>Enable Railor in MCP settings. In Agent chat, ask for a USD to EUR comparison and check the source links. The <a href="https://github.com/anshitraj/railor/tree/main/integrations/cursor-plugin">Cursor plugin</a> contains the same server configuration.</p>

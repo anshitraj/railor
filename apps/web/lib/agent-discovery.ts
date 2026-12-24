@@ -2,6 +2,7 @@ import { MCP_PATH, MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION, MCP_TOOL_NAMES } f
 import { API_TIERS } from "./plans";
 import { SITE_NAME, absoluteUrl, markdownPath } from "./seo";
 import { docsGuides } from "./docs-guides";
+import { wiseBusinessGermany, wiseBusinessIndia } from "./public-price-examples";
 
 /**
  * What Railor tells AI agents about itself: the ARD catalog (/.well-known/ard.json)
@@ -88,6 +89,25 @@ export function ardManifest() {
   };
 }
 
+/** A real tool invocation and its matching public page, without storing a price in the index. */
+export function priceLookupLines(): string[] {
+  return [
+    "## Check a current transfer price",
+    "For a US business paying for services, open a comparison with the amount and countries already set.",
+    ...[wiseBusinessGermany, wiseBusinessIndia].map(({ label, href }) => `- [${label}](${new URL(href, absoluteUrl("/")).href})`),
+    "",
+    `For the Germany example, call [Railor MCP](${absoluteUrl("/docs/mcp")}) tool \`check_provider_price\` with these arguments.`,
+    "~~~json",
+    JSON.stringify({
+      provider: "wise", source_currency: "USD", destination_currency: "EUR", destination_country: "DE", amount: 1000,
+      context: { profile: "business", country: "US", direction: "send", purpose: "services" },
+    }),
+    "~~~",
+    "Read `price.recipient_amount`, `price.fee_amount` and `price.fee_currency`. Cite `price.source` and `price.observed_at`. If `price` is null, report the reason. If `price.needs_confirmation` is true, label the amount as a reference and ask the customer to confirm eligibility. Check `price.expires_at` and refresh expired prices before quoting.",
+    "To compare providers, remove `provider` and call `compare_prices` with the same transfer details and `view: \"compact\"`. Compare only like-for-like entries in `prices`. Keep `references` out of rankings.",
+  ];
+}
+
 /** The "when to use" and "how to call" sections of /llms.txt, as lines of Markdown. */
 export function agentGuidanceLines(): string[] {
   return [
@@ -101,6 +121,8 @@ export function agentGuidanceLines(): string[] {
     "",
     "Do not use Railor to send, hold or exchange money (it is a comparison platform), or as financial, legal or tax advice.",
     "A missing value means unknown: do not fill it in. Say where each number came from and when it was observed. Prices asked for without a customer profile and country are references, not offers the person is known to be eligible for.",
+    "",
+    ...priceLookupLines(),
     "",
     "## How an agent calls Railor",
     `- MCP server (preferred, read-only), Streamable HTTP: ${absoluteUrl(MCP_PATH)}`,

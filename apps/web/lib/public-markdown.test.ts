@@ -10,6 +10,7 @@ import { GUIDE_CONTENT } from "./guides/content";
 import { markdownCatalog, markdownIndex, renderDocument } from "./public-markdown";
 import { absoluteUrl, isPrivatePath, markdownPath, pageMetadata } from "./seo";
 import { SEO_PAGES } from "./seo-pages";
+import { wiseBusinessGermany, wiseBusinessIndia } from "./public-price-examples";
 import { PRICING_SUMMARY } from "./pricing-answers";
 
 const read = (key: string) => GET(new Request(absoluteUrl(key)), { params: Promise.resolve({ path: key.split("/").slice(2) }) });
@@ -40,6 +41,39 @@ describe("Railor public Markdown", () => {
       expect(markdownCatalog.get(key)?.path).toBe(href);
       expect(index).toContain(absoluteUrl(key));
       expect(full).toContain(absoluteUrl(key));
+    }
+  });
+
+  it("links to scoped comparisons and describes the same lookup for MCP clients", async () => {
+    const documents = [
+      await indexText().text(), await fullText().text(),
+      await (await read("/markdown/prices.md")).text(),
+    ];
+    for (const text of documents) {
+      for (const { href } of [wiseBusinessGermany, wiseBusinessIndia]) {
+        expect(text).toContain(new URL(href, absoluteUrl("/")).href);
+      }
+      const example = text.match(/`check_provider_price`[^\n]*\n~~~json\n(.+)\n~~~/);
+      expect(JSON.parse(example?.[1] ?? "null")).toEqual({
+        provider: "wise", source_currency: "USD", destination_currency: "EUR", destination_country: "DE", amount: 1000,
+        context: { profile: "business", country: "US", direction: "send", purpose: "services" },
+      });
+      for (const field of ["price.observed_at", "price.source", "price.needs_confirmation", "price.expires_at", 'view: "compact"', "references"]) {
+        expect(text).toContain(field);
+      }
+    }
+  });
+
+  it("preserves the requested provider, sender and destination on the public landing pages", async () => {
+    for (const [path, to, country] of [
+      ["/compare-payment-providers", "EUR", "DE"],
+      ["/business-payouts-india", "INR", "IN"],
+      ["/wise-alternatives", "INR", "IN"],
+    ] as const) {
+      const page = SEO_PAGES.find(p => p.path === path)!;
+      const href = page.related.find(link => link.href.includes("provider=wise"))!.href;
+      expect(href).toBe(`/prices?from=USD&to=${to}&country=US&destinationCountry=${country}&amount=1000&profile=business&direction=send&purpose=services&market=1&provider=wise`);
+      expect(await (await read(markdownPath(path))).text()).toContain(new URL(href, absoluteUrl("/")).href);
     }
   });
 

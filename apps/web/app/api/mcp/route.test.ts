@@ -335,6 +335,90 @@ describe("MCP tools", () => {
   });
 });
 
+describe("MCP compact price comparisons", () => {
+  const context = { profile: "business", country: "US", direction: "send", purpose: "services" };
+  const args = { source_currency: "USD", destination_currency: "EUR", destination_country: "DE", amount: 1000, context };
+  const input = { sourceCurrency: "USD", destinationCurrency: "EUR", destinationCountry: "DE", amount: 1000, context };
+  const observedAt = new Date(Date.now() - 15_000).toISOString();
+  const source = { label: "Example bank calculator", url: "https://example.test/quote" };
+  const quote = {
+    providerSlug: "wise", providerName: "Wise", basis: "live_public", recipientAmount: 891, feeAmount: 10, feeCurrency: "USD",
+    rate: .9, totalCostPct: 1, partial: false, costComplete: true, observedAt, source, notes: [],
+    requestedProfile: "business", optionScope: { from: "USD", to: "EUR", amount: 1000, profile: "business" },
+    observedMethods: { payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER" },
+    profileAssessment: { status: "documented", priceApplicable: true, reasons: [] },
+  };
+  const ref = {
+    ...quote, partial: true, profileAssessment: { status: "unconfirmed", priceApplicable: false, reasons: ["Check the business account."] },
+  };
+  const response = (rows: unknown[]) => ({ input, rows, generatedAt: observedAt, unavailable: [], reference: null });
+
+  it("advertises the opt-in view and rejects invalid values before fetching prices", async () => {
+    const list = await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" })).json();
+    const schema = list.result.tools.find((entry: { name: string }) => entry.name === "compare_prices").inputSchema;
+    expect(schema.properties.view).toMatchObject({ enum: ["compact", "full"], default: "full" });
+    expect(await toolBody(await call("compare_prices", { ...args, view: "short" }))).toMatchObject({ isError: true });
+    expect(mocks.priceCheck).not.toHaveBeenCalled();
+  });
+
+  it("returns a public business reference separately, without requiring a workspace or starting paid work", async () => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier: "anonymous", organizationId: null });
+    mocks.priceCheck.mockResolvedValue(response([ref]));
+    const result = await toolBody(await rpc({
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "compare_prices", arguments: { ...args, view: "compact", fresh: true } },
+    }, {}));
+    expect(mocks.priceCheck).toHaveBeenCalledWith(null, input, { compact: true, fresh: true, paidWork: false });
+    expect(result).toMatchObject({ isError: false, data: {
+      scope: "profile_specific", prices: [], total_references: 1,
+      references: [{
+        provider: "wise", basis: "live_public", recipient_amount: 891, fee_amount: 10, fee_currency: "USD", rate: .9,
+        pay_in: "BANK_TRANSFER", pay_out: "BANK_TRANSFER", observed_at: observedAt, source,
+        eligibility: "unconfirmed", needs_confirmation: true, price_status: { kind: "confirm", label: "Public reference" },
+      }],
+    } });
+    expect(result.data).not.toHaveProperty("benchmarks");
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("filters stale, mismatched, incomplete, promotional and non-live quotes and bounds result size", async () => {
+    const expired = new Date(Date.now() - 7_300_000).toISOString();
+    const published = Array.from({ length: 60 }, (_, i) => ({ ...quote, providerSlug: "sample-" + i, basis: "published", notes: ["X".repeat(500)] }));
+    const accounts = Array.from({ length: 10 }, (_, i) => ({ ...quote, basis: "exact", providerSlug: "account-" + i, recipientAmount: 890 - i }));
+    mocks.priceCheck.mockResolvedValue(response([
+      { ...ref, feeAmount: null }, { ...ref, observedAt: expired }, { ...ref, reportedDiscount: true },
+      { ...ref, optionScope: { ...ref.optionScope, amount: 500 } }, { ...ref, missing: ["taxes"] },
+      { ...quote, observedAt: expired }, { ...quote, reportedDiscount: true }, { ...quote, feeAmount: null },
+      { ...quote, requestedProfile: "personal" }, ...published, ...accounts, accounts[0],
+    ]));
+    const result = await call("compare_prices", { ...args, view: "compact" });
+    const data = await toolBody(result.clone());
+    expect(data).toMatchObject({ isError: false, data: { total_prices: 10, total_references: 0, references: [] } });
+    const prices = (data.data as { prices: { provider: string }[] }).prices;
+    expect(prices).toHaveLength(8);
+    expect(prices[0]).toMatchObject({ provider: "account-0", eligibility: "documented", needs_confirmation: false });
+    expect((await result.text()).length).toBeLessThan(10_000);
+  });
+
+  it("never ranks a public quote when the caller omits context", async () => {
+    mocks.priceCheck.mockResolvedValue({ ...response([{ ...quote, profileAssessment: undefined }]), input: { ...input, context: undefined } });
+    const result = await toolBody(await call("compare_prices", { ...args, context: undefined, view: "compact" }));
+    expect(result).toMatchObject({ isError: false, data: { scope: "unscoped_reference", prices: [], references: [
+      { provider: "wise", needs_confirmation: true, price_status: { kind: "confirm" } },
+    ] } });
+  });
+
+  it("keeps full details by default but excludes unconfirmed payouts from full benchmarks", async () => {
+    mocks.priceCheck.mockResolvedValue(response([ref]));
+    const legacy = await toolBody(await call("compare_prices", args));
+    expect(await toolBody(await call("compare_prices", { ...args, view: "full" }))).toEqual(legacy);
+    expect(legacy).toMatchObject({ isError: false, data: {
+      benchmarks: { best_non_promo: null, best_direct_non_promo: null },
+      prices: [{ provider: "wise", needs_confirmation: true, rank_non_promo: null, shortfall_vs_best: null, source }],
+    } });
+  });
+});
+
 describe("MCP limits", () => {
   it("serves public price tools with or without a key, and starts paid checks only for a tier that has them", async () => {
     await call("compare_prices");

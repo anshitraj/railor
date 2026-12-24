@@ -31,6 +31,7 @@ import { publishedDelivery } from "../../lib/converter-result";
 import type { ProviderFacts } from "../../lib/provider-facts";
 import { RouteLoader, RowsSkeleton } from "../loaders";
 import { priceSourceTime } from "../../lib/connection-navigation";
+import { formatProviderFee } from "../../lib/fee-level";
 import { ArrivalWindow, useLocalMinute } from "../price/arrival-window";
 import { providerDelivery } from "../../lib/delivery-window";
 import { filterProviderPrices, type PriceSortMode } from "../../lib/price-sort";
@@ -145,6 +146,7 @@ type Opening = {
 // after final ranking. No provisional response can enter this path. The form
 // stays outside Suspense and supersedes both promises on any change.
 export function PriceProviderBrowser({ opening, ...props }: Props & { opening?: Opening }) {
+  if (!opening) return <Browser {...props} />;
   return <Suspense fallback={<Browser {...props} />}>
     <ResolvedBrowser opening={opening} props={props} />
   </Suspense>;
@@ -683,7 +685,12 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
         {!repeating && <div className={styles.priceEvidence}>
           <span>{row.source?.url?.startsWith("https://") ? <a href={row.source.url} target="_blank" rel="noopener noreferrer">
             {row.source.label} <ArrowUpRight size={12} aria-hidden />
-          </a> : row.source?.label || sourceLabel} · {priceCollectedLabel(row)}</span>
+          </a> : row.source?.label || sourceLabel} · <time dateTime={row.observedAt}>{priceCollectedLabel(row)}</time></span>
+          {row.basis === "live_public" && <p>
+            {amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} {from}
+            {row.fundingLabel && <> · {row.fundingLabel}</>}
+            {" · "}Fee {formatProviderFee(row, from) ?? "unconfirmed"}
+          </p>}
           {status.kind === "comparable" && needsEligibilityCheck(row) && <p>{status.reason}</p>}
         </div>}
         {rateAlerts}

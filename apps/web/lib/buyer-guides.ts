@@ -1,4 +1,5 @@
 import type { SeoPage } from "./seo-pages";
+import { wiseBusinessIndia } from "./public-price-examples";
 
 const methodology = { href: "/docs/pricing", label: "Price sources", note: "See how Railor labels quotes and estimates." };
 const firstTransfer = { href: "/first-transfer-offers", label: "First-transfer offers", note: "Separate a one-off bonus from repeat pricing." };
@@ -44,6 +45,7 @@ export const BUYER_GUIDES: readonly SeoPage[] = [
       { q: "Which service is cheapest today?", a: "That depends on the route and amount. Check the time and source of the best eligible payout, then confirm it with the provider." },
     ],
     related: [
+      wiseBusinessIndia,
       { href: "https://wise.com/us/pricing/send-money", label: "Wise US pricing", note: "Check the provider’s own US sending price." },
       { href: "/compare-payment-providers", label: "Compare providers", note: "Check fees, payout methods and timing." },
       firstTransfer, methodology,

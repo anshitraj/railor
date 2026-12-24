@@ -5,7 +5,22 @@ import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION } from "../../../lib/mcp-meta
 import { RAILOR_TOOLS, ToolError, callRailorTool, isRailorTool } from "../../../lib/railor-tools";
 import { getPriceHistory, priceHistoryTool } from "../../../lib/mcp-price-history";
 
-const TOOLS = [...RAILOR_TOOLS, priceHistoryTool] as const;
+// Only MCP clients choose a response view. The in-app agent formats the full
+// result itself and relies on its benchmarks and compliance details.
+const TOOLS = [...RAILOR_TOOLS.map(tool => tool.name === "compare_prices" ? {
+  ...tool,
+  description: "For current payouts start with view=compact and supply context. Only compare prices, never rank references. Use view=full for published fees, offers, missing costs, KYC and compliance details.",
+  inputSchema: {
+    ...tool.inputSchema,
+    properties: {
+      ...tool.inputSchema.properties,
+      view: {
+        type: "string", enum: ["compact", "full"], default: "full",
+        description: "Compact shows up to eight current quotes and eight unranked references. Full returns all available details.",
+      },
+    },
+  },
+} : tool), priceHistoryTool] as const;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +43,7 @@ type JsonRpcMessage = { jsonrpc?: string; id?: JsonRpcId; method?: string; param
 const rpcResult = (id: JsonRpcId, result: unknown) => NextResponse.json({ jsonrpc: "2.0", id, result });
 const rpcError = (id: JsonRpcId, code: number, message: string, status = 200, headers?: HeadersInit) =>
   NextResponse.json({ jsonrpc: "2.0", id, error: { code, message } }, { status, headers });
-const toolText = (value: unknown, isError: boolean) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }], isError });
+const toolText = (value: unknown, isError: boolean) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }], isError });
 
 /**
  * The WWW-Authenticate challenge. `resource_metadata` points a chat app at the
@@ -109,7 +124,7 @@ export async function POST(request: Request) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "railor", title: "Railor", version: MCP_SERVER_VERSION },
         instructions:
-          "Railor compares cross-border payment prices and maps provider capabilities. Cite the source and observation time when available. Treat missing values as unknown and never infer prices or capabilities. Use compare_prices for current payouts, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
+          "Railor compares cross-border payment prices and maps provider capabilities. Cite the source and observation time. Treat missing values as unknown. Start with compare_prices using view=compact and customer context for current payouts. Label references as unconfirmed and never rank them. Use view=full for details, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
       });
     }
     case "ping":

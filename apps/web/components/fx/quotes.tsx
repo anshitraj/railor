@@ -2,24 +2,45 @@
 
 import { useEffect, useState } from "react";
 import { ArrowUpRight, RotateCw } from "lucide-react";
-import type { PriceCheckResult } from "@railor/core";
+import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { amountLabel } from "./plot";
 import { priceParams, validRoute, type Route } from "../../lib/fx-insights";
-import { displayQuotes, matchesConverter } from "../../lib/fx-quotes";
+import { compactQuotes, matchesConverter } from "../../lib/fx-quotes";
+import { priceCollectedLabel } from "../../lib/price-display";
+import { nextPriceExpiry } from "../../lib/price-view";
+import { formatProviderFee } from "../../lib/fee-level";
 import { ProviderLogo } from "../app/provider-logo";
 import s from "./fx.module.css";
+import b from "./business-references.module.css";
 
-export function useQuotes(route: Route, profile: "personal" | "business", widget: boolean, limit = 3, paused = false) {
+export type InitialPublicQuote = { data: PriceCheckResult; now: number };
+type ResponseFor = { params: string; data?: PriceCheckResult; error?: string; initial?: boolean };
+
+export function useQuotes(route: Route, profile: "personal" | "business", widget: boolean, limit = 3, paused = false,
+  initialPublicQuote?: InitialPublicQuote) {
   const [cycle, setCycle] = useState(0);
-  const [responseFor, setResponseFor] = useState<{ params: string; data?: PriceCheckResult; error?: string }>();
-  const [now, setNow] = useState(0);
   const params = priceParams(route, profile).toString();
   const enabled = !paused && (!widget || validRoute(route));
+  const [responseFor, setResponseFor] = useState<ResponseFor | undefined>(() =>
+    enabled && initialPublicQuote && matchesConverter(initialPublicQuote.data, route, profile)
+      ? { params, data: initialPublicQuote.data, initial: true } : undefined);
+  const [now, setNow] = useState(initialPublicQuote?.now ?? 0);
   // Both calculator inputs stay mounted while typing. Never show a previous pair's payout.
   const current = enabled && responseFor?.params === params ? responseFor : null;
   const result = current?.data ?? null;
   const error = current?.error ?? "";
+  const useInitial = current?.initial === true && cycle === 0;
   useEffect(() => {
+    if (!result) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(30_000, nextPriceExpiry(result, now) - now));
+    return () => window.clearTimeout(timer);
+  }, [result, now]);
+  useEffect(() => {
+    // Match server markup for hydration, then apply elapsed time without a second price request.
+    if (useInitial) {
+      setNow(Date.now());
+      return;
+    }
     setResponseFor(undefined);
     if (!enabled) return;
     const controller = new AbortController();
@@ -47,18 +68,36 @@ export function useQuotes(route: Route, profile: "personal" | "business", widget
         window.clearTimeout(deadline);
       }
     }, 400);
-    const clock = setInterval(() => setNow(Date.now()), 30000);
-    return () => { controller.abort(); clearTimeout(timer); clearInterval(clock); window.clearTimeout(deadline); };
-  }, [params, cycle, widget, enabled]);
+    return () => { controller.abort(); clearTimeout(timer); window.clearTimeout(deadline); };
+  }, [params, cycle, widget, enabled, useInitial]);
 
-  const rows = displayQuotes(widget && result
+  const { rows, references } = compactQuotes(widget && result
     ? { ...result, rows: result.rows.filter(row => row.basis !== "exact") }
     : result, now, limit);
-  return { params, rows, result, error, refresh: () => setCycle(c => c + 1) };
+  return { params, rows, ...(references.length ? { references } : {}), result, error, refresh: () => setCycle(c => c + 1) };
+}
+
+/** Reference payouts never participate in rankings, price gaps or alert targets. */
+export function BusinessReferences({ references, route, params, workspace = false }: {
+  references: PriceRow[]; route: Route; params: string; workspace?: boolean;
+}) {
+  const base = (workspace ? "/app/prices?" : "/prices?") + params + "&market=1&provider=";
+  return <section aria-label="Public bank transfer references" className={b.references}>
+    <strong>Public {references.length === 1 ? "reference" : "references"} · Bank transfer</strong>
+    {references.map(row => <a className={b.reference} key={row.providerSlug} href={base + encodeURIComponent(row.providerSlug)}>
+      <span className={b.provider}>
+        <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={24} localOnly={!row.logoUrl}/>
+        {row.providerName.split(" · ")[0]} <ArrowUpRight size={14} aria-hidden/>
+      </span>
+      <b>{amountLabel(row.recipientAmount!)} {route.to}</b>
+      <small>Fee {formatProviderFee(row, route.from)} included · <time dateTime={row.observedAt}>{priceCollectedLabel(row)}</time></small>
+    </a>)}
+    <small>Business eligibility is unconfirmed. These estimates are excluded from rankings and alerts.</small>
+  </section>;
 }
 
 export function Quotes({ route, prices }: { route: Route; prices: ReturnType<typeof useQuotes> }) {
-  const { params, rows, result, error, refresh } = prices;
+  const { params, rows, references, result, error, refresh } = prices;
 
   return <div className={s.quotes}>
     <div className={s.between}><strong>Latest payouts · {route.to}</strong>
@@ -66,7 +105,7 @@ export function Quotes({ route, prices }: { route: Route; prices: ReturnType<typ
     </div>
     <div aria-live="polite">
       {error ? <p className={s.note}>{error}</p> : !result ? <p className={s.note}>Checking provider prices…</p> :
-        !rows.length ? <p className={s.note}>No current payout to compare. Historical quotes may still be available.</p> :
+        !rows.length && !references?.length ? <p className={s.note}>No current payout to compare. Historical quotes may still be available.</p> :
         rows.map(row => <div key={row.providerSlug} className={s.quote}>
           <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={27} localOnly={!row.logoUrl}/>
           <span>{row.providerName.split(" · ")[0]}<small>{row.basis === "market_estimate" ? "Market estimate" :
@@ -74,6 +113,7 @@ export function Quotes({ route, prices }: { route: Route; prices: ReturnType<typ
             {row.observedAt && " · " + row.observedAt.slice(0,10)}</small></span>
           <b>{amountLabel(row.recipientAmount!)}<small>{route.to}</small></b>
         </div>)}
+      {!!references?.length && <BusinessReferences references={references} route={route} params={params} workspace/>}
     </div>
     {rows.some(r => r.partial || r.profileAssessment?.priceApplicable === false) &&
       <small>Eligibility unconfirmed. Alerts require a complete, applicable price.</small>}

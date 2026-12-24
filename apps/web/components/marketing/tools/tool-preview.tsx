@@ -7,6 +7,7 @@ import { designs, layouts, widgetDraftQuery, type WidgetConfig } from "../../../
 import { priceParams, validRoute, type Route } from "../../../lib/fx-insights";
 import { previews, type PreviewSlug } from "../../../lib/public-tool-catalog";
 import { ComparisonWidget } from "../../fx/widget";
+import type { InitialPublicQuote } from "../../fx/quotes";
 import { RoutePicker } from "../../fx/route-picker";
 import fx from "../../fx/fx.module.css";
 import { PaymentAuditPreview, PayrollPreview, TargetRatePreview } from "./calculators";
@@ -45,8 +46,9 @@ function WidgetSettings({ value, change }: { value: WidgetConfig; change: (patch
   </div>;
 }
 
-export function ToolPreview({ slug, initial, signedIn, children }: {
+export function ToolPreview({ slug, initial, signedIn, children, initialPublicQuote }: {
   slug: PreviewSlug; initial: WidgetConfig; signedIn: boolean; children: ReactNode;
+  initialPublicQuote?: InitialPublicQuote;
 }) {
   const tool = previews[slug];
   const widget = slug === "fx-widget";
@@ -99,7 +101,9 @@ export function ToolPreview({ slug, initial, signedIn, children }: {
           <>
             {widget && (config.layout === "ticker" || config.layout === "tape") &&
               <div className={fx.widget}><RoutePicker value={config} onChange={updateRoute} /></div>}
-            <ComparisonWidget config={config} onChange={updateRoute} />
+            <ComparisonWidget config={config} onChange={updateRoute}
+              initialPublicQuote={initialPublicQuote}
+              businessPreview={slug === "pricing-intelligence" || slug === "fx-monitor"} />
           </>}
       </div>
     </section>

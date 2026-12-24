@@ -4,21 +4,24 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PriceCheckResult } from "@railor/core";
 
 export type InitialQuote = Promise<{ result: PriceCheckResult | null; error?: string }>;
+export type QuoteSnapshot = Awaited<InitialQuote> & { renderedAt: number };
 
 /** The first server result and subsequent browser requests share a cancellation guard.
  * Editing or refreshing the form supersedes any still-streaming initial quote. */
-export function useQuoteState(initialQuote?: InitialQuote, initialPrices?: Promise<PriceCheckResult | null>) {
+export function useQuoteState(initialQuote?: InitialQuote, initialPrices?: Promise<PriceCheckResult | null>, snapshot?: QuoteSnapshot) {
   const [early, setEarly] = useState<PriceCheckResult | null>(null);
   const [firstBatch] = useState(() => initialPrices);
-  const [response, setResponse] = useState<PriceCheckResult | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(Boolean(initialQuote));
-  const [fetchedAt, setFetchedAt] = useState(0);
-  const [now, setNow] = useState(0);
+  // Use the same instant on the server and during hydration. The calculator
+  // schedules expiry against the browser clock as soon as it mounts.
+  const [response, setResponse] = useState<PriceCheckResult | null>(() => snapshot?.result ?? null);
+  const [error, setError] = useState(snapshot?.error ?? "");
+  const [loading, setLoading] = useState(Boolean(initialQuote && !snapshot));
+  const [fetchedAt, setFetchedAt] = useState(() => Date.parse(snapshot?.result?.generatedAt ?? "") || snapshot?.renderedAt || 0);
+  const [now, setNow] = useState(snapshot?.renderedAt ?? 0);
   const controller = useRef<AbortController | null>(null);
   const [first] = useState(() => initialQuote);
   const initialController = useRef<AbortController | null>(null);
-  const settled = useRef(false);
+  const settled = useRef(Boolean(snapshot));
 
   // Subscribe before the first paint so an already-streamed quote does not
   // queue behind unrelated passive effects. Never block on the network here.

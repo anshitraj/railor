@@ -6,6 +6,7 @@ import { widgetStartingConfig } from "../../../../lib/comparison-widget";
 import { isPreviewSlug, previews } from "../../../../lib/public-tool-catalog";
 import { getReferenceOptions } from "../../../../lib/reference";
 import { pageMetadata } from "../../../../lib/seo";
+import { publicToolQuote } from "../../../../lib/public-tool-quote";
 
 type Params = Promise<{ slug: string }>;
 type Search = Record<string, string | string[] | undefined>;
@@ -30,7 +31,10 @@ export default async function PublicTool({ params, searchParams }: { params: Par
   if (!isPreviewSlug(slug)) notFound();
   const [session, query] = await Promise.all([getSession(), searchParams]);
   const initial = widgetStartingConfig({ ...query, layout: slug === "fx-widget" ? query.layout ?? "chart" : "chart" });
-  return <ToolPreview key={slug + JSON.stringify(initial)} slug={slug} signedIn={!!session} initial={initial}>
+  const initialPublicQuote = slug === "pricing-intelligence" || slug === "fx-monitor"
+    ? await publicToolQuote(initial) : undefined;
+  return <ToolPreview key={slug + JSON.stringify(initial)} slug={slug} signedIn={!!session} initial={initial}
+    initialPublicQuote={initialPublicQuote}>
     {slug === "transfer-check" && <TransferPreview query={query} />}
   </ToolPreview>;
 }

@@ -1,4 +1,4 @@
-import { agentGuidanceLines, developerResourceLines } from "./agent-discovery";
+import { agentGuidanceLines, developerResourceLines, priceLookupLines } from "./agent-discovery";
 import { buildCountrySeoPage, COUNTRY_SEO_PAGES, countrySeoPath } from "./country-seo";
 import { coverageCountLines } from "./coverage-count-notes";
 import { docsGuides } from "./docs-guides";
@@ -99,6 +99,8 @@ const reference: Document[] = [
   ] },
   { path: "/prices", title: "Compare international transfer prices", render: () => [
     "Set the total amount to spend, source currency, destination currency and payout method. Compare final credits for eligible routes. This document contains no live prices.",
+    priceLookupLines().join("\n"),
+    "## More comparisons",
     link("Compare USD 1,000 to INR", "/prices?from=USD&to=INR&amount=1000&destinationCountry=IN"),
     link("Compare stablecoin cash-out", "/prices?mode=stablecoin"), link("Price sources", "/docs/pricing"), list(comparisons),
   ] },
