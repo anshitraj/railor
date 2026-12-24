@@ -467,7 +467,7 @@ function UnpricedDetails({ provider, from, to, amount, onGetQuote, rateAlerts, b
   const factSources = facts ? [...(facts.fees?.sources ?? []), ...(facts.limits?.sources ?? []), ...(facts.tax?.sources ?? []), ...(facts.delivery?.sources ?? [])] : [];
   const allSources = Array.from(new Map([...(provider.discoverySources ?? []), ...factSources].map(s => [s.url, s])).values());
   const sources = allSources.filter(source => !fees.some(fee => fee.sourceUrl === source.url));
-  return <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider">
+  return <section id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider">
     <div className={styles.quoteHero}>
       <ProviderIdentity slug={provider.providerSlug} name={provider.providerName} subtitle={provider.category} status={facts?.delivery?.label ?? "Quote required"} bookmark={bookmark} />
       {rateAlerts}
@@ -511,7 +511,7 @@ function UnpricedDetails({ provider, from, to, amount, onGetQuote, rateAlerts, b
       <ProviderRequirements assessment={provider.profileAssessment} provider={provider.providerName} facts={facts} />
     </details>}
     <Link href="/docs/pricing#provider-coverage" className={styles.sourceLink}>Coverage and pricing methodology<ArrowRight size={12} /></Link>
-  </aside>;
+  </section>;
 }
 
 const METHOD_NAME: Record<string, string> = { local_bank: "Bank transfer", wire: "International wire", card: "Card", transfer_service: "Transfer app" };
@@ -540,7 +540,7 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basi
   slug: string; name: string; logo?: string; subtitle: ReactNode; status: string; observedAt?: string; basis?: PriceRow["basis"]; comparable?: boolean; bookmark?: ReactNode;
 }) {
   return (
-    <header className={styles.selectedIdentity} data-provider={providerIdentity(slug)}>
+    <div className={styles.selectedIdentity} data-provider={providerIdentity(slug)}>
       <ProviderLogo slug={slug} name={name} src={logo} size={34} loading="eager" />
       <div>
         <h2>{name}</h2>
@@ -555,7 +555,7 @@ function ProviderIdentity({ slug, name, logo, subtitle, status, observedAt, basi
         </span>
       </div>
       {bookmark}
-    </header>
+    </div>
   );
 }
 
@@ -619,7 +619,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
   const liveAlerts = useProviderAlerts();
   if (!row) {
     return (
-      <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label={loading ? "Loading provider prices" : "Selected provider"}>
+      <section id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label={loading ? "Loading provider prices" : "Selected provider"}>
         {loading ? (
           <RowsSkeleton label={`Checking ${from} → ${to} prices`} rows={3} />
         ) : (
@@ -629,7 +629,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
             {rateAlerts}
           </div>
         )}
-      </aside>
+      </section>
     );
   }
 
@@ -657,7 +657,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
   const sourceTime = priceSourceTime(row.observedAt, row.basis);
   const providerName = row.providerName.split(" · ")[0]!;
   return (
-    <aside id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider" data-detail={activeTab}>
+    <section id="price-selected-provider" tabIndex={-1} className={styles.selectedPanel} aria-label="Selected provider" data-detail={activeTab}>
       <div className={styles.quoteHero} data-priced>
         <ProviderIdentity slug={row.providerSlug} name={row.providerName} logo={row.logoUrl}
           subtitle={repeating ? "Without the first-transfer offer" : row.product?.label ?? <>{from} <ArrowRight size={10} aria-hidden /> {to}</>}
@@ -776,6 +776,6 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
           </Suspense>
         )}
       </div>
-    </aside>
+    </section>
   );
 }

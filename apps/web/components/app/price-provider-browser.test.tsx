@@ -32,6 +32,15 @@ async function render(final: PriceCheckResult, wires: ReturnType<typeof wireQuot
 }
 
 describe("server-rendered provider ranking", () => {
+  it("keeps the selected provider and payout in the main content for text readers", async () => {
+    const html = await render(result);
+    const main = html.replace(/<(aside|header|nav|footer|script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+    const selected = main.split('id="price-selected-provider"').at(-1);
+    expect(selected).toContain('data-provider="wise"');
+    expect(selected?.replace(/<[^>]+>/g, "")).toMatch(/Synthetic[\s\S]*84,000(?:\.00)?\s*INR/);
+    expect(selected).toContain(row.observedAt);
+  });
+
   it("offers the three mobile sorts and a labeled filter", async () => {
     const html = await render(result);
     const sort = html.match(/<label[^>]*>Sort[\s\S]*?<\/label>/)?.[0];
