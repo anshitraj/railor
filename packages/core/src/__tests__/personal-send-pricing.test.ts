@@ -124,11 +124,11 @@ describe("business send calculator evidence", () => {
   }, { fetcher: calculator("INR", { allowedProfileTypes: ["BUSINESS"], ...option }, quote), now })
     .then(result => result.rows.find(row => row.providerSlug === "wise" && row.basis === "live_public"));
 
-  it("retains the chosen bank option's scope without promoting a business payout", async () => {
+  it("retains the chosen bank option's scope and compares the business payout", async () => {
     expect(await check()).toMatchObject({
       requestedProfile: "business", observedMethods: { payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER" },
       optionScope: { from: "USD", to: "INR", amount: 1000, profile: "business" },
-      partial: true, costComplete: true, shortfall: null, profileAssessment: { status: "unconfirmed", priceApplicable: false },
+      partial: false, costComplete: true, shortfall: null, profileAssessment: { status: "unconfirmed", priceApplicable: true },
     });
   });
 

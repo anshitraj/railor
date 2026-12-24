@@ -17,6 +17,7 @@ import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, car
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
+import { businessSendEvidence, businessSendRefusal } from "./public-pricing/business-send.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
 import { confirmedScheduleDate, type FeePageCheck } from "./fee-watch/schedule-date.js";
 import { applyWebChecks, priceCheckClaims, type RowWebCheck, type WebCheckClaim, type WebCheckResult, type WebCheckSummary } from "./web-check.js";
@@ -4753,10 +4754,10 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     remitbeePublicPrice(liveInput, fetcher, now, useInternalCache),
     internetowyKantorPublicPrice(liveInput, fetcher, now, useInternalCache),
     cache(`instarem:${consumerPair}`, 30_000, () => instaremPublicPrice(liveInput, fetcher, now)),
-    cache(`atlantic-money:${consumerPair}`, 30_000, () => atlanticMoneyPublicPrice(liveInput, fetcher, now)),
+    cache(`atlantic-money:${consumerPair}:${liveInput.context?.profile ?? ""}`, 30_000, () => atlanticMoneyPublicPrice(liveInput, fetcher, now)),
     cache(`singx:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 30_000, () => singxPublicPrice(liveInput, fetcher, now)),
     cache(`moneymatch:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 30_000, () => moneyMatchPublicPrice(liveInput, fetcher, now)),
-    cache(`transfergo:${consumerPair}`, 30_000, () => transferGoPublicPrice(liveInput, fetcher, now)),
+    cache(`transfergo:${consumerPair}:${liveInput.context?.profile ?? ""}`, 30_000, () => transferGoPublicPrice(liveInput, fetcher, now)),
     cache(`rextie:${consumerPair}`, 30_000, () => rextiePublicPrice(liveInput, fetcher, now)),
     cache(`kambista:${consumerPair}`, 30_000, () => kambistaPublicPrice(liveInput, fetcher, now)),
     walutomatPublicPrice(liveInput, fetcher, now, useInternalCache),
@@ -5115,21 +5116,27 @@ function matchesFunding(row: PriceRow, method: PaymentMethod | undefined): boole
   return /^(ach|(us )?bank( transfer| account( \(ach\))?)?)$/.test(selected);
 }
 
-/** A matching public product is useful before the provider approves an account. */
-function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date): boolean {
+/** A current price with every cost in it and no offer attached, for this sender and payment method. */
+function ordinarySendPrice(input: PriceCheckInput, row: PriceRow, now: Date): boolean {
   const context = input.context;
-  if (context?.direction !== "send" || context.profile !== "personal" || context.purpose !== "personal"
-    || row.basis !== "live_public" || !row.costComplete || row.side === "recipient" || row.publicComparison
+  if (context?.direction !== "send" || !row.costComplete || row.side === "recipient" || row.publicComparison
     || row.profileAssessment?.status !== "unconfirmed" || conditionalPrice(row)
     || !row.source.url?.startsWith("https://") || !row.product || row.providerSlug === "airwallex"
-    || (row.requestedProfile && row.requestedProfile !== "personal")
+    || (row.requestedProfile && row.requestedProfile !== context.profile)
     || !matchesFunding(row, context.paymentMethod)) return false;
   const current = (stamp: string) => {
     const age = now.getTime() - Date.parse(stamp);
     return age >= -60_000 && age < 7_200_000;
   };
-  if (!current(row.observedAt) || (row.rateSource && !current(row.rateSource.observedAt))
-    || (row.expiresAt && !(Date.parse(row.expiresAt) > now.getTime()))) return false;
+  return current(row.observedAt) && (!row.rateSource || current(row.rateSource.observedAt))
+    && (!row.expiresAt || Date.parse(row.expiresAt) > now.getTime());
+}
+
+/** A matching public product is useful before the provider approves an account. */
+function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date): boolean {
+  const context = input.context;
+  if (context?.profile !== "personal" || context.purpose !== "personal" || row.basis !== "live_public"
+    || !ordinarySendPrice(input, row, now)) return false;
   if (row.providerSlug === "wise") {
     const scope = row.optionScope;
     const market = WISE_BANK_MARKETS.get(`${input.sourceCurrency}:${input.destinationCurrency}`);
@@ -5139,6 +5146,13 @@ function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date): 
       && !!market && market[0] === context.country && (!input.destinationCountry || market[1] === input.destinationCountry);
   }
   return row.senderCountry === context.country;
+}
+
+/** Unlike a personal send, a business needs the provider's own page or calculator to say the price is for businesses. */
+function businessSendProduct(input: PriceCheckInput, row: PriceRow, amountUsd: number | null, now: Date) {
+  const context = input.context;
+  return context?.profile === "business" && context.purpose === "services" && ordinarySendPrice(input, row, now)
+    ? businessSendEvidence(input, row, amountUsd) : null;
 }
 
 async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavailable: PriceUnavailable[],
@@ -5224,6 +5238,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
     if (receiving && row.side === "payer" && !row.paymentMethods) row.paymentMethods = ["transfer_service"];
     if (input.context) {
       row.profileAssessment = senderCountryAssessment(row, input.context)
+        ?? businessSendRefusal(input, row)
         ?? (row.providerSlug === "wise" && row.basis === "live_public" && isUsdToEur(input)
         ? {
           ...unconfirmedAssessment(),
@@ -5249,6 +5264,19 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
           reasons: ["The provider priced this personal transfer. Confirm your account eligibility and limits before sending."],
           fees: "The displayed payout includes the quoted provider fee. Check the final price for your account and payment method.",
           verification: ["The provider must approve your account and verify your identity."],
+        };
+      }
+      const business = businessSendProduct(input, row, amountUsd, now);
+      if (business) {
+        row.partial = false;
+        row.profileAssessment = {
+          ...row.profileAssessment,
+          priceApplicable: true,
+          reasons: ["The provider publishes this price for business senders. Confirm your account eligibility and limits before sending."],
+          fees: "The displayed payout includes the quoted provider fee. Check the final price for your account and payment method.",
+          verification: ["The provider must approve your business account."],
+          sources: [...row.profileAssessment!.sources, { label: business.label, url: business.url }],
+          reviewedAt: business.reviewedOn,
         };
       }
       // Every row's requirements also carry what the provider publishes about its identity checks.
