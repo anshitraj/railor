@@ -125,7 +125,7 @@ export function BusinessMenu({ signedIn, onPick }: { signedIn: boolean; onPick: 
     <MegaMenu
       signedIn={signedIn}
       onPick={onPick}
-      feature={{ icon: Briefcase, title: "Business", text: "Pay suppliers and get paid by clients abroad. Compare business accounts, export payments and every transfer company.", cta: "Compare business prices", href: "/app/prices?profile=business&direction=receive&country=IN&purpose=services" }}
+      feature={{ icon: Briefcase, title: "Business", text: "Compare fees and exchange rates for paying suppliers or getting paid by clients abroad.", cta: "Explore business payments", href: "/business#prices" }}
       rails={[...BUSINESS_RAILS, ...COMPANY_RAILS]}
       tools={BUSINESS_TOOLS}
       extra={[signedIn ? { label: "Business workspace", href: "/app/business", icon: Briefcase } : { label: "Gateway fees", href: "/prices?mode=gateways", icon: Briefcase }, { label: "How businesses grow", href: "/business", icon: Building2 }, { label: "Coverage map", href: "/coverage", icon: MapIcon }]}

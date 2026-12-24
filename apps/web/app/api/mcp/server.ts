@@ -1,0 +1,194 @@
+import { NextResponse } from "next/server";
+import { ApiError, authenticate, type PublicApiContext } from "../../../lib/api-auth";
+import { keyForAccessToken, OAUTH_SCOPE, protectedResourceMetadataUrl, TOKEN_PREFIX } from "../../../lib/oauth-server";
+import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION } from "../../../lib/mcp-meta";
+import { RAILOR_TOOLS, ToolError, callRailorTool, isRailorTool, type RailorToolName } from "../../../lib/railor-tools";
+import { getPriceHistory, priceHistoryTool } from "../../../lib/mcp-price-history";
+
+// Only MCP clients choose a response view. The in-app agent formats the full
+// result itself and relies on its benchmarks and compliance details.
+const TOOLS = [...RAILOR_TOOLS.map(tool => tool.name === "compare_prices" ? {
+  ...tool,
+  description: "For current payouts start with view=compact and supply context. Only compare prices, never rank references. Use view=full for published fees, offers, missing costs, KYC and compliance details.",
+  inputSchema: {
+    ...tool.inputSchema,
+    properties: {
+      ...tool.inputSchema.properties,
+      view: {
+        type: "string", enum: ["compact", "full"], default: "full",
+        description: "Compact shows up to eight current quotes and eight unranked references. Full returns all available details.",
+      },
+    },
+  },
+} : tool), priceHistoryTool] as const;
+
+// Review new tools before exposing them on the anonymous plugin endpoint.
+const PUBLIC_NAMES = new Set<string>([
+  "compare_prices", "stablecoin_offramps", "check_provider_price",
+  "search_corridors", "check_eligibility", "search_providers", "compare_providers",
+  "get_provider_capabilities", "get_provider_changes", "get_kyb_requirements",
+  "get_supported_countries", "get_supported_currencies",
+] satisfies RailorToolName[]);
+const securitySchemes = [{ type: "noauth" }] as const;
+const PUBLIC_TOOLS = TOOLS.filter(tool => PUBLIC_NAMES.has(tool.name))
+  .map(tool => ({ ...tool, securitySchemes, _meta: { securitySchemes } }));
+
+type Endpoint = "standard" | "public";
+
+/**
+ * Railor MCP server — read-only.
+ *
+ * Speaks JSON-RPC 2.0 over Streamable HTTP (JSON responses, no SSE) so an
+ * agent (Claude Code, Cursor, an internal treasury bot) can ask the same
+ * questions the UI asks. Every tool result carries its source and when it was
+ * observed: an agent must be able to tell a sourced fact from a guess, and
+ * Railor never returns the second.
+ */
+
+
+type JsonRpcId = number | string | null;
+type JsonRpcMessage = { jsonrpc?: string; id?: JsonRpcId; method?: string; params?: Record<string, unknown> };
+
+const rpcResult = (id: JsonRpcId, result: unknown) => NextResponse.json({ jsonrpc: "2.0", id, result });
+const rpcError = (id: JsonRpcId, code: number, message: string, status = 200, headers?: HeadersInit) =>
+  NextResponse.json({ jsonrpc: "2.0", id, error: { code, message } }, { status, headers });
+const toolText = (value: unknown, isError: boolean) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }], isError });
+
+/**
+ * The WWW-Authenticate challenge. `resource_metadata` points a chat app at the
+ * OAuth discovery document (RFC 9728), which is how ChatGPT and Claude learn
+ * they can sign in instead of pasting a key.
+ */
+function bearerChallenge(error?: string) {
+  let metadata = "";
+  try { metadata = `, resource_metadata="${protectedResourceMetadataUrl()}"`; } catch { /* APP_ORIGIN unset: the key flow still works */ }
+  return `Bearer realm="railor"${error ? `, error="${error}"` : ""}${metadata}, scope="${OAUTH_SCOPE}"`;
+}
+
+/**
+ * Public tools allow anonymous access. Historical pricing checks the authenticated
+ * workspace tier at call time. Challenge expired OAuth tokens so clients can reconnect.
+ */
+async function challenge(request: Request, id: JsonRpcId): Promise<NextResponse | null> {
+  const presented = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (presented.startsWith(TOKEN_PREFIX) && !(await keyForAccessToken(presented))) {
+    return rpcError(id, -32001, "That access token has expired or was revoked. Reconnect the app.", 401, { "WWW-Authenticate": bearerChallenge("invalid_token") });
+  }
+  return null;
+}
+
+async function handleToolCall(request: Request, message: JsonRpcMessage, endpoint: Endpoint) {
+  const id = message.id ?? null;
+  const name = message.params?.name;
+  const publicOnly = endpoint === "public";
+  if (publicOnly && (typeof name !== "string" || !PUBLIC_NAMES.has(name))) {
+    return rpcError(id, -32602, "Unknown public tool.");
+  }
+  let ctx: PublicApiContext;
+  try {
+    if (publicOnly) {
+      // Use the same network allowance as anonymous MCP without ever passing
+      // credentials, cookies, query parameters or a workspace to the tool.
+      const headers = new Headers();
+      const chain = request.headers.get("x-forwarded-for");
+      if (chain) headers.set("x-forwarded-for", chain);
+      ctx = await authenticate(new Request(new URL("/", request.url), { headers }), { anonymous: true });
+    } else {
+      ctx = await authenticate(request, { oauth: true, anonymous: true });
+    }
+  } catch (error) {
+    if (publicOnly) {
+      if (error instanceof ApiError && error.status === 429) {
+        const wait = error.headers?.["Retry-After"];
+        return rpcResult(id, toolText(wait ? `Request limit reached. Retry in ${wait} seconds.` : "Request limit reached. Try again later.", true));
+      }
+      return rpcResult(id, toolText("Public tools are temporarily unavailable. Try again later.", true));
+    }
+    const status = error instanceof ApiError ? error.status : 401;
+    // Over the limit: the agent should read why, and how to get more, as the tool's own answer.
+    if (status === 429) return rpcResult(id, toolText((error as Error).message, true));
+    return rpcError(id, -32001, (error as Error).message, status, status === 401 ? { "WWW-Authenticate": bearerChallenge("invalid_token") } : undefined);
+  }
+  const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
+  if (name !== priceHistoryTool.name && !isRailorTool(name)) return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
+  // Let clients discover and use public tools before asking for workspace consent.
+  if (name === priceHistoryTool.name && (ctx.tier === "anonymous" || ctx.tier === "agent")) {
+    return rpcError(id, -32001, "Sign in to a Business or Enterprise Railor workspace for price history.", 401,
+      { "WWW-Authenticate": bearerChallenge() });
+  }
+
+  try {
+    const result = name === priceHistoryTool.name
+      ? await getPriceHistory(args, ctx)
+      : await callRailorTool(name, args, publicOnly
+        ? { organizationId: null, paidWork: false }
+        : { organizationId: ctx.organizationId, paidWork: ctx.verifiedChecks });
+    return rpcResult(id, toolText(result, false));
+  } catch (error) {
+    if (error instanceof ToolError) return rpcResult(id, toolText(error.message, true));
+    console.error(JSON.stringify({ event: "mcp_tool_failed", tool: name, requestId: ctx.requestId, errorType: error instanceof Error ? error.name : "UnknownError" }));
+    return rpcResult(id, toolText(`Railor could not complete ${name}. Try again shortly.`, true));
+  }
+}
+
+export async function mcpPost(request: Request, endpoint: Endpoint) {
+  let message: JsonRpcMessage;
+  try {
+    message = await request.json();
+  } catch {
+    return rpcError(null, -32700, "Parse error", 400);
+  }
+  if (!message || typeof message !== "object" || Array.isArray(message)) return rpcError(null, -32600, "Send one JSON-RPC request per POST.", 400);
+  const id = message.id ?? null;
+
+  // A notification or a response from the client: acknowledged, nothing to return.
+  if (message.id === undefined || message.method === undefined) return new NextResponse(null, { status: 202 });
+  const denied = endpoint === "standard" && await challenge(request, id);
+  if (denied) return denied;
+
+  switch (message.method) {
+    case "initialize": {
+      const requested = String(message.params?.protocolVersion ?? "");
+      const protocolVersion = (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : MCP_PROTOCOL_VERSIONS[0];
+      return rpcResult(id, {
+        protocolVersion,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "railor", title: "Railor", version: MCP_SERVER_VERSION },
+        instructions: endpoint === "public"
+          ? "Compare public transfer prices with compare_prices using view=compact and customer context. Use view=full for details. Cite the source and collection time. Keep unconfirmed references out of rankings. Missing values are unknown."
+          : "Railor compares cross-border payment prices and maps provider capabilities. Cite the source and observation time. Treat missing values as unknown. Start with compare_prices using view=compact and customer context for current payouts. Label references as unconfirmed and never rank them. Use view=full for details, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
+      });
+    }
+    case "ping":
+      return rpcResult(id, {});
+    case "tools/list":
+      return rpcResult(id, { tools: endpoint === "public" ? PUBLIC_TOOLS : TOOLS });
+    case "tools/call":
+      return handleToolCall(request, message, endpoint);
+    case "resources/list":
+      return rpcResult(id, { resources: [] });
+    case "prompts/list":
+      return rpcResult(id, { prompts: [] });
+    default:
+      return rpcError(id, -32601, `Method not found: ${message.method}`);
+  }
+}
+
+/** No server-initiated stream: a client asking for SSE is told to POST instead, as the spec allows. */
+export async function mcpGet(request: Request, endpoint: Endpoint) {
+  if ((request.headers.get("accept") ?? "").includes("text/event-stream")) {
+    return new NextResponse(null, { status: 405, headers: { Allow: "POST" } });
+  }
+  return NextResponse.json({
+    name: "railor",
+    version: MCP_SERVER_VERSION,
+    transport: "streamable-http",
+    protocol_versions: MCP_PROTOCOL_VERSIONS,
+    tools: (endpoint === "public" ? PUBLIC_TOOLS : TOOLS).map((t) => t.name),
+    docs: "/docs/mcp",
+  });
+}
+
+export async function mcpDelete() {
+  return new NextResponse(null, { status: 405, headers: { Allow: "POST" } });
+}

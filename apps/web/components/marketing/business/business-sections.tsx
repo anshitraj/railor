@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { toolHref } from "../../../lib/public-tools";
-import { wiseBusinessGermany, wiseBusinessIndia } from "../../../lib/public-price-examples";
 import { ArrowRight, Check, Code2, FileSpreadsheet, FileText, MessagesSquare, ReceiptText, Scale, Search, type LucideIcon } from "lucide-react";
 import { Flag } from "@railor/ui";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
@@ -86,8 +85,8 @@ export function BusinessTools({ signedIn = false }: { signedIn?: boolean }) {
             <h3>Price every payment</h3>
             <p>See banks, transfer apps and business accounts side by side for your amount, whether you are paying a supplier or being paid by a client.</p>
             <p>Check a $1,000 supplier payment from the US to{" "}
-              <a href={wiseBusinessGermany.href} className="underline underline-offset-4">Germany (EUR)</a> or{" "}
-              <a href={wiseBusinessIndia.href} className="underline underline-offset-4">India (INR)</a>.
+              <a href="/prices/usd-to-eur-business" className="underline underline-offset-4">Germany (EUR)</a> or{" "}
+              <a href="/prices/usd-to-inr-business" className="underline underline-offset-4">India (INR)</a>.
             </p>
             <Link href={GET_PAID_IN_INDIA} className={home.textLink}>Compare ways to get paid in India<ArrowRight size={15} aria-hidden /></Link>
           </article>

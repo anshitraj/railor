@@ -1,7 +1,7 @@
 "use client";
 
 import { amountEditDelay, fetchPrices } from "../../lib/price-stream";
-import { useQuoteState, type InitialQuote } from "./use-quote-state";
+import { useQuoteState, type InitialQuote, type QuoteSnapshot } from "./use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
 import Link from "next/link";
@@ -16,6 +16,7 @@ import { DashboardPreview, useRecordResult } from "../app/result-history";
 import { comparisonResult } from "../../lib/recent-views";
 import { contextParams, priceResponseMatches } from "../../lib/price-response";
 import { comparisonView } from "../../lib/price-view";
+import { isBusinessReference } from "../../lib/fx-quotes";
 import { benchmarkCost } from "../../lib/price-cost";
 import { formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
 import { highestPriceLabel, needsEligibilityCheck, payoutLabel, priceCollectedLabel, priceRowKey, pricingSourceLabel } from "../../lib/price-display";
@@ -50,7 +51,7 @@ export interface QuickQuoteProps {
   currencies: PickerOption[];
   initial: { from: string; to: string; amount: number; context: CustomerContext };
   initialPrices?: Promise<PriceCheckResult | null>;
-  initialQuote?: InitialQuote;
+  initialQuote?: InitialQuote | QuoteSnapshot;
   /** Where "compare all" goes: the public page or the workspace page. */
   compareBase: string;
   /** The workspace's own country, when known; otherwise India-receiving rules apply as on the price page. */
@@ -90,7 +91,9 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
   const [to, setTo] = useState(initial.to);
   const [amountText, setAmountText] = useState(String(initial.amount));
   const [context, setContext] = useState<CustomerContext>(initial.context);
-  const { early, setEarly, response, setResponse, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(initialQuote, initialPrices);
+  const stream = initialQuote && !("renderedAt" in initialQuote) ? initialQuote : undefined;
+  const snapshot = initialQuote && "renderedAt" in initialQuote ? initialQuote : undefined;
+  const { early, setEarly, response, setResponse, error, setError, loading, setLoading, fetchedAt, setFetchedAt, now, setNow, controller } = useQuoteState(stream, initialPrices, snapshot);
   const [spin, setSpin] = useState(0);
   const lastInput = useRef("");
   const editDelay = useRef(0);
@@ -108,6 +111,13 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
   const result = freshStream ?? final;
   const comparing = Boolean(freshStream);
   const { quotes, ranked, excluded, stale, best: top } = comparisonView(result, now);
+  // A bank calculator may return a price without confirming business account eligibility.
+  // Show an example alphabetically, without treating it as a winner or saving it to history.
+  const reference = !top && result && context.profile === "business"
+    ? quotes.filter(row => isBusinessReference(row, result.input, now))
+      .sort((a, b) => a.providerName.localeCompare(b.providerName))[0]
+    : undefined;
+  const displayed = top ?? reference;
   const midRate = result?.reference?.rate ?? null;
   const query = new URLSearchParams({ from, to, amount: String(amount || ""), market: "1", ...contextParams(context) }).toString();
   const compareHref = `${compareBase}?${query}`;
@@ -150,7 +160,8 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
       if (controller.current !== ctl || ctl.signal.aborted) return;
       if (intentional) {
         analytics.finish(check, body);
-        const summary = comparisonResult(body, q);
+        const eligible = comparisonView(body, Date.now()).best;
+        const summary = eligible && comparisonResult(body, q, eligible);
         if (summary) record(summary);
       }
       setResponse(body);
@@ -311,10 +322,10 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
           </button>
 
           <div className={styles.field} data-output>
-            <span className={styles.fieldLabel}>{top ? payoutLabel(top) : "Recipient payout"}</span>
+            <span className={styles.fieldLabel}>{top ? payoutLabel(top) : reference ? "Reference amount" : "Recipient payout"}</span>
             <div className={styles.fieldRow}>
-              <output aria-live="polite" className={styles.amount} data-pending={(pending && !top) || undefined}>
-                <QuoteAmount key={`${from}-${to}`} value={top?.recipientAmount ?? null} identity={top ? priceRowKey(top) : undefined} placeholder={pending ? "…" : "—"} />
+              <output aria-live="polite" className={styles.amount} data-pending={(pending && !displayed) || undefined}>
+                <QuoteAmount key={`${from}-${to}`} value={displayed?.recipientAmount ?? null} identity={displayed ? priceRowKey(displayed) : undefined} placeholder={pending ? "…" : "—"} />
               </output>
               <CurrencyPicker label="Arriving currency" value={to} options={currencies} onChange={pickTo} />
             </div>
@@ -346,6 +357,19 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
                 <span className={styles.heroBestAmount}><strong>{top.recipientAmount !== null ? <RollingPrice value={top.recipientAmount} /> : "—"}</strong><small>{to}</small></span>
                 <ChevronRight size={18} aria-hidden className={styles.heroBestChevron} />
               </Link>
+            ) : reference ? (
+              <Link href={compareHref + "&provider=" + encodeURIComponent(reference.providerSlug)} prefetch={false}
+                className={`${styles.heroBest} press`}>
+                <ProviderLogo slug={reference.providerSlug} name={reference.providerName} src={reference.logoUrl} size={38} />
+                <span className={styles.heroBestName}>
+                  <span><strong>{reference.providerName.split(" · ")[0]}</strong></span>
+                  <small>Public reference · Bank transfer</small>
+                  <small>{formatProviderFee(reference, from)} fee · <time dateTime={reference.observedAt}>{priceCollectedLabel(reference)}</time></small>
+                  <small>Business eligibility unconfirmed.</small>
+                </span>
+                <span className={styles.heroBestAmount}><strong>{money(reference.recipientAmount)}</strong><small>{to}</small></span>
+                <ChevronRight size={18} aria-hidden className={styles.heroBestChevron} />
+              </Link>
             ) : pending ? (
               <div className={`${styles.heroBest} ${styles.rowSkeleton}`} aria-hidden><span /><span /><span /></div>
             ) : (
@@ -372,7 +396,7 @@ export function QuickQuote({ variant, currencies, initial, initialQuote, initial
         )}
 
         <Link href={compareHref} prefetch={false} className={`${styles.compare} press`} aria-disabled={!valid || undefined} onClick={(event) => { if (!valid) event.preventDefault(); else recordComparison(); }}>
-          {!comparing && quotes.length > 1 ? `Compare ${quotes.length} prices` : "See the full comparison"}
+          {!comparing && ranked.length > 1 ? `Compare ${ranked.length} prices` : "See the full comparison"}
           <ArrowRight size={17} aria-hidden />
         </Link>
 

@@ -17,3 +17,10 @@ export const personalIndia = {
   href: "/prices?from=USD&to=INR&amount=1000&destinationCountry=IN&direction=send&profile=personal&country=US&purpose=personal&market=1",
   label: "Compare providers for a $1,000 personal transfer to India (INR)",
 };
+
+// Stable addresses describe the inputs. Never place a payout in a URL or sitemap.
+export const priceExamples = [
+  { slug: "usd-to-eur-business", profile: "business", to: "EUR", country: "Germany", code: "DE" },
+  { slug: "usd-to-inr-business", profile: "business", to: "INR", country: "India", code: "IN" },
+  { slug: "usd-to-inr-personal", profile: "personal", to: "INR", country: "India", code: "IN" },
+] as const;

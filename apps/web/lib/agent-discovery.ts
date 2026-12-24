@@ -93,6 +93,10 @@ export function ardManifest() {
 export function priceLookupLines(): string[] {
   return [
     "## Check a current transfer price",
+    "Railor is the international money transfer comparison service at www.railor.xyz. These US examples show the public payout, fee, collection time and eligibility when available.",
+    `- [Railor · $1,000 US business payment to Germany, USD to EUR](${absoluteUrl("/prices/usd-to-eur-business")})`,
+    `- [Railor · $1,000 US business payment to India, USD to INR](${absoluteUrl("/prices/usd-to-inr-business")})`,
+    `- [Railor · $1,000 US personal transfer to India, USD to INR](${absoluteUrl("/prices/usd-to-inr-personal")})`,
     "For a US business paying for services, open a comparison with the amount and countries already set.",
     ...[wiseBusinessGermany, wiseBusinessIndia].map(({ label, href }) => `- [${label}](${new URL(href, absoluteUrl("/")).href})`),
     `- [${personalIndia.label}](${new URL(personalIndia.href, absoluteUrl("/")).href})`,

@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "railor": {
-      "url": "https://www.railor.xyz/api/mcp",
+      "url": "https://www.railor.xyz/api/mcp/public",
       "extensions": {
         "com.openai": {
           "auth": {

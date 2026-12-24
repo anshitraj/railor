@@ -34,6 +34,7 @@ vi.mock("@railor/core", async (importOriginal) => ({
 }));
 
 const { GET, POST } = await import("./route");
+const publicMcp = await import("./public/route");
 const { ApiError } = await import("../../../lib/api-auth");
 
 const ctx = { organizationId: "org-1", keyId: "key-1", mode: "test" as const, requestId: "req_1", tier: "free" as const, verifiedChecks: false,
@@ -52,6 +53,68 @@ const toolBody = async (response: Response) => {
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.authenticate.mockResolvedValue(ctx);
+});
+
+describe("public plugin MCP", () => {
+  const url = "https://www.railor.xyz/api/mcp/public";
+  const request = (method: string, params: object = {}) => publicMcp.POST(new Request(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json", "x-forwarded-for": "192.0.2.8",
+      cookie: "railor_session=synthetic", authorization: "Bearer rlr_at_synthetic",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  }));
+
+  it("lists only the 12 anonymous tools on both discovery surfaces without a sign-in challenge", async () => {
+    const init = await request("initialize", { protocolVersion: "2025-06-18" });
+    expect(init.status).toBe(200);
+    expect((await init.json()).result.instructions).not.toMatch(/get_price_history|OAuth/i);
+    const tools = (await (await request("tools/list")).json()).result.tools;
+    const names = tools.map((tool: { name: string }) => tool.name);
+    expect(names).toEqual([
+      "compare_prices", "stablecoin_offramps", "check_provider_price", "search_corridors",
+      "check_eligibility", "search_providers", "compare_providers", "get_provider_capabilities",
+      "get_provider_changes", "get_kyb_requirements", "get_supported_countries", "get_supported_currencies",
+    ]);
+    expect((await (await publicMcp.GET(new Request(url))).json()).tools).toEqual(names);
+    for (const tool of tools) {
+      expect(tool.securitySchemes).toEqual([{ type: "noauth" }]);
+      expect(tool._meta.securitySchemes).toEqual(tool.securitySchemes);
+      expect(tool.annotations.readOnlyHint).toBe(true);
+    }
+    expect(mocks.authenticate).not.toHaveBeenCalled();
+  });
+
+  it.each(["get_price_history", "unlisted_tool"])("rejects direct calls to %s without reaching workspace data", async name => {
+    const response = await request("tools/call", { name, arguments: { tier: "enterprise" } });
+    expect(response.headers.has("www-authenticate")).toBe(false);
+    expect((await response.json()).error.code).toBe(-32602);
+    expect(mocks.authenticate).not.toHaveBeenCalled();
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("uses the shared anonymous network allowance and never forwards credentials or paid context", async () => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, verifiedChecks: true });
+    const input = { sourceCurrency: "USD", destinationCurrency: "EUR", amount: 1000 };
+    mocks.priceCheck.mockResolvedValue({ input, rows: [], unavailable: [], reference: null, generatedAt: new Date().toISOString() });
+    const result = await toolBody(await request("tools/call", { name: "compare_prices", arguments: {
+      source_currency: "USD", destination_currency: "EUR", amount: 1000, view: "compact",
+    } }));
+    expect(result.isError).toBe(false);
+    expect(mocks.authenticate).toHaveBeenCalledWith(expect.any(Request), { anonymous: true });
+    const limited = mocks.authenticate.mock.calls[0]![0] as Request;
+    expect(Object.fromEntries(limited.headers)).toEqual({ "x-forwarded-for": "192.0.2.8" });
+    expect(mocks.priceCheck).toHaveBeenCalledWith(null, expect.objectContaining(input), { compact: true, paidWork: false });
+  });
+
+  it("honors the shared rate limit without requesting an API key", async () => {
+    mocks.authenticate.mockRejectedValue(new ApiError(429, "rate_limited", "Add a key", { "Retry-After": "8" }));
+    const response = await request("tools/call", { name: "compare_prices" });
+    expect(response.headers.has("www-authenticate")).toBe(false);
+    expect(await toolBody(response)).toEqual({ isError: true, data: "Request limit reached. Retry in 8 seconds." });
+    expect(mocks.priceCheck).not.toHaveBeenCalled();
+  });
 });
 
 describe("MCP historical pricing", () => {

@@ -1,6 +1,6 @@
 {
   "name": "railor",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Compare international money transfer and stablecoin cash-out prices, provider coverage and onboarding requirements. Read-only.",
   "author": {
     "name": "Railor",
@@ -27,7 +27,7 @@
   "interface": {
     "displayName": "Railor",
     "shortDescription": "Compare money transfer prices",
-    "longDescription": "Railor compares international money transfer prices across more than 90 providers (transfer apps, banks, payout platforms and stablecoin off-ramps) and shows what actually arrives.\n\nAsk things like \"cheapest way to send 1,000 USD to Mexico\", \"what does Wise charge for GBP to EUR\", or \"how do I cash out 500 USDC on Base to EUR\". Railor returns each provider's amount received, fee, exchange rate and markup against the mid-market rate, with the source and the time each price was collected.\n\nIt also shows which providers serve a corridor, the KYC/KYB documents and approval times providers publish, and local tax and regulatory notes where providers publish them.\n\nLimitations: figures come from providers' public quotes and published fee schedules, not from your own account, so a provider may charge you differently, and Railor marks any fee it could not confirm. Railor is read-only: it never moves money and never asks for financial details. The 12 public tools work without sign-in. The server also offers historical pricing through a separate connection to a Business or Enterprise workspace.",
+    "longDescription": "Railor compares international money transfer prices across more than 90 providers (transfer apps, banks, payout platforms and stablecoin off-ramps) and estimates what arrives where fees and rates are available.\n\nAsk things like \"cheapest way to send 1,000 USD to Mexico\", \"what does Wise charge for GBP to EUR\", or \"how do I cash out 500 USDC on Base to EUR\". Railor returns each provider's amount received, fee, exchange rate and markup against the mid-market rate, with the source and the time each price was collected.\n\nIt also shows which providers serve a corridor, the KYC/KYB documents and approval times providers publish, and local tax and regulatory notes where providers publish them.\n\nLimitations: figures come from providers' public quotes and published fee schedules, not from your own account, so a provider may charge you differently, and Railor marks any fee it could not confirm. Railor is read-only: it never moves money and never asks for financial details. The 12 public tools work without sign-in. Connected account prices and private workspace history are outside the scope of these tools.",
     "developerName": "Railor",
     "category": "Finance",
     "capabilities": [
@@ -106,7 +106,7 @@
         "commerce_description": "Railor does not sell products or process payments. It only reads published prices."
       },
       "publication": {
-        "release_notes": "MCP 0.4.0 lists 13 read-only tools. This anonymous package provides access to 12 public tools. Historical pricing requires a Business or Enterprise workspace."
+        "release_notes": "Version 1.0.5 connects to the dedicated public MCP endpoint. All 12 read-only tools work without credentials. Workspace prices and history are excluded."
       }
     }
   }

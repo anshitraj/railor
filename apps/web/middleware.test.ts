@@ -37,6 +37,14 @@ it.each(["GET", "HEAD"])("redirects old Tools bookmarks before rendering the pag
 });
 
 describe("production canonical origin", () => {
+  it("allows remote MCP clients on the two exact paths only", () => {
+    for (const path of ["/api/mcp", "/api/mcp/public", "/api/mcp/public/other"]) {
+      const response = middleware(new NextRequest("https://www.railor.xyz" + path, {
+        method: "POST", headers: { origin: "https://client.example", "content-type": "application/json" },
+      }));
+      expect(response.status).toBe(path.endsWith("/other") ? 403 : 200);
+    }
+  });
   it("redirects pages and OAuth starts to the configured origin, preserving path and query", () => {
     vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("APP_ORIGIN", "https://www.railor.xyz");
     for (const path of ["/prices?from=USD&to=INR", "/api/auth/oauth/google?returnTo=%2Fapp"]) {

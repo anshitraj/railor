@@ -26,6 +26,9 @@
     "/",
     "/pricing",
     "/prices",
+    "/prices/usd-to-eur-business",
+    "/prices/usd-to-inr-business",
+    "/prices/usd-to-inr-personal",
     "/docs/mcp",
     "/guides",
     "/company/trust"

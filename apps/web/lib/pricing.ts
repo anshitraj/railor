@@ -13,7 +13,7 @@ import { getPlatformQuoteChecks } from "./platform-pricing";
 import { providerMarketCoverage } from "./provider-market";
 import { attachMarketPricingEvidence } from "./market-pricing-evidence";
 import { observationRequestKey, loadPublicQuoteObservations, savePublicQuoteObservation, warmProviderCalculators } from "./public-quote-observations";
-import { countryMatchesCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency, defaultPriceCountry, priceDestination } from "./price-destination";
+import { countryCurrency, countryMatchesCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency, defaultPriceCountry, priceDestination } from "./price-destination";
 import { providerIdentity } from "./price-display";
 import { browserProviders, guestTicket } from "./guest-plan";
 import { publicPages, scheduledCalculators } from "./scheduled-calculators";
@@ -281,32 +281,33 @@ export async function resolvePriceInput(params: Record<string, string | undefine
   }
   const known = new Set(currencies.map((c) => c.value));
   const pick = (v: string | undefined, fallback: string) => (v && known.has(v.toUpperCase()) ? v.toUpperCase() : fallback);
-  const entity = (entityCountry ?? "").trim().toUpperCase();
-  const home = entity ? options.currencyByCountry[entity] : undefined;
-  const knownHome = home && known.has(home) ? home : undefined;
-  const receiving = !params.from && !params.to && (params.direction === "receive" || (!params.direction && profile === "freelancer"));
-  const outboundHome = !receiving && !params.from && !params.to && entity && entity !== "IN" && knownHome ? knownHome : null;
-  const from = pick(params.from, outboundHome ?? (receiving && knownHome === "USD" ? "EUR" : "USD"));
-  const to = pick(
-    params.to,
-    receiving && knownHome ? knownHome : outboundHome
-      ? (outboundHome === "USD" ? "EUR" : "USD")
-      : !entity || entity === "IN"
-        ? "INR"
-        : knownHome && knownHome !== "USD"
-          ? knownHome
-          : "EUR",
-  );
+  // A shared payment link describes the account holder, who may be in a
+  // different country from the person (or crawler) opening the page.
+  const requestedCountry = params.country?.toUpperCase();
+  const entity = requestedCountry && /^[A-Z]{2}$/.test(requestedCountry)
+    ? requestedCountry : (entityCountry ?? "").trim().toUpperCase();
+  const currencyFor = (country: string) => {
+    const currency = options.currencyByCountry[country] ?? countryCurrency(country);
+    return currency && known.has(currency) ? currency : undefined;
+  };
+  const home = currencyFor(entity);
+  const destinationCountry = /^[A-Z]{2}$/.test(params.destinationCountry ?? "") ? params.destinationCountry : undefined;
+  const noPair = !params.from && !params.to;
+  const receiving = params.direction === "receive" || (noPair && !params.direction && profile === "freelancer");
+  const sending = params.direction === "send" || (noPair && !receiving && entity !== "IN");
+  const otherCurrency = (currency: string) => currency === "USD" ? "EUR" : "USD";
+  const target = (destinationCountry && currencyFor(destinationCountry)) ?? (receiving ? home : undefined);
+  const from = pick(params.from, sending && home ? home : otherCurrency(pick(params.to, target ?? "INR")));
+  const defaultTo = sending && entity ? otherCurrency(from) : home ?? (!entity || entity === "IN" ? "INR" : "EUR");
+  const to = pick(params.to, target ?? (defaultTo === from ? otherCurrency(from) : defaultTo));
   const amount = Math.min(100_000_000_000, Math.max(1, Number(params.amount) || defaultAmountForCurrency(from)));
   // Show the broad comparison set on first load for every visitor. It remains
   // optional because Wise's consumer estimates are context, not executable
   // business quotes.
   const market = params.market === undefined ? true : params.market === "1";
-  const direction = receiving || ((!entity || entity === "IN") && to === "INR") ? "receive" : "send";
-  const directionForCountry = params.direction === "send" || params.direction === "receive" ? params.direction : direction;
-  const destinationCountry = /^[A-Z]{2}$/.test(params.destinationCountry ?? "") ? params.destinationCountry : undefined;
-  const rawCountry = defaultPriceCountry(entity, from, directionForCountry);
-  const resolvedCountry = directionForCountry === "send" && !countryMatchesCurrency(rawCountry, from)
+  const direction = receiving || (params.direction !== "send" && (!entity || entity === "IN") && to === "INR") ? "receive" : "send";
+  const rawCountry = defaultPriceCountry(entity, from, direction);
+  const resolvedCountry = direction === "send" && !countryMatchesCurrency(rawCountry, from)
     ? CURRENCY_HOME_COUNTRY[from] ?? rawCountry
     : rawCountry;
   const context = readCustomerContext((key) => params[key], {

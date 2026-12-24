@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { remittanceCostBenchmarks, remittanceProviderCatalog } from "@railor/core";
 import { ensureMigrated } from "@railor/database";
 import { onQuota } from "../lib/public-availability";
@@ -23,12 +24,12 @@ import { TestimonialsSection } from "../components/marketing/home/testimonials";
 import { SignupCreditBar } from "../components/marketing/home/signup-credit-bar";
 import { GuidesSection } from "../components/marketing/guides/home-guides";
 import { loadGuideDestinations } from "../lib/guides/load";
-import { QuickQuote, QuickQuoteSkeleton } from "../components/price/quick-quote";
+import { QuickQuote } from "../components/price/quick-quote";
 import { detectRequestCountry } from "../lib/ip-country";
-import { startPricePage } from "../lib/pricing";
+import { loadPricePage } from "../lib/pricing";
+import { workspacePricesPath, type PriceSearchParams } from "../lib/workspace-prices-path";
 import { getSession } from "../lib/auth";
 import { JsonLd } from "../components/seo/json-ld";
-import { personalIndia, wiseBusinessGermany, wiseBusinessIndia } from "../lib/public-price-examples";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMetadata } from "../lib/seo";
 import { organizationJsonLd, webApplicationJsonLd, websiteJsonLd } from "../lib/seo-schema";
 
@@ -38,29 +39,33 @@ export const metadata = pageMetadata({ markdown: true, title: `${SITE_NAME} | ${
 
 const PROFILES = new Set(["personal", "freelancer", "business"]);
 
-/** The calculator streams in on its own, so the page never waits on a provider's quote. */
-async function HeroQuote({ params, signedIn, availability }: { availability: Promise<boolean>; params: Record<string, string | undefined>; signedIn: boolean }) {
-  if (!await availability) return <ServiceNotice prices />;
-  const profile = PROFILES.has(params.profile ?? "") ? (params.profile as "personal" | "freelancer" | "business") : "personal";
-  const detectedCountry = await detectRequestCountry();
-  const page = await startPricePage({ from: params.from, to: params.to, amount: params.amount ?? "1000" }, null, detectedCountry, profile, { compact: true });
+/** Keep the first public payout in the visible document, including for readers without JS. */
+async function HeroQuote({ profile, signedIn, availability }: { availability: Promise<boolean>; profile: string | string[] | undefined; signedIn: boolean }) {
+  const [ready, detectedCountry] = await Promise.all([availability, detectRequestCountry()]);
+  if (!ready) return <ServiceNotice prices />;
+  const customer = typeof profile === "string" && PROFILES.has(profile) ? (profile as "personal" | "freelancer" | "business") : "personal";
+  const page = await loadPricePage({ amount: "1000" }, null, detectedCountry, customer, { compact: true });
   return (
     <QuickQuote
       variant="hero"
       compareBase={signedIn ? "/app/prices" : "/prices"}
       currencies={page.currencies}
       initial={{ from: page.initial.from, to: page.initial.to, amount: page.initial.amount, context: page.initial.context }}
-      initialQuote={page.quote} initialPrices={page.firstPrices}
+      entityCountry={detectedCountry}
+      initialQuote={{ result: page.result, error: page.error, renderedAt: Date.now() }}
     />
   );
 }
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  // Only the account changes the visible navigation. The guide menu and calculator
-  // can share the readiness check without holding back the first frame.
+export default async function HomePage({ searchParams }: { searchParams: Promise<PriceSearchParams> }) {
+  const params = await searchParams;
+  // Let the full comparison parse the exact transfer once, including send vs receive.
+  if (params.from || params.to || params.amount || params.provider || params.mode === "gateways" || params.mode === "stablecoin") {
+    redirect(workspacePricesPath(params, "/prices"));
+  }
   const availability = ensureMigrated().then(() => true, onQuota(false));
   const countries = availability.then(async ready => ready ? (await loadGuideDestinations()).popular : []);
-  const [params, session] = await Promise.all([searchParams, getSession().catch(onQuota(null))]);
+  const session = await getSession().catch(onQuota(null));
   const trackedProviders = remittanceProviderCatalog().length;
 
   return (
@@ -74,19 +79,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <main id="main" className={homeStyles.motionPage} data-curtain>
         <HomeHero
           providerCount={trackedProviders}
-          calculator={
-            <Suspense fallback={<QuickQuoteSkeleton />}>
-              <HeroQuote params={params} signedIn={Boolean(session)} availability={availability} />
-            </Suspense>
-          }
+          calculator={<HeroQuote profile={params.profile} signedIn={Boolean(session)} availability={availability} />}
         />
         <div className={homeStyles.container} style={{ paddingTop: 12 }}>
           <ProviderMarquee />
           <p className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 py-4 text-sm">
             <span>Check $1,000 from the US</span>
-            <a className="underline underline-offset-4" href={personalIndia.href}>Send to family in India</a>
-            <a className="underline underline-offset-4" href={wiseBusinessGermany.href}>Pay a business in Germany</a>
-            <a className="underline underline-offset-4" href={wiseBusinessIndia.href}>Pay a business in India</a>
+            <a className="underline underline-offset-4" href="/prices/usd-to-inr-personal">Send to family in India</a>
+            <a className="underline underline-offset-4" href="/prices/usd-to-eur-business">Pay a business in Germany</a>
+            <a className="underline underline-offset-4" href="/prices/usd-to-inr-business">Pay a business in India</a>
           </p>
         </div>
         <Suspense fallback={null}>
