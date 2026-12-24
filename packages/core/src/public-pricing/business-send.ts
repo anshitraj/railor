@@ -1,0 +1,115 @@
+import type { PriceCheckInput, PriceRow } from "../pricing.js";
+import { unconfirmedAssessment, type ProviderProfileAssessment } from "../customer-profiles.js";
+
+/** Date the pages below were last read. */
+const REVIEWED_ON = "2026-12-25";
+const WISE_HELP = "https://wise.com/help/articles/";
+const WISE_CURRENCIES = `${WISE_HELP}2571907/what-currencies-can-i-send-to-and-from`;
+
+export const TRANSFERGO_BUSINESS = "https://www.transfergo.com/business";
+export const REMITBEE_BUSINESS = "https://www.remitbee.com/business-money-transfers";
+export const atlanticBusiness = (origin: string) => `https://atlantic.money/${origin === "GB" ? "gb" : "eu"}/en/business`;
+
+/**
+ * Currencies a business can pay to Wise from its own bank, by home country.
+ * AED, MYR and INR are left out on purpose: Wise's guides say businesses can't
+ * send from them.
+ */
+const WISE_SENDERS: Record<string, string> = {
+  USD: "US", EUR: "DE", GBP: "GB", CAD: "CA", AUD: "AU", SGD: "SG", CHF: "CH", JPY: "JP",
+};
+
+/**
+ * Where Wise's currency guides document a payment for a business sender, and
+ * the published ceiling per transfer. PKR is refused below. COP is left out
+ * because Wise's own pages disagree: its COP guide allows some businesses, its
+ * currency list says it can't send business payments to COP.
+ */
+const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: number; maxUsd?: number }> = {
+  EUR: { country: "DE", guide: "2932149", max: 20_000_000 },
+  GBP: { country: "GB", guide: "2932148", max: 20_000_000 },
+  USD: { country: "US", guide: "2932150", max: 1_000_000 },
+  CAD: { country: "CA", guide: "2932153" },
+  AUD: { country: "AU", guide: "2932154", max: 5_000_000 },
+  SGD: { country: "SG", guide: "2932159", max: 2_000_000 },
+  JPY: { country: "JP", guide: "2932156", max: 150_000_000 },
+  AED: { country: "AE", guide: "2932360" },
+  PLN: { country: "PL", guide: "2932343", max: 5_000_000 },
+  MXN: { country: "MX", guide: "2932354" },
+  PHP: { country: "PH", guide: "2932333", max: 70_000_000 },
+  IDR: { country: "ID", guide: "2932330", max: 10_000_000_000 },
+  VND: { country: "VN", guide: "2932336", max: 499_999_999 },
+  MYR: { country: "MY", guide: "2932332", max: 9_800_000 },
+  MAD: { country: "MA", guide: "2932363", max: 3_000_000 },
+  NGN: { country: "NG", guide: "2jVJxXsvpfBLkvb6RpOGk5", max: 95_000_000 },
+  // Applies when the sender or the recipient is a business.
+  INR: { country: "IN", guide: "2932151", max: 1_500_000 },
+  // Above this Wise pays by Swift, where a bank on the way may take a fee.
+  KES: { country: "KE", guide: "2932362", max: 1_000_000 },
+  // Business accounts: USD 3,000 to a person, USD 10,000 to a company. The
+  // request doesn't say which one is paid, so the lower ceiling applies.
+  BRL: { country: "BR", guide: "2932353", maxUsd: 3_000 },
+};
+
+export interface BusinessEvidence { label: string; url: string; reviewedOn: string }
+
+function scopedTo(input: PriceCheckInput, row: PriceRow): boolean {
+  const scope = row.optionScope;
+  return row.requestedProfile === "business" && scope?.profile === "business"
+    && scope.from === input.sourceCurrency && scope.to === input.destinationCurrency && scope.amount === input.amount;
+}
+
+/**
+ * The provider's own page or calculator that offers this exact price to a
+ * business sender, or null when nothing published ties the two together. A
+ * price from a consumer calculator is never enough.
+ */
+export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amountUsd: number | null): BusinessEvidence | null {
+  const country = input.context?.country;
+  const found = (label: string, url: string): BusinessEvidence => ({ label, url, reviewedOn: REVIEWED_ON });
+  if (row.providerSlug === "wise") {
+    // Wise is asked for a BUSINESS quote and must list that profile on the
+    // enabled bank-to-bank option it priced.
+    const market = WISE_RECIPIENTS[input.destinationCurrency];
+    if (row.basis !== "live_public" || !scopedTo(input, row) || !market || !country || WISE_SENDERS[input.sourceCurrency] !== country
+      || (input.destinationCountry && input.destinationCountry !== market.country)
+      || row.observedMethods?.payIn !== "BANK_TRANSFER" || row.observedMethods.payOut !== "BANK_TRANSFER"
+      || (market.max !== undefined && (row.recipientAmount === null || row.recipientAmount > market.max))
+      || (market.maxUsd !== undefined && (amountUsd === null || amountUsd > market.maxUsd))) return null;
+    return found(`Wise guide to ${input.destinationCurrency} transfers`, `${WISE_HELP}${market.guide}/guide-to-${input.destinationCurrency.toLowerCase()}-transfers`);
+  }
+  if (!country || row.senderCountry !== country) return null;
+  if (row.providerSlug === "transfergo") {
+    return row.basis === "live_public" && scopedTo(input, row)
+      && row.observedMethods?.payIn === "Bank transfer" && row.observedMethods.payOut === "Bank deposit"
+      ? found("TransferGo Business calculator", TRANSFERGO_BUSINESS) : null;
+  }
+  if (row.providerSlug === "atlantic-money") {
+    // One public estimate serves everyone. The business page publishes the
+    // same terms: a flat fee of 3 at the live rate, up to 1 million.
+    const page = atlanticBusiness(country);
+    return row.basis === "live_public" && row.source.url === page && row.feeAmount === 3 && input.amount <= 1_000_000
+      ? found("Atlantic Money for business", page) : null;
+  }
+  if (row.providerSlug === "remitbee") {
+    // The rate is read from the business page, which also publishes no fee
+    // from CAD 500 and a CAD 100,000 daily ceiling.
+    return row.basis === "published" && row.rateSource?.url === REMITBEE_BUSINESS && row.feeAmount === 0
+      && input.amount >= 500 && input.amount <= 100_000
+      ? found("RemitBee business transfers", REMITBEE_BUSINESS) : null;
+  }
+  return null;
+}
+
+/** Routes a provider prices for a business but says it won't carry. */
+export function businessSendRefusal(input: PriceCheckInput, row: PriceRow): ProviderProfileAssessment | null {
+  const context = input.context;
+  if (row.providerSlug !== "wise" || row.basis !== "live_public" || context?.direction !== "send"
+    || context.profile !== "business" || input.destinationCurrency !== "PKR") return null;
+  return {
+    ...unconfirmedAssessment(), status: "not_supported", reviewedAt: REVIEWED_ON,
+    reasons: ["Wise says it can't send business payments to Pakistani rupees, so its calculator price isn't compared."],
+    corridors: "Wise pays personal accounts in Pakistan for personal senders only.",
+    sources: [{ label: "Wise: currencies you can send", url: WISE_CURRENCIES }],
+  };
+}

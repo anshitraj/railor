@@ -1,0 +1,213 @@
+import { describe, expect, it, vi } from "vitest";
+import { comparePrices, type PriceCheckInput } from "../pricing.js";
+import { businessSendEvidence, REMITBEE_BUSINESS, TRANSFERGO_BUSINESS } from "../public-pricing/business-send.js";
+import { isActionableCompleteQuote } from "../public-pricing/live-completeness.js";
+import { atlanticMoneyPublicPrice, transferGoPublicPrice } from "../public-pricing/retail-calculators.js";
+
+const now = new Date("2026-10-13T09:00:00.000Z");
+const stamp = now.toISOString();
+const offline: typeof fetch = async () => new Response(null, { status: 503 });
+const applies = { partial: false, costComplete: true, profileAssessment: { status: "unconfirmed", priceApplicable: true } };
+const held = { partial: true, profileAssessment: { status: "unconfirmed", priceApplicable: false } };
+
+function send(from: string, country: string, to: string, destinationCountry: string, amount = 1000): PriceCheckInput {
+  return { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount,
+    context: { country, profile: "business", purpose: "services", direction: "send" } };
+}
+
+/** Synthetic Wise quote. The rate only has to agree with the payout. */
+function wise(input: PriceCheckInput, rate: number, option = {}): typeof fetch {
+  const terms = { sourceCurrency: input.sourceCurrency, targetCurrency: input.destinationCurrency, sourceAmount: input.amount };
+  return async url => String(url).endsWith("/v3/quotes") ? Response.json({ ...terms, rate, paymentOptions: [{
+    ...terms, targetAmount: (input.amount - 5) * rate, payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER",
+    allowedProfileTypes: ["PERSONAL", "BUSINESS"], disabled: false, fee: { total: 5 }, ...option,
+  }] }) : offline(url);
+}
+const priced = async (input: PriceCheckInput, slug: string, fetcher: typeof fetch, at = now) =>
+  (await comparePrices(input, { fetcher, now: at })).rows.find(row => row.providerSlug === slug && row.basis !== "market_estimate");
+
+describe("Wise business sends", () => {
+  it.each([
+    ["USD", "US", "PHP", "PH", 58], ["GBP", "GB", "NGN", "NG", 1850], ["CAD", "CA", "EUR", "DE", 0.62],
+    ["JPY", "JP", "AED", "AE", 0.024], ["USD", "US", "BRL", "BR", 5.4], ["USD", "US", "KES", "KE", 129],
+  ] as const)("counts a %s (%s) to %s (%s) price that Wise offers to businesses", async (from, country, to, destination, rate) => {
+    const input = send(from, country, to, destination);
+    const row = await priced(input, "wise", wise(input, rate));
+    expect(row).toMatchObject({ ...applies, requestedProfile: "business", feeAmount: 5 });
+    expect(row!.profileAssessment!.sources.at(-1)?.url).toMatch(/^https:\/\/wise\.com\/help\/articles\/\w+\/guide-to-/);
+    expect(row!.profileAssessment!.reasons[0]).toContain("business senders");
+    expect(isActionableCompleteQuote(row!)).toBe(true);
+  });
+
+  it.each([
+    { allowedProfileTypes: ["PERSONAL"] }, { allowedProfileTypes: undefined }, { disabled: true }, { payIn: "BALANCE" },
+    { payIn: "DEBIT" }, { fee: {} }, { fee: { total: 5, discount: 1 } }, { targetAmount: 50_000 },
+  ])("keeps a personal, disabled, discounted or incomplete option out %j", async option => {
+    const input = send("USD", "US", "PHP", "PH");
+    const row = await priced(input, "wise", wise(input, 58, option));
+    if (row) expect(row).toMatchObject(held);
+  });
+
+  it("does not carry a business price to a sender or recipient in another country", async () => {
+    for (const input of [send("USD", "SG", "PHP", "PH"), send("USD", "US", "PHP", "US")]) {
+      expect(await priced(input, "wise", wise(input, 58))).toMatchObject(held);
+    }
+  });
+
+  it("applies to service payments only and leaves personal sends to their own rule", async () => {
+    const input = send("USD", "US", "PHP", "PH");
+    const goods = { ...input, context: { ...input.context!, purpose: "goods" as const } };
+    expect(await priced(goods, "wise", wise(goods, 58))).toMatchObject(held);
+    const personal = { ...input, context: { ...input.context!, profile: "personal" as const, purpose: "personal" as const } };
+    // Personal sends keep their own reviewed list, which has no PHP route.
+    expect(await priced(personal, "wise", wise(personal, 58))).toMatchObject(held);
+  });
+
+  it("reports PKR as unavailable, because Wise says it can't carry business payments there", async () => {
+    const input = send("USD", "US", "PKR", "PK");
+    const row = await priced(input, "wise", wise(input, 280));
+    expect(row).toMatchObject({ partial: true, profileAssessment: { status: "not_supported", priceApplicable: false } });
+    expect(row!.profileAssessment!.sources[0]?.url).toContain("what-currencies-can-i-send");
+    expect(isActionableCompleteQuote(row!)).toBe(false);
+  });
+
+  it("leaves COP unconfirmed while Wise's pages disagree", async () => {
+    const input = send("USD", "US", "COP", "CO");
+    expect(await priced(input, "wise", wise(input, 3800))).toMatchObject(held);
+  });
+
+  it.each([
+    ["KES", "KE", 129, 7_000, 10_000], ["BRL", "BR", 5.4, 3_000, 3_001], ["INR", "IN", 90, 16_000, 20_000],
+  ] as const)("stops at the published %s ceiling for one business transfer", async (to, country, rate, allowed, over) => {
+    const within = send("USD", "US", to, country, allowed), above = send("USD", "US", to, country, over);
+    expect(await priced(within, "wise", wise(within, rate))).toMatchObject(applies);
+    expect(await priced(above, "wise", wise(above, rate))).toMatchObject(held);
+  });
+});
+
+describe("TransferGo business sends", () => {
+  const input = send("EUR", "DE", "PLN", "PL");
+  const token = (route: object) => ["h", Buffer.from(JSON.stringify({ transferRoute: route })).toString("base64url"), "s"].join(".");
+  const option = {
+    code: "bank-iban", corridor: { fromCountry: "DE", toCountry: "PL" }, payIn: { code: "bank" },
+    payOut: { code: "iban", supportedTypes: ["myself", "personal", "business"] }, availability: { isAvailable: true },
+    promotion: { isApplied: false, isFxDiscountApplied: false }, swiftOurFee: { selected: false },
+    rate: { value: "4.4", fromCurrency: "EUR", toCurrency: "PLN" }, fee: { value: "0.00", valueBeforeDiscount: "0.00", currency: "EUR" },
+    sendingAmount: { value: "1000.00" }, receivingAmount: { value: "4400.00" }, bookingToken: token({ senderType: "business" }),
+  };
+  const api = (changes = {}) => vi.fn<typeof fetch>(async url => String(url).includes("transfergo.com")
+    ? Response.json({ options: [{ ...option, ...changes }] }) : offline(url));
+
+  it("requests the business price and counts it when the quote names a business sender", async () => {
+    const fetcher = api();
+    expect(await priced(input, "transfergo", fetcher)).toMatchObject({ ...applies, feeAmount: 0, recipientAmount: 4400,
+      requestedProfile: "business", optionScope: { from: "EUR", to: "PLN", amount: 1000, profile: "business" }, source: { url: TRANSFERGO_BUSINESS } });
+    const asked = fetcher.mock.calls.map(([url]) => String(url)).find(url => url.includes("transfergo.com"))!;
+    expect(new URL(asked).searchParams.get("business")).toBe("1");
+  });
+
+  it("keeps the personal request and its evidence unchanged", async () => {
+    const fetcher = api();
+    const row = await transferGoPublicPrice({ ...input, context: { ...input.context!, profile: "personal", purpose: "personal" } }, fetcher, now);
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.has("business")).toBe(false);
+    expect(row?.requestedProfile).toBeUndefined();
+    expect(row?.optionScope).toBeUndefined();
+    expect(row?.source.url).toBe("https://www.transfergo.com/en/pricing");
+  });
+
+  it("never serves a cached personal quote to a business, or the reverse", async () => {
+    const reply = api();
+    vi.stubGlobal("fetch", reply);
+    try {
+      const personal = { ...input, context: { ...input.context!, profile: "personal" as const, purpose: "personal" as const } };
+      const read = async (request: PriceCheckInput) => (await comparePrices(request, { now })).rows.find(row => row.providerSlug === "transfergo");
+      expect((await read(personal))?.requestedProfile).toBeUndefined();
+      expect(await read(input)).toMatchObject({ ...applies, requestedProfile: "business" });
+      expect((await read(personal))?.requestedProfile).toBeUndefined();
+      expect(reply.mock.calls.filter(([url]) => String(url).includes("transfergo.com"))).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    { bookingToken: token({ senderType: "personal" }) }, { bookingToken: undefined }, { bookingToken: "not-a-token" },
+    { payOut: { code: "iban", supportedTypes: ["myself", "personal"] } }, { payOut: { code: "iban" } },
+    { promotion: { isApplied: true } }, { promotion: { isApplied: false, isFxDiscountApplied: true } }, { promotion: undefined },
+    { fee: { value: "0.00", valueBeforeDiscount: "2.00", currency: "EUR" } },
+    { swiftOurFee: { selected: true } }, { corridor: undefined }, { rate: { value: "4.4" } },
+    { code: "bank-vgsCard", payOut: { code: "vgsCard", supportedTypes: ["business"] } },
+    { code: "card-iban", payIn: { code: "card" } },
+  ])("keeps a quote without business terms out %j", async changes => {
+    expect(await priced(input, "transfergo", api(changes))).toMatchObject(held);
+  });
+
+  it("recognises the local bank payouts of Pakistan and Nigeria only in those countries", async () => {
+    const read = (country: string, currency: string, code: string) => transferGoPublicPrice(send("GBP", "GB", currency, country), async () =>
+      Response.json({ options: [{ ...option, code: `bank-${code}`, corridor: { fromCountry: "GB", toCountry: country },
+        payOut: { code, supportedTypes: ["business"] }, rate: { value: "4.4", fromCurrency: "GBP", toCurrency: currency },
+        fee: { value: "0.00", currency: "GBP" } }] }), now);
+    expect(await read("PK", "PKR", "pkAccount")).toMatchObject({ observedMethods: { payOut: "Bank deposit" }, optionScope: { profile: "business" } });
+    expect(await read("NG", "NGN", "ngLocalAccountNgn")).toMatchObject({ observedMethods: { payOut: "Bank deposit" } });
+    const other = await read("PL", "PLN", "pkAccount");
+    expect(other).toMatchObject({ observedMethods: { payOut: "" } });
+    expect(other?.optionScope).toBeUndefined();
+  });
+});
+
+describe("Atlantic Money business sends", () => {
+  const input = send("GBP", "GB", "EUR", "DE");
+  const estimate = (fee = "3", type = "live"): typeof fetch => async url => String(url).includes("atlantic.money")
+    ? Response.json({ payload: { results: [{
+      deliveryOption: { type: "standard" }, sourceMoney: { amount: String(input.amount), currency: { code: "GBP" } },
+      destinationMoney: { amount: String((input.amount - Number(fee)) * 1.2), currency: { code: "EUR" } },
+      totalFee: { amount: fee, currency: { code: "GBP" } }, quote: { rate: "1.2", expiresAt: "2026-10-13T09:10:00Z", type },
+    }] } }) : offline(url);
+
+  it("counts the flat fee published for businesses at the live rate", async () => {
+    expect(await priced(input, "atlantic-money", estimate())).toMatchObject({ ...applies, feeAmount: 3, recipientAmount: 1196.4,
+      source: { url: "https://atlantic.money/gb/en/business" } });
+    const personal = await atlanticMoneyPublicPrice({ ...input, context: { ...input.context!, profile: "personal", purpose: "personal" } }, estimate(), now);
+    expect(personal?.source.url).toBe("https://atlantic.money/gb/en/");
+  });
+
+  it("keeps a frozen rate or a different fee out", async () => {
+    expect(await priced(input, "atlantic-money", estimate("3", "frozen"))).toMatchObject({ ...held, costComplete: false });
+    expect(await priced(input, "atlantic-money", estimate("0"))).toMatchObject(held);
+  });
+});
+
+describe("RemitBee Business sends", () => {
+  const feed = (page = REMITBEE_BUSINESS): typeof fetch => async url => String(url) === page
+    ? new Response(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: {
+      serverTime: stamp, countries: [{ iso2: "PH", currency_code: "PHP", rate: "40", special_rate: "41" }] } } })}</script>`) : offline(url);
+  const input = (amount: number) => send("CAD", "CA", "PHP", "PH", amount);
+
+  it.each([[1000, 40_000], [100_000, 4_000_000]])("counts the business rate with the published free bank funding for CAD %d", async (amount, recipientAmount) => {
+    expect(await priced(input(amount), "remitbee", feed())).toMatchObject({ ...applies, basis: "published", feeAmount: 0, recipientAmount });
+  });
+
+  it.each([400, 150_000])("keeps CAD %d out, below the free tier or over the daily ceiling", async amount => {
+    expect(await priced(input(amount), "remitbee", feed())).toMatchObject(held);
+  });
+
+  it("never uses the personal page or an old reading for a business", async () => {
+    expect((await priced(input(1000), "remitbee", feed("https://www.remitbee.com/send-money/india")))?.profileAssessment?.priceApplicable).not.toBe(true);
+    const late = await priced(input(1000), "remitbee", feed(), new Date(now.getTime() + 3 * 3_600_000));
+    expect(late?.profileAssessment?.priceApplicable).not.toBe(true);
+  });
+});
+
+describe("other providers on a business send", () => {
+  it.each(["xoom", "ofx", "orbitremit", "western-union", "instarem", "airwallex", "revolut"])("finds no business evidence for %s", providerSlug => {
+    const input = send("USD", "US", "PHP", "PH");
+    // Even a row that claims the business profile needs a reviewed source.
+    expect(businessSendEvidence(input, {
+      providerSlug, providerName: providerSlug, basis: "live_public", partial: false, costComplete: true, senderCountry: "US",
+      rate: 58, feeAmount: 1, feeCurrency: "USD", recipientAmount: 57_942, totalCostPct: null, delivery: null,
+      requestedProfile: "business", optionScope: { from: "USD", to: "PHP", amount: 1000, profile: "business" },
+      observedMethods: { payIn: "Bank transfer", payOut: "Bank deposit" }, observedAt: stamp,
+      source: { label: "Test calculator", url: "https://example.com" }, notes: [],
+    }, 1000)).toBeNull();
+  });
+});
