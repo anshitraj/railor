@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import PublicPricesPage from "./page";
+import PublicPricesPage, { generateMetadata } from "./page";
+import { wiseBusinessGermany } from "../../../lib/public-price-examples";
 
 const { session, prices, redirect } = vi.hoisted(() => ({
   session: vi.fn(),
@@ -12,7 +13,10 @@ vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("../../../lib/auth", () => ({ getSession: session }));
 vi.mock("../../../lib/pricing", () => ({ startPricePage: prices }));
 vi.mock("../../../lib/ip-country", () => ({ detectRequestCountry: () => "GB" }));
-vi.mock("../../../lib/seo", () => ({ pageMetadata: () => ({}) }));
+vi.mock("../../../lib/seo", () => ({
+  absoluteUrl: (path: string) => "https://example.test" + path,
+  pageMetadata: () => ({ alternates: { canonical: "https://example.test/prices" } }),
+}));
 vi.mock("../../../lib/seo-schema", () => ({ webPageJsonLd: vi.fn(), breadcrumbJsonLd: vi.fn() }));
 vi.mock("../../../lib/coverage-counts", () => ({ COUNTRY_PAGE_COUNT: 10 }));
 vi.mock("../../../components/seo/json-ld", () => ({ JsonLd: () => null }));
@@ -26,6 +30,19 @@ vi.mock("../../../components/price/price-workspace", () => ({ PriceWorkspace: ()
 vi.mock("../../../lib/stablecoin-routes", () => ({ stablecoinInitial: vi.fn() }));
 
 describe("Prices navigation", () => {
+  it("links the exact transfer to its text view and never includes extra fields", async () => {
+    const input = new URL(wiseBusinessGermany.href, "https://example.test").searchParams;
+    const params = Object.fromEntries(input);
+    const meta = await generateMetadata({ searchParams: Promise.resolve(params) });
+    const alternate = meta.alternates?.types?.["text/markdown"];
+    expect(new URL(String(alternate)).pathname).toBe("/markdown/prices.md");
+    expect(Object.fromEntries(new URL(String(alternate)).searchParams)).toEqual(params);
+    for (const extra of [{ mode: "stablecoin" }, { amount: ["1", "2"] }, { token: "synthetic" }]) {
+      const other = await generateMetadata({ searchParams: Promise.resolve({ ...params, ...extra }) });
+      expect(other.alternates?.types).toBeUndefined();
+    }
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     session.mockResolvedValue({ organization: { id: "test-workspace" } });

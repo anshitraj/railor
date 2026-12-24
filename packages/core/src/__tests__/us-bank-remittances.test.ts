@@ -63,7 +63,35 @@ describe("US bank-funded remittances", () => {
     }
   });
 
-  it.each(["personal", "business"] as const)("does not block %s prices on slow OFX and keeps the validated quote for a matching refresh", async profile => {
+  it("includes a sub-second OFX Corporate response in the initial business send check", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    try {
+      const fetcher = vi.fn<typeof fetch>(async url => {
+        if (!String(url).includes("/OFX/spotrate/Corporate/USD/EUR/1000")) return new Response(null, { status: 503 });
+        await new Promise(resolve => setTimeout(resolve, 800));
+        return Response.json({ CustomerRate: 0.9, CustomerAmount: 900, Fee: 0 });
+      });
+      const deferPublicQuote = vi.fn();
+      const first = comparePrices({
+        ...input, destinationCurrency: "EUR", destinationCountry: "DE",
+        context: { profile: "business", country: "US", direction: "send", purpose: "services" },
+      }, { fetcher, deferPublicQuote });
+      await vi.advanceTimersByTimeAsync(800);
+      expect((await first).rows.find(row => row.providerSlug === "ofx")).toMatchObject({
+        basis: "live_public", partial: true, costComplete: false, recipientAmount: 900,
+      });
+      expect(deferPublicQuote).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["personal", "send", 180],
+    ["business", "receive", 180],
+    ["business", "send", 1_200],
+  ] as const)("bounds the OFX wait for %s %s and reuses late quotes on matching refresh", async (profile, direction, deadline) => {
     vi.useFakeTimers();
     vi.setSystemTime(now);
     const { clearSharedCache } = await import("../public-pricing/shared-cache.js");
@@ -71,7 +99,7 @@ describe("US bank-funded remittances", () => {
     try {
       const check: PriceCheckInput = {
         ...input, destinationCurrency: "INR", destinationCountry: "IN",
-        context: { profile, country: "US", direction: "send", purpose: profile === "personal" ? "personal" : "services", paymentMethod: "local_bank" },
+        context: { profile, country: direction === "send" ? "US" : "IN", direction, purpose: profile === "personal" ? "personal" : "services", paymentMethod: "local_bank" },
       };
       let finish!: (response: Response) => void;
       const pending = new Promise<Response>(resolve => { finish = resolve; });
@@ -80,7 +108,9 @@ describe("US bank-funded remittances", () => {
       const deferPublicQuote = vi.fn<(pending: Promise<void>) => void>();
       const deps = { deferPublicQuote, fallbackFetcher: fetcher };
       const first = comparePrices(check, deps);
-      await vi.advanceTimersByTimeAsync(900);
+      await vi.advanceTimersByTimeAsync(deadline - 1);
+      expect(deferPublicQuote).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
       const initial = await first;
       expect(initial.rows.some(row => row.providerSlug === "ofx" && row.basis === "live_public")).toBe(false);
       expect(initial.unavailable).toContainEqual(expect.objectContaining({ providerSlug: "ofx", reason: expect.stringContaining("pending") }));

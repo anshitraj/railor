@@ -104,7 +104,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
       }) ? scheduledCalculators : undefined,
     firstPrices: onFirstPrices ? { deliver: onFirstPrices, webChecks: savedWebChecks } : undefined,
     // Every scheduled observation is immutable, so wait for OFX's bounded
-    // calculator request instead of using the interactive 180 ms cutoff.
+    // calculator request instead of using the interactive cutoff.
     deferPublicQuote: intraday ? undefined : pending => {
       try { after(() => pending); } catch { /* Outside a Next request the fetch is already running. */ }
     },

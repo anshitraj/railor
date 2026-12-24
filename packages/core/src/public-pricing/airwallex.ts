@@ -35,6 +35,19 @@ const AIRWALLEX_CURRENCIES = new Set([
   "ALL", "BWP", "JMD", "MZN", "RSD", "TND",
 ]);
 
+// The indicative FX service also returns currencies without a local payout.
+// Limit these additional routes to the direction, sender and destinations
+// checked against the US fee schedule and the corresponding country guides.
+// https://www.airwallex.com/docs/payouts/payout-network/bank-accounts
+const US_LOCAL_DESTINATIONS: Record<string, { country: string; maxUsd?: number }> = {
+  ARS: { country: "AR" }, BOB: { country: "BO" }, UYU: { country: "UY" },
+  PYG: { country: "PY", maxUsd: 10_000_000 },
+  MAD: { country: "MA" }, MWK: { country: "MW", maxUsd: 20_000_000 },
+  RWF: { country: "RW", maxUsd: 10_000_000 }, XAF: { country: "CM", maxUsd: 50_000_000 },
+  // The beneficiary type isn't supplied, so use the lower individual limit.
+  GMD: { country: "GM", maxUsd: 25_000 }, ZMW: { country: "ZM" },
+};
+
 const US_LOCAL_1 = new Set(["AUD", "BRL", "EUR", "GBP", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SGD"]);
 const US_LOCAL_2 = new Set(["AED", "ARS", "CHF", "CLP", "COP", "CZK", "DKK", "INR", "KES", "LKR", "NGN", "NPR", "PKR", "SEK", "THB", "VND"]);
 const US_LOCAL_3 = new Set(["HUF", "ILS", "RON"]);
@@ -265,12 +278,19 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
   const context = input.context;
   const sell = input.sourceCurrency.toUpperCase();
   const buy = input.destinationCurrency.toUpperCase();
-  if (!AIRWALLEX_CURRENCIES.has(sell) || !AIRWALLEX_CURRENCIES.has(buy) || sell === buy) return false;
+  if (!AIRWALLEX_CURRENCIES.has(sell) || sell === buy) return false;
   if (!context || context.purpose === "personal" || context.profile === "personal") return false;
   if (context.paymentMethod && context.paymentMethod !== "local_bank" && context.paymentMethod !== "transfer_service") return false;
   // Preserve India receiving guard: Airwallex does not price Indian domestic receiving accounts here.
   if (buy === "INR" && context.direction === "receive" && context.country === "IN") return false;
   if (!["business", "sole_proprietor", "freelancer"].includes(context.profile)) return false;
+  const local = US_LOCAL_DESTINATIONS[buy];
+  if (local) {
+    return sell === "USD" && context.country === "US" && context.direction === "send"
+      && context.profile === "business" && context.purpose === "services"
+      && input.destinationCountry === local.country && (!local.maxUsd || input.amount <= local.maxUsd);
+  }
+  if (!AIRWALLEX_CURRENCIES.has(buy)) return false;
   if (sell === "USD" && buy === "INR") {
     return context.direction === "send" && (!input.destinationCountry || input.destinationCountry === "IN");
   }
@@ -303,6 +323,7 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
   ).toUpperCase();
   const fees = computeAirwallexFees(senderCountry, sell, buy, input.amount);
   if (!fees) return null;
+  if (buy === "GMD" && fees.convertPrincipal < 15) return null;
 
   const { schedule } = fees;
   const euro = sell === "USD" && buy === "EUR";
@@ -340,8 +361,12 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     ? round2(fx.buyAmount)
     : round2(fees.convertPrincipal * rate);
   if (recipientAmount <= 0) return null;
+  if (buy === "ZMW" && recipientAmount > 50_000_000) return null;
 
   const missing: string[] = [];
+  const taxNote = buy === "ARS" ? "Argentina's 1.20% financial transaction tax is excluded. Confirm the transfer fee with Airwallex." : null;
+  if (taxNote) missing.push(taxNote);
+  if (buy === "XAF") missing.push("Cameroon payouts may require additional compliance review.");
   if (fees.unconvertedLocalFee) {
     missing.push(`${formatMoney(fees.unconvertedLocalFee.amount, fees.unconvertedLocalFee.currency)} Explore local ${buy} payout fee${fees.unconvertedLocalFee.waivedOnGrowPlus ? " (waived on Grow/Accelerate)" : ""} and any custom plan or SWIFT charges`);
   } else if (!schedule.localFeePublished) {
@@ -369,11 +394,16 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     rate,
     totalCostPct: null,
     partial: true,
+    // The plan, rail and possible taxes are not confirmed by the FX feed.
+    costComplete: false,
     side: "payer",
     senderCountry,
     paymentMethods: ["local_bank", "transfer_service"],
     delivery: null,
-    ...(isUs && euro ? {
+    ...(taxNote ? {
+      taxIncluded: false,
+      taxNote,
+    } : isUs && euro ? {
       taxNote: "The standard U.S. local transfer fee excludes applicable GST. Confirm the sender’s actual charges.",
       receipt: "Where available, the sender can download transfer confirmation from their account.",
     } : euro ? {
@@ -388,6 +418,7 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
         ? `Includes the published ${formatMoney(schedule.localFee.amount, schedule.localFee.currency)} Explore local ${buy} payout fee (waived on Grow and Accelerate plans). SWIFT wires cost extra. ${schedule.scheduleUrl}`
         : `Based on Airwallex’s published ${schedule.region} fee schedule (${schedule.scheduleUrl}). Custom/enterprise plans or SWIFT routing may change the final price.`,
       ...(euro ? ["Airwallex transfer confirmations: https://help.airwallex.com/hc/en-gb/articles/17985003563279-How-to-view-and-manage-transfers"] : []),
+      ...(buy === "ARS" ? ["Argentina local payout fees: https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/argentina"] : []),
     ],
   };
 }

@@ -51,4 +51,16 @@ describe("server-rendered public prices", () => {
     check.mockResolvedValueOnce({ input: { ...input, amount: 1 }, rows: [] });
     expect(await publicToolQuote(route)).toBeUndefined();
   });
+
+  it("does no paid work for text readers and omits published estimates", async () => {
+    const observedAt = new Date().toISOString();
+    const context = { ...input.context, profile: "personal", purpose: "personal" };
+    check.mockResolvedValueOnce({
+      input: { ...input, context }, generatedAt: observedAt, reference: null,
+      rows: [{ providerSlug: "test", basis: "published", recipientAmount: 500, observedAt }],
+    });
+    const snapshot = await publicToolQuote(route, "personal");
+    expect(check).toHaveBeenCalledWith(null, expect.objectContaining({ profile: "personal" }), { compact: true, paidWork: false });
+    expect(snapshot?.data.rows).toEqual([]);
+  });
 });

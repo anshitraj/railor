@@ -2,7 +2,7 @@ import { MCP_PATH, MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION, MCP_TOOL_NAMES } f
 import { API_TIERS } from "./plans";
 import { SITE_NAME, absoluteUrl, markdownPath } from "./seo";
 import { docsGuides } from "./docs-guides";
-import { wiseBusinessGermany, wiseBusinessIndia } from "./public-price-examples";
+import { personalIndia, wiseBusinessGermany, wiseBusinessIndia } from "./public-price-examples";
 
 /**
  * What Railor tells AI agents about itself: the ARD catalog (/.well-known/ard.json)
@@ -95,6 +95,10 @@ export function priceLookupLines(): string[] {
     "## Check a current transfer price",
     "For a US business paying for services, open a comparison with the amount and countries already set.",
     ...[wiseBusinessGermany, wiseBusinessIndia].map(({ label, href }) => `- [${label}](${new URL(href, absoluteUrl("/")).href})`),
+    `- [${personalIndia.label}](${new URL(personalIndia.href, absoluteUrl("/")).href})`,
+    "Text readers can follow the Markdown alternate on a supported comparison. Check the countries, direction, profile and collection time before quoting. A cached page may be older than a new provider check.",
+    `- [US business to Germany, text only](${new URL(wiseBusinessGermany.href.replace("/prices?", "/markdown/prices.md?"), absoluteUrl("/")).href})`,
+    `- [US personal transfer to India, text only](${new URL(personalIndia.href.replace("/prices?", "/markdown/prices.md?"), absoluteUrl("/")).href})`,
     "",
     `For the Germany example, call [Railor MCP](${absoluteUrl("/docs/mcp")}) tool \`check_provider_price\` with these arguments.`,
     "~~~json",

@@ -5,6 +5,7 @@ import { Snippet } from "../../../../components/docs/snippet";
 import { pageMetadata, siteOrigin } from "../../../../lib/seo";
 import { API_TIERS } from "../../../../lib/plans";
 import { clientConfig, cursorInstallUrl } from "../../../../lib/developer-setup";
+import { personalIndia, wiseBusinessGermany, wiseBusinessIndia } from "../../../../lib/public-price-examples";
 export const metadata = pageMetadata({
   markdown: true,
   title: "MCP Server for Payment & FX Agents",
@@ -57,6 +58,12 @@ export default function McpDocs() {
       <p>Check that the answer distinguishes confirmed routes from those that need more information. Ask for the underlying evidence when a source is missing.</p>
     </Step>
     <Step title="Current transfer prices" id="current-prices">
+      <p>Open a live comparison to check the payout, fee and collection time for a transfer from the US.</p>
+      <ul>
+        {[personalIndia, wiseBusinessGermany, wiseBusinessIndia].map(example => (
+          <li key={example.href}><a href={example.href}>{example.label}</a></li>
+        ))}
+      </ul>
       <p>Use <code>compare_prices</code> with <code>view</code> set to <code>compact</code> for a short response. Include the sender or recipient profile to check which prices apply.</p>
       <Snippet variants={[{ language: "json", label: "Tool arguments", code: JSON.stringify({
         source_currency: "USD", destination_currency: "EUR", destination_country: "DE", amount: 1000,

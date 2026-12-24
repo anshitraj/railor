@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { toolHref } from "../../../lib/public-tools";
+import { wiseBusinessGermany, wiseBusinessIndia } from "../../../lib/public-price-examples";
 import { ArrowRight, Check, Code2, FileSpreadsheet, FileText, MessagesSquare, ReceiptText, Scale, Search, type LucideIcon } from "lucide-react";
 import { Flag } from "@railor/ui";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
@@ -9,7 +10,8 @@ import home from "../home/home.module.css";
 import styles from "./business.module.css";
 
 const signIn = (path: string) => `/login?intent=start&next=${encodeURIComponent(path)}`;
-export const BUSINESS_PRICES_HREF = "/prices?profile=business&direction=receive&country=IN&purpose=services";
+export const BUSINESS_PRICES_HREF = "/prices?profile=business&direction=send&purpose=services";
+const GET_PAID_IN_INDIA = "/prices?from=USD&to=INR&profile=business&direction=receive&country=IN&destinationCountry=IN&purpose=services";
 const delay = (seconds: number) => ({ animationDelay: `${seconds}s` });
 
 const LADDER: ReadonlyArray<{ id: string; icon: LucideIcon; title: string; text: string }> = [
@@ -28,7 +30,7 @@ export function BusinessHero() {
           <h1 id="business-title" className={styles.heroTitle}>Grow across borders. Keep more of every payment.</h1>
           <p className={home.lead}>Compare payment routes, estimate payroll costs and check what each recipient received.</p>
           <div className={styles.actions}>
-            <Link href={BUSINESS_PRICES_HREF} className={`${home.btn} ${home.btnPrimary} press`}>Compare business prices<ArrowRight size={17} aria-hidden /></Link>
+            <Link href={BUSINESS_PRICES_HREF} className={`${home.btn} ${home.btnPrimary} press`}>Pay a supplier<ArrowRight size={17} aria-hidden /></Link>
             <Link href="/pricing" className={`${home.btn} ${home.btnSecondary} press`}>See plans</Link>
           </div>
         </div>
@@ -83,7 +85,11 @@ export function BusinessTools({ signedIn = false }: { signedIn?: boolean }) {
             </LoopOnView>
             <h3>Price every payment</h3>
             <p>See banks, transfer apps and business accounts side by side for your amount, whether you are paying a supplier or being paid by a client.</p>
-            <Link href={BUSINESS_PRICES_HREF} className={home.textLink}>Compare business prices<ArrowRight size={15} aria-hidden /></Link>
+            <p>Check a $1,000 supplier payment from the US to{" "}
+              <a href={wiseBusinessGermany.href} className="underline underline-offset-4">Germany (EUR)</a> or{" "}
+              <a href={wiseBusinessIndia.href} className="underline underline-offset-4">India (INR)</a>.
+            </p>
+            <Link href={GET_PAID_IN_INDIA} className={home.textLink}>Compare ways to get paid in India<ArrowRight size={15} aria-hidden /></Link>
           </article>
 
           <article id="payroll" className={styles.tool} data-home-reveal>

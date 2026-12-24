@@ -10,17 +10,33 @@ import { savedProviderSlug } from "../../../lib/saved-transfer";
 import { PriceWorkspace } from "../../../components/price/price-workspace";
 import { SwapQuote } from "../../../components/app/swap-quote";
 import { JsonLd } from "../../../components/seo/json-ld";
-import { pageMetadata } from "../../../lib/seo";
+import { absoluteUrl, pageMetadata } from "../../../lib/seo";
+import { priceReaderRequest } from "../../../lib/price-reader";
 import { breadcrumbJsonLd, webPageJsonLd } from "../../../lib/seo-schema";
 import styles from "../../../components/app/price-check.module.css";
 import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 
 export const dynamic = "force-dynamic";
-export const metadata = pageMetadata({ markdown: true,
+const pageInfo = {
   title: "Compare International Money Transfer & Stablecoin Prices",
   description: `Compare live exchange rates, transfer fees and payout speeds across ${COUNTRY_PAGE_COUNT} countries — live provider calculators, 240+ fee schedules and 32 crypto exchanges.`,
   path: "/prices",
-});
+};
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await searchParams;
+  const meta = pageMetadata({ ...pageInfo, markdown: !Object.keys(params).length });
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value !== "string") return meta;
+    query.set(key, value);
+  }
+  const reader = priceReaderRequest(query);
+  if (!reader) return meta;
+  return { ...meta, alternates: { ...meta.alternates, types: {
+    "text/markdown": absoluteUrl("/markdown/prices.md") + "?" + reader.query,
+  } } };
+}
 
 export default async function PublicPricesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [session, params] = await Promise.all([getSession(), searchParams]);

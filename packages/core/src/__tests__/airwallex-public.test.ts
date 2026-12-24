@@ -14,6 +14,54 @@ const usdInrResponse = {
 };
 
 describe("Airwallex's public FX reference and exact regional fee schedules", () => {
+  it.each([
+    ["ARS", "AR"], ["BOB", "BO"], ["UYU", "UY"], ["PYG", "PY"], ["MAD", "MA"],
+    ["MWK", "MW"], ["RWF", "RW"], ["XAF", "CM"], ["GMD", "GM"], ["ZMW", "ZM"],
+  ])("reads the US business %s indicative rate without promoting it to a complete payout", async (destinationCurrency, destinationCountry) => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({
+      ccyPair: "USD" + destinationCurrency, sellAmount: 1000, buyAmount: 9900,
+      clientRate: 9.9, awxRate: 10, createdAt: now.getTime(),
+    }));
+    const quote = await airwallexPublicReference({ ...input, destinationCurrency, destinationCountry }, fetcher, now);
+    expect(fetcher.mock.calls[0]?.[0]).toContain("sellCcy=USD&buyCcy=" + destinationCurrency + "&feePercent=1");
+    expect(quote).toMatchObject({
+      basis: "live_public", partial: true, costComplete: false, senderCountry: "US", rate: 9.9,
+      recipientAmount: destinationCurrency === "ARS" ? 9880.2 : 9850.5,
+    });
+    expect(quote?.missing?.length).toBeGreaterThan(0);
+    expect(quote?.optionScope).toBeUndefined();
+    if (destinationCurrency === "ARS") expect(quote).toMatchObject({ taxIncluded: false, taxNote: expect.stringContaining("1.20%") });
+    if (destinationCurrency === "XAF") expect(quote?.missing?.join(" ")).toContain("compliance");
+  });
+
+  it("skips unsupported directions, countries, funding methods and amounts before requesting US-only rates", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const route = { ...input, destinationCurrency: "GMD", destinationCountry: "GM" };
+    const cases: PriceCheckInput[] = [
+      { ...route, amount: 19 }, { ...route, amount: 25_001 },
+      { ...route, sourceCurrency: "GMD", destinationCurrency: "USD", destinationCountry: "US" },
+      { ...route, sourceCurrency: "CAD" }, { ...route, destinationCountry: undefined },
+      { ...route, context: { ...input.context, country: "CA" } },
+      { ...route, context: { ...input.context, direction: "receive" } },
+      { ...route, context: { ...input.context, paymentMethod: "card" } },
+      { ...route, context: { ...input.context, profile: "personal", purpose: "personal" } },
+      { ...route, destinationCurrency: "XAF", destinationCountry: "GA" },
+      { ...route, destinationCurrency: "RWF", destinationCountry: "RW", amount: 10_000_001 },
+    ];
+    for (const candidate of cases) expect(await airwallexPublicReference(candidate, fetcher, now)).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Zambia estimate above the local payout maximum", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({
+      ccyPair: "USDZMW", sellAmount: 6_000_000, buyAmount: 59_400_000,
+      clientRate: 9.9, awxRate: 10, createdAt: now.getTime(),
+    }));
+    expect(await airwallexPublicReference({
+      ...input, destinationCurrency: "ZMW", destinationCountry: "ZM", amount: 6_000_000,
+    }, fetcher, now)).toBeNull();
+  });
+
   it("applies EU 1.00% FX margin and €0 local payout fee for EUR -> INR", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({
       ccyPair: "EURINR", sellAmount: 1000, buyAmount: 99725.27,

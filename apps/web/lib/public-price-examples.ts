@@ -13,3 +13,7 @@ function businessExample(currency: string, country: string, destination: string)
 
 export const wiseBusinessGermany = businessExample("EUR", "DE", "Germany");
 export const wiseBusinessIndia = businessExample("INR", "IN", "India");
+export const personalIndia = {
+  href: "/prices?from=USD&to=INR&amount=1000&destinationCountry=IN&direction=send&profile=personal&country=US&purpose=personal&market=1",
+  label: "Compare providers for a $1,000 personal transfer to India (INR)",
+};

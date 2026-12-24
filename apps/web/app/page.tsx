@@ -28,6 +28,7 @@ import { detectRequestCountry } from "../lib/ip-country";
 import { startPricePage } from "../lib/pricing";
 import { getSession } from "../lib/auth";
 import { JsonLd } from "../components/seo/json-ld";
+import { personalIndia, wiseBusinessGermany, wiseBusinessIndia } from "../lib/public-price-examples";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMetadata } from "../lib/seo";
 import { organizationJsonLd, webApplicationJsonLd, websiteJsonLd } from "../lib/seo-schema";
 
@@ -81,6 +82,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         />
         <div className={homeStyles.container} style={{ paddingTop: 12 }}>
           <ProviderMarquee />
+          <p className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 py-4 text-sm">
+            <span>Check $1,000 from the US</span>
+            <a className="underline underline-offset-4" href={personalIndia.href}>Send to family in India</a>
+            <a className="underline underline-offset-4" href={wiseBusinessGermany.href}>Pay a business in Germany</a>
+            <a className="underline underline-offset-4" href={wiseBusinessIndia.href}>Pay a business in India</a>
+          </p>
         </div>
         <Suspense fallback={null}>
           <HomeSections availability={availability} signedIn={Boolean(session)} providerCount={trackedProviders} />

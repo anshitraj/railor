@@ -4630,11 +4630,11 @@ const isUsdToEur = (input: PriceCheckInput) => input.sourceCurrency === "USD" &&
 // All requests joining the same in-flight OFX call share one foreground deadline.
 // The weak key is the exact public quote promise, never an account or price.
 const ofxWaits = new WeakMap<Promise<PriceRow | null>, Promise<void>>();
-function waitForOfx(quote: Promise<PriceRow | null>): Promise<void> {
+function waitForOfx(quote: Promise<PriceRow | null>, budgetMs: number): Promise<void> {
   const existing = ofxWaits.get(quote);
   if (existing) return existing;
   const wait = new Promise<void>(resolve => {
-    const timer = setTimeout(resolve, 180);
+    const timer = setTimeout(resolve, budgetMs);
     void quote.then(() => {
       clearTimeout(timer);
       resolve();
@@ -4721,7 +4721,10 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   );
   let ofxRow: PriceRow | null | undefined;
   const ofxDone = ofx.then(row => { ofxRow = row; });
-  const ofxWait = deps.deferPublicQuote ? waitForOfx(ofx) : ofxDone;
+  // The corporate calculator often takes longer than the consumer preview.
+  // Start the budget in parallel with the other providers, never after them.
+  const ofxBudgetMs = input.context?.profile === "business" && input.context.direction === "send" ? 1_200 : 180;
+  const ofxWait = deps.deferPublicQuote ? waitForOfx(ofx, ofxBudgetMs) : ofxDone;
   const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType, deps.now)).catch((error: Error) => error);
   const retailTasks = [
     ...(personal ? [
