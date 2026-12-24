@@ -70,12 +70,22 @@ describe("public pricing health", () => {
 });
 
 describe("operator alerts", () => {
-  const issues = inspectSnapshot(task, [row("wise", { feeAmount: null })], 90, [], now);
+  const issues = inspectSnapshot(task, [row("wise", { recipientAmount: null })], 90, [], now);
   it("limits examples, preserving totals and next actions", () => {
     const message = digestText("standard", Array(7).fill(issues).flat());
-    expect(message).toContain("missing_fee (7)");
+    expect(message).toContain("missing_price (7)");
     expect(message).toContain("…and 2 more");
-    expect(message).toContain("Verify the transfer fee");
+    expect(message).toContain("Check provider availability");
+  });
+  it("sums up standing coverage gaps in one line each and never sends an email for them alone", async () => {
+    const gaps = inspectSnapshot(task, [row("wise", { feeAmount: null })], 90, [], now);
+    expect(gaps.map(issue => issue.problem)).toEqual(["missing_fee", "low_coverage"]);
+    mocks.configured.mockReturnValue(true);
+    expect(await alertOperators("standard", gaps)).toBe("clear");
+    expect(mocks.send).not.toHaveBeenCalled();
+    const message = digestText("standard", [...issues, ...gaps]);
+    expect(message).toContain("Standing coverage gaps\nlow_coverage: 1 routes.");
+    expect(message).not.toContain("missing_fee (");
   });
   it("skips clean jobs, disabled mail and duplicate deliveries, and sends only to verified operators", async () => {
     expect(await alertOperators("size", [])).toBe("clear");

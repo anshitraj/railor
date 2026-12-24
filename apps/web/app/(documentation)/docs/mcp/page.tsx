@@ -23,11 +23,11 @@ const TOOLS: Array<[string, string]> = [
   ["search_providers", "List providers filtered by product, asset or network."],
   ["compare_providers", "Line up 2–4 providers on the same capability rows."],
   ["get_provider_capabilities", "Full normalized capability set with evidence."],
-  ["get_provider_changes", "Detected changes with review status."],
+  ["get_provider_changes", "Reviewed changes and edited provider pages, newest first."],
   ["get_kyb_requirements", "Normalized onboarding requirements."],
   ["get_supported_countries", "Countries indexed by Railor."],
   ["get_supported_currencies", "Fiat currencies and stablecoins indexed by Railor."],
-  ["get_price_history", "Historical payouts and gaps to mid-market for Business and Enterprise workspaces."],
+  ["get_price_history", "Historical payouts, gaps to mid-market and a chart for Business and Enterprise workspaces."],
 ];
 
 
@@ -70,8 +70,9 @@ export default function McpDocs() {
         context: { profile: "business", country: "US", direction: "send", purpose: "services" },
         view: "compact",
       }, null, 2) }]} />
-      <p><code>prices</code> lists up to eight comparable payouts, highest first. <code>references</code> lists up to eight public estimates in alphabetical order. Keep them out of rankings and confirm eligibility with the provider. Without a profile you get references only.</p>
-      <p>Check each source, observation time and payment method. Set <code>fresh</code> to <code>true</code> to request a new check. For published fees, promotional terms and full provider details, set <code>view</code> to <code>full</code> or omit it.</p>
+      <p><code>prices</code> lists up to eight comparable payouts, highest first. <code>published_prices</code> lists up to eight totals worked out from published fees, so compare those only with each other. <code>references</code> lists up to eight public estimates in alphabetical order. Keep them out of rankings and confirm eligibility with the provider. Without a profile you get references only.</p>
+      <p>Check each source, observation time and payment method. Set <code>fresh</code> to <code>true</code> to request a new check. For promotional terms, partial prices and full provider details, set <code>view</code> to <code>full</code> or omit it.</p>
+      <p><code>provider_url</code> opens the provider through Railor. Railor may earn a commission if someone signs up. Prices and their order never depend on it.</p>
     </Step>
     <Step title="Cursor" id="cursor">
       <p><a href={cursorInstallUrl(base)}>Install Railor in Cursor</a> and review the server URL. To install manually, merge the Cursor configuration above into <code>~/.cursor/mcp.json</code> or your project’s <code>.cursor/mcp.json</code>.</p>
@@ -110,6 +111,7 @@ export default function McpDocs() {
       }, null, 2) }]} />
       <p>Choose <code>business</code>, <code>personal</code> or <code>freelancer</code> as the profile. Filter by <code>live_public</code> or <code>published</code> to separate public quotes from published terms. The default includes both.</p>
       <p>The first call lists up to 10 providers. Repeat it with <code>provider</code> set to a returned slug for up to 30 dated payouts, rates, fees and available source links. Pass <code>next_offset</code> as <code>offset</code> until it is null.</p>
+      <p>Assistants that support MCP Apps show the answer as a chart with up to four providers and the mid-market value. A gap in a line is a day with no recorded price.</p>
       <p>Only days with recorded quotes appear. Tied providers each count as highest when at least two providers quoted that day. A positive gap means the quoted payout fell below mid-market. The report excludes settlement data.</p>
     </Step>
     <Step title="Available tools" id="tools">

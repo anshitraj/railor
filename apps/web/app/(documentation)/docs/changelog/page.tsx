@@ -13,6 +13,17 @@ export const metadata = pageMetadata({
 
 const ENTRIES: Array<{ version: string; date: string; items: string[] }> = [
   {
+    version: "0.5.0",
+    date: "25 Dec 2026",
+    items: [
+      "`get_price_history` draws a chart of recorded payouts in assistants that support MCP Apps. Other clients get the same text answer as before.",
+      "The compact view of `compare_prices` adds `published_prices`, totals worked out from a provider's published fees. They stay separate from live quotes.",
+      "`compare_prices` and `check_provider_price` add a `provider_url` that opens the provider through Railor. Railor may earn a commission if someone signs up. Prices and their order never depend on it.",
+      "`get_provider_changes` and `GET /v1/changes` leave out detections that nobody has reviewed yet.",
+      "A provider whose products Railor has not mapped is now reported as unknown, not unavailable. Tools name the argument to correct when an input is wrong.",
+    ],
+  },
+  {
     version: "0.4.0",
     date: "18 Dec 2026",
     items: [

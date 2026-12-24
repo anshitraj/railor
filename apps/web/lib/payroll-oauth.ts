@@ -4,6 +4,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import type { SessionContext } from "./auth";
 import { decryptCredentials, encryptCredentials } from "./credentials";
 import { appOrigin } from "./security";
+import { readSessionToken } from "./session-cookie";
 import { hasCompanyAccess } from "./workspace-profile";
 import type { PayrollPlatform } from "./payroll-platform";
 
@@ -60,7 +61,7 @@ export async function providerJson(url: string, init: RequestInit) {
 // One interactive import. Never keep a refresh token or expose the bearer token to page scripts.
 export function payrollSession(request: NextRequest, session: SessionContext, config: PayrollConfig) {
   const { name, options: cookie } = payrollCookie(config.provider);
-  const login = request.cookies.get("railor_session")?.value;
+  const login = readSessionToken(request.cookies);
   if (!login || !session.organization) throw new PayrollError("Sign in again.", 401);
   const binding = createHash("sha256").update(JSON.stringify([
     "payroll-v1", session.user.id, session.organization.id, login, config.id, config.api, config.redirect,

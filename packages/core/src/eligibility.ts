@@ -285,20 +285,26 @@ export function evaluateProvider(
   };
 
   if (!matchedProduct) {
+    // An empty product list means Railor has not mapped this provider yet, which
+    // says nothing about what it sells. Only a mapped list can rule a product out.
+    const mapped = provider.products.length > 0;
+    const confidence = mapped ? (provider.lastVerifiedAt ? 0.9 : 0.6) : 0;
+    const product = productLabel(wanted[0]).toLowerCase();
     return {
-      verdict: "unavailable",
-      confidence: provider.lastVerifiedAt ? 0.9 : 0.6,
-      band: confidenceBand(0.9, provider.lastVerifiedAt ?? undefined, now),
+      verdict: mapped ? "unavailable" : "unknown",
+      confidence,
+      band: confidenceBand(mapped ? 0.9 : 0, provider.lastVerifiedAt ?? undefined, now),
       reasons: [
-        {
+        mapped ? {
           code: "product_unavailable",
-          message: `${provider.name} does not publish a ${productLabel(wanted[0]).toLowerCase()} product.`,
-          alsoTrue: provider.products.length
-            ? [`Published products: ${provider.products.map(productLabel).join(", ")}.`]
-            : [],
-          wouldChange: provider.products.length
-            ? [`Search for ${productLabel(provider.products[0]).toLowerCase()} instead`]
-            : [],
+          message: `${provider.name} does not publish a ${product} product.`,
+          alsoTrue: [`Published products: ${provider.products.map(productLabel).join(", ")}.`],
+          wouldChange: [`Search for ${productLabel(provider.products[0]).toLowerCase()} instead`],
+        } : {
+          code: "no_data",
+          message: `Railor has not mapped which products ${provider.name} offers, so it cannot say whether ${product} is available.`,
+          alsoTrue: [],
+          wouldChange: [],
         },
       ],
       outstandingRequirements: [],
@@ -503,7 +509,7 @@ export function evaluateProvider(
 
       if (!byCurrency.length) {
         downgrade("unknown");
-        const currencies = [...new Set(inCountry.map((f) => f.destinationCurrency!))];
+        const currencies = [...new Set(inCountry.map((f) => f.destinationCurrency).filter((c): c is string => Boolean(c)))];
         reasons.push({
           code: "no_data",
           message: `Railor has no verified ${query.destinationCurrency} payout statement for ${countryName(query.destinationCountry)} from ${provider.name}.`,
@@ -517,7 +523,7 @@ export function evaluateProvider(
 
         if (!byMethod.length) {
           downgrade("unknown");
-          const methods = [...new Set(byCurrency.map((f) => f.paymentMethod!))];
+          const methods = [...new Set(byCurrency.map((f) => f.paymentMethod).filter((m): m is string => Boolean(m)))];
           reasons.push({
             code: "no_data",
             message: `Railor has no verified ${methodLabel(query.paymentMethod)} payout statement for this destination from ${provider.name}.`,

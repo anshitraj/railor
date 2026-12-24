@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
-import { ApiError, authenticate, type PublicApiContext } from "../../../lib/api-auth";
+import { ApiError, authenticate, recordUsage, type PublicApiContext } from "../../../lib/api-auth";
 import { keyForAccessToken, OAUTH_SCOPE, protectedResourceMetadataUrl, TOKEN_PREFIX } from "../../../lib/oauth-server";
 import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION } from "../../../lib/mcp-meta";
 import { RAILOR_TOOLS, ToolError, callRailorTool, isRailorTool, type RailorToolName } from "../../../lib/railor-tools";
 import { getPriceHistory, priceHistoryTool } from "../../../lib/mcp-price-history";
+import { HISTORY_CHART_HTML, HISTORY_CHART_META, HISTORY_CHART_MIME, HISTORY_CHART_URI, historyChartResource } from "../../../lib/mcp-history-chart";
+import { withProviderLinks } from "../../../lib/mcp-provider-links";
 
 // Only MCP clients choose a response view. The in-app agent formats the full
 // result itself and relies on its benchmarks and compliance details.
@@ -16,7 +18,7 @@ const TOOLS = [...RAILOR_TOOLS.map(tool => tool.name === "compare_prices" ? {
       ...tool.inputSchema.properties,
       view: {
         type: "string", enum: ["compact", "full"], default: "full",
-        description: "Compact shows up to eight current quotes and eight unranked references. Full returns all available details.",
+        description: "Compact shows up to eight current quotes, eight totals from published fees and eight unranked references. Full returns all available details.",
       },
     },
   },
@@ -34,6 +36,9 @@ const PUBLIC_TOOLS = TOOLS.filter(tool => PUBLIC_NAMES.has(tool.name))
   .map(tool => ({ ...tool, securitySchemes, _meta: { securitySchemes } }));
 
 type Endpoint = "standard" | "public";
+
+/** Tool arguments are a few hundred bytes. The middleware checks a declared length; this also covers a body sent without one. */
+const MAX_BODY_BYTES = 64 * 1024;
 
 /**
  * Railor MCP server — read-only.
@@ -117,14 +122,21 @@ async function handleToolCall(request: Request, message: JsonRpcMessage, endpoin
       { "WWW-Authenticate": bearerChallenge() });
   }
 
+  const started = Date.now();
+  const used = (status: number) => recordUsage(ctx, `mcp:${name}`, "POST", status, Date.now() - started);
   try {
-    const result = name === priceHistoryTool.name
-      ? await getPriceHistory(args, ctx)
-      : await callRailorTool(name, args, publicOnly
-        ? { organizationId: null, paidWork: false }
-        : { organizationId: ctx.organizationId, paidWork: ctx.verifiedChecks });
-    return rpcResult(id, toolText(result, false));
+    if (name === priceHistoryTool.name) {
+      const { answer, chart } = await getPriceHistory(args, ctx);
+      await used(200);
+      return rpcResult(id, { ...toolText(answer, false), _meta: { [HISTORY_CHART_META]: chart } });
+    }
+    const result = await callRailorTool(name, args, publicOnly
+      ? { organizationId: null, paidWork: false }
+      : { organizationId: ctx.organizationId, paidWork: ctx.verifiedChecks });
+    await used(200);
+    return rpcResult(id, toolText(withProviderLinks(name, result), false));
   } catch (error) {
+    await used(error instanceof ToolError ? 400 : 500);
     if (error instanceof ToolError) return rpcResult(id, toolText(error.message, true));
     console.error(JSON.stringify({ event: "mcp_tool_failed", tool: name, requestId: ctx.requestId, errorType: error instanceof Error ? error.name : "UnknownError" }));
     return rpcResult(id, toolText(`Railor could not complete ${name}. Try again shortly.`, true));
@@ -134,7 +146,9 @@ async function handleToolCall(request: Request, message: JsonRpcMessage, endpoin
 export async function mcpPost(request: Request, endpoint: Endpoint) {
   let message: JsonRpcMessage;
   try {
-    message = await request.json();
+    const body = await request.text();
+    if (Buffer.byteLength(body) > MAX_BODY_BYTES) return rpcError(null, -32600, "Request too large.", 413);
+    message = JSON.parse(body);
   } catch {
     return rpcError(null, -32700, "Parse error", 400);
   }
@@ -152,11 +166,11 @@ export async function mcpPost(request: Request, endpoint: Endpoint) {
       const protocolVersion = (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : MCP_PROTOCOL_VERSIONS[0];
       return rpcResult(id, {
         protocolVersion,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, ...(endpoint === "public" ? {} : { resources: { listChanged: false } }) },
         serverInfo: { name: "railor", title: "Railor", version: MCP_SERVER_VERSION },
         instructions: endpoint === "public"
-          ? "Compare public transfer prices with compare_prices using view=compact and customer context. Use view=full for details. Cite the source and collection time. Keep unconfirmed references out of rankings. Missing values are unknown."
-          : "Railor compares cross-border payment prices and maps provider capabilities. Cite the source and observation time. Treat missing values as unknown. Start with compare_prices using view=compact and customer context for current payouts. Label references as unconfirmed and never rank them. Use view=full for details, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
+          ? "Compare public transfer prices with compare_prices using view=compact and customer context. Use view=full for details. Cite the source and collection time. Compare published_prices only with each other: they are worked out from published fees. Keep unconfirmed references out of rankings. Missing values are unknown."
+          : "Railor compares cross-border payment prices and maps provider capabilities. Cite the source and observation time. Treat missing values as unknown. Start with compare_prices using view=compact and customer context for current payouts. Compare published_prices only with each other: they are worked out from published fees, not quoted for this transfer. Label references as unconfirmed and never rank them. Use view=full for details, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
       });
     }
     case "ping":
@@ -166,7 +180,11 @@ export async function mcpPost(request: Request, endpoint: Endpoint) {
     case "tools/call":
       return handleToolCall(request, message, endpoint);
     case "resources/list":
-      return rpcResult(id, { resources: [] });
+      return rpcResult(id, { resources: endpoint === "public" ? [] : [historyChartResource] });
+    case "resources/read":
+      // The chart belongs to price history, which the public endpoint leaves out.
+      if (endpoint === "public" || message.params?.uri !== HISTORY_CHART_URI) return rpcError(id, -32002, "Resource not found");
+      return rpcResult(id, { contents: [{ uri: HISTORY_CHART_URI, mimeType: HISTORY_CHART_MIME, text: HISTORY_CHART_HTML, _meta: { ui: { prefersBorder: true } } }] });
     case "prompts/list":
       return rpcResult(id, { prompts: [] });
     default:

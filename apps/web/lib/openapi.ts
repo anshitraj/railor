@@ -478,7 +478,7 @@ export function openApiDocument() {
           tags: ["Monitoring"],
           operationId: "listChanges",
           security: OPTIONAL_KEY,
-          summary: "Detected provider changes, newest first",
+          summary: "Reviewed provider changes and edited provider pages, newest first",
           parameters: [
             query("provider", "Provider slug."),
             query("since", "A duration such as 7d, 24h or 30m, or an ISO date."),

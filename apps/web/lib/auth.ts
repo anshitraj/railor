@@ -3,11 +3,12 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { and, desc, eq, gt, isNull, like } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, like } from "drizzle-orm";
 import { attribute } from "../aeo/store";
 import { requestIdentityFromHeaders } from "./rate-limit";
 import { appOrigin, safeReturnPath } from "./security";
 import { sharedSessionCookieDomain } from "./admin-host";
+import { legacySessionCookieName, readSessionToken, sessionCookieName, sessionLookupKeys, storedSessionToken } from "./session-cookie";
 import { workspaceDisplayName } from "./workspace-name";
 import { MAGIC_LINK_MINUTES } from "./auth-constants";
 import { isOperatorAccount } from "./operators";
@@ -21,7 +22,6 @@ import {
   users,
 } from "@railor/database";
 
-const SESSION_COOKIE = "railor_session";
 const ORG_COOKIE = "railor_org";
 const SESSION_DAYS = 30;
 
@@ -150,21 +150,34 @@ async function requestCookieDomain(): Promise<string | undefined> {
   }
 }
 
+/** Ends the session behind the visitor's cookie, wherever it is stored. */
+async function deleteSession(value: string) {
+  const db = await getDb();
+  await db.delete(sessions).where(inArray(sessions.token, sessionLookupKeys(value)));
+}
+
+/** Clears the cookie that earlier versions shared across railor.xyz subdomains. */
+async function clearLegacySessionCookie(jar: Awaited<ReturnType<typeof cookies>>) {
+  const legacy = legacySessionCookieName();
+  if (!legacy || !jar.get(legacy)) return;
+  const domain = await requestCookieDomain();
+  jar.set(legacy, "", { path: "/", ...(domain ? { domain } : {}), maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
+}
+
 export async function startSession(userId: string) {
   const db = await getDb();
   const jar = await cookies();
-  const previous = jar.get(SESSION_COOKIE)?.value;
-  if (previous) await db.delete(sessions).where(eq(sessions.token, previous));
+  const previous = readSessionToken(jar);
+  if (previous) await deleteSession(previous);
   const value = token();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  const domain = await requestCookieDomain();
-  await db.insert(sessions).values({ token: value, userId, expiresAt });
-  jar.set(SESSION_COOKIE, value, {
+  await db.insert(sessions).values({ token: storedSessionToken(value), userId, expiresAt });
+  await clearLegacySessionCookie(jar);
+  jar.set(sessionCookieName(), value, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    ...(domain ? { domain } : {}),
     expires: expiresAt,
   });
   await db.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, userId));
@@ -187,25 +200,21 @@ export async function setActiveOrganization(organizationId: string) {
 
 export async function signOut() {
   const jar = await cookies();
-  const value = jar.get(SESSION_COOKIE)?.value;
-  if (value) {
-    const db = await getDb();
-    await db.delete(sessions).where(eq(sessions.token, value));
-  }
-  jar.delete(SESSION_COOKIE);
+  const value = readSessionToken(jar);
+  if (value) await deleteSession(value);
+  await clearLegacySessionCookie(jar);
+  // Browsers ignore a `__Host-` cookie that is not Secure, including the one that clears it.
+  jar.set(sessionCookieName(), "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
   jar.delete(ORG_COOKIE);
   const domain = await requestCookieDomain();
-  if (domain) {
-    jar.set(SESSION_COOKIE, "", { path: "/", domain, maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
-    jar.set(ORG_COOKIE, "", { path: "/", domain, maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
-  }
+  if (domain) jar.set(ORG_COOKIE, "", { path: "/", domain, maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
 }
 
 /** Current user + their active organization, or null for anonymous visitors. */
 // Share authentication between server layouts and pages within one request only.
 export const getSession = cache(async (): Promise<SessionContext | null> => {
   const jar = await cookies();
-  const value = jar.get(SESSION_COOKIE)?.value;
+  const value = readSessionToken(jar);
   if (!value) return null;
 
   await ensureMigrated();
@@ -221,7 +230,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
     .innerJoin(users, eq(sessions.userId, users.id))
     .leftJoin(organizationMembers, eq(organizationMembers.userId, users.id))
     .leftJoin(organizations, eq(organizationMembers.organizationId, organizations.id))
-    .where(and(eq(sessions.token, value), gt(sessions.expiresAt, new Date())))
+    .where(and(inArray(sessions.token, sessionLookupKeys(value)), gt(sessions.expiresAt, new Date())))
     .orderBy(...preferred, desc(organizations.createdAt))
     .limit(1);
 
