@@ -6,7 +6,8 @@ import { rankProviders } from "./ranking";
 const NOW = Date.parse("2026-11-25T12:00:00Z");
 
 const row = (providerSlug: string, providerName: string, recipientAmount: number | null, extra: Partial<PriceRow> = {}): PriceRow => ({
-  providerSlug, providerName, basis: "live_public", recipientAmount, feeAmount: 0, feeCurrency: "USD", rate: 92, totalCostPct: 0.01, partial: false,
+  // Fictional providers can have complete schedules but are not verified live adapters.
+  providerSlug, providerName, basis: "published", recipientAmount, feeAmount: 0, feeCurrency: "USD", rate: 92, totalCostPct: 0.01, partial: false,
   delivery: "Minutes", observedAt: "2026-11-25T11:58:00Z", source: { label: "Provider calculator" }, notes: [], ...extra,
 });
 
@@ -19,6 +20,21 @@ const result = (rows: PriceRow[], extra: Partial<PriceCheckResult> = {}) => ({
 } as unknown as PriceCheckResult);
 
 describe("ranking the providers for a guide", () => {
+  it("never ranks a rate-only provider, a promo, or a stale or incomplete quote as a payout", () => {
+    const providers = rankProviders(result([
+      row("nala", "Rate example", 99_999, { basis: "live_public", feeAmount: null }),
+      row("wise", "Complete example", 91_234, { basis: "live_public", feeAmount: 7 }),
+      row("xoom", "Expired example", 98_765, { basis: "live_public", observedAt: "2026-11-24T11:00:00Z" }),
+      row("discount", "Promo example", 94_512, { reportedDiscount: true }),
+      row("partial", "Missing cost", 95_654, { costComplete: false }),
+      row("fx", "Unknown spread", 97_654, { partial: true }),
+    ]), NOW);
+    expect(providers.filter(p => p.comparable)).toMatchObject([{ slug: "wise", fee: "7 USD", collected: "Collected 25 Nov, 11:58 UTC" }]);
+    expect(providers.find(p => p.slug === "nala")).toMatchObject({ comparable: false, label: "Rate only", fee: null });
+    expect(providers.map(p => p.slug)).not.toContain("xoom");
+    expect(providers.map(p => p.slug)).not.toContain("fx");
+  });
+
   it("orders by what arrives, and puts dated estimates after every current price", () => {
     const ranked = rankProviders(result([
       row("a", "Provider A", 92_000),
@@ -78,14 +94,14 @@ describe("ranking the providers for a guide", () => {
   });
 
   it("shows a cost only when every cost is known", () => {
-    const ranked = rankProviders(result([row("known", "Known", 93_000), row("partial", "Partial", 92_000, { partial: true })]), NOW);
+    const ranked = rankProviders(result([row("known", "Known", 93_000), row("partial", "Partial", 92_000, { partial: true, feeAmount: 5 })]), NOW);
     expect(ranked.find((provider) => provider.slug === "known")!.costPct).toBe(0.01);
     expect(ranked.find((provider) => provider.slug === "partial")!.costPct).toBeNull();
   });
 
   it("keeps live/complete quotes ahead of partial published references and populates delivery fallback", () => {
     const ranked = rankProviders(result([
-      row("hiwipay", "HiWiPay", 1083.12, { basis: "published", partial: true, feeCurrency: "INR", feeAmount: 0, rate: 0.0108312, delivery: null }),
+      row("hiwipay", "HiWiPay", 1083.12, { basis: "published", partial: true, feeCurrency: "INR", feeAmount: 50, rate: 0.0108312, delivery: null }),
       row("wise", "Wise", 1075.00, { basis: "live_public", partial: false, feeCurrency: "INR", feeAmount: 650, rate: 0.01082, delivery: "Same day" }),
     ], { input: { sourceCurrency: "INR", destinationCurrency: "USD", amount: 100_000, includeMarket: true } as PriceCheckResult["input"] }), NOW);
     expect(ranked.map((p) => p.slug)).toEqual(["wise", "hiwipay"]);

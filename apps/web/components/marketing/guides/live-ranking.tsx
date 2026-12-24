@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { onQuota } from "../../../lib/public-availability";
 import { loadPricePage } from "../../../lib/pricing";
-import { convertHref } from "../../../lib/guides/destinations";
+import { convertHref, guideOrigin } from "../../../lib/guides/destinations";
 import { providerWordmark } from "../../../lib/provider-wordmarks";
 import { rankProviders, type RankedProvider } from "../../../lib/guides/ranking";
 import { ProviderWordmark } from "../../app/provider-wordmark";
@@ -60,14 +60,16 @@ export async function LiveRanking({
   destinationCountry?: string;
   destinationName?: string;
 }) {
-  const originCountry = from === "GBP" ? "GB" : from === "EUR" ? "DE" : "US";
+  const originCountry = guideOrigin(from);
   const page = await loadPricePage(
     { from, to, amount: String(amount), destinationCountry, direction: "send", country: originCountry, profile: "personal", purpose: "personal", market: "1" },
     null, null, "personal",
   ).catch(onQuota(null));
   if (!page) return <p role="status">Live prices are temporarily unavailable.</p>;
   const generatedAt = page.result?.generatedAt ?? new Date().toISOString();
-  const ranked = rankProviders(page.result, Date.parse(generatedAt) || Date.now());
+  const providers = rankProviders(page.result, Date.now());
+  const ranked = providers.filter(provider => provider.comparable);
+  const references = providers.filter(provider => !provider.comparable);
   const stamp = new Date(generatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
   const compare = convertHref({ code: destinationCountry, currency: to }, { signedIn, from, amount });
 
@@ -84,7 +86,7 @@ export async function LiveRanking({
       </nav>
 
       {ranked.length === 0 ? (
-        <p className={styles.liveNote}>{page.error ?? "Railor couldn’t load these prices just now."} Try again in a moment, or open the full comparison.</p>
+        <p className={styles.liveNote}>{page.error ?? "No comparable payout is available for this transfer right now."}</p>
       ) : (
         <ol className={styles.rank}>
           {ranked.map((provider, index) => (
@@ -94,6 +96,8 @@ export async function LiveRanking({
                 <strong><RankedName provider={provider} /></strong>
                 <small>
                   <span className={styles.tag} data-kind={provider.offer ? "offer" : undefined}>{provider.label}</span>
+                  <span>Transfer fee {provider.fee ?? "unconfirmed"}</span>
+                  <time dateTime={provider.observedAt}>{provider.collected}</time>
                   {provider.delivery ? <span>{provider.delivery}</span> : null}
                   {provider.costPct !== null ? <span>{costText(provider.costPct)}</span> : null}
                 </small>
@@ -104,12 +108,13 @@ export async function LiveRanking({
         </ol>
       )}
 
-      {ranked.length ? (
-        <>
-          <p className={styles.liveNote}>Prices come from each provider’s own calculator or published fees and change through the day. Offers apply to new customers only, so they are listed after regular prices. Always confirm the final amount with the provider before you send.</p>
-          <Link href={compare} className={styles.moreLink}>Compare with your own amount<ArrowRight size={16} aria-hidden /></Link>
-        </>
+      {references.length ? (
+        <p className={styles.liveNote}>Excluded from ranking · {references.map(provider => `${provider.name} (${provider.label})`).join(", ")}. Confirm fees and eligibility with the provider.</p>
       ) : null}
+      {ranked.length ? <p className={styles.liveNote}>Prices come from provider calculators or published fees. Check the collection time and confirm the final payout before sending.</p> : null}
+      {from === "USD" && to === "INR" && destinationCountry === "IN" && amount === 1000 &&
+        <div><Link href="/prices/usd-to-inr-personal" className={styles.moreLink}>Current $1,000 US to India quotes, fees and sources<ArrowRight size={16} aria-hidden /></Link></div>}
+      <Link href={compare} className={styles.moreLink}>Compare with your own amount<ArrowRight size={16} aria-hidden /></Link>
     </div>
   );
 }

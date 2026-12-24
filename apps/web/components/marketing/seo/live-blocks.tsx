@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadPricePage } from "../../../lib/pricing";
-import { priceView } from "../../../lib/price-view";
+import { displayQuotes } from "../../../lib/fx-quotes";
 import { priceCollectedLabel, pricingSourceLabel, providerIdentity } from "../../../lib/price-display";
 import { benchmarkPayoutDifference, formatPayoutDifference } from "../../../lib/price-cost";
 import { feeLevel, feeMoney, feePercent } from "../../../lib/fee-level";
@@ -62,18 +62,7 @@ export async function UsdInrFeeTable() {
   const result = page?.result ?? null;
   const rate = result?.reference?.rate ?? null;
   const generatedAt = result?.generatedAt ?? new Date().toISOString();
-  const { quotes } = priceView(result, Date.parse(generatedAt) || Date.now());
-  const seen = new Set<string>();
-  const rows = quotes
-    .filter((row) => row.recipientAmount !== null)
-    .sort((a, b) => b.recipientAmount! - a.recipientAmount!)
-    .filter((row) => {
-      const id = providerIdentity(row.providerSlug);
-      if (seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    })
-    .slice(0, 8);
+  const rows = displayQuotes(result, Date.now(), 8);
 
   if (!rows.length) {
     return <p className="rounded-2xl border border-[var(--color-line)] p-5 text-[14px] text-[var(--color-muted)]">Provider fees can’t be loaded right now. Open the comparison to try again.</p>;

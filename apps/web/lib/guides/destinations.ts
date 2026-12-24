@@ -4,6 +4,8 @@
  * share it.
  */
 
+import { CURRENCY_HOME_COUNTRY } from "../price-destination";
+
 export interface Destination {
   /** ISO 3166-1 alpha-2. */
   code: string;
@@ -93,17 +95,19 @@ export interface ConvertOptions {
   amount?: number;
 }
 
+export const guideOrigin = (from: string) => CURRENCY_HOME_COUNTRY[from] ?? "US";
+
 /**
  * Convert currencies with the country, its currency and a sensible amount
  * already chosen. Signed-in people go to their workspace page (it keeps their
  * own profile); visitors go to the public calculator as a personal sender in
- * the US.
+ * the same origin country used in the ranking.
  */
 export function convertHref(destination: Pick<Destination, "code" | "currency">, { signedIn, from = "USD", amount = 1000 }: ConvertOptions): string {
   const query = new URLSearchParams({ from, to: destination.currency, amount: String(amount), destinationCountry: destination.code, direction: "send" });
   if (!signedIn) {
     query.set("profile", "personal");
-    query.set("country", "US");
+    query.set("country", guideOrigin(from));
     query.set("purpose", "personal");
     query.set("market", "1");
   }

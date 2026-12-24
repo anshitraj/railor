@@ -230,6 +230,11 @@ describe("destinations", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({ from: "USD", to: "INR", amount: "1000", destinationCountry: "IN", direction: "send", profile: "personal", country: "US", purpose: "personal", market: "1" });
   });
 
+  it.each([["GBP", "GB"], ["EUR", "DE"], ["SGD", "SG"]])("preserves the origin for a %s guide", (from, expected) => {
+    const url = new URL(convertHref({ code: "IN", currency: "INR" }, { signedIn: false, from }), "https://railor.test");
+    expect(url.searchParams.get("country")).toBe(expected);
+  });
+
   it("sends a signed-in person to their workspace and leaves their own profile alone", () => {
     const url = new URL(convertHref({ code: "FR", currency: "EUR" }, { signedIn: true }), "https://railor.test");
     expect(url.pathname).toBe("/app/prices");
