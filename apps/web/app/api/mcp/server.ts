@@ -4,7 +4,7 @@ import { ApiError, authenticate, recordUsage, type PublicApiContext } from "../.
 import { keyForAccessToken, OAUTH_SCOPE, protectedResourceMetadataUrl, TOKEN_PREFIX } from "../../../lib/oauth-server";
 import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION } from "../../../lib/mcp-meta";
 import { RAILOR_TOOLS, ToolError, callRailorTool, isRailorTool, type RailorToolName } from "../../../lib/railor-tools";
-import { getPriceHistory, priceHistoryTool } from "../../../lib/mcp-price-history";
+import { getPriceHistory, historyNeedsSignIn, priceHistoryTool } from "../../../lib/mcp-price-history";
 import { HISTORY_CHART_HTML, HISTORY_CHART_META, HISTORY_CHART_MIME, HISTORY_CHART_URI, historyChartResource } from "../../../lib/mcp-history-chart";
 import { withProviderLinks } from "../../../lib/mcp-provider-links";
 
@@ -72,7 +72,7 @@ function bearerChallenge(error?: string) {
 }
 
 /**
- * Public tools allow anonymous access. Historical pricing checks the authenticated
+ * Tools allow anonymous access. Price history beyond 7 days checks the authenticated
  * workspace tier at call time. Challenge expired OAuth tokens so clients can reconnect.
  */
 async function challenge(request: Request, id: JsonRpcId): Promise<NextResponse | null> {
@@ -118,8 +118,8 @@ async function handleToolCall(request: Request, message: JsonRpcMessage, endpoin
   const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
   if (name !== priceHistoryTool.name && !isRailorTool(name)) return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
   // Let clients discover and use public tools before asking for workspace consent.
-  if (name === priceHistoryTool.name && (ctx.tier === "anonymous" || ctx.tier === "agent")) {
-    return rpcError(id, -32001, "Sign in to a Business or Enterprise Railor workspace for price history.", 401,
+  if (name === priceHistoryTool.name && historyNeedsSignIn(args, ctx.tier)) {
+    return rpcError(id, -32001, "Sign in to a Business or Enterprise Railor workspace for 30 or 90 days of price history, or set days to 7.", 401,
       { "WWW-Authenticate": bearerChallenge() });
   }
 
@@ -171,7 +171,7 @@ export async function mcpPost(request: Request, endpoint: Endpoint) {
         serverInfo: { name: "railor", title: "Railor", version: MCP_SERVER_VERSION },
         instructions: endpoint === "public"
           ? "Use convert_currency to check exchange rates and amounts before fees. Compare public transfer prices with compare_prices using view=compact and customer context. Use view=full for details. Cite the source and collection time. Compare published_prices only with each other. These estimates use published fees. Keep unconfirmed references out of rankings. Missing values are unknown."
-          : "Railor compares cross-border payment prices and maps provider capabilities. Use convert_currency for conversions before fees. Cite the source and observation time. Treat missing values as unknown. Start with compare_prices using view=compact and customer context for current payouts. Compare published_prices only with each other. These estimates use published fees. Label references as unconfirmed and never rank them. Use view=full for details, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
+          : "Railor compares cross-border payment prices and maps provider capabilities. Use convert_currency for conversions before fees. Cite the source and observation time. Treat missing values as unknown. Start with compare_prices using view=compact and customer context for current payouts. Compare published_prices only with each other. These estimates use published fees. Label references as unconfirmed and never rank them. Use view=full for details, get_price_history for recorded payouts over the last 7 days, or 30 and 90 days in a Business or Enterprise workspace, stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
       });
     }
     case "ping":

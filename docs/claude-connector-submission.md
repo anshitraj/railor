@@ -9,8 +9,8 @@ Anthropic's checklist: https://claude.com/docs/connectors/building/review-criter
 - [ ] The tool annotations change is deployed: `tools/list` on https://www.railor.xyz/api/mcp
       returns a `title` and `readOnlyHint: true` on all 14 tools.
 - [ ] Added Railor as a custom connector in Claude (Settings → Connectors → Add custom connector,
-      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran the 13 public tools. Test history separately with a Business or Enterprise workspace.
-      The prompts below cover 13 public tools and one workspace tool.
+      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran the 14 tools. Test 30 and 90 days of history separately with a Business or Enterprise workspace.
+      The prompts below cover all 14 tools.
 - [ ] A reviewer account exists (see step 8).
 
 ## 1. Connection
@@ -34,7 +34,7 @@ Syncs from the server. All 13 are read-only.
 
   Also covers: which providers serve a corridor and why, KYC/KYB documents and approval times a provider publishes, first-transfer offers flagged separately, and regulatory notes such as India's FEMA and TDS rules.
 
-  Railor never moves money. Public tools work without sign-in. Business and Enterprise workspaces can also compare historical payouts.
+  Railor never moves money. Every tool works without sign-in. Business and Enterprise workspaces can also compare payouts over 30 and 90 days.
 
 - **Categories:** Finance; Data & analytics (pick up to 5 from the portal's list)
 - **Documentation URL:** https://www.railor.xyz/docs/mcp
@@ -50,7 +50,7 @@ Syncs from the server. All 13 are read-only.
   2. Check one provider's fee and exchange rate for a transfer.
   3. Find stablecoin cash-out and swap routes and their costs.
   4. Check which providers serve a corridor, and their onboarding (KYC/KYB) requirements.
-- Public tools need no account. Historical pricing requires a Business or Enterprise workspace connected through OAuth or a Railor API key.
+- No tool needs an account. Price history covers the last 7 days without one. 30 and 90 days require a Business or Enterprise workspace connected through OAuth or a Railor API key.
 - Reads or writes: reads only.
 
 ## 5. Company
@@ -61,8 +61,8 @@ Syncs from the server. All 13 are read-only.
 
 ## 6. Authentication
 
-- The 13 public tools support anonymous access. History requires a Business or Enterprise workspace.
-- For history use OAuth with dynamic registration or a Railor API key in private client settings.
+- All 14 tools support anonymous access. History beyond 7 days requires a Business or Enterprise workspace.
+- For longer history use OAuth with dynamic registration or a Railor API key in private client settings.
 
 ## 7. Data handling
 
@@ -92,7 +92,7 @@ Reviewer instructions (paste):
 > - "Which countries does Railor cover?" (get_supported_countries)
 > - "Which currencies does Railor cover?" (get_supported_currencies)
 >
-> For historical pricing, sign in through OAuth with a Business or Enterprise workspace or use its API key in the client settings. Without access, check that the tool explains the required plan.
+> For 30 or 90 days of historical pricing, sign in through OAuth with a Business or Enterprise workspace or use its API key in the client settings. Without access, check that the tool explains the required plan.
 > - "Compare recorded payouts for a business sending 1,000 USD to EUR over the last 30 days, then show daily quotes and sources for one provider." (get_price_history)
 >
 > Without a key the server allows 10 requests a minute per address; Claude's published IP ranges

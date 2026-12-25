@@ -13,6 +13,7 @@ describe("the redirect page", () => {
     expect(goHref("wise", { from: "usd", to: "eur", amount: 1000 })).toBe("/go/wise?from=USD&to=EUR&amount=1000");
     expect(goHref("market:Xe", { from: "GBP", to: "INR", amount: 2500.456 })).toBe("/go/xe?from=GBP&to=INR&amount=2500.46");
     expect(goHref("wise")).toBe("/go/wise");
+    expect(goHref("wise", undefined, "mcp")).toBe("/go/wise?src=mcp");
     expect(goHref("wise", { from: "US", to: "EUR", amount: 1000 })).toBe("/go/wise");
     expect(goHref("not-a-provider", { from: "USD", to: "EUR", amount: 1 })).toBeNull();
   });

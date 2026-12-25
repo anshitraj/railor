@@ -10,8 +10,11 @@ import { providerLink, providerSite, type ProviderLink } from "./provider-sites"
 const CODE = /^[A-Z]{3}$/;
 const slugKey = (slug: string) => slug.replace(/^market:/, "").toLowerCase();
 
+/** Links Railor hands out beyond its own pages say where, so their clicks can be told apart (lib/visits.ts). */
+export type GoSource = "mcp" | "api";
+
 /** The address of the redirect page for a provider and transfer; null when Railor has no site for the provider. */
-export function goHref(slug: string, transfer?: { from: string; to: string; amount: number }): string | null {
+export function goHref(slug: string, transfer?: { from: string; to: string; amount: number }, src?: GoSource): string | null {
   const key = slugKey(slug);
   if (!providerSite(key)) return null;
   const params = new URLSearchParams();
@@ -20,6 +23,7 @@ export function goHref(slug: string, transfer?: { from: string; to: string; amou
     params.set("to", transfer.to.toUpperCase());
     params.set("amount", String(Math.round(transfer.amount * 100) / 100));
   }
+  if (src) params.set("src", src);
   const query = params.toString();
   return `/go/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
 }

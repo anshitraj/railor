@@ -14,3 +14,6 @@ export async function POST(request: Request) {
   await ensureMigrated();
   return NextResponse.json(await deliverDueWebhooks({ limit: 200 }));
 }
+
+// Cloud Scheduler calls this with GET and the same bearer secret (see deploy/web/crons.json).
+export const GET = POST;

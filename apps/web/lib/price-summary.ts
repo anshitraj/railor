@@ -49,8 +49,8 @@ export function rankable(row: SummaryRow): row is SummaryRow & { recipientAmount
 
 /** Railor's tracked hand-off to the provider for this transfer, absolute; null when Railor has no site for it. */
 export function providerLink(origin: string, slug: string, transfer: { from: string; to: string; amount: number }): string | null {
-  const path = goHref(slug, transfer);
-  return path ? `${origin}${path}${path.includes("?") ? "&" : "?"}src=api` : null;
+  const path = goHref(slug, transfer, "api");
+  return path ? origin + path : null;
 }
 
 export function summarizePrices(rows: SummaryRow[], input: { sourceCurrency: string; destinationCurrency: string; amount: number }, origin: string): PriceSummary {

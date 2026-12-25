@@ -21,3 +21,6 @@ export async function POST(request: Request) {
   const tally = results.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.outcome]: (acc[r.outcome] ?? 0) + 1 }), {});
   return NextResponse.json({ checked: results.length, outcomes: tally });
 }
+
+// Cloud Scheduler calls this with GET and the same bearer secret (see deploy/web/crons.json).
+export const GET = POST;

@@ -42,7 +42,7 @@ export function mcpServerCard() {
         headers: [
           {
             name: "Authorization",
-            description: "Price history requires a Business or Enterprise workspace via API key or OAuth. Public tools need no key.",
+            description: "Optional. 30 and 90 days of price history require a Business or Enterprise workspace via API key or OAuth.",
             isRequired: false,
             isSecret: true,
             value: "Bearer {api_key}",
@@ -62,7 +62,7 @@ export function ardManifest() {
         identifier: `urn:air:${ARD_PUBLISHER}:mcp:railor`,
         displayName: "Railor MCP server",
         type: "application/mcp-server-card+json",
-        description: "Read-only MCP server for provider payouts, stablecoin cash-out, eligibility and requirements. Public tools work without a key. Historical payouts require Business or Enterprise access via API key or OAuth.",
+        description: "Read-only MCP server for provider payouts, stablecoin cash-out, eligibility and requirements. Works without a key. 30 and 90 days of historical payouts require Business or Enterprise access via API key or OAuth.",
         version: MCP_SERVER_VERSION,
         capabilities: [...MCP_TOOL_NAMES],
         representativeQueries: [
@@ -142,7 +142,7 @@ export function agentGuidanceLines(): string[] {
     `- MCP server (preferred, read-only), Streamable HTTP: ${absoluteUrl(MCP_PATH)}`,
     `  - Tools: ${MCP_TOOL_NAMES.join(", ")}.`,
     `  - Public plugin endpoint: ${absoluteUrl("/api/mcp/public")}. Only anonymous tools are available here. Use \`prompts/list\` and \`prompts/get\` to show optional example questions.`,
-    "  - Use `get_price_history` for 7, 30 or 90 days of recorded payouts at the exact send amount. Business or Enterprise access is required via OAuth or API key. Pass a provider slug for daily quotes and sources.",
+    "  - Use `get_price_history` for recorded payouts at the exact send amount. The last 7 days are open to everyone. 30 and 90 days require Business or Enterprise access via OAuth or API key. Pass a provider slug for daily quotes and sources.",
     "  - For a currency conversion, call `convert_currency` with `source_currency`, `destination_currency` and optionally `amount`. Cite the rate source and date. The result is before fees.",
     "  - Start with `compare_prices` for \"how much arrives\" and `stablecoin_offramps` for stablecoin to bank.",
     `- REST API (beta): \`POST ${absoluteUrl("/v1/prices")}\` with {"source_currency":"USD","destination_currency":"INR","amount":1000}. Every endpoint: ${absoluteUrl(OPENAPI_PATH)}`,

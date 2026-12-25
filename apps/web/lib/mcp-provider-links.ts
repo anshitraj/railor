@@ -24,7 +24,7 @@ export function withProviderLinks(tool: string, result: unknown): unknown {
   let linked = false;
   const link = (row: Row, slug: unknown): Row => {
     // A provider this customer cannot use gets no link.
-    const href = typeof slug === "string" && row.eligibility !== "not_supported" ? goHref(slug, transfer) : null;
+    const href = typeof slug === "string" && row.eligibility !== "not_supported" ? goHref(slug, transfer, "mcp") : null;
     if (!href) return row;
     linked = true;
     return { ...row, provider_url: siteOrigin() + href };

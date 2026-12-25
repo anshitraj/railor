@@ -8,7 +8,7 @@ export const MCP_PATH = "/api/mcp";
 /** Newest first. The client's version is echoed when supported; otherwise the newest. */
 export const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 
-export const MCP_SERVER_VERSION = "0.6.0";
+export const MCP_SERVER_VERSION = "0.7.0";
 
 /** The tools `tools/list` returns, in the same order (lib/agent-discovery.test.ts holds them to it). */
 export const MCP_TOOL_NAMES = [

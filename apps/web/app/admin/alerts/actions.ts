@@ -27,8 +27,8 @@ const codes = (form: FormData, key: string, length: 2 | 3) => [...new Set(text(f
  */
 export async function updateProviderAlert(form: FormData) {
   const session = await requireAdmin();
-  const id = String(form.get("id") ?? "");
-  const intent = String(form.get("intent") ?? "save") as Intent;
+  const id = String(form.get("alertId") ?? "");
+  const intent = String(form.get("intent") ?? "") as Intent;
   if (!/^[0-9a-f-]{36}$/i.test(id) || !INTENTS.includes(intent)) throw new Error("Bad request");
   const db = await getDb();
   const [alert] = await db.select({ id: providerAlerts.id, status: providerAlerts.status }).from(providerAlerts).where(eq(providerAlerts.id, id)).limit(1);

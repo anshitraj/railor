@@ -7,7 +7,10 @@ import { loadConnectorQuote } from "./connectors.js";
 
 /** Bounded scheduled polling of recent decisions. A lease prevents overlapping
  * scheduler runs from duplicating revalidation. Old audit records are retained.
- * A failed check never confers authorization. No provider calls or paid research. */
+ * A failed check never confers authorization. No provider calls or paid research.
+ * An expired quote or new evidence only flags the decision. A replacement is saved when the
+ * answer itself differs, because each replacement is rechecked too: replacing on expiry alone
+ * would add a decision (and an approval request) on every run without end. */
 export async function monitorDecisions(options: { organizationId?: string; limit?: number; now?: Date } = {}) {
   const db = await getDb();
   const now = options.now ?? new Date();
@@ -39,10 +42,13 @@ export async function monitorDecisions(options: { organizationId?: string; limit
       if (fresh.decisionHash !== decision.decisionHash || (decision.validUntil && decision.validUntil <= now)) {
         const claimed = await db.update(decisions).set({ revalidationRequired: true }).where(and(eq(decisions.id, decision.id), eq(decisions.revalidationRequired, false))).returning();
         if (!claimed.length) continue;
+        summary.changed++;
+        const sameAnswer = fresh.status === decision.status && fresh.recommendedProviderId === decision.recommendedProviderId
+          && fresh.recommendedRouteId === decision.recommendedRouteId;
+        if (sameAnswer) continue;
         const next = await persistDecision(fresh);
         await db.insert(productEvents).values({ organizationId: decision.organizationId, kind: "decision_monitor_changed", targetId: decision.id,
           data: { nextDecisionId: next.id, before: decision.status, after: fresh.status } });
-        summary.changed++;
       }
     } catch {
       await db.update(decisions).set({ revalidationRequired: true }).where(eq(decisions.id, decision.id));

@@ -222,24 +222,38 @@ describe("MCP historical pricing", () => {
   it("advertises the required inputs and numeric windows", async () => {
     const { result } = await (await rpc({ jsonrpc: "2.0", id: 3, method: "tools/list" }, {})).json();
     expect(result.tools.find((t: { name: string }) => t.name === "get_price_history")).toMatchObject({
-      inputSchema: { type: "object", required: Object.keys(route), properties: { amount: { multipleOf: 0.01 }, days: { enum: [7, 30, 90], default: 30 } } },
+      inputSchema: { type: "object", required: Object.keys(route), properties: { amount: { multipleOf: 0.01 }, days: { enum: [7, 30, 90] } } },
     });
   });
 
-  it.each(["anonymous", "agent"])("invites %s clients to sign in when they first request history", async tier => {
+  it.each(["anonymous", "agent", "free"])("reads the last 7 days for %s callers, and never more when days is left out", async tier => {
     mocks.authenticate.mockResolvedValue({ ...ctx, tier, organizationId: null, keyId: null });
-    const response = await rpc({ jsonrpc: "2.0", id: 7, method: "tools/call",
-      params: { name: "get_price_history", arguments: route } }, {});
-    expect(response.status).toBe(401);
-    expect(response.headers.get("www-authenticate")).toContain('scope="prices:read"');
-    expect((await response.json()).error.message).toContain("Business or Enterprise");
+    for (const args of [{}, { days: 7 }]) {
+      expect(await read(args)).toMatchObject({ isError: false, data: { days: 7, provider_count: 2 } });
+    }
+    expect(await read({ provider: "alpha" })).toMatchObject({ isError: false, data: { days: 7, observations: [{ date: "2026-01-01" }, { date: "2026-01-03" }] } });
+    expect(mocks.history).toHaveBeenCalledTimes(3);
+    for (const [query] of mocks.history.mock.calls) expect(query.days).toBe(7);
+  });
+
+  it.each(["anonymous", "agent"])("invites %s clients to sign in when they ask for longer history", async tier => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier, organizationId: null, keyId: null });
+    for (const days of [30, 90]) {
+      const response = await rpc({ jsonrpc: "2.0", id: 7, method: "tools/call",
+        params: { name: "get_price_history", arguments: { ...route, days } } }, {});
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toContain('scope="prices:read"');
+      expect((await response.json()).error.message).toMatch(/Business or Enterprise.*days to 7/);
+    }
     expect(mocks.history).not.toHaveBeenCalled();
   });
 
-  it("denies free workspaces before reading history even when other paid checks are available", async () => {
-    const tier = "free";
-    mocks.authenticate.mockResolvedValue({ ...ctx, tier, verifiedChecks: true });
-    expect(await read({ tier: "enterprise" })).toEqual({ isError: true, data: expect.stringContaining("Business or Enterprise") });
+  it("denies free workspaces longer history before reading it, even when other paid checks are available", async () => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier: "free", verifiedChecks: true });
+    for (const days of [30, 90]) {
+      expect(await read({ days })).toEqual({ isError: true, data: expect.stringMatching(/Business or Enterprise.*days to 7/) });
+    }
+    expect((await read({ tier: "enterprise" })).isError).toBe(true);
     expect(mocks.history).not.toHaveBeenCalled();
   });
 
@@ -650,7 +664,7 @@ describe("MCP compact price comparisons", () => {
     type Linked = { prices: { provider: string; provider_url?: string }[]; provider_url_note: string };
     const compact = (await toolBody(await call("compare_prices", { ...args, view: "compact" }))).data as Linked;
     expect(compact.prices.map(price => price.provider)).toEqual(["wise", "dashx", "no-site-on-file"]);
-    expect(new URL(compact.prices[0]!.provider_url!).pathname + new URL(compact.prices[0]!.provider_url!).search).toBe("/go/wise?from=USD&to=EUR&amount=1000");
+    expect(new URL(compact.prices[0]!.provider_url!).pathname + new URL(compact.prices[0]!.provider_url!).search).toBe("/go/wise?from=USD&to=EUR&amount=1000&src=mcp");
     expect(compact.prices[1]!.provider_url).toContain("/go/dashx?");
     expect(compact.prices[2]).not.toHaveProperty("provider_url");
     expect(compact.provider_url_note).toContain("commission");

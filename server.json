@@ -3,7 +3,7 @@
   "name": "xyz.railor/railor",
   "title": "Railor",
   "description": "Currency conversion, transfer prices, payout history, stablecoin routes and provider requirements.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "websiteUrl": "https://www.railor.xyz/docs/mcp",
   "repository": {
     "url": "https://github.com/anshitraj/railor",
@@ -22,7 +22,7 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Price history requires a Business or Enterprise workspace via API key or OAuth. Public tools need no key.",
+          "description": "Optional. 30 and 90 days of price history require a Business or Enterprise workspace via API key or OAuth.",
           "isRequired": false,
           "isSecret": true,
           "value": "Bearer {api_key}",

@@ -13,6 +13,13 @@ export const metadata = pageMetadata({
 
 const ENTRIES: Array<{ version: string; date: string; items: string[] }> = [
   {
+    version: "0.7.0",
+    date: "25 Dec 2026",
+    items: [
+      "`get_price_history` over MCP opens the last 7 days to everyone, with no key. 30 and 90 days still need a Business or Enterprise workspace.",
+    ],
+  },
+  {
     version: "0.6.0",
     date: "25 Dec 2026",
     items: [

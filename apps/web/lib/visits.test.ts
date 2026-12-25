@@ -77,6 +77,33 @@ describe("POST /api/visit", () => {
     expect(JSON.stringify(row)).not.toContain("Mozilla");
   });
 
+  it("tells provider links from an AI assistant or the API apart, and only those", async () => {
+    const claude = "https://claude.ai/";
+    await post({ path: "/go/wise", referrer: claude, via: "mcp" });
+    await post({ path: "/go/wise", referrer: claude, via: "https://evil.example" });
+    await post({ path: "/go/wise", referrer: claude, via: "constructor" });
+    await post({ path: "/prices", referrer: claude, via: "mcp" });
+    await post({ path: "/go/xe", via: "api" });
+    expect((await stored()).map((row: { path: string; referrer: string | null }) => [row.path, row.referrer])).toEqual([
+      ["/go/wise", "railor-mcp"], ["/go/wise", "claude.ai"], ["/go/wise", "claude.ai"], ["/prices", "claude.ai"], ["/go/xe", "railor-api"],
+    ]);
+  });
+
+  it("counts provider clicks from people who are not signed in", async () => {
+    const start = new Date(Date.now() - 60_000);
+    await post({ path: "/go/wise", via: "mcp" });
+    await post({ path: "/go/Wise" });
+    await post({ path: "/go/xe" });
+    await post({ path: "/guides/wise" });
+    state.signedIn = true;
+    await post({ path: "/go/wise", via: "mcp" });
+    await visits.recordVisit({ ip: "1.1.1.1", userAgent: PHONE, path: "/go/xe", referrer: null, signedIn: false, at: new Date(start.getTime() - 1000) });
+    const clicks = await visits.loadProviderClicks(start);
+    expect(clicks.sort((a, b) => a.slug.localeCompare(b.slug))).toEqual([
+      { slug: "wise", signedOut: 2, assistants: 2 }, { slug: "xe", signedOut: 1, assistants: 0 },
+    ]);
+  });
+
   it("leaves out bots, Do Not Track, the operator and junk", async () => {
     await post({ path: "/" }, { "user-agent": "python-requests/2.31" });
     await post({ path: "/" }, { dnt: "1" });

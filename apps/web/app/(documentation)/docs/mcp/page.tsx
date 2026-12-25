@@ -29,7 +29,7 @@ const TOOLS: Array<[string, string]> = [
   ["get_supported_countries", "Countries indexed by Railor."],
   ["get_supported_currencies", "Fiat currencies and stablecoins indexed by Railor."],
   ["convert_currency", "Convert an amount before fees, with a source and timestamp. Omit the amount to check one unit."],
-  ["get_price_history", "Historical payouts, gaps to mid-market and a chart for Business and Enterprise workspaces."],
+  ["get_price_history", "Historical payouts, gaps to mid-market and a chart. 7 days for everyone, 30 and 90 days for Business and Enterprise workspaces."],
 ];
 
 
@@ -94,7 +94,7 @@ export default function McpDocs() {
       <p>From a Railor checkout you can also install the <a href="https://github.com/anshitraj/railor/tree/main/integrations/gemini-extension">Gemini extension</a> with <code>gemini extensions install ./integrations/gemini-extension</code>. Choose one installation method.</p>
     </Step>
     <Step title="Workspace access in Cursor and Gemini CLI" id="workspace">
-      <p>For historical pricing, approve OAuth if prompted or set <code>RAILOR_API_KEY</code> privately for the client process. For key access replace the public Railor entry with the matching entry below, keep the variable reference intact and restart the client.</p>
+      <p>For 30 or 90 days of historical pricing, approve OAuth if prompted or set <code>RAILOR_API_KEY</code> privately for the client process. For key access replace the public Railor entry with the matching entry below, keep the variable reference intact and restart the client.</p>
       <Snippet variants={([ "Cursor", "Gemini CLI" ] as const).map(client => ({
         language: "json", label: client, code: JSON.stringify(clientConfig(client, base, true), null, 2),
       }))} />
@@ -112,9 +112,9 @@ export default function McpDocs() {
       </details>
     </Step>
     <Step title="Historical pricing" id="history">
-      <p>Connect a Business or Enterprise workspace with OAuth or a Railor API key. Public comparisons still work without a key.</p>
+      <p>The last 7 days work without a key. For 30 or 90 days, connect a Business or Enterprise workspace with OAuth or a Railor API key.</p>
       <blockquote className="manual-note">For a business sending 1,000 USD to EUR over the last 30 days, which provider quoted the highest payout most often? Show the days compared and the daily quotes with sources.</blockquote>
-      <p>Call <code>get_price_history</code> with the exact send amount. The default window is 30 UTC days. You can also request 7 or 90 days.</p>
+      <p>Call <code>get_price_history</code> with the exact send amount. Set <code>days</code> to 7, 30 or 90 UTC days. If you leave it out, you get 30 days with a Business or Enterprise workspace and 7 days otherwise.</p>
       <Snippet variants={[{ language: "json", label: "Tool arguments", code: JSON.stringify({
         source_currency: "USD", destination_currency: "EUR", amount: 1000, days: 30, profile: "business", basis: "both",
       }, null, 2) }]} />

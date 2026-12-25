@@ -12,6 +12,9 @@
     { "path": "/api/internal/ramp-snapshots", "schedule": "45 7 * * *" },
     { "path": "/api/internal/sunday-watch", "schedule": "15 8 * * *" },
     { "path": "/api/internal/fee-watch", "schedule": "45 4 * * *" },
-    { "path": "/api/internal/indexnow", "schedule": "30 6 * * *" }
+    { "path": "/api/internal/indexnow", "schedule": "30 6 * * *" },
+    { "path": "/api/internal/webhook-deliveries", "schedule": "* * * * *" },
+    { "path": "/api/internal/payments-reconcile", "schedule": "*/5 * * * *" },
+    { "path": "/api/internal/decision-monitor", "schedule": "*/15 * * * *" }
   ]
 }

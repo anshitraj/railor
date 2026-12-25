@@ -6,8 +6,9 @@
  */
 import "server-only";
 import { createHmac, randomBytes } from "node:crypto";
-import { and, count, countDistinct, desc, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { and, count, countDistinct, desc, gte, isNotNull, like, lt, sql } from "drizzle-orm";
 import { comparisonChecks, getDb, siteVisits, users } from "@railor/database";
+import type { GoSource } from "./provider-go";
 
 export const VISIT_KEEP_DAYS = 180;
 const DAY_MS = 86_400_000;
@@ -63,6 +64,13 @@ export function referrerHost(raw: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/** Stored in place of the linking site when Railor itself put the link in an AI assistant's or an API answer. */
+const LINK_SOURCES: Partial<Record<string, string>> = { mcp: "railor-mcp", api: "railor-api" } satisfies Record<GoSource, string>;
+
+export function linkSource(path: string, via: unknown): string | null {
+  return path.startsWith("/go/") && typeof via === "string" && Object.hasOwn(LINK_SOURCES, via) ? LINK_SOURCES[via]! : null;
 }
 
 export function visitorCode(ip: string, userAgent: string, at: Date): string {
@@ -132,6 +140,22 @@ export async function loadVisitorReport(at = new Date()): Promise<VisitorReport>
     return { hour: key, visitors: row?.visitors ?? 0, views: row?.views ?? 0 };
   });
   return { now: live?.n ?? 0, days, hours, pages, sources: sources.map((r) => ({ label: r.label ?? "", visitors: r.visitors })), devices };
+}
+
+export interface ProviderClicks { slug: string; signedOut: number; assistants: number }
+
+/**
+ * Provider links followed since a moment, per provider, from the hand-off page's own visits. Signed-in clicks are
+ * already kept per workspace (lib/activity.ts), so only signed-out ones are counted here; `assistants` counts both.
+ */
+export async function loadProviderClicks(since: Date): Promise<ProviderClicks[]> {
+  const db = await getDb();
+  const slug = sql<string>`lower(split_part(${siteVisits.path}, '/', 3))`;
+  return db.select({
+    slug,
+    signedOut: sql<number>`(count(*) filter (where not ${siteVisits.signedIn}))::int`,
+    assistants: sql<number>`(count(*) filter (where ${siteVisits.referrer} = ${LINK_SOURCES.mcp}))::int`,
+  }).from(siteVisits).where(and(gte(siteVisits.createdAt, since), like(siteVisits.path, "/go/%"))).groupBy(sql`1`);
 }
 
 export async function pruneVisits(at = new Date()): Promise<number> {

@@ -89,7 +89,8 @@ function AlertCard({ alert }: { alert: Alert }) {
       </ul>
 
       <form action={updateProviderAlert} className="grid gap-3">
-        <input type="hidden" name="id" value={alert.id} />
+        {/* Not "id": a field with that name hides form.id, and React then leaves out which button was pressed. */}
+        <input type="hidden" name="alertId" value={alert.id} />
         <div className="grid gap-3 sm:grid-cols-3">
           <label className={label}>Provider slug<input name="providerSlug" defaultValue={alert.providerSlug} className={`${input} font-mono`} /></label>
           <label className={label}>Provider name<input name="providerName" defaultValue={alert.providerName} className={input} /></label>
@@ -110,8 +111,9 @@ function AlertCard({ alert }: { alert: Alert }) {
         </div>
         <label className={label}>Note under the detail<input name="extra" defaultValue={alert.extra ?? ""} maxLength={300} className={input} /></label>
         <div className="flex flex-wrap gap-2">
-          {alert.status !== "live" && !closed ? <button name="intent" value="approve" className="min-h-10 rounded-full bg-[var(--color-ok)] px-4 text-[13.5px] font-semibold text-white">Approve and show</button> : null}
+          {/* Save comes first so that pressing Enter in a field saves, and never publishes. */}
           <button name="intent" value="save" className={button}>Save</button>
+          {alert.status !== "live" && !closed ? <button name="intent" value="approve" className="order-first min-h-10 rounded-full bg-[var(--color-ok)] px-4 text-[13.5px] font-semibold text-white">Approve and show</button> : null}
           {alert.status === "draft" ? <button name="intent" value="dismiss" className={`${button} text-[var(--color-muted)]`}>Dismiss</button> : null}
           {alert.status === "live" ? <button name="intent" value="resolve" className={button}>Resolve (stop showing)</button> : null}
           {closed ? <button name="intent" value="reopen" className={button}>Back to review</button> : null}

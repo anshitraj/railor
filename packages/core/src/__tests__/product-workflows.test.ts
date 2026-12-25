@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 const dir = mkdtempSync(join(tmpdir(), "railor-workflows-test-"));
 process.env.PGLITE_DATA_DIR = dir; process.env.DATABASE_URL = "";
 const database = await import("@railor/database");
-const { getDb, ensureMigrated, seedDemoData, organizations, users, organizationMembers, providers, providerProducts, providerRoutes, evidence, decisionApprovals } = database;
+const { getDb, ensureMigrated, seedDemoData, organizations, users, organizationMembers, providers, providerProducts, providerRoutes, evidence, decisionApprovals, decisions } = database;
 const { PaymentIntent, PolicyRules } = await import("@railor/types");
 const { createPolicy, activatePolicyVersion, createPolicyVersion, persistDecision, loadDecision } = await import("../decision-repository.js");
 const { runDecisionEngine } = await import("../decision-engine.js");
@@ -140,5 +140,13 @@ describe("discovery review and monitoring", () => {
     expect(rows.find((d) => d.previousDecisionId === saved.id)?.status).toBe("deny");
     const repeated = await monitorDecisions({ organizationId: org, limit: 100 });
     expect(repeated.changed).toBe(0);
+  });
+  it("flags an expired decision without replacing it when the answer is the same", async () => {
+    const { saved } = await decision(true);
+    await (await getDb()).update(decisions).set({ validUntil: new Date(Date.now() - 1000) }).where(eq(decisions.id, saved.id));
+    const before = (await listDecisions(org, { limit: 100 })).length;
+    expect((await monitorDecisions({ organizationId: org, limit: 100 })).failed).toBe(0);
+    expect((await loadDecision(org, saved.id))?.decision.revalidationRequired).toBe(true);
+    expect(await listDecisions(org, { limit: 100 })).toHaveLength(before);
   });
 });
