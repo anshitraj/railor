@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ringgitSupported, type RinggitObservation } from "../../lib/ringgit";
 import type { SheetBase } from "../../lib/public-rate-sheets";
+import { ColombiaRatePanel } from "./colombia-rate-panel";
 import { useBankSheets } from "../price/use-bank-wires";
 import { bankExchangeRates, ttCurrencies } from "../../lib/bank-tt";
 import { formatCurrencyRate } from "../../lib/format-provider-facts";
@@ -20,6 +21,9 @@ export function BankRatePanel({ from, to, compact, business }: { from: string; t
   const emirates = business && from === "AED" && ["USD", "EUR", "GBP", "SAR", "INR"].includes(to);
   const myr = from === "MYR" ? to : to === "MYR" ? from : "";
   const ringgit = ringgitSupported(myr);
+  if ((from === "USD" && to === "COP") || (from === "COP" && to === "USD")) {
+    return <ColombiaRatePanel compact={compact} />;
+  }
   if (from === to || (!base && !india && !emirates && !ringgit)) return null;
   const currency = base === from ? to : from;
   return <>
