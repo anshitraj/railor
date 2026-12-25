@@ -20,7 +20,7 @@ Anthropic's checklist: https://claude.com/docs/connectors/building/review-criter
 
 ## 2. Tools
 
-Syncs from the server. All 13 are read-only.
+Syncs from the server. All 14 are read-only.
 
 ## 3. Listing
 
@@ -77,7 +77,7 @@ Syncs from the server. All 13 are read-only.
 
 Reviewer instructions (paste):
 
-> For the 13 public tools, add https://www.railor.xyz/api/mcp as a connector with no authentication, then try:
+> For all 14 tools, add https://www.railor.xyz/api/mcp as a connector with no authentication, then try:
 > - "Which payment provider delivers the most for a US business sending 1000 USD to a bank in India?" (compare_prices)
 > - "Can you check how much 500 GBP is in EUR before fees?" (convert_currency)
 > - "What does Wise charge to send 500 GBP to EUR?" (check_provider_price)

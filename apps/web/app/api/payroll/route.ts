@@ -19,6 +19,8 @@ export const maxDuration = 60;
 
 const Body = z.object({
   sourceCurrency: z.string().regex(/^[A-Z]{3}$/),
+  /** Where the paying company is based. It decides which providers will take it as a customer. */
+  companyCountry: z.string().regex(/^[A-Z]{2}$/).optional(),
   /** send: amounts are what the company sends, in sourceCurrency. receive: each payout's net pay, in its own currency. */
   amountSide: z.enum(["send", "receive"]).default("send"),
   payouts: z.array(z.object({
@@ -59,11 +61,14 @@ export async function POST(request: Request) {
   if (text.length > 20_000) return error("Send up to 50 payouts at a time.", 413);
   let body: z.infer<typeof Body>;
   try { body = Body.parse(JSON.parse(text)); } catch { return error("Send up to 50 payouts, each with an amount above zero and a 3-letter currency.", 400); }
+  // Never assumed: a company priced under another country is shown providers it can't use.
+  const country = body.companyCountry ?? org.entityCountry;
+  if (!country) return error("Choose the country your company is in.", 400);
   if (!(await consumeLimit("payroll", org.id, 20, 3_600_000))) return error("You’ve priced a lot of payroll this hour. Try again in a little while.", 429);
   if (!await reservePlanUse(org.id, "payroll")) return error("Business includes four payroll batches per calendar month. Check your plan or wait for the next month.", 429);
 
   const now = Date.now();
-  const context = { profile: "business" as const, country: org.entityCountry ?? "US", direction: "send" as const, purpose: "salary" as const };
+  const context = { profile: "business" as const, country, direction: "send" as const, purpose: "salary" as const };
 
   /** Prices one send amount: the best complete price, or the top estimate. */
   const priceSend = async (payout: Payout, sendAmount: number) => {

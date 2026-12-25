@@ -1,5 +1,6 @@
 import type { PriceRow } from "@railor/core";
 import type { priceView } from "./price-view";
+import { countryCode } from "./country-code";
 import { findColumn, parseAmount, type Table } from "./spreadsheet";
 
 /**
@@ -30,7 +31,11 @@ export interface PayrollColumns {
   currency: number | null;
   country: number | null;
 }
-export interface PayrollRow { id: string; line: number; name: string; amount: number; currency: string; country: string | null }
+export interface PayrollRow {
+  id: string; line: number; name: string; amount: number; currency: string; country: string | null;
+  /** What the sheet says when Railor can't read it as a country, so the row can say so instead of dropping it. */
+  unreadCountry?: string;
+}
 
 export const PAYROLL_MAX_ROWS = 50;
 
@@ -70,10 +75,11 @@ export function readPayroll(table: Table, columns: PayrollColumns, side: AmountS
     const cells = table[i]!;
     const amount = parseAmount(cells[column]);
     const currency = (columns.currency !== null ? cells[columns.currency] : fallbackCurrency)?.trim().toUpperCase() ?? "";
-    const country = columns.country !== null ? cells[columns.country]?.trim().toUpperCase() ?? "" : "";
+    const place = columns.country !== null ? cells[columns.country]?.trim() ?? "" : "";
+    const country = countryCode(place);
     if (amount === null || amount <= 0) { skipped.push({ line: i + 1, reason: "No amount above zero." }); continue; }
     if (!/^[A-Z]{3}$/.test(currency)) { skipped.push({ line: i + 1, reason: "No 3-letter currency (e.g. INR)." }); continue; }
-    rows.push({ id: `r${i}`, line: i + 1, name: (columns.name !== null ? cells[columns.name] : "") || `Row ${i + 1}`, amount, currency, country: /^[A-Z]{2}$/.test(country) ? country : null });
+    rows.push({ id: `r${i}`, line: i + 1, name: (columns.name !== null ? cells[columns.name] : "") || `Row ${i + 1}`, amount, currency, country, ...(place && !country ? { unreadCountry: place } : {}) });
   }
   return { rows, skipped };
 }

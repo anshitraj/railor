@@ -7,6 +7,7 @@ import { CompanyGate, WorkspaceExample } from "../../../components/app/company-g
 import { PayrollPricing } from "../../../components/app/payroll-pricing";
 import { ProductHeader } from "../../../components/app/product-ui";
 import { getReferenceOptions } from "../../../lib/reference";
+import { detectRequestCountry } from "../../../lib/ip-country";
 import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import { canConnectPayroll, payrollConfig } from "../../../lib/payroll-oauth";
 import { geminiConfigured } from "@railor/core";
@@ -29,12 +30,15 @@ export default async function PayrollPage() {
     </div>;
   }
   const options = await getReferenceOptions();
-  const home = options.currencyByCountry[session.organization.entityCountry ?? ""] ?? "USD";
+  const country = session.organization.entityCountry ?? await detectRequestCountry();
+  const home = options.currencyByCountry[country ?? ""] ?? "USD";
   return (
     <div className="product-page space-y-7">
       <ProductHeader eyebrow="Transfer" title="Payroll pricing" description="Compare transfer costs for each employee and see how much arrives in their local currency." />
       <PayrollPricing
         defaultCurrency={home}
+        defaultCountry={country}
+        countries={options.countries.map(({ value, label }) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))}
         platforms={{ allowed: canConnectPayroll(session), configured: { deel: !!payrollConfig("deel"), remote: !!payrollConfig("remote") } }}
         payslips={{ aiEnabled: geminiConfigured(), sharedDemo: session.user.email === "demo@railor.dev", canUpload: ["owner", "admin", "member"].includes(session.role ?? "") }}
       />

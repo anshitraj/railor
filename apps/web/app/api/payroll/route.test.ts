@@ -104,6 +104,20 @@ describe("payroll pricing of net pay", () => {
     expect(mocks.target).not.toHaveBeenCalled();
   });
 
+  it("prices as a company in the country it names, and never assumes one", async () => {
+    const payouts = [{ id: "r1", amount: 1000, currency: "INR", country: "IN" }];
+    mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => result(input, [row("wise", "Wise", input, 118, 100)], 118));
+    // A company approved through its work email has no country on file.
+    mocks.session.mockResolvedValue({ user: { id: "USER", email: "fixture@test.invalid" }, organization: { id: "ORG", building: "payments", businessStatus: "approved", entityCountry: null }, role: "owner" });
+    const missing = await POST(post({ sourceCurrency: "GBP", payouts }));
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).error).toMatch(/country your company is in/);
+    expect(mocks.limit).not.toHaveBeenCalled();
+    expect(mocks.price).not.toHaveBeenCalled();
+    expect((await POST(post({ sourceCurrency: "GBP", companyCountry: "GB", payouts }))).status).toBe(200);
+    expect(mocks.price).toHaveBeenCalledWith("ORG", expect.objectContaining({ context: { profile: "business", country: "GB", direction: "send", purpose: "salary" } }));
+  });
+
   it("blocks Personal workspaces from calling payroll pricing directly", async () => {
     mocks.session.mockResolvedValueOnce({
       user: { id: "USER", email: "bob@gmail.com", isAdmin: false },

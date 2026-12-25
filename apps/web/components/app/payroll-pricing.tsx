@@ -58,20 +58,21 @@ type Sheet = { name: string; table: Table; columns: PayrollColumns; source: "fil
  * countries are sent. Amounts are either what the company sends or each
  * person's net pay; for net pay, the send amount is a mid-market estimate.
  */
-export function PayrollPricing({ defaultCurrency, payslips, platforms }: { defaultCurrency: string; platforms: PayrollAccess; payslips: { aiEnabled: boolean; sharedDemo: boolean; canUpload: boolean } }) {
+export function PayrollPricing({ defaultCurrency, defaultCountry, countries, payslips, platforms }: { defaultCurrency: string; defaultCountry: string | null; countries: Array<{ value: string; label: string }>; platforms: PayrollAccess; payslips: { aiEnabled: boolean; sharedDemo: boolean; canUpload: boolean } }) {
   const reduce = useReducedMotion();
   const input = useRef<HTMLInputElement>(null);
   const [sourceCurrency, setSourceCurrency] = useState(PUBLICLY_PRICED.has(defaultCurrency) ? defaultCurrency : "USD");
+  const [companyCountry, setCompanyCountry] = useState(countries.some((item) => item.value === defaultCountry) ? defaultCountry! : "");
   const [side, setSide] = useState<AmountSide>("send");
   const record = useRecordResult();
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [priced, setPriced] = useState<{ side: AmountSide; currency: string; quotes: Map<string, PayrollQuote> } | null>(null);
+  const [priced, setPriced] = useState<{ side: AmountSide; currency: string; companyCountry: string; quotes: Map<string, PayrollQuote> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [importing, setImporting] = useState(false);
 
-  // A price is only shown for the reading and currency it was made for.
-  const quotes = priced && priced.side === side && priced.currency === sourceCurrency ? priced.quotes : null;
+  // A price is only shown for the reading, currency and company country it was made for.
+  const quotes = priced && priced.side === side && priced.currency === sourceCurrency && priced.companyCountry === companyCountry ? priced.quotes : null;
   const parsed = useMemo(() => (sheet ? readPayroll(sheet.table, sheet.columns, side, null) : null), [sheet, side]);
   const rows = useMemo(() => parsed?.rows.slice(0, PAYROLL_MAX_ROWS) ?? [], [parsed]);
   const extra = Math.max(0, (parsed?.rows.length ?? 0) - PAYROLL_MAX_ROWS);
@@ -149,10 +150,14 @@ export function PayrollPricing({ defaultCurrency, payslips, platforms }: { defau
 
   async function priceAll() {
     if (!rows.length) return;
-    const request = { side, currency: sourceCurrency };
+    if (!companyCountry) {
+      toast.error("Choose your company’s country", "It decides which providers can take your company as a customer.");
+      return;
+    }
+    const request = { side, currency: sourceCurrency, companyCountry };
     setBusy(true);
     try {
-      const response = await fetch("/api/payroll", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceCurrency, amountSide: side, payouts: rows.map((row) => ({ id: row.id, amount: row.amount, currency: row.currency, country: row.country })) }) });
+      const response = await fetch("/api/payroll", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceCurrency, companyCountry, amountSide: side, payouts: rows.map((row) => ({ id: row.id, amount: row.amount, currency: row.currency, country: row.country })) }) });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error ?? "Payroll pricing failed. Try again.");
       const priced = (body.quotes as PayrollQuote[]).filter(q => q.status === "priced" || q.status === "estimate");
@@ -197,6 +202,18 @@ export function PayrollPricing({ defaultCurrency, payslips, platforms }: { defau
             {currencyFlagCode(sourceCurrency) ? <Flag code={currencyFlagCode(sourceCurrency)!} size={20} round /> : null}
             <b className={p.currencyCode}>{sourceCurrency}</b>
             <select value={sourceCurrency} onChange={(event) => setSourceCurrency(event.target.value)} aria-label="Currency you pay from">{PAY_FROM.map((code) => <option key={code} value={code}>{code}</option>)}</select>
+            <ChevronDown size={14} aria-hidden />
+          </span>
+        </label>
+        <label className={p.payFrom}>
+          <span className={p.payFromLabel}>Company in</span>
+          <span className={p.currency}>
+            {companyCountry ? <Flag code={companyCountry} size={20} round /> : null}
+            <b className={p.currencyCode}>{companyCountry || "Country"}</b>
+            <select value={companyCountry} onChange={(event) => setCompanyCountry(event.target.value)} aria-label="Country your company is in">
+              {companyCountry ? null : <option value="">Choose a country</option>}
+              {countries.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
             <ChevronDown size={14} aria-hidden />
           </span>
         </label>
@@ -284,7 +301,7 @@ export function PayrollPricing({ defaultCurrency, payslips, platforms }: { defau
                             <strong className={styles.person}>{row.name}</strong>
                             <small className={p.where}>
                               {row.country ? <Flag code={row.country} size={13} round /> : null}
-                              {row.country ? countryName(row.country) : "Country not given"} · {row.currency}
+                              {row.country ? countryName(row.country) : row.unreadCountry ? `Can’t read country “${row.unreadCountry}”` : "Country not given"} · {row.currency}
                             </small>
                           </span>
                         </div>
