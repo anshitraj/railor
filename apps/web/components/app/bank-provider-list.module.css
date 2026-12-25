@@ -317,7 +317,7 @@ section.directory {
 }
 /* On phones let the fee and delivery share the full line. The method
    and payout comparison sit below it, clear of the amount. */
-@container providers (max-width: 400px) {
+@container providers (max-width: 430px) {
   .directory .transfers { --inset: 8px; --gap: 5px; --logo: 34px; }
   .directory .transfers .method { font-size: 10px; padding: 2px 4px; }
   .directory .transfers .amount { font-size: 14px; }
@@ -344,4 +344,9 @@ section.directory {
   .directory .transfers .best svg { width: 13px; }
   .directory .transfers .conditions { grid-area: 4 / 2 / 5 / 4; }
   .directory .transfers .row > svg { grid-area: 1 / 4 / 4 / 5; }
+}
+@container providers (max-width: 320px) {
+  /* Keep the full business-day window beside the fee, below the arrow. */
+  .directory .transfers .row > svg { grid-row: 1; width: 13px; }
+  .directory .transfers .row .terms { grid-column-end: -1; column-gap: 2px; letter-spacing: -.02em; }
 }

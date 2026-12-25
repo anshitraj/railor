@@ -230,6 +230,14 @@
   .fact { font-size:12px }
 }
 
+@container (max-width: 300px) {
+  .cards strong[data-long=true] { font-size:clamp(13px,5.1cqi,15px); margin-inline:-2px }
+}
+@container (max-width: 370px) {
+  .cards[data-wide-amount] { grid-auto-flow:row; grid-template-columns:minmax(0,1fr); row-gap:6px }
+  .cards[data-wide-amount] .vs { display:none }
+  .cards[data-wide-amount] strong { font-size:18px; margin-inline:0 }
+}
 @media (max-width: 767px) {
   .headline { padding-block: 14px; }
   .headline h2 { font-size: clamp(18px, 5.5vw, 22px); }

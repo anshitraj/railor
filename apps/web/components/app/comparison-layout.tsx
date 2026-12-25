@@ -9,6 +9,8 @@ export function ComparisonSummary({ context, headline, detail, cards }: {
   detail?: ReactNode;
   cards: { name: ReactNode; label: string; value: string; note?: string; winner: boolean }[];
 }) {
+  // A long grouped payout can exceed half the width of a phone. Keep every digit.
+  const wideAmount = cards.some(({ value }) => value.length >= 17 && /\d,\d{3}/.test(value));
   return <>
     <div className={s.brandLine}><RailorLogo height={25}/><span>{context}</span></div>
     <div className={s.headline}>
@@ -21,7 +23,7 @@ export function ComparisonSummary({ context, headline, detail, cards }: {
         <path d="M108 2 69 26 66 41 64 24Z" fill="#ffb575"/>
       </svg>
     </div>
-    <div className={s.cards}>
+    <div className={s.cards} data-wide-amount={wideAmount || undefined}>
       {cards.map(({name,label,value,winner,note},i) => <div key={i} data-winner={winner}>
         <div className={s.name}>{name}{winner && <Check size={18} aria-label="Better estimate"/>}</div>
         <small>{label}</small><strong data-long={value.length > 12}>{value}</strong>
