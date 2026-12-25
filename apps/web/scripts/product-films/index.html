@@ -1,0 +1,416 @@
+<!doctype html>
+<!-- The homepage product films. Every frame is a function of time: renderFrame(scene, seconds).
+     The stage is 600 x 600. Keep content above y = 540, where the page prints its caption and pause button.
+     Amounts and "Provider A" names are examples. Never put a real provider beside an invented price. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>Railor product films</title>
+<style>
+@font-face { font-family: Bricolage; src: url(/public/fonts/bricolage-grotesque-latin-wght.woff2); font-weight: 200 800; }
+@font-face { font-family: Inter; src: url(/node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2); font-weight: 100 900; }
+@font-face { font-family: InterExt; src: url(/node_modules/@fontsource-variable/inter/files/inter-latin-ext-opsz-normal.woff2); font-weight: 100 900; }
+@font-face { font-family: Plex; src: url(/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2); font-weight: 400; }
+@font-face { font-family: Plex; src: url(/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff2); font-weight: 600; }
+@font-face { font-family: Mona; src: url(assets/mona-sans.woff2); font-weight: 200 900; font-stretch: 75% 125%; }
+
+* { box-sizing: border-box; margin: 0; }
+:root { --ink: #151310; --soft: #3e3a34; --muted: #66615a; --line: #e6e1d8; --sand: #f1ece3; --surface: #fffefb;
+  --brand: #5a0124; --orange: #e9562a; --deep: #b83d1c; --ok: #1d6f3b; --ok-bg: #e2f4e8; }
+body { width: 600px; height: 600px; overflow: hidden; background: #000; color: var(--ink); font-family: Inter, InterExt; font-feature-settings: "cv11"; -webkit-font-smoothing: antialiased; }
+.scene { position: absolute; inset: 0; overflow: hidden; display: none; }
+.scene *, .scene *::before { position: absolute; }
+.scene b, .scene em, .scene .flow, .scene .flow * { position: static; }
+b { font-weight: inherit; } em { font-style: normal; }
+.num { font-variant-numeric: tabular-nums lining-nums; }
+.r { text-align: right; }
+.card { background: var(--surface); border-radius: 24px; box-shadow: 0 2px 4px #0003, 0 34px 60px -26px #000a; }
+.h { font: 650 27px/1.1 Bricolage; letter-spacing: -.035em; white-space: nowrap; }
+.t { white-space: nowrap; }
+.flag { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px #0002; }
+.seg { display: flex; background: var(--sand); border-radius: 12px; }
+.seg span { top: 0; height: 100%; display: grid; place-items: center; font-weight: 620; font-size: 16px; }
+.seg i { background: var(--ink); border-radius: 9px; }
+.cursor { width: 34px; height: 38px; z-index: 9; filter: drop-shadow(0 3px 4px #0005); }
+
+/* Railor Pay: its own checkout, in its own design. */
+#pay { font-family: Mona; font-feature-settings: normal; color: #0a0d14; background: #04245e; }
+#pay .bg, #pay .bg img { width: 600px; height: 600px; left: 0; top: 0; }
+#pay .bg { transform-origin: 460px 200px; }
+#pay .sheet { left: 34px; top: 36px; width: 322px; height: 488px; background: #fff; box-shadow: 0 30px 60px -20px #000b; }
+#pay .cond { font-stretch: 82%; font-weight: 400; letter-spacing: -.045em; }
+#pay .tile { display: grid; place-items: center; background: #083a78; color: #fff; }
+#pay .slip { background: #fff; box-shadow: 0 24px 44px -18px #000c; }
+#pay .soft { color: #4e5968; }
+#pay .num { font-variant-numeric: normal; }  /* Mona slashes its tabular zero */
+.tie { width: 2px; height: 100%; top: 0; }
+.br { width: 28px; height: 28px; border: solid #0a0d14; border-width: 0; }
+.phone { width: 204px; height: 420px; border-radius: 38px; background: #0a0d14; box-shadow: 0 0 0 1.5px #4d596b, 0 40px 60px -18px #000d; transform-origin: 50% 80%; }
+.phone .glass { inset: 8px; border-radius: 31px; overflow: hidden; background: #d7dde3; }
+
+/* API */
+#api .code { font: 400 16.5px/1.58 Plex; color: #d8d2c8; white-space: pre-wrap; }
+#api .code * { position: static; }
+#api .k { color: #ffad8c; } #api .s { color: #a5e6c0; } #api .n { color: #ffd479; } #api .d { color: #8f887e; }
+</style>
+
+<body>
+<section class="scene" id="pay">
+  <div class="bg"><img src="assets/signal-off.webp" alt=""><img src="assets/signal.webp" alt="" id="p-green"><i id="p-glow" style="left:352px;top:70px;width:196px;height:196px;border-radius:50%;background:radial-gradient(#19c37d73,#19c37d26 38%,#19c37d00 70%);mix-blend-mode:screen"></i></div>
+  <div class="slip" id="p-slip" style="left:310px;top:402px;width:264px;height:118px">
+    <span class="t soft" style="left:66px;top:16px;font-size:16px">Your app</span>
+    <b class="t" style="position:absolute;left:66px;top:37px;font-size:22px;font-weight:550;letter-spacing:-.02em">Order 1048</b>
+    <div id="p-wait" style="left:66px;top:74px;width:186px;height:28px;overflow:hidden">
+      <span class="t" id="p-w1" style="font-size:17px;font-weight:500;color:#8f4c0c;left:0;top:2px;padding-left:18px"><i style="width:10px;height:10px;left:0;top:6px;background:#e58a35"></i>Awaiting payment</span>
+      <span class="t" id="p-w2" style="font-size:17px;font-weight:600;color:#0a7547;left:0;top:2px;padding-left:18px"><i style="width:10px;height:10px;left:0;top:6px;background:#19c37d"></i>Paid</span>
+    </div>
+  </div>
+  <div class="sheet" id="p-sheet">
+    <span class="tile" style="left:26px;top:24px;width:38px;height:38px;font-size:20px;font-weight:600">F</span>
+    <span class="t" style="left:76px;top:31px;font-size:19px;font-weight:550;letter-spacing:-.01em">Forma Studio</span>
+    <span class="t soft" id="p-due" style="left:26px;top:82px;font-size:17px">Total due</span>
+    <span class="t soft" id="p-paid" style="left:26px;top:82px;font-size:17px">Amount paid</span>
+    <span class="t cond num" style="left:27px;top:98px;font-size:70px;line-height:1">100.00</span>
+    <img src="assets/usdc.svg" alt="" style="left:199px;top:131px;width:23px;height:23px"><span class="t" style="left:228px;top:131px;font-size:19px;font-weight:550">USDC</span>
+    <div id="p-qr" style="left:51px;top:190px;width:220px;height:220px;overflow:hidden">
+      <i class="br" style="left:0;top:0;border-left-width:2px;border-top-width:2px"></i><i class="br" style="right:0;top:0;border-right-width:2px;border-top-width:2px"></i>
+      <i class="br" style="left:0;bottom:0;border-left-width:2px;border-bottom-width:2px"></i><i class="br" style="right:0;bottom:0;border-right-width:2px;border-bottom-width:2px"></i>
+      <img src="assets/qr.svg" alt="" style="left:19px;top:19px;width:182px;height:182px">
+      <i id="p-scan" style="left:12px;right:12px;top:0;height:60px;border-bottom:2px solid #2f74bd;background:linear-gradient(#2f74bd00,#2f74bd38)"></i>
+    </div>
+    <div id="p-done" style="left:26px;top:196px;width:270px;height:210px">
+      <div id="p-tick" style="left:0;top:0;width:76px;height:76px;background:#19c37d"><svg viewBox="0 0 76 76" width="76" height="76"><path id="p-check" d="M22 39.5 33.5 51 55 27" fill="none" stroke="#04150d" stroke-width="6" pathLength="1" stroke-dasharray="1"/></svg></div>
+      <div id="p-msg" style="left:0;top:98px;width:270px"><div class="cond" style="position:static;font-size:42px;line-height:1;font-weight:430">Payment<br>confirmed</div></div>
+    </div>
+    <div id="p-track" style="left:26px;top:430px;width:270px;height:14px"></div>
+    <span class="t soft" id="p-s1" style="left:26px;top:453px;font-size:16px">Scan to pay</span>
+    <span class="t soft" id="p-s2" style="left:26px;top:453px;font-size:16px">Confirming on Arc</span>
+    <span class="t" id="p-s3" style="left:26px;top:453px;font-size:16px;font-weight:550;color:#0a7547">Paid to Forma Studio</span>
+  </div>
+  <div class="phone" id="p-phone" style="left:324px;top:142px"><i style="left:70px;top:18px;width:64px;height:18px;border-radius:9px;background:#0a0d14;z-index:2"></i><div class="glass">
+    <div id="p-cam" style="inset:0;background:#0b2a5c"><img src="assets/signal-off.webp" alt="" style="left:-150px;top:-20px;width:460px;height:460px;filter:blur(5px)">
+      <div style="left:-34px;top:62px;width:256px;height:290px;background:#fff;transform:rotate(-3deg)"></div>
+      <img src="assets/qr.svg" alt="" style="left:27px;top:120px;width:134px;height:134px;transform:rotate(-3deg)">
+      <div id="p-frame" style="left:14px;top:107px;width:160px;height:160px"><svg viewBox="0 0 160 160" width="160" height="160" fill="none" stroke="#f6b27a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 34V15A12 12 0 0 1 15 3H34M126 3H145A12 12 0 0 1 157 15V34M157 126V145A12 12 0 0 1 145 157H126M34 157H15A12 12 0 0 1 3 145V126"/></svg></div>
+      <span class="t" id="p-pill" style="left:24px;top:300px;width:140px;height:38px;border-radius:19px;background:#f6b27a;color:#0a0d14;display:grid;place-items:center;font-size:16px;font-weight:600">Open checkout</span>
+    </div>
+    <div id="p-wallet" style="left:0;right:0;bottom:0;height:300px;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -10px 30px #0a0d1430">
+      <span class="t soft" style="left:0;right:0;top:26px;text-align:center;font-size:16px">Pay Forma Studio</span>
+      <span class="t cond num" style="left:0;right:0;top:52px;text-align:center;font-size:54px;line-height:1">100.00</span>
+      <span class="t" style="left:0;right:0;top:110px;text-align:center;font-size:17px;font-weight:550">USDC</span>
+      <div style="left:18px;right:18px;top:148px;height:46px;border:solid #dfe5eb;border-width:1px 0"><span class="t soft" style="left:0;top:12px;font-size:16px">Network</span><img src="assets/arc-icon.png" alt="" style="right:34px;top:13px;width:19px;height:19px"><span class="t" style="right:0;top:12px;font-size:16px;font-weight:550">Arc</span></div>
+      <div id="p-btn" style="left:14px;right:14px;top:214px;height:58px;border-radius:16px;background:#083a78;color:#fff;overflow:hidden">
+        <span class="t" id="p-b1" style="inset:0;display:grid;place-items:center;font-size:19px;font-weight:600">Approve</span>
+        <span class="t" id="p-b2" style="inset:0;display:grid;place-items:center;font-size:19px;font-weight:600;color:#04150d">Approved</span>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<section class="scene" id="intelligence" style="background:#560022">
+  <div class="card" style="left:40px;top:52px;width:520px;height:472px">
+    <span class="h" style="left:28px;top:26px">Payout gaps</span>
+    <img class="flag" src="/public/flags/US.svg" alt="" style="left:28px;top:67px;width:22px;height:22px"><img class="flag" src="/public/flags/EU.svg" alt="" style="left:44px;top:67px;width:22px;height:22px;box-shadow:0 0 0 2px var(--surface)">
+    <span class="t" style="left:75px;top:67px;font-size:17px;color:var(--muted)">10,000 USD to EUR</span>
+    <div class="seg" style="right:24px;top:24px;width:190px;height:44px"><i id="i-thumb" style="left:4px;top:4px;width:84px;height:36px"></i><span id="i-a" style="left:4px;width:84px">Today</span><span id="i-b" style="left:90px;width:96px">30 days</span></div>
+    <div id="i-rows"></div>
+    <svg id="i-chart" viewBox="0 0 520 472" width="520" height="472" style="left:0;top:0"></svg>
+    <div id="i-labels"></div>
+    <div id="i-note" style="left:24px;right:24px;bottom:22px;height:62px;border-radius:14px;background:var(--sand)">
+      <span class="t" id="i-n1" style="left:18px;top:19px;font-size:18px;font-weight:560">Provider A delivers <b class="num">€96.50</b> more than D</span>
+      <span class="t" id="i-n2" style="left:18px;top:19px;font-size:18px;font-weight:560">Provider D’s gap grew from €38.00 to <b class="num" id="i-now"></b></span>
+    </div>
+  </div>
+  <svg class="cursor" id="i-cursor" viewBox="0 0 34 38"><path d="M5 3 6.4 30 13 23.6 17.6 34 22.6 31.8 18 21.6 27 21Z" fill="#151310" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>
+</section>
+
+<section class="scene" id="monitor" style="background:#b83d1c">
+  <div class="card" id="m-card" style="left:40px;top:52px;width:520px;height:472px;transform-origin:50% 100%">
+    <span class="t" style="left:28px;top:28px;font-size:17px;color:var(--muted)">USD to EUR</span>
+    <span class="t num" id="m-rate" style="left:26px;top:48px;font:680 58px/1.1 Bricolage;letter-spacing:-.045em"></span>
+    <span class="t num" id="m-worth" style="left:28px;top:113px;font-size:18px;color:var(--soft)"></span>
+    <div class="seg" style="right:24px;top:26px;width:212px;height:44px"><i style="left:57px;top:4px;width:48px;height:36px"></i><span style="left:6px;width:50px">1W</span><span style="left:57px;width:48px;color:#fff">1M</span><span style="left:106px;width:50px">3M</span><span style="left:157px;width:50px">1Y</span></div>
+    <span class="t num" id="m-change" style="right:24px;top:90px;height:34px;padding:7px 12px;border-radius:9px;background:var(--ok-bg);color:var(--ok);font-size:17px;font-weight:650;line-height:20px"></span>
+    <svg id="m-chart" viewBox="0 0 520 472" width="520" height="472" style="left:0;top:0"></svg>
+    <div id="m-target" style="left:28px;width:148px;height:34px;border-radius:9px;background:var(--ink);color:#fff"><span class="t num" id="m-tlabel" style="left:12px;top:7px;font-size:16px;font-weight:620"></span><i style="right:11px;top:11px;width:10px;height:2px;border-radius:1px;background:#ffffff8c"></i><i style="right:11px;top:16px;width:10px;height:2px;border-radius:1px;background:#ffffff8c"></i><i style="right:11px;top:21px;width:10px;height:2px;border-radius:1px;background:#ffffff8c"></i></div>
+  </div>
+  <div id="m-alert" style="left:74px;top:14px;width:452px;height:86px;border-radius:22px;background:#fffefb;box-shadow:0 0 0 1px #1513100f,0 26px 44px -14px #000a">
+    <span style="left:20px;top:20px;width:46px;height:46px;border-radius:12px;background:var(--orange);transform:translate(3px,3px)"></span>
+    <span style="left:20px;top:20px;width:46px;height:46px;border-radius:12px;background:var(--brand)"><img src="/public/brand/railor-r.png" alt="" style="left:10px;top:6px;width:26px;height:34px"></span>
+    <span class="t" style="left:88px;top:18px;font-size:20px;font-weight:660;letter-spacing:-.015em">USD to EUR reached 0.940</span>
+    <span class="t" style="left:88px;top:46px;font-size:17px;color:var(--muted)">Your target rate alert</span>
+  </div>
+  <svg class="cursor" id="m-cursor" viewBox="0 0 34 38"><path d="M5 3 6.4 30 13 23.6 17.6 34 22.6 31.8 18 21.6 27 21Z" fill="#151310" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>
+</section>
+
+<section class="scene" id="payroll" style="background:#0d4a50">
+  <div class="card" style="left:36px;top:44px;width:528px;height:486px;overflow:hidden">
+    <span style="left:24px;top:22px;width:46px;height:46px;border-radius:13px;background:var(--ok-bg)"><svg viewBox="0 0 46 46" width="46" height="46" fill="none" stroke="#1d6f3b" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M14 10h12l7 7v19H14z M26 10v7h7 M19 23h9 M19 29h9 M23.5 23v6"/></svg></span>
+    <span class="h" style="left:84px;top:19px;font-size:25px">payroll.csv</span>
+    <span class="t" style="left:84px;top:48px;font-size:16px;color:var(--muted)">5 payouts, 5 currencies</span>
+    <span class="t num r" style="right:26px;top:22px;font:680 27px/1 Bricolage;letter-spacing:-.03em">$11,700</span>
+    <span class="t r" style="right:26px;top:50px;font-size:16px;color:var(--muted)">you send</span>
+    <div id="r-rows"></div>
+    <div id="r-foot" style="left:0;right:0;bottom:0;height:104px;background:var(--sand)">
+      <span class="t" style="left:26px;top:20px;font-size:17px;color:var(--soft)">Best options cost</span>
+      <span class="t num" id="r-cost" style="left:25px;top:42px;font:680 36px/1.1 Bricolage;letter-spacing:-.04em"></span>
+      <span class="t" style="left:240px;top:20px;font-size:17px;color:var(--soft)">Priciest options would lose</span>
+      <span class="t num" id="r-lose" style="left:239px;top:42px;font:680 36px/1.1 Bricolage;letter-spacing:-.04em;color:#b32e2e"></span>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="api" style="background:#1d1a1f">
+  <div id="a-term" style="left:36px;top:40px;width:528px;height:484px;transform-origin:50% 0">
+    <span class="t" style="left:0;top:0;font-size:17px;font-weight:600;color:#faf6ef">Request</span>
+    <div class="code" id="a-cmd" style="left:0;top:32px;width:528px"></div>
+    <i id="a-rule" style="left:0;top:108px;width:528px;height:1px;background:#ffffff2b;transform-origin:0 0"></i>
+    <span class="t" id="a-status" style="left:0;top:126px;font-size:17px;font-weight:600;color:#faf6ef">Response</span>
+    <span class="t" id="a-200" style="left:92px;top:125px;padding:2px 9px;border-radius:7px;background:#1f4a33;color:#a5e6c0;font:600 15px/20px Plex">200</span>
+    <div class="code" id="a-json" style="left:0;top:160px;width:528px"></div>
+  </div>
+  <div class="card" id="a-card" style="left:62px;top:124px;width:476px;height:282px;overflow:hidden">
+    <span class="h" style="left:26px;top:25px">Send 1,000 USD to India</span>
+    <div id="a-rows"></div>
+  </div>
+  <div id="a-mcp" style="left:62px;top:434px;width:476px;height:66px">
+    <span class="t" style="left:4px;top:21px;font-size:18px;font-weight:560;color:#faf6ef">Or ask from your AI app</span>
+    <div id="a-logos" style="inset:0"></div>
+  </div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const clamp = x => Math.max(0, Math.min(1, x));
+const out = x => 1 - (1 - x) ** 4;            // arrivals: a long tail
+const both = x => x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2;  // moves and morphs
+const inn = x => x ** 3;                      // exits accelerate
+const flat = x => x;
+/** Progress of one move that starts at `from` and lasts `length` seconds. */
+const go = (t, from, length, ease = out) => ease(clamp((t - from) / length));
+const mix = (a, b, k) => a + (b - a) * k;
+/** Critically soft spring for position and size only. */
+const spring = (t, from, length = .7, damping = .72) => {
+  const x = (t - from) / length; if (x <= 0) return 0; if (x >= 1.6) return 1;
+  const w = 9, d = w * Math.sqrt(1 - damping ** 2);
+  return 1 - Math.exp(-damping * w * x) * (Math.cos(d * x) + damping * w / d * Math.sin(d * x));
+};
+const show = (id, opacity, transform = "", blur = 0) => {
+  const s = (typeof id === "string" ? $(id) : id).style;
+  s.opacity = opacity; s.transform = transform; s.filter = blur > .05 ? `blur(${blur}px)` : "";
+};
+/** One line of text hands over to the next in the same place. */
+const swap = (a, b, t, at) => {
+  const gone = go(t, at, .14, flat), come = go(t, at + .1, .24);
+  show(a, 1 - gone, `translateY(${-5 * gone}px)`, 4 * gone); show(b, come, `translateY(${7 * (1 - come)}px)`, 4 * (1 - come));
+};
+const euro = (n, d = 2) => n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/* ---------- Railor Pay: scan, approve, the line clears, the order is paid ---------- */
+const TIES = 46;
+$("p-track").innerHTML = Array.from({ length: TIES }, (_, i) => `<i class="tie" style="left:${i * 268 / (TIES - 1)}px"></i>`).join("");
+const ties = [...$("p-track").children];
+/** The lamp on Railor Pay's own checkout: it catches, drops, then holds green. */
+const lamp = x => { const k = [[0, 0], [.1, 0], [.15, .85], [.23, .12], [.36, 1], [9, 1]]; for (let i = 1; i < k.length; i++) if (x < k[i][0]) return mix(k[i - 1][1], k[i][1], clamp((x - k[i - 1][0]) / (k[i][0] - k[i - 1][0]))); return 1; };
+function pay(t) {
+  const CLEAR = 4.75;
+  show("p-sheet", 1, `translateY(${70 * (1 - go(t, -.12, .85))}px)`);
+  const scan = go(t, .55, 1.25, both);
+  show("p-scan", scan > 0 && scan < 1 ? Math.min(1, scan * 8, (1 - scan) * 8) : 0, `translateY(${mix(-60, 172, scan)}px)`);
+  // The phone comes in, reads the code, approves and leaves, uncovering the signal.
+  const come = spring(t, .75, .95, .86), leave = go(t, 3.72, .5, inn);
+  show("p-phone", 1, `translate(${mix(130, 0, come) + 70 * leave}px, ${mix(520, 0, come) + 520 * leave}px) rotate(${mix(16, -4, come) + 13 * leave}deg)`);
+  const lock = spring(t, 1.62, .5, .7);
+  show("p-frame", go(t, 1.1, .2, flat), `scale(${mix(1.26, 1, lock)})`);
+  const pill = spring(t, 1.72, .45, .75); show("p-pill", go(t, 1.72, .1, flat), `scale(${mix(.7, 1, pill)})`);
+  show("p-wallet", 1, `translateY(${320 * (1 - go(t, 2.16, .55))}px)`);
+  const press = go(t, 2.98, .12) - go(t, 3.12, .3);
+  show("p-btn", 1, `scale(${1 - .05 * press})`);
+  const ok = go(t, 3.14, .22, flat);
+  $("p-btn").style.background = `color-mix(in srgb, #19c37d ${ok * 100}%, #083a78)`;
+  swap("p-b1", "p-b2", t, 3.12);
+  // Confirming: the sleepers light from the left, then all of them turn green with the lamp.
+  const run = go(t, 3.35, CLEAR - 3.35, both) * TIES;
+  ties.forEach((tie, i) => {
+    const green = go(t, CLEAR + .1 + i * .009, .3);
+    const lit = clamp(run - i);
+    tie.style.background = green ? `color-mix(in srgb, #19c37d ${green * 100}%, #0b4c95)` : `color-mix(in srgb, #0b4c95 ${lit * 100}%, #c2ccd6)`;
+    tie.style.transform = `scaleY(${mix(.55, 1, lit)})`;
+  });
+  swap("p-s1", "p-s2", t, 3.3);
+  if (t > 4) swap("p-s2", "p-s3", t, CLEAR); else show("p-s3", 0);
+  const light = lamp((t - CLEAR) / 1.35);
+  $("p-green").style.opacity = $("p-glow").style.opacity = light;
+  const near = go(t, CLEAR - .3, 1.9, both);
+  $("p-green").parentElement.style.transform = `scale(${mix(1.03, 1.1, near)})`;
+  swap("p-due", "p-paid", t, CLEAR);
+  const gone = go(t, CLEAR, .2, flat);
+  show("p-qr", 1 - gone, `scale(${1 - .03 * gone})`, 7 * gone);
+  const tick = spring(t, CLEAR + .16, .62, .62);
+  show("p-tick", go(t, CLEAR + .16, .1, flat), `scale(${mix(.4, 1, tick)}) rotate(${-24 * (1 - tick)}deg)`);
+  $("p-check").style.strokeDashoffset = 1 - go(t, CLEAR + .34, .36, both);
+  const said = go(t, CLEAR + .32, .55);
+  show("p-msg", go(t, CLEAR + .32, .2, flat), `translateX(${-16 * (1 - said)}px)`);
+  // The seller's order slides out from behind the receipt, then changes on its own.
+  show("p-slip", t > 5.3 ? 1 : 0, `translateX(${-250 * (1 - go(t, 5.3, .8))}px)`);
+  const flip = go(t, 6.22, .42, both);
+  show("p-w1", 1 - flip, `translateY(${-28 * flip}px)`); show("p-w2", flip, `translateY(${28 * (1 - flip)}px)`);
+}
+
+/* ---------- Pricing intelligence: today's gaps become a month of gaps ---------- */
+const TOP = 9291.30;
+const gaps = { B: [12,13,11,14,12,15,13,12,14,16,14,13,15,14,12,13,15,16,14,13,14,15,13,14,16,15,14,13,15,14.8],
+  C: [47,46,48,45,47,44,46,45,43,44,46,44,42,43,45,43,42,44,41,42,43,41,42,40,41,43,41,40,42,41.2],
+  D: [38,40,39,42,41,45,44,48,52,50,53,57,55,58,62,60,63,66,64,70,73,71,76,79,78,84,88,87,93,96.5] };
+const providers = ["A", "B", "C", "D"], last = key => key === "A" ? 0 : gaps[key][29];
+$("i-rows").innerHTML = providers.map((key, i) => `<div style="left:28px;top:${112 + i * 66}px;width:464px;height:60px">
+  <span class="t" style="left:0;top:4px;font-size:19px;font-weight:620;letter-spacing:-.01em">Provider ${key}</span>
+  <span class="t num r" style="right:0;top:3px;font-size:20px;font-weight:650;letter-spacing:-.02em">€${euro(TOP - last(key))}</span>
+  ${key === "A" ? `<span class="t" style="left:0;top:30px;font-size:17px;font-weight:600;color:var(--ok)">Highest payout</span>` :
+    `<i class="bar" style="left:0;top:35px;height:12px;border-radius:0 4px 4px 0;background:${key === "D" ? "var(--orange)" : "#bdb3a5"}"></i><span class="t num tip" style="top:30px;font-size:17px;color:var(--soft)">€${euro(last(key))} less</span>`}
+</div>`).join("");
+const rows = [...$("i-rows").children];
+const X = day => 72 + day * (322 / 29), Y = gap => 128 + gap * 2.12;   // gaps hang down from the highest payout
+const NS = "http://www.w3.org/2000/svg";
+$("i-chart").innerHTML = `<g id="i-grid">${[0, 40, 80].map(v => `<path d="M72 ${Y(v)}H394" stroke="${v ? "#e6e1d8" : "#151310"}" stroke-width="${v ? 1 : 1.5}"/><text x="60" y="${Y(v) + 5}" text-anchor="end" font-size="15" fill="#66615a" font-family="Inter">${v ? "€" + v : "€0"}</text>`).join("")}</g>` +
+  ["B", "C", "D"].map(key => `<path id="i-l${key}" fill="none" stroke-width="${key === "D" ? 4 : 2.5}" stroke-linecap="round" stroke-linejoin="round" stroke="${key === "D" ? "#e9562a" : "#bdb3a5"}"/><circle id="i-d${key}" r="${key === "D" ? 8 : 6}" fill="${key === "D" ? "#e9562a" : "#a3998b"}" stroke="#fffefb" stroke-width="3"/>`).join("");
+$("i-labels").innerHTML = ["A", "B", "C", "D"].map(key => `<span class="t num" id="i-t${key}" style="left:410px;top:${Y(last(key)) - 12}px;font-size:17px;font-weight:${key === "D" ? 680 : 560};color:${key === "D" ? "var(--ink)" : "var(--muted)"}">${key === "A" ? "A, highest" : key + " €" + euro(last(key))}</span>`).join("");
+const scaleBar = gap => 26 + gap * 2.7;
+function pathTo(key, upto) {
+  const day = Math.min(29, upto * 29), whole = Math.floor(day), part = day - whole, s = gaps[key];
+  let d = `M${X(0)} ${Y(s[0])}`;
+  for (let i = 1; i <= whole; i++) d += `L${X(i)} ${Y(s[i])}`;
+  const value = whole < 29 ? mix(s[whole], s[whole + 1], part) : s[29];
+  return { d: d + `L${X(day)} ${Y(value)}`, x: X(day), y: Y(value) };
+}
+function intelligence(t) {
+  const SWITCH = 3.05;
+  rows.forEach((row, i) => {
+    const key = providers[i], k = go(t, -.05 + i * .06, .5), gone = go(t, SWITCH + .05, .2, flat);
+    show(row, k * (1 - gone), `translateY(${14 * (1 - k)}px)`, 5 * gone);
+    if (key === "A") return;
+    const grow = go(t, .45 + i * .13, .95), full = last(key) * 2.7;
+    row.querySelector(".bar").style.width = full * grow + "px";
+    const tip = row.querySelector(".tip"); tip.style.left = full * grow + 10 + "px"; tip.style.opacity = go(t, .7 + i * .13, .3, flat);
+  });
+  const thumb = go(t, SWITCH, .36, both);
+  $("i-thumb").style.left = mix(4, 90, thumb) + "px"; $("i-thumb").style.width = mix(84, 96, thumb) + "px";
+  $("i-a").style.color = thumb < .5 ? "#fff" : "var(--ink)"; $("i-b").style.color = thumb < .5 ? "var(--ink)" : "#fff";
+  $("i-grid").style.opacity = go(t, SWITCH + .35, .4, flat);
+  const draw = go(t, SWITCH + .72, 1.75, both);
+  ["B", "C", "D"].forEach((key, i) => {
+    // Each bar's tip lets go, travels to the first day and draws the month.
+    const fly = go(t, SWITCH + .06 + i * .04, .6, both), line = pathTo(key, draw);
+    const tipX = 28 + last(key) * 2.7, tipY = 112 + (i + 1) * 66 + 41;
+    $("i-l" + key).setAttribute("d", line.d); $("i-l" + key).style.opacity = draw ? 1 : 0;
+    const dot = $("i-d" + key); dot.style.opacity = t > SWITCH + .06 ? 1 : 0;
+    dot.setAttribute("cx", draw ? line.x : mix(tipX, X(0), fly)); dot.setAttribute("cy", draw ? line.y : mix(tipY, Y(gaps[key][0]), fly));
+  });
+  ["A", "B", "C", "D"].forEach((key, i) => show("i-t" + key, go(t, SWITCH + 2.35 + i * .06, .25, flat), `translateX(${-8 * (1 - go(t, SWITCH + 2.35 + i * .06, .4))}px)`));
+  show("i-n1", go(t, 1.35, .25, flat) * (1 - go(t, SWITCH + .85, .14, flat)));
+  // The sentence counts along with the line it describes.
+  const note = go(t, SWITCH + .98, .26), day = draw * 29, d0 = Math.min(28, Math.floor(day));
+  show("i-n2", note, "", 4 * (1 - note)); $("i-now").textContent = "€" + euro(mix(gaps.D[d0], gaps.D[d0 + 1], day - d0));
+  show("i-note", go(t, 1.2, .3, flat));
+  const reach = go(t, 2.2, .75), quit = go(t, SWITCH + .45, .5, inn), tap = go(t, SWITCH - .1, .1) - go(t, SWITCH + .02, .2);
+  show("i-cursor", go(t, 2.2, .15, flat) * (1 - go(t, SWITCH + .6, .3, flat)), `translate(${mix(400, 484, reach) + 60 * quit}px, ${mix(430, 98, reach) + 190 * quit}px) scale(${1 - .14 * tap})`);
+}
+
+/* ---------- FX monitor: set a target, watch the rate reach it ---------- */
+const daily = [.9121,.9119,.9126,.9138,.9131,.9149,.9172,.9166,.9190,.9214,.9229,.9223,.9207,.9192,.9198,.9187,.9216,.9238,.9231,.9254,.9279,.9268,.9291,.9315,.9307,.9296,.9322,.9348,.9341,.9372,.9412];
+const RX = day => 28 + day * (400 / 30), RY = rate => 424 - (rate - .91) * (272 / .035);
+$("m-chart").innerHTML = [.91, .92, .93, .94].map(v => `<path d="M28 ${RY(v)}H428" stroke="#e6e1d8"/><text x="492" y="${RY(v) + 5}" text-anchor="end" font-size="15" fill="#66615a" font-family="Inter">${v.toFixed(2)}</text>`).join("") +
+  ["Week 1", "Week 2", "Week 3", "Week 4"].map((w, i) => `<text x="${28 + i * 107}" y="450" font-size="15" fill="#66615a" font-family="Inter">${w}</text>`).join("") +
+  `<path id="m-area" fill="#e9562a" fill-opacity=".12"/><path id="m-goal" stroke="#151310" stroke-width="1.8" stroke-dasharray="7 5"/><path id="m-line" fill="none" stroke="#c84420" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle id="m-dot" r="8" fill="#c84420" stroke="#fffefb" stroke-width="3.5"/>`;
+function monitor(t) {
+  // The month plays once. It is part way through when the target is set, and the target is met near the end.
+  const u = t < 2 ? mix(.12, .4, go(t, 0, 2, flat)) : mix(.4, 1, go(t, 2, 2.6, x => x * x * (3 - 2 * x) * .35 + x * .65));
+  const day = u * 30, whole = Math.min(29, Math.floor(day)), rate = mix(daily[whole], daily[whole + 1], day - whole);
+  let d = `M${RX(0)} ${RY(daily[0])}`; for (let i = 1; i <= whole; i++) d += `L${RX(i)} ${RY(daily[i])}`; d += `L${RX(day)} ${RY(rate)}`;
+  $("m-line").setAttribute("d", d); $("m-area").setAttribute("d", d + `L${RX(day)} 424L${RX(0)} 424Z`);
+  $("m-dot").setAttribute("cx", RX(day)); $("m-dot").setAttribute("cy", RY(rate));
+  $("m-rate").textContent = rate.toFixed(4); $("m-worth").textContent = "10,000 USD = " + euro(rate * 10000, 0) + " EUR";
+  $("m-change").textContent = "+" + ((rate / daily[0] - 1) * 100).toFixed(2) + "%";
+  const drag = go(t, .95, .95, both), target = mix(.926, .94, drag), y = RY(target);
+  $("m-goal").setAttribute("d", `M28 ${y}H428`);
+  const hit = go(t, 4.44, .25, flat);
+  $("m-target").style.top = y - 17 + "px"; $("m-target").style.background = `color-mix(in srgb, #1d6f3b ${hit * 100}%, #151310)`;
+  $("m-tlabel").textContent = "Target " + target.toFixed(3);
+  const reach = go(t, .15, .7), quit = go(t, 2.05, .55, inn), hold = go(t, .86, .1) - go(t, 1.94, .15);
+  show("m-cursor", go(t, .15, .15, flat) * (1 - go(t, 2.35, .25, flat)), `translate(${mix(330, 168, reach) + 150 * quit}px, ${mix(560, 52 + y - 2, reach) + 130 * quit}px) scale(${1 - .12 * hold})`);
+  const alert = spring(t, 4.62, .8, .84);
+  show("m-alert", go(t, 4.62, .12, flat), `translateY(${-130 * (1 - alert)}px)`);
+  show("m-card", 1, `scale(${mix(1, .872, go(t, 4.58, .6))})`);  // The chart steps back to make room.
+}
+
+/* ---------- Payroll pricing: a sheet of names becomes a priced pay run ---------- */
+const people = [["Asha Rao", "IN", "India", 2400, "₹221,520", "#ffe2d3"], ["Paolo Reyes", "PH", "Philippines", 1800, "₱105,120", "#e2f4e8"],
+  ["Lucía Vega", "MX", "Mexico", 3100, "MX$56,110", "#fbeccb"], ["Jan Nowak", "PL", "Poland", 2750, "10,780 zł", "#e7e4f7"], ["Amina Otieno", "KE", "Kenya", 1650, "KSh 212,850", "#ffe2d3"]];
+$("r-rows").innerHTML = people.map(([name, code, country, sends, , tone], i) => `<div style="left:24px;top:${84 + i * 58.5}px;width:480px;height:58px;border-top:1px solid ${i ? "var(--line)" : "transparent"}">
+  <span style="left:0;top:9px;width:40px;height:40px;border-radius:12px;background:${tone};display:grid;place-items:center;font-size:15px;font-weight:660">${name.split(" ").map(w => w[0]).join("")}</span>
+  <span class="t" style="left:54px;top:8px;font-size:18px;font-weight:620;letter-spacing:-.01em">${name}</span>
+  <img src="/public/flags/${code}.svg" alt="" class="flag" style="left:54px;top:33px;width:16px;height:16px"><span class="t" style="left:76px;top:31px;font-size:15.5px;color:var(--muted)">${country}</span>
+  <span class="t num r send" style="right:0;top:17px;font-size:19px;font-weight:560">$${euro(sends, 0)}</span>
+  <div class="got" style="right:0;top:0;width:290px;height:58px"><span class="t num r" style="right:0;top:7px;font-size:20px;font-weight:660;letter-spacing:-.02em">${people[i][4]}</span><span class="t r" style="right:0;top:32px;font-size:15.5px;color:var(--ok);font-weight:560">Provider ${"BACAB"[i]} is best</span></div>
+  <i class="sweep" style="left:0;bottom:-1px;height:2px;width:480px;background:var(--orange);transform-origin:0 0"></i>
+</div>`).join("");
+const pays = [...$("r-rows").children];
+function payroll(t) {
+  pays.forEach((row, i) => {
+    const land = go(t, -.1 + i * .1, .6), price = 1.35 + i * .42;
+    show(row, go(t, -.1 + i * .1, .2, flat), `translateY(${26 * (1 - land)}px)`);
+    const sweep = go(t, price, .55, both), fade = go(t, price + .55, .25, flat);
+    show(row.querySelector(".sweep"), sweep ? 1 - fade : 0, `scaleX(${sweep})`);
+    const gone = go(t, price + .42, .14, flat), come = go(t, price + .5, .5);
+    show(row.querySelector(".send"), 1 - gone, "", 4 * gone);
+    show(row.querySelector(".got"), go(t, price + .5, .18, flat), `translateX(${18 * (1 - come)}px)`);
+  });
+  // The totals follow the rows that have been priced.
+  const done = people.reduce((sum, [, , , sends], i) => sum + sends * go(t, 1.35 + i * .42 + .5, .5), 0) / 11700;
+  $("r-cost").textContent = done ? "$" + Math.round(74 * done) : "–"; $("r-lose").textContent = done ? "$" + Math.round(318 * done) + " more" : "–";
+  $("r-lose").style.color = done ? "#b32e2e" : "var(--muted)";
+  show("r-foot", 1);
+}
+
+/* ---------- API: one request, a list in your app ---------- */
+const command = [["k", "curl "], ["s", '"https://www.railor.xyz/v1/prices\n?from=USD&to=INR&amount=1000"']];
+const quotes = [["Provider A", "92,695.17"], ["Provider B", "91,828.30"], ["Provider C", "90,817.38"]];
+const reply = [`{`, `  <span class="k">"object"</span>: <span class="s">"price_check"</span>,`, `  <span class="k">"amount"</span>: <span class="n">1000</span>,`, `  <span class="k">"data"</span>: [`,
+  ...quotes.map(([name, value], i) => `    { <span class="k">"provider_name"</span>: <span class="s">"${name}"</span>,\n      <span class="k">"recipient_amount"</span>: <span class="n">${value.replace(",", "")}</span> }${i < 2 ? "," : ""}`), `  ]`, `}`];
+$("a-json").innerHTML = reply.map(line => `<div>${line}</div>`).join("");
+const lines = [...$("a-json").children];
+$("a-rows").innerHTML = quotes.map(([name, value], i) => `<div style="left:16px;top:${72 + i * 65}px;width:444px;height:58px;border-radius:14px;background:${i ? "var(--sand)" : "var(--ok-bg)"}">
+  <span class="t" style="left:18px;top:17px;font-size:19px;font-weight:600">${name}</span><span class="t num r" style="right:18px;top:15px;font-size:22px;font-weight:670;letter-spacing:-.02em${i ? "" : ";color:var(--ok)"}">₹${value}</span></div>`).join("");
+const offers = [...$("a-rows").children];
+const apps = ["claude.svg", "chatgpt.svg", "cursor.svg", "gemini-color.svg"];
+$("a-logos").innerHTML = apps.map((file, i) => `<span style="right:${(apps.length - 1 - i) * 62}px;top:7px;width:52px;height:52px;border-radius:15px;background:#fffefb;display:grid;place-items:center"><img src="/public/brand/technology/${file}" alt="" style="position:static;width:29px;height:29px;object-fit:contain"></span>`).join("");
+const logos = [...$("a-logos").children];
+const letters = command.reduce((n, [, words]) => n + words.length, 0);
+function api(t) {
+  let left = Math.round(go(t, .1, 1.25, x => x * .8 + both(x) * .2) * letters); const typing = t < 1.62;
+  $("a-cmd").innerHTML = command.map(([tone, words]) => { const part = words.slice(0, Math.max(0, left)); left -= words.length; return `<span class="${tone}">${part.replace(/&/g, "&amp;")}</span>`; }).join("") +
+    (typing ? `<span style="display:inline-block;width:9px;height:19px;margin-bottom:-3px;background:#ffad8c"></span>` : "");
+  const sent = 1.62; show("a-rule", 1, `scaleX(${go(t, sent, .5, both)})`);
+  show("a-status", go(t, sent + .3, .15, flat)); show("a-200", go(t, sent + .3, .15, flat));
+  lines.forEach((line, i) => { line.style.opacity = go(t, sent + .36 + i * .055, .08, flat); });
+  // The reply drops back and its three rows become a list in your product.
+  const back = go(t, 3.3, .75, both);
+  show("a-term", mix(1, .2, back), `scale(${mix(1, .93, back)})`, 5 * back);
+  const card = go(t, 3.42, .8); show("a-card", go(t, 3.42, .14, flat), `translateY(${230 * (1 - card)}px)`);
+  offers.forEach((row, i) => { const k = go(t, 3.5 + i * .11, .6); show(row, go(t, 3.5 + i * .11, .18, flat), `translateY(${34 * (1 - k)}px)`); });
+  const say = go(t, 5.2, .35); show("a-mcp", go(t, 5.2, .15, flat), "", 6 * (1 - say));
+  logos.forEach((logo, i) => { const k = spring(t, 5.3 + i * .09, .55, .72); show(logo, go(t, 5.3 + i * .09, .1, flat), `scale(${mix(.5, 1, k)})`); });
+}
+
+const scenes = { pay, intelligence, monitor, payroll, api };
+window.renderFrame = (name, t) => {
+  for (const id in scenes) $(id).style.display = id === name ? "block" : "none";
+  scenes[name](t);
+};
+for (const image of document.images) image.decoding = "sync";  // never capture a frame before its pictures
+window.ready = Promise.all([
+  ...["650 27px Bricolage", "500 18px Inter", "500 18px InterExt", "400 16px Plex", "600 16px Plex", "400 60px Mona"].map(font => document.fonts.load(font, "Aéł₹")),
+  ...[...document.images].map(image => image.decode()),
+]);
+</script>
+</body>
+</html>

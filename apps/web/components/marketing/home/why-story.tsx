@@ -7,6 +7,9 @@ import { CompareVisual, ProductMark } from "./why-visuals";
 import { toolHref } from "../../../lib/public-tools";
 import s from "./why-story.module.css";
 
+/** Films stay cached for a day or more. Raise this after re-rendering one, so visitors get the new version. */
+const FILM_VERSION = "?v=2";
+
 const products = [
   {
     id: "comparison", label: "Railor Comparison", title: "See what actually arrives.",
@@ -20,13 +23,34 @@ const products = [
   },
   {
     id: "pay", label: "Railor Pay", title: "Get paid in stablecoins.",
-    body: "Send a payment link or add checkout to your app. Customers pay from their wallet and your order updates on confirmation.",
+    body: "Send a payment link or add checkout to your app. Customers scan and approve in their wallet, then your order updates itself.",
     action: "Visit Railor Pay", href: "https://pay.railor.xyz",
   },
   {
     id: "invoice", label: "Transfer check", title: "Check your transfer.",
     body: "Upload an invoice or a screenshot of a transfer quote to compare payouts after fees.",
     action: "Upload invoice or screenshot", href: "/app/freelancer",
+  },
+  // The workspace versions of these need a business account, so everyone starts at the open tool.
+  {
+    id: "intelligence", label: "Pricing intelligence", title: "See the gap between providers.",
+    body: "Compare what each provider delivers for the same business payment. Look back to see how the gap has moved.",
+    action: "See payout gaps", href: "/tools/pricing-intelligence", status: "Price history needs sign-in",
+  },
+  {
+    id: "monitor", label: "FX monitor", title: "Watch a currency pair.",
+    body: "Follow daily exchange rates and see what your payment would be worth. Set a target and get an alert when it is reached.",
+    action: "Open FX monitor", href: "/tools/fx-monitor",
+  },
+  {
+    id: "payroll", label: "Payroll pricing", title: "Price a whole pay run.",
+    body: "Upload a payroll sheet to compare payouts for each person in their own currency. See what the priciest options would lose.",
+    action: "Estimate a pay run", href: "/tools/payroll", status: "Sheet upload needs a business account",
+  },
+  {
+    id: "api", label: "Railor API", title: "Put prices in your app.",
+    body: "Request provider prices with one call. Or connect Railor to Claude, ChatGPT or Cursor and ask there.",
+    action: "Read the quickstart", href: "/docs/quickstart", status: "Try it without a key",
   },
 ] as const;
 const count = products.length;
@@ -123,11 +147,11 @@ export function WhyStory({ signedIn }: { signedIn: boolean }) {
           }}>
           <div key={product.id} className={s.scene} aria-hidden>
             {product.id === "comparison" ? <CompareVisual /> : video ? (
-              <video ref={film} muted playsInline preload="none" poster={`/video/products/${product.id}.jpg`}
-                src={`/video/products/${product.id}.mp4`}
+              <video ref={film} muted playsInline preload="none" poster={`/video/products/${product.id}.jpg${FILM_VERSION}`}
+                src={`/video/products/${product.id}.mp4${FILM_VERSION}`}
                 onEnded={() => select((index + 1) % count)}
                 onError={() => setFailed(true)} />
-            ) : <img src={`/video/products/${product.id}.jpg`} alt="" />}
+            ) : <img src={`/video/products/${product.id}.jpg${FILM_VERSION}`} alt="" />}
           </div>
           <span className={s.caption}>{String(index + 1).padStart(2, "0")} / {String(count).padStart(2, "0")} &nbsp; · &nbsp; Example</span>
           {!reduced && <button type="button" className={s.play} aria-label={paused ? "Play product tour" : "Pause product tour"}

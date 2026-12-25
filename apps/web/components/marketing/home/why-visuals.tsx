@@ -1,12 +1,22 @@
 import type { CSSProperties } from "react";
-import { Check, FileText } from "lucide-react";
+import { ChartColumn, ChartNoAxesCombined, Check, Code2, FileText, Users, type LucideIcon } from "lucide-react";
 import { RailorMark } from "../../brand";
 import { MetabolicLogo } from "../../app/ask/metabolic-logo";
 import s from "./why-rows.module.css";
 
+/** The same icons as the Tools menu, each in the colour of its film. */
+const ICONS: Record<string, readonly [LucideIcon, string]> = {
+  invoice: [FileText, "#19775b"],
+  intelligence: [ChartColumn, "#8a1540"],
+  monitor: [ChartNoAxesCombined, "#c84420"],
+  payroll: [Users, "#0d6870"],
+  api: [Code2, "#3e3a34"],
+};
+
 export function ProductMark({ id }: { id: string }) {
+  const [Icon, color] = ICONS[id] ?? [];
   return <span className={s.mark} aria-hidden>
-    {id === "invoice" ? <FileText size={25} color="#19775b" /> : id === "metabolic" ? <MetabolicLogo size={32} /> :
+    {Icon ? <Icon size={25} color={color} /> : id === "metabolic" ? <MetabolicLogo size={32} /> :
       id === "pay" ? <RailorMark size={25} /> :
         <span className={s.logo}><img src="/brand/railor-r.png" alt="" width={16} height={21} /></span>}
   </span>;

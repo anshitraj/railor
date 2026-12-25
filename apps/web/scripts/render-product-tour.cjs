@@ -1,5 +1,6 @@
 // From apps/web, with Playwright, Chrome and FFmpeg installed:
-// node scripts/render-product-tour.cjs [metabolic|pay|invoice]
+// node scripts/render-product-tour.cjs [metabolic|invoice]
+// render-product-films.cjs draws the others.
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
@@ -107,35 +108,6 @@ async function studio(assets) {
       });
     },k);
   }
-  function pay() {
-    background("#31091b","#c63e28");
-    const fly=ease(.1,1), paid=ease(3.15,.8);
-    group(320,358-58*fly-84*paid,()=>{
-      box(-213,-193,426,386,32,"#fffbf6",true);
-      logo(-181,-164,32); text("Railor Pay",-135,-138,24,680);
-      text("Checkout",180,-139,19,520,muted,"right");
-      line("M-180 -108H180","#decfc9",1);
-      text("Studio plan",0,-57,24,500,muted,"center");
-      text("100.00 USDC",0,4,46,660,ink,"center");
-      if (paid < .35) text("Arc network",0,47,21,480,muted,"center");
-      box(-180,87,360,70,18,ink);
-      text(t<1.95?"Pay with wallet":"Confirming…",0,132,25,600,white,"center");
-      if(t>=1.95)box(-147,149,294*progress(1.95,1.15),3,1,"#ff9766");
-    },1,.92+.08*fly-.12*paid,-.08*(1-fly)+.1*paid);
-    pointer(382,417,1.23);
-    group(320,454-90*paid,()=>{
-      box(-224,-146,448,301,21,"#fff",true);
-      check(-185,-103); text("Payment received",-157,-96,23,630,green);
-      text("100.00 USDC",-196,-31,45,650);
-      c.setLineDash([4,6]);line("M-190 -3H190","#bfb0a3",1);c.setLineDash([]);
-      text("Platform fee",-195,39,21,480,muted);text("0.50 USDC",192,39,21,580,ink,"right");
-      text("You receive",-195,81,21,480,muted);text("99.50 USDC",192,81,23,650,green,"right");
-      for(let i=0;i<94;i++)box(-195+i*4.15,107,1+(i*31%3),22,0,ink);
-    },paid,.7+.3*paid,-.05*paid);
-    group(381,518+29*ease(4.45),()=>{
-      box(-162,-22,324,47,23,"#18221f",true);check(-131,2);text("payment.confirmed",-102,10,23,500,"#adffce");
-    },ease(4.45));
-  }
   function invoice() {
     background("#142b2c","#277562");
     const k=ease(.05,.85), shift=ease(3.25,.95);
@@ -175,7 +147,7 @@ async function studio(assets) {
   }
   window.renderFrame = ([scene,frame]) => {
     t=frame/30;
-    ({metabolic,pay,invoice})[scene]();
+    ({metabolic,invoice})[scene]();
     return canvas.toDataURL("image/jpeg",frame === 206 ? .8 : .97).split(",")[1];
   };
 }
@@ -192,8 +164,8 @@ async function main(){
     });
     const folder="public/video/products";
     fs.mkdirSync(folder,{recursive:true});
-    for(const scene of process.argv.length>2 ? process.argv.slice(2) : ["metabolic","pay","invoice"]){
-      if (!["metabolic", "pay", "invoice"].includes(scene)) throw new Error("Unknown public product");
+    for(const scene of process.argv.length>2 ? process.argv.slice(2) : ["metabolic","invoice"]){
+      if (!["metabolic", "invoice"].includes(scene)) throw new Error("Unknown public product");
       const base=folder+"/"+scene;
       const ff=spawn("ffmpeg",["-v","error","-y","-f","image2pipe","-framerate","30","-c:v","mjpeg","-i","-","-an","-c:v","libx264","-threads","4","-preset","fast","-crf","22","-pix_fmt","yuv420p","-movflags","+faststart",base+".mp4"],{stdio:["pipe","ignore","inherit"]});
       const closed=once(ff,"close");
