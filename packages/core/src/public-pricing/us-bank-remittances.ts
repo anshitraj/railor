@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { normalizeFeeOnTopPayout } from "./net-payout.js";
+import { remitlyBusinessPage } from "./business-send.js";
+import { registerCacheReset } from "./shared-cache.js";
 
 const asporaSite = "https://www.aspora.com/";
 const asporaSources = {
@@ -974,6 +976,86 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
       ...(promoAmount && remaining > 0 ? [`Welcome rate applied to the first ${originCfg.currency} ${cap}; standard rate applied to the remainder.`] : []),
     ],
   };
+}
+
+// Remitly turns away repeat callers. Its last answer to the same question
+// stands until that quote expires, with the time it was read.
+const remitlyBusinessQuotes = new Map<string, PriceRow>();
+registerCacheReset(() => remitlyBusinessQuotes.clear());
+
+/**
+ * Remitly Business price for a US company. The request matches the "Everyday
+ * rate" view on Remitly's business pages: business customer, promotions off. A
+ * quote that still carries an offer, a discount or a tax is not that price.
+ */
+export async function remitlyBusinessPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  const context = input.context;
+  const destination = input.destinationCountry;
+  const page = remitlyBusinessPage(destination);
+  if (!destination || !page || context?.profile !== "business" || context.direction !== "send" || context.country !== "US"
+    || input.sourceCurrency !== "USD" || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  const target = REMITLY_TARGETS[destination];
+  if (target?.currency !== input.destinationCurrency) return null;
+  const question = `${destination}:${input.amount}`;
+  const lastQuote = () => {
+    const row = remitlyBusinessQuotes.get(question);
+    return row && Date.parse(row.expiresAt!) > now.getTime() ? structuredClone(row) : null;
+  };
+  if (Date.now() < remitlyBlockedUntil) return lastQuote();
+
+  const params = new URLSearchParams({
+    conduit: `USA:USD-${target.iso3}:${target.currency}`, anchor: "SEND", amount: String(input.amount), purpose: "OTHER",
+    customer_segment: "BUSINESS", customer_recognition: "UNRECOGNIZED", strict_promo: "true",
+  });
+  const response = await fetcher(`https://api.remitly.com/v3/calculator/estimate?${params}`, {
+    headers: { Accept: "application/json", "Accept-Language": "en-US" },
+    signal: AbortSignal.timeout(4_500),
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (response.status === 429) {
+    remitlyBlockedUntil = Date.now() + 60_000;
+    return lastQuote();
+  }
+  if (!response.ok) return null;
+  const parsed = remitlyMultiQuote.safeParse(await response.json());
+  if (!parsed.success) return null;
+  const quote = parsed.data.estimate;
+  const { base_rate: rate, promotional_exchange_rate: promoRate } = quote.exchange_rate;
+  const fee = quote.fee.total_fee_amount;
+  if (quote.conduit.source_country !== "USA" || quote.conduit.source_currency.alpha3 !== "USD"
+    || quote.conduit.target_country !== target.iso3 || quote.conduit.target_currency.alpha3 !== target.currency
+    || quote.send_amount !== input.amount || quote.pay_in_method !== "BANK" || !["BANK_DEPOSIT", ""].includes(quote.pay_out_method)
+    || !rate || promoRate || quote.discount?.fee_discount_amount || quote.discount?.send_discount_amount || quote.tax_details?.length
+    || Math.abs(quote.total_charge_amount - input.amount - fee) > 0.011
+    || Math.abs(quote.receive_amount - input.amount * rate) > Math.max(1, quote.receive_amount * 0.0005)) return null;
+  const recipientAmount = normalizeFeeOnTopPayout(quote.receive_amount, input.amount, fee, rate);
+  if (!recipientAmount) return null;
+  const row: PriceRow = {
+    ...baseRow(),
+    providerSlug: "remitly",
+    providerName: "Remitly Business",
+    requestedProfile: "business",
+    optionScope: { from: input.sourceCurrency, to: input.destinationCurrency, amount: input.amount, profile: "business" },
+    observedMethods: { payIn: quote.pay_in_method, payOut: quote.pay_out_method },
+    product: { id: `remitly:us-${destination.toLowerCase()}-business`, label: "Remitly Business · US bank-funded transfer" },
+    fundingLabel: "US bank account",
+    recipientAmount,
+    feeAmount: fee,
+    rate,
+    observedAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 15 * 60_000).toISOString(),
+    source: { label: "Remitly Business calculator", url: page },
+    notes: [
+      "This is Remitly’s everyday business rate. New-customer offers are left out.",
+      ...(quote.pay_out_method ? [] : ["Remitly publishes one price for every payout method on this route, including a bank account."]),
+      ...(destination === "IN" && fee === 0 && input.amount > 1_000 ? ["Remitly says the zero fee to India above USD 1,000 is for a limited time."] : []),
+    ],
+  };
+  // Later steps add the customer's own checks to the row, so keep a clean copy.
+  remitlyBusinessQuotes.set(question, structuredClone(row));
+  if (remitlyBusinessQuotes.size > 200) remitlyBusinessQuotes.delete(remitlyBusinessQuotes.keys().next().value!);
+  return row;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -12,13 +12,13 @@ import { publicMidMarketRate } from "./public-pricing/mid-market.js";
 import { skydoPublicFx } from "./public-pricing/skydo.js";
 import { mulyaPublicFx } from "./public-pricing/mulya.js";
 import { comparisonRows, type ComparisonFeed } from "./public-pricing/comparisons.js";
-import { asporaBankQuote, asporaQuoteCurrency, ofxPublicPrice, remitlyPublicPrice, usBankRemittanceCorridor, usBankRemittanceRows, worldRemitPublicPrice, xoomPublicPrice } from "./public-pricing/us-bank-remittances.js";
+import { asporaBankQuote, asporaQuoteCurrency, ofxPublicPrice, remitlyBusinessPrice, remitlyPublicPrice, usBankRemittanceCorridor, usBankRemittanceRows, worldRemitPublicPrice, xoomPublicPrice } from "./public-pricing/us-bank-remittances.js";
 import { publicOfferRows } from "./public-pricing/offers.js";
 import { ATLANTIC_DESTINATIONS, atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, dcomPublicPrice, felixPagoPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, internetowyKantorPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, orbitRemitPublicPrice, pandaRemitPublicPrice, pangeaPublicPrice, paysendPublicPrice, profeePublicPrice, remitbeePublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
-import { businessSendEvidence, businessSendRefusal } from "./public-pricing/business-send.js";
+import { businessSendEvidence, businessSendRefusal, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
 import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
 import { confirmedScheduleDate, type FeePageCheck } from "./fee-watch/schedule-date.js";
@@ -4707,7 +4707,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const quoteRequest = { sourceAsset: input.sourceCurrency, destinationCurrency: input.destinationCurrency, destinationCountry: input.destinationCountry, amount: input.amount };
 
   // Injected fetchers (tests) bypass the shared cache; explicit refreshes use a 3s coalesce window.
-  const cache = <T>(key: string, ttlMs: number, load: () => Promise<T>) => (deps.fetcher ? load() : shared(key, ttlMs, load, Boolean(deps.fresh)));
+  const cache = <T>(key: string, ttlMs: number | ((value: T) => number), load: () => Promise<T>) => (deps.fetcher ? load() : shared(key, ttlMs, load, Boolean(deps.fresh)));
   const useInternalCache = !deps.fetcher && !deps.fresh;
   const pair = `${input.sourceCurrency}:${input.destinationCurrency}:${input.amount}:${input.destinationCountry ?? ""}`;
   const unscopedOrigin = !input.context ? UNSCOPED_ORIGIN_BY_CURRENCY[input.sourceCurrency] : undefined;
@@ -4771,6 +4771,8 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       felixPagoPublicPrice(liveInput, fetcher, now, useInternalCache),
       cache(`profee:${consumerPair}`, 30_000, () => profeePublicPrice(liveInput, fetcher, now)),
     ] : []),
+    // Remitly limits repeat callers and its own page keeps a price for five minutes.
+    cache(`remitly-business:${consumerPair}`, row => row ? 300_000 : 5_000, () => remitlyBusinessPrice(liveInput, fetcher, now)),
     cache(`orbitremit:${consumerPair}`, 30_000, () => orbitRemitPublicPrice(liveInput, fetcher, now)),
     remitbeePublicPrice(liveInput, fetcher, now, useInternalCache),
     internetowyKantorPublicPrice(liveInput, fetcher, now, useInternalCache),
@@ -5352,6 +5354,10 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push(
               { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
               { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "remitly") {
+            verification = "Remitly must approve your business account. Its published maximum from the US is USD 300,000 per transfer, and your own limit can be lower."
+              + (business.salary ? " It delivers net pay only, so run payroll and tax separately." : "");
+            sources.push({ label: "Remitly sending limits from the US", url: REMITLY_SEND_LIMITS });
           } else if (row.providerSlug === "wise") {
             verification = "Use the verified company's own bank account. Confirm remaining transfer limits with Wise.";
             sources.push({ label: "Wise Business account requirements", url: "https://wise.com/help/articles/2950528/how-do-i-send-money-as-a-business" },

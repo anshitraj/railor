@@ -3,6 +3,7 @@ import { comparePrices, type PriceCheckInput } from "../pricing.js";
 import { businessSendEvidence, REMITBEE_BUSINESS, TRANSFERGO_BUSINESS } from "../public-pricing/business-send.js";
 import { isActionableCompleteQuote } from "../public-pricing/live-completeness.js";
 import { atlanticMoneyPublicPrice, transferGoPublicPrice } from "../public-pricing/retail-calculators.js";
+import { remitlyBusinessPrice } from "../public-pricing/us-bank-remittances.js";
 
 const now = new Date("2026-10-13T09:00:00.000Z");
 const stamp = now.toISOString();
@@ -165,6 +166,121 @@ describe("Personal bank funding and payout guides", () => {
       const row = await priced(input, "wise", wise(input, 10));
       expect(row).toMatchObject({ partial: true, profileAssessment: { status: "not_supported", priceApplicable: false } });
       expect(row!.profileAssessment!.sources[0]?.url).toContain("wise.com/help/articles/");
+    }
+  });
+});
+
+describe("Remitly business sends", () => {
+  const page = (slug: string) => `https://www.remitly.com/us/en/business/send-money-to-${slug}`;
+  /** Synthetic calculator reply. Remitly adds its fee on top of the amount sent. */
+  const estimate = (iso3: string, currency: string, amount: number, rate: number, changes: Record<string, unknown> = {}, fee = 0) => ({
+    conduit: { source_country: "USA", target_country: iso3, source_currency: { alpha3: "USD" }, target_currency: { alpha3: currency } },
+    pay_in_method: "BANK", pay_out_method: "BANK_DEPOSIT", send_amount: amount.toFixed(2), receive_amount: (amount * rate).toFixed(2),
+    total_charge_amount: (amount + fee).toFixed(2), exchange_rate: { base_rate: String(rate), promotional_exchange_rate: null, capped_promotional_exchange_rate_amount: null },
+    fee: { total_fee_amount: fee.toFixed(2) }, discount: { fee_discount_amount: null, send_discount_amount: "0.00" }, tax_details: null, ...changes,
+  });
+  const api = (reply: object) => vi.fn<typeof fetch>(async url => String(url).includes("api.remitly.com") ? Response.json({ estimate: reply }) : offline(url));
+  const asked = (fetcher: ReturnType<typeof api>) => fetcher.mock.calls.map(([url]) => String(url)).filter(url => url.includes("api.remitly.com"));
+  const manila = send("USD", "US", "PHP", "PH");
+
+  it("asks for the everyday business price and counts it from a bank account to a bank account", async () => {
+    const fetcher = api(estimate("PHL", "PHP", 1000, 62));
+    const row = await priced(manila, "remitly", fetcher);
+    expect(row).toMatchObject({ ...applies, providerName: "Remitly Business", feeAmount: 0, rate: 62, recipientAmount: 62_000, senderCountry: "US",
+      requestedProfile: "business", optionScope: { from: "USD", to: "PHP", amount: 1000, profile: "business" }, source: { url: page("philippines") } });
+    expect(isActionableCompleteQuote(row!)).toBe(true);
+    expect(row!.profileAssessment!.sources.at(-1)?.url).toBe(page("philippines"));
+    expect(row!.profileAssessment!.verification[0]).toContain("USD 300,000");
+    expect(asked(fetcher)).toHaveLength(1);
+    const query = new URL(asked(fetcher)[0]!).searchParams;
+    expect([query.get("customer_segment"), query.get("strict_promo"), query.get("conduit")]).toEqual(["BUSINESS", "true", "USA:USD-PHL:PHP"]);
+    const byBank = { ...manila, context: { ...manila.context!, paymentMethod: "local_bank" as const } };
+    expect(await priced(byBank, "remitly", api(estimate("PHL", "PHP", 1000, 62)))).toMatchObject(applies);
+  });
+
+  it("takes the fee out of the same budget", async () => {
+    expect(await priced(manila, "remitly", api(estimate("PHL", "PHP", 1000, 62, {}, 4)))).toMatchObject({ ...applies, feeAmount: 4, recipientAmount: 61_752 });
+  });
+
+  it.each([
+    ["INR", "IN", "IND", 92.5, "india"], ["PKR", "PK", "PAK", 274, "pakistan"], ["COP", "CO", "COL", 3450, "colombia"],
+  ] as const)("counts %s without a named payout, because the page has one price for all of them", async (currency, country, iso3, rate, slug) => {
+    const row = await priced(send("USD", "US", currency, country), "remitly", api(estimate(iso3, currency, 1000, rate, { pay_out_method: "" })));
+    expect(row).toMatchObject({ ...applies, source: { url: page(slug) } });
+    expect(row!.notes?.join(" ")).toContain("one price for every payout method");
+  });
+
+  it("needs a named bank deposit where the page charges by payout method", async () => {
+    expect(await priced(manila, "remitly", api(estimate("PHL", "PHP", 1000, 62, { pay_out_method: "" })))).toMatchObject(held);
+  });
+
+  it.each([
+    { exchange_rate: { base_rate: "62", promotional_exchange_rate: "63.5", capped_promotional_exchange_rate_amount: "1000.00" } },
+    { exchange_rate: { base_rate: null } }, { discount: { fee_discount_amount: "2.00" } }, { discount: { send_discount_amount: "50.00" } },
+    { tax_details: [{ amount: "10.00", type: "TAX" }] }, { pay_in_method: "DEBIT" }, { pay_out_method: "CASH_PICKUP" }, { pay_out_method: "MOBILE_MONEY" },
+    { send_amount: "999.00" }, { total_charge_amount: "1005.00" }, { receive_amount: "63500.00" },
+    { conduit: { source_country: "USA", target_country: "MEX", source_currency: { alpha3: "USD" }, target_currency: { alpha3: "MXN" } } },
+  ])("leaves out an offer, another payment method or a price that doesn't add up %j", async changes => {
+    expect(await priced(manila, "remitly", api(estimate("PHL", "PHP", 1000, 62, changes)))).toBeUndefined();
+  });
+
+  it("counts a salary, says payroll is separate, and leaves goods unconfirmed", async () => {
+    const paid = (purpose: "salary" | "goods") => priced({ ...manila, context: { ...manila.context!, purpose } }, "remitly", api(estimate("PHL", "PHP", 1000, 62)));
+    const salary = await paid("salary");
+    expect(salary).toMatchObject(applies);
+    expect(salary!.profileAssessment!.sources.map(source => source.url).join(" ")).toContain("how-to-make-international-business-payments");
+    expect(salary!.profileAssessment!.verification[0]).toContain("run payroll and tax separately");
+    expect(await paid("goods")).toMatchObject(held);
+  });
+
+  it("stops at the published maximum for one transfer", async () => {
+    expect(await priced({ ...manila, amount: 300_000 }, "remitly", api(estimate("PHL", "PHP", 300_000, 62)))).toMatchObject(applies);
+    expect(await priced({ ...manila, amount: 300_001 }, "remitly", api(estimate("PHL", "PHP", 300_001, 62)))).toMatchObject(held);
+  });
+
+  it("asks only for a US business paying a country with a business page", async () => {
+    const fetcher = api(estimate("PHL", "PHP", 1000, 62));
+    for (const input of [send("USD", "SG", "PHP", "PH"), send("GBP", "GB", "PHP", "PH"), send("USD", "US", "VND", "VN"), send("USD", "US", "USD", "DO"),
+      { ...manila, context: { ...manila.context!, paymentMethod: "card" as const } }, { ...manila, context: { ...manila.context!, profile: "freelancer" as const } }]) {
+      expect(await remitlyBusinessPrice(input, fetcher, now)).toBeNull();
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("keeps an answered price until it expires when Remitly is too busy to repeat it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2019-01-01T00:00:00Z") });
+    try {
+      const input = { ...manila, amount: 1234 };
+      const busy = vi.fn<typeof fetch>(async url => String(url).includes("api.remitly.com") ? new Response(null, { status: 429 }) : offline(url));
+      const later = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+      const salary = { ...input, context: { ...input.context!, purpose: "salary" as const } };
+      expect(await priced(salary, "remitly", api(estimate("PHL", "PHP", 1234, 62)))).toMatchObject(applies);
+      const again = await priced(input, "remitly", busy, later(14));
+      expect(again).toMatchObject({ ...applies, observedAt: stamp, recipientAmount: 76_508 });
+      // A supplier check never inherits the salary wording from the earlier one.
+      expect(again!.profileAssessment!.verification[0]).not.toContain("payroll");
+      expect(await priced(input, "remitly", busy, later(16))).toBeUndefined();
+      expect(await priced({ ...input, amount: 1235 }, "remitly", busy, later(1))).toBeUndefined();
+      expect(busy.mock.calls.filter(([url]) => String(url).includes("api.remitly.com"))).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits a minute after Remitly says it was asked too often", async () => {
+    // A past clock keeps the pause from reaching the other tests.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2020-01-01T00:00:00Z") });
+    try {
+      const busy = vi.fn<typeof fetch>(async () => new Response(null, { status: 429 }));
+      const input = { ...manila, amount: 1500 };
+      expect(await remitlyBusinessPrice(input, busy, now)).toBeNull();
+      const ready = api(estimate("PHL", "PHP", 1500, 62));
+      expect(await remitlyBusinessPrice(input, ready, now)).toBeNull();
+      expect(ready).not.toHaveBeenCalled();
+      vi.setSystemTime(new Date("2020-01-01T00:01:01Z"));
+      expect(await remitlyBusinessPrice(input, ready, now)).toMatchObject({ rate: 62 });
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

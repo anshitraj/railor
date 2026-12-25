@@ -53,6 +53,26 @@ const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: nu
   BRL: { country: "BR", guide: "2932353", maxUsd: 3_000 },
 };
 
+/**
+ * Countries with a Remitly Business page for US companies. Every page says it
+ * pays a supplier's bank account there.
+ */
+const REMITLY_BUSINESS_PAGES: Record<string, string> = {
+  IN: "india", PK: "pakistan", NG: "nigeria", KE: "kenya", CO: "colombia", GH: "ghana", JM: "jamaica",
+  PH: "philippines", BD: "bangladesh", DO: "dominican-republic", MX: "mexico",
+};
+/**
+ * These pages charge by delivery method, so the quote has to name a bank
+ * deposit. The others publish one price for every payout and leave it blank.
+ */
+const REMITLY_PRICED_BY_PAYOUT = new Set(["PH", "BD", "DO", "MX"]);
+export const REMITLY_SEND_LIMITS = "https://www.remitly.com/us/en/landing/send-limits";
+
+export function remitlyBusinessPage(country: string | undefined): string | null {
+  return country && Object.hasOwn(REMITLY_BUSINESS_PAGES, country)
+    ? `https://www.remitly.com/us/en/business/send-money-to-${REMITLY_BUSINESS_PAGES[country]}` : null;
+}
+
 const ATLANTIC_FUNDING = { label: "Atlantic Money payment guidelines", url: "https://support.atlantic.money/en/support/solutions/articles/101000407740-payment-guidelines" };
 const REMITBEE_FUNDING = { label: "RemitBee fees by payment method", url: "https://www.remitbee.com/our-fees" };
 
@@ -66,6 +86,7 @@ const PAYS_EMPLOYEES: Record<string, { label: string; url: string }> = {
   wise: { label: "Wise Business payroll", url: "https://wise.com/gb/business/payroll" },
   transfergo: { label: "TransferGo Business: paying employees", url: TRANSFERGO_BUSINESS },
   remitbee: { label: "RemitBee: paying employees", url: REMITBEE_BUSINESS },
+  remitly: { label: "Remitly Business: who you can pay", url: "https://www.remitly.com/blog/money-transfer/how-to-make-international-business-payments-with-the-remitly-app" },
 };
 
 export interface BusinessEvidence {
@@ -124,6 +145,18 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
       && scopedTo(input, row) && row.observedMethods?.payIn === "Bank transfer" && row.observedMethods.payOut === "Bank deposit"
       // Its payment guidelines accept bank transfers only.
       ? { ...found("Atlantic Money for business", page), bankFunding: ATLANTIC_FUNDING } : null;
+  }
+  if (row.providerSlug === "remitly") {
+    // The business page's own calculator, asked for its everyday price. The
+    // ceiling is Remitly's published maximum for one transfer from the US.
+    const page = remitlyBusinessPage(input.destinationCountry);
+    const payOut = row.observedMethods?.payOut;
+    return row.basis === "live_public" && scopedTo(input, row) && country === "US" && input.sourceCurrency === "USD"
+      && page !== null && row.source.url === page && input.amount <= 300_000
+      && row.product?.id === "remitly:us-" + input.destinationCountry!.toLowerCase() + "-business"
+      && row.observedMethods?.payIn === "BANK"
+      && (payOut === "BANK_DEPOSIT" || (payOut === "" && !REMITLY_PRICED_BY_PAYOUT.has(input.destinationCountry!)))
+      ? found("Remitly Business", page) : null;
   }
   if (row.providerSlug === "remitbee") {
     // The rate is read from the business page, which also publishes no fee
