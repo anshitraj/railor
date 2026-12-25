@@ -150,6 +150,15 @@ it("reports only bounded scheduler totals without starting a collection or leaki
   const empty = await (await coverage(request)).json();
   expect(empty.feePages).toEqual({ date: "2026-01-06", expected: watchedFees.length, pending: watchedFees.length, priced: 0, unpriced: 0, missing: 0 });
   expect(empty.banks[0].pending).toBe(sheetBanks.length);
+  expect(empty).not.toHaveProperty("diagnostics");
+  const detail = new Request(request.url + "?details=sources");
+  mocks.guard.mockReturnValueOnce(new Response(null, { status: 401 }));
+  expect((await coverage(detail)).status).toBe(401);
+  const pending = await (await coverage(detail)).json();
+  expect(pending.diagnostics.bankIssues).toHaveLength(2 * sheetBanks.length);
+  expect(pending.diagnostics.feeIssues).toHaveLength(watchedFees.length);
+  expect(pending.diagnostics.bankIssues[0].state).toBe("pending");
+  expect(pending.diagnostics.feeIssues[0].state).toBe("pending");
   expect((await pg.query("select count(*)::int as n from pricing_source_runs")).rows).toEqual([{ n: 0 }]);
   expect(mocks.fetch).not.toHaveBeenCalled();
 
@@ -177,6 +186,19 @@ it("reports only bounded scheduler totals without starting a collection or leaki
   const next = await (await coverage(request)).json();
   expect(next.banks[0].pending).toBe(sheetBanks.length);
   expect(next.banks[1]).toEqual(summary.banks[0]);
+  mocks.history.mockResolvedValueOnce([
+    { key: business[0], checks: 7, matched: 2, last: "unrelated-details" },
+    { key: "off-plan", checks: 9, matched: 1, last: "private-date" },
+  ]);
+  const res = await coverage(detail);
+  expect(res.headers.get("cache-control")).toBe("private, no-store");
+  const data = await res.json();
+  expect(data.diagnostics.feeIssues).toEqual([]);
+  expect(data.diagnostics.bankIssues.filter((r: { state: string }) => r.state === "missing")).toHaveLength(sheetBanks.length - 1);
+  expect(data.diagnostics.sampleCounts).toHaveLength(schedule.length);
+  expect(data.diagnostics.sampleCounts).toContainEqual({ key: business[0], checks: 7, pairedChecks: 2 });
+  expect(data.diagnostics.sampleCounts).toContainEqual({ key: personal[0], checks: 0, pairedChecks: 0 });
+  expect(JSON.stringify(data)).not.toMatch(/https?:|off-plan|unrelated-details|private-date|digest|figures|sellingRate|synthetic/i);
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
 
@@ -188,6 +210,13 @@ it("handles day boundaries, missing or changed sources and errors without disclo
   await refreshPublicPrices();
   const before = await (await coverage(request)).json();
   expect(before.feePages).toMatchObject({ pending: 0, missing: 1, unpriced: 1, priced: watchedFees.length - 2 });
+  const report = await (await coverage(new Request(request.url + "?details=sources"))).json();
+  expect(report.diagnostics.feeIssues).toEqual([
+    { index: 0, slug: watchedFees[0]!.slug, state: "missing" },
+    { index: 1, slug: watchedFees[1]!.slug, state: "unpriced" },
+  ]);
+  const unknown = await (await coverage(new Request(request.url + "?details=everything"))).json();
+  expect(unknown).not.toHaveProperty("diagnostics");
   vi.setSystemTime(Date.parse("2026-01-07T00:00:00Z"));
   const midnight = await (await coverage(request)).json();
   expect(midnight.feePages).toMatchObject({ date: "2026-01-07", pending: watchedFees.length, priced: 0 });

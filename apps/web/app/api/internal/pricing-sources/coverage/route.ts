@@ -10,7 +10,8 @@ export async function GET(request: Request) {
   if (denied) return denied;
   const headers = { "Cache-Control": "private, no-store" };
   try {
-    return Response.json(await publicPricingCoverage(), { headers });
+    const diagnostics = new URL(request.url).searchParams.get("details") === "sources";
+    return Response.json(await publicPricingCoverage(Date.now(), diagnostics), { headers });
   } catch {
     return Response.json({ error: "coverage_unavailable" }, { status: 503, headers });
   }

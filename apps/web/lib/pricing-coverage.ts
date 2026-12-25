@@ -6,12 +6,13 @@ import { observedCoverage } from "./pricing-windows";
 import { sheetBanks } from "./public-rate-sheets";
 import { feeBatchSize, watchedFees } from "./watched-fees";
 
-// Operational totals only. No customer selections, quote values, URLs or
-// public-page contents leave this function. Reading never reserves a scan.
-export async function publicPricingCoverage(now = Date.now()) {
+// No customer selections, quote values, URLs or public-page contents leave
+// this function. Reading never reserves a scan. Optional identifiers come
+// exclusively from the fixed collection plan, never from the stored payload.
+export async function publicPricingCoverage(now = Date.now(), details = false) {
   const hour = Math.floor(now / HOUR) * HOUR;
   const today = new Date(hour).toISOString().slice(0, 10);
-  const fees = watchedFees.map(({ url }, i) => ({ url, day: today + ":fees:" + Math.floor(i / feeBatchSize) }));
+  const fees = watchedFees.map(({ url, slug }, i) => ({ url, slug, index: i, day: today + ":fees:" + Math.floor(i / feeBatchSize) }));
   const slots = [hour, hour - HOUR].map(t => {
     const iso = new Date(t).toISOString();
     return { slot: iso, day: iso.slice(0, 10) + ":banks:" + iso.slice(11, 13) };
@@ -29,20 +30,21 @@ export async function publicPricingCoverage(now = Date.now()) {
   ]);
 
   const feePages = { date: today, expected: fees.length, priced: 0, unpriced: 0, missing: 0, pending: 0 };
-  for (const { day, url } of fees) {
+  const feeIssues: Array<{ index: number; slug: string; state: "missing" | "pending" | "unpriced" }> = [];
+  const bankIssues: Array<{ slot: string; slug: string; state: "pending" | "missing" }> = [];
+  for (const { day, url, index, slug } of fees) {
     const page = pages.find(p => p.day === day && p.url === url);
-    if (!page) feePages.pending++;
-    else if (page.state === "priced") feePages.priced++;
-    else if (page.state === "unpriced") feePages.unpriced++;
-    else feePages.missing++;
+    const state = !page ? "pending" : page.state === "priced" ? "priced" : page.state === "unpriced" ? "unpriced" : "missing";
+    feePages[state]++;
+    if (details && state !== "priced") feeIssues.push({ index, slug, state });
   }
   const banks = slots.map(({ day, slot }) => {
     const result = { slot, expected: sheetBanks.length, parsed: 0, missing: 0, pending: 0 };
     for (const { slug } of sheetBanks) {
       const entries = pages.filter(p => p.day === day && p.slug === slug);
-      if (!entries.length) result.pending++;
-      else if (entries.length === 1 && entries[0]?.kind === "bank-sheet") result.parsed++;
-      else result.missing++;
+      const state = !entries.length ? "pending" : entries.length === 1 && entries[0]?.kind === "bank-sheet" ? "parsed" : "missing";
+      result[state]++;
+      if (details && state !== "parsed") bankIssues.push({ slot, slug, state });
     }
     return result;
   });
@@ -66,6 +68,16 @@ export async function publicPricingCoverage(now = Date.now()) {
   }
   return {
     feePages, banks,
+    ...(details ? { diagnostics: {
+      feeIssues, bankIssues,
+      // Synthetic schedule keys only. Never forward the query row, which
+      // can include a last-observed timestamp or unrelated historical keys.
+      sampleCounts: schedule.map(({ ticket }) => {
+        const key = ticketId(ticket);
+        const current = index.get(key);
+        return { key, checks: current?.checks ?? 0, pairedChecks: current?.matched ?? 0 };
+      }),
+    } } : {}),
     last24Hours: { until: new Date(hour).toISOString(), business: totals("business"), personal: totals("personal") },
   };
 }
