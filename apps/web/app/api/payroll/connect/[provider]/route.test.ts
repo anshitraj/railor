@@ -108,6 +108,8 @@ describe("one-time payroll import", () => {
       employeeName: { label: "Employee Name", currentValue: "Synthetic person" },
       grossPay: { label: "Gross Pay", currentValue: 4100 },
       netPay: { label: "Net Pay", currentValue: "3100.23", compareValue: 1400 },
+      // Deel leaves currentValue out of an empty cell.
+      bonus: { type: "number", label: "Bonus" },
     };
     respond({ data: [row], page: { total_rows: 80, offset: 0 } });
     expect((await post("deel", selection, cookie)).status).toBe(422);

@@ -30,7 +30,7 @@ const entities = z.object({
 });
 const events = z.object({ data: z.array(z.object({ id, status: z.string(), start_date: date, end_date: date })) });
 const report = z.object({
-  data: z.array(z.record(z.string(), z.object({ label: z.string(), currentValue: z.unknown() }))),
+  data: z.array(z.record(z.string(), z.object({ label: z.string(), currentValue: z.unknown().optional() }))),
   page: z.object({ total_rows: z.number().int(), offset: z.number().int() }),
 });
 
