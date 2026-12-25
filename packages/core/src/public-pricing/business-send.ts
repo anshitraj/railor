@@ -73,6 +73,44 @@ export function remitlyBusinessPage(country: string | undefined): string | null 
     ? `https://www.remitly.com/us/en/business/send-money-to-${REMITLY_BUSINESS_PAGES[country]}` : null;
 }
 
+// OrbitRemit asks the sender to use the transfer calculator before choosing
+// Business Account. Its fee guide prices the currency pair, amount and payout
+// method. Only the standard bank quote qualifies here, never the welcome rate.
+const ORBIT_HELP = "https://support.orbitremit.com/hc/en-us/articles/";
+const ORBIT_SETUP = ORBIT_HELP + "360005825414-Creating-a-business-account";
+const ORBIT_FUNDING = { label: "OrbitRemit bank funding in Australia", url: ORBIT_HELP + "360006036453-What-payment-options-do-I-have-to-pay-for-transfers" };
+export const ORBIT_SOURCES = [
+  { label: "OrbitRemit verification for Australian companies", url: ORBIT_HELP + "360005904253-Verifying-your-business-account-Australia" },
+  { label: "OrbitRemit business invoices", url: ORBIT_HELP + "360005144254-Creating-a-recipient" },
+  { label: "OrbitRemit transfer fees and waivers", url: ORBIT_HELP + "360003229093-How-much-does-it-cost-to-make-a-transfer" },
+  { label: "OrbitRemit bank payout limits", url: ORBIT_HELP + "360005903873-Is-there-a-maximum-amount-I-can-transfer-or-my-recipient-can-receive" },
+];
+
+type OrbitMarket = { country: string; path: string; fee: number; max?: number };
+const orbitMarkets: Record<string, OrbitMarket> = {
+  INR: { country: "IN", path: "india", fee: 0, max: 1_500_000 },
+  // The per-transfer limit is lower than the daily bank limit. A wallet
+  // waiver doesn't apply to this product.
+  PHP: { country: "PH", path: "philippines", fee: 4, max: 5_000_000 },
+  GBP: { country: "GB", path: "united-kingdom", fee: 0 },
+  USD: { country: "US", path: "usa", fee: 4, max: 80_000 },
+};
+
+export function orbitBusinessRoute(input: PriceCheckInput) {
+  const context = input.context;
+  const market = orbitMarkets[input.destinationCurrency];
+  if (!market || context?.direction !== "send" || context.profile !== "business" || context.purpose !== "services" ||
+      context.country !== "AU" || input.sourceCurrency !== "AUD" || input.destinationCountry !== market.country ||
+      (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) ||
+      !Number.isFinite(input.amount) || input.amount < 10 || Math.round(input.amount * 100) / 100 !== input.amount) return null;
+  return {
+    id: "orbitremit:au-" + market.country.toLowerCase() + "-business-bank",
+    url: "https://www.orbitremit.com/" + market.path,
+    max: market.max,
+    fee: input.amount >= 10_000 ? 0 : market.fee,
+  };
+}
+
 const ATLANTIC_FUNDING = { label: "Atlantic Money payment guidelines", url: "https://support.atlantic.money/en/support/solutions/articles/101000407740-payment-guidelines" };
 const REMITBEE_FUNDING = { label: "RemitBee fees by payment method", url: "https://www.remitbee.com/our-fees" };
 
@@ -131,6 +169,15 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     return found(`Wise guide to ${input.destinationCurrency} transfers`, `${WISE_HELP}${market.guide}/guide-to-${input.destinationCurrency.toLowerCase()}-transfers`);
   }
   if (!country || row.senderCountry !== country) return null;
+  if (row.providerSlug === "orbitremit") {
+    const route = orbitBusinessRoute(input);
+    return route && row.basis === "live_public" && scopedTo(input, row) &&
+      row.product?.id === route.id && row.source.url === route.url && row.feeCurrency === "AUD" &&
+      row.feeAmount === route.fee && row.recipientAmount !== null && row.recipientAmount > 0 &&
+      (route.max === undefined || row.recipientAmount <= route.max) && !row.reportedDiscount && !row.publicOffer &&
+      row.observedMethods?.payIn === "" && row.observedMethods.payOut === "Bank deposit"
+      ? { ...found("OrbitRemit business calculator setup", ORBIT_SETUP), bankFunding: ORBIT_FUNDING } : null;
+  }
   if (row.providerSlug === "transfergo") {
     return row.basis === "live_public" && scopedTo(input, row) && row.source.url === TRANSFERGO_BUSINESS
       && row.product?.id === ("transfergo:" + country.toLowerCase() + "-" + input.destinationCountry?.toLowerCase() + "-business")

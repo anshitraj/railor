@@ -18,7 +18,7 @@ import { ATLANTIC_DESTINATIONS, atlanticMoneyPublicPrice, bitsoPublicPrice, book
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
-import { businessSendEvidence, businessSendRefusal, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
+import { businessSendEvidence, businessSendRefusal, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
 import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
 import { confirmedScheduleDate, type FeePageCheck } from "./fee-watch/schedule-date.js";
@@ -5352,6 +5352,9 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push(
               { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
               { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "orbitremit" && row.source.url) {
+            verification = "Use a verified Australian business and pay by bank transfer. Check your remaining limits and the final fee before paying.";
+            sources.push(...ORBIT_SOURCES, { label: "OrbitRemit bank transfer price and timing", url: row.source.url });
           } else if (row.providerSlug === "remitly") {
             verification = "Remitly must approve your business account. Its published maximum from the US is USD 300,000 per transfer, and your own limit can be lower."
               + (business.salary ? " It delivers net pay only, so run payroll and tax separately." : "");

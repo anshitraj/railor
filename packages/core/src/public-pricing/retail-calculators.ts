@@ -2,7 +2,7 @@ import { arrivalMinutes, quotedDuration } from "./arrival.js";
 import { z } from "zod";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { htmlToText } from "../web-check.js";
-import { atlanticBusiness, REMITBEE_BUSINESS, TRANSFERGO_BUSINESS } from "./business-send.js";
+import { atlanticBusiness, orbitBusinessRoute, REMITBEE_BUSINESS, TRANSFERGO_BUSINESS } from "./business-send.js";
 import { feeDeductedPayout, normalizeFeeOnTopPayout } from "./net-payout.js";
 import { revolutMinorUnitDecimals } from "./revolut.js";
 import { shared } from "./shared-cache.js";
@@ -3021,6 +3021,7 @@ const orbitRemitRateShape = z.object({
         rate: tgNumber,
         standard_rate: tgNumber.optional(),
         standard_payout_amount: tgNumber.optional(),
+        standard_send_amount: tgNumber.optional(),
         promotion_rate: tgNumber.nullish(),
         created_at: z.string().optional(),
       }),
@@ -3032,6 +3033,8 @@ const orbitRemitFeeShape = z.object({
   status: z.literal("success"),
   data: z.object({
     fee: tgNumber,
+    send_amount: tgNumber.optional(),
+    recipient_type: z.string().optional(),
     send_currency: z.string().length(3),
     payout_currency: z.string().length(3),
   }),
@@ -3054,6 +3057,14 @@ export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typ
   if (context.direction === "send" && context.country !== origin) return null;
   if (input.amount < 10) return null;
 
+  const business = context.direction === "send" && context.profile === "business";
+  const route = business ? orbitBusinessRoute(input) : null;
+  if (business && !route) return null;
+  // The calculator adds the fee. Ask for the principal inside the budget,
+  // then independently verify its fee with the live bank-account response.
+  const principal = route ? (Math.round(input.amount * 100) - route.fee * 100) / 100 : input.amount;
+  if (principal < 10) return null;
+
   const [rateRes, feeRes] = await Promise.all([
     fetcher("https://www.orbitremit.com/api/rates", {
       method: "POST",
@@ -3064,7 +3075,7 @@ export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typ
       body: JSON.stringify({
         sendCurrency: input.sourceCurrency,
         payoutCurrency: input.destinationCurrency,
-        amount: String(input.amount),
+        amount: String(principal),
         recipientType: "bank_account",
         focus: "send",
       }),
@@ -3072,7 +3083,7 @@ export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typ
     fetcher(`https://www.orbitremit.com/api/fees?${new URLSearchParams({
       send: input.sourceCurrency,
       payout: input.destinationCurrency,
-      amount: String(input.amount),
+      amount: String(principal),
       type: "bank_account",
     })}`, {
       redirect: "error",
@@ -3090,14 +3101,25 @@ export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typ
   const f = parsedFee.data.data;
   if (a.send_currency.toUpperCase() !== input.sourceCurrency || a.payout_currency.toUpperCase() !== input.destinationCurrency) return null;
   if (f.send_currency.toUpperCase() !== input.sourceCurrency || f.payout_currency.toUpperCase() !== input.destinationCurrency) return null;
-  if (Math.abs(a.send_amount - input.amount) > 0.011) return null;
+  if (Math.abs(a.send_amount - principal) > 0.011) return null;
+
+  if (route) {
+    // No extrapolation from an offer or from a quote for a different debit.
+    // Both endpoints must identify the same principal to the cent.
+    if (!a.created_at || !a.standard_rate || a.standard_rate <= 0 ||
+        !a.standard_payout_amount || a.standard_payout_amount <= 0 || a.standard_send_amount !== principal ||
+        a.send_amount !== principal || f.send_amount !== principal || f.recipient_type !== "bank_account" ||
+        f.fee !== route.fee || Math.round((principal + f.fee) * 100) !== Math.round(input.amount * 100) ||
+        (route.max !== undefined && a.standard_payout_amount > route.max) ||
+        Math.abs(a.standard_payout_amount - principal * a.standard_rate) > 0.010001) return null;
+  }
 
   const rate = a.standard_rate && a.standard_rate > 0 ? a.standard_rate : a.rate;
   const feeAmount = Math.round(f.fee * 100) / 100;
   if (!(rate > 0) || feeAmount < 0 || feeAmount >= input.amount) return null;
   const rawPayout = a.standard_payout_amount && a.standard_payout_amount > 0 ? a.standard_payout_amount : a.payout_amount;
-  if (Math.abs(rawPayout - input.amount * rate) > Math.max(1, rawPayout * 0.01)) return null;
-  const recipientAmount = feeDeductedPayout(input.amount, feeAmount, rate);
+  if (Math.abs(rawPayout - principal * rate) > Math.max(1, rawPayout * 0.01)) return null;
+  const recipientAmount = route ? rawPayout : feeDeductedPayout(input.amount, feeAmount, rate);
   if (!recipientAmount) return null;
 
   const created = a.created_at?.replace(" ", "T");
@@ -3105,6 +3127,30 @@ export async function orbitRemitPublicPrice(input: PriceCheckInput, fetcher: typ
   const time = observationTime(utc, now, 600_000);
   if (!time) return null;
   const { observed, expiresAt } = time;
+  if (route) {
+    const to = input.destinationCurrency;
+    const delivery = to === "PHP" && recipientAmount > 50_000 ? "1–2 business days"
+      : to === "PHP" || to === "INR" ? "Same working day" : "1–3 business days";
+    return {
+      ...publicPrice(observed), expiresAt,
+      providerSlug: "orbitremit", providerName: "OrbitRemit", senderCountry: origin,
+      requestedProfile: "business",
+      optionScope: { from: input.sourceCurrency, to, amount: input.amount, profile: "business" },
+      // The calculator names the bank payout. The bank funding option is
+      // published separately, never claim it was echoed in the response.
+      observedMethods: { payIn: "", payOut: "Bank deposit" },
+      fundingLabel: "Bank transfer", paymentMethods: ["local_bank", "transfer_service"],
+      product: { id: route.id, label: "OrbitRemit · business bank transfer" },
+      recipientAmount, feeAmount, feeCurrency: input.sourceCurrency, rate, delivery,
+      source: { label: "OrbitRemit standard bank calculator", url: route.url },
+      notes: [
+        "Uses the standard bank payout with bank funding. The price excludes new-customer offers and card funding.",
+        "Delivery starts when OrbitRemit receives payment. Confirm the rate, funding fee and account limits before sending.",
+        ...(to === "INR" ? ["Confirm the INR 1.5 million business invoice and daily limits."] : []),
+        ...(to === "PHP" && recipientAmount >= 500_000 ? ["OrbitRemit requires extra documents for transfers of PHP 500,000 or more."] : []),
+      ],
+    };
+  }
   return {
     ...publicPrice(observed),
     expiresAt,
