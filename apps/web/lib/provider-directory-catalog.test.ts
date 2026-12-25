@@ -239,6 +239,40 @@ describe("loadDirectoryProviderBySlug", () => {
     expect(await loadDirectoryProviderBySlug("nonexistent-provider-xyz")).toBeNull();
   });
 
+  it.each([
+    ["alaan", "Alaan", "AED", "INR", 5000],
+    ["globalwebpay", "GlobalWebPay", "GBP", "EUR", 1000],
+    ["orbit-remit", "OrbitRemit", "AUD", "INR", 1000],
+  ] as const)("opens a supported business send for %s", async (slug, name, from, to, amount) => {
+    const { record } = (await loadDirectoryProviderBySlug(slug))!;
+    expect(record).toMatchObject({ name, pricingTier: "live_quote", hasLiveQuote: true,
+      converterDefaults: { from, to, amount, profile: "business", direction: "send" } });
+    expect(record.audiences).toContain("Business");
+    expect(record.liveQuoteAdapters.join(" ")).toContain(name);
+    expect(record.converterDefaults.quickCorridors.every(route => route.from === from)).toBe(true);
+  });
+
+  it.each([
+    ["ruya", "AED", "INR", 5000], ["veem", "USD", "EUR", 1000],
+    ["telexoo", "CHF", "USD", 1000], ["ibani", "CHF", "USD", 1000],
+    ["easner", "USD", "EUR", 1000], ["rakuten-bank", "JPY", "USD", 50000],
+  ] as const)("maps %s to an outbound business fee schedule", async (slug, from, to, amount) => {
+    const { record } = (await loadDirectoryProviderBySlug(slug))!;
+    expect(record.audiences).toContain("Business");
+    expect(record.converterDefaults).toMatchObject({ profile: "business", direction: "send", from, to, amount });
+    expect(record.hasLiveQuote).toBe(false);
+    expect(record.publishedSchedules).toHaveLength(1);
+  });
+
+  it.each(["nordea-bank", "samoa-money-transfer-ltd", "gmt-money", "lotus-foreign-exchange-ltd",
+    "sydney-forex-pty-ltd"])("keeps the %s published charge separate from live quotes", async slug => {
+    const { record } = (await loadDirectoryProviderBySlug(slug))!;
+    expect(record.hasLiveQuote).toBe(false);
+    expect(record.publishedSchedules).toContainEqual(expect.objectContaining({
+      partial: true, missing: [expect.any(String)], observedAt: "2026-12-25", sourceUrl: expect.stringMatching(/^https:/),
+    }));
+  });
+
   it("builds a rich detail record for Wise (live quote + KYC + compliance + World Bank + sites + adapter)", async () => {
     const res = await loadDirectoryProviderBySlug("wise");
     expect(res).not.toBeNull();

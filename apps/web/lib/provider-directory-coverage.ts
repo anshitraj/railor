@@ -18,6 +18,134 @@ export interface MappedProviderCoverage {
   sourceUrl?: string;
 }
 
+// Currency order is deliberate for these send-only examples. The first
+// currency funds the transfer and the remaining currencies are payouts.
+// Keep the same scope and amounts as the corresponding core adapters.
+interface VerifiedSend extends MappedProviderCoverage {
+  name: string;
+  sourceUrl: string;
+  summary: string;
+  currencies: [string, string, ...string[]];
+  exampleAmount: number;
+  exampleProfile: "personal" | "business";
+  fee?: { product: string; notes: string; missing: string; method: "local_bank" | "transfer_service" };
+}
+
+export const SEND_REVIEWED_ON = "2026-12-25";
+export const VERIFIED_SENDS: Readonly<Record<string, VerifiedSend>> = {
+  alaan: {
+    name: "Alaan", sourceUrl: "https://www.alaan.com/superpay",
+    countries: ["AE", "IN", "PH", "PK", "EG", "BD", "GB", "US", "DE"],
+    currencies: ["AED", "INR", "PHP", "PKR", "EGP", "BDT", "GBP", "USD", "EUR"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 5000, exampleProfile: "business",
+    summary: "UAE companies can pay supplier invoices from an existing AED balance through Alaan SuperPay.",
+    fee: { product: "SuperPay business payments", method: "transfer_service",
+      notes: "Alaan charges no transfer fee for these supplier payments. The customer exchange rate includes its margin.",
+      missing: "Rate locked after invoice and beneficiary approval" },
+  },
+  globalwebpay: {
+    name: "GlobalWebPay", sourceUrl: "https://www.globalwebpay.com/faq",
+    countries: ["GB", "DE", "US", "AU", "ZA", "KE", "PH", "CA", "NZ", "SG"],
+    currencies: ["GBP", "EUR", "USD", "AUD", "ZAR", "KES", "PHP", "CAD", "NZD", "SGD"],
+    products: ["payout"], customerTypes: ["personal", "business"], exampleAmount: 1000, exampleProfile: "business",
+    summary: "GlobalWebPay supports personal and business transfers from UK bank accounts to local bank accounts abroad.",
+    fee: { product: "Local currency bank payouts", method: "local_bank",
+      notes: "GlobalWebPay shows the bank payout fee for the destination and amount in its calculator.",
+      missing: "Route-specific charge and rate" },
+  },
+  orbitremit: {
+    name: "OrbitRemit", sourceUrl: "https://www.orbitremit.com/india",
+    countries: ["AU", "IN", "PH", "GB", "US"], currencies: ["AUD", "INR", "PHP", "GBP", "USD"],
+    products: ["payout"], customerTypes: ["personal", "business"], exampleAmount: 1000, exampleProfile: "business",
+    summary: "OrbitRemit handles Australian bank transfers for people and companies. Fees depend on the amount, funding method and payout route.",
+  },
+  // Existing PUBLISHED_PRICING sender schedules in business-fees.ts. These
+  // examples are for outbound payments only and do not add live quotes.
+  ruya: {
+    name: "ruya Bank", sourceUrl: "https://ruyabank.ae/en/pages/Business-international-remittance",
+    countries: ["AE", "IN", "GB", "PH", "ID", "LK", "CN", "US"],
+    currencies: ["AED", "INR", "GBP", "PHP", "IDR", "LKR", "CNY", "USD"],
+    products: ["payout"], customerTypes: ["personal", "business"], exampleAmount: 5000, exampleProfile: "business",
+    summary: "ruya Bank publishes separate international transfer fees for personal and business accounts in the UAE.",
+  },
+  veem: {
+    name: "Veem", sourceUrl: "https://help.veem.com/hc/en-us/articles/360033371254-veem-fees-and-timelines",
+    countries: ["US", "DE", "GB", "IN", "PH"], currencies: ["USD", "EUR", "GBP", "INR", "PHP"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 1000, exampleProfile: "business",
+    summary: "US businesses can use Veem to pay overseas suppliers by bank wire in the supplier’s currency.",
+  },
+  telexoo: {
+    name: "Telexoo", sourceUrl: "https://www.telexoo.com/marges-et-tarifications",
+    countries: ["CH", "US"], currencies: ["CHF", "USD"],
+    products: ["payout"], customerTypes: ["personal", "business"], exampleAmount: 1000, exampleProfile: "business",
+    summary: "Telexoo publishes exchange margins for Swiss franc transfers to US dollars with shared bank charges.",
+  },
+  ibani: {
+    name: "ibani", sourceUrl: "https://www.ibani.com/en/rates",
+    countries: ["CH", "US", "GB", "DE"], currencies: ["CHF", "USD", "GBP", "EUR"],
+    products: ["payout"], customerTypes: ["personal", "business"], exampleAmount: 1000, exampleProfile: "business",
+    summary: "ibani publishes exchange margins for personal and business transfers from Swiss bank accounts.",
+  },
+  easner: {
+    name: "Easner", sourceUrl: "https://www.easner.com/pricing",
+    countries: ["US", "DE", "GB", "IN", "PH"], currencies: ["USD", "EUR", "GBP", "INR", "PHP"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 1000, exampleProfile: "business",
+    summary: "Easner Ease lets US companies pay international suppliers from an existing dollar balance.",
+  },
+  "rakuten-bank": {
+    name: "Rakuten Bank", sourceUrl: "https://www.rakuten-bank.co.jp/business/gpa/remittance/charge/",
+    countries: ["JP", "US", "GB", "AE"], currencies: ["JPY", "USD", "GBP", "AED"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 50000, exampleProfile: "business",
+    summary: "Rakuten Bank publishes wire fees for companies sending foreign currency from a Japanese yen account.",
+  },
+  // Only the tariff is published. These entries never establish a live quote.
+  "gmt-money": {
+    name: "GMT Money", sourceUrl: "https://gmtmoney.com.au/",
+    countries: ["AU", "IN"], currencies: ["AUD", "INR"], products: ["payout"],
+    customerTypes: ["personal"], exampleAmount: 3000, exampleProfile: "personal",
+    summary: "GMT Money sends Australian dollars to bank accounts in India through its online portal.",
+    fee: { product: "GMT Remit2India", method: "local_bank",
+      notes: "GMT Money waives its online transfer fee on amounts above A$2,500 sent to Indian bank accounts.",
+      missing: "Final exchange rate and any correspondent bank charges" },
+  },
+  "sydney-forex-pty-ltd": {
+    name: "Sydney Forex", sourceUrl: "https://www.sydneyforex.com.au/m/ServiceandCharges.aspx",
+    countries: ["AU", "PK"], currencies: ["AUD", "PKR"], products: ["payout"],
+    customerTypes: ["personal"], exampleAmount: 500, exampleProfile: "personal",
+    summary: "Sydney Forex sends bank deposits from Australia to Pakistani accounts with an IBAN.",
+    fee: { product: "Pakistan bank deposit by IBAN", method: "local_bank",
+      notes: "Qualifying deposits of A$300 or more have no transfer fee for the first four payments to the same beneficiary per calendar month. The fifth and later payments cost A$15 each.",
+      missing: "Payment history, assistance charges and final exchange rate" },
+  },
+  "lotus-foreign-exchange-ltd": {
+    name: "Lotus FX", sourceUrl: "https://nz.lotusfx.com/about",
+    countries: ["NZ", "FJ", "AU"], currencies: ["NZD", "FJD", "AUD"], products: ["payout"],
+    customerTypes: ["personal"], exampleAmount: 500, exampleProfile: "personal",
+    summary: "Lotus FX offers eWire transfers from New Zealand to Australia and Fiji.",
+    fee: { product: "Lotus FX eWire", method: "transfer_service",
+      notes: "Lotus FX lists no transfer fee for eWire between New Zealand, Australia and Fiji.",
+      missing: "Final exchange rate and recipient charges" },
+  },
+  "nordea-bank": {
+    name: "Nordea Bank", sourceUrl: "https://www.nordea.no/privat/vare-produkter/prices/price-list-for-international-payments.html",
+    countries: ["NO", "PL"], currencies: ["NOK", "PLN"], products: ["payout"],
+    customerTypes: ["personal"], exampleAmount: 2000, exampleProfile: "personal",
+    summary: "Nordea Norway publishes personal international payment charges for online banking and branch transfers.",
+    fee: { product: "Norway online international payment", method: "local_bank",
+      notes: "Nordea Norway lists NOK 75 for a standard online international payment. SEPA euro payments and branch transfers have separate prices.",
+      missing: "Bank exchange rate and receiving charges" },
+  },
+  "samoa-money-transfer-ltd": {
+    name: "Samoa Money Transfer", sourceUrl: "https://samoamoneytransfer.co.nz/",
+    countries: ["NZ", "WS"], currencies: ["NZD", "WST"], products: ["payout"],
+    customerTypes: ["personal"], exampleAmount: 500, exampleProfile: "personal",
+    summary: "Samoa Money Transfer offers remittances from New Zealand to Samoa.",
+    fee: { product: "New Zealand to Samoa", method: "transfer_service",
+      notes: "The provider lists $10 per transfer and $12 for bank transfers. Confirm which currency applies with the agent.",
+      missing: "Charge currency, final fee and exchange rate" },
+  },
+};
+
 const REVIEWED_DATE = "2026-11-26";
 
 /**
@@ -26,6 +154,7 @@ const REVIEWED_DATE = "2026-11-26";
  * Every entry comes from the provider's own official domain and developer docs.
  */
 export const VERIFIED_PROVIDER_COVERAGE: Record<string, MappedProviderCoverage> = {
+  ...VERIFIED_SENDS,
   // --- 53 Infrastructure & Universe Providers (formerly 0 countries / "Not yet mapped") ---
   "1money": {
     countries: ["US", "GB", "DE", "FR", "SG", "HK", "AE", "MX", "BR", "CO", "NG", "KE"],
@@ -771,7 +900,7 @@ export function enrichDirectoryProvider(provider: DirectoryProvider): DirectoryP
     scopeLabel: provider.scopeLabel ?? (countryCount === 0 ? mapped?.scopeLabel : undefined),
     hasApi: provider.hasApi || Boolean(mapped?.hasApi),
     hasSandbox: provider.hasSandbox || Boolean(mapped?.hasSandbox),
-    lastVerifiedAt: provider.lastVerifiedAt ?? (mapped ? REVIEWED_DATE : null),
+    lastVerifiedAt: provider.lastVerifiedAt ?? (VERIFIED_SENDS[provider.slug] ? SEND_REVIEWED_ON : mapped ? REVIEWED_DATE : null),
     pricingSummary,
     sourceUrl,
   };

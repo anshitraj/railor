@@ -13,6 +13,20 @@ describe("price comparison destination", () => {
     expect(priceDestination({ ...input, destinationCurrency: "USD" }, currencies)).toBeUndefined();
     expect(priceDestination({ ...input, destinationCurrency: "ZZZ" }, currencies)).toBeUndefined();
   });
+  it.each([
+    ["BAM", "BA"], ["BBD", "BB"], ["BSD", "BS"], ["BZD", "BZ"], ["DZD", "DZ"], ["FJD", "FJ"],
+    ["GYD", "GY"], ["KGS", "KG"], ["NIO", "NI"], ["SCR", "SC"], ["TTD", "TT"],
+    ["SGD", "SG"], ["NZD", "NZ"], ["CAD", "CA"],
+  ])("keeps the %s payout on a UK send when the directory has no matching currency", (to, country) => {
+    const context = { country: "GB", profile: "business", direction: "send", purpose: "services" } as const;
+    const route = { sourceCurrency: "GBP", destinationCurrency: to, context, amount: 1000 };
+    expect(priceDestination(route, {})).toBe(country);
+    expect(priceDestination(route, { [country]: to })).toBe(country);
+    expect(priceDestination(route, { [country]: to, XX: to })).toBeUndefined();
+    expect(priceDestination({ ...route, destinationCountry: "XX" }, {})).toBe("XX");
+    expect(priceDestination({ ...route, context: { ...context, direction: "receive" } }, {})).toBeUndefined();
+  });
+
   it("respects the chosen country and a matching receiving profile", () => {
     expect(priceDestination({ ...input, destinationCountry: "mx" }, currencies)).toBe("MX");
     const context = { country: "FR", profile: "business" as const, direction: "receive" as const, purpose: "services" as const };

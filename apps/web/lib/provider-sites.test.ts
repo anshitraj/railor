@@ -4,6 +4,16 @@ import { providerLink, providerSite } from "./provider-sites";
 const transfer = { from: "USD", to: "EUR", amount: 1000 };
 
 describe("what a provider link carries", () => {
+  it.each([
+    ["alaan", "AED", "INR", "https://www.alaan.com/fx-calculator/aed-to-inr"],
+    ["orbitremit", "AUD", "USD", "https://www.orbitremit.com/usa"],
+  ])("links only reviewed %s destinations without promising an amount", (slug, from, to, href) => {
+    expect(providerLink(slug, { from, to, amount: 300 })).toEqual({ href, carries: "corridor" });
+    for (const q of [{ from: to, to: from }, { from, to: "XYZ" }]) {
+      expect(providerLink(slug, { ...q, amount: 300 })).toEqual({ href: providerSite(slug), carries: "home" });
+    }
+  });
+
   it("links only reviewed UK markets to the local GlobalWebPay bank page", () => {
     expect(providerLink("globalwebpay", { ...transfer, from: "GBP" })).toEqual({
       href: "https://www.globalwebpay.com/germany", carries: "corridor" });

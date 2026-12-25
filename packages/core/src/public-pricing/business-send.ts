@@ -1,3 +1,4 @@
+import { xflowBusinessEvidence } from "./xflow-business.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { unconfirmedAssessment, type ProviderProfileAssessment } from "../customer-profiles.js";
 
@@ -22,6 +23,35 @@ export function alaanBusinessRoute(input: PriceCheckInput) {
     url: "https://www.alaan.com/fx-calculator/aed-to-" + to.toLowerCase() };
 }
 
+// The Corporate endpoint doesn't accept a sender country. Only match local
+// business bank payments where the calculator agrees with the regional fee
+// terms. In particular, small US and UK quotes can include a conflicting fee.
+const ofxMarkets = {
+  US: { currency: "USD", locale: "us" }, GB: { currency: "GBP", locale: "gb" },
+  DE: { currency: "EUR", locale: "ie" }, CA: { currency: "CAD", locale: "ca" },
+};
+
+export function ofxBusinessRoute(input: PriceCheckInput) {
+  const { context, amount, sourceCurrency } = input;
+  if (context?.direction !== "send" || context.profile !== "business" || context.purpose !== "services" ||
+      !Object.hasOwn(ofxMarkets, context.country) || input.destinationCountry !== "IN" ||
+      input.destinationCurrency !== "INR" || amount < 250 || amount > 10_000 ||
+      Math.round(amount * 100) / 100 !== amount ||
+      (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
+  const market = ofxMarkets[context.country as keyof typeof ofxMarkets];
+  if (market.currency !== sourceCurrency) return null;
+  const site = "https://www.ofx.com/en-" + market.locale + "/";
+  return {
+    id: "ofx:" + context.country.toLowerCase() + "-in-business-bank",
+    page: site + "send-money/india/",
+    business: site + "faqs/how-do-i-make-a-business-transfer-with-ofx/",
+    fees: site + "faqs/are-there-any-transfer-fees/",
+    funding: site + "faqs/" + (context.country === "US"
+      ? "how-should-i-transfer-usd-to-ofx-from-a-us-bank-account/" : "how-do-i-transfer-my-funds-to-ofx/"),
+    fee: context.country === "CA" && amount < 10_000 ? 15 : 0,
+  };
+}
+
 export const GLOBALWEBPAY_FAQ = "https://www.globalwebpay.com/faq";
 export const GLOBALWEBPAY_BUSINESS = "https://www.globalwebpay.com/international-business-payments";
 // UK companies and individuals use the same public local-currency bank
@@ -32,6 +62,7 @@ export const GLOBALWEBPAY_BUSINESS = "https://www.globalwebpay.com/international
 // https://www.globalwebpay.com/business-payments-to-india
 const globalWebPayMarkets = new Map([
   ["EUR", ["DE", "germany"]], ["USD", ["US", "usa"]], ["AUD", ["AU", "australia"]],
+  ["CAD", ["CA", "canada"]], ["NZD", ["NZ", "new-zealand"]], ["SGD", ["SG", "singapore"]],
   ["ZAR", ["ZA", "south-africa"]], ["KES", ["KE", "kenya"]], ["PHP", ["PH", "philippines"]],
 ]);
 
@@ -82,6 +113,7 @@ const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: nu
   GBP: { country: "GB", guide: "2932148", max: 20_000_000 },
   USD: { country: "US", guide: "2932150", max: 1_000_000 },
   CAD: { country: "CA", guide: "2932153" },
+  NZD: { country: "NZ", guide: "2955297", max: 2_000_000 },
   AUD: { country: "AU", guide: "2932154", max: 5_000_000 },
   SGD: { country: "SG", guide: "2932159", max: 2_000_000 },
   JPY: { country: "JP", guide: "2932156", max: 150_000_000 },
@@ -220,6 +252,18 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     return found(`Wise guide to ${input.destinationCurrency} transfers`, `${WISE_HELP}${market.guide}/guide-to-${input.destinationCurrency.toLowerCase()}-transfers`);
   }
   if (!country || row.senderCountry !== country) return null;
+  if (row.providerSlug === "xflow") return xflowBusinessEvidence(input, row);
+  if (row.providerSlug === "ofx") {
+    const route = ofxBusinessRoute(input);
+    return route && row.basis === "live_public" && scopedTo(input, row) && row.product?.id === route.id &&
+      row.costComplete && row.source.url === route.page && row.feeAmount === route.fee &&
+      row.feeCurrency === input.sourceCurrency && row.rate !== null && row.rate > 0 &&
+      row.recipientAmount !== null && row.recipientAmount > 0 &&
+      Math.abs((input.amount - route.fee) * row.rate - row.recipientAmount) <= 0.010001 &&
+      row.observedMethods?.payIn === "" && row.observedMethods.payOut === "Bank deposit" &&
+      !row.reportedDiscount && !row.publicOffer
+      ? { ...found("OFX business payments", route.business), bankFunding: { label: "OFX bank funding", url: route.funding } } : null;
+  }
   if (row.providerSlug === "globalwebpay") {
     const route = globalWebPayRoute(input);
     const scope = row.optionScope;

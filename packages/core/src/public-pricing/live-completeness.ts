@@ -44,6 +44,7 @@ export const COMPLETE_LIVE_PUBLIC_PROVIDERS = new Set([
   "orbitremit",
   "alaan",
   "globalwebpay",
+  "xflow",
   "walutomat",
 ]);
 

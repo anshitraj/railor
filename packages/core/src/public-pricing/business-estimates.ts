@@ -1,5 +1,5 @@
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
-import { airwallexFeeSchedule, airwallexBankDetails, computeAirwallexFees, hasAirwallexPublicReference } from "./airwallex.js";
+import { airwallexSwiftTerms, airwallexFeeSchedule, airwallexBankDetails, computeAirwallexFees, hasAirwallexPublicReference } from "./airwallex.js";
 import { indusIndServiceWire, maybankWireFee, vertoBankFee, veemWireFee,
   mercuryWireFee, telexooMargin, ibaniMargin, easnerFee, ruyaBankFee } from "./business-fees.js";
 
@@ -52,35 +52,35 @@ export function localEstimates(input: PriceCheckInput, row: PriceRow): Estimate[
     ...(waived ? calculate(0, "Grow / Accelerate") : [])];
 }
 
-// Both fee schedules separate SWIFT from the local networks. The public
+// Regional fee schedules separate SWIFT from the local networks. The public
 // calculator already includes the FX margin. Reuse that rate on the net
 // principal, without treating the original gross amount as the payout.
 export function swiftEstimates(input: PriceCheckInput, row: PriceRow): Estimate[] {
   const { context, amount, sourceCurrency: from, destinationCurrency: to } = input;
-  const us = context?.country === "US" && from === "USD";
-  const uk = context?.country === "GB" && from === "GBP";
-  if ((!us && !uk) || !context || !hasAirwallexPublicReference(input) ||
+  const terms = airwallexSwiftTerms(input);
+  if (!terms || !context ||
       !validAmount(amount) || !centAmount(amount) || row.providerSlug !== "airwallex" ||
       row.basis !== "live_public" || row.side !== "payer" || row.senderCountry !== context.country ||
       row.product?.id !== "airwallex:" + context.country.toLowerCase() + "-swift-fx" ||
       !row.paymentMethods?.includes("wire") || row.paymentMethods.includes("local_bank") ||
       !row.partial || row.costComplete !== false || row.feeAmount !== null || row.feeCurrency !== null ||
       !row.rate || !validAmount(row.rate) || !row.recipientAmount || !validAmount(row.recipientAmount) ||
-      Math.abs(row.recipientAmount - amount * row.rate) > 0.011) return [];
-  const guide = to === "DOP" && us ? "dominican-republic" : to === "GHS" ? "ghana" : null;
+      Math.abs(row.recipientAmount - amount * row.rate) > 1.1 / terms.scale) return [];
   const schedule = airwallexFeeSchedule(context.country, from, to);
-  const routeUrl = "https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/" + guide;
-  if (!guide || row.source.url !== routeUrl || row.rateSource?.url !== schedule.scheduleUrl) return [];
-  return [us ? 15 : 10, us ? 25 : 20].flatMap((charge, index) => {
+  const { routeUrl, scale } = terms;
+  if (row.source.url !== routeUrl || row.rateSource?.url !== schedule.scheduleUrl) return [];
+  return [terms.shared, terms.sender].flatMap((charge, index) => {
     const principal = Math.round((amount - charge) * 100) / 100;
-    const value = Math.round(principal * row.rate! * 100) / 100;
+    const value = Math.round(principal * row.rate! * scale) / scale;
     if (!validAmount(principal) || !validAmount(value)) return [];
     return [{ slug: row.providerSlug, name: row.providerName, plan: index ? "SWIFT · Sender pays" : "SWIFT · Shared",
       value, principal, charge, rate: row.rate!, at: row.observedAt, rateLabel: "Airwallex calculator",
       feesUrl: schedule.scheduleUrl, routeUrl,
       note: "Applies the original calculator rate, including FX margin, after reserving the wire fee. " +
         (index ? "The sender covers intermediary charges (OUR)." : "Intermediary charges can reduce this amount (SHA).") +
-        (to === "DOP" ? " A beneficiary tax ID is required." : "") }];
+        (terms.taxId ? " A beneficiary tax ID is required." : "") +
+        (terms.review ? " Additional compliance review may apply." : "") +
+        " Any applicable tax is extra." }];
   });
 }
 

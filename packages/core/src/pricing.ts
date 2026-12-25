@@ -5,6 +5,7 @@ import { airwallexBankDetails, airwallexPublicReference, computeAirwallexFees, h
 import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pricing/al-ansari.js";
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
+import { xflowBusinessPrice } from "./public-pricing/xflow-business.js";
 import { alaanPublicPrice } from "./public-pricing/alaan.js";
 import { SBI_REMIT_FEES, sbiRemitBankFee } from "./public-pricing/sbi-remit.js";
 import { globalWebPayPublicPrice } from "./public-pricing/globalwebpay.js";
@@ -30,7 +31,7 @@ import {
   easnerFee, EASNER_FEES, enjazBankFee, ENJAZ_PK, stcBankFee, STC_WU, vennFee, VENN_PRICING,
 } from "./public-pricing/business-fees.js";
 import { zendtAccountSupports, zendtMethods } from "./public-pricing/receiving-products.js";
-import { businessSendEvidence, businessSendRefusal, GLOBALWEBPAY_FAQ, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
+import { businessSendEvidence, businessSendRefusal, ofxBusinessRoute, GLOBALWEBPAY_FAQ, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
 import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
 import { confirmedScheduleDate, type FeePageCheck } from "./fee-watch/schedule-date.js";
@@ -4803,7 +4804,9 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const ofxDone = ofx.then(row => { ofxRow = row; });
   // The corporate calculator often takes longer than the consumer preview.
   // Start the budget in parallel with the other providers, never after them.
-  const ofxBudgetMs = input.context?.profile === "business" && input.context.direction === "send" ? 1_200 : 180;
+  // A Canadian fee-bearing payment requires two sequential quotes.
+  const ofxBudgetMs = ofxBusinessRoute(liveInput)?.fee ? 2_400
+    : input.context?.profile === "business" && input.context.direction === "send" ? 1_200 : 180;
   const ofxWait = deps.deferPublicQuote ? waitForOfx(ofx, ofxBudgetMs) : ofxDone;
   const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType, deps.now)).catch((error: Error) => error);
   const retailTasks = [
@@ -4831,6 +4834,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     ] : []),
     // Remitly limits repeat callers and its own page keeps a price for five minutes.
     cache(`remitly-business:${consumerPair}`, row => row ? 300_000 : 5_000, () => remitlyBusinessPrice(liveInput, fetcher, now)),
+    cache(`xflow-invoice:${consumerPair}`, row => row ? 30_000 : 5_000, () => xflowBusinessPrice(liveInput, fetcher, now)),
     cache(`orbitremit:${consumerPair}`, 30_000, () => orbitRemitPublicPrice(liveInput, fetcher, now)),
     alaanPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     globalWebPayPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
@@ -5308,12 +5312,12 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   // These calculators can balance internally while disagreeing strongly
   // with independent FX. A missing benchmark must never clear that conflict.
   const reviewLimits = new Map([
-    ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
+    ["xflow", 0.03], ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
     ["gmt-money", 0.10], ["cashminute", 0.10], ["fast-remit", 0.10],
   ]);
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
-    const limit = reviewLimits.get(row.providerSlug);
+    const limit = row.providerSlug === "ofx" && row.product?.id.endsWith("-in-business-bank") ? 0.06 : reviewLimits.get(row.providerSlug);
     if (row.basis !== "live_public" || limit === undefined) continue;
     if (reference && Number.isFinite(reference.rate) && reference.rate > 0 && row.rate
       && Math.abs(row.rate / reference.rate - 1) <= limit + Number.EPSILON) continue;
@@ -5417,6 +5421,14 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push(
               { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
               { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "xflow") {
+            verification = "Use the local bank instructions from your Indian supplier’s verified Xflow account. Check the named plan and settlement schedule.";
+            sources.push({ label: "Xflow fees and tax treatment", url: "https://www.xflowpay.com/blog/xflow-vs-payglocal" });
+          } else if (row.providerSlug === "ofx") {
+            const route = ofxBusinessRoute(input);
+            verification = "Fund from your verified company bank account and pay directly to an Indian bank in INR. Confirm any charges from your own bank.";
+            if (route) sources.push({ label: "OFX regional transfer fees", url: route.fees },
+              { label: "OFX bank transfers to India", url: route.page });
           } else if (row.providerSlug === "globalwebpay" && row.source.url) {
             verification = "Use your UK company bank account. GlobalWebPay checks the business, directors and available monthly limit.";
             sources.push({ label: "GlobalWebPay local payout, fee and funding rules", url: GLOBALWEBPAY_FAQ },

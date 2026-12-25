@@ -69,7 +69,24 @@ const US_WIRES: Record<string, WireGuide> = {
 // Checked 2026-12-25 against the local and SWIFT columns in the bank
 // network and the supported currencies on each country's own guide.
 // Keep FX available before wire costs, without applying a local fee.
+const EXTRA_SWIFT: Record<string, WireGuide> = {
+  // 2026-12-25: country guides list domestic-currency SWIFT, 0–3 business
+  // days, no published maximum. A local payout in another currency doesn't
+  // qualify for the local fee on these transfers.
+  BAM: { country: "BA", guide: "bosnia-and-herzegovina" },
+  BBD: { country: "BB", guide: "barbados" },
+  BSD: { country: "BS", guide: "bahamas" },
+  BZD: { country: "BZ", guide: "belize" },
+  FJD: { country: "FJ", guide: "fiji" },
+  GYD: { country: "GY", guide: "guyana" },
+  KGS: { country: "KG", guide: "kyrgyzstan" },
+  NIO: { country: "NI", guide: "nicaragua" },
+  SCR: { country: "SC", guide: "seychelles" },
+  TTD: { country: "TT", guide: "trinidad-and-tobago" },
+  DZD: { country: "DZ", guide: "algeria" },
+};
 const WIRE_ONLY: Record<string, WireGuide> = {
+  ...EXTRA_SWIFT,
   GHS: { country: "GH", guide: "ghana" },
   ALL: { country: "AL", guide: "albania", taxId: true },
   EGP: { country: "EG", guide: "egypt" },
@@ -84,6 +101,29 @@ const WIRE_ONLY: Record<string, WireGuide> = {
   TZS: { country: "TZ", guide: "tanzania-united-republic-of", review: true },
   TND: { country: "TN", guide: "tunisia" },
 };
+// SWIFT SHA/OUR charges in the sender's billing currency, taken from
+// FEE_SCHEDULE_URL on 2026-12-25. No conversion of a foreign billing fee.
+// These are standard fees, without any additional tax or account discounts.
+const swiftFees: Record<string, { currency: string; shared: number; sender: number }> = {
+  US: { currency: "USD", shared: 15, sender: 25 },
+  GB: { currency: "GBP", shared: 10, sender: 20 },
+  CA: { currency: "CAD", shared: 20, sender: 35 },
+  AU: { currency: "AUD", shared: 10, sender: 30 },
+  NZ: { currency: "NZD", shared: 15, sender: 35 },
+  SG: { currency: "SGD", shared: 20, sender: 35 },
+  DE: { currency: "EUR", shared: 10, sender: 20 },
+};
+
+export function airwallexSwiftTerms(input: PriceCheckInput) {
+  const { context, destinationCurrency: buy, sourceCurrency: sell } = input;
+  const wire = US_WIRES[buy] ?? WIRE_ONLY[buy];
+  const fees = context && swiftFees[context.country];
+  if (!context || !wire || !fees || fees.currency !== sell || !hasAirwallexPublicReference(input)) return null;
+  // https://www.airwallex.com/docs/payouts/how-airwallex-payouts-work/currency-precision
+  const scale = ["ISK", "SAR"].includes(buy) ? 1 : ["JOD", "KWD", "OMR", "TND"].includes(buy) ? 1000 : 100;
+  return { ...fees, scale, routeUrl: bankGuide + wire.guide, taxId: wire.taxId, review: wire.review };
+}
+
 // A conversion rate for these currencies is not evidence of a payout in
 // that currency. Leave the sell side of the calculator independent.
 const FX_WITHOUT_BANK_PAYOUT = new Set(["MZN", "TWD", "UAH", "UGX"]);
@@ -395,6 +435,7 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
   const wire = US_WIRES[buy] ?? WIRE_ONLY[buy];
   if (wire) {
     if (US_WIRES[buy] && (sell !== "USD" || context.country !== "US")) return false;
+    if (EXTRA_SWIFT[buy] && swiftFees[context.country]?.currency !== sell) return false;
     // The indicative API accepts a caller-provided FX margin. Only use a
     // region with a published schedule, never the generic fallback.
     return airwallexFeeSchedule(context.country, sell, buy).region !== "GLOBAL" && context.profile === "business" &&
@@ -483,7 +524,8 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
   const observedAt = new Date(fx.createdAt).toISOString();
   const expiresAt = new Date(fx.createdAt + 300_000).toISOString();
   if (wire) {
-    const beforeFees = round2(fx.buyAmount);
+    const scale = airwallexSwiftTerms(input)?.scale ?? 100;
+    const beforeFees = Math.round(fx.buyAmount * scale) / scale;
     if (beforeFees <= 0) return null;
     return {
       providerSlug: "airwallex", providerName: "Airwallex", senderCountry,

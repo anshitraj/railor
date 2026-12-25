@@ -54,10 +54,10 @@ export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,b
     // and ticket the live calculator checked, never an unpriced directory row.
     const previous = row.providerSlug === "wise" ? wiseSenderProof(ticket, row) : null;
     if (previous) return reviewed(previous);
-    // GlobalWebPay publishes a common rate table for business and personal
-    // senders. It has no profile field. Verify the product, bank route and
-    // selected amount independently below, just as for an echoed quote.
-    const band = row.providerSlug === "globalwebpay" && row.optionScope?.selection === "published_band";
+    // These calculators have no sender profile field. Require independent
+    // evidence for their exact product, bank route and amount below.
+    const band = (row.providerSlug === "globalwebpay" || row.providerSlug === "xflow") &&
+      row.optionScope?.selection === "published_band";
     if (!(balance || (bankToBank && row.paymentMethods?.includes("local_bank"))) ||
         !row.profileAssessment.priceApplicable || !isCompleteLivePublicQuote(row) ||
         row.partial || row.publicComparison || row.missing?.length || (!band && row.requestedProfile !== "business") ||

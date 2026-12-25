@@ -46,7 +46,7 @@ describe("CurrencyFair published transfer-out fee", () => {
 
 describe("Wise business sends", () => {
   it.each([
-    ["USD", "US", "PHP", "PH", 58], ["GBP", "GB", "NGN", "NG", 1850], ["CAD", "CA", "EUR", "DE", 0.62],
+    ["GBP", "GB", "NZD", "NZ", 2.1], ["USD", "US", "PHP", "PH", 58], ["GBP", "GB", "NGN", "NG", 1850], ["CAD", "CA", "EUR", "DE", 0.62],
     ["JPY", "JP", "AED", "AE", 0.024], ["USD", "US", "BRL", "BR", 5.4], ["USD", "US", "KES", "KE", 129],
     ["USD", "US", "LKR", "LK", 250],
   ] as const)("counts a %s (%s) to %s (%s) price that Wise offers to businesses", async (from, country, to, destination, rate) => {

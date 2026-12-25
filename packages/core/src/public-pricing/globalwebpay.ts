@@ -112,14 +112,16 @@ export async function globalWebPayPublicPrice(input: PriceCheckInput, fetcher: t
   // differ from the full-precision price used for the deposit.
   const bands = board.bands.filter(b => input.amount >= b.minValue && input.amount <= b.maxValue);
   const rate = bands[0]?.fxRate;
-  // At a shared endpoint the widget selects the earlier band, including
-  // GBP 10,000. Verified at every threshold on all six country pages.
+  // The widget selects the first matching band. Singapore and New Zealand
+  // also return unrelated bands between two touching intervals. Only allow
+  // a nonadjacent pair if both rates yield exactly the same quote.
   const boundary = bands.length === 2 && bands[0]?.maxValue === input.amount &&
-    bands[1]?.minValue === input.amount && board.bands.indexOf(bands[1]) === board.bands.indexOf(bands[0]) + 1;
+    bands[1]?.minValue === input.amount && (bands[0].fxRate === bands[1].fxRate ||
+      board.bands.indexOf(bands[1]) === board.bands.indexOf(bands[0]) + 1);
   if (!rate || (bands.length !== 1 && !boundary)) return null;
   const cents = Math.round((input.amount - board.fee) * rate * 100);
   if (!Number.isSafeInteger(cents) || cents <= 0) return null;
-  const delivery = to === "KES" || to === "PHP" ? "Same day" : to === "USD" ? "1 working day"
+  const delivery = ["KES", "PHP", "CAD", "NZD", "SGD"].includes(to) ? "Same day" : to === "USD" ? "1 working day"
     : to === "ZAR" ? "1 working day after mandate" : "1–3 working days";
   return {
     basis: "live_public", side: "payer", providerSlug: "globalwebpay", providerName: "GlobalWebPay",

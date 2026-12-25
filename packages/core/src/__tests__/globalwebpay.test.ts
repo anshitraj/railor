@@ -59,7 +59,7 @@ describe("UK local bank calculator", () => {
     }
   });
 
-  it.each([["EUR","DE"], ["USD","US"], ["AUD","AU"], ["KES","KE"], ["PHP","PH"], ["ZAR","ZA"]])(
+  it.each([["EUR","DE"], ["USD","US"], ["AUD","AU"], ["KES","KE"], ["PHP","PH"], ["ZAR","ZA"], ["CAD","CA"], ["NZD","NZ"], ["SGD","SG"]])(
     "prices only the selected bank route for %s and checks the profile, product, source and payout", async (to, dest) => {
       const request = input(to, dest);
       const fetcher = setup({}, { to, dest, ref: 1.99 });
@@ -102,7 +102,10 @@ describe("UK local bank calculator", () => {
     const at = input("EUR", "DE", 750);
     expect((await globalWebPayPublicPrice(at, setup(), now))?.rate).toBe(first.fxRate);
     expect((await globalWebPayPublicPrice(input("EUR", "DE", 750.01), setup(), now))?.rate).toBe(second.fxRate);
-    for (const marginBands of [[second, first], [{ ...first, maxValue: 751 }, second],
+    const unrelated = { ...first, minValue: 3000, maxValue: 4000 };
+    expect((await globalWebPayPublicPrice(at, setup({ marginBands:
+      [first, unrelated, { ...second, fxRate: first.fxRate }] }), now))?.rate).toBe(first.fxRate);
+    for (const marginBands of [[first, unrelated, second], [second, first], [{ ...first, maxValue: 751 }, second],
       [first, first, second], [first, { ...second, minValue: 749 }]])
       expect(await globalWebPayPublicPrice(at, setup({ marginBands }), now)).toBeNull();
   });

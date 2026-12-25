@@ -2,7 +2,7 @@ import { z } from "zod";
 import { calculatorPause } from "./calculator-pause.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { normalizeFeeOnTopPayout } from "./net-payout.js";
-import { remitlyBusinessPage } from "./business-send.js";
+import { ofxBusinessRoute, remitlyBusinessPage } from "./business-send.js";
 import { registerCacheReset } from "./shared-cache.js";
 
 const asporaSite = "https://www.aspora.com/";
@@ -570,15 +570,17 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
 
   const segment = corporate ? "Corporate" : "Individual";
   const endpoint = `https://api.ofx.com/PublicSite.ApiService/OFX/spotrate/${segment}/${input.sourceCurrency}/${input.destinationCurrency}/${input.amount}`;
-  const response = await fetcher(endpoint, { signal: AbortSignal.timeout(5_000), redirect: "error", headers: { Accept: "application/json" } });
+  const request: RequestInit = { signal: AbortSignal.timeout(5_000), redirect: "error", headers: { Accept: "application/json" } };
+  const response = await fetcher(endpoint, request);
   if (!response.ok) return null;
+  const raw: unknown = await response.json();
   const quote = z.object({
     CustomerRate: z.number().finite().positive(),
     CustomerAmount: z.number().finite().positive(),
     Fee: z.number().finite().nonnegative(),
     DeliveryTime: z.number().finite().nonnegative().nullish(),
     DeliveryCountry: z.string().max(120).nullish(),
-  }).safeParse(await response.json());
+  }).safeParse(raw);
   if (!quote.success) return null;
   const { CustomerRate: rate, CustomerAmount: received, Fee: fee, DeliveryTime: days } = quote.data;
   if (Math.abs(received - rate * input.amount) > Math.max(0.05, input.amount * rate * 0.001)) return null;
@@ -588,6 +590,52 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   const destination = input.destinationCountry ?? (context.direction === "receive" ? context.country : null);
   const matchedDelivery = !!destination && !!quote.data.DeliveryCountry &&
     ofxMatchesCountry(quote.data.DeliveryCountry, destination);
+  const route = matchedDelivery && corporate ? ofxBusinessRoute(input) : null;
+  if (route && fee === route.fee) {
+    // The public response carries minimum-amount copy even above the minimum.
+    // Never ignore a different message or infer a fee from the FAQ alone.
+    const valid = (value: unknown, principal: number) => {
+      const checked = z.object({
+        CustomerRate: z.number().finite().positive(), CustomerAmount: z.number().finite().positive(),
+        Fee: z.number().finite(), DefaultFee: z.number().finite().nonnegative(),
+        FeeFreeThreshold: z.number().finite().positive(), Message: z.string().max(140),
+        DeliveryCountry: z.string().max(120), DeliveryTime: z.number().int().min(1).max(30),
+      }).safeParse(value);
+      if (!checked.success) return null;
+      const q = checked.data;
+      const min = /^Sorry, min\. transfer amount is ([A-Z]{3}) (\d+(?:\.\d+)?)$/.exec(q.Message.trim());
+      if (!min || min[1] !== input.sourceCurrency || principal < Number(min[2]) ||
+          !ofxMatchesCountry(q.DeliveryCountry, "IN") || q.Fee !== route.fee ||
+          q.Fee !== (principal >= q.FeeFreeThreshold ? 0 : q.DefaultFee) ||
+          Math.abs(q.CustomerRate * principal - q.CustomerAmount) > 0.010001) return null;
+      return q;
+    };
+    const principal = Math.round((input.amount - fee) * 100) / 100;
+    const initial = valid(raw, input.amount);
+    let final = initial;
+    if (initial && fee > 0) {
+      // The first amount was principal only. Reprice the exact net principal,
+      // including any change of rate band, within the original time budget.
+      final = null;
+      try {
+        const net = await fetcher(endpoint.slice(0, endpoint.lastIndexOf("/") + 1) + principal, request);
+        if (net.ok) final = valid(await net.json(), principal);
+      } catch { /* Keep the original partial reference on timeout. */ }
+    }
+    if (final) return {
+      ...baseRow(), providerSlug: "ofx", providerName: "OFX Business",
+      product: { id: route.id, label: "OFX Business · Local INR bank payment" },
+      senderCountry: origin, requestedProfile: "business", fundingLabel: origin === "US" ? "ACH direct debit" : "Bank transfer",
+      observedMethods: { payIn: "", payOut: "Bank deposit" },
+      optionScope: { from: input.sourceCurrency, to: "INR", amount: input.amount, profile: "business" },
+      rate: final.CustomerRate, feeCurrency: input.sourceCurrency, feeAmount: final.Fee,
+      recipientAmount: final.CustomerAmount, costComplete: true, partial: false, missing: [],
+      delivery: final.DeliveryTime === 1 ? "1 business day" : "1–" + final.DeliveryTime + " business days",
+      observedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 5 * 60_000).toISOString(),
+      notes: ["Public corporate rate for a local bank payment. OFX confirms your account rate at booking. Other banks may charge separately."],
+      source: { label: "OFX Business transfers to India", url: route.page },
+    };
+  }
   const otherMarket = !!destination && !!quote.data.DeliveryCountry?.trim() && !matchedDelivery;
   const recipientAmount = otherMarket ? received : normalizeFeeOnTopPayout(received, input.amount, fee, rate);
   if (!recipientAmount) return null;

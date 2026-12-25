@@ -45,6 +45,8 @@ describe("workspace comparison routes", () => {
     const routes = [defaultRoute];
     const menu = comparisonMenuRoutes(routes);
     expect(menu.filter(r => r.from === "PHP").map(r => r.to)).toEqual(["GBP", "ZAR"]);
+    expect(menu.filter(r => r.from === "GBP").map(r => r.to)).toEqual(["CAD", "NZD", "SGD"]);
+    expect(menu.some(r => r.from === "NZD")).toBe(false);
     expect(comparisonMenuRoutes(menu)).toEqual(menu);
     expect(routes).toEqual([defaultRoute]);
     expect(linkedComparison(menu, { from: "PHP", to: "ZAR", amount: "1,250.50" }).amount).toBe("1250.50");

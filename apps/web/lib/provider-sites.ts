@@ -77,6 +77,7 @@ const SITES: Record<string, string> = {
   clearshift: "https://www.clearshiftinc.com",
   "covercy-pay": "https://www.covercypay.com",
   transfergo: "https://www.transfergo.com",
+  alaan: "https://www.alaan.com/superpay",
   orbitremit: "https://www.orbitremit.com",
   globalwebpay: "https://www.globalwebpay.com",
   profee: "https://www.profee.com",
@@ -604,6 +605,13 @@ export function providerLink(slug: string, transfer: { from: string; to: string;
   const from = transfer.from.toUpperCase();
   const to = transfer.to.toUpperCase();
   const amount = Number.isFinite(transfer.amount) && transfer.amount > 0 ? Math.round(transfer.amount * 100) / 100 : null;
+  if (key === "alaan" && from === "AED" && ["INR", "PHP", "PKR", "EGP", "BDT", "GBP", "USD", "EUR"].includes(to)) {
+    return { href: "https://www.alaan.com/fx-calculator/aed-to-" + to.toLowerCase(), carries: "corridor" };
+  }
+  if (key === "orbitremit" && from === "AUD") {
+    const page = new Map([["INR", "india"], ["PHP", "philippines"], ["GBP", "united-kingdom"], ["USD", "usa"]]).get(to);
+    if (page) return { href: home + "/" + page, carries: "corridor" };
+  }
   if (key === "globalwebpay" && from === "GBP") {
     const url = globalWebPayPage(to);
     if (url) return { href: url, carries: "corridor" };

@@ -41,7 +41,7 @@ import {
   exchangePublishedFeeSummary,
   type IndiaExchange,
 } from "./india-exchanges";
-import { VERIFIED_PROVIDER_COVERAGE } from "./provider-directory-coverage";
+import { SEND_REVIEWED_ON, VERIFIED_PROVIDER_COVERAGE, VERIFIED_SENDS } from "./provider-directory-coverage";
 import { isPlaceholder, providerFacts, type ProviderFacts } from "./provider-facts";
 import { PROVIDER_HUBS } from "./provider-hubs";
 import logoManifestJson from "./provider-logo-manifest.json";
@@ -212,6 +212,9 @@ function isExcludedSlug(slug: string): boolean {
 const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> = {
   // Core pricing.ts direct public quotes & FX feeds
   wise: ["Wise public quote API"],
+  alaan: ["Alaan SuperPay AED business calculator"],
+  globalwebpay: ["GlobalWebPay GBP bank transfer calculator"],
+  orbitremit: ["OrbitRemit AUD bank transfer calculator"],
   revolut: ["Revolut public FX reference"],
   airwallex: ["Airwallex public FX reference"],
   "al-ansari-exchange": ["Al Ansari Exchange public FX reference"],
@@ -259,7 +262,7 @@ const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> =
 
   // stablecoin-references.ts & exchange-rates.ts non-exchange live references
   xerof: ["XEROF live market-rates API"],
-  xflow: ["Xflow live JPMC RFQ USD/INR feed"],
+  xflow: ["Xflow live JPMC RFQ USD/INR feed", "Xflow invoice calculator for Indian suppliers"],
   disburz: ["Disburz live Trans Ramp USDT/INR feed"],
   ledgerpe: ["SETTLE public calculator USD/INR feed"],
 };
@@ -1321,6 +1324,20 @@ function buildConverterDefaults(
     quickCorridors.push(corridor);
   };
 
+  // A supported send route takes priority over an unrelated survey example
+  // or the alphabetical fallback, which can reverse a one-way calculator.
+  const send = VERIFIED_SENDS[acc.slug];
+  if (send) {
+    const [from, to] = send.currencies;
+    for (const currency of send.currencies.slice(1)) {
+      pushQuick({ from, to: currency, label: `${from} → ${currency}`, mode: "fiat" });
+    }
+    return {
+      mode: "fiat", from, to, amount: send.exampleAmount, profile: send.exampleProfile,
+      direction: "send", quickCorridors, recordedFeeHint: send.fee?.notes ?? null,
+    };
+  }
+
   // 1. India export receiving products (plus Skydo & BRISKPE)
   const isIndiaReceiving =
     acc.receivingProduct !== null || acc.slug === "skydo" || acc.slug === "briskpe";
@@ -2238,12 +2255,29 @@ function buildStaticIndex(): StaticDirectoryIndex {
     acc.lastVerifiedAt = maxDate(acc.lastVerifiedAt, normalizeIsoDate(row.lastVerified));
   }
 
-  // 2. VERIFIED_PROVIDER_COVERAGE (134 mapped providers)
+  // 2. VERIFIED_PROVIDER_COVERAGE
   for (const [slug, cov] of Object.entries(VERIFIED_PROVIDER_COVERAGE)) {
     const acc = ensure(slug);
     if (!acc) continue;
     acc.hasVerifiedCoverage = true;
     acc.contributingRegistries.add("Verified Coverage");
+    const send = VERIFIED_SENDS[slug];
+    const reviewedAt = send ? SEND_REVIEWED_ON : "2026-11-26";
+    if (send) {
+      addName(acc, send.name, 0);
+      acc.rawCategories.add(send.customerTypes?.includes("business") ? "Business Payments" : "Money Transfer");
+      if (send.fee) {
+        const { product, notes, missing, method } = send.fee;
+        acc.contributingRegistries.add("Published Fee Schedules");
+        acc.publishedSchedules.push({
+          product, sourceUrl: send.sourceUrl, observedAt: reviewedAt,
+          partial: true, missing: [missing], notes: [notes], payMethods: [method],
+          side: "payer", taxIncluded: null, taxNote: null, receipt: null,
+        });
+        addRail(acc, method);
+        acc.pricingPageUrl ??= send.sourceUrl;
+      }
+    }
     for (const c of cov.countries ?? []) addCountry(acc, c);
     for (const cur of cov.currencies ?? []) addCurrencyOrAsset(acc, cur);
     for (const a of cov.assets ?? []) addAsset(acc, a);
@@ -2258,13 +2292,13 @@ function buildStaticIndex(): StaticDirectoryIndex {
     if (cov.sourceUrl) {
       addWebsite(acc, safeOrigin(cov.sourceUrl), 4);
       addSourceLink(acc, {
-        label: "Official coverage & documentation",
+        label: send?.fee ? send.fee.product + " · fees" : "Official coverage & documentation",
         url: cov.sourceUrl,
-        kind: "evidence",
-        observedAt: "2026-11-26",
+        kind: send?.fee ? "pricing" : "evidence",
+        observedAt: reviewedAt,
       });
     }
-    acc.lastVerifiedAt = maxDate(acc.lastVerifiedAt, "2026-11-26");
+    acc.lastVerifiedAt = maxDate(acc.lastVerifiedAt, reviewedAt);
   }
 
   // 3. PUBLISHED_PRICING (290 rows / ~288 unique slugs) — metadata ONLY, never calls fee()!

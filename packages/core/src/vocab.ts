@@ -239,6 +239,16 @@ export const CURRENCY_TERMS: Array<{ code: string; terms: string[] }> = [
   { code: "PAB", terms: ["pab", "panamanian balboa"] },
   { code: "UYU", terms: ["uyu", "uruguayan peso"] },
   { code: "BOB", terms: ["bob", "boliviano"] },
+  { code: "BAM", terms: ["bam", "convertible mark"] },
+  { code: "BBD", terms: ["bbd", "barbadian dollar"] },
+  { code: "BSD", terms: ["bsd", "bahamian dollar"] },
+  { code: "BZD", terms: ["bzd", "belize dollar"] },
+  { code: "FJD", terms: ["fjd", "fijian dollar"] },
+  { code: "GYD", terms: ["gyd", "guyanese dollar"] },
+  { code: "KGS", terms: ["kgs", "kyrgyzstani som"] },
+  { code: "NIO", terms: ["nio", "nicaraguan cordoba"] },
+  { code: "SCR", terms: ["scr", "seychellois rupee"] },
+  { code: "TTD", terms: ["ttd", "trinidad and tobago dollar"] },
   { code: "PYG", terms: ["pyg", "guarani", "paraguayan guarani"] },
 ];
 

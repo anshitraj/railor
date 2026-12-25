@@ -81,9 +81,11 @@ export function publicComparisonRoute(routes: ComparisonRoute[], params: Record<
 // outside the daily collection plan. They still need a fresh price on open.
 export function comparisonMenuRoutes(routes: ComparisonRoute[]) {
   const menu = [...routes];
-  for (const to of ["GBP", "ZAR"]) {
-    if (!menu.some(route => route.from === "PHP" && route.to === to)) {
-      menu.push({ from: "PHP", to, profile: "business" });
+  for (const [from, destinations] of [["PHP", ["GBP", "ZAR"]], ["GBP", ["CAD", "NZD", "SGD"]]] as const) {
+    for (const to of destinations) {
+      if (!menu.some(route => route.from === from && route.to === to)) {
+        menu.push({ from, to, profile: "business" });
+      }
     }
   }
   return menu;

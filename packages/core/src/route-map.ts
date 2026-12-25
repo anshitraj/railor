@@ -33,6 +33,8 @@ export const COUNTRY_CURRENCY: Record<string, string> = {
   CD: "CDF", GA: "XAF", ML: "XOF", MW: "MWK", MZ: "MZN", TN: "TND", DZ: "DZD", ZW: "USD", MU: "MUR",
   JP: "JPY", KR: "KRW", CN: "CNY", TW: "TWD", PH: "PHP", ID: "IDR", MY: "MYR", TH: "THB",
   VN: "VND", PK: "PKR", BD: "BDT", LK: "LKR", NP: "NPR", KH: "KHR", MM: "MMK", MN: "MNT",
+  BA: "BAM", BB: "BBD", BS: "BSD", BZ: "BZD", FJ: "FJD",
+  GY: "GYD", KG: "KGS", NI: "NIO", SC: "SCR", TT: "TTD",
   JO: "JOD", LB: "LBP", KZ: "KZT", UZ: "UZS",
 };
 

@@ -14,6 +14,8 @@ export const CURRENCY_HOME_COUNTRY: Record<string, string> = {
   MXN: "MX", BRL: "BR", COP: "CO", PEN: "PE", CLP: "CL", ARS: "AR", DOP: "DO", GTQ: "GT",
   JMD: "JM", HNL: "HN", CRC: "CR", PAB: "PA", UYU: "UY", BOB: "BO", PYG: "PY",
   TRY: "TR", ILS: "IL", UAH: "UA", JOD: "JO", LBP: "LB",
+  BAM: "BA", BBD: "BB", BSD: "BS", BZD: "BZ", GYD: "GY",
+  KGS: "KG", NIO: "NI", SCR: "SC", TTD: "TT",
   ISK: "IS", GEL: "GE", RSD: "RS", ALL: "AL", KZT: "KZ", UZS: "UZ", AMD: "AM", AZN: "AZ",
 };
 
@@ -64,11 +66,23 @@ export function defaultPriceCountry(entity: string | null | undefined, from: str
   return "IN";
 }
 
+// Prices can list calculator destinations before the intent directory has
+// country entries for them. Only default these reviewed bank payout markets
+// on outbound requests, and never use a fallback to resolve conflicting data.
+const calculatorDestinations = new Set([
+  "BAM", "BBD", "BSD", "BZD", "DZD", "FJD", "GYD", "KGS", "NIO", "SCR", "TTD",
+]);
+
 /** A unique local currency is a useful default; shared currencies need a country choice. */
 export function priceDestination(input: PriceCheckInput, currencyByCountry: Record<string, string>) {
   if (input.destinationCountry) return input.destinationCountry.toUpperCase();
   if (input.context?.direction === "receive" && currencyByCountry[input.context.country] === input.destinationCurrency.toUpperCase()) return input.context.country;
-  const matches = Object.entries(currencyByCountry).filter(([, currency]) => currency === input.destinationCurrency.toUpperCase());
+  const to = input.destinationCurrency.toUpperCase();
+  const matches = Object.entries(currencyByCountry).filter(([, currency]) => currency === to);
+  if (matches.length === 0 && input.context?.direction === "send") {
+    const uk = input.context.country === "GB" && input.sourceCurrency === "GBP";
+    if (calculatorDestinations.has(to) || (uk && ["SGD", "NZD", "CAD"].includes(to))) return CURRENCY_HOME_COUNTRY[to];
+  }
   return matches.length === 1 ? matches[0]![0] : undefined;
 }
 
