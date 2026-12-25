@@ -1,6 +1,7 @@
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
-import { airwallexBankDetails, computeAirwallexFees, hasAirwallexPublicReference } from "./airwallex.js";
-import { mercuryWireFee, telexooMargin, ibaniMargin, easnerFee, ruyaBankFee } from "./business-fees.js";
+import { airwallexFeeSchedule, airwallexBankDetails, computeAirwallexFees, hasAirwallexPublicReference } from "./airwallex.js";
+import { indusIndServiceWire, maybankWireFee, vertoBankFee, veemWireFee,
+  mercuryWireFee, telexooMargin, ibaniMargin, easnerFee, ruyaBankFee } from "./business-fees.js";
 
 // Display only. A calculation never becomes a PriceRow, recorded quote, winner or alert.
 export type Estimate = {
@@ -51,6 +52,42 @@ export function localEstimates(input: PriceCheckInput, row: PriceRow): Estimate[
     ...(waived ? calculate(0, "Grow / Accelerate") : [])];
 }
 
+// Both fee schedules separate SWIFT from the local networks. The public
+// calculator already includes the FX margin. Reuse that rate on the net
+// principal, without treating the original gross amount as the payout.
+export function swiftEstimates(input: PriceCheckInput, row: PriceRow): Estimate[] {
+  const { context, amount, sourceCurrency: from, destinationCurrency: to } = input;
+  const us = context?.country === "US" && from === "USD";
+  const uk = context?.country === "GB" && from === "GBP";
+  if ((!us && !uk) || !context || !hasAirwallexPublicReference(input) ||
+      !validAmount(amount) || !centAmount(amount) || row.providerSlug !== "airwallex" ||
+      row.basis !== "live_public" || row.side !== "payer" || row.senderCountry !== context.country ||
+      row.product?.id !== "airwallex:" + context.country.toLowerCase() + "-swift-fx" ||
+      !row.paymentMethods?.includes("wire") || row.paymentMethods.includes("local_bank") ||
+      !row.partial || row.costComplete !== false || row.feeAmount !== null || row.feeCurrency !== null ||
+      !row.rate || !validAmount(row.rate) || !row.recipientAmount || !validAmount(row.recipientAmount) ||
+      Math.abs(row.recipientAmount - amount * row.rate) > 0.011) return [];
+  const guide = to === "DOP" && us ? "dominican-republic" : to === "GHS" ? "ghana" : null;
+  const schedule = airwallexFeeSchedule(context.country, from, to);
+  const routeUrl = "https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/" + guide;
+  if (!guide || row.source.url !== routeUrl || row.rateSource?.url !== schedule.scheduleUrl) return [];
+  return [us ? 15 : 10, us ? 25 : 20].flatMap((charge, index) => {
+    const principal = Math.round((amount - charge) * 100) / 100;
+    const value = Math.round(principal * row.rate! * 100) / 100;
+    if (!validAmount(principal) || !validAmount(value)) return [];
+    return [{ slug: row.providerSlug, name: row.providerName, plan: index ? "SWIFT · Sender pays" : "SWIFT · Shared",
+      value, principal, charge, rate: row.rate!, at: row.observedAt, rateLabel: "Airwallex calculator",
+      feesUrl: schedule.scheduleUrl, routeUrl,
+      note: "Applies the original calculator rate, including FX margin, after reserving the wire fee. " +
+        (index ? "The sender covers intermediary charges (OUR)." : "Intermediary charges can reduce this amount (SHA).") +
+        (to === "DOP" ? " A beneficiary tax ID is required." : "") }];
+  });
+}
+
+function centAmount(n: number) {
+  return Math.abs(Math.round(n * 100) - n * 100) < 1e-7;
+}
+
 // Fee-based scenarios use the current comparison benchmark as an explicit
 // assumption. A provider rate board is required for ruya, whose spread varies.
 export function feeEstimate(input: PriceCheckInput, row: PriceRow, basis: RateBasis, bank = false): Estimate | null {
@@ -65,7 +102,7 @@ export function feeEstimate(input: PriceCheckInput, row: PriceRow, basis: RateBa
     : slug === "telexoo" ? telexooMargin(input)
     : slug === "ibani" ? ibaniMargin(input)
     : slug === "ruya" && to === "INR" ? ruyaBankFee(input)
-    : slug === "easner" && ["INR", "MXN", "PHP", "NGN"].includes(to) ? easnerFee(input) : null;
+    : slug === "easner" && ["INR", "MXN", "PHP", "NGN", "COP", "GHS"].includes(to) ? easnerFee(input) : null;
   if (!terms || terms.amount !== row.feeAmount || terms.plan.id !== row.product?.id ||
       terms.sourceUrl !== row.source?.url || terms.currency !== from) return null;
   let charge = terms.amount;
@@ -81,7 +118,8 @@ export function feeEstimate(input: PriceCheckInput, row: PriceRow, basis: RateBa
     if (!fee || send + fee !== cents) return null;
     charge = fee / 100;
     plan = "Ease";
-    note = "Assumes an existing USD balance, a bank deposit and no FX markup. The 1% fee is added to the amount sent. Funding costs are separate.";
+    const payout = to === "COP" ? "a Bre-B payment" : "a bank deposit";
+    note = "Assumes an existing USD balance, " + payout + " and no FX markup. The 1% fee is added to the amount sent. Funding costs are separate.";
     routeUrl = "https://www.easner.com/business/pay-overseas-suppliers";
   } else if (slug === "ruya") {
     plan = "Business";
@@ -95,4 +133,54 @@ export function feeEstimate(input: PriceCheckInput, row: PriceRow, basis: RateBa
   if (!validAmount(value)) return null;
   return { slug, name: row.providerName, plan, value, principal, charge, rate: basis.rate,
     rateLabel: basis.label, at: basis.at, feesUrl: terms.sourceUrl, routeUrl, note };
+}
+
+// A fee and a market rate cannot establish a provider's private spread.
+// Keep what-if calculations outside both the quotes and the estimate list.
+export type FxScenario = Estimate & { benchmark: number; markup: number };
+
+export function fxScenario(input: PriceCheckInput, row: PriceRow, basis: RateBasis, markup: number): FxScenario | null {
+  const { sourceCurrency: from, destinationCurrency: to, destinationCountry, amount, context } = input;
+  if (!validAmount(amount) || !centAmount(amount) || !validAmount(basis.rate) ||
+      !Number.isFinite(markup) || markup < 0 || markup > 5 || context?.profile !== "business" ||
+      context.purpose !== "services" || context.direction !== "send" || context.paymentMethod ||
+      row.basis !== "published" || row.side !== "payer" || !row.publishedFeeOnly ||
+      !row.partial || row.costComplete !== false || row.rate != null || row.recipientAmount != null ||
+      row.feeCurrency !== from || row.feeAmount == null || row.feeAmount < 0 || row.feeAmount >= amount) return null;
+
+  const slug = row.providerSlug;
+  const uk = from === "GBP" && context.country === "GB" && to === "BDT" && destinationCountry === "BD";
+  const sa = from === "SAR" && context.country === "SA" &&
+    ((to === "PKR" && destinationCountry === "PK") || (to === "PHP" && destinationCountry === "PH"));
+  const terms = slug === "indusind-bank" ? indusIndServiceWire(input)
+    : slug === "maybank" && to === "AED" ? maybankWireFee(input)
+    : slug === "veem" && ["PKR", "BDT", "NPR", "COP"].includes(to) ? veemWireFee(input)
+    : slug === "verto" && (uk || sa) ? vertoBankFee(input) : null;
+  if (!terms || row.product?.id !== terms.plan.id || row.source.url !== terms.sourceUrl ||
+      terms.amount !== row.feeAmount || terms.currency !== from) return null;
+  const principal = Math.round((amount - terms.amount) * 100) / 100;
+  const rate = basis.rate * (1 - markup / 100);
+  const value = Math.round(principal * rate * 100) / 100;
+  if (!validAmount(rate) || !validAmount(value)) return null;
+  let plan = "Form A2 wire";
+  let note = "Assumes a non-trade service payment. Includes the remittance and SWIFT charges before taxes. Goods and advances have different terms.";
+  let routeUrl: string | undefined;
+  if (slug === "maybank") {
+    plan = "Maybank2u Biz";
+    note = "Includes the online service fee and 8% SST. Assumes the recipient pays agent charges, which can reduce the deposit.";
+  } else if (slug === "veem") {
+    plan = "Bank wire";
+    note = "Assumes a US bank account funding a local-currency wire. Veem sets its own exchange rate. Receiving bank charges may apply.";
+    routeUrl = "https://help.veem.com/hc/en-us/articles/4417628700179-Country-ISO-code-and-bank-requirements-";
+  } else if (slug === "verto") {
+    // Default limits on each leg. https://docs.verto.co/docs/fx-limits
+    if (amount < (sa ? 100 : 1) || amount > (sa ? 1_000_000 : 5_000_000) ||
+        principal * basis.rate * .95 < (to === "PHP" ? 100 : 10) ||
+        principal * basis.rate > (to === "PKR" ? 2_000_000 : 1_000_000)) return null;
+    plan = "If local payout is available";
+    note = "Assumes an eligible, funded " + from + " wallet and free local delivery. Confirm recipient eligibility and payment method. SWIFT has a separate fee.";
+    routeUrl = "https://support.verto.co/en/articles/16480868-what-currencies-does-verto-support-for-exchange";
+  }
+  return { slug, name: row.providerName, plan, value, principal, charge: terms.amount, rate,
+    benchmark: basis.rate, markup, at: basis.at, rateLabel: basis.label, feesUrl: terms.sourceUrl, routeUrl, note };
 }

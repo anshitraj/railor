@@ -1,5 +1,5 @@
 import type { PriceCheckResult } from "@railor/core";
-import { feeEstimate, localEstimates, type Estimate } from "@railor/core/business-estimates";
+import { feeEstimate, fxScenario, localEstimates, swiftEstimates, type Estimate, type FxScenario } from "@railor/core/business-estimates";
 import { comparisonOptions, selectableFees } from "./comparison-options";
 import { matchesComparison, type QuoteInput } from "./provider-quote";
 import { currentReference, isComparablePayout } from "./price-view";
@@ -16,17 +16,25 @@ export function boardTime(board: BankBoard) {
   return date + ((hour - 4) * 60 + Number(match[2])) * 60_000;
 }
 
-export function businessEstimates({ input, result }: EstimateRequest, now: number, board?: BankBoard): Estimate[] {
+export function businessEstimates(request: EstimateRequest, now: number, board?: BankBoard): Estimate[] {
+  return businessCalculations(request, now, board).estimates;
+}
+
+export function businessCalculations({ input, result }: EstimateRequest, now: number, board?: BankBoard, markup = 1) {
+  const estimates: Estimate[] = [];
+  const scenarios: FxScenario[] = [];
+  const output = { estimates, scenarios };
   if (input.profile !== "business" || input.direction !== "send" || input.method !== "any" ||
-      !matchesComparison(result, input)) return [];
+      !matchesComparison(result, input)) return output;
   const choices = comparisonOptions(result, input, now);
-  if (choices.filter(isComparablePayout).length >= 2) return [];
+  if (choices.filter(isComparablePayout).length >= 2) return output;
   const reference = currentReference(result.reference, now);
   const fees = selectableFees(result, input, now, choices);
-  const rows: Estimate[] = [];
   for (const row of choices) {
     if (row.providerSlug === "airwallex" && Date.parse(row.expiresAt ?? "") > now &&
-        now - Date.parse(row.observedAt) < 300_000) rows.push(...localEstimates(result.input, row));
+        now - Date.parse(row.observedAt) < 300_000) {
+      estimates.push(...localEstimates(result.input, row), ...swiftEstimates(result.input, row));
+    }
   }
   for (const fee of fees) {
     if (fee.providerSlug === "ruya") {
@@ -37,12 +45,16 @@ export function businessEstimates({ input, result }: EstimateRequest, now: numbe
       // The sell column of the bank API is expressed as AED per INR.
       const value = feeEstimate(result.input, fee, { rate: 1 / board.rate, label: "ruya · Zand sell rate",
         at: new Date(issued).toISOString() }, true);
-      if (value) rows.push(value);
+      if (value) estimates.push(value);
     } else if (reference) {
-      const value = feeEstimate(result.input, fee, { rate: reference.rate, label: "Benchmark · " + reference.source,
-        at: reference.observedAt });
-      if (value) rows.push(value);
+      const basis = { rate: reference.rate, label: "Benchmark · " + reference.source, at: reference.observedAt };
+      const value = feeEstimate(result.input, fee, basis);
+      if (value) estimates.push(value);
+      else {
+        const scenario = fxScenario(result.input, fee, basis, markup);
+        if (scenario) scenarios.push(scenario);
+      }
     }
   }
-  return rows;
+  return output;
 }

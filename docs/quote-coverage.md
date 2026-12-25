@@ -173,13 +173,22 @@ Choose exactly one of `COP`, `DOP`, `BRL` or `MXN`. Each run makes one Stage GET
 
 A sandbox rate cannot establish the total debit for an amount or the final deposit. Ask for bank funding costs, FX, deductions, taxes, expiry, delivery and rights to display and retain real prices. Preserve the separate bank methods and both USD to MXN amounts when evaluating any future licensed payout feed.
 
-### Business estimates for one-price routes
+### Business estimates when fewer than two prices are available
 
 Prices and Compare Providers show a separate set of estimates for business service payments when fewer than two full payouts are available. Every row uses the same total debit. The calculations are display-only and cannot enter the ranking, savings claims, price alerts or historical quotes. Open a row to see the arithmetic, timestamp, assumptions and fee source.
 
 * Airwallex uses the current provider calculator rate, which includes its FX margin. Only the applicable local fee is subtracted before converting. The [US](https://www.airwallex.com/en-us/terms/fee-schedule) and [UK](https://www.airwallex.com/uk/terms/fee-schedule) schedules waive some local charges on Grow and Accelerate. Each plan must pass the recipient and amount checks independently. [Japan](https://www.airwallex.com/jp/terms/fee-schedule) publishes a separate local payout tariff. Individual-only local payouts and unpriced international wires are excluded.
 * [Mercury](https://support.mercury.com/hc/en-us/articles/28772836414228-Sending-non-USD-international-wires), [Telexoo](https://www.telexoo.com/marges-et-tarifications) and [ibani](https://www.ibani.com/en/rates) use Railor’s current benchmark with the published conversion cost deducted once. The provider’s execution rate may differ. [Easner](https://www.easner.com/business/pay-overseas-suppliers) assumes an existing USD balance. The [transfer fee](https://docs.easner.com/transfers) is added to the instructed amount. Skip amounts that cannot match the total debit to the cent.
 * For AED to INR, [ruya](https://ruyabank.ae/en/pages/Business-international-remittance) uses the business fee including VAT and the indicative selling rate on its own page. The rate must be less than 24 hours old. No other bank’s rate can substitute.
+* SWIFT estimates use the same US and UK fee schedules for [Ghana](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/ghana) and the US schedule for [Dominican peso deposits](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/dominican-republic). The shared and sender-paid amounts are alternatives. Each reserves its fixed fee before applying the rate for the original budget. Reject a stale or mismatched calculator result. Do not apply local waivers to SWIFT.
+* [Easner](https://www.easner.com/business/pay-overseas-suppliers) also lists Bre-B payments in Colombia and bank deposits in Ghana. The same Ease fee calculation applies.
+
+### FX cost examples
+
+When the FX markup is private, a separate control lets the visitor model a rate 0–5% below the current benchmark. The initial 1% is an example, never a provider’s published markup. Each example deducts the documented fee from the budget and multiplies the remainder by the adjusted rate. Keep these examples out of the estimates list and all quote data. Hide them when the benchmark expires or the fee evidence conflicts.
+
+* For [IndusInd](https://www.indusind.bank.in/content/dam/indusind-corporate/schedule-of-charges/trade-and-forex/Standard-Trade-Remittance-Pricing-SOC.pdf), use only standard Form A2 non-trade service wires before taxes. [Maybank2u Biz](https://www.maybank2u.com.my/maybank2u/malaysia/en/business/services/foreign-telegraphic-transfer.page) includes the online fee and SST, with agent charges paid by the recipient.
+* [Veem](https://help.veem.com/hc/en-us/articles/360033371254-veem-fees-and-timelines) uses bank funding and local-currency delivery. For [Verto](https://support.verto.co/en/articles/16480868-what-currencies-does-verto-support-for-exchange), model only an existing funded wallet if local payout is available under the [UK](https://verto.co/pricing/united-kingdom/) or [standard](https://verto.co/pricing/rest-of-the-world/) schedule. Apply [default limits](https://docs.verto.co/docs/fx-limits) and confirm local delivery and account eligibility with the provider.
 
 ### Service payments from India
 

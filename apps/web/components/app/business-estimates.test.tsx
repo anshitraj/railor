@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { PriceCheckResult, PriceRow } from "@railor/core";
-import { businessEstimates, type EstimateRequest } from "../../lib/business-estimates";
+import { comparePrices, type PriceCheckResult, type PriceRow } from "@railor/core";
+import { businessCalculations, businessEstimates, type EstimateRequest } from "../../lib/business-estimates";
 import { comparisonView } from "../../lib/price-view";
 import { BusinessEstimates } from "./business-estimates";
 
@@ -86,5 +86,71 @@ describe("estimated business payouts", () => {
     expect(html).toContain("Benchmark");
     expect(html).toContain("Mercury pricing");
     expect(html).not.toMatch(/best payout|winner|you save/i);
+  });
+});
+
+describe("business coverage when there is no firm quote", () => {
+  it.each([
+    ["INR","IN","USD","US",50000,"indusind-bank",1500],
+    ["INR","IN","GBP","GB",50000,"indusind-bank",1500],
+    ["USD","US","PKR","PK",1000,"veem",0],
+    ["USD","US","BDT","BD",1000,"veem",0],
+    ["USD","US","NPR","NP",1000,"veem",0],
+    ["SAR","SA","PKR","PK",5000,"verto",0],
+    ["SAR","SA","PHP","PH",5000,"verto",0],
+    ["GBP","GB","BDT","BD",1000,"verto",0],
+    ["MYR","MY","AED","AE",5000,"maybank",10.8],
+  ] as const)("uses only the listed fee for %s (%s) to %s", async (from, country, to, destination, amount, slug, charge) => {
+    const q = request([], from, country, to, destination);
+    q.result.input.amount = amount;
+    q.input.amount = String(amount);
+    const { rows } = await comparePrices(q.result.input, { now: new Date(now),
+      fetcher: async () => new Response(null, { status: 503 }) });
+    q.result.rows = rows;
+    const example = (markup: number) => businessCalculations(q, now, undefined, markup).scenarios.find(r => r.slug === slug);
+    expect(example(1)).toMatchObject({ charge, benchmark: 10, rate: 9.9, principal: amount - charge,
+      value: Math.round((amount-charge)*9.9*100)/100 });
+    expect(example(0)?.rate).toBe(10);
+    expect(example(5)?.rate).toBe(9.5);
+    expect(example(NaN)).toBeUndefined();
+    expect(example(-1)).toBeUndefined();
+    expect(example(6)).toBeUndefined();
+    expect(businessEstimates(q, now).some(r => r.slug === slug)).toBe(false);
+    expect(businessCalculations(q, now+86400000).scenarios).toEqual([]);
+    const row = rows.find(r => r.providerSlug === slug && r.publishedFeeOnly)!;
+    expect(row.recipientAmount).toBeNull();
+    q.result.rows = [{...row, feeAmount:charge+1}];
+    expect(example(1)).toBeUndefined();
+    q.result.rows = [{...row, webChecks:[{state:"contradicted"}]} as PriceRow];
+    expect(example(1)).toBeUndefined();
+    q.result.rows = [row];
+    expect(comparisonView(q.result,now).ranked).toEqual([]);
+    q.result.reference = null;
+    expect(example(1)).toBeUndefined();
+  });
+
+  it.each([["GHS","GH"],["COP","CO"]])("calculates a balance-funded Ease transfer in %s", async (to, destination) => {
+    const q = request([], "USD", "US", to, destination);
+    q.result.rows = (await comparePrices(q.result.input, {now:new Date(now),
+      fetcher:async () => new Response(null,{status:503})})).rows;
+    expect(businessEstimates(q, now).find(r=>r.slug==="easner")).toMatchObject({principal:990.1, charge:9.9, value:9901});
+  });
+
+  it.each([
+    ["USD","US","DOP","DO","dominican-republic","en-us",15,25],
+    ["USD","US","GHS","GH","ghana","en-us",15,25],
+    ["GBP","GB","GHS","GH","ghana","uk",10,20],
+  ] as const)("keeps shared and sender-paid %s (%s) wires to %s separate", (from, country, to, destination, guide, region, sha, our) => {
+    const wire: PriceRow = { ...fx, feeAmount:null, feeCurrency:null, feeItems:undefined,
+      senderCountry:country, paymentMethods:["wire"], recipientAmount:9000,
+      product:{id:"airwallex:"+country.toLowerCase()+"-swift-fx",label:"Example wire"},
+      source:{...source,url:"https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/"+guide},
+      rateSource:{...source,url:"https://www.airwallex.com/"+region+"/terms/fee-schedule",observedAt} };
+    const q = request([wire],from,country,to,destination);
+    expect(businessEstimates(q,now).map(r=>[r.charge,r.value])).toEqual([[sha,(1000-sha)*9],[our,(1000-our)*9]]);
+    for(const patch of [{paymentMethods:["local_bank"]},{rateSource:undefined},{source},{recipientAmount:9005},{feeAmount:1}]) {
+      q.result.rows = [{...wire,...patch} as PriceRow];
+      expect(businessEstimates(q,now)).toEqual([]);
+    }
   });
 });
