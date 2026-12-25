@@ -52,12 +52,13 @@ const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: nu
   BRL: { country: "BR", guide: "2932353", maxUsd: 3_000 },
 };
 
-const ATLANTIC_FUNDING = "https://support.atlantic.money/en/support/solutions/articles/101000407740-payment-guidelines";
+const ATLANTIC_FUNDING = { label: "Atlantic Money payment guidelines", url: "https://support.atlantic.money/en/support/solutions/articles/101000407740-payment-guidelines" };
+const REMITBEE_FUNDING = { label: "RemitBee fees by payment method", url: "https://www.remitbee.com/our-fees" };
 
 export interface BusinessEvidence {
   label: string; url: string; reviewedOn: string;
   /** Page that says this price is paid from a bank account, when the quote itself doesn't name the funding method. */
-  bankFundingUrl?: string;
+  bankFunding?: { label: string; url: string };
 }
 
 function scopedTo(input: PriceCheckInput, row: PriceRow): boolean {
@@ -105,7 +106,7 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     return row.basis === "live_public" && row.source.url === page && row.feeAmount === 3 && input.amount <= 30_000
       && scopedTo(input, row) && row.observedMethods?.payIn === "Bank transfer" && row.observedMethods.payOut === "Bank deposit"
       // Its payment guidelines accept bank transfers only.
-      ? { ...found("Atlantic Money for business", page), bankFundingUrl: ATLANTIC_FUNDING } : null;
+      ? { ...found("Atlantic Money for business", page), bankFunding: ATLANTIC_FUNDING } : null;
   }
   if (row.providerSlug === "remitbee") {
     // The rate is read from the business page, which also publishes no fee
@@ -113,7 +114,7 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     return row.basis === "published" && row.rateSource?.url === REMITBEE_BUSINESS && row.feeAmount === 0
       && input.amount >= 500 && input.amount <= 100_000
       // The free tier covers EFT, bill payment and Interac, never a card.
-      ? { ...found("RemitBee business transfers", REMITBEE_BUSINESS), bankFundingUrl: "https://www.remitbee.com/our-fees" } : null;
+      ? { ...found("RemitBee business transfers", REMITBEE_BUSINESS), bankFunding: REMITBEE_FUNDING } : null;
   }
   return null;
 }

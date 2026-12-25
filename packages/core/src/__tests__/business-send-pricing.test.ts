@@ -115,9 +115,9 @@ describe("TransferGo business sends", () => {
     expect(new URL(asked).searchParams.get("business")).toBe("1");
   });
 
-  it("keeps the personal request and its evidence unchanged", async () => {
+  it.each([{ profile: "personal", purpose: "personal" }, { profile: "sole_proprietor", purpose: "services" }] as const)("keeps the $profile request and its evidence unchanged", async who => {
     const fetcher = api();
-    const row = await transferGoPublicPrice({ ...input, context: { ...input.context!, profile: "personal", purpose: "personal" } }, fetcher, now);
+    const row = await transferGoPublicPrice({ ...input, context: { ...input.context!, ...who } }, fetcher, now);
     expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.has("business")).toBe(false);
     expect(row?.requestedProfile).toBeUndefined();
     expect(row?.optionScope).toBeUndefined();
@@ -184,8 +184,23 @@ describe("Atlantic Money business sends", () => {
 
   it("applies to a local bank payment, the only funding it accepts, and never to a card or wire", async () => {
     const paid = (paymentMethod: "local_bank" | "card" | "wire") => priced({ ...input, context: { ...input.context!, paymentMethod } }, "atlantic-money", estimate());
-    expect(await paid("local_bank")).toMatchObject(applies);
+    const byBank = await paid("local_bank");
+    expect(byBank).toMatchObject(applies);
+    expect(byBank!.profileAssessment!.sources.map(source => source.url)).toEqual(expect.arrayContaining([
+      "https://atlantic.money/gb/en/business", expect.stringContaining("support.atlantic.money")]));
     for (const method of ["card", "wire"] as const) expect((await paid(method))?.profileAssessment?.priceApplicable).not.toBe(true);
+  });
+
+  it("prices only the countries it pays out to in that currency", async () => {
+    // The estimate names currencies only, so it would answer for any country.
+    for (const profile of ["business", "personal"] as const) {
+      const to = (destinationCountry: string) => atlanticMoneyPublicPrice({ ...input, destinationCountry,
+        context: { ...input.context!, profile, purpose: profile === "business" ? "services" : "personal" } }, estimate(), now);
+      expect(await to("FR")).not.toBeNull();
+      for (const country of ["IN", "CH", "US"]) expect(await to(country)).toBeNull();
+    }
+    const elsewhere = await comparePrices({ ...input, destinationCountry: "IN" }, { fetcher: estimate(), now });
+    expect(elsewhere.rows.filter(row => row.providerSlug === "atlantic-money" && row.profileAssessment?.priceApplicable)).toEqual([]);
   });
 
   it("keeps a frozen rate or a different fee out", async () => {

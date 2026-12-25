@@ -14,7 +14,7 @@ import { mulyaPublicFx } from "./public-pricing/mulya.js";
 import { comparisonRows, type ComparisonFeed } from "./public-pricing/comparisons.js";
 import { asporaBankQuote, asporaQuoteCurrency, ofxPublicPrice, remitlyPublicPrice, usBankRemittanceCorridor, usBankRemittanceRows, worldRemitPublicPrice, xoomPublicPrice } from "./public-pricing/us-bank-remittances.js";
 import { publicOfferRows } from "./public-pricing/offers.js";
-import { atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, dcomPublicPrice, felixPagoPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, internetowyKantorPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, orbitRemitPublicPrice, pandaRemitPublicPrice, pangeaPublicPrice, paysendPublicPrice, profeePublicPrice, remitbeePublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
+import { ATLANTIC_DESTINATIONS, atlanticMoneyPublicPrice, bitsoPublicPrice, bookMyForexPublicPrice, careemPublicPrice, dcomPublicPrice, felixPagoPublicPrice, flutterwaveSendPublicPrice, instaremPublicPrice, internetowyKantorPublicPrice, kambistaPublicPrice, koronaPayPublicPrice, lemfiPublicPrice, moneyMatchPublicPrice, nalaPublicPrice, orbitRemitPublicPrice, pandaRemitPublicPrice, pangeaPublicPrice, paysendPublicPrice, profeePublicPrice, remitbeePublicPrice, rextiePublicPrice, riaPublicPrice, sendwavePublicPrice, singxPublicPrice, smilesRemitPublicPrice, taptapSendPublicPrice, transferGoPublicPrice, walutomatPublicPrice, westernUnionPublicPrice } from "./public-pricing/retail-calculators.js";
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
@@ -459,7 +459,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     appliesTo: input => input.sourceCurrency === "GBP" && input.amount <= 1_000_000
       && ["EUR", "USD", "AUD", "CAD", "INR", "NOK", "SEK", "DKK", "PLN"].includes(input.destinationCurrency)
       && input.context?.country === "GB" && input.context.direction === "send" && input.context.profile === "business"
-      && (!input.destinationCountry || ({ USD: ["US"], AUD: ["AU"], CAD: ["CA"], INR: ["IN"], NOK: ["NO"], SEK: ["SE"], DKK: ["DK"], PLN: ["PL"], EUR: ["DE", "FR", "ES", "IT", "NL", "BE", "PT", "IE", "AT", "FI", "GR", "LU", "EE", "LT", "LV", "SK", "SI", "MT", "CY", "HR"] } as Record<string, string[]>)[input.destinationCurrency]?.includes(input.destinationCountry))
+      && (!input.destinationCountry || ATLANTIC_DESTINATIONS[input.destinationCurrency]?.includes(input.destinationCountry))
       ? null : "This schedule is for UK businesses sending GBP, up to GBP 1 million, in the listed payout currencies.",
     fee: () => ({ amount: 3, currency: "GBP", parts: ["GBP 3 standard transfer fee"] }),
     partial: true,
@@ -5209,7 +5209,7 @@ function businessSendProduct(input: PriceCheckInput, row: PriceRow, amountUsd: n
   if (row.providerSlug === "wise" && row.product?.id !== (isUsdToEur(input) ? "wise:usd-eur-bank" : "wise:send")) return null;
   const evidence = businessSendEvidence(input, row, amountUsd);
   // A provider that takes only bank payments at this price doesn't have to repeat it on every quote.
-  const funded = matchesFunding(row, context.paymentMethod) || (context.paymentMethod === "local_bank" && !row.observedMethods?.payIn && !!evidence?.bankFundingUrl);
+  const funded = matchesFunding(row, context.paymentMethod) || (context.paymentMethod === "local_bank" && !row.observedMethods?.payIn && !!evidence?.bankFunding);
   return funded ? evidence : null;
 }
 
@@ -5334,7 +5334,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push({ label: "Wise Business account requirements", url: "https://wise.com/help/articles/2950528/how-do-i-send-money-as-a-business" },
               ...wiseRouteGuides(input).filter(source => source.url !== business.url));
           }
-          if (business.bankFundingUrl) sources.push({ label: "Bank funding terms", url: business.bankFundingUrl });
+          if (business.bankFunding) sources.push(business.bankFunding);
           sources.push({ label: business.label, url: business.url });
         }
         row.profileAssessment = {

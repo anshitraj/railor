@@ -1033,7 +1033,7 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
   const [destCountry] = destEntry;
 
   // The calculator on transfergo.com/business adds business=1 to this request.
-  const business = context.direction === "send" && (context.profile === "business" || context.profile === "sole_proprietor");
+  const business = context.direction === "send" && context.profile === "business";
   const url = new URL("https://my.transfergo.com/api/booking/quotes");
   if (business && (origin === "CH" || !tgBusinessDestinations.has(destCountry))) return null;
   url.search = new URLSearchParams({
@@ -1531,13 +1531,10 @@ const ATLANTIC_ORIGINS: Record<string, string> = {
   IE: "EUR", IT: "EUR", NL: "EUR", PT: "EUR", LU: "EUR", GR: "EUR", SK: "EUR", SI: "EUR",
   EE: "EUR", LV: "EUR", LT: "EUR", CY: "EUR", MT: "EUR", HR: "EUR",
 };
-const ATLANTIC_TARGETS = new Set(["AUD", "CAD", "CZK", "DKK", "EUR", "GBP", "INR", "NOK", "PLN", "SEK", "USD"]);
-// Standard business transfers are domestic bank deposits in the receiving
-// country. The calculator itself takes currencies only.
-// https://support.atlantic.money/en/support/solutions/articles/101000360813
-// https://support.atlantic.money/en/support/solutions/articles/101000457327
-const atlanticDomestic: Record<string, string> = {
-  AUD: "AU", CAD: "CA", DKK: "DK", GBP: "GB", NOK: "NO", PLN: "PL", SEK: "SE", USD: "US",
+/** Countries Atlantic Money pays out to in each currency. Its public estimate takes a currency only, so the country has to be checked here. */
+export const ATLANTIC_DESTINATIONS: Record<string, string[]> = {
+  USD: ["US"], AUD: ["AU"], CAD: ["CA"], INR: ["IN"], NOK: ["NO"], SEK: ["SE"], DKK: ["DK"], PLN: ["PL"], GBP: ["GB"], CZK: ["CZ"],
+  EUR: ["DE", "FR", "ES", "IT", "NL", "BE", "PT", "IE", "AT", "FI", "GR", "LU", "EE", "LT", "LV", "SK", "SI", "MT", "CY", "HR"],
 };
 const atlanticMoneyValue = z.object({ amount: tgNumber, currency: z.object({ code: z.string().length(3) }) });
 const atlanticEstimateShape = z.object({
@@ -1564,7 +1561,8 @@ const atlanticEstimateShape = z.object({
 export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   const context = input.context;
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
-  if (!ATLANTIC_TARGETS.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
+  const payoutCountries = ATLANTIC_DESTINATIONS[input.destinationCurrency];
+  if (!payoutCountries || input.sourceCurrency === input.destinationCurrency) return null;
   if (input.amount > 1_000_000) return null;
   const originEntries = Object.entries(ATLANTIC_ORIGINS).filter(([, ccy]) => ccy === input.sourceCurrency);
   const originEntry = context.direction === "send"
@@ -1577,10 +1575,11 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
 
   const business = context.direction === "send" && context.profile === "business";
   const destination = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
-  if (destination && atlanticDomestic[input.destinationCurrency] && atlanticDomestic[input.destinationCurrency] !== destination) return null;
   if (origin === "CY" && input.destinationCurrency === "USD") return null;
-  if (business && (!destination || (input.destinationCurrency === "EUR"
-    ? ATLANTIC_ORIGINS[destination] !== "EUR" : atlanticDomestic[input.destinationCurrency] !== destination))) return null;
+  if (destination && !payoutCountries.includes(destination)) return null;
+  // The business pages list INR as well as the original local currencies.
+  // The consumer calculator alone cannot confirm a business payout in CZK.
+  if (business && (!destination || input.destinationCurrency === "CZK")) return null;
 
   const url = new URL("https://api.atlantic.money/gw/transfer/public/v2/estimate");
   url.search = new URLSearchParams({
