@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
-import { isFxMarginOnly, businessRateReferences, comparisonFeeSchedules, comparisonOptions, chooseProviders, chooseComparison, selectableFees } from "./comparison-options";
+import { fxCostLabel, isFxMarginOnly, businessRateReferences, comparisonFeeSchedules, comparisonOptions, chooseProviders, chooseComparison, selectableFees } from "./comparison-options";
 import { comparisonGap, type QuoteInput } from "./provider-quote";
 
 const now = Date.parse("2026-06-04T14:00:00Z");
@@ -33,6 +33,12 @@ describe("provider choices", () => {
       recipientAmount: null, rate: null, feeAmount: 7, feeBreakdown: "Margin",
       feeItems: [{ label: "Margin", amount: 7, includedInRate: true }] });
     expect(isFxMarginOnly(margin)).toBe(true);
+    expect(fxCostLabel(margin)).toBe("FX margin");
+    const conversion = { ...margin, feeItems: [], publishedFeeKind: "conversion" as const };
+    expect(fxCostLabel(conversion)).toBe("FX fee");
+    expect(fxCostLabel({ ...conversion, publishedFeeOnly: undefined })).toBeNull();
+    expect(fxCostLabel({ ...conversion, publishedFeeKind: undefined })).toBeNull();
+    expect(comparisonFeeSchedules(response([conversion]), input, now, [])[0]?.fxLabel).toBe("FX fee");
     expect(isFxMarginOnly({ ...margin, feeAmount: 9 })).toBe(false);
     expect(isFxMarginOnly({ ...margin, feeItems: [] })).toBe(false);
     expect(isFxMarginOnly({ ...margin, feeItems: [{ label: "Transfer fee", amount: 7 }] })).toBe(false);

@@ -133,6 +133,12 @@ export function isFxMarginOnly(row: PriceRow) {
     Math.abs(row.feeItems.reduce((n, item) => n + item.amount, 0) - row.feeAmount!) < 1e-8;
 }
 
+/** A conversion fee is distinct from a bank transfer charge and a spread embedded in the rate. */
+export function fxCostLabel(row: PriceRow) {
+  if (isFxMarginOnly(row)) return "FX margin";
+  return isPublishedFee(row) && row.publishedFeeKind === "conversion" ? "FX fee" : null;
+}
+
 export function selectableFees(result: PriceCheckResult | undefined, input: QuoteInput, now: number, choices: PriceRow[]) {
   return applicableFees(result, input, now, choices).filter(isPublishedFee);
 }
@@ -152,6 +158,6 @@ export function comparisonFeeSchedules(result: PriceCheckResult | undefined, inp
     const terms = row.notes.find(note => note.startsWith("Fee: "))?.slice(5) ?? row.feeBreakdown;
     return { slug, name: row.providerName, url: row.source.url!, date: row.observedAt.slice(0, 10),
       amount: row.feeAmount!, currency: row.feeCurrency!, terms, missing: row.missing?.[0],
-      ...(isFxMarginOnly(row) ? { margin: true } : {}) };
+      ...(isFxMarginOnly(row) ? { margin: true } : {}), fxLabel: fxCostLabel(row) };
   });
 }

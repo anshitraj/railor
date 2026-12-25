@@ -391,6 +391,40 @@ export function veemWireFee(input: PriceCheckInput): (BankFee & { delivery: stri
   };
 }
 
+export const MERCURY_WIRE = "https://support.mercury.com/hc/en-us/articles/28772836414228-Sending-non-USD-international-wires";
+// Mercury distinguishes local-currency wires from USD wires to the same country.
+// https://support.mercury.com/hc/en-us/articles/40403389534868-Sending-international-payments-in-non-USD
+// https://support.mercury.com/hc/en-us/articles/28773219548180-Sending-international-payments
+// https://mercury.com/pricing
+const mercuryLocal: Record<string, string> = {
+  AE: "AED", AR: "ARS", AU: "AUD", BM: "BMD", BR: "BRL", BW: "BWP", CA: "CAD", CH: "CHF",
+  CL: "CLP", CN: "CNY", CZ: "CZK", DK: "DKK", GB: "GBP", HK: "HKD", HU: "HUF", ID: "IDR",
+  IL: "ILS", IN: "INR", IS: "ISK", JP: "JPY", KR: "KRW", KY: "KYD", MA: "MAD", MU: "MUR",
+  MX: "MXN", MY: "MYR", NO: "NOK", NZ: "NZD", PH: "PHP", PL: "PLN", RO: "RON", SA: "SAR",
+  SE: "SEK", SG: "SGD", TH: "THB", TR: "TRY", TW: "TWD", TZ: "TZS", ZA: "ZAR",
+};
+
+export function mercuryWireFee(input: PriceCheckInput) {
+  const { sourceCurrency, destinationCurrency, destinationCountry, context, amount } = input;
+  if (!destinationCountry || sourceCurrency !== "USD" || context?.country !== "US" ||
+      context.profile !== "business" || context.direction !== "send" || context.purpose !== "services" ||
+      (context.paymentMethod && context.paymentMethod !== "wire") ||
+      (destinationCurrency === "EUR" ? !euroArea.has(destinationCountry) && destinationCountry !== "BG"
+        : mercuryLocal[destinationCountry] !== destinationCurrency)) return null;
+  const cents = Math.round(amount * 100);
+  if (!Number.isSafeInteger(cents) || Math.abs(amount * 100 - cents) > 1e-7 || cents <= 0) return null;
+  // A conversion that rounds to zero cents must not look like a fee waiver.
+  const cost = Math.round(cents / 100) / 100;
+  if (!cost) return null;
+  const payMethods: PaymentMethod[] = ["wire"];
+  return {
+    amount: cost, currency: "USD", sourceUrl: MERCURY_WIRE, payMethods,
+    parts: ["1% currency conversion on the USD amount. No separate Mercury wire fee. Intermediary banks may deduct charges"],
+    plan: { id: "mercury:business-fx-wire", label: "Mercury · US business international wire" },
+    delivery: "Up to 5 business days",
+  };
+}
+
 export const TELEXOO_MARGIN = "https://www.telexoo.com/marges-et-tarifications";
 // Telexoo applies its margin to the interbank rate, with bank charges shared.
 // https://www.telexoo.com/convertisseur-franc-suisse-dollar

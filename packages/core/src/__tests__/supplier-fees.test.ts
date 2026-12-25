@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { TELEXOO_MARGIN, telexooMargin, VEEM_WIRE, veemWireFee, IBANI_RATES, ibaniMargin, EASNER_FEES, ENJAZ_PK, STC_WU, VENN_PRICING, WIO_TARIFF, HUBPAY_TIERS, MAYBANK_BIZ, MAYBANK_PERSONAL } from "../public-pricing/business-fees.js";
+import { MERCURY_WIRE, mercuryWireFee, TELEXOO_MARGIN, telexooMargin, VEEM_WIRE, veemWireFee, IBANI_RATES, ibaniMargin, EASNER_FEES, ENJAZ_PK, STC_WU, VENN_PRICING, WIO_TARIFF, HUBPAY_TIERS, MAYBANK_BIZ, MAYBANK_PERSONAL } from "../public-pricing/business-fees.js";
 
 const now = new Date("2026-12-26T08:00:00Z");
 function payment(from: string, to: string, destination: string, amount: number): PriceCheckInput {
@@ -27,6 +27,37 @@ async function fee(input: PriceCheckInput, slug: string) {
 }
 
 describe("account, supplier and app fees without a provider exchange rate", () => {
+  it("shows Mercury conversion costs on outgoing US business wires with a bank delivery limit", async () => {
+    const base = payment("USD", "INR", "IN", 1234.56);
+    const quoted = await fee({ ...base, context: { ...base.context!, paymentMethod: "wire" } }, "mercury");
+    expect(quoted).toMatchObject({ feeCurrency: "USD", feeAmount: 12.35, source: { url: MERCURY_WIRE },
+      delivery: "Up to 5 business days", paymentMethods: ["wire"], publishedFeeKind: "conversion" });
+    expect(quoted?.feeBreakdown).toContain("1% currency conversion");
+    expect(await fee(payment("USD", "GHS", "GH", 1000), "mercury")).toBeUndefined();
+  });
+
+  it("matches only Mercury's outgoing local currencies to the corresponding destination", () => {
+    for (const pair of ("AE-AED AR-ARS AU-AUD BM-BMD BR-BRL BW-BWP CA-CAD CH-CHF CL-CLP CN-CNY CZ-CZK DK-DKK " +
+      "BG-EUR DE-EUR FR-EUR GB-GBP HK-HKD HU-HUF ID-IDR IL-ILS IN-INR IS-ISK JP-JPY KR-KRW KY-KYD MA-MAD " +
+      "MU-MUR MX-MXN MY-MYR NO-NOK NZ-NZD PH-PHP PL-PLN RO-RON SA-SAR SE-SEK SG-SGD TH-THB TR-TRY TW-TWD TZ-TZS ZA-ZAR").split(" ")) {
+      const [country, currency] = pair.split("-");
+      expect(mercuryWireFee(payment("USD", currency!, country!, 875.44))?.amount, pair).toBe(8.75);
+    }
+    for (const pair of "CO-COP DO-DOP GH-GHS BD-BDT PK-PKR NP-NPR VN-VND LK-LKR NG-NGN KE-KES IN-GBP US-USD GB-EUR IN-USD".split(" ")) {
+      const [country, currency] = pair.split("-");
+      expect(mercuryWireFee(payment("USD", currency!, country!, 1500)), pair).toBeNull();
+    }
+    const base = payment("USD", "EUR", "NL", 500);
+    for (const patch of [{ country: "GB" }, { profile: "personal" }, { direction: "receive" },
+      { purpose: "personal" }, { paymentMethod: "local_bank" }, { paymentMethod: "card" }] as const) {
+      expect(mercuryWireFee({ ...base, context: { ...base.context!, ...patch } })).toBeNull();
+    }
+    for (const amount of [0, 0.01, -5, 9.873, Infinity, NaN]) expect(mercuryWireFee({ ...base, amount })).toBeNull();
+    for (const patch of [{ context: undefined }, { sourceCurrency: "CAD" }, { destinationCountry: undefined }]) {
+      expect(mercuryWireFee({ ...base, ...patch })).toBeNull();
+    }
+  });
+
   it.each([
     ["IN","INR"], ["PK","PKR"], ["JP","JPY"], ["PH","PHP"], ["VN","VND"],
     ["SG","SGD"], ["AE","AED"], ["DE","EUR"], ["GB","GBP"], ["CA","CAD"],

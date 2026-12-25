@@ -58,6 +58,9 @@ describe("server-rendered provider ranking", () => {
       feeItems: [{ label: "Embedded", amount: 6, includedInRate: true }] }] });
     expect(margin).toContain("FX margin");
     expect(margin).toContain("Compare margin");
+    const conversion = await render({ ...current, rows: [row, { ...tariff, publishedFeeKind: "conversion" }] });
+    expect(conversion.replaceAll("<!-- -->", "")).toContain("Example Bank · FX fee");
+    expect(conversion).not.toContain("FX margin");
     const unofficial = { ...tariff, publishedFeeOnly: undefined };
     expect(await render({ ...current, rows: [row, unofficial] })).not.toContain("Synthetic fee including tax");
     expect(await render({ ...current, rows: [row, { ...tariff, senderCountry: "GB" }] })).not.toContain("Synthetic fee including tax");

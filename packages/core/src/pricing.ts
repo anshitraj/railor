@@ -23,6 +23,7 @@ import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
 import {
   d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
+  mercuryWireFee, MERCURY_WIRE,
   maybankWireFee, MAYBANK_BIZ, wioWireFee, WIO_TARIFF, hubpayBusinessFee, HUBPAY_TIERS,
   ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD,
   ibaniMargin, IBANI_RATES, telexooMargin, TELEXOO_MARGIN, veemWireFee, VEEM_WIRE,
@@ -75,6 +76,8 @@ export interface PriceRow {
   feeBreakdown?: string;
   /** Explicit standalone tariff. No payout or FX rate is implied. */
   publishedFeeOnly?: true;
+  /** A standalone conversion charge, separate from a transfer fee or a spread. */
+  publishedFeeKind?: "conversion";
   /** Components of feeAmount in feeCurrency. Discounts are negative, never deduct these again. */
   feeItems?: Array<{ label: string; amount: number; tax?: boolean; includedInRate?: boolean }>;
   rate: number | null;
@@ -289,6 +292,7 @@ interface PublishedSchedule {
   appliesTo(input: PriceCheckInput): string | null;
   /** Only a fee is known. Do not manufacture a conversion or payout from a benchmark. */
   feeOnly?: true;
+  feeKind?: PriceRow["publishedFeeKind"];
   /** Fee in the currency published by the provider. */
   fee(input: PriceCheckInput, amountUsd: number | null, referenceRate?: number | null): { amount: number; currency: string; parts: string[]; feeItems?: PriceRow["feeItems"]; plan?: { id: string; label: string };
     /** Some banks publish separate tariffs for each payment method or country. */
@@ -895,15 +899,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Payoneer publishes up to a 2% currency conversion fee (up to 3% on select exotic pairs) when withdrawing or paying out in a different currency to local banks in 190+ countries. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "mercury", product: "Mercury · US business international wire", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
-    name: "Mercury", sourceUrl: "https://mercury.com/pricing", observedAt: "2026-11-29",
-    appliesTo: input => input.sourceCurrency === "USD" && input.destinationCurrency !== "USD"
-      && input.context?.profile !== "personal" && senderCorridor(input, { countries: ["US"] })
-      ? null : "Mercury international FX wires cover US-registered businesses sending USD abroad.",
-    fee: input => ({ amount: round(input.amount * 0.01), currency: "USD", parts: ["USD 0 international wire fee", "1.00% standard FX conversion fee"] }),
-    partial: true,
-    missing: ["Mercury's live partner bank spot rate and any recipient intermediary bank deductions."],
-    notes: ["Mercury publishes $0 wire fees on USD and non-USD international wires, with a 1.00% FX conversion fee on standard accounts (lower for high-volume tiers). Illustrated at Railor's reference rate."],
+    slug: "mercury", product: "Mercury · US business international wire", payMethods: ["wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Mercury", sourceUrl: MERCURY_WIRE, observedAt: "2026-12-25",
+    appliesTo: input => mercuryWireFee(input) ? null : "Mercury lists a conversion fee for US business wires in selected local currencies.",
+    fee: mercuryWireFee, partial: true, feeOnly: true, feeKind: "conversion",
+    missing: ["Confirm the exchange rate, account limits, bank deductions and final deposit with Mercury."],
+    notes: ["The standard charge applies to currency conversion. Mercury can use the previous business day’s rate on weekends and holidays. Allow up to five business days for receipt."],
   },
   {
     slug: "ruya", product: "ruya · International remittance", payMethods: ["local_bank"], side: "payer", taxIncluded: true, receipt: null,
@@ -5029,6 +5030,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       feeAmount: fee.amount,
       feeCurrency: fee.currency,
       ...(fee.feeItems ? { feeItems: fee.feeItems } : {}),
+      ...(schedule.feeOnly && schedule.feeKind ? { publishedFeeKind: schedule.feeKind } : {}),
       ...(schedule.feeOnly ? { publishedFeeOnly: true as const, feeBreakdown: fee.parts.join(", ") } : {}),
       rate: scheduleRate,
       ...(ownFx
