@@ -1,5 +1,5 @@
 import type { PriceRow } from "@railor/core";
-import type { priceView } from "./price-view";
+import type { comparisonView } from "./price-view";
 import { countryCode } from "./country-code";
 import { findColumn, parseAmount, type Table } from "./spreadsheet";
 
@@ -124,12 +124,12 @@ export function sendToLand(sent: number, arrives: number, target: number): numbe
 
 /**
  * The one figure payroll shows for a payout: the best complete price, or else
- * the top estimate. priceView has already dropped what this sender can't use
+ * the top estimate. comparisonView has already dropped what this sender can't use
  * (Revolut's UK price for a company outside the UK, expired quotes); of the
  * rest, a figure that includes the fee comes before an FX-only one, so a
  * conversion rate with the transfer fee left out never wins on looks.
  */
-export function payrollFigure(view: ReturnType<typeof priceView>): { row: PriceRow & { recipientAmount: number }; status: "priced" | "estimate" } | null {
+export function payrollFigure(view: Pick<ReturnType<typeof comparisonView>, "best" | "quotes">): { row: PriceRow & { recipientAmount: number }; status: "priced" | "estimate" } | null {
   if (view.best && view.best.recipientAmount !== null) return { row: view.best as PriceRow & { recipientAmount: number }, status: "priced" };
   const priced = view.quotes.filter((row): row is PriceRow & { recipientAmount: number } => row.recipientAmount !== null);
   const top = priced.find((row) => row.costComplete !== false) ?? priced[0];

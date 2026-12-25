@@ -5,7 +5,7 @@ import { fxTicker, publicMidMarketRate, sharePublicQuote, wisePublicTargetQuote,
 import { getSession } from "../../../lib/auth";
 import { hasCompanyAccess } from "../../../lib/workspace-profile";
 import { runPriceCheck } from "../../../lib/pricing";
-import { priceView } from "../../../lib/price-view";
+import { comparisonView } from "../../../lib/price-view";
 import { benchmarkCost } from "../../../lib/price-cost";
 import { pricingSourceLabel } from "../../../lib/price-display";
 import { consumeLimit } from "../../../lib/rate-limit";
@@ -67,7 +67,6 @@ export async function POST(request: Request) {
   if (!(await consumeLimit("payroll", org.id, 20, 3_600_000))) return error("You’ve priced a lot of payroll this hour. Try again in a little while.", 429);
   if (!await reservePlanUse(org.id, "payroll")) return error("Business includes four payroll batches per calendar month. Check your plan or wait for the next month.", 429);
 
-  const now = Date.now();
   const context = { profile: "business" as const, country, direction: "send" as const, purpose: "salary" as const };
 
   /** Prices one send amount: the best complete price, or the top estimate. */
@@ -75,7 +74,9 @@ export async function POST(request: Request) {
     const result = await runPriceCheck(org.id, {
       sourceCurrency: body.sourceCurrency, destinationCurrency: payout.currency, destinationCountry: payout.country ?? undefined, amount: sendAmount, includeMarket: false, context,
     });
-    const view = priceView(result, now);
+    // The same view the compare page ranks by, so both name the same best price. The clock is read
+    // here because a quote observed after the request began would otherwise look like one from the future.
+    const view = comparisonView(result, Date.now());
     const figure = payrollFigure(view);
     if (!figure) {
       const hidden = view.excluded.find((row) => row.recipientAmount !== null);
@@ -97,9 +98,9 @@ export async function POST(request: Request) {
         figure: row,
       };
     }
-    const comparable = view.quotes.filter((quote) => quote.recipientAmount !== null && !quote.partial && quote.costComplete !== false);
-    const least = comparable.reduce((low, quote) => (quote.recipientAmount! < low.recipientAmount! ? quote : low), row);
-    const spread = comparable.length > 1 ? round(row.recipientAmount - least.recipientAmount!) : null;
+    const comparable = view.ranked;
+    const least = comparable.at(-1)?.recipientAmount ?? row.recipientAmount;
+    const spread = comparable.length > 1 ? round(row.recipientAmount - least) : null;
     const cost = benchmarkCost(row, sendAmount, result.reference?.rate, payout.currency);
     if (cost.kind === "cost") { best.costMinor = cost.costMinor; best.bps = cost.bps; }
     return {
@@ -178,5 +179,5 @@ export async function POST(request: Request) {
       quotes[index] = { id: payout.id, ...(await price(payout)) };
     }
   }));
-  return NextResponse.json({ quotes, amountSide: body.amountSide, generatedAt: new Date(now).toISOString() }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ quotes, amountSide: body.amountSide, generatedAt: new Date().toISOString() }, { headers: { "Cache-Control": "private, no-store" } });
 }

@@ -62,7 +62,23 @@ describe("Wise business sends", () => {
     }
   });
 
-  it("applies to service payments only and leaves personal sends to their own rule", async () => {
+  it("counts a salary, because Wise says businesses pay employees with these transfers", async () => {
+    const input = send("USD", "US", "PHP", "PH");
+    const salary = { ...input, context: { ...input.context!, purpose: "salary" as const } };
+    const row = await priced(salary, "wise", wise(salary, 58));
+    expect(row).toMatchObject(applies);
+    expect(row!.profileAssessment!.sources.map(source => source.url)).toContain("https://wise.com/gb/business/payroll");
+    expect(isActionableCompleteQuote(row!)).toBe(true);
+    const services = await priced(input, "wise", wise(input, 58));
+    expect(services!.profileAssessment!.sources.map(source => source.url)).not.toContain("https://wise.com/gb/business/payroll");
+    // The country rules still hold: no business payments to PKR, and only from the company's own country.
+    const pakistan = { ...salary, destinationCurrency: "PKR", destinationCountry: "PK" };
+    expect((await priced(pakistan, "wise", wise(pakistan, 280)))!.profileAssessment!.status).toBe("not_supported");
+    const elsewhere = { ...salary, context: { ...salary.context, country: "SG" } };
+    expect(await priced(elsewhere, "wise", wise(elsewhere, 58))).toMatchObject(held);
+  });
+
+  it("applies to service and salary payments only and leaves personal sends to their own rule", async () => {
     const input = send("USD", "US", "PHP", "PH");
     const goods = { ...input, context: { ...input.context!, purpose: "goods" as const } };
     expect(await priced(goods, "wise", wise(goods, 58))).toMatchObject(held);
@@ -178,6 +194,8 @@ describe("Atlantic Money business sends", () => {
   it("counts the flat fee published for businesses at the live rate", async () => {
     expect(await priced(input, "atlantic-money", estimate())).toMatchObject({ ...applies, feeAmount: 3, recipientAmount: 1196.4,
       source: { url: "https://atlantic.money/gb/en/business" } });
+    // Its pages say nothing about paying employees.
+    expect(await priced({ ...input, context: { ...input.context!, purpose: "salary" } }, "atlantic-money", estimate())).toMatchObject(held);
     const personal = await atlanticMoneyPublicPrice({ ...input, context: { ...input.context!, profile: "personal", purpose: "personal" } }, estimate(), now);
     expect(personal?.source.url).toBe("https://atlantic.money/gb/en/");
   });

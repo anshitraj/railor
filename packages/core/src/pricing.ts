@@ -4721,7 +4721,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const preferWiseBank = isUsdToEur(input)
     || input.context?.paymentMethod === "local_bank"
     || (input.context?.direction === "send" && input.context.profile === "business" &&
-      input.context.purpose === "services" && !input.context.paymentMethod)
+      BUSINESS_SEND_PURPOSES.has(input.context.purpose) && !input.context.paymentMethod)
     || indiaBankReference || personalSend;
   // Calculator eligibility and products can differ even when there is no
   // payment method. A cached refusal for one profile must not hide another.
@@ -5202,10 +5202,13 @@ function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date, a
   return row.senderCountry === context.country;
 }
 
+/** Goods stay out: no provider page read so far ties its business price to them. */
+const BUSINESS_SEND_PURPOSES = new Set<string>(["services", "salary"]);
+
 /** Unlike a personal send, a business needs the provider's own page or calculator to say the price is for businesses. */
 function businessSendProduct(input: PriceCheckInput, row: PriceRow, amountUsd: number | null, now: Date) {
   const context = input.context;
-  if (context?.profile !== "business" || context.purpose !== "services" || !ordinarySendPrice(input, row, now)) return null;
+  if (context?.profile !== "business" || !BUSINESS_SEND_PURPOSES.has(context.purpose) || !ordinarySendPrice(input, row, now)) return null;
   if (row.providerSlug === "wise" && row.product?.id !== (isUsdToEur(input) ? "wise:usd-eur-bank" : "wise:send")) return null;
   const evidence = businessSendEvidence(input, row, amountUsd);
   // A provider that takes only bank payments at this price doesn't have to repeat it on every quote.
@@ -5335,6 +5338,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
               ...wiseRouteGuides(input).filter(source => source.url !== business.url));
           }
           if (business.bankFunding) sources.push(business.bankFunding);
+          if (business.salary && business.salary.url !== business.url) sources.push(business.salary);
           sources.push({ label: business.label, url: business.url });
         }
         row.profileAssessment = {

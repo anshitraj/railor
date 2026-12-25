@@ -1,5 +1,5 @@
 vi.mock("../../../lib/entitlements", () => ({ reservePlanUse: async () => true, getEntitlement: async () => ({ plan: "business" }) }));
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PriceCheckInput, PriceCheckResult, PriceRow, ProviderProfileAssessment } from "@railor/core";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn(), limit: vi.fn(), price: vi.fn(), target: vi.fn(), ticker: vi.fn(), publicRate: vi.fn() }));
@@ -26,12 +26,16 @@ function post(body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The quotes below were observed at 10:00.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-18T10:01:00Z") });
   mocks.session.mockResolvedValue({ user: { id: "USER", email: "fixture@test.invalid" }, organization: { id: "ORG", building: "company", entityCountry: "IN" }, role: "owner" });
   mocks.limit.mockResolvedValue(true);
   mocks.ticker.mockResolvedValue([]);
   mocks.publicRate.mockResolvedValue(null);
   mocks.target.mockRejectedValue(new Error("no target quote"));
 });
+
+afterEach(() => { vi.useRealTimers(); });
 
 describe("payroll pricing of net pay", () => {
   it("estimates the send amount at mid-market, prices it, and uses Wise's own quote for the exact net pay", async () => {
@@ -53,7 +57,7 @@ describe("payroll pricing of net pay", () => {
 
   it("scales the best option's own price when it isn't Wise, and says it's an estimate", async () => {
     mocks.ticker.mockResolvedValue([{ from: "USD", to: "INR", rate: 93.75, observedAt: "2026-11-18T10:00:00Z" }]);
-    mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => result(input, [row("xflow", "Xflow", input, 93.75, 1000, { basis: "published", partial: false, shortfall: 0, profileAssessment: { ...unconfirmed, status: "documented", priceApplicable: true } })], 93.75));
+    mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => result(input, [row("xflow", "Xflow", input, 93.75, 1000, { basis: "published", partial: false, feeAmount: 10.67, feeCurrency: "USD", shortfall: 0, profileAssessment: { ...unconfirmed, status: "documented", priceApplicable: true } })], 93.75));
     const body = await (await POST(post({ sourceCurrency: "USD", amountSide: "receive", payouts: [{ id: "r1", amount: 150_000, currency: "INR", country: "IN" }] }))).json();
     expect(body.quotes[0]).toMatchObject({ status: "priced", netPay: { sent: 1600, gap: { kind: "short", amount: -1000, bps: 67 }, land: { amount: 1610.74, basis: "estimate", provider: "Xflow" } } });
   });
@@ -61,7 +65,7 @@ describe("payroll pricing of net pay", () => {
   it("gives no gap or send-to-land figure when the best figure leaves the fee out", async () => {
     mocks.ticker.mockResolvedValue([{ from: "GBP", to: "INR", rate: 118, observedAt: "2026-11-18T10:00:00Z" }]);
     mocks.session.mockResolvedValue({ user: { id: "USER", email: "fixture@test.invalid" }, organization: { id: "ORG", building: "company", entityCountry: "GB" }, role: "owner" });
-    mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => result(input, [row("revolut", "Revolut · UK Standard", input, 118, 0, { costComplete: false })], 118));
+    mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => result(input, [row("revolut", "Revolut · UK Standard", input, 117.5, 0, { costComplete: false })], 118));
     const body = await (await POST(post({ sourceCurrency: "GBP", amountSide: "receive", payouts: [{ id: "r1", amount: 118_000, currency: "INR" }] }))).json();
     expect(body.quotes[0]).toMatchObject({ status: "estimate", reason: expect.stringMatching(/transfer fee isn’t included/), best: { feeIncluded: false }, netPay: { sent: 1000, gap: null, land: null } });
   });
@@ -102,6 +106,22 @@ describe("payroll pricing of net pay", () => {
     expect(mocks.price).toHaveBeenCalledWith("ORG", expect.objectContaining({ amount: 1700 }));
     expect(body.quotes[0].netPay).toBeUndefined();
     expect(mocks.target).not.toHaveBeenCalled();
+  });
+
+  it("ranks a quote that arrives while the request runs, and drops an old one", async () => {
+    const confirmed = { partial: false, feeAmount: 8, feeCurrency: "USD", profileAssessment: { ...unconfirmed, priceApplicable: true } };
+    const body = { sourceCurrency: "USD", companyCountry: "US", payouts: [{ id: "r1", amount: 1000, currency: "INR", country: "IN" }] };
+    mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => {
+      vi.setSystemTime(new Date("2026-11-18T10:01:03Z"));
+      const observedAt = "2026-11-18T10:01:02Z";
+      return result(input, [
+        row("transfergo", "TransferGo", input, 93.75, 1500, { ...confirmed, observedAt }),
+        row("wise", "Wise", input, 93.75, 1000, { ...confirmed, observedAt }),
+      ], 93.75);
+    });
+    expect((await (await POST(post(body))).json()).quotes[0]).toMatchObject({ status: "priced", options: 2, spread: 500, best: { provider: "Wise" } });
+    mocks.price.mockImplementation(async (_org: string, input: PriceCheckInput) => result(input, [row("wise", "Wise", input, 93.75, 1000, { ...confirmed, observedAt: "2026-11-17T10:00:00Z" })], 93.75));
+    expect((await (await POST(post(body))).json()).quotes[0]).toMatchObject({ status: "no_price" });
   });
 
   it("prices as a company in the country it names, and never assumes one", async () => {

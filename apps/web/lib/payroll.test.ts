@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { comparePrices, type CustomerContext } from "@railor/core";
 import { amountColumn, detectPayrollColumns, EXAMPLE_PAYROLL_CSV, midMarketSend, netPayGap, payrollFigure, readPayroll, sendToLand, sideForColumns } from "./payroll";
-import { priceView } from "./price-view";
+import { comparisonView } from "./price-view";
 import { parseCsv } from "./spreadsheet";
 
 describe("payroll sheets: what you send or what each person receives", () => {
@@ -70,7 +70,7 @@ describe("payroll estimates only use prices the company can get", () => {
   const check = (country: string, wiseUp = true) => comparePrices({ sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1600, context: company(country) }, { fetcher: fetcher(wiseUp), now });
 
   it("drops Revolut's UK price for an Indian company and explains why", async () => {
-    const view = priceView(await check("IN"), now.getTime());
+    const view = comparisonView(await check("IN"), now.getTime());
     expect(view.quotes.map((row) => row.providerSlug)).not.toContain("revolut");
     const hidden = view.excluded.find((row) => row.providerSlug === "revolut")!;
     expect(hidden.profileAssessment?.status).toBe("not_supported");
@@ -78,19 +78,29 @@ describe("payroll estimates only use prices the company can get", () => {
     expect(payrollFigure(view)).toMatchObject({ status: "estimate", row: { providerSlug: "wise", recipientAmount: 148_800 } });
   });
 
+  it("ranks a price the provider offers for paying employees from the company's own country", async () => {
+    // Unlike the quote above, this one names its route and says businesses can use it.
+    const scope = { sourceCurrency: "USD", targetCurrency: "INR", sourceAmount: 1600 };
+    const forBusiness = { ...wise, ...scope, paymentOptions: [{ ...wise.paymentOptions[0], ...scope, allowedProfileTypes: ["BUSINESS"] }] };
+    const result = async (country: string) => comparePrices({ ...scope, destinationCurrency: "INR", destinationCountry: "IN", amount: 1600, context: company(country) },
+      { fetcher: async (url) => String(url).startsWith("https://api.wise.com/v3/quotes") ? Response.json(forBusiness) : new Response("{}", { status: 404 }), now });
+    expect(payrollFigure(comparisonView(await result("US"), now.getTime()))).toMatchObject({ status: "priced", row: { providerSlug: "wise", recipientAmount: 148_800 } });
+    expect(payrollFigure(comparisonView(await result("SG"), now.getTime()))).toMatchObject({ status: "estimate" });
+  });
+
   it("shows nothing rather than a price the company can't get", async () => {
-    const view = priceView(await check("IN", false), now.getTime());
+    const view = comparisonView(await check("IN", false), now.getTime());
     expect(payrollFigure(view)).toBeNull();
     expect(view.excluded.some((row) => row.providerSlug === "revolut")).toBe(true);
   });
 
   it("keeps Revolut's UK price for a UK company, but never above a price that includes the fee", async () => {
-    const view = priceView(await check("GB"), now.getTime());
+    const view = comparisonView(await check("GB"), now.getTime());
     const revolutRow = view.quotes.find((row) => row.providerSlug === "revolut")!;
     expect(revolutRow).toMatchObject({ costComplete: false, recipientAmount: 150_400 });
     expect(payrollFigure(view)).toMatchObject({ status: "estimate", row: { providerSlug: "wise" } });
     // With nothing else, the FX-only figure is the estimate, and it says it leaves the fee out.
-    const only = payrollFigure(priceView(await check("GB", false), now.getTime()));
+    const only = payrollFigure(comparisonView(await check("GB", false), now.getTime()));
     expect(only).toMatchObject({ status: "estimate", row: { providerSlug: "revolut", costComplete: false } });
   });
 

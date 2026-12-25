@@ -55,10 +55,24 @@ const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: nu
 const ATLANTIC_FUNDING = { label: "Atlantic Money payment guidelines", url: "https://support.atlantic.money/en/support/solutions/articles/101000407740-payment-guidelines" };
 const REMITBEE_FUNDING = { label: "RemitBee fees by payment method", url: "https://www.remitbee.com/our-fees" };
 
+/**
+ * Providers whose own business pages say companies pay employees with the same
+ * transfers. Wise adds that it does so in every country it covers, at the price
+ * of a single transfer. Atlantic Money's pages don't mention salaries, so its
+ * price stays unconfirmed for payroll.
+ */
+const PAYS_EMPLOYEES: Record<string, { label: string; url: string }> = {
+  wise: { label: "Wise Business payroll", url: "https://wise.com/gb/business/payroll" },
+  transfergo: { label: "TransferGo Business: paying employees", url: TRANSFERGO_BUSINESS },
+  remitbee: { label: "RemitBee: paying employees", url: REMITBEE_BUSINESS },
+};
+
 export interface BusinessEvidence {
   label: string; url: string; reviewedOn: string;
   /** Page that says this price is paid from a bank account, when the quote itself doesn't name the funding method. */
   bankFunding?: { label: string; url: string };
+  /** Page that says the provider pays employees, when the payment is a salary. */
+  salary?: { label: string; url: string };
 }
 
 function scopedTo(input: PriceCheckInput, row: PriceRow): boolean {
@@ -74,7 +88,9 @@ function scopedTo(input: PriceCheckInput, row: PriceRow): boolean {
  */
 export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amountUsd: number | null): BusinessEvidence | null {
   const country = input.context?.country;
-  const found = (label: string, url: string): BusinessEvidence => ({ label, url, reviewedOn: REVIEWED_ON });
+  const salary = input.context?.purpose === "salary" ? PAYS_EMPLOYEES[row.providerSlug] : undefined;
+  if (input.context?.purpose === "salary" && !salary) return null;
+  const found = (label: string, url: string): BusinessEvidence => ({ label, url, reviewedOn: REVIEWED_ON, ...(salary ? { salary } : {}) });
   if (row.providerSlug === "wise") {
     // Wise is asked for a BUSINESS quote and must list that profile on the
     // enabled bank-to-bank option it priced.
