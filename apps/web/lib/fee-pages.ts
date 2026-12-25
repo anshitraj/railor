@@ -28,7 +28,8 @@ export function feePages(): FeePage[] {
     url: item.url,
     title: `${item.name} fee page`,
   }));
-  // CurrencyFair's published fee is reviewed manually pending partner permission.
-  const pages = [...priced, ...reviewed, ...gatewayPages, ...factPages].filter(page => page.slug !== "currencyfair");
+  // Review these tariffs manually pending permission for automated collection.
+  const pages = [...priced, ...reviewed, ...gatewayPages, ...factPages].filter(page =>
+    page.slug !== "currencyfair" && page.slug !== "rakuten-bank");
   return [...new Map(pages.map((page) => [`${page.slug} ${page.url}`, page])).values()];
 }

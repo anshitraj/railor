@@ -18,7 +18,10 @@ import { ATLANTIC_DESTINATIONS, atlanticMoneyPublicPrice, bitsoPublicPrice, book
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
-import { relayBankFee, RELAY_LOCAL, ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD } from "./public-pricing/business-fees.js";
+import {
+  d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
+  ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD,
+} from "./public-pricing/business-fees.js";
 import { businessSendEvidence, businessSendRefusal, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
 import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
@@ -463,17 +466,22 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Published Starter (USD 12 up to USD 2,000, then 0.6%) and Growth (USD 20 up to USD 5,000, then 0.4%) plans; the cheaper one for this amount is shown. Plans can be switched any time; Scale (USD 10,000+) is custom.", "The percentage part is charged as an FX markup; modelled here as a deduction at the reference rate. Not Xflow's locked withdrawal rate. Account eligibility and banking charges must be confirmed."],
   },
   {
-    slug: "atlantic-money", product: "Atlantic Money · send from the UK", payMethods: ["local_bank"], taxIncluded: null, receipt: null, name: "Atlantic Money",
-    sourceUrl: "https://atlantic.money/gb/en/business", observedAt: "2026-12-04",
-    appliesTo: input => input.sourceCurrency === "GBP" && input.amount <= 1_000_000
+    slug: "atlantic-money", product: "Atlantic Money · send from the UK", payMethods: ["local_bank"], side: "payer", taxIncluded: null, receipt: null, name: "Atlantic Money",
+    sourceUrl: "https://atlantic.money/gb/en/business", observedAt: "2026-12-25",
+    appliesTo: input => (!input.context?.paymentMethod || input.context.paymentMethod === "local_bank")
+      && input.sourceCurrency === "GBP" && input.amount > 3 && input.amount <= 1_000_000
       && ["EUR", "USD", "AUD", "CAD", "INR", "NOK", "SEK", "DKK", "PLN"].includes(input.destinationCurrency)
       && input.context?.country === "GB" && input.context.direction === "send" && input.context.profile === "business"
       && (!input.destinationCountry || ATLANTIC_DESTINATIONS[input.destinationCurrency]?.includes(input.destinationCountry))
+      && input.context.purpose === "services"
       ? null : "This schedule is for UK businesses sending GBP, up to GBP 1 million, in the listed payout currencies.",
-    fee: () => ({ amount: 3, currency: "GBP", parts: ["GBP 3 standard transfer fee"] }),
-    partial: true,
-    missing: ["Atlantic's executable FX rate for your account."],
-    notes: ["Standard UK business pricing; express delivery, account approval and destination eligibility require confirmation.", "Illustrated with Railor's reference FX rate. Atlantic's executable institutional rate may differ; this is not an Atlantic quote."],
+    fee: () => ({
+      amount: 3, currency: "GBP",
+      parts: ["GBP 3 for Standard delivery. When markets close, wait for the next rate or pay an extra 0.1% for the last known rate. Express costs extra"],
+    }),
+    partial: true, feeOnly: true,
+    missing: ["Atlantic Money’s current conversion rate and account limits."],
+    notes: ["The standard fee excludes express delivery and optional rate protection during market closures."],
   },
   {
     slug: "payzoll", product: "PayZoll · receiving account", payMethods: ["local_bank"], taxIncluded: null, receipt: "FIRA/FIRC for eligible international receipts",
@@ -540,16 +548,25 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["RBI PA-CB authorised CrossStream export collections. Zero hidden FX markup is advertised; illustrated at Railor's reference rate. Confirm GST and AD-I bank rules before receiving funds."],
   },
   {
-    slug: "atlantic-money", product: "Atlantic Money · send from Europe (EUR)", payMethods: ["local_bank"], taxIncluded: null, receipt: null, name: "Atlantic Money",
-    sourceUrl: "https://atlantic.money/", observedAt: "2026-12-04",
-    appliesTo: input => input.sourceCurrency === "EUR" && input.amount <= 1_000_000
-      && ["USD", "GBP", "AUD", "CAD", "NOK", "SEK", "DKK", "PLN"].includes(input.destinationCurrency)
+    slug: "atlantic-money", product: "Atlantic Money · send from Europe (EUR)", payMethods: ["local_bank"], side: "payer", taxIncluded: null, receipt: null, name: "Atlantic Money",
+    sourceUrl: "https://atlantic.money/eu/en/business", observedAt: "2026-12-25",
+    appliesTo: input => (!input.context?.paymentMethod || input.context.paymentMethod === "local_bank")
+      && input.sourceCurrency === "EUR" && input.amount > 3 && input.amount <= 1_000_000
+      && (["USD", "GBP", "AUD", "CAD", "NOK", "SEK", "DKK", "PLN"].includes(input.destinationCurrency)
+        || (input.destinationCurrency === "INR" && input.context?.profile === "business"))
+      && (!input.destinationCountry || ATLANTIC_DESTINATIONS[input.destinationCurrency]?.includes(input.destinationCountry))
       && input.context?.direction === "send" && ["AT", "BE", "DE", "DK", "ES", "FI", "FR", "IE", "IT", "NL", "NO", "PL", "PT", "SE"].includes(input.context.country)
+      && (input.context.profile === "personal" ? input.context.purpose === "personal" : input.context.profile === "business" && input.context.purpose === "services")
       ? null : "This schedule is for European senders paying in EUR, up to EUR 1 million, in the listed currencies.",
-    fee: () => ({ amount: 3, currency: "EUR", parts: ["EUR 3 flat standard transfer fee, 0% FX markup"] }),
-    partial: true,
-    missing: ["Atlantic Money's live mid-market execution rate and account verification tier."],
-    notes: ["Standard EEA pricing: EUR 3 flat fee at live mid-market FX with 0% markup. Express delivery costs extra; destination currency must go to its native country."],
+    fee: input => ({
+      amount: 3, currency: "EUR",
+      ...(input.context?.profile === "personal"
+        ? { sourceUrl: "https://support.atlantic.money/en/support/solutions/articles/101000360807-what-fees-do-you-charge-" } : {}),
+      parts: ["EUR 3 for Standard delivery. When markets close, wait for the next rate or pay an extra 0.1% for the last known rate. Express costs extra"],
+    }),
+    partial: true, feeOnly: true,
+    missing: ["Atlantic Money’s current conversion rate and account limits."],
+    notes: ["The standard fee excludes express delivery and optional rate protection during market closures."],
   },
   {
     slug: "higlobe", product: "Higlobe · USD receiving account", payMethods: ["local_bank"], taxIncluded: null, receipt: null, name: "Higlobe",
@@ -1676,15 +1693,20 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Mobily Pay (SAMA-regulated Saudi digital wallet) supports international bank deposit and cash pickup transfers via MoneyGram to 200+ countries. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "d360", product: "D360 Bank · Saudi international transfer", payMethods: ["local_bank"], taxIncluded: true, receipt: null,
-    name: "D360 Bank", sourceUrl: "https://d360.com/", observedAt: "2026-11-29",
-    appliesTo: input => input.sourceCurrency === "SAR" && input.destinationCurrency !== "SAR"
-      && input.context?.country === "SA" && input.context.direction === "send"
-      ? null : "D360 Bank covers Saudi digital-bank SAR international transfers.",
-    fee: () => ({ amount: 11.5, currency: "SAR", parts: ["From SAR 10 + 15% VAT international transfer fee (select corridors lower; FX spread additional)"] }),
-    partial: true,
-    missing: ["D360 Bank's live SAR exchange rate spread and correspondent wire fees."],
-    notes: ["D360 Bank (SAMA-licensed Saudi digital bank) offers competitive SAR international transfers to major Asian, MENA and Western corridors. Illustrated at Railor's reference rate."],
+    slug: "d360", product: "D360 Bank · Personal app transfer", payMethods: ["local_bank"], side: "payer", taxIncluded: true, receipt: null,
+    name: "D360 Bank", sourceUrl: D360_OUTWARD, observedAt: "2026-12-25",
+    appliesTo: input => d360BankFee(input) ? null : "The app lists fees for personal transfers of SAR 200 or more to selected destinations.",
+    fee: d360BankFee, partial: true, feeOnly: true,
+    missing: ["D360 Bank’s exchange rate and any receiving bank charges."],
+    notes: ["The D360 app shows the exchange rate before confirmation. Promotional cashback is excluded."],
+  },
+  {
+    slug: "rakuten-bank", product: "Rakuten Bank · Business wire", payMethods: ["wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Rakuten Bank", sourceUrl: RAKUTEN_WIRE, observedAt: "2026-12-25",
+    appliesTo: input => rakutenBankFee(input) ? null : "The wire fee requires a Japanese corporate account paying a supported foreign currency.",
+    fee: rakutenBankFee, partial: true, feeOnly: true,
+    missing: ["Exchange rate at approval, any correspondent deductions and beneficiary bank fees."],
+    notes: ["Account limits apply. The bank sets the exchange rate when the payment is approved. Night and holiday pricing can differ."],
   },
   {
     slug: "barq", product: "barq · Saudi instant remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,

@@ -1,3 +1,4 @@
+import { accountFeeFigures } from "./account-fees";
 import { ruyaFeeFigures, ruyaFeePages } from "./ruya-fees";
 import { orbitBankFigures, orbitFeePages } from "./orbit-fees";
 
@@ -50,5 +51,5 @@ export function businessFeeFigures(url: string | undefined, text: string): strin
   const relay = relayFeePages.find(p => p.url === url);
   if (relay) return relayFigures(relay.rail, text);
   if (vertoFeePages.some(p => p.url === url)) return vertoFigures(text);
-  return ruyaFeeFigures(url, text) ?? orbitBankFigures(url, text);
+  return ruyaFeeFigures(url, text) ?? orbitBankFigures(url, text) ?? accountFeeFigures(url, text);
 }

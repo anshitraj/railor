@@ -71,3 +71,57 @@ describe("OFX country-specific cost and timing", () => {
       expect((await ofxPublicPrice(input(), fetcher, now))?.delivery).toBeNull();
   });
 });
+
+describe("published fees without provider FX", () => {
+  const read = async (item: PriceCheckInput, slug: string) =>
+    (await comparePrices(item, { fetcher: offline, now })).rows.find(row => row.providerSlug === slug);
+  const feeOnly = { recipientAmount: null, rate: null, partial: true, publishedFeeOnly: true, costComplete: false };
+  const saudi: PriceCheckInput = { ...input("PKR","PK"), sourceCurrency: "SAR", amount: 200,
+    context: { country: "SA", profile: "personal", purpose: "personal", direction: "send" } };
+
+  it("requires a qualifying personal app transfer before showing zero D360 fees", async () => {
+    for (const [to, country] of [["PKR", "PK"], ["PHP", "PH"]] as const) {
+      const item = { ...saudi, destinationCurrency: to, destinationCountry: country };
+      const quote = await read(item, "d360");
+      expect(quote).toMatchObject({ ...feeOnly, feeCurrency: "SAR", feeAmount: 0,
+        source: { url: "https://d360.com/en/personal/international-transfers" } });
+      expect(quote?.feeBreakdown).toContain("SAR 200");
+      expect(quote?.feeItems).toBeUndefined();
+    }
+    const ctx = saudi.context!;
+    for (const item of [
+      { ...saudi, amount: 199.99 }, { ...saudi, destinationCountry: "PH" },
+      { ...saudi, destinationCurrency: "AED", destinationCountry: "AE" },
+      { ...saudi, context: { ...ctx, direction: "receive" as const } },
+      { ...saudi, context: { ...ctx, profile: "business" as const, purpose: "services" as const } },
+      { ...saudi, context: { ...ctx, paymentMethod: "wire" as const } },
+    ]) expect(await read(item, "d360")).toBeUndefined();
+  });
+
+  it("isolates a Japanese corporate wire from consumer transfers and optional bank charges", async () => {
+    const jp: PriceCheckInput = { ...input("USD","US","wire"), sourceCurrency: "JPY", amount: 43_000,
+      context: { ...input().context!, country: "JP", paymentMethod: "wire" } };
+    for (const [to,country] of [["USD","US"], ["GBP","GB"], ["AED","AE"]] as const) {
+      const quote = await read({ ...jp, destinationCurrency: to, destinationCountry: country }, "rakuten-bank");
+      expect(quote).toMatchObject({ ...feeOnly, feeAmount: 1_000, feeCurrency: "JPY", paymentMethods: ["wire"] });
+      expect(quote?.feeBreakdown).toContain("if the sender covers intermediary charges");
+    }
+    for (const item of [
+      { ...jp, amount: 1_000 }, { ...jp, amount: 30_000_000 }, { ...jp, amount: 33_571.5 },
+      { ...jp, destinationCountry: "CA" }, { ...jp, sourceCurrency: "USD", destinationCurrency: "GBP" },
+      { ...jp, context: { ...jp.context!, profile: "personal" as const, purpose: "personal" as const } },
+      { ...jp, context: { ...jp.context!, paymentMethod: "local_bank" as const } },
+    ]) expect(await read(item, "rakuten-bank")).toBeUndefined();
+  });
+
+  it.each([["GBP","GB"], ["EUR","DE"]])("keeps the standard %s fee separate from rate protection", async (from, sender) => {
+    const item = { ...input("INR", "IN"), sourceCurrency: from, context: { ...input().context!, country: sender } };
+    const row = await read(item, "atlantic-money");
+    expect(row).toMatchObject({ ...feeOnly, feeAmount: 3, feeCurrency: from,
+      source: { url: "https://atlantic.money/" + (sender === "GB" ? "gb" : "eu") + "/en/business" } });
+    expect(row?.feeBreakdown).toContain("0.1%");
+    expect(await read({ ...item, destinationCountry: "FR" }, "atlantic-money")).toBeUndefined();
+    expect(await read({ ...item, amount: 3 }, "atlantic-money")).toBeUndefined();
+    expect(await read({ ...item, context: { ...item.context, paymentMethod: "wire" } }, "atlantic-money")).toBeUndefined();
+  });
+});

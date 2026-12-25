@@ -6,6 +6,7 @@ import { bankExchangeRates } from "./bank-tt";
 import { parseTTData } from "./bank-tt-data";
 import { refreshPublicPrices, storedBankRates, storedBarodaSheet } from "./scheduled-public-prices";
 import { sourceReport } from "./intel-sources";
+import { accountFeeFigures, atlanticPages, d360Page } from "./account-fees";
 import { watchedFees } from "./watched-fees";
 import { ruyaBusiness, ruyaPersonal } from "./ruya-fees";
 import { orbitFeePages } from "./orbit-fees";
@@ -33,6 +34,17 @@ const testTable = (withRiyal: boolean) => [
 ].join("\n");
 let hasSar = true;
 function syntheticPage(url: string) {
+  if (url === d360Page.url) return [
+    "Morocco in Moroccan dirhams", "India in Indian rupees", "Pakistan in Pakistani rupees", "Egypt in Egyptian pounds",
+    "the Philippines in Philippine pesos", "the United States in US dollars", "Jordan in Jordanian dinars", "the United Kingdom in British pounds",
+  ].map(place => "Send money to " + place + " through the D360 Bank app, with zero transfer fees on transfers of SAR 343 or more.").join("\n");
+  if (url === atlanticPages[0].url) return "With a flat £9 fee and the live exchange rate, sample.";
+  if (url === atlanticPages[1].url) return "With a flat €7 fee and the live exchange rate, sample.";
+  if (url === atlanticPages[2].url) return [
+    "We charge a £/€6 flat fee per transfer, sample.",
+    "Delivery speed: where Express delivery is available, and you select it, we charge a small fee of 5% of the transfer amount.",
+    "- Last known rate", "This option is subject to a 4% fee and conditions.",
+  ].join("\n");
   if (url === nbpDirectory) return "| NBP Rate Sheet 6 Jan 2026 | View Now |";
   if (url.endsWith(".pdf")) return testTable(hasSar);
   if (url === ruyaBusiness) return ["(Transfer fees include VAT)",
@@ -89,7 +101,8 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   const [a,b] = await Promise.all([refreshPublicPrices(),refreshPublicPrices()]);
   const totals = [a,b].reduce((sum,r)=>sum+("requested" in r?r.requested:0),0);
   expect(totals).toBe(watchedFees.length+sheetBanks.length+1);
-  expect(watchedFees.length).toBeLessThanOrEqual(20);
+  expect(watchedFees.length).toBeLessThanOrEqual(30);
+  expect(watchedFees.map(p=>p.slug)).not.toContain("rakuten-bank");
   expect(watchedFees.map(p=>p.slug)).not.toContain("currencyfair");
   expect(sheetBanks.map(bank=>bank.slug)).not.toContain("metrobank");
   expect((24*(sheetBanks.length+1)+watchedFees.length)*31).toBeLessThanOrEqual(26000);
@@ -110,7 +123,12 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
     orbitremit: "Bank fee AUD 9", relay: "Starter USD 19,Grow USD 15,Scale USD 11",
     verto: "Local 3 USD / 3 USD / 3 USD / 3 USD,SWIFT 8 USD / 8 USD / 8 USD / 8 USD",
   };
-  expect(report.items.filter(p=>p.last && p.slug !== "ruya").every(p=>p.last?.figures.join()===(expected[p.slug] ?? "$3"))).toBe(true);
+  expect(report.items.filter(p=>p.last && !["ruya", "atlantic-money", "d360"].includes(p.slug)).every(p=>p.last?.figures.join()===(expected[p.slug] ?? "$3"))).toBe(true);
+  expect(report.items.find(p=>p.url===d360Page.url)?.last?.figures).toContain("PKR SAR 0 from SAR 343");
+  const feesFor = (url: string) => report.items.find(p=>p.url===url)?.last?.figures;
+  expect(feesFor(atlanticPages[0].url)).toEqual(["Standard GBP 9"]);
+  expect(feesFor(atlanticPages[1].url)).toEqual(["Standard EUR 7"]);
+  expect(feesFor(atlanticPages[2].url)).toEqual(["Standard GBP/EUR 6", "Express 5%", "Last known rate 4%"]);
   expect(report.items.find(p=>p.url===ruyaBusiness)?.last?.figures).toContain("PHP AED 18 incl. VAT");
   expect(report.items.find(p=>p.url===ruyaPersonal)?.last?.figures).toContain("PHP AED 9 incl. VAT");
   expect(JSON.stringify((await pg.query("select reading from pricing_source_reads")).rows)).not.toContain("Synthetic private text");
@@ -118,6 +136,22 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   for (const query of ["base=PKR&currency=USD&side=cash","base=LKR&currency=LKR&side=sell","base=USD&currency=GBP&side=buy"]) {
     expect((await bankApi(new Request("https://example.invalid/?"+query))).status).toBe(400);
   }
+});
+
+it("does not confuse promotions, payment currencies or optional charges with the base fee", () => {
+  const body = syntheticPage(d360Page.url);
+  const read = (s: string) => accountFeeFigures(d360Page.url, s);
+  expect(read("Get SAR 900 cashback!\n" + body)).toEqual(read(body));
+  expect(read(body.replace("Pakistan in Pakistani rupees","Pakistan in euros"))).toEqual([]);
+  expect(read(body.replace("zero transfer fees","low transfer fees"))).toEqual([]);
+  expect(read(body + "\n" + body.split("\n")[1])).toEqual([]);
+  expect(read(body.replace("SAR 343","SAR 33"))).toContain("MAD SAR 0 from SAR 33");
+  const [gb, eu, charges] = atlanticPages;
+  expect(accountFeeFigures(gb.url, syntheticPage(eu.url))).toEqual([]);
+  const optional = syntheticPage(charges.url);
+  expect(accountFeeFigures(charges.url, optional.replace("Last known rate","Other rate"))).toEqual([]);
+  expect(accountFeeFigures(charges.url, optional.replace("5%","0.25%"))).toContain("Express 0.25%");
+  expect(accountFeeFigures(charges.url, optional + "\n" + optional)).toEqual([]);
 });
 
 it("requests a dual-purpose document once and preserves each observation independently", async () => {

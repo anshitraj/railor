@@ -477,8 +477,8 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     extraSources: [src("Covercy Pay · Transfer limits", "https://www.covercy.com/transfer-funds/")],
   }),
   // --- Europe, UK, CH, NA & Oceania ---
-  "atlantic-money": entry("Atlantic Money · Fees & limits", "https://support.atlantic.money/", {
-    fees: ["Flat 3 GBP (from UK) or 3 EUR (from EEA) per standard transfer at 0% FX markup (live mid-market rate). Optional express delivery costs extra."],
+  "atlantic-money": entry("Atlantic Money · Fees & limits", "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-", {
+    fees: ["Standard delivery costs GBP 3 or EUR 3. Outside market hours the last known rate costs 0.1% extra. You can wait for the next market rate instead. Express delivery has its own surcharge."],
     limits: [
       "No fixed minimum transfer amount (must cover the flat £3 / €3 fee); up to 1,000,000 GBP or 1,000,000 EUR per transfer (USD/PLN 1M, CAD 200k).",
       "Rolling KYC tier caps: Getting Started 850/30d & 2,500/180d; Plus 30,000/30d & 80,000/180d; Advanced custom up to 1M.",
@@ -1188,10 +1188,13 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Instant (cash) to 1–2 business days", detail: "Mobily Pay says MoneyGram cash pickup is available almost immediately; bank/wallet arrival depends on corridor." },
     extraSources: [src("Mobily Pay · Transfer limits", "https://mobilypay.sa/en/transfer-limits-fees.html")],
   }),
-  d360: entry("D360 Bank · Saudi Digital Bank", "https://d360.com", {
-    fees: ["Zero hidden fees with competitive/zero-fee international transfers via MoneyGram partnership and market FX rates."],
-    limits: ["Minimums vary by corridor; international remittance caps follow SAMA and MoneyGram partner limits in-app."],
-    delivery: { label: "Instant", detail: "D360 Bank advertises instant international transfers subject to destination bank or cash-pickup availability." },
+  d360: entry("D360 Bank · Personal transfers", "https://d360.com/en/personal/international-transfers", {
+    fees: ["Personal app transfers of SAR 200 or more have no transfer fee on listed routes including Pakistan and the Philippines. Check the conversion rate before confirming."],
+    limits: ["The waiver excludes bank transfers to Bahrain, Oman, Qatar and the UAE. Check the app for account limits."],
+  }),
+  "rakuten-bank": entry("Rakuten Bank · Business wire", "https://www.rakuten-bank.co.jp/business/gpa/remittance/charge/", {
+    fees: ["JPY 1,000 per foreign currency wire from a corporate yen account. Having the sender cover intermediary charges adds JPY 1,000. Additional bank charges may apply."],
+    limits: ["Account limits include the transfer fee. Confirm the exchange rate at approval."],
   }),
   "bfc-pay": entry("BFC Pay · Bahrain & Forex", "https://bfcpay.com", {
     fees: ["Corridor- and payout-method-dependent service charges and live FX rates shown in-app before confirming."],

@@ -36,9 +36,10 @@ function perRunReader(): typeof fetchSources {
   };
 }
 
-async function watchFees(db: RailorDb, date: string, batch: 0 | 1, read: typeof fetchSources): Promise<Result> {
+const feeBatchSize = 10;
+async function watchFees(db: RailorDb, date: string, batch: number, read: typeof fetchSources): Promise<Result> {
   const day = date + ":fees:" + batch;
-  const pages = watchedFees.slice(batch * 10, batch * 10 + 10);
+  const pages = watchedFees.slice(batch * feeBatchSize, (batch + 1) * feeBatchSize);
   if (!pages.length || !await reserve(db, day, pages.length)) return idle;
   const sources = await read(pages.map(p => p.url));
   const checkedAt = new Date();
@@ -83,7 +84,10 @@ export async function refreshPublicPrices(now = new Date()) {
   const db = await getDb();
   const date = now.toISOString().slice(0, 10);
   const read = perRunReader();
-  const batches = await Promise.allSettled([watchBanks(db, now, read), watchFees(db, date, 0, read), watchFees(db, date, 1, read)]);
+  const batches = await Promise.allSettled([
+    watchBanks(db, now, read),
+    ...Array.from({ length: Math.ceil(watchedFees.length / feeBatchSize) }, (_, i) => watchFees(db, date, i, read)),
+  ]);
   const totals = { ...idle, failed: 0, bankSheets: 0, feePages: 0 };
   for (const [i, r] of batches.entries()) {
     if (r.status === "rejected") { totals.failed++; continue; }

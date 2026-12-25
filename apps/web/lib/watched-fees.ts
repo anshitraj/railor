@@ -1,3 +1,4 @@
+import { atlanticPages, d360Page } from "./account-fees";
 import { businessFeePages } from "./business-fees";
 
 /** Fixed public fee pages. Add a page only after checking its URL, pricing
@@ -14,7 +15,9 @@ export const watchedFees = [
   { slug: "paddle", name: "Paddle", url: "https://www.paddle.com/pricing" },
   { slug: "creem", name: "Creem", url: "https://www.creem.io/pricing" },
   ...businessFeePages,
+  d360Page, ...atlanticPages,
 ] as const;
 
-// Up to two ten-page reservations are independent of the legacy daily scanner.
+// Append new sources to preserve the contents of already reserved batches.
+// These reservations are independent of the original daily scanner.
 export const publicWatchEnabled = () => process.env.RAILOR_EXA_PUBLIC_PRICES === "true";

@@ -93,3 +93,44 @@ export function ruyaBankFee(input: PriceCheckInput): BankFee | null {
     plan: { id: business ? "ruya:business" : "ruya:personal", label: business ? "ruya Business · International remittance" : "ruya · International remittance" },
   };
 }
+
+export const D360_OUTWARD = "https://d360.com/en/personal/international-transfers";
+export const RAKUTEN_WIRE = "https://www.rakuten-bank.co.jp/business/gpa/remittance/charge/";
+const d360Destinations: Record<string, string> = {
+  MA: "MAD", IN: "INR", PK: "PKR", EG: "EGP", PH: "PHP", US: "USD", JO: "JOD", GB: "GBP",
+};
+
+// The app lists a transfer fee waiver by destination. Cashback is a
+// separate promotion. Do not assume a fee below the published threshold.
+export function d360BankFee(input: PriceCheckInput): BankFee | null {
+  const { context, sourceCurrency, destinationCountry: country, destinationCurrency, amount } = input;
+  if (sourceCurrency !== "SAR" || context?.country !== "SA" || context.direction !== "send" ||
+      context.profile !== "personal" || context.purpose !== "personal" || !Number.isFinite(amount) ||
+      amount < 200 || !country || d360Destinations[country] !== destinationCurrency ||
+      (context.paymentMethod && context.paymentMethod !== "local_bank")) return null;
+  return {
+    amount: 0, currency: "SAR", sourceUrl: D360_OUTWARD, payMethods: ["local_bank"],
+    plan: { id: "d360:app", label: "D360 Bank · Personal app transfer" },
+    parts: ["No transfer fee from SAR 200 in the D360 app for this destination. Check the exchange rate and any bank deductions"],
+  };
+}
+
+// Corporate outward wires from a yen account, paying the destination's
+// currency. Cross-check both lists. A JPY-denominated wire has other fees.
+// https://www.rakuten-bank.co.jp/business/gpa/remittance/location/country.html
+// https://www.rakuten-bank.co.jp/business/gpa/remittance/location/currency.html
+// https://www.rakuten-bank.co.jp/business/gpa/remittance/details.html
+const rakutenDestinations: Record<string, string> = { US: "USD", GB: "GBP", AE: "AED" };
+export function rakutenBankFee(input: PriceCheckInput): BankFee | null {
+  const { context, sourceCurrency, destinationCountry: country, destinationCurrency, amount } = input;
+  if (sourceCurrency !== "JPY" || context?.country !== "JP" || context.direction !== "send" ||
+      context.profile !== "business" || context.purpose !== "services" ||
+      !Number.isSafeInteger(amount) || amount <= 1_000 || amount >= 30_000_000 ||
+      !country || rakutenDestinations[country] !== destinationCurrency ||
+      (context.paymentMethod && context.paymentMethod !== "wire")) return null;
+  return {
+    amount: 1_000, currency: "JPY", sourceUrl: RAKUTEN_WIRE, payMethods: ["wire"],
+    plan: { id: "rakuten-bank:business-wire", label: "Rakuten Bank · Business wire" },
+    parts: ["JPY 1,000 per corporate transfer. Add JPY 1,000 if the sender covers intermediary charges. FX costs and bank deductions can still apply"],
+  };
+}
