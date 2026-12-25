@@ -5,6 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { readSandboxQuoteResponse } from "./sandbox-quote-response";
 import { destinationFor, originFor, schedule } from "../lib/collection-plan";
 
 const endpoint = "https://sandbox-api.veem.com/veem/v1.2/exchangerates/quote/bulk";
@@ -14,29 +15,6 @@ const sample = schedule.map(entry => entry.ticket)
     toCurrency: t.to, toCountry: destinationFor(t) }));
 const money = z.object({ number: z.number().positive(), currency: z.string().regex(/^[A-Z]{3}$/) });
 const quote = z.object({ payerAmount: money, payeeAmount: money, usdAmount: money, veemRate: z.number().positive() });
-const maxBytes = 128 * 1024;
-
-async function readQuotes(response: Response): Promise<unknown> {
-  if (!response.body || !/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type") ?? "") ||
-      Number(response.headers.get("content-length")) > maxBytes) {
-    await response.body?.cancel();
-    return null;
-  }
-  const reader = response.body.getReader();
-  const bytes = new Uint8Array(maxBytes);
-  let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > maxBytes) {
-      await reader.cancel();
-      return null;
-    }
-    bytes.set(value, size - value.length);
-  }
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)));
-}
 
 type Config = { account?: string; token?: string; to?: string };
 
@@ -64,7 +42,7 @@ export async function checkVeemSandbox({ account, token, to }: Config, send: typ
       await response.body?.cancel();
       return fail("Sandbox HTTP " + response.status);
     }
-    const data = await readQuotes(response);
+    const data = await readSandboxQuoteResponse(response);
     if (!Array.isArray(data) || data.length > requests.length) return fail("Invalid sandbox response");
 
     // Match by debit and destination currency. Veem's documented bulk example returns out of order.

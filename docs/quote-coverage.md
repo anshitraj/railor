@@ -159,6 +159,26 @@ Each run posts one [bulk quote request](https://developer.veem.com/docs/generate
 
 A match establishes that a response for the requested debit and destination currency passes basic arithmetic checks. The response lacks proof of recipient country, both bank methods and final fees. A difference can reflect a charge or a different rate convention. Resolve those questions with Veem before enabling any live feed. Sandbox results stay out of prices, rankings, history and coverage totals.
 
+### Localpayment Stage check for Latin American bank quotes
+
+Ask [Localpayment](https://localpayment.com/en/contact/) for [Stage access](https://localpayment.com/en/developers/sandbox/) with the [FX quote permission](https://docs.localpayment.com/docs/quote-currency-conversion) and test accounts in USD and the payout currency. Confirm which [bank methods](https://docs.localpayment.com/docs/payouts-coverage) a US business can use. For Colombia and the Dominican Republic, start with bank ACH. Brazil has TED and Pix. Mexico has SPEI.
+
+Supply `RAILOR_LOCALPAYMENT_STAGE_TOKEN`, `RAILOR_LOCALPAYMENT_STAGE_USD_ACCOUNT` and the matching destination variable such as `RAILOR_LOCALPAYMENT_STAGE_COP_ACCOUNT` from a secret manager for this process only. Use Stage identities only. Keep request tracing and URL logging off because the provider requires account identifiers in the query. Run from the repository root.
+
+```sh
+pnpm --filter @railor/core exec tsx ../../apps/web/scripts/check-localpayment-stage.ts --to=COP
+```
+
+Choose exactly one of `COP`, `DOP`, `BRL` or `MXN`. Each run makes one Stage GET for the payout FX quote. The provider returns a temporary rate token. The checker discards it and reports only matching bank method codes. It never executes an exchange or a payout. The checker never retries, follows redirects, calls production, writes to the database or publishes a rate. A zero exit confirms at least one recognised bank method returned a fresh FX quote. A nonzero exit calls for review.
+
+A sandbox rate cannot establish the total debit for an amount or the final deposit. Ask for bank funding costs, FX, deductions, taxes, expiry, delivery and rights to display and retain real prices. Preserve the separate bank methods and both USD to MXN amounts when evaluating any future licensed payout feed.
+
+### Other business pricing contacts
+
+* [Zuba signup](https://dash.zuba.com/auth/signup) opens its [sandbox](https://docs.zuba.com/2026-11-05/quickstart). Ask [Zuba sales](https://zuba.com/booking-demo) for a restricted quote path for Ghanaian bank deposits. The [documented scopes](https://docs.zuba.com/2026-11-05/authentication) couple quote creation with payout privileges. Do not connect payout-capable credentials to Railor.
+* Use the [Bluevine partner form](https://www.bluevine.com/partner/form) to request licensed access for US business accounts. Its [international payment table](https://www.bluevine.com/business-checking/international-payments/send) includes local NPR and COP. Payments to a country in USD cannot establish a payout in that country's own currency. See the [terms for use of site information](https://www.bluevine.com/terms-use).
+* [PEXX](https://pexx.com/platform/request-demo) documents an [indicative exchange rate](https://docs.pexx.com/docs/payout-integration-flow). Never create a payment to obtain a final price. [Raiz](https://www.raizfinance.com/contact) offers a sandbox for African payouts. Request the full bank funding cost separately from a balance-funded payout.
+
 ### Optional Wise comparison feed
 
 Get approval for the [website comparison use case](https://wise.com/partner/website-partnerships) and the [authenticated comparison endpoint](https://docs.wise.com/api-reference/comparison/comparisonget). Confirm the specific display, distribution, caching and retention rights needed for Railor. Only then configure the optional server secret `RAILOR_WISE_COMPARISON_TOKEN`. The web app never reads this from a user's account connection. Leave it unset to keep existing public checks.
