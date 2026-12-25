@@ -13,10 +13,12 @@ The manual check called public providers from the development environment, with 
 | Request | Pairs | FX benchmark | At least one provider | At least two providers | At least one complete payout | At least two comparable payouts |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Personal send | 65 | 65 | 63 | 62 | 62 | 51 |
-| Business send | 65 | 65 | 65 | 60 | 38 | 2 |
+| Business send | 65 | 65 | 65 | 60 | 48 | 4 |
 | Business receipt in India | 7 | 7 | 7 | 7 | 7 | 7 |
 
-The provider counts include sourced indications. The last two columns exclude them. The initial business check on the same set found 13 pairs with one complete payout and none with two. The later check found two eligible bank prices for GBP and EUR sent to NGN. The additions include enabled Wise Business bank options and TransferGo's local Nigerian account method. More than one source can still mean only one complete price.
+The provider counts include sourced indications. The last two columns exclude them. The first business check found 13 pairs with one complete payout and none with two. An intermediate run found 38 and two, respectively. The 25 December check after combining the bank funding rules found 48 and four. CAD to EUR, EUR to PLN, GBP to NGN and EUR to NGN had two comparable results. On the 61 remaining business routes, 44 needed a second full quote and 17 needed their first. Personal transfers had 11 routes with one full price and three with none.
+
+For a new scheduled observation, product scope needs evidence for the exact route, amount, profile and payment methods. The collector can use a new business guide only after a live bank option matches those terms and the reviewed source. It keeps earlier evidence dates and leaves existing records alone. Collection frequency and the full 30-day target are described in the [operations guide](../deploy/web/pricing-intelligence.md#reading-today-and-coverage).
 
 * **Saudi Arabia** — Personal SAR to PKR and PHP had fee schedules only. The business checks returned one provider each. [Enjaz](https://www.enjaz.com/en/fees-and-charges) directs customers to its app or branches for route-specific pricing. Request permission for a source that reports both the fee and the rate at the requested amount.
 * **Bangladesh** — Business USD and GBP to BDT had one provider each. [Wise's BDT guide](https://wise.com/help/articles/2932161/guide-to-bdt-transfers) excludes business transfers. The [TransferGo business destinations](https://support.transfergo.com/hc/en-gb/articles/17823585407762-Business-Beyond-Borders-Where-can-you-send-business-transactions) also restrict which routes can be offered.
@@ -31,7 +33,7 @@ Wise declined the 250 PHP to ZAR amount because the recipient amount was below i
 
 ## Public sources and timing
 
-The official-rate check found recent publications for 63 of 63 scheduled pairs over six calendar days. It also found at least 22 published observations for each pair over the preceding 30 calendar days. These are daily benchmarks. A date with no publication contributes no invented point. Each cross rate uses two legs from one source on the same date.
+The official-rate check found recent publications for 63 of 63 scheduled pairs over six calendar days. The 25 December check found at least 20 published observations for each pair over the preceding 30 calendar days. These are daily benchmarks. A date with no publication contributes no invented point. Each cross rate uses two legs from one source on the same date.
 
 | Feed | Use |
 | --- | --- |
@@ -86,7 +88,7 @@ pnpm --filter @railor/core exec tsx ../../apps/web/scripts/check-quote-coverage.
 pnpm --filter @railor/core exec tsx ../../apps/web/scripts/check-quote-coverage.ts --tiers
 ```
 
-For a smaller check use `--personal`, `--business`, `--receive` or `--benchmarks`. The exit code is 1 if any pair lacks a benchmark, has fewer than two provider options, or fails. A code of 2 means the invocation or audit could not finish. Always inspect `twoComplete` and `comparable` separately from `twoProviders`.
+For a smaller check use `--personal`, `--business`, `--receive` or `--benchmarks`. The exit code is 1 if any pair lacks a benchmark, has fewer than two provider options, or fails. A code of 2 means the invocation or audit could not finish. The remaining count separates missing prices, single prices, different terms and failed checks by public currency pair in the gaps field. Always inspect `twoComplete` and `comparable` separately from `twoProviders`.
 
 ### Optional Wise comparison feed
 

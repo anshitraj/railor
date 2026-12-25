@@ -324,6 +324,7 @@ section.directory {
 /* On the smallest phones the fee and delivery share the full line. Keep
    the payment method and comparison together below it, clear of the amount. */
 @container providers (max-width: 335px) {
+  .directory .transfers { --inset: 8px; --gap: 5px; }
   .directory .transfers .row {
     grid-template-columns: var(--logo) minmax(0, 1fr) fit-content(48%) 10px;
     align-content: center;
