@@ -2,7 +2,7 @@
 
 ## Prices and entitlements
 
-The application catalog lives in `packages/database/src/catalog.ts`. Each credit funds US$0.01 of wallet usage. The signup grant is 29 credits once. Pre-existing grants stay in the ledger.
+The application catalog lives in `packages/database/src/catalog.ts`. Each credit funds US$0.01 of wallet usage. The signup grant is 200 credits (US$2), given once on the first signed-in visit. Pre-existing grants stay in the ledger.
 
 | Dodo product setting | Monthly amount before tax | Credits per paid period |
 | --- | ---: | ---: |
