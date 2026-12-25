@@ -18,6 +18,29 @@ describe("workspace comparison routes", () => {
     expect(linkedComparison(routes, { from: "USD", to: "INR", profile: "business", direction: "send", amount: "0" }))
       .toMatchObject({ amount: "1000", direction: "send", method: "any" });
   });
+  it.each(["business", "freelancer", "sole_proprietor"])("preserves the INR account and payer method for %s", profile => {
+    for (const paymentMethod of ["local_bank", "wire", "card", "transfer_service"]) {
+      const input = linkedComparison([{ from: "AED", to: "INR", profile: "personal" }], { from: "AED", to: "INR", profile, direction: "receive", amount: "5000", paymentMethod });
+      expect(input).toMatchObject({ profile, method: paymentMethod, direction: "receive" });
+      expect(Object.fromEntries(new URLSearchParams(priceQuery(input)!))).toMatchObject({
+        from: "AED", to: "INR", country: "IN", profile, direction: "receive", purpose: "services", paymentMethod, amount: "5000",
+      });
+    }
+  });
+  it("does not switch senders to collection pricing or accept arbitrary method parameters", () => {
+    const link = { from: "USD", to: "INR", profile: "business" };
+    for (const paymentMethod of ["constructor", "exchange", ["local_bank", "wire"]]) {
+      expect(linkedComparison([], { ...link, paymentMethod }).method).toBe("local_bank");
+    }
+    for (const params of [{ ...link, direction: "send" }, { ...link, profile: "personal" }, { ...link, to: "EUR" }]) {
+      const input = linkedComparison([], { ...params, paymentMethod: "wire" });
+      expect(input.method).toBe("any");
+      const query = new URLSearchParams(priceQuery(input)!);
+      expect(query.get("direction")).toBe("send");
+      expect(query.has("paymentMethod")).toBe(false);
+    }
+  });
+
   it("includes the two verified peso send directions even without a recent collection", () => {
     const routes = [defaultRoute];
     const menu = comparisonMenuRoutes(routes);

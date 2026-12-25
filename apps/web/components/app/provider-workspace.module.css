@@ -35,6 +35,12 @@
 .sendAmount { width:clamp(74px,11vw,116px); min-width:0; background:transparent; padding:2px; font-size:16px; font-weight:600; border-bottom:1px solid #ccc6c0; }
 .profiles { display:flex; gap:6px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
 .profiles button { min-height:36px; font-size:14px; padding:6px 11px; border-radius:8px; color:var(--muted); }
+.receiving { display:flex; gap:6px; margin-left:auto; max-width:100%; min-width:0 }
+.receiving select { min-width:0; max-width:100%; height:36px; border:1px solid var(--rule); background:white; border-radius:8px; padding:0 6px; font-size:13px }
+@media(max-width:720px) {
+  .receiving { width:100%; margin:4px 0 0 }
+  .receiving select { flex:1; font-size:12px; padding:0 3px }
+}
 .profiles button[aria-pressed=true] { background:#fff0e5; color:#aa380e; font-weight:600; }
 .grid .fact:has(>div:only-of-type) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
 .grid .fact:has(>div:only-of-type) > span { grid-column:1; }

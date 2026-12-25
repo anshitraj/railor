@@ -8,7 +8,7 @@ import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { PRESET_COMPARISONS, formatFeeAmountCell, paymentMethodLabel } from "../../lib/compare-presets";
 import { CURRENCY_HOME_COUNTRY, defaultAmountForCurrency } from "../../lib/price-destination";
 import { transferAmount } from "../../lib/transfer-amount";
-import { comparisonGap, completePrice, matchesComparison, priceLabel, priceQuery, type QuoteInput } from "../../lib/provider-quote";
+import { comparisonGap, completePrice, matchesComparison, methods, priceLabel, priceQuery, receivingInIndia, type QuoteInput } from "../../lib/provider-quote";
 import { comparisonFeeSchedules, comparisonOptions, chooseComparison, isFxMarginOnly, isPublishedFee, selectableFees } from "../../lib/comparison-options";
 import { currentReference, nextPriceExpiry } from "../../lib/price-view";
 import { extractTransferLimits, formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
@@ -48,7 +48,7 @@ function QuoteControls({ input, routes, update, edit, busy, refresh }: {
   const { from, to, amount } = input;
   const reverse = routes.find(route => route.from === to && route.to === from);
   const destinations = routes.filter(route => route.from === from);
-  const receiving = input.profile === "business" && to === "INR" && input.direction !== "send";
+  const receiving = receivingInIndia(input);
   return <>
     <div className={s.profiles} role="group" aria-label="Transfer type">
       <button type="button" aria-pressed={input.profile === "personal"}
@@ -56,7 +56,19 @@ function QuoteControls({ input, routes, update, edit, busy, refresh }: {
       <button type="button" aria-pressed={input.profile === "business" && !receiving}
         onClick={() => edit({ ...input, profile: "business", direction: "send", method: "any" })}>Business send</button>
       {to === "INR" && <button type="button" aria-pressed={receiving}
-        onClick={() => edit({ ...input, profile: "business", direction: "receive", method: "local_bank" })}>Business receive</button>}
+        onClick={() => { if (!receiving) edit({ ...input, profile: "business", direction: "receive", method: "local_bank" }); }}>Business receive</button>}
+      {receiving && <div className={s.receiving}>
+        <select value={input.profile} aria-label="Receive as"
+          onChange={e => edit({ ...input, profile: e.target.value as QuoteInput["profile"], direction: "receive" })}>
+          <option value="business">Company</option>
+          <option value="freelancer">Freelancer</option>
+          <option value="sole_proprietor">Sole proprietor</option>
+        </select>
+        <select value={input.method} aria-label="Payer method"
+          onChange={e => edit({ ...input, method: e.target.value as QuoteInput["method"], direction: "receive" })}>
+          {Object.entries(methods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>}
     </div>
     <div className={s.controls} role="group" aria-label="Comparison route">
     <div className={s.currency}>
@@ -195,9 +207,9 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
     const next = comparisonInput(route);
     if (route.from === from) next.amount = amount;
     if (input.direction) {
-      next.profile = profile;
       next.direction = route.to === "INR" ? input.direction : "send";
-      next.method = next.direction === "receive" ? "local_bank" : "any";
+      next.profile = next.direction === "send" && profile !== "personal" ? "business" : profile;
+      next.method = next.direction === "receive" ? input.method : "any";
     }
     edit(next);
   }

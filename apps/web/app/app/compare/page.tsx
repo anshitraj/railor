@@ -47,7 +47,7 @@ export default async function ComparePage({
   return (
     <div className="flex flex-col gap-5">
       <ProviderWorkspace
-        key={[initial.from, initial.to, initial.profile, initial.direction, initial.amount, ...selected].join(",")}
+        key={[initial.from, initial.to, initial.profile, initial.direction, initial.method, initial.amount, ...selected].join(",")}
         initialInput={initial}
         routes={routes}
         providers={providers}

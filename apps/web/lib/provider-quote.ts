@@ -9,6 +9,7 @@ import { formatCurrencyMoney } from "./format-provider-facts";
 export const methods = {
   local_bank: "Bank transfer",
   wire: "Wire transfer",
+  card: "Card",
   transfer_service: "Transfer app",
   any: "Any method",
 };
@@ -17,13 +18,17 @@ export type QuoteInput = {
   from: string;
   to: string;
   amount: string;
-  profile: "business" | "personal";
+  profile: CustomerContext["profile"];
   direction?: "send" | "receive";
   method: keyof typeof methods;
 };
 
+export function receivingInIndia({ to, profile, direction }: Pick<QuoteInput, "to" | "profile" | "direction">) {
+  return to === "INR" && profile !== "personal" && direction !== "send";
+}
+
 export function quoteContext({ from, to, profile, method, direction }: QuoteInput): CustomerContext {
-  const receiving = to === "INR" && profile === "business" && direction !== "send";
+  const receiving = receivingInIndia({ to, profile, direction });
   return {
     profile, direction: receiving ? "receive" : "send",
     country: CURRENCY_HOME_COUNTRY[receiving ? to : from]!,

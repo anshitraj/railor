@@ -1,14 +1,14 @@
 import { transferAmount } from "./transfer-amount";
 import { PRESET_COMPARISONS } from "./compare-presets";
 import { countryCurrency, CURRENCY_HOME_COUNTRY, defaultAmountForCurrency } from "./price-destination";
-import { priceQuery, type QuoteInput } from "./provider-quote";
+import { methods, priceQuery, receivingInIndia, type QuoteInput } from "./provider-quote";
 
 export type ComparisonRoute = Pick<QuoteInput, "from" | "to" | "profile">;
 export const defaultRoute: ComparisonRoute = { from: "USD", to: "INR", profile: "business" };
 
 export function comparisonInput(route: ComparisonRoute): QuoteInput {
   return { ...route, amount: String(defaultAmountForCurrency(route.from)),
-    method: route.profile === "business" && route.to === "INR" ? "local_bank" : "any" };
+    method: receivingInIndia(route) ? "local_bank" : "any" };
 }
 
 export function linkedComparison(routes: ComparisonRoute[], params: Record<string, string | string[] | undefined>) {
@@ -20,10 +20,19 @@ export function linkedComparison(routes: ComparisonRoute[], params: Record<strin
   const route = publicComparisonRoute(explicit
     ? [...routes, { from, to, profile: to === "INR" ? "business" : "personal" }] : routes, params);
   const input = comparisonInput(route);
-  if (route.profile === params.profile) input.direction = route.profile === "business" && route.to === "INR" ? "receive" : "send";
-  if (route.profile === "business" && params.direction === "send") {
+  if (input.profile === params.profile) input.direction = receivingInIndia(input) ? "receive" : "send";
+  if (params.direction === "send" && input.profile === "business") {
     input.direction = "send";
     input.method = "any";
+  }
+  // A foreign wire and a domestic bank transfer can use different products,
+  // fees and supported currencies. Keep the payer's rail on collection links.
+  if (receivingInIndia(input)) {
+    const method = params.paymentMethod;
+    if (typeof method === "string" && Object.hasOwn(methods, method)) {
+      input.method = method as QuoteInput["method"];
+      input.direction = "receive";
+    }
   }
   const requestedAmount = typeof params.amount === "string" ? transferAmount(params.amount) : "";
   if (priceQuery({ ...input, amount: requestedAmount })) input.amount = requestedAmount;
@@ -60,6 +69,10 @@ export function publicComparisonRoute(routes: ComparisonRoute[], params: Record<
   const to = currency(params.to);
   const route = routes.find(route => route.from === from && route.to === to);
   if (!route && (from || to)) return defaultRoute;
+  if ((route ?? defaultRoute).to === "INR" && params.direction !== "send" &&
+      (params.profile === "freelancer" || params.profile === "sole_proprietor")) {
+    return { ...(route ?? defaultRoute), profile: params.profile };
+  }
   return params.profile === "personal" || params.profile === "business"
     ? { ...(route ?? defaultRoute), profile: params.profile } : route ?? defaultRoute;
 }

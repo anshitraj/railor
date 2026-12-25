@@ -29,7 +29,7 @@ export default async function PublicCompare({ searchParams }: {
   const routes = await comparisonCoverage();
   const initial = linkedComparison(routes, params);
   // Only the currency pairs are public. The advanced route board needs the workspace catalog.
-  return <><ProviderWorkspace guest key={[initial.from, initial.to, initial.profile, initial.direction, initial.amount, ...slugs].join(",")}
+  return <><ProviderWorkspace guest key={[initial.from, initial.to, initial.profile, initial.direction, initial.method, initial.amount, ...slugs].join(",")}
     routes={routes} initialInput={initial} providers={[]} countries={[]}
     initialProviders={[slugs[0] ?? "", slugs[1] ?? ""]} initialCountry="" />
     <TransferQuestions title="Comparing transfer providers" questions={compareQuestions} />
