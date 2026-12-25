@@ -520,10 +520,10 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["No preset system transfer cap (tailored per business KYB profile); corporate card programs scale up to 500,000 USD/month.", "Minimum transfer and withdrawal limits vary by currency, jurisdiction, and payment rail."],
     extraSources: [src("Verto · Transfer limits", "https://verto.co/about-us/legal/terms-of-service/")],
   }),
-  currencyfair: entry("CurrencyFair · Pricing", "https://www.currencyfair.com/pricing/", {
-    fees: ["Flat transfer-out fee of 3 EUR (2.50 GBP / 5 USD equivalent) plus an average FX margin around 0.53% above interbank."],
-    limits: ["Dynamic by verification level and corridor; supports high-value property and business transfers with no low fixed cap.", "No minimum transfer amount."],
-    extraSources: [src("CurrencyFair · Transfer limits", "https://blog.currencyfair.com/consumer/send-money-australia-to-india")],
+  currencyfair: entry("CurrencyFair · Transfer fees", "https://www.currencyfair.com/overseas-money-transfers", {
+    fees: ["EUR 3 or the equivalent in the payout currency after exchange. The rate includes a variable margin."],
+    limits: ["Check the deposit minimum and transfer limit for the currency pair before sending."],
+    extraSources: [src("CurrencyFair · Supplier payments", "https://www.currencyfair.com/business/pay-international-suppliers")],
   }),
   "b-sharpe": entry("b-sharpe · Fees", "https://www.b-sharpe.com/en/compare-b-sharpe-fees/", {
     fees: ["0 CHF/month and no separate transfer fee; FX spread starts from 0.12% integrated into the exchange rate."],
@@ -3198,7 +3198,6 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   transfergo: { label: "30 minutes to 1 business day", detail: "TransferGo offers 30-minute Express delivery and Standard next-business-day bank delivery.", sources: [src("TransferGo", "https://www.transfergo.com/en/pricing")] },
   orbitremit: { label: "Same day to 2 business days", detail: "OrbitRemit says once your AUD/NZD deposit clears, most APAC bank payouts arrive within 1–2 business days.", sources: [src("OrbitRemit", "https://support.orbitremit.com/hc/en-us/articles/360015525917-How-much-does-it-cost-to-make-a-transfer")] },
   remitbee: { label: "Minutes to 2 business days", detail: "RemitBee says Interac e-Transfer and Balance-funded transfers often arrive in minutes to 1 business day; EFT takes 1–3 business days.", sources: [src("RemitBee", "https://www.remitbee.com/our-fees")] },
-  currencyfair: { label: "1–2 business days", detail: "CurrencyFair says standard bank transfers typically arrive within 1–2 business days after funds clear.", sources: [src("CurrencyFair", "https://www.currencyfair.com/pricing/")] },
   "b-sharpe": { label: "Same day to 1 business day", detail: "b-sharpe says CHF/EUR exchanges funded before cut-off typically settle same day or on the next business day.", sources: [src("b-sharpe", "https://www.b-sharpe.com/en/compare-b-sharpe-fees/")] },
   currenxie: { label: "Same day to 2 business days", detail: "Currenxie local-rail payouts settle same day to 1 business day; SWIFT transfers take 1–3 business days.", sources: [src("Currenxie", "https://www.currenxie.com/en/pricing")] },
   statrys: { label: "Same day to 2 business days", detail: "Statrys local HK/SG/EU payouts settle same day to 1 business day; SWIFT wires settle in 1–3 business days.", sources: [src("Statrys", "https://statrys.com/pricing")] },

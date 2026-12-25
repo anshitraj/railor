@@ -274,7 +274,9 @@ interface PublishedSchedule {
   observedAt: string;
   /** Null when the schedule applies; otherwise why it doesn't. */
   appliesTo(input: PriceCheckInput): string | null;
-  /** Fee in USD or in the source currency, as the provider publishes it. */
+  /** Only a fee is known. Do not manufacture a conversion or payout from a benchmark. */
+  feeOnly?: true;
+  /** Fee in the currency published by the provider. */
   fee(input: PriceCheckInput, amountUsd: number | null, referenceRate?: number | null): { amount: number; currency: string; parts: string[]; feeItems?: PriceRow["feeItems"]; plan?: { id: string; label: string } } | null;
   notes: string[];
   /** Some published pages explicitly exclude partner/banking charges. */
@@ -706,22 +708,18 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Ooredoo Oman walletii published remittance schedule (capped at OMR 1,000/transfer & day, OMR 15,000/month). Illustrated at Railor's reference rate."],
   },
   {
-    slug: "currencyfair", product: "CurrencyFair · international transfer", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
-    name: "CurrencyFair", sourceUrl: "https://www.currencyfair.com/pricing/", observedAt: "2026-11-26",
-    appliesTo: input => ["EUR", "GBP", "USD", "AUD", "CAD", "CHF", "SGD", "HKD", "NZD", "JPY", "PLN", "SEK", "NOK", "DKK", "ZAR", "AED"].includes(input.sourceCurrency)
-      && ["EUR", "GBP", "USD", "AUD", "CAD", "CHF", "SGD", "HKD", "NZD", "JPY", "PLN", "SEK", "NOK", "DKK", "ZAR", "AED", "INR", "PHP", "CZK", "HUF", "ILS"].includes(input.destinationCurrency)
+    slug: "currencyfair", product: "CurrencyFair · transfer-out fee", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
+    name: "CurrencyFair", sourceUrl: "https://www.currencyfair.com/overseas-money-transfers", observedAt: "2026-12-25",
+    appliesTo: input => ["EUR", "GBP", "USD", "AUD", "CAD", "CHF", "SGD", "HKD", "NZD", "PLN", "SEK", "NOK", "DKK", "ZAR", "AED", "CZK", "HUF"].includes(input.sourceCurrency)
+      && ["EUR", "GBP", "USD", "AUD", "CAD", "CHF", "SGD", "HKD", "NZD", "PLN", "SEK", "NOK", "DKK", "ZAR", "AED", "INR", "PHP", "CZK", "HUF", "ILS", "VND", "IDR", "MXN", "THB", "KRW"].includes(input.destinationCurrency)
       && input.sourceCurrency !== input.destinationCurrency
       && input.context?.direction === "send"
-      ? null : "CurrencyFair's published transfer-out fee covers its supported send currencies.",
-    fee: (input, amountUsd) => {
-      if (input.sourceCurrency === "EUR") return { amount: 3, currency: "EUR", parts: ["EUR 3 flat transfer-out fee (FX margin additional)"] };
-      if (input.sourceCurrency === "GBP") return { amount: 2.5, currency: "GBP", parts: ["GBP 2.50 flat transfer-out fee (FX margin additional)"] };
-      if (input.sourceCurrency === "USD") return { amount: 5, currency: "USD", parts: ["USD 5 flat transfer-out fee (FX margin additional)"] };
-      return amountUsd !== null ? { amount: 4, currency: "USD", parts: ["EUR 3 equivalent flat transfer-out fee (FX margin additional)"] } : null;
-    },
-    partial: true,
-    missing: ["CurrencyFair's live FX margin (averages ~0.53% above interbank)."],
-    notes: ["CurrencyFair publishes a flat transfer-out fee of EUR 3 (GBP 2.50 / USD 5 equivalent) plus a variable FX margin averaging ~0.53%. Illustrated at Railor's reference rate before that FX margin."],
+      ? null : "CurrencyFair publishes a transfer-out fee for supported currencies.",
+    // A fee charged after conversion cannot be treated as a deduction from the sender's budget.
+    fee: () => ({ amount: 3, currency: "EUR", parts: ["EUR 3 or the equivalent in the payout currency, charged after exchange"] }),
+    partial: true, feeOnly: true,
+    missing: ["The exact fee in the payout currency, account exchange rate and any intermediary charges."],
+    notes: ["The provider publishes a fee in euros or its equivalent. The exchange rate includes a variable margin."],
   },
   {
     slug: "alpian", product: "Alpian · Swiss weekday FX", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
@@ -4953,14 +4951,14 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     const rawFx = schedule.slug === "skydo" ? skydoFx : schedule.slug === "mulya" ? mulyaFx ? { ...mulyaFx, usdRate: resolvedUsdRate ?? null } : null : null;
     // A wildly inconsistent public widget must not manufacture a winning price.
     const ownFx = rawFx && (!reference || Math.abs(rawFx.rate / reference.rate - 1) <= .05) ? rawFx : null;
-    const scheduleRate = ownFx?.rate ?? reference?.rate ?? null;
+    const scheduleRate = schedule.feeOnly ? null : ownFx?.rate ?? reference?.rate ?? null;
     const scheduleUsdRate = ownFx?.usdRate ?? resolvedUsdRate;
     const fee = schedule.fee(input, scheduleUsdRate ? input.amount * scheduleUsdRate : null, scheduleRate);
     if (!fee) {
       unavailable.push({ providerSlug: schedule.slug, providerName: schedule.name, reason: "This amount requires a custom plan or a reference rate is missing. Check the provider's published plan and account terms." });
       continue;
     }
-    const feeInSource = fee.amount === 0 ? 0 : fee.currency === input.sourceCurrency ? fee.amount : fee.currency === input.destinationCurrency && scheduleRate ? fee.amount / scheduleRate : fee.currency === "USD" && scheduleUsdRate ? fee.amount / scheduleUsdRate : null;
+    const feeInSource = schedule.feeOnly ? null : fee.amount === 0 ? 0 : fee.currency === input.sourceCurrency ? fee.amount : fee.currency === input.destinationCurrency && scheduleRate ? fee.amount / scheduleRate : fee.currency === "USD" && scheduleUsdRate ? fee.amount / scheduleUsdRate : null;
     if (feeInSource !== null && feeInSource >= input.amount) {
       unavailable.push({ providerSlug: schedule.slug, providerName: schedule.name, reason: "The published fee meets or exceeds this amount. Confirm the provider's minimum transaction size." });
       continue;
@@ -4986,7 +4984,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       rate: scheduleRate,
       ...(ownFx
         ? { rateSource: { label: `${schedule.slug === "skydo" ? "Skydo" : "Mulya"} public calculator FX feed`, url: ownFx.source, observedAt: ownFx.observedAt } }
-        : reference
+        : reference && !schedule.feeOnly
           ? { rateSource: { label: reference.source, url: reference.sourceUrl ?? "https://wise.com/", observedAt: reference.observedAt } }
           : {}),
       totalCostPct: null,
@@ -5000,7 +4998,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       ...(schedule.taxNote ? { taxNote: schedule.taxNote } : {}),
       ...(schedule.missing?.length ? { missing: [...(bank?.conditions ?? []), ...schedule.missing] } : {}),
       receipt: schedule.receipt,
-      notes: [...(bank ? [bank.note] : []), `Fee: ${fee.parts.join(", ")}.`, ...(checkedAt ? [`Fee recorded from the provider's page on ${schedule.observedAt}; Railor re-read the page on ${checkedAt.toISOString().slice(0, 10)} and its figures were unchanged.`] : []), ownFx ? `Uses ${schedule.slug === "skydo" ? "Skydo's timestamped" : "Mulya's retrieved"} public calculator FX observation from ${ownFx.observedAt}; this is indicative, not a locked account quote.${schedule.slug === "mulya" ? " Mulya's endpoint supplies no rate-publication timestamp; the date shown is when Railor retrieved it." : ""}` : reference ? "Illustrated at the common reference rate; the provider's own conversion rate may differ." : "No usable FX rate, so the amount received can't be computed.", ...schedule.notes],
+      notes: [...(bank ? [bank.note] : []), `Fee: ${fee.parts.join(", ")}.`, ...(checkedAt ? [`Fee recorded from the provider's page on ${schedule.observedAt}; Railor re-read the page on ${checkedAt.toISOString().slice(0, 10)} and its figures were unchanged.`] : []), ownFx ? `Uses ${schedule.slug === "skydo" ? "Skydo's timestamped" : "Mulya's retrieved"} public calculator FX observation from ${ownFx.observedAt}; this is indicative, not a locked account quote.${schedule.slug === "mulya" ? " Mulya's endpoint supplies no rate-publication timestamp; the date shown is when Railor retrieved it." : ""}` : schedule.feeOnly ? "Only the published fee is available for this transfer." : reference ? "Illustrated at the common reference rate; the provider's own conversion rate may differ." : "No usable FX rate, so the amount received can't be computed.", ...schedule.notes],
     });
   }
 

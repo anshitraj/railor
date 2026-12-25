@@ -3,7 +3,8 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { SheetBase } from "../../lib/public-rate-sheets";
-import type { bankExchangeRates } from "../../lib/bank-tt";
+import { useBankSheets } from "../price/use-bank-wires";
+import { bankExchangeRates, ttCurrencies } from "../../lib/bank-tt";
 import { formatCurrencyRate } from "../../lib/format-provider-facts";
 import s from "./bank-rate-panel.module.css";
 
@@ -11,10 +12,25 @@ type BankRates = (ReturnType<typeof bankExchangeRates>[number] & { limit?: strin
 type BankPair = { base: SheetBase | "BDT"; currency: string; selling: boolean; compact?: boolean };
 
 export function BankRatePanel({ from, to, compact }: { from: string; to: string; compact?: boolean }) {
+  // Incoming wires are already in the Prices list. Outgoing INR needs
+  // the bank's independently published selling rate on either surface.
+  const india = from === "INR" || (to === "INR" && !compact);
   const base = [from, to].find(code => code === "PHP" || code === "BDT" || code === "PKR" || code === "LKR");
-  if (!base || from === to) return null;
+  if (from === to || (!base && !india)) return null;
   const currency = base === from ? to : from;
-  return <PublicBankRates key={from + to} base={base} currency={currency} selling={base === from} compact={compact} />;
+  return <>
+    {india && <IndianBankRates from={from} to={to} compact={compact} />}
+    {base && <PublicBankRates key={from + to} base={base} currency={currency} selling={base === from} compact={compact} />}
+  </>;
+}
+
+function IndianBankRates({ from, to, compact }: { from: string; to: string; compact?: boolean }) {
+  const selling = from === "INR";
+  const currency = ttCurrencies.find(code => code === (selling ? to : from));
+  const { banks, today, unavailable } = useBankSheets(currency);
+  if (!currency || !banks || !today || unavailable) return null;
+  const rates = bankExchangeRates(banks, today, selling ? "sell" : "buy");
+  return <BankRateRows base="INR" currency={currency} selling={selling} rates={rates} compact={compact} />;
 }
 
 function PublicBankRates({ base, currency, selling, compact }: BankPair) {
@@ -43,7 +59,7 @@ function PublicBankRates({ base, currency, selling, compact }: BankPair) {
 }
 
 export function BankRateRows({ base, currency, selling, rates, compact }: {
-  base: "INR" | "BDT" | SheetBase; currency: string; selling: boolean; rates: BankRates; compact?: boolean;
+  base: "BDT" | SheetBase; currency: string; selling: boolean; rates: BankRates; compact?: boolean;
 }) {
   if (!rates.length) return null;
   return <details className={s.bankRates} key={base + currency + selling} data-compact={compact || undefined}>

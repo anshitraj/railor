@@ -1,6 +1,6 @@
 import type { PriceRow } from "@railor/core";
 
-export const ttCurrencies = ["USD", "GBP", "EUR", "AED", "SGD", "SEK", "NZD", "NOK", "JPY", "HKD", "DKK", "CHF", "CAD", "AUD"] as const;
+export const ttCurrencies = ["USD", "GBP", "EUR", "AED", "SGD", "SEK", "NZD", "NOK", "JPY", "HKD", "DKK", "CHF", "CAD", "AUD", "SAR"] as const;
 export type TTCurrency = typeof ttCurrencies[number];
 const ttBuySource = { label: "TTBuy Rates", url: "https://ttbuyrates.rakshithnettar.com/about" };
 export type TTPoint = {

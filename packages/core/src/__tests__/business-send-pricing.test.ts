@@ -27,6 +27,23 @@ function wise(input: PriceCheckInput, rate: number, option = {}): typeof fetch {
 const priced = async (input: PriceCheckInput, slug: string, fetcher: typeof fetch, at = now) =>
   (await comparePrices(input, { fetcher, now: at })).rows.find(row => row.providerSlug === slug && row.basis !== "market_estimate");
 
+describe("CurrencyFair published transfer-out fee", () => {
+  it("never invents a source deduction or net payout from a reference rate", async () => {
+    for (const [from,country,to,destination] of [["USD","US","EUR","DE"],["AUD","AU","GBP","GB"],["EUR","DE","PHP","PH"]] as const) {
+      const input = send(from, country, to, destination);
+      const row = await priced(input, "currencyfair", wise(input, 1.2), new Date("2026-12-26"));
+      expect(row).toMatchObject({ basis:"published", feeAmount:3, feeCurrency:"EUR", recipientAmount:null,
+        delivery:null, partial:true, rate:null, costComplete:false });
+      expect(row?.rateSource).toBeUndefined();
+      expect(row?.shortfall).toBeNull();
+    }
+  });
+  it("omits unsupported deposit currencies", async () => {
+    const input = send("JPY","JP","EUR","DE");
+    expect(await priced(input,"currencyfair",offline)).toBeUndefined();
+  });
+});
+
 describe("Wise business sends", () => {
   it.each([
     ["USD", "US", "PHP", "PH", 58], ["GBP", "GB", "NGN", "NG", 1850], ["CAD", "CA", "EUR", "DE", 0.62],

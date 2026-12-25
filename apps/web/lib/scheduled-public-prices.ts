@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, desc, gte, inArray, like } from "drizzle-orm";
 import { getDb, pricingSourceReads as reads, pricingSourceRuns as runs, type RailorDb } from "@railor/database";
+import { ttCurrencies, type TTCurrency, type TTPoint } from "./bank-tt";
 import { fetchSources } from "./intel-exa";
 import { extractReading } from "./intel-sources";
 import { publicWatchEnabled, watchedFees } from "./watched-fees";
@@ -35,7 +36,8 @@ async function watchBanks(db: RailorDb, now: Date): Promise<Result> {
   const maximum = sheetBanks.length + 1;
   if (maximum > 10) throw new Error("Bank page budget exceeded");
   if (!await reserve(db, day, maximum)) return idle;
-  const sources = await fetchSources(sheetBanks.map(bank => bank.url));
+  // BankCom publishes the current table after a long archive of fund prices.
+  const sources = await fetchSources(sheetBanks.map(bank => bank.url), 80_000);
   const directory = sources.find(p => p.url === nbpDirectory);
   const pdf = directory && publishedNbpSheet(directory.text, now.getTime());
   // Never accept a URL extracted from the page. The date fixes the exact
@@ -78,8 +80,10 @@ export async function refreshPublicPrices(now = new Date()) {
   return { state, ...totals };
 }
 
-export async function storedBankRates(base: SheetBase, currency: string, side: "buy" | "sell", now = Date.now()) {
-  if (!publicWatchEnabled() || !/^[A-Z]{3}$/.test(currency) || currency === base) return [];
+/** One bounded read per base. Prefer the newest publication even if an
+ * earlier edition is fetched later in the day. Never mix editions. */
+async function storedSheets(base: SheetBase, now: number) {
+  if (!publicWatchEnabled()) return [];
   const banks = sheetBanks.filter(bank => bank.base === base);
   if (!banks.length) return [];
   const db = await getDb();
@@ -91,12 +95,39 @@ export async function storedBankRates(base: SheetBase, currency: string, side: "
       gte(reads.checkedAt, new Date(now - 24 * 3_600_000)),
       base === "PKR" ? like(reads.url, "https://www.nbp.com.pk/RateSheetFiles/%") : inArray(reads.url, urls)))
     .orderBy(desc(reads.checkedAt)).limit(24 * banks.length);
-  const rows = banks.flatMap(bank => {
-    const dateOf = (r: typeof recent[number]) => String((r.reading as { date?: string })?.date ?? "");
+  const published = (reading: unknown) => {
+    const { date, time } = (reading ?? {}) as { date?: string; time?: string };
+    if (!date || typeof date !== "string") return -Infinity;
+    return Date.parse(time ? date + " " + time + " GMT" : date);
+  };
+  return banks.flatMap(bank => {
     const entry = recent.filter(r => r.checkedAt.getTime() <= now && (r.reading as { kind?: string })?.kind === "bank-sheet"
-      && (base === "PKR" || r.url === bank.url)).sort((a, b) => dateOf(b).localeCompare(dateOf(a)))[0];
-    const row = entry && verifiedBankRate(bank, entry.url, entry.reading, currency, side, now);
+      && (base === "PKR" || r.url === bank.url)).sort((a,b) => published(b.reading) - published(a.reading))[0];
+    return entry ? [{ bank, entry }] : [];
+  });
+}
+
+export async function storedBankRates(base: SheetBase, currency: string, side: "buy" | "sell", now = Date.now()) {
+  if (!/^[A-Z]{3}$/.test(currency) || currency === base) return [];
+  const rows = (await storedSheets(base, now)).flatMap(({ bank, entry }) => {
+    const row = verifiedBankRate(bank, entry.url, entry.reading, currency, side, now);
     return row ? [row] : [];
   });
   return rows.sort((a, b) => b.date.localeCompare(a.date) || (side === "sell" ? a.rate - b.rate : b.rate - a.rate));
+}
+
+/** Supply the official card to the existing Indian wire comparison. The
+ * independently reviewed bank fee is never inferred from this table. */
+export async function storedBarodaSheet(now = Date.now()) {
+  const point: Partial<Record<TTCurrency, TTPoint>> = {};
+  const latest = (await storedSheets("INR", now)).find(s => s.bank.slug === "bank-of-baroda");
+  if (!latest) return point;
+  const { bank, entry } = latest;
+  for (const currency of ttCurrencies) {
+    const read = (side: "buy" | "sell") => verifiedBankRate(bank, entry.url, entry.reading, currency, side, now);
+    const buy = read("buy"), sell = read("sell");
+    if (buy && sell) point[currency] = { date: buy.date, time: buy.time, source: buy.source,
+      rate: buy.rate, sellingRate: sell.rate };
+  }
+  return point;
 }

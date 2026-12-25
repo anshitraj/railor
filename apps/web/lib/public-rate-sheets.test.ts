@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { currentBankDay, parseBankSheet, publishedNbpSheet, sheetBanks, verifiedBankRate } from "./public-rate-sheets";
 
-const [nbp, metro, hnb, seylan, commercial] = sheetBanks;
+const [nbp, bankcom, hnb, ntb, commercial, ndb, baroda] = sheetBanks;
 const now = Date.parse("2026-01-06T07:00:00Z");
 const index = "| NBP Rate Sheet 6 Jan 2026 | View Now |";
 const pdf = "https://www.nbp.com.pk/RateSheetFiles/NBP-RateSheet-06-01-2026.pdf";
@@ -15,11 +15,11 @@ const pak = text("FX RATES SHEET", "Tuesday, 6 January 2026",
   "| TEST* | INR | 8.2 | 8 | USD |",
   "", "Above rates are not valid for transactions above USD 5,000 or equivalent amount",
   "| Cash | SAR | 16 | 15 | USD |");
-const ph = text("Indicative Foreign Exchange (Forex) Rates as of January 6, 2026 11:30 AM.",
-  "| Currency | BUYING - Notes | BUYING - Draft | BUYING - TT/EB | SELLING - DD/TT/IB |",
-  "| --- | --- | --- | --- | --- |",
-  rows((name, code) => "| " + (code === "EUR" ? "Euro (EU)" : name + " (" + code + ")") +
-    (code === "SAR" ? " | 55 | - | - | - |" : " | 4 | 6 | 10 | 11 |")));
+const ph = text("## FOREX RATES", "### JANUARY 6, 2026 11:30 AM",
+  "| FOREX | BUY | SELL |", "| --- | --- | --- |",
+  rows((_, code) => "| " + code + (code === "SAR" ? " | 55 | - |" : " | 10 | 11 |")),
+  "", "*Rates are indicative only", "### JANUARY 5, 2026 11:30 AM",
+  "| FOREX | BUY | SELL |", "| USD | 4 | 5 |", "| SAR | 5 | 6 |");
 const lkr = text("Last updated : 2026-01-06", "up to USD 1000 or its equivalent",
   "| Currency | Currency Code | Telegraphic Transfer Buying Rate (LKR) | Telegraphic Transfer Selling Rate (LKR) |",
   rows((name, code) => "| " + name + " | " + code + " | 9 | 10 |"));
@@ -44,13 +44,15 @@ describe("bank rate pages", () => {
       expect(verifiedBankRate(nbp, link, result, "USD", "buy", t)).toBeNull();
     }
   });
-  it("never substitutes a draft or note price for a transfer", () => {
-    const sheet = parseBankSheet(metro, metro.url, ph, now);
+  it("uses the current peso table only, without backfilling missing amounts from older tables", () => {
+    const sheet = parseBankSheet(bankcom, bankcom.url, ph, now);
     expect(sheet?.rates.EUR).toEqual({buy:10,sell:11});
     expect(sheet?.rates.SAR).toBeUndefined();
     expect(sheet?.time).toBe("11:30 AM");
-    expect(parseBankSheet(metro, metro.url, ph.replace("11:30 AM", "04:30 PM"), now)).toBeNull();
-    expect(parseBankSheet(metro, metro.url, ph.replace("BUYING - TT/EB","BUYING - Notes"), now)).toBeNull();
+    expect(parseBankSheet(bankcom, bankcom.url, ph.replace("JANUARY 5", "JANUARY 7"), now)).toBeNull();
+    expect(parseBankSheet(bankcom, bankcom.url, ph.replace("*Rates are indicative only", ""), now)).toBeNull();
+    expect(parseBankSheet(bankcom, bankcom.url, ph.replace("11:30 AM", "04:30 PM"), now)).toBeNull();
+    expect(parseBankSheet(bankcom, bankcom.url, ph.replace("BUY | SELL","SELL | BUY"), now)).toBeNull();
   });
   it("validates freshness at the bank's local date rollover and rejects ambiguous input", () => {
     expect(currentBankDay("2026-01-06","LKR",Date.parse("2026-01-05T18:29:59Z"))).toBe(false);
@@ -65,14 +67,19 @@ describe("bank rate pages", () => {
     }
   });
   it("uses only the telegraphic columns for each layout and stops before the next table", () => {
-    const a = text("Rates are for transactions below USD 5,000/-", "All selling rates applicable for USD 1,000/-",
-      "Rates : Sri Lanka Rupees per 1 unit of Foreign currency as at: 6 Jan 2026 - 10:56AM",
-      "| | | Currency Notes | | Traveller's Cheques/Drafts | | Telegraphic Transfers | | Import Bills |",
-      "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-      "| Type of Currency | Short Code | Buying | Selling | Buying | Selling | Buying | Selling | Selling |",
-      rows((name, code) => "| "+name+" | "+code+" | 1 | 2 | 3 | 4 | 8 | 9 | 50 |"));
-    expect(parseBankSheet(seylan,seylan.url,a,now)?.rates.GBP).toEqual({buy:8,sell:9});
-    expect(parseBankSheet(seylan,seylan.url,a.replace("Telegraphic Transfers","Cash"),now)).toBeNull();
+    const a = text("Transactions above USD 5,000/-",
+      "Rate: Rupees per unit of foreign currency as at 6 January 2026 10:56 AM",
+      "| Exchange Rates | Bank Notes | | Demand Draft | | Telegraphic Transfers | | Import Bill Rates |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+      "| | Buying Rate | Selling Rate | Buying Rate | Selling Rate | Buying Rate | Selling Rate | |",
+      rows((_, code) => "| "+code+" | 1 | 2 | 3 | 4 | 8 | 9 | 50 |"));
+    expect(parseBankSheet(ntb,ntb.url,a,now)?.rates.GBP).toEqual({buy:8,sell:9});
+    expect(parseBankSheet(ntb,ntb.url,a.replace("Telegraphic Transfers","Cash"),now)).toBeNull();
+    const other = text("| Last Updated On: 2026-01-06 | | | | | | | |",
+      "| Currency | Code | Currency Buying Rate | Currency Selling Rate | Demand Draft Buying Rate | Demand Draft Selling Rate | Telegraphic Transfer Buying Rate | Telegraphic Transfer Selling Rate |",
+      rows((name, code) => "| "+name+" | "+code+" | 1 | 2 | 3 | 4 | 8 | 9 |"));
+    expect(parseBankSheet(ndb,ndb.url,other,now)?.rates.GBP).toEqual({buy:8,sell:9});
+    expect(parseBankSheet(ndb,ndb.url,other.replace("Telegraphic Transfer","Cash"),now)).toBeNull();
     const b = text("| Exchange Rates | Rate: Rupees per unit of foreign currency as at 2026-01-06 | | | | | |",
       "| | Currency | | Cheques | | Telegraphic Transfers | |",
       "| | Buying Rate | Selling Rate | Buying Rate | Selling Rate | Buying Rate | Selling Rate |",
@@ -80,5 +87,17 @@ describe("bank rate pages", () => {
       "", "small value transactions", "| EURO | 1 | 2 | 3 | 4 | 20 | 21 |");
     expect(parseBankSheet(commercial,commercial.url,b,now)?.rates.USD).toEqual({buy:8,sell:9});
     expect(parseBankSheet(commercial,commercial.url,b.replace("Telegraphic Transfers","Draft"),now)).toBeNull();
+  });
+  it("keeps TT sell and buy separate and requires the published yen unit", () => {
+    const card = text("Rates quoted per one unit of foreign currency except for JPY which is quoted for 100 units.",
+      "Card Rates at 10:30 AM 06.01.2026", "| Currency | TTSell | BillSell | TTBuy | BillBuy | TCBuy | TCSell | CNBuy | CNSell |",
+      rows((_,code) => "| "+code+" | 110 | 2 | 105 | 3 | 4 | 5 | 6 | 7 |"),
+      "| JPY | 82 | 2 | 80 | 3 | 4 | 5 | 6 | 7 |");
+    const sheet = parseBankSheet(baroda,baroda.url,card,now);
+    expect(sheet?.rates.SAR).toEqual({buy:105,sell:110});
+    expect(sheet?.rates.JPY).toEqual({buy:0.8,sell:0.82});
+    for (const bad of [card.replace("100 units","10 units"),card.replace("TTSell","BillSell"),card.replace("10:30 AM","10:30 PM")]) {
+      expect(parseBankSheet(baroda,baroda.url,bad,now)).toBeNull();
+    }
   });
 });

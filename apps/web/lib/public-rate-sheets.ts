@@ -1,17 +1,21 @@
-/** Parse only the bank's dated telegraphic transfer columns. Never infer a
+/** Read only dated, explicitly labelled bank columns. Never infer a
  * transfer quote from cash rates, examples, forward contracts or an FX feed. */
 export const nbpDirectory = "https://www.nbp.com.pk/RateSheet/index.aspx";
 export const sheetBanks = [
   { slug: "national-bank-of-pakistan", name: "National Bank of Pakistan", base: "PKR", url: nbpDirectory,
     limit: "Up to USD 5,000 equivalent in total" },
-  { slug: "metrobank", name: "Metrobank", base: "PHP", url: "https://www.metrobank.com.ph/foreign-exchange",
-    limit: "Electronic transfers" },
+  { slug: "bankcom", name: "Bank of Commerce", base: "PHP", url: "https://www.bankcom.com.ph/rates-and-fees/",
+    limit: "Check availability with the branch" },
   { slug: "hatton-national-bank", name: "Hatton National Bank", base: "LKR", url: "https://hnb.lk/exchange-rates",
     limit: "Up to USD 1,000 equivalent" },
-  { slug: "seylan-bank", name: "Seylan Bank", base: "LKR", url: "https://www.seylan.lk/exchange-rates",
-    limit: "Below USD 5,000 equivalent. Selling rates apply to USD 1,000 equivalent" },
+  { slug: "nations-trust-bank", name: "Nations Trust Bank", base: "LKR", url: "https://nationstrust.com/exchange-rates",
+    limit: "Contact the bank above USD 5,000" },
   { slug: "commercial-bank-of-ceylon", name: "Commercial Bank of Ceylon", base: "LKR", url: "https://www.combank.lk/rates-tariff",
     limit: "Small transfers only" },
+  { slug: "ndb-bank", name: "NDB Bank", base: "LKR", url: "https://www.ndbbank.com/rates/exchange-rates",
+    limit: "Telegraphic transfers" },
+  { slug: "bank-of-baroda", name: "Bank of Baroda", base: "INR", url: "https://bankofbaroda.bank.in/business-banking/treasury/forex-card-rates",
+    limit: "Telegraphic transfers" },
 ] as const;
 export type SheetBank = (typeof sheetBanks)[number];
 export type SheetBase = SheetBank["base"];
@@ -20,11 +24,11 @@ export type BankSheet = { kind: "bank-sheet"; slug: SheetBank["slug"]; date: str
   time: string | null; rates: Record<string, Pair> };
 const months = "January February March April May June July August September October November December".split(" ");
 const day = 86_400_000;
-const offset = { PKR: 300, LKR: 330, PHP: 480 };
+const offset = { PKR: 300, LKR: 330, PHP: 480, INR: 330 };
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
 function dateOf(d: string, m: string, y: string) {
-  const month = months.findIndex(name => name === m || name.slice(0, 3) === m) + 1;
+  const month = months.findIndex(name => name === m || name.slice(0, 3) === m || name.toUpperCase() === m) + 1;
   return [y, pad(month), pad(Number(d))].join("-");
 }
 
@@ -70,8 +74,8 @@ const captureOnce = (text: string, pattern: RegExp) => {
 };
 
 export function parseBankSheet(bank: SheetBank, url: string, text: string, now: number): BankSheet | null {
-  if (!text || text.length > 40_000 || (bank.base !== "PKR" && url !== bank.url)) return null;
-  const lines = text.split(/\r?\n/).map(s => s.trim());
+  if (!text || text.length > 80_000 || (bank.base !== "PKR" && url !== bank.url)) return null;
+  let lines = text.split(/\r?\n/).map(s => s.trim());
   let date: string, time: string | null = null, header: string, length: number, buyAt: number, sellAt: number;
   switch (bank.slug) {
     case "national-bank-of-pakistan": {
@@ -84,13 +88,23 @@ export function parseBankSheet(bank: SheetBank, url: string, text: string, now: 
       length = 5; buyAt = 3; sellAt = 2;
       break;
     }
-    case "metrobank": {
-      const stamp = captureOnce(text, /Indicative Foreign Exchange \(Forex\) Rates as of ([A-Za-z]+) (\d{1,2}), (\d{4}) (\d{1,2}:\d{2}) (AM|PM)/g);
-      if (!stamp) return null;
+    case "bankcom": {
+      // The page contains multiple full historical tables. Accept the first
+      // dated section only, and reject a truncated or out-of-order archive.
+      const section = text.split(/^## FOREX RATES[ \t]*$/m);
+      if (section.length !== 2) return null;
+      const blocks = section[1]!.trim().split(/^### /m);
+      if (blocks[0] || !blocks[1]) return null;
+      const stamp = blocks[1].match(/^([A-Z]+) (\d{1,2}), (\d{4}) (\d{1,2}:\d{2} (?:AM|PM))[ \t]*\r?\n/);
+      if (!stamp || !/\*Rates are indicative only/i.test(blocks[1])) return null;
       date = dateOf(stamp[2]!, stamp[1]!, stamp[3]!);
-      time = stamp[4] + " " + stamp[5];
-      header = "Currency|BUYING - Notes|BUYING - Draft|BUYING - TT/EB|SELLING - DD/TT/IB";
-      length = 5; buyAt = 3; sellAt = 4;
+      time = stamp[4]!;
+      const latest = Date.parse(stamp[0].trim() + " GMT+0800");
+      if (!Number.isFinite(latest) || blocks.slice(2).some(block =>
+          Date.parse(block.split("\n", 1)[0]!.trim() + " GMT+0800") > latest)) return null;
+      lines = blocks[1].split(/\r?\n/).map(line => line.trim());
+      header = "FOREX|BUY|SELL";
+      length = 3; buyAt = 1; sellAt = 2;
       break;
     }
     case "hatton-national-bank": {
@@ -101,13 +115,30 @@ export function parseBankSheet(bank: SheetBank, url: string, text: string, now: 
       length = 4; buyAt = 2; sellAt = 3;
       break;
     }
-    case "seylan-bank": {
-      const stamp = captureOnce(text, /Sri Lanka Rupees per 1 unit of Foreign currency as at:\s*(\d{1,2}) ([A-Za-z]{3}) (\d{4})\s*-\s*(\d{1,2}:\d{2})\s*(AM|PM)/g);
-      if (!stamp || !/transactions below USD 5,000\/-/i.test(text) || !/selling rates applicable for USD 1,000\/-/i.test(text)) return null;
+    case "nations-trust-bank": {
+      const stamp = captureOnce(text, /^Rate: Rupees per unit of foreign currency as at (\d{1,2}) ([A-Za-z]+) (\d{4}) (\d{1,2}:\d{2} (?:AM|PM))[ \t]*$/gm);
+      if (!stamp || !/Transactions above USD 5,000\/-/i.test(text)) return null;
       date = dateOf(stamp[1]!, stamp[2]!, stamp[3]!);
-      time = stamp[4] + " " + stamp[5];
-      header = "Type of Currency|Short Code|Buying|Selling|Buying|Selling|Buying|Selling|Selling";
-      length = 9; buyAt = 6; sellAt = 7;
+      time = stamp[4]!;
+      header = "|Buying Rate|Selling Rate|Buying Rate|Selling Rate|Buying Rate|Selling Rate|";
+      length = 8; buyAt = 5; sellAt = 6;
+      break;
+    }
+    case "ndb-bank": {
+      const stamp = captureOnce(text, /^\|\s*Last Updated On: (\d{4}-\d{2}-\d{2})\s*\|/gm);
+      if (!stamp) return null;
+      date = stamp[1]!;
+      header = "Currency|Code|Currency Buying Rate|Currency Selling Rate|Demand Draft Buying Rate|Demand Draft Selling Rate|Telegraphic Transfer Buying Rate|Telegraphic Transfer Selling Rate";
+      length = 8; buyAt = 6; sellAt = 7;
+      break;
+    }
+    case "bank-of-baroda": {
+      const stamp = captureOnce(text, /^Card Rates at (\d{1,2}:\d{2} (?:AM|PM)) (\d{2})\.(\d{2})\.(\d{4})[ \t]*$/gm);
+      if (!stamp || !/one unit of foreign currency except for JPY which is quoted for 100 units/i.test(text)) return null;
+      date = [stamp[4], stamp[3], stamp[2]].join("-");
+      time = stamp[1]!;
+      header = "Currency|TTSell|BillSell|TTBuy|BillBuy|TCBuy|TCSell|CNBuy|CNSell";
+      length = 9; buyAt = 3; sellAt = 1;
       break;
     }
     case "commercial-bank-of-ceylon": {
@@ -123,7 +154,7 @@ export function parseBankSheet(bank: SheetBank, url: string, text: string, now: 
   const indexes = lines.flatMap((line, i) => line.startsWith("|") && cells(line).join("|") === header ? [i] : []);
   if (indexes.length !== 1) return null;
   const start = indexes[0]!;
-  if (bank.slug === "seylan-bank" && cells(lines[start - 2] ?? "")[buyAt] !== "Telegraphic Transfers") return null;
+  if (bank.slug === "nations-trust-bank" && cells(lines[start - 2] ?? "")[buyAt] !== "Telegraphic Transfers") return null;
   if (bank.slug === "commercial-bank-of-ceylon" && cells(lines[start - 1] ?? "")[buyAt] !== "Telegraphic Transfers") return null;
   const rates: Record<string, Pair> = {};
   const seen = new Set<string>();
@@ -135,12 +166,13 @@ export function parseBankSheet(bank: SheetBank, url: string, text: string, now: 
     const label = row[0]!;
     if (!label || label.includes("*")) continue;
     const code = bank.slug === "commercial-bank-of-ceylon" ? currencyNames[label]
-      : bank.slug === "metrobank" ? label.match(/\(([A-Z]{3})\)$/)?.[1] ?? (label === "Euro (EU)" ? "EUR" : null)
+      : bank.slug === "bankcom" || bank.slug === "nations-trust-bank" || bank.slug === "bank-of-baroda" ? label
       : row[1];
     if (!code || !/^[A-Z]{3}$/.test(code) || code === bank.base) continue;
     if (seen.has(code)) return null;
     seen.add(code);
-    const buy = decimal(row[buyAt]), sell = decimal(row[sellAt]);
+    const units = bank.slug === "bank-of-baroda" && code === "JPY" ? 100 : 1;
+    const buy = decimal(row[buyAt]) / units, sell = decimal(row[sellAt]) / units;
     if (validPair(buy, sell)) rates[code] = { buy, sell };
   }
   // A single isolated figure does not establish that the table still matches.

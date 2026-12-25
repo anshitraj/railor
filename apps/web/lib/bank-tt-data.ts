@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ttCurrencies, type TTBank, type TTCurrency, type TTPoint } from "./bank-tt";
+import { publicWatchEnabled } from "./watched-fees";
 import { loadIobSheet } from "./iob-rates";
 
 // Standard personal inward credits to an existing account. Only include reviewed
@@ -32,7 +33,8 @@ function timeOfDay(time: string | null) {
   return (Number(parts[1]) % 12 + (parts[3] === "PM" ? 12 : 0)) * 60 + Number(parts[2]);
 }
 
-export function parseTTData(rates: unknown, fees: unknown, today: string, official: Partial<Record<TTCurrency, TTPoint>> = {}) {
+export function parseTTData(rates: unknown, fees: unknown, today: string,
+  official: Partial<Record<TTCurrency, TTPoint>> = {}, baroda: Partial<Record<TTCurrency, TTPoint>> = {}) {
   const schedules = dictionary.parse(fees);
   const feed = dictionary.parse(rates);
   const result = {} as Record<TTCurrency, TTBank[]>;
@@ -48,7 +50,8 @@ export function parseTTData(rates: unknown, fees: unknown, today: string, offici
       }).sort((a, b) => a.date.localeCompare(b.date) || timeOfDay(a.time) - timeOfDay(b.time));
       // Prefer a newer observation. A same-day card supersedes a secondary
       // observation only when the bank has published it at least as recently.
-      const card = slug === "indian-overseas-bank" ? official[currency] : undefined;
+      const card = slug === "indian-overseas-bank" ? official[currency]
+        : slug === "bank-of-baroda" ? baroda[currency] : undefined;
       const previous = history.at(-1);
       if (card && card.date <= today && (!previous || previous.date < card.date ||
           (previous.date === card.date && timeOfDay(card.time) >= timeOfDay(previous.time)))) {
@@ -83,7 +86,10 @@ async function loadFile(file: "rates" | "fees", fresh = false) {
 
 export async function loadTTData(options?: { fresh?: boolean }) {
   const fresh = Boolean(options?.fresh);
-  const [rates, fees, official] = await Promise.all([loadFile("rates", fresh), loadFile("fees", fresh), loadIobSheet()]);
+  const [rates, fees, official, baroda] = await Promise.all([
+    loadFile("rates", fresh), loadFile("fees", fresh), loadIobSheet(),
+    publicWatchEnabled() ? import("./scheduled-public-prices").then(m => m.storedBarodaSheet()).catch(() => ({})) : {},
+  ]);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
-  return { data: parseTTData(rates, fees, today, official), today };
+  return { data: parseTTData(rates, fees, today, official, baroda), today };
 }

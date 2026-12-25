@@ -28,5 +28,7 @@ export function feePages(): FeePage[] {
     url: item.url,
     title: `${item.name} fee page`,
   }));
-  return [...new Map([...priced, ...reviewed, ...gatewayPages, ...factPages].map((page) => [`${page.slug} ${page.url}`, page])).values()];
+  // CurrencyFair's published fee is reviewed manually pending partner permission.
+  const pages = [...priced, ...reviewed, ...gatewayPages, ...factPages].filter(page => page.slug !== "currencyfair");
+  return [...new Map(pages.map((page) => [`${page.slug} ${page.url}`, page])).values()];
 }

@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { readFileSync } from "node:fs";
-import { refreshPublicPrices, storedBankRates } from "./scheduled-public-prices";
+import { bankExchangeRates } from "./bank-tt";
+import { parseTTData } from "./bank-tt-data";
+import { refreshPublicPrices, storedBankRates, storedBarodaSheet } from "./scheduled-public-prices";
 import { sourceReport } from "./intel-sources";
 import { watchedFees } from "./watched-fees";
 import { nbpDirectory, sheetBanks } from "./public-rate-sheets";
@@ -67,6 +69,8 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   const totals = [a,b].reduce((sum,r)=>sum+("requested" in r?r.requested:0),0);
   expect(totals).toBe(watchedFees.length+sheetBanks.length+1);
   expect(watchedFees.length).toBeLessThanOrEqual(20);
+  expect(watchedFees.map(p=>p.slug)).not.toContain("currencyfair");
+  expect(sheetBanks.map(bank=>bank.slug)).not.toContain("metrobank");
   expect((24*(sheetBanks.length+1)+watchedFees.length)*31).toBeLessThanOrEqual(26000);
   const calls = mocks.fetch.mock.calls.map(c=>c[0] as string[]);
   expect(calls.every(urls=>urls.length<=10)).toBe(true);
@@ -108,4 +112,35 @@ it("retains the original date on failure and does not resurrect removed rates or
   const report=await sourceReport();
   expect(report.items.filter(p=>p.status==="missing")).toHaveLength(watchedFees.length);
   expect(report.items.flatMap(p=>p.removed)).toEqual([]);
+});
+
+it("reads Baroda once for all currencies, prefers the later publication and never infers fees", async () => {
+  const bank = sheetBanks.find(x=>x.slug==="bank-of-baroda")!;
+  let time = "11:30 AM", buy = 8;
+  mocks.fetch.mockImplementation(async (urls:string[]) => (await responder(urls)).map(page => page.url === bank.url
+    ? { ...page, text: ["Rates quoted per one unit of foreign currency except for JPY which is quoted for 100 units.",
+      "Card Rates at "+time+" 06.01.2026", "| Currency | TTSell | BillSell | TTBuy | BillBuy | TCBuy | TCSell | CNBuy | CNSell |",
+      ...["USD","EUR","GBP","SAR"].map(c => "| "+c+" | 9 | 4 | "+buy+" | 2 | 3 | 4 | 5 | 6 |")].join("\n") } : page));
+  expect(await refreshPublicPrices()).toMatchObject({bankSheets:2});
+  time = "09:30 AM";
+  buy = 7;
+  vi.setSystemTime(start + hour);
+  await refreshPublicPrices();
+  const calls = mocks.fetch.mock.calls.length;
+  const official = await storedBarodaSheet();
+  expect(official.SAR).toMatchObject({ rate:8, sellingRate:9, time:"11:30 AM", source:{url:bank.url} });
+  const date = "2026-01-06";
+  const early = [{ date, ttbuy:6, publishedAt:"10:00 AM" }];
+  const late = [{ date, ttbuy:10, publishedAt:"12:00 PM" }];
+  const result = parseTTData({ USD: { [bank.name]:early }, EUR:{ [bank.name]:late } },{},date,{},official);
+  expect(result.USD[0]).toMatchObject({latest:{rate:8,sellingRate:9},fee:null});
+  expect(result.USD[0]?.history).toHaveLength(1);
+  expect(bankExchangeRates(result.USD,date,"sell")[0]?.rate).toBe(9);
+  expect(bankExchangeRates(result.SAR,date,"buy")[0]?.rate).toBe(8);
+  expect(bankExchangeRates(result.EUR,date,"buy")[0]?.rate).toBe(10);
+  expect(bankExchangeRates(result.EUR,date,"sell")).toEqual([]);
+  expect(await storedBarodaSheet(start+26*hour)).toEqual({});
+  vi.stubEnv("RAILOR_EXA_PUBLIC_PRICES","false");
+  expect(await storedBarodaSheet()).toEqual({});
+  expect(mocks.fetch).toHaveBeenCalledTimes(calls);
 });

@@ -21,9 +21,7 @@ import { ComparisonSummary, ComparisonRow } from "./comparison-layout";
 import { CompareTypeTabs } from "./compare-type-tabs";
 import { comparisonInput, comparisonMenuRoutes, defaultRoute, routeForSource, type ComparisonRoute } from "../../lib/comparison-routes";
 import { CurrencyPicker } from "../price/currency-picker";
-import { bankExchangeRates, ttCurrencies } from "../../lib/bank-tt";
-import { BankRatePanel, BankRateRows } from "./bank-rate-panel";
-import { useBankSheets } from "../price/use-bank-wires";
+import { BankRatePanel } from "./bank-rate-panel";
 import { FxTicker } from "./fx-ticker";
 import { ProviderLogo } from "./provider-logo";
 import { RouteOptionPicker } from "./route-option-picker";
@@ -306,7 +304,6 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
         {canShare && <div className={s.bottom}>{shareButton}</div>}
       </>}
       {!!schedules.length && <PublishedFees key={priceQuery(input)} schedules={schedules} />}
-      {(from === "INR" || to === "INR") && <IndianBankRates from={from} to={to} />}
       <BankRatePanel from={from} to={to} />
       {share && canShare && <ComparisonShare input={input} {...share} close={() => setShare(null)} />}
       {popular.length > 0 && <section className={s.popular}>
@@ -324,15 +321,6 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
       </section>}
     </>}
   </section>;
-}
-
-function IndianBankRates({ from, to }: { from: string; to: string }) {
-  const selling = from === "INR";
-  const currency = ttCurrencies.find(code => code === (selling ? to : from));
-  const { banks, today, unavailable } = useBankSheets(currency);
-  if (!currency || !banks || !today || unavailable) return null;
-  const rates = bankExchangeRates(banks, today, selling ? "sell" : "buy");
-  return <BankRateRows base="INR" currency={currency} selling={selling} rates={rates} />;
 }
 
 function PublishedFees({ schedules }: { schedules: ReturnType<typeof comparisonFeeSchedules> }) {

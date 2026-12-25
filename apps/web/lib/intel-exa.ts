@@ -13,7 +13,6 @@ type Contents = {
   statuses?: { id?: string; status?: string; source?: string }[];
 };
 
-const maxCharacters = 40_000;
 
 function publicPage(value: string) {
   if (typeof value !== "string" || value.length > 2048 || /[\s\\?#]/.test(value)) return false;
@@ -50,7 +49,7 @@ async function readContents(response: Response): Promise<Contents> {
  * Pass an approved list of public provider pages from server configuration only.
  * Missing results mean no evidence. Never infer an unchanged price from a failed read.
  */
-export async function fetchSources(urls: string[]): Promise<IntelSource[]> {
+export async function fetchSources(urls: string[], maxCharacters: 40_000 | 80_000 = 40_000): Promise<IntelSource[]> {
   const key = process.env.EXA_API_KEY?.trim();
   if (!key || !urls.length || urls.length > 10) return [];
   const pages = [...new Set(urls.filter(publicPage))];
