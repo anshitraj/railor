@@ -61,6 +61,7 @@ function entry(
   label: string,
   url: string,
   data: {
+    reviewedAt?: string;
     fees?: string[];
     limits?: string[];
     tax?: string[];
@@ -72,7 +73,7 @@ function entry(
 ): ProviderFacts {
   const sources = [src(label, url), ...(data.extraSources ?? [])];
   return {
-    reviewedAt: REVIEWED_AT,
+    reviewedAt: data.reviewedAt ?? REVIEWED_AT,
     ...(data.fees?.length ? { fees: { lines: data.fees, sources } } : {}),
     ...(data.limits?.length ? { limits: { lines: data.limits, sources } } : {}),
     ...(data.tax?.length ? { tax: { lines: data.tax, sources: data.taxSources ? [...sources, ...data.taxSources] : sources } } : {}),
@@ -391,18 +392,30 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["No minimum balance; max wallet balance 25,000 AED; single, daily and monthly international transfer limit 25,000 AED; max 5 transfers/day and 30 transfers/month."],
     tax: ["5% UAE VAT applies on the 15 AED transfer fee (15.75 AED total)."],
   }),
-  wio: entry("Wio Bank · Fees & limits", "https://wio.io/pay-and-get-paid", {
-    fees: ["Wio Business outbound foreign-currency SWIFT costs 52.50 AED (Essential plan) or 26.25 AED (Grow plan), before correspondent bank charges (OUR/SHA supported)."],
-    limits: [
-      "No minimum transfer amount; Wio Personal daily local + international transfer limit defaults up to 300,000 AED/day.",
-      "Wio Business defaults to 750,000 AED/day (customizable up to 5,000,000 AED/day). New beneficiaries face a 12-hour (facial) or 24-hour (SMS OTP) cooling-off wait.",
-    ],
-    extraSources: [src("Wio Business · Limits", "https://desk.wio.io/support/solutions/articles/501000414617-wio-business-managing-transfers-beneficiaries-limits-payment-tracking-troubleshooting")],
+  globalwebpay: entry("GlobalWebPay · Fees and limits", "https://www.globalwebpay.com/faq", {
+    reviewedAt: "2026-12-25",
+    fees: ["The UK calculator shows the bank transfer fee and the exchange rate for the amount you send. Card costs can differ."],
+    limits: ["Business Introductory allows £700 in total. Business Standard allows £75,000 a month and Business Premium £250,000 a month.",
+      "For individuals the introductory limit is £600 in total. A standard account allows £10,000 a month."],
+    paperwork: ["Send from your own UK business account. GlobalWebPay verifies the business before accepting a company payment."],
+    extraSources: [src("GlobalWebPay · Business payments", "https://www.globalwebpay.com/international-business-payments")],
   }),
-  hubpay: entry("Hubpay · UAE SME payments", "https://hubpay.io", {
-    fees: ["Zero minimum balance; Starter plan around 99 AED/month; flat international transfer fee around 26–50 AED + VAT depending on tier, plus institutional FX."],
-    limits: ["High-volume SME and treasury limits set per KYB profile and tier."],
-    tax: ["5% UAE VAT applies on domestic transfer service fees."],
+  wio: entry("Wio Business · Schedule of fees", "https://wio.io/file/business-fees.pdf", {
+    reviewedAt: "2026-12-25",
+    fees: ["Foreign-currency SWIFT transfers cost AED 52.50 on Essential or AED 26.25 on Grow. If you cover correspondent charges, add the charge for the currency you send. The Wise service has separate prices."],
+    limits: [
+      "The default Wio Business daily limit is AED 750,000. You can request a limit of up to AED 5,000,000. New beneficiaries may have a 12 or 24 hour wait.",
+    ],
+    delivery: { label: "1–3 business days", detail: "Foreign-currency SWIFT transfers usually take 1–3 business days and can take up to 5." },
+    extraSources: [
+      src("Wio Business · International payments", "https://desk.wio.io/support/solutions/articles/501000414615-wio-business-international-transfers-payments"),
+      src("Wio Business · Limits", "https://desk.wio.io/support/solutions/articles/501000414617-wio-business-managing-transfers-beneficiaries-limits-payment-tracking-troubleshooting"),
+    ],
+  }),
+  hubpay: entry("Hubpay · UAE business plans", "https://hubpay.io/pricing", {
+    reviewedAt: "2026-12-25",
+    fees: ["On Scale, international transfers cost AED 52.50 with shared charges or AED 65 when the sender pays all charges, before VAT. Starter does not include SWIFT."],
+    tax: ["Hubpay adds 5% VAT to the listed prices. The sender-paid transfer costs AED 68.25 including VAT."],
   }),
   "stc-bank": entry("STC Bank · Western Union", "https://www.stcbank.com.sa/en/web/guest/international-transfer", {
     fees: ["Western Union transfers to Pakistan cost SAR 0 from SAR 375 and SAR 15 below it, before VAT. The Philippines fee is SAR 15 before VAT. Other destinations have their own fees. Check the payment rate in the app."],
@@ -2420,11 +2433,16 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "1–3 business days", detail: "ANZ online international transfers typically credit overseas accounts within 1–3 business days." },
     extraSources: [src("ANZ · Transfer limits", "https://www.anz.com.au/personal/travel-international/international-payments/")],
   }),
-  maybank: entry("Maybank · Foreign Telegraphic Transfer", "https://www.maybank2u.com.my/maybank2u/malaysia/en/personal/services/funds_transfer/overseas/foreign_telegraphic_transfer.page", {
-    fees: ["From MYR 10 online FTT fee via Maybank2u/MAE plus Maybank FX rate and any destination agent charges (waived on G'OUR promos)."],
-    limits: ["Daily online FTT limit up to RM50,000 per Bank Negara Malaysia FEA rules for individuals.", "Minimum transfer MYR 1 (foreign currency equivalent)."],
-    delivery: { label: "Same day to 2 business days", detail: "Maybank BAKTA / instant partner corridors settle same day; standard SWIFT FTT takes 1–2 business days." },
-    extraSources: [src("Maybank · Transfer limits", "https://www.maybank2u.com.my/iwov-resources/pdf/personal/services/funds_transfer/ftt-faq.pdf")],
+  maybank: entry("Maybank · Business telegraphic transfers", "https://www.maybank2u.com.my/maybank2u/malaysia/en/business/services/foreign-telegraphic-transfer.page", {
+    reviewedAt: "2026-12-25",
+    fees: ["The online transfer fee is MYR 10 before service tax. Agent or beneficiary bank charges may also apply."],
+    limits: ["The shared daily limit is MYR 49,999 for personal banking and MYR 150,000 for business banking. The minimum transfer is the equivalent of MYR 1."],
+    tax: ["Maybank charges 8% service tax on the service fee and applicable agent or beneficiary bank fees."],
+    delivery: { label: "1–3 working days", detail: "Foreign telegraphic transfers generally take 1–3 working days. The receiving bank and local holidays can affect the deposit." },
+    extraSources: [
+      src("Maybank · Fees and agent charges", "https://www.maybank2u.com.my/maybank2u/malaysia/en/personal/services/funds_transfer/overseas/foreign_telegrapic_transfer.page"),
+      src("Maybank · Transfer times", "https://www.maybank2u.com.my/maybank2u/malaysia/en/personal/faq/accounts_and_banking/foreign_telegraphic_transfer.page"),
+    ],
   }),
   "standard-chartered": entry("Standard Chartered · SC Remit", "https://www.sc.com", {
     fees: ["0 online SC Remit transfer fee on eligible markets and priority tiers; standard wire fees and Standard Chartered retail FX spread apply elsewhere."],
@@ -3206,7 +3224,6 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   "lulu-exchange": { label: "Same day to 2 working days", detail: "LuLu Exchange says UAE bank transfers to South Asia commonly settle same day to 2 working days.", sources: [src("LuLu Exchange", "https://luluexchange.com/services/money-transfer/")] },
   botim: { label: "Minutes to 1 business day", detail: "Botim Money says supported bank and wallet transfers from the UAE arrive in minutes to 1 business day.", sources: [src("Botim Money", "https://botim.me/international-transfer/")] },
   "eand-money": { label: "Minutes to 2 business days", detail: "e& money says instant cash/wallet transfers arrive in minutes and bank-account credits settle within 1–2 business days.", sources: [src("e& money", "https://www.eandmoney.com/en/send-abroad.html")] },
-  wio: { label: "1–3 business days (SWIFT)", detail: "Wio Bank says outbound foreign-currency SWIFT transfers typically settle in 1–3 business days.", sources: [src("Wio Bank", "https://wio.io/pay-and-get-paid")] },
   "stc-bank": { label: "Minutes to 2 business days", detail: "STC Bank Western Union transfers arrive in minutes for cash/wallets and 1–2 business days for bank accounts.", sources: [src("STC Bank", "https://stcbank.com.sa")] },
   "atlantic-money": { label: "2 business days (Standard)", detail: "Atlantic Money says Standard (£3 / €3) transfers settle in 2 business days; optional Express settles faster for an extra fee.", sources: [src("Atlantic Money", "https://support.atlantic.money/")] },
   transfergo: { label: "30 minutes to 1 business day", detail: "TransferGo offers 30-minute Express delivery and Standard next-business-day bank delivery.", sources: [src("TransferGo", "https://www.transfergo.com/en/pricing")] },
@@ -3281,7 +3298,6 @@ const PROVIDER_DELIVERY: Record<string, ProviderDeliveryFact> = {
   "vita-wallet": { label: "Same day to 2 business days", detail: "Vita Wallet international bank transfers from LatAm typically settle same day to 2 business days.", sources: [src("Vita Wallet", "https://vitawallet.io")] },
   grabrfi: { label: "1–2 business days", detail: "GrabrFi US ACH accounts receive in 1–2 business days and credit LatAm local rails within minutes to hours.", sources: [src("GrabrFi", "https://www.grabrfi.com")] },
   "covercy-pay": { label: "1–2 business days", detail: "Covercy ILS/USD/EUR corporate wires typically settle within 1–2 business days.", sources: [src("Covercy", "https://www.covercypay.com")] },
-  hubpay: { label: "Same day to 1 business day", detail: "Hubpay UAE international business and personal transfers typically arrive same day or next business day.", sources: [src("Hubpay", "https://www.hubpay.ae")] },
   cenoa: { label: "Minutes to 1 business day", detail: "Cenoa instant local rails and USD conversions settle within minutes to 1 business day.", sources: [src("Cenoa", "https://www.cenoa.com")] },
   transwap: { label: "Same day to 2 business days", detail: "TranSwap APAC/global local payouts arrive same day to 1 business day; SWIFT takes 1–2 days.", sources: [src("TranSwap", "https://www.transwap.com")] },
   "sling-money": { label: "Seconds to minutes", detail: "Sling Money delivers global instant wallet and local-rail bank payouts in seconds to minutes.", sources: [src("Morse (formerly Sling Money)", "https://morsemoney.com")] },

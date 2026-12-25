@@ -43,6 +43,7 @@ export const COMPLETE_LIVE_PUBLIC_PROVIDERS = new Set([
   "airwallex",
   "orbitremit",
   "alaan",
+  "globalwebpay",
   "walutomat",
 ]);
 

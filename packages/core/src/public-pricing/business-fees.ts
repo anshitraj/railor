@@ -244,3 +244,80 @@ export function enjazBankFee(input: PriceCheckInput): BankFee | null {
     parts: ["No transfer fee for Enjaz Instant to a bank account in Pakistan through the Albilad app. Branch and kiosk terms differ"],
   };
 }
+
+// Business and personal online wire prices, reviewed on 25 December 2026.
+// The sender chooses who pays other banks. Keep differently denominated
+// charges separate unless the schedule names the debit in the same currency.
+export const MAYBANK_BIZ = "https://www.maybank2u.com.my/maybank2u/malaysia/en/business/services/foreign-telegraphic-transfer.page";
+export const MAYBANK_PERSONAL = "https://www.maybank2u.com.my/maybank2u/malaysia/en/personal/services/funds_transfer/overseas/foreign_telegrapic_transfer.page";
+const maybankCountries: Record<string, string> = {
+  ...destinations, USD: "US", AED: "AE", BDT: "BD", BND: "BN", CNY: "CN", IDR: "ID", INR: "IN",
+  KRW: "KR", LKR: "LK", PHP: "PH", PKR: "PK", QAR: "QA", SAR: "SA", THB: "TH", VND: "VN", ZAR: "ZA",
+  NOK: "NO", DKK: "DK", SEK: "SE",
+};
+
+export function maybankWireFee(input: PriceCheckInput): BankFee | null {
+  const { amount, context, sourceCurrency, destinationCurrency: to, destinationCountry: country } = input;
+  if (sourceCurrency !== "MYR" || context?.direction !== "send" || context.country !== "MY" ||
+      (context.paymentMethod && context.paymentMethod !== "wire") ||
+      !country || (to === "EUR" ? !euroArea.has(country) : maybankCountries[to] !== country)) return null;
+  const personal = context.profile === "personal";
+  if (personal ? context.purpose !== "personal" : context.purpose !== "services") return null;
+  // MYR 1 minimum principal plus the MYR 10 service fee and 8% SST.
+  if (!(amount >= 11.8 && amount <= (personal ? 49_999 : 150_000))) return null;
+  const channel = personal ? "Maybank2u" : "Maybank2u Biz";
+  const extra = to === "AED"
+    ? "The sender-paid option adds AED 35 plus 8% SST. A bank may still deduct charges"
+    : "Agent charges and their 8% SST are separate. Check the amount to be credited";
+  return {
+    amount: 10.8, currency: "MYR", sourceUrl: personal ? MAYBANK_PERSONAL : MAYBANK_BIZ, payMethods: ["wire"],
+    parts: [channel + " online service fee only, MYR 10 plus 8% SST. " + extra],
+    plan: { id: "maybank:ftt-" + (personal ? "personal" : "business"), label: channel + " · Online wire" },
+  };
+}
+
+// Pages 2 and 4 of Wio Business Schedule of Fees, November 2026.
+// https://desk.wio.io/support/solutions/articles/501000414615-wio-business-international-transfers-payments
+export const WIO_TARIFF = "https://wio.io/file/business-fees.pdf";
+const wioCurrencies: Record<string, string> = {
+  USD: "US", GBP: "GB", CAD: "CA", AUD: "AU", CHF: "CH", SGD: "SG", ZAR: "ZA", SAR: "SA", INR: "IN", CNY: "CN",
+};
+
+export function wioWireFee(input: PriceCheckInput): BankFee | null {
+  const { context, sourceCurrency, destinationCurrency: to, destinationCountry: country } = input;
+  if (sourceCurrency !== "AED" || context?.direction !== "send" || context.country !== "AE" ||
+      context.profile === "personal" || context.purpose !== "services" || !country ||
+      (context.paymentMethod && context.paymentMethod !== "wire") ||
+      (to === "EUR" ? !euroArea.has(country) : wioCurrencies[to] !== country)) return null;
+  // Use the Essential plan and the sender-paid SWIFT option. The Wise
+  // partner route has a different, dynamic processing fee.
+  const correspondent = to === "INR" ? 4 : to === "SAR" ? 27 : 63;
+  const amount = 52.5 + correspondent;
+  if (!(input.amount > amount && Number.isFinite(input.amount))) return null;
+  return {
+    amount, currency: "AED", sourceUrl: WIO_TARIFF, payMethods: ["wire"],
+    parts: ["Essential plan, SWIFT with sender paying all fees. AED 52.50 plus AED " + correspondent +
+      " correspondent fee, including VAT. Excludes the AED 99 monthly subscription and FX"],
+    plan: { id: "wio:essential-swift-our", label: "Wio Essential · SWIFT · Sender pays" },
+  };
+}
+
+export const HUBPAY_TIERS = "https://hubpay.io/pricing";
+const hubpayMarkets: Record<string, string> = { IN: "INR", PK: "PKR", PH: "PHP", GB: "GBP", US: "USD" };
+
+// The Scale account supports international supplier payments. Its shared
+// rate and its sender-pays rate are different. Personal remittances and the
+// Starter subscription must not inherit this business payment fee.
+export function hubpayBusinessFee(input: PriceCheckInput): BankFee | null {
+  const { context, destinationCountry: country, destinationCurrency: to } = input;
+  if (input.sourceCurrency !== "AED" || context?.country !== "AE" || context.profile !== "business" ||
+      context.direction !== "send" || context.purpose !== "services" ||
+      (context.paymentMethod && context.paymentMethod !== "transfer_service") ||
+      !country || (to === "EUR" ? !euroArea.has(country) : hubpayMarkets[country] !== to) ||
+      !(input.amount > 68.25 && Number.isFinite(input.amount))) return null;
+  return {
+    amount: 68.25, currency: "AED", payMethods: ["transfer_service"], sourceUrl: HUBPAY_TIERS,
+    parts: ["Scale, sender pays all. AED 65 plus 5% VAT. Shared fees cost AED 52.50 before VAT. FX and the AED 299 monthly plan before VAT are separate"],
+    plan: { id: "hubpay:scale-sender", label: "Hubpay Scale · Sender pays" },
+  };
+}

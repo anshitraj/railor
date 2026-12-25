@@ -6,6 +6,7 @@ import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pr
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
 import { alaanPublicPrice } from "./public-pricing/alaan.js";
+import { globalWebPayPublicPrice } from "./public-pricing/globalwebpay.js";
 import { asiaExtraQuotes } from "./public-pricing/asia-extra.js";
 import { surveyEstimates, surveyProviderSlug, type SurveyEstimate } from "./public-pricing/survey-estimates.js";
 import { registerCacheReset, shared } from "./public-pricing/shared-cache.js";
@@ -21,10 +22,11 @@ import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
 import {
   d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
+  maybankWireFee, MAYBANK_BIZ, wioWireFee, WIO_TARIFF, hubpayBusinessFee, HUBPAY_TIERS,
   ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD,
   easnerFee, EASNER_FEES, enjazBankFee, ENJAZ_PK, stcBankFee, STC_WU, vennFee, VENN_PRICING,
 } from "./public-pricing/business-fees.js";
-import { businessSendEvidence, businessSendRefusal, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
+import { businessSendEvidence, businessSendRefusal, GLOBALWEBPAY_FAQ, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
 import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
 import { confirmedScheduleDate, type FeePageCheck } from "./fee-watch/schedule-date.js";
@@ -110,8 +112,8 @@ export interface PriceRow {
   observedMethods?: { payIn: string; payOut: string };
   /** Explicit profile sent to the public calculator. Omitted for unscoped requests. */
   requestedProfile?: "personal" | "business";
-  /** Profile permitted on the specific enabled bank quote, with echoed terms. */
-  optionScope?: { from: string; to: string; amount: number; profile: "personal" | "business" };
+  /** Terms of the selected bank quote. A published band is applied locally, without sending a customer profile. */
+  optionScope?: { from: string; to: string; amount: number; profile: "personal" | "business"; selection?: "published_band" };
   /** The calculator disclosed a discount, which may already be included in the net fee. */
   reportedDiscount?: boolean;
   /** Direct-bank catalog amounts before normalising to the same total sender spend. */
@@ -1105,15 +1107,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Finom offers international payments to 150+ countries for European businesses. Confirm plan fee and live rate in Finom."],
   },
   {
-    slug: "wio", product: "Wio Business · UAE international transfer", payMethods: ["local_bank", "wire"], taxIncluded: true, receipt: null,
-    name: "Wio Business", sourceUrl: "https://www.wio.io/business", observedAt: "2026-11-29",
-    appliesTo: input => ["AED", "USD", "GBP", "EUR"].includes(input.sourceCurrency) && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.country === "AE" && input.context.direction === "send"
-      ? null : "Wio Business covers UAE-licensed companies sending international transfers.",
-    fee: input => ({ amount: input.sourceCurrency === "AED" ? 52.5 : 15, currency: input.sourceCurrency, parts: [input.sourceCurrency === "AED" ? "AED 50 + 5% VAT standard international wire (local rails cheaper; FX spread additional)" : `${input.sourceCurrency} 15 indicative wire fee (FX spread additional)`] }),
-    partial: true,
-    missing: ["Wio Business live FX spread and any intermediary bank charges."],
-    notes: ["Wio Business supports multi-currency AED/USD/GBP/EUR accounts for UAE companies. Confirm live FX rate and plan allowances in the Wio Business app."],
+    slug: "wio", product: "Wio Essential · International wire", payMethods: ["wire"], side: "payer", taxIncluded: true, receipt: null,
+    name: "Wio Business", sourceUrl: WIO_TARIFF, observedAt: "2026-12-25",
+    appliesTo: input => wioWireFee(input) ? null : "Wio Essential charges here cover an AED business account using SWIFT with sender-paid fees.",
+    fee: wioWireFee, partial: true, feeOnly: true,
+    missing: ["Wio’s exchange rate for the transfer."],
+    notes: ["Grow, shared charges and local transfers through Wise use different pricing."],
   },
   {
     slug: "paypal", product: "PayPal · international transfer", payMethods: ["local_bank", "card", "transfer_service"], taxIncluded: null, receipt: null,
@@ -2491,15 +2490,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Careem Pay offers instant UAE bank transfers to India, Pakistan, Philippines, UK and Europe with zero fees for Careem Plus members. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "hubpay", product: "Hubpay · UAE ADGM remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
-    name: "Hubpay", sourceUrl: "https://www.hubpay.ae/", observedAt: "2026-11-30",
-    appliesTo: input => input.sourceCurrency === "AED" && ["INR", "PKR", "PHP", "GBP", "EUR", "USD", "EGP", "BDT", "LKR", "NPR"].includes(input.destinationCurrency)
-      && senderCorridor(input, { countries: ["AE"] })
-      ? null : "Hubpay (ADGM-regulated) covers UAE AED transfers to South Asia, Philippines, UK, Europe and US.",
-    fee: () => ({ amount: 27.3, currency: "AED", parts: ["From AED 26 + 5% VAT flat international transfer fee (Starter plan; FX spread additional)"] }),
-    partial: true,
-    missing: ["Hubpay's live AED exchange rate spread."],
-    notes: ["Hubpay (regulated by FSRA in Abu Dhabi Global Market) sends personal and business AED remittances from ~AED 26 + 5% VAT per transfer plus FX spread. Illustrated at Railor's reference rate."],
+    slug: "hubpay", product: "Hubpay Scale · International payments", payMethods: ["transfer_service"], side: "payer", taxIncluded: true, receipt: null,
+    name: "Hubpay", sourceUrl: HUBPAY_TIERS, observedAt: "2026-12-25",
+    appliesTo: input => hubpayBusinessFee(input) ? null : "Hubpay Scale international payment fees apply to UAE business accounts.",
+    fee: hubpayBusinessFee, partial: true, feeOnly: true,
+    missing: ["Hubpay’s exchange rate and the available payment network for this account."],
+    notes: ["Check plan and network availability in your Hubpay business account."],
   },
   {
     slug: "cenoa", product: "Cenoa · Turkey & emerging markets USD transfer", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
@@ -3666,15 +3662,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["ANZ charges AUD 0 ANZ transfer fee when sending foreign currency online via ANZ Internet Banking or the ANZ App (up to AUD 18 when sent in AUD; branch/phone fees higher). Illustrated at Railor's reference rate."],
   },
   {
-    slug: "maybank", product: "Maybank · Overseas Foreign Telegraphic Transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
-    name: "Maybank", sourceUrl: "https://www.maybank2u.com.my/maybank2u/malaysia/en/personal/services/funds_transfer/overseas/foreign_telegraphic_transfer.page", observedAt: "2026-11-30",
-    appliesTo: input => input.sourceCurrency === "MYR" && input.destinationCurrency !== "MYR"
-      && senderCorridor(input, { countries: ["MY"] })
-      ? null : "Maybank covers online MYR overseas telegraphic transfers from Malaysia.",
-    fee: () => ({ amount: 10, currency: "MYR", parts: ["From MYR 10 online FTT service fee via Maybank2u/MAE (FX spread & agent fees separate)"] }),
-    partial: true,
-    missing: ["Maybank's live FTT FX conversion rate and destination agent bank fee on non-G'OUR corridors."],
-    notes: ["Maybank Foreign Telegraphic Transfer (FTT) sends MYR globally via Maybank2u and the MAE app with service fees from MYR 10 plus applicable agent charges. Illustrated at Railor's reference rate."],
+    slug: "maybank", product: "Maybank · Online wire", payMethods: ["wire"], side: "payer", taxIncluded: true, receipt: null,
+    name: "Maybank", sourceUrl: MAYBANK_BIZ, observedAt: "2026-12-25",
+    appliesTo: input => maybankWireFee(input) ? null : "Maybank online wires require a Malaysian account and a supported foreign currency.",
+    fee: maybankWireFee, partial: true, feeOnly: true,
+    missing: ["Maybank’s FX rate, agent charges and any deductions by the receiving bank."],
+    notes: ["Confirm the remaining daily limit and whether the sender or recipient pays the other banks."],
   },
   {
     slug: "standard-chartered", product: "Standard Chartered · SC Remit", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
@@ -4790,6 +4783,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     cache(`remitly-business:${consumerPair}`, row => row ? 300_000 : 5_000, () => remitlyBusinessPrice(liveInput, fetcher, now)),
     cache(`orbitremit:${consumerPair}`, 30_000, () => orbitRemitPublicPrice(liveInput, fetcher, now)),
     alaanPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
+    globalWebPayPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     remitbeePublicPrice(liveInput, fetcher, now, useInternalCache),
     internetowyKantorPublicPrice(liveInput, fetcher, now, useInternalCache),
     cache(`instarem:${consumerPair}`, 30_000, () => instaremPublicPrice(liveInput, fetcher, now)),
@@ -5263,7 +5257,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   // These calculators can balance internally while disagreeing strongly
   // with independent FX. A missing benchmark must never clear that conflict.
   const reviewLimits = new Map([
-    ["alaan", 0.05], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
+    ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
     ["gmt-money", 0.10], ["cashminute", 0.10], ["fast-remit", 0.10],
   ]);
   for (let i = rows.length - 1; i >= 0; i -= 1) {
@@ -5372,6 +5366,10 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push(
               { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
               { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "globalwebpay" && row.source.url) {
+            verification = "Use your UK company bank account. GlobalWebPay checks the business, directors and available monthly limit.";
+            sources.push({ label: "GlobalWebPay local payout, fee and funding rules", url: GLOBALWEBPAY_FAQ },
+              { label: "GlobalWebPay bank transfer and delivery", url: row.source.url });
           } else if (row.providerSlug === "alaan" && row.source.url) {
             verification = "Use a verified UAE company account with an existing AED balance. Alaan checks the beneficiary and invoice before locking the rate.";
             sources.push({ label: "Alaan business rate and amount table", url: row.source.url });

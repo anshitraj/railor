@@ -258,6 +258,46 @@ describe("future personal bank captures", () => {
   });
 });
 
+describe("UK company rates by transfer amount", () => {
+  it("requires the exact bank option, amount, payout, source and business evidence", () => {
+    const stamp = Date.parse("2026-12-26T08:00:00Z");
+    const ticket: Ticket = { from: "GBP", to: "EUR", amount: 1000, profile: "business" };
+    const url = "https://www.globalwebpay.com/international-business-payments";
+    const gb: PriceRow = {
+      ...row, providerName: "GlobalWebPay", providerSlug: "globalwebpay", senderCountry: "GB", side: "payer",
+      source: { label: "Calculator", url: "https://www.globalwebpay.com/germany" },
+      product: { id: "globalwebpay:gb-de-business-bank", label: "Example UK bank payment" },
+      optionScope: { from: "GBP", to: "EUR", amount: 1000, profile: "business", selection: "published_band" },
+      profileAssessment: { ...unknown, priceApplicable: true, sources: [{ label: "UK companies", url }], reviewedAt: "2026-12-25" },
+      feeCurrency: "GBP", feeAmount: 3, recipientAmount: 1994, rate: 2, costComplete: true, partial: false,
+      observedAt: at(stamp - 60_000), expiresAt: at(stamp + 60_000),
+    };
+    const wise: PriceRow = { ...gb, providerName: "Wise", providerSlug: "wise", requestedProfile: "business",
+      product: { id: "wise:send", label: "Bank" }, optionScope: { ...gb.optionScope!, selection: undefined },
+      observedMethods: { payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER" },
+      source: { label: "Calculator", url: "https://wise.com/" },
+      profileAssessment: { ...unknown, priceApplicable: true, reviewedAt: "2026-12-25", sources: [
+        { label: "Guide", url: "https://wise.com/help/articles/2932149/guide-to-eur-transfers" },
+      ] } };
+    const check = (edit: Partial<PriceRow> = {}) => capture(ticket, {
+      ...result(), rows: [{ ...gb, ...edit }, wise], generatedAt: at(stamp),
+      reference: { rate: 2, source: "Synthetic", observedAt: at(stamp) },
+      input: { sourceCurrency: "GBP", destinationCurrency: "EUR", destinationCountry: "DE", amount: 1000,
+        context: { profile: "business", country: "GB", direction: "send", purpose: "services", paymentMethod: "local_bank" } },
+    }, stamp);
+    expect(check().profileSources).toContainEqual({ index: 0, url, reviewedOn: "2026-12-25" });
+    expect(matchedGroups(check().rows.filter(r => r.eligibility === "documented"))).toHaveLength(1);
+    const edits: Partial<PriceRow>[] = [
+      { observedMethods: { payIn: "Debit card", payOut: "Bank deposit" } }, { optionScope: undefined },
+      { optionScope: { ...gb.optionScope!, amount: 1001 } }, { optionScope: { ...gb.optionScope!, to: "USD" } },
+      { optionScope: { ...gb.optionScope!, selection: undefined } }, { requestedProfile: "personal" },
+      { profileAssessment: { ...unknown, priceApplicable: true } }, { profileAssessment: { ...gb.profileAssessment!, reviewedAt: "2026-12-20" } },
+      { source: { label: "Other", url: "https://www.globalwebpay.com/usa" } }, { feeAmount: 1 }, { product: undefined },
+    ];
+    for (const edit of edits) expect(check(edit).profileSources?.some(s => s.url === url) ?? false).toBe(false);
+  });
+});
+
 describe("UAE company balances", () => {
   it("preserves independent funding groups and requires exact product and invoice evidence", () => {
     const at = Date.parse("2026-12-26T08:10:00Z");

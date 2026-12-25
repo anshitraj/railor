@@ -1,3 +1,4 @@
+import { globalWebPayPage } from "@railor/core/business-send";
 /**
  * Official websites for providers people can act on from a price check, so
  * "Go to provider" is a working link rather than a disabled button. Client-safe
@@ -77,6 +78,7 @@ const SITES: Record<string, string> = {
   "covercy-pay": "https://www.covercypay.com",
   transfergo: "https://www.transfergo.com",
   orbitremit: "https://www.orbitremit.com",
+  globalwebpay: "https://www.globalwebpay.com",
   profee: "https://www.profee.com",
   remitbee: "https://www.remitbee.com",
   "sling-money": "https://morsemoney.com",
@@ -599,6 +601,10 @@ export function providerLink(slug: string, transfer: { from: string; to: string;
   const from = transfer.from.toUpperCase();
   const to = transfer.to.toUpperCase();
   const amount = Number.isFinite(transfer.amount) && transfer.amount > 0 ? Math.round(transfer.amount * 100) / 100 : null;
+  if (key === "globalwebpay" && from === "GBP") {
+    const url = globalWebPayPage(to);
+    if (url) return { href: url, carries: "corridor" };
+  }
   if (key === "wise" && /^[A-Z]{3}$/.test(from) && /^[A-Z]{3}$/.test(to)) {
     const page = `https://wise.com/gb/currency-converter/${from.toLowerCase()}-to-${to.toLowerCase()}-rate`;
     return amount ? { href: `${page}?amount=${amount}`, carries: "amount" } : { href: page, carries: "corridor" };

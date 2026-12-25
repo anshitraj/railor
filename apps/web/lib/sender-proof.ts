@@ -54,9 +54,13 @@ export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,b
     // and ticket the live calculator checked, never an unpriced directory row.
     const previous = row.providerSlug === "wise" ? wiseSenderProof(ticket, row) : null;
     if (previous) return reviewed(previous);
+    // GlobalWebPay publishes a common rate table for business and personal
+    // senders. It has no profile field. Verify the product, bank route and
+    // selected amount independently below, just as for an echoed quote.
+    const band = row.providerSlug === "globalwebpay" && row.optionScope?.selection === "published_band";
     if (!(balance || (bankToBank && row.paymentMethods?.includes("local_bank"))) ||
         !row.profileAssessment.priceApplicable || !isCompleteLivePublicQuote(row) ||
-        row.partial || row.publicComparison || row.missing?.length || row.requestedProfile !== "business" ||
+        row.partial || row.publicComparison || row.missing?.length || (!band && row.requestedProfile !== "business") ||
         !row.product) return null;
     if (row.providerSlug === "wise" && (row.source.url !== "https://wise.com/" || row.product.id !== "wise:send")) return null;
     if (row.providerSlug === "atlantic-money" && row.product.id !== "atlantic-money:" + context.country.toLowerCase() + "-standard") return null;

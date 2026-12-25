@@ -22,6 +22,38 @@ export function alaanBusinessRoute(input: PriceCheckInput) {
     url: "https://www.alaan.com/fx-calculator/aed-to-" + to.toLowerCase() };
 }
 
+export const GLOBALWEBPAY_FAQ = "https://www.globalwebpay.com/faq";
+export const GLOBALWEBPAY_BUSINESS = "https://www.globalwebpay.com/international-business-payments";
+// UK companies and individuals use the same public local-currency bank
+// calculator. Never substitute a cross-currency SWIFT payment. Local BDT
+// and PKR only pay individuals. Indian B2B transfers can require SWIFT.
+// https://www.globalwebpay.com/business-payments-to-bangladesh
+// https://www.globalwebpay.com/business-payments-to-pakistan
+// https://www.globalwebpay.com/business-payments-to-india
+const globalWebPayMarkets = new Map([
+  ["EUR", ["DE", "germany"]], ["USD", ["US", "usa"]], ["AUD", ["AU", "australia"]],
+  ["ZAR", ["ZA", "south-africa"]], ["KES", ["KE", "kenya"]], ["PHP", ["PH", "philippines"]],
+]);
+
+export function globalWebPayPage(to: string) {
+  const market = globalWebPayMarkets.get(to);
+  return market ? "https://www.globalwebpay.com/" + market[1] : null;
+}
+
+export function globalWebPayRoute(input: PriceCheckInput) {
+  const { context, sourceCurrency, amount, destinationCurrency: to, destinationCountry: country } = input;
+  const url = globalWebPayPage(to);
+  if (!url || !country || globalWebPayMarkets.get(to)?.[0] !== country ||
+      sourceCurrency !== "GBP" || context?.country !== "GB" || context.direction !== "send" ||
+      (context.profile === "business" ? context.purpose !== "services"
+        : context.profile !== "personal" || context.purpose !== "personal") ||
+      (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) ||
+      !(amount >= 100 && amount <= 10_000) || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-8) return null;
+  const profile: "personal" | "business" = context.profile === "business" ? "business" : "personal";
+  return { country, to, url, profile,
+    id: "globalwebpay:gb-" + country.toLowerCase() + "-" + context.profile + "-bank" };
+}
+
 const WISE_HELP = "https://wise.com/help/articles/";
 const WISE_CURRENCIES = `${WISE_HELP}2571907/what-currencies-can-i-send-to-and-from`;
 
@@ -188,6 +220,18 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     return found(`Wise guide to ${input.destinationCurrency} transfers`, `${WISE_HELP}${market.guide}/guide-to-${input.destinationCurrency.toLowerCase()}-transfers`);
   }
   if (!country || row.senderCountry !== country) return null;
+  if (row.providerSlug === "globalwebpay") {
+    const route = globalWebPayRoute(input);
+    const scope = row.optionScope;
+    return route?.profile === "business" && row.basis === "live_public" && row.product?.id === route.id &&
+      row.source.url === route.url && scope?.selection === "published_band" && scope.profile === "business" &&
+      scope.amount === input.amount && scope.from === "GBP" && scope.to === route.to &&
+      row.observedMethods?.payIn === "Bank transfer" && row.observedMethods.payOut === "Bank deposit" &&
+      row.feeCurrency === "GBP" && row.feeAmount != null && row.feeAmount >= 0 && row.feeAmount < input.amount &&
+      row.rate !== null && row.rate > 0 && row.recipientAmount !== null && row.recipientAmount > 0 &&
+      Math.abs((input.amount - row.feeAmount) * row.rate - row.recipientAmount) <= 0.005001 &&
+      !row.reportedDiscount && !row.publicOffer ? found("GlobalWebPay UK business payments", GLOBALWEBPAY_BUSINESS) : null;
+  }
   if (row.providerSlug === "alaan") {
     const route = alaanBusinessRoute(input);
     return route && row.basis === "live_public" && scopedTo(input, row) && row.product?.id === route.id &&

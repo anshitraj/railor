@@ -4,6 +4,13 @@ import { providerLink, providerSite } from "./provider-sites";
 const transfer = { from: "USD", to: "EUR", amount: 1000 };
 
 describe("what a provider link carries", () => {
+  it("links only reviewed UK markets to the local GlobalWebPay bank page", () => {
+    expect(providerLink("globalwebpay", { ...transfer, from: "GBP" })).toEqual({
+      href: "https://www.globalwebpay.com/germany", carries: "corridor" });
+    for (const q of [transfer, { ...transfer, from: "GBP", to: "PKR" }])
+      expect(providerLink("globalwebpay", q)).toEqual({ href: "https://www.globalwebpay.com", carries: "home" });
+  });
+
   it("opens Wise's converter on the pair and amount", () => {
     expect(providerLink("wise", transfer)).toEqual({ href: "https://wise.com/gb/currency-converter/usd-to-eur-rate?amount=1000", carries: "amount" });
     expect(providerLink("market:wise", { ...transfer, amount: 0 })).toEqual({ href: "https://wise.com/gb/currency-converter/usd-to-eur-rate", carries: "corridor" });

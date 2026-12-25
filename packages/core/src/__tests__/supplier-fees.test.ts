@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { EASNER_FEES, ENJAZ_PK, STC_WU, VENN_PRICING } from "../public-pricing/business-fees.js";
+import { EASNER_FEES, ENJAZ_PK, STC_WU, VENN_PRICING, WIO_TARIFF, HUBPAY_TIERS, MAYBANK_BIZ, MAYBANK_PERSONAL } from "../public-pricing/business-fees.js";
 
 const now = new Date("2026-12-26T08:00:00Z");
 function payment(from: string, to: string, destination: string, amount: number): PriceCheckInput {
@@ -80,5 +80,60 @@ describe("account, supplier and app fees without a provider exchange rate", () =
           .map(c => ({ ...pk, context: { ...pk.context!, ...c } }))])
         expect(await fee(input, slug)).toBeUndefined();
     }
+  });
+});
+
+describe("published international bank and business account charges", () => {
+  const request = (from: "MYR" | "AED", to: string, country: string, amount = 618): PriceCheckInput => ({
+    ...payment(from, to, country, amount),
+    context: { country: from === "MYR" ? "MY" : "AE", profile: "business", direction: "send", purpose: "services" },
+  });
+  const retail = (input: PriceCheckInput): PriceCheckInput => ({
+    ...input, context: { ...input.context!, profile: "personal", purpose: "personal" },
+  });
+
+  it("taxes the Maybank online service once and keeps foreign agent charges separate", async () => {
+    const wire = request("MYR", "AED", "AE", 3430);
+    const row = await fee(wire, "maybank");
+    expect(row).toMatchObject({ feeAmount: 10.8, feeCurrency: "MYR", source: { url: MAYBANK_BIZ },
+      product: { id: "maybank:ftt-business" }, paymentMethods: ["wire"], taxIncluded: true });
+    expect(row?.feeBreakdown).toContain("8% SST");
+    expect(row?.feeBreakdown).toContain("AED 35");
+    expect(await fee(retail(wire), "maybank")).toMatchObject({ source: { url: MAYBANK_PERSONAL }, feeAmount: 10.8 });
+    expect((await fee(request("MYR", "EUR", "DE"), "maybank"))?.feeBreakdown).not.toContain("AED 35");
+    expect(await fee(request("MYR", "AED", "AE", 11.79), "maybank")).toBeUndefined();
+    expect(await fee(request("MYR", "AED", "AE", 150_001), "maybank")).toBeUndefined();
+    expect(await fee(retail(request("MYR", "AED", "AE", 50_000)), "maybank")).toBeUndefined();
+  });
+
+  it.each([["INR","IN",56.5], ["SAR","SA",79.5], ["GBP","GB",115.5], ["EUR","DE",115.5],
+    ["USD","US",115.5], ["CNY","CN",115.5]] as const)("adds the AED-account charge for a sender-paid %s wire", async (to, country, amount) => {
+    const row = await fee(request("AED", to, country), "wio");
+    expect(row).toMatchObject({ feeAmount: amount, feeCurrency: "AED", source: { url: WIO_TARIFF }, taxIncluded: true,
+      product: { id: "wio:essential-swift-our" }, paymentMethods: ["wire"] });
+    expect(row?.feeBreakdown).toContain("correspondent fee");
+  });
+
+  it.each([["PHP","PH"], ["INR","IN"], ["PKR","PK"]] as const)("reports the Hubpay Scale sender-paid plan for %s without inventing a payout", async (to, country) => {
+    const row = await fee(request("AED", to, country), "hubpay");
+    expect(row).toMatchObject({ feeAmount: 68.25, feeCurrency: "AED", paymentMethods: ["transfer_service"],
+      taxIncluded: true, product: { id: "hubpay:scale-sender" }, source: { url: HUBPAY_TIERS } });
+    expect(row?.feeBreakdown).toContain("5% VAT");
+  });
+
+  it("never mixes up the bank, sender, destination, subscription, payment network or recipient profile", async () => {
+    const valid = request("AED", "INR", "IN");
+    for (const slug of ["hubpay", "wio", "maybank"]) {
+      const req = slug === "maybank" ? request("MYR", "INR", "IN") : valid;
+      for (const bad of [{ country: "AU" }, { paymentMethod: "card" }, { paymentMethod: "local_bank" },
+        { direction: "receive" }, { purpose: "salary" }] as const) {
+        expect(await fee({ ...req, context: { ...req.context!, ...bad } }, slug)).toBeUndefined();
+      }
+      expect(await fee({ ...req, destinationCountry: "DE" }, slug)).toBeUndefined();
+      expect(await fee({ ...req, amount: 10 }, slug)).toBeUndefined();
+      if (slug !== "maybank") expect(await fee(retail(req), slug)).toBeUndefined();
+    }
+    expect(await fee(request("AED", "PHP", "PH"), "wio")).toBeUndefined();
+    expect(await fee(request("AED", "PKR", "PK"), "wio")).toBeUndefined();
   });
 });
