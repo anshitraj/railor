@@ -25,6 +25,7 @@ export interface KycEntry {
   /** Who verifies: the person paying in with a transfer service, or the person opening the account. */
   for: "sender" | "account_holder";
   profiles: readonly KycProfile[];
+  reviewedAt?: string;
   /** Countries the provider's page is written for (the account holder's country). Omit when it is not country-specific. */
   countries?: readonly string[];
   /** One line on whose rules these are, shown beside the documents. */
@@ -3435,7 +3436,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   extravelmoney: [
     {
-      for: "sender", profiles: ANYONE, countries: ["IN"],
+      for: "sender", profiles: PERSON, countries: ["IN"],
       scope: "ExTravelMoney India outward LRS remittances (RBI-regulated partner banks/AD-IIs).",
       documents: ["Sender’s PAN card, valid Indian passport (or Aadhaar/voter ID), signed FEMA Form A2 / LRS declaration and purpose proof (e.g. university admission letter, relationship proof)."],
       documentsUrl: "https://www.extravelmoney.com/send-money-abroad/",
@@ -3444,7 +3445,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   "orient-exchange": [
     {
-      for: "sender", profiles: ANYONE, countries: ["IN"],
+      for: "sender", profiles: PERSON, countries: ["IN"],
       scope: "Orient Exchange (RBI AD-II) outward LRS remittances from India.",
       documents: ["PAN card, valid passport or Aadhaar, signed LRS Form A2 and remittance purpose documents."],
       documentsUrl: "https://www.orientexchange.in/send-money-abroad",
@@ -3453,7 +3454,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   "thomas-cook-india": [
     {
-      for: "sender", profiles: ANYONE, countries: ["IN"],
+      for: "sender", profiles: PERSON, countries: ["IN"],
       scope: "Thomas Cook India (RBI AD-II) Send Money Abroad LRS transfers.",
       documents: ["PAN card, valid Indian passport or Aadhaar, LRS Form A2 declaration and purpose proof (education invoice, family maintenance or medical document)."],
       documentsUrl: "https://www.thomascook.in/foreign-exchange/send-money-abroad",
@@ -3462,7 +3463,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   "unimoni-india": [
     {
-      for: "sender", profiles: ANYONE, countries: ["IN"],
+      for: "sender", profiles: PERSON, countries: ["IN"],
       scope: "Unimoni India (RBI AD-II) outward LRS remittances.",
       documents: ["PAN card, valid passport or Aadhaar, signed LRS Form A2 and supporting purpose document."],
       documentsUrl: "https://www.unimoni.in/send-money-abroad.php",
@@ -3471,7 +3472,7 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   "axis-bank": [
     {
-      for: "sender", profiles: ANYONE, countries: ["IN"],
+      for: "sender", profiles: PERSON, countries: ["IN"],
       scope: "Axis Bank India outward LRS wire transfers.",
       documents: ["Existing KYC-verified Axis Bank account linked to PAN, plus digital LRS Form A2 declaration and RBI purpose code."],
       documentsUrl: "https://www.axisbank.com/retail/forex/outward-remittance",
@@ -3480,7 +3481,15 @@ export const PROVIDER_KYC: Record<string, readonly KycEntry[]> = {
   ],
   "indusind-bank": [
     {
-      for: "sender", profiles: ANYONE, countries: ["IN"],
+      for: "sender", profiles: ["business"], countries: ["IN"],
+      scope: "IndusInd Bank · payments for imported services under the non-trade process.",
+      documents: ["Service invoice and completed Form A2.", "Agreement or contract and supporting records as required for the payment purpose."],
+      documentsUrl: "https://www.indusind.bank.in/content/dam/indusind-corporate/Other/SOP-for-Handling-International-Trade-Transactions-under-FEMA-23R.pdf",
+      reviewedAt: "2026-12-25",
+      approvalTime: null,
+    },
+    {
+      for: "sender", profiles: PERSON, countries: ["IN"],
       scope: "IndusInd Bank IndusFastRemit outward LRS remittances from India.",
       documents: ["PAN card, Aadhaar/passport eKYC, source bank account details and digital LRS Form A2 declaration."],
       documentsUrl: "https://www.indusind.com/in/en/personal/remittances/indus-fast-remit.html",
@@ -5893,7 +5902,7 @@ export function kycFor(slug: string, context: Pick<CustomerContext, "profile" | 
     ...(entry.documentsNote ? { documentsNote: entry.documentsNote } : {}),
     documentsUrl: entry.documentsUrl,
     approvalTime: entry.approvalTime,
-    reviewedAt: KYC_REVIEWED_AT,
+    reviewedAt: entry.reviewedAt ?? KYC_REVIEWED_AT,
   };
 }
 

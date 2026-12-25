@@ -173,6 +173,12 @@ Choose exactly one of `COP`, `DOP`, `BRL` or `MXN`. Each run makes one Stage GET
 
 A sandbox rate cannot establish the total debit for an amount or the final deposit. Ask for bank funding costs, FX, deductions, taxes, expiry, delivery and rights to display and retain real prices. Preserve the separate bank methods and both USD to MXN amounts when evaluating any future licensed payout feed.
 
+### Service payments from India
+
+The [RBI’s LRS FAQ](https://www.rbi.org.in/scripts/FAQView.aspx?Id=115) distinguishes individuals from companies. Railor restricts the personal outward-remittance products to personal requests. A sole proprietor’s eligibility depends on the actual payment purpose and account.
+
+For a company in India paying a US or UK service invoice, the [IndusInd Bank standard tariff](https://www.indusind.bank.in/content/dam/indusind-corporate/schedule-of-charges/trade-and-forex/Standard-Trade-Remittance-Pricing-SOC.pdf) lists the A2 remittance and SWIFT charges separately in sections 5.3 and 5.4. [Service-import instructions](https://www.indusind.bank.in/content/dam/indusind-corporate/Other/SOP-for-Handling-International-Trade-Transactions-under-FEMA-23R.pdf) on page 19 describe the relevant non-trade process. Confirm the invoice classification and account plan with the bank. Railor shows the two charges before tax. The exchange rate, taxes, correspondent fees, credited amount and arrival time remain unconfirmed. The daily price monitor checks the revision, both charges and the exclusions.
+
 ### Afriex Business sandbox
 
 [Sign up with a work email](https://business.afriex.com/). In **Test** mode open **Developer → API Keys**. Create a key restricted to **Read** on **Rates and quotes**. The [permission table](https://docs.afriex.com/api-reference/permissions) maps the quote endpoint to `TRANSACTION.QUOTE.READ`. The full payouts preset includes unnecessary write access. Follow the [authentication guide](https://docs.afriex.com/api-reference/authentication) for IP restrictions. If your account requires signed requests, ask for a compatible sandbox configuration before using this checker. Never weaken an account’s existing controls.

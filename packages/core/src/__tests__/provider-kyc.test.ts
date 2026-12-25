@@ -89,7 +89,7 @@ const OWN_DOMAINS: Record<string, string[]> = {
   "al-fardan-exchange": ["alfardanexchange.com"], "gme-remit": ["gmeremit.com"], bigpay: ["bigpayme.com"],
   pesa: ["pesa.co"], deel: ["deel.com"],
   extravelmoney: ["extravelmoney.com"], "orient-exchange": ["orientexchange.in"], "thomas-cook-india": ["thomascook.in"],
-  "unimoni-india": ["unimoni.in"], "axis-bank": ["axisbank.com"], "indusind-bank": ["indusind.com"],
+  "unimoni-india": ["unimoni.in"], "axis-bank": ["axisbank.com"], "indusind-bank": ["indusind.com", "indusind.bank.in"],
   flywire: ["flywire.com"], "ace-money-transfer": ["acemoneytransfer.com"],
   "lianlian-global": ["lianlianglobal.com"], urpay: ["urpay.com.sa"], barq: ["barq.com"], tiqmo: ["tiqmo.com"],
   zendt: ["zendtpayments.com"], "dodo-payments": ["dodopayments.com"],

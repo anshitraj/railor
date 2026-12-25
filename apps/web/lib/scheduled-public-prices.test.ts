@@ -6,7 +6,7 @@ import { bankExchangeRates } from "./bank-tt";
 import { parseTTData } from "./bank-tt-data";
 import { refreshPublicPrices, storedBankRates, storedBarodaSheet } from "./scheduled-public-prices";
 import { extractReading, sourceReport } from "./intel-sources";
-import { telexooFeePage, veemFeePage } from "./wire-fees";
+import { indusIndFeePage, telexooFeePage, veemFeePage } from "./wire-fees";
 import { sbiFeePage } from "./sbi-fees";
 import { accountFeeFigures, atlanticPages, d360Page, easnerPage, enjazPage, vennPage } from "./account-fees";
 import { zendtPages } from "./zendt-fees";
@@ -69,6 +69,16 @@ const telexooExample = [
   "| À partir de CHF 500'000 | Nous contacter | |",
   "Tarifs valables pour les frais en mode partagé.",
 ].join("\n");
+const indusExample = [
+  "| Standard Trade & Remittance Pricing for IndusInd Bank, India | | (w.e.f 7th Jan 2025) |",
+  "| | Non-Trade-Remittance Charges | |", "| --- | --- | --- |",
+  "| 5 | Non-trade remittance charges | |", "| 5.1 | Inward Remittances | INR 10293 |",
+  "| 5.2 | FIRC Issuance charges | INR 87 |",
+  "| 5.3 | Outward Remittances other than Imports (A2 Remittances) | Rs. 871/- per remittance |",
+  "| 5.4 | Swift | ₹ 315 |", "| 5.5 | Forward Contract Processing Charges | INR 302 |",
+  "| 7.5 | Correspondent Bank Charges | Specific to country/currency |",
+  "| 1. The above prices are exclusive of any taxes or duties. | | |",
+].join("\n");
 const sbiExample = () => [
   ["United States", "USD", "7,021"], ["United Kingdom (excluding Scotland)", "GBP", "765"],
   ["United Arab Emirates", "AED", "889"],
@@ -87,6 +97,7 @@ function syntheticPage(url: string) {
     "| Date | Currency | Currency Pair | Buying | Selling | Mid Rate |",
     ...["USD", "EUR", "GBP"].map(c => "| 6 Jan 2026 | Test | " + c + "GHS | 90 | 100 | 95 |"),
   ].join("\n");
+  if (url === indusIndFeePage.url) return indusExample;
   if (url === veemFeePage.url) return veemExample;
   if (url === telexooFeePage.url) return telexooExample;
   if (url === zendtPages[0].url) return zendtTariff;
@@ -280,6 +291,7 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   expect(report.enabled).toBe(true);
   expect(report.items.filter(r=>r.status==="baseline")).toHaveLength(watchedFees.length);
   const expected: Record<string, string> = {
+    "indusind-bank": "Non-trade outward INR 871,SWIFT INR 315,Effective 7th Jan 2025",
     veem: "Local-currency wire USD 8.5,3–9 business days",
     telexoo: ["Inférieur à CHF 1'000 2.01%", "Entre CHF 1'000 et CHF 49'999.99 1.24%",
       "Entre CHF 50'000 et CHF 99'999.99 1.01%", "Entre CHF 100'000 et CHF 249'999.99 0.85%",
@@ -338,6 +350,19 @@ it("separates outgoing local currency wires from incoming payments, USD abroad a
   }
   expect(page(veemExample.replace("3-9", "9-3")).state).toBe("unpriced");
   expect(page(veemExample.replace("USD Abroad", "International Wire (Local currency)")).state).toBe("unpriced");
+});
+
+it("reads only the matching A2 and SWIFT charges from IndusInd’s standard business table", () => {
+  const page = (text: string) => extractReading({ url: indusIndFeePage.url, text, publishedAt: null });
+  expect(page(indusExample).figures).toEqual(["Non-trade outward INR 871", "SWIFT INR 315", "Effective 7th Jan 2025"]);
+  expect(page(indusExample.replace("871", "962")).figures[0]).toBe("Non-trade outward INR 962");
+  expect(page(indusExample.replace("315", "470")).figures[1]).toBe("SWIFT INR 470");
+  expect(page(indusExample.replace("2025", "2026")).figures[2]).toContain("2026");
+  for (const field of ["Standard Trade", "Non-trade remittance charges", "other than Imports", "5.4", "Swift",
+    "Specific to country/currency", "exclusive of any taxes", "871/-", "₹ 315"]) {
+    expect(page(indusExample.replace(field, "Other")).state, field).toBe("unpriced");
+  }
+  expect(page(indusExample + "\n" + indusExample).state).toBe("unpriced");
 });
 
 it("checks shared charges, all five margin bands and the private tariff threshold", () => {

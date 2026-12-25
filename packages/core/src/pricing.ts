@@ -23,7 +23,7 @@ import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
 import {
   d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
-  mercuryWireFee, MERCURY_WIRE,
+  indusIndServiceWire, INDUSIND_TRADE, mercuryWireFee, MERCURY_WIRE,
   maybankWireFee, MAYBANK_BIZ, wioWireFee, WIO_TARIFF, hubpayBusinessFee, HUBPAY_TIERS,
   ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD,
   ibaniMargin, IBANI_RATES, telexooMargin, TELEXOO_MARGIN, veemWireFee, VEEM_WIRE,
@@ -348,6 +348,12 @@ const senderCorridor = (
   }
   return false;
 };
+
+// These particular rupee schedules are for personal remittance products.
+// An Indian company paying a supplier needs its own commercial bank tariff.
+// https://www.rbi.org.in/scripts/FAQView.aspx?Id=115
+const personalIndiaTransfer = (input: PriceCheckInput) =>
+  input.context?.purpose === "personal" && senderCorridor(input, { countries: ["IN"], personalOnly: true });
 
 /**
  * What Wise's pricing-page calculator for Indian businesses showed for USD to INR
@@ -1868,7 +1874,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "extravelmoney", product: "ExTravelMoney · India LRS outward remittance", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "ExTravelMoney", sourceUrl: "https://www.extravelmoney.com/send-money-abroad/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "ExTravelMoney covers RBI-compliant outward remittances sent from India (INR).",
     fee: () => ({ amount: 590, currency: "INR", parts: ["From INR 500 + 18% GST bank/wire transfer fee (compares local RBI AD-II / bank partner rates)"] }),
     partial: true,
@@ -1879,7 +1885,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "hopremit", product: "HopRemit (moneyHOP) · India LRS transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "HopRemit", sourceUrl: "https://moneyhop.co/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && ["AED", "USD", "GBP", "EUR", "CAD", "AUD", "SGD", "NZD", "CHF", "JPY"].includes(input.destinationCurrency)
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "HopRemit by moneyHOP covers digital LRS outward remittances from India.",
     fee: input => ({ amount: round(input.amount * 0.005), currency: "INR", parts: ["INR 0 SWIFT fee on select education corridors; indicative ~0.50% FX markup (GST & TCS separate)"] }),
     partial: true,
@@ -1890,7 +1896,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "hiwipay", product: "HiWiPay · India LRS outward remittance", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "HiWiPay", sourceUrl: "https://hiwipay.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && ["AED", "USD", "GBP", "EUR", "CAD", "AUD", "SGD", "NZD", "CHF"].includes(input.destinationCurrency)
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "HiWiPay covers digital LRS outward remittances from India.",
     fee: () => ({ amount: 0, currency: "INR", parts: ["INR 0 platform convenience fee (bank/SWIFT fee, FX spread, GST & TCS separate)"] }),
     partial: true,
@@ -1901,7 +1907,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "orient-exchange", product: "Orient Exchange · India LRS wire transfer", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "Orient Exchange", sourceUrl: "https://www.orientexchange.in/send-money-abroad", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "Orient Exchange (RBI AD-II) covers outward wire remittances from India.",
     fee: () => ({ amount: 590, currency: "INR", parts: ["INR 500 + 18% GST flat wire fee (tight wholesale FX spread additional; GST & TCS separate)"] }),
     partial: true,
@@ -1912,7 +1918,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "thomas-cook-india", product: "Thomas Cook India · Send Money Abroad", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "Thomas Cook India", sourceUrl: "https://www.thomascook.in/foreign-exchange/send-money-abroad", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "Thomas Cook India (RBI AD-II) covers outward LRS remittances from India.",
     fee: () => ({ amount: 885, currency: "INR", parts: ["From INR 750 + 18% GST outward remittance service fee (FX spread, GST & TCS separate)"] }),
     partial: true,
@@ -1923,7 +1929,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "unimoni-india", product: "Unimoni India · Send Money Abroad", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "Unimoni India", sourceUrl: "https://www.unimoni.in/send-money-abroad.php", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "Unimoni India (RBI AD-II) covers outward LRS remittances from India.",
     fee: () => ({ amount: 590, currency: "INR", parts: ["From INR 500 + 18% GST wire service charge (FX spread, GST & TCS separate)"] }),
     partial: true,
@@ -1934,18 +1940,18 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "state-bank-of-india", product: "SBI · Foreign Outward Remittance (FX-Out)", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "State Bank of India", sourceUrl: "https://sbi.co.in/web/nri/remittances/foreign-outward-remittance", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
-      ? null : "SBI FX-Out covers Indian residents and businesses sending foreign outward wire transfers from India.",
+      && personalIndiaTransfer(input)
+      ? null : "This SBI FX-Out tariff covers personal transfers from India.",
     fee: () => ({ amount: 590, currency: "INR", parts: ["INR 500 + 18% GST SWIFT wire charge (SBI TT Selling card rate applies; GST & TCS separate)"] }),
     partial: true,
     missing: ["SBI's daily TT Selling card rate, correspondent SWIFT fee (OUR/SHA), GST on FX conversion and applicable LRS TCS."],
-    notes: ["SBI's TT Selling card rate typically carries one of the lowest bank FX markups in India (~0.4%–0.8%), making SBI FX-Out (YONO/OnlineSBI) highly competitive for large LRS transfers. Illustrated at Railor's reference rate."],
+    notes: ["The retail FX-Out schedule is for eligible personal transfers. The bank’s selling rate, taxes and correspondent fees can change the final deposit."],
   },
   {
     slug: "icici-bank", product: "ICICI Bank · Money2World (India outbound)", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "ICICI Bank", sourceUrl: "https://www.icicibank.com/personal-banking/online-services/money2world", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "ICICI Money2World covers outward LRS transfers from India in 20+ currencies.",
     fee: () => ({ amount: 590, currency: "INR", parts: ["INR 500 + 18% GST for ICICI customers (INR 750 + GST non-ICICI; FX spread, GST & TCS separate)"] }),
     partial: true,
@@ -1972,7 +1978,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "hdfc-bank", product: "HDFC Bank · RemitNow (India outbound)", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "HDFC Bank", sourceUrl: "https://www.hdfcbank.com/personal/pay/money-transfer/remitnow-foreign-outward-remittance", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "HDFC Bank RemitNow covers outward LRS transfers from India.",
     fee: () => ({ amount: 590, currency: "INR", parts: ["From INR 500 + 18% GST up to USD 500 eq. (INR 1,000 + GST above; FX spread, GST & TCS separate)"] }),
     partial: true,
@@ -1983,7 +1989,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "idfc-first-bank", product: "IDFC FIRST Bank · Outward Remittance", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "IDFC FIRST Bank", sourceUrl: "https://www.idfcfirstbank.com/personal-banking/payments/international-money-transfer", observedAt: "2026-11-30",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "IDFC FIRST Bank covers digital outward LRS wire transfers from India.",
     fee: () => ({ amount: 0, currency: "INR", parts: ["INR 0 online retail LRS fee (business wires from INR 250; FX spread, GST & TCS separate)"] }),
     partial: true,
@@ -1994,7 +2000,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "axis-bank", product: "Axis Bank · RemitMoney / Forex Outward", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "Axis Bank", sourceUrl: "https://www.axisbank.com/retail/forex/outward-remittance", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "Axis Bank covers outward LRS transfers from India.",
     fee: () => ({ amount: 590, currency: "INR", parts: ["From INR 500 + 18% GST online outward wire fee (FX spread, GST & TCS separate)"] }),
     partial: true,
@@ -2002,10 +2008,18 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Axis Bank supports online LRS outward remittances in 100+ currencies including AED, USD, GBP, EUR, CAD, AUD and SGD via Internet Banking and Axis Mobile. Illustrated at Railor's reference rate."],
   },
   {
+    slug: "indusind-bank", product: "IndusInd Bank · Business service wire", payMethods: ["wire"], side: "payer", taxIncluded: false, receipt: null,
+    name: "IndusInd Bank", sourceUrl: INDUSIND_TRADE, observedAt: "2026-12-25",
+    appliesTo: input => indusIndServiceWire(input) ? null : "Requires a business service invoice paid by standard non-trade wire from India.",
+    fee: indusIndServiceWire, partial: true, feeOnly: true,
+    missing: ["Confirm the purpose code, account tariff, exchange rate, taxes and correspondent charges with the bank."],
+    notes: ["Applies when IndusInd handles the service invoice as a non-trade Form A2 payment. Goods, advances and special account plans can have different charges."],
+  },
+  {
     slug: "indusind-bank", product: "IndusInd Bank · IndusFastRemit", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "IndusInd Bank", sourceUrl: "https://www.indusind.com/in/en/personal/remittances/indus-fast-remit.html", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "IndusInd Bank IndusFastRemit covers outward LRS transfers from India.",
     fee: () => ({ amount: 590, currency: "INR", parts: ["From INR 500 + 18% GST outward wire fee (FX spread, GST & TCS separate)"] }),
     partial: true,
@@ -2605,7 +2619,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     slug: "canara-bank", product: "Canara Bank · Foreign Outward Remittance", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: false, receipt: null,
     name: "Canara Bank", sourceUrl: "https://canarabank.com/", observedAt: "2026-11-29",
     appliesTo: input => input.sourceCurrency === "INR" && input.destinationCurrency !== "INR"
-      && senderCorridor(input, { countries: ["IN"] })
+      && personalIndiaTransfer(input)
       ? null : "Canara Bank covers Indian LRS foreign outward wire remittances.",
     fee: () => ({ amount: 590, currency: "INR", parts: ["From INR 500 + 18% GST SWIFT wire charge (Canara Bank TT Selling card rate, GST & LRS TCS separate)"] }),
     partial: true,

@@ -1,3 +1,8 @@
+export const indusIndFeePage = {
+  slug: "indusind-bank", name: "IndusInd Bank · Standard business service wire",
+  url: "https://www.indusind.bank.in/content/dam/indusind-corporate/schedule-of-charges/trade-and-forex/Standard-Trade-Remittance-Pricing-SOC.pdf",
+} as const;
+
 export const veemFeePage = {
   slug: "veem", name: "Veem · Local-currency international wire",
   url: "https://help.veem.com/hc/en-us/articles/360033371254-veem-fees-and-timelines",
@@ -10,6 +15,26 @@ export const telexooFeePage = {
 
 function linesOf(text: string) {
   return text.split(/\r?\n/).map(l => l.trim().replace(/\s+/g, " ")).filter(Boolean);
+}
+
+// The standard table and account-specific Exim tables have different fees.
+// Keep both wire components, the revision and the corresponding tax scope.
+export function indusIndFigures(text: string): string[] {
+  const rows = linesOf(text);
+  const heading = rows[0]?.match(/^\| Standard Trade & Remittance Pricing for IndusInd Bank, India \| \| \(w\.e\.f (\d{1,2}(?:st|nd|rd|th) [A-Za-z]{3} \d{4})\) \|$/);
+  const header = "| 5 | Non-trade remittance charges | |";
+  const start = rows.indexOf(header);
+  const correspondent = rows.indexOf("| 7.5 | Correspondent Bank Charges | Specific to country/currency |");
+  if (!heading || start < 3 || rows.lastIndexOf(header) !== start ||
+      rows[start - 2] !== "| | Non-Trade-Remittance Charges | |" || rows[start - 1] !== "| --- | --- | --- |" ||
+      !rows[start + 1]?.startsWith("| 5.1 | Inward Remittances |") || !rows[start + 2]?.startsWith("| 5.2 | FIRC Issuance charges |") ||
+      !rows[start + 5]?.startsWith("| 5.5 | Forward Contract Processing Charges |") ||
+      rows.filter(l => /^\| 5\.[34] \|/.test(l)).length !== 2 || correspondent <= start + 5 ||
+      !rows.slice(correspondent).some(l => l.startsWith("| 1. The above prices are exclusive of any taxes or duties."))) return [];
+  const outward = rows[start + 3]?.match(/^\| 5\.3 \| Outward Remittances other than Imports \(A2 Remittances\) \| Rs\. (\d{1,6})\/- per remittance \|$/);
+  const swift = rows[start + 4]?.match(/^\| 5\.4 \| Swift \| ₹ (\d{1,6}) \|$/);
+  if (!outward || !swift) return [];
+  return ["Non-trade outward INR " + Number(outward[1]), "SWIFT INR " + Number(swift[1]), "Effective " + heading[1]];
 }
 
 // Keep sender and receiver fees separate. USD abroad has a distinct

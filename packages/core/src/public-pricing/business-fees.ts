@@ -391,6 +391,32 @@ export function veemWireFee(input: PriceCheckInput): (BankFee & { delivery: stri
   };
 }
 
+export const INDUSIND_TRADE = "https://www.indusind.bank.in/content/dam/indusind-corporate/schedule-of-charges/trade-and-forex/Standard-Trade-Remittance-Pricing-SOC.pdf";
+
+// Standard schedule, sections 5.3 and 5.4. The bank's service-import
+// instructions (section 9, p. 19) distinguish non-trade A2 remittances
+// from goods, collections and advances. Special account plans may differ.
+// https://www.indusind.bank.in/content/dam/indusind-corporate/Other/SOP-for-Handling-International-Trade-Transactions-under-FEMA-23R.pdf
+// https://www.indusind.bank.in/content/dam/indusind-corporate/corporate-banking-form-center/trade-forms/remittance-related/Form-A2-For-Outward-Remittance.pdf
+const indiaWireDestinations: Record<string, string> = { US: "USD", GB: "GBP" };
+
+export function indusIndServiceWire(input: PriceCheckInput) {
+  const { amount, context, sourceCurrency, destinationCurrency, destinationCountry } = input;
+  if (sourceCurrency !== "INR" || !destinationCountry || indiaWireDestinations[destinationCountry] !== destinationCurrency ||
+      context?.country !== "IN" || context.direction !== "send" || context.profile !== "business" ||
+      context.purpose !== "services" || (context.paymentMethod && context.paymentMethod !== "wire")) return null;
+  const remittance = 1000, swift = 500;
+  const paise = Math.round(amount * 100);
+  if (!Number.isSafeInteger(paise) || Math.abs(amount * 100 - paise) > 1e-7 || amount <= remittance + swift) return null;
+  const payMethods: PaymentMethod[] = ["wire"];
+  return {
+    amount: remittance + swift, currency: "INR", sourceUrl: INDUSIND_TRADE, payMethods,
+    parts: ["Standard non-trade service payment on Form A2. INR 1,000 remittance + INR 500 SWIFT, before taxes, FX and bank deductions"],
+    feeItems: [{ label: "Outward remittance", amount: remittance }, { label: "SWIFT", amount: swift }],
+    plan: { id: "indusind-bank:business-a2-wire", label: "IndusInd Bank · Business service wire" },
+  };
+}
+
 export const MERCURY_WIRE = "https://support.mercury.com/hc/en-us/articles/28772836414228-Sending-non-USD-international-wires";
 // Mercury distinguishes local-currency wires from USD wires to the same country.
 // https://support.mercury.com/hc/en-us/articles/40403389534868-Sending-international-payments-in-non-USD

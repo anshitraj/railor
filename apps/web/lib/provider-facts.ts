@@ -3424,6 +3424,18 @@ const FACT_ALIASES: Record<string, string> = {
 export function providerFacts(slug: string, route: { from: string; to: string; profile?: string }): ProviderFacts | null {
   const raw = slug.replace(/^market:/, "").toLowerCase();
   const key = FACT_ALIASES[raw] ?? raw;
+  // The retail IndusFastRemit limit, tax and timing do not apply to service invoices.
+  // Without a customer type we cannot identify which of these two products was used.
+  if (key === "indusind-bank" && route.from.toUpperCase() === "INR" && route.profile !== "personal") {
+    if (route.profile !== "business" || !["USD", "GBP"].includes(route.to.toUpperCase())) return null;
+    return entry("IndusInd Bank · Standard trade and remittance charges", "https://www.indusind.bank.in/content/dam/indusind-corporate/schedule-of-charges/trade-and-forex/Standard-Trade-Remittance-Pricing-SOC.pdf", {
+      reviewedAt: "2026-12-25",
+      fees: ["The standard Form A2 charge is ₹1,000 plus ₹500 for SWIFT. Taxes, conversion costs and other banks’ charges are extra."],
+      limits: ["For Indian businesses paying service invoices. Confirm the payment purpose and your account’s tariff with the bank."],
+      paperwork: ["Provide Form A2 and the service invoice. The bank may ask for the contract and other supporting documents."],
+      extraSources: [src("IndusInd Bank · Service imports, section 9", "https://www.indusind.bank.in/content/dam/indusind-corporate/Other/SOP-for-Handling-International-Trade-Transactions-under-FEMA-23R.pdf")],
+    });
+  }
   if (key === "wise" || key === "wise-business") {
     const from = route.from.toUpperCase();
     const to = route.to.toUpperCase();

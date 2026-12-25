@@ -45,8 +45,20 @@ describe("global corridor & schedule integrity", () => {
   it("contains zero accidental shadowed duplicate provider slugs in PUBLISHED_PRICING", () => {
     const slugs = PUBLISHED_PRICING.map((s) => s.slug);
     const dupes = Array.from(new Set(slugs.filter((slug, index) => slugs.indexOf(slug) !== index))).sort();
-    // Only atlantic-money (disjoint GBP/EUR origins) and icici-bank (disjoint outbound/inbound products) appear twice.
-    expect(dupes).toEqual(["atlantic-money", "icici-bank"]);
+    // Atlantic uses different origins, ICICI different directions and IndusInd separate account types.
+    expect(dupes).toEqual(["atlantic-money", "icici-bank", "indusind-bank"]);
+    for (const slug of dupes) expect(slugs.filter(s => s === slug)).toHaveLength(2);
+    const tariffs = PUBLISHED_PRICING.filter(s => s.slug === "indusind-bank");
+    for (const profile of ["personal", "business", "freelancer", "sole_proprietor"] as const) {
+      for (const purpose of ["services", "goods", "personal", "salary"] as const) {
+        const active = tariffs.filter(s => !s.appliesTo({
+          sourceCurrency: "INR", destinationCurrency: "USD", destinationCountry: "US", amount: 8300,
+          context: { country: "IN", profile, purpose, direction: "send" },
+        }));
+        expect(active).toHaveLength((profile === "business" && purpose === "services") ||
+          (profile === "personal" && purpose === "personal") ? 1 : 0);
+      }
+    }
     expect(slugs.filter((s) => s === "stc-bank")).toHaveLength(1);
     expect(slugs.filter((s) => s === "sunway-money")).toHaveLength(1);
     expect(slugs.filter((s) => s === "walletii")).toHaveLength(1);
