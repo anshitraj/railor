@@ -2,16 +2,17 @@
 
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { SheetBase } from "../../lib/public-rate-sheets";
 import type { bankExchangeRates } from "../../lib/bank-tt";
 import { formatCurrencyRate } from "../../lib/format-provider-facts";
 import s from "./bank-rate-panel.module.css";
 
-type BankRates = ReturnType<typeof bankExchangeRates>;
-type BankPair = { base: "PHP" | "BDT"; currency: string; selling: boolean; compact?: boolean };
+type BankRates = (ReturnType<typeof bankExchangeRates>[number] & { limit?: string })[];
+type BankPair = { base: SheetBase | "BDT"; currency: string; selling: boolean; compact?: boolean };
 
 export function BankRatePanel({ from, to, compact }: { from: string; to: string; compact?: boolean }) {
-  const base = [from, to].find(code => code === "PHP" || code === "BDT");
-  if ((base !== "PHP" && base !== "BDT") || from === to) return null;
+  const base = [from, to].find(code => code === "PHP" || code === "BDT" || code === "PKR" || code === "LKR");
+  if (!base || from === to) return null;
   const currency = base === from ? to : from;
   return <PublicBankRates key={from + to} base={base} currency={currency} selling={base === from} compact={compact} />;
 }
@@ -42,7 +43,7 @@ function PublicBankRates({ base, currency, selling, compact }: BankPair) {
 }
 
 export function BankRateRows({ base, currency, selling, rates, compact }: {
-  base: "INR" | "PHP" | "BDT"; currency: string; selling: boolean; rates: BankRates; compact?: boolean;
+  base: "INR" | "BDT" | SheetBase; currency: string; selling: boolean; rates: BankRates; compact?: boolean;
 }) {
   if (!rates.length) return null;
   return <details className={s.bankRates} key={base + currency + selling} data-compact={compact || undefined}>
@@ -52,7 +53,8 @@ export function BankRateRows({ base, currency, selling, rates, compact }: {
       <strong>{bank.name}</strong>
       <b>{formatCurrencyRate(bank.rate, base)}</b>
       <small><a href={bank.source.url} target="_blank" rel="noreferrer">{bank.source.label} ↗</a>
-        {" · "}<time dateTime={bank.date}>{bank.date}</time>{bank.time && " · " + bank.time + (base === "INR" ? " IST" : " PHT")}</small>
+        {" · "}<time dateTime={bank.date}>{bank.date}</time>{bank.time && " · " + bank.time + (base === "LKR" ? " SLST" : base === "INR" ? " IST" : " PHT")}
+        {bank.limit && " · " + bank.limit}</small>
     </div>)}
   </details>;
 }

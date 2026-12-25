@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { desc, gte, inArray } from "drizzle-orm";
+import { and, desc, gte, inArray, notLike } from "drizzle-orm";
+import { publicWatchEnabled, watchedFees } from "./watched-fees";
 import { readFees } from "@railor/core";
 import { getDb, pricingSourceReads as reads, pricingSourceRuns as runs } from "@railor/database";
 import { feePages } from "./fee-pages";
@@ -15,9 +16,9 @@ const priority:Page[]=[
   {slug:"airwallex",name:"Airwallex",url:"https://www.airwallex.com/en-us/pricing"},
   {slug:"skydo",name:"Skydo",url:"https://www.skydo.com/pricing"},
 ];
-export function sourceCatalog():Page[] {
+export function sourceCatalog(includeWatch = true):Page[] {
   const pages=new Map<string,Page>();
-  for(const page of [...priority,...feePages().map(p=>({...p,name:p.title.replace(/ fee page$/,"")}))]) {
+  for(const page of [...priority,...(includeWatch ? watchedFees : []),...feePages().map(p=>({...p,name:p.title.replace(/ fee page$/,"")}))]) {
     try {
       const u=new URL(page.url);
       if(u.protocol!=="https:" || u.search || u.username || u.password || u.port || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(u.hostname)) continue;
@@ -75,8 +76,9 @@ export async function scanSources(now=new Date()) {
   const db=await getDb();
   const day=now.toISOString().slice(0,10);
   const history=await db.selectDistinctOn([reads.url],{url:reads.url,checkedAt:reads.checkedAt}).from(reads)
-    .orderBy(reads.url,desc(reads.checkedAt));
-  const pages=scanList(sourceCatalog(),allowed,new Map(history.map(r=>[r.url,r.checkedAt.getTime()])));
+    .where(notLike(reads.day, "%:banks:__")).orderBy(reads.url,desc(reads.checkedAt));
+  const catalog = sourceCatalog(false).filter(page => !publicWatchEnabled() || !watchedFees.some(p => p.url === page.url));
+  const pages=scanList(catalog,allowed,new Map(history.map(r=>[r.url,r.checkedAt.getTime()])));
   if(!pages.length)return {state:"unconfigured" as const};
   const claimed=await db.insert(runs).values({day,requested:pages.length}).onConflictDoNothing().returning();
   if(!claimed.length) {
@@ -93,8 +95,9 @@ export async function scanSources(now=new Date()) {
 export async function sourceReport(now=Date.now()):Promise<SourceReport>{
   const db=await getDb();
   const [history,latest]=await Promise.all([
-    db.select().from(reads).where(gte(reads.checkedAt,new Date(now-90*24*HOUR))).orderBy(desc(reads.checkedAt)).limit(910),
-    db.select().from(runs).orderBy(desc(runs.day)).limit(1),
+    db.select().from(reads).where(and(gte(reads.checkedAt,new Date(now-90*24*HOUR)),notLike(reads.day,"%:banks:__")))
+      .orderBy(desc(reads.checkedAt)).limit(91*(10+watchedFees.length)),
+    db.select().from(runs).where(notLike(runs.day,"%:banks:__")).orderBy(desc(runs.startedAt)).limit(1),
   ]);
   const byUrl=new Map<string,Read[]>();
   for(const h of history){
@@ -115,6 +118,6 @@ export async function sourceReport(now=Date.now()):Promise<SourceReport>{
   const rank={changed:0,missing:1,unpriced:2,baseline:3,stable:4,pending:5};
   const run=latest[0];
   return {items:items.sort((a,b)=>rank[a.status]-rank[b.status]),documentedCountries:pairs.size,
-    enabled:!!(process.env.RAILOR_INTELLIGENCE_EXA_PROVIDERS?.trim()&&process.env.EXA_API_KEY?.trim()),
+    enabled:!!((publicWatchEnabled() || process.env.RAILOR_INTELLIGENCE_EXA_PROVIDERS?.trim()) && process.env.EXA_API_KEY?.trim()),
     latestRun:run?.startedAt.toISOString()??null,pendingRun:!!run && run.startedAt.getTime()>now-90*24*HOUR && !history.some(h=>h.day===run.day)};
 }

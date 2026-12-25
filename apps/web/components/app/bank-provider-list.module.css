@@ -346,6 +346,9 @@ section.directory {
   .directory .transfers .row > svg { grid-area: 1 / 4 / 4 / 5; }
 }
 @container providers (max-width: 320px) {
+  /* Keep the currency and estimated payout together on narrow screens. */
+  .directory .transfers .row { grid-template-columns: var(--logo) minmax(0, 1fr) fit-content(50%) 10px; }
+  .directory .transfers .amount { font-size: 13px; }
   /* Keep the full business-day window beside the fee, below the arrow. */
   .directory .transfers .row > svg { grid-row: 1; width: 13px; }
   .directory .transfers .row .terms { grid-column-end: -1; column-gap: 2px; letter-spacing: -.02em; }

@@ -1,6 +1,7 @@
 import { ensureMigrated, getDb, type RailorDb } from "@railor/database";
 import { comparePrices, type PriceCheckInput } from "@railor/core";
 import { bufferCapture, down } from "../../../../lib/pricing-buffer";
+import { refreshPublicPrices } from "../../../../lib/scheduled-public-prices";
 import { cronGuard } from "../../../../lib/cron";
 import { dueTickets, ticketId } from "../../../../lib/collection-plan";
 import { CURRENCY_HOME_COUNTRY } from "../../../../lib/price-destination";
@@ -94,7 +95,15 @@ export async function POST(request:Request) {
     }
     const health=await checkHealth(primary,slot);
     const ok=!failed && !skipped && health.observed>0;
-    const summary={ok,scheduled:scheduled.length,alreadySaved:scheduled.length-tasks.length,recorded,conflicted,empty,matched,failed,skipped,signals,health,transport};
+    // Give provider calculators and immutable capture priority. Credit-backed
+    // reads have their own reservations and must never turn a saved slot into a retry.
+    const sourceCheck = ok && Date.now() - start < 215_000
+      ? await refreshPublicPrices(new Date(start)).catch(() => ({ state: "failed" }))
+      : { state: "skipped" };
+    if (["failed","degraded","unconfigured"].includes(sourceCheck.state)) {
+      console.warn("public_pricing_sources_unavailable", sourceCheck.state);
+    }
+    const summary={ok,sourceCheck,scheduled:scheduled.length,alreadySaved:scheduled.length-tasks.length,recorded,conflicted,empty,matched,failed,skipped,signals,health,transport};
     if(!ok || !health.comparable) console.warn(JSON.stringify({event:"intraday_coverage_issue",...summary}));
     return Response.json(summary,{status:ok?200:503});
   } catch { console.warn("intraday_capture_unavailable"); return Response.json({ok:false,reason:"capture_unavailable"},{status:503}); }

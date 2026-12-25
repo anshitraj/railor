@@ -1,0 +1,102 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { and, desc, gte, inArray, like } from "drizzle-orm";
+import { getDb, pricingSourceReads as reads, pricingSourceRuns as runs, type RailorDb } from "@railor/database";
+import { fetchSources } from "./intel-exa";
+import { extractReading } from "./intel-sources";
+import { publicWatchEnabled, watchedFees } from "./watched-fees";
+import { nbpDirectory, parseBankSheet, publishedNbpSheet, sheetBanks, verifiedBankRate, type SheetBase } from "./public-rate-sheets";
+
+type Result = { requested: number; fetched: number; priced: number };
+const idle = { requested: 0, fetched: 0, priced: 0 };
+const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+
+// The existing ledger uses a text key. A date alone still denotes the original
+// daily scan. Namespaced keys keep new reads independent and append-only.
+async function reserve(db: RailorDb, day: string, requested: number) {
+  const claimed = await db.insert(runs).values({ day, requested }).onConflictDoNothing().returning({ day: runs.day });
+  return claimed.length > 0;
+}
+
+async function watchFees(db: RailorDb, date: string, batch: 0 | 1): Promise<Result> {
+  const day = date + ":fees:" + batch;
+  const pages = watchedFees.slice(batch * 10, batch * 10 + 10);
+  if (!pages.length || !await reserve(db, day, pages.length)) return idle;
+  const sources = await fetchSources(pages.map(p => p.url));
+  const checkedAt = new Date();
+  const rows = pages.map(({ url }) => ({ day, url, checkedAt,
+    reading: extractReading(sources.find(p => p.url === url)) }));
+  await db.insert(reads).values(rows);
+  return { requested: pages.length, fetched: sources.length, priced: rows.filter(r => r.reading.state === "priced").length };
+}
+
+async function watchBanks(db: RailorDb, now: Date): Promise<Result> {
+  const day = now.toISOString().slice(0, 10) + ":banks:" + now.toISOString().slice(11, 13);
+  const maximum = sheetBanks.length + 1;
+  if (maximum > 10) throw new Error("Bank page budget exceeded");
+  if (!await reserve(db, day, maximum)) return idle;
+  const sources = await fetchSources(sheetBanks.map(bank => bank.url));
+  const directory = sources.find(p => p.url === nbpDirectory);
+  const pdf = directory && publishedNbpSheet(directory.text, now.getTime());
+  // Never accept a URL extracted from the page. The date fixes the exact
+  // path on the bank's public host. A failed lookup cannot advance a rate.
+  const pages = pdf ? [...sources, ...await fetchSources([pdf])] : sources;
+  const checkedAt = new Date();
+  let priced = 0;
+  const rows = sheetBanks.map(bank => {
+    const url = bank.url === nbpDirectory && pdf ? pdf : bank.url;
+    const page = pages.find(p => p.url === url);
+    const sheet = page && url !== nbpDirectory ? parseBankSheet(bank, url, page.text, now.getTime()) : null;
+    if (sheet) priced++;
+    return { day, url, checkedAt, reading: sheet && page
+      ? { ...sheet, digest: digest(page.text) }
+      : { kind: "bank-missing", slug: bank.slug } };
+  });
+  await db.insert(reads).values(rows);
+  return { requested: sheetBanks.length + Number(!!pdf), fetched: pages.length, priced };
+}
+
+/** Only authenticated server jobs may enter. No user amount or account data
+ * goes to Exa. Retry of a claimed slot cannot spend the same credits twice. */
+export async function refreshPublicPrices(now = new Date()) {
+  if (!publicWatchEnabled()) return { state: "disabled" as const };
+  if (!process.env.EXA_API_KEY?.trim()) return { state: "unconfigured" as const };
+  const db = await getDb();
+  const date = now.toISOString().slice(0, 10);
+  const batches = await Promise.allSettled([watchBanks(db, now), watchFees(db, date, 0), watchFees(db, date, 1)]);
+  const totals = { ...idle, failed: 0, bankSheets: 0, feePages: 0 };
+  for (const [i, r] of batches.entries()) {
+    if (r.status === "rejected") { totals.failed++; continue; }
+    totals.requested += r.value.requested;
+    totals.fetched += r.value.fetched;
+    totals.priced += r.value.priced;
+    if (i === 0) totals.bankSheets = r.value.priced;
+    else totals.feePages += r.value.priced;
+    if (r.value.requested && !r.value.priced) totals.failed++;
+  }
+  const state = totals.failed ? "degraded" : totals.requested ? "checked" : "already_checked";
+  return { state, ...totals };
+}
+
+export async function storedBankRates(base: SheetBase, currency: string, side: "buy" | "sell", now = Date.now()) {
+  if (!publicWatchEnabled() || !/^[A-Z]{3}$/.test(currency) || currency === base) return [];
+  const banks = sheetBanks.filter(bank => bank.base === base);
+  if (!banks.length) return [];
+  const db = await getDb();
+  // Do not revive an older quote if a newer valid table omits the currency.
+  // A missed crawl leaves the bank's prior publication date and expiry intact.
+  const urls = banks.map(b => b.url);
+  const recent = await db.select({ url: reads.url, checkedAt: reads.checkedAt, reading: reads.reading })
+    .from(reads).where(and(like(reads.day, "%:banks:__"),
+      gte(reads.checkedAt, new Date(now - 24 * 3_600_000)),
+      base === "PKR" ? like(reads.url, "https://www.nbp.com.pk/RateSheetFiles/%") : inArray(reads.url, urls)))
+    .orderBy(desc(reads.checkedAt)).limit(24 * banks.length);
+  const rows = banks.flatMap(bank => {
+    const dateOf = (r: typeof recent[number]) => String((r.reading as { date?: string })?.date ?? "");
+    const entry = recent.filter(r => r.checkedAt.getTime() <= now && (r.reading as { kind?: string })?.kind === "bank-sheet"
+      && (base === "PKR" || r.url === bank.url)).sort((a, b) => dateOf(b).localeCompare(dateOf(a)))[0];
+    const row = entry && verifiedBankRate(bank, entry.url, entry.reading, currency, side, now);
+    return row ? [row] : [];
+  });
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || (side === "sell" ? a.rate - b.rate : b.rate - a.rate));
+}
