@@ -16,7 +16,7 @@ export function BankRatePanel({ from, to, compact, business }: { from: string; t
   // Incoming wires are already in the Prices list. Outgoing INR needs
   // the bank's independently published selling rate on either surface.
   const india = from === "INR" || (to === "INR" && !compact);
-  const base = [from, to].find(code => code === "PHP" || code === "BDT" || code === "PKR" || code === "LKR");
+  const base = [from, to].find(code => code === "PHP" || code === "BDT" || code === "PKR" || code === "LKR" || code === "GHS" || code === "DOP");
   const emirates = business && from === "AED" && ["USD", "EUR", "GBP", "SAR", "INR"].includes(to);
   const myr = from === "MYR" ? to : to === "MYR" ? from : "";
   const ringgit = ringgitSupported(myr);
@@ -114,8 +114,11 @@ export function BankRateRows({ base, currency, selling, rates, compact }: {
 }) {
   if (!rates.length) return null;
   return <details className={s.bankRates} key={base + currency + selling} data-compact={compact || undefined}>
-    <summary>Bank exchange rates <span>{rates.length}</span><ChevronDown size={16} aria-hidden /></summary>
-    {base === "AED" && selling ? <p>Indicative business exchange rates for 1 AED. Fees and final bank deposits depend on the transfer.</p> :
+    <summary>{base === "GHS" ? "Ghana interbank rates" : base === "DOP" ? "Dominican transfer rates"
+      : <>Bank exchange rates <span>{rates.length}</span></>}<ChevronDown size={16} aria-hidden /></summary>
+    {base === "GHS" ? <p>Interbank {selling ? "selling" : "buying"} rate in GHS per 1 {currency}. Your bank sets the final rate and fees.</p> :
+    base === "DOP" ? <p>Opening {selling ? "selling" : "buying"} rates in DOP per 1 {currency} for transfers. Fees are separate.</p> :
+    base === "AED" && selling ? <p>Indicative business exchange rates for 1 AED. Fees and final bank deposits depend on the transfer.</p> :
     <p>Banks {selling ? "sell" : "buy"} 1 {currency} at these indicative {base === "PHP" ? "exchange" : "wire"} rates. Transfer fees and taxes are separate.</p>}
     {rates.map(bank => <div key={bank.slug}>
       <strong>{bank.name}</strong>

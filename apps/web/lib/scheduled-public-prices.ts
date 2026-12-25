@@ -6,7 +6,7 @@ import { ttCurrencies, type TTCurrency, type TTPoint } from "./bank-tt";
 import { fetchSources, type IntelSource } from "./intel-exa";
 import { extractReading } from "./intel-sources";
 import { feeBatchSize, publicWatchEnabled, watchedFees } from "./watched-fees";
-import { nbpDirectory, parseBankSheet, publishedNbpSheet, scheduledSheetBanks, sheetBanks, verifiedBankRate, type SheetBase } from "./public-rate-sheets";
+import { nbpDirectory, parseBankSheet, publishedBankRates, publishedNbpSheet, scheduledSheetBanks, sheetBanks, sheetGroup, sheetGroups, sheetSlot, verifiedBankRate, type SheetBase, type SheetGroup } from "./public-rate-sheets";
 
 type Result = { requested: number; fetched: number; priced: number };
 const idle = { requested: 0, fetched: 0, priced: 0 };
@@ -48,12 +48,12 @@ async function watchFees(db: RailorDb, date: string, batch: number, read: typeof
   return { requested: pages.length, fetched: sources.length, priced: rows.filter(r => r.reading.state === "priced").length };
 }
 
-async function watchBanks(db: RailorDb, now: Date, read: typeof fetchSources): Promise<Result> {
-  const day = now.toISOString().slice(0, 10) + ":banks:" + now.toISOString().slice(11, 13);
-  const active = scheduledSheetBanks();
-  const maximum = active.length + 1;
+async function watchBanks(db: RailorDb, now: Date, read: typeof fetchSources, group: SheetGroup): Promise<Result> {
+  const day = sheetSlot(now.toISOString(), group);
+  const active = scheduledSheetBanks().filter(bank => sheetGroup(bank) === group);
+  const maximum = active.length + Number(active.some(bank => bank.url === nbpDirectory));
   if (maximum > 10) throw new Error("Bank page budget exceeded");
-  if (!await reserve(db, day, maximum)) return idle;
+  if (!maximum || !await reserve(db, day, maximum)) return idle;
   // BankCom publishes the current table after a long archive of fund prices.
   const sources = await read(active.map(bank => bank.url), 80_000);
   const directory = sources.find(p => p.url === nbpDirectory);
@@ -85,7 +85,7 @@ export async function refreshPublicPrices(now = new Date()) {
   const date = now.toISOString().slice(0, 10);
   const read = perRunReader();
   const batches = await Promise.allSettled([
-    watchBanks(db, now, read),
+    ...sheetGroups.map(group => watchBanks(db, now, read, group)),
     ...Array.from({ length: Math.ceil(watchedFees.length / feeBatchSize) }, (_, i) => watchFees(db, date, i, read)),
   ]);
   const totals = { ...idle, failed: 0, bankSheets: 0, feePages: 0 };
@@ -94,7 +94,7 @@ export async function refreshPublicPrices(now = new Date()) {
     totals.requested += r.value.requested;
     totals.fetched += r.value.fetched;
     totals.priced += r.value.priced;
-    if (i === 0) totals.bankSheets = r.value.priced;
+    if (i < sheetGroups.length) totals.bankSheets += r.value.priced;
     else totals.feePages += r.value.priced;
     if (r.value.requested && !r.value.priced) totals.failed++;
   }
@@ -131,10 +131,8 @@ async function storedSheets(base: SheetBase, now: number) {
 
 export async function storedBankRates(base: SheetBase, currency: string, side: "buy" | "sell", now = Date.now()) {
   if (!/^[A-Z]{3}$/.test(currency) || currency === base) return [];
-  const rows = (await storedSheets(base, now)).flatMap(({ bank, entry }) => {
-    const row = verifiedBankRate(bank, entry.url, entry.reading, currency, side, now);
-    return row ? [row] : [];
-  });
+  const rows = (await storedSheets(base, now)).flatMap(({ bank, entry }) =>
+    publishedBankRates(bank, entry.url, entry.reading, currency, side, now));
   return rows.sort((a, b) => b.date.localeCompare(a.date) || (side === "sell" ? a.rate - b.rate : b.rate - a.rate));
 }
 

@@ -83,6 +83,10 @@ const sbiExample = () => [
   return ["### " + country, section, section].join("\n");
 }).join("\n") + "\n### Another destination";
 function syntheticPage(url: string) {
+  if (url === sheetBanks.find(b => b.base === "GHS")?.url) return [
+    "| Date | Currency | Currency Pair | Buying | Selling | Mid Rate |",
+    ...["USD", "EUR", "GBP"].map(c => "| 6 Jan 2026 | Test | " + c + "GHS | 90 | 100 | 95 |"),
+  ].join("\n");
   if (url === veemFeePage.url) return veemExample;
   if (url === telexooFeePage.url) return telexooExample;
   if (url === zendtPages[0].url) return zendtTariff;
@@ -194,7 +198,7 @@ it("reports only bounded scheduler totals without starting a collection or leaki
   });
   expect(summary.feePages).toMatchObject({ priced: watchedFees.length, pending: 0, missing: 0 });
   expect(summary.banks[0]).toEqual({ slot: "2026-01-06T07:00:00.000Z", expected: sheetBanks.length,
-    parsed: 1, missing: sheetBanks.length - 1, pending: 0 });
+    parsed: 2, missing: sheetBanks.length - 2, pending: 0 });
   expect(JSON.stringify(summary)).not.toMatch(/https?:|off-plan|synthetic|2026-01-06:fees|digest|figures|PKR|INR/i);
   vi.setSystemTime(start + hour);
   const next = await (await coverage(request)).json();
@@ -208,7 +212,7 @@ it("reports only bounded scheduler totals without starting a collection or leaki
   expect(res.headers.get("cache-control")).toBe("private, no-store");
   const data = await res.json();
   expect(data.diagnostics.feeIssues).toEqual([]);
-  expect(data.diagnostics.bankIssues.filter((r: { state: string }) => r.state === "missing")).toHaveLength(sheetBanks.length - 1);
+  expect(data.diagnostics.bankIssues.filter((r: { state: string }) => r.state === "missing")).toHaveLength(sheetBanks.length - 2);
   expect(data.diagnostics.sampleCounts).toHaveLength(schedule.length);
   expect(data.diagnostics.sampleCounts).toContainEqual({ key: business[0], checks: 7, pairedChecks: 2 });
   expect(data.diagnostics.sampleCounts).toContainEqual({ key: personal[0], checks: 0, pairedChecks: 0 });
@@ -411,11 +415,12 @@ it("retains the original date on failure and does not resurrect removed rates or
   mocks.fetch.mockRejectedValueOnce(new Error("No fresh results"));
   expect(await refreshPublicPrices()).toMatchObject({state:"degraded",failed:1});
   expect(await refreshPublicPrices()).toMatchObject({state:"already_checked"});
-  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  expect(await storedBankRates("GHS","USD","buy")).toHaveLength(1);
   expect((await storedBankRates("PKR","SAR","buy"))[0]?.date).toBe("2026-01-06");
   vi.setSystemTime(start+2*hour);
   hasSar=false;
-  expect(await refreshPublicPrices()).toMatchObject({state:"checked",feePages:0,bankSheets:1});
+  expect(await refreshPublicPrices()).toMatchObject({state:"checked",feePages:0,bankSheets:2});
   expect(await storedBankRates("PKR","SAR","buy")).toEqual([]);
   expect((await storedBankRates("PKR","USD","buy")).length).toBe(1);
   vi.setSystemTime(start+27*hour);
@@ -427,11 +432,68 @@ it("retains the original date on failure and does not resurrect removed rates or
   expect(report.items.flatMap(p=>p.removed)).toEqual([]);
 });
 
+it("reads the transfer surveys and interbank series through the saved rate endpoint only", async () => {
+  const bank = (slug: string) => sheetBanks.find(b => b.slug === slug)!;
+  const gh = bank("bank-of-ghana"), usd = bank("bcrd-transfer-usd"), eur = bank("bcrd-transfer-eur");
+  const sample = (currency: string, low: number) => [
+    "### Cotizaciones del mercado cambiario el 6 de enero del 2026 Tasas de Compra y Venta por Transferencias del " + currency,
+    "## Entidades Financieras",
+    "Compra Venta Tasa Apreciación / Depreciación % 1 Tasa Apreciación / Depreciación % 1",
+    "| 06/01/26 | " + low + " | - | " + (low + 2) + " | - |",
+    "| Agentes de Remesas y Cambio Fecha | Compra Tasa | Apreciación / Depreciación % | Venta Tasa 1 Depreciación % | Apreciación / 1 |",
+    "| 06/01/26 | " + (low + 1) + " | - | " + (low + 3) + " | - |",
+  ].join("\n");
+  const pages: Record<string, string> = {
+    [usd.url]: sample("Dólar", 30), [eur.url]: sample("Euro", 40),
+  };
+  mocks.fetch.mockImplementation(async (urls: string[]) =>
+    (await responder(urls)).map(page => ({ ...page, text: pages[page.url] || page.text })));
+  expect(await refreshPublicPrices()).toMatchObject({ state: "checked", bankSheets: 4 });
+  const groups = await pg.query("SELECT day, requested FROM pricing_source_runs WHERE day LIKE '%:banks:07' ORDER BY day");
+  expect(groups.rows).toEqual([
+    { day: "2026-01-06:banks:07", requested: sheetBanks.length - 3 + 1 },
+    { day: "2026-01-06:market:banks:07", requested: 3 },
+  ]);
+  const metrics = await (await coverage(new Request(request.url + "?details=sources"))).json();
+  expect(metrics.banks[0]).toMatchObject({ parsed: 4, pending: 0 });
+  expect((await sourceReport()).items.some(r => [gh, usd, eur].some(item => item.url === r.url))).toBe(false);
+  const calls = mocks.fetch.mock.calls.length;
+  const result = async (query: string) => (await bankApi(new Request("https://example.invalid/?" + query))).json();
+  const dollar = await result("base=DOP&currency=USD&side=buy");
+  expect(dollar).toMatchObject({ indicative: true, rates: [
+    { rate: 31, name: "Remittance & FX agents", source: { url: usd.url } },
+    { rate: 30, name: "Financial institutions", source: { url: usd.url } },
+  ] });
+  expect(await result("base=DOP&currency=EUR&side=sell")).toMatchObject({
+    rates: [{ rate: 42, source: { url: eur.url } }, { rate: 43, source: { url: eur.url } }],
+  });
+  expect(await result("base=GHS&currency=GBP&side=sell")).toMatchObject({ rates: [{ rate: 100, source: { url: gh.url } }] });
+  expect(await result("base=DOP&currency=GBP&side=buy")).toMatchObject({ rates: [] });
+  expect(JSON.stringify(dollar)).not.toMatch(/agencies|digest|checkedAt|raw|EUR/);
+  expect(mocks.fetch).toHaveBeenCalledTimes(calls);
+  vi.setSystemTime(start + 25 * hour);
+  expect(await result("base=DOP&currency=USD&side=buy")).toMatchObject({ rates: [] });
+});
+
+it("isolates market collection failures and never bills either reservation twice", async () => {
+  const market = sheetBanks.filter(b => b.base === "GHS" || b.base === "DOP");
+  mocks.fetch.mockImplementation(async (urls: string[]) => {
+    if (!urls.some(url => market.some(m => m.url === url))) return responder(urls);
+    throw new Error("Test market feed timeout");
+  });
+  expect(await refreshPublicPrices()).toMatchObject({ state: "degraded", bankSheets: 1, failed: 1 });
+  expect(await storedBankRates("GHS", "GBP", "buy")).toEqual([]);
+  expect(await storedBankRates("PKR", "USD", "buy")).toHaveLength(1);
+  expect(await refreshPublicPrices()).toMatchObject({ state: "already_checked", requested: 0 });
+  const urls = mocks.fetch.mock.calls.flatMap(c => c[0] as string[]);
+  expect(market.every(m => urls.filter(url => url === m.url).length === 1)).toBe(true);
+});
+
 it("pauses direct Baroda reads by default without discarding other bank evidence", async () => {
   vi.stubEnv("RAILOR_BARODA_PUBLIC_RATE_ACCESS", undefined);
   const bank = sheetBanks.find(b => b.slug === "bank-of-baroda")!;
   const first = await refreshPublicPrices();
-  expect(first).toMatchObject({ requested: watchedFees.length + sheetBanks.length, bankSheets: 1 });
+  expect(first).toMatchObject({ requested: watchedFees.length + sheetBanks.length, bankSheets: 2 });
   expect(mocks.fetch.mock.calls.flatMap(c => c[0] as string[])).not.toContain(bank.url);
   const metrics = await (await coverage(new Request(request.url + "?details=sources"))).json();
   expect(metrics.diagnostics.pausedBanks).toEqual(["bank-of-baroda"]);
@@ -451,7 +513,7 @@ it("reads Baroda once for all currencies, prefers the later publication and neve
     ? { ...page, text: ["Rates quoted per one unit of foreign currency except for JPY which is quoted for 100 units.",
       "Card Rates at "+time+" 06.01.2026", "| Currency | TTSell | BillSell | TTBuy | BillBuy | TCBuy | TCSell | CNBuy | CNSell |",
       ...["USD","EUR","GBP","SAR"].map(c => "| "+c+" | 9 | 4 | "+buy+" | 2 | 3 | 4 | 5 | 6 |")].join("\n") } : page));
-  expect(await refreshPublicPrices()).toMatchObject({bankSheets:2});
+  expect(await refreshPublicPrices()).toMatchObject({bankSheets:3});
   time = "09:30 AM";
   buy = 7;
   vi.setSystemTime(start + hour);

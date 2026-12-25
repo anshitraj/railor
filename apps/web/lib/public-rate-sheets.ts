@@ -20,6 +20,15 @@ export const sheetBanks = [
     limit: "Telegraphic transfers" },
   { slug: "ruya", name: "ruya Business", base: "AED", url: ruyaBusiness,
     limit: "Zand FX board, before transfer fees" },
+  { slug: "bank-of-ghana", name: "Bank of Ghana", base: "GHS",
+    url: "https://www.bog.gov.gh/treasury-and-the-markets/daily-interbank-fx-rates/",
+    limit: "Daily interbank market" },
+  { slug: "bcrd-transfer-usd", name: "Financial institutions", base: "DOP",
+    url: "https://cdn.bancentral.gov.do/documents/estadisticas/mercado-cambiario/documents/SONDEO_TRANSFERENCIA_DOLAR.pdf",
+    limit: "Opening transfer survey" },
+  { slug: "bcrd-transfer-eur", name: "Financial institutions", base: "DOP",
+    url: "https://cdn.bancentral.gov.do/documents/estadisticas/mercado-cambiario/documents/SONDEO_TRANSFERENCIA_EURO.pdf",
+    limit: "Opening transfer survey" },
 ] as const;
 // Keep the parser and evidence identifiers available for historical reads.
 // New commercial reads of the forex card require permission from the bank.
@@ -29,12 +38,24 @@ export function scheduledSheetBanks() {
 
 export type SheetBank = (typeof sheetBanks)[number];
 export type SheetBase = SheetBank["base"];
+
+// The reservation ledger and the upstream reader both cap a group at ten.
+// Keep the original group stable, including the optional Baroda sheet, and
+// keep the :banks:HH suffix so historical filters still exclude FX from fees.
+export const sheetGroups = ["bank", "market"] as const;
+export type SheetGroup = (typeof sheetGroups)[number];
+export function sheetGroup(bank: SheetBank): SheetGroup {
+  return bank.base === "GHS" || bank.base === "DOP" ? "market" : "bank";
+}
+export function sheetSlot(iso: string, group: SheetGroup) {
+  return iso.slice(0, 10) + (group === "market" ? ":market" : "") + ":banks:" + iso.slice(11, 13);
+}
 type Pair = { buy: number; sell: number };
 export type BankSheet = { kind: "bank-sheet"; slug: SheetBank["slug"]; date: string;
-  time: string | null; rates: Record<string, Pair> };
+  time: string | null; rates: Record<string, Pair>; agencies?: Record<string, Pair> };
 const months = "January February March April May June July August September October November December".split(" ");
 const day = 86_400_000;
-const offset = { PKR: 300, LKR: 330, PHP: 480, INR: 330, AED: 240 };
+const offset = { PKR: 300, LKR: 330, PHP: 480, INR: 330, AED: 240, GHS: 0, DOP: -240 };
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
 function dateOf(d: string, m: string, y: string) {
@@ -83,11 +104,78 @@ const captureOnce = (text: string, pattern: RegExp) => {
   return matches.length === 1 ? matches[0] : undefined;
 };
 
+const ghanaUnits = new Set("USD GBP CHF AUD CAD DKK JPY NZD NOK SEK ZAR EUR CNY".split(" "));
+const foreignPerCedi = new Set(["XOF", "GMD", "NGN"]);
+
+function interbankGhana(lines: string[], now: number): BankSheet | null {
+  const headers = lines.flatMap((s, i) => s.startsWith("|") && s.endsWith("|") &&
+    cells(s).join("|") === "Date|Currency|Currency Pair|Buying|Selling|Mid Rate" ? [i] : []);
+  if (headers.length !== 1) return null;
+  const rates: Record<string, Pair> = {};
+  let date = "";
+  for (const line of lines.slice(headers[0]! + 1)) {
+    if (!line.startsWith("|") || !line.endsWith("|")) break;
+    if (/^[|\s:-]+$/.test(line)) continue;
+    const row = cells(line);
+    const stamp = row[0]?.match(/^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/);
+    const inverse = row[2]?.match(/^GHS([A-Z]{3})$/)?.[1];
+    const code = inverse ?? row[2]?.match(/^([A-Z]{3})GHS$/)?.[1];
+    if (row.length !== 6 || !stamp || !code || !row[1]) return null;
+    const issued = dateOf(stamp[1]!, stamp[2]!, stamp[3]!);
+    if ((date && issued !== date) || !currentBankDay(issued, "GHS", now)) return null;
+    date = issued;
+    if (!ghanaUnits.has(code) && !foreignPerCedi.has(code)) continue;
+    if (Boolean(inverse) !== foreignPerCedi.has(code)) return null;
+    const bid = decimal(row[3]), ask = decimal(row[4]), mid = decimal(row[5]);
+    if (rates[code] || !validPair(bid, ask) || !(bid <= mid && mid <= ask)) return null;
+    // A bank buying the foreign unit is selling cedis. Inversion swaps sides.
+    const buy = inverse ? 1 / ask : bid, sell = inverse ? 1 / bid : ask;
+    if (!validPair(buy, sell)) return null;
+    rates[code] = { buy, sell };
+  }
+  if (!rates.USD || !rates.EUR || !rates.GBP) return null;
+  return { kind: "bank-sheet", slug: "bank-of-ghana", date, time: null, rates };
+}
+
+const spanishMonths = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" ");
+const transferCurrencies = { "bcrd-transfer-usd": "USD", "bcrd-transfer-eur": "EUR" } as const;
+
+// Only the first dated observation in each transfer table is today's rate.
+// The charts, previous dates and adjacent percentage changes are not prices.
+function dominicanSurvey(slug: keyof typeof transferCurrencies, text: string, now: number): BankSheet | null {
+  const currency = transferCurrencies[slug];
+  const title = captureOnce(text, /^### Cotizaciones del mercado cambiario el (\d{1,2}) de ([a-z]+) del (20\d{2})\s+Tasas de Compra y Venta por Transferencias del (Dólar|Euro)[ \t]*$/gm);
+  if (!title || title[4] !== (currency === "USD" ? "Dólar" : "Euro")) return null;
+  const month = pad(spanishMonths.indexOf(title[2]!) + 1);
+  const dom = pad(Number(title[1]));
+  const date = [title[3], month, dom].join("-");
+  if (!currentBankDay(date, "DOP", now)) return null;
+  const financial = text.split(/^## Entidades Financieras[ \t]*$/m);
+  if (financial.length !== 2 || !financial[0]!.includes(title[0])) return null;
+  const parts = financial[1]!.split(/^\|\s*Agentes de Remesas y Cambio Fecha\s*\|\s*Compra Tasa\s*\|\s*Apreciación \/ Depreciación %\s*\|\s*Venta Tasa \d Depreciación %\s*\|\s*Apreciación \/ \d\s*\|[ \t]*$/m);
+  if (parts.length !== 2 || !/^Compra Venta Tasa Apreciación \/ Depreciación % \d Tasa Apreciación \/ Depreciación % \d[ \t]*$/m.test(parts[0]!.split("|", 1)[0]!)) return null;
+  const stamp = [dom, month, title[3]!.slice(-2)].join("/");
+  function firstRow(section: string) {
+    const rows = section.split(/\r?\n/).map(s => s.trim()).filter(s => s.startsWith("|"));
+    if (!rows[0]?.endsWith("|") || rows.filter(s => cells(s)[0] === stamp).length !== 1) return null;
+    const row = cells(rows[0]);
+    if (row.length !== 5 || row[0] !== stamp || row[2] !== "-" || row[4] !== "-") return null;
+    const buy = decimal(row[1]), sell = decimal(row[3]);
+    return validPair(buy, sell) ? { buy, sell } : null;
+  }
+  const bank = firstRow(parts[0]!), agency = firstRow(parts[1]!);
+  if (!bank || !agency) return null;
+  return { kind: "bank-sheet", slug, date, time: null, rates: { [currency]: bank }, agencies: { [currency]: agency } };
+}
+
 export function parseBankSheet(bank: SheetBank, url: string, text: string, now: number): BankSheet | null {
   if (!text || text.length > 80_000 || (bank.base !== "PKR" && url !== bank.url)) return null;
   let lines = text.split(/\r?\n/).map(s => s.trim());
   let date: string, time: string | null = null, header: string, length: number, buyAt: number, sellAt: number;
   switch (bank.slug) {
+    case "bank-of-ghana": return interbankGhana(lines, now);
+    case "bcrd-transfer-usd":
+    case "bcrd-transfer-eur": return dominicanSurvey(bank.slug, text, now);
     case "national-bank-of-pakistan": {
       const stamp = captureOnce(text, /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{1,2}) ([A-Za-z]+) (\d{4})[ \t]*$/gm);
       if (!stamp || !/FX RATES SHEET/i.test(text) || !/not valid for transactions above USD 5,000 or equivalent amount/i.test(text)) return null;
@@ -187,7 +275,7 @@ export function parseBankSheet(bank: SheetBank, url: string, text: string, now: 
     if (row.length !== length) return null;
     const label = row[0]!;
     if (!label || label.includes("*")) continue;
-    const code = bank.slug === "ruya" ? label.match(/^(USD|EUR|GBP|SAR|INR) [A-Za-z ]+$/)?.[1]
+    const code: string | undefined = bank.slug === "ruya" ? label.match(/^(USD|EUR|GBP|SAR|INR) [A-Za-z ]+$/)?.[1]
       : bank.slug === "commercial-bank-of-ceylon" ? currencyNames[label]
       : bank.slug === "bankcom" || bank.slug === "nations-trust-bank" || bank.slug === "bank-of-baroda" ? label
       : row[1];
@@ -212,8 +300,22 @@ export function verifiedBankRate(bank: SheetBank, url: string, raw: unknown, cur
       !(sheet.time === null || typeof sheet.time === "string") ||
       !currentBankDay(sheet.date, bank.base, now, sheet.time) ||
       url !== (bank.base === "PKR" ? nbpPdf(sheet.date) : bank.url)) return null;
+  if (bank.base === "DOP" && currency !== transferCurrencies[bank.slug]) return null;
+  if (bank.base === "GHS" && !ghanaUnits.has(currency) && !foreignPerCedi.has(currency)) return null;
   const pair = sheet.rates?.[currency];
   if (!pair || !validPair(pair.buy, pair.sell)) return null;
   return { slug: bank.slug, name: bank.name, rate: pair[side], date: sheet.date, time: sheet.time,
     source: { label: bank.name, url }, limit: bank.limit };
+}
+
+/** Preserve both groups of a survey together, with their original date and source. */
+export function publishedBankRates(bank: SheetBank, url: string, raw: unknown, currency: string,
+  side: "buy" | "sell", now: number) {
+  const row = verifiedBankRate(bank, url, raw, currency, side, now);
+  if (!row) return [];
+  if (bank.base !== "DOP") return [row];
+  const pair = (raw as BankSheet).agencies?.[currency];
+  if (!pair || !validPair(pair.buy, pair.sell)) return [];
+  const source = { label: "Banco Central RD", url };
+  return [{ ...row, source }, { ...row, source, slug: row.slug + "-agents", name: "Remittance & FX agents", rate: pair[side] }];
 }

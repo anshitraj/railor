@@ -3,7 +3,7 @@ import { inArray, sql } from "drizzle-orm";
 import { getDb, pricingSourceReads as reads } from "@railor/database";
 import { HOUR, schedule, ticketId, type Ticket } from "./collection-plan";
 import { observedCoverage } from "./pricing-windows";
-import { scheduledSheetBanks, sheetBanks } from "./public-rate-sheets";
+import { scheduledSheetBanks, sheetBanks, sheetGroup, sheetGroups, sheetSlot } from "./public-rate-sheets";
 import { feeBatchSize, watchedFees } from "./watched-fees";
 
 // No customer selections, quote values, URLs or public-page contents leave
@@ -13,11 +13,9 @@ export async function publicPricingCoverage(now = Date.now(), details = false) {
   const hour = Math.floor(now / HOUR) * HOUR;
   const today = new Date(hour).toISOString().slice(0, 10);
   const fees = watchedFees.map(({ url, slug }, i) => ({ url, slug, index: i, day: today + ":fees:" + Math.floor(i / feeBatchSize) }));
-  const slots = [hour, hour - HOUR].map(t => {
-    const iso = new Date(t).toISOString();
-    return { slot: iso, day: iso.slice(0, 10) + ":banks:" + iso.slice(11, 13) };
-  });
-  const days = [...new Set([...fees, ...slots].map(p => p.day))];
+  const slots = [hour, hour - HOUR].map(t => new Date(t).toISOString());
+  const days = [...new Set([...fees.map(p => p.day),
+    ...slots.flatMap(slot => sheetGroups.map(group => sheetSlot(slot, group)))])];
   const db = await getDb();
   const [pages, tickets] = await Promise.all([
     db.select({
@@ -39,9 +37,11 @@ export async function publicPricingCoverage(now = Date.now(), details = false) {
     if (details && state !== "priced") feeIssues.push({ index, slug, state });
   }
   const active = scheduledSheetBanks();
-  const banks = slots.map(({ day, slot }) => {
+  const banks = slots.map(slot => {
     const result = { slot, expected: active.length, parsed: 0, missing: 0, pending: 0 };
-    for (const { slug } of active) {
+    for (const bank of active) {
+      const { slug } = bank;
+      const day = sheetSlot(slot, sheetGroup(bank));
       const entries = pages.filter(p => p.day === day && p.slug === slug);
       const state = !entries.length ? "pending" : entries.length === 1 && entries[0]?.kind === "bank-sheet" ? "parsed" : "missing";
       result[state]++;
