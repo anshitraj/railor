@@ -4,7 +4,7 @@ import Link from "next/link";
 import { WireDetails } from "../price/bank-tt";
 import { TransferLimits } from "../price/provider-summary";
 import { extractTransferLimits, formatCurrencyMoney } from "../../lib/format-provider-facts";
-import { selectableFees } from "../../lib/comparison-options";
+import { isFxMarginOnly, selectableFees } from "../../lib/comparison-options";
 import { priceQuery, type QuoteInput } from "../../lib/provider-quote";
 import type { PriceCheckResult } from "@railor/core";
 import summaryUi from "../price/provider-summary.module.css";
@@ -422,11 +422,13 @@ function Browser(props: Props) {
           {fees.map(fee => {
             const partner = best ?? rows[0];
             const pair = [fee.providerSlug, partner?.providerSlug].filter(Boolean).join(",");
+            const timing = providerDelivery(fee);
+            const margin = isFxMarginOnly(fee);
             return <div className={bank.fee} key={fee.providerSlug}>
-              <strong>{fee.providerName} · {formatCurrencyMoney(fee.feeAmount!, fee.feeCurrency!)}</strong>
-              <p>{fee.feeBreakdown}</p>
+              <strong>{fee.providerName}{margin && " · FX margin"} · {formatCurrencyMoney(fee.feeAmount!, fee.feeCurrency!)}</strong>
+              <p>{fee.feeBreakdown}{timing && <> · {timing}</>}</p>
               <a href={fee.source.url} target="_blank" rel="noreferrer">{fee.providerName} fees ↗</a>
-              <Link href={"/tools/compare?" + priceQuery(feeInput) + "&providers=" + encodeURIComponent(pair)}>Compare fee →</Link>
+              <Link href={"/tools/compare?" + priceQuery(feeInput) + "&providers=" + encodeURIComponent(pair)}>{margin ? "Compare margin →" : "Compare fee →"}</Link>
             </div>;
           })}
         </details>}

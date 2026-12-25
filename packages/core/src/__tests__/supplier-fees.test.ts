@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { IBANI_RATES, ibaniMargin, EASNER_FEES, ENJAZ_PK, STC_WU, VENN_PRICING, WIO_TARIFF, HUBPAY_TIERS, MAYBANK_BIZ, MAYBANK_PERSONAL } from "../public-pricing/business-fees.js";
+import { TELEXOO_MARGIN, telexooMargin, VEEM_WIRE, veemWireFee, IBANI_RATES, ibaniMargin, EASNER_FEES, ENJAZ_PK, STC_WU, VENN_PRICING, WIO_TARIFF, HUBPAY_TIERS, MAYBANK_BIZ, MAYBANK_PERSONAL } from "../public-pricing/business-fees.js";
 
 const now = new Date("2026-12-26T08:00:00Z");
 function payment(from: string, to: string, destination: string, amount: number): PriceCheckInput {
@@ -27,6 +27,57 @@ async function fee(input: PriceCheckInput, slug: string) {
 }
 
 describe("account, supplier and app fees without a provider exchange rate", () => {
+  it.each([
+    ["IN","INR"], ["PK","PKR"], ["JP","JPY"], ["PH","PHP"], ["VN","VND"],
+    ["SG","SGD"], ["AE","AED"], ["DE","EUR"], ["GB","GBP"], ["CA","CAD"],
+    ["AU","AUD"], ["MX","MXN"], ["BR","BRL"], ["CO","COP"], ["KE","KES"],
+    ["BD","BDT"], ["LK","LKR"], ["NP","NPR"], ["ZA","ZAR"], ["ID","IDR"],
+  ])("scopes the Veem wire charge and window to %s bank accounts in %s", async (country, currency) => {
+    const base = payment("USD", currency, country, 1_000);
+    const quoted = await fee(base, "veem");
+    expect(quoted).toMatchObject({ feeCurrency: "USD", feeAmount: 0, source: { url: VEEM_WIRE },
+      delivery: "1–6 business days", paymentMethods: ["wire"] });
+    expect(quoted?.feeBreakdown).toContain("Veem applies its own FX rate");
+    expect(veemWireFee({ ...base, destinationCurrency: "USD" })).toBeNull();
+  });
+
+  it("rejects domestic ACH, wallet, unverified currencies, wrong profiles and subminimum amounts", () => {
+    const base = payment("USD", "MXN", "MX", 10_000);
+    const ctx = base.context!;
+    expect(veemWireFee({ ...base, context: { ...ctx, paymentMethod: "wire" } })?.amount).toBe(0);
+    expect(veemWireFee({ ...base, amount: 50 })?.amount).toBe(0);
+    expect(veemWireFee(payment("USD", "PHP", "PH", 10))?.amount).toBe(0);
+    expect(veemWireFee(payment("USD", "PHP", "PH", 9.99))).toBeNull();
+    for (const amount of [49.99, NaN, Infinity, 51.001]) expect(veemWireFee({ ...base, amount })).toBeNull();
+    for (const [country, currency] of [["GH","GHS"], ["DO","DOP"], ["NG","NGN"], ["IN","GBP"], ["SG","EUR"], ["US","USD"]] as const) {
+      expect(veemWireFee(payment("USD", currency, country, 1000))).toBeNull();
+    }
+    for (const patch of [{ country: "CA" }, { direction: "receive" }, { profile: "personal" },
+      { purpose: "personal" }, { paymentMethod: "local_bank" }, { paymentMethod: "transfer_service" }] as const) {
+      expect(veemWireFee({ ...base, context: { ...ctx, ...patch } })).toBeNull();
+    }
+  });
+
+  it.each([[999.99, 10], [1000, 4.20], [49_999.99, 210], [50_000, 195], [100_000, 350], [250_000, 625]])(
+    "shows the included Telexoo margin for CHF %s without adding a transfer fee", async (amount, cost) => {
+      const base = payment("CHF", "USD", "US", amount);
+      const transfer = { ...base, context: { ...base.context!, country: "CH" } };
+      const quoted = await fee(transfer, "telexoo");
+      expect(quoted).toMatchObject({ feeCurrency: "CHF", feeAmount: cost, source: { url: TELEXOO_MARGIN },
+        delivery: null, feeItems: [{ amount: cost, includedInRate: true }] });
+      expect(quoted?.feeBreakdown).toContain("shared charges");
+    });
+
+  it("excludes private Swiss pricing, unrelated destinations and incompatible methods", () => {
+    const ctx = { country: "CH", profile: "personal", purpose: "personal", direction: "send" } as const;
+    const base = { ...payment("CHF", "USD", "US", 1000), context: ctx };
+    expect(telexooMargin(base)?.amount).toBe(4.2);
+    for (const amount of [0, 999.991, 500_000, NaN]) expect(telexooMargin({ ...base, amount })).toBeNull();
+    expect(telexooMargin({ ...base, destinationCurrency: "EUR", destinationCountry: "DE" })).toBeNull();
+    expect(telexooMargin({ ...base, context: { ...ctx, country: "US" } })).toBeNull();
+    expect(telexooMargin({ ...base, context: { ...ctx, paymentMethod: "wire" } })).toBeNull();
+  });
+
   it.each([
     [775.25, 3.10, "0.40"], [1_000, 4, "0.40"], [9_999.99, 40, "0.40"],
     [10_000.01, 35, "0.35"], [50_010, 150.03, "0.30"], [125_000, 250, "0.20"], [320_000, 480, "0.15"],

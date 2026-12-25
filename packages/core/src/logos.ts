@@ -360,6 +360,8 @@ export const KNOWN_PROVIDER_SITES: Record<string, string> = {
   eximpe: "https://eximpe.com",
   currencyfair: "https://www.currencyfair.com",
   alpian: "https://www.alpian.com",
+  veem: "https://www.veem.com",
+  telexoo: "https://www.telexoo.com",
   ibani: "https://www.ibani.com",
   "b-sharpe": "https://www.b-sharpe.com",
   raenest: "https://raenest.com",

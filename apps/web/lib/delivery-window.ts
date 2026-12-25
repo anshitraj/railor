@@ -102,7 +102,10 @@ export function estimatedArrival(label: string | null | undefined, now: Date, de
 
 export function providerDelivery(row: PriceRow, published?: string | null) {
   const { delivery } = row;
-  if (row.publishedFeeOnly || (row.providerSlug === "ofx" && row.basis === "live_public" && !delivery)) return null;
+  // A standalone tariff may publish a window for this exact method. Never
+  // substitute a generic delivery time from the provider's other products.
+  if (row.publishedFeeOnly) return row.basis === "published" ? deliveryDuration(delivery) : null;
+  if (row.providerSlug === "ofx" && row.basis === "live_public" && !delivery) return null;
   const publishedWindows = [row.profileAssessment?.payment?.delivery?.label, published];
   // A countdown changes as the clock ticks. Prefer the provider’s published duration.
   const countdown = delivery && /^(?:in\s+\d|today\b)/i.test(delivery.trim());

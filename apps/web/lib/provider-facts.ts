@@ -1211,7 +1211,23 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Instant (cash) to 1–2 business days", detail: "Mobily Pay says MoneyGram cash pickup is available almost immediately; bank/wallet arrival depends on corridor." },
     extraSources: [src("Mobily Pay · Transfer limits", "https://mobilypay.sa/en/transfer-limits-fees.html")],
   }),
+  veem: entry("Veem · International wire fees and timing", "https://help.veem.com/hc/en-us/articles/360033371254-veem-fees-and-timelines", {
+    reviewedAt: "2026-12-25",
+    fees: ["Veem lists no transaction fee for a bank-funded international wire in the recipient’s local currency. Its exchange rate depends on market conditions and payment volume. USD sent abroad and card payments have separate fees."],
+    limits: ["International transfers start at USD 50, or USD 10 to the Philippines. Veem can request more information for large payments."],
+    delivery: { label: "1–6 business days", detail: "The bank-funded local-currency wire window depends on the destination. Verification can extend it." },
+    extraSources: [src("Veem · Transfer limits", "https://help.veem.com/hc/en-us/articles/360060221253-are-there-limits-to-the-amount-of-money-i-can-send-with-veem-"),
+      src("Veem · Receiving currencies and bank details", "https://help.veem.com/hc/en-us/articles/4417628700179-country-iso-code-and-bank-requirements-"),
+      src("Veem · Currency restrictions", "https://help.veem.com/hc/en-us/articles/4853645907987-temporarily-disabled-currencies")],
+  }),
+  telexoo: entry("Telexoo · Exchange margins and bank fees", "https://www.telexoo.com/marges-et-tarifications", {
+    reviewedAt: "2026-12-25",
+    fees: ["With shared charges, the margin on CHF 1,000 to CHF 49,999.99 is 0.42% of the interbank rate. Banks in the payment chain can charge separately."],
+    limits: ["Request a price from Telexoo at CHF 500,000 or more."],
+    extraSources: [src("Telexoo · CHF to USD payments", "https://www.telexoo.com/convertisseur-franc-suisse-dollar")],
+  }),
   ibani: entry("ibani · Exchange margins", "https://www.ibani.com/en/rates", {
+    reviewedAt: "2026-12-25",
     fees: ["The margin on CHF transfers starts at 0.40% below CHF 10,000 and decreases with size. Personal and business accounts use the same schedule. There is no separate ibani transfer fee."],
     limits: ["Fund the dedicated IBAN in CHF. Check any bank fees and the final exchange rate. Get a tailored quote from CHF 1 million."],
     extraSources: [src("ibani · International business payments", "https://www.ibani.com/en/businesses/international-payments"),

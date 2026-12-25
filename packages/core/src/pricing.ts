@@ -25,7 +25,7 @@ import {
   d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
   maybankWireFee, MAYBANK_BIZ, wioWireFee, WIO_TARIFF, hubpayBusinessFee, HUBPAY_TIERS,
   ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD,
-  ibaniMargin, IBANI_RATES,
+  ibaniMargin, IBANI_RATES, telexooMargin, TELEXOO_MARGIN, veemWireFee, VEEM_WIRE,
   easnerFee, EASNER_FEES, enjazBankFee, ENJAZ_PK, stcBankFee, STC_WU, vennFee, VENN_PRICING,
 } from "./public-pricing/business-fees.js";
 import { businessSendEvidence, businessSendRefusal, GLOBALWEBPAY_FAQ, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
@@ -291,7 +291,7 @@ interface PublishedSchedule {
   /** Fee in the currency published by the provider. */
   fee(input: PriceCheckInput, amountUsd: number | null, referenceRate?: number | null): { amount: number; currency: string; parts: string[]; feeItems?: PriceRow["feeItems"]; plan?: { id: string; label: string };
     /** Some banks publish separate tariffs for each payment method or country. */
-    sourceUrl?: string; payMethods?: PaymentMethod[];
+    sourceUrl?: string; payMethods?: PaymentMethod[]; delivery?: string;
   } | null;
   notes: string[];
   /** Some published pages explicitly exclude partner/banking charges. */
@@ -897,6 +897,22 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     fee: ruyaBankFee, partial: true, feeOnly: true,
     missing: ["The app’s exchange rate, beneficiary charges, limits and delivery time."],
     notes: ["The UAE bank’s app transfer fee includes VAT. Confirm the amount credited with ruya before sending."],
+  },
+  {
+    slug: "veem", product: "Veem · Bank wire in local currency", payMethods: ["wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Veem", sourceUrl: VEEM_WIRE, observedAt: "2026-12-25",
+    appliesTo: input => veemWireFee(input) ? null : "Veem’s local-currency wire fee requires an eligible US business bank transfer.",
+    fee: veemWireFee, partial: true, feeOnly: true,
+    missing: ["Veem’s exchange rate, recipient eligibility, bank charges and the final bank deposit."],
+    notes: ["The bank delivery window depends on the country. Unverified accounts can take longer. Cards and USD payments abroad have separate charges."],
+  },
+  {
+    slug: "telexoo", product: "Telexoo · Shared bank charges", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Telexoo", sourceUrl: TELEXOO_MARGIN, observedAt: "2026-12-25",
+    appliesTo: input => telexooMargin(input) ? null : "Telexoo’s CHF to USD exchange margin applies to eligible Swiss bank transfers with shared charges.",
+    fee: telexooMargin, partial: true, feeOnly: true,
+    missing: ["Telexoo’s rate at conversion, shared bank charges and timing of the deposit."],
+    notes: ["The CHF amount represents the cost inside the exchange rate. A correspondent or receiving bank can deduct fees."],
   },
   {
     slug: "ibani", product: "ibani · Swiss bank transfer", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
@@ -5007,7 +5023,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
           : {}),
       totalCostPct: null,
       partial: schedule.partial ?? false,
-      delivery: bank?.duration ?? null,
+      delivery: fee.delivery ?? bank?.duration ?? null,
       observedAt: (checkedAt ?? new Date(`${schedule.observedAt}T00:00:00Z`)).toISOString(),
       source: { label: `${schedule.name} pricing page`, url: scheduleUrl },
       product: fee.plan ?? { id: `${schedule.slug}:published`, label: schedule.product },
@@ -5414,7 +5430,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
         row.profileAssessment = { ...row.profileAssessment, payment: undefined };
       }
       const payment = row.profileAssessment.payment;
-      row.delivery ??= payment?.delivery?.label ?? null;
+      if (!row.publishedFeeOnly) row.delivery ??= payment?.delivery?.label ?? null;
       if (payment?.receipt) row.receipt ??= payment.receipt.detail;
       row.taxNote ??= payment?.feeTax?.detail;
     }

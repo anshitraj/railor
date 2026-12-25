@@ -52,6 +52,12 @@ describe("server-rendered provider ranking", () => {
     expect(html).toContain("Synthetic fee including tax");
     expect(html).toContain("providers=example-bank%2Cwise");
     expect(html.match(/<ol[^>]*id="price-provider-list"[\s\S]*?<\/ol>/)?.[0]).not.toContain("Example Bank");
+    const timed = await render({ ...current, rows: [row, { ...tariff, delivery: "2-7 business days" }] });
+    expect(timed).toContain("2–7 business days");
+    const margin = await render({ ...current, rows: [row, { ...tariff,
+      feeItems: [{ label: "Embedded", amount: 6, includedInRate: true }] }] });
+    expect(margin).toContain("FX margin");
+    expect(margin).toContain("Compare margin");
     const unofficial = { ...tariff, publishedFeeOnly: undefined };
     expect(await render({ ...current, rows: [row, unofficial] })).not.toContain("Synthetic fee including tax");
     expect(await render({ ...current, rows: [row, { ...tariff, senderCountry: "GB" }] })).not.toContain("Synthetic fee including tax");

@@ -9,7 +9,7 @@ import { PRESET_COMPARISONS, formatFeeAmountCell, paymentMethodLabel } from "../
 import { CURRENCY_HOME_COUNTRY, defaultAmountForCurrency } from "../../lib/price-destination";
 import { transferAmount } from "../../lib/transfer-amount";
 import { comparisonGap, completePrice, matchesComparison, priceLabel, priceQuery, type QuoteInput } from "../../lib/provider-quote";
-import { comparisonFeeSchedules, comparisonOptions, chooseComparison, isPublishedFee, selectableFees } from "../../lib/comparison-options";
+import { comparisonFeeSchedules, comparisonOptions, chooseComparison, isFxMarginOnly, isPublishedFee, selectableFees } from "../../lib/comparison-options";
 import { currentReference, nextPriceExpiry } from "../../lib/price-view";
 import { extractTransferLimits, formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
 import { providerFacts } from "../../lib/provider-facts";
@@ -241,7 +241,7 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
         <div className={s.grid}>
           <ComparisonSummary
             context={<><Flag round size={18} code={flag(from)}/>{formatCurrencyMoney(Number(amount), from)} {from} <ArrowRight size={16}/><Flag round size={18} code={flag(to)}/>{to}</>}
-            headline={comparingFees ? "Published transfer fees" : gap?.winner != null ? <><em>{gap.amount}</em> more with {rows[gap.winner]!.providerName}</> : gap ? "Same estimated payout" : rows.length === 1 ? "One provider responded" : "Provider rates and fees"}
+            headline={comparingFees ? (rows.some(isFxMarginOnly) ? "Published costs" : "Published transfer fees") : gap?.winner != null ? <><em>{gap.amount}</em> more with {rows[gap.winner]!.providerName}</> : gap ? "Same estimated payout" : rows.length === 1 ? "One provider responded" : "Provider rates and fees"}
             detail={comparingFees ? "These charges exclude any unquoted FX costs and bank deductions. The final payout depends on the provider’s rate and payment method."
               : !rows.every(completePrice) ? "Some costs or account terms are unconfirmed. Only complete payouts qualify for a savings comparison."
               : rows.length === 2 && !gap ? "Payment methods differ. Compare the fees and delivery options for each method."
@@ -250,13 +250,13 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
             cards={rows.map((row, index) => {
               const options = menu.filter(r => r === row || !rows.includes(r));
               return {
-                label: comparingFees ? "Transfer fee" : completePrice(row) ? "Recipient gets" : row.feeAmount == null ? "Before fees" : "Indicative amount",
+                label: comparingFees ? (isFxMarginOnly(row) ? "FX margin" : "Transfer fee") : completePrice(row) ? "Recipient gets" : row.feeAmount == null ? "Before fees" : "Indicative amount",
                 value: comparingFees ? row.feeAmount == null ? "Unquoted" : formatFeeAmountCell(row, from)
                   : formatCurrencyMoney(row.recipientAmount!, to), winner: gap?.winner === index,
                 name: <RouteOptionPicker key={index} label={index ? "Second provider" : "First provider"}
                   hint={index === 0 ? <><span className="md:hidden">Select provider</span><span className="hidden md:inline">Select your own provider</span></> : undefined}
                   value={row.providerSlug} showCode={false} menuWidth={290}
-                  options={options.map(r => ({ value: r.providerSlug, label: r.providerName + (isPublishedFee(r) && r !== row ? " · Fee" : "") }))}
+                  options={options.map(r => ({ value: r.providerSlug, label: r.providerName + (isPublishedFee(r) && r !== row ? (isFxMarginOnly(r) ? " · FX margin" : " · Fee") : "") }))}
                   renderMark={slug => {
                     const item = options.find(r => r.providerSlug === slug)!;
                     return <ProviderLogo slug={slug} name={item.providerName} src={item.logoUrl} size={25} />;
@@ -278,8 +278,7 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
             const cost = effectiveCostPct(row, Number(amount), reference?.rate);
             return completePrice(row) && Number.isFinite(cost) ? cost.toFixed(2) + "%" : "Unconfirmed";
           }} />
-          <Metric score={row => deliveryMinutes(providerDelivery(row, providerFacts(row.providerSlug, { from, to })?.delivery?.label))} label="Delivery" rows={rows} render={row => {
-            if (isPublishedFee(row)) return "Timing not published";
+          <Metric score={row => comparingFees ? null : deliveryMinutes(providerDelivery(row, providerFacts(row.providerSlug, { from, to })?.delivery?.label))} label="Delivery" rows={rows} render={row => {
             const timing = providerDelivery(row, providerFacts(row.providerSlug, { from, to })?.delivery?.label);
             return <span>{deliveryDuration(timing) ?? "Timing not published"}</span>;
           }} />
@@ -289,7 +288,7 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
           {rows.some(row => row.missing?.length) && <Metric label="To confirm" rows={rows}
             render={row => row.missing?.[0] ?? (completePrice(row) ? "Final price at checkout" : "Account terms")} />}
           {to === "INR" && <Metric label="Remittance proof" rows={rows} render={row => row.profileAssessment?.payment?.receipt?.label ?? row.receipt} />}
-          <Metric label="Price source" rows={rows} render={row => row.source.url ? <a href={row.source.url} target="_blank" rel="noreferrer">{isPublishedFee(row) ? "Published fee" : priceLabel(row)}{"\u00a0↗"}</a> : priceLabel(row)} />
+          <Metric label="Price source" rows={rows} render={row => row.source.url ? <a href={row.source.url} target="_blank" rel="noreferrer">{isFxMarginOnly(row) ? "FX margin" : isPublishedFee(row) ? "Published fee" : priceLabel(row)}{"\u00a0↗"}</a> : priceLabel(row)} />
           <button className={s.disclose} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><ShieldCheck size={18}/>KYC &amp; limits <ChevronDown size={16} /></button>
           {expanded && <>
             <Metric label="Documents" rows={rows} render={row => row.profileAssessment?.documents?.join(" ")} />
@@ -341,14 +340,14 @@ function PublishedFees({ schedules, choices, select }: {
     {(all ? schedules : schedules.slice(0, 4)).map(fee => <details key={fee.slug}>
       <summary>
         <ProviderLogo slug={fee.slug} name={fee.name} size={30} />
-        <strong>{fee.name}</strong>
+        <strong>{fee.name}{fee.margin && " · FX margin"}</strong>
         <span>{/^from\b/i.test(fee.terms ?? "") && "From "}{formatCurrencyMoney(fee.amount, fee.currency)}</span>
         <ChevronDown size={15} aria-hidden />
       </summary>
       <div>
         {fee.terms && <p>{fee.terms}</p>}
         {choices.some(row => providerIdentity(row.providerSlug) === fee.slug) &&
-          <button type="button" className={s.link} onClick={() => select(fee.slug)}>Compare {fee.name} fee <ArrowRight size={14} /></button>}
+          <button type="button" className={s.link} onClick={() => select(fee.slug)}>Compare {fee.name} {fee.margin ? "margin" : "fee"} <ArrowRight size={14} /></button>}
         {fee.missing && <p>Still to confirm · {fee.missing}</p>}
         <a href={fee.url} target="_blank" rel="noreferrer">{fee.name} pricing ↗</a> · Recorded <time dateTime={fee.date}>{fee.date}</time>
       </div>

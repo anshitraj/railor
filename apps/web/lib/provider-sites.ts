@@ -88,6 +88,8 @@ const SITES: Record<string, string> = {
   currencyfair: "https://www.currencyfair.com",
   "b-sharpe": "https://www.b-sharpe.com",
   alpian: "https://www.alpian.com",
+  veem: "https://www.veem.com",
+  telexoo: "https://www.telexoo.com",
   ibani: "https://www.ibani.com",
   venn: "https://www.venn.ca",
   loop: "https://www.bankonloop.com",

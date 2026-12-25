@@ -141,6 +141,24 @@ Use `--scheduled` to repeat the public payout check for all 140 currency pair, p
 
 For a smaller check use `--personal`, `--business`, `--receive` or `--benchmarks`. The exit code is 1 if any pair lacks a benchmark, has fewer than two provider options, or fails. A code of 2 means the invocation or audit could not finish. The remaining count separates missing prices, single prices, different terms and failed checks by public currency pair in the gaps field. Always inspect `twoComplete` and `comparable` separately from `twoProviders`.
 
+### Bank charges awaiting complete quotes
+
+[Veem’s sending fees](https://help.veem.com/hc/en-us/articles/360033371254-veem-fees-and-timelines) cover a bank-funded international wire in a local currency. The [currency and bank table](https://help.veem.com/hc/en-us/articles/4417628700179-country-iso-code-and-bank-requirements-), [country list](https://help.veem.com/veem-supported-countries) and [current exceptions](https://help.veem.com/hc/en-us/articles/4853645907987-temporarily-disabled-currencies) agree for 20 destinations in the US business sample, covering 23 budgets. The [minimum](https://help.veem.com/hc/en-us/articles/360060221253-are-there-limits-to-the-amount-of-money-i-can-send-with-veem-) differs for the Philippines. The fee and the 1–6 business day window apply to this wire method only. Ask about GHS, DOP and NGN separately. [Telexoo](https://www.telexoo.com/marges-et-tarifications) publishes CHF exchange margins for shared charges. The [USD example](https://www.telexoo.com/convertisseur-franc-suisse-dollar) describes supplier payments. Neither source establishes a final payout or savings.
+
+### Veem partner access and the US business sample
+
+Start with the [Veem sandbox access instructions](https://developer.veem.com/docs/sandbox-environment) and [developer registration](https://developer.veem.com/page/dev-dashboard-sandbox?portalLocation=%2FSignUpC). If the sandbox returns 403, follow Veem’s IP approval process. Ask [Veem partner sales](https://www.veem.com/partner-solutions/) about rate limits, public comparison rights and the [Enhanced Payment Quote API](https://developer.veem.com/docs/generate-payment-quote). Ask for approved test profiles, funding methods, and a way to price both sides for a standard business without a customer identity.
+
+Provide the sandbox payer account ID and OAuth token for this process as `RAILOR_VEEM_SANDBOX_ACCOUNT_ID` and `RAILOR_VEEM_SANDBOX_TOKEN`. Keep them in the local secret manager. Never put them on the command line or in a ticket. The checker needs no customer, live account or database. Run from the repository root.
+
+```sh
+pnpm --filter @railor/core exec tsx ../../apps/web/scripts/check-veem-sandbox.ts
+```
+
+Each run posts one [bulk quote request](https://developer.veem.com/docs/generate-payment-quote) against the sandbox. The current schedule has 26 US business samples across 23 destinations. If Veem rejects a batch, append `--to=EUR` to test only the scheduled EUR budgets. The script never retries or follows redirects. A nonzero exit means that the check failed or a result is missing or needs review.
+
+A match establishes that a response for the requested debit and destination currency passes basic arithmetic checks. The response lacks proof of recipient country, both bank methods and final fees. A difference can reflect a charge or a different rate convention. Resolve those questions with Veem before enabling any live feed. Sandbox results stay out of prices, rankings, history and coverage totals.
+
 ### Optional Wise comparison feed
 
 Get approval for the [website comparison use case](https://wise.com/partner/website-partnerships) and the [authenticated comparison endpoint](https://docs.wise.com/api-reference/comparison/comparisonget). Confirm the specific display, distribution, caching and retention rights needed for Railor. Only then configure the optional server secret `RAILOR_WISE_COMPARISON_TOKEN`. The web app never reads this from a user's account connection. Leave it unset to keep existing public checks.

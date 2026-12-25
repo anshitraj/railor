@@ -7,6 +7,9 @@ describe("delivery windows", () => {
     const row = { providerSlug: "ofx", basis: "live_public", delivery: null } as PriceRow;
     expect(providerDelivery(row, "3 business days")).toBeNull();
     expect(providerDelivery({ ...row, providerSlug: "example", basis: "published", publishedFeeOnly: true }, "1 day")).toBeNull();
+    const tariff = { ...row, providerSlug: "example", basis: "published", publishedFeeOnly: true } as const;
+    expect(providerDelivery({ ...tariff, delivery: "3-7 business days" }, "1 day")).toBe("3–7 business days");
+    expect(providerDelivery({ ...tariff, delivery: "by Monday" }, "1 day")).toBeNull();
     expect(providerDelivery({ ...row, delivery: "2 working days" }, "3 business days")).toBe("2 working days");
   });
   it.each([

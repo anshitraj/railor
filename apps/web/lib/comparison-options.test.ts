@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
-import { businessRateReferences, comparisonFeeSchedules, comparisonOptions, chooseProviders, chooseComparison, selectableFees } from "./comparison-options";
+import { isFxMarginOnly, businessRateReferences, comparisonFeeSchedules, comparisonOptions, chooseProviders, chooseComparison, selectableFees } from "./comparison-options";
 import { comparisonGap, type QuoteInput } from "./provider-quote";
 
 const now = Date.parse("2026-06-04T14:00:00Z");
@@ -28,6 +28,18 @@ const bank = price("Wise", 900, {
 });
 
 describe("provider choices", () => {
+  it("only identifies the full cost embedded in FX when all items reconcile", () => {
+    const margin = price("Sample", 0, { publishedFeeOnly: true, partial: true, costComplete: false,
+      recipientAmount: null, rate: null, feeAmount: 7, feeBreakdown: "Margin",
+      feeItems: [{ label: "Margin", amount: 7, includedInRate: true }] });
+    expect(isFxMarginOnly(margin)).toBe(true);
+    expect(isFxMarginOnly({ ...margin, feeAmount: 9 })).toBe(false);
+    expect(isFxMarginOnly({ ...margin, feeItems: [] })).toBe(false);
+    expect(isFxMarginOnly({ ...margin, feeItems: [{ label: "Transfer fee", amount: 7 }] })).toBe(false);
+    expect(isFxMarginOnly({ ...margin, recipientAmount: 999 })).toBe(false);
+    expect(comparisonFeeSchedules(response([margin]), input, now, [])[0]?.margin).toBe(true);
+  });
+
   it("keeps bank fee choices outside payout ranking and respects an explicit provider selection", () => {
     const fee = price("Bank", 0, { publishedFeeOnly: true, partial: true, costComplete: false, recipientAmount: null,
       rate: null, feeBreakdown: "Standard wire charge", paymentMethods: ["wire"], profileAssessment: unconfirmed });

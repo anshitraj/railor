@@ -359,3 +359,65 @@ export function ibaniMargin(input: PriceCheckInput) {
     plan: { id: "ibani:ch-" + to.toLowerCase(), label: "ibani · " + rate + " FX margin" },
   };
 }
+
+// https://help.veem.com/hc/en-us/articles/4416497128083-Available-Funding-Methods
+// https://help.veem.com/veem-supported-countries
+// https://help.veem.com/hc/en-us/articles/4417628700179-country-iso-code-and-bank-requirements-
+// https://help.veem.com/hc/en-us/articles/4853645907987-temporarily-disabled-currencies
+// https://help.veem.com/hc/en-us/articles/360060221253-are-there-limits-to-the-amount-of-money-i-can-send-with-veem-
+// A supported country alone doesn't establish a local currency bank payout.
+// Keep USD abroad, wallets, the ACH domestic tariff and the card fee out.
+export const VEEM_WIRE = "https://help.veem.com/hc/en-us/articles/360033371254-veem-fees-and-timelines";
+const veemLocal: Record<string, string> = {
+  AE: "AED", AU: "AUD", BD: "BDT", BR: "BRL", CA: "CAD", CO: "COP", DE: "EUR", GB: "GBP",
+  ID: "IDR", IN: "INR", JP: "JPY", KE: "KES", LK: "LKR", MX: "MXN", NP: "NPR", PH: "PHP",
+  PK: "PKR", SG: "SGD", VN: "VND", ZA: "ZAR",
+};
+
+export function veemWireFee(input: PriceCheckInput): (BankFee & { delivery: string }) | null {
+  const { sourceCurrency, destinationCountry: country, destinationCurrency, context, amount } = input;
+  if (sourceCurrency !== "USD" || !country || veemLocal[country] !== destinationCurrency ||
+      context?.country !== "US" || context.direction !== "send" || context.profile !== "business" ||
+      context.purpose !== "services" || (context.paymentMethod && context.paymentMethod !== "wire") ||
+      amount < (country === "PH" ? 10 : 50)) return null;
+  const cents = Math.round(amount * 100);
+  if (!Number.isSafeInteger(cents) || Math.abs(amount * 100 - cents) > 1e-7) return null;
+  return {
+    amount: 0, currency: "USD", sourceUrl: VEEM_WIRE, payMethods: ["wire"],
+    parts: ["No Veem transfer fee from a US bank account to a bank account in " + destinationCurrency +
+      ". Veem applies its own FX rate. Receiving bank fees may apply"],
+    plan: { id: "veem:us-local-currency-wire", label: "Veem · International wire in local currency" },
+    delivery: "1–6 business days",
+  };
+}
+
+export const TELEXOO_MARGIN = "https://www.telexoo.com/marges-et-tarifications";
+// Telexoo applies its margin to the interbank rate, with bank charges shared.
+// https://www.telexoo.com/convertisseur-franc-suisse-dollar
+// https://www.telexoo.com/conditions-du-service
+const telexooMarginBps = [
+  [1_000, 100], [50_000, 42], [100_000, 39], [250_000, 35], [500_000, 25],
+] as const;
+
+export function telexooMargin(input: PriceCheckInput) {
+  const { amount, sourceCurrency, destinationCurrency, destinationCountry, context } = input;
+  if (sourceCurrency !== "CHF" || destinationCurrency !== "USD" || destinationCountry !== "US" ||
+      context?.country !== "CH" || context.direction !== "send" ||
+      (context.paymentMethod && context.paymentMethod !== "transfer_service" && context.paymentMethod !== "local_bank") ||
+      (context.profile === "personal" ? context.purpose !== "personal"
+        : context.profile !== "business" || context.purpose !== "services")) return null;
+  const cents = Math.round(amount * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0 || Math.abs(amount * 100 - cents) > 1e-7) return null;
+  const tier = telexooMarginBps.find(([upper]) => cents < upper * 100);
+  if (!tier) return null;
+  const cost = Math.round(cents * tier[1] / 10_000) / 100;
+  if (!cost) return null;
+  const rate = (tier[1] / 100).toFixed(2) + "%";
+  const payMethods: PaymentMethod[] = ["local_bank", "transfer_service"];
+  return {
+    amount: cost, currency: "CHF", sourceUrl: TELEXOO_MARGIN, payMethods,
+    parts: [rate + " margin included in the exchange rate. No separate Telexoo transfer fee with shared charges. Banks may deduct more"],
+    feeItems: [{ label: "FX margin (" + rate + ")", amount: cost, includedInRate: true }],
+    plan: { id: "telexoo:ch-us-shared", label: "Telexoo · " + rate + " FX margin" },
+  };
+}

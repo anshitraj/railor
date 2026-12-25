@@ -6,6 +6,7 @@ import { bankExchangeRates } from "./bank-tt";
 import { parseTTData } from "./bank-tt-data";
 import { refreshPublicPrices, storedBankRates, storedBarodaSheet } from "./scheduled-public-prices";
 import { extractReading, sourceReport } from "./intel-sources";
+import { telexooFeePage, veemFeePage } from "./wire-fees";
 import { sbiFeePage } from "./sbi-fees";
 import { accountFeeFigures, atlanticPages, d360Page, easnerPage, enjazPage, vennPage } from "./account-fees";
 import { watchedFees } from "./watched-fees";
@@ -37,6 +38,26 @@ const testTable = (withRiyal: boolean) => [
   ...["GBP","USD","EUR",...(withRiyal ? ["SAR"] : [])].map(c => "| Example | "+c+" | 20 | 19 | USD |"),
 ].join("\n");
 let hasSar = true;
+const veemExample = [
+  "#### Payables | Sending Payment Methods & Fees",
+  "| Payment method | Funding account | Transaction fee | Estimated delivery time |", "| --- | --- | --- | --- |",
+  "| ACH | Bank account | $13 | 2 days |",
+  "| International Wire (Local currency) | Bank account | $8.50** | 3-9 business days, depending on the country |",
+  "| USD Abroad | Bank account | $83 | 3 days |",
+  "** Exchange rates apply for international recipients according to the example terms.",
+  "#### Receivables | Incoming Payment Methods & Fees",
+  "| International Wire (Local currency) | Bank account | $77** | 5-8 business days, depending on the country |",
+].join("\n");
+const telexooExample = [
+  "| Montant à changer | Marge sur le taux interbancaire | Frais supplémentaires * |", "| --- | --- | --- |",
+  "| Inférieur à CHF 1'000 | 2.01% | Aucun frais en + |",
+  "| Entre CHF 1'000 et CHF 49'999.99 | 1.24% | Aucun frais en + |",
+  "| Entre CHF 50'000 et CHF 99'999.99 | 1.01% | Aucun frais en + |",
+  "| Entre CHF 100'000 et CHF 249'999.99 | 0.85% | Aucun frais en + |",
+  "| Entre CHF 250'000 et CHF 499'999.99 | 0.72% | Aucun frais en + |",
+  "| À partir de CHF 500'000 | Nous contacter | |",
+  "Tarifs valables pour les frais en mode partagé.",
+].join("\n");
 const sbiExample = () => [
   ["United States", "USD", "7,021"], ["United Kingdom (excluding Scotland)", "GBP", "765"],
   ["United Arab Emirates", "AED", "889"],
@@ -51,6 +72,8 @@ const sbiExample = () => [
   return ["### " + country, section, section].join("\n");
 }).join("\n") + "\n### Another destination";
 function syntheticPage(url: string) {
+  if (url === veemFeePage.url) return veemExample;
+  if (url === telexooFeePage.url) return telexooExample;
   if (url === sbiFeePage.url) return sbiExample();
   if (url === easnerPage.url) return [
     "| Feature | Ease | Ease Plus | Ease Pro | Ease Gold |", "| --- | --- | --- | --- | --- |",
@@ -209,6 +232,10 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   expect(report.enabled).toBe(true);
   expect(report.items.filter(r=>r.status==="baseline")).toHaveLength(watchedFees.length);
   const expected: Record<string, string> = {
+    veem: "Local-currency wire USD 8.5,3–9 business days",
+    telexoo: ["Inférieur à CHF 1'000 2.01%", "Entre CHF 1'000 et CHF 49'999.99 1.24%",
+      "Entre CHF 50'000 et CHF 99'999.99 1.01%", "Entre CHF 100'000 et CHF 249'999.99 0.85%",
+      "Entre CHF 250'000 et CHF 499'999.99 0.72%"].join(),
     "sbi-remit": "USD bank deposit JPY 7021,GBP bank deposit JPY 765,AED bank deposit JPY 889",
     orbitremit: "Bank fee AUD 9", relay: "Starter USD 19,Grow USD 15,Scale USD 11",
     verto: "Local 3 USD / 3 USD / 3 USD / 3 USD,SWIFT 8 USD / 8 USD / 8 USD / 8 USD",
@@ -231,6 +258,28 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   for (const query of ["base=PKR&currency=USD&side=cash","base=LKR&currency=LKR&side=sell","base=USD&currency=GBP&side=buy"]) {
     expect((await bankApi(new Request("https://example.invalid/?"+query))).status).toBe(400);
   }
+});
+
+it("separates outgoing local currency wires from incoming payments, USD abroad and ACH", () => {
+  const page = (text: string) => extractReading({ url: veemFeePage.url, text, publishedAt: null });
+  expect(page(veemExample).figures).toEqual(["Local-currency wire USD 8.5", "3–9 business days"]);
+  expect(page(veemExample.replace("8.50", "0")).figures[0]).toBe("Local-currency wire USD 0");
+  expect(page(veemExample.replace("3-9", "4–7")).figures[1]).toBe("4–7 business days");
+  for (const invalid of ["Local currency", "8.50**", "Exchange rates apply", "Receivables", "Funding account"]) {
+    expect(page(veemExample.replace(invalid, "Other")).state).toBe("unpriced");
+  }
+  expect(page(veemExample.replace("3-9", "9-3")).state).toBe("unpriced");
+  expect(page(veemExample.replace("USD Abroad", "International Wire (Local currency)")).state).toBe("unpriced");
+});
+
+it("checks shared charges, all five margin bands and the private tariff threshold", () => {
+  const page = (text: string) => extractReading({ url: telexooFeePage.url, text, publishedAt: null });
+  expect(page(telexooExample).figures).toHaveLength(5);
+  expect(page(telexooExample.replace("0.85%", "0.91%")).figures[3]).toContain("0.91%");
+  for (const invalid of ["49'999.99", "250'000", "0.72%", "Aucun frais en +", "partagé", "500'000", "contacter"]) {
+    expect(page(telexooExample.replace(invalid, "Other")).state).toBe("unpriced");
+  }
+  expect(page(telexooExample + "\n" + telexooExample).state).toBe("unpriced");
 });
 
 it("checks matching SBI bank columns even when cash amounts differ, and rejects missing or conflicting evidence", () => {

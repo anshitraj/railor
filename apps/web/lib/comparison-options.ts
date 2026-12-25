@@ -126,6 +126,13 @@ export function isPublishedFee(row: PriceRow) {
     !!row.feeBreakdown?.trim() && row.feeAmount != null && Number.isFinite(row.feeAmount) && row.feeAmount >= 0;
 }
 
+/** Display the cost of a margin once, separate from a fee paid on top. */
+export function isFxMarginOnly(row: PriceRow) {
+  return isPublishedFee(row) && !!row.feeItems?.length &&
+    row.feeItems.every(item => item.includedInRate === true) &&
+    Math.abs(row.feeItems.reduce((n, item) => n + item.amount, 0) - row.feeAmount!) < 1e-8;
+}
+
 export function selectableFees(result: PriceCheckResult | undefined, input: QuoteInput, now: number, choices: PriceRow[]) {
   return applicableFees(result, input, now, choices).filter(isPublishedFee);
 }
@@ -144,6 +151,7 @@ export function comparisonFeeSchedules(result: PriceCheckResult | undefined, inp
     const slug = providerIdentity(row.providerSlug);
     const terms = row.notes.find(note => note.startsWith("Fee: "))?.slice(5) ?? row.feeBreakdown;
     return { slug, name: row.providerName, url: row.source.url!, date: row.observedAt.slice(0, 10),
-      amount: row.feeAmount!, currency: row.feeCurrency!, terms, missing: row.missing?.[0] };
+      amount: row.feeAmount!, currency: row.feeCurrency!, terms, missing: row.missing?.[0],
+      ...(isFxMarginOnly(row) ? { margin: true } : {}) };
   });
 }
