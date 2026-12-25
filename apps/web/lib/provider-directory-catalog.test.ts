@@ -252,6 +252,26 @@ describe("loadDirectoryProviderBySlug", () => {
     expect(record.converterDefaults.quickCorridors.every(route => route.from === from)).toBe(true);
   });
 
+  it.each(["onepip", "maribank"])("keeps %s scoped to Singapore business sends", async slug => {
+    const { record } = (await loadDirectoryProviderBySlug(slug))!;
+    expect(record.audiences).toEqual(["Business"]);
+    expect(record.converterDefaults).toMatchObject({ profile: "business", direction: "send", from: "SGD", amount: 1000 });
+    expect(record.converterDefaults.quickCorridors.map(q => q.to)).toEqual(["MYR", "INR", "PHP", "IDR"]);
+    expect(record.hasCompleteSchedule).toBe(false);
+    if (slug === "onepip") {
+      expect(record.hasApi).toBe(true);
+      expect(record.dataCoverage).toContain("Live indicative FX");
+      expect(record.headline).not.toContain("Live public quotes");
+      expect(record.pricingPageUrl).toBe("https://opx.onepip.net/TransferCharges");
+      expect(record.publishedSchedules[0]).toMatchObject({ partial: true, missing: [expect.stringContaining("Final outgoing charge")] });
+    } else {
+      expect(record.hasLiveQuote).toBe(false);
+      expect(record.publishedSchedules).toHaveLength(1);
+      expect(record.countries).toHaveLength(21);
+      expect(record.currencies).toHaveLength(21);
+    }
+  });
+
   it.each([
     ["ruya", "AED", "INR", 5000], ["veem", "USD", "EUR", 1000],
     ["telexoo", "CHF", "USD", 1000], ["ibani", "CHF", "USD", 1000],

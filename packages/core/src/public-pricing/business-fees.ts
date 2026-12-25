@@ -115,6 +115,35 @@ export function d360BankFee(input: PriceCheckInput): BankFee | null {
   };
 }
 
+export const MARI_BUSINESS = "https://www.maribank.sg/fees-rates/mari-business-account";
+// Standard SGD tariff for a Mari Business Account. Never assume an active
+// waiver. Prefer a domestic bank route unless a wire is explicitly requested.
+const mariRoutes = new Map<string, [string, number, string?]>([
+  ["CNY", ["CN", 0]], ["MYR", ["MY", 0]], ["USD", ["US", 0, "ACH"]],
+  ["HKD", ["HK", 25]], ["KRW", ["KR", 10]], ["JPY", ["JP", 25]],
+  ["THB", ["TH", 0]], ["PHP", ["PH", 0]], ["IDR", ["ID", 0, "BI-FAST"]],
+  ["TWD", ["TW", 10]], ["INR", ["IN", 25, "ACH"]], ["GBP", ["GB", 0, "FPS"]],
+  ["AUD", ["AU", 12, "ACH"]], ["CAD", ["CA", 4, "ACH"]], ["NZD", ["NZ", 12, "ACH"]],
+  ["NOK", ["NO", 4, "ACH"]], ["SEK", ["SE", 4]], ["CHF", ["CH", 0]],
+  ["AED", ["AE", 10]], ["EUR", ["DE", 0]],
+]);
+export function mariBankFee(input: PriceCheckInput): BankFee | null {
+  const { context, amount, destinationCurrency } = input;
+  const route = mariRoutes.get(destinationCurrency);
+  if (!route || input.sourceCurrency !== "SGD" || context?.country !== "SG" || context.direction !== "send" ||
+      context.profile !== "business" || context.purpose !== "services" || input.destinationCountry !== route[0] ||
+      Math.round(amount * 100) / 100 !== amount || !Number.isFinite(amount)) return null;
+  const local = context.paymentMethod !== "wire" && route[2];
+  const method = local ? "local_bank" : "wire";
+  const agent = local ? 0 : route[1];
+  if ((context.paymentMethod && context.paymentMethod !== method) || amount <= 3 + agent) return null;
+  return {
+    amount: 3 + agent, currency: "SGD", sourceUrl: MARI_BUSINESS, payMethods: [method],
+    plan: { id: "maribank:sg-" + route[0].toLowerCase() + "-" + method, label: "Mari Business · " + (local || "Wire") + " standard" },
+    parts: ["Standard SGD 3 service fee", "SGD " + agent + " agent bank fee", "Check for a promotional waiver in the app"],
+  };
+}
+
 // Corporate outward wires from a yen account, paying the destination's
 // currency. Cross-check both lists. A JPY-denominated wire has other fees.
 // https://www.rakuten-bank.co.jp/business/gpa/remittance/location/country.html

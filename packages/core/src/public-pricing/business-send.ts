@@ -1,3 +1,4 @@
+import { skydoInvoiceEvidence } from "./skydo-invoice.js";
 import { xflowBusinessEvidence } from "./xflow-business.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { unconfirmedAssessment, type ProviderProfileAssessment } from "../customer-profiles.js";
@@ -252,6 +253,7 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     return found(`Wise guide to ${input.destinationCurrency} transfers`, `${WISE_HELP}${market.guide}/guide-to-${input.destinationCurrency.toLowerCase()}-transfers`);
   }
   if (!country || row.senderCountry !== country) return null;
+  if (row.providerSlug === "skydo") return skydoInvoiceEvidence(input, row, amountUsd);
   if (row.providerSlug === "xflow") return xflowBusinessEvidence(input, row);
   if (row.providerSlug === "ofx") {
     const route = ofxBusinessRoute(input);

@@ -28,11 +28,29 @@ interface VerifiedSend extends MappedProviderCoverage {
   currencies: [string, string, ...string[]];
   exampleAmount: number;
   exampleProfile: "personal" | "business";
-  fee?: { product: string; notes: string; missing: string; method: "local_bank" | "transfer_service" };
+  indicativeFx?: boolean;
+  fee?: { sourceUrl?: string; product: string; notes: string; missing: string; method: "local_bank" | "transfer_service" };
 }
 
 export const SEND_REVIEWED_ON = "2026-12-25";
 export const VERIFIED_SENDS: Readonly<Record<string, VerifiedSend>> = {
+  onepip: {
+    name: "ONEPIP", sourceUrl: "https://onepip.net/business/sg/en/",
+    countries: ["SG", "MY", "IN", "PH", "ID"], currencies: ["SGD", "MYR", "INR", "PHP", "IDR"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 1000, exampleProfile: "business",
+    hasApi: true, indicativeFx: true,
+    summary: "ONEPIP’s Singapore business calculator shows indicative exchange rates and estimated outgoing fees. Corporate clients can request OPX API access.",
+    fee: { product: "OPX Singapore transfers", method: "transfer_service", sourceUrl: "https://opx.onepip.net/TransferCharges",
+      notes: "ONEPIP lists currency-specific outgoing charges for MYR, INR, PHP and IDR. The calculator estimates the fee.",
+      missing: "Final outgoing charge and confirmed exchange rate" },
+  },
+  maribank: {
+    name: "MariBank", sourceUrl: "https://www.maribank.sg/fees-rates/mari-business-account",
+    countries: ["SG", "MY", "IN", "PH", "ID", "DE", "US", "HK", "KR", "JP", "TH", "TW", "GB", "AU", "CA", "NZ", "NO", "SE", "CH", "AE", "CN"],
+    currencies: ["SGD", "MYR", "INR", "PHP", "IDR", "EUR", "USD", "HKD", "KRW", "JPY", "THB", "TWD", "GBP", "AUD", "CAD", "NZD", "NOK", "SEK", "CHF", "AED", "CNY"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 1000, exampleProfile: "business",
+    summary: "MariBank publishes overseas transfer charges for Singapore business accounts. Service fees and agent bank fees depend on the payment method. Promotional waivers have separate conditions.",
+  },
   alaan: {
     name: "Alaan", sourceUrl: "https://www.alaan.com/superpay",
     countries: ["AE", "IN", "PH", "PK", "EG", "BD", "GB", "US", "DE"],

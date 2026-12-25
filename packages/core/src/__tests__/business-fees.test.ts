@@ -10,6 +10,24 @@ function input(to = "EUR", destination = "DE", method?: "local_bank" | "wire" | 
 }
 const offline: typeof fetch = async () => new Response(null, { status: 503 });
 
+describe("Mari Business standard fees", () => {
+  it.each([
+    ["MYR", "MY", "wire", 3], ["PHP", "PH", "wire", 3],
+    ["INR", "IN", "local_bank", 3], ["INR", "IN", "wire", 28],
+    ["IDR", "ID", "local_bank", 3], ["CAD", "CA", "wire", 7],
+  ] as const)("keeps %s %s %s separate from any promotion or FX payout", async (to, country, method, fee) => {
+    const q = input(to, country, method);
+    const request = { ...q, sourceCurrency: "SGD", context: { ...q.context!, country: "SG" } };
+    const result = await comparePrices(request, { fetcher: offline, now });
+    expect(result.rows.find(row => row.providerSlug === "maribank")).toMatchObject({
+      basis: "published", feeCurrency: "SGD", feeAmount: fee, paymentMethods: [method],
+      recipientAmount: null, rate: null, partial: true, costComplete: false,
+    });
+    const wrong = await comparePrices({ ...request, destinationCountry: "SG" }, { fetcher: offline, now });
+    expect(wrong.rows.some(row => row.providerSlug === "maribank")).toBe(false);
+  });
+});
+
 describe("business account fees", () => {
   it.each([["EUR", "DE"], ["CAD", "CA"], ["GBP", "GB"], ["AUD", "AU"]])("quotes %s on the requested network and links directly to its own tariff", async (currency, country) => {
     for (const method of ["local_bank", "wire"] as const) {

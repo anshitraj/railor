@@ -31,6 +31,20 @@ const fee = { ...fx, basis:"published", publishedFeeOnly:true, feeBreakdown:"Tes
   product:{id:"mercury:business-fx-wire",label:"Test"} } as PriceRow;
 
 describe("estimated business payouts", () => {
+  it("shows the fee-adjusted ONEPIP reference only for its exact budget and lifetime", () => {
+    const row: PriceRow = {
+      ...fx, providerSlug: "onepip", providerName: "ONEPIP", senderCountry: "SG", paymentMethods: ["transfer_service"],
+      product: { id: "onepip:sg-my-business", label: "Business transfer" },
+      optionScope: { from: "SGD", to: "MYR", profile: "business", amount: 1000 },
+      feeAmount: 5, feeCurrency: "SGD", feeItems: [{ label: "Incoming", amount: 1 }, { label: "Outgoing", amount: 4 }],
+      rate: 10, recipientAmount: 9950, source: { label: "Business calculator", url: "https://onepip.net/business/sg/en/" },
+    };
+    const q = request([row], "SGD", "SG", "MYR", "MY");
+    expect(businessEstimates(q, now)).toMatchObject([{ slug: "onepip", principal: 995, value: 9950, charge: 5 }]);
+    expect(comparisonView(q.result, now).ranked).toEqual([]);
+    expect(businessEstimates(q, now + 300_000)).toEqual([]);
+    expect(businessEstimates(request([{ ...row, feeAmount: 4 }], "SGD", "SG", "MYR", "MY"), now)).toEqual([]);
+  });
   it("converts the remaining principal and only deducts a local fee once", () => {
     const q=request([fx,fee]);
     expect(businessEstimates(q,now).map(e=>[e.slug,e.principal,e.value])).toEqual([

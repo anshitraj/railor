@@ -212,6 +212,7 @@ function isExcludedSlug(slug: string): boolean {
 const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> = {
   // Core pricing.ts direct public quotes & FX feeds
   wise: ["Wise public quote API"],
+  onepip: ["ONEPIP indicative SGD exchange rates and estimated outgoing charges"],
   alaan: ["Alaan SuperPay AED business calculator"],
   globalwebpay: ["GlobalWebPay GBP bank transfer calculator"],
   orbitremit: ["OrbitRemit AUD bank transfer calculator"],
@@ -2023,7 +2024,7 @@ function finalizeBaseItem(acc: ProviderAccumulator): {
           : "directory_only";
 
   const dataCoverage: string[] = [];
-  if (hasLiveQuote) dataCoverage.push("Live public quotes");
+  if (hasLiveQuote) dataCoverage.push(VERIFIED_SENDS[acc.slug]?.indicativeFx ? "Live indicative FX" : "Live public quotes");
   if (hasCompleteSchedule) dataCoverage.push("Complete fee schedule");
   if (hasPublishedSchedule) dataCoverage.push("Published fee schedule");
   if (hasKycGuide) dataCoverage.push("KYC / KYB guide");
@@ -2267,15 +2268,18 @@ function buildStaticIndex(): StaticDirectoryIndex {
       addName(acc, send.name, 0);
       acc.rawCategories.add(send.customerTypes?.includes("business") ? "Business Payments" : "Money Transfer");
       if (send.fee) {
-        const { product, notes, missing, method } = send.fee;
+        const { product, notes, missing, method, sourceUrl = send.sourceUrl } = send.fee;
         acc.contributingRegistries.add("Published Fee Schedules");
         acc.publishedSchedules.push({
-          product, sourceUrl: send.sourceUrl, observedAt: reviewedAt,
+          product, sourceUrl, observedAt: reviewedAt,
           partial: true, missing: [missing], notes: [notes], payMethods: [method],
           side: "payer", taxIncluded: null, taxNote: null, receipt: null,
         });
         addRail(acc, method);
-        acc.pricingPageUrl ??= send.sourceUrl;
+        acc.pricingPageUrl ??= sourceUrl;
+        if (sourceUrl !== send.sourceUrl) {
+          addSourceLink(acc, { label: product + " · fees", url: sourceUrl, kind: "pricing", observedAt: reviewedAt });
+        }
       }
     }
     for (const c of cov.countries ?? []) addCountry(acc, c);
@@ -2292,7 +2296,8 @@ function buildStaticIndex(): StaticDirectoryIndex {
     if (cov.sourceUrl) {
       addWebsite(acc, safeOrigin(cov.sourceUrl), 4);
       addSourceLink(acc, {
-        label: send?.fee ? send.fee.product + " · fees" : "Official coverage & documentation",
+        label: send?.indicativeFx ? "Indicative FX calculator" :
+          send?.fee ? send.fee.product + " · fees" : "Official coverage & documentation",
         url: cov.sourceUrl,
         kind: send?.fee ? "pricing" : "evidence",
         observedAt: reviewedAt,
@@ -3634,7 +3639,7 @@ export async function loadDirectoryProviderBySlug(
 
   // Build crisp headline
   const headlineParts: string[] = [item.primaryCategory];
-  if (item.hasLiveQuote) headlineParts.push("Live public quotes");
+  if (item.hasLiveQuote) headlineParts.push(VERIFIED_SENDS[item.slug]?.indicativeFx ? "Live indicative FX" : "Live public quotes");
   else if (item.hasCompleteSchedule) headlineParts.push("Complete published fee schedule");
   else if (item.hasPublishedSchedule) headlineParts.push("Partial published fee schedule");
   else if (item.hasWorldBankData && acc.worldBank) headlineParts.push(`World Bank RPW ${acc.worldBank.period}`);
@@ -3686,7 +3691,7 @@ export async function loadDirectoryProviderBySlug(
 
   const recordedDimensions: DirectoryDetailRecord["recordedDimensions"] = [
     {
-      label: "Live public quotes",
+      label: VERIFIED_SENDS[item.slug]?.indicativeFx ? "Live indicative FX" : "Live public quotes",
       recorded: item.hasLiveQuote,
       detail: item.hasLiveQuote
         ? [...acc.liveQuoteAdapters].join("; ")

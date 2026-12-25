@@ -21,6 +21,13 @@ describe("what a provider link carries", () => {
       expect(providerLink("globalwebpay", q)).toEqual({ href: "https://www.globalwebpay.com", carries: "home" });
   });
 
+  it.each([
+    ["onepip", "https://onepip.net/business/sg/en/"],
+    ["maribank", "https://www.maribank.sg/product/mari-business-account/business-remittance"],
+  ])("links %s to Singapore business payments without suggesting a locked quote", (slug, href) => {
+    expect(providerLink(slug, { from: "SGD", to: "INR", amount: 1000 })).toEqual({ href, carries: "home" });
+  });
+
   it("opens Wise's converter on the pair and amount", () => {
     expect(providerLink("wise", transfer)).toEqual({ href: "https://wise.com/gb/currency-converter/usd-to-eur-rate?amount=1000", carries: "amount" });
     expect(providerLink("market:wise", { ...transfer, amount: 0 })).toEqual({ href: "https://wise.com/gb/currency-converter/usd-to-eur-rate", carries: "corridor" });

@@ -77,6 +77,8 @@ const SITES: Record<string, string> = {
   clearshift: "https://www.clearshiftinc.com",
   "covercy-pay": "https://www.covercypay.com",
   transfergo: "https://www.transfergo.com",
+  onepip: "https://onepip.net/business/sg/en/",
+  maribank: "https://www.maribank.sg/product/mari-business-account/business-remittance",
   alaan: "https://www.alaan.com/superpay",
   orbitremit: "https://www.orbitremit.com",
   globalwebpay: "https://www.globalwebpay.com",

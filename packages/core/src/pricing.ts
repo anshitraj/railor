@@ -6,6 +6,7 @@ import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pr
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
 import { xflowBusinessPrice } from "./public-pricing/xflow-business.js";
+import { onepipPublicPrice } from "./public-pricing/onepip.js";
 import { alaanPublicPrice } from "./public-pricing/alaan.js";
 import { SBI_REMIT_FEES, sbiRemitBankFee } from "./public-pricing/sbi-remit.js";
 import { globalWebPayPublicPrice } from "./public-pricing/globalwebpay.js";
@@ -13,6 +14,7 @@ import { asiaExtraQuotes } from "./public-pricing/asia-extra.js";
 import { surveyEstimates, surveyProviderSlug, type SurveyEstimate } from "./public-pricing/survey-estimates.js";
 import { registerCacheReset, shared } from "./public-pricing/shared-cache.js";
 import { publicMidMarketRate } from "./public-pricing/mid-market.js";
+import { skydoInvoicePrice } from "./public-pricing/skydo-invoice.js";
 import { skydoPublicFx } from "./public-pricing/skydo.js";
 import { mulyaPublicFx } from "./public-pricing/mulya.js";
 import { comparisonRows, type ComparisonFeed } from "./public-pricing/comparisons.js";
@@ -23,7 +25,7 @@ import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
 import {
-  d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
+  mariBankFee, MARI_BUSINESS, d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
   indusIndServiceWire, INDUSIND_TRADE, mercuryWireFee, MERCURY_WIRE,
   maybankWireFee, MAYBANK_BIZ, wioWireFee, WIO_TARIFF, hubpayBusinessFee, HUBPAY_TIERS,
   ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD,
@@ -1734,6 +1736,14 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     fee: d360BankFee, partial: true, feeOnly: true,
     missing: ["D360 Bank’s exchange rate and any receiving bank charges."],
     notes: ["The D360 app shows the exchange rate before confirmation. Promotional cashback is excluded."],
+  },
+  {
+    slug: "maribank", product: "Mari Business · Standard overseas transfer", payMethods: ["local_bank", "wire"],
+    side: "payer", taxIncluded: null, receipt: null, name: "MariBank", sourceUrl: MARI_BUSINESS, observedAt: "2026-12-25",
+    appliesTo: input => mariBankFee(input) ? null : "Requires a supported outbound payment from a Singapore business account.",
+    fee: mariBankFee, partial: true, feeOnly: true,
+    missing: ["MariBank’s exchange rate, any fee waiver and receiving bank deductions."],
+    notes: ["Standard service and agent bank fees only. Confirm promotional eligibility and final costs in the MariBank app."],
   },
   {
     slug: "rakuten-bank", product: "Rakuten Bank · Business wire", payMethods: ["wire"], side: "payer", taxIncluded: null, receipt: null,
@@ -4835,6 +4845,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     // Remitly limits repeat callers and its own page keeps a price for five minutes.
     cache(`remitly-business:${consumerPair}`, row => row ? 300_000 : 5_000, () => remitlyBusinessPrice(liveInput, fetcher, now)),
     cache(`xflow-invoice:${consumerPair}`, row => row ? 30_000 : 5_000, () => xflowBusinessPrice(liveInput, fetcher, now)),
+    cache(`onepip:${consumerPair}`, row => row ? 30_000 : 5_000, () => onepipPublicPrice(liveInput, fetcher, now)),
     cache(`orbitremit:${consumerPair}`, 30_000, () => orbitRemitPublicPrice(liveInput, fetcher, now)),
     alaanPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     globalWebPayPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
@@ -5005,6 +5016,10 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   }
 
   const amountUsd = resolvedUsdRate ? input.amount * resolvedUsdRate : null;
+  if (!connectedSlugs.has("skydo") && !liveRetailSlugs.has("skydo")) {
+    const supplier = skydoInvoicePrice(input, skydoFx, reference?.rate, amountUsd, now);
+    if (supplier) rows.push(supplier);
+  }
   const receiving = input.context?.direction === "receive";
   const pageChecks = (await pageChecksReady) ?? new Map<string, FeePageCheck>();
   for (const schedule of PUBLISHED_PRICING) {
@@ -5312,7 +5327,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   // These calculators can balance internally while disagreeing strongly
   // with independent FX. A missing benchmark must never clear that conflict.
   const reviewLimits = new Map([
-    ["xflow", 0.03], ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
+    ["onepip", 0.05], ["xflow", 0.03], ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
     ["gmt-money", 0.10], ["cashminute", 0.10], ["fast-remit", 0.10],
   ]);
   for (let i = rows.length - 1; i >= 0; i -= 1) {
@@ -5421,6 +5436,8 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push(
               { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
               { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "skydo") {
+            verification = "Your Indian supplier must have a verified Skydo account. Use the domestic payment details on their invoice. Final conversion happens when Skydo receives the funds.";
           } else if (row.providerSlug === "xflow") {
             verification = "Use the local bank instructions from your Indian supplier’s verified Xflow account. Check the named plan and settlement schedule.";
             sources.push({ label: "Xflow fees and tax treatment", url: "https://www.xflowpay.com/blog/xflow-vs-payglocal" });

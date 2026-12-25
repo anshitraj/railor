@@ -31,7 +31,7 @@ export function businessCalculations({ input, result }: EstimateRequest, now: nu
   const reference = currentReference(result.reference, now);
   const fees = selectableFees(result, input, now, choices);
   for (const row of choices) {
-    if (row.providerSlug === "airwallex" && Date.parse(row.expiresAt ?? "") > now &&
+    if ((row.providerSlug === "airwallex" || row.providerSlug === "onepip") && Date.parse(row.expiresAt ?? "") > now &&
         now - Date.parse(row.observedAt) < 300_000) {
       estimates.push(...localEstimates(result.input, row), ...swiftEstimates(result.input, row));
     }

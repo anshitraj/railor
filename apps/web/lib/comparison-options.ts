@@ -1,4 +1,5 @@
 import type { PriceCheckInput, PriceCheckResult, PriceRow } from "@railor/core";
+import { localEstimates } from "@railor/core/business-estimates";
 import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { currentPrice, hasPromotion, providerIdentity } from "./price-display";
 import { comparisonView, isComparablePayout } from "./price-view";
@@ -30,6 +31,9 @@ export function calculatorReference(row: PriceRow, input: PriceCheckInput, now: 
     return row.product?.id === `ofx:${context.country.toLowerCase()}-${input.destinationCurrency.toLowerCase()}${corporate ? "-corporate" : ""}`;
   }
   if (context.profile === "business") {
+    if (row.providerSlug === "onepip") {
+      return Date.parse(row.expiresAt ?? "") > now && localEstimates(input, row).length === 1;
+    }
     if (row.providerSlug === "transfergo") {
       const scope = row.optionScope;
       return context.purpose === "services" && row.requestedProfile === "business" &&

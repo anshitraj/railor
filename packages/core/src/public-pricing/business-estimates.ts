@@ -1,4 +1,5 @@
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
+import { ONEPIP_BUSINESS, onepipBusinessRoute } from "./onepip.js";
 import { airwallexSwiftTerms, airwallexFeeSchedule, airwallexBankDetails, computeAirwallexFees, hasAirwallexPublicReference } from "./airwallex.js";
 import { indusIndServiceWire, maybankWireFee, vertoBankFee, veemWireFee,
   mercuryWireFee, telexooMargin, ibaniMargin, easnerFee, ruyaBankFee } from "./business-fees.js";
@@ -17,6 +18,26 @@ function validAmount(n: number) {
 
 export function localEstimates(input: PriceCheckInput, row: PriceRow): Estimate[] {
   const { context, amount, sourceCurrency: from, destinationCurrency: to } = input;
+  if (row.providerSlug === "onepip") {
+    const route = onepipBusinessRoute(input);
+    const fee = row.feeAmount;
+    const scope = row.optionScope;
+    if (!route || row.product?.id !== route.id || row.source.url !== ONEPIP_BUSINESS ||
+        row.basis !== "live_public" || row.side !== "payer" || !row.partial || row.costComplete !== false ||
+        scope?.from !== from || scope.to !== to || scope.profile !== "business" || scope.amount !== amount ||
+        row.senderCountry !== "SG" || row.feeCurrency !== "SGD" || fee == null || fee < 0 || fee >= amount ||
+        !centAmount(fee) || row.feeItems?.length !== 2 ||
+        row.feeItems.some(f => f.includedInRate || f.amount < 0 || !centAmount(f.amount)) ||
+        Math.abs(row.feeItems.reduce((sum, f) => sum + f.amount, 0) - fee) > 1e-7 ||
+        !row.rate || !validAmount(row.rate) || !row.recipientAmount || !validAmount(row.recipientAmount) ||
+        row.publicOffer || row.reportedDiscount) return [];
+    const principal = Math.round((amount - fee) * 100) / 100;
+    if (Math.abs(principal * row.rate - row.recipientAmount) > 0.005) return [];
+    return [{ slug: "onepip", name: "ONEPIP", plan: "Business transfer", value: row.recipientAmount,
+      principal, charge: fee, rate: row.rate, at: row.observedAt, rateLabel: "ONEPIP calculator",
+      feesUrl: ONEPIP_BUSINESS, routeUrl: "https://opx.onepip.net/TransferCharges",
+      note: "Incoming and estimated outgoing fees are reserved before conversion. Final charges may vary." }];
+  }
   if (context?.profile !== "business" || context.direction !== "send" || context.purpose !== "services" ||
       !validAmount(amount) || !hasAirwallexPublicReference(input) ||
       row.providerSlug !== "airwallex" || row.basis !== "live_public" || row.side !== "payer" ||
