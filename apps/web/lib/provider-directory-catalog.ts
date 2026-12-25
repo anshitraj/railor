@@ -213,7 +213,8 @@ const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> =
   // Core pricing.ts direct public quotes & FX feeds
   wise: ["Wise public quote API"],
   onepip: ["ONEPIP indicative SGD exchange rates and estimated outgoing charges"],
-  currencyfair: ["CurrencyFair Business US calculator"],
+  "gmo-aozora": ["GMO Aozora corporate calculator via Wise"],
+  currencyfair: ["CurrencyFair Business US calculator", "CurrencyFair Business Swiss balance"],
   wallex: ["Wallex Singapore business bank calculator"],
   alaan: ["Alaan SuperPay AED business calculator"],
   globalwebpay: ["GlobalWebPay GBP bank transfer calculator"],

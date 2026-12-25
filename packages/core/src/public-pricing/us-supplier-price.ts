@@ -1,11 +1,8 @@
-import { z } from "zod";
+import { currencyFairSell } from "./currencyfair-calculator.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import type { BusinessEvidence } from "./business-send.js";
-import { calculatorPause } from "./calculator-pause.js";
 
 const calculator = "https://www.currencyfair.com/business/en-us/";
-const endpoint = "https://api.currencyfair.com/comparisonQuotes";
-const pause = calculatorPause();
 // US ACH deposits carry no provider fee. Funding is documented separately,
 // never reported as a method selected in the calculator or bank history.
 const ach = "https://support.currencyfair.com/s/article/ACH-and-wire-transfer-for-US-Customers?language=en_US";
@@ -25,41 +22,12 @@ function route(input: PriceCheckInput) {
   return { id: "currencyfair:us-" + country.toLowerCase() + "-business-ach", to, precision: 2 };
 }
 
-const positive = z.number().finite().positive();
-const money = z.object({ amount: positive, scale: z.number().int().min(0).max(2) });
-const seller = z.object({
-  currencyFrom: z.literal("USD"), currencyTo: z.string(), type: z.literal("SELL"), amountInfo: money,
-  currencyFair: z.object({
-    transferFee: positive, amountInfo: money,
-    rateInfo: z.object({ rate: positive, scale: z.number().int().min(1).max(8) }),
-  }),
-  statusMessage: z.null(), paymentMethods: z.null(),
-  smartRates: z.object({ isFTTSmartRate: z.literal(false) }),
-});
-
 export async function usSupplierPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   const product = route(input);
-  if (!product || pause.active()) return null;
-  const response = await fetcher(endpoint, {
-    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4_000),
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({ currencyFrom: "USD", currencyTo: product.to, type: "SELL",
-      amountInfo: { amount: String(input.amount), scale: 2 } }),
-  });
-  pause.record(response);
-  if (response.status !== 201 || Number(response.headers.get("age")) > 0) return null;
-  const result = seller.safeParse(await response.json());
-  if (!result.success) return null;
-  const data = result.data;
-  const { transferFee, amountInfo: payout, rateInfo } = data.currencyFair;
-  if (data.currencyTo !== product.to || data.amountInfo.amount !== input.amount || data.amountInfo.scale !== 2 ||
-      payout.scale !== product.precision || (product.to === "EUR" && transferFee !== 3)) return null;
-  // The SELL widget returns decimal amounts, including the recipient's NET
-  // deposit. Scale describes formatting. The fee is taken AFTER conversion.
-  const rate = rateInfo.rate;
-  if (Math.abs(input.amount * rate - transferFee - payout.amount) > .5 * 10 ** -payout.scale + 1e-7) return null;
-  const equivalent = transferFee / rate;
-  if (!Number.isFinite(equivalent) || equivalent >= input.amount) return null;
+  if (!product) return null;
+  const quote = await currencyFairSell(fetcher, "USD", product.to, input.amount);
+  if (!quote || (product.to === "EUR" && quote.transferFee !== 3)) return null;
+  const { transferFee, equivalent, rate, payout } = quote;
   return {
     providerSlug: "currencyfair", providerName: "CurrencyFair Business",
     product: { id: product.id, label: "CurrencyFair Business · Standard transfer out" },
@@ -68,7 +36,7 @@ export async function usSupplierPrice(input: PriceCheckInput, fetcher: typeof fe
     side: "payer", basis: "live_public", senderCountry: "US", partial: true,
     paymentMethods: ["local_bank", "transfer_service"], fundingLabel: "US bank transfer (ACH)",
     observedMethods: { payIn: "", payOut: "Bank deposit" },
-    recipientAmount: payout.amount, rate, feeAmount: equivalent, feeCurrency: "USD",
+    recipientAmount: payout, rate, feeAmount: equivalent, feeCurrency: "USD",
     feeBreakdown: product.to + " " + transferFee + " deducted after conversion. The fee shown in USD is its equivalent.",
     observedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 180_000).toISOString(),
     totalCostPct: null, delivery: null,

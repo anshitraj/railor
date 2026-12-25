@@ -6,7 +6,9 @@ import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pr
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
 import { xflowBusinessPrice, xflowFlatInvoice, xflowFlatRates } from "./public-pricing/xflow-business.js";
+import { japanSupplierPrice } from "./public-pricing/japan-supplier.js";
 import { tapBusinessPrice } from "./public-pricing/europe-business.js";
+import { euSupplierPrice } from "./public-pricing/eu-supplier.js";
 import { usSupplierPrice } from "./public-pricing/us-supplier-price.js";
 import { wallexBusinessPrice } from "./public-pricing/asia-business-price.js";
 import { onepipPublicPrice } from "./public-pricing/onepip.js";
@@ -4854,8 +4856,11 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       () => wallexBusinessPrice(liveInput, fetcher, now)),
     cache(`onepip:${consumerPair}`, row => row ? 30_000 : 5_000, () => onepipPublicPrice(liveInput, fetcher, now)),
     cache(`orbitremit:${consumerPair}`, 30_000, () => orbitRemitPublicPrice(liveInput, fetcher, now)),
+    cache(`gmo-aozora:${consumerPair}`, row => row ? Math.max(0, Math.min(30_000, Date.parse(row.expiresAt!) - Date.now())) : 5_000,
+      () => japanSupplierPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh)),
     tapBusinessPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
-    cache(`currencyfair-business:${consumerPair}`, row => row ? 30_000 : 5_000, () => usSupplierPrice(liveInput, fetcher, now)),
+    cache(`currencyfair-business:${consumerPair}`, row => row ? 30_000 : 5_000, () =>
+      liveInput.sourceCurrency === "CHF" ? euSupplierPrice(liveInput, fetcher, now) : usSupplierPrice(liveInput, fetcher, now)),
     alaanPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     globalWebPayPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     remitbeePublicPrice(liveInput, fetcher, now, useInternalCache),
@@ -5340,13 +5345,13 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   // These calculators can balance internally while disagreeing strongly
   // with independent FX. A missing benchmark must never clear that conflict.
   const reviewLimits = new Map([
-    ["currencyfair", 0.05], ["wallex", 0.05], ["onepip", 0.05], ["xflow", 0.03], ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
+    ["gmo-aozora", 0.05], ["currencyfair", 0.05], ["wallex", 0.05], ["onepip", 0.05], ["xflow", 0.03], ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
     ["gmt-money", 0.10], ["cashminute", 0.10], ["fast-remit", 0.10],
   ]);
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
     const limit = row.providerSlug === "taptap-send" && row.product?.id.startsWith("taptap-send:business-") ? 0.05
-      : row.providerSlug === "ofx" && row.product?.id.endsWith("-in-business-bank") ? 0.06 : reviewLimits.get(row.providerSlug);
+      : row.providerSlug === "ofx" && row.product?.id.endsWith("-business-bank") ? 0.06 : reviewLimits.get(row.providerSlug);
     if (row.basis !== "live_public" || limit === undefined) continue;
     if (reference && Number.isFinite(reference.rate) && reference.rate > 0 && row.rate
       && Math.abs(row.rate / reference.rate - 1) <= limit + Number.EPSILON) continue;
@@ -5450,8 +5455,12 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push(
               { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
               { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "gmo-aozora") {
+            verification = "Pay from your approved GMO Aozora corporate account in Japan. Wise handles the payout. The bank’s handling fee and the Wise transfer fee are included.";
           } else if (row.providerSlug === "currencyfair") {
-            verification = "Use a domestic US dollar ACH transfer to fund a verified CurrencyFair Business account. Confirm the final rate, any bank charges and the payout method.";
+            verification = row.product?.id === "currencyfair:ch-us-business-balance"
+              ? "Use an existing CHF balance in your Swiss CurrencyFair Business account. Check receiving bank charges and the final rate. Funding a new balance can incur extra fees."
+              : "Use a domestic US dollar ACH transfer to fund a verified CurrencyFair Business account. Confirm the final rate, any bank charges and the payout method.";
           } else if (row.providerSlug === "taptap-send" && row.product?.id.startsWith("taptap-send:business-")) {
             verification = "Fund a verified Taptap Send Business account by domestic bank transfer. Confirm the recipient type, limits and final rate.";
           } else if (row.providerSlug === "wallex") {
@@ -5464,9 +5473,10 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push({ label: "Xflow fees and tax treatment", url: "https://www.xflowpay.com/blog/xflow-vs-payglocal" });
           } else if (row.providerSlug === "ofx") {
             const route = ofxBusinessRoute(input);
-            verification = "Fund from your verified company bank account and pay directly to an Indian bank in INR. Confirm any charges from your own bank.";
+            verification = "Fund from your verified company bank account and pay the recipient’s bank in " + input.destinationCurrency + ". Confirm any separate bank charges.";
             if (route) sources.push({ label: "OFX regional transfer fees", url: route.fees },
-              { label: "OFX bank transfers to India", url: route.page });
+              { label: "OFX bank transfers to " + route.destination, url: route.page });
+            if (route && input.sourceCurrency === "USD") sources.push({ label: "OFX US local payout currencies", url: "https://www.ofx.com/en-us/legal/available-currencies/" });
           } else if (row.providerSlug === "globalwebpay" && row.source.url) {
             verification = "Use your UK company bank account. GlobalWebPay checks the business, directors and available monthly limit.";
             sources.push({ label: "GlobalWebPay local payout, fee and funding rules", url: GLOBALWEBPAY_FAQ },

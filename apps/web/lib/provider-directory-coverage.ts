@@ -34,6 +34,15 @@ interface VerifiedSend extends MappedProviderCoverage {
 
 export const SEND_REVIEWED_ON = "2026-12-25";
 export const VERIFIED_SENDS: Readonly<Record<string, VerifiedSend>> = {
+  "gmo-aozora": {
+    name: "GMO Aozora Net Bank", sourceUrl: "https://gmo-aozora.com/business/service/overseas-remittance/",
+    countries: ["JP", "GB", "US"], currencies: ["JPY", "GBP", "USD"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 50000, exampleProfile: "business",
+    summary: "Japanese corporate account holders can send yen to local UK and US bank accounts. Wise processes the payout.",
+    fee: { product: "Corporate transfers via Wise", method: "local_bank",
+      notes: "The bank’s calculator deducts 0.1% from the yen budget before applying the Wise transfer fee.",
+      missing: "Current Wise rate and transfer fee for the selected amount" },
+  },
   onepip: {
     name: "ONEPIP", sourceUrl: "https://onepip.net/business/sg/en/",
     countries: ["SG", "MY", "IN", "PH", "ID"], currencies: ["SGD", "MYR", "INR", "PHP", "IDR"],

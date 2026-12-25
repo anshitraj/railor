@@ -1,4 +1,6 @@
+import { japanSupplierEvidence } from "./japan-supplier.js";
 import { tapBusinessEvidence } from "./europe-business.js";
+import { euSupplierEvidence } from "./eu-supplier.js";
 import { usSupplierEvidence } from "./us-supplier-price.js";
 import { wallexBusinessEvidence } from "./asia-business-price.js";
 import { skydoInvoiceEvidence } from "./skydo-invoice.js";
@@ -36,18 +38,23 @@ const ofxMarkets = {
 };
 
 export function ofxBusinessRoute(input: PriceCheckInput) {
-  const { context, amount, sourceCurrency } = input;
+  const { context, amount, sourceCurrency, destinationCountry, destinationCurrency } = input;
+  const india = destinationCountry === "IN" && destinationCurrency === "INR";
+  // The US account terms mark IDR as a local payout currency for immediate
+  // conversion. A valid spot rate alone cannot establish a local rail.
+  const indonesia = context?.country === "US" && destinationCountry === "ID" && destinationCurrency === "IDR";
   if (context?.direction !== "send" || context.profile !== "business" || context.purpose !== "services" ||
-      !Object.hasOwn(ofxMarkets, context.country) || input.destinationCountry !== "IN" ||
-      input.destinationCurrency !== "INR" || amount < 250 || amount > 10_000 ||
+      !Object.hasOwn(ofxMarkets, context.country) || (!india && !indonesia) ||
+      !Number.isFinite(amount) || amount < 250 || amount > 10_000 ||
       Math.round(amount * 100) / 100 !== amount ||
       (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
   const market = ofxMarkets[context.country as keyof typeof ofxMarkets];
   if (market.currency !== sourceCurrency) return null;
   const site = "https://www.ofx.com/en-" + market.locale + "/";
   return {
-    id: "ofx:" + context.country.toLowerCase() + "-in-business-bank",
-    page: site + "send-money/india/",
+    id: "ofx:" + context.country.toLowerCase() + (indonesia ? "-id-business-bank" : "-in-business-bank"),
+    page: site + (indonesia ? "send-money/indonesia/" : "send-money/india/"),
+    destination: indonesia ? "Indonesia" : "India",
     business: site + "faqs/how-do-i-make-a-business-transfer-with-ofx/",
     fees: site + "faqs/are-there-any-transfer-fees/",
     funding: site + "faqs/" + (context.country === "US"
@@ -256,7 +263,8 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     return found(`Wise guide to ${input.destinationCurrency} transfers`, `${WISE_HELP}${market.guide}/guide-to-${input.destinationCurrency.toLowerCase()}-transfers`);
   }
   if (!country || row.senderCountry !== country) return null;
-  if (row.providerSlug === "currencyfair") return usSupplierEvidence(input, row);
+  if (row.providerSlug === "gmo-aozora") return japanSupplierEvidence(input, row);
+  if (row.providerSlug === "currencyfair") return usSupplierEvidence(input, row) ?? euSupplierEvidence(input, row);
   if (row.providerSlug === "taptap-send") return tapBusinessEvidence(input, row);
   if (row.providerSlug === "wallex") return wallexBusinessEvidence(input, row);
   if (row.providerSlug === "skydo") return skydoInvoiceEvidence(input, row, amountUsd);

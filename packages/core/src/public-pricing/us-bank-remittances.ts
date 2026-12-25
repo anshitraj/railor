@@ -591,7 +591,7 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
   const matchedDelivery = !!destination && !!quote.data.DeliveryCountry &&
     ofxMatchesCountry(quote.data.DeliveryCountry, destination);
   const route = matchedDelivery && corporate ? ofxBusinessRoute(input) : null;
-  if (route && fee === route.fee) {
+  if (route && destination && fee === route.fee) {
     // The public response carries minimum-amount copy even above the minimum.
     // Never ignore a different message or infer a fee from the FAQ alone.
     const valid = (value: unknown, principal: number) => {
@@ -605,8 +605,9 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
       const q = checked.data;
       const min = /^Sorry, min\. transfer amount is ([A-Z]{3}) (\d+(?:\.\d+)?)$/.exec(q.Message.trim());
       if (!min || min[1] !== input.sourceCurrency || principal < Number(min[2]) ||
-          !ofxMatchesCountry(q.DeliveryCountry, "IN") || q.Fee !== route.fee ||
+          !ofxMatchesCountry(q.DeliveryCountry, destination) || q.Fee !== route.fee ||
           q.Fee !== (principal >= q.FeeFreeThreshold ? 0 : q.DefaultFee) ||
+          (input.destinationCurrency === "IDR" && Math.round(q.CustomerAmount * 100) / 100 !== q.CustomerAmount) ||
           Math.abs(q.CustomerRate * principal - q.CustomerAmount) > 0.010001) return null;
       return q;
     };
@@ -624,16 +625,16 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     }
     if (final) return {
       ...baseRow(), providerSlug: "ofx", providerName: "OFX Business",
-      product: { id: route.id, label: "OFX Business · Local INR bank payment" },
+      product: { id: route.id, label: "OFX Business · Local " + input.destinationCurrency + " bank payment" },
       senderCountry: origin, requestedProfile: "business", fundingLabel: origin === "US" ? "ACH direct debit" : "Bank transfer",
       observedMethods: { payIn: "", payOut: "Bank deposit" },
-      optionScope: { from: input.sourceCurrency, to: "INR", amount: input.amount, profile: "business" },
+      optionScope: { from: input.sourceCurrency, to: input.destinationCurrency, amount: input.amount, profile: "business" },
       rate: final.CustomerRate, feeCurrency: input.sourceCurrency, feeAmount: final.Fee,
       recipientAmount: final.CustomerAmount, costComplete: true, partial: false, missing: [],
       delivery: final.DeliveryTime === 1 ? "1 business day" : "1–" + final.DeliveryTime + " business days",
       observedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 5 * 60_000).toISOString(),
       notes: ["Public corporate rate for a local bank payment. OFX confirms your account rate at booking. Other banks may charge separately."],
-      source: { label: "OFX Business transfers to India", url: route.page },
+      source: { label: "OFX Business transfers to " + route.destination, url: route.page },
     };
   }
   const otherMarket = !!destination && !!quote.data.DeliveryCountry?.trim() && !matchedDelivery;
