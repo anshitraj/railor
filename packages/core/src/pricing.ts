@@ -5,7 +5,10 @@ import { airwallexBankDetails, airwallexPublicReference, computeAirwallexFees, h
 import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pricing/al-ansari.js";
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
-import { xflowBusinessPrice } from "./public-pricing/xflow-business.js";
+import { xflowBusinessPrice, xflowFlatInvoice, xflowFlatRates } from "./public-pricing/xflow-business.js";
+import { tapBusinessPrice } from "./public-pricing/europe-business.js";
+import { usSupplierPrice } from "./public-pricing/us-supplier-price.js";
+import { wallexBusinessPrice } from "./public-pricing/asia-business-price.js";
 import { onepipPublicPrice } from "./public-pricing/onepip.js";
 import { alaanPublicPrice } from "./public-pricing/alaan.js";
 import { SBI_REMIT_FEES, sbiRemitBankFee } from "./public-pricing/sbi-remit.js";
@@ -4819,6 +4822,8 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     : input.context?.profile === "business" && input.context.direction === "send" ? 1_200 : 180;
   const ofxWait = deps.deferPublicQuote ? waitForOfx(ofx, ofxBudgetMs) : ofxDone;
   const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType, deps.now)).catch((error: Error) => error);
+  const xflowRates = cache(`xflow-flat:${consumerPair}`, row => row ? 30_000 : 5_000,
+    () => xflowFlatRates(liveInput, fetcher, now)).catch(() => null);
   const retailTasks = [
     ...(personal ? [
       cache(`sendwave:${consumerPair}`, 30_000, () => sendwavePublicPrice(liveInput, fetcher, now)),
@@ -4845,8 +4850,12 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     // Remitly limits repeat callers and its own page keeps a price for five minutes.
     cache(`remitly-business:${consumerPair}`, row => row ? 300_000 : 5_000, () => remitlyBusinessPrice(liveInput, fetcher, now)),
     cache(`xflow-invoice:${consumerPair}`, row => row ? 30_000 : 5_000, () => xflowBusinessPrice(liveInput, fetcher, now)),
+    cache(`wallex-business:${consumerPair}`, row => row ? Math.max(0, Math.min(30_000, Date.parse(row.expiresAt!) - Date.now())) : 5_000,
+      () => wallexBusinessPrice(liveInput, fetcher, now)),
     cache(`onepip:${consumerPair}`, row => row ? 30_000 : 5_000, () => onepipPublicPrice(liveInput, fetcher, now)),
     cache(`orbitremit:${consumerPair}`, 30_000, () => orbitRemitPublicPrice(liveInput, fetcher, now)),
+    tapBusinessPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
+    cache(`currencyfair-business:${consumerPair}`, row => row ? 30_000 : 5_000, () => usSupplierPrice(liveInput, fetcher, now)),
     alaanPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     globalWebPayPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     remitbeePublicPrice(liveInput, fetcher, now, useInternalCache),
@@ -5016,6 +5025,10 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   }
 
   const amountUsd = resolvedUsdRate ? input.amount * resolvedUsdRate : null;
+  if (!connectedSlugs.has("xflow") && !liveRetailSlugs.has("xflow")) {
+    const supplier = xflowFlatInvoice(input, await xflowRates, reference?.rate, amountUsd, now);
+    if (supplier) rows.push(supplier);
+  }
   if (!connectedSlugs.has("skydo") && !liveRetailSlugs.has("skydo")) {
     const supplier = skydoInvoicePrice(input, skydoFx, reference?.rate, amountUsd, now);
     if (supplier) rows.push(supplier);
@@ -5327,12 +5340,13 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   // These calculators can balance internally while disagreeing strongly
   // with independent FX. A missing benchmark must never clear that conflict.
   const reviewLimits = new Map([
-    ["onepip", 0.05], ["xflow", 0.03], ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
+    ["currencyfair", 0.05], ["wallex", 0.05], ["onepip", 0.05], ["xflow", 0.03], ["alaan", 0.05], ["globalwebpay", 0.06], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
     ["gmt-money", 0.10], ["cashminute", 0.10], ["fast-remit", 0.10],
   ]);
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
-    const limit = row.providerSlug === "ofx" && row.product?.id.endsWith("-in-business-bank") ? 0.06 : reviewLimits.get(row.providerSlug);
+    const limit = row.providerSlug === "taptap-send" && row.product?.id.startsWith("taptap-send:business-") ? 0.05
+      : row.providerSlug === "ofx" && row.product?.id.endsWith("-in-business-bank") ? 0.06 : reviewLimits.get(row.providerSlug);
     if (row.basis !== "live_public" || limit === undefined) continue;
     if (reference && Number.isFinite(reference.rate) && reference.rate > 0 && row.rate
       && Math.abs(row.rate / reference.rate - 1) <= limit + Number.EPSILON) continue;
@@ -5436,6 +5450,13 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push(
               { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
               { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "currencyfair") {
+            verification = "Use a domestic US dollar ACH transfer to fund a verified CurrencyFair Business account. Confirm the final rate, any bank charges and the payout method.";
+          } else if (row.providerSlug === "taptap-send" && row.product?.id.startsWith("taptap-send:business-")) {
+            verification = "Fund a verified Taptap Send Business account by domestic bank transfer. Confirm the recipient type, limits and final rate.";
+          } else if (row.providerSlug === "wallex") {
+            verification = "Use a verified Singapore company account and fund from its bank. Pay the beneficiary in local currency. A SWIFT payment may cost more.";
+            sources.push({ label: "Wallex local bank routes", url: "https://help.wallex.asia/route-to-payment" });
           } else if (row.providerSlug === "skydo") {
             verification = "Your Indian supplier must have a verified Skydo account. Use the domestic payment details on their invoice. Final conversion happens when Skydo receives the funds.";
           } else if (row.providerSlug === "xflow") {

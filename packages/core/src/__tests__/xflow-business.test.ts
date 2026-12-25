@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckInput, type PriceRow } from "../pricing.js";
-import { xflowBusinessEvidence, xflowBusinessPrice } from "../public-pricing/xflow-business.js";
+import { xflowBusinessEvidence, xflowBusinessPrice, xflowFlatRates, xflowFlatInvoice } from "../public-pricing/xflow-business.js";
 
 const now = new Date("2026-12-26T21:35:00Z");
 const request: PriceCheckInput = {
@@ -62,6 +62,38 @@ describe("US business invoice paid by ACH to an Indian supplier on Xflow Growth"
   });
 });
 
+describe("Xflow domestic AED supplier invoices below the variable tier", () => {
+  const invoice: PriceCheckInput = { ...request, sourceCurrency: "AED", amount: 5_000,
+    context: { ...request.context!, country: "AE" } };
+  const calculator = (deposit = "100,000.00", usdTime = "December 27, 2026, 03:00 IST"): typeof fetch =>
+    async url => {
+      const query = new URL(String(url)).searchParams;
+      const dirham = query.get("path") === "/send-money/uae-to-india";
+      expect(query.get("amount")).toBe(dirham ? "5000" : "12");
+      return fake(dirham ? { amountInputlabel: "AED Amount", xflowFxRateText: "20.0000", xflowConvertedAmountText: deposit }
+        : { xflowFxRateText: "80.0000", xflowConvertedAmountText: "960.00", lastUpdatedAtText: usdTime })(url);
+    };
+  it("uses both first-party rates and deducts the published flat fee once", async () => {
+    const rates = await xflowFlatRates(invoice, calculator(), now);
+    const row = xflowFlatInvoice(invoice, rates, 20, 1_250, now);
+    expect(row).toMatchObject({ basis: "published", feeCurrency: "AED", feeAmount: 48, recipientAmount: 99_040 });
+    expect(xflowBusinessEvidence(invoice, row!, 1_250)?.bankFunding?.url).toContain("uae-to-india");
+    expect(xflowBusinessEvidence(invoice, { ...row!, feeAmount: 12 }, 1_250)).toBeNull();
+    expect(xflowFlatInvoice(invoice, rates, 20, 1200, now)).toBeNull();
+    expect(xflowFlatInvoice(invoice, rates, 21, 1250, now)).toBeNull();
+    expect(xflowFlatInvoice(invoice, rates, 20, 1250, new Date(now.getTime() + 900_000))).toBeNull();
+    expect(xflowFlatInvoice({ ...invoice, amount: 5500 }, rates, 20, 1_375, now)).toBeNull();
+  });
+
+  it("rejects mismatched timestamps, an already discounted price, other profiles and fee tiers", async () => {
+    expect(await xflowFlatRates(invoice, calculator(undefined, "December 27, 2026, 02:55 IST"), now)).toBeNull();
+    expect(await xflowFlatRates(invoice, calculator("99,400.00"), now)).toBeNull();
+    for (const q of [{ ...invoice, amount: 7500 }, { ...invoice, destinationCountry: "CA" },
+      { ...invoice, context: { ...invoice.context!, profile: "personal" as const } }])
+      expect(await xflowFlatRates(q, calculator(), now)).toBeNull();
+  });
+});
+
 describe("verified Xflow supplier invoices in the sender comparison", () => {
   async function prices(sourceCurrency: string, country: string, reference = 75) {
     const calc = fake({ amountInputlabel: sourceCurrency + " Amount",
@@ -82,6 +114,7 @@ describe("verified Xflow supplier invoices in the sender comparison", () => {
     ["USD", "US", "ACH", "Growth", 32, 597600.16, "usa"],
     ["GBP", "GB", "Faster Payments", "Starter", 48, 596400.16, "uk"],
     ["CAD", "CA", "EFT", "Starter", 48, 596400.16, "canada"],
+    ["AED", "AE", "Local AED transfer", "Starter", 48, 596400.16, "uae"],
   ] as const)("prices %s on its own verified local rail and invoice plan", async (currency, country, bank, plan, fee, payout, path) => {
     const row = await prices(currency, country);
     expect(row).toMatchObject({

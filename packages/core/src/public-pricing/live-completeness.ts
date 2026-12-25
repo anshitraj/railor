@@ -45,6 +45,8 @@ export const COMPLETE_LIVE_PUBLIC_PROVIDERS = new Set([
   "alaan",
   "globalwebpay",
   "xflow",
+  "currencyfair",
+  "wallex",
   "walutomat",
 ]);
 

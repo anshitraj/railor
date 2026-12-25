@@ -213,6 +213,8 @@ const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> =
   // Core pricing.ts direct public quotes & FX feeds
   wise: ["Wise public quote API"],
   onepip: ["ONEPIP indicative SGD exchange rates and estimated outgoing charges"],
+  currencyfair: ["CurrencyFair Business US calculator"],
+  wallex: ["Wallex Singapore business bank calculator"],
   alaan: ["Alaan SuperPay AED business calculator"],
   globalwebpay: ["GlobalWebPay GBP bank transfer calculator"],
   orbitremit: ["OrbitRemit AUD bank transfer calculator"],
@@ -233,7 +235,7 @@ const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> =
   sendwave: ["Sendwave public quote API"],
   lemfi: ["LemFi public quote API"],
   "careem-pay": ["Careem Pay public quote API"],
-  "taptap-send": ["Taptap Send public quote API"],
+  "taptap-send": ["Taptap Send public quote API", "Taptap Send Business calculator"],
   instarem: ["Instarem public quote API"],
   ria: ["Ria Money Transfer public quote API"],
   "western-union": ["Western Union public calculator API"],
