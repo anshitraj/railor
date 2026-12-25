@@ -53,6 +53,34 @@ describe("public calculator backoff", () => {
     expect(await remitlyBusinessPrice(input, unavailable, at(900))).toBeNull();
   });
 
+  it("shares the same business bank request across filters without sharing profile changes", async () => {
+    const read = vi.fn<typeof fetch>(async () => quote());
+    const bank = { ...input, context: { ...input.context!, paymentMethod: "local_bank" as const } };
+    const card = { ...input, context: { ...input.context!, paymentMethod: "card" as const } };
+    const [first, second] = await Promise.all([input, bank].map(q => remitlyBusinessPrice(q, read, now, true)));
+    expect(first?.recipientAmount).toBe(40000);
+    expect(second).toEqual(first);
+    first!.notes.push("local account change");
+    expect(second!.notes).not.toContain("local account change");
+    expect(await remitlyBusinessPrice(card, read, now, true)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(at(70));
+    const denied = async () => new Response(null, { status: 403 });
+    expect(await remitlyBusinessPrice({ ...input, amount: 1200 }, denied, at(70), true)).toBeNull();
+    expect(await remitlyBusinessPrice(bank, read, at(71), true)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("never extends a business quote when a refresh fails immediately before expiry", async () => {
+    const read = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 })).mockResolvedValueOnce(quote());
+    const first = await remitlyBusinessPrice(input, read, now, true);
+    vi.setSystemTime(at(899));
+    expect(await remitlyBusinessPrice(input, read, at(899), true)).toEqual(first);
+    vi.setSystemTime(at(900));
+    expect(await remitlyBusinessPrice(input, read, at(900), true)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
   it.each([401, 403, 404, 422, 200])("does not revive an old price after a refusal or invalid replacement (%s)", async status => {
     expect(await remitlyBusinessPrice(input, async () => quote(), now)).not.toBeNull();
     const denied: typeof fetch = async () => Response.json({ invalid: true }, { status });

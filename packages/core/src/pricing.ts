@@ -12,6 +12,8 @@ import { euSupplierPrice } from "./public-pricing/eu-supplier.js";
 import { usSupplierPrice } from "./public-pricing/us-supplier-price.js";
 import { wallexBusinessPrice } from "./public-pricing/asia-business-price.js";
 import { onepipPublicPrice } from "./public-pricing/onepip.js";
+import { eversendInvoicePrice } from "./public-pricing/eversend-invoice.js";
+import { techFxInvoice } from "./public-pricing/techfx-invoice.js";
 import { alaanPublicPrice } from "./public-pricing/alaan.js";
 import { SBI_REMIT_FEES, sbiRemitBankFee } from "./public-pricing/sbi-remit.js";
 import { globalWebPayPublicPrice } from "./public-pricing/globalwebpay.js";
@@ -4824,6 +4826,12 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     : input.context?.profile === "business" && input.context.direction === "send" ? 1_200 : 180;
   const ofxWait = deps.deferPublicQuote ? waitForOfx(ofx, ofxBudgetMs) : ofxDone;
   const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType, deps.now)).catch((error: Error) => error);
+  // Use only the supplier's own timestamped FX and published invoice charges.
+  // Each adapter rejects unrelated requests before fetching its shared rate table.
+  const invoices = [
+    { slug: "techfx", limit: .03, quote: techFxInvoice(liveInput, fetcher, now, !deps.fetcher, deps.fresh).catch(() => null) },
+    { slug: "eversend", limit: .05, quote: eversendInvoicePrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh).catch(() => null) },
+  ];
   const xflowRates = cache(`xflow-flat:${consumerPair}`, row => row ? 30_000 : 5_000,
     () => xflowFlatRates(liveInput, fetcher, now)).catch(() => null);
   const retailTasks = [
@@ -4850,7 +4858,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       cache(`profee:${consumerPair}`, 30_000, () => profeePublicPrice(liveInput, fetcher, now)),
     ] : []),
     // Remitly limits repeat callers and its own page keeps a price for five minutes.
-    cache(`remitly-business:${consumerPair}`, row => row ? 300_000 : 5_000, () => remitlyBusinessPrice(liveInput, fetcher, now)),
+    remitlyBusinessPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     cache(`xflow-invoice:${consumerPair}`, row => row ? 30_000 : 5_000, () => xflowBusinessPrice(liveInput, fetcher, now)),
     cache(`wallex-business:${consumerPair}`, row => row ? Math.max(0, Math.min(30_000, Date.parse(row.expiresAt!) - Date.now())) : 5_000,
       () => wallexBusinessPrice(liveInput, fetcher, now)),
@@ -5033,6 +5041,13 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   if (!connectedSlugs.has("xflow") && !liveRetailSlugs.has("xflow")) {
     const supplier = xflowFlatInvoice(input, await xflowRates, reference?.rate, amountUsd, now);
     if (supplier) rows.push(supplier);
+  }
+  if (reference?.rate && Number.isFinite(reference.rate) && reference.rate > 0) {
+    for (const { slug, limit, quote } of invoices) {
+      if (connectedSlugs.has(slug) || liveRetailSlugs.has(slug)) continue;
+      const supplier = await quote;
+      if (supplier?.rate && Math.abs(supplier.rate / reference.rate - 1) <= limit) rows.push(supplier);
+    }
   }
   if (!connectedSlugs.has("skydo") && !liveRetailSlugs.has("skydo")) {
     const supplier = skydoInvoicePrice(input, skydoFx, reference?.rate, amountUsd, now);
@@ -5466,6 +5481,11 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
           } else if (row.providerSlug === "wallex") {
             verification = "Use a verified Singapore company account and fund from its bank. Pay the beneficiary in local currency. A SWIFT payment may cost more.";
             sources.push({ label: "Wallex local bank routes", url: "https://help.wallex.asia/route-to-payment" });
+          } else if (row.providerSlug === "eversend") {
+            verification = "Pay the local account on the supplier’s Eversend Business invoice. The supplier converts the funds and withdraws to a bank. Confirm the rate at conversion.";
+            sources.push({ label: "Eversend Business currency exchange", url: "https://eversend.co/business/exchange" });
+          } else if (row.providerSlug === "techfx") {
+            verification = "Pay the ACH details from your Brazilian supplier’s verified TechFX business account. Confirm the service export qualifies for the IOF exemption and the rate at conversion.";
           } else if (row.providerSlug === "skydo") {
             verification = "Your Indian supplier must have a verified Skydo account. Use the domestic payment details on their invoice. Final conversion happens when Skydo receives the funds.";
           } else if (row.providerSlug === "xflow") {

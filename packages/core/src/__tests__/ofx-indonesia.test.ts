@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { businessSendEvidence } from "../public-pricing/business-send.js";
+import { businessSendEvidence, ofxBusinessRoute } from "../public-pricing/business-send.js";
 import { isActionableCompleteQuote } from "../public-pricing/live-completeness.js";
 import { ofxPublicPrice } from "../public-pricing/us-bank-remittances.js";
 import { clearSharedCache } from "../public-pricing/shared-cache.js";
@@ -28,6 +28,48 @@ function mockCalculator(changes = {}) {
 }
 
 afterEach(clearSharedCache);
+
+describe("OFX US corporate payments via local banks", () => {
+  it.each([
+    ["PHP", "PH", "Philippines", "the-philippines", 61.5],
+    ["CAD", "CA", "Canada", "canada", 1.36],
+    ["HKD", "HK", "Hong Kong", "hong-kong", 7.7],
+  ] as const)("matches the destination, regional fee and exact %s deposit", async (to, code, name, path, rate) => {
+    const query = { ...input, destinationCountry: code, destinationCurrency: to };
+    const response = {
+      CustomerRate: rate, CustomerAmount: Math.round(input.amount * rate * 100) / 100, Fee: 0, FeeFreeThreshold: 8000,
+      DefaultFee: 6, DeliveryTime: 2, DeliveryCountry: name, Message: "Sorry, min. transfer amount is USD 120",
+    };
+    const read = (change = {}): typeof fetch => async url => {
+      const endpoint = new URL(String(url));
+      if (endpoint.hostname === "api.ofx.com" && endpoint.pathname.endsWith("/Corporate/USD/" + to + "/10000"))
+        return Response.json({ ...response, ...change });
+      if (endpoint.hostname === "api.frankfurter.dev")
+        return Response.json([{ base: "USD", quote: to, date: "2026-12-10", rate: rate * 1.01 }]);
+      return new Response(null, { status: 503 });
+    };
+    const { rows } = await comparePrices(query, { fetcher: read(), fallbackFetcher: read(), now });
+    const row = rows.find(r => r.providerSlug === "ofx");
+    expect(row).toMatchObject({
+      product: { id: "ofx:us-" + code.toLowerCase() + "-business-bank" },
+      partial: false, costComplete: true, recipientAmount: response.CustomerAmount, feeAmount: 0,
+      source: { url: "https://www.ofx.com/en-us/send-money/" + path + "/" },
+      delivery: "1–2 business days", basis: "live_public",
+    });
+    expect(isActionableCompleteQuote(row!)).toBe(true);
+    for (const change of [{ DeliveryCountry: "Indonesia" }, { Fee: 6 },
+      { DeliveryTime: null }, { CustomerAmount: response.CustomerAmount + 0.002 }]) {
+      expect((await ofxPublicPrice(query, read(change), now))?.costComplete).not.toBe(true);
+    }
+    expect(ofxBusinessRoute({ ...query, destinationCountry: "US" })).toBeNull();
+    expect(ofxBusinessRoute({ ...query, sourceCurrency: "GBP", context: { ...query.context!, country: "GB" } })).toBeNull();
+  });
+
+  it("does not infer local delivery from a corporate currency rate alone", () => {
+    expect(ofxBusinessRoute({ ...input, destinationCountry: "MX", destinationCurrency: "MXN" })).toBeNull();
+    expect(ofxBusinessRoute({ ...input, destinationCountry: "JP", destinationCurrency: "JPY" })).toBeNull();
+  });
+});
 
 describe("OFX US business payments to Indonesia", () => {
   it("keeps the exact rupiah payout and corporate delivery window for the Indonesian bank route", async () => {

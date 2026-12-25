@@ -112,6 +112,47 @@ describe("Alaan company supplier payments from an existing AED balance", () => {
     expect(result.rows.some(r => r.providerSlug === "alaan")).toBe(false);
   });
 
+  it.each([408, 429, 503, "timeout"] as const)("keeps only the original dated table through a %s interruption", async status => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now.getTime());
+    const fetcher = vi.fn<typeof fetch>(async () => {
+      if (status === "timeout") throw new DOMException("Timeout", "TimeoutError");
+      return new Response(null, { status });
+    }).mockResolvedValueOnce(page(html()));
+    const read = (amount: number, at = new Date(Date.now())) => alaanPublicPrice(send(amount), fetcher, at, true);
+    try {
+      const first = await read(1000);
+      expect(first?.recipientAmount).toBe(2243.12);
+      clock.mockReturnValue(now.getTime() + 61_000);
+      expect(await read(1000)).toEqual(first);
+      expect((await read(100))?.recipientAmount).toBe(224.31);
+      expect(await read(500)).toBeNull();
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(await alaanPublicPrice(send(100, "PHP", "PH"), fetcher, new Date(Date.now()), true)).toBeNull();
+      if (status === 429) expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(await read(1000, new Date(first!.expiresAt!))).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([401, 403, 404, 200])("discards the table on a refusal or changed terms (%s)", async status => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now.getTime());
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(page(html()))
+      .mockResolvedValueOnce(status === 200 ? page(html().replace("no transfer fee", "a new fee")) : new Response(null, { status }));
+    const read = () => alaanPublicPrice(send(), fetcher, new Date(Date.now()), true);
+    try {
+      expect(await read()).toBeTruthy();
+      clock.mockReturnValue(now.getTime() + 61_000);
+      expect(await read()).toBeNull();
+      clock.mockReturnValue(now.getTime() + 81_000);
+      expect(await read()).toBeNull();
+      expect(fetcher).toHaveBeenCalledTimes(status === 401 || status === 403 ? 2 : 3);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("backs off across currencies on a refusal and never substitutes an old page", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 429 }));
     expect(await alaanPublicPrice(send(), fetcher, now)).toBeNull();

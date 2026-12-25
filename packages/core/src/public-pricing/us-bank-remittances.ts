@@ -3,7 +3,7 @@ import { calculatorPause } from "./calculator-pause.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { normalizeFeeOnTopPayout } from "./net-payout.js";
 import { ofxBusinessRoute, remitlyBusinessPage } from "./business-send.js";
-import { registerCacheReset } from "./shared-cache.js";
+import { registerCacheReset, shared } from "./shared-cache.js";
 
 const asporaSite = "https://www.aspora.com/";
 const asporaSources = {
@@ -545,6 +545,7 @@ function ofxMatchesCountry(value: string, country: string) {
   return label === country || label === regionNames.of(country)?.toUpperCase() ||
     (country === "GB" && (label === "UK" || label === "GREAT BRITAIN")) ||
     (country === "US" && (label === "USA" || label === "UNITED STATES OF AMERICA")) ||
+    (country === "HK" && label === "HONG KONG") ||
     (country === "AE" && label === "UAE");
 }
 
@@ -607,7 +608,7 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
       if (!min || min[1] !== input.sourceCurrency || principal < Number(min[2]) ||
           !ofxMatchesCountry(q.DeliveryCountry, destination) || q.Fee !== route.fee ||
           q.Fee !== (principal >= q.FeeFreeThreshold ? 0 : q.DefaultFee) ||
-          (input.destinationCurrency === "IDR" && Math.round(q.CustomerAmount * 100) / 100 !== q.CustomerAmount) ||
+          (input.destinationCurrency !== "INR" && Math.round(q.CustomerAmount * 100) / 100 !== q.CustomerAmount) ||
           Math.abs(q.CustomerRate * principal - q.CustomerAmount) > 0.010001) return null;
       return q;
     };
@@ -1056,7 +1057,8 @@ registerCacheReset(() => remitlyBusinessQuotes.clear());
  * rate" view on Remitly's business pages: business customer, promotions off. A
  * quote that still carries an offer, a discount or a tax is not that price.
  */
-export async function remitlyBusinessPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+export async function remitlyBusinessPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date,
+  cache = false, fresh = false): Promise<PriceRow | null> {
   const context = input.context;
   const destination = input.destinationCountry;
   const page = remitlyBusinessPage(destination);
@@ -1072,6 +1074,22 @@ export async function remitlyBusinessPrice(input: PriceCheckInput, fetcher: type
   };
   if (remitlyPause.active()) return lastQuote();
 
+  // After eligibility checks the public request is identical for bank-only
+  // and unfiltered searches. Share just the provider answer, never a user's
+  // assessment. A temporary failure cannot restart its 15-minute clock.
+  const load = () => readRemitlyBusiness(input, fetcher, now, { destination, page, target, question, lastQuote });
+  const row = cache ? await shared("remitly:us-business:" + question,
+    value => value ? Math.max(0, Math.min(300_000, Date.parse(value.expiresAt!) - Date.now())) : 5_000,
+    load, fresh) : await load();
+  if (!row || remitlyPause.denied() || Date.parse(row.expiresAt!) <= now.getTime()) return null;
+  return cache ? structuredClone(row) : row;
+}
+
+async function readRemitlyBusiness(input: PriceCheckInput, fetcher: typeof fetch, now: Date,
+  { destination, page, target, question, lastQuote }: {
+    destination: string; page: string; target: { iso3: string; currency: string };
+    question: string; lastQuote: () => PriceRow | null;
+  }): Promise<PriceRow | null> {
   const params = new URLSearchParams({
     conduit: `USA:USD-${target.iso3}:${target.currency}`, anchor: "SEND", amount: String(input.amount), purpose: "OTHER",
     customer_segment: "BUSINESS", customer_recognition: "UNRECOGNIZED", strict_promo: "true",

@@ -4,6 +4,8 @@ import { euSupplierEvidence } from "./eu-supplier.js";
 import { usSupplierEvidence } from "./us-supplier-price.js";
 import { wallexBusinessEvidence } from "./asia-business-price.js";
 import { skydoInvoiceEvidence } from "./skydo-invoice.js";
+import { eversendInvoiceEvidence } from "./eversend-invoice.js";
+import { techFxInvoiceEvidence } from "./techfx-invoice.js";
 import { xflowBusinessEvidence } from "./xflow-business.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { unconfirmedAssessment, type ProviderProfileAssessment } from "../customer-profiles.js";
@@ -37,14 +39,21 @@ const ofxMarkets = {
   DE: { currency: "EUR", locale: "ie" }, CA: { currency: "CAD", locale: "ca" },
 };
 
+// Only countries with a reviewed local bank payout in the US business terms.
+// https://www.ofx.com/en-us/legal/available-currencies/
+const ofxUsBankPayouts = new Map<string, readonly [string, string, string]>([
+  ["IDR", ["ID", "Indonesia", "indonesia"]],
+  ["PHP", ["PH", "Philippines", "the-philippines"]],
+  ["CAD", ["CA", "Canada", "canada"]],
+  ["HKD", ["HK", "Hong Kong", "hong-kong"]],
+]);
+
 export function ofxBusinessRoute(input: PriceCheckInput) {
   const { context, amount, sourceCurrency, destinationCountry, destinationCurrency } = input;
-  const india = destinationCountry === "IN" && destinationCurrency === "INR";
-  // The US account terms mark IDR as a local payout currency for immediate
-  // conversion. A valid spot rate alone cannot establish a local rail.
-  const indonesia = context?.country === "US" && destinationCountry === "ID" && destinationCurrency === "IDR";
+  const payout = destinationCurrency === "INR" ? ["IN", "India", "india"] as const
+    : context?.country === "US" ? ofxUsBankPayouts.get(destinationCurrency) : undefined;
   if (context?.direction !== "send" || context.profile !== "business" || context.purpose !== "services" ||
-      !Object.hasOwn(ofxMarkets, context.country) || (!india && !indonesia) ||
+      !Object.hasOwn(ofxMarkets, context.country) || !payout || destinationCountry !== payout[0] ||
       !Number.isFinite(amount) || amount < 250 || amount > 10_000 ||
       Math.round(amount * 100) / 100 !== amount ||
       (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
@@ -52,9 +61,9 @@ export function ofxBusinessRoute(input: PriceCheckInput) {
   if (market.currency !== sourceCurrency) return null;
   const site = "https://www.ofx.com/en-" + market.locale + "/";
   return {
-    id: "ofx:" + context.country.toLowerCase() + (indonesia ? "-id-business-bank" : "-in-business-bank"),
-    page: site + (indonesia ? "send-money/indonesia/" : "send-money/india/"),
-    destination: indonesia ? "Indonesia" : "India",
+    id: "ofx:" + context.country.toLowerCase() + "-" + destinationCountry.toLowerCase() + "-business-bank",
+    page: site + "send-money/" + payout[2] + "/",
+    destination: payout[1],
     business: site + "faqs/how-do-i-make-a-business-transfer-with-ofx/",
     fees: site + "faqs/are-there-any-transfer-fees/",
     funding: site + "faqs/" + (context.country === "US"
@@ -267,6 +276,8 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
   if (row.providerSlug === "currencyfair") return usSupplierEvidence(input, row) ?? euSupplierEvidence(input, row);
   if (row.providerSlug === "taptap-send") return tapBusinessEvidence(input, row);
   if (row.providerSlug === "wallex") return wallexBusinessEvidence(input, row);
+  if (row.providerSlug === "eversend") return eversendInvoiceEvidence(input, row);
+  if (row.providerSlug === "techfx") return techFxInvoiceEvidence(input, row);
   if (row.providerSlug === "skydo") return skydoInvoiceEvidence(input, row, amountUsd);
   if (row.providerSlug === "xflow") return xflowBusinessEvidence(input, row, amountUsd);
   if (row.providerSlug === "ofx") {

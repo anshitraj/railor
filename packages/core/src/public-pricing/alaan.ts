@@ -2,12 +2,14 @@ import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { alaanBusinessRoute } from "./business-send.js";
 import { htmlToText } from "../web-check.js";
 import { calculatorPause } from "./calculator-pause.js";
-import { shared } from "./shared-cache.js";
+import { registerCacheReset, shared } from "./shared-cache.js";
 
 const ageLimit = 30 * 60_000;
 const pause = calculatorPause();
 
 type Board = { observed: number; payouts: Map<number, number> };
+const boards = new Map<string, Board>();
+registerCacheReset(() => boards.clear());
 const months = "January February March April May June July August September October November December".split(" ");
 
 // Require matching, fully dated rate and table publications. Retrieval time
@@ -75,26 +77,43 @@ function readBoard(html: string, to: string): Board | null {
 
 export async function alaanPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date, cache = false, fresh = false): Promise<PriceRow | null> {
   const route = alaanBusinessRoute(input);
-  if (!route || !Number.isFinite(now.getTime()) || pause.active()) return null;
+  if (!route || !Number.isFinite(now.getTime()) || pause.denied()) return null;
   const { to, url, id } = route;
-  const read = async () => {
+  const read = async (): Promise<Board | "interrupted" | null> => {
     try {
       const response = await fetcher(url, { headers: { Accept: "text/html" }, cache: "no-store",
         redirect: "error", signal: AbortSignal.timeout(4_500) });
       pause.record(response);
-      if (response.status !== 200 || (response.url && response.url !== url) ||
-          !/^text\/html\b/i.test(response.headers.get("content-type") ?? "") ||
+      if (pause.denied()) {
+        boards.clear();
+        return null;
+      }
+      if (response.url && response.url !== url) return null;
+      if ([408, 429, 500, 502, 503, 504].includes(response.status)) return "interrupted";
+      if (response.status !== 200 || !/^text\/html\b/i.test(response.headers.get("content-type") ?? "") ||
           Number(response.headers.get("content-length")) > 600_000) return null;
       const html = await response.text();
       return html.length <= 600_000 ? readBoard(html, to) : null;
-    } catch {
-      return null;
+    } catch (error) {
+      const code = error instanceof TypeError ? (error.cause as { code?: string } | undefined)?.code : undefined;
+      return (error instanceof Error && error.name === "TimeoutError") ||
+        (code && /^(ECONNRESET|ETIMEDOUT|EAI_AGAIN|UND_ERR_(CONNECT_TIMEOUT|HEADERS_TIMEOUT|SOCKET))$/.test(code))
+        ? "interrupted" : null;
     }
   };
-  // A single public page contains all budgets. Only parsed amounts are
-  // shared across requests. Use the published timestamp on every cache hit.
-  const board = cache ? await shared("alaan:board:" + to, b => b ? 60_000 : 15_000, read, fresh) : await read();
-  if (!board || board.observed > now.getTime() || now.getTime() - board.observed >= ageLimit) return null;
+  // Keep one parsed table per supported currency. A brief outage can use its
+  // exact rows until the original publication deadline. A changed or invalid
+  // page replaces it, even when the requested amount has disappeared.
+  const loaded = pause.active() ? "interrupted" : cache
+    ? await shared("alaan:board:" + to, b => b && b !== "interrupted" ? 60_000 : 15_000, read, fresh)
+    : await read();
+  if (pause.denied()) return null;
+  const board = loaded === "interrupted" ? cache && boards.get(to) : loaded;
+  if (!board || board.observed > now.getTime() || now.getTime() - board.observed >= ageLimit) {
+    if (cache) boards.delete(to);
+    return null;
+  }
+  if (cache && loaded !== "interrupted") boards.set(to, board);
   const recipientAmount = board.payouts.get(input.amount);
   if (!recipientAmount) return null;
   return {
