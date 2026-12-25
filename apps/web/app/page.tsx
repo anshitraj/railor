@@ -94,7 +94,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <HomeSections availability={availability} signedIn={Boolean(session)} providerCount={trackedProviders} />
         </Suspense>
       </main>
-      <MarketingFooter />
+      <MarketingFooter phoneAssistants={false} />
     </>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BandVideo } from "../motion/band-video";
 import { ArrowRight, Bot, Code2, Package } from "lucide-react";
 import { DeveloperDemo } from "./developer-demo";
+import { HomeAssistants } from "./home-assistants";
 import styles from "./home.module.css";
 
 export function DevelopersSection() {
@@ -76,6 +77,7 @@ export function FinalCta() {
             </div>
           </div>
         </div>
+        <HomeAssistants on="phone" />
       </div>
     </section>
   );

@@ -27,6 +27,7 @@
   .assistants > div { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .assistants a { min-height: 44px; padding-inline: 4px; gap: 6px; }
 }
+@media (max-width: 767px) { .notOnPhones { display: none; } }
 .bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; padding: 22px 0 calc(28px + env(safe-area-inset-bottom)); border-top: 1px solid rgb(255 255 255 / .1); }
 .bottom > p { max-width: 70ch; color: rgb(250 246 239 / .55); font-size: 12.5px; line-height: 1.6; }
 .status { display: inline-flex; align-items: center; gap: 8px; color: rgb(250 246 239 / .75); font-size: 13px; }

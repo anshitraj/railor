@@ -1,0 +1,69 @@
+/* The footer's assistant row, on the light home page. */
+.row {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(720px, calc(100vw - 32px));
+}
+
+.row p {
+  color: var(--color-ink);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -.015em;
+}
+
+.row > div {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.row a {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 14.5px;
+  font-weight: 650;
+  transition: border-color .2s ease;
+}
+
+.row a > svg {
+  flex: none;
+  color: var(--color-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row a:hover { border-color: var(--color-ink); }
+  .row a:hover > svg { color: var(--color-ink); }
+}
+
+@media (min-width: 768px) {
+  .phone {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .desktop {
+    display: none;
+  }
+  .row {
+    width: 100%;
+  }
+  .phone {
+    margin-top: 32px;
+  }
+  .row > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}

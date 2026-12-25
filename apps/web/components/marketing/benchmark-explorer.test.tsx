@@ -56,13 +56,15 @@ describe("provider benchmarks", () => {
   });
 });
 
-it("links the public footer to benchmarks and four assistants using only the fixed Railor Pay question", () => {
+it("links the public footer to benchmarks and four assistants using only the fixed question about Railor", () => {
   const html = renderToStaticMarkup(<MarketingFooter />);
   expect(html).toContain('href="/benchmarks"');
   const links = Array.from(html.matchAll(/href="(https:[^"]+\?q=[^"]+)"/g), m => new URL(m[1]!));
   expect(links.map(url => url.hostname)).toEqual(["claude.ai", "chatgpt.com", "gemini.google.com", "www.perplexity.ai"]);
   for (const url of links) {
     expect([...url.searchParams.keys()]).toEqual(["q"]);
-    expect(url.searchParams.get("q")).toContain("https://pay.railor.xyz/docs");
+    expect(url.searchParams.get("q")).toContain("https://www.railor.xyz/llms.txt");
   }
+  expect(html).toContain("Ask an assistant about Railor<");
+  expect(html).not.toContain("Railor Pay");
 });

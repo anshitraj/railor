@@ -3,15 +3,8 @@ import { ArrowUpRight } from "lucide-react";
 import { RailorLogo } from "../brand";
 import { HORIZON_ARCS, HORIZON_NODES, HORIZON_SIZE } from "./footer-horizon-data";
 import { SOCIAL_LINKS } from "../../lib/social";
+import { AssistantLinks } from "./assistant-links";
 import styles from "./footer.module.css";
-
-const payPrompt = encodeURIComponent("Using https://pay.railor.xyz/docs, explain how to accept stablecoin payments with Railor Pay, including processing fees and network requirements.");
-const assistants = [
-  ["Claude", "claude", "https://claude.ai/new?q="],
-  ["ChatGPT", "chatgpt", "https://chatgpt.com/?q="],
-  ["Gemini", "gemini-color", "https://gemini.google.com/app?q="],
-  ["Perplexity", "perplexity-color", "https://www.perplexity.ai/search?q="],
-] as const;
 
 const GROUPS: Array<{ title: string; links: Array<[string, string]> }> = [
   { title: "Product", links: [["Currency converter", "/tools/currency-converter"], ["Compare prices", "/prices"], ["Compare providers", "/tools/compare"], ["Provider benchmarks", "/benchmarks"], ["Providers", "/providers"], ["Market coverage", "/coverage"], ["Guides", "/guides"], ["Change feed", "/changes"], ["Pricing", "/pricing"]] },
@@ -20,8 +13,11 @@ const GROUPS: Array<{ title: string; links: Array<[string, string]> }> = [
   { title: "Compare", links: [["Compare providers", "/compare-payment-providers"], ["GBP to EUR", "/prices?from=GBP&to=EUR&country=GB&direction=send&destinationCountry=FR"], ["CAD to PHP", "/prices?from=CAD&to=PHP&country=CA&direction=send&destinationCountry=PH"], ["USD to MXN", "/prices?from=USD&to=MXN&country=US&direction=send&destinationCountry=MX"], ["USD to INR", "/usd-to-inr"], ["Send money abroad", "/send-money-abroad"], ["Send to family", "/send-money-to-family"], ["Zero-fee transfers", "/exchange-rate-markup"], ["First-transfer offers", "/first-transfer-offers"], ["Pay contractors", "/contractor-payments"], ["Comparison API", "/money-transfer-comparison-api"], ["Monito alternative", "/monito-alternative"]] },
 ];
 
-/** One footer for every public page: where to go next, and the plain-language caveat on prices. */
-export function MarketingFooter(_props: { counts?: unknown } = {}) {
+/**
+ * One footer for every public page: where to go next, and the plain-language caveat on prices.
+ * The home page turns off the assistant row on phones, where it shows one just above the footer.
+ */
+export function MarketingFooter({ phoneAssistants = true }: { counts?: unknown; phoneAssistants?: boolean } = {}) {
   return (
     <footer className={styles.footer}>
       <div className={styles.inner}>
@@ -49,17 +45,7 @@ export function MarketingFooter(_props: { counts?: unknown } = {}) {
             ))}
           </nav>
         </div>
-        <nav className={styles.assistants} aria-labelledby="pay-assistants">
-          <p id="pay-assistants">Ask an assistant about Railor Pay</p>
-          <div>
-            {assistants.map(([name, icon, url]) => (
-              <a key={name} href={url + payPrompt} target="_blank" rel="noopener noreferrer">
-                <img src={`/brand/technology/${icon}.svg`} width="18" height="18" loading="lazy" alt="" />
-                {name}<ArrowUpRight size={14} aria-hidden />
-              </a>
-            ))}
-          </div>
-        </nav>
+        <AssistantLinks className={phoneAssistants ? styles.assistants : `${styles.assistants} ${styles.notOnPhones}`} />
         <div className={styles.bottom}>
           <p>© {new Date().getFullYear()} Railor. Prices are public quotes, published fees or dated estimates — confirm the final amount with the provider before you send.</p>
           <div className={styles.bottomLinks}>

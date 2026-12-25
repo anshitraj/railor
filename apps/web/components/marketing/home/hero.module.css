@@ -85,7 +85,7 @@
 }
 
 .copy {
-  max-width: 580px;
+  max-width: 640px;
   transform-origin: center left;
   transform: translate3d(calc(var(--settle) * 14px), calc(var(--settle) * -8px), 0) scale(calc(1 - var(--settle) * 0.04));
   will-change: transform;
@@ -169,6 +169,11 @@
   display: block;
 }
 
+/* "Compare transfers" always stays on one line. */
+.title > .titleLine {
+  white-space: nowrap;
+}
+
 .title > .titleSub {
   margin-top: 0.34em;
   color: rgb(255 249 242 / 0.92);
@@ -233,13 +238,6 @@
     background: rgb(255 255 255 / 0.2);
     transform: translateY(-1px);
   }
-}
-
-.metaLine {
-  margin-top: 20px;
-  color: rgb(255 248 240 / 0.74);
-  font-size: 13.5px;
-  font-weight: 500;
 }
 
 /* Circular frosted-glass Pause/Play film button: bottom-right on desktop, top-right below pill navbar on mobile (matches GetOn). */
@@ -362,8 +360,7 @@
     line-height: 1.4;
   }
   /* On phones the translucent glass calculator right below carries the primary Compare CTA cleanly (like OpenDue & GetOn mobile). */
-  .actions,
-  .metaLine {
+  .actions {
     display: none;
   }
   .calcStage {
@@ -381,15 +378,14 @@
   .title > span,
   .lead,
   .actions,
-  .metaLine,
   .calcStage {
     animation: heroIn 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
   .title > span:nth-child(1) { animation-delay: 0.05s; }
-  .title > span:nth-child(2) { animation-delay: 0.12s; }
+  .title > span:nth-child(2) { animation-delay: 0.08s; }
+  .title > span:nth-child(3) { animation-delay: 0.12s; }
   .lead { animation-delay: 0.18s; }
   .actions { animation-delay: 0.24s; }
-  .metaLine { animation-delay: 0.3s; }
   .calcStage { animation-delay: 0.16s; }
 }
 
@@ -405,7 +401,6 @@
   .title > span,
   .lead,
   .actions,
-  .metaLine,
   .calcStage {
     animation: none;
   }

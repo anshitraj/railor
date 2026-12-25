@@ -1,4 +1,4 @@
-import { COUNTRY_PAGE_COUNT, CURRENCY_COUNT } from "../../../lib/coverage-counts";
+import { COUNTRY_PAGE_COUNT } from "../../../lib/coverage-counts";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -47,12 +47,13 @@ export function HomeHero({
               </Link>
 
               <h1 id="home-title" className={styles.title}>
-                <span>Compare transfers with Railor.</span>
-                <span className={styles.titleSub}>See how much arrives after fees.</span>
+                <span className={styles.titleLine}>Compare transfers</span>{" "}
+                <span>with Railor.</span>{" "}
+                <span className={styles.titleSub}>Skyscanner for global transfers with pricing intelligence.</span>
               </h1>
 
               <p className={styles.lead}>
-                Compare international money transfers across banks, apps and stablecoin providers. Explore {CURRENCY_COUNT} currencies and {COUNTRY_PAGE_COUNT} countries.
+                Compare international money transfers across banks, apps and stablecoin providers. {Math.floor(COUNTRY_PAGE_COUNT / 100) * 100}+ countries{providerCount > 0 ? ` and ${providerCount.toLocaleString("en-US")}+ providers` : ""}.
               </p>
 
               <div className={styles.actions}>
@@ -64,8 +65,6 @@ export function HomeHero({
                   Explore corridors
                 </Link>
               </div>
-
-              {providerCount > 0 ? <p className={styles.metaLine}>Compare {providerCount.toLocaleString("en-US")}+ providers</p> : null}
             </div>
 
             <div id="calculator" className={styles.calcStage} data-settle>
