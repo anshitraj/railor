@@ -323,7 +323,8 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
       </>}
       {!!schedules.length && <PublishedFees key={priceQuery(input)} schedules={schedules}
         choices={fees} select={slug => { setSelection([named[0] ?? "", slug]); top.current?.scrollIntoView({ block: "start" }); }} />}
-      <BankRatePanel from={from} to={to} business={profile === "business"} />
+      <BankRatePanel from={from} to={to} business={profile === "business"}
+        estimate={data && !busy && !comparing && !retry && !error ? { result: data, input } : undefined} />
       {share && canShare && <ComparisonShare input={input} {...share} close={() => setShare(null)} />}
       {popular.length > 0 && <section className={s.popular}>
         <header><h2>Popular comparisons</h2>{popular.length > 3 && <button className={s.link} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "View all " + popular.length} <ArrowRight size={15} /></button>}</header>

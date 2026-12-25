@@ -432,7 +432,9 @@ function Browser(props: Props) {
             </div>;
           })}
         </details>}
-        {!filtersActive && <BankRatePanel from={from} to={to} business={props.profile === "business"} compact />}
+        {!filtersActive && <BankRatePanel from={from} to={to} business={props.profile === "business"} compact
+          estimate={props.priceResult && feeInput && !props.loading && !props.comparing
+            ? { result: props.priceResult, input: feeInput } : undefined} />}
         {!props.loading && !filtersActive && <PriceCoverage {...props} rows={[...rows, ...fees]} />}
         {props.reference && <div className={styles.phoneRate}>Mid-market rate <strong>1 {from} = <RollingRate value={props.reference.rate} /> {to}</strong></div>}
         {wires.unavailable && <p className={bank.notice}>Couldn’t refresh bank rates. <button type="button" onClick={wires.retry}>Retry</button></p>}

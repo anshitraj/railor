@@ -7,6 +7,7 @@
   "types": "./src/index.ts",
   "exports": {
     "./live-completeness": "./src/public-pricing/live-completeness.ts",
+    "./business-estimates": "./src/public-pricing/business-estimates.ts",
     "./business-send": "./src/public-pricing/business-send.ts",
     "./wise-bank": "./src/public-pricing/wise-bank.ts",
     "./official-rates": "./src/public-pricing/official-rates.ts",

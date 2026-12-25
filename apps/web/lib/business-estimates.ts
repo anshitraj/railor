@@ -1,0 +1,48 @@
+import type { PriceCheckResult } from "@railor/core";
+import { feeEstimate, localEstimates, type Estimate } from "@railor/core/business-estimates";
+import { comparisonOptions, selectableFees } from "./comparison-options";
+import { matchesComparison, type QuoteInput } from "./provider-quote";
+import { currentReference, isComparablePayout } from "./price-view";
+
+export type EstimateRequest = { result: PriceCheckResult; input: QuoteInput };
+export type BankBoard = { slug: string; date: string; time: string | null; rate: number; source: { url: string } };
+
+export function boardTime(board: BankBoard) {
+  const match = board.time?.match(/^(0?[1-9]|1[0-2]):([0-5]\d) (AM|PM)$/);
+  if (!match || !/^\d{4}-\d{2}-\d{2}$/.test(board.date)) return NaN;
+  const hour = Number(match[1]) % 12 + (match[3] === "PM" ? 12 : 0);
+  const date = Date.parse(board.date);
+  if (!Number.isFinite(date) || new Date(date).toISOString().slice(0, 10) !== board.date) return NaN;
+  return date + ((hour - 4) * 60 + Number(match[2])) * 60_000;
+}
+
+export function businessEstimates({ input, result }: EstimateRequest, now: number, board?: BankBoard): Estimate[] {
+  if (input.profile !== "business" || input.direction !== "send" || input.method !== "any" ||
+      !matchesComparison(result, input)) return [];
+  const choices = comparisonOptions(result, input, now);
+  if (choices.filter(isComparablePayout).length >= 2) return [];
+  const reference = currentReference(result.reference, now);
+  const fees = selectableFees(result, input, now, choices);
+  const rows: Estimate[] = [];
+  for (const row of choices) {
+    if (row.providerSlug === "airwallex" && Date.parse(row.expiresAt ?? "") > now &&
+        now - Date.parse(row.observedAt) < 300_000) rows.push(...localEstimates(result.input, row));
+  }
+  for (const fee of fees) {
+    if (fee.providerSlug === "ruya") {
+      if (input.from !== "AED" || input.to !== "INR" || !board || board.slug !== "ruya" ||
+          board.source.url !== fee.source?.url || !(board.rate > 0)) continue;
+      const issued = boardTime(board);
+      if (!(issued <= now && now - issued < 86_400_000)) continue;
+      // The sell column of the bank API is expressed as AED per INR.
+      const value = feeEstimate(result.input, fee, { rate: 1 / board.rate, label: "ruya · Zand sell rate",
+        at: new Date(issued).toISOString() }, true);
+      if (value) rows.push(value);
+    } else if (reference) {
+      const value = feeEstimate(result.input, fee, { rate: reference.rate, label: "Benchmark · " + reference.source,
+        at: reference.observedAt });
+      if (value) rows.push(value);
+    }
+  }
+  return rows;
+}

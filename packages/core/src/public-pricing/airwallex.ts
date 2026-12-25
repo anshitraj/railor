@@ -11,6 +11,7 @@ const FEE_SCHEDULE_URL = {
   CA: "https://www.airwallex.com/ca/terms/fee-schedule",
   EU: "https://www.airwallex.com/eu/terms/fee-schedule",
   SG: "https://www.airwallex.com/sg/terms/fee-schedule",
+  JP: "https://www.airwallex.com/jp/terms/fee-schedule",
   AU: "https://www.airwallex.com/au/terms/fee-schedule",
   NZ: "https://www.airwallex.com/nz/terms/fee-schedule",
   GLOBAL: "https://www.airwallex.com/pricing",
@@ -148,7 +149,7 @@ export function airwallexBankDetails(input: PriceCheckInput, payout: number, pri
   if (key === "US-USD" && ((input.context?.direction === "send" && input.context.country !== "US") || payout > 1_000_000)) {
     duration = "1–2 business days";
   }
-  return { unavailable, duration, conditions, note: "Local bank settlement after processing. " + bankGuide + window.guide };
+  return { unavailable, duration, conditions, individualOnly: !!window.individualOnly, guideUrl: bankGuide + window.guide, note: "Local bank settlement after processing. " + bankGuide + window.guide };
 }
 
 const US_LOCAL_1 = new Set(["AUD", "BRL", "EUR", "GBP", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SGD"]);
@@ -238,6 +239,12 @@ export function airwallexFeeSchedule(senderCountry: string, sellCurrency: string
                 : buy === "JPY" ? 10
                   : 8;
     return { region: "CA", scheduleUrl: FEE_SCHEDULE_URL.CA, fxMarginPct, localFee: { kind: "flat", amount, currency: "CAD", waivedOnGrowPlus: amount > 0 }, localFeePublished: true };
+  }
+
+  // Japan's standard fee schedule distinguishes local payments from SWIFT.
+  if (country === "JP" && sell === "JPY" && ["USD", "GBP", "AED"].includes(buy)) {
+    return { region: "JP", scheduleUrl: FEE_SCHEDULE_URL.JP, fxMarginPct: majorPair ? 0.5 : 1,
+      localFee: { kind: "flat", amount: 0, currency: "JPY", waivedOnGrowPlus: false }, localFeePublished: true };
   }
 
   if (country === "SG") {

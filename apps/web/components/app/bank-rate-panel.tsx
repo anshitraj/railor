@@ -1,6 +1,8 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import type { EstimateRequest } from "../../lib/business-estimates";
+import { BusinessEstimates } from "./business-estimates";
 import { useEffect, useState } from "react";
 import { transendUnits } from "../../lib/transend";
 import { ringgitSupported, type RinggitObservation } from "../../lib/ringgit";
@@ -12,9 +14,11 @@ import { formatCurrencyRate } from "../../lib/format-provider-facts";
 import s from "./bank-rate-panel.module.css";
 
 type BankRates = (ReturnType<typeof bankExchangeRates>[number] & { limit?: string })[];
-type BankPair = { base: SheetBase | "BDT"; currency: string; selling: boolean; compact?: boolean };
+type BankPair = { base: SheetBase | "BDT"; currency: string; selling: boolean; compact?: boolean; estimate?: EstimateRequest };
 
-export function BankRatePanel({ from, to, compact, business }: { from: string; to: string; compact?: boolean; business?: boolean }) {
+export function BankRatePanel({ from, to, compact, business, estimate }: {
+  from: string; to: string; compact?: boolean; business?: boolean; estimate?: EstimateRequest;
+}) {
   // Incoming wires are already in the Prices list. Outgoing INR needs
   // the bank's independently published selling rate on either surface.
   const india = from === "INR" || (to === "INR" && !compact);
@@ -22,16 +26,18 @@ export function BankRatePanel({ from, to, compact, business }: { from: string; t
   const emirates = business && from === "AED" && ["USD", "EUR", "GBP", "SAR", "INR"].includes(to);
   const myr = from === "MYR" ? to : to === "MYR" ? from : "";
   const ringgit = ringgitSupported(myr);
+  const estimates = business && estimate && !emirates ? <BusinessEstimates request={estimate} /> : null;
   if ((from === "USD" && to === "COP") || (from === "COP" && to === "USD")) {
-    return <ColombiaRatePanel compact={compact} />;
+    return <>{estimates}<ColombiaRatePanel compact={compact} /></>;
   }
   const singapore = from === "SGD" && transendUnits.has(to);
-  if (from === to || (!base && !india && !emirates && !ringgit && !singapore)) return null;
+  if (from === to || (!base && !india && !emirates && !ringgit && !singapore)) return estimates;
   const currency = base === from ? to : from;
   return <>
+    {estimates}
     {singapore && <PublicBankRates key={"SGD-out-" + to} base="SGD" currency={to} selling compact={compact} />}
     {ringgit && <MalaysiaRates key={myr} currency={myr} compact={compact} />}
-    {emirates && <PublicBankRates key={from + to} base="AED" currency={to} selling compact={compact} />}
+    {emirates && <PublicBankRates key={from + to} base="AED" currency={to} selling compact={compact} estimate={estimate} />}
     {india && <IndianBankRates from={from} to={to} compact={compact} />}
     {base && <PublicBankRates key={from + to} base={base} currency={currency} selling={base === from} compact={compact} />}
   </>;
@@ -91,7 +97,7 @@ function IndianBankRates({ from, to, compact }: { from: string; to: string; comp
   return <BankRateRows base="INR" currency={currency} selling={selling} rates={rates} compact={compact} />;
 }
 
-function PublicBankRates({ base, currency, selling, compact }: BankPair) {
+function PublicBankRates({ base, currency, selling, compact, estimate }: BankPair) {
   const side = selling ? "sell" : "buy";
   const [rates, setRates] = useState<BankRates>([]);
   useEffect(() => {
@@ -113,7 +119,11 @@ function PublicBankRates({ base, currency, selling, compact }: BankPair) {
     void load();
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [base, currency, side]);
-  return <BankRateRows base={base} currency={currency} selling={selling} rates={rates} compact={compact} />;
+  return <>
+    {estimate && base === "AED" && currency === "INR" && selling && <BusinessEstimates request={estimate}
+      board={rates.find(bank => bank.slug === "ruya")} />}
+    <BankRateRows base={base} currency={currency} selling={selling} rates={rates} compact={compact} />
+  </>;
 }
 
 export function BankRateRows({ base, currency, selling, rates, compact }: {

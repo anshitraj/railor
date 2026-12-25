@@ -173,6 +173,14 @@ Choose exactly one of `COP`, `DOP`, `BRL` or `MXN`. Each run makes one Stage GET
 
 A sandbox rate cannot establish the total debit for an amount or the final deposit. Ask for bank funding costs, FX, deductions, taxes, expiry, delivery and rights to display and retain real prices. Preserve the separate bank methods and both USD to MXN amounts when evaluating any future licensed payout feed.
 
+### Business estimates for one-price routes
+
+Prices and Compare Providers show a separate set of estimates for business service payments when fewer than two full payouts are available. Every row uses the same total debit. The calculations are display-only and cannot enter the ranking, savings claims, price alerts or historical quotes. Open a row to see the arithmetic, timestamp, assumptions and fee source.
+
+* Airwallex uses the current provider calculator rate, which includes its FX margin. Only the applicable local fee is subtracted before converting. The [US](https://www.airwallex.com/en-us/terms/fee-schedule) and [UK](https://www.airwallex.com/uk/terms/fee-schedule) schedules waive some local charges on Grow and Accelerate. Each plan must pass the recipient and amount checks independently. [Japan](https://www.airwallex.com/jp/terms/fee-schedule) publishes a separate local payout tariff. Individual-only local payouts and unpriced international wires are excluded.
+* [Mercury](https://support.mercury.com/hc/en-us/articles/28772836414228-Sending-non-USD-international-wires), [Telexoo](https://www.telexoo.com/marges-et-tarifications) and [ibani](https://www.ibani.com/en/rates) use Railor’s current benchmark with the published conversion cost deducted once. The provider’s execution rate may differ. [Easner](https://www.easner.com/business/pay-overseas-suppliers) assumes an existing USD balance. The [transfer fee](https://docs.easner.com/transfers) is added to the instructed amount. Skip amounts that cannot match the total debit to the cent.
+* For AED to INR, [ruya](https://ruyabank.ae/en/pages/Business-international-remittance) uses the business fee including VAT and the indicative selling rate on its own page. The rate must be less than 24 hours old. No other bank’s rate can substitute.
+
 ### Service payments from India
 
 The [RBI’s LRS FAQ](https://www.rbi.org.in/scripts/FAQView.aspx?Id=115) distinguishes individuals from companies. Railor restricts the personal outward-remittance products to personal requests. A sole proprietor’s eligibility depends on the actual payment purpose and account.

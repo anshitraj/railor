@@ -74,8 +74,8 @@ export const RUYA_PERSONAL = "https://ruyabank.ae/en/pages/international-remitta
 const ruyaBusiness: Record<string, string> = { CN: "CNY", US: "USD", GB: "GBP", IN: "INR", LK: "LKR", PH: "PHP", ID: "IDR" };
 const ruyaPersonal: Record<string, string> = { IN: "INR", GB: "GBP", PK: "PKR", LK: "LKR", EG: "EGP", NP: "NPR", BD: "BDT", PH: "PHP", ID: "IDR" };
 
-/** Outbound app fees include VAT. The bank's separate FX board covers
- * indicative rates and cannot be used to calculate the recipient amount. */
+/** Outbound app fees include VAT. The separate FX board can inform a
+ * dated estimate only. Never use it as a confirmed provider payout. */
 export function ruyaBankFee(input: PriceCheckInput): BankFee | null {
   const { context, sourceCurrency: from, destinationCurrency: to, destinationCountry: country } = input;
   if (context?.country !== "AE" || context.direction !== "send" || from !== "AED" || !country ||
