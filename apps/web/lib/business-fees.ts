@@ -1,3 +1,4 @@
+import { sbiBankFigures, sbiFeePage } from "./sbi-fees";
 import { accountFeeFigures } from "./account-fees";
 import { ruyaFeeFigures, ruyaFeePages } from "./ruya-fees";
 import { orbitBankFigures, orbitFeePages } from "./orbit-fees";
@@ -48,6 +49,7 @@ function vertoFigures(text: string): string[] {
 }
 
 export function businessFeeFigures(url: string | undefined, text: string): string[] | null {
+  if (url === sbiFeePage.url) return sbiBankFigures(text.split(/\r?\n/).map(l => l.trim().replace(/\s+/g, " ")).filter(Boolean));
   const relay = relayFeePages.find(p => p.url === url);
   if (relay) return relayFigures(relay.rail, text);
   if (vertoFeePages.some(p => p.url === url)) return vertoFigures(text);

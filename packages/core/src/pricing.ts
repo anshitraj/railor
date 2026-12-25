@@ -25,6 +25,7 @@ import {
   d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
   maybankWireFee, MAYBANK_BIZ, wioWireFee, WIO_TARIFF, hubpayBusinessFee, HUBPAY_TIERS,
   ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD,
+  ibaniMargin, IBANI_RATES,
   easnerFee, EASNER_FEES, enjazBankFee, ENJAZ_PK, stcBankFee, STC_WU, vennFee, VENN_PRICING,
 } from "./public-pricing/business-fees.js";
 import { businessSendEvidence, businessSendRefusal, GLOBALWEBPAY_FAQ, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
@@ -896,6 +897,14 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     fee: ruyaBankFee, partial: true, feeOnly: true,
     missing: ["The app’s exchange rate, beneficiary charges, limits and delivery time."],
     notes: ["The UAE bank’s app transfer fee includes VAT. Confirm the amount credited with ruya before sending."],
+  },
+  {
+    slug: "ibani", product: "ibani · Swiss bank transfer", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
+    name: "ibani", sourceUrl: IBANI_RATES, observedAt: "2026-12-25",
+    appliesTo: input => ibaniMargin(input) ? null : "ibani prices eligible CHF transfers from Swiss accounts by the amount received.",
+    fee: ibaniMargin, partial: true, feeOnly: true,
+    missing: ["The conversion rate at execution, any bank deductions and the time to bank credit."],
+    notes: ["The amount shown is the cost of the exchange margin. ibani charges no separate transfer fee. A bank in the transfer chain can charge separately."],
   },
   {
     slug: "easner", product: "Easner Ease · US supplier payments", payMethods: ["transfer_service"], side: "payer", taxIncluded: false, receipt: null,

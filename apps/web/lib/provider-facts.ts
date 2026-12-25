@@ -1211,6 +1211,12 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Instant (cash) to 1–2 business days", detail: "Mobily Pay says MoneyGram cash pickup is available almost immediately; bank/wallet arrival depends on corridor." },
     extraSources: [src("Mobily Pay · Transfer limits", "https://mobilypay.sa/en/transfer-limits-fees.html")],
   }),
+  ibani: entry("ibani · Exchange margins", "https://www.ibani.com/en/rates", {
+    fees: ["The margin on CHF transfers starts at 0.40% below CHF 10,000 and decreases with size. Personal and business accounts use the same schedule. There is no separate ibani transfer fee."],
+    limits: ["Fund the dedicated IBAN in CHF. Check any bank fees and the final exchange rate. Get a tailored quote from CHF 1 million."],
+    extraSources: [src("ibani · International business payments", "https://www.ibani.com/en/businesses/international-payments"),
+      src("ibani · Bank and intermediary charges", "https://www.ibani.com/en/terms-conditions")],
+  }),
   easner: entry("Easner · Business pricing", "https://www.easner.com/pricing", {
     fees: ["Ease charges 1% of each supplier payment from the existing balance. Deposit costs, taxes and paid plan terms are separate."],
     limits: ["Verify the company and check destination and payout method availability."],

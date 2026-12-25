@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { EASNER_FEES, ENJAZ_PK, STC_WU, VENN_PRICING, WIO_TARIFF, HUBPAY_TIERS, MAYBANK_BIZ, MAYBANK_PERSONAL } from "../public-pricing/business-fees.js";
+import { IBANI_RATES, ibaniMargin, EASNER_FEES, ENJAZ_PK, STC_WU, VENN_PRICING, WIO_TARIFF, HUBPAY_TIERS, MAYBANK_BIZ, MAYBANK_PERSONAL } from "../public-pricing/business-fees.js";
 
 const now = new Date("2026-12-26T08:00:00Z");
 function payment(from: string, to: string, destination: string, amount: number): PriceCheckInput {
@@ -27,6 +27,32 @@ async function fee(input: PriceCheckInput, slug: string) {
 }
 
 describe("account, supplier and app fees without a provider exchange rate", () => {
+  it.each([
+    [775.25, 3.10, "0.40"], [1_000, 4, "0.40"], [9_999.99, 40, "0.40"],
+    [10_000.01, 35, "0.35"], [50_010, 150.03, "0.30"], [125_000, 250, "0.20"], [320_000, 480, "0.15"],
+  ] as const)("shows ibani's included margin on CHF %s without suggesting a net USD credit", async (amount, cost, pct) => {
+    const base = payment("CHF", "USD", "US", amount);
+    const quoted = await fee({ ...base, context: { ...base.context!, country: "CH" } }, "ibani");
+    expect(quoted).toMatchObject({ feeCurrency: "CHF", feeAmount: cost, source: { url: IBANI_RATES }, delivery: null,
+      feeItems: [{ amount: cost, includedInRate: true, label: "FX margin (" + pct + "%)" }] });
+    expect(quoted?.feeBreakdown).toContain("No separate transfer fee");
+  });
+
+  it("requires a supported Swiss sender, destination, amount and bank method for ibani", () => {
+    const ctx = { country: "CH", profile: "personal", purpose: "personal", direction: "send" } as const;
+    const good = { ...payment("CHF", "GBP", "GB", 2_000), context: ctx };
+    expect(ibaniMargin(good)?.amount).toBe(8);
+    expect(ibaniMargin({ ...good, destinationCountry: "DE", destinationCurrency: "EUR" })?.amount).toBe(8);
+    for (const amount of [0, 0.01, 10_000, 50_000, 100_000, 250_000, 1_000_000, 2_000_000, 300.009, NaN]) {
+      expect(ibaniMargin({ ...good, amount })).toBeNull();
+    }
+    for (const bad of [{ sourceCurrency: "EUR" }, { destinationCountry: "US" }, { destinationCurrency: "USD" },
+      { destinationCurrency: "EUR", destinationCountry: "US" }, { destinationCountry: undefined },
+      { context: { ...ctx, country: "FR" } }, { context: { ...ctx, direction: "receive" as const } },
+      { context: { ...ctx, paymentMethod: "card" as const } }, { context: { ...ctx, purpose: "services" as const } },
+      { context: { ...ctx, profile: "business" as const } }]) expect(ibaniMargin({ ...good, ...bad })).toBeNull();
+  });
+
   it.each([
     ["INR", "IN"], ["PHP", "PH"], ["IDR", "ID"], ["LKR", "LK"], ["GBP", "GB"], ["EUR", "DE"],
     ["NGN", "NG"], ["KES", "KE"], ["ZAR", "ZA"], ["GHS", "GH"], ["MXN", "MX"], ["BRL", "BR"], ["COP", "CO"],

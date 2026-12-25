@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { bankExchangeRates } from "./bank-tt";
 import { parseTTData } from "./bank-tt-data";
 import { refreshPublicPrices, storedBankRates, storedBarodaSheet } from "./scheduled-public-prices";
-import { sourceReport } from "./intel-sources";
+import { extractReading, sourceReport } from "./intel-sources";
+import { sbiFeePage } from "./sbi-fees";
 import { accountFeeFigures, atlanticPages, d360Page, easnerPage, enjazPage, vennPage } from "./account-fees";
 import { watchedFees } from "./watched-fees";
 import { ruyaBusiness, ruyaPersonal } from "./ruya-fees";
@@ -36,7 +37,21 @@ const testTable = (withRiyal: boolean) => [
   ...["GBP","USD","EUR",...(withRiyal ? ["SAR"] : [])].map(c => "| Example | "+c+" | 20 | 19 | USD |"),
 ].join("\n");
 let hasSar = true;
+const sbiExample = () => [
+  ["United States", "USD", "7,021"], ["United Kingdom (excluding Scotland)", "GBP", "765"],
+  ["United Arab Emirates", "AED", "889"],
+].map(([country,currency,charge]) => {
+  const section = [
+    "| Amount | Cash pick-up | Transfer to bank account | |",
+    "| --- | --- | --- | --- |",
+    "| | " + currency + " | " + currency + " | XYZ |",
+    "| 1 yen – 9,000 yen | 300 yen | " + charge + "yen | 467yen |",
+    "| 9,001 yen – Maximum remittance amount※ | 503 yen | | |",
+  ].join("\n");
+  return ["### " + country, section, section].join("\n");
+}).join("\n") + "\n### Another destination";
 function syntheticPage(url: string) {
+  if (url === sbiFeePage.url) return sbiExample();
   if (url === easnerPage.url) return [
     "| Feature | Ease | Ease Plus | Ease Pro | Ease Gold |", "| --- | --- | --- | --- | --- |",
     "| Transfer fee | 7% | 6% | 5% | Talk to us |", "| Deposit fee* | 2.3% | 1.1% | 0.9% | Talk to us |",
@@ -194,6 +209,7 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   expect(report.enabled).toBe(true);
   expect(report.items.filter(r=>r.status==="baseline")).toHaveLength(watchedFees.length);
   const expected: Record<string, string> = {
+    "sbi-remit": "USD bank deposit JPY 7021,GBP bank deposit JPY 765,AED bank deposit JPY 889",
     orbitremit: "Bank fee AUD 9", relay: "Starter USD 19,Grow USD 15,Scale USD 11",
     verto: "Local 3 USD / 3 USD / 3 USD / 3 USD,SWIFT 8 USD / 8 USD / 8 USD / 8 USD",
   };
@@ -215,6 +231,21 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   for (const query of ["base=PKR&currency=USD&side=cash","base=LKR&currency=LKR&side=sell","base=USD&currency=GBP&side=buy"]) {
     expect((await bankApi(new Request("https://example.invalid/?"+query))).status).toBe(400);
   }
+});
+
+it("checks matching SBI bank columns even when cash amounts differ, and rejects missing or conflicting evidence", () => {
+  const page = (text: string) => extractReading({ url: sbiFeePage.url, text, publishedAt: null });
+  const source = sbiExample();
+  expect(page(source.replace("300 yen", "498 yen")).figures).toEqual([
+    "USD bank deposit JPY 7021", "GBP bank deposit JPY 765", "AED bank deposit JPY 889",
+  ]);
+  expect(page(source.replaceAll("765yen", "999yen")).figures[1]).toBe("GBP bank deposit JPY 999");
+  for (const changed of [
+    source.replace("Transfer to bank account", "Mobile wallet"), source.replace("7,021yen", "7,030yen"),
+    source.replace("503 yen | |", "503 yen | 708yen |"), source.replace("GBP | GBP", "GBP | EUR"),
+    source.replace("### United Arab Emirates", "### Other"), source.replace("excluding Scotland", "with Scotland"),
+    source.slice(0, -35), source + "\n" + source, source.replace("7,021yen", "7,02yen"),
+  ]) expect(page(changed)).toMatchObject({ state: "unpriced", figures: [] });
 });
 
 it("does not confuse promotions, payment currencies or optional charges with the base fee", () => {

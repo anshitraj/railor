@@ -1,5 +1,6 @@
 import { atlanticPages, d360Page, easnerPage, enjazPage, vennPage } from "./account-fees";
 import { businessFeePages } from "./business-fees";
+import { sbiFeePage } from "./sbi-fees";
 
 /** Fixed public fee pages. Add a page only after checking its URL, pricing
  * content, access terms and scope. This list never receives URLs from a visitor or model. */
@@ -17,6 +18,7 @@ export const watchedFees = [
   ...businessFeePages,
   d360Page, ...atlanticPages,
   easnerPage, enjazPage, vennPage,
+  sbiFeePage,
 ] as const;
 
 // Append new sources to preserve the contents of already reserved batches.

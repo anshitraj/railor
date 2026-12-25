@@ -321,3 +321,41 @@ export function hubpayBusinessFee(input: PriceCheckInput): BankFee | null {
     plan: { id: "hubpay:scale-sender", label: "Hubpay Scale · Sender pays" },
   };
 }
+
+export const IBANI_RATES = "https://www.ibani.com/en/rates";
+
+// The Swiss account receives CHF before the exchange. This is the cost
+// embedded in the FX rate, never an additional transfer charge. The USD
+// page quotes a dispatch time only. USD bank deductions remain unknown.
+// https://www.ibani.com/en/businesses/international-payments
+// https://www.ibani.com/en/currency-converter/chf-to-usd-rate
+// https://www.ibani.com/en/terms-conditions
+const swissMarginBps = [
+  [10_000, 40], [50_000, 35], [100_000, 30], [250_000, 20], [1_000_000, 15],
+] as const;
+export function ibaniMargin(input: PriceCheckInput) {
+  const { amount, sourceCurrency, destinationCurrency: to, destinationCountry, context } = input;
+  if (sourceCurrency !== "CHF" || !destinationCountry || context?.country !== "CH" || context.direction !== "send" ||
+      (to === "EUR" ? !euroArea.has(destinationCountry) : to === "GBP" ? destinationCountry !== "GB" :
+        to !== "USD" || destinationCountry !== "US") ||
+      (context.paymentMethod && context.paymentMethod !== "transfer_service" && context.paymentMethod !== "local_bank") ||
+      (context.profile === "personal" ? context.purpose !== "personal"
+        : context.profile !== "business" || context.purpose !== "services")) return null;
+
+  // The price page includes each boundary in both adjacent ranges.
+  // Skip an ambiguous threshold or a private tariff at CHF 1 million.
+  const cents = Math.round(amount * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0 || Math.abs(amount * 100 - cents) > 1e-7) return null;
+  const tier = swissMarginBps.find(([upper]) => cents <= upper * 100);
+  if (!tier || cents === tier[0] * 100) return null;
+  const cost = Math.round(cents * tier[1] / 10_000) / 100;
+  if (cost === 0) return null;
+  const rate = (tier[1] / 100).toFixed(2) + "%";
+  const payMethods: PaymentMethod[] = ["local_bank", "transfer_service"];
+  return {
+    amount: cost, currency: "CHF", sourceUrl: IBANI_RATES, payMethods,
+    parts: [rate + " included in the exchange rate on CHF received by ibani. No separate transfer fee"],
+    feeItems: [{ label: "FX margin (" + rate + ")", amount: cost, includedInRate: true }],
+    plan: { id: "ibani:ch-" + to.toLowerCase(), label: "ibani · " + rate + " FX margin" },
+  };
+}

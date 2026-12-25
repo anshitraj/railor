@@ -25,7 +25,21 @@ For a new scheduled observation, product scope needs evidence for the exact rout
 * **Dominican Republic** — USD to DOP had one provider per profile. The [Airwallex bank guide](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/dominican-republic) describes a wire route. The comparison leaves wire costs unresolved until a provider prices them.
 * **Philippines** — Both reported PHP pairs returned a complete Wise Business bank quote. [Wise's PHP guide](https://wise.com/help/articles/2932333/guide-to-php-transfers) describes business funding by bank transfer. [GBP](https://wise.com/help/articles/2932148/guide-to-gbp-transfers) and [ZAR](https://wise.com/help/articles/2932359/guide-to-zar-transfers) have their own recipient and amount requirements.
 
-### Checks at all scheduled amounts
+### Latest coverage of the 140 scheduled requests
+
+An anonymous check on 25 December 2026 at 12:27–12:30 UTC used the same requests. The six UK business transfers with new bank pricing were checked again against both providers at 13:52 UTC. Each request below uses its latest result. These checks do not establish continuous availability.
+
+| Send type | Requests | FX benchmark | One or more full payouts | Two comparable payouts | Both live | Two with timing | Needs one more | Needs two |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Personal | 70 | 70 | 68 | 63 | 63 | 48 | 5 | 2 |
+| Business | 70 | 70 | 57 | 17 | 13 | 16 | 40 | 13 |
+| Total | 140 | 140 | 125 | 80 | 76 | 64 | 45 | 15 |
+
+Of the 70 original gaps, ten business requests gained a second payout. At AUD 1,000, [OrbitRemit](https://www.orbitremit.com/) and Wise returned comparable payouts to India, the Philippines, the UK and the US. At GBP 1,000, [GlobalWebPay](https://www.globalwebpay.com/international-business-payments) and Wise supplied bank payouts to Australia, Germany, Kenya, the Philippines, South Africa and the US. [Alaan](https://www.alaan.com/superpay) provided the first full payout for four UAE requests. They still need an alternative that supports balance funding. The four Canadian comparisons with one published business tariff still need a second live provider.
+
+The remaining 60 requests need at least 75 more complete payouts. Requiring two live providers everywhere raises these numbers to 64 and 79. A separate historical assessment needs repeated observations of the same products with matching methods. A quoted delivery duration describes a provider window. It cannot prove when the recipient's bank posted the funds.
+
+### Earlier checks at all scheduled amounts
 
 On 25 December 2026 at 07:53–07:57 UTC an anonymous public-source check exercised the 140 requests in the collection plan. Each of the 63 currency pairs has a personal and a business send at the standard amount. Seven priority pairs add a small personal transfer and a larger business transfer. This test excludes the Indian receipts and the two extra PHP cases above.
 
@@ -90,6 +104,10 @@ Ask for written permission to show and retain the intended price fields. A priva
 | 3 | [Wise Comparison API](https://docs.wise.com/api-reference/comparison) | Request authenticated access and permitted comparison uses. Treat the collected price and speed observations as informational benchmarks. |
 | 4 | [Xflow](https://docs.xflowpay.com/exports/latest/api) | Use an authorized account for Indian exporter settlement FX. Keep unknown transfer fees separate. |
 | 5 | [FXC Intelligence business pricing](https://www.fxcintel.com/sme-b2b-international-payments-pricing-data) | Ask for a licensed sample for the same country pairs, business profiles, amounts, timestamps and payment methods. The public checks here cannot establish comparative market leadership. |
+
+For the 26 US business requests, [Veem's developer sandbox](https://developer.veem.com/page/dev-dashboard-sandbox?portalLocation=%2FSignUpC) and [payment quotes](https://developer.veem.com/docs/generate-payment-quote) are a starting point. The enhanced endpoint requires account and funding identifiers on both sides. Ask for approved representative business profiles and display rights. Sandbox quotes cannot establish live coverage.
+
+For the gaps with no complete payout, ask [EximPe](https://eximpe.com/contact-us) or [Quick Forex](https://quickforex.in/for/business) for company payments from India, [SiFi](https://www.sifi.sa/en/get-sifi/) for Saudi supplier transfers and [MoneyMatch](https://moneymatch.co/enterprise) for MYR to AED. A [moneyHOP API application](https://www.moneyhop.co/remittance-as-a-service-raas) can address personal INR requests separately. [Taptap Send Business](https://business.taptapsend.com/signup) lists British and German senders. Request permission for a licensed feed before collecting calculator data. Verify recipient eligibility for each destination.
 
 The [SingX Business coverage guide](https://www.singx.co/business/country-coverage) describes destinations and methods. The anonymous calculator declined the Singapore and Australia checks with HTTP 403. Request a permitted business quote integration for the amount debited including fees.
 
