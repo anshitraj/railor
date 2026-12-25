@@ -239,7 +239,7 @@ const SITES: Record<string, string> = {
   "lianlian-global": "https://www.lianlianglobal.com",
   hanpass: "https://www.hanpass.com",
   moin: "https://www.themoin.com",
-  "sbi-remit": "https://www.remit.co.jp",
+  "sbi-remit": "https://www.remit.co.jp/en/kaigaisoukin/exchangeratecommission/commission/",
   "smiles-remit": "https://www.smileswallet.com",
   "kyodai-remittance": "https://kyodairemittance.com",
   "pouch-ph": "https://pouch.ph",

@@ -1376,11 +1376,18 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Real-time to 1 business day", detail: "MOIN says major corridors (JP, EU, UK, SG) average ~30 minutes during banking hours and 1 business day overall." },
     extraSources: [src("MOIN · Transfer limits", "https://www.themoin.com/blog/%EB%AA%A8%EC%9D%B8-%ED%95%B4%EC%99%B8%EC%86%A1%EA%B8%88-faq-%EB%AA%A8%EC%9D%B8-%EC%9E%90%EC%A3%BC-%EB%AC%BB%EB%8A%94-%EC%A7%88%EB%AC%B8-7%EA%B0%80%EC%A7%80-%EC%B4%9D%EB%A6%AC/")],
   }),
-  "sbi-remit": entry("SBI Remit · Japan Remittances", "https://www.remit.co.jp", {
-    fees: ["Corridor-, amount- and payout-method-dependent remittance fees (SHA option may incur intermediary bank deductions)."],
-    limits: ["Individuals: max 1,000,000 JPY (or 10,000 USD equivalent) per transaction and 5,000,000 JPY cumulative per calendar year.", "Minimum deposit 881 JPY online/Furikomi (1,221 JPY convenience store, 2,000 JPY Remit Card)."],
-    delivery: { label: "10 minutes to 2 business days", detail: "SBI Remit says fast payout rails arrive in 10 minutes to 1–3 hours; standard bank routes take 1–2 business days." },
-    extraSources: [src("SBI Remit · Transfer limits", "https://www.remit.co.jp/en/kaigaisoukin/faq/faq08/")],
+  "sbi-remit": entry("SBI Remit · Bank deposit fees", "https://www.remit.co.jp/en/kaigaisoukin/exchangeratecommission/commission/", {
+    reviewedAt: "2026-12-25",
+    fees: ["The bank-deposit fee depends on the amount, country and payout currency. Your bank may charge to fund the transfer. On shared-charge routes, banks can deduct additional fees."],
+    limits: ["Maximum JPY 1,000,000 per transfer. Country and partner limits can be lower.", "Minimum deposit JPY 881 for online remittance."],
+    delivery: { label: "1–2 business days", detail: "SBI Remit says bank deposits usually take 1–2 business days after it accepts the transfer." },
+    extraSources: [
+      src("SBI Remit · Corporate bank transfers", "https://www.remit.co.jp/en/kaigaisoukin/faq/faq72/"),
+      src("SBI Remit · Deposit fees", "https://www.remit.co.jp/en/kaigaisoukin/exchangeratecommission/deposit/"),
+      src("SBI Remit · Minimum deposit", "https://www.remit.co.jp/en/kaigaisoukin/faq/faq08/"),
+      src("SBI Remit · Transfer limits", "https://www.remit.co.jp/en/kaigaisoukin/faq/faq12/"),
+      src("SBI Remit · Bank delivery times", "https://www.remit.co.jp/kaigaisoukin/faq/faq17-2/"),
+    ],
   }),
   "smiles-remit": entry("Smiles Mobile Remittance", "https://www.smileswallet.com", {
     fees: ["Corridor- and method-dependent fees discountable with Smiles Points (periodic zero-fee promos)."],

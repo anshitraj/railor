@@ -6,6 +6,7 @@ import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pr
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
 import { alaanPublicPrice } from "./public-pricing/alaan.js";
+import { SBI_REMIT_FEES, sbiRemitBankFee } from "./public-pricing/sbi-remit.js";
 import { globalWebPayPublicPrice } from "./public-pricing/globalwebpay.js";
 import { asiaExtraQuotes } from "./public-pricing/asia-extra.js";
 import { surveyEstimates, surveyProviderSlug, type SurveyEstimate } from "./public-pricing/survey-estimates.js";
@@ -1531,18 +1532,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Global Money Express (GME) is a MOEF-licensed Korean remittance specialist serving 200+ countries across South Asia, SE Asia, CIS, Africa and Americas. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "sbi-remit", product: "SBI Remit · Japan international transfer", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,
-    name: "SBI Remit", sourceUrl: "https://www.remit.co.jp/en/", observedAt: "2026-11-29",
-    appliesTo: input => input.sourceCurrency === "JPY" && input.destinationCurrency !== "JPY"
-      && senderCorridor(input, { countries: ["JP"] })
-      ? null : "SBI Remit covers international JPY transfers from Japan to 200+ countries.",
-    fee: input => {
-      const f = input.amount <= 10_000 ? 460 : input.amount <= 50_000 ? 880 : input.amount <= 250_000 ? 1_480 : 1_980;
-      return { amount: f, currency: "JPY", parts: [`JPY ${f.toLocaleString("en-US")} published JPY transfer fee slab (FX spread additional)`] };
-    },
-    partial: true,
-    missing: ["SBI Remit's live JPY exchange rate spread and exact corridor partner rail."],
-    notes: ["SBI Remit (FSA-registered in Japan) offers bank deposit and MoneyGram payouts from Japan to 200+ countries. Illustrated at Railor's reference rate."],
+    slug: "sbi-remit", product: "SBI Remit · Bank deposit", payMethods: ["local_bank", "transfer_service"],
+    side: "payer", taxIncluded: null, receipt: null, name: "SBI Remit", sourceUrl: SBI_REMIT_FEES, observedAt: "2026-12-25",
+    appliesTo: input => sbiRemitBankFee(input) ? null : "The bank fee requires a supported local-currency payout from a Japanese account.",
+    fee: sbiRemitBankFee, partial: true, feeOnly: true,
+    missing: ["Exchange rate for the selected bank deposit and any funding or receiving bank charges."],
+    notes: ["The price covers SBI Remit’s online bank-deposit fee. Destination and account limits apply. A company must fund the transfer in its own name."],
   },
   {
     slug: "smiles-remit", product: "Smiles Mobile Remittance · Japan / Canada / SG", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,

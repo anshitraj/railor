@@ -141,3 +141,43 @@ describe("published international bank and business account charges", () => {
     expect(await fee(request("AED", "PKR", "PK"), "wio")).toBeUndefined();
   });
 });
+
+describe("Japanese bank deposits", () => {
+  const transfer = (to: string, country: string, amount = 50_000): PriceCheckInput => ({
+    sourceCurrency: "JPY", destinationCurrency: to, destinationCountry: country, amount,
+    context: { country: "JP", direction: "send", purpose: "services", profile: "business", paymentMethod: "local_bank" },
+  });
+
+  it.each([["USD", "US"], ["GBP", "GB"], ["AED", "AE"], ["EUR", "DE"], ["SGD", "SG"], ["NGN", "NG"]])(
+    "uses the %s account credit column for both profiles and never ranks an inferred conversion", async (to, country) => {
+      const input = transfer(to, country);
+      for (const changes of [{ profile: "personal", purpose: "personal" }, {}] as const) {
+        const row = await fee({ ...input, context: { ...input.context!, ...changes } }, "sbi-remit");
+        expect(row).toMatchObject({ feeAmount: 1500, feeCurrency: "JPY",
+          source: { url: "https://www.remit.co.jp/en/kaigaisoukin/exchangeratecommission/commission/" },
+          product: { id: "sbi-remit:jp-" + country.toLowerCase() + "-bank" } });
+        expect(row?.feeBreakdown).toContain("bank account");
+        expect(row?.feeBreakdown?.includes("excludes Scotland")).toBe(to === "GBP");
+      }
+    });
+
+  it("handles funding, shared charges and the actual principal on both sides of a step", async () => {
+    for (const [to, country] of [["CAD", "CA"], ["CHF", "CH"]] as const) {
+      const row = await fee(transfer(to, country), "sbi-remit");
+      expect(row?.feeAmount).toBe(4000);
+      expect(row?.feeBreakdown).toContain("Shared charges");
+    }
+    for (const [to, country, amount, expected] of [["INR", "IN", 30500, 500], ["INR", "IN", 31001, 1000],
+      ["NPR", "NP", 151501, 1500], ["PHP", "PH", 10480, 480], ["PHP", "PH", 10721, 720],
+      ["PHP", "PH", 51000, 1000], ["IDR", "ID", 50880, 880], ["VND", "VN", 50460, 460],
+      ["BDT", "BD", 42000, 1000], ["THB", "TH", 501480, 1480], ["THB", "TH", 501981, 1980]] as const)
+      expect((await fee(transfer(to, country, amount), "sbi-remit"))?.feeAmount).toBe(expected);
+    for (const q of [transfer("THB", "TH", 501481), transfer("INR", "IN", 30600), transfer("PHP", "PH", 10500), transfer("USD", "US", 1500),
+      transfer("USD", "US", 1500.5), transfer("USD", "US", 1_000_001), transfer("USD", "PH"), transfer("GBP", "DE")])
+      expect(await fee(q, "sbi-remit")).toBeUndefined();
+    const request = transfer("USD", "US");
+    for (const patch of [{ country: "US" }, { direction: "receive" }, { paymentMethod: "card" }, { purpose: "salary" },
+      { profile: "personal" }, { profile: "freelancer" }] as const)
+      expect(await fee({ ...request, context: { ...request.context!, ...patch } }, "sbi-remit")).toBeUndefined();
+  });
+});
