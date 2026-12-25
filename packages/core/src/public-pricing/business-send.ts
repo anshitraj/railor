@@ -51,7 +51,13 @@ const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: nu
   BRL: { country: "BR", guide: "2932353", maxUsd: 3_000 },
 };
 
-export interface BusinessEvidence { label: string; url: string; reviewedOn: string }
+const ATLANTIC_FUNDING = "https://support.atlantic.money/en/support/solutions/articles/101000407740-payment-guidelines";
+
+export interface BusinessEvidence {
+  label: string; url: string; reviewedOn: string;
+  /** Page that says this price is paid from a bank account, when the quote itself doesn't name the funding method. */
+  bankFundingUrl?: string;
+}
 
 function scopedTo(input: PriceCheckInput, row: PriceRow): boolean {
   const scope = row.optionScope;
@@ -89,14 +95,16 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     // same terms: a flat fee of 3 at the live rate, up to 1 million.
     const page = atlanticBusiness(country);
     return row.basis === "live_public" && row.source.url === page && row.feeAmount === 3 && input.amount <= 1_000_000
-      ? found("Atlantic Money for business", page) : null;
+      // Its payment guidelines accept bank transfers only.
+      ? { ...found("Atlantic Money for business", page), bankFundingUrl: ATLANTIC_FUNDING } : null;
   }
   if (row.providerSlug === "remitbee") {
     // The rate is read from the business page, which also publishes no fee
     // from CAD 500 and a CAD 100,000 daily ceiling.
     return row.basis === "published" && row.rateSource?.url === REMITBEE_BUSINESS && row.feeAmount === 0
       && input.amount >= 500 && input.amount <= 100_000
-      ? found("RemitBee business transfers", REMITBEE_BUSINESS) : null;
+      // The free tier covers EFT, bill payment and Interac, never a card.
+      ? { ...found("RemitBee business transfers", REMITBEE_BUSINESS), bankFundingUrl: "https://www.remitbee.com/our-fees" } : null;
   }
   return null;
 }

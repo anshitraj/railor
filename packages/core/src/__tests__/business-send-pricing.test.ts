@@ -48,6 +48,14 @@ describe("Wise business sends", () => {
     if (row) expect(row).toMatchObject(held);
   });
 
+  it("needs the quote itself to name the bank when a local bank payment is asked for", async () => {
+    const input = send("USD", "US", "PHP", "PH");
+    const byBank = { ...input, context: { ...input.context!, paymentMethod: "local_bank" as const } };
+    expect(await priced(byBank, "wise", wise(byBank, 58))).toMatchObject(applies);
+    const byCard = await priced(byBank, "wise", wise(byBank, 58, { payIn: "DEBIT" }));
+    expect(byCard?.profileAssessment?.priceApplicable).not.toBe(true);
+  });
+
   it("does not carry a business price to a sender or recipient in another country", async () => {
     for (const input of [send("USD", "SG", "PHP", "PH"), send("USD", "US", "PHP", "US")]) {
       expect(await priced(input, "wise", wise(input, 58))).toMatchObject(held);
@@ -171,6 +179,12 @@ describe("Atlantic Money business sends", () => {
     expect(personal?.source.url).toBe("https://atlantic.money/gb/en/");
   });
 
+  it("applies to a local bank payment, the only funding it accepts, and never to a card or wire", async () => {
+    const paid = (paymentMethod: "local_bank" | "card" | "wire") => priced({ ...input, context: { ...input.context!, paymentMethod } }, "atlantic-money", estimate());
+    expect(await paid("local_bank")).toMatchObject(applies);
+    for (const method of ["card", "wire"] as const) expect((await paid(method))?.profileAssessment?.priceApplicable).not.toBe(true);
+  });
+
   it("keeps a frozen rate or a different fee out", async () => {
     expect(await priced(input, "atlantic-money", estimate("3", "frozen"))).toMatchObject({ ...held, costComplete: false });
     expect(await priced(input, "atlantic-money", estimate("0"))).toMatchObject(held);
@@ -185,6 +199,12 @@ describe("RemitBee Business sends", () => {
 
   it.each([[1000, 40_000], [100_000, 4_000_000]])("counts the business rate with the published free bank funding for CAD %d", async (amount, recipientAmount) => {
     expect(await priced(input(amount), "remitbee", feed())).toMatchObject({ ...applies, basis: "published", feeAmount: 0, recipientAmount });
+  });
+
+  it("applies its free bank funding to a local bank payment, never to a card", async () => {
+    const paid = (paymentMethod: "local_bank" | "card") => priced({ ...input(1000), context: { ...input(1000).context!, paymentMethod } }, "remitbee", feed());
+    expect(await paid("local_bank")).toMatchObject(applies);
+    expect((await paid("card"))?.profileAssessment?.priceApplicable).not.toBe(true);
   });
 
   it.each([400, 150_000])("keeps CAD %d out, below the free tier or over the daily ceiling", async amount => {

@@ -5116,14 +5116,13 @@ function matchesFunding(row: PriceRow, method: PaymentMethod | undefined): boole
   return /^(ach|(us )?bank( transfer| account( \(ach\))?)?)$/.test(selected);
 }
 
-/** A current price with every cost in it and no offer attached, for this sender and payment method. */
+/** A current price with every cost in it and no offer attached. The payment method is checked separately. */
 function ordinarySendPrice(input: PriceCheckInput, row: PriceRow, now: Date): boolean {
   const context = input.context;
   if (context?.direction !== "send" || !row.costComplete || row.side === "recipient" || row.publicComparison
     || row.profileAssessment?.status !== "unconfirmed" || conditionalPrice(row)
     || !row.source.url?.startsWith("https://") || !row.product || row.providerSlug === "airwallex"
-    || (row.requestedProfile && row.requestedProfile !== context.profile)
-    || !matchesFunding(row, context.paymentMethod)) return false;
+    || (row.requestedProfile && row.requestedProfile !== context.profile)) return false;
   const current = (stamp: string) => {
     const age = now.getTime() - Date.parse(stamp);
     return age >= -60_000 && age < 7_200_000;
@@ -5136,7 +5135,7 @@ function ordinarySendPrice(input: PriceCheckInput, row: PriceRow, now: Date): bo
 function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date): boolean {
   const context = input.context;
   if (context?.profile !== "personal" || context.purpose !== "personal" || row.basis !== "live_public"
-    || !ordinarySendPrice(input, row, now)) return false;
+    || !ordinarySendPrice(input, row, now) || !matchesFunding(row, context.paymentMethod)) return false;
   if (row.providerSlug === "wise") {
     const scope = row.optionScope;
     const market = WISE_BANK_MARKETS.get(`${input.sourceCurrency}:${input.destinationCurrency}`);
@@ -5151,8 +5150,11 @@ function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date): 
 /** Unlike a personal send, a business needs the provider's own page or calculator to say the price is for businesses. */
 function businessSendProduct(input: PriceCheckInput, row: PriceRow, amountUsd: number | null, now: Date) {
   const context = input.context;
-  return context?.profile === "business" && context.purpose === "services" && ordinarySendPrice(input, row, now)
-    ? businessSendEvidence(input, row, amountUsd) : null;
+  if (context?.profile !== "business" || context.purpose !== "services" || !ordinarySendPrice(input, row, now)) return null;
+  const evidence = businessSendEvidence(input, row, amountUsd);
+  // A provider that takes only bank payments at this price doesn't have to repeat it on every quote.
+  const funded = matchesFunding(row, context.paymentMethod) || (context.paymentMethod === "local_bank" && !!evidence?.bankFundingUrl);
+  return funded ? evidence : null;
 }
 
 async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavailable: PriceUnavailable[],
