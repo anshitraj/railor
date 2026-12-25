@@ -9,6 +9,7 @@ import {
   paysendPublicPrice,
   remitbeePublicPrice,
 } from "../public-pricing/retail-calculators.js";
+import { clearSharedCache } from "../public-pricing/shared-cache.js";
 import { usBankRemittanceRows } from "../public-pricing/us-bank-remittances.js";
 
 const now = new Date("2026-12-16T08:00:00Z");
@@ -129,6 +130,49 @@ describe("live quote completeness", () => {
 });
 
 describe("new live public calculators and adapter fixes", () => {
+  const canada: PriceCheckInput = {
+    sourceCurrency: "CAD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000,
+    context: { country: "CA", profile: "business", direction: "send", purpose: "services" },
+  };
+  const snapshot = (minutes: number, status = "HIT") => {
+    const serverTime = new Date(now.getTime() - minutes * 60_000).toISOString();
+    const pageProps = { serverTime, countries: [{ iso2: "IN", currency_code: "INR", rate: 2, special_rate: 3 }] };
+    return new Response('<script id="__NEXT_DATA__">' + JSON.stringify({ props: { pageProps } }) + '</script>',
+      { headers: { "x-nextjs-cache": status } });
+  };
+
+  it("shares a single RemitBee refresh and preserves the new provider timestamp", async () => {
+    clearSharedCache();
+    const read = vi.fn<typeof fetch>().mockResolvedValueOnce(snapshot(16, "STALE")).mockResolvedValueOnce(snapshot(2));
+    try {
+      const result = await Promise.all([1000, 10_000].map(amount => remitbeePublicPrice({ ...canada, amount }, read, now)));
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(read.mock.calls[0]![1]!.signal).toBe(read.mock.calls[1]![1]!.signal);
+      for (const call of read.mock.calls) expect(call[0]).toBe("https://www.remitbee.com/business-money-transfers");
+      expect(result.map(row => row?.recipientAmount)).toEqual([2000, 20_000]);
+      expect(result[0]).toMatchObject({ basis: "published", rate: 2,
+        observedAt: new Date(now.getTime() - 120_000).toISOString(),
+        expiresAt: new Date(now.getTime() + 13 * 60_000).toISOString() });
+    } finally { clearSharedCache(); }
+  });
+
+  it("does not refresh a refused, malformed, unmarked or already current response", async () => {
+    for (const response of [new Response(null, { status: 429 }), new Response("no feed"), snapshot(16), snapshot(-5)]) {
+      const read = vi.fn<typeof fetch>().mockResolvedValueOnce(response);
+      expect(await remitbeePublicPrice(canada, read, now, false)).toBeNull();
+      expect(read).toHaveBeenCalledOnce();
+    }
+    const read = vi.fn<typeof fetch>().mockResolvedValueOnce(snapshot(1, "STALE"));
+    expect(await remitbeePublicPrice(canada, read, now, false)).toMatchObject({ basis: "published" });
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the price unavailable if the second RemitBee snapshot has also expired", async () => {
+    const read = vi.fn<typeof fetch>().mockResolvedValueOnce(snapshot(30, "STALE")).mockResolvedValueOnce(snapshot(15, "STALE"));
+    expect(await remitbeePublicPrice(canada, read, now, false)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("reads RemitBee live CAD rates + official CAD 0 (>=500) / CAD 2.99 (<500) EFT/Interac fee", async () => {
     const html = `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
       props: {

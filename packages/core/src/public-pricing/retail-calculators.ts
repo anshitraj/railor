@@ -2502,13 +2502,10 @@ const remitbeeCountryShape = z.object({
   special_rate_transfer_amount_limit: tgNumber.nullish(),
 });
 
-async function loadRemitbeeCountries(fetcher: typeof fetch, page: string): Promise<{
-  countries: Array<z.infer<typeof remitbeeCountryShape>>;
-  serverTime: string | null;
-} | null> {
+async function loadRemitbeeCountries(fetcher: typeof fetch, page: string, signal: AbortSignal) {
   const res = await fetcher(page, {
     redirect: "error",
-    signal: AbortSignal.timeout(7_000),
+    signal,
     cache: "no-store",
     headers: { Accept: "text/html" },
   });
@@ -2529,8 +2526,9 @@ async function loadRemitbeeCountries(fetcher: typeof fetch, page: string): Promi
     const item = remitbeeCountryShape.safeParse(raw);
     if (item.success && item.data.rate > 0) countries.push(item.data);
   }
-  const serverTime = typeof pageProps.serverTime === "string" ? pageProps.serverTime : null;
-  return countries.length ? { countries, serverTime } : null;
+  const at = typeof pageProps.serverTime === "string" ? Date.parse(pageProps.serverTime) : NaN;
+  if (!countries.length || !Number.isFinite(at)) return null;
+  return { countries, at, revalidating: res.headers.get("x-nextjs-cache") === "STALE" };
 }
 
 /**
@@ -2548,9 +2546,23 @@ export async function remitbeePublicPrice(input: PriceCheckInput, fetcher: typeo
 
   const isBusiness = context.profile !== "personal" || context.purpose !== "personal";
   const page = isBusiness ? REMITBEE_BUSINESS : "https://www.remitbee.com/send-money/india";
-  const load = () => loadRemitbeeCountries(fetcher, page);
-  const feed = await (cache ? shared(`remitbee:${page}`, 30_000, load) : load()).catch(() => null);
-  if (!feed) return null;
+  const load = async () => {
+    const signal = AbortSignal.timeout(7_000);
+    const first = await loadRemitbeeCountries(fetcher, page, signal);
+    // A quiet page may serve an expired snapshot while regenerating in the
+    // background. Only re-read that same page once, inside the original
+    // timeout. Do not retry a refusal or substitute a consumer rate.
+    if (!first?.revalidating || first.at + quoteLifetime > now.getTime()) return first;
+    await new Promise(resolve => setTimeout(resolve, 600));
+    return signal.aborted ? null : loadRemitbeeCountries(fetcher, page, signal);
+  };
+  const ttl = (data: Awaited<ReturnType<typeof load>>) => {
+    if (!data) return 30_000;
+    const remaining = data.at + quoteLifetime - now.getTime();
+    return remaining > 0 ? Math.min(30_000, remaining) : 10_000;
+  };
+  const feed = await (cache ? shared(`remitbee:${page}`, ttl, load) : load()).catch(() => null);
+  if (!feed || feed.at > now.getTime() + 60_000 || feed.at + quoteLifetime <= now.getTime()) return null;
 
   const wantedDest = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
   const currencyMatches = feed.countries.filter((c) => c.currency_code.toUpperCase() === input.destinationCurrency);
@@ -2570,10 +2582,8 @@ export async function remitbeePublicPrice(input: PriceCheckInput, fetcher: typeo
   const recipientAmount = feeDeductedPayout(input.amount, feeAmount, entry.rate);
   if (!recipientAmount) return null;
 
-  const ts = feed.serverTime ? Date.parse(feed.serverTime) : NaN;
-  // This feed prices a currency, not an amount-specific choice of payment
-  // methods. Keep its published fee and live rate separate from direct quotes.
-  if (!Number.isFinite(ts) || ts > now.getTime() + 60_000 || ts + quoteLifetime <= now.getTime()) return null;
+  // Keep the provider's original time and the published tariff classification.
+  const ts = feed.at;
   return {
     basis: "published",
     totalCostPct: null,

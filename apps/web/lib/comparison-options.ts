@@ -41,8 +41,9 @@ export function calculatorReference(row: PriceRow, input: PriceCheckInput, now: 
     }
     return context.purpose === "services" && row.providerSlug === "airwallex" &&
       (row.product?.id === "airwallex:" + context.country.toLowerCase() + "-public-fx" ||
-        (context.country === "US" && row.product?.id === "airwallex:us-swift-fx" &&
-          row.paymentMethods?.includes("wire") === true && row.costComplete === false && row.feeAmount === null));
+        (row.product?.id === "airwallex:" + context.country.toLowerCase() + "-swift-fx" &&
+          row.paymentMethods?.includes("wire") === true && !row.paymentMethods.includes("local_bank") &&
+          row.partial === true && row.costComplete === false && row.feeAmount === null));
   }
   return context.profile === "personal" && context.purpose === "personal" &&
     (row.product?.id === "bookmyforex:in-wire-tt" && row.providerSlug === "bookmyforex" ||

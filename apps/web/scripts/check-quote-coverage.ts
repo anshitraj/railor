@@ -10,6 +10,7 @@ import { comparisonFeeSchedules, comparisonOptions } from "../lib/comparison-opt
 import { comparisonGap, completePrice, quoteContext, type QuoteInput } from "../lib/provider-quote";
 import { CURRENCY_HOME_COUNTRY, defaultAmountForCurrency } from "../lib/price-destination";
 import { currentReference } from "../lib/price-view";
+import { deliveryDuration } from "../lib/delivery-window";
 
 const pairs = [...new Map(schedule.map(({ ticket: { from, to } }) => [from + to, { from, to }])).values()];
 const mode = process.argv[2];
@@ -47,7 +48,7 @@ async function checkProviders(mode: string, tier?: number, scheduled = false) {
     ? schedule.map(item => item.ticket).filter(ticket => ticket.profile === profile)
     : selected.map(({ from, to }) => ({ from, to, amount: tier ?? (from === "PHP" ? 1000 : defaultAmountForCurrency(from)) }));
   const totals = { checked: 0, withReference: 0, withProvider: 0, twoProviders: 0, withComplete: 0, twoComplete: 0,
-    comparable: 0, withLive: 0, comparableLive: 0, feeSchedulesOnly: 0, errors: 0 };
+    comparable: 0, withLive: 0, comparableLive: 0, withDuration: 0, comparableWithDuration: 0, feeSchedulesOnly: 0, errors: 0 };
   // Disjoint gaps keep a second indication from hiding a missing price.
   // Report public route codes only, never a price, quote payload or error.
   const gaps = { noComplete: [] as string[], oneComplete: [] as string[], differentTerms: [] as string[], failed: [] as string[] };
@@ -76,6 +77,11 @@ async function checkProviders(mode: string, tier?: number, scheduled = false) {
       // calculator quotes separately, applying the same method and fee checks.
       const comparable = (group: typeof complete) => group.some((a, i) => group.slice(i + 1)
         .some(b => a.providerSlug !== b.providerSlug && comparisonGap([a, b], to)));
+      // Use the duration carried by the price, before any provider-wide
+      // fallback. This is a window for the transfer, not proof of bank credit.
+      const timed = complete.filter(row => deliveryDuration(row.delivery));
+      if (timed.length) totals.withDuration++;
+      if (comparable(timed)) totals.comparableWithDuration++;
       const live = complete.filter(row => row.basis === "live_public");
       if (live.length) totals.withLive++;
       if (!live.length) liveGaps.noLive.push(pair);

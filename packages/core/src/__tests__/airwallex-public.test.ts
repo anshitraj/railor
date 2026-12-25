@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckInput } from "../pricing.js";
-import { airwallexPublicReference, computeAirwallexFees } from "../public-pricing/airwallex.js";
+import { airwallexBankDetails, airwallexPublicReference, computeAirwallexFees } from "../public-pricing/airwallex.js";
 
 const now = new Date("2026-11-18T15:26:00Z");
 const input = {
@@ -17,6 +17,8 @@ describe("Airwallex's public FX reference and exact regional fee schedules", () 
   it.each([
     ["DOP","DO"], ["GTQ","GT"], ["HNL","HN"], ["CRC","CR"], ["AZN","AZ"],
     ["AMD","AM"], ["GEL","GE"], ["ISK","IS"], ["KZT","KZ"],
+    ["GHS","GH"], ["ALL","AL"], ["EGP","EG"], ["JMD","JM"], ["JOD","JO"], ["KWD","KW"],
+    ["MUR","MU"], ["OMR","OM"], ["QAR","QA"], ["SAR","SA"], ["RSD","RS"], ["TZS","TZ"], ["TND","TN"],
   ])("keeps US business %s SWIFT rates separate from local fees and eligible payouts", async (destinationCurrency, destinationCountry) => {
     const route = { ...input, destinationCurrency, destinationCountry };
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ccyPair: "USD" + destinationCurrency,
@@ -26,6 +28,7 @@ describe("Airwallex's public FX reference and exact regional fee schedules", () 
       recipientAmount: 9900, partial: true, costComplete: false, fundingLabel: "SWIFT wire",
       delivery: "Up to 3 business days", expiresAt: new Date(now.getTime() + 300_000).toISOString() });
     expect(quote?.paymentMethods).not.toContain("local_bank");
+    expect(computeAirwallexFees("US", "USD", destinationCurrency, 1000)).toBeNull();
     expect(quote?.missing?.join(" ")).toContain("SWIFT");
     for (const invalid of [{ destinationCountry: "US" }, { destinationCountry: undefined },
       { context: { ...input.context, paymentMethod: "local_bank" as const } },
@@ -40,15 +43,25 @@ describe("Airwallex's public FX reference and exact regional fee schedules", () 
   it.each([
     ["ZAR", "ZA", "1–2 business days"], ["GBP", "GB", "Up to 1 business day"],
     ["INR", "IN", "Up to 2 business days"], ["BDT", "BD", "1–2 business days"],
+    ["AED", "AE", "2–3 business days"], ["AUD", "AU", "Up to 2 business days"],
+    ["BRL", "BR", "Up to 1 business day"], ["CAD", "CA", "Up to 1 business day"],
+    ["COP", "CO", "1–2 business days"], ["EUR", "DE", "Up to 2 business days"],
+    ["IDR", "ID", "Up to 2 business days"], ["JPY", "JP", "Up to 1 business day"],
+    ["KES", "KE", "Up to 1 business day"], ["LKR", "LK", "Up to 1 business day"],
+    ["MYR", "MY", "Up to 2 business days"], ["NGN", "NG", "2–3 business days"],
+    ["NPR", "NP", "Up to 1 business day"], ["PLN", "PL", "Up to 1 business day"],
   ])("uses the published payout duration only for the reviewed %s destination", async (destinationCurrency, destinationCountry, duration) => {
-    const major = destinationCurrency === "GBP";
+    const major = ["GBP","JPY","AUD","CAD","EUR"].includes(destinationCurrency);
     const rate = major ? 9.95 : 9.9;
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ccyPair: "USD" + destinationCurrency,
       sellAmount: 1000, buyAmount: 1000 * rate, clientRate: rate, awxRate: 10, createdAt: now.getTime() }));
     const quote = await airwallexPublicReference({ ...input, destinationCurrency, destinationCountry }, fetcher, now);
     expect(quote?.delivery).toBe(duration);
     expect(quote?.notes.join(" ")).toContain("payout-network/bank-accounts/");
+    expect(quote).toMatchObject({ partial: true, costComplete: false });
     if (destinationCurrency === "BDT") expect(quote?.missing?.[0]).toContain("individual recipients");
+    if (destinationCurrency === "JPY") expect(quote?.missing?.[0]).toContain("advance registration");
+    if (destinationCurrency === "LKR") expect(quote?.missing?.[0]).toContain("invoice");
     const other = await airwallexPublicReference({ ...input, destinationCurrency, destinationCountry: undefined }, fetcher, now);
     expect(other?.delivery).toBeNull();
   });
@@ -89,6 +102,91 @@ describe("Airwallex's public FX reference and exact regional fee schedules", () 
     ];
     for (const candidate of cases) expect(await airwallexPublicReference(candidate, fetcher, now)).toBeNull();
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("keeps the UK to Ghana SWIFT reference unranked, without a local fee", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({
+      ccyPair: "GBPGHS", sellAmount: 1000, buyAmount: 9900, clientRate: 9.9, awxRate: 10, createdAt: now.getTime(),
+    }));
+    const route = { ...input, sourceCurrency: "GBP", destinationCurrency: "GHS", destinationCountry: "GH",
+      context: { ...input.context, country: "GB" } };
+    expect(await airwallexPublicReference(route, fetcher, now)).toMatchObject({
+      senderCountry: "GB", product: { id: "airwallex:gb-swift-fx" }, recipientAmount: 9900,
+      feeAmount: null, costComplete: false, partial: true, source: { url: expect.stringMatching(/bank-accounts\/ghana$/) },
+    });
+    expect(await airwallexPublicReference({ ...route, context: { ...route.context, country: "XX" } }, fetcher, now)).toBeNull();
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it.each([["MZN","MZ"], ["TWD","TW"], ["UAH","UA"], ["UGX","UG"]])(
+    "skips FX without evidence of a bank payout in %s", async (destinationCurrency, destinationCountry) => {
+      const fetcher = vi.fn<typeof fetch>();
+      expect(await airwallexPublicReference({ ...input, destinationCurrency, destinationCountry }, fetcher, now)).toBeNull();
+      expect(computeAirwallexFees("US", "USD", destinationCurrency, 1000)).toBeNull();
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses the German sender tariff and local Moroccan bank window only for the reviewed pair", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({
+      ccyPair: "EURMAD", sellAmount: 1000, buyAmount: 9900, clientRate: 9.9, awxRate: 10, createdAt: now.getTime(),
+    }));
+    const route = { ...input, sourceCurrency: "EUR", destinationCurrency: "MAD", destinationCountry: "MA",
+      context: { ...input.context, country: "DE" } };
+    expect(await airwallexPublicReference(route, fetcher, now)).toMatchObject({
+      senderCountry: "DE", feeAmount: 10, feeCurrency: "EUR", recipientAmount: 9900,
+      delivery: "1–2 business days", partial: true, costComplete: false,
+    });
+    for (const mismatch of [{ destinationCountry: "FR" }, { context: { ...route.context, country: "FR" } },
+      { context: { ...route.context, paymentMethod: "wire" as const } }]) {
+      expect(await airwallexPublicReference({ ...route, ...mismatch }, fetcher, now)).toBeNull();
+    }
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["JP", "JPY", 1, 1_000_000], ["KE", "KES", 1, 999_999], ["LK", "LKR", 100, 15_000_000],
+    ["NP", "NPR", 10, 1_000_000], ["PL", "PLN", 1, 150_000], ["VN", "VND", 10_000, 499_999_999],
+    ["CA", "CAD", 1, 2_000_000], ["ID", "IDR", 1, 1_000_000_000], ["MY", "MYR", 1, 200_000_000],
+  ] as const)("checks %s bank limits on the destination amount", (destinationCountry, destinationCurrency, min, max) => {
+    const route = { ...input, destinationCountry, destinationCurrency };
+    if (min > 1) expect(airwallexBankDetails(route, min - 1, 1000)?.unavailable).toBe(true);
+    for (const payout of [min,max]) expect(airwallexBankDetails(route, payout, 1000)?.unavailable).toBe(false);
+    expect(airwallexBankDetails(route, max + 1, 1000)?.unavailable).toBe(true);
+    expect(airwallexBankDetails({ ...route, context: { ...input.context, paymentMethod: "wire" } }, max, 1000)).toBeNull();
+  });
+
+  it("accounts for the bank scheme and discloses payout restrictions", () => {
+    const local = (destinationCountry: string, destinationCurrency: string, payout: number, principal = 1000) =>
+      airwallexBankDetails({ ...input, destinationCountry, destinationCurrency }, payout, principal);
+    expect(local("ID", "IDR", 300_000_001)?.conditions[0]).toContain("selected");
+    expect(local("KE", "KES", 540, 4.99)?.unavailable).toBe(true);
+    expect(local("KE", "KES", 555, 5)?.unavailable).toBe(false);
+    expect(local("MY", "MYR", 10_000)?.duration).toBe("Up to 2 business days");
+    expect(local("MY", "MYR", 10_001)?.duration).toBe("Up to 1 business day");
+    expect(local("MY", "MYR", 10_001)?.conditions[0]).toContain("RENTAS");
+    expect(local("VN", "VND", 10_000)?.duration).toBe("Up to 1 business day");
+    const nextDay = { ...input, sourceCurrency: "GBP", destinationCountry: "US", destinationCurrency: "USD",
+      context: { ...input.context, country: "GB" } };
+    expect(airwallexBankDetails(nextDay, 1200, 1000)?.duration).toBe("1–2 business days");
+  });
+
+  it("keeps the local duration and limits when falling back to published pricing", async () => {
+    const route = { ...input, destinationCountry: "JP", destinationCurrency: "JPY" };
+    const fallback = async (rate: number) => {
+      const fetcher: typeof fetch = async url => String(url).includes("api.wise.com/v3/quotes") ? Response.json({
+        sourceCurrency: "USD", targetCurrency: "JPY", sourceAmount: 1000, rate, expirationTime: "2026-11-18T15:56:00Z",
+        paymentOptions: [{ payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", disabled: false,
+          sourceAmount: 1000, targetAmount: 995 * rate, fee: { total: 5 } }],
+      }) : new Response(null, { status: 503 });
+      return comparePrices(route, { fetcher, now });
+    };
+    const shown = (await fallback(100)).rows.find(r => r.providerSlug === "airwallex");
+    expect(shown).toMatchObject({ basis: "published", delivery: "Up to 1 business day", partial: true });
+    expect(shown?.missing?.[0]).toContain("advance registration");
+    const blocked = await fallback(2000);
+    expect(blocked.rows.some(r => r.providerSlug === "airwallex")).toBe(false);
+    expect(blocked.unavailable.find(r => r.providerSlug === "airwallex")?.reason).toContain("limits");
   });
 
   it("rejects a Zambia estimate above the local payout maximum", async () => {

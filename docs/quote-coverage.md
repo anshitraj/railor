@@ -39,6 +39,12 @@ Half of the checks had at least two complete payouts on compatible terms, up fro
 
 The seven new personal comparisons used bank funding from [Japan](https://wise.com/help/articles/2932156/guide-to-jpy-transfers) to the UK, US and UAE, [Switzerland](https://wise.com/help/articles/2932338/guide-to-chf-transfers) to the US, [Singapore](https://wise.com/help/articles/2932159/guide-to-sgd-transfers) to Malaysia, [Malaysia](https://wise.com/help/articles/2932332/guide-to-myr-transfers) to the UAE, and the [UAE](https://wise.com/help/articles/2932360/guide-to-aed-transfers) to [Pakistan](https://wise.com/help/articles/2932334/guide-to-pkr-transfers). AED to PHP for a personal sender and USD to [LKR](https://wise.com/help/articles/2955300/guide-to-lkr-transfers) for a business each returned a first complete payout. The calculator must show an enabled bank transfer for the exact currencies, budget and customer type. The [GHS guide](https://wise.com/help/articles/2949655/guide-to-ghs-transfers) currently suspends bank deposits. Recheck this restriction before restoring that method. New reviews apply to future captures with matching dated evidence.
 
+### Availability between checks
+
+On 25 December at 08:36–08:40 UTC a second public-source run found the same 66 comparisons with two live quotes. The four CAD comparisons using [RemitBee Business](https://www.remitbee.com/business-money-transfers) were unavailable in that run. All four returned on a targeted check at 08:41 UTC. A result that depends on a published rate can come and go while the fee schedule stays the same.
+
+RemitBee pages can serve an older snapshot during background regeneration. On an expired feed with the [stale response marker](https://nextjs.org/docs/pages/api-reference/functions/get-static-props), Railor makes one additional request to the same page inside the existing timeout. The snapshot time supplied by the provider still controls the 15-minute expiry. No stale rate, consumer substitute or introductory rate fills a missing business payout.
+
 ### Business checks at other amounts
 
 Eight routes were also checked at 250, 5,000 and 10,000 units of the source currency. The sample covered USD to INR, PHP and SGD, GBP to EUR and NGN, EUR to NGN, and PHP to GBP and ZAR. All 24 checks returned a benchmark and at least one provider. Twenty-three returned at least one complete payout and six returned two comparable payouts.
@@ -62,6 +68,16 @@ The official-rate check found recent publications for 63 of 63 scheduled pairs o
 | [Eastern Bank](https://ebl.com.bd/forexrate) and [Bank Asia](https://www.bankasia-bd.com/other/exchange_rates/) | Dated commercial wire rates for USD, GBP and EUR against BDT. Both publish TT clean buying. Only Bank Asia supplies the outward TT/OD selling rate used here. Cash, card and B.C. selling columns are excluded. |
 
 A quoted arrival timestamp must have a time zone. The bank row uses the elapsed time to that timestamp or the provider’s published duration. Ranges and business-day qualifiers stay visible. A weekday alone cannot establish an elapsed time. Check the details for cutoffs and conditions. A bank posting time can only be confirmed after the bank credits the account.
+
+### Airwallex settlement checks on 25 December
+
+The [bank payout network](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts) distinguishes local deposit, wire and currency support. The public calculator also quotes FX for some currencies that lack a supported bank payout. The price list uses the guide for the exact destination and currency. A window starts after processing. It cannot account for future bank reviews or cutoffs.
+
+* The local table now includes 17 more country and currency matches. It uses the default [US ACH](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/united-states) and [Canadian EFT](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/canada) options and keeps the longer window where multiple bank schemes apply. The calculator and fee fallback apply published transaction limits. [Japan](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/japan) requires approval for local payouts. [Sri Lankan](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/sri-lanka) banks can request business documents. The calculation leaves both conditions visible.
+* The [EU fee schedule](https://www.airwallex.com/eu/terms/fee-schedule) and [Morocco guide](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/morocco) support an indicative EUR to MAD price for a German business. This is separate from the US schedule.
+* For [Ghana](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/ghana) and 12 more currency destinations with only SWIFT, the rate is shown before wire charges. The price cannot establish net savings. [Taiwan](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/taiwan-(china)), [Uganda](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/uganda) and [Ukraine](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/ukraine) list other payout currencies. The matching local currency is excluded, along with MZN where the network has no confirmed bank route.
+
+In the coverage diagnostic, `withDuration` counts checks with a complete payout carrying a usable duration. `comparableWithDuration` requires two comparable payouts that both carry a duration. These measures exclude the general timing fallback shown in the directory.
 
 ## Access worth requesting
 

@@ -1,7 +1,7 @@
 import { quotedDuration } from "./public-pricing/arrival.js";
 import { WiseAmountLimitError, wisePublicQuote } from "./payments/adapters/wise.js";
 import { revolutPublicReference } from "./public-pricing/revolut.js";
-import { airwallexPublicReference, computeAirwallexFees, hasAirwallexPublicReference } from "./public-pricing/airwallex.js";
+import { airwallexBankDetails, airwallexPublicReference, computeAirwallexFees, hasAirwallexPublicReference } from "./public-pricing/airwallex.js";
 import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pricing/al-ansari.js";
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
@@ -3837,14 +3837,14 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
   },
   // --- Live Adapter Fallbacks & Directory Providers With Published Fee Schedules ---
   {
-    slug: "airwallex", product: "Airwallex · Business FX & global payouts", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    slug: "airwallex", product: "Airwallex · Business FX & global payouts", payMethods: ["local_bank"], side: "payer", taxIncluded: null, receipt: null,
     name: "Airwallex", sourceUrl: "https://www.airwallex.com/pricing", observedAt: "2026-11-30",
     appliesTo: input => {
       const supported = ["USD", "EUR", "GBP", "AUD", "CAD", "SGD", "HKD", "JPY", "CHF", "NZD", "CNY", "INR", "MXN", "BRL", "IDR", "MYR", "PHP", "THB", "VND", "AED", "ZAR", "PLN", "SEK", "NOK", "DKK"];
       const indiaBlocked = (input.destinationCurrency === "INR" && input.context?.direction === "receive" && input.context.country === "IN")
         || (input.sourceCurrency === "INR" && input.context?.direction === "send" && input.context.country === "IN");
       return input.context !== undefined && input.context.profile !== "personal"
-        && !indiaBlocked
+        && !indiaBlocked && input.context.paymentMethod !== "wire"
         && supported.includes(input.sourceCurrency) && supported.includes(input.destinationCurrency)
         && input.sourceCurrency !== input.destinationCurrency
         ? null : "Airwallex published schedule covers business and freelancer international FX conversions.";
@@ -3857,7 +3857,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     },
     partial: true,
     missing: ["Confirm your Airwallex plan tier and payout rail (Grow/Accelerate waive US/UK/CA local payout fees; SWIFT wires cost extra)."],
-    notes: ["Airwallex provides global multi-currency business accounts and local payouts in 150+ countries. Shown from Airwallex's published pricing schedule when no live or connected account quote is available."],
+    notes: ["The standard local payout fee is based on the published schedule. Wire fees and account terms can differ."],
   },
   {
     slug: "revolut", product: "Revolut · Standard FX & international transfer", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: null, receipt: null,
@@ -4964,6 +4964,12 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       continue;
     }
     const recipient = scheduleRate && feeInSource !== null ? round((input.amount - feeInSource) * scheduleRate) : null;
+    const bank = schedule.slug === "airwallex" && recipient !== null
+      ? airwallexBankDetails(input, recipient, input.amount - (feeInSource ?? 0)) : null;
+    if (bank?.unavailable) {
+      unavailable.push({ providerSlug: schedule.slug, providerName: schedule.name, reason: "Outside Airwallex’s published local bank payout limits." });
+      continue;
+    }
     // A later clean re-read of the fee page moves the date forward; see fee-watch/schedule-date.ts.
     const checkedAt = confirmedScheduleDate(schedule.observedAt, pageChecks.get(`${schedule.slug} ${schedule.sourceUrl}`));
     rows.push({
@@ -4983,16 +4989,16 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
           : {}),
       totalCostPct: null,
       partial: schedule.partial ?? false,
-      delivery: null,
+      delivery: bank?.duration ?? null,
       observedAt: (checkedAt ?? new Date(`${schedule.observedAt}T00:00:00Z`)).toISOString(),
       source: { label: `${schedule.name} pricing page`, url: schedule.sourceUrl },
       product: fee.plan ?? { id: `${schedule.slug}:published`, label: schedule.product },
       paymentMethods: [...schedule.payMethods],
       taxIncluded: schedule.taxIncluded,
       ...(schedule.taxNote ? { taxNote: schedule.taxNote } : {}),
-      ...(schedule.missing?.length ? { missing: [...schedule.missing] } : {}),
+      ...(schedule.missing?.length ? { missing: [...(bank?.conditions ?? []), ...schedule.missing] } : {}),
       receipt: schedule.receipt,
-      notes: [`Fee: ${fee.parts.join(", ")}.`, ...(checkedAt ? [`Fee recorded from the provider's page on ${schedule.observedAt}; Railor re-read the page on ${checkedAt.toISOString().slice(0, 10)} and its figures were unchanged.`] : []), ownFx ? `Uses ${schedule.slug === "skydo" ? "Skydo's timestamped" : "Mulya's retrieved"} public calculator FX observation from ${ownFx.observedAt}; this is indicative, not a locked account quote.${schedule.slug === "mulya" ? " Mulya's endpoint supplies no rate-publication timestamp; the date shown is when Railor retrieved it." : ""}` : reference ? "Illustrated at the common reference rate; the provider's own conversion rate may differ." : "No usable FX rate, so the amount received can't be computed.", ...schedule.notes],
+      notes: [...(bank ? [bank.note] : []), `Fee: ${fee.parts.join(", ")}.`, ...(checkedAt ? [`Fee recorded from the provider's page on ${schedule.observedAt}; Railor re-read the page on ${checkedAt.toISOString().slice(0, 10)} and its figures were unchanged.`] : []), ownFx ? `Uses ${schedule.slug === "skydo" ? "Skydo's timestamped" : "Mulya's retrieved"} public calculator FX observation from ${ownFx.observedAt}; this is indicative, not a locked account quote.${schedule.slug === "mulya" ? " Mulya's endpoint supplies no rate-publication timestamp; the date shown is when Railor retrieved it." : ""}` : reference ? "Illustrated at the common reference rate; the provider's own conversion rate may differ." : "No usable FX rate, so the amount received can't be computed.", ...schedule.notes],
     });
   }
 

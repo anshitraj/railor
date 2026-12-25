@@ -90,6 +90,24 @@ describe("provider choices", () => {
     }
   });
 
+  it("shows an exact-country business wire before fees without claiming savings", () => {
+    const row = price("Airwallex", 910, { senderCountry: "GB", basis: "live_public", product: {
+      id: "airwallex:gb-swift-fx", label: "Business wire" }, paymentMethods: ["wire"], feeAmount: null, feeCurrency: null,
+      profileAssessment: unconfirmed, partial: true, costComplete: false });
+    const check = (r: PriceRow) => {
+      const data = response([r]);
+      data.input = { ...data.input, sourceCurrency: "GBP", destinationCurrency: "GHS", destinationCountry: "GH",
+        context: { ...data.input.context!, country: "GB" } };
+      return comparisonOptions(data, { ...input, from: "GBP", to: "GHS" }, now);
+    };
+    expect(check(row)).toEqual([row]);
+    expect(comparisonGap([row, bank], "GHS")).toBeNull();
+    expect(check({ ...row, senderCountry: "US" })).toEqual([]);
+    expect(check({ ...row, product: { id: "airwallex:us-swift-fx", label: "US" } })).toEqual([]);
+    expect(check({ ...row, paymentMethods: ["wire", "local_bank"] })).toEqual([]);
+    expect(check({ ...row, feeAmount: 0 })).toEqual([]);
+  });
+
   it("rejects contradictory, expired, promoted, unpriced and mismatched responses", () => {
     const changed = (patch: Record<string, unknown>) => ({ ...bank, ...patch }) as PriceRow;
     for (const row of [

@@ -52,7 +52,8 @@ const bankGuide = "https://www.airwallex.com/docs/payouts/payout-network/bank-ac
 // Verified against the bank guides and indicative calculator on 2026-12-24.
 // A returned FX rate alone does not demonstrate that the recipient currency
 // can be paid out (e.g. UZS). Never apply the local Explore fee to a wire.
-const US_WIRES: Record<string, { country: string; guide: string; taxId?: boolean }> = {
+type WireGuide = { country: string; guide: string; taxId?: boolean; review?: boolean };
+const US_WIRES: Record<string, WireGuide> = {
   DOP: { country: "DO", guide: "dominican-republic", taxId: true },
   GTQ: { country: "GT", guide: "guatemala" },
   HNL: { country: "HN", guide: "honduras", taxId: true },
@@ -64,9 +65,37 @@ const US_WIRES: Record<string, { country: string; guide: string; taxId?: boolean
   KZT: { country: "KZ", guide: "kazakhstan" },
 };
 
+// Checked 2026-12-25 against the local and SWIFT columns in the bank
+// network and the supported currencies on each country's own guide.
+// Keep FX available before wire costs, without applying a local fee.
+const WIRE_ONLY: Record<string, WireGuide> = {
+  GHS: { country: "GH", guide: "ghana" },
+  ALL: { country: "AL", guide: "albania", taxId: true },
+  EGP: { country: "EG", guide: "egypt" },
+  JMD: { country: "JM", guide: "jamaica" },
+  JOD: { country: "JO", guide: "jordan" },
+  KWD: { country: "KW", guide: "kuwait" },
+  MUR: { country: "MU", guide: "mauritius" },
+  OMR: { country: "OM", guide: "oman" },
+  QAR: { country: "QA", guide: "qatar" },
+  SAR: { country: "SA", guide: "saudi-arabia" },
+  RSD: { country: "RS", guide: "serbia" },
+  TZS: { country: "TZ", guide: "tanzania-united-republic-of", review: true },
+  TND: { country: "TN", guide: "tunisia" },
+};
+// A conversion rate for these currencies is not evidence of a payout in
+// that currency. Leave the sell side of the calculator independent.
+const FX_WITHOUT_BANK_PAYOUT = new Set(["MZN", "TWD", "UAH", "UGX"]);
+
 // Local settlement windows by destination and currency. No inference about
 // sender onboarding, approval time, or a particular customer's bank credit.
-const localBankWindows: Record<string, { guide: string; duration: string; individualOnly?: boolean }> = {
+// The limits below are in the payout currency. With several eligible bank
+// schemes, use the outer window unless the guide identifies the default.
+type BankWindow = {
+  guide: string; duration: string; individualOnly?: boolean;
+  min?: number; max?: number; condition?: string;
+};
+const localBankWindows: Record<string, BankWindow> = {
   "IN-INR": { guide: "india", duration: "Up to 2 business days" },
   "GB-GBP": { guide: "united-kingdom", duration: "Up to 1 business day" },
   "PH-PHP": { guide: "philippines", duration: "Up to 1 business day" },
@@ -75,7 +104,52 @@ const localBankWindows: Record<string, { guide: string; duration: string; indivi
   "SG-SGD": { guide: "singapore", duration: "Up to 2 business days" },
   "BD-BDT": { guide: "bangladesh", duration: "1–2 business days", individualOnly: true },
   "PK-PKR": { guide: "pakistan", duration: "Up to 1 business day", individualOnly: true },
+  "AE-AED": { guide: "united-arab-emirates", duration: "2–3 business days" },
+  "AU-AUD": { guide: "australia", duration: "Up to 2 business days" },
+  "BR-BRL": { guide: "brazil", duration: "Up to 1 business day" },
+  "CA-CAD": { guide: "canada", duration: "Up to 1 business day", max: 2_000_000,
+    condition: "Timing assumes the default priority EFT bank deposit. Regular EFT can take 1–2 business days." },
+  "CO-COP": { guide: "colombia", duration: "1–2 business days" },
+  "DE-EUR": { guide: "germany", duration: "Up to 2 business days" },
+  "ID-IDR": { guide: "indonesia", duration: "Up to 2 business days", max: 1_000_000_000 },
+  "JP-JPY": { guide: "japan", duration: "Up to 1 business day", max: 1_000_000,
+    condition: "Local JPY payouts require advance registration through an Airwallex account manager." },
+  "KE-KES": { guide: "kenya", duration: "Up to 1 business day", max: 999_999,
+    condition: "Local payout requires at least the equivalent of USD 5." },
+  "LK-LKR": { guide: "sri-lanka", duration: "Up to 1 business day", min: 100, max: 15_000_000,
+    condition: "The receiving bank may ask the business for an invoice or contract before crediting the payment." },
+  "MA-MAD": { guide: "morocco", duration: "1–2 business days" },
+  "MY-MYR": { guide: "malaysia", duration: "Up to 2 business days", max: 200_000_000 },
+  "NG-NGN": { guide: "nigeria", duration: "2–3 business days",
+    condition: "Local payouts to Nigeria may require additional compliance checks." },
+  "NP-NPR": { guide: "nepal", duration: "Up to 1 business day", min: 10, max: 1_000_000 },
+  "PL-PLN": { guide: "poland", duration: "Up to 1 business day", max: 150_000 },
+  "US-USD": { guide: "united-states", duration: "Up to 2 business days",
+    condition: "Timing assumes the default ACH deposit. Paper checks and wires use a different schedule." },
+  "VN-VND": { guide: "viet-nam", duration: "Up to 1 business day", min: 10_000, max: 499_999_999 },
 };
+
+/** Shared by the live calculator and the published local-fee fallback. */
+export function airwallexBankDetails(input: PriceCheckInput, payout: number, principal: number) {
+  if (!input.destinationCountry || input.context?.paymentMethod === "wire") return null;
+  const key = input.destinationCountry + "-" + input.destinationCurrency.toUpperCase();
+  const window = localBankWindows[key];
+  if (!window || !(payout > 0)) return null;
+  const unavailable = (window.min != null && payout < window.min) || (window.max != null && payout > window.max)
+    || (key === "KE-KES" && input.sourceCurrency === "USD" && principal < 5);
+  let duration = window.duration;
+  const conditions = window.condition ? [window.condition] : [];
+  if (window.individualOnly) conditions.push("Local bank payouts are available only to individual recipients.");
+  if (key === "ID-IDR" && payout > 300_000_000) conditions.push("Only selected Indonesian banks accept more than IDR 300 million per payout.");
+  if (key === "MY-MYR" && payout > 10_000) {
+    duration = "Up to 1 business day";
+    conditions.push("This amount requires RENTAS for a local bank deposit.");
+  }
+  if (key === "US-USD" && ((input.context?.direction === "send" && input.context.country !== "US") || payout > 1_000_000)) {
+    duration = "1–2 business days";
+  }
+  return { unavailable, duration, conditions, note: "Local bank settlement after processing. " + bankGuide + window.guide };
+}
 
 const US_LOCAL_1 = new Set(["AUD", "BRL", "EUR", "GBP", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SGD"]);
 const US_LOCAL_2 = new Set(["AED", "ARS", "CHF", "CLP", "COP", "CZK", "DKK", "INR", "KES", "LKR", "NGN", "NPR", "PKR", "SEK", "THB", "VND"]);
@@ -230,6 +304,7 @@ export function computeAirwallexFees(senderCountry: string, sellCurrency: string
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const sell = sellCurrency.toUpperCase();
   const buy = buyCurrency.toUpperCase();
+  if (WIRE_ONLY[buy] || US_WIRES[buy] || FX_WITHOUT_BANK_PAYOUT.has(buy)) return null;
   const schedule = airwallexFeeSchedule(senderCountry, sell, buy);
   const fxPctLabel = `${schedule.fxMarginPct.toFixed(2)}%`;
 
@@ -309,9 +384,13 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
   const buy = input.destinationCurrency.toUpperCase();
   if (!AIRWALLEX_CURRENCIES.has(sell) || sell === buy) return false;
   if (!context || context.purpose === "personal" || context.profile === "personal") return false;
-  const wire = US_WIRES[buy];
+  if (FX_WITHOUT_BANK_PAYOUT.has(buy)) return false;
+  const wire = US_WIRES[buy] ?? WIRE_ONLY[buy];
   if (wire) {
-    return sell === "USD" && context.country === "US" && context.profile === "business" &&
+    if (US_WIRES[buy] && (sell !== "USD" || context.country !== "US")) return false;
+    // The indicative API accepts a caller-provided FX margin. Only use a
+    // region with a published schedule, never the generic fallback.
+    return airwallexFeeSchedule(context.country, sell, buy).region !== "GLOBAL" && context.profile === "business" &&
       context.purpose === "services" && context.direction === "send" && input.destinationCountry === wire.country &&
       (!context.paymentMethod || context.paymentMethod === "wire" || context.paymentMethod === "transfer_service");
   }
@@ -321,7 +400,9 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
   if (!["business", "sole_proprietor", "freelancer"].includes(context.profile)) return false;
   const local = US_LOCAL_DESTINATIONS[buy];
   if (local) {
-    return sell === "USD" && context.country === "US" && context.direction === "send"
+    const us = sell === "USD" && context.country === "US";
+    const germanyToMorocco = buy === "MAD" && sell === "EUR" && context.country === "DE";
+    return (us || germanyToMorocco) && context.direction === "send"
       && context.profile === "business" && context.purpose === "services"
       && input.destinationCountry === local.country && (!local.maxUsd || input.amount <= local.maxUsd);
   }
@@ -357,7 +438,7 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
       : RECEIVE_SENDER_BY_SELL_CURRENCY[sell] ?? "US"
   ).toUpperCase();
   if (!Number.isFinite(input.amount) || input.amount <= 0) return null;
-  const wire = US_WIRES[buy];
+  const wire = US_WIRES[buy] ?? WIRE_ONLY[buy];
   const fees = wire ? null : computeAirwallexFees(senderCountry, sell, buy, input.amount);
   if (!wire && (!fees || (buy === "GMD" && fees.convertPrincipal < 15))) return null;
   const schedule = fees?.schedule ?? airwallexFeeSchedule(senderCountry, sell, buy);
@@ -399,7 +480,8 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     if (beforeFees <= 0) return null;
     return {
       providerSlug: "airwallex", providerName: "Airwallex", senderCountry,
-      product: { id: "airwallex:us-swift-fx", label: "US business · SWIFT transfer" },
+      product: { id: "airwallex:" + senderCountry.toLowerCase() + "-swift-fx",
+        label: isUs ? "US business · SWIFT transfer" : "Business · SWIFT transfer" },
       basis: "live_public", partial: true, costComplete: false, side: "payer",
       fundingLabel: "SWIFT wire", paymentMethods: ["wire", "transfer_service"],
       recipientAmount: beforeFees, rate, feeAmount: null, feeCurrency: null, totalCostPct: null,
@@ -408,21 +490,22 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
       rateSource: { label: "Airwallex indicative FX calculator", url: schedule.scheduleUrl, observedAt },
       missing: ["SWIFT charges and intermediary or receiving bank fees."],
       notes: [
-        "The calculation includes the published US FX margin. Confirm the wire fees and account terms before sending.",
+        "The calculation includes the published " + schedule.region + " FX margin. Confirm the wire fees and account terms before sending.",
+        ...(wire.review ? ["The payout may require additional compliance review."] : []),
         ...(wire.taxId ? ["Airwallex requires the beneficiary’s tax ID for this currency."] : []),
       ],
     };
   }
   if (!fees) return null;
-  const local = localBankWindows[input.destinationCountry + "-" + buy];
   const recipientAmount = fees.localFeeInSource === 0
     ? round2(fx.buyAmount)
     : round2(fees.convertPrincipal * rate);
   if (recipientAmount <= 0) return null;
   if (buy === "ZMW" && recipientAmount > 50_000_000) return null;
 
-  const missing: string[] = [];
-  if (local?.individualOnly) missing.push("Local bank payouts are available only to individual recipients.");
+  const local = airwallexBankDetails(input, recipientAmount, fees.convertPrincipal);
+  if (local?.unavailable) return null;
+  const missing = local?.conditions ?? [];
   const taxNote = buy === "ARS" ? "Argentina's 1.20% financial transaction tax is excluded. Confirm the transfer fee with Airwallex." : null;
   if (taxNote) missing.push(taxNote);
   if (buy === "XAF") missing.push("Cameroon payouts may require additional compliance review.");
@@ -472,7 +555,7 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     source: { label: isUs ? "Airwallex US public calculator" : "Airwallex public FX calculator", url: euro ? europeCalculator : singapore ? singaporeCalculator : buy === "INR" ? indiaCalculator : schedule.scheduleUrl },
     missing,
     notes: [
-      ...(local ? ["Local bank settlement after processing. " + bankGuide + local.guide] : []),
+      ...(local ? [local.note] : []),
       `Uses Airwallex’s live indicative ${sell} → ${buy} rate with the published ${schedule.fxMarginPct.toFixed(2)}% ${schedule.region} standard FX margin applied (${fees.feeBreakdown}).`,
       schedule.localFee.kind === "flat" && schedule.localFee.waivedOnGrowPlus
         ? `Includes the published ${formatMoney(schedule.localFee.amount, schedule.localFee.currency)} Explore local ${buy} payout fee (waived on Grow and Accelerate plans). SWIFT wires cost extra. ${schedule.scheduleUrl}`
