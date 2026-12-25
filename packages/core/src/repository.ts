@@ -4,7 +4,7 @@
  * Everything the product answers with comes through here, so provenance is
  * attached at the point of loading rather than bolted on in the UI layer.
  */
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   changeEvents,
   countryFactSources,
@@ -608,6 +608,8 @@ export async function loadProviderBySlug(slug: string) {
 
 export interface ChangeFeedFilter {
   excludeDemo?: boolean;
+  /** Leaves out detections nobody has reviewed yet, and rejected ones. */
+  publishedOnly?: boolean;
   providerSlugs?: string[];
   countries?: string[];
   limit?: number;
@@ -641,6 +643,11 @@ export async function loadChangeFeed(filter: ChangeFeedFilter = {}) {
     .innerJoin(providers, eq(changeEvents.providerId, providers.id))
     .where(and(
       filter.excludeDemo ? eq(providers.isDemo, false) : undefined,
+      // An edited page is an observed fact. Any other pending event is a detector's guess about what changed.
+      filter.publishedOnly ? or(
+        inArray(changeEvents.reviewStatus, ["approved", "auto_published"]),
+        and(eq(changeEvents.reviewStatus, "pending"), eq(changeEvents.kind, "documentation_changed"), eq(changeEvents.field, "content_hash")),
+      ) : undefined,
       filter.providerSlugs?.length ? inArray(providers.slug, filter.providerSlugs) : undefined,
     ))
     .orderBy(desc(changeEvents.detectedAt))

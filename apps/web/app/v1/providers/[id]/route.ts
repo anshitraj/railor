@@ -1,5 +1,6 @@
 import { loadProviderBySlug } from "@railor/core";
 import { ApiError, authenticate, recordUsage, normalizeApiError, type PublicApiContext } from "../../../../lib/api-auth";
+import { changeStatus } from "../../../../lib/provider-updates";
 import { apiJson } from "../../../../lib/v1";
 import { hideDemoProvider } from "../../../../lib/demo-providers";
 
@@ -88,7 +89,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         verified_at: iso(e.lastVerifiedAt),
         confidence: Number(e.confidence),
       })),
-      recent_changes: row.changes.slice(0, 10).map((c) => ({
+      recent_changes: row.changes.filter((c) => ["approved", "auto_published"].includes(changeStatus(c))).slice(0, 10).map((c) => ({
         kind: c.kind,
         summary: c.summary,
         detected_at: iso(c.detectedAt),

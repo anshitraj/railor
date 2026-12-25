@@ -69,6 +69,9 @@ Syncs from the server. All 13 are read-only.
 - Underlying API: **our own** (Railor's API at https://www.railor.xyz/v1; provider prices come from providers' public pages and calculators that Railor reads).
 - Personal health data: no.
 - Sponsored content: no. Ranking is by amount received; no provider pays for placement.
+- Partner links (new in 0.5.0, tell Anthropic before relying on the approval above): price answers link
+  every provider through `/go/<provider>`. Railor may earn a commission on some sign-ups. The answer and
+  the hand-off page both say so.
 
 ## 8. Test & launch
 

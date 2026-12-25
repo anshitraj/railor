@@ -32,7 +32,7 @@ describe("magic-link sessions against an isolated database", () => {
     expect(new URL(link.url).origin).toBe("https://www.railor.xyz");
     const result = await auth.consumeMagicLink(link.token);
     expect(result).toMatchObject({ user: { email: "first-login@test.invalid" }, returnTo: "/app" });
-    expect(state.cookies.get("railor_session")).toMatchObject({ options: { httpOnly: true, secure: true, sameSite: "lax", path: "/" } });
+    expect(state.cookies.get("__Host-railor_session")).toMatchObject({ options: { httpOnly: true, secure: true, sameSite: "lax", path: "/" } });
     expect(await auth.consumeMagicLink(link.token)).toBeNull();
   });
 
@@ -42,11 +42,11 @@ describe("magic-link sessions against an isolated database", () => {
     const wrong = login.code === "000000" ? "000001" : "000000";
     expect(await auth.consumeLoginCode(login.challenge, wrong)).toBeNull();
     expect(await auth.consumeLoginCode("0".repeat(32), login.code)).toBeNull();
-    expect(state.cookies.has("railor_session")).toBe(false);
+    expect(state.cookies.has("__Host-railor_session")).toBe(false);
     expect(await auth.consumeLoginCode(login.challenge, login.code)).toMatchObject({
       user: { email: "login@example.invalid" }, returnTo: "/invite/abc",
     });
-    expect(state.cookies.has("railor_session")).toBe(true);
+    expect(state.cookies.has("__Host-railor_session")).toBe(true);
     expect(await auth.consumeMagicLink(login.token)).toBeNull();
     expect(await auth.consumeLoginCode(login.challenge, login.code)).toBeNull();
     const second = await auth.createMagicLink("login@example.invalid");
@@ -71,7 +71,7 @@ describe("magic-link sessions against an isolated database", () => {
   it("refuses expired links without issuing a session", async () => {
     await state.db.insert(database.magicLinks).values({ token: "expired-fixture", email: "expired@test.invalid", expiresAt: new Date(Date.now() - 1000), returnTo: "/app" });
     expect(await auth.consumeMagicLink("expired-fixture")).toBeNull();
-    expect(state.cookies.has("railor_session")).toBe(false);
+    expect(state.cookies.has("__Host-railor_session")).toBe(false);
   });
 
   it("allows only one concurrent consumption and keeps external redirects out", async () => {

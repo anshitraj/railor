@@ -4,6 +4,7 @@ import { validRoute, type Insights } from "./fx-insights";
 import { historyMethodology, readPricingIntelligence, requirePricingIntelligence } from "./pricing-intelligence";
 import { extractTransferLimits } from "./format-provider-facts";
 import { providerFacts } from "./provider-facts";
+import { HISTORY_CHART_URI, historyChart } from "./mcp-history-chart";
 import { ToolError } from "./railor-tools";
 
 const query = z.strictObject({
@@ -24,6 +25,7 @@ export const priceHistoryTool = {
   annotations: { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   description: "Compare recorded provider payouts and gaps to mid-market over 7, 30 or 90 UTC days for an exact send amount. Include a provider slug for dated payouts, fees, rates and available sources. Requires Business or Enterprise access.",
   inputSchema: z.toJSONSchema(query, { target: "draft-7", io: "input" }),
+  _meta: { ui: { resourceUri: HISTORY_CHART_URI } },
 } as const;
 
 function summary(p: Insights["stats"][number], route: { from: string; to: string; amount: number }) {
@@ -49,6 +51,7 @@ function summary(p: Insights["stats"][number], route: { from: string; to: string
   };
 }
 
+/** The answer for the model, and the points for the chart shown beside it. */
 export async function getPriceHistory(args: unknown, context: PublicApiContext) {
   try {
     requirePricingIntelligence(context);
@@ -70,8 +73,9 @@ export async function getPriceHistory(args: unknown, context: PublicApiContext) 
     };
     if (!provider) {
       const page = report.stats.slice(offset, offset + 10);
-      return snake({ ...common, providers: page.map((item) => summary(item, { from, to, amount })),
+      const answer = snake({ ...common, providers: page.map((item) => summary(item, { from, to, amount })),
         nextOffset: offset + page.length < report.stats.length ? offset + page.length : null });
+      return { answer, chart: historyChart({ from, to, amount }, report, page) };
     }
 
     // Select after ranking to keep comparisons against the entire market, including other pages.
@@ -79,11 +83,12 @@ export async function getPriceHistory(args: unknown, context: PublicApiContext) 
     if (!selected) throw new ToolError("No observations for this provider and filters. Omit provider to list recorded providers.");
     const page = selected.observations.slice(offset, offset + 30);
     const references = new Map(report.days.map(day => [day.date, day.reference]));
-    return snake({ ...common, provider: summary(selected, { from, to, amount }),
+    const answer = snake({ ...common, provider: summary(selected, { from, to, amount }),
       observations: page.map(({ date, payout, fee, feeCurrency, rate, basis, bps, url }) => ({
         date, payout, fee, feeCurrency, rate, basis, referencePayout: references.get(date), gapBps: bps, url,
       })),
       nextOffset: offset + page.length < selected.observations.length ? offset + page.length : null });
+    return { answer, chart: historyChart({ from, to, amount }, report, [selected]) };
   } catch (error) {
     if (error instanceof ApiError && error.code === "business_required") {
       throw new ToolError("Price history requires a Business or Enterprise workspace. Connect with OAuth or a Railor API key.");

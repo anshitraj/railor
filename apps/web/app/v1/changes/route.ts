@@ -1,11 +1,12 @@
 import { loadChangeFeed, parseSince } from "@railor/core";
 import { ApiError, authenticate, recordUsage, normalizeApiError, type PublicApiContext } from "../../../lib/api-auth";
+import { hideDemoProvider } from "../../../lib/demo-providers";
 import { apiJson } from "../../../lib/v1";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** GET /v1/changes — detected changes, newest first, with review status. */
+/** GET /v1/changes — reviewed changes and edited provider pages, newest first. Unreviewed detections stay internal. */
 export async function GET(request: Request) {
   const started = Date.now();
   let context: PublicApiContext | null = null;
@@ -33,6 +34,8 @@ export async function GET(request: Request) {
       limit,
       providerSlugs: provider ? [provider] : undefined,
       since,
+      publishedOnly: true,
+      excludeDemo: hideDemoProvider(true),
     });
 
     await recordUsage(context, "/v1/changes", "GET", 200, Date.now() - started);

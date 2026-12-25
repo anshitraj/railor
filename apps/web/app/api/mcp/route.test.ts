@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   summaries: vi.fn(),
   inputs: vi.fn(),
   reference: vi.fn(),
+  changes: vi.fn(),
+  usage: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("../../../lib/provider-history", () => ({ loadProviderHistory: mocks.history }));
@@ -19,7 +21,7 @@ vi.mock("../../../lib/cache", async (original) => ({
   cached: (_key: string, _ttl: number, load: () => Promise<unknown>) => load(),
 }));
 vi.mock("../../../lib/agent/knowledge", () => ({ safeLoadLiveAlerts: vi.fn(async () => []) }));
-vi.mock("../../../lib/api-auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../lib/api-auth")>()), authenticate: mocks.authenticate }));
+vi.mock("../../../lib/api-auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../lib/api-auth")>()), authenticate: mocks.authenticate, recordUsage: mocks.usage }));
 vi.mock("../../../lib/pricing", () => ({ runPriceCheck: mocks.priceCheck }));
 vi.mock("../../../lib/india-exchange-quotes", () => ({ indiaExchangeQuotes: mocks.quotes }));
 vi.mock("../../../lib/stablecoin-cash-out-quotes", () => ({ stablecoinCashOutQuote: mocks.cashOut }));
@@ -31,6 +33,7 @@ vi.mock("@railor/core", async (importOriginal) => ({
   loadProviderSummaries: mocks.summaries,
   loadProviderInputs: mocks.inputs,
   loadReferenceData: mocks.reference,
+  loadChangeFeed: mocks.changes,
 }));
 
 const { GET, POST } = await import("./route");
@@ -108,6 +111,12 @@ describe("public plugin MCP", () => {
     expect(mocks.priceCheck).toHaveBeenCalledWith(null, expect.objectContaining(input), { compact: true, paidWork: false });
   });
 
+  it("has no chart to offer, since price history is left out", async () => {
+    expect((await (await request("initialize")).json()).result.capabilities).not.toHaveProperty("resources");
+    expect((await (await request("resources/list")).json()).result.resources).toEqual([]);
+    expect((await (await request("resources/read", { uri: "ui://railor/price-history.html" })).json()).error.code).toBe(-32002);
+  });
+
   it("honors the shared rate limit without requesting an API key", async () => {
     mocks.authenticate.mockRejectedValue(new ApiError(429, "rate_limited", "Add a key", { "Retry-After": "8" }));
     const response = await request("tools/call", { name: "compare_prices" });
@@ -166,6 +175,31 @@ describe("MCP historical pricing", () => {
       expect((await read(args)).isError).toBe(true);
     }
     expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("sends the chart's points beside the answer, breaking the line where nothing was recorded", async () => {
+    const { result } = await (await call("get_price_history", route)).json();
+    expect(result._meta["xyz.railor/price-history-chart"]).toEqual({
+      from: "USD", to: "EUR", amount: 1000, dates: ["2026-01-01", "2026-01-02", "2026-01-03"], reference: [1000, null, null],
+      series: [{ name: "alpha", values: [900, null, 910] }, { name: "beta", values: [920, null, null] }],
+    });
+    expect(result.content[0].text).not.toContain("series");
+    expect(result).not.toHaveProperty("structuredContent");
+    const single = await (await call("get_price_history", { ...route, provider: "beta" })).json();
+    expect(single.result._meta["xyz.railor/price-history-chart"].series).toEqual([{ name: "beta", values: [920, null, null] }]);
+  });
+
+  it("serves the chart page the tool points at, with nothing to fetch from outside", async () => {
+    const tools = (await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, {})).json()).result.tools;
+    const { resourceUri } = tools.find((tool: { name: string }) => tool.name === "get_price_history")._meta.ui;
+    const listed = (await (await rpc({ jsonrpc: "2.0", id: 2, method: "resources/list" }, {})).json()).result.resources;
+    expect(listed).toMatchObject([{ uri: resourceUri, mimeType: "text/html;profile=mcp-app" }]);
+    const { contents } = (await (await rpc({ jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri: resourceUri } }, {})).json()).result;
+    expect(contents).toMatchObject([{ uri: resourceUri, mimeType: "text/html;profile=mcp-app" }]);
+    expect(contents[0].text).toMatch(/^<!DOCTYPE html>/);
+    expect(contents[0].text.replaceAll("http://www.w3.org/2000/svg", "")).not.toMatch(/https?:|\bsrc=|@import/);
+    const missing = await (await rpc({ jsonrpc: "2.0", id: 4, method: "resources/read", params: { uri: "ui://railor/other" } }, {})).json();
+    expect(missing.error.code).toBe(-32002);
   });
 
   it("keeps days with only a different quote basis out of peer rankings", async () => {
@@ -332,6 +366,33 @@ describe("MCP tools", () => {
     expect((await (await call("not_a_tool")).json()).error.code).toBe(-32602);
   });
 
+  it("names the argument to correct instead of asking the agent to retry", async () => {
+    mocks.corridors.mockResolvedValue({ results: [], providersChecked: 0, counts: {} });
+    const failed = async (name: string, args = {}) => {
+      const { isError, data } = await toolBody(await call(name, args));
+      expect(isError, name).toBe(true);
+      expect(data, name).not.toContain("Try again shortly");
+      return data;
+    };
+    expect(await failed("search_corridors", { entity_country: "India" })).toContain("entity_country");
+    expect(await failed("search_corridors", { amount: "lots" })).toContain("amount");
+    expect(await failed("compare_providers")).toContain("providers");
+    expect(await failed("compare_providers", { providers: "wise" })).toContain("providers");
+    expect(await failed("check_eligibility", { entity_country: "IN" })).toContain("provider");
+    expect(await failed("get_provider_capabilities")).toContain("provider");
+    expect(mocks.corridors).not.toHaveBeenCalled();
+    await call("search_corridors", { entity_country: "in", destination_currency: "aed" });
+    expect(mocks.corridors).toHaveBeenCalledWith(expect.objectContaining({ entityCountry: "IN", destinationCurrency: "AED" }));
+  });
+
+  it("asks only for reviewed changes and bounds how many", async () => {
+    mocks.changes.mockResolvedValue([]);
+    await call("get_provider_changes", { provider: "Circle", limit: 5000 });
+    expect(mocks.changes).toHaveBeenCalledWith(expect.objectContaining({ providerSlugs: ["circle"], limit: 100, publishedOnly: true }));
+    await call("get_provider_changes", { limit: -4 });
+    expect(mocks.changes).toHaveBeenLastCalledWith(expect.objectContaining({ providerSlugs: undefined, limit: 1 }));
+  });
+
   it("separates an unknown provider from one with no mapped route", async () => {
     mocks.corridors.mockResolvedValue({ results: [], providersChecked: 0, counts: {} });
     mocks.providerBySlug.mockResolvedValue(null);
@@ -444,6 +505,35 @@ describe("MCP compact price comparisons", () => {
     expect(mocks.history).not.toHaveBeenCalled();
   });
 
+  it("lists totals from published fees apart from quotes, and says so when there is no price at all", async () => {
+    const schedule = { ...quote, providerSlug: "skydo", providerName: "Skydo", basis: "published", recipientAmount: 895 };
+    mocks.priceCheck.mockResolvedValue(response([quote, schedule, { ...schedule, providerSlug: "partial", partial: true }, { ...schedule, providerSlug: "other", profileAssessment: ref.profileAssessment }]));
+    const priced = (await toolBody(await call("compare_prices", { ...args, view: "compact" }))).data;
+    expect(priced).toMatchObject({ total_prices: 1, total_published_prices: 1,
+      prices: [{ provider: "wise" }], published_prices: [{ provider: "skydo", basis: "published", recipient_amount: 895 }] });
+    expect(priced).not.toHaveProperty("note");
+    mocks.priceCheck.mockResolvedValue(response([]));
+    expect((await toolBody(await call("compare_prices", { ...args, view: "compact" }))).data).toMatchObject({
+      prices: [], published_prices: [], references: [], note: expect.stringContaining("view=full"),
+    });
+  });
+
+  it("links every usable provider through the hand-off page without changing the order", async () => {
+    const rows = [quote, { ...quote, basis: "exact", providerSlug: "dashx", providerName: "DashX", recipientAmount: 880 }, { ...quote, basis: "exact", providerSlug: "no-site-on-file", providerName: "None", recipientAmount: 870 }];
+    mocks.priceCheck.mockResolvedValue(response(rows));
+    type Linked = { prices: { provider: string; provider_url?: string }[]; provider_url_note: string };
+    const compact = (await toolBody(await call("compare_prices", { ...args, view: "compact" }))).data as Linked;
+    expect(compact.prices.map(price => price.provider)).toEqual(["wise", "dashx", "no-site-on-file"]);
+    expect(new URL(compact.prices[0]!.provider_url!).pathname + new URL(compact.prices[0]!.provider_url!).search).toBe("/go/wise?from=USD&to=EUR&amount=1000");
+    expect(compact.prices[1]!.provider_url).toContain("/go/dashx?");
+    expect(compact.prices[2]).not.toHaveProperty("provider_url");
+    expect(compact.provider_url_note).toContain("commission");
+    const full = (await toolBody(await call("compare_prices", { ...args, view: "full" }))).data as Linked;
+    expect(full.prices.find(price => price.provider === "wise")?.provider_url).toContain("/go/wise?");
+    const single = (await toolBody(await call("check_provider_price", { provider: "wise", ...args }))).data;
+    expect(single).toMatchObject({ price: { provider_url: expect.stringContaining("/go/wise?") }, provider_url_note: expect.any(String) });
+  });
+
   it("filters stale, mismatched, incomplete, promotional and non-live quotes and bounds result size", async () => {
     const expired = new Date(Date.now() - 7_300_000).toISOString();
     const published = Array.from({ length: 60 }, (_, i) => ({ ...quote, providerSlug: "sample-" + i, basis: "published", notes: ["X".repeat(500)] }));
@@ -460,7 +550,7 @@ describe("MCP compact price comparisons", () => {
     const prices = (data.data as { prices: { provider: string }[] }).prices;
     expect(prices).toHaveLength(8);
     expect(prices[0]).toMatchObject({ provider: "account-0", eligibility: "documented", needs_confirmation: false });
-    expect((await result.text()).length).toBeLessThan(10_000);
+    expect((await result.text()).length).toBeLessThan(16_000);
   });
 
   it("never ranks a public quote when the caller omits context", async () => {
@@ -483,6 +573,22 @@ describe("MCP compact price comparisons", () => {
 });
 
 describe("MCP limits", () => {
+  it("records which tool ran and whether it worked", async () => {
+    mocks.providerBySlug.mockResolvedValue(null);
+    await call("get_provider_capabilities", { provider: "nope" });
+    expect(mocks.usage).toHaveBeenLastCalledWith(ctx, "mcp:get_provider_capabilities", "POST", 400, expect.any(Number));
+    mocks.summaries.mockResolvedValue([]);
+    await call("search_providers");
+    expect(mocks.usage).toHaveBeenLastCalledWith(ctx, "mcp:search_providers", "POST", 200, expect.any(Number));
+    await rpc({ jsonrpc: "2.0", id: 9, method: "tools/list" });
+    expect(mocks.usage).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses an oversized body even when its length was not declared", async () => {
+    const response = await rpc({ jsonrpc: "2.0", id: 1, method: "ping", params: { pad: "x".repeat(70_000) } });
+    expect(response.status).toBe(413);
+  });
+
   it("serves public price tools with or without a key, and starts paid checks only for a tier that has them", async () => {
     await call("compare_prices");
     expect(mocks.authenticate.mock.calls[0]?.[1]).toEqual({ oauth: true, anonymous: true });

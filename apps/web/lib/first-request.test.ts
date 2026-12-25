@@ -63,7 +63,7 @@ describe("sign-in to the first authenticated API request", () => {
     const signedIn = await verify(new Request(link.url));
     expect(signedIn.status).toBe(307);
     expect(signedIn.headers.get("location")).toBe(`https://www.railor.xyz/welcome?next=${encodeURIComponent(AGENT_SETUP_PATH)}`);
-    expect(state.cookies.get("railor_session")?.options).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax" });
+    expect(state.cookies.get("__Host-railor_session")?.options).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax" });
     expect((await verify(new Request(link.url))).headers.get("location")).toContain("error=expired");
 
     if (building === "payments") {

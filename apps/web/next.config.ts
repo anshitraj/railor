@@ -20,6 +20,7 @@ const config: NextConfig = {
     ? { output: "standalone" as const, outputFileTracingRoot: path.resolve(__dirname, "..", "..") }
     : {}),
   reactStrictMode: true,
+  poweredByHeader: false,
   // The nonce layout makes every UI route dynamic. Reusing the initial route's
   // cached loading screen forces a second render even on a fast return to Home.
   experimental: { staleTimes: { static: 0 } },

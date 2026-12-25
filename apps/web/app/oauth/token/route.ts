@@ -1,15 +1,14 @@
-import { consumeLimit } from "../../../lib/rate-limit";
+import { consumeLimit, requestIdentity } from "../../../lib/rate-limit";
 import { CORS, exchangeToken } from "../../../lib/oauth-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { ...CORS, "Cache-Control": "no-store", Pragma: "no-cache" };
-const ip = (request: Request) => (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || "unknown";
 
 /** Exchanges a code (with its PKCE verifier) or a refresh token for an access token. */
 export async function POST(request: Request) {
-  if (!(await consumeLimit("oauth-token", ip(request), 300, 60_000))) {
+  if (!(await consumeLimit("oauth-token", requestIdentity(request), 300, 60_000))) {
     return Response.json({ error: "temporarily_unavailable", error_description: "Too many requests. Slow down." }, { status: 429, headers: NO_STORE });
   }
   const text = await request.text();

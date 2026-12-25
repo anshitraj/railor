@@ -202,7 +202,7 @@ export const RAILOR_TOOLS = [
     name: "get_provider_changes",
     title: "Get provider changes",
     annotations: { title: "Get provider changes", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    description: "Detected changes for a provider, newest first, with review status.",
+    description: "Reviewed changes and edited provider pages, newest first. Changes still awaiting review are left out.",
     inputSchema: {
       type: "object",
       properties: { provider: { type: "string" }, limit: { type: "number" } },
@@ -267,6 +267,30 @@ export function isActionableCompleteQuote(r: QuoteCompletenessInput): boolean {
 /** A tool answer an agent should treat as an error (isError: true) rather than data. */
 export class ToolError extends Error {}
 
+const snakeName = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
+/** Reads a corridor from tool arguments, naming the field to correct. */
+function corridorArgs(args: Record<string, unknown>) {
+  const upper = (value: unknown) => typeof value === "string" ? value.trim().toUpperCase() : value;
+  const query = camelQuery(args);
+  for (const field of ["entityCountry", "destinationCountry", "destinationCurrency", "sourceAsset"]) {
+    if (query[field] !== undefined) query[field] = upper(query[field]);
+  }
+  const parsed = CorridorQuery.safeParse(query);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  const field = String(issue?.path[0] ?? "");
+  // The tools call these two by shorter names than the query they fill.
+  const shown = { sourceAsset: "asset", sourceNetwork: "network" }[field] ?? snakeName(field);
+  throw new ToolError(`${shown || "arguments"}: ${issue?.message ?? "check the value"}`);
+}
+
+function providerArg(args: Record<string, unknown>) {
+  const slug = typeof args.provider === "string" ? args.provider.trim().toLowerCase() : "";
+  if (!slug) throw new ToolError("provider is required, e.g. wise. Use search_providers to find a slug.");
+  return slug;
+}
+
 function priceArgs(args: Record<string, unknown>) {
   const parsed = PriceArgs.safeParse(camelTop(args));
   if (!parsed.success) throw new ToolError(parsed.error.issues[0]?.message ?? "Check the arguments.");
@@ -298,17 +322,22 @@ export function returnedPrice(result: unknown): boolean {
   );
 }
 
-/** Keep current provider quotes distinct from unranked public observations.
- * Reuse the UI's amount, freshness, promotion and profile checks. */
+/**
+ * A short answer in three lists that must not be mixed: quotes collected for this transfer, totals worked out
+ * from a provider's published fees, and references that may not apply to this customer. Receiving into India is
+ * priced almost entirely from published fees, so without them that comparison would come back empty.
+ * Reuses the website's amount, freshness, promotion and profile checks.
+ */
 function compactPrices(result: PriceCheckResult, route: ComplianceRoute, alerts: Awaited<ReturnType<typeof safeLoadLiveAlerts>>) {
   const { input } = result;
   const now = Date.now();
   const { ranked, quotes } = comparisonView(result, now);
   const seen = new Set<string>();
-  function take(rows: PriceRow[], reference: boolean) {
+  const QUOTED: readonly PriceRow["basis"][] = ["live_public", "exact"];
+  function take(rows: PriceRow[], reference: boolean, bases = QUOTED) {
     return rows.flatMap(row => {
       const id = providerIdentity(row.providerSlug);
-      if (seen.has(id) || (row.basis !== "live_public" && row.basis !== "exact")) return [];
+      if (seen.has(id) || !bases.includes(row.basis)) return [];
       if (!row.source?.label || !row.feeCurrency || row.rate == null || !Number.isFinite(row.rate) || row.rate <= 0) return [];
       const compliance = complianceFor(row.providerSlug, route, alerts);
       if (compliance?.status === "alert") return [];
@@ -338,7 +367,9 @@ function compactPrices(result: PriceCheckResult, route: ComplianceRoute, alerts:
       }];
     });
   }
-  const prices = take(input.context ? ranked.filter(row => row.profileAssessment?.priceApplicable) : [], false);
+  const applicable = input.context ? ranked.filter(row => row.profileAssessment?.priceApplicable) : [];
+  const prices = take(applicable, false);
+  const published = take(applicable, false, ["published"]);
   const references = take((input.context
     ? quotes.filter(row => isBusinessReference(row, input, now))
     : ranked.filter(row => row.basis === "live_public")
@@ -351,9 +382,14 @@ function compactPrices(result: PriceCheckResult, route: ComplianceRoute, alerts:
     amount: input.amount,
     scope: input.context ? "profile_specific" : "unscoped_reference",
     prices: prices.slice(0, 8),
+    published_prices: published.slice(0, 8),
     references: references.slice(0, 8),
     total_prices: prices.length,
+    total_published_prices: published.length,
     total_references: references.length,
+    ...(prices.length + published.length + references.length ? {} : {
+      note: "Railor has no complete price for this customer and transfer. Use view=full for partial prices and what each one is missing.",
+    }),
     generated_at: result.generatedAt,
   };
 }
@@ -934,7 +970,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "search_corridors": {
-      const query = CorridorQuery.parse(camelQuery(args));
+      const query = corridorArgs(args);
       const result = await searchCorridors(query);
       return {
         query,
@@ -956,8 +992,8 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "check_eligibility": {
-      const slug = String(args.provider ?? "");
-      const query = CorridorQuery.parse(camelQuery(args));
+      const slug = providerArg(args);
+      const query = corridorArgs(args);
       const result = await searchCorridors(query);
       const match = result.results.find((r) => r.provider.slug === slug);
       if (!match) {
@@ -998,7 +1034,10 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "compare_providers": {
-      const slugs = (args.providers as string[]).slice(0, 4);
+      const slugs = Array.isArray(args.providers)
+        ? [...new Set(args.providers.map((slug) => String(slug).trim().toLowerCase()).filter(Boolean))].slice(0, 4)
+        : [];
+      if (!slugs.length) throw new ToolError('providers is required: a list of two to four slugs, e.g. ["wise", "payoneer"].');
       const rows = await Promise.all(slugs.map((slug) => loadPublicProvider(slug)));
       const notFound = slugs.filter((_, i) => !rows[i]);
       return {
@@ -1025,7 +1064,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
               ...new Set(
                 row!.facets
                   .filter((f) => f.capability.destinationCountry)
-                  .map((f) => `${f.capability.destinationCountry}:${f.capability.destinationCurrency}`),
+                  .map((f) => [f.capability.destinationCountry, f.capability.destinationCurrency].filter(Boolean).join(":")),
               ),
             ],
             requirements: row!.requirements.map((r) => r.key),
@@ -1045,8 +1084,9 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "get_provider_capabilities": {
-      const row = await loadPublicProvider(String(args.provider ?? ""));
-      if (!row) throw new ToolError(`No provider "${String(args.provider ?? "")}" in Railor. Use search_providers to find its slug.`);
+      const slug = providerArg(args);
+      const row = await loadPublicProvider(slug);
+      if (!row) throw new ToolError(`No provider "${slug}" in Railor. Use search_providers to find its slug.`);
       return {
         provider: row.provider.slug,
         capabilities: row.facets.map((f) => ({
@@ -1069,8 +1109,10 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
 
     case "get_provider_changes": {
       const feed = await loadChangeFeed({
-        providerSlugs: args.provider ? [String(args.provider)] : undefined,
-        limit: Number(args.limit ?? 20),
+        providerSlugs: args.provider ? [providerArg(args)] : undefined,
+        limit: Math.min(Math.max(Math.trunc(Number(args.limit ?? 20)) || 20, 1), 100),
+        publishedOnly: true,
+        excludeDemo: hideDemoProvider(true),
       });
       return {
         changes: feed.map(({ change, providerSlug }) => ({
@@ -1088,7 +1130,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "get_kyb_requirements": {
-      const slug = String(args.provider ?? "").trim().toLowerCase();
+      const slug = providerArg(args);
       const entity = args.entity_country ? String(args.entity_country).toUpperCase() : "IN";
       const profile = (typeof args.profile === "string" && ["personal", "freelancer", "sole_proprietor", "business"].includes(args.profile)
         ? args.profile
