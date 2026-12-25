@@ -4,7 +4,7 @@ import { cadence, HOUR, ticketId, type Ticket } from "./collection-plan";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { staleQuote, validPayout, knownFee } from "./quote-quality";
 import { costComponents, intradaySource, netCheck, observedProvider, sourcePage } from "./quote-evidence";
-import { senderProof, senderScopeReviewedOn } from "./sender-proof";
+import { senderProof } from "./sender-proof";
 
 import { knownRails, rail, type Rail } from "./transfer-method";
 export { rail, knownRails, type Rail } from "./transfer-method";
@@ -106,7 +106,7 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
       !reference ? "Reference missing" : null;
     const deadlines=[row.expiresAt,promo?.displayUntil,comparison?.freshUntil].filter((d):d is string=>!!d);
     const scope=!reason && senderProof(ticket,row,context!,payIn==="Bank" && payOut==="Bank");
-    if(scope) profileSources.push({index:rows.length,url:scope,reviewedOn:senderScopeReviewedOn(scope)});
+    if(scope) profileSources.push({index:rows.length,...scope});
     return {
       name:row.providerName,slug:row.providerSlug.toLowerCase().replace(/^market:/,""),product:row.product?.id??"",
       url,observedAt:row.observedAt,expiresAt:deadlines.sort((a,b)=>Date.parse(a)-Date.parse(b))[0]??null,payIn,payOut,delivery:row.delivery,

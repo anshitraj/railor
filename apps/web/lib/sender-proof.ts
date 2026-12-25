@@ -1,4 +1,6 @@
 import type { CustomerContext, PriceRow } from "@railor/core";
+import { businessSendEvidence } from "@railor/core/business-send";
+import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { planned, type Ticket } from "./collection-plan";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { wiseSenderProof } from "./wise-sender-proof";
@@ -18,14 +20,19 @@ const corridors = [
 const riaGermany = "https://www.riamoneytransfer.com/en-us/send-money-to-germany/";
 
 // A newly reviewed corridor must not advance the dates on earlier evidence.
-export function senderScopeReviewedOn(url:string) {
+function reviewed(url: string | null) {
+  if (!url) return null;
+  return { url, reviewedOn: senderScopeReviewedOn(url) };
+}
+
+function senderScopeReviewedOn(url:string) {
   return url===riaGermany ? "2026-12-23" : "2026-12-20";
 }
 
 /** Called only for complete outbound quotes after capture validates the
  * transaction, timestamps and methods. Confirms product scope for this
  * profile, never an individual's KYC, eligibility for offers or settlement. */
-export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,bankToBank:boolean):string|null {
+export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,bankToBank:boolean): { url: string; reviewedOn: string } | null {
   if(context.direction!=="send" || context.profile!==ticket.profile ||
     context.country!==CURRENCY_HOME_COUNTRY[ticket.from] || context.paymentMethod!=="local_bank" ||
     row.basis!=="live_public" || row.side==="recipient" || row.profileAssessment?.status!=="unconfirmed" ||
@@ -33,8 +40,30 @@ export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,b
     (row.senderCountry && row.senderCountry!==context.country) ||
     row.feeCurrency!==ticket.from || !planned(ticket) || row.publicOffer || row.reportedDiscount ||
     row.feeItems?.some(item=>item.amount<0) || row.requestedProfile && row.requestedProfile!==ticket.profile) return null;
-  if(ticket.profile==="business") return context.purpose==="services" && row.providerSlug==="wise"
-    ? wiseSenderProof(ticket,row) : null;
+  if (ticket.profile === "business") {
+    if (context.purpose !== "services") return null;
+    // Preserve prior reviews. New evidence must belong to the exact product
+    // and ticket the live calculator checked, never an unpriced directory row.
+    const previous = row.providerSlug === "wise" ? wiseSenderProof(ticket, row) : null;
+    if (previous) return reviewed(previous);
+    if (!bankToBank || !row.profileAssessment.priceApplicable || !isCompleteLivePublicQuote(row) ||
+        row.partial || row.publicComparison || row.missing?.length || row.requestedProfile !== "business" ||
+        !row.paymentMethods?.includes("local_bank") || !row.product) return null;
+    if (row.providerSlug === "wise" && (row.source.url !== "https://wise.com/" || row.product.id !== "wise:send")) return null;
+    if (row.providerSlug === "atlantic-money" && row.product.id !== "atlantic-money:" + context.country.toLowerCase() + "-standard") return null;
+    const proof = businessSendEvidence({
+      sourceCurrency: ticket.from, destinationCurrency: ticket.to, destinationCountry: CURRENCY_HOME_COUNTRY[ticket.to],
+      amount: ticket.amount, context,
+    }, row, ticket.from === "USD" ? ticket.amount : null);
+    if (!proof || !row.profileAssessment.sources?.some(source => source.url === proof.url) ||
+        row.profileAssessment.reviewedAt !== proof.reviewedOn ||
+        !(Date.parse(row.observedAt) >= Date.parse(proof.reviewedOn))) return null;
+    return { url: proof.url, reviewedOn: proof.reviewedOn };
+  }
+  return reviewed(personalSenderProof(ticket, row, context, bankToBank));
+}
+
+function personalSenderProof(ticket: Ticket, row: PriceRow, context: CustomerContext, bankToBank: boolean): string | null {
   if(context.purpose!=="personal") return null;
   if(row.providerSlug==="wise" || row.providerSlug==="xoom") return wiseSenderProof(ticket,row);
   if(!bankToBank || !row.paymentMethods?.includes("local_bank")) return null;

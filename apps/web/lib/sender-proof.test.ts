@@ -156,3 +156,67 @@ describe("published sender profile evidence",()=>{
     expect(proof.profileSources?.[0]?.url).toContain("guide-to-inr-transfers");
   });
 });
+
+describe("future business captures", () => {
+  const stamp = new Date("2026-12-26T09:00:00Z");
+  const ticket: Ticket = { from: "GBP", to: "NGN", amount: 1000, profile: "business" };
+  const context = { profile: "business", country: "GB", direction: "send", purpose: "services", paymentMethod: "local_bank" } as const;
+
+  async function bankQuotes() {
+    const terms = { sourceCurrency: "GBP", targetCurrency: "NGN", sourceAmount: 1000 };
+    const fetcher: typeof fetch = async url => {
+      if (String(url).endsWith("/v3/quotes")) return Response.json({ ...terms, rate: 1000, paymentOptions: [{
+        ...terms, payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", disabled: false, allowedProfileTypes: ["BUSINESS"],
+        targetAmount: 995000, fee: { total: 5 },
+      }] });
+      if (String(url).includes("my.transfergo.com/api/booking/quotes")) return Response.json({ options: [{
+        code: "bank-ngLocalAccountNgn", corridor: { fromCountry: "GB", toCountry: "NG" },
+        bookingToken: ["fixture", Buffer.from(JSON.stringify({ transferRoute: { senderType: "business" } })).toString("base64url"), "fixture"].join("."),
+        promotion: { isApplied: false, isFxDiscountApplied: false }, availability: { isAvailable: true },
+        payIn: { code: "bank" }, payOut: { code: "ngLocalAccountNgn", supportedTypes: ["business"] },
+        sendingAmount: { currency: "GBP", value: 1000 }, totalSendingAmount: { currency: "GBP", value: 1000 },
+        receivingAmount: { currency: "NGN", value: 998000 }, rate: { fromCurrency: "GBP", toCurrency: "NGN", value: 1000 },
+        fee: { currency: "GBP", value: 2 },
+      }] });
+      return new Response(null, { status: 404 });
+    };
+    const data = await comparePrices({ ...terms, amount: ticket.amount, destinationCountry: "NG", destinationCurrency: "NGN",
+      context, includeMarket: false }, { now: stamp, fetcher });
+    return { ...data, rows: data.rows.filter(row => ["wise", "transfergo"].includes(row.providerSlug) && row.basis === "live_public"),
+      reference: { rate: 1000, source: "Synthetic benchmark", observedAt: stamp.toISOString() } };
+  }
+
+  it("retains the approved product pages and review dates for both business bank prices", async () => {
+    const data = await bankQuotes();
+    expect(data.rows).toHaveLength(2);
+    const sample = capture(ticket, data, stamp.getTime());
+    expect(sample.profileSources).toHaveLength(2);
+    expect(sample.profileSources?.map(p => p.url)).toEqual(expect.arrayContaining([
+      "https://www.transfergo.com/business", expect.stringContaining("/guide-to-ngn-transfers"),
+    ]));
+    expect(sample.profileSources?.every(p => p.reviewedOn === "2026-12-25")).toBe(true);
+    expect(sample.rows.filter(r => r.eligibility === "documented")).toHaveLength(2);
+    expect(data.rows.every(row => row.profileAssessment?.status === "unconfirmed")).toBe(true);
+  });
+
+  it("rejects unrelated terms, unsupported methods, missing sources and earlier observations", async () => {
+    const data = await bankQuotes();
+    for (const row of data.rows) {
+      for (const patch of [
+        { optionScope: { ...ticket, amount: 1001 } }, { optionScope: { ...ticket, profile: "personal" as const } },
+        { source: { label: "Unrelated", url: "https://example.test/other" } },
+        { observedMethods: { payIn: "Card", payOut: "Bank deposit" } },
+        { profileAssessment: { ...row.profileAssessment!, sources: [] } },
+        { profileAssessment: { ...row.profileAssessment!, priceApplicable: false } },
+        { reportedDiscount: true }, { missing: ["Unknown payout fee"] },
+        { partial: true }, { costComplete: false },
+      ]) {
+        expect(capture(ticket, { ...data, rows: [{ ...row, ...patch }] }, stamp.getTime()).profileSources).toBeUndefined();
+      }
+    }
+    const before = Date.parse("2026-12-24T10:00:00Z");
+    const rows = data.rows.map(row => ({ ...row, observedAt: at(before), expiresAt: at(before + 900_000) }));
+    const reference = { ...data.reference, observedAt: at(before) };
+    expect(capture(ticket, { ...data, rows, reference }, before).profileSources).toBeUndefined();
+  });
+});
