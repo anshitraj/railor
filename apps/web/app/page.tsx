@@ -83,12 +83,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         />
         <div className={homeStyles.container} style={{ paddingTop: 12 }}>
           <ProviderMarquee />
-          <p className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 py-4 text-sm">
-            <span>Check $1,000 from the US</span>
-            <a className="underline underline-offset-4" href="/prices/usd-to-inr-personal">Send to family in India</a>
-            <a className="underline underline-offset-4" href="/prices/usd-to-eur-business">Pay a business in Germany</a>
-            <a className="underline underline-offset-4" href="/prices/usd-to-inr-business">Pay a business in India</a>
-          </p>
         </div>
         <Suspense fallback={null}>
           <HomeSections availability={availability} signedIn={Boolean(session)} providerCount={trackedProviders} />
