@@ -451,8 +451,8 @@ it("reads the transfer surveys and interbank series through the saved rate endpo
   expect(await refreshPublicPrices()).toMatchObject({ state: "checked", bankSheets: 4 });
   const groups = await pg.query("SELECT day, requested FROM pricing_source_runs WHERE day LIKE '%:banks:07' ORDER BY day");
   expect(groups.rows).toEqual([
-    { day: "2026-01-06:banks:07", requested: sheetBanks.length - 3 + 1 },
-    { day: "2026-01-06:market:banks:07", requested: 3 },
+    { day: "2026-01-06:banks:07", requested: sheetBanks.length - 4 + 1 },
+    { day: "2026-01-06:market:banks:07", requested: 4 },
   ]);
   const metrics = await (await coverage(new Request(request.url + "?details=sources"))).json();
   expect(metrics.banks[0]).toMatchObject({ parsed: 4, pending: 0 });
@@ -475,8 +475,29 @@ it("reads the transfer surveys and interbank series through the saved rate endpo
   expect(await result("base=DOP&currency=USD&side=buy")).toMatchObject({ rates: [] });
 });
 
+it("preserves the one-way Singapore rate without inferring a cash price or taking a second Exa read", async () => {
+  const source = sheetBanks.find(b => b.slug === "transend")!;
+  const page = [
+    "Last Updated: 14:02, 06/01/2026",
+    "| Country | Currency | Foreign Currency to SGD | SGD to Foreign Currency | Money Transfer |",
+    ...["CNY", "INR", "PHP", "MYR"].map(c => "| | " + c + " | - | 1 SGD » 99 " + c + " | 1 SGD » 20 " + c + " 0.05 SGD » 1 " + c + " |"),
+  ].join("\n");
+  mocks.fetch.mockImplementation(async (urls: string[]) =>
+    (await responder(urls)).map(p => p.url === source.url ? { ...p, text: page } : p));
+  expect(await refreshPublicPrices()).toMatchObject({ state: "checked", bankSheets: 3 });
+  const calls = mocks.fetch.mock.calls.length;
+  const response = await bankApi(new Request("https://example.invalid/?base=SGD&currency=INR&side=sell"));
+  expect(await response.json()).toMatchObject({ indicative: true, rates: [
+    { slug: "transend", rate: 0.05, time: "2:02 PM", date: "2026-01-06", source: { url: source.url } },
+  ] });
+  expect(await storedBankRates("SGD", "INR", "buy")).toEqual([]);
+  const metrics = await (await coverage(new Request(request.url + "?details=sources"))).json();
+  expect(metrics.banks[0]).toMatchObject({ parsed: 3, pending: 0 });
+  expect(mocks.fetch).toHaveBeenCalledTimes(calls);
+});
+
 it("isolates market collection failures and never bills either reservation twice", async () => {
-  const market = sheetBanks.filter(b => b.base === "GHS" || b.base === "DOP");
+  const market = sheetBanks.filter(b => b.base === "GHS" || b.base === "DOP" || b.base === "SGD");
   mocks.fetch.mockImplementation(async (urls: string[]) => {
     if (!urls.some(url => market.some(m => m.url === url))) return responder(urls);
     throw new Error("Test market feed timeout");

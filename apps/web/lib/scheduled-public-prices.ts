@@ -6,7 +6,10 @@ import { ttCurrencies, type TTCurrency, type TTPoint } from "./bank-tt";
 import { fetchSources, type IntelSource } from "./intel-exa";
 import { extractReading } from "./intel-sources";
 import { feeBatchSize, publicWatchEnabled, watchedFees } from "./watched-fees";
-import { nbpDirectory, parseBankSheet, publishedBankRates, publishedNbpSheet, scheduledSheetBanks, sheetBanks, sheetGroup, sheetGroups, sheetSlot, verifiedBankRate, type SheetBase, type SheetGroup } from "./public-rate-sheets";
+import {
+  expectedSheetKind, nbpDirectory, parsePublicSheet, publishedBankRates, publishedNbpSheet, scheduledSheetBanks,
+  sheetBanks, sheetGroup, sheetGroups, sheetSlot, verifiedBankRate, type SheetBase, type SheetGroup,
+} from "./public-rate-sheets";
 
 type Result = { requested: number; fetched: number; priced: number };
 const idle = { requested: 0, fetched: 0, priced: 0 };
@@ -66,7 +69,7 @@ async function watchBanks(db: RailorDb, now: Date, read: typeof fetchSources, gr
   const rows = active.map(bank => {
     const url = bank.url === nbpDirectory && pdf ? pdf : bank.url;
     const page = pages.find(p => p.url === url);
-    const sheet = page && url !== nbpDirectory ? parseBankSheet(bank, url, page.text, now.getTime()) : null;
+    const sheet = page && url !== nbpDirectory ? parsePublicSheet(bank, url, page.text, now.getTime()) : null;
     if (sheet) priced++;
     return { day, url, checkedAt, reading: sheet && page
       ? { ...sheet, digest: digest(page.text) }
@@ -123,7 +126,7 @@ async function storedSheets(base: SheetBase, now: number) {
     return Date.parse(time ? date + " " + time + " GMT" : date);
   };
   return banks.flatMap(bank => {
-    const entry = recent.filter(r => r.checkedAt.getTime() <= now && (r.reading as { kind?: string })?.kind === "bank-sheet"
+    const entry = recent.filter(r => r.checkedAt.getTime() <= now && (r.reading as { kind?: string })?.kind === expectedSheetKind(bank)
       && (base === "PKR" || r.url === bank.url)).sort((a,b) => published(b.reading) - published(a.reading))[0];
     return entry ? [{ bank, entry }] : [];
   });

@@ -2,6 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
+import { transendUnits } from "../../lib/transend";
 import { ringgitSupported, type RinggitObservation } from "../../lib/ringgit";
 import type { SheetBase } from "../../lib/public-rate-sheets";
 import { ColombiaRatePanel } from "./colombia-rate-panel";
@@ -24,9 +25,11 @@ export function BankRatePanel({ from, to, compact, business }: { from: string; t
   if ((from === "USD" && to === "COP") || (from === "COP" && to === "USD")) {
     return <ColombiaRatePanel compact={compact} />;
   }
-  if (from === to || (!base && !india && !emirates && !ringgit)) return null;
+  const singapore = from === "SGD" && transendUnits.has(to);
+  if (from === to || (!base && !india && !emirates && !ringgit && !singapore)) return null;
   const currency = base === from ? to : from;
   return <>
+    {singapore && <PublicBankRates key={"SGD-out-" + to} base="SGD" currency={to} selling compact={compact} />}
     {ringgit && <MalaysiaRates key={myr} currency={myr} compact={compact} />}
     {emirates && <PublicBankRates key={from + to} base="AED" currency={to} selling compact={compact} />}
     {india && <IndianBankRates from={from} to={to} compact={compact} />}
@@ -116,19 +119,20 @@ function PublicBankRates({ base, currency, selling, compact }: BankPair) {
 export function BankRateRows({ base, currency, selling, rates, compact }: {
   base: "BDT" | SheetBase; currency: string; selling: boolean; rates: BankRates; compact?: boolean;
 }) {
-  if (!rates.length) return null;
+  if (!rates.length || (base === "SGD" && !selling)) return null;
   return <details className={s.bankRates} key={base + currency + selling} data-compact={compact || undefined}>
-    <summary>{base === "GHS" ? "Ghana interbank rates" : base === "DOP" ? "Dominican transfer rates"
+    <summary>{base === "SGD" ? "Singapore transfer rates" : base === "GHS" ? "Ghana interbank rates" : base === "DOP" ? "Dominican transfer rates"
       : <>Bank exchange rates <span>{rates.length}</span></>}<ChevronDown size={16} aria-hidden /></summary>
-    {base === "GHS" ? <p>Interbank {selling ? "selling" : "buying"} rate in GHS per 1 {currency}. Your bank sets the final rate and fees.</p> :
+    {base === "SGD" ? <p>Indicative transfer rate in {currency} per 1 SGD. Fees are separate.</p> :
+    base === "GHS" ? <p>Interbank {selling ? "selling" : "buying"} rate in GHS per 1 {currency}. Your bank sets the final rate and fees.</p> :
     base === "DOP" ? <p>Opening {selling ? "selling" : "buying"} rates in DOP per 1 {currency} for transfers. Fees are separate.</p> :
     base === "AED" && selling ? <p>Indicative business exchange rates for 1 AED. Fees and final bank deposits depend on the transfer.</p> :
     <p>Banks {selling ? "sell" : "buy"} 1 {currency} at these indicative {base === "PHP" ? "exchange" : "wire"} rates. Transfer fees and taxes are separate.</p>}
     {rates.map(bank => <div key={bank.slug}>
       <strong>{bank.name}</strong>
-      <b>{base === "AED" && selling ? formatCurrencyRate(1 / bank.rate, currency) : formatCurrencyRate(bank.rate, base)}</b>
+      <b>{(base === "AED" || base === "SGD") && selling ? formatCurrencyRate(1 / bank.rate, currency) : formatCurrencyRate(bank.rate, base)}</b>
       <small><a href={bank.source.url} target="_blank" rel="noreferrer">{bank.source.label} ↗</a>
-        {" · "}<time dateTime={bank.date}>{bank.date}</time>{bank.time && " · " + bank.time + (base === "LKR" ? " SLST" : base === "INR" ? " IST" : base === "AED" ? " GST" : " PHT")}
+        {" · "}<time dateTime={bank.date}>{bank.date}</time>{bank.time && " · " + bank.time + (base === "LKR" ? " SLST" : base === "INR" ? " IST" : base === "AED" ? " GST" : base === "SGD" ? " SGT" : " PHT")}
         {bank.limit && " · " + bank.limit}</small>
     </div>)}
   </details>;

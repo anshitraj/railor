@@ -16,6 +16,14 @@ it("identifies indicative sources, units and exchange direction separately from 
   expect(dr).toContain("Remittance &amp; FX agents");
   expect(dr).toContain("2026-02-17");
   expect(dr).toContain("https://example.invalid/survey");
-  expect(gh + dr).not.toMatch(/Bank exchange rates|wire rates|best payout|data-winner/i);
+  const sg = renderToStaticMarkup(<BankRateRows base="SGD" currency="IDR" selling compact
+    rates={[{ ...common, name: "Transend", time: "2:02 PM", rate: 1 / 12500 }]} />);
+  expect(sg).toContain("Singapore transfer rates");
+  expect(sg).toContain("IDR per 1 SGD");
+  expect(sg).toContain("12,500");
+  expect(sg).toContain("2:02 PM SGT");
+  expect(sg).toContain("Fees are separate");
+  expect(renderToStaticMarkup(<BankRateRows base="SGD" currency="IDR" selling={false} rates={[common]} />)).toBe("");
+  expect(gh + dr + sg).not.toMatch(/Bank exchange rates|wire rates|best payout|data-winner/i);
   expect(renderToStaticMarkup(<BankRateRows base="DOP" currency="EUR" selling rates={[]} />)).toBe("");
 });

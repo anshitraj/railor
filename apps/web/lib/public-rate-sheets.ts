@@ -1,3 +1,4 @@
+import { transendHome, transendUnits } from "./transend";
 import { ruyaBusiness } from "./ruya-fees";
 
 /** Read only dated, explicitly labelled bank columns. Never infer a
@@ -29,6 +30,8 @@ export const sheetBanks = [
   { slug: "bcrd-transfer-eur", name: "Financial institutions", base: "DOP",
     url: "https://cdn.bancentral.gov.do/documents/estadisticas/mercado-cambiario/documents/SONDEO_TRANSFERENCIA_EURO.pdf",
     limit: "Opening transfer survey" },
+  { slug: "transend", name: "Transend", base: "SGD", url: transendHome,
+    limit: "Fees available in the app or at a branch" },
 ] as const;
 // Keep the parser and evidence identifiers available for historical reads.
 // New commercial reads of the forex card require permission from the bank.
@@ -45,7 +48,7 @@ export type SheetBase = SheetBank["base"];
 export const sheetGroups = ["bank", "market"] as const;
 export type SheetGroup = (typeof sheetGroups)[number];
 export function sheetGroup(bank: SheetBank): SheetGroup {
-  return bank.base === "GHS" || bank.base === "DOP" ? "market" : "bank";
+  return bank.base === "GHS" || bank.base === "DOP" || bank.slug === "transend" ? "market" : "bank";
 }
 export function sheetSlot(iso: string, group: SheetGroup) {
   return iso.slice(0, 10) + (group === "market" ? ":market" : "") + ":banks:" + iso.slice(11, 13);
@@ -55,7 +58,7 @@ export type BankSheet = { kind: "bank-sheet"; slug: SheetBank["slug"]; date: str
   time: string | null; rates: Record<string, Pair>; agencies?: Record<string, Pair> };
 const months = "January February March April May June July August September October November December".split(" ");
 const day = 86_400_000;
-const offset = { PKR: 300, LKR: 330, PHP: 480, INR: 330, AED: 240, GHS: 0, DOP: -240 };
+const offset = { PKR: 300, LKR: 330, PHP: 480, INR: 330, AED: 240, GHS: 0, DOP: -240, SGD: 480 };
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
 function dateOf(d: string, m: string, y: string) {
@@ -168,11 +171,57 @@ function dominicanSurvey(slug: keyof typeof transferCurrencies, text: string, no
   return { kind: "bank-sheet", slug, date, time: null, rates: { [currency]: bank }, agencies: { [currency]: agency } };
 }
 
+type RemittanceSheet = { kind: "remittance-sheet"; slug: "transend"; date: string;
+  time: string; perSgd: Record<string, number> };
+
+export function expectedSheetKind(bank: SheetBank) {
+  return bank.slug === "transend" ? "remittance-sheet" : "bank-sheet";
+}
+
+// The fourth column is cash exchange. Read only the fifth (remittance)
+// column and verify the separate reverse display with its own currency lot.
+// This is a one-way price. Never infer a bid, a fee or a deposit from it.
+function parseTransend(text: string, now: number): RemittanceSheet | null {
+  const stamp = captureOnce(text, /^Last Updated: ([01]?\d|2[0-3]):([0-5]\d), (\d{1,2})\/(\d{1,2})\/(\d{4})[ \t]*$/gm);
+  if (!stamp) return null;
+  const date = [stamp[5], pad(Number(stamp[4])), pad(Number(stamp[3]))].join("-");
+  const hour = Number(stamp[1]);
+  const time = (hour % 12 || 12) + ":" + stamp[2] + (hour >= 12 ? " PM" : " AM");
+  if (!currentBankDay(date, "SGD", now, time)) return null;
+  const lines = text.split(/\r?\n/).map(line => line.trim());
+  const headers = lines.flatMap((line, i) => line.startsWith("|") && line.endsWith("|") &&
+    cells(line).join("|") === "Country|Currency|Foreign Currency to SGD|SGD to Foreign Currency|Money Transfer" ? [i] : []);
+  if (headers.length !== 1 || lines.indexOf(stamp[0].trim()) >= headers[0]!) return null;
+  const perSgd: Record<string, number> = {};
+  const seen = new Set<string>();
+  for (const line of lines.slice(headers[0]! + 1)) {
+    if (!line.startsWith("|") || !line.endsWith("|")) break;
+    if (/^[|\s:-]+$/.test(line)) continue;
+    const row = cells(line), code = row[1];
+    if (row.length !== 5 || !code || !/^[A-Z]{3}$/.test(code) || seen.has(code)) return null;
+    seen.add(code);
+    const lot = transendUnits.get(code);
+    if (!lot || row[4] === "-") continue;
+    const match = row[4]?.match(/^1 SGD » (\d{1,5}|\d{1,2},\d{3}|\d{1,4}\.\d{1,5}) ([A-Z]{3}) (\d{1,4}(?:\.\d{1,5})?) SGD » (\d{1,5}|\d{1,2},\d{3}) ([A-Z]{3})$/);
+    if (!match || match[2] !== code || match[5] !== code || Number(match[4]!.replace(",", "")) !== lot) return null;
+    const value = Number(match[1]!.replace(",", "")), reverse = Number(match[3]);
+    if (!(value > 0 && reverse > 0) || Math.abs(lot / value - reverse) > 0.000051) return null;
+    perSgd[code] = value;
+  }
+  return Object.keys(perSgd).length < 3 ? null : { kind: "remittance-sheet", slug: "transend", date, time, perSgd };
+}
+
+export function parsePublicSheet(bank: SheetBank, url: string, text: string, now: number) {
+  if (bank.slug !== "transend") return parseBankSheet(bank, url, text, now);
+  return url === bank.url && text && text.length <= 80_000 ? parseTransend(text, now) : null;
+}
+
 export function parseBankSheet(bank: SheetBank, url: string, text: string, now: number): BankSheet | null {
   if (!text || text.length > 80_000 || (bank.base !== "PKR" && url !== bank.url)) return null;
   let lines = text.split(/\r?\n/).map(s => s.trim());
   let date: string, time: string | null = null, header: string, length: number, buyAt: number, sellAt: number;
   switch (bank.slug) {
+    case "transend": return null;
     case "bank-of-ghana": return interbankGhana(lines, now);
     case "bcrd-transfer-usd":
     case "bcrd-transfer-eur": return dominicanSurvey(bank.slug, text, now);
@@ -296,7 +345,7 @@ export function parseBankSheet(bank: SheetBank, url: string, text: string, now: 
 export function verifiedBankRate(bank: SheetBank, url: string, raw: unknown, currency: string,
   side: "buy" | "sell", now: number) {
   const sheet = raw as BankSheet | null;
-  if (sheet?.kind !== "bank-sheet" || sheet.slug !== bank.slug || typeof sheet.date !== "string" ||
+  if (bank.slug === "transend" || sheet?.kind !== "bank-sheet" || sheet.slug !== bank.slug || typeof sheet.date !== "string" ||
       !(sheet.time === null || typeof sheet.time === "string") ||
       !currentBankDay(sheet.date, bank.base, now, sheet.time) ||
       url !== (bank.base === "PKR" ? nbpPdf(sheet.date) : bank.url)) return null;
@@ -308,9 +357,26 @@ export function verifiedBankRate(bank: SheetBank, url: string, raw: unknown, cur
     source: { label: bank.name, url }, limit: bank.limit };
 }
 
+type PublishedRate = {
+  slug: string; name: string; rate: number; date: string; time: string | null;
+  source: { label: string; url: string }; limit: string;
+};
+
 /** Preserve both groups of a survey together, with their original date and source. */
 export function publishedBankRates(bank: SheetBank, url: string, raw: unknown, currency: string,
-  side: "buy" | "sell", now: number) {
+  side: "buy" | "sell", now: number): PublishedRate[] {
+  if (bank.slug === "transend") {
+    const board = raw as RemittanceSheet | null;
+    if (side !== "sell" || url !== bank.url || board?.kind !== "remittance-sheet" || board.slug !== bank.slug ||
+        typeof board.date !== "string" || typeof board.time !== "string" || !transendUnits.has(currency) ||
+        !currentBankDay(board.date, bank.base, now, board.time)) return [];
+    const perSgd = board.perSgd?.[currency];
+    if (!perSgd || !Number.isFinite(perSgd) || perSgd < 0.00001 || perSgd >= 100_000) return [];
+    // The API uses base units per foreign unit. The panel displays the original
+    // direction for outgoing remittances, just like the AED board.
+    return [{ slug: bank.slug, name: bank.name, rate: 1 / perSgd, date: board.date, time: board.time,
+      source: { label: bank.name, url }, limit: bank.limit }];
+  }
   const row = verifiedBankRate(bank, url, raw, currency, side, now);
   if (!row) return [];
   if (bank.base !== "DOP") return [row];

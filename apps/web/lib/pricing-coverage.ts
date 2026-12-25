@@ -3,7 +3,7 @@ import { inArray, sql } from "drizzle-orm";
 import { getDb, pricingSourceReads as reads } from "@railor/database";
 import { HOUR, schedule, ticketId, type Ticket } from "./collection-plan";
 import { observedCoverage } from "./pricing-windows";
-import { scheduledSheetBanks, sheetBanks, sheetGroup, sheetGroups, sheetSlot } from "./public-rate-sheets";
+import { expectedSheetKind, scheduledSheetBanks, sheetBanks, sheetGroup, sheetGroups, sheetSlot } from "./public-rate-sheets";
 import { feeBatchSize, watchedFees } from "./watched-fees";
 
 // No customer selections, quote values, URLs or public-page contents leave
@@ -43,7 +43,7 @@ export async function publicPricingCoverage(now = Date.now(), details = false) {
       const { slug } = bank;
       const day = sheetSlot(slot, sheetGroup(bank));
       const entries = pages.filter(p => p.day === day && p.slug === slug);
-      const state = !entries.length ? "pending" : entries.length === 1 && entries[0]?.kind === "bank-sheet" ? "parsed" : "missing";
+      const state = !entries.length ? "pending" : entries.length === 1 && entries[0]?.kind === expectedSheetKind(bank) ? "parsed" : "missing";
       result[state]++;
       if (details && state !== "parsed") bankIssues.push({ slot, slug, state });
     }

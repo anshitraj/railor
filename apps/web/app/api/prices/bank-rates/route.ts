@@ -6,7 +6,8 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const base = query.get("base")?.toUpperCase();
   const currency = query.get("currency")?.toUpperCase(), side = query.get("side");
-  if ((base !== "BDT" && base !== "PHP" && base !== "PKR" && base !== "LKR" && base !== "AED" && base !== "GHS" && base !== "DOP") || !currency || !/^[A-Z]{3}$/.test(currency) ||
+  if ((base !== "BDT" && base !== "PHP" && base !== "PKR" && base !== "LKR" && base !== "AED" && base !== "GHS" && base !== "DOP" && base !== "SGD") ||
+      !currency || !/^[A-Z]{3}$/.test(currency) ||
       currency === base || (side !== "buy" && side !== "sell")) {
     return Response.json({ error: "Supply the bank currency, foreign currency and buy or sell side." }, { status: 400 });
   }
