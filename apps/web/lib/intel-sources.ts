@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { and, desc, gte, inArray, notLike } from "drizzle-orm";
 import { publicWatchEnabled, watchedFees } from "./watched-fees";
 import { readFees } from "@railor/core";
+import { businessFeeFigures } from "./business-fees";
 import { getDb, pricingSourceReads as reads, pricingSourceRuns as runs } from "@railor/database";
 import { feePages } from "./fee-pages";
 import { fetchSources } from "./intel-exa";
@@ -38,10 +39,10 @@ export type SourceItem=Page & {
   routes:string[];
 };
 export type SourceReport={items:SourceItem[]; documentedCountries:number; enabled:boolean; latestRun:string|null; pendingRun:boolean};
-export function extractReading(page:{text:string;publishedAt:string|null}|undefined):Reading {
+export function extractReading(page:{url?:string;text:string;publishedAt:string|null}|undefined):Reading {
   if(!page?.text.trim())return {digest:null,publishedAt:null,figures:[],topics:[],state:"missing"};
   const text=page.text;
-  const figures=readFees(text).tokens;
+  const figures=businessFeeFigures(page.url,text) ?? readFees(text).tokens;
   const topics=[
     [/\b(?:first[- ](?:transfer|transaction)|new customer|introductory|promotional)\b/i,"Intro offer"],
     [/\b(?:exchange[- ]rate markup|FX (?:fee|margin|markup)|conversion fee)\b/i,"FX fee"],

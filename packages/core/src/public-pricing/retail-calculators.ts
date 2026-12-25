@@ -1,5 +1,6 @@
 import { arrivalMinutes, quotedDuration } from "./arrival.js";
 import { z } from "zod";
+import { calculatorPause } from "./calculator-pause.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { htmlToText } from "../web-check.js";
 import { atlanticBusiness, orbitBusinessRoute, REMITBEE_BUSINESS, TRANSFERGO_BUSINESS } from "./business-send.js";
@@ -114,7 +115,7 @@ const sendwaveQuote = z.object({
   sendBonusAmount: decimal,
   campaignsApplied: z.array(z.unknown()),
 });
-let sendwaveBlockedUntil = 0;
+const sendwavePause = calculatorPause();
 
 export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   const context = personalTransfer(input);
@@ -128,7 +129,7 @@ export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeo
       : representativeEuOrigin
         ? origins.find(code => code === "DE") ?? origins[0]
         : undefined;
-  if (!origin || !origins.includes(origin) || Date.now() < sendwaveBlockedUntil) return null;
+  if (!origin || !origins.includes(origin) || sendwavePause.active()) return null;
   const fallback = Object.keys(sendwaveTargets).find(code => sendwaveTargets[code]?.[0] === input.destinationCurrency);
   const country = recipientCountry(input, origin, input.destinationCurrency === "XOF" ? undefined : fallback);
   const target = country ? sendwaveTargets[country] : undefined;
@@ -140,11 +141,7 @@ export async function sendwavePublicPrice(input: PriceCheckInput, fetcher: typeo
     sendCountryIso2: origin.toLowerCase(), receiveCountryIso2: country.toLowerCase(), locale: "en",
   }).toString();
   const response = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(4_000), headers: { Accept: "application/json" } });
-  if (response.status === 429) {
-    const retry = response.headers.get("retry-after");
-    const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? (Date.parse(retry) - Date.now()) / 1_000 : NaN;
-    sendwaveBlockedUntil = Date.now() + (Number.isFinite(seconds) ? Math.max(seconds, 60) : 60) * 1_000;
-  }
+  sendwavePause.record(response);
   if (!response.ok) return null;
   const parsed = sendwaveQuote.safeParse(await response.json());
   if (!parsed.success) return null;
@@ -435,6 +432,7 @@ const instaremDestinations = new Set([
   // Verified live HTTP 200 on instarem.com/api/v1/public/transaction/computed-value (2026-11-29)
   "NGN", "KES", "GHS", "UGX", "COP", "PEN", "CLP", "ARS", "AED", "SAR", "TRY", "DOP", "GTQ",
 ]);
+const instaremPause = calculatorPause();
 const instaremResponse = z.object({
   success: z.literal(true),
   data: z.object({
@@ -464,6 +462,7 @@ const instaremResponse = z.object({
  * transfer fee without requiring an account or browser automation.
  */
 export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  if (instaremPause.active()) return null;
   const context = input.context;
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
   if (!instaremDestinations.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
@@ -487,6 +486,7 @@ export async function instaremPublicPrice(input: PriceCheckInput, fetcher: typeo
     country_code: origin,
   }).toString();
   const response = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(4_500), headers: { Accept: "application/json" }, cache: "no-store" });
+  instaremPause.record(response);
   if (!response.ok) return null;
   const parsed = instaremResponse.safeParse(await response.json());
   if (!parsed.success) return null;
@@ -1790,6 +1790,7 @@ const SINGX_TARGETS = new Set([
   "AED", "SAR", "BHD", "OMR", "QAR", "NGN", "KES", "GHS", "ZAR", "RWF", "UGX", "TZS", "ETB", "EGP",
   "MXN", "BRL", "COP", "PEN", "TRY", "ILS",
 ]);
+const singxPause = calculatorPause();
 const singxResponseShape = z.object({
   exchangeRate: z.number().finite().positive(),
   singxFee: z.number().finite().nonnegative(),
@@ -1805,6 +1806,7 @@ const singxResponseShape = z.object({
  * live HTTP 200 on 2026-11-29.
  */
 export async function singxPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  if (singxPause.active()) return null;
   const context = input.context;
   if (!context || (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod))) return null;
   if (!SINGX_TARGETS.has(input.destinationCurrency) || input.sourceCurrency === input.destinationCurrency) return null;
@@ -1833,6 +1835,7 @@ export async function singxPublicPrice(input: PriceCheckInput, fetcher: typeof f
       business: isBusiness,
     }),
   });
+  singxPause.record(response);
   if (!response.ok) return null;
   const parsed = singxResponseShape.safeParse(await response.json());
   if (!parsed.success || (parsed.data.errors && parsed.data.errors.length > 0)) return null;

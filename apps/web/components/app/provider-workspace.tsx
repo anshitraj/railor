@@ -9,7 +9,7 @@ import { PRESET_COMPARISONS, formatFeeAmountCell, paymentMethodLabel } from "../
 import { CURRENCY_HOME_COUNTRY, defaultAmountForCurrency } from "../../lib/price-destination";
 import { transferAmount } from "../../lib/transfer-amount";
 import { comparisonGap, completePrice, matchesComparison, priceLabel, priceQuery, type QuoteInput } from "../../lib/provider-quote";
-import { comparisonFeeSchedules, comparisonOptions, chooseProviders } from "../../lib/comparison-options";
+import { comparisonFeeSchedules, comparisonOptions, chooseComparison, isPublishedFee, selectableFees } from "../../lib/comparison-options";
 import { currentReference, nextPriceExpiry } from "../../lib/price-view";
 import { extractTransferLimits, formatCurrencyMoney, formatCurrencyRate } from "../../lib/format-provider-facts";
 import { providerFacts } from "../../lib/provider-facts";
@@ -164,14 +164,16 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
     return () => window.clearTimeout(timer);
   }, [data]);
   const choices = comparisonOptions(data, input, now);
-  const schedules = !comparing && choices.length < 2 ? comparisonFeeSchedules(data, input, now, choices) : [];
+  const fees = selectableFees(data, input, now, choices);
   const reference = currentReference(data?.reference, now);
-  const { rows, substituted } = chooseProviders(choices, selection);
+  const { rows, substituted, menu, comparingFees } = chooseComparison(choices, fees, selection);
   const limit = !comparing && !retry && data?.unavailable?.find(item => item.amountLimit &&
     (choices.length < 2 || selection.includes(providerIdentity(item.providerSlug))) &&
-    !choices.some(row => providerIdentity(row.providerSlug) === providerIdentity(item.providerSlug)));
+    !menu.some(row => providerIdentity(row.providerSlug) === providerIdentity(item.providerSlug)));
   const gap = comparisonGap(rows, to);
   const canShare = !comparing && !retry && gap !== null;
+  const schedules = !comparing && !gap ? comparisonFeeSchedules(data, input, now, [...choices, ...rows])
+    .filter(f => choices.length < 2 || fees.some(r => providerIdentity(r.providerSlug) === f.slug)) : [];
   const sameFeeCurrency = (rows[0]?.feeCurrency ?? from) === (rows[1]?.feeCurrency ?? from);
   const named = rows.map(r => providerIdentity(r.providerSlug));
   const compareDetails = (withPair: boolean) => {
@@ -239,20 +241,22 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
         <div className={s.grid}>
           <ComparisonSummary
             context={<><Flag round size={18} code={flag(from)}/>{formatCurrencyMoney(Number(amount), from)} {from} <ArrowRight size={16}/><Flag round size={18} code={flag(to)}/>{to}</>}
-            headline={gap?.winner != null ? <><em>{gap.amount}</em> more with {rows[gap.winner]!.providerName}</> : gap ? "Same estimated payout" : rows.length === 1 ? "One provider responded" : "Provider rates and fees"}
-            detail={!rows.every(completePrice) ? "Some costs or account terms are unconfirmed. Only complete payouts qualify for a savings comparison."
+            headline={comparingFees ? "Published transfer fees" : gap?.winner != null ? <><em>{gap.amount}</em> more with {rows[gap.winner]!.providerName}</> : gap ? "Same estimated payout" : rows.length === 1 ? "One provider responded" : "Provider rates and fees"}
+            detail={comparingFees ? "These charges exclude any unquoted FX costs and bank deductions. The final payout depends on the provider’s rate and payment method."
+              : !rows.every(completePrice) ? "Some costs or account terms are unconfirmed. Only complete payouts qualify for a savings comparison."
               : rows.length === 2 && !gap ? "Payment methods differ. Compare the fees and delivery options for each method."
               : gap?.winner != null && sameFeeCurrency && rows[0]!.rate && rows[0]!.rate === rows[1]!.rate && (rows[gap.winner]!.feeAmount ?? Infinity) < (rows[1-gap.winner]!.feeAmount ?? 0)
               ? "Lower fee, same exchange rate." : undefined}
             cards={rows.map((row, index) => {
-              const options = choices.filter(r => r === row || !rows.includes(r));
+              const options = menu.filter(r => r === row || !rows.includes(r));
               return {
-                label: completePrice(row) ? "Recipient gets" : row.feeAmount == null ? "Before fees" : "Indicative amount",
-                value: formatCurrencyMoney(row.recipientAmount!, to), winner: gap?.winner === index,
+                label: comparingFees ? "Transfer fee" : completePrice(row) ? "Recipient gets" : row.feeAmount == null ? "Before fees" : "Indicative amount",
+                value: comparingFees ? row.feeAmount == null ? "Unquoted" : formatFeeAmountCell(row, from)
+                  : formatCurrencyMoney(row.recipientAmount!, to), winner: gap?.winner === index,
                 name: <RouteOptionPicker key={index} label={index ? "Second provider" : "First provider"}
                   hint={index === 0 ? <><span className="md:hidden">Select provider</span><span className="hidden md:inline">Select your own provider</span></> : undefined}
                   value={row.providerSlug} showCode={false} menuWidth={290}
-                  options={options.map(r => ({ value: r.providerSlug, label: r.providerName }))}
+                  options={options.map(r => ({ value: r.providerSlug, label: r.providerName + (isPublishedFee(r) && r !== row ? " · Fee" : "") }))}
                   renderMark={slug => {
                     const item = options.find(r => r.providerSlug === slug)!;
                     return <ProviderLogo slug={slug} name={item.providerName} src={item.logoUrl} size={25} />;
@@ -264,15 +268,18 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
                   }} />
               };
             })} />
+          {comparingFees ? <Metric label="Fee terms" rows={rows} render={row =>
+            row.feeBreakdown || (row.feeAmount == null ? "Fee not published" : "Included in the quoted transfer")} /> :
           <Metric score={row => sameFeeCurrency ? row.feeAmount : null} label={rows.every(completePrice) ? "Transfer fee" : "Known fees"}
             rows={rows} render={row => row.feeAmount == null && !row.feeBreakdown ? "Confirm fee" :
-              <span title={row.feeBreakdown ?? undefined}>{formatFeeAmountCell(row, from)}</span>} />
+              <span title={row.feeBreakdown ?? undefined}>{formatFeeAmountCell(row, from)}</span>} />}
           <Metric label="Exchange rate" rows={rows} render={row => row.rate ? formatCurrencyRate(row.rate, to) : "Confirm rate"} />
           <Metric score={row => effectiveCostPct(row, Number(amount), reference?.rate)} label="Total cost" rows={rows} render={row => {
             const cost = effectiveCostPct(row, Number(amount), reference?.rate);
             return completePrice(row) && Number.isFinite(cost) ? cost.toFixed(2) + "%" : "Unconfirmed";
           }} />
           <Metric score={row => deliveryMinutes(providerDelivery(row, providerFacts(row.providerSlug, { from, to })?.delivery?.label))} label="Delivery" rows={rows} render={row => {
+            if (isPublishedFee(row)) return "Timing not published";
             const timing = providerDelivery(row, providerFacts(row.providerSlug, { from, to })?.delivery?.label);
             return <span>{deliveryDuration(timing) ?? "Timing not published"}</span>;
           }} />
@@ -282,7 +289,7 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
           {rows.some(row => row.missing?.length) && <Metric label="To confirm" rows={rows}
             render={row => row.missing?.[0] ?? (completePrice(row) ? "Final price at checkout" : "Account terms")} />}
           {to === "INR" && <Metric label="Remittance proof" rows={rows} render={row => row.profileAssessment?.payment?.receipt?.label ?? row.receipt} />}
-          <Metric label="Price source" rows={rows} render={row => row.source.url ? <a href={row.source.url} target="_blank" rel="noreferrer">{priceLabel(row)}{"\u00a0↗"}</a> : priceLabel(row)} />
+          <Metric label="Price source" rows={rows} render={row => row.source.url ? <a href={row.source.url} target="_blank" rel="noreferrer">{isPublishedFee(row) ? "Published fee" : priceLabel(row)}{"\u00a0↗"}</a> : priceLabel(row)} />
           <button className={s.disclose} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><ShieldCheck size={18}/>KYC &amp; limits <ChevronDown size={16} /></button>
           {expanded && <>
             <Metric label="Documents" rows={rows} render={row => row.profileAssessment?.documents?.join(" ")} />
@@ -303,8 +310,9 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
         </div>
         {canShare && <div className={s.bottom}>{shareButton}</div>}
       </>}
-      {!!schedules.length && <PublishedFees key={priceQuery(input)} schedules={schedules} />}
-      <BankRatePanel from={from} to={to} />
+      {!!schedules.length && <PublishedFees key={priceQuery(input)} schedules={schedules}
+        choices={fees} select={slug => { setSelection([named[0] ?? "", slug]); top.current?.scrollIntoView({ block: "start" }); }} />}
+      <BankRatePanel from={from} to={to} business={profile === "business"} />
       {share && canShare && <ComparisonShare input={input} {...share} close={() => setShare(null)} />}
       {popular.length > 0 && <section className={s.popular}>
         <header><h2>Popular comparisons</h2>{popular.length > 3 && <button className={s.link} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "View all " + popular.length} <ArrowRight size={15} /></button>}</header>
@@ -323,7 +331,9 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
   </section>;
 }
 
-function PublishedFees({ schedules }: { schedules: ReturnType<typeof comparisonFeeSchedules> }) {
+function PublishedFees({ schedules, choices, select }: {
+  schedules: ReturnType<typeof comparisonFeeSchedules>; choices: PriceRow[]; select: (slug: string) => void;
+}) {
   const [all, setAll] = useState(false);
   return <section className={s.fees} aria-label="Published transfer fees">
     <h2>Published transfer fees</h2>
@@ -337,6 +347,8 @@ function PublishedFees({ schedules }: { schedules: ReturnType<typeof comparisonF
       </summary>
       <div>
         {fee.terms && <p>{fee.terms}</p>}
+        {choices.some(row => providerIdentity(row.providerSlug) === fee.slug) &&
+          <button type="button" className={s.link} onClick={() => select(fee.slug)}>Compare {fee.name} fee <ArrowRight size={14} /></button>}
         {fee.missing && <p>Still to confirm · {fee.missing}</p>}
         <a href={fee.url} target="_blank" rel="noreferrer">{fee.name} pricing ↗</a> · Recorded <time dateTime={fee.date}>{fee.date}</time>
       </div>

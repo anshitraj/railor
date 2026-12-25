@@ -7,6 +7,9 @@ import { parseTTData } from "./bank-tt-data";
 import { refreshPublicPrices, storedBankRates, storedBarodaSheet } from "./scheduled-public-prices";
 import { sourceReport } from "./intel-sources";
 import { watchedFees } from "./watched-fees";
+import { ruyaBusiness, ruyaPersonal } from "./ruya-fees";
+import { orbitFeePages } from "./orbit-fees";
+import { vertoFeePages, relayFeePages } from "./business-fees";
 import { nbpDirectory, sheetBanks } from "./public-rate-sheets";
 import { GET as bankApi } from "../app/api/prices/bank-rates/route";
 import { POST as scan } from "../app/api/internal/pricing-sources/route";
@@ -29,10 +32,28 @@ const testTable = (withRiyal: boolean) => [
   ...["GBP","USD","EUR",...(withRiyal ? ["SAR"] : [])].map(c => "| Example | "+c+" | 20 | 19 | USD |"),
 ].join("\n");
 let hasSar = true;
+function syntheticPage(url: string) {
+  if (url === nbpDirectory) return "| NBP Rate Sheet 6 Jan 2026 | View Now |";
+  if (url.endsWith(".pdf")) return testTable(hasSar);
+  if (url === ruyaBusiness) return ["(Transfer fees include VAT)",
+    ...["China","The United States of America","The United Kingdom","India","Sri Lanka","Philippines","Indonesia"]
+      .map(name => "Fees (including VAT) : AED 18\n### " + name), "Receive Money From Overseas"].join("\n");
+  if (url === ruyaPersonal) return ["(Transfer fees include VAT)",
+    ...["Euro|Europe","INR|India","GBP|United Kingdom","PKR|Pakistan","LKR|Sri Lanka","EGP|Egypt",
+      "NPR|Nepal","BDT|Bangladesh","PHP|Philippines","IDR|Indonesia"]
+      .map(v => "Currency: " + v.split("|")[0] + " and Fees: AED 9\n### " + v.split("|")[1]),
+    "## Send Money from the UAE to Europe"].join("\n");
+  const orbit = orbitFeePages.find(p => p.url === url);
+  if (orbit) return "Sending " + orbit.currency + " from Australia with OrbitRemit costs just $9 per transaction.";
+  const relay = relayFeePages.find(p => p.url === url);
+  if (relay) return ["| Plan | " + (relay.rail === "swift" ? "Fee per SWIFT wire" : "Cost per Local Network wire") + " |",
+    "| --- | --- |", "| Starter Plan | $19 |", "| Grow Plan | $15 |", "| Scale Plan | $11 |"].join("\n");
+  if (vertoFeePages.some(p => p.url === url)) return ["- Local payment fees", ...Array(4).fill("- 3 USD"),
+    "- International payment fees SWIFT", ...Array(4).fill("- 8 USD"), "##### Hold"].join("\n");
+  return "Fee $3.00\nSynthetic private text for test";
+}
 const responder = async (urls: string[]) => urls.map(url => ({
-  url, title: "Synthetic", publishedAt: null,
-  text: url === nbpDirectory ? "| NBP Rate Sheet 6 Jan 2026 | View Now |"
-    : url.endsWith(".pdf") ? testTable(hasSar) : "Fee $3.00\nSynthetic private text for test",
+  url, title: "Synthetic", publishedAt: null, text: syntheticPage(url),
 }));
 beforeAll(async () => {
   await pg.exec(readFileSync(new URL("../../../packages/database/drizzle/0053_pricing_sources.sql", import.meta.url),"utf8"));
@@ -74,7 +95,9 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   expect((24*(sheetBanks.length+1)+watchedFees.length)*31).toBeLessThanOrEqual(26000);
   const calls = mocks.fetch.mock.calls.map(c=>c[0] as string[]);
   expect(calls.every(urls=>urls.length<=10)).toBe(true);
-  expect(new Set(calls.flat()).size).toBe(totals);
+  // One ruya document serves two independent readings.
+  expect(new Set(calls.flat()).size).toBe(totals - 1);
+  expect(calls.flat().filter(url => url !== ruyaBusiness)).toHaveLength(totals - 2);
   expect(calls.flat().filter(url => url.includes("?") || !url.startsWith("https://"))).toEqual([]);
   expect(await (await scan(request)).json()).toMatchObject({state:"already_checked",requested:0});
   const rates=await (await bankApi(new Request("https://example.invalid/?base=PKR&currency=SAR&side=buy"))).json();
@@ -83,12 +106,32 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   const report=await sourceReport();
   expect(report.enabled).toBe(true);
   expect(report.items.filter(r=>r.status==="baseline")).toHaveLength(watchedFees.length);
-  expect(report.items.filter(p=>p.last).every(p=>p.last?.figures.join()==="$3")).toBe(true);
+  const expected: Record<string, string> = {
+    orbitremit: "Bank fee AUD 9", relay: "Starter USD 19,Grow USD 15,Scale USD 11",
+    verto: "Local 3 USD / 3 USD / 3 USD / 3 USD,SWIFT 8 USD / 8 USD / 8 USD / 8 USD",
+  };
+  expect(report.items.filter(p=>p.last && p.slug !== "ruya").every(p=>p.last?.figures.join()===(expected[p.slug] ?? "$3"))).toBe(true);
+  expect(report.items.find(p=>p.url===ruyaBusiness)?.last?.figures).toContain("PHP AED 18 incl. VAT");
+  expect(report.items.find(p=>p.url===ruyaPersonal)?.last?.figures).toContain("PHP AED 9 incl. VAT");
   expect(JSON.stringify((await pg.query("select reading from pricing_source_reads")).rows)).not.toContain("Synthetic private text");
   expect(mocks.fetch).toHaveBeenCalledTimes(calls.length);
   for (const query of ["base=PKR&currency=USD&side=cash","base=LKR&currency=LKR&side=sell","base=USD&currency=GBP&side=buy"]) {
     expect((await bankApi(new Request("https://example.invalid/?"+query))).status).toBe(400);
   }
+});
+
+it("requests a dual-purpose document once and preserves each observation independently", async () => {
+  const { state, ...counts } = await refreshPublicPrices();
+  expect(state).toBe("checked");
+  expect(counts).toMatchObject({ feePages: watchedFees.length });
+  const calls = mocks.fetch.mock.calls.flatMap(c => c[0] as string[]);
+  expect(calls.filter(url => url === ruyaBusiness)).toHaveLength(1);
+  expect(new Set(calls).size).toBe(calls.length);
+  const found = await pg.query("SELECT count(*) AS n FROM pricing_source_reads WHERE url=$1", [ruyaBusiness]);
+  expect(Number((found.rows[0] as { n: number }).n)).toBe(2);
+  vi.setSystemTime(start + hour);
+  expect(await refreshPublicPrices()).toMatchObject({ feePages: 0 });
+  expect(mocks.fetch.mock.calls.flatMap(c => c[0] as string[]).filter(url => url === ruyaBusiness)).toHaveLength(2);
 });
 
 it("retains the original date on failure and does not resurrect removed rates or leak old values", async () => {

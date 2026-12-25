@@ -25,6 +25,21 @@ const lkr = text("Last updated : 2026-01-06", "up to USD 1000 or its equivalent"
   rows((name, code) => "| " + name + " | " + code + " | 9 | 10 |"));
 
 describe("bank rate pages", () => {
+  it("normalizes dirhams quoted in foreign units and checks the UAE timestamp and board", () => {
+    const bank = sheetBanks.find(b => b.slug === "ruya")!;
+    const page = text("## Today's FX Rates", "| Currency | Buy Rate (1 AED=) | Sell Rate (1 AED=) |", "| --- | --- |",
+      ...["USD","EUR","GBP","INR"].map(c=>"| "+c+" Sample money | 0.5 | 0.4 |"),
+      "Powered by Zand", "Rates are indicative and subject to change. Last updated: 6 Jan 2026, 10:55");
+    const sheet = parseBankSheet(bank, bank.url, page, now);
+    expect(sheet).toMatchObject({ date: "2026-01-06", time: "10:55 AM", rates: { INR: { buy: 2, sell: 2.5 } } });
+    expect(verifiedBankRate(bank, bank.url, sheet, "INR", "sell", now)?.rate).toBe(2.5);
+    expect(verifiedBankRate(bank, bank.url, sheet, "PHP", "buy", now)).toBeNull();
+    expect(verifiedBankRate(bank, bank.url, sheet, "USD", "buy", now + 4*86400000)).toBeNull();
+    for (const mutation of [page.replace("10:55","11:01"), page.replace("1 AED", "10 AED"), page.replace("Zand","Other"),
+      page.replace("USD","JPY"), page.replace("INR","GBP"), page.replace("0.4","0.6"), page.replace("0.5","0"), page.replace("6 Jan","31 Feb")])
+      expect(parseBankSheet(bank, bank.url, mutation, now)).toBeNull();
+    expect(parseBankSheet(bank, bank.url, page.replace("10:55","13:12"), now + 4*3600000)?.time).toBe("1:12 PM");
+  });
   it("derives the PDF path solely from a current calendar date", () => {
     expect(publishedNbpSheet(index + "\nhttps://elsewhere.invalid/something", now)).toBe(pdf);
     for (const bad of [index.replace("6 Jan", "9 Jan"), index.replace("6 Jan", "1 Jan"),

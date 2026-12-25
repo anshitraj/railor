@@ -97,6 +97,10 @@ section.directory {
 .coverage summary { cursor: pointer; padding-block: 4px; font-weight: 560; color: var(--color-ink-soft); }
 .coverage summary:hover { color: var(--color-orange-deep); }
 .coverage strong { display: block; margin-top: 8px; }
+.fee { padding-block: 4px; overflow-wrap: anywhere; }
+.fee + .fee { border-top: 1px solid var(--rule); }
+.fee a { display: inline-block; padding-block: 8px; margin-right: 14px; color: var(--color-ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+.fee a:hover { color: var(--color-orange-deep); }
 .notice button { color: var(--color-orange-deep); font-weight: 600; }
 .source { display: block; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; color: var(--color-muted); }
 .list li + li::before {

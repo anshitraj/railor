@@ -102,6 +102,7 @@ export function estimatedArrival(label: string | null | undefined, now: Date, de
 
 export function providerDelivery(row: PriceRow, published?: string | null) {
   const { delivery } = row;
+  if (row.publishedFeeOnly || (row.providerSlug === "ofx" && row.basis === "live_public" && !delivery)) return null;
   const publishedWindows = [row.profileAssessment?.payment?.delivery?.label, published];
   // A countdown changes as the clock ticks. Prefer the provider’s published duration.
   const countdown = delivery && /^(?:in\s+\d|today\b)/i.test(delivery.trim());

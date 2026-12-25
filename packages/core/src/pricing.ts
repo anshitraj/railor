@@ -18,6 +18,7 @@ import { ATLANTIC_DESTINATIONS, atlanticMoneyPublicPrice, bitsoPublicPrice, book
 import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js";
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
+import { relayBankFee, RELAY_LOCAL, ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD } from "./public-pricing/business-fees.js";
 import { businessSendEvidence, businessSendRefusal, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
 import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
@@ -62,6 +63,8 @@ export interface PriceRow {
   feeAmount: number | null;
   feeCurrency: string | null;
   feeBreakdown?: string;
+  /** Explicit standalone tariff. No payout or FX rate is implied. */
+  publishedFeeOnly?: true;
   /** Components of feeAmount in feeCurrency. Discounts are negative, never deduct these again. */
   feeItems?: Array<{ label: string; amount: number; tax?: boolean; includedInRate?: boolean }>;
   rate: number | null;
@@ -277,7 +280,10 @@ interface PublishedSchedule {
   /** Only a fee is known. Do not manufacture a conversion or payout from a benchmark. */
   feeOnly?: true;
   /** Fee in the currency published by the provider. */
-  fee(input: PriceCheckInput, amountUsd: number | null, referenceRate?: number | null): { amount: number; currency: string; parts: string[]; feeItems?: PriceRow["feeItems"]; plan?: { id: string; label: string } } | null;
+  fee(input: PriceCheckInput, amountUsd: number | null, referenceRate?: number | null): { amount: number; currency: string; parts: string[]; feeItems?: PriceRow["feeItems"]; plan?: { id: string; label: string };
+    /** Some banks publish separate tariffs for each payment method or country. */
+    sourceUrl?: string; payMethods?: PaymentMethod[];
+  } | null;
   notes: string[];
   /** Some published pages explicitly exclude partner/banking charges. */
   partial?: boolean;
@@ -872,15 +878,20 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Mercury publishes $0 wire fees on USD and non-USD international wires, with a 1.00% FX conversion fee on standard accounts (lower for high-volume tiers). Illustrated at Railor's reference rate."],
   },
   {
-    slug: "relay", product: "Relay · US business international wire", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
-    name: "Relay", sourceUrl: "https://relayfi.com/pricing", observedAt: "2026-11-29",
-    appliesTo: input => input.sourceCurrency === "USD" && input.destinationCurrency !== "USD"
-      && input.context?.profile !== "personal" && senderCorridor(input, { countries: ["US"] })
-      ? null : "Relay international wire pricing covers US-registered businesses sending USD abroad.",
-    fee: () => ({ amount: 10, currency: "USD", parts: ["USD 10 Starter international wire fee (USD 5 Grow, USD 0 Scale; FX spread additional)"] }),
-    partial: true,
-    missing: ["Relay's live FX conversion spread and any intermediary bank charges."],
-    notes: ["Relay publishes USD 10 outgoing international wires on its free Starter plan (USD 5 on Grow, USD 0 on Scale) plus FX markup for non-USD wires. Illustrated at Railor's reference rate."],
+    slug: "ruya", product: "ruya · International remittance", payMethods: ["local_bank"], side: "payer", taxIncluded: true, receipt: null,
+    name: "ruya Bank", sourceUrl: RUYA_BUSINESS, observedAt: "2026-12-25",
+    appliesTo: input => ruyaBankFee(input) ? null : "ruya publishes separate outgoing fees for UAE personal and business bank accounts.",
+    fee: ruyaBankFee, partial: true, feeOnly: true,
+    missing: ["The app’s exchange rate, beneficiary charges, limits and delivery time."],
+    notes: ["The UAE bank’s app transfer fee includes VAT. Confirm the amount credited with ruya before sending."],
+  },
+  {
+    slug: "relay", product: "Relay · US business transfers", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Relay", sourceUrl: RELAY_LOCAL, observedAt: "2026-12-25",
+    appliesTo: input => relayBankFee(input) ? null : "Relay requires a US business account and a supported payout currency and network.",
+    fee: relayBankFee, partial: true, feeOnly: true,
+    missing: ["The account exchange rate, conversion fee, applicable limits and any bank deductions."],
+    notes: ["Relay prices Local Network and SWIFT separately. Currency conversion is available Monday through Friday from 7 am to 6 pm Eastern time."],
   },
   {
     slug: "worldfirst", product: "WorldFirst · global business transfer", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
@@ -913,21 +924,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["TransferMate moves B2B payments over its licensed local bank rail network across 140+ countries, publishing zero wire fees above its minimum threshold plus a negotiated FX margin. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "verto", product: "Verto · global & emerging-market B2B FX", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
-    name: "Verto", sourceUrl: "https://www.vertofx.com/pricing", observedAt: "2026-11-29",
-    appliesTo: input => ["USD", "GBP", "EUR", "CAD", "AUD", "AED", "SGD", "NGN", "KES", "ZAR"].includes(input.sourceCurrency)
-      && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal"
-      && (input.context.direction === "send" || (input.context.direction === "receive" && input.destinationCurrency !== "INR"))
-      ? null : "Verto covers business FX and emerging-market cross-border payouts.",
-    fee: input => {
-      const major = ["USD", "GBP", "EUR", "CAD", "AUD"].includes(input.destinationCurrency);
-      const pct = major ? 0.005 : 0.01;
-      return { amount: round(input.amount * pct), currency: input.sourceCurrency, parts: [`0 platform transfer fee; indicative ${(pct * 100).toFixed(2)}% B2B FX spread`] };
-    },
-    partial: true,
-    missing: ["Verto's live quoted FX rate and any SWIFT payout charge on non-local corridors."],
-    notes: ["Verto specialises in B2B FX across 49+ currencies including African, South Asian and Latin American markets. Illustrated at Railor's reference rate with an indicative B2B spread."],
+    slug: "verto", product: "Verto · business bank payments", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Verto", sourceUrl: VERTO_WORLD, observedAt: "2026-12-25",
+    appliesTo: input => vertoBankFee(input) ? null : "Verto requires a supported business wallet and payout currency.",
+    fee: vertoBankFee, partial: true, feeOnly: true,
+    missing: ["Local bank availability, the account FX rate, and any custom or correspondent charges."],
+    notes: ["Verto lists separate local and SWIFT payment fees. Payment methods and contracted pricing depend on the account and destination."],
   },
   {
     slug: "currencies-direct", product: "Currencies Direct · bank-to-bank FX", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
@@ -4958,6 +4960,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       unavailable.push({ providerSlug: schedule.slug, providerName: schedule.name, reason: "This amount requires a custom plan or a reference rate is missing. Check the provider's published plan and account terms." });
       continue;
     }
+    const scheduleUrl = fee.sourceUrl ?? schedule.sourceUrl;
     const feeInSource = schedule.feeOnly ? null : fee.amount === 0 ? 0 : fee.currency === input.sourceCurrency ? fee.amount : fee.currency === input.destinationCurrency && scheduleRate ? fee.amount / scheduleRate : fee.currency === "USD" && scheduleUsdRate ? fee.amount / scheduleUsdRate : null;
     if (feeInSource !== null && feeInSource >= input.amount) {
       unavailable.push({ providerSlug: schedule.slug, providerName: schedule.name, reason: "The published fee meets or exceeds this amount. Confirm the provider's minimum transaction size." });
@@ -4971,7 +4974,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       continue;
     }
     // A later clean re-read of the fee page moves the date forward; see fee-watch/schedule-date.ts.
-    const checkedAt = confirmedScheduleDate(schedule.observedAt, pageChecks.get(`${schedule.slug} ${schedule.sourceUrl}`));
+    const checkedAt = confirmedScheduleDate(schedule.observedAt, pageChecks.get(`${schedule.slug} ${scheduleUrl}`));
     rows.push({
       providerSlug: schedule.slug,
       providerName: schedule.name,
@@ -4981,6 +4984,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       feeAmount: fee.amount,
       feeCurrency: fee.currency,
       ...(fee.feeItems ? { feeItems: fee.feeItems } : {}),
+      ...(schedule.feeOnly ? { publishedFeeOnly: true as const, feeBreakdown: fee.parts.join(", ") } : {}),
       rate: scheduleRate,
       ...(ownFx
         ? { rateSource: { label: `${schedule.slug === "skydo" ? "Skydo" : "Mulya"} public calculator FX feed`, url: ownFx.source, observedAt: ownFx.observedAt } }
@@ -4991,9 +4995,9 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       partial: schedule.partial ?? false,
       delivery: bank?.duration ?? null,
       observedAt: (checkedAt ?? new Date(`${schedule.observedAt}T00:00:00Z`)).toISOString(),
-      source: { label: `${schedule.name} pricing page`, url: schedule.sourceUrl },
+      source: { label: `${schedule.name} pricing page`, url: scheduleUrl },
       product: fee.plan ?? { id: `${schedule.slug}:published`, label: schedule.product },
-      paymentMethods: [...schedule.payMethods],
+      paymentMethods: [...(fee.payMethods ?? schedule.payMethods)],
       taxIncluded: schedule.taxIncluded,
       ...(schedule.taxNote ? { taxNote: schedule.taxNote } : {}),
       ...(schedule.missing?.length ? { missing: [...(bank?.conditions ?? []), ...schedule.missing] } : {}),

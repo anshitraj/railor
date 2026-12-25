@@ -3,6 +3,12 @@ import type { PriceRow } from "@railor/core";
 import { deliveryDuration, deliverySummary, deliveryWindow, estimatedArrival, providerDelivery } from "./delivery-window";
 
 describe("delivery windows", () => {
+  it("does not backfill a delivery country mismatch or standalone fee with a generic duration", () => {
+    const row = { providerSlug: "ofx", basis: "live_public", delivery: null } as PriceRow;
+    expect(providerDelivery(row, "3 business days")).toBeNull();
+    expect(providerDelivery({ ...row, providerSlug: "example", basis: "published", publishedFeeOnly: true }, "1 day")).toBeNull();
+    expect(providerDelivery({ ...row, delivery: "2 working days" }, "3 business days")).toBe("2 working days");
+  });
   it.each([
     ["1–3 business days", "1–3 business days"],
     ["1 to 2 working days", "1–2 working days"],

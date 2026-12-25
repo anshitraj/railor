@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { and, desc, gte, inArray, like } from "drizzle-orm";
 import { getDb, pricingSourceReads as reads, pricingSourceRuns as runs, type RailorDb } from "@railor/database";
 import { ttCurrencies, type TTCurrency, type TTPoint } from "./bank-tt";
-import { fetchSources } from "./intel-exa";
+import { fetchSources, type IntelSource } from "./intel-exa";
 import { extractReading } from "./intel-sources";
 import { publicWatchEnabled, watchedFees } from "./watched-fees";
 import { nbpDirectory, parseBankSheet, publishedNbpSheet, sheetBanks, verifiedBankRate, type SheetBase } from "./public-rate-sheets";
@@ -19,11 +19,28 @@ async function reserve(db: RailorDb, day: string, requested: number) {
   return claimed.length > 0;
 }
 
-async function watchFees(db: RailorDb, date: string, batch: 0 | 1): Promise<Result> {
+// One page can contain both an FX board and a fee table. Share its in-flight
+// read across the two reservations within this invocation only. A missing
+// page still consumes its reservation. Never retry it or use an older page.
+function perRunReader(): typeof fetchSources {
+  const pending = new Map<string, Promise<IntelSource[]>>();
+  return async (urls, size = 40_000) => {
+    const fresh = [...new Set(urls)].filter(url => !pending.has(url));
+    if (fresh.length) {
+      const bank = fresh.some(url => sheetBanks.some(source => source.url === url));
+      const batch = fetchSources(fresh, bank ? 80_000 : size).catch(() => []);
+      for (const url of fresh) pending.set(url, batch);
+    }
+    const pages = await Promise.all(urls.map(async url => (await pending.get(url)!).find(page => page.url === url)));
+    return pages.filter((page): page is IntelSource => !!page);
+  };
+}
+
+async function watchFees(db: RailorDb, date: string, batch: 0 | 1, read: typeof fetchSources): Promise<Result> {
   const day = date + ":fees:" + batch;
   const pages = watchedFees.slice(batch * 10, batch * 10 + 10);
   if (!pages.length || !await reserve(db, day, pages.length)) return idle;
-  const sources = await fetchSources(pages.map(p => p.url));
+  const sources = await read(pages.map(p => p.url));
   const checkedAt = new Date();
   const rows = pages.map(({ url }) => ({ day, url, checkedAt,
     reading: extractReading(sources.find(p => p.url === url)) }));
@@ -31,18 +48,18 @@ async function watchFees(db: RailorDb, date: string, batch: 0 | 1): Promise<Resu
   return { requested: pages.length, fetched: sources.length, priced: rows.filter(r => r.reading.state === "priced").length };
 }
 
-async function watchBanks(db: RailorDb, now: Date): Promise<Result> {
+async function watchBanks(db: RailorDb, now: Date, read: typeof fetchSources): Promise<Result> {
   const day = now.toISOString().slice(0, 10) + ":banks:" + now.toISOString().slice(11, 13);
   const maximum = sheetBanks.length + 1;
   if (maximum > 10) throw new Error("Bank page budget exceeded");
   if (!await reserve(db, day, maximum)) return idle;
   // BankCom publishes the current table after a long archive of fund prices.
-  const sources = await fetchSources(sheetBanks.map(bank => bank.url), 80_000);
+  const sources = await read(sheetBanks.map(bank => bank.url), 80_000);
   const directory = sources.find(p => p.url === nbpDirectory);
   const pdf = directory && publishedNbpSheet(directory.text, now.getTime());
   // Never accept a URL extracted from the page. The date fixes the exact
   // path on the bank's public host. A failed lookup cannot advance a rate.
-  const pages = pdf ? [...sources, ...await fetchSources([pdf])] : sources;
+  const pages = pdf ? [...sources, ...await read([pdf])] : sources;
   const checkedAt = new Date();
   let priced = 0;
   const rows = sheetBanks.map(bank => {
@@ -65,7 +82,8 @@ export async function refreshPublicPrices(now = new Date()) {
   if (!process.env.EXA_API_KEY?.trim()) return { state: "unconfigured" as const };
   const db = await getDb();
   const date = now.toISOString().slice(0, 10);
-  const batches = await Promise.allSettled([watchBanks(db, now), watchFees(db, date, 0), watchFees(db, date, 1)]);
+  const read = perRunReader();
+  const batches = await Promise.allSettled([watchBanks(db, now, read), watchFees(db, date, 0, read), watchFees(db, date, 1, read)]);
   const totals = { ...idle, failed: 0, bankSheets: 0, feePages: 0 };
   for (const [i, r] of batches.entries()) {
     if (r.status === "rejected") { totals.failed++; continue; }

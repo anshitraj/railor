@@ -1,3 +1,5 @@
+import { ruyaBusiness } from "./ruya-fees";
+
 /** Read only dated, explicitly labelled bank columns. Never infer a
  * transfer quote from cash rates, examples, forward contracts or an FX feed. */
 export const nbpDirectory = "https://www.nbp.com.pk/RateSheet/index.aspx";
@@ -16,6 +18,8 @@ export const sheetBanks = [
     limit: "Telegraphic transfers" },
   { slug: "bank-of-baroda", name: "Bank of Baroda", base: "INR", url: "https://bankofbaroda.bank.in/business-banking/treasury/forex-card-rates",
     limit: "Telegraphic transfers" },
+  { slug: "ruya", name: "ruya Business", base: "AED", url: ruyaBusiness,
+    limit: "Zand FX board, before transfer fees" },
 ] as const;
 export type SheetBank = (typeof sheetBanks)[number];
 export type SheetBase = SheetBank["base"];
@@ -24,7 +28,7 @@ export type BankSheet = { kind: "bank-sheet"; slug: SheetBank["slug"]; date: str
   time: string | null; rates: Record<string, Pair> };
 const months = "January February March April May June July August September October November December".split(" ");
 const day = 86_400_000;
-const offset = { PKR: 300, LKR: 330, PHP: 480, INR: 330 };
+const offset = { PKR: 300, LKR: 330, PHP: 480, INR: 330, AED: 240 };
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
 function dateOf(d: string, m: string, y: string) {
@@ -86,6 +90,18 @@ export function parseBankSheet(bank: SheetBank, url: string, text: string, now: 
       // The PDF may also contain an abbreviated table alongside the forward rates.
       header = "Currency|Symbol|TT Selling|TT Buying|Currency";
       length = 5; buyAt = 3; sellAt = 2;
+      break;
+    }
+    case "ruya": {
+      // The table reports units per dirham. Other sheets and the bank API
+      // report local currency per foreign unit, so invert each side below.
+      const stamp = captureOnce(text, /^Rates are indicative and subject to change\. Last updated: (\d{1,2}) ([A-Za-z]{3}) (\d{4}), ([01]?\d|2[0-3]):([0-5]\d)[ \t]*$/gm);
+      if (!stamp || !/^Powered by Zand[ \t]*$/m.test(text) || !/^## Today's FX Rates[ \t]*$/m.test(text)) return null;
+      date = dateOf(stamp[1]!, stamp[2]!, stamp[3]!);
+      const hour = Number(stamp[4]);
+      time = (hour % 12 || 12) + ":" + stamp[5] + (hour >= 12 ? " PM" : " AM");
+      header = "Currency|Buy Rate (1 AED=)|Sell Rate (1 AED=)";
+      length = 3; buyAt = 1; sellAt = 2;
       break;
     }
     case "bankcom": {
@@ -165,14 +181,17 @@ export function parseBankSheet(bank: SheetBank, url: string, text: string, now: 
     if (row.length !== length) return null;
     const label = row[0]!;
     if (!label || label.includes("*")) continue;
-    const code = bank.slug === "commercial-bank-of-ceylon" ? currencyNames[label]
+    const code = bank.slug === "ruya" ? label.match(/^(USD|EUR|GBP|SAR|INR) [A-Za-z ]+$/)?.[1]
+      : bank.slug === "commercial-bank-of-ceylon" ? currencyNames[label]
       : bank.slug === "bankcom" || bank.slug === "nations-trust-bank" || bank.slug === "bank-of-baroda" ? label
       : row[1];
     if (!code || !/^[A-Z]{3}$/.test(code) || code === bank.base) continue;
     if (seen.has(code)) return null;
     seen.add(code);
     const units = bank.slug === "bank-of-baroda" && code === "JPY" ? 100 : 1;
-    const buy = decimal(row[buyAt]) / units, sell = decimal(row[sellAt]) / units;
+    const bid = decimal(row[buyAt]), ask = decimal(row[sellAt]);
+    const buy = bank.slug === "ruya" ? 1 / bid : bid / units;
+    const sell = bank.slug === "ruya" ? 1 / ask : ask / units;
     if (validPair(buy, sell)) rates[code] = { buy, sell };
   }
   // A single isolated figure does not establish that the table still matches.

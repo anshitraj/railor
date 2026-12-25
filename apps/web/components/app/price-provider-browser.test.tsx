@@ -21,7 +21,7 @@ const result: PriceCheckResult = {
 };
 
 async function render(final: PriceCheckResult, wires: ReturnType<typeof wireQuotes> = []) {
-  const stream = await renderToReadableStream(<div><PriceProviderBrowser {...initial}
+  const stream = await renderToReadableStream(<div><PriceProviderBrowser {...initial} profile={initial.context.profile} direction={initial.context.direction}
     opening={{ complete: Promise.resolve({ result: final }), initial }}
     rows={[]} best={null} selected={null} loading refreshing={false} flashes={{}}
     onSelect={() => {}} checked={null} rateAlerts={<button>Get rate alerts</button>}
@@ -39,6 +39,22 @@ describe("server-rendered provider ranking", () => {
     expect(selected).toContain('data-provider="wise"');
     expect(selected?.replace(/<[^>]+>/g, "")).toMatch(/Synthetic[\s\S]*84,000(?:\.00)?\s*INR/);
     expect(selected).toContain(row.observedAt);
+  });
+
+  it("links a published charge to Compare without putting a missing payout in the ranking", async () => {
+    const tariff: PriceRow = { ...row, providerSlug: "example-bank", providerName: "Example Bank", basis: "published",
+      partial: true, costComplete: false, side: "payer", feeAmount: 6, rate: null, recipientAmount: null,
+      source: { label: "Bank fees", url: "https://example.invalid/fees" }, feeBreakdown: "Synthetic fee including tax",
+      publishedFeeOnly: true, delivery: null };
+    const current = { ...result, input: { ...result.input, destinationCountry: "IN" }, rows: [row, tariff] };
+    const html = await render(current);
+    expect(html).toContain("Published transfer fees");
+    expect(html).toContain("Synthetic fee including tax");
+    expect(html).toContain("providers=example-bank%2Cwise");
+    expect(html.match(/<ol[^>]*id="price-provider-list"[\s\S]*?<\/ol>/)?.[0]).not.toContain("Example Bank");
+    const unofficial = { ...tariff, publishedFeeOnly: undefined };
+    expect(await render({ ...current, rows: [row, unofficial] })).not.toContain("Synthetic fee including tax");
+    expect(await render({ ...current, rows: [row, { ...tariff, senderCountry: "GB" }] })).not.toContain("Synthetic fee including tax");
   });
 
   it("offers the three mobile sorts and a labeled filter", async () => {

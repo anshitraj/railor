@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
-import { businessRateReferences, comparisonFeeSchedules, comparisonOptions, chooseProviders } from "./comparison-options";
+import { businessRateReferences, comparisonFeeSchedules, comparisonOptions, chooseProviders, chooseComparison, selectableFees } from "./comparison-options";
 import { comparisonGap, type QuoteInput } from "./provider-quote";
 
 const now = Date.parse("2026-06-04T14:00:00Z");
@@ -28,6 +28,31 @@ const bank = price("Wise", 900, {
 });
 
 describe("provider choices", () => {
+  it("keeps bank fee choices outside payout ranking and respects an explicit provider selection", () => {
+    const fee = price("Bank", 0, { publishedFeeOnly: true, partial: true, costComplete: false, recipientAmount: null,
+      rate: null, feeBreakdown: "Standard wire charge", paymentMethods: ["wire"], profileAssessment: unconfirmed });
+    const local = { ...fee, providerSlug: "local", providerName: "Local", feeAmount: 0, feeBreakdown: "Local payment charge, FX extra" };
+    const result = response([bank, corporate, fee, local, { ...fee, providerSlug: "bad", feeAmount: -1 },
+      { ...fee, providerSlug: "other", senderCountry: "GB" },
+      { ...fee, providerSlug: "expired", expiresAt: new Date(now - 1).toISOString() },
+      { ...fee, providerSlug: "illustration", rate: 2, recipientAmount: 999 },
+      { ...fee, providerSlug: "unsourced", feeBreakdown: "" },
+      { ...fee, providerSlug: "unsupported", profileAssessment: { ...unconfirmed!, status: "not_supported" } },
+      { ...fee, providerSlug: "mismatch", optionScope: { from: "USD", to: "EUR", amount: 3, profile: "business" } }]);
+    const prices = comparisonOptions(result, input, now);
+    const fees = selectableFees(result, input, now, prices);
+    expect(prices).toEqual([corporate, bank]);
+    expect(fees).toEqual([fee, local]);
+    expect(selectableFees(result, { ...input, amount: "901" }, now, prices)).toEqual([]);
+    expect(chooseComparison(prices, fees, ["", ""])).toMatchObject({ rows: [corporate, bank], comparingFees: false });
+    const selected = chooseComparison(prices, fees, ["bank", "local"]);
+    expect(selected).toMatchObject({ rows: [fee, local], substituted: false, comparingFees: true });
+    expect(comparisonGap(selected.rows, "EUR")).toBeNull();
+    expect(chooseComparison([bank], fees, ["wise", "bank"]).rows).toEqual([bank, fee]);
+    expect(chooseComparison([], fees, ["", ""]).rows).toEqual([fee, local]);
+    expect(comparisonFeeSchedules(result, input, now, [...prices, ...selected.rows]).some(r => r.slug === "local")).toBe(false);
+  });
+
   it("shares only unranked business references with the FX monitor", () => {
     const route = { from: "USD", to: "EUR", amount: 1000 };
     const result = response([bank, corporate, price("Published", 800), price("Private", 750, { basis: "exact" })]);

@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { WireDetails } from "../price/bank-tt";
 import { TransferLimits } from "../price/provider-summary";
-import { extractTransferLimits } from "../../lib/format-provider-facts";
+import { extractTransferLimits, formatCurrencyMoney } from "../../lib/format-provider-facts";
+import { selectableFees } from "../../lib/comparison-options";
+import { priceQuery, type QuoteInput } from "../../lib/provider-quote";
+import type { PriceCheckResult } from "@railor/core";
 import summaryUi from "../price/provider-summary.module.css";
 import type { useBankWires } from "../price/use-bank-wires";
 import { comparisonView, isComparablePayout } from "../../lib/price-view";
@@ -74,6 +77,7 @@ function tabKeys(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault(); tabs[next]?.focus(); tabs[next]?.click();
 }
 type Props = {
+  priceResult?: PriceCheckResult | null;
   guest?: boolean;
   offerPreview?: { repeat: boolean; price: PriceRow | null; toggle: () => void };
   wires: ReturnType<typeof useBankWires>;
@@ -168,7 +172,7 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
   const selected = best ?? (!quotes.length && !estimates.length ? wires.rows[0] ?? null : null);
   return <Browser {...props} wires={wires} loading={false} rows={quotes} estimates={estimates}
     best={best} selected={selected} excluded={excluded} stale={stale} conflicted={conflicted} mismatched={mismatched} unavailable={result.unavailable}
-    generatedAt={result.generatedAt} reference={result.reference} promotions={result.promotions} />;
+    priceResult={result} generatedAt={result.generatedAt} reference={result.reference} promotions={result.promotions} />;
 }
 
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
@@ -232,6 +236,11 @@ function Browser(props: Props) {
   const gapFor = useMemo(() => payoutComparison(rows, to), [rows, to]);
   const firstBank = filtered.findIndex(isWireQuote);
   const comparableCount = rows.filter(isComparablePayout).length;
+  const feeInput: QuoteInput | null = props.direction === "send" && (props.profile === "business" || props.profile === "personal")
+    ? { from, to, amount: String(amount), profile: props.profile, direction: "send", method: "any" } : null;
+  const fees = !props.loading && !props.comparing && basis === "all" && feeInput
+    ? selectableFees(props.priceResult ?? undefined, feeInput, Date.now(), rows).filter(row =>
+      !query.trim() || row.providerName.toLowerCase().includes(query.trim().toLowerCase())) : [];
   const ranked = filtered.filter(isComparablePayout).length;
   const promoCount = filtered.filter(hasPromotion).length;
   const references = (firstBank < 0 ? filtered.length : firstBank) - ranked - promoCount;
@@ -356,6 +365,7 @@ function Browser(props: Props) {
           if (props.loading && !query) {
             return <RowsSkeleton label={`Checking ${from} → ${to} prices`} />;
           }
+          if (fees.length) return <p className={styles.empty}>Only published fees are available for this selection.</p>;
           if (basis !== "all" && !query) return <p className={styles.empty}>No prices for this source.</p>;
           if (query) {
             return (
@@ -405,8 +415,23 @@ function Browser(props: Props) {
             </div>
           );
         })()}
-        {!filtersActive && <BankRatePanel from={from} to={to} compact />}
-        {!props.loading && !filtersActive && <PriceCoverage {...props} />}
+        {!!fees.length && feeInput && <details className={bank.coverage} key={priceQuery(feeInput) + query}
+          open={!filtered.length || !!query.trim() ? true : undefined}>
+          <summary>Published transfer fees · {fees.length}</summary>
+          <p>These fees exclude unquoted currency costs and bank deductions.</p>
+          {fees.map(fee => {
+            const partner = best ?? rows[0];
+            const pair = [fee.providerSlug, partner?.providerSlug].filter(Boolean).join(",");
+            return <div className={bank.fee} key={fee.providerSlug}>
+              <strong>{fee.providerName} · {formatCurrencyMoney(fee.feeAmount!, fee.feeCurrency!)}</strong>
+              <p>{fee.feeBreakdown}</p>
+              <a href={fee.source.url} target="_blank" rel="noreferrer">{fee.providerName} fees ↗</a>
+              <Link href={"/tools/compare?" + priceQuery(feeInput) + "&providers=" + encodeURIComponent(pair)}>Compare fee →</Link>
+            </div>;
+          })}
+        </details>}
+        {!filtersActive && <BankRatePanel from={from} to={to} business={props.profile === "business"} compact />}
+        {!props.loading && !filtersActive && <PriceCoverage {...props} rows={[...rows, ...fees]} />}
         {props.reference && <div className={styles.phoneRate}>Mid-market rate <strong>1 {from} = <RollingRate value={props.reference.rate} /> {to}</strong></div>}
         {wires.unavailable && <p className={bank.notice}>Couldn’t refresh bank rates. <button type="button" onClick={wires.retry}>Retry</button></p>}
       </div>

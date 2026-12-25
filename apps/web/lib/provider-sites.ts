@@ -52,6 +52,7 @@ const SITES: Record<string, string> = {
   botim: "https://botim.me",
   "eand-money": "https://www.eandmoney.com",
   wio: "https://wio.io",
+  ruya: "https://ruyabank.ae",
   hubpay: "https://www.hubpay.ae",
   "stc-bank": "https://stcbank.com.sa",
   "ooredoo-money": "https://www.ooredoo.qa",

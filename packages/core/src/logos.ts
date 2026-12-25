@@ -25,6 +25,7 @@ export const KNOWN_PROVIDER_SITES: Record<string, string> = {
   "al-ansari-exchange": "https://alansariexchange.com",
   "lulu-exchange": "https://luluexchange.com",
   wio: "https://wio.io",
+  ruya: "https://ruyabank.ae",
   global66: "https://www.global66.com",
   arq: "https://www.arqfinance.com",
   "taptap-send": "https://www.taptapsend.com",

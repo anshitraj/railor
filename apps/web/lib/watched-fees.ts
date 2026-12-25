@@ -1,3 +1,5 @@
+import { businessFeePages } from "./business-fees";
+
 /** Fixed public fee pages. Add a page only after checking its URL, pricing
  * content, access terms and scope. This list never receives URLs from a visitor or model. */
 export const watchedFees = [
@@ -11,6 +13,7 @@ export const watchedFees = [
   { slug: "dodo-payments", name: "Dodo Payments", url: "https://dodopayments.com/pricing" },
   { slug: "paddle", name: "Paddle", url: "https://www.paddle.com/pricing" },
   { slug: "creem", name: "Creem", url: "https://www.creem.io/pricing" },
+  ...businessFeePages,
 ] as const;
 
 // Up to two ten-page reservations are independent of the legacy daily scanner.

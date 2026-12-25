@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calculatorPause } from "./calculator-pause.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { normalizeFeeOnTopPayout } from "./net-payout.js";
 import { remitlyBusinessPage } from "./business-send.js";
@@ -160,7 +161,10 @@ export async function asporaBankQuote(currency: AsporaCurrency, amount: number, 
   };
 }
 
+const remitlyPause = calculatorPause();
+
 async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount: number, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
+  if (remitlyPause.active()) return null;
   const { remitlyCountry, source } = remitlyCorridors[currency];
   const params = new URLSearchParams({
     conduit: "USA:USD-" + remitlyCountry + ":" + currency, anchor: "SEND", amount: String(amount), purpose: "OTHER",
@@ -172,6 +176,7 @@ async function remitlyBankQuote(currency: keyof typeof remitlyCorridors, amount:
     redirect: "error",
     cache: "no-store",
   });
+  remitlyPause.record(response);
   if (!response.ok) return null;
 
   const parsed = remitlyQuote.safeParse(await response.json());
@@ -533,6 +538,16 @@ const OFX_TARGETS = new Set([
   "PKR", "LKR", "VND", "IDR", "MYR", "CNY", "KRW", "EGP", "TRY", "PEN", "BHD", "OMR", "CZK", "HUF", "MAD", "FJD", "XPF", "XOF",
 ]);
 
+const regionNames = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+function ofxMatchesCountry(value: string, country: string) {
+  if (!/^[A-Z]{2}$/.test(country)) return false;
+  const label = value.trim().replace(/^the /i, "").toUpperCase();
+  return label === country || label === regionNames.of(country)?.toUpperCase() ||
+    (country === "GB" && (label === "UK" || label === "GREAT BRITAIN")) ||
+    (country === "US" && (label === "USA" || label === "UNITED STATES OF AMERICA")) ||
+    (country === "AE" && label === "UAE");
+}
+
 /** Multi-corridor OFX live public spotrate calculator (Individual & Corporate verified live HTTP 200 on 2026-11-29). */
 export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
   const context = input.context;
@@ -561,12 +576,20 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     CustomerRate: z.number().finite().positive(),
     CustomerAmount: z.number().finite().positive(),
     Fee: z.number().finite().nonnegative(),
-    DeliveryTime: z.number().finite().nonnegative().optional(),
+    DeliveryTime: z.number().finite().nonnegative().nullish(),
+    DeliveryCountry: z.string().max(120).nullish(),
   }).safeParse(await response.json());
   if (!quote.success) return null;
   const { CustomerRate: rate, CustomerAmount: received, Fee: fee, DeliveryTime: days } = quote.data;
   if (Math.abs(received - rate * input.amount) > Math.max(0.05, input.amount * rate * 0.001)) return null;
-  const recipientAmount = normalizeFeeOnTopPayout(received, input.amount, fee, rate);
+  // An OFX request specifies two currencies, not a receiving country. In
+  // particular a EUR result can describe a UK beneficiary. Keep its FX
+  // reference, but never attach the other country's terms or delivery time.
+  const destination = input.destinationCountry ?? (context.direction === "receive" ? context.country : null);
+  const matchedDelivery = !!destination && !!quote.data.DeliveryCountry &&
+    ofxMatchesCountry(quote.data.DeliveryCountry, destination);
+  const otherMarket = !!destination && !!quote.data.DeliveryCountry?.trim() && !matchedDelivery;
+  const recipientAmount = otherMarket ? received : normalizeFeeOnTopPayout(received, input.amount, fee, rate);
   if (!recipientAmount) return null;
   return {
     ...baseRow(),
@@ -577,14 +600,15 @@ export async function ofxPublicPrice(input: PriceCheckInput, fetcher: typeof fet
     product: { id: `ofx:${origin.toLowerCase()}-${input.destinationCurrency.toLowerCase()}${corporate ? "-corporate" : ""}`, label: corporate ? `${cfg.label} (business)` : cfg.label },
     rate,
     recipientAmount,
-    feeAmount: fee,
-    delivery: days ? (days <= 1 ? "1 business day" : `1–${Math.round(days)} business days`) : null,
+    feeAmount: otherMarket ? null : fee,
+    delivery: matchedDelivery && days && Number.isInteger(days) && days <= 30 ? (days === 1 ? "1 business day" : `1–${Math.round(days)} business days`) : null,
     costComplete: false,
-    feeBreakdown: "OFX fee added to the transfer principal",
+    ...(otherMarket ? { paymentMethods: [] } : { feeBreakdown: "OFX fee added to the transfer principal" }),
     observedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + 5 * 60_000).toISOString(),
-    missing: ["Rate and charges for your chosen funding method and account."],
-    notes: [`OFX’s ${corporate ? "corporate" : "public"} calculator returns an amount-specific customer rate and provider fee. Custom account rates and any third-party intermediary bank wire charges are confirmed separately.`],
+    missing: [otherMarket ? "OFX returned a different destination. Check the local payout fee and bank delivery time."
+      : "Rate and charges for your chosen funding method and account."],
+    notes: otherMarket ? ["Currency conversion before charges. The calculator used a different delivery country."] : [`OFX’s ${corporate ? "corporate" : "public"} calculator returns an amount-specific customer rate and provider fee. Custom account rates and any third-party intermediary bank wire charges are confirmed separately.`],
     source: { label: corporate ? "OFX corporate public calculator" : "OFX public calculator", url: cfg.site },
   };
 }
@@ -849,8 +873,6 @@ const remitlyMultiQuote = z.object({
   }),
 });
 
-let remitlyBlockedUntil = 0;
-
 /**
  * Multi-origin Remitly live calculator (UK, Canada, Australia, UAE, Singapore,
  * EU, plus extra US corridors beyond usBankRemittanceRows). Verified live HTTP
@@ -860,7 +882,7 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
   const context = input.context;
   if (!context || context.profile !== "personal" || context.purpose !== "personal") return null;
   if (context.paymentMethod && !["local_bank", "transfer_service"].includes(context.paymentMethod)) return null;
-  if (Date.now() < remitlyBlockedUntil) return null;
+  if (remitlyPause.active()) return null;
   const originMatches = Object.entries(REMITLY_ORIGINS).filter(([, cfg]) => cfg.currency === input.sourceCurrency);
   const representativeEuOrigin = context.direction === "receive" && input.sourceCurrency === "EUR" && originMatches.length > 1;
   const originEntry = context.direction === "send"
@@ -903,10 +925,7 @@ export async function remitlyPublicPrice(input: PriceCheckInput, fetcher: typeof
     redirect: "error",
     cache: "no-store",
   });
-  if (response.status === 429) {
-    remitlyBlockedUntil = Date.now() + 60_000;
-    return null;
-  }
+  remitlyPause.record(response);
   if (!response.ok) return null;
   const parsed = remitlyMultiQuote.safeParse(await response.json());
   if (!parsed.success) return null;
@@ -999,9 +1018,10 @@ export async function remitlyBusinessPrice(input: PriceCheckInput, fetcher: type
   const question = `${destination}:${input.amount}`;
   const lastQuote = () => {
     const row = remitlyBusinessQuotes.get(question);
-    return row && Date.parse(row.expiresAt!) > now.getTime() ? structuredClone(row) : null;
+    return row && !remitlyPause.denied() && Date.parse(row.observedAt) <= now.getTime() &&
+      Date.parse(row.expiresAt!) > now.getTime() ? structuredClone(row) : null;
   };
-  if (Date.now() < remitlyBlockedUntil) return lastQuote();
+  if (remitlyPause.active()) return lastQuote();
 
   const params = new URLSearchParams({
     conduit: `USA:USD-${target.iso3}:${target.currency}`, anchor: "SEND", amount: String(input.amount), purpose: "OTHER",
@@ -1012,11 +1032,16 @@ export async function remitlyBusinessPrice(input: PriceCheckInput, fetcher: type
     signal: AbortSignal.timeout(4_500),
     redirect: "error",
     cache: "no-store",
+  }).catch((error: unknown) => {
+    if (error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError")) return null;
+    throw error;
   });
-  if (response.status === 429) {
-    remitlyBlockedUntil = Date.now() + 60_000;
-    return lastQuote();
-  }
+  if (!response) return lastQuote();
+  remitlyPause.record(response);
+  if ([408, 429, 500, 502, 503, 504].includes(response.status)) return lastQuote();
+  // A rejection or a new, invalid response cannot be answered with the
+  // previous quote during the next pause. Only discard the in-memory copy.
+  remitlyBusinessQuotes.delete(question);
   if (!response.ok) return null;
   const parsed = remitlyMultiQuote.safeParse(await response.json());
   if (!parsed.success) return null;

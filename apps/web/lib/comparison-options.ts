@@ -92,7 +92,7 @@ export function chooseProviders(choices: PriceRow[], selection: [string, string]
 
 /** A fee schedule can still answer "what does it cost?" where no provider
  * confirms the conversion. Return no FX rate or calculated payout here. */
-export function comparisonFeeSchedules(result: PriceCheckResult | undefined, input: QuoteInput, now: number, choices: PriceRow[]) {
+function applicableFees(result: PriceCheckResult | undefined, input: QuoteInput, now: number, choices: PriceRow[]) {
   if (!result || !matchesComparison(result, input)) return [];
   const seen = new Set(choices.map(row => providerIdentity(row.providerSlug)));
   const fees = [];
@@ -100,7 +100,7 @@ export function comparisonFeeSchedules(result: PriceCheckResult | undefined, inp
     const slug = providerIdentity(row.providerSlug);
     if (!slug || seen.has(slug) || row.basis !== "published" || !row.partial ||
       !row.source?.url?.startsWith("https://") || !row.feeCurrency || !/^[A-Z]{3}$/.test(row.feeCurrency) ||
-      row.feeAmount == null || !Number.isFinite(row.feeAmount) || row.feeAmount <= 0 ||
+      row.feeAmount == null || !Number.isFinite(row.feeAmount) || row.feeAmount < 0 || (row.feeAmount === 0 && !isPublishedFee(row)) ||
       (row.feeCurrency === input.from && row.feeAmount >= Number(input.amount)) ||
       !(Date.parse(row.observedAt) <= now) || !currentPrice(row, now) || hasPromotion(row) ||
       row.profileAssessment?.status === "not_supported" ||
@@ -113,9 +113,37 @@ export function comparisonFeeSchedules(result: PriceCheckResult | undefined, inp
       (row.optionScope && (row.optionScope.from !== input.from || row.optionScope.to !== input.to ||
         row.optionScope.amount !== Number(input.amount) || row.optionScope.profile !== input.profile))) continue;
     seen.add(slug);
-    const terms = row.notes.find(note => note.startsWith("Fee: "))?.slice(5) ?? row.feeBreakdown;
-    fees.push({ slug, name: row.providerName, url: row.source.url, date: row.observedAt.slice(0, 10),
-      amount: row.feeAmount, currency: row.feeCurrency, terms, missing: row.missing?.[0] });
+    fees.push(row);
   }
-  return fees.sort((a, b) => a.name.localeCompare(b.name));
+  return fees.sort((a, b) => a.providerName.localeCompare(b.providerName));
+}
+
+// Only directly sourced fee-only plans qualify for the provider menu.
+// Exclude illustrations, FX-only rows and zeroes with no documented terms.
+export function isPublishedFee(row: PriceRow) {
+  return row.basis === "published" && row.publishedFeeOnly === true && row.partial &&
+    row.costComplete === false && row.rate == null && row.recipientAmount == null &&
+    !!row.feeBreakdown?.trim() && row.feeAmount != null && Number.isFinite(row.feeAmount) && row.feeAmount >= 0;
+}
+
+export function selectableFees(result: PriceCheckResult | undefined, input: QuoteInput, now: number, choices: PriceRow[]) {
+  return applicableFees(result, input, now, choices).filter(isPublishedFee);
+}
+
+/** A named tariff can be selected without displacing a default payout.
+ * Only fall back to tariffs automatically if there are no provider rates. */
+export function chooseComparison(choices: PriceRow[], fees: PriceRow[], selection: [string, string]) {
+  const menu = [...choices, ...fees];
+  const useFees = !choices.length || fees.some(row => selection.includes(providerIdentity(row.providerSlug)));
+  const selected = chooseProviders(useFees ? menu : choices, selection);
+  return { ...selected, menu, comparingFees: selected.rows.some(isPublishedFee) };
+}
+
+export function comparisonFeeSchedules(result: PriceCheckResult | undefined, input: QuoteInput, now: number, choices: PriceRow[]) {
+  return applicableFees(result, input, now, choices).map(row => {
+    const slug = providerIdentity(row.providerSlug);
+    const terms = row.notes.find(note => note.startsWith("Fee: "))?.slice(5) ?? row.feeBreakdown;
+    return { slug, name: row.providerName, url: row.source.url!, date: row.observedAt.slice(0, 10),
+      amount: row.feeAmount!, currency: row.feeCurrency!, terms, missing: row.missing?.[0] };
+  });
 }
