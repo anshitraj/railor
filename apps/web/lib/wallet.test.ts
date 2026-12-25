@@ -138,9 +138,11 @@ describe("agent answers", () => {
   it("takes the price of each mode before the run, and only once per question", async () => {
     const { org, user } = await workspace("Agent");
     await wallet.ensureWallet(org, user);
-    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "metabolic")).toMatchObject({ ok: true, balanceCents: 0 });
-    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "metabolic")).toMatchObject({ ok: true, created: false, balanceCents: 0 });
-    expect(await wallet.chargeAgentAnswer(org, user, "q-last", "sunday")).toEqual({ ok: false, reason: "insufficient_balance", balanceCents: 0 });
+    const left = database.SIGNUP_CREDIT_CENTS - 29;
+    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "metabolic")).toMatchObject({ ok: true, balanceCents: left });
+    expect(await wallet.chargeAgentAnswer(org, user, "q-1", "metabolic")).toMatchObject({ ok: true, created: false, balanceCents: left });
+    // Costs more than the signup credit covers.
+    expect(await wallet.chargeAgentAnswer(org, user, "q-last", "sunday_deep")).toEqual({ ok: false, reason: "insufficient_balance", balanceCents: left });
     const [latest] = await wallet.listWalletEntries(org, "all");
     expect(latest).toMatchObject({ kind: "usage", label: "Metabolic Fast", amountCents: -29 });
   });

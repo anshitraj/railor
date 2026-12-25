@@ -1,7 +1,8 @@
 import type { BillingPlan } from "./schema.js";
 
 export type PlanCurrency = "USD" | "INR";
-export const STARTER_CREDITS = 29;
+/** Given once to each new account. 100 credits = US$1. */
+export const STARTER_CREDITS = 200;
 export const OFFERS = {
   USD: {
     plus: { amount: 299, credits: 200, reference: "$9.999", discount: 70 },

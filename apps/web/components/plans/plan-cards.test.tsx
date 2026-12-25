@@ -28,7 +28,7 @@ it.each([
   const html = renderToStaticMarkup(<PlanCards region={region} action={() => null} />);
   for (const price of [personal, freelancer, "$49"]) expect(html).toContain(price);
   for (const count of [first, second, 900]) expect(html).toContain(`${count} credits per paid month`);
-  expect(html).toContain("29 signup credits");
+  expect(html).toContain("200 signup credits");
   expect(html).not.toMatch(/trial|try free for 1 day/i);
   expect(html).toContain(region === "INR" ? "Outside India · US$2.99/month" : "India · ₹99/month");
   expect(html).toContain("12 saved routes");

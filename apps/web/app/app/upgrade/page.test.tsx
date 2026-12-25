@@ -29,7 +29,7 @@ it.each([["INR", "₹99", "₹299"], ["USD", "$2.99", "$6.99"]])("offers immedia
   for (const price of [personal, freelancer, "$49"]) expect(html).toContain(price);
   for (const plan of ["Personal", "Freelancer"]) expect(html).toContain(`Pay for ${plan} with Dodo Payments`);
   expect(html).toContain("Pay today, renew monthly");
-  expect(html).toContain("29 signup credits, once");
+  expect(html).toContain("200 signup credits, once");
   expect(html).toContain("Free basic Metabolic queries");
 });
 it("shows the actual trial deadline and cancellation instead of trial checkout", async () => {
