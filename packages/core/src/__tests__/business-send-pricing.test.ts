@@ -30,6 +30,7 @@ describe("Wise business sends", () => {
   it.each([
     ["USD", "US", "PHP", "PH", 58], ["GBP", "GB", "NGN", "NG", 1850], ["CAD", "CA", "EUR", "DE", 0.62],
     ["JPY", "JP", "AED", "AE", 0.024], ["USD", "US", "BRL", "BR", 5.4], ["USD", "US", "KES", "KE", 129],
+    ["USD", "US", "LKR", "LK", 250],
   ] as const)("counts a %s (%s) to %s (%s) price that Wise offers to businesses", async (from, country, to, destination, rate) => {
     const input = send(from, country, to, destination);
     const row = await priced(input, "wise", wise(input, rate));
@@ -103,10 +104,68 @@ describe("Wise business sends", () => {
 
   it.each([
     ["KES", "KE", 129, 7_000, 10_000], ["BRL", "BR", 5.4, 3_000, 3_001], ["INR", "IN", 90, 16_000, 20_000],
+    ["LKR", "LK", 300, 16_605, 16_606],
   ] as const)("stops at the published %s ceiling for one business transfer", async (to, country, rate, allowed, over) => {
     const within = send("USD", "US", to, country, allowed), above = send("USD", "US", to, country, over);
     expect(await priced(within, "wise", wise(within, rate))).toMatchObject(applies);
     expect(await priced(above, "wise", wise(above, rate))).toMatchObject(held);
+  });
+});
+
+describe("Personal bank funding and payout guides", () => {
+  function person(from: string, country: string, to: string, destination: string, amount: number): PriceCheckInput {
+    return { ...send(from, country, to, destination, amount),
+      context: { country, profile: "personal", direction: "send", purpose: "personal", paymentMethod: "local_bank" } };
+  }
+  it.each([
+    ["JPY", "JP", "GBP", "GB", 50000, .01], ["JPY", "JP", "USD", "US", 50000, .01],
+    ["JPY", "JP", "AED", "AE", 50000, .02], ["CHF", "CH", "USD", "US", 1000, 1.15],
+    ["SGD", "SG", "MYR", "MY", 1000, 3], ["MYR", "MY", "AED", "AE", 5000, .8],
+    ["AED", "AE", "INR", "IN", 5000, 20], ["AED", "AE", "PKR", "PK", 5000, 70],
+    ["AED", "AE", "PHP", "PH", 5000, 17], ["GBP", "GB", "PKR", "PK", 1000, 300],
+    ["USD", "US", "LKR", "LK", 1000, 250], ["USD", "US", "PKR", "PK", 1000, 260],
+  ] as const)("links %s from %s to %s in %s to both country guides", async (from, country, to, destination, amount, rate) => {
+    const input = person(from, country, to, destination, amount);
+    const row = await priced(input, "wise", wise(input, rate));
+    expect(row).toMatchObject(applies);
+    expect(row!.profileAssessment!.sources.map(s => s.url)).toEqual(expect.arrayContaining([
+      expect.stringContaining("/guide-to-" + from.toLowerCase() + "-transfers"),
+      expect.stringContaining("/guide-to-" + to.toLowerCase() + "-transfers"),
+    ]));
+    expect(row!.profileAssessment!.verification.join(" ")).not.toHaveLength(0);
+    expect(row!.profileAssessment!.reviewedAt).toBe("2026-12-25");
+    expect(isActionableCompleteQuote(row!)).toBe(true);
+  });
+
+  it("needs matching UAE bank funding, country, profile and payout, even when a rate exists", async () => {
+    const input = person("AED", "AE", "PHP", "PH", 5000);
+    for (const terms of [{ disabled: true }, { payIn: "BALANCE" }, { allowedProfileTypes: undefined },
+        { payOut: "SWIFT" }, { fee: { total: 5, discount: 1 } }]) {
+      const row = await priced(input, "wise", wise(input, 17, terms));
+      expect(row?.profileAssessment?.priceApplicable).not.toBe(true);
+    }
+    for (const other of [{ ...input, destinationCountry: "US" }, { ...input, destinationCountry: undefined },
+      person("AED", "JP", "PHP", "PH", 5000), person("AED", "AE", "USD", "US", 5000)]) {
+      expect((await priced(other, "wise", wise(input, 17)))?.profileAssessment?.priceApplicable).not.toBe(true);
+    }
+  });
+
+  it.each([
+    ["MYR", "MY", "AED", "AE", 5001, 1], ["SGD", "SG", "MYR", "MY", 5000, 3],
+    ["CHF", "CH", "USD", "US", 900005, 1.5], ["USD", "US", "LKR", "LK", 16606, 300],
+    ["AED", "AE", "PKR", "PK", 500006, 70], ["JPY", "JP", "AED", "AE", 150000001, .02],
+  ] as const)("holds back %s from %s to %s when a local limit is exceeded", async (from, country, to, destination, amount, rate) => {
+    const input = person(from, country, to, destination, amount);
+    expect((await priced(input, "wise", wise(input, rate)))?.profileAssessment?.priceApplicable).not.toBe(true);
+  });
+
+  it("respects Wise's route restrictions when a matching bank calculator still returns a price", async () => {
+    for (const input of [person("USD", "US", "GHS", "GH", 1000), send("GBP", "GB", "GHS", "GH"),
+      send("AED", "AE", "PHP", "PH"), send("MYR", "MY", "AED", "AE")]) {
+      const row = await priced(input, "wise", wise(input, 10));
+      expect(row).toMatchObject({ partial: true, profileAssessment: { status: "not_supported", priceApplicable: false } });
+      expect(row!.profileAssessment!.sources[0]?.url).toContain("wise.com/help/articles/");
+    }
   });
 });
 

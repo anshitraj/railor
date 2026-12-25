@@ -42,6 +42,7 @@ const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: nu
   VND: { country: "VN", guide: "2932336", max: 499_999_999 },
   MYR: { country: "MY", guide: "2932332", max: 9_800_000 },
   MAD: { country: "MA", guide: "2932363", max: 3_000_000 },
+  LKR: { country: "LK", guide: "2955300", max: 4_980_000 },
   NGN: { country: "NG", guide: "2jVJxXsvpfBLkvb6RpOGk5", max: 95_000_000 },
   // Applies when the sender or the recipient is a business.
   INR: { country: "IN", guide: "2932151", max: 1_500_000 },

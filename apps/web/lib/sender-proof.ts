@@ -1,4 +1,5 @@
 import type { CustomerContext, PriceRow } from "@railor/core";
+import { personalWiseBankEvidence } from "@railor/core/wise-bank";
 import { businessSendEvidence } from "@railor/core/business-send";
 import { isCompleteLivePublicQuote } from "@railor/core/live-completeness";
 import { planned, type Ticket } from "./collection-plan";
@@ -59,6 +60,17 @@ export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,b
         row.profileAssessment.reviewedAt !== proof.reviewedOn ||
         !(Date.parse(row.observedAt) >= Date.parse(proof.reviewedOn))) return null;
     return { url: proof.url, reviewedOn: proof.reviewedOn };
+  }
+  if (row.providerSlug === "wise" && bankToBank && row.product?.id === "wise:send" &&
+      row.profileAssessment.priceApplicable && row.costComplete && !row.partial && !row.publicComparison &&
+      !row.missing?.length && row.paymentMethods?.includes("local_bank") && isCompleteLivePublicQuote(row)) {
+    const proof = personalWiseBankEvidence({ sourceCurrency: ticket.from, destinationCurrency: ticket.to,
+      destinationCountry: CURRENCY_HOME_COUNTRY[ticket.to], amount: ticket.amount, context }, row);
+    if (proof && row.profileAssessment.reviewedAt === proof.reviewedOn &&
+        Date.parse(row.observedAt) >= Date.parse(proof.reviewedOn) &&
+        [proof.origin, proof.destination].every(guide => row.profileAssessment?.sources?.some(s => s.url === guide.url))) {
+      return { url: proof.destination.url, reviewedOn: proof.reviewedOn };
+    }
   }
   return reviewed(personalSenderProof(ticket, row, context, bankToBank));
 }

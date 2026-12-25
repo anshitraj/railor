@@ -82,6 +82,17 @@ const sourceLabel = (url: string) => {
   return label.length > 44 ? `${label.slice(0, 43)}…` : label;
 };
 
+// Keep the full schedule in the detail card and expose it to assistive technology.
+function rowSettlement(value: string) {
+  switch (value) {
+    case "Paid out monthly, 1st–15th, $100 min": return "Monthly";
+    case "Paid out on the 1st and 15th": return "1st and 15th";
+    case "Twice a month by default": return "Twice monthly";
+    case "Paid out via Stripe Express": return "Via Stripe Express";
+    default: return value;
+  }
+}
+
 const DETAIL_TABS = ["Overview", "KYC", "Fees & limits", "History"] as const;
 
 type Rate = { rate: number; source: string } | "failed";
@@ -242,7 +253,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
             const terms = foreign && !row.rate ? row.gateway.internationalTerms : undefined;
             const settlement = settlementFor(row.gateway, foreign);
             const role = gatewayRole(row.gateway);
-            const explanation = [`${role.heading}. ${role.detail}`, terms?.detail].filter(Boolean).join(" ");
+            const explanation = [`${role.heading}. ${role.detail}`, terms?.detail, settlement !== "Not published" && settlement].filter(Boolean).join(" ");
             return (
               <li key={row.gateway.id}>
                 <button type="button" className={cn(rowsUi.row, styles.gatewayRow)} aria-pressed={row === selected}
@@ -255,7 +266,7 @@ export function GatewayCompare({ country, basePath = "/prices" }: { country?: st
                     </span>
                     <span className={cn(rowsUi.terms, styles.terms)}>
                       <span>{total === null ? (row.rate ? waiting : terms?.summary ?? "No published fee") : `Cost ${amountText(total, own)}${row.complete ? "" : "+"}`}</span>
-                      {settlement !== "Not published" && <span> · {settlement}</span>}
+                      {settlement !== "Not published" && <span title={settlement}> · {rowSettlement(settlement)}</span>}
                     </span>
                   </span>
                   <span className={cn(rowsUi.result, styles.result)}>

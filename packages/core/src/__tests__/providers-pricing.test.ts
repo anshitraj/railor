@@ -108,12 +108,13 @@ describe("Wise quotes", () => {
   });
 
   it("shows a balance-only pair publicly (AED→USD), labelled, but never for an account quote", async () => {
-    // Live shape, 2026-09-29: Wise funds AED only from a balance, disabled for the anonymous caller's location.
+    // A disabled balance is not evidence for an enabled UAE bank transfer.
     const balanceOnly = { rate: 0.2723, sourceCurrency: "AED", paymentOptions: [{ payIn: "BALANCE", payOut: "BANK_TRANSFER", disabled: true, sourceAmount: 5000, targetAmount: 1349.41, fee: { total: 44.3 } }] };
     const fetcher = (async () => new Response(JSON.stringify(balanceOnly))) as unknown as typeof fetch;
     const q = await wisePublicQuote({ sourceAsset: "AED", destinationCurrency: "USD", amount: 5000 }, fetcher);
     expect(q).toMatchObject({ recipientAmount: 1349.41, feeAmount: 44.3 });
-    expect(q.payInLabel).toMatch(/only way Wise funds this pair/);
+    expect(q.payInLabel).toMatch(/AED balance \(unavailable for this request\)/);
+    expect(q.costPartial).toBe(true);
     expect(() => wiseQuoteToUnified(balanceOnly, { sourceAsset: "AED", destinationCurrency: "USD", amount: 5000 }, "customer_connected")).toThrow();
   });
 

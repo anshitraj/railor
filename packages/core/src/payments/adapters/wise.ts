@@ -99,7 +99,7 @@ function pickOption(options: WiseOption[] = [], publicQuote = false): WiseOption
   const enabled = options.filter((o) => !o.disabled && o.payOut === "BANK_TRANSFER");
   const chosen = enabled.find((o) => o.payIn === "BALANCE") ?? enabled.find((o) => o.payIn === "BANK_TRANSFER");
   // An anonymous quote's "disabled" balance option reflects the caller's location, not the
-  // customer's; for pairs Wise only funds from a balance (e.g. from AED), show that price.
+  // customer's; when only a balance is shown, keep it as a reference.
   if (chosen || !publicQuote) return chosen;
   return options.find((o) => o.payIn === "BALANCE" && o.payOut === "BANK_TRANSFER")
     ?? enabled.find((o) => ["DEBIT", "CREDIT", "CARD"].includes(o.payIn));
@@ -229,7 +229,7 @@ export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fet
     payInLabel:
       option?.payIn === "BALANCE"
         ? option.disabled
-          ? `from a Wise ${sourceCurrency} balance (${sourceCurrency === "AED" ? "the only way Wise funds this pair; " : ""}availability depends on your account's country)`
+          ? `from a Wise ${sourceCurrency} balance (unavailable for this request)`
           : "from a Wise balance"
         : fundingLabel ? `via ${fundingLabel.toLowerCase()}` : "with funding to confirm",
     deliveryLabel: option?.formattedEstimatedDelivery,
@@ -292,7 +292,7 @@ export async function wisePublicTargetQuote(
     rate,
     feeAmount: fee ?? null,
     feeCurrency: option.price?.total?.value?.currency ?? body.sourceCurrency ?? sourceCurrency,
-    payInLabel: option.payIn !== "BALANCE" ? "by bank transfer into Wise" : option.disabled ? `from a Wise ${sourceCurrency} balance (the only way Wise funds this pair)` : "from a Wise balance",
+    payInLabel: option.payIn !== "BALANCE" ? "by bank transfer into Wise" : option.disabled ? `from a Wise ${sourceCurrency} balance (unavailable for this request)` : "from a Wise balance",
     observedAt: now.toISOString(),
     expiresAt: body.expirationTime,
   };

@@ -47,10 +47,11 @@ async function checkProviders(mode: string, tier?: number, scheduled = false) {
     ? schedule.map(item => item.ticket).filter(ticket => ticket.profile === profile)
     : selected.map(({ from, to }) => ({ from, to, amount: tier ?? (from === "PHP" ? 1000 : defaultAmountForCurrency(from)) }));
   const totals = { checked: 0, withReference: 0, withProvider: 0, twoProviders: 0, withComplete: 0, twoComplete: 0,
-    comparable: 0, feeSchedulesOnly: 0, errors: 0 };
+    comparable: 0, withLive: 0, comparableLive: 0, feeSchedulesOnly: 0, errors: 0 };
   // Disjoint gaps keep a second indication from hiding a missing price.
   // Report public route codes only, never a price, quote payload or error.
   const gaps = { noComplete: [] as string[], oneComplete: [] as string[], differentTerms: [] as string[], failed: [] as string[] };
+  const liveGaps = { noLive: [] as string[], oneLive: [] as string[], differentTerms: [] as string[] };
   const fewerThanTwo: string[] = [];
   const noReference: string[] = [];
   // One user-sized check at a time. No stored snapshots or connected accounts.
@@ -71,11 +72,21 @@ async function checkProviders(mode: string, tier?: number, scheduled = false) {
       if (choices.length >= 2) totals.twoProviders++;
       else fewerThanTwo.push(pair);
       const complete = choices.filter(completePrice);
+      // A complete payout can use a published tariff. Count pairs of direct
+      // calculator quotes separately, applying the same method and fee checks.
+      const comparable = (group: typeof complete) => group.some((a, i) => group.slice(i + 1)
+        .some(b => a.providerSlug !== b.providerSlug && comparisonGap([a, b], to)));
+      const live = complete.filter(row => row.basis === "live_public");
+      if (live.length) totals.withLive++;
+      if (!live.length) liveGaps.noLive.push(pair);
+      else if (live.length === 1) liveGaps.oneLive.push(pair);
+      else if (comparable(live)) totals.comparableLive++;
+      else liveGaps.differentTerms.push(pair);
       if (complete.length) totals.withComplete++;
       if (complete.length >= 2) totals.twoComplete++;
       if (!complete.length) gaps.noComplete.push(pair);
       else if (complete.length === 1) gaps.oneComplete.push(pair);
-      else if (complete.some((a, i) => complete.slice(i + 1).some(b => comparisonGap([a, b], to)))) totals.comparable++;
+      else if (comparable(complete)) totals.comparable++;
       else gaps.differentTerms.push(pair);
     } catch {
       totals.errors++;
@@ -83,7 +94,8 @@ async function checkProviders(mode: string, tier?: number, scheduled = false) {
       fewerThanTwo.push(pair);
     }
   }
-  console.log(JSON.stringify({ mode, tier, scheduled, ...totals, remaining: totals.checked - totals.comparable, gaps, fewerThanTwo, noReference }));
+  console.log(JSON.stringify({ mode, tier, scheduled, ...totals, remaining: totals.checked - totals.comparable,
+    remainingLive: totals.checked - totals.comparableLive, gaps, liveGaps, fewerThanTwo, noReference }));
   if (totals.errors || fewerThanTwo.length || noReference.length) process.exitCode = 1;
 }
 

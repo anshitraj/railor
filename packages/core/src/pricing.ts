@@ -19,6 +19,7 @@ import { payerFacts, PAYER_FACTS_CHECKED } from "./public-pricing/payer-facts.js
 import { withKycFacts } from "./public-pricing/provider-kyc.js";
 import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js";
 import { businessSendEvidence, businessSendRefusal } from "./public-pricing/business-send.js";
+import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
 import { confirmedScheduleDate, type FeePageCheck } from "./fee-watch/schedule-date.js";
 import { applyWebChecks, priceCheckClaims, type RowWebCheck, type WebCheckClaim, type WebCheckResult, type WebCheckSummary } from "./web-check.js";
@@ -5034,10 +5035,10 @@ function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnTy
     const rate = Number(wisePublic.exchangeRate);
     if (Number.isFinite(rate) && rate > 0) reference = { rate, source: "Wise's public rate (Wise quotes the mid-market rate)", observedAt: wisePublic.observedAt };
     if (!connectedSlugs.has("wise")) {
-      const wiseRow = fromQuote(input.sourceCurrency === "AED" ? { ...wisePublic, costPartial: true, costNote: "AED funding eligibility and complete transfer costs require confirmation." } : wisePublic, "Wise", "live_public", {
+      const wiseRow = fromQuote(wisePublic, "Wise", "live_public", {
         delivery: wisePublic.deliveryLabel ?? null,
         source: { label: "Wise public quote", url: "https://wise.com/" },
-        notes: [`Paying ${wisePublic.payInLabel}. Your own account's price can be lower — connect Wise to see it.`, ...(input.sourceCurrency === "AED" ? ["Wise's AED funding guide limits sending AED to money already held in a Wise balance. This public reference does not confirm a UAE bank-funded transfer or its complete cost. https://wise.com/help/articles/2932360/guide-to-aed-transfers"] : [])],
+        notes: [`Paying ${wisePublic.payInLabel}. Your own account's price can be lower — connect Wise to see it.`],
       });
       if (wisePublic.fundingLabel) wiseRow.fundingLabel = wisePublic.fundingLabel;
       if (wisePublic.requestedProfile) wiseRow.requestedProfile = wisePublic.requestedProfile;
@@ -5074,6 +5075,12 @@ function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnTy
         wiseRow.partial = wiseRow.partial || wiseRow.feeCurrency !== "USD" || wiseRow.feeAmount === null
           || wiseRow.feeAmount < 0 || wiseRow.recipientAmount === null || !reference
           || Math.abs(wiseRow.recipientAmount - (input.amount - wiseRow.feeAmount) * reference.rate) > .03;
+      }
+      // Some AED responses still offer only a disabled balance. A verified
+      // personal bank option is priced separately from those references.
+      if (input.sourceCurrency === "AED" && !personalWiseBankEvidence(input, wiseRow)) {
+        wiseRow.partial = true;
+        wiseRow.notes.unshift("UAE bank funding requires an eligible, verified personal account. This option does not confirm a bank-funded price for your request. https://wise.com/help/articles/2932360/guide-to-aed-transfers");
       }
       rows.push(wiseRow);
     }
@@ -5193,6 +5200,7 @@ function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date, a
         input.destinationCurrency === "NGN" && (row.recipientAmount ?? Infinity) > 95_000_000 ||
         input.destinationCurrency === "IDR" && (row.recipientAmount ?? Infinity) > 10_000_000_000 ||
         input.destinationCurrency === "PHP" && (row.recipientAmount ?? Infinity) > 70_000_000) return false;
+    if (row.product?.id === "wise:send" && personalWiseBankEvidence(input, row)) return true;
     const market = WISE_BANK_MARKETS.get(`${input.sourceCurrency}:${input.destinationCurrency}`);
     return !!scope && scope.from === input.sourceCurrency && scope.to === input.destinationCurrency
       && scope.amount === input.amount && scope.profile === context.profile && row.requestedProfile === context.profile
@@ -5299,6 +5307,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
     if (receiving && row.side === "payer" && !row.paymentMethods) row.paymentMethods = ["transfer_service"];
     if (input.context) {
       row.profileAssessment = senderCountryAssessment(row, input.context)
+        ?? wiseBankRestriction(input, row)
         ?? businessSendRefusal(input, row)
         ?? (row.providerSlug === "wise" && row.basis === "live_public" && isUsdToEur(input)
         ? {
@@ -5322,7 +5331,12 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
         row.partial = false;
         const assessment = row.profileAssessment;
         const sources = [...assessment.sources];
+        const bank = personalWiseBankEvidence(input, row);
         let verification = business ? "The provider must approve your business account." : "The provider must approve your account and verify your identity.";
+        if (bank) {
+          verification = bank.verification;
+          sources.push(bank.origin, bank.destination);
+        }
         if (business) {
           if (row.providerSlug === "transfergo") {
             sources.push({ label: "TransferGo business destinations",
@@ -5351,6 +5365,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
           verification: [verification],
           sources,
           ...(business && { reviewedAt: business.reviewedOn }),
+          ...(bank && { reviewedAt: bank.reviewedOn }),
         };
       }
       // Every row's requirements also carry what the provider publishes about its identity checks.

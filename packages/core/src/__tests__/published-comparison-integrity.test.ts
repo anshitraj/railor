@@ -33,7 +33,7 @@ describe("published comparison integrity", () => {
     const result = await comparePrices({ sourceCurrency: "AED", destinationCurrency: "INR", amount: 1000, context: { country: "AE", profile: "personal", direction: "send", purpose: "personal" } }, { fetcher: network, now });
     const wise = result.rows.find(row => row.providerSlug === "wise");
     expect(wise).toMatchObject({ partial: true, costComplete: false, shortfall: null });
-    expect(wise?.notes.join(" ")).toContain("already held in a Wise balance");
+    expect(wise?.notes.join(" ")).toContain("does not confirm a bank-funded price");
   });
   it("keeps Refrens FX and Salt availability gaps out of complete-price recommendations", async () => {
     const schedule = PUBLISHED_PRICING.find(item => item.slug === "refrens")!;

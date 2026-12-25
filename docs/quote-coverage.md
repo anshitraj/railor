@@ -27,15 +27,17 @@ For a new scheduled observation, product scope needs evidence for the exact rout
 
 ### Checks at all scheduled amounts
 
-A separate run on 25 December at 07:09–07:13 UTC checked the exact 140 combinations in the collection plan. Each of the 63 currency pairs has a personal and a business send at the standard budget. Seven priority pairs add a small personal transfer and a larger business transfer. This run excludes Indian receipts and the two extra PHP cases. Provider responses can differ between runs.
+On 25 December 2026 at 07:53–07:57 UTC an anonymous public-source check exercised the 140 requests in the collection plan. Each of the 63 currency pairs has a personal and a business send at the standard amount. Seven priority pairs add a small personal transfer and a larger business transfer. This test excludes the Indian receipts and the two extra PHP cases above.
 
-| Send type | Combinations | FX benchmark | Provider result | One or more complete payouts | Two comparable payouts | Still need two | Still need one |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Personal | 70 | 70 | 68 | 67 | 56 | 3 | 11 |
-| Business | 70 | 70 | 70 | 52 | 7 | 18 | 45 |
-| Total | 140 | 140 | 138 | 119 | 63 | 21 | 56 |
+| Send type | Cases | FX benchmark | Provider result | At least one full payout | Two comparable payouts | Both live | Needs one more | Needs two |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Personal | 70 | 70 | 68 | 68 | 63 | 63 | 5 | 2 |
+| Business | 70 | 70 | 70 | 53 | 7 | 3 | 46 | 17 |
+| Total | 140 | 140 | 138 | 121 | 70 | 66 | 51 | 19 |
 
-The public comparison target was met on 63 of 140 checks (45%). Of the 77 left, 56 had one full payout and 21 had none. Three Canadian-dollar business checks returned a second complete price on this run. Recheck at the desired budget before quoting coverage. The separate 30-day historical measure requires a third provider and consistent methods.
+Half of the checks had at least two complete payouts on compatible terms, up from 63 of 140 in the earlier 07:09–07:13 UTC check. All 121 cases with a complete payout had at least one live provider quote. Two direct public calculators supplied compatible prices in 66 cases (47.1%). The other four comparisons used RemitBee’s published business pricing alongside a live quote, twice for CAD to INR and once each for CAD to EUR and PHP. The last two columns count missing complete payouts. Requiring two live calculators leaves 74 cases open. Responses can change with the amount and time. The historical standard separately requires a third provider and consistent methods over 30 days.
+
+The seven new personal comparisons used bank funding from [Japan](https://wise.com/help/articles/2932156/guide-to-jpy-transfers) to the UK, US and UAE, [Switzerland](https://wise.com/help/articles/2932338/guide-to-chf-transfers) to the US, [Singapore](https://wise.com/help/articles/2932159/guide-to-sgd-transfers) to Malaysia, [Malaysia](https://wise.com/help/articles/2932332/guide-to-myr-transfers) to the UAE, and the [UAE](https://wise.com/help/articles/2932360/guide-to-aed-transfers) to [Pakistan](https://wise.com/help/articles/2932334/guide-to-pkr-transfers). AED to PHP for a personal sender and USD to [LKR](https://wise.com/help/articles/2955300/guide-to-lkr-transfers) for a business each returned a first complete payout. The calculator must show an enabled bank transfer for the exact currencies, budget and customer type. The [GHS guide](https://wise.com/help/articles/2949655/guide-to-ghs-transfers) currently suspends bank deposits. Recheck this restriction before restoring that method. New reviews apply to future captures with matching dated evidence.
 
 ### Business checks at other amounts
 

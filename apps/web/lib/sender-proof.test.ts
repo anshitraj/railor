@@ -220,3 +220,40 @@ describe("future business captures", () => {
     expect(capture(ticket, { ...data, rows, reference }, before).profileSources).toBeUndefined();
   });
 });
+
+describe("future personal bank captures", () => {
+  const stamp = new Date("2026-12-26T09:00:00Z");
+  const ticket: Ticket = { from: "AED", to: "PHP", amount: 5000, profile: "personal" };
+  const context = { profile: "personal", country: "AE", direction: "send", purpose: "personal", paymentMethod: "local_bank" } as const;
+
+  it("requires a matching bank option and both dated guides before documenting the new route", async () => {
+    const terms = { sourceCurrency: "AED", targetCurrency: "PHP", sourceAmount: ticket.amount };
+    const fetcher: typeof fetch = async url => String(url).endsWith("/v3/quotes")
+      ? Response.json({ ...terms, rate: 10, paymentOptions: [{
+          ...terms, payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER", disabled: false, allowedProfileTypes: ["PERSONAL"],
+          targetAmount: 49950, fee: { total: 5 },
+        }] })
+      : new Response(null, { status: 404 });
+    const prices = await comparePrices({ sourceCurrency: ticket.from, destinationCurrency: ticket.to, amount: ticket.amount,
+      context, destinationCountry: "PH", includeMarket: false }, { now: stamp, fetcher });
+    const row = prices.rows.find(r => r.providerSlug === "wise" && r.basis === "live_public")!;
+    const data = { ...prices, rows: [row], reference: { rate: 10, source: "Synthetic benchmark", observedAt: stamp.toISOString() } };
+    const sample = capture(ticket, data, stamp.getTime());
+    expect(sample.rows[0]?.eligibility).toBe("documented");
+    expect(sample.profileSources?.[0]).toMatchObject({ reviewedOn: "2026-12-25", url: expect.stringContaining("guide-to-php-transfers") });
+    const review = row.profileAssessment!;
+    for (const patch of [
+      { optionScope: { ...ticket, amount: 1000 } }, { requestedProfile: "business" as const },
+      { observedMethods: { payIn: "BALANCE", payOut: "BANK_TRANSFER" } },
+      { profileAssessment: { ...review, sources: review.sources.filter(s => !s.url.includes("/guide-to-aed-")) } },
+      { profileAssessment: { ...review, sources: review.sources.filter(s => !s.url.includes("/guide-to-php-")) } },
+      { profileAssessment: { ...review, reviewedAt: "2026-12-24" } }, { profileAssessment: { ...review, priceApplicable: false } },
+      { partial: true }, { costComplete: false }, { reportedDiscount: true },
+    ]) {
+      expect(capture(ticket, { ...data, rows: [{ ...row, ...patch }] }, stamp.getTime()).profileSources).toBeUndefined();
+    }
+    const before = Date.parse("2026-12-24T09:00:00Z");
+    const prior = { ...row, observedAt: at(before), expiresAt: at(before + 900_000) };
+    expect(capture(ticket, { ...data, rows: [prior], reference: { ...data.reference, observedAt: at(before) } }, before).profileSources).toBeUndefined();
+  });
+});

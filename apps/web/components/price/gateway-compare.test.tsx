@@ -43,6 +43,10 @@ describe("Gateway comparison", () => {
     const rows = html.split("</ol>")[0]!.split("<ol")[1]!.split("</li>");
     const named = (name: string) => rows.find(row => row.includes(`aria-label="Select ${name}"`));
     expect(named("PayGlocal")).toContain("Within 24 hrs");
+    expect(named("Dodo Payments")).toContain('title="Twice a month by default"> · Twice monthly');
+    expect(named("Creem")).toContain('title="Paid out on the 1st and 15th"> · 1st and 15th');
+    expect(named("Paddle")).toContain('title="Paid out monthly, 1st–15th, $100 min"> · Monthly');
+    expect(named("Polar")).toContain('title="Paid out via Stripe Express"> · Via Stripe Express');
     expect(named("PhonePe")).toContain("3–4% + GST");
     expect(named("Instamojo")).toContain("INR only");
     expect(named("Easebuzz")).toContain("Custom fee");
