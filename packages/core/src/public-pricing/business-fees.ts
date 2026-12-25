@@ -262,7 +262,7 @@ export function maybankWireFee(input: PriceCheckInput): BankFee | null {
       (context.paymentMethod && context.paymentMethod !== "wire") ||
       !country || (to === "EUR" ? !euroArea.has(country) : maybankCountries[to] !== country)) return null;
   const personal = context.profile === "personal";
-  if (personal ? context.purpose !== "personal" : context.purpose !== "services") return null;
+  if (personal ? context.purpose !== "personal" : context.profile !== "business" || context.purpose !== "services") return null;
   // MYR 1 minimum principal plus the MYR 10 service fee and 8% SST.
   if (!(amount >= 11.8 && amount <= (personal ? 49_999 : 150_000))) return null;
   const channel = personal ? "Maybank2u" : "Maybank2u Biz";

@@ -104,6 +104,10 @@ describe("published international bank and business account charges", () => {
     expect(await fee(request("MYR", "AED", "AE", 11.79), "maybank")).toBeUndefined();
     expect(await fee(request("MYR", "AED", "AE", 150_001), "maybank")).toBeUndefined();
     expect(await fee(retail(request("MYR", "AED", "AE", 50_000)), "maybank")).toBeUndefined();
+    expect((await fee(retail(request("MYR", "AED", "AE", 49_999)), "maybank"))?.feeAmount).toBe(10.8);
+    expect((await fee(request("MYR", "AED", "AE", 150_000), "maybank"))?.feeAmount).toBe(10.8);
+    for (const profile of ["freelancer", "sole_proprietor"] as const)
+      expect(await fee({ ...wire, context: { ...wire.context!, profile } }, "maybank")).toBeUndefined();
   });
 
   it.each([["INR","IN",56.5], ["SAR","SA",79.5], ["GBP","GB",115.5], ["EUR","DE",115.5],

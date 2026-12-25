@@ -450,17 +450,17 @@ function Browser(props: Props) {
     </section>
     {wire ? <WireDetails key={wire.bank.slug} rateAlerts={rateAlerts} row={wire} from={from}
       identity={<ProviderIdentity slug={wire.bank.slug} name={wire.bank.name} subtitle="Incoming SWIFT wire" status="Exchange rate only" basis="published" onReport={reportBank} bookmark={props.bookmark} />} />
-    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} amount={amount} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider guest={props.guest} offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && comparableCount > 1 && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
+    : props.selectedCandidate ? <UnpricedProvider key={props.selectedCandidate.providerSlug} profile={props.profile} rateAlerts={rateAlerts} provider={props.selectedCandidate} from={from} to={to} amount={amount} onGetQuote={props.onGetQuote} bookmark={props.bookmark} /> : <SelectedProvider guest={props.guest} offerPreview={props.offerPreview} tab={detailTab} setTab={setDetailTab} profile={props.profile} key={selected ? priceRowKey(selected) : "none"} offer={selected ? offerFor(selected.providerSlug) : undefined} row={selected} bestPayout={!props.comparing && comparableCount > 1 && selected != null && gapFor(selected) === 0} reference={props.reference ?? null} from={from} to={to} amount={amount} loading={props.loading} checked={props.checked} webEvidence={props.webEvidence} connection={props.connection} rateAlerts={rateAlerts} bookmark={props.bookmark} receiving={props.direction === "receive"} plan={props.plan} onReport={row => setReport(discrepancyQuote(row, props))} />}
     {report && <DiscrepancyDialog quote={report} close={() => setReport(undefined)} />}
   </>;
 }
 
-type UnpricedProps = { provider: MarketCoverageProvider; from: string; to: string; amount: number; onGetQuote?: Props["onGetQuote"]; rateAlerts: ReactNode; bookmark?: ReactNode };
+type UnpricedProps = { provider: MarketCoverageProvider; profile?: string; from: string; to: string; amount: number; onGetQuote?: Props["onGetQuote"]; rateAlerts: ReactNode; bookmark?: ReactNode };
 const UnpricedProvider = dynamic(async () => {
   const { providerFacts } = await import("../../lib/provider-facts");
   return function Candidate(props: UnpricedProps) {
     const { provider, from, to } = props;
-    return <UnpricedDetails {...props} facts={providerFacts(provider.providerSlug, { from, to })} />;
+    return <UnpricedDetails {...props} facts={providerFacts(provider.providerSlug, { from, to, profile: props.profile })} />;
   };
 }, { loading: () => <RowsSkeleton label="Loading provider details" /> });
 
@@ -794,7 +794,7 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
           </Suspense>
         )}
         {activeTab === "KYC" && <KycGuide assessment={assessment} provider={providerName} />}
-        {activeTab === "Fees & limits" && <FeesAndLimits row={preview ?? row} promotion={offer}
+        {activeTab === "Fees & limits" && <FeesAndLimits row={preview ?? row} profile={profile} promotion={offer}
           preview={offerPreview ? { repeat: repeating, unavailable: !preview, toggle: offerPreview.toggle } : undefined}
           assessment={assessment} method={fundingMethod(row)} from={from} to={to} amount={amount} reference={reference?.rate ?? null} provider={providerName} />}
         {activeTab === "History" && (

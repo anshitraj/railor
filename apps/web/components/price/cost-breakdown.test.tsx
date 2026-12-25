@@ -286,9 +286,16 @@ describe("extractTransferLimits across key real provider schedules", () => {
     expect(gemini.min).toMatchObject({ amount: 1, currency: "USD", formatted: "$1" });
     expect(gemini.max).toMatchObject({ amount: "dynamic", formatted: "Tiered by KYC" });
 
-    const maybank = extractTransferLimits(providerFacts("maybank", { from: "MYR", to: "INR" })?.limits?.lines ?? [], { from: "MYR", to: "INR", amount: 1000 });
-    expect(maybank.min).toMatchObject({ amount: 1, currency: "MYR", formatted: "RM1" });
-    expect(maybank.max).toMatchObject({ amount: 50000, currency: "MYR", formatted: "RM50,000", qualifier: "/ day" });
+    for (const [profile, amount, formatted] of [["personal", 49_999, "RM49,999"], ["business", 150_000, "RM150,000"]] as const) {
+      const route = { from: "MYR", to: "INR", profile };
+      const lines = providerFacts("maybank", route)?.limits?.lines ?? [];
+      expect(lines.join(" ")).not.toContain(profile === "business" ? "49,999" : "150,000");
+      const limits = extractTransferLimits(lines, { ...route, amount });
+      expect(limits.min).toMatchObject({ amount: 1, currency: "MYR", formatted: "RM1" });
+      expect(limits.max).toMatchObject({ amount, currency: "MYR", formatted, qualifier: "/ day" });
+      expect(limits.status).toBe("within");
+      expect(extractTransferLimits(lines, { ...route, amount: amount + 1 }).status).toBe("above_max");
+    }
 
     const mpesa = extractTransferLimits(providerFacts("mpesa-global", { from: "KES", to: "INR" })?.limits?.lines ?? [], { from: "KES", to: "INR", amount: 1000 });
     expect(mpesa.min).toMatchObject({ amount: 101, currency: "KES", formatted: "KES 101" });

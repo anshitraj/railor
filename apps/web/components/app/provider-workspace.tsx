@@ -294,7 +294,7 @@ export function ProviderWorkspace({ routes: supported, guest = false, startingPa
           {expanded && <>
             <Metric label="Documents" rows={rows} render={row => row.profileAssessment?.documents?.join(" ")} />
             <Metric label="Transfer limits" rows={rows} render={row => {
-              const lines = providerFacts(row.providerSlug, { from, to })?.limits?.lines;
+              const lines = providerFacts(row.providerSlug, { from, to, profile })?.limits?.lines;
               if (lines?.length) {
                 const summary = extractTransferLimits(lines, { from, to, amount: Number(amount) || undefined });
                 const parts: string[] = [];

@@ -25,7 +25,7 @@ export function ProviderOverview({ guest, row, from, to, method, receiving, amou
 }) {
   const assessment = row.profileAssessment;
   const payment = assessment?.payment;
-  const facts = providerFacts(row.providerSlug, { from, to });
+  const facts = providerFacts(row.providerSlug, { from, to, profile });
   const providerName = row.providerName.split(" · ")[0]!;
   const overviewJourney = buildOverviewJourney({
     row,

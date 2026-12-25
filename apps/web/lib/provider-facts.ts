@@ -82,6 +82,15 @@ function entry(
   };
 }
 
+function maybankLimits(profile?: string) {
+  const minimum = "Minimum transfer MYR 1 (foreign currency equivalent).";
+  const personal = "Personal banking daily online limit up to MYR 49,999 across shared transfers.";
+  const business = "Maybank2u Biz daily online limit up to MYR 150,000 across shared transfers.";
+  if (profile === "personal") return [minimum, personal];
+  if (profile === "business") return [minimum, business];
+  return [minimum, personal, business];
+}
+
 /** Published fee schedules, transfer limits and tax notes read from providers' own official pages. */
 const STATIC_FACTS: Record<string, ProviderFacts> = {
   // --- Global Consumer & Business Providers ---
@@ -2436,7 +2445,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
   maybank: entry("Maybank · Business telegraphic transfers", "https://www.maybank2u.com.my/maybank2u/malaysia/en/business/services/foreign-telegraphic-transfer.page", {
     reviewedAt: "2026-12-25",
     fees: ["The online transfer fee is MYR 10 before service tax. Agent or beneficiary bank charges may also apply."],
-    limits: ["The shared daily limit is MYR 49,999 for personal banking and MYR 150,000 for business banking. The minimum transfer is the equivalent of MYR 1."],
+    limits: maybankLimits(),
     tax: ["Maybank charges 8% service tax on the service fee and applicable agent or beneficiary bank fees."],
     delivery: { label: "1–3 working days", detail: "Foreign telegraphic transfers generally take 1–3 working days. The receiving bank and local holidays can affect the deposit." },
     extraSources: [
@@ -3383,7 +3392,7 @@ const FACT_ALIASES: Record<string, string> = {
 };
 
 /** Statements for a provider on a route, or null when Railor has read none for it. */
-export function providerFacts(slug: string, route: { from: string; to: string }): ProviderFacts | null {
+export function providerFacts(slug: string, route: { from: string; to: string; profile?: string }): ProviderFacts | null {
   const raw = slug.replace(/^market:/, "").toLowerCase();
   const key = FACT_ALIASES[raw] ?? raw;
   if (key === "wise" || key === "wise-business") {
@@ -3426,6 +3435,11 @@ export function providerFacts(slug: string, route: { from: string; to: string })
     };
   }
   const base = STATIC_FACTS[key];
+  // The two online channels have distinct shared daily limits. Keep the
+  // general fact sheet intact when no customer profile is selected.
+  if (key === "maybank" && base?.limits && (route.profile === "business" || route.profile === "personal")) {
+    return { ...base, limits: { ...base.limits, lines: maybankLimits(route.profile) } };
+  }
   const delivery = base?.delivery ?? PROVIDER_DELIVERY[key];
   if (!base && !delivery) return null;
   if (!base) return { reviewedAt: REVIEWED_AT, delivery };

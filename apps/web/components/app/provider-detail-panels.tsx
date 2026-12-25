@@ -58,6 +58,7 @@ export function KycGuide({ assessment, provider }: { assessment: Assessment; pro
 
 export function FeesAndLimits({
   row,
+  profile,
   assessment,
   feeTax,
   method,
@@ -71,6 +72,7 @@ export function FeesAndLimits({
 }: {
   row: PriceRow;
   assessment: Assessment;
+  profile?: string;
   feeTax?: string | null;
   method: string | null;
   from: string;
@@ -81,7 +83,7 @@ export function FeesAndLimits({
   promotion?: PricePromotions["offers"][number];
   preview?: { repeat: boolean; unavailable: boolean; toggle: () => void };
 }) {
-  const facts = row.providerSlug ? providerFacts(row.providerSlug, { from, to }) : null;
+  const facts = row.providerSlug ? providerFacts(row.providerSlug, { from, to, profile }) : null;
   const gap = reference && row.recipientAmount != null ? benchmarkPayoutDifference(row.recipientAmount, amount, reference, to) : null;
 
   const feeCurrency = row.feeCurrency ?? from;
